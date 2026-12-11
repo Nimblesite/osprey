@@ -8,13 +8,13 @@ module Fixtures
     export prop () = Sort Zero
 
     (** `∀ (p : Prop), p → p` *)
-    export idType () = Pi "p" (prop ()) (Pi "h" (BVar 0) (BVar 1))
+    export idType () = Terms::pi ("p", prop (), Terms::pi ("h", BVar 0, BVar 1))
 
     (** `fun (p : Prop) (h : p) => h` *)
-    export idProof () = Lam "p" (prop ()) (Lam "h" (BVar 0) (BVar 0))
+    export idProof () = Terms::lam ("p", prop (), Terms::lam ("h", BVar 0, BVar 0))
 
     (** `fun (p : Prop) (h : p) => p`, which does not prove `idType ()`. *)
-    export badProof () = Lam "p" (prop ()) (Lam "h" (BVar 0) (BVar 1))
+    export badProof () = Terms::lam ("p", prop (), Terms::lam ("h", BVar 0, BVar 1))
 
     (** Corrupt only the recorded arithmetic proof, leaving its statement. *)
     export natAddCommBad () = replace (natAddComm (), "\"name\":235,\"type\":730,\"value\":817", "\"name\":235,\"type\":730,\"value\":730") ?: ""

@@ -168,6 +168,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
 
     record_declarations(&mut cg, program);
     crate::arc::infer_owned_parameters(&mut cg, program);
+    crate::arc::infer_non_escaping_params(&mut cg, program);
     crate::gpu_device::record(&mut cg, program);
 
     let mut top_level: Vec<&Stmt> = Vec::new();
@@ -314,8 +315,8 @@ fn record_declarations(cg: &mut Codegen, program: &Program) {
                             .insert(name.clone(), (parameters.clone(), body.clone(), *position)),
                     );
                     cg.cov_note_inline_fn(name, *position);
-                } else if crate::tco::is_add_wrapper(cg, name, parameters, body) {
-                    let _ = cg.add_wrappers.insert(name.clone());
+                } else {
+                    crate::tco::record_arith_summary(cg, name, parameters, body);
                 }
             }
             // A union an extern claims to return loses its MASK_DIRECT proof

@@ -4,27 +4,90 @@ namespace proof
 (** A term of the Pi fragment of [PROOF-KERNEL-THEORY] with de Bruijn
     indices: `BVar 0` is the innermost binder. Binder names are kept for
     printing only. *)
-type Term = Sort Level | BVar int | Const string (List<Level>) | App Term Term | Lam string Term Term | Pi string Term Term | Let string Term Term Term | Proj string int Term | NatLit Natural
+type Term = Sort Level | BVar int | Const string (List<Level>) | App Term Term int | Lam string Term Term int | Pi string Term Term int | Let string Term Term Term int | Proj string int Term int | NatLit Natural
 
 (** A term's head and its arguments, first argument first. *)
-// [IR-LEAN-KERNEL-RFL] One shift or substitution walk: the rebuilt term, or
-// `Kept` where nothing under it changed.
-type Walk = Kept | Changed Term
-
 type Spine =
     spineHead : Term
     spineArgs : List<Term>
 
+(** Defunctionalized BVar-rewriting operation for zero-closure open-term walks. *)
+type OpenOp = ShiftOp int | SubstOp Term | InstManyOp (List<Term>) int
+
 (** Shifting, substitution, universe instantiation, structural equality and
     printing of terms. *)
 module Terms
+    maxInt (a, b) = match a >= b
+        true => a
+        false => b
+
+    underLoose depth = match depth > 0
+        true => satSub depth 1
+        false => 0
+
+    packMeta (bound, hasParam, badLit) =
+        paramBit = match hasParam
+            true => 2
+            false => 0
+        badBit = match badLit
+            true => 1
+            false => 0
+        satAdd (satMul bound 4) (satAdd paramBit badBit)
+
+    metaOf term = match term
+        App _ _ meta => meta
+        Lam _ _ _ meta => meta
+        Pi _ _ _ meta => meta
+        Let _ _ _ _ meta => meta
+        Proj _ _ _ meta => meta
+        _ => -1
+
+    (** Smallest non-negative bound above every free `BVar` in `term` (`0` = closed).
+        [PROOF-KERNEL-THEORY] [IR-LEAN-KERNEL-RFL] *)
+    export loose term = match term
+        BVar index => match index < 0
+            true => 0
+            false => satAdd index 1
+        other => match metaOf other
+            meta => match meta < 0
+                true => 0
+                false => intDiv (meta, 4)
+
+    (** Whether `term` syntactically mentions any universe `Param`. *)
+    export hasLevelParam term = match term
+        Sort level => !Levels::closed level
+        Const _ levels => Levels::anyOpen levels
+        other => metaHasParam (metaOf other)
+
+    metaHasParam meta = meta >= 0 && satSub meta (satMul 4 (intDiv (meta, 4))) >= 2
+
+    (** Whether every `NatLit` anywhere in `term` has canonical limbs (O(1)). *)
+    export validLiterals term = match term
+        NatLit value => Naturals::canonical value
+        other => metaValidLit (metaOf other)
+
+    metaValidLit meta = meta < 0 || satSub meta (satMul 2 (intDiv (meta, 2))) == 0
+
+    metaPair (bound, first, second) = packMeta (bound, hasLevelParam first || hasLevelParam second, !validLiterals first || !validLiterals second)
+
+    (** Smart constructors maintaining cached `loose`, `hasLevelParam`, and `validLiterals` in O(1). *)
+    export app (head, arg) = App head arg (metaPair (maxInt (loose head, loose arg), head, arg))
+
+    export lam (name, domain, body) = Lam name domain body (metaPair (maxInt (loose domain, underLoose (loose body)), domain, body))
+
+    export pi (name, domain, body) = Pi name domain body (metaPair (maxInt (loose domain, underLoose (loose body)), domain, body))
+
+    export letTerm (name, ty, value, body) = Let name ty value body (packMeta (maxInt (maxInt (loose ty, loose value), underLoose (loose body)), hasLevelParam ty || hasLevelParam value || hasLevelParam body, !validLiterals ty || !validLiterals value || !validLiterals body))
+
+    export proj (family, index, target) = Proj family index target (packMeta (loose target, hasLevelParam target, !validLiterals target))
+
     (** `next` applied to the value, or the error passed through. *)
     export upon (outcome, next) = match outcome
         Success value => next value
         Error message => Error(message = message)
 
     (** `head` applied to `args`, first argument first. *)
-    export apps (head, args) = foldList (args, head, \(applied, arg) => App applied arg)
+    export apps (head, args) = foldList (args, head, \(applied, arg) => app (applied, arg))
 
     (** The variables of `count` binders, outermost first, seen from under
         `offset` further binders: `BVar (offset + count - 1)` down to
@@ -37,17 +100,17 @@ module Terms
     export spine (term) = spineInto (term, [])
 
     spineInto (term, args) = match term
-        App head arg => spineInto (head, listPrepend (args, arg))
+        App head arg _ => spineInto (head, listPrepend (args, arg))
         other => Spine(spineHead = other, spineArgs = args)
 
     (** Whether the constant `name` occurs anywhere in `term`. *)
     export occurs (term, name) = match term
         Const found _ => found == name
-        App head arg => occurs (head, name) || occurs (arg, name)
-        Lam _ domain body => occurs (domain, name) || occurs (body, name)
-        Pi _ domain body => occurs (domain, name) || occurs (body, name)
-        Proj family _ target => family == name || occurs (target, name)
-        Let _ ty value body => occurs (ty, name) || occurs (value, name) || occurs (body, name)
+        App head arg _ => occurs (head, name) || occurs (arg, name)
+        Lam _ domain body _ => occurs (domain, name) || occurs (body, name)
+        Pi _ domain body _ => occurs (domain, name) || occurs (body, name)
+        Proj family _ target _ => family == name || occurs (target, name)
+        Let _ ty value body _ => occurs (ty, name) || occurs (value, name) || occurs (body, name)
         _ => false
 
     (** Every constant name `term` mentions, in traversal order and with
@@ -57,11 +120,11 @@ module Terms
 
     symbols (term, found) = match term
         Const name _ => listAppend (found, name)
-        App head arg => symbols (arg, symbols (head, found))
-        Lam _ domain body => symbols (body, symbols (domain, found))
-        Pi _ domain body => symbols (body, symbols (domain, found))
-        Proj family _ target => symbols (target, listAppend (found, family))
-        Let _ ty value body => symbols (body, symbols (value, symbols (ty, found)))
+        App head arg _ => symbols (arg, symbols (head, found))
+        Lam _ domain body _ => symbols (body, symbols (domain, found))
+        Pi _ domain body _ => symbols (body, symbols (domain, found))
+        Proj family _ target _ => symbols (target, listAppend (found, family))
+        Let _ ty value body _ => symbols (body, symbols (value, symbols (ty, found)))
         NatLit _ => listAppend (listAppend (listAppend (found, "Nat"), "Nat.zero"), "Nat.succ")
         _ => found
 
@@ -91,65 +154,18 @@ module Terms
     (** Whether two term lists are equal position by position. *)
     export equalAll (left, right) = equalBy (equal, left, right)
 
-    (** Add `by` to every bound variable at index `cutoff` or above. *)
-    export shift (term, cutoff, by) = match by == 0
+    (** Add `by` to every bound variable at index `cutoff` or above.
+        [PROOF-KERNEL-THEORY] [IR-LEAN-KERNEL-RFL] Subtrees with `loose <= depth`
+        contain no loose variable at or above `depth` and are returned in O(1). *)
+    export shift (term, cutoff, by) = match by == 0 || loose term <= cutoff
         true => term
-        false => kept (underBinders (term, cutoff, \(index, depth) => shiftVar (index, depth, by)), term)
-
-    // [PROOF-KERNEL-THEORY] [IR-LEAN-KERNEL-RFL] Only open subterms can change in a
-    // shift or substitution. One walk reports `Kept` for a subterm it left
-    // unchanged, so closed siblings are reused verbatim with no pre-walk.
-    underBinders (term, depth, leaf) = match term
-        BVar index => fromVar (index, leaf (index, depth))
-        App head arg => both (underBinders (head, depth, leaf), head, underBinders (arg, depth, leaf), arg, \(h, a) => App h a)
-        Lam name domain body => both (underBinders (domain, depth, leaf), domain, underBinders (body, satAdd depth 1, leaf), body, \(d, b) => Lam name d b)
-        Pi name domain body => both (underBinders (domain, depth, leaf), domain, underBinders (body, satAdd depth 1, leaf), body, \(d, b) => Pi name d b)
-        Proj family index target => one (underBinders (target, depth, leaf), \t => Proj family index t)
-        Let name ty value body => three (underBinders (ty, depth, leaf), ty, underBinders (value, depth, leaf), value, underBinders (body, satAdd depth 1, leaf), body, \(t, v, b) => Let name t v b)
-        _ => Kept
-
-    // A variable's replacement, `Kept` when the leaf left it as it was.
-    fromVar (index, result) = match result
-        BVar found => match found == index
-            true => Kept
-            false => Changed result
-        _ => Changed result
-
-    one (walk, build) = match walk
-        Kept => Kept
-        Changed term => Changed (build term)
-
-    both (left, leftWas, right, rightWas, build) = match changed left || changed right
-        false => Kept
-        true => Changed (build (kept (left, leftWas), kept (right, rightWas)))
-
-    three (first, firstWas, second, secondWas, third, thirdWas, build) = match changed first || changed second || changed third
-        false => Kept
-        true => Changed (build (kept (first, firstWas), kept (second, secondWas), kept (third, thirdWas)))
-
-    changed walk = match walk
-        Kept => false
-        Changed _ => true
-
-    kept (walk, original) = match walk
-        Kept => original
-        Changed term => term
-
-    shiftVar (index, cutoff, by) = match index >= cutoff
-        true => BVar (satAdd index by)
-        false => BVar index
+        false => walkOpen (term, cutoff, ShiftOp by)
 
     (** Replace `BVar depth` in `term` by `value` (lifted past `depth`
         binders) and lower the free variables above it. *)
-    export substitute (term, depth, value) = kept (underBinders (term, depth, \(index, depth) => substituteVar (index, depth, value)), term)
-
-    substituteVar (index, depth, value) = match index == depth
-        true => shift (value, 0, depth)
-        false => lowered (index, depth)
-
-    lowered (index, depth) = match index > depth
-        true => BVar (satSub index 1)
-        false => BVar index
+    export substitute (term, depth, value) = match loose term <= depth
+        true => term
+        false => walkOpen (term, depth, SubstOp value)
 
     (** The body of a binder with its variable replaced by `value`. *)
     export instantiate (body, value) = substitute (body, 0, value)
@@ -160,17 +176,31 @@ module Terms
     export instantiateMany (body, values) = match values
         [] => body
         [single] => instantiate (body, single)
-        _ => kept (underBinders (body, 0, \(index, depth) => manyVar (index, depth, values)), body)
+        _ => match loose body <= 0
+            true => body
+            false => walkOpen (body, 0, InstManyOp values (listLength values))
 
-    manyVar (index, depth, values) = match index < depth
-        true => BVar index
-        false => manyFree (index, depth, values)
+    walkOpen (term, depth, op) = match loose term <= depth
+        true => term
+        false => match term
+            BVar index => applyOpenVar (index, depth, op)
+            App head arg _ => app (walkOpen (head, depth, op), walkOpen (arg, depth, op))
+            Lam name domain body _ => lam (name, walkOpen (domain, depth, op), walkOpen (body, satAdd depth 1, op))
+            Pi name domain body _ => pi (name, walkOpen (domain, depth, op), walkOpen (body, satAdd depth 1, op))
+            Proj family index target _ => proj (family, index, walkOpen (target, depth, op))
+            Let name ty value body _ => letTerm (name, walkOpen (ty, depth, op), walkOpen (value, depth, op), walkOpen (body, satAdd depth 1, op))
+            other => other
 
-    manyFree (index, depth, values) = match values
-        [] => BVar index
-        [value, ...rest] => match index == depth
+    applyOpenVar (index, depth, op) = match op
+        ShiftOp by => BVar (satAdd index by)
+        SubstOp value => match index == depth
             true => shift (value, 0, depth)
-            false => manyFree (satSub index 1, depth, rest)
+            false => BVar (satSub index 1)
+        InstManyOp values count => match index >= satAdd depth count
+            true => BVar (satSub index count)
+            false => match listGet (values, satSub index depth)
+                Success value => shift (value, 0, depth)
+                Error _ => BVar (satSub index count)
 
     (** `term` with the universe parameters `params` replaced by `args`
         in every sort and every constant instantiation. *)
@@ -188,38 +218,44 @@ module Terms
         Param actual => name == actual
         _ => false
 
-    instantiatedLevels (term, params, args) = match term
-        Sort level => Sort (Levels::instantiate (level, params, args))
-        Const name levels => Const name (mapList (levels, \level => Levels::instantiate (level, params, args)))
-        App head arg => App (instantiatedLevels (head, params, args)) (instantiatedLevels (arg, params, args))
-        Lam name domain body => Lam name (instantiatedLevels (domain, params, args)) (instantiatedLevels (body, params, args))
-        Pi name domain body => Pi name (instantiatedLevels (domain, params, args)) (instantiatedLevels (body, params, args))
-        Proj family index target => Proj family index (instantiatedLevels (target, params, args))
-        Let name ty value body => Let name (instantiatedLevels (ty, params, args)) (instantiatedLevels (value, params, args)) (instantiatedLevels (body, params, args))
-        other => other
+    instantiatedLevels (term, params, args) = match hasLevelParam term
+        false => term
+        true => match term
+            Sort level => Sort (Levels::instantiate (level, params, args))
+            Const name levels => Const name (mapList (levels, \level => Levels::instantiate (level, params, args)))
+            App head arg _ => app (instantiatedLevels (head, params, args), instantiatedLevels (arg, params, args))
+            Lam name domain body _ => lam (name, instantiatedLevels (domain, params, args), instantiatedLevels (body, params, args))
+            Pi name domain body _ => pi (name, instantiatedLevels (domain, params, args), instantiatedLevels (body, params, args))
+            Proj family index target _ => proj (family, index, instantiatedLevels (target, params, args))
+            Let name ty value body _ => letTerm (name, instantiatedLevels (ty, params, args), instantiatedLevels (value, params, args), instantiatedLevels (body, params, args))
+            other => other
 
     (** Whether every universe parameter in `term` is one of `params`. *)
     export declared (term, params) = match term
         Sort level => Levels::declared (level, params)
         Const _ levels => foldList (levels, true, \(ok, level) => ok && Levels::declared (level, params))
-        App head arg => declared (head, params) && declared (arg, params)
-        Lam _ domain body => declared (domain, params) && declared (body, params)
-        Pi _ domain body => declared (domain, params) && declared (body, params)
-        Proj _ _ target => declared (target, params)
-        Let _ ty value body => declared (ty, params) && declared (value, params) && declared (body, params)
+        App head arg _ => declared (head, params) && declared (arg, params)
+        Lam _ domain body _ => declared (domain, params) && declared (body, params)
+        Pi _ domain body _ => declared (domain, params) && declared (body, params)
+        Proj _ _ target _ => declared (target, params)
+        Let _ ty value body _ => declared (ty, params) && declared (value, params) && declared (body, params)
         _ => true
 
     (** Whether `BVar index` occurs free in `term`. *)
-    export mentions (term, index) = mentioned (term, index, false)
+    export mentions (term, index) = match loose term <= index
+        true => false
+        false => mentioned (term, index, false)
 
-    mentioned (term, index, above) = match term
-        BVar found => found == index || (above && found > index)
-        App head arg => mentioned (head, index, above) || mentioned (arg, index, above)
-        Lam _ domain body => mentioned (domain, index, above) || mentioned (body, satAdd index 1, above)
-        Pi _ domain body => mentioned (domain, index, above) || mentioned (body, satAdd index 1, above)
-        Proj _ _ target => mentioned (target, index, above)
-        Let _ ty value body => mentioned (ty, index, above) || mentioned (value, index, above) || mentioned (body, satAdd index 1, above)
-        _ => false
+    mentioned (term, index, above) = match loose term <= index
+        true => false
+        false => match term
+            BVar found => found == index || (above && found > index)
+            App head arg _ => mentioned (head, index, above) || mentioned (arg, index, above)
+            Lam _ domain body _ => mentioned (domain, index, above) || mentioned (body, satAdd index 1, above)
+            Pi _ domain body _ => mentioned (domain, index, above) || mentioned (body, satAdd index 1, above)
+            Proj _ _ target _ => mentioned (target, index, above)
+            Let _ ty value body _ => mentioned (ty, index, above) || mentioned (value, index, above) || mentioned (body, satAdd index 1, above)
+            _ => false
 
     (** Print with the binder names in scope, innermost first. A constant
         shows its universe arguments as `name.{u, v}`. *)
@@ -227,12 +263,12 @@ module Terms
         Sort level => showSort level
         BVar index => listGet (names, index) ?: "#${toString index}"
         Const name levels => showConst (name, levels)
-        App head arg => "(${show (head, names)} ${show (arg, names)})"
-        Lam name domain body => "(fun (${showTyped (name, domain, names)}) => ${showUnder (name, body, names)})"
-        Pi name domain body => showPi (name, domain, body, names)
-        Proj family index target => "(${family}.${toString index} ${show (target, names)})"
+        App head arg _ => "(${show (head, names)} ${show (arg, names)})"
+        Lam name domain body _ => "(fun (${showTyped (name, domain, names)}) => ${showUnder (name, body, names)})"
+        Pi name domain body _ => showPi (name, domain, body, names)
+        Proj family index target _ => "(${family}.${toString index} ${show (target, names)})"
         NatLit value => Naturals::show value
-        Let name ty value body => "(let ${showTyped (name, ty, names)} := ${show (value, names)}; ${showUnder (name, body, names)})"
+        Let name ty value body _ => "(let ${showTyped (name, ty, names)} := ${show (value, names)}; ${showUnder (name, body, names)})"
 
     // `body` printed under one more binder, named `name`.
     showUnder (name, body, names) = show (body, listPrepend (names, name))
@@ -256,16 +292,20 @@ module Terms
     (** Structural equality: binder names are ignored (the indices carry the
         binding structure), universe levels are compared up to normal form,
         and nothing is printed. *)
-    export equal (left, right) = match left
+    export equal (left, right) = match loose left == loose right
+        false => false
+        true => equalNode (left, right)
+
+    equalNode (left, right) = match left
         Sort u => equalSort (u, right)
         BVar i => equalVar (i, right)
         Const a la => equalConst (a, la, right)
-        App f a => equalApp (f, a, right)
-        Lam _ a f => equalLam (a, f, right)
-        Pi _ a f => equalPi (a, f, right)
-        Proj family index target => equalProj (family, index, target, right)
+        App f a _ => equalApp (f, a, right)
+        Lam _ a f _ => equalLam (a, f, right)
+        Pi _ a f _ => equalPi (a, f, right)
+        Proj family index target _ => equalProj (family, index, target, right)
         NatLit value => equalNatural (value, right)
-        Let _ t v b => equalLet (t, v, b, right)
+        Let _ t v b _ => equalLet (t, v, b, right)
 
     equalSort (u, right) = match right
         Sort v => Levels::equal u v
@@ -280,26 +320,26 @@ module Terms
         _ => false
 
     equalApp (f, a, right) = match right
-        App g b => equal (f, g) && equal (a, b)
+        App g b _ => equal (f, g) && equal (a, b)
         _ => false
 
     equalLam (a, f, right) = match right
-        Lam _ b g => equal (a, b) && equal (f, g)
+        Lam _ b g _ => equal (a, b) && equal (f, g)
         _ => false
 
     equalPi (a, f, right) = match right
-        Pi _ b g => equal (a, b) && equal (f, g)
+        Pi _ b g _ => equal (a, b) && equal (f, g)
         _ => false
 
     equalLet (t, v, b, right) = match right
-        Let _ t2 v2 b2 => equal (t, t2) && equal (v, v2) && equal (b, b2)
+        Let _ t2 v2 b2 _ => equal (t, t2) && equal (v, v2) && equal (b, b2)
         _ => false
 
     (** Whether two universe argument lists agree position by position. *)
     export equalLevels (left, right) = equalBy (\(a, b) => Levels::equal a b, left, right)
 
     equalProj (family, index, target, right) = match right
-        Proj other field value => family == other && index == field && equal (target, value)
+        Proj other field value _ => family == other && index == field && equal (target, value)
         _ => false
 
     equalNatural (value, right) = match right

@@ -15,37 +15,54 @@ type NumericStep = NumericReduced Term | NoNumericRule
 module Numeric
     (** The candidate step for one weak-head application spine. *)
     export step (env, term) = match term
-        App head right => binaryHead (env, head, right)
+        App head right _ => binaryHead (env, head, right)
         _ => NoNumericRule
 
     binaryHead (env, head, right) = match head
-        App function left => matched (env, function, left, right)
+        App function left _ => matched (env, function, left, right)
         _ => NoNumericRule
 
     (** Whether the environment carries the exact pinned closure the
         numeric rules assume; exposed so an integrator and the tests can
         assert the guard itself, not only its shadow on `step`. *)
-    export pinned (env) = canonical env
+    export pinned (env) = env.numericBase
+
+    (** Whether adding or changing `name` can affect the pinned numeric closure. *)
+    export watches (name) = match name
+        "Nat" | "Nat.zero" | "Nat.succ" | "Nat.rec" | "Nat.below" | "Nat.beq.match_1" | "Nat.ble" | "Nat.brecOn" | "Nat.brecOn.go" | "Nat.casesOn" | "Unit" | "Unit.unit" | "PUnit" | "PUnit.unit" | "PUnit.rec" | "PProd" | "PProd.mk" | "PProd.rec" | "Bool" | "Bool.false" | "Bool.true" | "Bool.rec" | "Nat.beq" | "Nat.add" | "Nat.add.match_1" | "Nat.mul" | "Nat.mul.match_1" | "OfNat.ofNat" | "instOfNatNat" | "OfNat" | "OfNat.mk" | "OfNat.rec" | "Nat.pow" | "Nat.pow.match_1" => true
+        _ => false
+
+    (** Verified pinned numeric closure flags cached on `Env`, recomputed only
+        when a watched declaration is added or mutated. *)
+    export pinFlags (env) = match canonical env
+        false => Env(decls = env.decls, order = env.order, numericBase = false, numericEq = false, numericMul = false, numericPow = false)
+        true => pinFlagsFromBase env
+
+    pinFlagsFromBase (env) =
+        eqOk = pinnedAll (env, NumericCanonical::equality ())
+        mulOk = pinnedAll (env, NumericCanonical::multiplication ())
+        powOk = mulOk && pinnedAll (env, NumericCanonical::power ())
+        Env(decls = env.decls, order = env.order, numericBase = true, numericEq = eqOk, numericMul = mulOk, numericPow = powOk)
 
     matched (env, head, left, right) = match head
         Const name levels => binaryConstant (env, name, levels, left, right)
         _ => NoNumericRule
 
-    (** Only the saturated primitive heads at no universe arguments. *)
-    binaryConstant (env, name, levels, left, right) = match (name == "Nat.ble" || name == "Nat.beq" || name == "Nat.mul" || name == "Nat.pow") && isEmpty levels
+    (** Only the saturated primitive heads at no universe arguments, gated by
+        the cached verified flags on `env`. *)
+    binaryConstant (env, name, levels, left, right) = match isEmpty levels && operationEnabled (env, name)
         false => NoNumericRule
-        true => match validLiterals left && validLiterals right
+        true => match Terms::validLiterals left && Terms::validLiterals right
             true => numerals (env, left, right, name)
             false => NoNumericRule
 
-    validLiterals (term) = match term
-        NatLit value => Naturals::canonical value
-        App head arg => validLiterals head && validLiterals arg
-        Lam _ domain body => validLiterals domain && validLiterals body
-        Pi _ domain body => validLiterals domain && validLiterals body
-        Let _ ty value body => validLiterals ty && validLiterals value && validLiterals body
-        Proj _ _ target => validLiterals target
-        _ => true
+    operationEnabled (env, name) = match name
+        "Nat.ble" => env.numericBase
+        "Nat.beq" => env.numericEq
+        "Nat.add" => env.numericMul
+        "Nat.mul" => env.numericMul
+        "Nat.pow" => env.numericPow
+        _ => false
 
     (** Both operands decode before anything expensive happens: a variable,
         a partial application or a non-numeral never allocates the pinned
@@ -93,25 +110,19 @@ module Numeric
     (** Checked arithmetic only after the structural guard: a forged or
         partial environment keeps the ordinary reduction and never receives
         canonical `<=` semantics. *)
-    guarded (env, left, right, operation) = match canonical env
-        false => NoNumericRule
-        true => match operation
-            "Nat.ble" => NumericReduced (boolean (Naturals::le (left, right)))
-            "Nat.beq" => equality (env, left, right)
-            "Nat.mul" => multiplication (env, left, right)
-            "Nat.pow" => power (env, left, right)
-            _ => NoNumericRule
-
-    multiplication (env, left, right) = computed (pinnedAll (env, NumericCanonical::multiplication ()), \() => Naturals::multiply (left, right))
-
-    (** `Nat.beq` decides literal equality only with its own tree pinned. *)
-    equality (env, left, right) = match pinnedAll (env, NumericCanonical::equality ())
-        false => NoNumericRule
-        true => NumericReduced (boolean (Naturals::equal (left, right)))
-
-    (** `Nat.pow` computes only with every multiplication and power tree pinned:
-        its body multiplies, so a forged `Nat.mul` must disable it too. *)
-    power (env, left, right) = computed (pinnedAll (env, NumericCanonical::multiplication ()) && pinnedAll (env, NumericCanonical::power ()), \() => Naturals::power (left, right))
+    guarded (env, left, right, operation) = match operation
+        "Nat.ble" => match env.numericBase
+            true => NumericReduced (boolean (Naturals::le (left, right)))
+            false => NoNumericRule
+        "Nat.beq" => match env.numericEq
+            true => NumericReduced (boolean (Naturals::equal (left, right)))
+            false => NoNumericRule
+        "Nat.add" => match env.numericMul
+            true => NumericReduced (NatLit (Naturals::add (left, right)))
+            false => NoNumericRule
+        "Nat.mul" => computed (env.numericMul, \() => Naturals::multiply (left, right))
+        "Nat.pow" => computed (env.numericPow, \() => Naturals::power (left, right))
+        _ => NoNumericRule
 
     // The literal `compute` yields when `pinned` holds, else no rule: the pin,
     // not the arithmetic, decides.

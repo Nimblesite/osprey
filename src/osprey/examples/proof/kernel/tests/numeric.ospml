@@ -49,7 +49,7 @@ module NumericTests
         false => limbs [value]
     word () = limbs [294967296, 4]
     (** `name` at universe arguments `levels`, applied to two term arguments. *)
-    applyTwoAt (name, levels, left, right) = App (App (Const name levels) left) right
+    applyTwoAt (name, levels, left, right) = Terms::app (Terms::app (Const name levels, left), right)
     ble (left, right) = applyTwoAt ("Nat.ble", [], left, right)
     outcome (env, term) = match Numeric::step (env, term)
         NoNumericRule => "disabled"
@@ -78,12 +78,17 @@ module NumericTests
 
     (** The literal two wrapped in two successors. *)
     nested () = successor (successor (small 2))
-    beta (value) = App (Lam "n" (Const "Nat" []) (Support::applied ("Nat.succ"))) value
-    identity (value) = App (Lam "n" (Const "Nat" []) (BVar 0)) value
-    successor (value) = App (Const "Nat.succ" []) value
+    beta (value) = Terms::app (Terms::lam ("n", Const "Nat" [], Support::applied ("Nat.succ")), value)
+    identity (value) = Terms::app (Terms::lam ("n", Const "Nat" [], BVar 0), value)
+    successor (value) = Terms::app (Const "Nat.succ" [], value)
+    added (left, right) = applyTwoAt ("Nat.add", [], left, right)
     multiplied (left, right) = applyTwoAt ("Nat.mul", [], left, right)
 
     products (env) =
+        test ("checked addition two plus three", \() => expect (outcome (env, added (small 2, small 3)), "reduced:5"))
+        test ("checked addition beyond machine limb", \() => expect (outcome (env, added (word (), small 1)), "reduced:4294967297"))
+        refused (env, "symbolic addition stays on ordinary reduction", added (BVar 0, small 3))
+        forged (mutated (env, "Nat.add", Definition (zeroFunction ())), "forged addition body disables addition", added (small 2, small 3))
         productCase (env, "checked multiplication two times three", small 2, small 3, "6")
         productCase (env, "checked multiplication three times two", small 3, small 2, "6")
         productCase (env, "checked multiplication zero times word", small 0, word (), "0")
@@ -109,7 +114,7 @@ module NumericTests
             NumericReduced actual => expect (Terms::equal (actual, NatLit expected), true)
             NoNumericRule => expect ("disabled", "a checked numeric multiplication")
 
-    zeroFunction () = Lam "a" (Const "Nat" []) (Lam "b" (Const "Nat" []) (Const "Nat.zero" []))
+    zeroFunction () = Terms::lam ("a", Const "Nat" [], Terms::lam ("b", Const "Nat" [], Const "Nat.zero" []))
 
     (** The two operand pairs every differential name reads, in order. *)
     differentialPairs () = [[small 2, small 3], [small 3, small 2]]
@@ -125,7 +130,7 @@ module NumericTests
 
     (** `decl`'s definition body wrapped as `(fun f => body) f` and re-checked at its own type. *)
     betaReference (env, decl) = match decl.body
-        Definition value => checkedBeta (env, decl, App (Lam "f" decl.ty (BVar 0)) value)
+        Definition value => checkedBeta (env, decl, Terms::app (Terms::lam ("f", decl.ty, BVar 0), value))
         _ => Error(message = "the numeric reference is not a definition")
 
     checkedBeta (env, decl, value) = match Infer::check (env, [], value, decl.ty)
@@ -146,8 +151,8 @@ module NumericTests
     disabled (env) =
         refusedLeft (env, "variable left", BVar 0)
         refused (env, "variable right", ble (small 3, BVar 0))
-        refused (env, "partial application", App (Const "Nat.ble" []) (small 2))
-        refused (env, "extra application", App (ble (small 2, small 3)) (small 0))
+        refused (env, "partial application", Terms::app (Const "Nat.ble" [], small 2))
+        refused (env, "extra application", Terms::app (ble (small 2, small 3), small 0))
         refused (env, "universe arguments", applyTwoAt ("Nat.ble", [Succ Zero], small 2, small 3))
         refusedLeft (env, "malformed zero literal before normalization", limbs [0])
         refusedLeft (env, "malformed high limb before normalization", limbs [1000000000])
@@ -184,7 +189,7 @@ module NumericTests
         Error message => Error(message = message)
         Success decl => apply decl
     mutated (env, name, body) = withDeclaration (env, name, \decl => Success(value = replaced (env, decl(body = body))))
-    replaced (env, decl) = Env(decls = mapSet (env.decls, decl.name, decl), order = env.order)
+    replaced (env, decl) = Environment::withPins (mapSet (env.decls, decl.name, decl), env.order)
     changedDeclaration (env, name, changeType) = withDeclaration (env, name, \decl => Success(value = replaced (env, retyped (decl, changeType))))
 
     (** `decl` retyped to plain `Nat`, or given a universe parameter. *)
@@ -221,7 +226,7 @@ module NumericTests
     (** The symbolic product is well typed and its outcome is a refusal. *)
     shortCircuitLoaded (env) = shortCircuitTyped (env, symbolicProduct 32)
 
-    shortCircuitTyped (env, term) = checkedOr (Infer::infer (env, [], Lam "n" (Const "Nat" []) term), "symbolic product is well typed",
+    shortCircuitTyped (env, term) = checkedOr (Infer::infer (env, [], Terms::lam ("n", Const "Nat" [], term)), "symbolic product is well typed",
         \_ => expect (outcome (env, term), "disabled"))
 
     symbolicProduct depth = match depth == 0

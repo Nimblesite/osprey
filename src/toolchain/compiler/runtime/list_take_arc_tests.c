@@ -59,17 +59,15 @@ static int count_copies(int prepend, int64_t n) {
 }
 
 // [GC-ARC-PERCEUS] Reuse (Perceus TR §2.4): a list nothing else holds is
-// extended in place and the same header comes back, its count still one. An
-// append copies only when the tail chunk is full; a prepend when the front
-// chunk has to settle into the tree, and for the first two, which open it.
+// extended in place and the same header comes back, its count still one. Both
+// append and prepend copy only when a 32-element chunk fills (1 + (n-1)/32).
 static void t_take_extends_a_sole_owner_in_place(void) {
   for (int s = 1; s < TAKE_SIZE_COUNT; s++) {
     int64_t n = TAKE_SIZES[s];
     for (int prepend = 0; prepend < 2; prepend++) {
       size_t base = osp_arc_live_objects();
-      int settled = prepend ? 2 + (int)((n - 2) / OSPREY_LIST_BRANCH)
-                            : 1 + (int)((n - 1) / OSPREY_LIST_BRANCH);
-      CHECK(count_copies(prepend, n) == (prepend && n == 1 ? 1 : settled));
+      int settled = 1 + (int)((n - 1) / OSPREY_LIST_BRANCH);
+      CHECK(count_copies(prepend, n) == settled);
       CHECK(osp_arc_live_objects() == base);
     }
   }
@@ -334,12 +332,43 @@ static void t_string_length_follows_the_block(void) {
   CHECK(osp_arc_live_objects() == base + 1); // the immortal stays, by design
 }
 
+// [MEM-OWNERSHIP-STATIC-SHARING] Lent views and stack-backed `view_into` keep
+// zero extra references, refuse in-place `_take` reuse, and pair cleanly with
+// single-call `osprey_list_try_get`.
+static void t_views_and_try_get_under_arc(void) {
+  size_t base = osp_arc_live_objects();
+  OspreyList *list = osprey_list_empty();
+  for (int64_t i = 39; i >= 0; i--) list = osprey_list_prepend_take(list, i, 0);
+  CHECK(osprey_list_view(NULL, 0) == osprey_list_empty());
+  CHECK(osprey_list_view(list, 100) == osprey_list_empty());
+  OspreyList *lent = osprey_list_view(list, 3);
+  int64_t out = -1;
+  CHECK(osprey_list_length(lent) == 37 && osprey_list_try_get(lent, 0, &out) == 1 && out == 3);
+  CHECK(osprey_list_try_get(lent, -1, &out) == 0 && osprey_list_try_get(lent, 37, &out) == 0);
+  OspreyList *grown = osprey_list_append_take(lent, 99, 0);
+  CHECK(grown != lent && osprey_list_length(grown) == 38);
+  osp_release(grown);
+  int64_t storage[7];
+  OspreyList *dst = (OspreyList *)(void *)storage;
+  CHECK(osprey_list_length(osprey_list_view_into(dst, NULL, 0)) == 0);
+  CHECK(osprey_list_length(osprey_list_view_into(dst, list, 100)) == 0);
+  OspreyList *cur = osprey_list_view_into(dst, list, -1);
+  for (int64_t i = 0; i < 40; i++) {
+    CHECK(osprey_list_try_get(cur, 0, &out) == 1 && out == i);
+    cur = osprey_list_view_into(dst, cur, 1);
+  }
+  CHECK(osprey_list_length(cur) == 0);
+  osp_release(list);
+  CHECK(osp_arc_live_objects() == base);
+}
+
 // The cases only a reference count can pose; each holds its own baseline.
 static void run_arc_only_scenarios(void) {
   t_take_extends_a_sole_owner_in_place();
   t_sole_owner_gates_the_in_place_write();
   t_take_releases_a_stale_slot_once();
   t_take_leaves_the_immortal_singleton_alone();
+  t_views_and_try_get_under_arc();
   t_string_length_refuses_what_is_no_string();
   t_string_length_is_the_owned_length();
   t_string_length_follows_the_block();

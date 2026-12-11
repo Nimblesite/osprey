@@ -30,6 +30,18 @@ jobs:
       - name: Setup Osprey Compiler
         uses: ./.github/actions/setup-osprey-compiler
 
+      - name: Cache instrumented Rust test build
+        uses: actions/cache@v6
+        with:
+          path: target/llvm-cov-target
+          key: ${{ runner.os }}-llvm-cov-main-${{ hashFiles('src/toolchain/Cargo.lock', 'src/toolchain/Cargo.toml', '.github/actions/setup-osprey-compiler/action.yml') }}
+          restore-keys: ${{ runner.os }}-llvm-cov-
+
+      - name: Seed instrumented Rust test build cache
+        run: |
+          bash scripts/ci/install-cargo-llvm-cov.sh
+          cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-run
+
   macos:
     name: Seed macOS caches
     runs-on: macos-latest

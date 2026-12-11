@@ -79,10 +79,10 @@ module Reduce
 
     (** The one step `term`'s own shape allows. *)
     focus (env, term) = match term
-        App _ _ => numericApp (env, term, Numeric::step (env, term))
-        Let _ _ value body => Again (Terms::instantiate (body, value))
+        App _ _ _ => numericApp (env, term, Numeric::step (env, term))
+        Let _ _ value body _ => Again (Terms::instantiate (body, value))
         Const name levels => whnfConst (env, term, name, levels)
-        Proj family index target => Suspend target (AwaitProject family index term)
+        Proj family index target _ => Suspend target (AwaitProject family index term)
         NatLit value => Whnf (naturalHead value)
         other => Whnf other
 
@@ -99,7 +99,7 @@ module Reduce
     (** A literal exposes just one constructor, keeping arbitrary values
         compact while allowing the ordinary checked Nat recursor to fire. *)
     naturalHead (value) = match Naturals::predecessor value
-        Success previous => App (Const "Nat.succ" []) (NatLit previous)
+        Success previous => Terms::app (Const "Nat.succ" [], NatLit previous)
         Error _ => Const "Nat.zero" []
 
     (** A checked projection reduces only at its own constructor's field.
@@ -136,12 +136,12 @@ module Reduce
     appliedHead (env, head, args) = match args
         [] => Whnf head
         _ => match head
-            Lam _ _ _ => betaApplied (env, consumed (head, args, []))
-            App _ _ => iota (env, Terms::apps (head, args))
+            Lam _ _ _ _ => betaApplied (env, consumed (head, args, []))
+            App _ _ _ => iota (env, Terms::apps (head, args))
             _ => iotaSpine (env, Terms::apps (head, args), Spine(spineHead = head, spineArgs = args))
 
     consumed (term, args, values) = match term
-        Lam _ _ body => match args
+        Lam _ _ body _ => match args
             [] => stopped (term, args, values)
             [arg, ...rest] => consumed (body, rest, listPrepend (values, arg))
         _ => stopped (term, args, values)
@@ -202,7 +202,7 @@ module Reduce
         false => Whnf term
         true => match listGet (args, 3)
             Success function => match listGet (parts, 2)
-                Success representative => Again (Terms::apps (App function representative, Terms::suffix (args, satAdd at 1)))
+                Success representative => Again (Terms::apps (Terms::app (function, representative), Terms::suffix (args, satAdd at 1)))
                 Error _ => Whnf term
             Error _ => Whnf term
 
@@ -270,7 +270,7 @@ module Reduce
     appliedType (ty, args) = match args
         [] => Success(value = ty)
         [arg, ...rest] => match ty
-            Pi _ _ body => appliedType (Terms::instantiate (body, arg), rest)
+            Pi _ _ body _ => appliedType (Terms::instantiate (body, arg), rest)
             _ => Error(message = "constructor parameters do not match its type")
 
     kTyped (env, term, spine, decl, elim, levels, at, rule, candidate, result) = match result
@@ -299,8 +299,8 @@ module Reduce
     contextual (env, context, term) = contextualHead (env, context, whnf (env, term))
 
     contextualHead (env, context, term) = match term
-        App _ _ => contextualSpine (env, context, term, Terms::spine term)
-        Proj family index target => contextualStep (env, context, term, settled (env, projection (env, term, family, index, Terms::spine (contextual (env, context, target)))))
+        App _ _ _ => contextualSpine (env, context, term, Terms::spine term)
+        Proj family index target _ => contextualStep (env, context, term, settled (env, projection (env, term, family, index, Terms::spine (contextual (env, context, target)))))
         _ => term
 
     contextualSpine (env, context, term, spine) = match spine.spineHead
@@ -351,7 +351,7 @@ module Reduce
 
     etaFields (family, major, count, index) = match index >= count
         true => []
-        false => listPrepend (etaFields (family, major, count, satAdd index 1), Proj family index major)
+        false => listPrepend (etaFields (family, major, count, satAdd index 1), Terms::proj (family, index, major))
 
     contextualCandidate (env, context, term, spine, decl, levels, elim, ty, candidate) = match Infer::check (env, context, candidate, ty)
         Error _ => term
@@ -407,7 +407,7 @@ module Reduce
 
     structureFields (env, context, other, proofs, family, fields, index) = match fields
         [] => true
-        [field, ...rest] => structureProjection (env, context, field, Proj family index other, proofs) && structureFields (env, context, other, proofs, family, rest, satAdd index 1)
+        [field, ...rest] => structureProjection (env, context, field, Terms::proj (family, index, other), proofs) && structureFields (env, context, other, proofs, family, rest, satAdd index 1)
 
     structureProjection (env, context, field, projected, proofs) = match Infer::infer (env, context, projected)
         Success _ => conversion (env, context, field, projected, proofs)
@@ -441,34 +441,34 @@ module Reduce
             [other, ...others] => conversion (env, context, first, other, proofs) && allConvert (env, context, rest, others, proofs)
 
     normal (env, context, left, right, proofs) = match left
-        App f a => appEq (env, context, f, a, right, proofs)
-        Lam x a f => lamEq (env, context, x, a, f, right, proofs)
-        Pi x a f => piEq (env, context, x, a, f, right, proofs)
-        Let _ _ _ _ => false
-        Proj family index target => projectionEq (env, context, family, index, target, right, proofs)
+        App f a _ => appEq (env, context, f, a, right, proofs)
+        Lam x a f _ => lamEq (env, context, x, a, f, right, proofs)
+        Pi x a f _ => piEq (env, context, x, a, f, right, proofs)
+        Let _ _ _ _ _ => false
+        Proj family index target _ => projectionEq (env, context, family, index, target, right, proofs)
         NatLit value => naturalEqual (env, context, value, right, proofs)
         other => Terms::equal (other, right)
 
     projectionEq (env, context, family, index, target, right, proofs) = match right
-        Proj other field value => family == other && index == field && conversion (env, context, target, value, proofs)
-        Lam name domain body => eta (env, context, name, domain, body, Proj family index target, proofs)
+        Proj other field value _ => family == other && index == field && conversion (env, context, target, value, proofs)
+        Lam name domain body _ => eta (env, context, name, domain, body, Terms::proj (family, index, target), proofs)
         _ => false
 
     appEq (env, context, f, a, right, proofs) = match right
-        App g b => conversion (env, context, f, g, proofs) && conversion (env, context, a, b, proofs)
-        Lam y domain body => eta (env, context, y, domain, body, App f a, proofs)
+        App g b _ => conversion (env, context, f, g, proofs) && conversion (env, context, a, b, proofs)
+        Lam y domain body _ => eta (env, context, y, domain, body, Terms::app (f, a), proofs)
         _ => false
 
     lamEq (env, context, name, domain, body, right, proofs) = match right
-        Lam _ otherDomain otherBody => conversion (env, context, domain, otherDomain, proofs) && underBinder (env, context, name, domain, body, otherBody, proofs)
+        Lam _ otherDomain otherBody _ => conversion (env, context, domain, otherDomain, proofs) && underBinder (env, context, name, domain, body, otherBody, proofs)
         other => eta (env, context, name, domain, body, other, proofs)
 
     piEq (env, context, name, domain, body, right, proofs) = match right
-        Pi _ otherDomain otherBody => conversion (env, context, domain, otherDomain, proofs) && underBinder (env, context, name, domain, body, otherBody, proofs)
+        Pi _ otherDomain otherBody _ => conversion (env, context, domain, otherDomain, proofs) && underBinder (env, context, name, domain, body, otherBody, proofs)
         _ => false
 
     (** Compare two bodies under one more binder of the given type. *)
     underBinder (env, context, name, domain, left, right, proofs) = conversion (env, listPrepend (context, Binder(name = name, ty = domain)), left, right, proofs)
 
     (** η: `fun x => body` equals `other` when `body` equals `other x`. *)
-    eta (env, context, name, domain, body, other, proofs) = underBinder (env, context, name, domain, body, App (Terms::shift (other, 0, 1)) (BVar 0), proofs)
+    eta (env, context, name, domain, body, other, proofs) = underBinder (env, context, name, domain, body, Terms::app (Terms::shift (other, 0, 1), BVar 0), proofs)

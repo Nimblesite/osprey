@@ -10,6 +10,62 @@ pub(crate) fn transfer_or_retain(cg: &mut Codegen, value: &Value) {
     }
 }
 
+/// Hand one reference to a loop accumulator slot at iteration end: any owner
+/// still in the closing iteration frame moves before the frame drops; anything
+/// from an outer scope is retained [GC-ARC-PERCEUS].
+pub(crate) fn transfer_iteration_or_retain(cg: &mut Codegen, value: &Value) {
+    if !value.ty.is_managed_ptr() || consume_into_store(cg, &value.operand) {
+        return;
+    }
+    if !take_current_frame_owner(cg, &value.operand) {
+        super::escape_retain(cg, value);
+    }
+}
+
+fn take_current_frame_owner(cg: &mut Codegen, operand: &str) -> bool {
+    let operand = super::aliases::root(cg, operand).to_owned();
+    let Some(frame) = cg.arc.frames.last_mut() else {
+        return false;
+    };
+    let Some(at) = frame.iter().rposition(|e| e.operand == operand && !e.lent) else {
+        return false;
+    };
+    let slot = frame.remove(at).slot;
+    cg.emit(format!("store i8* null, i8** {slot}"));
+    true
+}
+
+/// Transfer an iteration-owned value into a self-TCO back-edge slot without
+/// mutating the ledger (sibling match arms keep their entries), avoiding a
+/// redundant `osp_retain` + `osp_release` pair right before `release_frames_from`.
+pub(crate) fn transfer_loop_owner_or_retain(
+    cg: &mut Codegen,
+    value: &Value,
+    loop_frame_depth: usize,
+    moved_slots: &mut std::collections::HashSet<String>,
+) {
+    if !value.ty.is_managed_ptr() || consume_into_store(cg, &value.operand) {
+        return;
+    }
+    let operand = super::aliases::root(cg, &value.operand).to_owned();
+    let slot = cg
+        .arc
+        .frames
+        .get(loop_frame_depth..)
+        .into_iter()
+        .flatten()
+        .rev()
+        .flat_map(|frame| frame.iter().rev())
+        .find(|e| e.operand == operand && !e.lent && !moved_slots.contains(&e.slot))
+        .map(|e| e.slot.clone());
+    if let Some(slot) = slot {
+        let _ = moved_slots.insert(slot.clone());
+        cg.emit(format!("store i8* null, i8** {slot}"));
+    } else {
+        super::escape_retain(cg, value);
+    }
+}
+
 /// The file-scope binding `name` hands its module global the reference it
 /// holds on `operand`: the one the binding owns, or a fresh copy made to store.
 /// False when the ledger holds neither, and the global must count its own.

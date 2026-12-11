@@ -460,7 +460,7 @@ test('package source coverage runs independently and blocks the required coverag
 
 test('C runtime coverage consumes reports from a single instrumented test run', () => {
   const runtime = ciJob('test-c-runtime')
-  assert.match(buildJob, /make -j2 _build_c_runtime_tests/)
+  assert.match(buildJob, /make -j"\$\(getconf _NPROCESSORS_ONLN\)" _build_c_runtime_tests/)
   assert.match(buildJob, /name: c-runtime-tests/)
   assert.match(runtime, /name: c-runtime-tests/)
   assert.match(runtime, /make -j2 _test_c_runtime/)

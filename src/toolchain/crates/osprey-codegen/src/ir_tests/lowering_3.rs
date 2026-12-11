@@ -372,20 +372,20 @@ fn a_bound_string_list_is_settled_once_at_its_binding() {
          print(total)",
     );
     let main = main_calls_once(&ir, "call i8* @osprey_list_builder_new_of(i32 1)");
-    sealed_before(&main, "@osprey_list_in_bounds");
+    sealed_before(&main, "@osprey_list_try_get");
 }
 
 #[test]
 fn list_get_and_contains_runtime_calls() {
-    // listGet (bounds-checked Result) and listContains (linear scan with
-    // both the int and string equality paths).
+    // listGet (single-call bounds-checked Result, #520) and listContains
+    // (linear scan with both the int and string equality paths).
     let ir = main_body(
         "let xs = listAppend(listAppend(List(), 1), 2)\n\
          let ss = listAppend(List(), \"hi\")\n\
          print(\"c=${listContains(xs, 2)} s=${listContains(ss, \"hi\")}\")\n\
          match listGet(xs, 0) { Success { value } => print(\"v=${value}\") Error { message } => print(\"no\") }",
     );
-    shows(&ir, &["osprey_list_in_bounds", "@osp_string_compare"]);
+    shows(&ir, &["osprey_list_try_get", "@osp_string_compare"]);
 }
 
 // ---- algebraic effects: handler-owned state (effects.rs) ----

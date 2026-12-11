@@ -266,15 +266,7 @@ pub(crate) fn acc_step(
 ) -> Result<()> {
     let a = cg.emit_reg(format!("load i64, i64* {acc}"));
     let acc_val = rebuild_acc(cg, &a, tmpl);
-    // The step owns the accumulator it is given, so a step that derives the
-    // next version takes the old one by move (under counting, the runtime then
-    // extends an unshared accumulator in place); whatever it does not take
-    // dies with the step [MEM-OWNERSHIP-STATIC-SHARING] [GC-ARC-PERCEUS].
-    let given = acc_val.ty.is_managed_ptr() && callback::takes_accumulator(cg, combine);
-    if given {
-        crate::arc::own(cg, &acc_val);
-    }
-    let new = invoke(cg, combine, vec![acc_val, elem])?;
+    let new = callback::invoke_fold_step(cg, combine, acc_val, elem)?;
     let new = match tmpl.result_inner {
         Some(inner) if new.result_inner.is_some() => {
             crate::result::repack_to_inner(cg, new, inner)?
@@ -282,15 +274,8 @@ pub(crate) fn acc_step(
         Some(inner) => crate::result::make_ok(cg, new, inner)?,
         None => crate::cast::coerce_to(cg, new, tmpl.ty)?,
     };
-    // Move a fresh callback result into the loop slot; otherwise retain the
-    // borrowed incoming value before releasing the old accumulator. Returning
-    // `acc` unchanged must keep it alive. [GC-ARC-PERCEUS]
     if new.ty.is_managed_ptr() {
-        crate::arc::transfer_or_retain(cg, &new);
-        if !given {
-            let old = cg.emit_reg(format!("inttoptr i64 {a} to i8*"));
-            crate::arc::release_operand(cg, &old);
-        }
+        crate::arc::transfer_iteration_or_retain(cg, &new);
     }
     let new = box_to_i64(cg, new);
     cg.emit(format!("store i64 {}, i64* {acc}", new.operand));

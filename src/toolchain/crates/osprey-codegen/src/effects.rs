@@ -33,7 +33,7 @@ pub(crate) use captures::{captured_mut_vars, captured_mut_vars_in_stmts};
 pub(crate) use control::gen_resume;
 use control::{gen_resuming_handler, AnswerShape, DriveArm};
 use drive::emit_drive_fn;
-pub(crate) use requests::{gen_arithmetic_request, gen_perform};
+pub(crate) use requests::{gen_arithmetic_request_op, gen_perform};
 pub(crate) use scope::{gen_instance, gen_mask};
 
 /// A parsed effect-operation signature: parameter types, the result LLVM type,

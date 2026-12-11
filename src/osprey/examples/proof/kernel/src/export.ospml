@@ -264,7 +264,7 @@ module Export
         use name <- nameIn (reading, proj, "typeName")
         use field <- intAt (proj, "idx")
         use term <- exprIn (reading, proj, "struct")
-        Success(value = setExpr (reading, index, Proj name field term))
+        Success(value = setExpr (reading, index, Terms::proj (name, field, term)))
 
     sorted (reading, json, index) = referenced (reading, json, "sort", \(tables, ref) => ExportJson::levelOf (tables, ref), \level => Success(value = setExpr (reading, index, Sort level)))
 
@@ -293,7 +293,7 @@ module Export
         use arg <- intAt (a, "arg")
         use caller <- exprAt (reading.tables, head)
         use value <- exprAt (reading.tables, arg)
-        Success(value = setExpr (reading, index, App caller value))
+        Success(value = setExpr (reading, index, Terms::app (caller, value)))
 
     (** `lam` and `forallE` differ only in the constructor; `binderInfo`
         is validated and dropped, and the name is kept for printing. *)
@@ -314,8 +314,8 @@ module Export
         Success(value = setExpr (reading, index, boundForm (lambda, name, domain, inner)))
 
     boundForm (lambda, name, domain, inner) = match lambda
-        true => Lam name domain inner
-        false => Pi name domain inner
+        true => Terms::lam (name, domain, inner)
+        false => Terms::pi (name, domain, inner)
 
     (** A let carries name, type, value and body; `nondep` is a hint and
         is dropped. *)
@@ -326,7 +326,7 @@ module Export
         use value <- exprIn (reading, letE, "value")
         letBody (reading, index, letE, name, domain, value)
 
-    letBody (reading, index, letE, name, domain, value) = Terms::upon (ExportJson::intIn (letE, "body"), \bref => Terms::upon (ExportJson::exprOf (reading.tables, bref), \inner => Success(value = setExpr (reading, index, Let name domain value inner))))
+    letBody (reading, index, letE, name, domain, value) = Terms::upon (ExportJson::intIn (letE, "body"), \bref => Terms::upon (ExportJson::exprOf (reading.tables, bref), \inner => Success(value = setExpr (reading, index, Terms::letTerm (name, domain, value, inner)))))
 
     (** A declaration line names one constant or one inductive block:
         `thm`, `def`, `axiom`, `opaque` and `inductive` are the forms the

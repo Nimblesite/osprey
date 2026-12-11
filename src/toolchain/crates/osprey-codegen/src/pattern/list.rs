@@ -24,10 +24,15 @@ use osprey_ast::{Expr, MatchArm, Pattern};
 /// [`crate::listlit::gen_index`] reads its element type off the literal's owner
 /// tag. A literal carries no `payload_owner`, so the rebuilt value loses no
 /// element-owner information the guarded arms could have used.
-pub(super) fn gen_list_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]) -> Result<Value> {
+pub(super) fn gen_list_match(
+    cg: &mut Codegen,
+    disc: &Value,
+    scrut_ident: Option<&str>,
+    arms: &[MatchArm],
+) -> Result<Value> {
     let original = crate::cast::coerce_to(cg, disc.clone(), LType::Ptr)?;
     let list_val = runtime(cg, disc.clone())?;
-    let len = cg.call("i64", "osprey_list_length", "i8*", &[&list_val.operand]);
+    let len = inline_list_length(cg, &list_val.operand);
     let (end, mut phi_in, last, mark) = match_state(cg, arms);
 
     for (i, arm) in arms.iter().enumerate() {
@@ -51,27 +56,71 @@ pub(super) fn gen_list_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]) 
             super::nested::bind(cg, captured)?;
             let tail = rest
                 .as_deref()
-                .filter(|name| !returns_prefix(&arm.body, elements, name));
-            bind_list_arm(cg, &list_val, &[], tail, n);
+                .filter(|name| *name != "_" && body_references(&arm.body, name));
+            let stack =
+                tail.is_some_and(|name| can_stack_view(cg, scrut_ident, elements, &arm.body, name));
+            bind_list_arm_mode(cg, &list_val, &[], tail, n, stack);
             Ok(())
         })?;
     }
     finish_phi(cg, &phi_in, &end, mark)
 }
 
-/// A prefix projection only borrows its chosen element. No tail view escapes.
-fn returns_prefix(body: &Expr, elements: &[Pattern], tail: &str) -> bool {
-    match body {
-        Expr::Block {
-            statements,
-            value: Some(value),
-            ..
-        } if statements.is_empty() => returns_prefix(value, elements, tail),
-        Expr::Identifier(id) if id != tail => elements
-            .iter()
-            .any(|p| matches!(p, Pattern::Binding(name) if name == id)),
-        _ => false,
+/// Inline null-checked load of `OspreyList.length` (at byte offset 0).
+fn inline_list_length(cg: &mut Codegen, list_ptr: &str) -> String {
+    let is_null = cg.emit_reg(format!("icmp eq i8* {list_ptr}, null"));
+    let (null_bb, non_null_bb, done_bb) = cg.diamond(&is_null);
+    cg.start_block(&null_bb);
+    cg.emit(format!("br label %{done_bb}"));
+    cg.start_block(&non_null_bb);
+    let p = cg.emit_reg(format!("bitcast i8* {list_ptr} to i64*"));
+    let n = cg.emit_reg(format!("load i64, i64* {p}"));
+    cg.emit(format!("br label %{done_bb}"));
+    cg.start_block(&done_bb);
+    cg.emit_reg(format!(
+        "phi i64 [ 0, %{null_bb} ], [ {n}, %{non_null_bb} ]"
+    ))
+}
+
+fn body_references(body: &Expr, name: &str) -> bool {
+    let mut free = std::collections::BTreeSet::new();
+    osprey_ast::freevars::free_idents(body, &mut free);
+    free.contains(name)
+}
+
+fn can_stack_view(
+    cg: &Codegen,
+    scrut_ident: Option<&str>,
+    elements: &[Pattern],
+    body: &Expr,
+    tail_name: &str,
+) -> bool {
+    if !crate::arc::expr_non_escaping(cg, body, tail_name) {
+        return false;
     }
+    if let Some(scrut) = scrut_ident
+        && scrut != tail_name
+        && !crate::arc::expr_non_escaping(cg, body, scrut)
+    {
+        return false;
+    }
+    if let Some(loop_state) = &cg.tail.active {
+        if let Some(scrut) = scrut_ident
+            && scrut != tail_name
+            && !elements.iter().any(|p| {
+                osprey_ast::freevars::pattern_bindings(p)
+                    .iter()
+                    .any(|b| b == scrut)
+            })
+            && body_references(body, scrut)
+        {
+            return false;
+        }
+        if body_references(body, &loop_state.name) {
+            return scrut_ident.is_some_and(|s| loop_state.is_borrowed_view(s));
+        }
+    }
+    true
 }
 
 /// Bind a matched list arm's prefix elements (`osprey_list_get(l, i)`) and its
@@ -84,13 +133,25 @@ fn returns_prefix(body: &Expr, elements: &[Pattern], tail: &str) -> bool {
 /// reference with no count, and the `i64` spelling keeps the ARC ledger from
 /// ever registering it as an owner — so nothing dups it and nothing drops it,
 /// and it stays valid exactly as long as the scrutinee does. The `...rest`
-/// view below is the opposite: a real +1 the arm owns. [GC-ARC-PERCEUS]
+/// view below is either a stack-allocated non-escaping view (0 heap allocs,
+/// 0 retains, 0 drops) or a real +1 heap view the arm owns. [GC-ARC-PERCEUS]
 pub(super) fn bind_list_arm(
     cg: &mut Codegen,
     list_val: &Value,
     elements: &[Pattern],
     rest: Option<&str>,
     n: usize,
+) {
+    bind_list_arm_mode(cg, list_val, elements, rest, n, false);
+}
+
+fn bind_list_arm_mode(
+    cg: &mut Codegen,
+    list_val: &Value,
+    elements: &[Pattern],
+    rest: Option<&str>,
+    n: usize,
+    stack_view: bool,
 ) {
     for (idx, el) in elements.iter().enumerate() {
         if let Pattern::Binding(name) = el {
@@ -99,6 +160,14 @@ pub(super) fn bind_list_arm(
         }
     }
     if let Some(name) = rest {
+        if stack_view {
+            let v = view_on_stack(cg, list_val, n);
+            if cg.ownership.on {
+                crate::arc::mark_lent(cg, &v);
+            }
+            bind_value(cg, name.to_string(), v);
+            return;
+        }
         // Under ownership the tail is a view lent by the matched list: it takes no
         // reference to the nodes it shares, frees only its own header, and may
         // not be stored or returned [MEM-OWNERSHIP-STATIC-SHARING].
@@ -113,17 +182,24 @@ pub(super) fn bind_list_arm(
                 "osprey_list_drop"
             },
         );
-        // `osprey_list_drop` returns +1 on EVERY path (fresh view or retained
-        // alias, plan 0011 M4a), so the arm owns it and must drop it at region
-        // end — without this a `[head, ...tail]` recursion leaks one list
-        // header (and, before the O(1)-view rewrite, a whole rebuilt trie) per
-        // step. [GC-ARC-PERCEUS]
         crate::arc::own(cg, &v);
         if lent {
             crate::arc::mark_lent(cg, &v);
         }
         bind_value(cg, name.to_string(), v);
     }
+}
+
+fn view_on_stack(cg: &mut Codegen, list_val: &Value, n: usize) -> Value {
+    let slot = cg.hoist_slot("[7 x i64]");
+    let dst = cg.emit_reg(format!("bitcast [7 x i64]* {slot} to i8*"));
+    let tail = cg.call(
+        "i8*",
+        "osprey_list_view_into",
+        "i8*, i8*, i64",
+        &[&dst, &list_val.operand, &n.to_string()],
+    );
+    tag_tail(list_val, tail)
 }
 
 /// The list after its first `n` elements, +1 and not yet owned by any region:
@@ -140,6 +216,10 @@ fn view(cg: &mut Codegen, list_val: &Value, n: usize, runtime: &str) -> Value {
         "i8*, i64",
         &[&list_val.operand, &n.to_string()],
     );
+    tag_tail(list_val, tail)
+}
+
+fn tag_tail(list_val: &Value, tail: String) -> Value {
     let tail_owner =
         crate::collections::list_owner(crate::collections::tagged_elem(list_val).as_deref());
     let mut v = Value::handle(tail, tail_owner).with_payload_owner(list_val.payload_owner.clone());

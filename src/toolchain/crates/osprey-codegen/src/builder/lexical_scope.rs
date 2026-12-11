@@ -177,6 +177,13 @@ impl Codegen {
         self.scopes.iter().rev().find_map(|s| s.get(name).cloned())
     }
 
+    /// All local names currently bound across active lexical scopes.
+    pub(crate) fn local_names(&self) -> impl Iterator<Item = &str> {
+        self.scopes
+            .iter()
+            .flat_map(|s| s.keys().map(String::as_str))
+    }
+
     /// Re-tag an already-bound name in the innermost scope that holds it. Used
     /// to record a channel's element type at the `send` that establishes it, so
     /// a later `recv` on the same binding unboxes to that type rather than to

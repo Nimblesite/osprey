@@ -155,20 +155,20 @@ module Nesting
         _ => Error(message = "internal: nested occurrence")
 
     rewriteInside (lowering, env, known, term, depth) = match term
-        App head arg => Terms::upon (rewrite (lowering, env, known, head, depth), \first => Terms::upon (rewrite (first.rewrittenLowering, env, known, arg, depth), \second => Success(value = Rewritten(rewrittenLowering = second.rewrittenLowering, rewrittenTerm = App first.rewrittenTerm second.rewrittenTerm))))
-        Lam name domain body => rewriteBound (lowering, env, known, term, name, domain, body, depth, true)
-        Pi name domain body => rewriteBound (lowering, env, known, term, name, domain, body, depth, false)
-        Proj family index target => Terms::upon (rewrite (lowering, env, known, target, depth), \first => Success(value = Rewritten(rewrittenLowering = first.rewrittenLowering, rewrittenTerm = Proj family index first.rewrittenTerm)))
-        Let name ty value body => rewriteLet (lowering, env, known, name, ty, value, body, depth)
+        App head arg _ => Terms::upon (rewrite (lowering, env, known, head, depth), \first => Terms::upon (rewrite (first.rewrittenLowering, env, known, arg, depth), \second => Success(value = Rewritten(rewrittenLowering = second.rewrittenLowering, rewrittenTerm = Terms::app (first.rewrittenTerm, second.rewrittenTerm)))))
+        Lam name domain body _ => rewriteBound (lowering, env, known, term, name, domain, body, depth, true)
+        Pi name domain body _ => rewriteBound (lowering, env, known, term, name, domain, body, depth, false)
+        Proj family index target _ => Terms::upon (rewrite (lowering, env, known, target, depth), \first => Success(value = Rewritten(rewrittenLowering = first.rewrittenLowering, rewrittenTerm = Terms::proj (family, index, first.rewrittenTerm))))
+        Let name ty value body _ => rewriteLet (lowering, env, known, name, ty, value, body, depth)
         _ => Success(value = Rewritten(rewrittenLowering = lowering, rewrittenTerm = term))
 
-    rewriteLet (lowering, env, known, name, ty, value, body, depth) = Terms::upon (rewrite (lowering, env, known, ty, depth), \first => Terms::upon (rewrite (first.rewrittenLowering, env, known, value, depth), \second => Terms::upon (rewrite (second.rewrittenLowering, env, known, body, satAdd depth 1), \third => Success(value = Rewritten(rewrittenLowering = third.rewrittenLowering, rewrittenTerm = Let name first.rewrittenTerm second.rewrittenTerm third.rewrittenTerm)))))
+    rewriteLet (lowering, env, known, name, ty, value, body, depth) = Terms::upon (rewrite (lowering, env, known, ty, depth), \first => Terms::upon (rewrite (first.rewrittenLowering, env, known, value, depth), \second => Terms::upon (rewrite (second.rewrittenLowering, env, known, body, satAdd depth 1), \third => Success(value = Rewritten(rewrittenLowering = third.rewrittenLowering, rewrittenTerm = Terms::letTerm (name, first.rewrittenTerm, second.rewrittenTerm, third.rewrittenTerm))))))
 
     rewriteBound (lowering, env, known, _term, name, domain, body, depth, lambda) = Terms::upon (rewrite (lowering, env, known, domain, depth), \first => Terms::upon (rewrite (first.rewrittenLowering, env, known, body, satAdd depth 1), \second => Success(value = Rewritten(rewrittenLowering = second.rewrittenLowering, rewrittenTerm = boundForm (lambda, name, first.rewrittenTerm, second.rewrittenTerm)))))
 
     boundForm (lambda, name, domain, body) = match lambda
-        true => Lam name domain body
-        false => Pi name domain body
+        true => Terms::lam (name, domain, body)
+        false => Terms::pi (name, domain, body)
 
     (** The occurrence replaced: the auxiliary family for it — the one
         already created for the same container, universe arguments and
@@ -306,11 +306,11 @@ module Nesting
         BVar index => match index < inner
             true => Success(value = BVar index)
             false => rebasedLoose (index, inner, depth, params)
-        App head arg => Terms::upon (rebased (head, inner, depth, params), \left => Terms::upon (rebased (arg, inner, depth, params), \right => Success(value = App left right)))
-        Lam name domain body => Terms::upon (rebased (domain, inner, depth, params), \dom => Terms::upon (rebased (body, satAdd inner 1, depth, params), \bod => Success(value = Lam name dom bod)))
-        Pi name domain body => Terms::upon (rebased (domain, inner, depth, params), \dom => Terms::upon (rebased (body, satAdd inner 1, depth, params), \bod => Success(value = Pi name dom bod)))
-        Proj family index target => Terms::upon (rebased (target, inner, depth, params), \one => Success(value = Proj family index one))
-        Let name ty value body => Terms::upon (rebased (ty, inner, depth, params), \first => Terms::upon (rebased (value, inner, depth, params), \second => Terms::upon (rebased (body, satAdd inner 1, depth, params), \third => Success(value = Let name first second third))))
+        App head arg _ => Terms::upon (rebased (head, inner, depth, params), \left => Terms::upon (rebased (arg, inner, depth, params), \right => Success(value = Terms::app (left, right))))
+        Lam name domain body _ => Terms::upon (rebased (domain, inner, depth, params), \dom => Terms::upon (rebased (body, satAdd inner 1, depth, params), \bod => Success(value = Terms::lam (name, dom, bod))))
+        Pi name domain body _ => Terms::upon (rebased (domain, inner, depth, params), \dom => Terms::upon (rebased (body, satAdd inner 1, depth, params), \bod => Success(value = Terms::pi (name, dom, bod))))
+        Proj family index target _ => Terms::upon (rebased (target, inner, depth, params), \one => Success(value = Terms::proj (family, index, one)))
+        Let name ty value body _ => Terms::upon (rebased (ty, inner, depth, params), \first => Terms::upon (rebased (value, inner, depth, params), \second => Terms::upon (rebased (body, satAdd inner 1, depth, params), \third => Success(value = Terms::letTerm (name, first, second, third)))))
         _ => Success(value = term)
 
     (** A variable outside the argument's own binders must name one of the
@@ -341,12 +341,12 @@ module Nesting
     mentionsNest (nest, term) = Terms::occurs (term, nest.nestAux) || Terms::occurs (term, "${nest.nestAux}.rec") || foldList (nest.nestCtors, false, \(seen, ctor) => seen || Terms::occurs (term, ctor.nestCtorAux))
 
     restored (nests, term, depth) = match term
-        App _ _ => restoredSpine (nests, depth, Terms::spine term)
+        App _ _ _ => restoredSpine (nests, depth, Terms::spine term)
         Const _ _ => restoredSpine (nests, depth, Spine(spineHead = term, spineArgs = []))
-        Lam name domain body => boundForm (true, name, restored (nests, domain, depth), restored (nests, body, satAdd depth 1))
-        Pi name domain body => boundForm (false, name, restored (nests, domain, depth), restored (nests, body, satAdd depth 1))
-        Let name ty value body => Let name (restored (nests, ty, depth)) (restored (nests, value, depth)) (restored (nests, body, satAdd depth 1))
-        Proj family index target => Proj family index (restored (nests, target, depth))
+        Lam name domain body _ => boundForm (true, name, restored (nests, domain, depth), restored (nests, body, satAdd depth 1))
+        Pi name domain body _ => boundForm (false, name, restored (nests, domain, depth), restored (nests, body, satAdd depth 1))
+        Let name ty value body _ => Terms::letTerm (name, restored (nests, ty, depth), restored (nests, value, depth), restored (nests, body, satAdd depth 1))
+        Proj family index target _ => Terms::proj (family, index, restored (nests, target, depth))
         _ => term
 
     (** The restored spine: an auxiliary head restored to the nested form it

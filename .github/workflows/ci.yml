@@ -186,7 +186,7 @@ jobs:
 
       - name: Build instrumented C runtime suites
         run: |
-          make -j2 _build_c_runtime_tests
+          make -j"$(getconf _NPROCESSORS_ONLN)" _build_c_runtime_tests
           tar -cf target/c-runtime-tests.tar -C src/toolchain/compiler/bin cov
 
       - name: Upload instrumented C runtime suites
@@ -400,6 +400,19 @@ jobs:
         with:
           build: "false"
 
+      # `setup-osprey-compiler` caches `target/` under a key already hit by `build`,
+      # so `target/llvm-cov-target` was never saved across runs and every shard
+      # recompiled the entire instrumented workspace from zero. Keep its own cache
+      # (also seeded on `main` by `cache-main.yml`).
+      - name: Cache instrumented Rust test build
+        uses: actions/cache@v6
+        with:
+          path: target/llvm-cov-target
+          key: ${{ runner.os }}-llvm-cov-${{ matrix.shard }}-${{ hashFiles('src/toolchain/Cargo.lock', 'src/toolchain/Cargo.toml', '.github/actions/setup-osprey-compiler/action.yml') }}
+          restore-keys: |
+            ${{ runner.os }}-llvm-cov-${{ matrix.shard }}-
+            ${{ runner.os }}-llvm-cov-
+
       # osprey-cli's wasm end-to-end test self-skips unless wasm-ld, a WASI
       # sysroot and libosprey_runtime_wasm_arc.a are all present; skipping it drops
       # osprey-cli under its coverage floor and fails the threshold gate. The
@@ -442,10 +455,7 @@ jobs:
         run: make _runtime_wasm
 
       - name: Install cargo-llvm-cov
-        # `|| true` here hid a failed install behind a confusing `make
-        # _test_rust` error several steps later. `cargo install` is already a
-        # no-op when the binary is present, so it needs no help succeeding.
-        run: cargo install cargo-llvm-cov --locked
+        run: bash scripts/ci/install-cargo-llvm-cov.sh
 
       - name: Install DAW render tools
         if: ${{ matrix.shard == 'rest' }}
@@ -797,26 +807,12 @@ jobs:
             gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean
           - part: emitted IR (ownership, ARC codegen)
             gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean
-          - part: emitted IR (bounds, gc)
+          - part: emitted IR (bounds)
             gates: _test_gate_bounds-phi-ir-lean
-            backends: gc
-          - part: emitted IR (bounds, arc)
-            gates: _test_gate_bounds-phi-ir-lean
-            backends: arc
-          - part: emitted IR (bounds, wasm)
-            gates: _test_gate_bounds-phi-ir-lean
-            backends: wasm
           - part: emitted IR (fiber)
             gates: _test_gate_fiber-ir-lean
-          - part: emitted IR (tail calls and inline lambdas, gc)
+          - part: emitted IR (tail calls and inline lambdas)
             gates: _test_gate_tco-inline-ir-lean
-            backends: gc
-          - part: emitted IR (tail calls and inline lambdas, arc)
-            gates: _test_gate_tco-inline-ir-lean
-            backends: arc
-          - part: emitted IR (tail calls and inline lambdas, wasm)
-            gates: _test_gate_tco-inline-ir-lean
-            backends: wasm
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
@@ -1541,7 +1537,9 @@ jobs:
 
   test-apple:
     name: "Tests: Apple (${{ matrix.part }})"
-    needs: [changes, build, build-macos]
+    # Apple parts only download `osprey-macos` from `build-macos`; waiting on the
+    # Linux `build` job stalled every Apple leg for ~4 minutes.
+    needs: [changes, build-macos]
     if: ${{ needs.changes.outputs.code == 'true' }}
     # Every part runs on macos-26: the iOS SDK, and the Swift tools 6.2 that Osprey Native's SwiftUI host
     # package needs (every warning an error); macos-15's Xcode ships 6.1.

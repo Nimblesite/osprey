@@ -60,6 +60,7 @@ inductive Ext where
   | osprey_list_length
   | osprey_list_in_bounds
   | osprey_list_get
+  | osprey_list_try_get
   deriving DecidableEq, Repr
 
 inductive Callee where

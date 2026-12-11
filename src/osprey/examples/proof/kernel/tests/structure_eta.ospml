@@ -44,8 +44,8 @@ module StructureEtaTests
 
     coreComparison (env) =
         defeq ("core recursor map identity equals the identity function", env, coreContext (), coreMappedId (), coreIdentity ())
-        defeq ("core recursor map identity applied to a variable computes", env, coreContext (), App (coreMappedId ()) (BVar 0), BVar 0)
-        notDefeq ("core recursor map with a distinct field function refuses identity", coreDifferent env, coreContext (), coreMap (App (Const "k" [Param "v"]) (BVar 1)), coreIdentity ())
+        defeq ("core recursor map identity applied to a variable computes", env, coreContext (), Terms::app (coreMappedId (), BVar 0), BVar 0)
+        notDefeq ("core recursor map with a distinct field function refuses identity", coreDifferent env, coreContext (), coreMap (Terms::app (Const "k" [Param "v"], BVar 1)), coreIdentity ())
 
     (** The core recursor's `Prod.map` over the core identity function. *)
     coreMappedId () = coreMap (coreId (BVar 1, "v"))
@@ -56,17 +56,17 @@ module StructureEtaTests
 
     coreContext () = [binder ("p", pType ()), binder ("β", Sort (Succ (Param "v"))), binder ("α", Sort (Succ (Param "u")))]
     corePair () = prodTypeUnder ()
-    coreId (domain, level) = App (Const "id" [Succ (Param level)]) domain
+    coreId (domain, level) = Terms::app (Const "id" [Succ (Param level)], domain)
     coreMap (second) = Terms::apps (Const "Prod.map" [Param "u", Param "u", Param "v", Param "v"], [BVar 2, BVar 2, BVar 1, BVar 1, coreId (BVar 2, "u"), second])
-    coreIdentity () = App (Const "id" [Max (Succ (Param "u")) (Succ (Param "v"))]) (corePair ())
-    coreDifferent (env) = declareIn (env, "the distinct field function checks", Support::declWith ("k", ["v"], Pi "β" (Sort (Succ (Param "v"))) (Pi "x" (BVar 0) (BVar 1)), Axiom))
+    coreIdentity () = Terms::app (Const "id" [Max (Succ (Param "u")) (Succ (Param "v"))], corePair ())
+    coreDifferent (env) = declareIn (env, "the distinct field function checks", Support::declWith ("k", ["v"], Terms::pi ("β", Sort (Succ (Param "v")), Terms::pi ("x", BVar 0, BVar 1)), Axiom))
 
     propositionMajor (env) =
         test ("a Prop structure recursor application remains well typed", \() => expect (checkedIn (env, unitContext (), unitApplication (), Const "EtaData" []), "ok: EtaData"))
         notDefeq ("a Prop structure major is not eta-expanded for data computation", env, unitContext (), unitApplication (), Const "etaValue" [])
 
     unitContext () = [binder ("p", Const "PUnit" [Zero])]
-    unitApplication () = Terms::apps (Const "PUnit.rec" [Succ Zero, Zero], [Lam "p" (Const "PUnit" [Zero]) (Const "EtaData" []), Const "etaValue" [], BVar 0])
+    unitApplication () = Terms::apps (Const "PUnit.rec" [Succ Zero, Zero], [Terms::lam ("p", Const "PUnit" [Zero], Const "EtaData" []), Const "etaValue" [], BVar 0])
     unitEnvironment () = unitValue (declareIn (declared (Checked::exported (Environment::empty (), Fixtures::punitRec ()), "the PUnit export checks"), "the result type checks", Support::axiomOf ("EtaData", Sort (Succ Zero))))
     unitValue (env) = declareIn (env, "the result value checks", Support::axiomOf ("etaValue", Const "EtaData" []))
     // The recorded export, its two rfl theorems, and theorem-free twins --
@@ -108,7 +108,7 @@ module StructureEtaTests
         naming it when the declaration is refused. *)
     familyEnv (label, former, ctors, indices) = declared (Inductive::declare (Environment::empty (), former, ctors, indices), label)
     (** A constructor `name` of `family` taking one field of the family's own type. *)
-    fieldCtorOf (name, family, field) = Support::axiomOf (name, Pi field (Const family []) (Const family []))
+    fieldCtorOf (name, family, field) = Support::axiomOf (name, Terms::pi (field, Const family [], Const family []))
     // The real-export positives --
     (** The two theorems real Lean checked: the kernel must declare each one
         again from the recording that carries only it. *)
@@ -144,7 +144,7 @@ module StructureEtaTests
         what rules out a bad environment, context or typing. *)
     directRaw () =
         defeq ("the recorded constructor of raw projections equals the pair", aliasEnv (), prodContext (), rawMk (), BVar 0)
-    rawMk () = mkAt ([BVar 2, BVar 1, Proj "Prod" 0 (BVar 0), Proj "Prod" 1 (BVar 0)])
+    rawMk () = mkAt ([BVar 2, BVar 1, Terms::proj ("Prod", 0, BVar 0), Terms::proj ("Prod", 1, BVar 0)])
     aliasEnv () = added (defsEnv (), "the transparent alias declares", aliasDecl ("pairAlias", Definition (aliasValue ())))
     opaqueEnv () = second (added (aliasEnv (), "the axiom alias declares", aliasDecl ("axAlias", Axiom)))
     second (env) = added (env, "the opaque alias declares", aliasDecl ("opAlias", Opaque (aliasValue ())))
@@ -160,7 +160,7 @@ module StructureEtaTests
         constructor type itself. *)
     aliasValue () = expand (defsEnv (), ctorType (defsEnv ()))
     expand (env, ty) = match Reduce::whnf (env, ty)
-        Pi name domain rest => Lam name domain (expand (env, rest))
+        Pi name domain rest _ => Terms::lam (name, domain, expand (env, rest))
         _ => mkAt ([BVar 3, BVar 2, BVar 1, BVar 0])
     aliased (name) = Terms::apps (Const name [Param "u", Param "v"], [BVar 2, BVar 1, projectionAt 0, projectionAt 1])
     mapId () =
@@ -173,9 +173,9 @@ module StructureEtaTests
         dependent on the third: `Sig.mk : ∀ (A : Type 0) (B : A → Type 0)
         (x : A), B x → Sig`. *)
     sigFormer () = Support::axiomOf ("Sig", Sort (Succ (Succ Zero)))
-    sigCtor () = Support::axiomOf ("Sig.mk", Pi "A" (Sort (Succ Zero)) (Pi "B" (Pi "b" (BVar 0) (Sort (Succ Zero))) (Pi "x" (BVar 1) (Pi "y" (Terms::apps (BVar 1, [BVar 0])) (Const "Sig" [])))))
-    sigContext () = [binder ("s", Const "Sig" []), binder ("B", Pi "b" (BVar 0) (Sort (Succ Zero))), binder ("A", Sort (Succ Zero))]
-    sigMk () = Terms::apps (Const "Sig.mk" [], [Proj "Sig" 0 (BVar 0), Proj "Sig" 1 (BVar 0), Proj "Sig" 2 (BVar 0), Proj "Sig" 3 (BVar 0)])
+    sigCtor () = Support::axiomOf ("Sig.mk", Terms::pi ("A", Sort (Succ Zero), Terms::pi ("B", Terms::pi ("b", BVar 0, Sort (Succ Zero)), Terms::pi ("x", BVar 1, Terms::pi ("y", Terms::apps (BVar 1, [BVar 0]), Const "Sig" [])))))
+    sigContext () = [binder ("s", Const "Sig" []), binder ("B", Terms::pi ("b", BVar 0, Sort (Succ Zero))), binder ("A", Sort (Succ Zero))]
+    sigMk () = Terms::apps (Const "Sig.mk" [], [Terms::proj ("Sig", 0, BVar 0), Terms::proj ("Sig", 1, BVar 0), Terms::proj ("Sig", 2, BVar 0), Terms::proj ("Sig", 3, BVar 0)])
     // Controls: what must never become equal --
     boundaries () =
         basicBoundaries ()
@@ -183,7 +183,7 @@ module StructureEtaTests
         fakeBoundaries ()
 
     basicBoundaries () =
-        test ("function eta still compares a lambda with its spine", \() => expect (Support::defeqOf (defsEnv (), Lam "x" (Sort Zero) (App (BVar 1) (BVar 0)), BVar 0), true))
+        test ("function eta still compares a lambda with its spine", \() => expect (Support::defeqOf (defsEnv (), Terms::lam ("x", Sort Zero, Terms::app (BVar 1, BVar 0)), BVar 0), true))
         notDefeq ("a constructor of the swapped projections is not the pair", defsEnv (), prodContext (), mkSwapped (), BVar 0)
         notDefeq ("another family's constructor never collapses to its argument", packedEnv (), packedContext (), Terms::apps (Const "Packed.mk" [], [BVar 1, BVar 0]), BVar 0)
     familyBoundaries () =
@@ -193,7 +193,7 @@ module StructureEtaTests
         notDefeq ("an indexed one-constructor family refuses eta even on matching projections", i1Env (), i1Context (), projectionSpine ("I1.wrap", "I1"), BVar 0)
     fakeBoundaries () =
         notDefeq ("a constructor named only by an axiom never collapses to its argument", fkEnv (), fkContext (), Support::applied ("Fk.mk"), BVar 0)
-        test ("a projection of an axiom-named constructor never reduces", \() => expect (alreadyWhnf (fkEnv (), Proj "Fk" 0 (Support::applied ("Fk.mk"))), true))
+        test ("a projection of an axiom-named constructor never reduces", \() => expect (alreadyWhnf (fkEnv (), Terms::proj ("Fk", 0, Support::applied ("Fk.mk"))), true))
     propositions () =
         convertsAs ("proof irrelevance still answers for a Prop family", hiddenEnv (), hiddenContext (), hiddenMkOf (BVar 1), BVar 0, true)
         convertsAs ("differing hidden data is never collapsed", hiddenEnv (), hiddenTwoContext (), hiddenMkOf (BVar 0), hiddenMkOf (BVar 1), false)
@@ -216,7 +216,7 @@ module StructureEtaTests
     (** Asserts `name` refuses to unfold under `env` with exactly `message`. *)
     notUnfoldable (label, env, name, message) = test (label, \() => expect (Support::unfolded (env, name), message))
     (** Asserts inferring `family`'s first projection of the bound variable fails with `message`. *)
-    invalidProjection (label, env, context, family, message) = test (label, \() => expect (Support::inferMessage (env, context, Proj family 0 (BVar 0)), message))
+    invalidProjection (label, env, context, family, message) = test (label, \() => expect (Support::inferMessage (env, context, Terms::proj (family, 0, BVar 0)), message))
     (** Whether `term` is already in weak head normal form under `env`. *)
     alreadyWhnf (env, term) = Terms::equal (Reduce::whnf (env, term), term)
     (** Whether `left` and `right` convert under `env` with irrelevance `irrelevant`; the verdict is the expectation. *)
@@ -253,7 +253,7 @@ module StructureEtaTests
     equatedAt (level, ofType, left, right) = Terms::apps (Const "Eq" [level], [ofType, left, right])
     (** `Eq.refl` at `level` over `ofType`. *)
     reflAt (level, ofType, term) = Terms::apps (Const "Eq.refl" [level], [ofType, term])
-    functionType () = Pi "p" (prodTypeUnder ()) (Terms::shift (prodTypeUnder (), 0, 1))
+    functionType () = Terms::pi ("p", prodTypeUnder (), Terms::shift (prodTypeUnder (), 0, 1))
     checkedIn (env, context, term, expected) = match Infer::check (env, context, term, expected)
         Success ty => "ok: ${Support::render ty}"
         Error message => "error: ${message}"
@@ -272,16 +272,16 @@ module StructureEtaTests
     i1Context () = [binder ("w", Terms::apps (Const "I1" [], [Sort Zero]))]
     (** `I1 : Type 0 → Type 0` with one constructor of one field: one index,
         so `is_structure_like` refuses it. *)
-    i1Env () = familyEnv ("the indexed family declares", Support::axiomOf ("I1", Pi "A" (Sort (Succ Zero)) (Sort (Succ (Succ Zero)))), [Support::axiomOf ("I1.wrap", Pi "A" (Sort (Succ Zero)) (Terms::apps (Const "I1" [], [BVar 0])))], 1)
+    i1Env () = familyEnv ("the indexed family declares", Support::axiomOf ("I1", Terms::pi ("A", Sort (Succ Zero), Sort (Succ (Succ Zero)))), [Support::axiomOf ("I1.wrap", Terms::pi ("A", Sort (Succ Zero), Terms::apps (Const "I1" [], [BVar 0])))], 1)
     fkContext () = singleBinder ("y", "Fk")
     (** A one-binder context over the family `family`. *)
     singleBinder (name, family) = [binder (name, Const family [])]
     (** A family constructor applied to the family's first projection of the bound variable. *)
-    projectionSpine (ctor, family) = Terms::apps (Const ctor [], [Proj family 0 (BVar 0)])
+    projectionSpine (ctor, family) = Terms::apps (Const ctor [], [Terms::proj (family, 0, BVar 0)])
     (** `Fk : Type` with `Fk.mk : Fk → Fk` named only by an axiom: no
         constructor body anywhere, so nothing may eta. *)
     fkEnv () = added (added (Environment::empty (), "the fake family declares", Support::axiomOf ("Fk", Sort (Succ Zero))), "the fake constructor declares", fieldCtorOf ("Fk.mk", "Fk", "x"))
-    hiddenContext () = [binder ("h", App (Const "Hidden" []) (BVar 1)), binder ("w", BVar 0), binder ("A", Sort (Succ Zero))]
+    hiddenContext () = [binder ("h", Terms::app (Const "Hidden" [], BVar 1)), binder ("w", BVar 0), binder ("A", Sort (Succ Zero))]
     hiddenTwoContext () = [binder ("w1", BVar 1), binder ("w2", BVar 0), binder ("A", Sort (Succ Zero))]
     hiddenMkOf (witness) = Terms::apps (Const "Hidden.mk" [], [BVar 2, witness])
     (** `Hidden : Type 1 → Prop` with one constructor of one data field:

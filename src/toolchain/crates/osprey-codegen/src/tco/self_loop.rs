@@ -34,6 +34,9 @@ pub(crate) struct VaryingParam {
     pub(crate) owner: Option<String>,
     pub(crate) inferred_type: Option<osprey_types::Type>,
     pub(crate) managed: bool,
+    /// Parameter is a non-escaping borrower updated only with itself or a
+    /// stack-allocated list view over itself: needs no retain/release in the loop.
+    pub(crate) borrowed_view: bool,
 }
 
 /// Metadata for the currently lowered self-tail loop.
@@ -45,6 +48,15 @@ pub(crate) struct SelfTailLoop {
     pub(crate) loop_frame_depth: usize,
     pub(crate) varying: Vec<VaryingParam>,
     pub(crate) invariants: Vec<(usize, String)>,
+}
+
+impl SelfTailLoop {
+    /// Whether `name` is a borrowed-view varying parameter of this loop.
+    pub(crate) fn is_borrowed_view(&self, name: &str) -> bool {
+        self.varying
+            .iter()
+            .any(|vp| vp.borrowed_view && vp.name == name)
+    }
 }
 
 /// Prepare a general self-tail loop if `body` contains at least one self-tail
@@ -61,15 +73,35 @@ pub(crate) fn begin_self_tco(
         return None;
     }
     let param_names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
-    let is_varying = scan_self_tail(cg, name, &param_names, body)?;
+    let (is_varying, view_only) = scan_self_tail(cg, name, &param_names, body)?;
     if takes_list_literal(param_sig, &is_varying) {
         return None;
     }
-    if !ownership_allows_varying(cg, name, param_sig, &is_varying) {
+    let borrowed_views: Vec<bool> = param_sig
+        .iter()
+        .zip(&is_varying)
+        .zip(&view_only)
+        .enumerate()
+        .map(|(i, (((pty, _), &varies), &only_view))| {
+            varies
+                && only_view
+                && pty.ty.is_managed_ptr()
+                && !crate::arc::owns_parameter(cg, name, i)
+                && crate::arc::is_non_escaping_param(cg, name, i)
+        })
+        .collect();
+    if !ownership_allows_varying(cg, name, param_sig, &is_varying, &borrowed_views) {
         return None;
     }
     let invariants = record_invariants(cg, parameters, &is_varying)?;
-    let varying = allocate_varying_slots(cg, parameters, param_sig, llvm_params, &is_varying);
+    let varying = allocate_varying_slots(
+        cg,
+        parameters,
+        param_sig,
+        llvm_params,
+        &is_varying,
+        &borrowed_views,
+    );
     Some(enter_loop_header(
         cg,
         name,
@@ -107,6 +139,7 @@ fn ownership_allows_varying(
     name: &str,
     param_sig: &[(ParamSig, Option<String>)],
     is_varying: &[bool],
+    borrowed_views: &[bool],
 ) -> bool {
     if !cg.ownership.on {
         return true;
@@ -114,9 +147,13 @@ fn ownership_allows_varying(
     param_sig
         .iter()
         .zip(is_varying)
+        .zip(borrowed_views)
         .enumerate()
-        .all(|(i, ((pty, _), &varies))| {
-            !varies || !pty.ty.is_managed_ptr() || crate::arc::owns_parameter(cg, name, i)
+        .all(|(i, (((pty, _), &varies), &borrowed_view))| {
+            !varies
+                || !pty.ty.is_managed_ptr()
+                || borrowed_view
+                || crate::arc::owns_parameter(cg, name, i)
         })
 }
 
@@ -156,17 +193,20 @@ fn allocate_varying_slots(
     param_sig: &[(ParamSig, Option<String>)],
     llvm_params: &[(LType, String)],
     is_varying: &[bool],
+    borrowed_views: &[bool],
 ) -> Vec<VaryingParam> {
     parameters
         .iter()
         .zip(param_sig)
         .zip(llvm_params)
-        .zip(is_varying)
+        .zip(is_varying.iter().zip(borrowed_views))
         .enumerate()
-        .filter(|(_, (_, varies))| **varies)
-        .map(|(i, (((p, (pty, owner)), (_, reg)), _))| {
-            make_varying_slot(cg, i, p, pty, owner.as_ref(), reg)
-        })
+        .filter(|(_, (_, (varies, _)))| **varies)
+        .map(
+            |(i, (((p, (pty, owner)), (_, reg)), (_, &borrowed_view)))| {
+                make_varying_slot(cg, i, p, pty, owner.as_ref(), reg, borrowed_view)
+            },
+        )
         .collect()
 }
 
@@ -177,12 +217,13 @@ fn make_varying_slot(
     pty: &ParamSig,
     owner: Option<&String>,
     reg: &str,
+    borrowed_view: bool,
 ) -> VaryingParam {
     let managed = pty.ty.is_managed_ptr();
     let ty_str = pty.ty.as_str();
     let slot = cg.hoist_slot(ty_str);
     let incoming = format!("%{reg}");
-    if managed && !crate::arc::take_parameter_entry(cg, &p.name) {
+    if managed && !borrowed_view && !crate::arc::take_parameter_entry(cg, &p.name) {
         crate::arc::retain_operand(cg, &incoming);
     }
     cg.emit(format!("store {ty_str} {incoming}, {ty_str}* {slot}"));
@@ -200,6 +241,7 @@ fn make_varying_slot(
         owner: owner.cloned(),
         inferred_type,
         managed,
+        borrowed_view,
     }
 }
 
@@ -207,12 +249,12 @@ fn load_varying_params(cg: &mut Codegen, varying: &[VaryingParam]) {
     for vp in varying {
         let ty_str = vp.sig.ty.as_str();
         let loaded = cg.emit_reg(format!("load {ty_str}, {ty_str}* {}", vp.slot));
-        if vp.managed {
+        if vp.managed && !vp.borrowed_view {
             cg.emit(format!("store {ty_str} null, {ty_str}* {}", vp.slot));
         }
         let mut val = crate::cast::incoming_param(cg, loaded, vp.sig.clone(), vp.owner.clone());
         val.inferred_type.clone_from(&vp.inferred_type);
-        if vp.managed {
+        if vp.managed && !vp.borrowed_view {
             crate::arc::own_named_in_current_frame(cg, &vp.name, &val);
         }
         cg.bind(vp.name.clone(), val);
@@ -268,6 +310,7 @@ fn eval_next_varying<'a>(
     ordered: &[&Expr],
 ) -> Result<Option<Vec<(&'a VaryingParam, Value)>>> {
     let mut next_vals = Vec::with_capacity(state.varying.len());
+    let mut moved_slots = std::collections::HashSet::new();
     for vp in &state.varying {
         let Some(&arg_expr) = ordered.get(vp.index) else {
             return Ok(None);
@@ -277,8 +320,13 @@ fn eval_next_varying<'a>(
         let raw_op = escaped.operand.clone();
         let coerced = crate::cast::coerce_param(cg, escaped, &vp.sig)?;
         crate::arc::same_value(cg, &coerced.operand, &raw_op);
-        if vp.managed {
-            crate::arc::transfer_or_retain(cg, &coerced);
+        if vp.managed && !vp.borrowed_view {
+            crate::arc::transfer_loop_owner_or_retain(
+                cg,
+                &coerced,
+                state.loop_frame_depth,
+                &mut moved_slots,
+            );
         }
         next_vals.push((vp, coerced));
     }

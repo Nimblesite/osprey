@@ -100,19 +100,27 @@ fn overflow(
     right: Value,
     wrapped: Value,
 ) -> Result<Value> {
-    let spelling = cg.string_constant(op);
-    let (fault_left, fault_right) = (as_i64(cg, left)?, as_i64(cg, right)?);
-    let fault_wrapped = as_i64(cg, wrapped.clone())?;
-    let args = [spelling, fault_left, fault_right, fault_wrapped];
-    recover(cg, bad, "overflow", &args, |_: &mut Codegen| Ok(wrapped))
+    let fault_wrapped = wrapped.clone();
+    recover(
+        cg,
+        bad,
+        |_: &mut Codegen| Ok(wrapped),
+        |cg: &mut Codegen| {
+            let args = [
+                as_i64(cg, left)?,
+                as_i64(cg, right)?,
+                as_i64(cg, fault_wrapped)?,
+            ];
+            crate::effects::gen_arithmetic_request_op(cg, "overflow", Some(op), &args)
+        },
+    )
 }
 
 fn recover(
     cg: &mut Codegen,
     bad: &str,
-    operation: &str,
-    args: &[Value],
     good: impl FnOnce(&mut Codegen) -> Result<Value>,
+    fault_fn: impl FnOnce(&mut Codegen) -> Result<Value>,
 ) -> Result<Value> {
     let mark = crate::arc::frame_mark(cg);
     let (fault, healthy, join) = cg.diamond(bad);
@@ -121,7 +129,7 @@ fn recover(
     let value = good(cg)?;
     let from_good = cg.snapshot_to(&join);
     cg.start_block(&fault);
-    let replacement = crate::effects::gen_arithmetic_request(cg, operation, args)?;
+    let replacement = fault_fn(cg)?;
     // A handler answers with a word; at a sized type it is taken modulo the
     // width, which is the type's own wrap ([TYPE-NUMERIC-ARITH-WIDTH]).
     let replacement = crate::cast::coerce_to(cg, replacement, value.ty)?;
@@ -154,14 +162,19 @@ pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) ->
     let r = as_num(cg, right, compute)?;
     let bad = cg.emit_reg(format!("fcmp oeq {} {}, 0.0", compute.llvm(), r.operand));
     let l = as_num(cg, left, compute)?;
-    // The Arith operation's signature is `(string, float) -> float`, so the
-    // fault's operand travels as a double whatever width the divide runs at.
-    let fault = as_num(cg, l.clone(), Numeric::FLOAT)?;
-    let spelling = cg.string_constant(op);
+    let fault_l = l.clone();
     let inst = if op == "/" { "fdiv" } else { "frem" };
-    recover(cg, &bad, "divideByZero", &[spelling, fault], |cg| {
-        float_op(cg, inst, n, l, r)
-    })
+    recover(
+        cg,
+        &bad,
+        |cg| float_op(cg, inst, n, l, r),
+        |cg| {
+            // The Arith operation's signature is `(string, float) -> float`, so
+            // the fault's operand travels as a double whatever width the divide runs at.
+            let fault = as_num(cg, fault_l, Numeric::FLOAT)?;
+            crate::effects::gen_arithmetic_request_op(cg, "divideByZero", Some(op), &[fault])
+        },
+    )
 }
 
 /// The zero test and, for a signed type, the minimum-over-minus-one test: the
@@ -193,13 +206,21 @@ pub(crate) fn remainder(cg: &mut Codegen, left: Value, right: Value) -> Result<V
         right.operand
     ));
     let instruction = if n.is_signed() { "srem" } else { "urem" };
-    let fault = as_i64(cg, left.clone())?;
-    recover(cg, &zero, "remainderByZero", &[fault], |cg| {
-        Ok(Value::new(
-            cg.emit_reg(format!("{instruction} {ty} {}, {divisor}", left.operand)),
-            LType::Num(n),
-        ))
-    })
+    let fault_left = left.clone();
+    recover(
+        cg,
+        &zero,
+        |cg| {
+            Ok(Value::new(
+                cg.emit_reg(format!("{instruction} {ty} {}, {divisor}", left.operand)),
+                LType::Num(n),
+            ))
+        },
+        |cg| {
+            let fault = as_i64(cg, fault_left)?;
+            crate::effects::gen_arithmetic_request_op(cg, "remainderByZero", None, &[fault])
+        },
+    )
 }
 
 pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Result<Value> {
@@ -207,32 +228,41 @@ pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Resul
     let left = as_num(cg, left, n)?;
     let right = as_num(cg, right, n)?;
     let (zero, bad) = division_guards(cg, n, &left, &right);
-    let (fault_left, fault_right) = (as_i64(cg, left.clone())?, as_i64(cg, right.clone())?);
     let wrapped = n.range().map_or(0, |(low, _)| low).to_string();
     let instruction = if n.is_signed() { "sdiv" } else { "udiv" };
     let ty = n.llvm();
+    let zero_left = left.clone();
     recover(
         cg,
         &zero,
-        "remainderByZero",
-        std::slice::from_ref(&fault_left),
         |cg| {
-            let spelling = cg.string_constant("intDiv");
-            let args = [
-                spelling,
-                fault_left.clone(),
-                fault_right,
-                Value::new(wrapped, LType::I64),
-            ];
-            recover(cg, &bad, "overflow", &args, |cg| {
-                Ok(Value::new(
-                    cg.emit_reg(format!(
-                        "{instruction} {ty} {}, {}",
-                        left.operand, right.operand
-                    )),
-                    LType::Num(n),
-                ))
-            })
+            let ovf_left = left.clone();
+            let ovf_right = right.clone();
+            recover(
+                cg,
+                &bad,
+                |cg| {
+                    Ok(Value::new(
+                        cg.emit_reg(format!(
+                            "{instruction} {ty} {}, {}",
+                            left.operand, right.operand
+                        )),
+                        LType::Num(n),
+                    ))
+                },
+                |cg| {
+                    let args = [
+                        as_i64(cg, ovf_left)?,
+                        as_i64(cg, ovf_right)?,
+                        Value::new(wrapped, LType::I64),
+                    ];
+                    crate::effects::gen_arithmetic_request_op(cg, "overflow", Some("intDiv"), &args)
+                },
+            )
+        },
+        |cg| {
+            let fault = as_i64(cg, zero_left)?;
+            crate::effects::gen_arithmetic_request_op(cg, "remainderByZero", None, &[fault])
         },
     )
 }

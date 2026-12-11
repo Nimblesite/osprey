@@ -3,6 +3,7 @@ namespace prooftests
 import proof::Checked
 import proof::Environment
 import proof::Fixtures
+import proof::Terms
 import proof
     Sort Zero BVar Const App Pi
 
@@ -33,19 +34,19 @@ module ExportMutationTests
 
         test ("control: the theorem over Type instead of Prop still checks", \() => expect (verdict (overType ()), "checked"))
 
-        test ("the proof returning the proposition instead of the hypothesis is a type mismatch", \() => expect (mismatch (edit ("\"body\":1,\"name\":15", "\"body\":2,\"name\":15"), "id_imp", idType (), Pi "p" (prop ()) (Pi "h" (BVar 0) (prop ()))), statementMismatch))
+        test ("the proof returning the proposition instead of the hypothesis is a type mismatch", \() => expect (mismatch (edit ("\"body\":1,\"name\":15", "\"body\":2,\"name\":15"), "id_imp", idType (), Terms::pi ("p", prop (), Terms::pi ("h", BVar 0, prop ()))), statementMismatch))
 
         test ("the outer binder typed by an unbound variable is rejected", \() => expect (Shapes::views [verdict (edit ("\"body\":5,\"name\":14,\"type\":0", "\"body\":5,\"name\":14,\"type\":1")), Shapes::statementKind (edit ("\"body\":5,\"name\":14,\"type\":0", "\"body\":5,\"name\":14,\"type\":1"), "id_imp")], "unbound variable #0 | a type"))
 
         test ("the statement replaced by Prop makes the proof a mismatch", \() => expect (mismatch (restated ("0", "6"), "id_imp", prop (), idType ()), statementMismatch))
 
-        test ("an open statement is rejected before the proof is looked at", \() => expect (Shapes::views [verdict (restated ("3", "6")), Shapes::shapeOf (Shapes::statementOf (restated ("3", "6"), "id_imp"), Pi "a" (BVar 0) (BVar 1))], "unbound variable #0 | equal"))
+        test ("an open statement is rejected before the proof is looked at", \() => expect (Shapes::views [verdict (restated ("3", "6")), Shapes::shapeOf (Shapes::statementOf (restated ("3", "6"), "id_imp"), Terms::pi ("a", BVar 0, BVar 1))], "unbound variable #0 | equal"))
 
         test ("the inner lambda alone as the proof is open", \() => expect (verdict (restated ("4", "5")), "unbound variable #0"))
 
         test ("the statement offered as its own proof is a mismatch", \() => expect (mismatch (restated ("4", "4"), "id_imp", idType (), prop ()), statementMismatch))
 
-        test ("a weaker statement than the proof proves is a mismatch", \() => expect (mismatch (edit ("\"body\":3,\"name\":2,\"type\":0", "\"body\":1,\"name\":2,\"type\":0"), "id_imp", Pi "p" (prop ()) (BVar 0), idType ()), statementMismatch))
+        test ("a weaker statement than the proof proves is a mismatch", \() => expect (mismatch (edit ("\"body\":3,\"name\":2,\"type\":0", "\"body\":1,\"name\":2,\"type\":0"), "id_imp", Terms::pi ("p", prop (), BVar 0), idType ()), statementMismatch))
 
         test ("a statement whose body is a proof, not a type, is rejected as not a type", \() => expect (notAType (edit ("\"body\":2,\"name\":7,\"type\":1", "\"body\":1,\"name\":7,\"type\":1")), "not a type | not a type | equal | equal"))
 
@@ -83,7 +84,7 @@ module ExportMutationTests
 
         test ("a theorem whose statement needs a definition to unfold checks", \() => expect (named (throughDefinition (1), "t"), "checked"))
 
-        test ("the same theorem with the wrong proof is rejected after the unfold", \() => expect (mismatch (throughDefinition (6), "t", Pi "p" (prop ()) (Pi "h" (idP ()) (BVar 1)), Pi "p" (prop ()) (Pi "h" (idP ()) (prop ()))), statementMismatch))
+        test ("the same theorem with the wrong proof is rejected after the unfold", \() => expect (mismatch (throughDefinition (6), "t", Terms::pi ("p", prop (), Terms::pi ("h", idP (), BVar 1)), Terms::pi ("p", prop (), Terms::pi ("h", idP (), prop ()))), statementMismatch))
 
         test ("the same theorem without its definition names the missing constant", \() => expect (named (swapped (throughDefinition (1), definitionLine () + "\n", ""), "t"), "unknown constant `idP`"))
 
@@ -110,7 +111,7 @@ module ExportMutationTests
     (** A statement whose body is a variable: the verdict's kind, the
         statement's own sort check, the statement as read, and the type of
         its body under its own two binders as read, which is `p`. *)
-    notAType (text) = Shapes::views [Shapes::kindOf (verdict text), Shapes::statementKind (text, "id_imp"), Shapes::shapeOf (Shapes::statementOf (text, "id_imp"), Pi "p" (prop ()) (Pi "a" (BVar 0) (BVar 0))), Shapes::bodyTypeOf (text, "id_imp", BVar 1)]
+    notAType (text) = Shapes::views [Shapes::kindOf (verdict text), Shapes::statementKind (text, "id_imp"), Shapes::shapeOf (Shapes::statementOf (text, "id_imp"), Terms::pi ("p", prop (), Terms::pi ("a", BVar 0, BVar 0))), Shapes::bodyTypeOf (text, "id_imp", BVar 1)]
 
     (** The recorded export with its statement line restated at `sort` and `value`. *)
     restated (sort, value) = edit ("\"type\":4,\"value\":6", "\"type\":${sort},\"value\":${value}")

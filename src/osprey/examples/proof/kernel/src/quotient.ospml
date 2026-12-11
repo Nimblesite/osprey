@@ -24,7 +24,7 @@ module Axioms
         false => Error(message = "`Classical.choice` does not have its derived choice signature over the genuine `Nonempty` family")
         true => Success(value = decl)
 
-    choiceSignature u = overUniverse (u, Pi "h" (App (Const "Nonempty" [u]) (BVar 0)) (BVar 1))
+    choiceSignature u = overUniverse (u, Terms::pi ("h", Terms::app (Const "Nonempty" [u], BVar 0), BVar 1))
 
     genuine env = matched (env, "Nonempty", former) && introduced env
 
@@ -40,7 +40,7 @@ module Axioms
 
     ctorOk info = ctorShape (info, "Nonempty", 1, 1)
 
-    introType u = overUniverse (u, Pi "val" (BVar 0) (App (Const "Nonempty" [u]) (BVar 1)))
+    introType u = overUniverse (u, Terms::pi ("val", BVar 0, Terms::app (Const "Nonempty" [u], BVar 1)))
 
     (** Whether the declaration `name` is in `env` and `ok` holds of it; false when
         it is absent or `ok` refuses it. *)
@@ -66,7 +66,7 @@ module Axioms
     export ctorShape (info, family, params, fields) = info.ctorFamily == family && info.ctorIndex == 0 && info.ctorParams == params && info.ctorFields == fields
 
     (** `body` under one more binder, `α : Sort u`. *)
-    export overUniverse (u, body) = Pi "α" (Sort u) body
+    export overUniverse (u, body) = Terms::pi ("α", Sort u, body)
 
 (** The four primitive quotient signatures, independently derived from
     Lean 4.25 kernel/quot.cpp. Exported claims never define their theory.
@@ -138,7 +138,7 @@ module Quotients
         [u] => Success(value = soundType (Param u))
         _ => Error(message = "Quot.sound takes one universe parameter")
 
-    relation depth = Pi "a" (BVar depth) (Pi "b" (BVar (satAdd depth 1)) (Sort Zero))
+    relation depth = Terms::pi ("a", BVar depth, Terms::pi ("b", BVar (satAdd depth 1), Sort Zero))
 
     quotientAt (u, depth) = Terms::apps (Const "Quot" [u], [BVar depth, BVar (satSub depth 1)])
 
@@ -146,23 +146,23 @@ module Quotients
 
     equality (u, ty, left, right) = Terms::apps (Const "Eq" [u], [ty, left, right])
 
-    quotientType u = Axioms::overUniverse (u, Pi "r" (relation 0) (Sort u))
+    quotientType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Sort u))
 
-    constructorType u = Axioms::overUniverse (u, Pi "r" (relation 0) (Pi "a" (BVar 1) (quotientAt (u, 2))))
+    constructorType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("a", BVar 1, quotientAt (u, 2))))
 
-    liftType (u, v) = Axioms::overUniverse (u, Pi "r" (relation 0) (Pi "β" (Sort v) (Pi "f" (Pi "x" (BVar 2) (BVar 1)) (Pi "h" (respects v) (Pi "q" (quotientAt (u, 4)) (BVar 3))))))
+    liftType (u, v) = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("β", Sort v, Terms::pi ("f", Terms::pi ("x", BVar 2, BVar 1), Terms::pi ("h", respects v, Terms::pi ("q", quotientAt (u, 4), BVar 3))))))
 
-    respects v = Pi "a" (BVar 3) (Pi "b" (BVar 4) (Pi "h" (Terms::apps (BVar 4, [BVar 1, BVar 0])) (equality (v, BVar 4, App (BVar 3) (BVar 2), App (BVar 3) (BVar 1)))))
+    respects v = Terms::pi ("a", BVar 3, Terms::pi ("b", BVar 4, Terms::pi ("h", Terms::apps (BVar 4, [BVar 1, BVar 0]), equality (v, BVar 4, Terms::app (BVar 3, BVar 2), Terms::app (BVar 3, BVar 1)))))
 
-    inductionType u = Axioms::overUniverse (u, Pi "r" (relation 0) (Pi "β" (Pi "q" (quotientAt (u, 1)) (Sort Zero)) (Pi "mk" (Pi "a" (BVar 2) (App (BVar 1) (constructorAt (u, 3, BVar 0)))) (Pi "q" (quotientAt (u, 3)) (App (BVar 2) (BVar 0))))))
+    inductionType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("β", Terms::pi ("q", quotientAt (u, 1), Sort Zero), Terms::pi ("mk", Terms::pi ("a", BVar 2, Terms::app (BVar 1, constructorAt (u, 3, BVar 0))), Terms::pi ("q", quotientAt (u, 3), Terms::app (BVar 2, BVar 0))))))
 
-    soundType u = Axioms::overUniverse (u, Pi "r" (relation 0) (Pi "a" (BVar 1) (Pi "b" (BVar 2) (Pi "h" (Terms::apps (BVar 2, [BVar 1, BVar 0])) (equality (u, quotientAt (u, 4), constructorAt (u, 4, BVar 2), constructorAt (u, 4, BVar 1)))))))
+    soundType u = Axioms::overUniverse (u, Terms::pi ("r", relation 0, Terms::pi ("a", BVar 1, Terms::pi ("b", BVar 2, Terms::pi ("h", Terms::apps (BVar 2, [BVar 1, BVar 0]), equality (u, quotientAt (u, 4), constructorAt (u, 4, BVar 2), constructorAt (u, 4, BVar 1)))))))
 
     equalityReady env = Axioms::matched (env, "Eq", equalityFormer) && equalityConstructor env
 
     equalityFormer decl = Axioms::derived (decl, equalityType, \body => Axioms::tagged (body, equalityFamily, \_info => false))
 
-    equalityType u = Axioms::overUniverse (u, Pi "a" (BVar 0) (Pi "b" (BVar 1) (Sort Zero)))
+    equalityType u = Axioms::overUniverse (u, Terms::pi ("a", BVar 0, Terms::pi ("b", BVar 1, Sort Zero)))
 
     equalityFamily info = info.familyParams == 2 && info.familyIndices == 1 && DeclarationBodies::sameNames (info.familyCtors, ["Eq.refl"])
 
@@ -170,6 +170,6 @@ module Quotients
 
     reflexivity decl = Axioms::derived (decl, reflexivityType, \body => Axioms::tagged (body, \_info => false, reflexivityBody))
 
-    reflexivityType u = Axioms::overUniverse (u, Pi "a" (BVar 0) (equality (u, BVar 1, BVar 0, BVar 0)))
+    reflexivityType u = Axioms::overUniverse (u, Terms::pi ("a", BVar 0, equality (u, BVar 1, BVar 0, BVar 0)))
 
     reflexivityBody info = Axioms::ctorShape (info, "Eq", 2, 0)

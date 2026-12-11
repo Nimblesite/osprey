@@ -1,8 +1,8 @@
 //! Runtime map construction, lookup, mutation and iteration.
 use super::{
-    boxed_arg, combine_handles, element_word, gated_read, handle_arg, list_builder_new_of,
+    boxed_arg, combine_handles, element_word, handle_arg, list_builder_new_of,
     list_builder_push_borrowed, list_builder_seal, list_owner, managed_flag, map_owner, own_handle,
-    stored_boxed_arg, stored_element, tagged_map_elem, unboxed_arg, MAP_TAG,
+    stored_boxed_arg, stored_element, tagged_map_elem, try_read, unboxed_arg, MAP_TAG,
 };
 use crate::arc::versions;
 use crate::builder::Codegen;
@@ -255,7 +255,7 @@ fn built_type(v: &Value) -> Option<osprey_types::Type> {
 
 /// Shared runtime map lookup → `Result<V, _>` (also used by `m[key]` indexing).
 pub(crate) fn runtime_map_get(cg: &mut Codegen, m: &Value, k: &Value) -> Result<Value> {
-    let (has, got) = gated_read(cg, m, k, "osprey_map_contains", "osprey_map_get");
+    let (has, got) = try_read(cg, m, k, "osprey_map_try_get");
     // The success payload is the VALUE's type, not the storage word's, so a
     // `Map<string, string>` yields `Result<string, _>` [`MAP_TAG`].
     let value = element_word(cg, m, &got, osprey_types::names::MAP, MAP_TAG);

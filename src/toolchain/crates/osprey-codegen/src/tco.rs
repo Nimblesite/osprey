@@ -5,80 +5,28 @@
 //! `i64` iff `(a + b) + c` does, so left-associating into `%tco.acc` preserves
 //! both the value and every `Arith.overflow` trap.
 
+mod arith;
 mod scan;
 mod self_loop;
+pub(crate) use arith::{record_arith_summary, unwrap_block, ArithSummaries};
 pub(crate) use self_loop::{begin_self_tco, try_emit_self_tail_jump, TailState};
 
 use crate::builder::{Codegen, ParamSig};
 use crate::error::Result;
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
+use arith::{guard_nonneg, is_int_type, is_pure_nonneg};
 use osprey_ast::{Expr, MatchArm, Parameter, Pattern};
 use std::collections::BTreeSet;
 
-fn is_int_type(ty: &osprey_types::Type) -> bool {
-    matches!(ty, osprey_types::Type::Con { name, args } if name == osprey_types::names::INT && args.is_empty())
-}
-
 fn is_i64_ltype(ty: LType) -> bool {
     ty == LType::I64
-}
-
-fn unwrap_block(mut expr: &Expr) -> &Expr {
-    while let Expr::Block {
-        statements,
-        value: Some(inner),
-        ..
-    } = expr
-    {
-        if !statements.is_empty() {
-            break;
-        }
-        expr = inner;
-    }
-    expr
-}
-
-/// True when `fn name(a, b) = a + b` is a pure `i64` checked-addition wrapper.
-pub(crate) fn is_add_wrapper(cg: &Codegen, name: &str, params: &[Parameter], body: &Expr) -> bool {
-    if params.len() != 2 || !cg.prog.return_type(name).is_some_and(is_int_type) {
-        return false;
-    }
-    if !cg
-        .prog
-        .param_types(name)
-        .is_some_and(|ts| ts.len() == 2 && ts.iter().all(is_int_type))
-    {
-        return false;
-    }
-    let Expr::Binary {
-        op, left, right, ..
-    } = unwrap_block(body)
-    else {
-        return false;
-    };
-    if op != "+" {
-        return false;
-    }
-    let [first, second] = params else {
-        return false;
-    };
-    matches!(
-        (unwrap_block(left), unwrap_block(right)),
-        (Expr::Identifier(l), Expr::Identifier(r))
-            if (l == &first.name && r == &second.name)
-                || (l == &second.name && r == &first.name)
-    )
 }
 
 fn references_name(expr: &Expr, name: &str) -> bool {
     let mut idents = BTreeSet::new();
     osprey_ast::freevars::free_idents(expr, &mut idents);
     idents.contains(name)
-}
-
-fn is_nonneg_literal(expr: &Expr) -> bool {
-    matches!(unwrap_block(expr), Expr::Integer(n) if *n >= 0)
 }
 
 fn as_self_call<'a>(expr: &'a Expr, name: &str, arity: usize) -> Option<&'a [Expr]> {
@@ -97,7 +45,7 @@ fn as_self_call<'a>(expr: &'a Expr, name: &str, arity: usize) -> Option<&'a [Exp
         .then_some(arguments.as_slice())
 }
 
-fn as_checked_add_self<'a>(
+fn split_checked_add_self<'a>(
     cg: &Codegen,
     expr: &'a Expr,
     name: &str,
@@ -117,21 +65,17 @@ fn as_checked_add_self<'a>(
             else {
                 return None;
             };
-            if !cg.add_wrappers.contains(callee) {
+            if !cg.arith_summaries.add_wrappers.contains(callee) {
                 return None;
             }
             (first, second)
         }
         _ => return None,
     };
-    if is_nonneg_literal(lhs)
-        && let Some(args) = as_self_call(rhs, name, arity)
-    {
+    if let Some(args) = as_self_call(rhs, name, arity) {
         return Some((lhs, args));
     }
-    if is_nonneg_literal(rhs)
-        && let Some(args) = as_self_call(lhs, name, arity)
-    {
+    if let Some(args) = as_self_call(lhs, name, arity) {
         return Some((rhs, args));
     }
     None
@@ -145,35 +89,135 @@ fn supported_pattern(pat: &Pattern) -> bool {
     }
 }
 
-/// Returns `Some(has_accum)` when every leaf of `expr` is TCO-safe.
-fn analyze_expr(cg: &Codegen, expr: &Expr, name: &str, arity: usize) -> Option<bool> {
+struct Analysis<'a> {
+    has_accum: bool,
+    unproven_base_params: BTreeSet<String>,
+    rec_calls: Vec<(BTreeSet<String>, &'a [Expr])>,
+}
+
+fn arm_bool_value(pat: &Pattern, seen_true: &mut bool, seen_false: &mut bool) -> Option<bool> {
+    match pat {
+        Pattern::Literal(lit) => match lit.as_ref() {
+            Expr::Bool(true) => {
+                *seen_true = true;
+                Some(true)
+            }
+            Expr::Bool(false) => {
+                *seen_false = true;
+                Some(false)
+            }
+            _ => None,
+        },
+        Pattern::Wildcard if *seen_true && !*seen_false => Some(false),
+        Pattern::Wildcard if *seen_false && !*seen_true => Some(true),
+        _ => None,
+    }
+}
+
+fn analyze_expr<'a>(
+    cg: &Codegen,
+    expr: &'a Expr,
+    name: &str,
+    parameters: &[Parameter],
+    nonneg: &BTreeSet<String>,
+    state: &mut Analysis<'a>,
+) -> bool {
     let expr = unwrap_block(expr);
     if let Expr::Match { value, arms } = expr {
-        if references_name(value, name) || arms.is_empty() {
-            return None;
+        return analyze_match(cg, value, arms, name, parameters, nonneg, state);
+    }
+    if let Some((k_expr, args)) = split_checked_add_self(cg, expr, name, parameters.len()) {
+        if !is_pure_nonneg(k_expr, nonneg, &cg.arith_summaries)
+            || references_name(k_expr, name)
+            || !args.iter().all(|a| !references_name(a, name))
+        {
+            return false;
         }
-        let mut any_accum = false;
-        for arm in arms {
-            if !supported_pattern(&arm.pattern) {
-                return None;
-            }
-            any_accum |= analyze_expr(cg, &arm.body, name, arity)?;
+        state.has_accum = true;
+        state.rec_calls.push((nonneg.clone(), args));
+        return true;
+    }
+    if let Some(args) = as_self_call(expr, name, parameters.len()) {
+        if !args.iter().all(|a| !references_name(a, name)) {
+            return false;
         }
-        return Some(any_accum);
+        state.rec_calls.push((nonneg.clone(), args));
+        return true;
     }
-    if let Some((_, args)) = as_checked_add_self(cg, expr, name, arity) {
-        return args
-            .iter()
-            .all(|a| !references_name(a, name))
-            .then_some(true);
+    analyze_base(cg, expr, name, parameters, nonneg, state)
+}
+
+fn analyze_match<'a>(
+    cg: &Codegen,
+    value: &Expr,
+    arms: &'a [MatchArm],
+    name: &str,
+    parameters: &[Parameter],
+    nonneg: &BTreeSet<String>,
+    state: &mut Analysis<'a>,
+) -> bool {
+    if references_name(value, name) || arms.is_empty() {
+        return false;
     }
-    if let Some(args) = as_self_call(expr, name, arity) {
-        return args
-            .iter()
-            .all(|a| !references_name(a, name))
-            .then_some(false);
+    let guard = guard_nonneg(value);
+    let (mut seen_true, mut seen_false) = (false, false);
+    for arm in arms {
+        if !supported_pattern(&arm.pattern) {
+            return false;
+        }
+        let arm_bool = arm_bool_value(&arm.pattern, &mut seen_true, &mut seen_false);
+        let mut arm_nonneg = nonneg.clone();
+        if let (Some((param, on_true)), Some(branch)) = (guard, arm_bool)
+            && branch == on_true
+        {
+            let _ = arm_nonneg.insert(param.to_owned());
+        }
+        if !analyze_expr(cg, &arm.body, name, parameters, &arm_nonneg, state) {
+            return false;
+        }
     }
-    (is_nonneg_literal(expr) && !references_name(expr, name)).then_some(false)
+    true
+}
+
+fn analyze_base(
+    cg: &Codegen,
+    expr: &Expr,
+    name: &str,
+    parameters: &[Parameter],
+    nonneg: &BTreeSet<String>,
+    state: &mut Analysis<'_>,
+) -> bool {
+    if references_name(expr, name) {
+        return false;
+    }
+    if is_pure_nonneg(expr, nonneg, &cg.arith_summaries) {
+        return true;
+    }
+    if let Expr::Identifier(id) = expr
+        && parameters.iter().any(|p| p.name == *id)
+    {
+        let _ = state.unproven_base_params.insert(id.clone());
+        return true;
+    }
+    false
+}
+
+/// Every base parameter not known non-negative on entry must be guarded `>= 0`
+/// before every recursive call AND remain `>= 0` across every recursive step,
+/// so negative inputs hit the base arm on iteration 0 (`0 + base == base`) and
+/// positive inputs stay non-negative on every iteration.
+fn unproven_bases_safe(cg: &Codegen, parameters: &[Parameter], state: &Analysis<'_>) -> bool {
+    state.unproven_base_params.iter().all(|param| {
+        let Some(idx) = parameters.iter().position(|p| p.name == *param) else {
+            return false;
+        };
+        state.rec_calls.iter().all(|(active_nonneg, args)| {
+            active_nonneg.contains(param)
+                && args
+                    .get(idx)
+                    .is_some_and(|arg| is_pure_nonneg(arg, active_nonneg, &cg.arith_summaries))
+        })
+    })
 }
 
 fn eligible(
@@ -192,7 +236,18 @@ fn eligible(
     let all_i64 = param_sig
         .iter()
         .all(|(pty, _)| is_i64_ltype(pty.ty) && pty.result_inner.is_none() && pty.fiber.is_none());
-    all_i64 && analyze_expr(cg, body, name, parameters.len()) == Some(true)
+    if !all_i64 {
+        return false;
+    }
+    let mut state = Analysis {
+        has_accum: false,
+        unproven_base_params: BTreeSet::new(),
+        rec_calls: Vec::new(),
+    };
+    let nonneg = BTreeSet::new();
+    analyze_expr(cg, body, name, parameters, &nonneg, &mut state)
+        && state.has_accum
+        && unproven_bases_safe(cg, parameters, &state)
 }
 
 struct LoopCtx<'a> {
@@ -288,7 +343,7 @@ fn emit_tco_expr(cg: &mut Codegen, ctx: &LoopCtx<'_>, expr: &Expr) -> Result<()>
     if let Expr::Match { value, arms } = expr {
         return emit_match(cg, ctx, value, arms);
     }
-    if let Some((k_expr, args)) = as_checked_add_self(cg, expr, ctx.name, ctx.arity) {
+    if let Some((k_expr, args)) = split_checked_add_self(cg, expr, ctx.name, ctx.arity) {
         return emit_step(cg, ctx, Some(k_expr), args);
     }
     if let Some(args) = as_self_call(expr, ctx.name, ctx.arity) {
@@ -390,6 +445,52 @@ mod tests {
         assert!(
             body.contains("call i64 @down("),
             "negative summand must stay recursive to preserve overflow semantics:\n{body}"
+        );
+    }
+
+    #[test]
+    fn guarded_nonneg_mod_div_lowers_to_checked_add_loop() {
+        let ir = compile(
+            "fn add(a, b) = a + b\n\
+             fn modp(a, b) = a % b\n\
+             fn div10(n) = intDiv(n, 10)\n\
+             fn digsum(n) = match (n < 10) {\n\
+                 true  => n\n\
+                 false => add(modp(n, 10), digsum(div10(n)))\n\
+             }\n\
+             fn main() = print(\"${digsum(12345)}\")\n",
+        );
+        let body = function_body(&ir, "define internal i64 @digsum(");
+        assert!(
+            !body.contains("call i64 @digsum("),
+            "expected guarded mod/div recursion to lower to loop:\n{body}"
+        );
+        assert!(
+            body.contains("@llvm.sadd.with.overflow.i64"),
+            "expected checked overflow add in digsum loop:\n{body}"
+        );
+    }
+
+    #[test]
+    fn unguarded_base_or_negative_step_stays_recursive() {
+        let ir = compile(
+            "fn badStep(n) = match (n < 10) {\n\
+                 true  => n\n\
+                 false => 1 + badStep(n - 20)\n\
+             }\n\
+             fn badBase(n, m) = match (n < 10) {\n\
+                 true  => m\n\
+                 false => 1 + badBase(intDiv(n, 10), m)\n\
+             }\n\
+             fn main() = print(\"${badStep(15) + badBase(15, -5)}\")\n",
+        );
+        assert!(
+            function_body(&ir, "define internal i64 @badStep(").contains("call i64 @badStep("),
+            "step that can turn negative must stay recursive"
+        );
+        assert!(
+            function_body(&ir, "define internal i64 @badBase(").contains("call i64 @badBase("),
+            "unguarded base parameter must stay recursive"
         );
     }
 }

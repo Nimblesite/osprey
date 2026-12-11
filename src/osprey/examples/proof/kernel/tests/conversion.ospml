@@ -2,6 +2,7 @@ namespace prooftests
 
 import proof::Environment
 import proof::Infer
+import proof::Terms
 import proof
     Zero Succ Sort BVar Const App Lam Pi Binder
 
@@ -22,8 +23,8 @@ module ConversionTests
     (** `P` is `Prop`, while `F h1` and `F h2` differ only in which proof of
         `P` they take. *)
     propositionContext () =
-        [ Binder(name = "v", ty = App (BVar 0) (BVar 2))
-        , Binder(name = "F", ty = Pi "x" (BVar 2) (Sort (Succ Zero)))
+        [ Binder(name = "v", ty = Terms::app (BVar 0, BVar 2))
+        , Binder(name = "F", ty = Terms::pi ("x", BVar 2, Sort (Succ Zero)))
         , Binder(name = "h2", ty = BVar 1)
         , Binder(name = "h1", ty = BVar 0)
         , Binder(name = "P", ty = Sort Zero) ]
@@ -37,8 +38,8 @@ module ConversionTests
     (** `N` is a type, `a` and `b` are distinct data, and `G` is a type
         family over `N`. *)
     dataContext () =
-        [ Binder(name = "v", ty = App (BVar 0) (BVar 2))
-        , Binder(name = "G", ty = Pi "x" (BVar 2) (Sort (Succ Zero)))
+        [ Binder(name = "v", ty = Terms::app (BVar 0, BVar 2))
+        , Binder(name = "G", ty = Terms::pi ("x", BVar 2, Sort (Succ Zero)))
         , Binder(name = "b", ty = BVar 1)
         , Binder(name = "a", ty = BVar 0)
         , Binder(name = "N", ty = Sort (Succ Zero)) ]
@@ -49,7 +50,7 @@ module ConversionTests
         , Binder(name = "P", ty = Sort Zero) ]
 
     sameProposition () =
-        test ("proof arguments of the same proposition are interchangeable", \() => expect (outcome (propositionContext (), BVar 0, App (BVar 1) (BVar 2)), "accepted"))
+        test ("proof arguments of the same proposition are interchangeable", \() => expect (outcome (propositionContext (), BVar 0, Terms::app (BVar 1, BVar 2)), "accepted"))
 
     distinctPropositions () =
         test ("proofs of distinct propositions are not interchangeable", \() => expect (outcome (twoPropositionsContext (), BVar 0, BVar 1), "type mismatch: `h1` has type `P` but `Q` was expected"))
@@ -57,10 +58,10 @@ module ConversionTests
         test ("propositions themselves are types, not interchangeable proofs", \() => expect (outcome ([Binder(name = "P", ty = Sort Zero), Binder(name = "Q", ty = Sort Zero)], BVar 0, BVar 1), "type mismatch: `P` has type `Prop` but `Q` was expected"))
 
     distinctData () =
-        test ("data arguments of distinct values are not interchangeable", \() => expect (outcome (dataContext (), BVar 0, App (BVar 1) (BVar 2)), "type mismatch: `v` has type `(G a)` but `(G b)` was expected"))
+        test ("data arguments of distinct values are not interchangeable", \() => expect (outcome (dataContext (), BVar 0, Terms::app (BVar 1, BVar 2)), "type mismatch: `v` has type `(G a)` but `(G b)` was expected"))
 
     binderContext () =
-        test ("proof irrelevance reaches under a Pi binder", \() => expect (outcome (propositionContext (), Lam "x" (BVar 4) (BVar 1), Pi "x" (BVar 4) (App (BVar 2) (BVar 3))), "accepted"))
+        test ("proof irrelevance reaches under a Pi binder", \() => expect (outcome (propositionContext (), Terms::lam ("x", BVar 4, BVar 1), Terms::pi ("x", BVar 4, Terms::app (BVar 2, BVar 3))), "accepted"))
 
     malformedProofs () =
         test ("an unknown proof reference still refuses proof irrelevance", \() => expect (outcome (proofContext (), BVar 0, Const "Q" []), "type mismatch: `h` has type `P` but `Q` was expected"))

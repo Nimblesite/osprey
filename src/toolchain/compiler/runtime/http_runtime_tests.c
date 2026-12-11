@@ -193,7 +193,7 @@ static void check_response(int64_t handle, int64_t status, const char *body,
   osp_release(seen_body);
   char *seen_header = http_response_header(handle, (char *)(uintptr_t) name);
   assert(seen_header != NULL && strcmp(seen_header, value) == 0);
-  free(seen_header);
+  osp_release(seen_header);
 }
 
 // In-process loopback exchange: a REAL server thread, a REAL client request,
@@ -263,7 +263,7 @@ void test_live_loopback_exchange(void) {
   assert(http_response_header(handle, (char *)(uintptr_t) "X-Test:") == NULL);
   char *dup = http_response_header(handle, (char *)(uintptr_t) "x-DUP");
   assert(dup != NULL && strcmp(dup, "first") == 0 && "the first of repeated lines is the value");
-  free(dup);
+  osp_release(dup);
   assert(http_response_free(handle) == 0);
   assert(http_response_free(handle) == -1); // double free rejected
   assert(http_response_body(handle) == NULL);

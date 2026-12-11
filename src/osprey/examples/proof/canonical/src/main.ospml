@@ -22,11 +22,11 @@ term t = match t
     Sort l => "Sort (${level l})"
     BVar index => "BVar ${toString index}"
     Const name ls => "Const \"${name}\" ${levels ls}"
-    App f a => "App (${term f}) (${term a})"
-    Lam _ ty body => "Lam \"x\" (${term ty}) (${term body})"
-    Pi _ ty body => "Pi \"x\" (${term ty}) (${term body})"
-    Let _ ty value body => "Let \"x\" (${term ty}) (${term value}) (${term body})"
-    Proj family index target => "Proj \"${family}\" ${toString index} (${term target})"
+    App f a _ => "Terms::app (${term f}, ${term a})"
+    Lam _ ty body _ => "Terms::lam (\"x\", ${term ty}, ${term body})"
+    Pi _ ty body _ => "Terms::pi (\"x\", ${term ty}, ${term body})"
+    Let _ ty value body _ => "Terms::letTerm (\"x\", ${term ty}, ${term value}, ${term body})"
+    Proj family index target _ => "Terms::proj (\"${family}\", ${toString index}, ${term target})"
     NatLit value => "NatLit (Natural(naturalLimbs = [${join (mapList (value.naturalLimbs, toString), ", ")}]))"
 
 body b = match b

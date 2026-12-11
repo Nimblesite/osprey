@@ -246,8 +246,34 @@ static void test_get_boundaries(void) {
     {65,65,0},{70,69,1},{70,-2,0},{96,95,1},{96,96,0},{128,127,1},{128,128,0},{256,255,1},{256,256,0},{5,INT64_MIN,0}
   };
   for (size_t k=0;k<40;k++) { OspreyList *l=make_range_list(0,rows[k].n);
+    int64_t out = -999;
+    int hit = osprey_list_try_get(l, rows[k].i, &out);
     CHECK(osprey_list_length(l)==rows[k].n && osprey_list_in_bounds(l,rows[k].i)==rows[k].ok &&
+          hit==rows[k].ok && (hit ? out==rows[k].i : out==-999) &&
           osprey_list_get(l,rows[k].i)==(rows[k].ok ? rows[k].i : 0)); check_range(l,0,rows[k].n); }
+}
+
+static void test_view_into(void) {
+  int64_t storage[7];
+  OspreyList *dst = (OspreyList *)(void *)storage;
+  CHECK(osprey_list_length(osprey_list_view_into(dst, NULL, 0)) == 0);
+  OspreyList *pre = osprey_list_empty();
+  for (int64_t i = 99; i >= 0; i--) pre = osprey_list_prepend_of(pre, i, 0);
+  /* Append onto a prepended list across chunk boundaries too. */
+  OspreyList *mix = osprey_list_prepend_of(osprey_list_empty(), 10, 0);
+  for (int64_t i = 11; i < 80; i++) mix = osprey_list_append_of(mix, i, 0);
+  CHECK(osprey_list_length(mix) == 70);
+  for (int64_t i = 0; i < 70; i++) CHECK(osprey_list_get(mix, i) == 10 + i);
+  /* Walk `pre` via self-aliasing dst == l stack views. */
+  OspreyList *cur = osprey_list_view_into(dst, pre, 0);
+  for (int64_t i = 0; i < 100; i++) {
+    int64_t v = -1;
+    CHECK(osprey_list_length(cur) == 100 - i);
+    CHECK(osprey_list_try_get(cur, 0, &v) == 1 && v == i);
+    cur = osprey_list_view_into(dst, cur, 1);
+  }
+  CHECK(osprey_list_length(cur) == 0);
+  CHECK(osprey_list_length(pre) == 100 && osprey_list_get(pre, 0) == 0);
 }
 
 void run_list_tests(void) {
@@ -255,6 +281,7 @@ void run_list_tests(void) {
   test_null_arguments();
   test_growth_sizes();
   test_views();
+  test_view_into();
   test_view_derived_ops();
   test_concat_matrix();
   test_reverse();
