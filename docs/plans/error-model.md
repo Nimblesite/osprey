@@ -85,10 +85,13 @@ User arms on failure effects (all 124 handler sites change meaning or go), `unim
 - The context encoding refines the abort semantics in `LlvmSubset` (pointer load and store exist; no arithmetic fault and no division are modelled today, so both must be added).
 - Marking is exact: marked implies collapse (done), unmarked identity-eliminators do not exist (by construction of the rule).
 
-### Open, stated plainly
+### Closed by decision — [ERR-MODEL-FIVE-CLOSED]
 
-- Whether a value that came from a default should carry the mark in its type as well as in the row. A row follows the computation, so a stored default read later leaves the reader clean. Not solved here.
-- Fiber and child failures at a join.
+- **The mark lives in the row only; the value-carried form is `Result` itself.** A second "tainted `T`" type would be `Result<T, E>` under another name. A default stored and read later leaves the reader's row clean, and that is sound for the stated guarantee: `main` has an empty row, so every replacement executes inside some `onLost` and its error is delivered to that observer at the moment it is replaced. A caller who needs to know per value keeps the `Result`.
+- **No abort and no loss crosses a fiber boundary.** An abort returns through caller frames, and a fiber has no caller frame in its parent. The body given to `spawn` must have neither an abort operation nor `lossy<E>` in its row, so a fiber's failure reaches the joiner as the `Result` that `await` returns. Today the body's row is carried to the spawner instead (`sp.osp`: `spawn work(0)` is refused at program entry for `Arith.remainderByZero`, checked on 0.39.1); that changes.
+
+### Still true and not hidden
+
 - Implementation notes from NeonFx's acceptance: the runtime owner frames go for aborts and stay for `once` unwinding while `once` still runs on a pthread; the Metal device fault store must become atomic and cover float remainder; passing an `instance` capability as a parameter fails to type today (`probe_instance_cap.osp`) and is fixed alongside.
 - The benchmarks are C models. No Osprey compiler change exists to measure.
 
