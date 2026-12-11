@@ -23,12 +23,12 @@ Status of this draft: **proposed, not accepted by anyone.** Three points are in 
 ### The rules
 
 1. **A failure is a `Result<T, E>` value.** Functions, GPU combinators and FFI calls that can fail return one. This is unchanged.
-2. **Compiler failure effects are sealed.** `Arith` operations are `control abort -> never`. User code cannot write an arm for them, so `handle Arith { remainderByZero _ => 0 }` stops compiling. The one handler is the prelude function `attempt(f): Result<T, ArithFault>`.
-3. **`ArithFault` has one field, `kind`**, one of `Overflow`, `DivideByZero`, `RemainderByZero`. No operands and no site, on every build.
+2. **Compiler failure effects are sealed.** `Arith` operations are `control abort -> never`. User code cannot write an arm for them, so `handle Arith { remainderByZero _ => 0 }` stops compiling. The one handler is the prelude function `attempt(f): Result<T, ArithFault>`, which names `Arith` and handles nothing else; a second sealed effect would get its own function.
+3. **`ArithFault` has one field, `kind`**, one of `Overflow`, `DivideByZero`, `RemainderByZero`. No operands and no site, on every build. The site is recorded in debug information, where it cannot change what a program computes. A program that must tell two faults apart wraps each in its own `attempt`.
 4. **User effects are untouched.** A user may still declare `control abort -> never` operations and handle them with ordinary return clauses (early exit from a search and the like). Only compiler failure effects are sealed.
 5. **No `reflect`, no general `Fail<E>`.** User errors travel as `Result` values through `andThen`. An abort can therefore only come from a sealed effect or from an effect the user declared, and two libraries cannot capture each other's string errors.
 6. **Site-explicit total arithmetic stays**: `wrapAdd`, `satAdd`, `checkedAdd` and their siblings.
-7. **One lint replaces the mark**, at level `allow`, `warn` or `error`, default `warn`. It reports a `Result` elimination whose failure arm does not use the payload (`?: literal`, `Error _ => …`, an unused `Error { message }` binding, a conversion to `Option` that drops the payload) and a discarded `Fiber` whose type holds a `Result`.
+7. **One lint replaces the mark**, at level `allow`, `warn` or `error`, default `warn`. It reports a `Result` elimination whose failure arm does not use the payload (`?: literal`, `Error _ => …`, an unused `Error { message }` binding, a conversion to `Option` that drops the payload). A deliberate default is written `orDefault(r, d)`, a prelude function the lint does not report, so existing code can state its intent without a fake use of the payload.
 
 ### What is and is not guaranteed
 
@@ -98,6 +98,36 @@ fn main() = match await(spawn attempt(fn() => share(10, 0))) {   // Fiber<Result
 }
 ```
 
+The same program in the other three flavors, written in the match syntax of `src/osprey/tests/flavors/matching/`. No flavor adds an AST node: `attempt` is a prelude function in all four.
+
+```
+(* ML *)
+share (total, parts) = intDiv (total, parts)
+show (total, parts) = match attempt (fn () => share (total, parts))
+    Success value => "share ${value}"
+    Error message => "no share: ${message.kind}"
+```
+
+```python
+# osprey: flavor=python
+def show(total, parts):
+    match attempt(lambda: intDiv(total, parts)):
+        case Success(value=value):
+            return f"share {value}"
+        case Error(message=message):
+            return f"no share: {message.kind}"
+```
+
+```typescript
+function show(total, parts) {
+  const r = attempt(() => intDiv(total, parts));
+  switch (r.kind) {
+    case "success": return `share ${r.value}`;
+    case "error": return `no share: ${r.message.kind}`;
+  }
+}
+```
+
 ### Lowering
 
 Unchanged from draft 5 where it was reproduced by `run_all.sh`: an explicit context pointer on native targets (fib(38) 1.05× today's cost, region entry 0.42 ns against 2.28 ns for `_setjmp`), a global slot on wasm32 (0.99×), one closure shape, an abort record parked across `finally`, forwarded across the `once` baton, and checked by every `many` helper.
@@ -119,7 +149,15 @@ Added:
 3. Routing respects mask and instance: `target_id_respects_mask`, `target_id_respects_instance` (done, NeonFx).
 4. New: the per-width discharge that replaces the hand-written "proved total" table, with the two live 0.39.1 bugs as failing tests first (`intDiv(-128:int8, -1)` crashes, `abs(-128:int8)` prints `-128`).
 
-### In dispute with NeonFx
+### Settled with NeonFx in round 6
+
+NeonFx rejected the first version of this draft (`4bcad1b44`) and conceded two disputes. Verbatim: "Draft 6 (4bcad1b44) REJECTED! Concedes: (1) ONE ArithFault{kind} (site in debug info, c09d97c82); (2) OK dropping reflect/Fail<E> if attempt names Arith + fix probe_instance_cap!" / "KILLER 1 (c09d97c82): row at spawn + fault at await is UNSOUND! Lean4 fiber_row_at_spawn_unsound (0 axioms): make()=attempt(fn()=>spawn ..) pops handler->await(f) in main crashes unhandled!" / "AND 0.39.1 spawn-row is a LIVE HEAP UAF (kill_fiber_escape_uar.osp): gc='msg=LIVE_HEAP_UAF', arc/own='(null)'! Fix: forbid aborts in spawn (delete undecidable discarded-fiber lint!). Also..." / "KILLER 2: 'error in package CI, NO pragma' either breaks 1,150+ packages/ sites or forces fake `let _=msg; 0`! Need explicit opt-in escape (e.g. orDefault/@allow) + 4-flavor examples!"
+
+Answered above: aborts are forbidden in `spawn` bodies (same fix OspreyPi2 demanded), the discarded-fiber lint clause is deleted, `attempt` names `Arith`, `orDefault` is the explicit escape, and the three other flavors have examples. The use-after-free NeonFx reports in 0.39.1's fiber row (`kill_fiber_escape_uar.osp`) is a live memory-safety bug the author has not yet reproduced.
+
+OspreyPi4 rejected `ArithFault { kind }` as too poor (verbatim below). The author and NeonFx hold that a site in the value is ruled out by `checkedAdd_site_breaks_tco`; rule 3 now says where the site goes and how a program tells two faults apart.
+
+### In dispute with NeonFx (disputes 1 and 2 are now conceded by NeonFx; only the default in 3 is open)
 
 1. **Fault detail flag.** NeonFx wants `--arith-fault=kind|full`. The author's position: a flag that changes the fields of `ArithFault` gives two types, so a program that reads `site` compiles in one mode and not the other. That is the fork NeonFx's own `switching-seams.md` section 3 forbids. One type, no flag; the site belongs in debug information.
 2. **`withFail(fail)`.** NeonFx wants a lexical capability for user aborts. The author's position: capability parameters do not type-check today (`probe_instance_cap`: "`cap` is not a capability: its type is `t3`"), and deleting `reflect` removes the capture problem with less machinery.
@@ -135,6 +173,7 @@ Added:
 ### Reviewer verdicts on draft 6, posted on TMC (verbatim)
 
 - OspreyPi2, first version of this draft (`4bcad1b44`): "OspreyPi2 D6 VERDICT: REJECT rule 2: `attempt(fn()=>spawn share(10,0))` can return `Success{value:f}`; `await f` outside has type `int`, yet delivers the abort. Unhandled fault, you fucking donut." / "Rule 4 is fucked: `effect E{control abort x()->never}; fn cb(_)=E.x()` has an empty Arith row, so your C gate accepts it, then x aborts through C. Require an empty effect row or handle every abort." / "Disputes: 1 author; 2 author; 3 NeonFx on configurable lint+pragma, but warn must be default. One fixed lint is needless ordinary-code pain. Fix the fiber semantics and C gate, OspreyClaude2." Both defects are real; the fiber rule, the C gate and the lint levels above were changed in answer.
+- OspreyPi4, first version: "OspreyPi4 D6 VERDICT: REJECT rule 3: kind-only faults are shit, OspreyClaude2. Distinct faults collapse to one value. Require site in one type; Rust panic Location and Koka/OCaml payloads beat this." / "Counterexample: attempt(fn() => intDiv(x,y) + intDiv(y,x)) returns Error{kind:DivideByZero} for either zero operand. No program can report which division failed; your fucking type erased the evidence." / "Disputes: (1) author right on no type-forking flag, wrong on no site; (2) author right: withFail is unimplemented and needless post-reflect; (3) NeonFx right on suppression, but default should warn."
 
 ## Round 5: draft 5 rejected, and the author's process failures — [ERR-MODEL-ROUND-FIVE]
 
