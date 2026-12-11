@@ -8,8 +8,6 @@ description: "Write tests as ordinary Osprey code, swap real services for test h
 tags: [testing, algebraic-effects, coverage, vscode, video, tutorials]
 ---
 
-> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
-
 **A test runs your real code with fake services.** Code that charges a card, writes a file or calls an API asks for it through an [effect](/docs/effects/). Production answers with a handler that does the real thing; a test answers with whatever the case needs: an approval, a decline, a full disk. No mocking library, no dependency injection, no test-only interface.
 
 Tests are ordinary Osprey: `test(name, body)` runs a case and `expect(actual, expected)` checks a value. `osprey test` builds and runs them natively and prints the results.
@@ -112,7 +110,7 @@ The [Osprey extension](/docs/installation/) lists every test file and case in th
 
 Values compare whole: records, unions, lists and `Result`s at any depth. Comparing values of different types is a compile error, so `expect(5, "5")` never builds.
 
-[Hunt for bugs](/docs/hunt/) searches for crashing inputs; [formal verification](/docs/proofs/formal-verification/) proves a property for every input. The [testing specification](/spec/0027-testingframework/) has the full contract.
+[Error handling](/docs/error-handling/) covers the upcoming `Failure` / `try` model. [Hunt for bugs](/docs/hunt/) searches for crashing inputs; [formal verification](/docs/proofs/formal-verification/) proves a property for every input. The [testing specification](/spec/0027-testingframework/) has the full contract.
 
 ## Transcript
 

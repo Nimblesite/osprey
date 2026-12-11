@@ -109,7 +109,7 @@ leave outer
 
 ## In the ML flavor
 
-Osprey is one language written in four syntax flavors. In the ML flavor, which uses indentation instead of braces, the same function reads:
+In the ML flavor, which uses indentation instead of braces, the same function reads:
 
 ```osprey-ml
 order id =

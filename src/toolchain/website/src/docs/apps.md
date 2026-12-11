@@ -6,7 +6,7 @@ permalink: /docs/apps/
 tags: [applications, native, perception, vigil, packages, wasm]
 ---
 
-> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
+> Examples run on Osprey `0.39.2` (`Error { message }`). See [Error handling](/docs/error-handling/) for the upcoming `Failure` / `try` model.
 
 {% from "native-capture.njk" import capture %}
 
@@ -91,7 +91,7 @@ osprey hello.osp --target=wasm32 --compile -o hello.wasm
 - [Playground](/playground/): write and run Osprey in the browser.
 - [WebAssembly demo](/wasm/): an Osprey module computes a sales ledger with effects and union types, and a browser SQLite database loads its output for you to query.
 
-WebAssembly rejects single-shot resumable (`once`) control effects at compile time; value effects and multi-shot (`many`) regions work.
+WebAssembly rejects resumable (`control`) effects at compile time; regular handlers and compile-time (`handle static`) handlers work.
 
 ## Packages
 

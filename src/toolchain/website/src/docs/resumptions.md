@@ -2,12 +2,12 @@
 mlTwins: manual
 layout: page
 title: "Resumptions and the control keyword"
-description: "How resumptions pause, wrap, or stop code mid-flight in Osprey: a plain-English guide, real-world scenarios, the control keyword, and multi-shot many handlers."
+description: "How resumptions pause, wrap, or stop code mid-flight in Osprey: a plain-English guide, real-world scenarios, and the control keyword."
 permalink: /docs/resumptions/
 tags: [algebraic-effects, resumptions, control, handlers]
 ---
 
-**A resumption is a bookmark inside a running function.** With an ordinary [algebraic effect](/docs/effects/) (a **value operation**), your function makes a request, the handler returns an answer, and execution continues like a regular call. With a resumption, the handler receives that bookmark as `resume` and decides what happens next:
+**A resumption is a bookmark inside a running function.** With a regular [effect handler](/docs/effects/), your function makes a request, the handler returns an answer, and execution continues like a regular call. With a resumption, the handler receives that bookmark as `resume` and decides what happens next:
 
 - **Call `resume(value)`** to jump back to the bookmark, pass `value` in, and regain control after the function finishes.
 - **Skip `resume`** to stop the function immediately and return a result directly, with no exception to catch.
@@ -153,15 +153,10 @@ Without `control`, an operation is a **value operation**: the caller always cont
 | Declaration | Calls to `resume` | Support |
 | --- | --- | --- |
 | `control op` (or `control once op`) | At most once (`0` or `1`) | Native targets |
-| `control abort op` | Never (`0`) | Planned in the [target error model](/spec/0037-arithmeticeffects/) ([status](/status/#algebraic-effects)) |
-| `control many op` | Any number of times | Native targets and WebAssembly |
+| `control abort op` | Never (`0`) | Planned across every target in the [target error model](/spec/0017-algebraiceffects/#multiplicity--multi-axis) ([status](/status/#algebraic-effects)) |
 
-`resume` is scoped to its handler arm (never stored or captured in a closure). Python flavor marks control operations with `@control` alongside `@once` or `@many`.
-
-## Multi-shot resumptions: `many`
-
-Declaring `control many` lets a handler call `resume` multiple times on the same bookmark, replaying everything after the `perform` with different answers while skipping everything before it. That fits specialized search and exploration tasks where ordinary code would otherwise track branching state by hand: backtracking dependency or constraint solvers (trying a candidate version, schedule slot, or puzzle value and rewinding on conflict), probabilistic inference (scoring weighted branches), and what-if evaluation (running one business rule against several candidate policies to collect every outcome). Because code after the request runs repeatedly, the compiler rejects mutable state and non-replayable side effects inside a `many` region unless marked `replayable`, and compiles `many` to plain closures so native targets and WebAssembly produce identical output.
+`resume` stays inside its handler arm (you cannot store it or capture it in a closure). Python flavor marks control operations with `@control` (or `@control` with `@once`).
 
 ## See also
 
-[Algebraic effects](/docs/effects/) · [Feature status](/status/#algebraic-effects) · [Effects specification](/spec/0017-algebraiceffects/)
+[Error handling](/docs/error-handling/) · [Effects and handlers](/docs/effects/) · [Feature status](/status/#algebraic-effects) · [Effects specification](/spec/0017-algebraiceffects/)

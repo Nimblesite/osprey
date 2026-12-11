@@ -286,7 +286,7 @@ The compiler checks the values passed into and returned from effect operations. 
 Important limits include:
 
 - An `Error` currently always carries a string message. Although signatures use `Result<T, E>`, `E` cannot yet be an arbitrary error value. That is why these examples use `Result<T, string>`.
-- Missing handlers are rejected at the application boundary, including requests through helpers, callbacks and fibers. Callable handlers and rest-of-block `handle` are supported in both flavors. Dynamic control handlers require the native target; WebAssembly and mobile use value handlers or static interpretation. General quantified effect rows and reusable continuations remain unfinished.
+- Missing handlers are rejected at the application boundary, including requests through helpers, callbacks and fibers. Callable handlers and rest-of-block `handle` are supported in both flavors. Dynamic control handlers require the native target; WebAssembly and mobile use value handlers or static interpretation. General quantified effect rows remain unfinished (multi-shot continuations are deferred).
 - The compiler automatically extracts the success value from a `Result` in six convenience cases. If the value is actually an `Error`, the current code can discard that error and produce a zero or default value. Osprey therefore does **not** yet force explicit handling of every `Result` on every path. This is a safety gap to fix, not intended language behaviour.
 
 > **Edit (6 November 2026):** We closed this gap. The compiler no longer unwraps a `Result` implicitly anywhere, and a discarded `Result` is a compile error, so every `Error` must be matched or given a `?:` fallback.

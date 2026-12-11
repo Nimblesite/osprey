@@ -85,7 +85,7 @@ scoop install osprey</code></pre></div>
   <div class="container">
     <div class="section-heading"><p class="home-eyebrow">Three pillars</p><h2 id="pillars-title">Safety. Elegance.<br><span class="muted-heading">Performance.</span></h2><p>Osprey exists to minimise bugs and failures, to express more program with less text, and to run natively. Every feature on this page serves one of the three.</p></div>
     <div class="pillars-grid">
-      <article><span class="feature-mark" aria-hidden="true">Result</span><h3>Safety</h3><p>Algebraic, with no panics. Failures are <code>Result</code> values the caller must handle, matching is exhaustive, integer arithmetic follows a stated <code>Arith</code> policy, and effects make outside work visible and replaceable.</p><a href="/spec/0017-algebraiceffects/">Read the effects contract ↗</a></article>
+      <article><span class="feature-mark" aria-hidden="true">Result</span><h3>Safety</h3><p>No panics, no silent crashes. Failures are typed <code>Result</code> values, matching is exhaustive, arithmetic faults never wrap silently, and tests swap external services cleanly.</p><a href="/docs/error-handling/">See error handling ↗</a></article>
       <article><span class="feature-mark" aria-hidden="true">{ λ }</span><h3>Elegance</h3><p>Inferred types, effects instead of plumbing, and no separate async form. Less text means fewer tokens: programs are cheaper for AI agents to read and write, and easier for people to hold in their heads.</p><a href="/blog/2026-06-30-osprey-flavors/">Compare the syntax flavors ↗</a></article>
       <article><span class="feature-mark" aria-hidden="true">LLVM</span><h3>Performance</h3><p>Native binaries through LLVM with no VM or JIT warm-up. Static handler selection removes runtime effect dispatch, fibers are lightweight, and the memory backend is a per-build choice.</p><a href="/benchmarks/">See the benchmarks ↗</a></article>
     </div>
@@ -110,9 +110,9 @@ scoop install osprey</code></pre></div>
       <article><h3>Inferred types</h3><p>No annotations; exhaustive matching and <code>Result</code> for failures. <a href="/spec/0004-typesystem/">Types ↗</a></p></article>
       <article><h3>Your syntax, one language</h3><p>Default, ML, Python or TypeScript today; more on the way, and soon your own. <a href="/blog/2026-06-30-osprey-flavors/">Flavors ↗</a></p></article>
       <article><h3>Fibers and channels</h3><p>Concurrency in ordinary functions, on GC or ARC. <a href="/spec/0011-lightweightfibersandconcurrency/">Fibers ↗</a></p></article>
-      <article><h3>Checked arithmetic</h3><p>An <code>Arith</code> handler sets the overflow policy. <a href="/spec/0037-arithmeticeffects/">Arithmetic ↗</a></p></article>
+      <article><h3>Checked arithmetic</h3><p>Write normal maths; overflow and divide-by-zero are caught explicitly, never silent crashes. <a href="/docs/error-handling/#safe-math-with-try">Error handling ↗</a></p></article>
     </div>
-    <p class="support-note">Multi-shot (<code>many</code>) continuations run on native and WebAssembly; single-shot (<code>once</code>) continuations are native only, and scoped effect rows are in development. <a href="/status/#algebraic-effects">Current support →</a></p>
+    <p class="support-note">Regular and compile-time handlers run on every target; resumable <code>control</code> operations are native only, and scoped effect rows are in development. <a href="/status/#algebraic-effects">Current support →</a></p>
   </div>
 </section>
 

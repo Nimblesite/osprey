@@ -7,8 +7,6 @@ permalink: /docs/flavors/
 tags: [flavors, python, typescript, ml]
 ---
 
-> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
-
 {% from "native-capture.njk" import capture %}
 
 ## What a flavor is
@@ -319,4 +317,5 @@ A converter is planned: it will print a file in another flavor and refuse to wri
 
 - [Language flavors](/spec/0023-languageflavors/): how every flavor lowers into the shared syntax tree.
 - [ML](/spec/0024-mlflavorsyntax/), [Python](/spec/0041-pythonflavorsyntax/) and [TypeScript](/spec/0054-typescriptflavorsyntax/) syntax.
+- [Error handling](/docs/error-handling/): current `0.39.2` `Error` examples and the upcoming `Failure` / `try` model.
 - [Osprey for AI agents](/docs/for-ai/): directives, commands and rejected constructs for coding agents.

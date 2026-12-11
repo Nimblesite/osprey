@@ -72,7 +72,6 @@ Until `v0.38.0`, HTTP responses were text-only and writing raw bytes to disk was
 
 ### Effects, memory safety and runtime hardening
 
-- **Trampolined multi-shot handlers:** deep multi-shot (`many`) effect handlers now trampoline through `Many__Jump` instead of growing the native call stack, running with identical semantics on native and WebAssembly.
 - **Zero-leak ARC and ownership fixes:** re-performing a `control` operation inside a `control` handler arm no longer leaks payloads under ARC, `mapMerge` folds cleanly through one builder with zero shared blocks left live at exit under `--memory=ownership`, and `mapList` with `Result`-returning callbacks now compiles cleanly across all backends.
 - **Transport and symbolic safety:** Linux TLS client writes run under a per-thread `SIGPIPE` guard, `osprey hunt` links modelled `exp2` and `exp2f` in its shipped KLEE bitcode runtimes so `pow(2.0, x)` no longer stops symbolic exploration, and armless `match` expressions are rejected during `--check` before reaching `clang`.
 

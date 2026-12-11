@@ -5,7 +5,7 @@ title: "any (Type)"
 description: "An erased value whose fields are accessed through structural pattern matching."
 ---
 
-> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
+> Examples run on Osprey `0.39.2` (`Error { message }`). See [Error handling](/docs/error-handling/) for the upcoming `Failure` / `try` model.
 
 An `any` annotation erases a value's static type. Match its structure before accessing fields; direct arithmetic, calls and field access are rejected. Primitive runtime type tests and unchecked casts are not supported.
 

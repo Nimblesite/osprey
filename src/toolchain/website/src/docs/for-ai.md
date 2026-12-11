@@ -7,7 +7,7 @@ audience: ai
 tags: [ai-agents, reference]
 ---
 
-> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
+> Examples run on Osprey `0.39.2` (`Error { message }`). See [Error handling](/docs/error-handling/) for the upcoming `Failure` / `try` model.
 
 **This page is for AI coding agents.** It gives directives and indexes every Osprey resource. It has no images or videos. People should start at the [documentation home](/docs/).
 
@@ -141,7 +141,8 @@ TypeScript flavor does not yet support classes, exceptions or `async`/`await`. B
 | --- | --- |
 | A site index for agents | [/llms.txt](/llms.txt) |
 | Syntax for each flavor | [Flavors](/docs/flavors/), [language specification](/spec/language/) |
-| Effects and handlers | [Algebraic effects](/docs/effects/), [effects specification](/spec/0017-algebraiceffects/) |
+| Error handling | [Error handling](/docs/error-handling/), [type system spec](/spec/0004-typesystem/#resultt-e--err-result), [arithmetic spec](/spec/0037-arithmeticeffects/) |
+| Effects and handlers | [Effects and handlers](/docs/effects/), [Resumptions](/docs/resumptions/), [effects specification](/spec/0017-algebraiceffects/) |
 | Builtin functions and types | [Functions](/docs/functions/), [types](/docs/types/), [keywords](/docs/keywords/), [operators](/docs/operators/) |
 | What works today and its limits | [Feature status](/status/) |
 | Every specification | [Specification index](/spec/) |

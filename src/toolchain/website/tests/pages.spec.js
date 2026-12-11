@@ -334,7 +334,7 @@ test("reactive signals is in the Language section and its ML example is highligh
   expect(await paintedColours(code.locator(".token"))).toBeGreaterThan(1);
 });
 
-test("resumptions guide is in Language nav, renders diagram, keeps one-paragraph many section, and runs all examples", async ({ page }, testInfo) => {
+test("resumptions guide is in Language nav, renders diagram, omits deferred multishot, and runs all examples", async ({ page }, testInfo) => {
   const { executeExample } = require("./helpers");
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto("/docs/resumptions/");
@@ -345,15 +345,10 @@ test("resumptions guide is in Language nav, renders diagram, keeps one-paragraph
   await expect(mlCode).toHaveCount(1);
   await expect(mlCode.locator(".token.keyword").first()).toBeAttached();
   expect(await paintedColours(mlCode.locator(".token"))).toBeGreaterThan(1);
-  const manyParagraphs = await page.evaluate(() => {
-    const h = [...document.querySelectorAll("article h2")].find(el => el.textContent.includes("many"));
-    let count = 0;
-    for (let el = h?.nextElementSibling; el && el.tagName !== "H2"; el = el.nextElementSibling) {
-      if (el.tagName === "P") count += 1;
-    }
-    return count;
-  });
-  expect(manyParagraphs).toBe(1);
+  const text = (await page.locator("article").innerText()).toLowerCase();
+  expect(text).not.toContain("control many");
+  expect(text).not.toContain("replayable");
+  expect(text).not.toContain("multi-shot");
   const txOsp = await page.locator("pre > code.language-osprey", { hasText: "fn chargeOrder" }).textContent();
   const txMl = await page.locator("pre > code.language-osprey-ml", { hasText: "chargeOrder orderId" }).textContent();
   const authOsp = await page.locator("pre > code.language-osprey", { hasText: "fn deleteAccount" }).textContent();
@@ -364,6 +359,23 @@ test("resumptions guide is in Language nav, renders diagram, keeps one-paragraph
   expect(await executeExample(txMl, testInfo.outputPath("resumptions/tx.ospml"))).toBe(txExpected);
   expect(await executeExample(authOsp, testInfo.outputPath("resumptions/auth.osp"))).toBe(authExpected);
   expect(await executeExample(authMl, testInfo.outputPath("resumptions/auth.ospml"))).toBe(authExpected);
+});
+
+test("error handling guide is plain English (no algebraic-effects jargon), in Language nav, and runs its pipeline examples", async ({ page }, testInfo) => {
+  const { executeExample } = require("./helpers");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/error-handling/");
+  const section = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Language" });
+  await expect(section.getByRole("link", { name: "Error handling", exact: true })).toHaveClass(/active/);
+  const text = (await page.locator("article").innerText()).toLowerCase();
+  expect(text).not.toContain("algebraic effect");
+  expect(text).toContain("try");
+  expect(text).toContain("finally");
+  const osp = await page.locator("pre > code.language-osprey", { hasText: "fn charge(" }).textContent();
+  const ml = await page.locator("pre > code.language-osprey-ml", { hasText: "charge (id, amount)" }).textContent();
+  const expected = "charged Ada 120\ndeclined: Bob needs 120, has 50\nfallback\n";
+  expect(await executeExample(osp, testInfo.outputPath("error-handling/charge.osp"))).toBe(expected);
+  expect(await executeExample(ml, testInfo.outputPath("error-handling/charge.ospml"))).toBe(expected);
 });
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }]) {

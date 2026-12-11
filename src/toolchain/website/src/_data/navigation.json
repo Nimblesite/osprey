@@ -84,7 +84,11 @@
       "title": "Language",
       "items": [
         {
-          "text": "Algebraic effects",
+          "text": "Error handling",
+          "url": "/docs/error-handling/"
+        },
+        {
+          "text": "Effects and handlers",
           "url": "/docs/effects/"
         },
         {
@@ -213,7 +217,11 @@
           "url": "/docs/proofs/"
         },
         {
-          "text": "Algebraic Effects",
+          "text": "Error handling",
+          "url": "/docs/error-handling/"
+        },
+        {
+          "text": "Effects and handlers",
           "url": "/docs/effects/"
         },
         {

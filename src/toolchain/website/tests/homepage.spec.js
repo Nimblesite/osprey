@@ -92,9 +92,11 @@ test.describe("homepage flight and source examples", () => {
     const blocks = page.locator("pre > code.language-osprey, pre > code.language-python, pre > code.language-osprey-ml");
     const tap = (names) => `${names.map((name, i) => `ok ${i + 1} - ${name}\n`).join("")}1..${names.length}\n# tests=${names.length} passed=${names.length} failed=0 skipped=0\n`;
     const [pair, trio] = [tap(["a full disk rolls the manifest back", "a healthy disk writes manifest then lock"]), tap(["a healthy disk installs", "a full disk rolls the manifest back", "a read-only disk changes nothing"])];
-    const outputs = [pair, trio, pair, "version = 3\n", "30\n", "locked osprey.toml\nwriting osprey.lock\nunlocked osprey.toml\ninstalled\nstopped: another install holds osprey.toml\n",
-      "serde 2, toml 1\n", { rejects: "The handler for `Versions.pick` may resume more than once, but the handled code performs `Files.write`, which must not run twice. Move that work outside the handled code." }];
+    const outputs = [pair, trio, pair, "version = 3\n", "30\n", "locked osprey.toml\nwriting osprey.lock\nunlocked osprey.toml\ninstalled\nstopped: another install holds osprey.toml\n"];
     await expect(blocks).toHaveCount(outputs.length);
+    const guideText = (await page.locator("article").innerText()).toLowerCase();
+    expect(guideText).not.toContain("control many");
+    expect(guideText).not.toContain("replayable");
     for (let i = 0; i < outputs.length; i++) {
       const [lang, source] = [await blocks.nth(i).getAttribute("class"), await blocks.nth(i).textContent()];
       const extension = lang.includes("osprey-ml") ? "ospml" : lang.includes("python") ? "py" : "osp";
@@ -222,6 +224,8 @@ test("the homepage says what Osprey is for, lists every platform, and has no num
   const effects = page.locator("section#effects");
   await expect(effects.locator(".language-grid article")).toHaveCount(4);
   await expect(effects).not.toContainText("default allocator");
+  await expect(effects).not.toContainText("Multi-shot");
+  await expect(page.locator('#pillars a[href="/docs/error-handling/"]')).toHaveCount(1);
 });
 
 test("the homepage features Osprey Native, Osprey Packages and Perception after the install strip, each pointing to its own website [REPO-SPLIT]", async ({ page }) => {

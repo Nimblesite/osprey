@@ -136,7 +136,8 @@ test.describe("documentation sub-page navigation", () => {
       await page.setViewportSize({ width: 1440, height });
       await page.goto("/docs/effects/");
       const navigation = page.locator(".docs-nav-desktop");
-      await expect(navigation.getByRole("link", { name: "Algebraic effects", exact: true })).toBeInViewport();
+      await expect(navigation.getByRole("link", { name: "Error handling", exact: true })).toBeInViewport();
+      await expect(navigation.getByRole("link", { name: "Effects and handlers", exact: true })).toBeInViewport();
       await page.locator(".prose").hover();
       await page.mouse.wheel(0, 4000);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(2000);

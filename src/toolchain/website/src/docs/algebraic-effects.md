@@ -1,17 +1,17 @@
 ---
 mlTwins: manual
 layout: page
-title: "Algebraic effects and handlers in Osprey"
+title: "Effects and handlers in Osprey"
 description: "Functions declare the effects they need and the caller picks the handler, so a test swaps the disk, network or database for a test double."
 permalink: /docs/effects/
 tags: [algebraic-effects, handlers, applications, testing]
 ---
 
-> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
+> Examples run on Osprey `0.39.2` (`Error { message }`). See [Error handling](/docs/error-handling/) for the upcoming `Failure` / `try` model.
 
 {% from "native-capture.njk" import capture %}
 
-**Algebraic effects let a function ask for something it needs, such as a file, a web request or a log line, without knowing who will provide it.** Three words do the work:
+**Effects let a function ask for something it needs—a file, a web request, or a log line—without knowing who will provide it.** Three words do the work:
 
 - An **effect** is a named list of requests, such as `Files.read` and `Files.write`. It declares what can be asked for and the types involved, and contains no code.
 - **`perform`** makes a request: `perform Files.read("osprey.toml")`. The function that performs it does not take a disk as a parameter and does not know which disk it will get.
@@ -304,6 +304,8 @@ let shown = {
 print(shown)
 ```
 
+Inside a block, `use <- withLock("osprey.toml")` wraps the rest of the block in a handler or resource helper without nested callbacks ([block expressions](/spec/0008-blockexpressions/#flat-binding-with-use-block-use)).
+
 A `control` operation also lets the handler stop the code that made the request, or act after it finishes; see [Resumptions](/docs/resumptions/) and [stopping or continuing the code that asked](#stopping-or-continuing-the-code-that-asked).
 
 `handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/apps/#ai-and-machine-learning).
@@ -382,70 +384,9 @@ A control operation also declares how many times its handler may call `resume`; 
 | Declaration | The handler may resume | Status |
 |---|---|---|
 | `control acquire` (same as `control once acquire`) | At most once | Works on native targets |
-| `control many pick` | Any number of times | Works on every target, WebAssembly included |
-| `control abort quit` | Never | Planned ([the effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md)); rejected today |
+| `control abort quit` | Never | Planned on every target ([the error-model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/error-model.md)); rejected today |
 
-A `once` handler may resume zero times, as `busy` does. It may also retry, say a payment, as long as each path through it resumes at most once. In Python flavor, mark the operation `@control`, then `@once`, `@many` or `@replayable`.
-
-### Resuming more than once: backtracking
-
-Choosing package versions is a search. Try the newest `serde`; if a package chosen later conflicts with it, go back and try an older `serde`. With `control many`, the handler can return to the same request and answer it again with a different version:
-
-```osprey
-effect Versions { control many pick: fn(string) -> string }
-
-fn plan() = {
-    let serde = perform Versions.pick("serde")
-    let toml = perform Versions.pick("toml")
-    if serde == "2" && toml == "2" { "conflict" } else { "serde ${serde}, toml ${toml}" }
-}
-
-// Try the newest version; if the rest of the plan conflicts, go back and try the older one.
-let newestThatWorks = handler Versions {
-    pick _ => match resume("2") {
-        "conflict" => resume("1")
-        found => found
-    }
-}
-
-print(newestThatWorks(plan))
-```
-
-```text
-serde 2, toml 1
-```
-
-The first attempt conflicts, so the handler resumes the `toml` request again with `"1"`. Each resumption starts from the same point and runs its own branch; nothing before the request runs twice.
-
-The compiler turns the code after each request into an ordinary function value, so resuming twice is calling it twice. It needs no machine stack, so WebAssembly prints the same answer as every other target.
-
-Going back reruns everything after the request, so a `many` handler rejects code that is unsafe to repeat. Writing the lock file inside the search would write it once per attempt:
-
-```osprey
-effect Versions { control many pick: fn(string) -> string }
-effect Files { write: fn(string, string) -> Result<int, string> }
-
-fn plan() = {
-    let serde = perform Versions.pick("serde")
-    match perform Files.write("osprey.lock", "serde = ${serde}") {
-        Success _ => "locked serde ${serde}"
-        Error { message } => message
-    }
-}
-
-let locked = {
-    handle Files { write path text => writeFile(path, text) }
-    handle Versions { pick _ => match resume("2") { "conflict" => resume("1")  found => found } }
-    plan()
-}
-print(locked)
-```
-
-```text
-14:22: The handler for `Versions.pick` may resume more than once, but the handled code performs `Files.write`, which must not run twice. Move that work outside the handled code.
-```
-
-Write the lock after the search finishes, or mark an operation `replayable` when repeating it is harmless. A `many` handler also cannot change a `mut` variable, and a search cannot span a spawned fiber or run inside a builtin's callback such as `mapList`'s; the compiler names the request it cannot capture.
+A `control` handler can stop early, like `busy` above, or resume once on each path (a single-shot continuation). In Python flavor, mark control operations with `@control`.
 
 ## Where effects are used
 
@@ -453,4 +394,4 @@ Write the lock after the search finishes, or mark an operation `replayable` when
 - [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) turns application requests into commands for its Swift and Android hosts.
 - [Runnable handler examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/handlers) cover factories, control flow, return clauses and static selection.
 
-[Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.
+[Error handling](/docs/error-handling/) covers `Result`, `use`, and safe math with `try`. [Feature status](/status/#algebraic-effects) lists what remains unfinished. The [effects specification](/spec/0017-algebraiceffects/) defines the full contract.
