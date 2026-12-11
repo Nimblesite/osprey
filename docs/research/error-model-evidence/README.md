@@ -6,7 +6,7 @@ Run everything in one command (compiles temporary binaries strictly into `$TMPDI
 ./docs/research/error-model-evidence/run_all.sh
 ```
 
-**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` = **48 headline theorems + 4 helper lemmas = 52 `theorem` declarations**, zero `sorry`, zero custom axioms — note: proved over abstract checker/runtime models, not over the compiler IR yet, as `OspreyPi6` rightly audited), (2) **22 live `osprey 0.39.1` probes** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) peer-reviewed PL/systems papers.
+**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` + `GpuTryProofs.lean` = **75 `theorem` declarations**, zero `sorry`, zero custom axioms — note: proved over abstract checker/runtime/GPU operational models, not yet tied to emitted LLVM/Metal IR), (2) **23 live `osprey 0.39.1` probes + 1 Apple `xcrun metal` shader check** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) peer-reviewed PL/systems papers.
 
 ---
 
@@ -69,9 +69,9 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 
 ---
 
-## 3. Formal Kernel-Checked Proofs (48 Theorems Across 3 Lean 4 Files)
+## 3. Formal Kernel-Checked Proofs (75 Theorems Across 4 Lean 4 Files)
 
-All **48 theorems** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterProofs.lean` + **15** in `Draft7AdversarialProofs.lean`) verified under `Lean 4.25.0` (`run_all.sh`, `2026-12-11T03:00:24Z`, exit code 0) with **zero `sorry`** and **zero custom axioms** (built-in `propext`, `Classical.choice`, `Quot.sound` only, audited by `#print axioms`):
+All **75 `theorem` declarations** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterProofs.lean` + **19** in `Draft7AdversarialProofs.lean` + **23** in `GpuTryProofs.lean`) verified under `Lean 4.25.0` (`run_all.sh`, exit code 0) with **zero `sorry`** and **zero custom axioms** (built-in `propext`, `Classical.choice`, `Quot.sound` only, audited by `#print axioms`):
 1. `checkedAdd_payload_breaks_tco` — refutes `CheckedAddTco` reassociation when `Overflow` carries `(lhs, rhs)`
 2. `proved_total_i8_unsound` — proves `arithmetic.rs:363,374` (`!= i64::MIN`) is unsound for `int8`
 3. `widening_i32_mul_total` — positive kernel-verified totality rule (`int32 * int32 -> int64`)
@@ -104,6 +104,10 @@ All **48 theorems** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterP
     - Rule 11 (multishot `control many` × abort / `attempt` / `finally`): `many_post_arm_drop_skips_on_abort`, `many_pre_arm_guard_exact_once`, `many_finally_skips_on_abort_without_hook`, `many_finally_runs_exact_once_with_abort_hook`, `many_reinstalled_abort_bypasses_return_clause`, `many_outer_abort_stops_later_branches`
     - Rule 7 (value-based catch-all ban): `rule7_value_check_rejects_iff_unwritten_failure_reachable`, `rule7_accepted_match_forbids_unwritten_failure_drop`
     - Rule 10 (GPU host=device lowest-failing-index parity): `gpu_lowest_failing_index_host_eq_device`, `gpu_two_lane_div0_overflow_gives_div0`
+49–75. `GpuTryProofs.lean` (NeonFx, **23 `theorem` declarations**, ZERO `sorry`, ZERO `Classical.choice`, ZERO custom axioms — formal disproof of `8edccd8f6`'s naive GPU lowering + ironclad host-device bisimulation proof for the tweaked GPU `try`/`?:`/`match`/`fold`/scalar-abort lowering):
+    - Disproof of `8edccd8f6` (`gpu_device_lib.metal:12-15`): `gpu_8edccd8f6_nonsticky_overwrites_first_fault` (zero axioms), `gpu_8edccd8f6_unshortcircuited_loop_enters_on_fake_zero` (zero axioms)
+    - Ironclad Host–GPU bisimulation across nested `try`, `?:`, `match Result`, `if`, `let`, `fold(range)`, and scoped scalar user aborts: `gpu_try_exact_host_equivalence`, `gpu_try_elvis_contains_arith_locally`, `gpu_try_never_swallows_user_abort`
+    - Schedule-independent O(1) 4/8-byte `atomic_min((lane << 2) | code)` multi-lane dispatch equivalence: `unpack_pack_roundtrip`, `pack_strictly_monotone_in_lane`, `atomicMin_comm`, `atomicMin_assoc`, `atomicMin_idem`, `reduceAtomicMin_swap`, `gpu_atomic_min_dispatch_eq_host_sequential`
 
 ## 4. Round 8–9 Live Probes Added to `probes/` (All Run by `run_all.sh`)
 
@@ -113,6 +117,8 @@ All **48 theorems** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterP
 | `kill_arith_min_rem_neg1.osp` | Rule 3 (`arithmetic.rs:189-203` signed `MIN % -1`, OspreyPi5) | `--run --memory=arc` prints `i8=0 i16=0 i32=0` (caught an earlier Draft 7 Rule 3 typo; Rule 3 @ `dbe4e5a4b` now specifies `MIN % -1 = 0` mathematically) |
 | `kill_arith_float_rem_zero.osp` | Rule 3 (`arithmetic.rs:161-164` float `% 0.0`, OspreyPi5) | `--run --memory=arc` prints `frem=100.0` under `divideByZero => 100.0` only (raises `DivideByZero` instead of `RemainderByZero`) |
 | `kill_gpu_host_metal_split.osp` | Rule 10 (GPU Metal vs Host fallback) | `OSPREY_GPU=metal` -> `GPU_ERR kernel: osprey_kernel_0: integer overflow`; `OSPREY_GPU=host` -> `HOST_OVERFLOW` + `GPU_OK len=1` (disagrees with Metal; under abort-mode skips `operation.finish`) |
+| `kill_gpu_fault_overwrite.osp` | Rule 10 (`8edccd8f6` non-sticky `gpu_device_lib.metal:12-15,60`) | Live Apple M4 Max Metal: `intDiv(10, 1 + MAX)` reports **`remainder by zero`** (`osprey_add` returns fake `0`, `osprey_div` overwrites `FAULT_OVERFLOW` with `FAULT_REMAINDER_BY_ZERO`!) and `10 / (1 + MAX)` reports **`division by zero`** instead of `Overflow` |
+| `verify_gpu_try_metal.metal` | Rule 10 (Apple Metal shader verification) | `xcrun -sdk macosx metal -c` exits 0 with 0 warnings: thread-private (`thread uint *`) sticky-first fault word + kernel-internal `ResultI64` + O(1) 4-byte `atomic_fetch_min_explicit` compiles cleanly (whereas `8edccd8f6`'s `device ulong *` fails Apple Metal compilation on `&local_fault`) |
 | `kill_rule7_ast_patterns.osp` | Rule 7 (5 `osprey-ast` `Pattern` forms) | Prints `open=0 annot=0 adt=0 list=0 bare=0` (all 5 silently drop `Error` to `0` on `0.39.1`) |
 | `kill_spawn_flavor_syntax.py` | Rule 8 (Python `spawn` thunk semantics) | `--check` rc=1: `` `int` is not a function `` (proves `spawn(work())` vs `spawn(lambda: work())`) |
 | `kill_ts_failure_switch.ts` | Rule 7 (TypeScript `case "error":` lowering) | `--run` rc=0 prints `0`; `statements.rs:461-464` lowers unread failure case to `Pattern::Binding("Error")` |

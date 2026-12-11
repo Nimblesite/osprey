@@ -1,0 +1,37 @@
+// Live Apple Metal vs Host probe killing 8edccd8f6's non-sticky GPU fault lowering:
+// On osprey 0.39.1 (`gpu_device_lib.metal:12-15, 59-60`):
+//   `intDiv(10, 1 + 9223372036854775807)` and `10 / (1 + 9223372036854775807)`
+//   OVERFLOW first in `x + MAX`, returning fake `0`, then divide by `0` and
+//   OVERWRITE `FAULT_OVERFLOW` with `FAULT_REMAINDER_BY_ZERO` / `FAULT_DIVIDE_BY_ZERO`!
+//   Bonus live bug: `osprey_div` at `gpu_device_lib.metal:60` reports `remainder by zero`
+//   instead of `division by zero`.
+//   Under Rule 2+10 abort semantics, Host aborts immediately with `Overflow` and NEVER divides.
+fn main() = {
+    handle Arith {
+        overflow _ _ _ _ => {
+            print("HOST_OVERFLOW")
+            0
+        }
+        divideByZero _ _ => {
+            print("HOST_DIV0")
+            0.0
+        }
+        remainderByZero _ => {
+            print("HOST_REM0")
+            0
+        }
+    }
+    match toGpu([1]) {
+        Success { value: buf } => {
+            match gpuMap(buf, fn(x) => intDiv(10, x + 9223372036854775807)) {
+                Success { value: _ } => print("GPU_INTDIV_OK")
+                Error { message } => print("GPU_INTDIV_ERR: ${message}")
+            }
+            match gpuMap(buf, fn(x) => 10 / (x + 9223372036854775807)) {
+                Success { value: _ } => print("GPU_FDIV_OK")
+                Error { message } => print("GPU_FDIV_ERR: ${message}")
+            }
+        }
+        Error { message } => print("ALLOC_ERR: ${message}")
+    }
+}
