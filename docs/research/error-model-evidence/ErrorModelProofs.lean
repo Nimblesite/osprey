@@ -428,6 +428,28 @@ theorem fiber_row_at_spawn_unsound (op act : Nat) :
     resolveTarget op 0 0 (stackAfterAttemptReturns [] op act) = none := by
   rfl
 
+/-! ## 14. Draft 7 (`8af167329`) Rule 5: Generative Effect Declarations Isolate Same-Name Effects -/
+
+/-- Models generative effect identity: each declaration carries a unique `declId` (e.g. module +
+    declaration site) distinct from its surface name. Even when library A and library B both
+    declare `effect Fail<E>` with the SAME surface name `name`, `declA ≠ declB`, so B's handler
+    never captures A's perform (`resolveDecl` skips B's handler and resolves to A's handler). -/
+structure GenHandler where
+  declId : Nat
+  name : String
+  act : Nat
+  deriving DecidableEq, Repr
+
+def resolveDecl (targetDecl : Nat) : List GenHandler → Option Nat
+  | [] => none
+  | h :: rest => if h.declId == targetDecl then some h.act else resolveDecl targetDecl rest
+
+theorem generative_decl_no_capture (declA declB actA actB : Nat) (sameName : String)
+    (hne : declB ≠ declA) :
+    resolveDecl declA [⟨declB, sameName, actB⟩, ⟨declA, sameName, actA⟩] = some actA := by
+  have hbeq : (declB == declA) = false := beq_false_of_ne hne
+  simp [resolveDecl, hbeq]
+
 #print axioms checkedAdd_payload_breaks_tco
 #print axioms proved_total_i8_unsound
 #print axioms widening_i32_mul_total
@@ -452,5 +474,6 @@ theorem fiber_row_at_spawn_unsound (op act : Nat) :
 #print axioms rule3_unit_empty_catch_silences_effect
 #print axioms reflect_shared_string_accidental_capture
 #print axioms fiber_row_at_spawn_unsound
+#print axioms generative_decl_no_capture
 
 end Osprey.ErrorModelEvidence
