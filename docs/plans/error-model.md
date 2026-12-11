@@ -197,6 +197,78 @@ function show(total, parts) {
 }
 ```
 
+The same arithmetic in each flavor, put here on the owner's request to judge whether it is clunky. Every flavor lowers to the same handler; only the spelling differs.
+
+```osprey
+// Default
+fn blend(a, b, c, d) = intDiv(a * b + c, d - a) % (b + c)                 // row: Arith
+fn blendOrZero(a, b, c, d) = try blend(a, b, c, d) ?: 0
+fn inline(a, b, c, d) = try intDiv(a * b + c, d - a) % (b + c) ?: 0       // no parentheses needed
+
+fn report(a, b, c, d) = match try blend(a, b, c, d) {
+    Success { value } => "blend ${value}"
+    Failure { error } => "no blend: ${error.kind}"
+}
+```
+
+```
+(* ML *)
+blend (a, b, c, d) = intDiv (a * b + c, d - a) % (b + c)
+blendOrZero (a, b, c, d) = try blend (a, b, c, d) ?: 0
+inline (a, b, c, d) = try intDiv (a * b + c, d - a) % (b + c) ?: 0
+
+report (a, b, c, d) = match try blend (a, b, c, d)
+    Success value => "blend ${value}"
+    Failure error => "no blend: ${error.kind}"
+
+mean xs = intDiv (foldList (xs, 0, \(a, b) => a + b), length xs)
+variance xs =
+    m = mean xs
+    squares = mapList (xs, \x => (x - m) * (x - m))
+    intDiv (foldList (squares, 0, \(a, b) => a + b), length xs - 1)
+spread xs = try variance xs ?: 0
+```
+
+```typescript
+// TypeScript: the statement form is the language's own try/catch.
+function blend(a, b, c, d) { return intDiv(a * b + c, d - a) % (b + c); }
+
+function blendOrZero(a, b, c, d) {
+  try { return blend(a, b, c, d); } catch { return 0; }
+}
+
+function report(a, b, c, d) {
+  try { return `blend ${blend(a, b, c, d)}`; }
+  catch (error) { return `no blend: ${error.kind}`; }
+}
+
+// The expression form needs a lambda, because TypeScript has no prefix try.
+const inline = (a, b, c, d) => unwrapOr(attempt(() => intDiv(a * b + c, d - a) % (b + c)), 0);
+const kept   = (a, b, c, d) => attempt(() => blend(a, b, c, d));           // Result<number, ArithFault>
+```
+
+```python
+# osprey: flavor=python
+def blend(a, b, c, d):
+    return intDiv(a * b + c, d - a) % (b + c)
+
+def blend_or_zero(a, b, c, d):
+    try:
+        return blend(a, b, c, d)
+    except ArithFault:
+        return 0
+
+def report(a, b, c, d):
+    try:
+        return f"blend {blend(a, b, c, d)}"
+    except ArithFault as error:
+        return f"no blend: {error.kind}"
+
+inline = lambda a, b, c, d: unwrap_or(attempt(lambda: intDiv(a * b + c, d - a) % (b + c)), 0)
+```
+
+How it reads. The default and ML flavors add one word, `try`, and nothing else. TypeScript and Python read as their own languages do when the flavor's `try` statement lowers to this form: `try { … } catch (error) { … }` is `match try { … } { Success { value } => value; Failure { error } => … }`, with `error` bound to the fault, and a `catch` that ignores it is the written `Failure { error: _ }`. Their expression form, `attempt(() => e)`, is the clunky one, because neither language has a prefix `try`. Two things here are proposals no reviewer has ruled on: lowering the TypeScript and Python `try` statements to this form, and the name `attempt` for their expression form.
+
 ### Lowering, proofs and bugs
 
 One line of the older lowering is overridden: draft 5 said a new abort raised inside `finally` replaces the parked one. Under rule 4 a `finally` clause performs no control operation, so no new abort can leave it. An `try` inside the clause parks its own record in its own local and never touches the one parked by the exiting frame (NeonFx). Otherwise unchanged from draft 6 below: context pointer on native targets, global slot on wasm32, C-entry thunk, the proof obligations, and the 0.39.1 bug list including the live fiber use-after-free. Rule 5 is kernel-checked on a routing model: `same_name_other_declaration_never_captures` and `other_library_handler_leaves_it_unhandled` in `docs/research/error-model-evidence/LossyCounterProofs.lean` (both depend on the standard axiom `propext` only). Added implementation note (NeonFx): the use-after-free fix must also cover a user value-mode handler environment captured by a fiber.
