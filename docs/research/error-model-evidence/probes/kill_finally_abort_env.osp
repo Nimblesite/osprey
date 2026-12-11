@@ -1,0 +1,29 @@
+// Live probe for Rule 4 (`finally` abort-exit env release, OspreyPi5 Step 1-2):
+// Inspect with `osprey kill_finally_abort_env.osp --llvm --memory=arc`:
+// `__handler_finally_1` has no ARC owner-frame prologue and calls `osp_release(%__env)`
+// only on normal fallthrough (`osprey-codegen/src/effects/finally.rs:54-58`), after
+// `effects_runtime.c:395-399` already popped the finalizer from the runtime stack.
+effect Stop {
+    control halt: fn() -> Unit
+}
+
+fn innerWork(tag: string) = {
+    handle Stop {
+        halt => 1
+        finally => {
+            let _keep = tag
+            perform Stop.halt()
+        }
+    }
+    10
+}
+
+fn main() = {
+    let ans = {
+        handle Stop {
+            halt => 77
+        }
+        innerWork("captured-environment")
+    }
+    print("result=${ans}")
+}

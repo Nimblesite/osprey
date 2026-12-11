@@ -1,0 +1,20 @@
+// Live probe for Rule 10 (GPU Metal vs CPU Host fallback semantic split):
+// Run with OSPREY_GPU=metal vs OSPREY_GPU=host on osprey 0.39.1:
+//   OSPREY_GPU=metal -> prints `GPU_ERR ...` (returns Error inside gpuMap's Result)
+//   OSPREY_GPU=host  -> triggers `HOST_OVERFLOW` (Arith.overflow aborts out of kernel_loop,
+//                       skipping operation.finish and disagreeing with Metal).
+fn main() = {
+    handle Arith {
+        overflow _ _ _ _ => {
+            print("HOST_OVERFLOW")
+            0
+        }
+    }
+    match toGpu([9223372036854775807]) {
+        Success { value: buf } => match gpuMap(buf, fn(x) => x + 1) {
+            Success { value: out } => print("GPU_OK len=${gpuLength(out)}")
+            Error { message } => print("GPU_ERR ${message}")
+        }
+        Error { message } => print("ALLOC_ERR ${message}")
+    }
+}

@@ -1,0 +1,45 @@
+// Live probe for Rule 7 (5 osprey-ast Pattern forms that silently drop Failure -> 0 on 0.39.1):
+// 1. Structural { open: true } (`{ flag: false, .. }`) — ZERO warnings!
+// 2. TypeAnnotated (`other: Result<int, string>`)
+// 3. Constructor ADT wrapper (`Full { inner: Success { value } }`; `_ => 0`) — ZERO warnings!
+// 4. List rest (`[head, ...tail]`)
+// 5. Bare constructor (`Error => 0`) — ZERO warnings!
+type Box = Full { inner: Result<int, string> } | Empty
+type Rec = { r: Result<int, string>, flag: bool }
+
+fn caseOpenRecord(rec: Rec) = match rec {
+    { r: Success { value }, flag: true } => value
+    { flag: false, .. } => 0
+    _ => 0
+}
+
+fn caseTypeAnnot(r) = match r {
+    Success { value } => value
+    other: Result<int, string> => 0
+}
+
+fn caseAdt(b) = match b {
+    Full { inner: Success { value } } => value
+    _ => 0
+}
+
+fn caseList(xs) = match xs {
+    [Success { value }] => value
+    [head, ...tail] => 0
+    [] => 0
+}
+
+fn caseBare(r) = match r {
+    Success { value } => value
+    Error => 0
+}
+
+fn main() = {
+    let err = parseInt("nope")
+    let a = caseOpenRecord({ r: err, flag: false })
+    let b = caseTypeAnnot(err)
+    let c = caseAdt(Full { inner: err })
+    let d = caseList([err])
+    let e = caseBare(err)
+    print("open=${a} annot=${b} adt=${c} list=${d} bare=${e}")
+}

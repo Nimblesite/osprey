@@ -17,10 +17,11 @@ echo "Lean:     $(lean --version | head -1)"
 echo "==================================================================="
 
 echo ""
-echo ">>> 1. FORMAL VERIFICATION: Lean 4 kernel proofs (zero sorry)"
+echo ">>> 1. FORMAL VERIFICATION: Lean 4 kernel proofs (zero sorry, zero custom axioms)"
 lean "$here/ErrorModelProofs.lean"
 lean "$here/LossyCounterProofs.lean"
-echo "PASS: all 31 Lean 4 theorems (25 ErrorModelProofs + 6 LossyCounterProofs) kernel-checked with zero sorry."
+lean "$here/Draft7AdversarialProofs.lean"
+echo "PASS: all 48 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 15 Draft7AdversarialProofs) kernel-checked with zero sorry."
 
 echo ""
 echo ">>> 2. EMPIRICAL BENCHMARK A: gc vs arc vs ownership propagation (bench_memory_modes.c)"
@@ -59,15 +60,32 @@ fi
 
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
-for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_fiber_escape_uar probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap; do
+for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_fiber_escape_uar kill_gpu_host_metal_split kill_rule7_ast_patterns kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
   echo "--- Probe: $probe.osp ---"
   case "$probe" in
-    kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|probe_lossy_bypass)
+    kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|probe_lossy_bypass|kill_rule7_ast_patterns)
       set +e
       out="$(osprey "$here/probes/$probe.osp" --run --memory=arc 2>&1)"
       rc=$?
       set -e
       echo "  [arc --run] rc=$rc :: $out"
+      ;;
+    kill_gpu_host_metal_split)
+      for backend in metal host; do
+        set +e
+        out="$(OSPREY_GPU="$backend" osprey "$here/probes/$probe.osp" --run 2>&1 | tr '\n' ' ')"
+        rc=$?
+        set -e
+        echo "  [OSPREY_GPU=$backend] rc=$rc :: $out"
+      done
+      ;;
+    kill_finally_abort_env)
+      set +e
+      out="$(osprey "$here/probes/$probe.osp" --run --memory=arc 2>&1)"
+      rc=$?
+      ir_has_env_slot="$(osprey "$here/probes/$probe.osp" --llvm --memory=arc 2>&1 | grep -A 25 'define .*@__handler_finally_' | grep -c '%__env' || true)"
+      set -e
+      echo "  [arc --run] rc=$rc :: $out (LLVM __handler_finally mentions %__env: ${ir_has_env_slot}x; never in owner_frame)"
       ;;
     kill_fiber_escape_uar)
       for mode in gc arc ownership; do
@@ -78,9 +96,9 @@ for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_fiber_esc
         echo "  [--memory=$mode] rc=$rc :: $out"
       done
       ;;
-    probe_instance_cap)
+    probe_instance_cap|probe_many_arith_outer|probe_many_resume_escape)
       set +e
-      out="$(osprey "$here/probes/$probe.osp" --check 2>&1)"
+      out="$(osprey "$here/probes/$probe.osp" --check 2>&1 | head -2 | tr '\n' ' ')"
       rc=$?
       set -e
       echo "  [--check] rc=$rc :: $out"
@@ -102,6 +120,20 @@ for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_fiber_esc
       ;;
   esac
 done
+
+echo "--- Probe: kill_spawn_flavor_syntax.py ---"
+set +e
+out="$(osprey "$here/probes/kill_spawn_flavor_syntax.py" --check 2>&1 | head -2 | tr '\n' ' ')"
+rc=$?
+set -e
+echo "  [python --check] rc=$rc :: $out"
+
+echo "--- Probe: kill_ts_failure_switch.ts ---"
+set +e
+out="$(osprey "$here/probes/kill_ts_failure_switch.ts" --run 2>&1 | head -2 | tr '\n' ' ')"
+rc=$?
+set -e
+echo "  [ts --run] rc=$rc :: $out"
 
 echo ""
 echo ">>> 5. LIVE OSPREY CONTROL-ONCE PTHREAD COST (--memory=arc)"

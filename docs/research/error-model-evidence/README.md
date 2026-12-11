@@ -6,7 +6,7 @@ Run everything in one command (compiles temporary binaries strictly into `$TMPDI
 ./docs/research/error-model-evidence/run_all.sh
 ```
 
-**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean`, zero `sorry`), (2) live `osprey 0.39.1` compiler/runtime execution across `--memory=gc`, `--memory=arc`, `--memory=ownership`, and `--target=wasm32`, (3) reproducible ARM64 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`), and (4) peer-reviewed PL/systems papers.
+**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` = **48 theorems**, zero `sorry`, zero custom axioms), (2) **19 live `osprey 0.39.1` probes** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) peer-reviewed PL/systems papers.
 
 ---
 
@@ -69,9 +69,9 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 
 ---
 
-## 3. Formal Kernel-Checked Proofs (`ErrorModelProofs.lean` + `LossyCounterProofs.lean`)
+## 3. Formal Kernel-Checked Proofs (48 Theorems Across 3 Lean 4 Files)
 
-All **31 theorems** (**25** in `ErrorModelProofs.lean` + **6** in `LossyCounterProofs.lean`) verified under `Lean 4.25.0` with **zero `sorry`** and **zero custom axioms**:
+All **48 theorems** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterProofs.lean` + **15** in `Draft7AdversarialProofs.lean`) verified under `Lean 4.25.0` (`run_all.sh`, `2026-12-11T03:00:24Z`, exit code 0) with **zero `sorry`** and **zero custom axioms** (built-in `propext`, `Classical.choice`, `Quot.sound` only, audited by `#print axioms`):
 1. `checkedAdd_payload_breaks_tco` — refutes `CheckedAddTco` reassociation when `Overflow` carries `(lhs, rhs)`
 2. `proved_total_i8_unsound` — proves `arithmetic.rs:363,374` (`!= i64::MIN`) is unsound for `int8`
 3. `widening_i32_mul_total` — positive kernel-verified totality rule (`int32 * int32 -> int64`)
@@ -97,4 +97,24 @@ All **31 theorems** (**25** in `ErrorModelProofs.lean` + **6** in `LossyCounterP
 23. `reflect_shared_string_accidental_capture` — proves shared ambient `Fail<String>` lets an inner `attempt` steal an outer callback's `reflect` error (Zhang & Myers POPL 2019); distinct lexical capability instances prevent it
 24. `fiber_row_at_spawn_unsound` — refutes Draft 6 (`4bcad1b44`) fiber rule ("row at `spawn`, fault at `await`"): `attempt(fn() => spawn ...)` pops its handler on return, leaving `await(f)` in empty-row `main` with `handlers = []` (`resolveTarget = none`, unhandled abort crash); paired with live `0.39.1` heap-UAF probe `probes/kill_fiber_escape_uar.osp` (`gc`: `msg=LIVE_HEAP_UAF`, `arc`/`ownership`: `(null)`)
 25. `generative_decl_no_capture` — proves Draft 7 (`8af167329`) Rule 5: generative effect declarations keyed by `declId` isolate two libraries declaring the same surface name `Fail` (`declA ≠ declB`), so B's handler never captures A's perform
-26–31. `LossyCounterProofs.lean`: `guarded_collapses`, `identity_eliminator_always_collapses`, `nonidentity_eliminator_still_collapses`, `distinct_constructors_never_collapse`, `same_name_other_declaration_never_captures`, `other_library_handler_leaves_it_unhandled`
+26–33. `LossyCounterProofs.lean` (OspreyClaude2): `guarded_collapses`, `identity_eliminator_always_collapses`, `nonidentity_eliminator_still_collapses`, `distinct_constructors_never_collapse`, `same_name_other_declaration_never_captures`, `other_library_handler_leaves_it_unhandled`, `many_spanning_finally_releases_twice`, `many_inside_finally_releases_once`
+34–48. `Draft7AdversarialProofs.lean` (NeonFx, closing Round 8–9 adversarial & multishot findings from `NeonFx`, `OspreyPi5`, `OspreyPi6`, `OspreyPi7`, `OspreyCodex8765`):
+    - Rule 5 (second-class capabilities): `non_capture_closed_closure_dangles`, `second_class_capture_closed_no_dangling_perform`
+    - Rule 4 (`finally` env release & `once` abandonment): `finally_env_abort_leaks_without_edge`, `finally_env_exact_once_with_abort_edge`, `once_abandon_body_finally_abort_forwarded`
+    - Rule 11 (multishot `control many` × abort / `attempt` / `finally`): `many_post_arm_drop_skips_on_abort`, `many_pre_arm_guard_exact_once`, `many_finally_skips_on_abort_without_hook`, `many_finally_runs_exact_once_with_abort_hook`, `many_reinstalled_abort_bypasses_return_clause`, `many_outer_abort_stops_later_branches`
+    - Rule 7 (value-based catch-all ban): `rule7_value_check_rejects_iff_unwritten_failure_reachable`, `rule7_accepted_match_forbids_unwritten_failure_drop`
+    - Rule 10 (GPU host=device lowest-failing-index parity): `gpu_lowest_failing_index_host_eq_device`, `gpu_two_lane_div0_overflow_gives_div0`
+
+## 4. Round 8–9 Live Probes Added to `probes/` (All Run by `run_all.sh`)
+
+| Probe | Rule / Target | Measured Live Result (`osprey 0.39.1`, `run_all.sh`) |
+|---|---|---|
+| `kill_gpu_host_metal_split.osp` | Rule 10 (GPU Metal vs Host fallback) | `OSPREY_GPU=metal` -> `GPU_ERR kernel: osprey_kernel_0: integer overflow`; `OSPREY_GPU=host` -> `HOST_OVERFLOW` + `GPU_OK len=1` (disagrees with Metal; under abort-mode skips `operation.finish`) |
+| `kill_rule7_ast_patterns.osp` | Rule 7 (5 `osprey-ast` `Pattern` forms) | Prints `open=0 annot=0 adt=0 list=0 bare=0` (all 5 silently drop `Error` to `0` on `0.39.1`) |
+| `kill_spawn_flavor_syntax.py` | Rule 8 (Python `spawn` thunk semantics) | `--check` rc=1: `` `int` is not a function `` (proves `spawn(work())` vs `spawn(lambda: work())`) |
+| `kill_ts_failure_switch.ts` | Rule 7 (TypeScript `case "error":` lowering) | `--run` rc=0 prints `0`; `statements.rs:461-464` lowers unread failure case to `Pattern::Binding("Error")` |
+| `kill_finally_abort_env.osp` | Rule 4 (`finally.rs:54-58` ARC env release) | `--run --memory=arc` prints `result=77`; emitted LLVM IR confirms `%__env` is not in `%arc.unwind.slots` and releases only on normal fallthrough |
+| `probe_many_arith_inner.osp` | Rule 11 (`Arith` inside `many`) | `gc`/`arc` -> `inner=-95` (faked `-1` leaks into good branch); `ownership` -> rc=1 (`__manyAnswer` second owner); `wasm32 --check` -> ok |
+| `probe_many_arith_outer.osp` | Rule 11 (`Arith` outer over `many`) | `--check` rc=1: `Arith.remainderByZero ... must not run twice` |
+| `probe_many_finally_twice.osp` | Rule 11 (`many` spanning `finally`) | `gc`/`arc` -> `out=15 acquired=1 released=2` (double release); `ownership` -> rc=1 |
+| `probe_many_resume_escape.osp` | Rule 11 (`resume` capture ban) | `--check` rc=1: `` `resume` is only meaningful directly inside such an arm, not at top level or in a lambda body `` |
