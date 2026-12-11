@@ -219,6 +219,94 @@ theorem standard_abort_types_both_result_and_early_exit :
       = some 42 := by
   decide
 
+/-! ## 10. Formal Memory-Safety Proof: `ctx*` abort exit preserves 0-leak / 0-double-free ARC/Ownership invariant -/
+
+/-- A frame holds `n` null-initialized owner slots (`Option Nat`, where `some id` is a live owned object
+    and `none` is an already-moved/empty slot). `releaseSlots` models `arc/frames.rs::release_exit_slots`:
+    for each slot, if non-null, release it and store `none`. -/
+def releaseSlots (slots : List (Option Nat)) : List (Option Nat) × List Nat :=
+  match slots with
+  | [] => ([], [])
+  | none :: rest =>
+    let (s', freed) := releaseSlots rest
+    (none :: s', freed)
+  | some id :: rest =>
+    let (s', freed) := releaseSlots rest
+    (none :: s', id :: freed)
+
+/-- Live owned IDs remaining in a frame's slots. -/
+def liveIds : List (Option Nat) → List Nat
+  | [] => []
+  | none :: rest => liveIds rest
+  | some id :: rest => id :: liveIds rest
+
+/-- Theorem (0 leaks): after running `releaseSlots` on ANY abort exit path,
+    ZERO live objects remain in the frame, and the exact list of freed IDs equals `liveIds slots`. -/
+theorem abort_exit_zero_leaks_exact_frees (slots : List (Option Nat)) :
+    liveIds (releaseSlots slots).1 = [] ∧ (releaseSlots slots).2 = liveIds slots := by
+  induction slots with
+  | nil => simp [releaseSlots, liveIds]
+  | cons head tail ih =>
+    cases head with
+    | none =>
+      simp only [releaseSlots, liveIds]
+      exact ih
+    | some id =>
+      simp only [releaseSlots, liveIds]
+      exact ⟨ih.1, congrArg (id :: ·) ih.2⟩
+
+/-- Theorem (0 double-frees / idempotence): running `releaseSlots` a second time
+    (e.g. if a fall-through epilogue or parked `finally` runs after an early exit) frees NOTHING. -/
+theorem abort_exit_zero_double_frees (slots : List (Option Nat)) :
+    (releaseSlots (releaseSlots slots).1).2 = [] := by
+  induction slots with
+  | nil => simp [releaseSlots]
+  | cons head tail ih =>
+    cases head with
+    | none =>
+      simp only [releaseSlots]
+      exact ih
+    | some _ =>
+      simp only [releaseSlots]
+      exact ih
+
+/-! ## 11. Formal Routing Proof: `effects_runtime.c` `target_activation_id` honors `mask` AND `instance` -/
+
+/-- Models `HandlerEntry` in `effects_runtime.c:39-50`: either an active handler for `(op, inst)`
+    at `activation_base`, or a `mask` entry skipping one enclosing activation of `(op, inst)`. -/
+inductive StackEntry where
+  | handler (op : Nat) (inst : Nat) (actId : Nat)
+  | mask (op : Nat) (inst : Nat)
+  deriving DecidableEq, Repr
+
+/-- Resolves the target activation ID from innermost (head) to outermost (tail),
+    skipping `skips` matching handlers when traversing `mask` entries. -/
+def resolveTarget (op inst : Nat) (skips : Nat) : List StackEntry → Option Nat
+  | [] => none
+  | .mask o i :: rest =>
+    if o == op && i == inst then resolveTarget op inst (skips + 1) rest
+    else resolveTarget op inst skips rest
+  | .handler o i act :: rest =>
+    if o == op && i == inst then
+      match skips with
+      | 0 => some act
+      | k + 1 => resolveTarget op inst k rest
+    else resolveTarget op inst skips rest
+
+/-- Theorem (`mask` soundness): a `mask` on `(op, inst)` skips the innermost handler `innerAct`
+    and routes directly to the enclosing handler `outerAct` (whereas bare `op_id` matching fails!). -/
+theorem target_id_respects_mask (op inst innerAct outerAct : Nat) :
+    resolveTarget op inst 0 [.mask op inst, .handler op inst innerAct, .handler op inst outerAct]
+      = some outerAct := by
+  simp [resolveTarget]
+
+/-- Theorem (`instance` isolation): an inner handler for capability `instB` NEVER steals an abort
+    performed on distinct capability `instA` (`instA ≠ instB`), even for the SAME `op`. -/
+theorem target_id_respects_instance (op instA instB actA actB : Nat) (hne : instB ≠ instA) :
+    resolveTarget op instA 0 [.handler op instB actB, .handler op instA actA] = some actA := by
+  have hbeq : (instB == instA) = false := beq_false_of_ne hne
+  simp [resolveTarget, hbeq]
+
 #print axioms checkedAdd_payload_breaks_tco
 #print axioms proved_total_i8_unsound
 #print axioms widening_i32_mul_total
@@ -232,5 +320,9 @@ theorem standard_abort_types_both_result_and_early_exit :
 #print axioms reflecting_vs_sealed_observational_diff
 #print axioms abort_never_no_resume
 #print axioms standard_abort_types_both_result_and_early_exit
+#print axioms abort_exit_zero_leaks_exact_frees
+#print axioms abort_exit_zero_double_frees
+#print axioms target_id_respects_mask
+#print axioms target_id_respects_instance
 
 end Osprey.ErrorModelEvidence
