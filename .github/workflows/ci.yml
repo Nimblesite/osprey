@@ -1053,6 +1053,18 @@ jobs:
           node-version: ${{ env.NODE_VERSION }}
           cache: 'npm'
           cache-dependency-path: src/toolchain/vscode-extension/package-lock.json
+      # `version: "stable"` asks update.code.visualstudio.com on every run; when that
+      # times out (ETIMEDOUT on 76322d056), @vscode/test-electron falls back to an
+      # installed build, so the last download is kept here. A new key each week keeps stable current.
+      - name: Week for the VS Code test build cache
+        id: vscode-week
+        run: echo "week=$(date -u +%G-%V)" >> "$GITHUB_OUTPUT"
+      - name: Cache the VS Code test build
+        uses: actions/cache@v6
+        with:
+          path: src/toolchain/vscode-extension/.vscode-test
+          key: vscode-test-${{ runner.os }}-${{ steps.vscode-week.outputs.week }}
+          restore-keys: vscode-test-${{ runner.os }}-
 
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
