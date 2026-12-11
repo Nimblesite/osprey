@@ -37,6 +37,8 @@ The runner checks the Lean models, builds the prototype benchmarks and prints th
 
 ---
 
+**Cross-module exhaustiveness on 0.39.2.** The provider changes independently of the consumer source in the Default, ML, and Python examples. Each accepts the original match, reports the new missing case, silently accepts the wildcard, and accepts the named repair. The TypeScript example reaches the imported type but rejects its unqualified switch cases even before the provider adds `Timeout`. [Probe](probes/cross_module_exhaustiveness.sh)
+
 ## PART 2 — THE PROOFS (167 Kernel-Checked Theorems Across 6 Lean 4 Files, Zero `sorry`, Zero Custom Axioms)
 
 | Proof File | Theorems | Checked By | Axioms (`#print axioms`) | What It Proves |

@@ -137,6 +137,9 @@ rc=$?
 set -e
 echo "  [ts --run] rc=$rc :: $out"
 
+echo "--- Cross-module exhaustiveness on the release compiler ---"
+bash "$here/probes/cross_module_exhaustiveness.sh"
+
 echo "--- Probe: verify_gpu_try_metal.metal ---"
 if command -v xcrun >/dev/null 2>&1; then
   xcrun -sdk macosx metal -c "$here/probes/verify_gpu_try_metal.metal" -o "$build/verify_gpu_try_metal.air" 2>&1

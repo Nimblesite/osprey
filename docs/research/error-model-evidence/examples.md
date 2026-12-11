@@ -24,7 +24,7 @@ An exported `LoadError` starts with `NotFound` and `Parse`. When it gains `Timeo
 | Names `NotFound` and `Parse` and has a wildcard | Reject because `Timeout` reaches the wildcard |
 | Names `NotFound`, `Parse`, and `Timeout` | Accept and run the named arm |
 
-The release fixtures exercise the three cases in the same file. The wildcard currently runs and prints `something else`. The full implementation gate rebuilds the unchanged consumer after updating a separately compiled provider. [Missing](probes/kill_rule7_new_case_missing.osp) · [Wildcard](probes/kill_rule7_new_case_wildcard.osp) · [Named](probes/kill_rule7_new_case_named.osp)
+Run `bash docs/research/error-model-evidence/probes/cross_module_exhaustiveness.sh` to see the provider evolve in a temporary project. On 0.39.2, Default, ML, and Python all reject the missing case, print `something else` through a wildcard, and print `timeout` once the arm is named. TypeScript's separate-module baseline fails earlier because its switch cases lose the provider's qualification. The compiler assembles these sources together. The implementation gate still needs nominal error declarations, strict wildcard rejection, and a rebuild against an updated provider interface. [Cross-module probe](probes/cross_module_exhaustiveness.sh)
 
 ## Branch-local errors and fiber deadlines
 
