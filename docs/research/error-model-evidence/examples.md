@@ -206,8 +206,11 @@ Measured by [bench_elegance_perf.c](bench_elegance_perf.c) (`clang -std=c11 -O2`
 | 12-op `inlined-Result-chain` (`#187` fully inlined) | 3.55 ns/call | 0.93× | Same speed only with 14 manual `if (!ok)` checks |
 | 12-op `un-inlined-Result-chain` (`#187` combinator boundary) | 19.08–32.14 ns/call | 7.16–8.42× | Struct packing + branch across call boundary |
 | 12-op `direct-jump (_setjmp)` | 4.65–7.90 ns/call | 1.74–2.07× | C11 UB without `volatile`, no `wasm32`, `4.71×` on ARC |
-| Rule 12 algebraic loop (200M iters, **0 polls**) | 1.74–2.34 ns/iter | 1.00× | Zero deadline instructions emitted (`algebraic_needs_no_deadline`) |
-| Rule 12 `div` loop (poll every back-edge / budget `K=64`) | 1.72–2.31 ns/iter | 0.98–1.05× | Predicted-not-taken branch hidden by OoO pipeline |
+| Rule 12 algebraic loop (200M iterations) | 1.514 ns/iter | 1.00× | Same loop body with no clock read |
+| Rule 12 poll every back edge | 1.484 ns/iter | 0.98× | One relaxed atomic tick read per iteration |
+| Rule 12 poll every 64 back edges | 1.492 ns/iter | 0.99× | One relaxed atomic tick read per 64 iterations |
+
+The poll rows come from a run that kept the tick loads inside the optimized loops. The benchmark verifies expiry at the first poll and on iteration 64. It measures a cached clock read and a branch in a tight loop. Clock acquisition, scheduler wakeup, and cleanup costs require separate measurements.
 
 ---
 

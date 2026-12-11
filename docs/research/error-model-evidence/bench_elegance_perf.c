@@ -9,6 +9,7 @@
 #include <assert.h>
 #include <limits.h>
 #include <setjmp.h>
+#include <stdatomic.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -16,7 +17,7 @@
 
 typedef struct { uint8_t ok; int64_t val; uint8_t kind; } ResI64;
 typedef int64_t (*MonsterFn)(int64_t, int64_t, int64_t, int64_t, int64_t, int64_t);
-typedef struct { uint64_t tick; uint64_t deadline; uint8_t expired; } FiberDeadlineCtx;
+typedef struct { _Atomic uint64_t tick; uint64_t deadline; uint8_t expired; } FiberDeadlineCtx;
 
 static inline ResI64 r_add(int64_t a, int64_t b) { int64_t o; return __builtin_expect(__builtin_add_overflow(a, b, &o), 0) ? (ResI64){0, 0, 1} : (ResI64){1, o, 0}; }
 static inline ResI64 r_sub(int64_t a, int64_t b) { int64_t o; return __builtin_expect(__builtin_sub_overflow(a, b, &o), 0) ? (ResI64){0, 0, 1} : (ResI64){1, o, 0}; }
@@ -113,6 +114,10 @@ static inline uint64_t mix_step(uint64_t acc, uint64_t i) {
     return (acc * 6364136223846793005ULL + 1442695040888963407ULL) ^ i;
 }
 
+static inline int deadline_elapsed(FiberDeadlineCtx *ctx) {
+    return atomic_load_explicit(&ctx->tick, memory_order_relaxed) >= ctx->deadline;
+}
+
 __attribute__((noinline))
 static uint64_t loop_algebraic_unpolled(uint64_t n) {
     uint64_t acc = 1;
@@ -124,7 +129,7 @@ __attribute__((noinline))
 static uint64_t loop_div_poll_every_iter(uint64_t n, FiberDeadlineCtx *ctx) {
     uint64_t acc = 1;
     for (uint64_t i = 0; i < n; i++) {
-        if (__builtin_expect(ctx->tick >= ctx->deadline, 0)) { ctx->expired = 1; return 0; }
+        if (__builtin_expect(deadline_elapsed(ctx), 0)) { ctx->expired = 1; return 0; }
         acc = mix_step(acc, i);
     }
     return acc;
@@ -136,7 +141,7 @@ static uint64_t loop_div_poll_budget_k64(uint64_t n, FiberDeadlineCtx *ctx) {
     uint32_t budget = 64;
     for (uint64_t i = 0; i < n; i++) {
         if (__builtin_expect(--budget == 0, 0)) {
-            if (__builtin_expect(ctx->tick >= ctx->deadline, 0)) { ctx->expired = 1; return 0; }
+            if (__builtin_expect(deadline_elapsed(ctx), 0)) { ctx->expired = 1; return 0; }
             budget = 64;
         }
         acc = mix_step(acc, i);
@@ -191,6 +196,11 @@ int main(void) {
 
     const uint64_t M = 200000000ULL;
     FiberDeadlineCtx ctx = { 10, 1000000, 0 };
+    FiberDeadlineCtx expired = { 10, 10, 0 };
+    assert(loop_div_poll_every_iter(1, &expired) == 0 && expired.expired);
+    expired.expired = 0;
+    assert(loop_div_poll_budget_k64(63, &expired) == loop_algebraic_unpolled(63) && !expired.expired);
+    assert(loop_div_poll_budget_k64(64, &expired) == 0 && expired.expired);
     double b_alg = 1e9, b_p1 = 1e9, b_pk = 1e9;
     uint64_t r_alg = 0, r_p1 = 0, r_pk = 0;
     for (int r = 0; r < 5; r++) {
@@ -204,7 +214,7 @@ int main(void) {
     assert(r_alg == r_p1 && r_alg == r_pk && ctx.expired == 0);
     printf("\n=== Rule 12 Loop Poll Cost (%lluM iters, best of 5, acc=%llu) ===\n",
            (unsigned long long)(M / 1000000ULL), (unsigned long long)r_alg);
-    printf("  algebraic loop (0 polls)        : %6.3f ns/iter (1.00x — ZERO deadline tax!)\n", b_alg * 1e9 / M);
+    printf("  algebraic loop (0 polls)        : %6.3f ns/iter (1.00x)\n", b_alg * 1e9 / M);
     printf("  div loop (poll every back-edge) : %6.3f ns/iter (%.2fx)\n", b_p1 * 1e9 / M, b_p1 / b_alg);
     printf("  div loop (poll budget K=64)     : %6.3f ns/iter (%.2fx)\n", b_pk * 1e9 / M, b_pk / b_alg);
 
