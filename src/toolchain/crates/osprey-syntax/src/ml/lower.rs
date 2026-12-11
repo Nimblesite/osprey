@@ -285,12 +285,14 @@ impl ItemLower {
                 name,
                 params,
                 return_type,
+                terminates,
                 pos,
             } => {
                 self.out.push(Stmt::Extern {
                     name,
                     parameters: params.into_iter().map(lower_extern_param).collect(),
                     return_type: return_type.as_ref().and_then(type_expr),
+                    terminates,
                     doc: self.pending_doc.take(),
                     position: Some(pos),
                 });

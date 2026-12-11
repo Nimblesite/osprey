@@ -149,6 +149,7 @@ impl Lowerer<'_> {
                 return_type: node
                     .child_by_field_name("return_type")
                     .map(|n| self.lower_type(n)),
+                terminates: node.child_by_field_name("totality").is_some(),
                 doc: self.doc_text(node),
                 position: Some(self.pos(node)),
             },

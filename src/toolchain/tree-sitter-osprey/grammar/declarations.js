@@ -45,7 +45,10 @@ module.exports = {
       optional(field('parameters', $.extern_parameter_list)),
       ')',
       optional(seq('->', field('return_type', $._type))),
+      optional(field('totality', $.extern_totality)),
     ),
+
+  extern_totality: () => seq('!', '[', ']'),
 
   extern_parameter_list: ($) => sep1(',', $.extern_parameter),
   extern_parameter: ($) => seq(field('name', $.identifier), ':', field('type', $._type)),

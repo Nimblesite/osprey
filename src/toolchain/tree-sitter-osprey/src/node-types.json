@@ -597,6 +597,16 @@
             "named": true
           }
         ]
+      },
+      "totality": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "extern_totality",
+            "named": true
+          }
+        ]
       }
     },
     "children": {
@@ -662,6 +672,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "extern_totality",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "field_assignment",

@@ -58,3 +58,60 @@ fn timed_spawn_flavors_share_the_worker_and_budget() {
         );
     }
 }
+
+#[test]
+fn foreign_totality_has_a_shared_surface_contract() {
+    use osprey_ast::Stmt;
+    use osprey_syntax::{parse_program_with_flavor, Flavor};
+
+    let declarations = [
+        (Flavor::Default, "extern fn callback() -> int ![]"),
+        (Flavor::Default, "extern fn callback() ![]"),
+        (Flavor::Ml, "extern callback -> int ![]"),
+        (Flavor::Ml, "extern callback ![]"),
+        (
+            Flavor::Python,
+            "@extern\n@requires()\ndef callback() -> int: ...",
+        ),
+        (
+            Flavor::Python,
+            "@requires()\n@extern\ndef callback() -> None: ...",
+        ),
+    ];
+    for (flavor, source) in declarations {
+        let parsed = parse_program_with_flavor(source, flavor);
+        assert!(parsed.errors.is_empty(), "{source}: {:?}", parsed.errors);
+        assert!(
+            matches!(
+                parsed.program.statements.as_slice(),
+                [Stmt::Extern {
+                    terminates: true,
+                    ..
+                }]
+            ),
+            "{source}: {:?}",
+            parsed.program.statements
+        );
+    }
+    for (flavor, source) in [
+        (Flavor::Default, "extern fn callback()"),
+        (Flavor::Ml, "extern callback"),
+        (Flavor::Python, "@extern\ndef callback() -> None: ..."),
+    ] {
+        let parsed = parse_program_with_flavor(source, flavor);
+        assert!(parsed.errors.is_empty(), "{source}: {:?}", parsed.errors);
+        assert!(matches!(
+            parsed.program.statements.as_slice(),
+            [Stmt::Extern {
+                terminates: false,
+                ..
+            }]
+        ));
+    }
+    let nonempty = "@extern\n@requires(Log)\ndef callback() -> int: ...";
+    let parsed = parse_program_with_flavor(nonempty, Flavor::Python);
+    assert!(parsed
+        .errors
+        .iter()
+        .any(|error| error.message.contains("Use `@requires()`")));
+}

@@ -173,15 +173,23 @@ impl Lowerer<'_> {
         node: Node<'_>,
         decorator: Node<'_>,
     ) -> Result<Stmt> {
+        let (requirements, tail) = self.requirements(self.requirement_arguments(decorator)?)?;
+        let mut statement = self.function(node)?;
+        set_requirements(&mut statement, requirements, tail);
+        Ok(statement)
+    }
+
+    pub(super) fn empty_extern_requirements(&self, decorator: Node<'_>) -> Result<bool> {
+        Ok(children(self.requirement_arguments(decorator)?).is_empty())
+    }
+
+    fn requirement_arguments<'t>(&self, decorator: Node<'t>) -> Result<Node<'t>> {
         if decorator.kind() != "call"
             || self.text(Self::field(decorator, "function")?) != "requires"
         {
             return self.unsupported(decorator);
         }
-        let (requirements, tail) = self.requirements(Self::field(decorator, "arguments")?)?;
-        let mut statement = self.function(node)?;
-        set_requirements(&mut statement, requirements, tail);
-        Ok(statement)
+        Self::field(decorator, "arguments")
     }
 
     fn requirement_tail(&mut self, node: Node<'_>) -> Result<String> {

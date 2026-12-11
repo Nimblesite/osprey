@@ -914,6 +914,8 @@ pub enum Stmt {
         parameters: Vec<ExternParameter>,
         /// Declared return type, if any.
         return_type: Option<TypeExpr>,
+        /// Explicit closed empty row declaring foreign termination [ERR-MODEL-GAPS-EXTERN].
+        terminates: bool,
         /// Structured documentation comment, when written ([DOC-MODEL]).
         doc: Option<DocComment>,
         /// Source position, if recorded.
