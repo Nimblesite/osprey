@@ -16,13 +16,13 @@ fn isExpected(total, parts, expected) = (try intDiv(total, parts)) == expected
 
 ## Adding a failure case forces a decision
 
-An exported `LoadError` starts with `Missing` and `Corrupt`. When it gains `Timeout`, turn the same consumer into three compiler cases.
+An exported `LoadError` starts with `NotFound` and `Parse`. When it gains `Timeout`, turn the same consumer into three compiler cases.
 
 | Consumer | Required result |
 | --- | --- |
-| Names `Missing` and `Corrupt` | Reject and name `Timeout` |
-| Names `Missing` and `Corrupt` and has `_ => retry()` | Reject because `Timeout` reaches the wildcard |
-| Names `Missing`, `Corrupt`, and `Timeout` | Accept and run the named arm |
+| Names `NotFound` and `Parse` | Reject and name `Timeout` |
+| Names `NotFound` and `Parse` and has a wildcard | Reject because `Timeout` reaches the wildcard |
+| Names `NotFound`, `Parse`, and `Timeout` | Accept and run the named arm |
 
 The release fixtures exercise the three cases in the same file. The wildcard currently runs and prints `something else`. The full implementation gate rebuilds the unchanged consumer after updating a separately compiled provider. [Missing](probes/kill_rule7_new_case_missing.osp) · [Wildcard](probes/kill_rule7_new_case_wildcard.osp) · [Named](probes/kill_rule7_new_case_named.osp)
 
