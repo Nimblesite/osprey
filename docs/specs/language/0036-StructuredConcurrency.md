@@ -92,7 +92,7 @@ boundary instead of letting the fiber escape.
 
 A fiber observes cancellation only at suspension points: `await`, `send`, `recv`, `sleep`, `yield`, and control operations that suspend. A value operation may reach suspension points through its arm; its transitive requirements remain visible under the canonical row rules.
 
-Code with no suspending operations cannot be interrupted. Long-running computation can use `yield` to permit cancellation. Backends MUST NOT introduce hidden suspension points. Cleanup shielding follows [CANCEL-FINALLY]; effect masking follows [Algebraic Effects](0017-AlgebraicEffects.md).
+Code with no suspending operations cannot be interrupted, except at the deadline polls the compiler emits in `div` code ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). Backends introduce no other hidden suspension points. Cleanup shielding follows [CANCEL-FINALLY]; effect masking follows [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ### Delivery: decline to resume — [CANCEL-DELIVERY]
 
@@ -123,7 +123,7 @@ Cancellation abandons the suspended continuation under [MULTI-COST-ABORT](0017-A
 
 Finalizer syntax, lifetime, ordering and behavior under reusable continuations are defined in [Algebraic Effects](0017-AlgebraicEffects.md). Cancellation requests the same cleanup as other abandonment.
 
-While cleanup runs, the fiber is shielded: further cancellation requests MUST NOT interrupt it, including at its suspension points. Shielding ends with cleanup; pending cancellation then continues unwinding. Finalizers SHOULD NOT spawn work and MUST NOT hide unbounded work from the enclosing scope.
+While cleanup runs, the fiber is shielded: further cancellation requests MUST NOT interrupt it, including at its suspension points. Shielding ends with cleanup; pending cancellation then continues unwinding. Finalizers are total and perform no control operation ([EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization)).
 
 ### Observing completion — [CANCEL-JOIN]
 
