@@ -489,8 +489,8 @@ A binding can't borrow a value read from a `mut` binding or a file-scope
 binding, which can be replaced while the borrower still reads it, and is
 refused as needing a second owner.
 
-**Lent Results.** `Success { value: made }` and `Failure { error: text }`
-hold their payload and their message the same way a record holds a field: a
+**Lent Results.** `Success { value: made }` and `Failure { error: cause }`
+hold their value and error payload the same way a record holds a field: a
 binding at its last use moves in, a fresh value is owned, and a binding that is
 read again is lent and left out of the Result's drop walk. A Result that lends
 can be read, matched and passed to a function; it can't be returned, stored or
@@ -687,10 +687,10 @@ refused"; the rest are the contract the remaining phases build.
   `perform` lends its arguments to the handler until it resumes, and the
   resumed value moves to the performer. The [target error model](../../plans/error-model.md)
   requires exact-once `finally` and ownership release when a continuation is
-  abandoned. `control many` is permanently rejected under
+  abandoned ([`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean)). `control many` is permanently rejected under
   `ownership` because resuming twice would duplicate owned values
   ([Tang 2024](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf);
-  van Rooij & Krebbers, POPL 2025).
+  van Rooij & Krebbers, POPL 2025; [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean)).
 - **Host libraries [MEM-OWNERSHIP-STATIC-HOSTS].** A managed result returned
   over the C ABI belongs to the host, which hands it back through the
   exported release function exactly once. Arguments a host passes are lent

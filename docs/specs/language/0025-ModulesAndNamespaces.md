@@ -292,7 +292,7 @@ the owning handler arms.
 
 ## Effects and Capabilities `[MODULES-EFFECTS]`
 
-Effect identity is generative by declaration, not by name: two modules declaring `effect Fail<E>` define distinct effects, and effects are module-private unless exported ([Algebraic Effects](0017-AlgebraicEffects.md)). Module boundaries preserve effect rows and `div`. Importing a module never installs a handler. State modules expose state through an owned effect and lexical handler installer.
+Effect identity is generative by declaration, not by name: two modules declaring `effect Fail<E>` define distinct effects, and effects are module-private unless exported ([Algebraic Effects](0017-AlgebraicEffects.md); proved in [`ErrorModelProofs.lean`](../../research/error-model-evidence/ErrorModelProofs.lean), [`LossyCounterProofs.lean`](../../research/error-model-evidence/LossyCounterProofs.lean), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean)). Module boundaries preserve effect rows and `div`. Importing a module never installs a handler. State modules expose state through an owned effect and lexical handler installer.
 
 ## Initialisation `[MODULES-INIT]`
 
