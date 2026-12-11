@@ -171,7 +171,7 @@ A pattern may appear wherever a pattern slot takes a binding: a positional or na
 
 ```osprey
 type Tree = Leaf | Node(Tree, Tree)
-type MathError = DivZero | Overflow { by: int }
+error type MathError = DivZero | Overflow { by: int }
 
 fn leftDepth(tree) = match tree {
     Node(Node(inner, _), _) => 2 + leftDepth(inner)
@@ -189,7 +189,7 @@ fn explain(result) = match result {
 
 ```osprey-ml
 type Tree = Leaf | Node Tree Tree
-type MathError = DivZero | Overflow(by : int)
+error type MathError = DivZero | Overflow(by : int)
 
 leftDepth tree = match tree
     Node (Node inner _) _ => 2 + leftDepth inner

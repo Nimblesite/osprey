@@ -39,14 +39,14 @@ A record prints its fields and not its type name: records are structural, so two
 A `Map` has no rendering, by design. Its iteration order is unspecified ([BUILTIN-MAP](#mapstring-v--builtin-map)), so any text it printed would either vary with the hash layout, which breaks goldens and assertion equality, or hide a sort inside every `print`. A program states the order it wants: `mapKeys(m) |> listSort` and render each entry. See [TYPE-ANY](../language/0004-TypeSystem.md#the-any-type--type-any).
 
 ```osprey
-type MathError = DivZero | Overflow { by: int }
+error type MathError = DivZero | Overflow { by: int }
 type Report = { code: int, why: string, tags: List<int>, cause: MathError }
 print(Report { code: 1, why: "empty", tags: [1, 2], cause: Overflow { by: 3 } })
 // { code: 1, why: "empty", tags: [1, 2], cause: Overflow { by: 3 } }
 ```
 
 ```osprey-ml
-type MathError = DivZero | Overflow { by : int }
+error type MathError = DivZero | Overflow { by : int }
 type Report = { code : int, why : string, tags : List<int>, cause : MathError }
 print (Report(code = 1, why = "empty", tags = [1, 2], cause = Overflow(by = 3)))
 // { code: 1, why: "empty", tags: [1, 2], cause: Overflow { by: 3 } }
