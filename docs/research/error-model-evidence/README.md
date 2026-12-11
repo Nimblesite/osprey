@@ -12,9 +12,9 @@ bash docs/research/error-model-evidence/compare/compare.sh # one checked express
 bash docs/research/error-model-evidence/compare/verify_emitted_price.sh # Clang prototype IR and guard mutants
 ```
 
-Binaries go to a temporary folder and are removed. Last full run, 11 December 2026, Apple M4 Max, osprey 0.39.2, Lean 4.25.0: `run_all.sh` exit 0 with all 173 theorems of the six top-level Lean files checked; `make _check_fiber_proofs` exit 0 with 93 theorem replays across the GC, ARC and WebAssembly kernels, every one `axioms: none`, and 10 broken models rejected; `verify_osprey_kernel.sh` exit 0 with 85 theorems replayed across all three Osprey kernels (255 replays) and 4 targeted mutants rejected; `verify_emitted_price.sh` exit 0 replaying emitted Clang LLVM IR through MLIR and `ir_lean` on all three Osprey kernels with 2 guard mutants rejected.
+Binaries go to a temporary folder and are removed. Last full run, 11 December 2026, Apple M4 Max, osprey 0.39.2, Lean 4.25.0: `run_all.sh` exit 0 with all 177 theorems of the six top-level Lean files checked; `make _check_fiber_proofs` exit 0 with 93 theorem replays across the GC, ARC and WebAssembly kernels, every one `axioms: none`, and 10 broken models rejected; `verify_osprey_kernel.sh` exit 0 with 89 theorems replayed across all three Osprey kernels (267 replays) and 5 targeted mutants rejected; `verify_emitted_price.sh` exit 0 replaying emitted Clang LLVM IR through MLIR and `ir_lean` on all three Osprey kernels with 2 guard mutants rejected.
 
-The cross-rule replay checked 85 named theorems on each of the GC, ARC and WebAssembly kernels. All 39 theorems in the core module used no axioms. Four targeted mutants failed in the expected theorem. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
+The cross-rule replay checked 89 named theorems on each of the GC, ARC and WebAssembly kernels. All 43 theorems in the core module used no axioms. Five targeted mutants failed in their expected theorems. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
 
 ## Where to look
 
@@ -34,7 +34,7 @@ The cross-rule replay checked 85 named theorems on each of the GC, ARC and WebAs
 | [Draft7AdversarialProofs.lean](Draft7AdversarialProofs.lean) | Second-class instances, cleanup exactly once under abort and multishot, the catch-all check | Lean + all 19 theorems in Osprey's proof kernel |
 | [ErrorModelProofs.lean](ErrorModelProofs.lean) | Counterexamples that refuted the earlier approaches, and declaration identity | Lean |
 | [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot across `finally` releases twice | Lean + all 8 theorems in Osprey's proof kernel |
-| [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, guarded divisor-1 safety, deadline abort through `try`, ownership, and nominal error classification | Osprey's proof kernel (all 39 theorems, `axioms: none`, 4 targeted mutants) |
+| [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, unconditional guarded divisor-1 safety, deadline abort through `try`, spawn/daemon & `div`-arm gates, ownership, and nominal error classification | Osprey's proof kernel (all 43 theorems, `axioms: none`, 5 targeted mutants) |
 | [EmittedPriceChecks.lean](compare/EmittedPriceChecks.lean) | Emitted Clang LLVM IR of `compare/try_expr.c` translated via MLIR + `ir_lean` | Osprey's proof kernel (emitted IR + 2 guard mutants) |
 | [FiberDeadline.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | Rule 12: no well-founded effect tree runs for ever; a fiber with a deadline reaches a final state within a bound | Osprey's proof kernel (`axioms: none`, 6 mutants) |
 

@@ -76,23 +76,21 @@ inductive SafeDivOut where
   | fault (k : FaultKind)
   deriving DecidableEq
 
-def safeDivisor (isZero isMinNeg1 : Bool) (rawDivisor : Nat) : Nat :=
-  if isZero || isMinNeg1 then 1 else rawDivisor
+def safeDivisor (rawDivisor : Nat) (isMinNeg1 : Bool) : Nat :=
+  match rawDivisor, isMinNeg1 with
+  | 0, _ => 1
+  | _ + 1, true => 1
+  | n + 1, false => n + 1
 
-theorem safeDivisor_never_zero (isZero isMinNeg1 : Bool) (raw : Nat)
-    (hRaw : isZero = false → raw ≠ 0) :
-    safeDivisor isZero isMinNeg1 raw ≠ 0 := by
-  cases isZero with
-  | true =>
-    intro h
-    cases h
-  | false =>
+/-- Unconditional safety: `safeDivisor raw isMinNeg1` is NEVER zero for any `raw : Nat`. -/
+theorem safeDivisor_never_zero (raw : Nat) (isMinNeg1 : Bool) :
+    safeDivisor raw isMinNeg1 ≠ 0 := by
+  cases raw with
+  | zero => intro h; cases h
+  | succ _ =>
     cases isMinNeg1 with
-    | true =>
-      intro h
-      cases h
-    | false =>
-      exact hRaw rfl
+    | true => intro h; cases h
+    | false => intro h; cases h
 
 def checkedDivRem (op : DivOp) (isZero isMinNeg1 : Bool) (hwResult : Nat) : SafeDivOut :=
   match op with
@@ -600,12 +598,48 @@ theorem deadline_inside_try_escapes_and_runs_finally
     (onOk : Nat → ControlSignal) (onArith : FaultKind → ControlSignal) :
     runWithFinally (runTry .deadlineExceeded onOk onArith) = ⟨.deadlineExceeded, 1⟩ := rfl
 
-/-- Rule 12 totality composition: handler arm and `finally` carry `div = false`,
-    so combining them never introduces divergence. -/
-def composeDiv (armDiv finallyDiv : Bool) : Bool := armDiv || finallyDiv
+/-- Rule 12 checker gate for handler arms, `finally` clauses, and fiber spawn forms
+    (closes OspreyPi6's `main`/`spawnDaemon` and `div`-in-arm/finally model gaps). -/
+inductive SpawnForm where
+  | undated
+  | timed
+  | daemon
+  deriving DecidableEq
 
-theorem total_arm_and_finally_stay_total :
-    composeDiv false false = false := rfl
+inductive AwaitOutcome where
+  | plainValue
+  | withDeadlineError
+  | daemonExit
+  deriving DecidableEq
+
+def checkHandlerBody (armDiv finallyDiv : Bool) : Bool :=
+  (!armDiv) && (!finallyDiv)
+
+theorem handler_rejects_div_arm (fDiv : Bool) :
+    checkHandlerBody true fDiv = false := rfl
+
+theorem handler_rejects_div_finally (aDiv : Bool) :
+    checkHandlerBody aDiv true = false := by
+  cases aDiv <;> rfl
+
+def checkSpawn (bodyDiv : Bool) (form : SpawnForm) : Option AwaitOutcome :=
+  match bodyDiv, form with
+  | false, .undated => some .plainValue
+  | false, .timed => some .withDeadlineError
+  | false, .daemon => some .daemonExit
+  | true, .undated => none
+  | true, .timed => some .withDeadlineError
+  | true, .daemon => some .daemonExit
+
+theorem undated_div_spawn_rejected :
+    checkSpawn true .undated = none := rfl
+
+theorem algebraic_spawn_no_deadline_tax :
+    checkSpawn false .undated = some .plainValue := rfl
+
+theorem daemon_never_sees_deadline_exceeded (bodyDiv : Bool) :
+    checkSpawn bodyDiv .daemon ≠ some .withDeadlineError := by
+  cases bodyDiv <;> intro h <;> cases h
 
 /-! ==========================================================================
     PART 3 — RULES 4, 8 & 11: AFFINE OWNERSHIP × `control many` vs `control abort`

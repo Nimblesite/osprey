@@ -181,10 +181,15 @@ mutants = [
      "ownership_preserves_linearity",
      "ownership mode allows control many"),
     ("divisor-zero-unsafe",
-     "  if isZero || isMinNeg1 then 1 else rawDivisor",
-     "  if isZero || isMinNeg1 then 0 else rawDivisor",
+     "  | 0, _ => 1",
+     "  | 0, _ => 0",
      "safeDivisor_never_zero",
      "guarded divisor substitutes 0 instead of 1"),
+    ("undated-div-allowed",
+     "  | true, .undated => none",
+     "  | true, .undated => some .plainValue",
+     "undated_div_spawn_rejected",
+     "undated spawn accepts diverging div body"),
 ]
 for mname, old, new, theorem, why in mutants:
     assert old in src_txt, f"mutant needle missing: {mname}"
