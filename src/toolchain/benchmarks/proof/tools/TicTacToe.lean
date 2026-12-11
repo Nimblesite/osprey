@@ -12,7 +12,10 @@ The argument:
 * X answers every O square with its partner at once, so O never holds both squares
   of a pair (`play_paired`).
 * So every line holds a square O does not own: O never completes a line, even on
-  the move O has just made (`o_never_wins`). -/
+  the move O has just made (`o_never_wins`).
+
+`Game` lets X either answer with the partner or complete a line wherever one is open,
+so it covers rule 2 whichever choice X makes; a won game ends, and O never moves on. -/
 
 namespace TicTacToe
 
@@ -53,7 +56,7 @@ def start : Board := set (fun _ => .e) 4 .x
 /-- O plays `s`; X answers with its partner. -/
 def answer (b : Board) (s : Nat) : Board := set (set b s .o) (partner s) .x
 
-/-- Every position after X's move in a game X plays by the rules. -/
+/-- Every position after X's move in a game X answers with partners only. -/
 inductive Play : Board → Prop
   | start : Play start
   | reply {b : Board} {s : Nat} : Play b → s < 9 → b s = .e → Play (answer b s)
@@ -113,5 +116,28 @@ completes a line. X never loses. -/
 theorem o_never_wins {b : Board} {s : Nat} (h : Play b) (hs : s < 9) (he : b s = .e) :
     ∀ l ∈ lines, ∃ t ∈ l, set b s .o t ≠ .o :=
   safe_blocks (o_move_safe (play_paired h) hs he)
+
+/-- X has completed a line. -/
+def XWon (b : Board) : Prop := ∃ l ∈ lines, ∀ t ∈ l, b t = .x
+
+/-- Every position after X's move in a game X plays by the rules: O plays any empty
+square of a game X has not won; X answers with the partner (rule 3) or wins (rule 2). -/
+inductive Game : Board → Prop
+  | start : Game start
+  | reply {b : Board} {s : Nat} : Game b → ¬ XWon b → s < 9 → b s = .e → Game (answer b s)
+  | win {b : Board} {s t : Nat} : Game b → ¬ XWon b → s < 9 → b s = .e →
+      XWon (set (set b s .o) t .x) → Game (set (set b s .o) t .x)
+
+theorem game_paired {b : Board} (h : Game b) : Paired b ∨ XWon b := by
+  induction h with
+  | start => exact .inl start_paired
+  | reply _ hw hs he ih => exact .inl (answer_paired (ih.resolve_right hw) hs he)
+  | win _ _ _ _ hx _ => exact .inr hx
+
+/-- The headline with every rule: in any game X plays by rules 1 to 3, whatever empty
+square O takes while the game is on, O does not complete a line. X never loses. -/
+theorem never_loses {b : Board} {s : Nat} (h : Game b) (hw : ¬ XWon b) (hs : s < 9)
+    (he : b s = .e) : ∀ l ∈ lines, ∃ t ∈ l, set b s .o t ≠ .o :=
+  safe_blocks (o_move_safe ((game_paired h).resolve_right hw) hs he)
 
 end TicTacToe
