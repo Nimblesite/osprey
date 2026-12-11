@@ -18,28 +18,28 @@ extern fn osprey_ffi_free(cell: Ptr) -> int
 extern fn osprey_ffi_is_null(ptr: Ptr) -> int
 
 // The failure the library recorded since the last call of `failure()` (a write that failed in a
-// chain of setters), cleared: `Error` with its message, or `Success`.
+// chain of setters), cleared: `Failure` with its message, or `Success`.
 fn failure() = match toInt(ferro_last_error_code()) == 0 {
     true => Success { value: "ok" }
     false => {
         let message = "${ferro_last_error()}"
         ferro_clear_error()
-        Error { message: message }
+        Failure { error: message }
     }
 }
 
 // The result of a read after `ferro_clear_error`: the value, or the failure the read recorded.
 fn readResult<T>(value: T) =
-    if toInt(ferro_last_error_code()) == 0 { Success { value: value } } else { Error { message: "${ferro_last_error()}" } }
+    if toInt(ferro_last_error_code()) == 0 { Success { value: value } } else { Failure { error: "${ferro_last_error()}" } }
 
 // Compares the library with the bindings: the ABI version, the fingerprint of the API model
 // whose IDs the bindings call it with, and the selection a library built for one application has.
 fn checkApi() =
     if toInt(ferro_abi_version()) != abiVersion() {
-        Error { message: "the library implements ABI version ${ferro_abi_version()}; the bindings need ${abiVersion()}" }
+        Failure { error: "the library implements ABI version ${ferro_abi_version()}; the bindings need ${abiVersion()}" }
     } else {
         if ferro_api_fingerprint() != apiFingerprint() {
-            Error { message: "the library was built from another API model (fingerprint ${ferro_api_fingerprint()}, the bindings ${apiFingerprint()}): generate the bindings again" }
+            Failure { error: "the library was built from another API model (fingerprint ${ferro_api_fingerprint()}, the bindings ${apiFingerprint()}): generate the bindings again" }
         } else {
             checkSelection(ferro_selection_fingerprint())
         }
@@ -52,7 +52,7 @@ fn checkSelection(library) =
         Success { value: "ok" }
     } else {
         if library != selectionFingerprint() {
-            Error { message: "the library was built for another selection (fingerprint ${library}, the bindings ${selectionFingerprint()}): build it from the manifest of these bindings" }
+            Failure { error: "the library was built for another selection (fingerprint ${library}, the bindings ${selectionFingerprint()}): build it from the manifest of these bindings" }
         } else {
             Success { value: "ok" }
         }
@@ -61,7 +61,7 @@ fn checkSelection(library) =
 // Prints a failure, if there is one, with what was being done.
 fn report(what, result) = match result {
     Success { value: _ } => nothing()
-    Error { message } => print("${what}: ${message}")
+    Failure { error: message } => print("${what}: ${message}")
 }
 
 // Adds `child` to the children of `parent` (the children of a panel, the content of a window or a
@@ -100,7 +100,7 @@ fn dispatchStart(_token: int) = {
 // selection (`registerTypes`), runs the main loop until the last window closes, and returns the
 // status of `ferro_app_run`.
 fn run(registered) = match checkApi() {
-    Error { message } => {
+    Failure { error: message } => {
         print(message)
         1
     }

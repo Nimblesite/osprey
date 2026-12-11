@@ -185,7 +185,7 @@ fn messageAt<M>(view, tag) = {
     }
     match seekElement(element: view, target: tag, tag: 1) {
         SeekFound { seekMessage } => Success { value: seekMessage }
-        SeekNext { seekTag: _ } => Error { message: "no event attribute has the tag ${tag}" }
+        SeekNext { seekTag: _ } => Failure { error: "no event attribute has the tag ${tag}" }
     }
 }
 
