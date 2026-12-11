@@ -1,7 +1,7 @@
 //! Type checking: bindings.
 use super::{
-    annotation_name, names, unify_assignable, BTreeSet, Checker, Discard, Expr, Position, Type,
-    TypeEnv, TypeError, TypeExpr, VarId, DISCARD_BINDING,
+    annotation_name, names, unify_assignable, BTreeSet, Checker, Expr, Position, Type, TypeEnv,
+    TypeError, TypeExpr, VarId,
 };
 
 impl Checker {
@@ -15,13 +15,6 @@ impl Checker {
         pos: Option<Position>,
     ) {
         let value_ty = self.infer_expr(value, env);
-        if name == DISCARD_BINDING {
-            // `let _ = e` is a deliberate discard, so it answers to the same
-            // rule a bare statement does — which lets an ordinary value through
-            // and still refuses a `Result`, whose error channel `_` cannot
-            // consent to losing. Implements [BLOCK-DISCARD], [ERROR-RESULT-DISCARD].
-            self.discards.push(Discard::explicit(value_ty.clone(), pos));
-        }
         let binding_ty = if let Some(te) = ty {
             let binder = self.current_fn_typarams.clone();
             let annotated = self.annotation_type(te, &binder, te.position.or(pos));

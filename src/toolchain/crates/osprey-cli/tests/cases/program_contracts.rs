@@ -433,6 +433,33 @@ fn lint_project(name: &str, manifest: &str) -> std::path::PathBuf {
 }
 
 #[test]
+fn unused_result_statements_follow_the_configured_lint_level() {
+    let script = lint_project("unused_result", "[project]\nname = \"app\"\n");
+    let manifest = script.with_file_name("osprey.toml");
+    std::fs::write(
+        &script,
+        "fn main() = {\n    parseInt(\"bad\")\n    print(parseInt(\"42\") ?: 0)\n}\n",
+    )
+    .expect("write the unused Result example");
+
+    let advisory = run_file(&script, &["--check"]);
+    advisory.expect_stderr(0, &["1 warning (unused-result)"], &[]);
+    run_file(&script, &["--check", "--warnings-as-errors"])
+        .expect_rejected(&["1 warning (unused-result)"]);
+
+    for (level, code) in [("allow", 0), ("deny", 1)] {
+        std::fs::write(
+            &manifest,
+            format!("[project]\nname = \"app\"\n[lints]\nunused-result = \"{level}\"\n"),
+        )
+        .expect("configure the unused-result lint");
+        let result = run_file(&script, &["--check"]);
+        assert_eq!(result.code, Some(code), "{level}: {}", result.stderr);
+        assert_eq!(result.stderr.contains("(unused-result)"), level == "deny");
+    }
+}
+
+#[test]
 fn lint_levels_make_package_docs_errors_and_application_docs_silent() {
     // Implements [LINT-LEVELS], [DOC-EXPORT-REQUIRED].
     let undocumented = "The exported function `Api::answer` has no doc comment.";

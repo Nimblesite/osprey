@@ -108,17 +108,12 @@ fn module_bodies_are_checked_in_a_child_scope() {
 }
 
 #[test]
-fn a_discarded_result_statement_is_rejected() {
-    // A bare statement whose value is a `Result` throws the failure away —
-    // the one place the wrapper can vanish without anyone naming it.
-    bad_with(
-        "fn risky(n: int) = checkedAdd(n, 1)\n\
+fn a_discarded_result_statement_passes_type_checking() {
+    ok("fn risky(n: int) = checkedAdd(n, 1)\n\
          fn go() -> int = {\n\
            risky(1)\n\
            0\n\
-         }\n",
-        "This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.",
-    );
+         }\n");
     ok("fn risky(n: int) = checkedAdd(n, 1)\n\
         fn go() -> int = {\n\
           let handled = risky(1) ?: 0\n\

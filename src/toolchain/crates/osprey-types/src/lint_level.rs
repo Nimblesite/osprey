@@ -26,10 +26,12 @@ pub const NAMESPACE_FOLDER_DRIFT: &str = "namespace-folder-drift";
 pub const NAMESPACE_REVERSE_DOMAIN: &str = "namespace-reverse-domain";
 /// An import nothing reads ([MODULES-IMPORT]).
 pub const UNUSED_IMPORT: &str = "unused-import";
+/// An unused `Result` or failure payload ([ERR-LINT-UNUSED]).
+pub(crate) const UNUSED_RESULT: &str = "unused-result";
 
 /// Every analyzer rule a `[lints]` table may name. Any other diagnostic, such
 /// as a type error or a skipped test, has no level a project can change.
-pub const LINT_RULES: [&str; 17] = [
+pub const LINT_RULES: [&str; 18] = [
     UNDOCUMENTED_EXPORT,
     UNEXAMPLED_EXPORT,
     REDUNDANT_ANNOTATION,
@@ -42,6 +44,7 @@ pub const LINT_RULES: [&str; 17] = [
     UnusedKind::Parameter.rule(),
     UnusedKind::PatternBinding.rule(),
     UnusedKind::HandlerParameter.rule(),
+    UNUSED_RESULT,
     MODULE_DEEP_HIERARCHY,
     STATE_BOUNDARY,
     NAMESPACE_FOLDER_DRIFT,

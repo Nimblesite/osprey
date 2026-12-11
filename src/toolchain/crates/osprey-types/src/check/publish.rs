@@ -141,6 +141,7 @@ pub(super) fn publish_program(
         ((pos.line, pos.column), site)
     }));
     ProgramTypes {
+        result_warnings: std::mem::take(&mut checker.result_warnings).into(),
         obligations: Arc::new(publish_obligations(&mut checker)),
         methods: crate::methods::collect(program, &checker.methods).into(),
         resolved_deferred_methods: crate::methods::collect_resolved(

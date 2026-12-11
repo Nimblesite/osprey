@@ -132,26 +132,6 @@ pub(crate) struct EffectInfo {
 struct Discard {
     ty: Type,
     position: Option<Position>,
-    /// Written as `let _ = e` rather than left bare in statement position.
-    explicit: bool,
-}
-
-impl Discard {
-    fn implicit(ty: Type, position: Option<Position>) -> Self {
-        Self {
-            ty,
-            position,
-            explicit: false,
-        }
-    }
-
-    fn explicit(ty: Type, position: Option<Position>) -> Self {
-        Self {
-            ty,
-            position,
-            explicit: true,
-        }
-    }
 }
 
 /// Generated wildcard binders still name the source `_` in diagnostics.
@@ -248,10 +228,9 @@ pub(crate) struct Checker {
     pub(crate) use_sites: HashMap<String, String>,
     /// Generalized constraints remain part of each source binding's contract.
     scheme_obligations: HashMap<String, Vec<(String, Type)>>,
-    /// Every discarded value, where it was written, and whether the author said
-    /// so with `let _ =`. Validated after inference for the same reason
-    /// `builtin_uses` is. Implements [BLOCK-DISCARD].
+    /// Bare statement values, checked against the final substitution.
     discards: Vec<Discard>,
+    result_warnings: Vec<crate::TypeWarning>,
     /// The built-in function names — user code may not redefine these.
     builtins: HashSet<String>,
     /// Source mutation boundaries were already checked before static discharge.
@@ -309,10 +288,6 @@ pub(crate) struct Checker {
     /// instead of the file alone.
     pub(crate) expr_position: Option<Position>,
 }
-
-/// The binding name that means "throw this away" — the one spelling that opts
-/// out of [BLOCK-DISCARD] for an ordinary value.
-const DISCARD_BINDING: &str = "_";
 
 /// What `resume` finds in the innermost enclosing handler arm.
 #[derive(Clone)]

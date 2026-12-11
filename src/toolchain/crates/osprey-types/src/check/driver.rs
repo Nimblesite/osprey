@@ -59,6 +59,16 @@ impl CheckedProgram {
         &self.types
     }
 
+    /// Bare `Result` statements in the checked source ([ERR-LINT-UNUSED]).
+    #[must_use]
+    pub fn unused_result_statements(&self) -> &[crate::TypeWarning] {
+        &self
+            .source_types
+            .as_ref()
+            .unwrap_or(&self.types)
+            .result_warnings
+    }
+
     /// Read the source's unused symbols after its effects have been proved,
     /// reusing the source solve directly when available ([ANALYZER-PERF-BASELINE]).
     #[must_use]

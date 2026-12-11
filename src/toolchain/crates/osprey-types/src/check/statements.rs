@@ -74,7 +74,10 @@ impl Checker {
                 // constrained further down — so the type is banked for
                 // [`Checker::validate_discards`]. Implements [BLOCK-DISCARD].
                 let inferred = self.infer_expr(value, env);
-                self.discards.push(Discard::implicit(inferred, *position));
+                self.discards.push(Discard {
+                    ty: inferred,
+                    position: *position,
+                });
             }
             _ => {}
         }

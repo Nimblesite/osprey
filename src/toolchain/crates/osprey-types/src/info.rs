@@ -89,6 +89,7 @@ pub struct OpType {
 /// union memberships.
 #[derive(Debug, Clone, Default)]
 pub struct ProgramTypes {
+    pub(crate) result_warnings: Arc<[crate::TypeWarning]>,
     /// Checked signal metadata at source callee identities, before discharge.
     pub(crate) signal_queries: Arc<HashMap<usize, EffectRequirements>>,
     /// Function/extern name → (resolved parameter types, resolved return type).
