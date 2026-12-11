@@ -24,10 +24,14 @@ module Naturals
     export isZero (n) = isEmpty n.naturalLimbs
 
     (** Whether the limbs have the canonical literal spelling used by both
-        inference and numeric reduction. Implements [PROOF-KERNEL-THEORY]. *)
-    export canonical (value) = match parse (show value)
-        Success parsed => equal (value, parsed)
-        Error _ => false
+        inference and numeric reduction: every limb in `[0, base)` and no
+        trailing zero limb (`[]` for zero). Implements [PROOF-KERNEL-THEORY]. *)
+    export canonical (value) = canonicalLimbs value.naturalLimbs
+
+    canonicalLimbs limbs = match limbs
+        [] => true
+        [last] => last > 0 && last < base ()
+        [head, ...rest] => head >= 0 && head < base () && canonicalLimbs rest
 
     (** The decimal digits `lean4export` writes for a `natVal`: one or more
         ASCII digits with no sign, no space and no leading zero unless the

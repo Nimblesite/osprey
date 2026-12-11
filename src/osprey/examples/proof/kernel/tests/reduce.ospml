@@ -25,18 +25,18 @@ module ReduceTests
 
     computations () =
         test ("whnf beta-reduces a lambda applied to a term", \() =>
-            expect (Support::whnfOf (Environment::empty (), App (Support::selfLam ()) (closed ())), "Type"))
+            expect (Support::whnfOf (Environment::empty (), Terms::app (Support::selfLam (), closed ())), "Type"))
 
         test ("whnf unfolds a definition but not a theorem or an axiom", \() => expectAll [Support::whnfOf (Support::envWith (Definition (closed ())), Const "c" []) == "Type", Support::whnfOf (Support::envWith (Theorem (closed ())), Const "c" []) == "c", Support::whnfOf (Support::envWith Axiom, Const "c" []) == "c"])
 
         test ("whnf reduces a let by substituting its value", \() =>
-            expect (Support::whnfOf (Environment::empty (), Let "x" (Sort Zero) (closed ()) (BVar 0)), "Type"))
+            expect (Support::whnfOf (Environment::empty (), Terms::letTerm ("x", Sort Zero, closed (), BVar 0)), "Type"))
 
     equalities () =
         // The kernel orients eta from the lambda: the lambda must be the
         // left operand, so only that direction is asserted here.
         test ("defeq accepts eta", \() =>
-            expect (Support::defeqOf (Environment::empty (), Lam "x" (Sort Zero) (App (f ()) (BVar 0)), f ()), true))
+            expect (Support::defeqOf (Environment::empty (), Terms::lam ("x", Sort Zero, Terms::app (f (), BVar 0)), f ()), true))
 
         test ("defeq rejects distinct sorts", \() =>
             expect (Support::defeqOf (Environment::empty (), Sort Zero, Sort (Succ Zero)), false))
@@ -47,16 +47,16 @@ module ReduceTests
         match comparisonEnvironment ()
             Error message => expect (message, "the comparison declarations check")
             Success env =>
-                expect (Reduce::defeq (env, App (Const "F" []) (Const "A" []), App (Const "F" []) (Sort Zero)), true)
-                expect (Reduce::defeq (env, App (Const "F" []) (Const "A" []), App (Const "F" []) (Const "B" [])), false)
-                expect (Reduce::defeq (env, App (Const "F" []) (Const "A" []), App (Const "G" []) (Sort Zero)), false)
-                expect (Reduce::defeq (env, App (Const "identity" []) (Const "A" []), App (Const "identity" []) (Sort Zero)), true)
-                expect (Reduce::defeq (env, App (Const "identity" []) (Const "A" []), App (Const "identity" []) (Const "B" [])), false)
-                expect (Reduce::defeq (env, App (Const "erase" []) (Const "A" []), App (Const "erase" []) (Const "B" [])), true)
-                expect (Reduce::defeq (env, App (Const "identity" []) (Const "A" []), App (Const "identityAgain" []) (Sort Zero)), true)
-                expect (Reduce::defeq (env, Const "identity" [], App (Const "identity" []) (Const "A" [])), false)
-                expect (Terms::equal (Reduce::whnf (env, App (Const "partialH" []) (Const "A" [])), App (App (Const "H" []) (Sort Zero)) (Const "A" [])), true)
-                expect (Reduce::defeq (env, App (Lam "T" (closed ()) (BVar 0)) (Const "A" []), Sort Zero), true))
+                expect (Reduce::defeq (env, Terms::app (Const "F" [], Const "A" []), Terms::app (Const "F" [], Sort Zero)), true)
+                expect (Reduce::defeq (env, Terms::app (Const "F" [], Const "A" []), Terms::app (Const "F" [], Const "B" [])), false)
+                expect (Reduce::defeq (env, Terms::app (Const "F" [], Const "A" []), Terms::app (Const "G" [], Sort Zero)), false)
+                expect (Reduce::defeq (env, Terms::app (Const "identity" [], Const "A" []), Terms::app (Const "identity" [], Sort Zero)), true)
+                expect (Reduce::defeq (env, Terms::app (Const "identity" [], Const "A" []), Terms::app (Const "identity" [], Const "B" [])), false)
+                expect (Reduce::defeq (env, Terms::app (Const "erase" [], Const "A" []), Terms::app (Const "erase" [], Const "B" [])), true)
+                expect (Reduce::defeq (env, Terms::app (Const "identity" [], Const "A" []), Terms::app (Const "identityAgain" [], Sort Zero)), true)
+                expect (Reduce::defeq (env, Const "identity" [], Terms::app (Const "identity" [], Const "A" [])), false)
+                expect (Terms::equal (Reduce::whnf (env, Terms::app (Const "partialH" [], Const "A" [])), Terms::app (Terms::app (Const "H" [], Sort Zero), Const "A" [])), true)
+                expect (Reduce::defeq (env, Terms::app (Terms::lam ("T", closed (), BVar 0), Const "A" []), Sort Zero), true))
 
     comparisonEnvironment () = foldList (comparisonDeclarations (), Success(value = Environment::empty ()), comparisonDeclaration)
 
@@ -64,30 +64,30 @@ module ReduceTests
         Error message => Error(message = message)
         Success env => Checked::declare (env, decl)
 
-    comparisonDeclarations () = [Decl(name = "A", params = [], ty = closed (), body = Definition (Sort Zero)), Decl(name = "B", params = [], ty = closed (), body = Axiom), comparisonFunction "F", comparisonFunction "G", comparisonDefinition ("identity", BVar 0), comparisonDefinition ("identityAgain", BVar 0), comparisonDefinition ("erase", Sort Zero), Decl(name = "H", params = [], ty = Pi "T" (closed ()) (Pi "U" (closed ()) (closed ())), body = Axiom), comparisonDefinitionValue ("partialH", App (Const "H" []) (Sort Zero))]
+    comparisonDeclarations () = [Decl(name = "A", params = [], ty = closed (), body = Definition (Sort Zero)), Decl(name = "B", params = [], ty = closed (), body = Axiom), comparisonFunction "F", comparisonFunction "G", comparisonDefinition ("identity", BVar 0), comparisonDefinition ("identityAgain", BVar 0), comparisonDefinition ("erase", Sort Zero), Decl(name = "H", params = [], ty = Terms::pi ("T", closed (), Terms::pi ("U", closed (), closed ())), body = Axiom), comparisonDefinitionValue ("partialH", Terms::app (Const "H" [], Sort Zero))]
 
-    comparisonFunction name = Decl(name = name, params = [], ty = Pi "T" (closed ()) (closed ()), body = Axiom)
+    comparisonFunction name = Decl(name = name, params = [], ty = Terms::pi ("T", closed (), closed ()), body = Axiom)
 
-    comparisonDefinition (name, body) = comparisonDefinitionValue (name, Lam "T" (closed ()) body)
+    comparisonDefinition (name, body) = comparisonDefinitionValue (name, Terms::lam ("T", closed (), body))
 
-    comparisonDefinitionValue (name, body) = Decl(name = name, params = [], ty = Pi "T" (closed ()) (closed ()), body = Definition body)
+    comparisonDefinitionValue (name, body) = Decl(name = name, params = [], ty = Terms::pi ("T", closed (), closed ()), body = Definition body)
 
     batchBeta () =
         test ("multi-binder beta matches sequential substitution with free arguments", \() => expectAll [sameBeta (threeBinders (), [BVar 4, BVar 7]) == true, sameBeta (threeBinders (), [BVar 4, BVar 7, Const "last" []]) == true])
 
         test ("multi-binder beta substitutes into a remaining dependent domain", \() =>
-            expect (sameBeta (Lam "x" (closed ()) (Lam "y" (BVar 0) (BVar 1)), [Sort Zero]), true))
+            expect (sameBeta (Terms::lam ("x", closed (), Terms::lam ("y", BVar 0, BVar 1)), [Sort Zero]), true))
 
         test ("multi-binder beta preserves let and projection scope", \() =>
-            expect (sameBeta (Lam "x" (Sort Zero) (Lam "y" (Sort Zero) (Let "z" (Sort Zero) (BVar 1) (proof::Proj "Box" 0 (App (BVar 1) (BVar 0))))), [Const "a" [], Const "b" []]), true))
+            expect (sameBeta (Terms::lam ("x", Sort Zero, Terms::lam ("y", Sort Zero, Terms::letTerm ("z", Sort Zero, BVar 1, Terms::proj ("Box", 0, Terms::app (BVar 1, BVar 0))))), [Const "a" [], Const "b" []]), true))
 
-    threeBinders () = Lam "x" (Sort Zero) (Lam "y" (Sort Zero) (Lam "z" (Sort Zero) (App (BVar 2) (App (BVar 1) (BVar 0)))))
+    threeBinders () = Terms::lam ("x", Sort Zero, Terms::lam ("y", Sort Zero, Terms::lam ("z", Sort Zero, Terms::app (BVar 2, Terms::app (BVar 1, BVar 0)))))
 
     sameBeta (term, args) = structuralEquals (Reduce::whnf (Environment::empty (), Terms::apps (term, args)), Reduce::whnf (Environment::empty (), foldList (args, term, referenceBeta)))
 
     referenceBeta (term, arg) = match term
-        Lam _ _ body => Terms::instantiate (body, arg)
-        other => App other arg
+        Lam _ _ body _ => Terms::instantiate (body, arg)
+        other => Terms::app (other, arg)
 
     kReduction () =
         test ("K reduces an arbitrary equality proof at matching indices", \() =>
@@ -107,7 +107,7 @@ module ReduceTests
 
     equalityCase (left, right) = Terms::apps (Const "Eq.rec" [Succ Zero, Succ Zero], [Sort Zero, left, equalityMotive left, left, right, BVar 0])
 
-    equalityMotive left = Lam "q" (Sort Zero) (Lam "h" (Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, Terms::shift (left, 0, 1), BVar 0])) (Sort Zero))
+    equalityMotive left = Terms::lam ("q", Sort Zero, Terms::lam ("h", Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, Terms::shift (left, 0, 1), BVar 0]), Sort Zero))
 
     selfContext () = [Binder(name = "h", ty = Terms::apps (Const "Eq" [Succ Zero], [Sort Zero, BVar 0, BVar 0])), Binder(name = "p", ty = Sort Zero)]
 

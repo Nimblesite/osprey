@@ -37,7 +37,7 @@ module ExportTests
             expect (foldList (["and_swap", "eq_symm", "iff_refl"], "", \(text, name) => "${text}${declaredOutcome (Checked::exportedDeclaring (Environment::empty (), Fixtures::andSwap (), name))};"), "declared;declared;declared;"))
 
         test ("and_swap is the intended universally quantified conjunction swap", \() =>
-            expect (Shapes::shapeOf (Shapes::statementOf (Fixtures::andSwap (), "and_swap"), Pi "p" (Sort Zero) (Pi "q" (Sort Zero) (Pi "h" (Terms::apps (Const "And" [], [BVar 1, BVar 0])) (Terms::apps (Const "And" [], [BVar 1, BVar 2]))))), "equal"))
+            expect (Shapes::shapeOf (Shapes::statementOf (Fixtures::andSwap (), "and_swap"), Terms::pi ("p", Sort Zero, Terms::pi ("q", Sort Zero, Terms::pi ("h", Terms::apps (Const "And" [], [BVar 1, BVar 0]), Terms::apps (Const "And" [], [BVar 1, BVar 2]))))), "equal"))
 
         test ("the actual Lean Nat.add_comm export checks from an empty environment", \() =>
             expect (declaredOutcome (Checked::exportedDeclaring (Environment::empty (), Fixtures::natAddComm (), natAddCommName)), "declared"))
@@ -185,15 +185,15 @@ module ExportTests
         the one header the reader accepts. *)
     metaLine () = listGet (lines (Fixtures::idImp ()), 0) ?: ""
 
-    natCommutativity () = Pi "n" (Const "Nat" []) (Pi "m" (Const "Nat" []) (Terms::apps (Const "Eq" [Succ Zero], [Const "Nat" [], natSum (BVar 1, BVar 0), natSum (BVar 0, BVar 1)])))
+    natCommutativity () = Terms::pi ("n", Const "Nat" [], Terms::pi ("m", Const "Nat" [], Terms::apps (Const "Eq" [Succ Zero], [Const "Nat" [], natSum (BVar 1, BVar 0), natSum (BVar 0, BVar 1)])))
 
-    natWrongStatement () = Pi "n" (Const "Nat" []) (Pi "m" (Const "Nat" []) (Terms::apps (Const "Eq" [Succ Zero], [Const "Nat" [], natSum (BVar 1, BVar 0), BVar 0])))
+    natWrongStatement () = Terms::pi ("n", Const "Nat" [], Terms::pi ("m", Const "Nat" [], Terms::apps (Const "Eq" [Succ Zero], [Const "Nat" [], natSum (BVar 1, BVar 0), BVar 0])))
 
     haddExport () = match indexOf (Fixtures::natAddComm (), "{\"in\":33,\"str\":{\"pre\":24,\"str\":\"hAdd\"}}")
         Success at => take (Fixtures::natAddComm (), at)
         Error _ => "missing HAdd export boundary"
 
-    natSum (left, right) = Terms::apps (Const "HAdd.hAdd" [Zero, Zero, Zero], [Const "Nat" [], Const "Nat" [], Const "Nat" [], App (App (Const "instHAdd" [Zero]) (Const "Nat" [])) (Const "instAddNat" []), left, right])
+    natSum (left, right) = Terms::apps (Const "HAdd.hAdd" [Zero, Zero, Zero], [Const "Nat" [], Const "Nat" [], Const "Nat" [], Terms::app (Terms::app (Const "instHAdd" [Zero], Const "Nat" []), Const "instAddNat" []), left, right])
 
     axioms (outcome) = match outcome
         Success items => toString (foldList (Shapes::declarations items, 0, \(count, decl) => satAdd count (axiomCount decl.body)))
@@ -267,10 +267,9 @@ module ExportTests
     (** `∀ {α : Sort u₁} {β : Sort u₂} {φ : Sort u₃} {g : β → φ} {f : α → β},
         Bijective g → Bijective f → Bijective (g ∘ f)`, from Mathlib's source. *)
     composedBijection () =
-        Pi "α" (sorted "u₁") (Pi "β" (sorted "u₂") (Pi "φ" (sorted "u₃")
-            (Pi "g" (Pi "x" (BVar 1) (BVar 1)) (Pi "f" (Pi "x" (BVar 3) (BVar 3))
-                (Pi "hg" (bijective (BVar 3, BVar 2, BVar 1, "u₂", "u₃"))
-                    (Pi "hf" (bijective (BVar 5, BVar 4, BVar 1, "u₁", "u₂"))
-                        (bijective (BVar 6, BVar 4, Terms::apps (Const "Function.comp" [level "u₁", level "u₂", level "u₃"], [BVar 6, BVar 5, BVar 4, BVar 3, BVar 2]), "u₁", "u₃"
-                        )))))))
-                        )
+        Terms::pi ("α", sorted "u₁", Terms::pi ("β", sorted "u₂", Terms::pi ("φ", sorted "u₃",
+            Terms::pi ("g", Terms::pi ("x", BVar 1, BVar 1), Terms::pi ("f", Terms::pi ("x", BVar 3, BVar 3),
+                Terms::pi ("hg", bijective (BVar 3, BVar 2, BVar 1, "u₂", "u₃"),
+                    Terms::pi ("hf", bijective (BVar 5, BVar 4, BVar 1, "u₁", "u₂"),
+                        bijective (BVar 6, BVar 4, Terms::apps (Const "Function.comp" [level "u₁", level "u₂", level "u₃"], [BVar 6, BVar 5, BVar 4, BVar 3, BVar 2]), "u₁", "u₃"
+                        ))))))))

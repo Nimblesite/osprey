@@ -14,17 +14,17 @@ module Infer
         Sort level => Success(value = Sort (Succ level))
         BVar index => variable (context, index)
         Const name levels => constant (env, name, levels)
-        App head arg => application (env, context, head, arg)
-        Lam name domain body => lambda (env, context, name, domain, body)
-        Pi name domain body => pi (env, context, name, domain, body)
-        Let _ ty value body => letIn (env, context, ty, value, body)
-        Proj family index target => projection (env, context, family, index, target)
+        App head arg _ => application (env, context, head, arg)
+        Lam name domain body _ => lambda (env, context, name, domain, body)
+        Pi name domain body _ => pi (env, context, name, domain, body)
+        Let _ ty value body _ => letIn (env, context, ty, value, body)
+        Proj family index target _ => projection (env, context, family, index, target)
         NatLit value => natural (env, value)
 
     (** Literal typing requires the checked Peano family and its exact
         constructor types; a same-named axiom cannot introduce literals.
         Implements [PROOF-KERNEL-THEORY] [PROOF-RUNNABLE-LIBRARY]. *)
-    natural (env, value) = match Naturals::canonical value && naturalFamily env && naturalCtor (env, "Nat.zero", Const "Nat" [], 0, 0) && naturalCtor (env, "Nat.succ", Pi "n" (Const "Nat" []) (Const "Nat" []), 1, 1)
+    natural (env, value) = match Naturals::canonical value && naturalFamily env && naturalCtor (env, "Nat.zero", Const "Nat" [], 0, 0) && naturalCtor (env, "Nat.succ", Terms::pi ("n", Const "Nat" [], Const "Nat" []), 1, 1)
         true => Success(value = Const "Nat" [])
         false => Error(message = "invalid natural literal or Nat declaration")
 
@@ -99,7 +99,7 @@ module Infer
         Error message => Error(message = message)
 
     applyTo (env, context, headType, head, arg) = match headType
-        Pi _ domain body => applyArg (env, context, domain, body, arg)
+        Pi _ domain body _ => applyArg (env, context, domain, body, arg)
         other => Error(message = "not a function: `${Terms::show (head, names context)}` is applied but has type `${Terms::show (other, names context)}`")
 
     applyArg (env, context, domain, body, arg) = match check (env, context, arg, domain)
@@ -111,7 +111,7 @@ module Infer
         Error message => Error(message = message)
 
     lambdaBody (env, context, name, domain, body) = match infer (env, listPrepend (context, Binder(name = name, ty = domain)), body)
-        Success bodyType => Success(value = Pi name domain bodyType)
+        Success bodyType => Success(value = Terms::pi (name, domain, bodyType))
         Error message => Error(message = message)
 
     pi (env, context, name, domain, body) = match sort (env, context, domain)
@@ -177,7 +177,7 @@ module Infer
     projectionParams (env, context, family, index, target, args, params, prop, ty) = match params == 0
         true => projectionField (env, context, family, index, target, prop, ty, 0)
         false => match Reduce::whnf (env, ty)
-            Pi _ _ body => projectionArgument (env, context, family, index, target, args, params, prop, body)
+            Pi _ _ body _ => projectionArgument (env, context, family, index, target, args, params, prop, body)
             _ => invalidProjection (family, index)
 
     projectionArgument (env, context, family, index, target, args, params, prop, body) = match args
@@ -185,13 +185,13 @@ module Infer
         [] => invalidProjection (family, index)
 
     projectionField (env, context, family, index, target, prop, ty, at) = match Reduce::whnf (env, ty)
-        Pi _ domain body => projectionNext (env, context, family, index, target, prop, body, at, projectionProof (env, context, family, index, domain, prop && (at == index || Terms::mentions (body, 0))))
+        Pi _ domain body _ => projectionNext (env, context, family, index, target, prop, body, at, projectionProof (env, context, family, index, domain, prop && (at == index || Terms::mentions (body, 0))))
         _ => invalidProjection (family, index)
 
     projectionNext (env, context, family, index, target, prop, body, at, checked) = match checked
         Success domain => match at == index
             true => Success(value = domain)
-            false => projectionField (env, context, family, index, target, prop, Terms::instantiate (body, Proj family at target), satAdd at 1)
+            false => projectionField (env, context, family, index, target, prop, Terms::instantiate (body, Terms::proj (family, at, target)), satAdd at 1)
         Error message => Error(message = message)
 
     projectionProof (env, context, family, index, domain, required) = match required

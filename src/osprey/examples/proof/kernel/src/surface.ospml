@@ -53,8 +53,8 @@ module Surface
         [binder, ...outer] => abstractAll (outer, abstractOne (binder, term, lambda), lambda)
 
     abstractOne (binder, term, lambda) = match lambda
-        true => Lam binder.name binder.ty term
-        false => Pi binder.name binder.ty term
+        true => Terms::lam (binder.name, binder.ty, term)
+        false => Terms::pi (binder.name, binder.ty, term)
 
     (** Leading `(x y : A)` groups; `binders` are innermost first, `names`
         the context they open. *)
@@ -125,7 +125,7 @@ module Surface
         true => more ()
 
     arrowBody (rest, head, names) = match expr (rest, satAdd head.next 1, listPrepend (names, "_"))
-        Success tail => Success(value = Parsed(term = Pi "_" head.term tail.term, next = tail.next))
+        Success tail => Success(value = Parsed(term = Terms::pi ("_", head.term, tail.term), next = tail.next))
         Error message => Error(message = message)
 
     isArrow token = token == "→" || token == "->"
@@ -136,7 +136,7 @@ module Surface
     applied (rest, head, names) = continued (head, startsAtom (at (rest, head.next)), \() => appliedTo (rest, head, names))
 
     appliedTo (rest, head, names) = match atom (rest, head.next, names)
-        Success arg => applied (rest, Parsed(term = App head.term arg.term, next = arg.next), names)
+        Success arg => applied (rest, Parsed(term = Terms::app (head.term, arg.term), next = arg.next), names)
         Error message => Error(message = message)
 
     startsAtom token = match token

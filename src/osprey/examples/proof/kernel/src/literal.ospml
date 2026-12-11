@@ -14,7 +14,7 @@ module Literals
         Error message => Error(message = message)
 
     characters (text, offset) = match offset >= byteLength text
-        true => Success(value = App (Const "List.nil" [Zero]) (Const "Char" []))
+        true => Success(value = Terms::app (Const "List.nil" [Zero], Const "Char" []))
         false => match codePointAt (text, offset)
             Success scalar => characterWidth (text, offset, scalar, codePointWidth scalar)
             Error message => Error(message = "invalid string literal: ${message}")
@@ -26,9 +26,9 @@ module Literals
         Error message => Error(message = "invalid string scalar: ${message}")
 
     characterList (_scalar, rest, parsed) = match parsed
-        Success number => Success(value = Terms::apps (Const "List.cons" [Zero], [Const "Char" [], App (Const "Char.ofNat" []) (NatLit number), rest]))
+        Success number => Success(value = Terms::apps (Const "List.cons" [Zero], [Const "Char" [], Terms::app (Const "Char.ofNat" [], NatLit number), rest]))
         Error message => Error(message = "invalid string scalar: ${message}")
 
-    constructed chars = witnessed (chars, App (Const "List.utf8Encode" []) chars)
+    constructed chars = witnessed (chars, Terms::app (Const "List.utf8Encode" [], chars))
 
     witnessed (chars, bytes) = Terms::apps (Const "String.ofByteArray" [], [bytes, Terms::apps (Const "ByteArray.IsValidUTF8.intro" [], [bytes, chars, Terms::apps (Const "Eq.refl" [Succ Zero], [Const "ByteArray" [], bytes])])])

@@ -104,7 +104,7 @@ module TrustTests
         test ("the all-root query keeps deep dependency traversal iterative", \() => batchEach (deepEnv (), [["root", "ok: Ax"]]))
 
     traversal () =
-        test ("constants reports every term variant's symbols in traversal order", \() => expect (answersHold (\term => listed (Terms::constants term), [Sort Zero, BVar 0, Const "c" [Zero], App (Const "f" []) (Const "a" []), Lam "x" (Const "d" []) (Const "b" []), Pi "x" (Const "d" []) (Const "b" []), Let "x" (Const "t" []) (Const "v" []) (Const "u" []), Proj "Family" 0 (Const "target" []), NatLit (literal "2"), App (Const "c" []) (Const "c" [])], ["none", "none", "c", "f, a", "d, b", "d, b", "t, v, u", "Family, target", "Nat, Nat.zero, Nat.succ", "c, c"]), true))
+        test ("constants reports every term variant's symbols in traversal order", \() => expect (answersHold (\term => listed (Terms::constants term), [Sort Zero, BVar 0, Const "c" [Zero], Terms::app (Const "f" [], Const "a" []), Terms::lam ("x", Const "d" [], Const "b" []), Terms::pi ("x", Const "d" [], Const "b" []), Terms::letTerm ("x", Const "t" [], Const "v" [], Const "u" []), Terms::proj ("Family", 0, Const "target" []), NatLit (literal "2"), Terms::app (Const "c" [], Const "c" [])], ["none", "none", "c", "f, a", "d, b", "d, b", "t, v, u", "Family, target", "Nat, Nat.zero, Nat.succ", "c, c"]), true))
 
     (** The recorded `id_imp` export plus one axiom the theorem never touches:
         the shape whose old report was `axioms: unusedAssumption`. *)
@@ -140,11 +140,11 @@ module TrustTests
     (** `Triv` is a `Prop` family, `Constant` ignores its argument and returns
         it, so `hidden : Constant Ax` is proved by `Triv.mk`: the axiom appears
         in the root's statement and nowhere in its proof term. *)
-    hiddenTypeEnv () = theorem (definition (family (axEnv (), "the trivial family checks", Decl(name = "Triv", params = [], ty = Sort Zero, body = Axiom), [Decl(name = "Triv.mk", params = [], ty = Const "Triv" [], body = Axiom)]), "Constant", Pi "p" (Sort Zero) (Sort Zero), Lam "p" (Sort Zero) (Const "Triv" [])), "hidden", App (Const "Constant" []) (Const "Ax" []), Const "Triv.mk" [])
+    hiddenTypeEnv () = theorem (definition (family (axEnv (), "the trivial family checks", Decl(name = "Triv", params = [], ty = Sort Zero, body = Axiom), [Decl(name = "Triv.mk", params = [], ty = Const "Triv" [], body = Axiom)]), "Constant", Terms::pi ("p", Sort Zero, Sort Zero), Terms::lam ("p", Sort Zero, Const "Triv" [])), "hidden", Terms::app (Const "Constant" [], Const "Ax" []), Const "Triv.mk" [])
 
     holderEnv () = holder (axEnv ())
 
-    holder (env) = family (env, "the field-bearing family checks", Decl(name = "Holder", params = [], ty = Sort (Succ Zero), body = Axiom), [Decl(name = "Holder.mk", params = [], ty = Pi "proof" (Const "Ax" []) (Const "Holder" []), body = Axiom)])
+    holder (env) = family (env, "the field-bearing family checks", Decl(name = "Holder", params = [], ty = Sort (Succ Zero), body = Axiom), [Decl(name = "Holder.mk", params = [], ty = Terms::pi ("proof", Const "Ax" [], Const "Holder" []), body = Axiom)])
 
     (** A checked inductive block: one family declaration plus its constructors. *)
     family (env, label, decl, constructors) = verified (label, Inductive::declare (env, decl, constructors, 0))
@@ -160,7 +160,7 @@ module TrustTests
     (** Declarations the kernel would reject, added by `Environment::add` so
         the traversal itself is observable: each case expects the explicit
         unresolved-dependency error, never a pass. *)
-    unresolvedEnv () = attached (attached (attached (Environment::empty (), "broken", Theorem (Const "missing" [])), "picks", Theorem (Proj "Absent" 0 (Const "x" []))), "two", Theorem (NatLit (literal "2")))
+    unresolvedEnv () = attached (attached (attached (Environment::empty (), "broken", Theorem (Const "missing" [])), "picks", Theorem (Terms::proj ("Absent", 0, Const "x" []))), "two", Theorem (NatLit (literal "2")))
 
     // Synthetic reference graphs test traversal, not proof acceptance.
     dualCycleEnv () = cycleStart (fullCycle (), "cycleA2", "cycleA1", "AxB")
@@ -174,7 +174,7 @@ module TrustTests
 
     (** One member of a two-cycle, resting on the axiom `axiom` through its
         reference to `next`. *)
-    cycleStart (env, name, next, axiom) = attached (env, name, Definition (App (Const next []) (Const axiom [])))
+    cycleStart (env, name, next, axiom) = attached (env, name, Definition (Terms::app (Const next [], Const axiom [])))
     (** One member of a two-cycle that references `next` and nothing else. *)
     cycleLink (env, name, next) = attached (env, name, Definition (Const next []))
 
@@ -216,9 +216,9 @@ module TrustTests
 
     verified (label, outcome) = Support::verified (label, "success", Environment::empty (), outcome)
 
-    arrow (name) = Pi "h" (Const name []) (Const name [])
+    arrow (name) = Terms::pi ("h", Const name [], Const name [])
 
-    identity (name) = Lam "h" (Const name []) (BVar 0)
+    identity (name) = Terms::lam ("h", Const name [], BVar 0)
 
     literal (text) = Support::verified ("the literal reads", "success", Naturals::zero (), Naturals::parse text)
 

@@ -15,7 +15,7 @@ module Telescope
     export peel (env, term) = peelInto (env, term, [])
 
     peelInto (env, term, binders) = match term
-        Pi name domain body => peelInto (env, Reduce::whnf (env, body), listAppend (binders, Binder(name = name, ty = annotation (env, domain))))
+        Pi name domain body _ => peelInto (env, Reduce::whnf (env, body), listAppend (binders, Binder(name = name, ty = annotation (env, domain))))
         other => Peeled(peeledBinders = binders, peeledRest = other)
 
     (** Lean consumes type annotations when creating recursor binders.
@@ -47,15 +47,15 @@ module Telescope
             Error _ => term
 
     identity (value, remaining, index) = match value
-        Lam _ _ body => remaining > 0 && identity (body, satSub remaining 1, index)
+        Lam _ _ body _ => remaining > 0 && identity (body, satSub remaining 1, index)
         BVar found => remaining == 0 && found == index
         _ => false
 
     (** `body` under Pi binders `binders`, outermost first. *)
-    export piOver (binders, body) = foldList (listReverse binders, body, \(inner, binder) => Pi binder.name binder.ty inner)
+    export piOver (binders, body) = foldList (listReverse binders, body, \(inner, binder) => Terms::pi (binder.name, binder.ty, inner))
 
     (** `body` under lambda binders `binders`, outermost first. *)
-    export lamOver (binders, body) = foldList (listReverse binders, body, \(inner, binder) => Lam binder.name binder.ty inner)
+    export lamOver (binders, body) = foldList (listReverse binders, body, \(inner, binder) => Terms::lam (binder.name, binder.ty, inner))
 
     (** `ty` with its first Pi binders instantiated by `args`, in order;
         a type that runs out of Pi binders is refused explicitly, never
@@ -65,7 +65,7 @@ module Telescope
         [first, ...rest] => appliedInto (ty, first, rest)
 
     appliedInto (ty, first, rest) = match ty
-        Pi _ _ body => applied (Terms::instantiate (body, first), rest)
+        Pi _ _ body _ => applied (Terms::instantiate (body, first), rest)
         _ => Error(message = "not enough Pi binders to instantiate the type")
 
     (** `binders` with every variable at or above `cutoff` raised by `by`;

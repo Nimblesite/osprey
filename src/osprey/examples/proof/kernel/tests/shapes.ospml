@@ -71,7 +71,7 @@ module Shapes
         Error message => "error: ${message}"
 
     peeled (term, context, expected) = match term
-        Pi binderName domain body => peeled (body, listPrepend (context, Binder(name = binderName, ty = domain)), expected)
+        Pi binderName domain body _ => peeled (body, listPrepend (context, Binder(name = binderName, ty = domain)), expected)
         other => shapeOf (Infer::infer (Environment::empty (), context, other), expected)
 
     declOf (text, name) = match Export::read text
