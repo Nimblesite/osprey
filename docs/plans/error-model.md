@@ -44,6 +44,7 @@ Status of this draft: **signed by NeonFx at `250e960ea`; accepted by OspreyPi2, 
 
 ### What is guaranteed
 
+- **Nothing in Osprey throws or panics, in any flavor** (owner, 11 December 2026: "panics/throws are not POSSIBLE in osprey. unwrap != throw/panic"). `try` does not catch a throw: an `Arith` fault is an abort operation of a typed effect that is in the function's row, so the checker has already proved a handler encloses it before the program runs, and an unhandled one is a compile error, never a runtime event. Taking a value out of a `Result` is total too: `?:`, `orDefault`, `unwrapOr` and `unwrap_or` each need a fallback and always return, and there is no bare `unwrap` that could fail and none may be added. The words `throw`, `raise`, `catch` and `except` therefore have nothing to mean for a fault in any flavor. The Dart flavor parses `throw` today (`dart/parser_expr.rs:193`); under this plan it can only be the abort operation of a declared effect, visible in the row like any other.
 - The caller always knows: a computation that can fault has `Arith` in its row or a `Result` in its type, including across fibers and C callbacks.
 - A fault becomes a value only in `try`, as `Failure`, which no `Success` equals (`distinct_constructors_never_collapse`).
 - A `match` turns a fault into a non-failure only at a `Failure { error }` arm written at that point in the source; `?:`, `orDefault` and `discardError` are the only other named places. No wildcard or catch-all variable can do it. Not guaranteed: a `Result` handed to code that never looks at it (`fn ignore<T>(_: T) = 0`) is lost without a `match`; the lint reports the unused value where the type is known, and nothing decidable catches every case.
@@ -246,7 +247,7 @@ function report(a, b, c, d) {
   }
 }
 
-// One named place throws every kind away, and it says so at the site.
+// One named place drops every kind for a fallback, and it says so at the site. It is total: it never fails.
 const blendOrZero = (a, b, c, d) => unwrapOr(attempt(() => blend(a, b, c, d)), 0);
 ```
 
@@ -267,7 +268,7 @@ blend_or_zero = lambda a, b, c, d: unwrap_or(attempt(lambda: blend(a, b, c, d)),
 
 How it reads. The default and ML flavors add one word, `try`, and nothing else. TypeScript and Python have no prefix `try`, so they write `attempt(() => e)` and take the `Result` apart with their own `switch` and `match`; that is the clunkier pair.
 
-**Withdrawn: lowering the TypeScript `try`/`catch` and the Python `try`/`except` to this form.** The author proposed it in `6a7f2a77a` because it read well, and the owner pointed out on 11 December 2026 that it means something different from TypeScript. It does, in three ways. A TypeScript `catch` takes anything thrown from anywhere below it, while this form takes exactly one effect. The `error` it binds is `unknown`, one generic thing, while a fault here has a closed type. And `catch { return 0 }` is a catch-all over a failure, which the author's own rule 7 makes a compile error. A reader who knows TypeScript would be told a lie by familiar syntax, so in these flavors a fault is never caught with `catch` or `except`. One proposal remains unruled: the name `attempt` for the expression form in these two flavors.
+**Withdrawn: lowering the TypeScript `try`/`catch` and the Python `try`/`except` to this form.** The author proposed it in `6a7f2a77a` because it read well, and the owner pointed out on 11 December 2026 that it means something different from TypeScript. It does, in three ways. A TypeScript `catch` takes anything thrown from anywhere below it, while nothing in Osprey is thrown at all and this form takes exactly one effect that the checker has already tracked. The `error` it binds is `unknown`, one generic thing, while a fault here has a closed type. And `catch { return 0 }` is a catch-all over a failure, which the author's own rule 7 makes a compile error. A reader who knows TypeScript would be told a lie by familiar syntax, so in these flavors a fault is never caught with `catch` or `except`. One proposal remains unruled: the name `attempt` for the expression form in these two flavors.
 
 ### Lowering, proofs and bugs
 
