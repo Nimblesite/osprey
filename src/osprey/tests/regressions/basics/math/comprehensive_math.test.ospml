@@ -138,7 +138,11 @@ rGuard =
     match randomBelow 0
         Success _value => "no-error"
         Error _message => "rejected"
-print "random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${input ()}]\n=== Math Showcase Complete ==="
+stdinLabel =
+    match input ()
+        Some value => value
+        None => "none"
+print "random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${stdinLabel}]\n=== Math Showcase Complete ==="
 
 (** Recompute the showcase branches and validate checked-arithmetic boundaries. *)
 comprehensiveMathCase () =
@@ -153,6 +157,9 @@ comprehensiveMathCase () =
     invalidRandomBound = match randomBelow 0
         Success _value => false
         Error message => message != ""
+    eofInput = match input ()
+        Some _value => false
+        None => true
     checkAll "math values, branches, and checked errors" [
         (power (2, 0) ) == 1,
         (power (2, 1) ) == 2,
@@ -192,7 +199,7 @@ comprehensiveMathCase () =
         // the same frame slot satisfies `>= 0` above and this catches it. A
         // genuine collision is one in 2^63.
         random () != random (),
-        input () == ""
+        eofInput
     ]
 
 test "math showcase produces checked deterministic state" (exactly comprehensiveMathCase)

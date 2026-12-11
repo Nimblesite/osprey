@@ -67,7 +67,7 @@ def pure_close(_value):
     [cleanup succeeds]
     ```
     """
-    return M.Provided(value=None)
+    return M.Provided(value=())
 
 
 def override(graph, name, replacement):

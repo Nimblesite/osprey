@@ -98,7 +98,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
                 return 0
 
         tv = Discovery.Device(name="Living Room", host="192.168.1.20", port=8009)
-        lines = lambda _line: None
+        lines = lambda _line: ()
         shown = lambda ending: ending
         dropped = outcome(hung_up(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)
         refused = outcome(unreachable(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)

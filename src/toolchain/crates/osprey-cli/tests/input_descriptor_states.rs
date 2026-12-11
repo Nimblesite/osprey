@@ -65,10 +65,9 @@ const PARKED_OBSERVATION: Duration = Duration::from_millis(1200);
 /// in `input()` and not somewhere earlier.
 const READY_MARKER: &str = "ready";
 
-/// Echoes one line of stdin inside a delimiter, so a delivered line, a truncated
-/// line and an absent line are three visibly different results rather than one
-/// ambiguous empty string.
-const ECHO_SOURCE: &str = "print(\"ready\")\nprint(\"got[${input()}]\")\n";
+/// Echoes one line of stdin inside a delimiter, distinguishing `Some { value }`
+/// from `None` so an empty line (`some[]`) and EOF (`none`) are visibly distinct.
+const ECHO_SOURCE: &str = "print(\"ready\")\nmatch input() {\n    Some { value } => print(\"some[${value}]\")\n    None => print(\"none\")\n}\n";
 
 /// The echo program, compiled once for the whole test binary.
 ///
@@ -317,16 +316,27 @@ fn a_closed_descriptor_reads_as_end_of_file() {
          once, not waited on. The program printed:\n{printed}"
     );
     assert!(
-        printed.contains("got[]"),
-        "[BUILTIN-INPUT]: end-of-file with nothing read is `\"\"`. Printed:\n{printed}"
+        printed.contains("none"),
+        "[BUILTIN-INPUT]: end-of-file with nothing read is `None`. Printed:\n{printed}"
     );
+}
+
+#[test]
+fn an_empty_line_is_some_empty_string_distinct_from_end_of_file() {
+    match echo_after(|run| run.write("\n")) {
+        Ok(printed) => assert!(
+            printed.contains("some[]"),
+            "[BUILTIN-INPUT]: a bare newline is `Some {{ value: \"\" }}`, never `None`. Printed:\n{printed}"
+        ),
+        Err(reason) => panic!("{reason}"),
+    }
 }
 
 #[test]
 fn a_line_followed_by_end_of_file_is_delivered_whole() {
     match echo_after(|run| run.write("hello\n")) {
         Ok(printed) => assert!(
-            printed.contains("got[hello]"),
+            printed.contains("some[hello]"),
             "[BUILTIN-INPUT]: the line must arrive without its newline. Printed:\n{printed}"
         ),
         Err(reason) => panic!("{reason}"),
@@ -337,7 +347,7 @@ fn a_line_followed_by_end_of_file_is_delivered_whole() {
 fn end_of_file_ends_a_line_that_carries_no_newline() {
     match echo_after(|run| run.write("noeol")) {
         Ok(printed) => assert!(
-            printed.contains("got[noeol]"),
+            printed.contains("some[noeol]"),
             "[BUILTIN-INPUT]: \"end-of-file ends a line just as a newline does\", so an \
              unterminated final line is still a line, not a discarded one. Printed:\n{printed}"
         ),
@@ -353,9 +363,9 @@ fn a_writer_silent_past_any_grace_still_has_its_line_delivered() {
     });
     match result {
         Ok(printed) => assert!(
-            printed.contains("got[slow]"),
+            printed.contains("some[slow]"),
             "[BUILTIN-INPUT]: \"elapsed silence is not end-of-file\". A writer that has \
-             not spoken yet is connected, and answering `\"\"` for it DISCARDS the line \
+             not spoken yet is connected, and answering `None` for it DISCARDS the line \
              it was about to send. Printed:\n{printed}"
         ),
         Err(reason) => panic!("{reason}"),
@@ -371,7 +381,7 @@ fn a_pause_in_the_middle_of_a_line_does_not_truncate_it() {
     });
     match result {
         Ok(printed) => assert!(
-            printed.contains("got[slow]"),
+            printed.contains("some[slow]"),
             "[BUILTIN-INPUT]: \"a slow writer's line still arrives whole\". Truncating at \
              the pause is worse than dropping the line: `sl` parses as a DIFFERENT value \
              rather than an absent one. Printed:\n{printed}"
@@ -395,7 +405,7 @@ fn an_open_silent_descriptor_is_waited_on_and_released_by_its_close() {
         run.exited_within(PARKED_OBSERVATION),
         None,
         "[BUILTIN-INPUT]: an open descriptor that has not spoken yet is NOT end-of-file. \
-         Finishing here means a grace expired and the program answered `\"\"` for a writer \
+         Finishing here means a grace expired and the program answered `None` for a writer \
          that still had a line to send."
     );
     run.close_stdin();
@@ -406,9 +416,81 @@ fn an_open_silent_descriptor_is_waited_on_and_released_by_its_close() {
         "a wait that a close cannot release is a hang. Printed:\n{printed}"
     );
     assert!(
-        printed.contains("got[]"),
+        printed.contains("none"),
         "[BUILTIN-INPUT]: closing with nothing written is end-of-file with nothing read, \
-         which is `\"\"`. Printed:\n{printed}"
+         which is `None`. Printed:\n{printed}"
+    );
+}
+
+const PYTHON_OPTION_SOURCE: &str = "\
+# osprey: flavor=python
+def describe(opt):
+    match opt:
+        case Some(value=line):
+            return f\"some[{line}]\"
+        case None:
+            return \"none\"
+
+def noop() -> None:
+    return
+
+def is_ok(res):
+    match res:
+        case Success(value=_):
+            return True
+        case Error(message=_):
+            return False
+
+def is_none(opt: Option[int]) -> bool:
+    match opt:
+        case Some(value=_):
+            return False
+        case None:
+            return True
+
+noop()
+unit_ok = is_ok(Success(value=()))
+empty_ok = is_none(None)
+a = describe(input())
+b = describe(input())
+c = describe(input())
+print(f\"{a}|{b}|{c}|{unit_ok}|{empty_ok}\")
+";
+
+fn run_python_option_probe(stdin_bytes: &[u8]) -> Result<String, String> {
+    let dir = std::env::temp_dir().join(format!("osprey_py_input_{}", std::process::id()));
+    std::fs::create_dir_all(&dir).map_err(|e| format!("mkdir {}: {e}", dir.display()))?;
+    let source = dir.join("py_option.py");
+    std::fs::write(&source, PYTHON_OPTION_SOURCE).map_err(|e| format!("write: {e}"))?;
+    let mut child = Command::new(env!("CARGO_BIN_EXE_osprey"))
+        .arg(&source)
+        .args(["--run", "--quiet", "--memory=arc"])
+        .current_dir(repo_root())
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .map_err(|e| format!("spawn: {e}"))?;
+    if let Some(mut stdin) = child.stdin.take() {
+        stdin.write_all(stdin_bytes).map_err(|e| format!("write stdin: {e}"))?;
+    }
+    let output = child.wait_with_output().map_err(|e| format!("wait: {e}"))?;
+    if !output.status.success() {
+        return Err(format!(
+            "python Option/None/Unit failed:\n{}\n{}",
+            String::from_utf8_lossy(&output.stdout),
+            String::from_utf8_lossy(&output.stderr)
+        ));
+    }
+    Ok(String::from_utf8_lossy(&output.stdout).trim().to_owned())
+}
+
+#[test]
+fn python_flavor_none_option_unit_and_input_match_default() {
+    assert_eq!(
+        run_python_option_probe(b"hello\n\n"),
+        Ok("some[hello]|some[]|none|true|true".to_owned()),
+        "[FLAVOR-PYTHON-FUNCTIONS] [BUILTIN-INPUT] Python None, (), and input()"
     );
 }
 

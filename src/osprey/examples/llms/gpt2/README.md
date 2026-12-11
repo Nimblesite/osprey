@@ -89,7 +89,7 @@ def layer_norm(x, t, g, b):
 The Default entry point installs the selected handler around the whole run:
 
 ```osprey
-Backends::under(input(), fn() => run(prompt, count))
+Backends::under(match input() { Some { value } => value  None => "" }, fn() => run(prompt, count))
 ```
 
 Each branch is compiled with its handler specialised into the model. [AI and machine learning](https://ospreylang.dev/docs/apps/#ai-and-machine-learning) explains the effect and what the compiler checks.

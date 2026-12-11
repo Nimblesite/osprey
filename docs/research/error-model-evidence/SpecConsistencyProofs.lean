@@ -511,4 +511,81 @@ theorem joining_two_never_arms_is_uninhabited : ¬ Nonempty (Sum Empty Empty)
   | ⟨.inl impossible⟩ => nomatch impossible
   | ⟨.inr impossible⟩ => nomatch impossible
 
+/-! ## 12. Prelude `Option`, `Result` helpers, `input()` empty line, and Python `None` — [ERR-RESULT] [BUILTIN-INPUT] [FLAVOR-PYTHON-FUNCTIONS] -/
+
+def orDefault {T E : Type} (r : Res T E) (fallback : T) : T :=
+  match r with
+  | .success v => v
+  | .failure _ => fallback
+
+def discardError {T E : Type} (r : Res T E) : Opt T :=
+  match r with
+  | .success v => .some v
+  | .failure _ => .none
+
+def mapError {T E F : Type} (f : E → F) (r : Res T E) : Res T F :=
+  match r with
+  | .success v => .success v
+  | .failure e => .failure (f e)
+
+/-- [BUILTIN-INPUT]: An empty line (`""`) arrives as `Some ""`, never collapsing to EOF (`None`). -/
+theorem input_empty_line_distinct_from_eof :
+    (input [""]).1 = .some "" ∧ ((input [""]).1 = (input ([] : List String)).1 → False) :=
+  ⟨rfl, fun h => Opt.noConfusion h⟩
+
+theorem orDefault_success {T E : Type} (v d : T) : orDefault (.success v : Res T E) d = v := rfl
+theorem orDefault_failure {T E : Type} (e : E) (d : T) : orDefault (.failure e : Res T E) d = d := rfl
+theorem discardError_success {T E : Type} (v : T) : discardError (.success v : Res T E) = .some v := rfl
+theorem discardError_failure {T E : Type} (e : E) : discardError (.failure e : Res T E) = .none := rfl
+
+theorem mapError_id {T E : Type} : ∀ (r : Res T E), mapError (fun e => e) r = r
+  | .success _ => rfl
+  | .failure _ => rfl
+
+theorem mapError_comp {T E F G : Type} (f : F → G) (g : E → F) :
+    ∀ (r : Res T E), mapError f (mapError g r) = mapError (fun e => f (g e)) r
+  | .success _ => rfl
+  | .failure _ => rfl
+
+theorem discardError_mapError {T E F : Type} (f : E → F) :
+    ∀ (r : Res T E), discardError (mapError f r) = discardError r
+  | .success _ => rfl
+  | .failure _ => rfl
+
+/-- Canonical expression/pattern/type forms lowered by both Default and Python frontends. -/
+inductive CanonExpr where | identNone | unitBlock deriving DecidableEq
+inductive CanonPat where | bindNone | wildcard deriving DecidableEq
+inductive CanonTy where | unitTy | optionIntTy deriving DecidableEq
+
+inductive PyExprForm where | noneLit | emptyTuple | bareReturn
+inductive PyPatForm where | caseNone | caseWild
+inductive PyTyForm where | annNone | annOptionInt
+
+def lowerPyExpr : PyExprForm → CanonExpr
+  | .noneLit => .identNone
+  | .emptyTuple | .bareReturn => .unitBlock
+
+def lowerPyPat : PyPatForm → CanonPat
+  | .caseNone => .bindNone
+  | .caseWild => .wildcard
+
+def lowerPyTy : PyTyForm → CanonTy
+  | .annNone => .unitTy
+  | .annOptionInt => .optionIntTy
+
+/-- [FLAVOR-PYTHON-FUNCTIONS]: `None` in expression and pattern position lowers to
+    `Option<T>.None` (matching Default); `()`, bare `return`, and `-> None` lower to `Unit`. -/
+theorem python_none_and_unit_match_default :
+    lowerPyExpr .noneLit = .identNone ∧
+    lowerPyPat .caseNone = .bindNone ∧
+    lowerPyExpr .emptyTuple = .unitBlock ∧
+    lowerPyExpr .bareReturn = .unitBlock ∧
+    lowerPyTy .annNone = .unitTy :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- Python `None` value is strictly distinct from Python `Unit` (`()`). -/
+theorem python_none_expr_distinct_from_unit :
+    lowerPyExpr .noneLit = lowerPyExpr .emptyTuple → False :=
+  fun h => CanonExpr.noConfusion h
+
 end SpecConsistency

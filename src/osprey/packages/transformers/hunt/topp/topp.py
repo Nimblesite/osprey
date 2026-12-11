@@ -10,10 +10,18 @@ from transformers.LogitsProcess import (
 
 
 
+def read_float(fallback):
+    match input():
+        case Some(value=s):
+            return unwrap_or(parseFloat(s), fallback)
+        case None:
+            return fallback
+
+
 def run():
-    x0 = unwrap_or(parseFloat(input()), 0.0)
-    x1 = unwrap_or(parseFloat(input()), 0.0)
-    p = toFloat32(unwrap_or(parseFloat(input()), 0.9))
+    x0 = read_float(0.0)
+    x1 = read_float(0.0)
+    p = toFloat32(read_float(0.9))
     logits = mapList(listConcat([x0, x1], Check.specials()), toFloat32)
     b = apply(TopPLogitsWarper(p, neg_inf(), 1), [], logits)
     d = apply(TypicalLogitsWarper(0.9, neg_inf(), 1), [], logits)

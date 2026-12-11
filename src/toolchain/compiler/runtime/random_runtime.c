@@ -195,8 +195,9 @@ static int osp_input_byte(void) { return getchar(); }
 #endif
 
 // Implements [BUILTIN-INPUT]: read one line from stdin without its trailing
-// newline, returning a heap string ("" on EOF/empty). The caller owns the
-// result, matching the string-runtime builtins which also malloc their returns.
+// newline, returning a heap string (NULL on EOF with nothing read, "" on an
+// empty line). The caller owns the result, matching the string-runtime builtins
+// which also malloc their returns.
 char *osp_input(void) {
 #ifdef OSP_SYMBOLIC
   char *symbolic = NULL;
@@ -225,6 +226,10 @@ char *osp_input(void) {
     }
     buf[len] = (char)c;
     len++;
+  }
+  if (len == 0 && c == EOF) {
+    free(buf);
+    return NULL;
   }
   buf[len] = '\0';
   return buf;

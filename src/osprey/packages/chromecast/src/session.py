@@ -100,7 +100,7 @@ def write(session, dst, ns, payload) -> Result[None, str]:
     ```
 """
     code = perform(Wire.Wire.write(session.handle, Protocol.frame(dst, ns, payload)))
-    return Success(value=None) if code == 0 else Error(message=f"send failed ({code})")
+    return Success(value=()) if code == 0 else Error(message=f"send failed ({code})")
 
 
 def open(host, port) -> Result[Session, str]:

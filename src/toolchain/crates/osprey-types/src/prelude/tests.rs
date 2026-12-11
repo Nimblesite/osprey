@@ -429,6 +429,7 @@ fn option_prelude_attaches_from_constructor_pattern_or_type_annotation_and_respe
             "let x: Option<int> = None\nprint(\"${x}\")\n",
             "fn id(o: Option<int>) -> Option<int> = o\nprint(\"ok\")\n",
             "fn show(o) = match o { Some { value } => value  None => 0 }\nprint(\"ok\")\n",
+            "let line = input()\nprint(\"ok\")\n",
         ],
         "Option",
     );
@@ -439,8 +440,9 @@ fn option_prelude_attaches_from_constructor_pattern_or_type_annotation_and_respe
          }\n\
          let a = Some { value: 42 }\n\
          let b: Option<int> = None\n\
-         print(\"${getOrZero(a)}/${getOrZero(b)}\")\n",
-        "Option<T> construction, annotation, and matching",
+         let line = match input() { Some { value } => value  None => \"\" }\n\
+         print(\"${getOrZero(a)}/${getOrZero(b)}/${line}\")\n",
+        "Option<T> construction, annotation, input(), and matching",
     );
     // Program declaring its own Option or Some/None keeps its own and never pulls prelude Option.
     assert_left_as_written(&[

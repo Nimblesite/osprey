@@ -24,10 +24,18 @@ LOOPBACK = "127.0.0.1"
 LIFETIME = 86400000
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def main():
     """Serve until the lifetime ends, then stop the listener and exit cleanly."""
     port = chosen_port()
-    weights = input()
+    weights = read_line()
     print(f"qwen server on {LOOPBACK}:{port}")
     match httpCreateServer(port, LOOPBACK):
         case Success(value=server):
@@ -39,7 +47,7 @@ def main():
 
 def chosen_port():
     """The port on the first stdin line, or the default when there is none."""
-    match parseInt(input()):
+    match parseInt(read_line()):
         case Success(value=port):
             return port if port > 0 else DEFAULT_PORT
         case Error():

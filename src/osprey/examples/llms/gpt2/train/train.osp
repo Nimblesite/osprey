@@ -249,10 +249,12 @@ fn run(prompt) = {
     print("loss after one step ${lossHead(stepped, finalState(stepped, ids, t), ids, t).loss}")
 }
 
+fn readLine() = match input() { Some { value } => value  None => "" }
+
 fn main() = {
-    let promptLine = input()
+    let promptLine = readLine()
     let prompt = match promptLine == "" { true => defaultPrompt  false => promptLine }
-    let backend = input()
+    let backend = readLine()
     match Backends::strictly(fn() => Backends::under(backend, fn() => run(prompt))) {
         Success { value } => value
         Error { message } => print("training stopped: ${message}")

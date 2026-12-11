@@ -32,7 +32,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - [ ] `Result` constructors become `Success { value }` / `Failure { error }` in the compiler, prelude, every flavor, tests and examples; `Error { message }` is deleted.
 - [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs` `result_default`); add `orDefault`, `discardError`, `mapError` (`orFail` is user code, [BLOCK-USE-RESULT]); delete `toOption`.
-- [ ] `Option<T>` is the prelude type; Python flavor's `None` (`Unit` today) becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]); `input()` returns `Option<string>`.
+- [x] `Option<T>` is the prelude type; Python flavor's `None` (`Unit` today) becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]); `input()` returns `Option<string>`.
 - [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [ ] Migrate Dart nullability (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` and Dart `throw`/`e!`/`assert` (`[FLAVOR-DART-THROW]`, `[FLAVOR-DART-NULL-CHECK]`, `[FLAVOR-DART-ASSERT]`) to declared `control abort -> never` effects (fixing ARC re-abort payload leak #470).
 

@@ -248,10 +248,11 @@ fn python_functions_bindings_and_types_equal_default_ast() {
             "fn size(xs: List<int>) -> int = length(xs)\n",
             "from typing import List as Items\ndef size(xs: Items[int]) -> int:\n    return len(xs)\n",
         ),
-        // PEP 484 `None` and PEP 695 aliases, no null object.
+        // PEP 484 `-> None` spells `Unit`; bare `return` and `()` produce `Unit`;
+        // value/pattern `None` is `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]).
         (
-            "fn noop() -> Unit = {}\ntype Label = string\n",
-            "def noop() -> None:\n    return None\ntype Label = str\n",
+            "fn noop() -> Unit = {}\nfn unitVal() = {}\nfn absent() -> Option<int> = None\ntype Label = string\n",
+            "def noop() -> None:\n    return\ndef unitVal():\n    return ()\ndef absent() -> Option[int]:\n    return None\ntype Label = str\n",
         ),
     ] {
         equal(default, source);
@@ -275,8 +276,8 @@ fn python_expressions_and_builtins_equal_default_ast() {
             "xs = [1, 2]\nn = len(xs)\nvalues = range(n)\nq = -7 // 3\nmapping = {\"x\": 2}\n",
         ),
         (
-            "fn read(text) = match parseInt(text) { Success { value } => value\n Error { message } => 0 }\nfn first(xs) = match xs { [head, ...tail] => head\n [] => 0 }\n",
-            "def read(text):\n    match parseInt(text):\n        case Success(value=value):\n            return value\n        case Error(message=message):\n            return 0\ndef first(xs):\n    match xs:\n        case [head, *tail]:\n            return head\n        case []:\n            return 0\n",
+            "fn read(text) = match parseInt(text) { Success { value } => value\n Error { message } => 0 }\nfn first(xs) = match xs { [head, ...tail] => head\n [] => 0 }\nfn lineOr(opt) = match opt { Some { value } => value\n None => \"\" }\n",
+            "def read(text):\n    match parseInt(text):\n        case Success(value=value):\n            return value\n        case Error(message=message):\n            return 0\ndef first(xs):\n    match xs:\n        case [head, *tail]:\n            return head\n        case []:\n            return 0\ndef lineOr(opt):\n    match opt:\n        case Some(value=value):\n            return value\n        case None:\n            return \"\"\n",
         ),
         (
             "let xs = toList(map(items, fn(x) => f(x)))\nlet ys = toList(map(filter(items, fn(x) => p(x)), fn(x) => f(x)))\nlet zs = toList(map(range(0, length(xs)), fn(i) => i))\n",

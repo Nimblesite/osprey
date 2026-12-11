@@ -385,8 +385,19 @@ static void check_initial_int(const char *bytes, size_t length) {
   hunt_queue_bytes(bytes, length);
   hunt_queue_range((int)length);
   char *line = osp_input();
-  char *ordinary = malloc(length + 1);
-  memcpy(ordinary, line, length + 1);
+  if (length == 0) {
+    hunt_check(line == NULL, "empty EOF stdin returns NULL (None)");
+    return;
+  }
+  hunt_check(line != NULL, "non-empty stdin allocates its initial line");
+  if (line == NULL) {
+    return;
+  }
+  size_t line_len = 0;
+  while (line_len < length && bytes[line_len] != '\n') line_len++;
+  char *ordinary = malloc(line_len + 1);
+  memcpy(ordinary, line, line_len);
+  ordinary[line_len] = '\0';
   int64_t want = 0, got = 0;
   int expected = osp_parse_int_cstr(ordinary, &want);
   int actual = (int)osp_parse_int_cstr(line, &got);
@@ -396,7 +407,7 @@ static void check_initial_int(const char *bytes, size_t length) {
 }
 
 static void initial_input_parsing_matches_every_strict_boundary(void) {
-  static const char *cases[] = {"0", "-0", "+42", "00000000000000000000000042", "9223372036854775807", "-9223372036854775808", "", "+", "-", " 1", "1 ", "12x", "9223372036854775808", "-9223372036854775809", "9999999999999999999999999"};
+  static const char *cases[] = {"0", "-0", "+42", "00000000000000000000000042", "9223372036854775807", "-9223372036854775808", "", "\n", "+", "-", " 1", "1 ", "12x", "9223372036854775808", "-9223372036854775809", "9999999999999999999999999"};
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) check_initial_int(cases[i], strlen(cases[i]));
   check_initial_int("1\0x", 3);
 }

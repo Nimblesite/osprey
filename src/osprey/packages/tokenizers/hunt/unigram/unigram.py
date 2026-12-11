@@ -25,9 +25,17 @@ def uni_scores():
 
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def run():
     uni = build_unigram(uni_vocab(), uni_scores(), 0, True)
-    text = input()
+    text = read_line()
     enc = unigram_encode_pipeline(uni, text)
     dec = unigram_decode_pipeline(uni, enc.ids, True)
     return print(len(enc.ids) + len(dec))

@@ -127,10 +127,10 @@ fn run_compiler(args: &[&std::ffi::OsStr], stdin: Stdio) -> Wait {
 }
 
 /// Printed by the program under test with whatever `input()` returned. A
-/// launcher that closes stdin makes that `""` — and asserting the marker is
+/// launcher that closes stdin makes that `None` — and asserting the marker is
 /// what keeps these tests from going VACUOUS: without it, a program that no
 /// longer calls `input()` at all would exit 0 and pass, testing nothing.
-const READ_EVIDENCE: &str = "stdin=[]";
+const READ_EVIDENCE: &str = "stdin=[none]";
 
 /// Assert `outcome` finished cleanly, naming the launcher that would otherwise
 /// have parked and what the program managed to print before it did.

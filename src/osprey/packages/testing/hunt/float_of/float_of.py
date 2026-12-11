@@ -9,6 +9,9 @@ ATOL = 0.00000001
 
 
 def main():
-    text = input()
-    value = Check.float_of(text)
-    print("near-zero" if Check.near(value, 0.0, RTOL, ATOL) else "far")
+    match input():
+        case Some(value=text):
+            value = Check.float_of(text)
+            print("near-zero" if Check.near(value, 0.0, RTOL, ATOL) else "far")
+        case None:
+            print("far")

@@ -63,9 +63,17 @@ def run(prompt, count):
     print(f"generated {len(out) - len(ids)} tokens\n{Tokenizer.decode(bpe, out)}")
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def main():
-    prompt_line = input()
+    prompt_line = read_line()
     prompt = DEFAULT_PROMPT if prompt_line == "" else prompt_line
-    count = unwrap_or(parseInt(input()), DEFAULT_TOKENS)
-    backend = input()
+    count = unwrap_or(parseInt(read_line()), DEFAULT_TOKENS)
+    backend = read_line()
     return Backends.reported(Backends.strictly(lambda: Backends.under(backend, lambda: run(prompt, count))), "generation")

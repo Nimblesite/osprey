@@ -1,5 +1,5 @@
 /// Deliberately planted input-triggered crash for Hunt [SYMEX-FINDINGS] [SYMEX-REPLAY].
 extern fn abort() -> int
-let line = input()
+let line = match input() { Some { value } => value  None => "" }
 let result = match line { "9" => abort()  _ => 0 }
 print("result ${result}")

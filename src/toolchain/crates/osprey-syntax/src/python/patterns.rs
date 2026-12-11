@@ -35,6 +35,7 @@ impl Lowerer<'_> {
             "class_pattern" => self.constructor_pattern(node),
             "list_pattern" => self.list_pattern(node),
             "union_pattern" => self.or_pattern(node),
+            "none" => Ok(Pattern::Binding("None".into())),
             "true" | "false" | "integer" | "float" | "string" => self.literal_pattern(node),
             _ => self.unsupported(node),
         }
@@ -139,6 +140,8 @@ impl Lowerer<'_> {
             .ok_or_else(|| Self::error(node, crate::missing_node("identifier")))?;
         let pattern = if self.text(binder) == "_" {
             Pattern::Wildcard
+        } else if binder.kind() == "none" {
+            Pattern::Binding("None".into())
         } else if matches!(binder.kind(), "identifier" | "dotted_name") {
             self.capture(binder)?
         } else {

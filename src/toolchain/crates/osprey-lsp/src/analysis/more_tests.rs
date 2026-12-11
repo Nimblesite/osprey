@@ -156,7 +156,7 @@ fn hover_renders_builtin_signature_and_rejects_unknowns() {
             "length(s: string | List<T> | Map<string, V>) -> int".into(),
             "length",
         ),
-        ("input", "input() -> string".into(), "input"),
+        ("input", "input() -> Option<string>".into(), "input"),
         ("sleep", "sleep(milliseconds: int) -> Unit".into(), "sleep"),
         (
             "range",

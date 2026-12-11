@@ -37,7 +37,7 @@ def same(text):
 
 
 def ignore(_pid, _kind, _text):
-    return None
+    return
 
 
 def spawn_sh(script, command):
@@ -155,7 +155,7 @@ def done(pid):
 def cast_case(l, k, frames, want):
     """Casts a file to scenario `k`'s device and compares how it ended."""
     pid = serve(l, k, frames, 0, 1)
-    got = Cast.cast(device(l, k), f"{l.dir}/song.mp3", lambda _line: None)
+    got = Cast.cast(device(l, k), f"{l.dir}/song.mp3", lambda _line: ())
     _done = done(pid)
     return Check.equal(f"device.cast.{k}", outcome(got, same), want)
 

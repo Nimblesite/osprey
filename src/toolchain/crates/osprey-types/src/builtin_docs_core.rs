@@ -13,9 +13,9 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "input",
-        "Reads a string from the user's input.",
+        "Reads one line from standard input without its trailing newline; returns `None` at end-of-file.",
         [],
-        "let userInput = input()\nprint(userInput)",
+        "match input() {\n    Some { value } => print(value)\n    None => print(\"eof\")\n}",
     ),
     builtin_doc!(
         "args",

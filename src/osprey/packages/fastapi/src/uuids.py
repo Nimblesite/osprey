@@ -33,7 +33,7 @@ def canonical(hex):
 def lengths(parts):
     match parts:
         case [a, b, c, d, e]:
-            return group_length(a, 8, 0, group_length(b, 4, 1, group_length(c, 4, 2, group_length(d, 4, 3, group_length(e, 12, 4, Success(value=None))))))
+            return group_length(a, 8, 0, group_length(b, 4, 1, group_length(c, 4, 2, group_length(d, 4, 3, group_length(e, 12, 4, Success(value=()))))))
         case _:
             count = len(parts)
             return Error(message=f'invalid group count: expected 5, found {count}')

@@ -12,9 +12,17 @@ WP_VOCAB = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "hello", "world", "##s
 
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def run():
     wp = build_wordpiece(WP_VOCAB, "[UNK]", "##", 100)
-    text = input()
+    text = read_line()
     enc = wordpiece_encode(wp, text, 2, 3)
     dec = wordpiece_decode_pipeline(wp, enc.ids)
     return print(len(enc.ids) + len(enc.tokens) + len(dec))

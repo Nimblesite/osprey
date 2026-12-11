@@ -35,6 +35,12 @@ pub mod names {
     pub const UNIT: &str = "Unit";
     /// The bottom type of expressions that cannot return a value.
     pub const NEVER: &str = "never";
+    /// The `Option<value>` sum type ([ERR-RESULT]).
+    pub const OPTION: &str = "Option";
+    /// `Option`'s present-variant constructor (`Some { value }`).
+    pub const SOME: &str = "Some";
+    /// `Option`'s absent-variant constructor (`None`).
+    pub const NONE: &str = "None";
     /// The `Result<ok, err>` sum type.
     pub const RESULT: &str = "Result";
     /// `Result`'s ok-variant constructor (`Success { value }`).
@@ -153,7 +159,7 @@ impl Type {
         /// The `float` primitive type.
         pub(crate) float = FLOAT;
         /// The `string` primitive type.
-        pub(crate) string = STRING;
+        pub string = STRING;
         /// The `bool` primitive type.
         pub(crate) bool = BOOL;
         /// The `Unit` primitive type.
@@ -190,6 +196,8 @@ impl Type {
     }
 
     applied_types! {
+        /// `Option<value>`.
+        pub option = OPTION(value);
         /// `Result<ok, err>`.
         pub(crate) result = RESULT(ok, err);
         /// `List<elem>`.

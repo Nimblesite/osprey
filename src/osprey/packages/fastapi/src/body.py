@@ -339,7 +339,7 @@ def extras(document, allowed, validation):
     from fastapi import Models as M
 
     def verdict(document, allowed):
-        outcome = Body.extras(document, allowed, M.Valid(value=None))
+        outcome = Body.extras(document, allowed, M.Valid(value=()))
         match outcome:
             case Success(value=result):
                 match result:

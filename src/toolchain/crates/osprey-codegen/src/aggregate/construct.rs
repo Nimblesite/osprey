@@ -110,12 +110,22 @@ pub(super) fn materialize(
             view.owner,
         ));
     }
+    let held = hold_fields(cg, values, places);
+    materialize_held(cg, name, view, values, &held)
+}
+
+fn materialize_held(
+    cg: &mut Codegen,
+    name: &str,
+    view: crate::builder::CtorView,
+    values: &[(Value, MetaField)],
+    held: &[Held],
+) -> Result<Value> {
     let struct_ty = cg
         .ctor_struct_ty(name)
         .ok_or_else(|| CodegenError::unknown(name))?;
-    let held = hold_fields(cg, values, places);
-    let obj = cg.malloc_struct_noinit(&struct_ty, constructor_meta(cg, view.meta, values, &held));
-    store_tagged_fields(cg, &struct_ty, &obj, &view, values, &held);
+    let obj = cg.malloc_struct_noinit(&struct_ty, constructor_meta(cg, view.meta, values, held));
+    store_tagged_fields(cg, &struct_ty, &obj, &view, values, held);
     let made = super::own_struct_handle(cg, &struct_ty, &obj, view.owner);
     if held.iter().any(|held| held.lends()) {
         crate::arc::mark_lent(cg, &made);
@@ -134,6 +144,58 @@ pub(crate) fn index_out_of_bounds(cg: &mut Codegen, index: &str, length: &str) -
     let mut record = materialize(cg, name, view, &words, &[])?;
     record.inferred_type = Some(Type::con(name, vec![]));
     Ok(record)
+}
+
+/// Build `Option<string>` from a nullable C string: `None` when `raw == null`,
+/// else `Some { value: raw }`. Implements [BUILTIN-INPUT].
+pub(crate) fn option_from_nullable_str(cg: &mut Codegen, raw: &str) -> Result<Value> {
+    let some_view = cg
+        .ctor_layout(osprey_types::names::SOME)
+        .ok_or_else(|| CodegenError::unknown(osprey_types::names::SOME))?;
+    let none_view = cg
+        .ctor_layout(osprey_types::names::NONE)
+        .ok_or_else(|| CodegenError::unknown(osprey_types::names::NONE))?;
+    let is_null = cg.emit_reg(format!("icmp eq i8* {raw}, null"));
+    let mark = crate::arc::frame_mark(cg);
+    let (none_bb, some_bb, end) = cg.diamond(&is_null);
+    cg.start_block(&none_bb);
+    let none_val = cg.nullary_singleton(osprey_types::names::NONE, none_view.tag);
+    let from_none = cg.snapshot_to(&end);
+    let owner = some_view.owner.clone();
+    cg.start_block(&some_bb);
+    let (some_operand, carried) = build_some_str(cg, some_view, raw, mark)?;
+    let from_some = cg.snapshot_to(&end);
+    cg.start_block(&end);
+    let joined = cg.emit_reg(format!(
+        "phi i8* [ {none_val}, %{from_none} ], [ {some_operand}, %{from_some} ]"
+    ));
+    Ok(finish_option_str(cg, joined, owner, carried))
+}
+
+fn build_some_str(
+    cg: &mut Codegen,
+    view: crate::builder::CtorView,
+    raw: &str,
+    mark: usize,
+) -> Result<(String, bool)> {
+    let field_ty = view.fields.first().map_or(LType::I64, |(_, ty)| *ty);
+    crate::arc::open_conditional(cg, mark);
+    let stored = storage_value(cg, Value::new(raw, LType::Str), field_ty)?;
+    let made = materialize_held(cg, osprey_types::names::SOME, view, &[stored], &[Held::Moved])?;
+    let carried = crate::arc::consume_into_store(cg, &made.operand);
+    crate::arc::close_conditional(cg);
+    Ok((made.operand, carried))
+}
+
+fn finish_option_str(cg: &mut Codegen, joined: String, owner: String, carried: bool) -> Value {
+    let mut out = Value::handle(joined, owner);
+    let ty = Type::option(Type::string());
+    out.inferred_type = Some(ty.clone());
+    out.reified = Some(ty);
+    if carried {
+        crate::arc::own(cg, &out);
+    }
+    out
 }
 
 fn store_tagged_fields(

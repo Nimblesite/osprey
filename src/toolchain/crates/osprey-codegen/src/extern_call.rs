@@ -23,8 +23,10 @@ enum Ret {
     Int,
     /// Plain `double`.
     Float,
-    /// Plain `i8*` string, taken as-is (`input()` — the caller owns it).
+    /// Plain `i8*` string, taken as-is — the caller owns it.
     Str,
+    /// `Option<string>`: the C `i8*` is `Some { value }` when non-null, `None` when null (`input()`).
+    OptionStr,
     /// A fresh `List<string>` (`osp_string_list`), the caller owns it.
     Strs,
     /// `void` — yields Unit.
@@ -71,7 +73,7 @@ fn lookup(name: &str) -> Option<Sig> {
         // one stdin line as a string.
         "random" => sig("osp_random", &[], Ret::Int),
         "randomBelow" => sig("osp_random_below", &[I64], Ret::ResultInt),
-        "input" => sig("osp_input", &[], Ret::Str),
+        "input" => sig("osp_input", &[], Ret::OptionStr),
         // [BUILTIN-PROCESS-ARGS] [BUILTIN-PROCESS-ENV] (string_runtime_list.c)
         "args" => sig("osp_process_args", &[], Ret::Strs),
         "env" => sig(
@@ -430,6 +432,12 @@ fn emit(cg: &mut Codegen, sig: &Sig, ops: &[String]) -> Result<Value> {
             let v = Value::new(cg.call("i8*", sig.cname, &params, &op_refs), LType::Str);
             crate::arc::own(cg, &v);
             Ok(v)
+        }
+        Ret::OptionStr => {
+            // Fresh C string (or null on EOF): ownership moves directly into
+            // `Some` (`Held::Moved`, zero dup, ownership-mode clean).
+            let raw = cg.call("i8*", sig.cname, &params, &op_refs);
+            crate::aggregate::option_from_nullable_str(cg, &raw)
         }
         Ret::Strs => {
             let raw = cg.call("i8*", sig.cname, &params, &op_refs);

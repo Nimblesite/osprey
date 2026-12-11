@@ -161,7 +161,7 @@ def open_session(path, _request, _children):
 def close_session(path, resource):
     match resource:
         case SessionValue(id=identity):
-            return logged(path, f"close:{identity}", None)
+            return logged(path, f"close:{identity}", ())
         case _:
             return refused(500, "Expected session resource")
 
@@ -380,7 +380,7 @@ def cors_application(mode):
     return A.application(routes(), [A.cors(cors_policy(mode))])
 
 def extras_contract(request):
-    return Body.bind(request, lambda doc: Body.extras(doc, [], M.Valid(value=None)), lambda _value: health(request))
+    return Body.bind(request, lambda doc: Body.extras(doc, [], M.Valid(value=())), lambda _value: health(request))
 
 def response_contract(request):
     return Body.bind(request, lambda doc: Success(value=M.Valid(value=doc)), lambda doc: Body.filtered_response(200, doc, ["content"]))

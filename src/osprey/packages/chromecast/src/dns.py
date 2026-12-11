@@ -18,7 +18,7 @@ SCRATCH = ".osprey/scratch"
 
 
 def ignore(_pid, _kind, _text):
-    return None
+    return
 
 
 def run(command):

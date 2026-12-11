@@ -174,7 +174,7 @@ def with_lifespan(port, host, startup, build, run, shutdown):
 
     def report():
         app = Applications.application([], [])
-        outcome = Applications.with_lifespan(18994, "127.0.0.1", startup, lambda state: app, lambda server: Success(value="served"), lambda state: Success(value=None))
+        outcome = Applications.with_lifespan(18994, "127.0.0.1", startup, lambda state: app, lambda server: Success(value="served"), lambda state: Success(value=()))
         match outcome:
             case Success(value=result):
                 return f"lifespan result: {result}"

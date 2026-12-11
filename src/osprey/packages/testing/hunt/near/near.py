@@ -8,7 +8,15 @@ RTOL = 0.00001
 ATOL = 0.00000001
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def main():
-    a = Check.float_of(input())
-    b = Check.float_of(input())
+    a = Check.float_of(read_line())
+    b = Check.float_of(read_line())
     print("close" if Check.near(a, b, RTOL, ATOL) else "far")

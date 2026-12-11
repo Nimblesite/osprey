@@ -58,11 +58,13 @@ fn run(prompt, count) = {
     print("generated ${listLength(out) - listLength(ids)} tokens\n${Tokenizer::decode(bpe, out)}")
 }
 
+fn readLine() = match input() { Some { value } => value  None => "" }
+
 fn main() = {
-    let promptLine = input()
+    let promptLine = readLine()
     let prompt = match promptLine == "" { true => defaultPrompt  false => promptLine }
-    let count = parseInt(input()) ?: defaultTokens
-    let backend = input()
+    let count = parseInt(readLine()) ?: defaultTokens
+    let backend = readLine()
     match Backends::strictly(fn() => Backends::under(backend, fn() => run(prompt, count))) {
         Success { value } => value
         Error { message } => print("generation stopped: ${message}")

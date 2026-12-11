@@ -197,12 +197,15 @@ fn a_json_line_on_stdin_becomes_outputs_and_an_exit_status() {
                  3\n\
              }\n\
          }\n\
-         fn run() = match jsonDecode(input()) {\n\
-             Success { value } => match value {\n\
-                 JsonObject(members) => answer(members)\n\
-                 _ => 2\n\
+         fn run() = match input() {\n\
+             Some { value: line } => match jsonDecode(line) {\n\
+                 Success { value } => match value {\n\
+                     JsonObject(members) => answer(members)\n\
+                     _ => 2\n\
+                 }\n\
+                 Error => 1\n\
              }\n\
-             Error => 1\n\
+             None => 1\n\
          }\n\
          fn main() = {\n\
              handle Arith { overflow _ _ _ wrapped => wrapped }\n\

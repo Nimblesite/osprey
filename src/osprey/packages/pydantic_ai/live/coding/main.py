@@ -29,7 +29,7 @@ SYSTEM = "You are a senior engineer working in a project folder through tools. R
 
 def ignore_output(_pid, _kind, _text):
     """Output goes to a file, which survives the process and arrives whole."""
-    return None
+    return
 
 
 def shell_quote(text):

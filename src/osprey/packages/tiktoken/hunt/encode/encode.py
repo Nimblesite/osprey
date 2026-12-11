@@ -21,7 +21,11 @@ def vocab():
 
 def run():
     enc = Core.build("hunt", vocab(), {}, Pattern.Gpt2())
-    return round_trip(enc, input())
+    match input():
+        case Some(value=text):
+            return round_trip(enc, text)
+        case None:
+            return round_trip(enc, "")
 
 
 def round_trip(enc, text):

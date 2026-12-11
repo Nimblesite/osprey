@@ -8,10 +8,18 @@ from transformers.Math import argmax, log_softmax, multinomial, softmax
 
 
 
+def read_float(fallback):
+    match input():
+        case Some(value=s):
+            return unwrap_or(parseFloat(s), fallback)
+        case None:
+            return fallback
+
+
 def run():
-    x0 = unwrap_or(parseFloat(input()), 0.0)
-    x1 = unwrap_or(parseFloat(input()), 0.0)
-    u = toFloat32(unwrap_or(parseFloat(input()), 0.5))
+    x0 = read_float(0.0)
+    x1 = read_float(0.0)
+    u = toFloat32(read_float(0.5))
     logits = mapList(listConcat([x0, x1], Check.specials()), toFloat32)
     probs = softmax(logits)
     logprobs = log_softmax(logits)

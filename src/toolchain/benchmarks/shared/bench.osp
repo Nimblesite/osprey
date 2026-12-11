@@ -54,7 +54,10 @@ module Bench {
 
     /// The run mode: `"0"` keeps the fixed seed `1` (deterministic, oracled);
     /// anything else draws a fresh secure seed for the same workload.
-    export fn seedOf(s) = match parseInt(s) { Success { value } => match value { 0 => 1  _ => randSeed() }  Error _ => 1 }
+    export fn seedOf(line) = match line {
+        Some { value } => match parseInt(value) { Success { value: n } => match n { 0 => 1  _ => randSeed() }  Error _ => 1 }
+        None => 1
+    }
 
     /// A persistent `List<int>` of `n` generator values, each below `cap`.
     export fn buildList(s, n, cap) = range(0, n) |> fold(List(), |acc, i| => listAppend(acc, modp(hashAt(s, i), cap)))

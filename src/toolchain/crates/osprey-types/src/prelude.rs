@@ -13,6 +13,8 @@ use std::sync::OnceLock;
 const ERRORS: &str = include_str!("prelude/errors.osp");
 /// The built-in a list read is; `xs[i]` is its other spelling.
 const LIST_GET: &str = "listGet";
+/// The built-in stdin line reader; returns `Option<string>` ([BUILTIN-INPUT]).
+const INPUT: &str = "input";
 const JSON: &str = include_str!("prelude/json.osp");
 const OPTION: &str = include_str!("prelude/option.osp");
 const RESULT_OPTION: &str = include_str!("prelude/result_option.osp");
@@ -107,7 +109,9 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
     let json_wanted = wanted(&json.names, &own, &uses) || signals_wanted;
     let beside_option = own.data.is_disjoint(&all.option.names.data);
     let discard_wanted = beside_option && wanted(&all.result_option.names, &own, &uses);
-    let option_wanted = wanted(&all.option.names, &own, &uses) || discard_wanted;
+    let option_wanted = wanted(&all.option.names, &own, &uses)
+        || discard_wanted
+        || (beside_option && uses.names.contains(INPUT));
     let gpu_wanted = wanted(&all.testing_gpu.names, &own, &uses);
     let reads_list = json_wanted || gpu_wanted || uses.names.contains(LIST_GET);
     let want = |unit: &Loaded| wanted(&unit.names, &own, &uses);

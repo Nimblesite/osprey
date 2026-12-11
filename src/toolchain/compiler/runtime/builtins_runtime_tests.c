@@ -173,16 +173,17 @@ static void t_random_below(void) {
   CHECK(big >= 0 && big < INT64_MAX);
 }
 
-// Reads three lines: a short one, one longer than the initial buffer (forcing
-// the realloc growth path), then EOF (the documented empty string).
+// Reads four calls: a short line, a realloc-grown line, an empty line (`""`),
+// then EOF (`NULL` -> `<eof>`).
 static int child_input_lines(void) {
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     char *line = osp_input();
     if (line == NULL) {
-      return 2;
+      printf("[<eof>]");
+    } else {
+      printf("[%s]", line);
+      free(line);
     }
-    printf("[%s]", line);
-    free(line);
   }
   return 0;
 }
@@ -195,10 +196,11 @@ static void t_input_lines(void) {
   size_t base = strlen(input);
   memset(input + base, 'z', LONG_LINE);
   input[base + LONG_LINE] = '\n';
-  input[base + LONG_LINE + 1] = '\0';
+  input[base + LONG_LINE + 1] = '\n';
+  input[base + LONG_LINE + 2] = '\0';
   strcpy(want, "[alpha][");
   memset(want + strlen(want), 'z', LONG_LINE);
-  strcat(want, "][]"); // EOF yields the empty string, not NULL
+  strcat(want, "][][<eof>]");
   run_child_expect(child_input_lines, input, want, 0);
 }
 
@@ -290,19 +292,27 @@ static char *input_from_delayed_writer(const char *before, const char *after) {
   return line;
 }
 
-// One fed-pipe scenario: `osp_input` must answer exactly `want` ("" for EOF).
+// One fed-pipe scenario: `osp_input` must answer `want`, or NULL for EOF.
 static void pipe_read_expect(const char *feed, const char *want) {
   char *line = input_through_pipe(feed);
-  CHECK(line != NULL && strcmp(line, want) == 0);
+  if (want == NULL) {
+    CHECK(line == NULL);
+  } else {
+    CHECK(line != NULL && strcmp(line, want) == 0);
+  }
   free(line);
 }
 
 // One delayed-writer scenario: whatever the producer eventually sends must
-// arrive whole; a writer that closes in silence answers "".
+// arrive whole; a writer that closes in silence answers NULL (EOF -> None).
 static void delayed_writer_expect(const char *before, const char *after,
                                   const char *want) {
   char *line = input_from_delayed_writer(before, after);
-  CHECK(line != NULL && strcmp(line, want) == 0);
+  if (want == NULL) {
+    CHECK(line == NULL);
+  } else {
+    CHECK(line != NULL && strcmp(line, want) == 0);
+  }
   free(line);
 }
 
@@ -313,20 +323,20 @@ static void delayed_writer_expect(const char *before, const char *after,
 // that closes in silence.
 //
 // The delayed cases are the contract that a wall-clock reader breaks. Treating
-// elapsed silence as end-of-file answers "" for the late first byte and "he"
+// elapsed silence as end-of-file answers NULL for the late first byte and "he"
 // for the mid-line pause: a value the program then computes with. Only a real
 // end-of-file ends a line.
 static void t_input_descriptor_states(void) {
   pipe_read_expect("alpha\n", "alpha");
-  // [BUILTIN-INPUT] A newline with nothing before it is an empty line, not EOF.
+  // [BUILTIN-INPUT] A newline with nothing before it is an empty line (Some ""), not EOF (None).
   pipe_read_expect("\n", "");
 
   char *line = input_through_pipe(long_z_line());
   CHECK(line != NULL && strlen(line) == LONG_LINE);
   free(line);
 
-  // EOF: the documented empty string, never NULL.
-  pipe_read_expect(NULL, "");
+  // EOF with nothing read: NULL so input() produces None, distinct from "".
+  pipe_read_expect(NULL, NULL);
 
   // End-of-file terminates a line just as a newline would.
   pipe_read_expect("no-newline", "no-newline");
@@ -340,10 +350,9 @@ static void t_input_descriptor_states(void) {
   stdin_restore(saved);
   CHECK(first != NULL && strcmp(first, "one") == 0);
   CHECK(second != NULL && strcmp(second, "two") == 0);
-  CHECK(third != NULL && third[0] == '\0');
+  CHECK(third == NULL);
   free(first);
   free(second);
-  free(third);
 
   // A producer silent well past any plausible grace, then speaking, is NOT
   // end-of-file: its whole line arrives.
@@ -352,8 +361,8 @@ static void t_input_descriptor_states(void) {
   // The same producer pausing MID-LINE must not truncate it either.
   delayed_writer_expect("he", "llo\n", "hello");
 
-  // A writer that closes in silence IS end-of-file, and answers "".
-  delayed_writer_expect(NULL, NULL, "");
+  // A writer that closes in silence IS end-of-file, and answers NULL (None).
+  delayed_writer_expect(NULL, NULL, NULL);
 }
 
 // [BUILTIN-INPUT]: a read that cannot allocate reports NULL and OWNS NOTHING.

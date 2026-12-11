@@ -25,7 +25,7 @@ complex    = 18
 Error: Cannot divide 15 by 0!
 20 / 4 = 5
 classify Zero / One / Many
-random>=0 yes, randomBelow(100) in-range, randomBelow(0) rejected, stdin=[]
+random>=0 yes, randomBelow(100) in-range, randomBelow(0) rejected, stdin=[none]
 === Math Showcase Complete ===
 ok 1 - math showcase produces checked deterministic state
 1..1

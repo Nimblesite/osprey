@@ -11,7 +11,7 @@ fn conversion_name(target: Numeric) -> String {
 
 pub(super) fn declare(e: &mut TypeEnv) {
     runtime_mono(e, "print", vec![any()], u());
-    runtime_mono(e, "input", vec![], s());
+    runtime_mono(e, "input", vec![], Type::option(s()));
     // [BUILTIN-PROCESS-ARGS] [BUILTIN-PROCESS-ENV]
     runtime_mono(e, "args", vec![], Type::list(s()));
     runtime_mono(e, "env", vec![s()], res(s()));

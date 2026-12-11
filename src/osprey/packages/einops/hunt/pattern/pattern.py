@@ -12,8 +12,16 @@ from einops.Reconstruct import reconstruct
 
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def run():
-    pattern = input()
+    pattern = read_line()
     match parse(pattern, False, False):
         case Error(message=_):
             print("parse-error")
