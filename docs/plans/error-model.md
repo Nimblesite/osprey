@@ -64,6 +64,16 @@ An approach leaves this list only on a proof under the evidence rule: a kernel-c
 | restarts | The performer offers named recoveries and an arm may only pick one (Pitman 2001) | Me: wrap and clamp are clearer as operations | An opinion | A fault site with a recovery that is neither an operation on the operands nor an abort |
 | scoped-arms | Substituting arms stay but bind lexically, through tunneling or capabilities (Zhang and Myers 2019; Brachthäuser et al. 2020) | Me: `Arith` is ambient, with no capability to pass | I showed no failing program | `wrapping(|| => settle(ledger))` changing a sum inside `settle` under a tunneled implementation |
 
+### Vetted from the pi brainstorm (OspreyPi2, k3.1-pro)
+
+Each claim below was checked in code before it was written here.
+
+- **A nonzero proof discharges one fault only.** `match b { 0 => 0, _ => intDiv(a, b) }` still overflows at `intDiv(minInt, -1)`. `gpu_device_lib.metal` checks the two separately (`b == 0`, then sign bit with `is_minus_one`). `proved-total` and `nonzero-type` must discharge per operation, never the whole effect.
+- **Discarding is a second kind of loss.** `sum(successes(rs))` substitutes nothing and still answers `0` for `[Error("lost")]`. `lossy-marker` needs two markers: one where an error is replaced by a value, one where it is dropped. `effect_rows.rs` already solves per-operation `Requirement`s apart from value types, so a marker needs no ABI change.
+- **The device already runs `sticky-fault`.** `osprey_fault` in `gpu_device_lib.metal` stores the code in `fault[0]` and returns `0`, and the kernel keeps computing. The store is unsynchronised, so which code survives is a race; whether any fault occurred is not. A device answer is sound only if the whole output is invalidated when the word is set.
+- **Elision has a proof target.** `LlvmSubset/Exec.lean`'s `evalOvf` returns the pair `(value, !inRange)`, so "this check is dead" is a statement about `inRange` that the kernel can check.
+- **A fault in a child fiber** needs a rule at the join; a thread-local slot does not reach the parent. Same finding as NeonFx's.
+
 ## Candidate mechanics, under vetting
 
 None of these is accepted. Each is out for attack with NeonFx and two pi agents.
