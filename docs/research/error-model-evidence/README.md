@@ -37,7 +37,7 @@ Every one of the plan's twelve rules has named kernel-checked theorems about a m
 | [GpuTryProofs.lean](GpuTryProofs.lean) | Device kernel: sticky first fault, early stop, packed 32-bit `atomic_min`, host and device agreement for map, fold, scan and filter | Lean + 5 headline theorems in Osprey's proof kernel |
 | [Draft7AdversarialProofs.lean](Draft7AdversarialProofs.lean) | Second-class instances, cleanup exactly once under abort and multishot, the catch-all check | Lean + all 19 theorems in Osprey's proof kernel |
 | [ErrorModelProofs.lean](ErrorModelProofs.lean) | Counterexamples that refuted the earlier approaches, and declaration identity | Lean |
-| [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot across `finally` releases twice | Lean + all 8 theorems in Osprey's proof kernel |
+| [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot outcomes, exact cleanup trace and spanning-cleanup counterexample | Lean + all 11 theorems in Osprey's proof kernel |
 | [EffectRowSoundness.lean](EffectRowSoundness.lean) | Type-and-row soundness across abort handlers, fiber boundaries, C calls, and multishot handlers, including a separate `Result` per branch | Lean (24 theorems) and four multishot theorems in Osprey's proof kernel |
 | [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, guarded arithmetic, deadline and ownership gates, explicit `Failure` arms and ordinary payload exhaustiveness | Osprey's proof kernel |
 | [EmittedPriceChecks.lean](compare/EmittedPriceChecks.lean) | Emitted Clang LLVM IR of `compare/try_expr.c` translated via MLIR + `ir_lean` | Osprey's proof kernel (emitted IR + 2 guard mutants) |

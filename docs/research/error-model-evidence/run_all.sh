@@ -195,11 +195,12 @@ else
   echo '  SKIP wasm32 execution: wasmtime not found'
 fi
 for mode in "${multishot_modes[@]}"; do
+  assert_probe_output probe_many_accepted $'[Error(integer overflow), Success(500)]\ntotal=3 acquired=1 released=1' "$mode"
   assert_probe_output probe_control_many '30' "$mode"
   assert_probe_output probe_many_arith_inner 'inner=-95' "$mode"
   assert_probe_output probe_many_finally_twice 'out=15 acquired=1 released=2' "$mode"
 done
-for probe in probe_control_many probe_many_arith_inner probe_many_finally_twice; do
+for probe in probe_many_accepted probe_control_many probe_many_arith_inner probe_many_finally_twice; do
   if out=$(osprey "$here/probes/$probe.osp" --compile --memory=ownership -o "$build/multishot" 2>&1) ||
       [[ $out != *'[MEM-OWNERSHIP-STATIC]'* ]]; then
     printf '%s: expected ownership rejection, got %s\n' "$probe" "$out" >&2

@@ -1,94 +1,22 @@
-# Error model examples — [ERR-MODEL-SEVEN-EXAMPLES]
+# Error model measurements — [ERR-MODEL-SEVEN-EXAMPLES]
 
 The Osprey snippets use the proposed syntax in the [plan](../../plans/error-model.md). The proof and benchmark commands below run today. Release probes show current compiler behavior.
 
-## One recovery boundary for a whole expression
+## Multishot outcomes and cleanup
 
-```osprey
-fn evenlyDivisible(total, parts) = try total % parts == 0 ?: false
-fn quotient(total, parts) = try intDiv(total, parts)
-fn isExpected(total, parts, expected) = (try intDiv(total, parts)) == expected
+The [runnable examples](probes/probe_many_accepted.osp) exercise both resumptions on GC, ARC and Wasm. With Osprey 0.39.2, the [runner](run_all.sh) checks this exact output and verifies the ownership rejection:
+
+```text
+[Error(integer overflow), Success(500)]
+total=3 acquired=1 released=1
 ```
 
-- `evenlyDivisible(10, 5)` gives `true`, `evenlyDivisible(10, 3)` gives `false`, and `evenlyDivisible(10, 0)` deliberately defaults to `false`.
-- `quotient(10, 0)` gives `Failure` with `DivideByZero`. The caller can distinguish it from a legitimate quotient of zero.
-- Parentheses in `isExpected` keep the comparison outside `try`. Its `expected` argument is a `Result`. [Parser and evaluation model](TrySurfaceProofs.lean)
-
-## Adding a case to a Result payload
-
-An exported `LoadError` starts with `NotFound` and `Parse`. When it gains `Timeout`, turn the same consumer into three compiler cases.
-
-| Consumer | Required result |
-| --- | --- |
-| Names `NotFound` and `Parse` | Reject and name `Timeout` |
-| Uses a wildcard inside `Failure { error: ... }` | The payload follows ordinary exhaustiveness in its flavor |
-| Names `NotFound`, `Parse`, and `Timeout` | Accept and run the named arm |
-
-On 0.39.2, Default, ML and Python reject the missing case, print `something else` through a payload wildcard and print `timeout` when explicitly matched. TypeScript requires constructor imports and rejects `default`. These runs assemble sources from separate modules. [Cross-module probe](probes/cross_module_exhaustiveness.sh)
-
-## Branch-local errors and fiber deadlines
-
-```osprey
-effect Choose { control many pick: fn() -> bool }
-fn divisor() = if perform Choose.pick() { 0 } else { 2 }
-fn both() = handle Choose { pick => listConcat(resume(true), resume(false)) }
-            in [try intDiv(10, divisor())]
-```
-
-`both()` preserves the failure of the first branch and the value `5` of the second. The outer handler combines ordinary values and each branch keeps its own arithmetic result.
-
-The [branch model](EffectRowSoundness.lean) also runs the two choices inside a fiber with a fallback, yielding `(0, 5)`. Moving an abort handler outside the multishot handler instead makes the first abort end the whole expression. The later branch never runs. The [cross-rule gate](verify_osprey_kernel.sh) replays all three results in Osprey's GC, ARC and WebAssembly kernels.
-
-The release compiler already runs multishot handlers. The live probes below exercise the same placement choices with the features 0.39.2 ships. [Evidence runner](run_all.sh)
-
-| Release probe | GC, ARC and Wasm | Ownership |
-| --- | --- | --- |
-| [Resume two ordinary branches](probes/probe_control_many.osp) | `30` from `10 + 20` | Compile error |
-| [Put a value-substituting arithmetic handler inside the captured region](probes/probe_many_arith_inner.osp) | `inner=-95` from `(-1 × 100) + 5` | Compile error |
-| [Acquire once, then capture across cleanup](probes/probe_many_finally_twice.osp) | `out=15 acquired=1 released=2` | Compile error |
-
-Draft 7 preserves both branch outcomes in the second example and rejects the capture itself in the third. When the handler sits wholly inside the cleanup region, both resumptions can finish before the surrounding resource is released once. Affect and control-flow linearity give formal accounts of the interaction between resumption and affine resources. [Cleanup model](LossyCounterProofs.lean) · [Affect, POPL 2025](https://iris-project.org/pdfs/2025-popl-affect.pdf) · [Soundly Handling Linearity, POPL 2024](https://arxiv.org/abs/2307.09383)
-
-### Fiber timeout boundaries
-
-| Work | Result or compiler decision |
-| --- | --- |
-| `await(spawn try intDiv(10, 0))` | `Result<int, ArithFault>` containing `DivideByZero` |
-| `spawn(deadline: d) try scanUntilReady()` for a `div` worker | `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>` |
-| Resume one saved copy at tick 9 with deadline 10 | The copy can resume |
-| Resume it at tick 10 with one step of budget left | The guard rejects the resume and the fiber can start cleanup |
-| Commit a normal return at tick 9 and finish cleanup at tick 10 | The original result survives cleanup |
-| A timed worker attempts to commit a normal return at tick 10 | Cleanup ends with `DeadlineExceeded` |
-| An ordinary untimed worker resumes a copy at the same clock reading | Resumption proceeds using its ordinary execution budget |
-| Put an unbounded loop in the handler arm or its cleanup | The checker must reject the declaration |
-| At tick 10, an expired worker has one saved copy and no work steps left. Each service interval is at most 2 ticks | It cancels, releases the copy and finishes with `DeadlineExceeded` by tick 16 |
-| The same worker gets no service | It can still be running at tick 111, or any later tick |
-
-Run the Lean examples with `lake build FiberDeadlineService` followed by `lake env lean ../../../../../docs/research/error-model-evidence/probes/ResumeAtDeadline.lean` from `src/toolchain/benchmarks/proof/tools`. The elapsed-time example assumes a bound on scheduling, blocked time and step execution. [Deadline examples](probes/ResumeAtDeadline.lean) · [Service model](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean)
+The [spec examples](../../specs/language/0017-AlgebraicEffects.md#handler-obligations--multi-handle) also cover branch-local `try` and an outer `try` that stops the second resumption. The [kernel gate](verify_osprey_kernel.sh) checks the corresponding semantic models on GC, ARC and Wasm. The [spanning-cleanup counterexample](probes/probe_many_finally_twice.osp) explains the static rejection: the released compiler acquires once and releases twice. [Cleanup model](LossyCounterProofs.lean) · [Affect, POPL 2025](https://iris-project.org/pdfs/2025-popl-affect.pdf) · [Soundly Handling Linearity, POPL 2024](https://arxiv.org/abs/2307.09383)
 
 ## Host and GPU return the same fault
 
-| Kernel workload | Required result |
-| --- | --- |
-| `intDiv(10, 1 + MAX)` | `Overflow` from evaluating the divisor |
-| `try (10 % 0) ?: 42` | Value `42` with the fault handled locally |
-| Lane 0 divides by zero while lane 1 overflows | `DivideByZero` regardless of completion order |
-| A fault occurs at the boundary between two dispatch chunks | Ordered merge chooses the lowest failing input index |
+The workloads and kernels are in [ARITH-DEVICE-RECOVERY](../../specs/language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery). The Metal benchmark runs those correctness checks on device, exercises scheduling with twenty 4,096-lane dispatches, and benchmarks **8,388,608 parallel lanes (~335 MB I/O)** directly on Apple M4 Max Metal GPU hardware (`GPUStartTime`..`GPUEndTime`, best of 7 runs after 2 warmups, bit-exact checksum `138835867774` matched to CPU). The C oracle checks chunking and fault-order agreement across 262,144 cases.
 
-The Metal benchmark runs those correctness checks on device, exercises scheduling with twenty 4,096-lane dispatches, and benchmarks **8,388,608 parallel lanes (~335 MB I/O)** directly on Apple M4 Max Metal GPU hardware (`GPUStartTime`..`GPUEndTime`, best of 7 runs after 2 warmups, bit-exact checksum `138835867774` matched to CPU). The C oracle checks chunking and fault-order agreement across 262,144 cases.
-
-```osprey
-// Rule 10: GPU `try` + `?:` + short-circuiting `fold` — exact Host parity, 4 bytes fault VRAM.
-fn portfolioRisk(prices: GpuBuffer<int>, shares: GpuBuffer<int>, nav: GpuBuffer<int>) =
-    gpuMap(prices, fn(p, idx) =>
-        let notional = try (p * gpuGet(shares, idx)) ?: 0
-        let ratio    = try intDiv(notional * 10000, gpuGet(nav, idx)) ?: 0
-        ratio)                                         // Result<GpuBuffer<int>, ArithFault>
-
-// Unhandled overflow/div0 inside a kernel aborts that lane cleanly; lowest lane wins via 4B atomic_min.
-fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
-    gpuMap(xs, fn(x) => intDiv(x * factor, denom))     // Result<GpuBuffer<int>, ArithFault>
-```
 
 | Apple M4 Max Metal GPU workload (8,388,608 lanes, `a * b + intDiv(c, d)`) | GPU time | Throughput | Ratio | Fault VRAM |
 | --- | ---: | ---: | ---: | ---: |
@@ -205,14 +133,7 @@ This is [today_handler.osp](compare/today_handler.osp), compiled and run by the 
 
 ### Deep 12-operation arithmetic and Rule 12 loop-poll cost
 
-```osprey
-// 12 checked operators in one readable formula — zero intermediate Result plumbing.
-fn monster(a, b, c, d, e, f) =
-    intDiv(((a * b + c) * (d - e)) % (f + intDiv(a, b - c)),
-           (a + b * (c - d)) + (e % f))
-
-fn safeMonster(a, b, c, d, e, f) = try monster(a, b, c, d, e, f) ?: 0
-```
+`monster` and `safeMonster` are in [ARITH-CHECKED](../../specs/language/0037-ArithmeticEffects.md#try--arith-checked).
 
 Measured by [bench_elegance_perf.c](bench_elegance_perf.c) (`clang -std=c11 -O2`, ARM64 Apple M4 Max, best of 5):
 
@@ -230,168 +151,4 @@ All three loops returned checksum `11511020034248903169`. The benchmark checks a
 
 The emitted-code check runs the every-iteration benchmark worker with clock readings immediately before, at, and after expiry. Every loop cycle and return path after work crosses an unsigned comparison of a fresh clock read against the deadline. The expired edge sets the flag and suppresses the normal result. An empty worker returns its result at tick 9 and reports expiry at tick 10 for a deadline of 10. The replay rejects a version that keeps the final clock load but discards its value, as well as versions that let equality pass, move the loop clock load to the prologue, or omit the final check. [Proof](compare/EmittedDeadlineChecks.lean) · [Replay command](compare/verify_emitted_price.sh)
 
----
-
-## Application examples for Draft 7
-
-### 1. Financial ledger & layered recovery (Rules 1, 2, 3, 6)
-
-```osprey
-// Pure checked arithmetic: no handler boilerplate, no invented numbers, Arith stays in the row.
-fn settleLedger(entries: List<int>, feeBps: int) =
-    let gross = foldList(entries, 0, fn(acc, x) => acc + x)
-    let fee   = intDiv(gross * feeBps, 10000)
-    gross - fee                                              // int ! Arith
-
-fn reportSettlement(entries: List<int>, feeBps: int) =
-    match try settleLedger(entries, feeBps) {
-        Success { value } => "settled ${value} cents"
-        Failure { error } => match error.kind {
-            Overflow        => "rejected: ledger overflow"
-            DivideByZero    => "rejected: zero divisor"
-            RemainderByZero => "rejected: zero modulus"
-        }
-    }
-
-// Layered recovery: inner `?: 1` replaces a bad divisor locally; outer `try` still catches sum overflow.
-fn cellRatio(total: int, width: int, row: int, col: int) =
-    try intDiv(
-        try intDiv(total, row) ?: 1,
-        try (col % (try intDiv(width, row - col) ?: col)) ?: 1)
-```
-
-### 2. Flat multi-stage pipeline with a user abort (Rules 4, 5, 7)
-
-An ordinary sum carries the payload. A module-private abort keeps the steps flat.
-
-```osprey
-type OrderError =
-    InvalidQty { qty: int }
-  | InsufficientFunds { shortfall: int }
-  | PricingFault { fault: ArithFault }
-  | InventoryTimeout
-
-effect OrderAbort {
-    control abort fail(err: OrderError) -> never
-}
-
-fn orFail<T>(r: Result<T, OrderError>) -> T ! OrderAbort = match r {
-    Success { value } => value
-    Failure { error } => perform OrderAbort.fail(error)
-}
-
-fn placeOrder(qty: int, unitCents: int, balance: int) -> Result<int, OrderError> =
-    handle OrderAbort {
-        fail err => Failure { error: err }
-        return total => Success { value: total }
-    } in {
-        let validQty = orFail(validateQty(qty))
-        let total    = orFail(mapError(try (validQty * unitCents), fn(f) => PricingFault { fault: f }))
-        let receipt  = orFail(debit(balance, total))
-        receipt
-    }
-```
-
-### 3. Module isolation, `mask`, and second-class handler capabilities (Rule 5)
-
-Two libraries declaring `effect Fail<E>` get distinct generative identities, and nested handlers of the same exported effect are kept apart by `mask` or a second-class `handle E as cap` instance that cannot escape its handler (eliminating the live `0.39.2` crash in [kill_instance_site_collision.osp](probes/kill_instance_site_collision.osp)):
-
-```osprey
-type ParseError = BadSyntax { offset: int } | TooLarge
-effect ParseFail { control abort die(err: ParseError) -> never }
-
-fn parsePair(a: string, b: string) -> Result<(int, int), ParseError> =
-    handle ParseFail as cap {
-        die err => Failure { error: err }
-        return pair => Success { value: pair }
-    } in (parseWith(cap, a), parseWith(cap, b))
-
-// `cap` is second-class (Brachthäuser et al. OOPSLA 2020): may be passed down and used, never returned or spawned.
-fn parseWith(cap: instance ParseFail, raw: string) -> int ! cap = match parseInt(raw) {
-    Success { value } => value
-    Failure { error } => perform cap.die(error)
-}
-```
-
-### 4. Exact-once `finally` cleanup across GC, ARC & Ownership (Rules 4, 8)
-
-```osprey
-// Whether `work(conn)` returns normally, aborts on `Arith`, or aborts on a user effect,
-// `releaseConn(conn)` runs once and every live ARC/owned local is freed inline via `ctx*` (zero `unwind.rs` frames).
-fn withConnection<T>(pool: Pool, work: fn(Conn) -> T ! Arith) -> Result<T, ArithFault> = {
-    let conn = acquireConn(pool)
-    try {
-        work(conn)
-    } finally {
-        releaseConn(conn)        // Row must be control-free and `div`-free (Rules 4 & 12)
-    }
-}
-```
-
-### 5. Non-error early exit vs failure effects (Rule 4)
-
-The handler returns an `Option`. The early exit uses the found item, while normal completion uses the handler's return clause.
-
-```osprey
-effect Found<T> { control abort hit(item: T) -> never }
-
-fn firstMatch<T>(xs: List<T>, pred: fn(T) -> bool) -> Option<T> =
-    handle Found<T> {
-        hit item => Some { value: item }
-        return _ => None
-    } in {
-        forEach(xs, fn(x) => if pred(x) { perform Found.hit(x) } else { () })
-    }
-```
-
-### 6. Structured concurrency & deadline-bounded `div` fibers (Rules 8, 12)
-
-```osprey
-// Algebraic worker: zero polls, plain `Fiber<Result<int, ArithFault>>`, one-line fan-out.
-fn spawnShare(pair: (int, int)) = spawn try intDiv(pair.0, pair.1)
-fn batchShares(pairs: List<(int, int)>) -> List<Result<int, ArithFault>> =
-    mapList(mapList(pairs, spawnShare), fn(f) => await(f))
-
-// Diverging (`div`) search: MUST carry a deadline (or `spawnDaemon`), polled at back-edges/calls,
-// and returns `Result<Result<Score, ArithFault>, DeadlineExceeded>`.
-fn boundedSearch(grid: Grid) -> Result<Result<int, ArithFault>, DeadlineExceeded> =
-    await(spawn(deadline: 50ms) try refineUntilConverged(grid))
-```
-
-### 7. Site-explicit total arithmetic beside checked defaults (Rule 9)
-
-```osprey
-// Intentional wraparound (hashes, RNGs) and saturation (DSP audio) name their policy right at the site:
-fn djb2(bytes: List<int>) -> int =
-    foldList(bytes, 5381, fn(h, b) => wrapAdd(wrapMul(h, 33), b))      // row: empty (total!)
-
-fn mixSample(left: int16, right: int16) -> int16 =
-    satAdd(left, right)                                                // row: empty (clamps cleanly)
-```
-
-### 8. Four-flavor parity on the same computation (Default, ML, Python, TypeScript)
-
-The proposed desugaring gives all four flavors the same arithmetic handler. The expression uses a deliberate fallback when any arithmetic operation fails.
-
-```osprey
-// Default Osprey
-fn spread(a, b, c, d) = try intDiv(a * b + c, d - a) % (b + c) ?: 0
-```
-
-```ocaml
-(* ML flavor *)
-spread (a, b, c, d) = try intDiv (a * b + c, d - a) % (b + c) ?: 0
-```
-
-```python
-# osprey: flavor=python
-def spread(a, b, c, d):
-    return unwrap_or(attempt(lambda: intDiv(a * b + c, d - a) % (b + c)), 0)
-```
-
-```typescript
-// TypeScript flavor
-const spread = (a: number, b: number, c: number, d: number) =>
-  unwrapOr(attempt(() => intDiv(a * b + c, d - a) % (b + c)), 0);
-```
-
+The application examples are in the specs: [ARITH-CHECKED](../../specs/language/0037-ArithmeticEffects.md#try--arith-checked), [BLOCK-USE-RESULT](../../specs/language/0008-BlockExpressions.md#sequencing-results--block-use-result), [EFFECTS-INSTANCE](../../specs/language/0017-AlgebraicEffects.md), [MULTI-HANDLE](../../specs/language/0017-AlgebraicEffects.md#handler-obligations--multi-handle), [ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) and [ARITH-EFFECT-TOTAL-HELPERS](../../specs/language/0037-ArithmeticEffects.md#total-helpers--arith-effect-total-helpers).

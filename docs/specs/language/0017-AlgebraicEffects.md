@@ -579,11 +579,11 @@ A `many` request answered outside a `finally` region is rejected; a `many` handl
 
 ```osprey
 effect Res { release: fn() -> Unit }
-effect Guard { control stop: fn() -> int }
+effect Guard { open: fn() -> Unit }
 
 fn spanning() = {
     handle Guard {
-        stop => 0
+        open => {}
         finally => perform Res.release()
     }
     if perform Choose.pick() { 1 } else { 2 }   // compile error: Choose is answered outside the region
@@ -591,21 +591,28 @@ fn spanning() = {
 
 fn inside() = {
     handle Guard {
-        stop => 0
+        open => {}
         finally => perform Res.release()
     }
-    handle Choose { pick => wrapAdd(resume(true), resume(false)) }
-    if perform Choose.pick() { 1 } else { 2 }   // 3, and Res.release runs once
+    perform Guard.open()
+    {
+        handle Choose { pick => wrapAdd(resume(true), resume(false)) }
+        if perform Choose.pick() { 1 } else { 2 }   // 3, and Res.release runs once
+    }
 }
 ```
 
-`resume` is second-class, so it cannot escape its arm:
+`resume` is second-class. Returning `fn(x) => resume(x)` from the arm is a compile error. The existing checked addition helper also lets each resumption return its own result:
 
 ```osprey
-handle Choose { pick => fn(x) => resume(x) }    // compile error: resume captured by a closure
+fn amounts() = {
+    handle Choose { pick => listConcat(resume(true), resume(false)) }
+    let cents = if perform Choose.pick() { 9223372036854775807 } else { 499 }
+    [checkedAdd(cents, 1)]
+}
 ```
 
-The probes [`probe_many_arith_inner.osp`](../../research/error-model-evidence/probes/probe_many_arith_inner.osp), [`probe_many_arith_outer.osp`](../../research/error-model-evidence/probes/probe_many_arith_outer.osp), [`probe_many_finally_twice.osp`](../../research/error-model-evidence/probes/probe_many_finally_twice.osp) and [`probe_many_resume_escape.osp`](../../research/error-model-evidence/probes/probe_many_resume_escape.osp) show today's behavior for each case. [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean) proves all four with Osprey's proof kernel and no axioms (`multishot_both_per_branch_try`, `multishot_outer_try_ends_every_branch`, `multishot_finally_accepted_iff_releases_once`, `multishot_accepted_resume_never_outlives_handler`); `verify_osprey_kernel.sh` also rejects a mutant of each rule.
+The [accepted release examples](../../research/error-model-evidence/probes/probe_many_accepted.osp) return an overflow and `Success(500)` in order, then acquire once, answer `1 + 2 = 3` and release once. GC, ARC and Wasm run both examples and replay their exact [outcome and trace proofs](../../research/error-model-evidence/LossyCounterProofs.lean) with no axioms. The [Draft 7 models](../../research/error-model-evidence/ErrorModelKernelProofs.lean) check the `try` and rejection examples above.
 
 ## Replayability — [MULTI-REPLAY]
 

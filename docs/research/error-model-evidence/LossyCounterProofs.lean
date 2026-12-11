@@ -90,12 +90,22 @@ inside the region, the cleanup follows both resumptions. -/
 
 inductive Ev where
   | acquire
+  | answer (value : Nat)
   | release
   deriving DecidableEq
 
 def releases (t : List Ev) : Nat := t.count Ev.release
 
-def resumeTwice (k : Bool → List Ev) : List Ev := k true ++ k false
+def resumeTwice {α : Type} (k : Bool → List α) : List α := k true ++ k false
+
+/-- Signed 64-bit checked increment on the nonnegative inputs of `amounts`. -/
+def checkedCentsIncrement (cents : Nat) : R Nat String :=
+  if Nat.ble (cents + 1) 9223372036854775807 then .success (cents + 1)
+  else .error "integer overflow"
+
+theorem multishot_amounts_output :
+    resumeTwice (fun pick => [checkedCentsIncrement (if pick then 9223372036854775807 else 499)]) =
+      [.error "integer overflow", .success 500] := rfl
 
 /-- A continuation that spans a `finally` region releases twice for one entry,
 whatever the rest of the branch does. -/
@@ -112,5 +122,22 @@ theorem many_inside_finally_releases_once (rest : Bool → List Ev)
   simp [releases, resumeTwice, List.count_append] at *
   simp [clean]
 
+/-- The session example opens before capture and closes after both answers. -/
+def quoteSessionTrace : List Ev :=
+  [.acquire] ++ resumeTwice (fun pick => [.answer (if pick then 1 else 2)]) ++ [.release]
+
+theorem multishot_session_exact_trace :
+    quoteSessionTrace = [.acquire, .answer 1, .answer 2, .release] := rfl
+
+theorem multishot_session_output :
+    (quoteSessionTrace.filterMap (fun
+      | .answer n => some n
+      | _ => none)).sum = 3 ∧
+    quoteSessionTrace.count .acquire = 1 ∧ releases quoteSessionTrace = 1 :=
+  ⟨rfl, rfl, rfl⟩
+
 #print axioms many_spanning_finally_releases_twice
 #print axioms many_inside_finally_releases_once
+#print axioms multishot_session_exact_trace
+#print axioms multishot_session_output
+#print axioms multishot_amounts_output

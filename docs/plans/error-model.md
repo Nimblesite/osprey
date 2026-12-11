@@ -39,7 +39,7 @@ Each item lands test first: a failing test, then the fix, then an Osprey-kernel 
 
 - [ ] Fallible arithmetic legal in a `many` region (`probe_many_arith_outer.osp`).
 - [ ] Abort handlers reinstalled per resumption with fresh instances (`sequence.rs:281`, `helpers.rs:97`, `escape.rs:440`).
-- [ ] Reject a `many` request spanning a `finally` region (`probe_many_finally_twice.osp`).
+- [ ] Enforce the [multishot examples](../specs/language/0017-AlgebraicEffects.md#handler-obligations--multi-handle) in compiled code, including rejection across `finally` and exactly one release when the handler is inside.
 
 ## Fibers, C callbacks and deadlines
 

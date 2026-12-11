@@ -1,0 +1,32 @@
+effect Choose { control many pick: fn() -> bool }
+
+fn amounts() = {
+    handle Choose { pick => listConcat(resume(true), resume(false)) }
+    let cents = if perform Choose.pick() { 9223372036854775807 } else { 499 }
+    [checkedAdd(cents, 1)]
+}
+
+effect Session { close: fn() -> Unit }
+effect Guard { open: fn() -> Unit }
+
+fn session() = {
+    mut acquisitions = 0
+    mut releases = 0
+    let total = {
+        handle Session { close => { releases = wrapAdd(releases, 1) } }
+        {
+            handle Guard {
+                open => { acquisitions = wrapAdd(acquisitions, 1) }
+                finally => perform Session.close()
+            }
+            perform Guard.open()
+            {
+                handle Choose { pick => wrapAdd(resume(true), resume(false)) }
+                if perform Choose.pick() { 1 } else { 2 }
+            }
+        }
+    }
+    "total=${total} acquired=${acquisitions} released=${releases}"
+}
+
+fn main() = print("${amounts()}\n${session()}")
