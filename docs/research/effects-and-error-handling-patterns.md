@@ -66,75 +66,155 @@ Admission and completion are short, serialized value operations. Each change bet
 
 ### Reference algorithm [RESILIENCE-ALGORITHM]
 
-Pseudocode for the signed target. `withAdmission` registers total cleanup before granting the permit and hands the permit to that cleanup before a cancellation can take effect. Cleanup reports the final health once, with `Cancelled` as the initial value.
+Osprey for the signed target. It needs the planned `with` sugar, #530 block branches and a budgeted HTTP adapter (`httpGetWithin`), so it does not compile on 0.39.2. `try … finally` reports the call's health exactly once, including when a deadline cancels the worker ([ERR-DEADLINE]), with `Cancelled` as the initial value.
 
-```text
-breaker(policy, work):
-    state = Closed(freshGeneration(), failures = 0)
-    handle Breaker with two value operations:
-        admit(started):
-            now = clock()
-            end = satAdd(started, policy.budgetMs)
-            if now >= end: return Failure(TimedOut)
-            if state is Closed(g, _): return Success(Permit(g, policy, end, probe = false))
-            if state is Open(_, until) and now >= until:
-                state = HalfOpen(freshGeneration())
-                return Success(Permit(state.generation, policy, end, probe = true))
-            return Failure(CircuitOpen)
+```osprey
+type Health = Healthy | Unavailable | Cancelled
+type Decision = Retryable | Terminal | Rejected
+type RemoteError<E> = TimedOut | CircuitOpen | CallFailed { error: E }
+type Circuit = Closed { gen: int, failures: int } | Open { gen: int, until: int } | HalfOpen { gen: int }
+type Policy = { budgetMs: int, maxAttempts: int, baseDelayMs: int, maxDelayMs: int, threshold: int, cooldownMs: int }
+type Permit = { gen: int, policy: Policy, end: int, probe: bool }
+type Admission = Admitted { permit: Permit } | Expired | Refused
 
-        complete(permit, health):
-            if permit.generation != state.generation: return
-            if state is HalfOpen:
-                if health == Healthy: state = Closed(freshGeneration(), 0)
-                else: state = Open(freshGeneration(), satAdd(clock(), policy.cooldownMs))
-            else if state is Closed(g, failures):
-                if health == Healthy: state = Closed(g, 0)
-                if health == Unavailable:
-                    next = satAdd(failures, 1)
-                    if next >= policy.threshold:
-                        state = Open(freshGeneration(), satAdd(clock(), policy.cooldownMs))
-                    else: state = Closed(g, next)
-    return work()
+/// Two short, total value operations: no turn is held during I/O or backoff.
+effect Breaker {
+    admit: fn(int) -> Admission
+    complete: fn(Permit, Health) -> Unit
+}
 
-resilientCall(classify, request):
-    started = clock()
-    withAdmission(started) as permit:
-        limit = 1 if permit.probe else permit.policy.maxAttempts
-        delay = min(permit.policy.baseDelayMs, permit.policy.maxDelayMs)
-        repeat for attempt = 1 through limit:
-            remaining = permit.end - clock()
-            if remaining <= 0: return Failure(TimedOut)
-            answer = request(remaining)
-            if clock() >= permit.end:
-                health = Unavailable
-                return Failure(TimedOut)
-            if answer is Success(value):
-                health = Healthy
-                return Success(value)
-            error = answer.error
-            decision = classify(error)
-            health = Healthy if decision == Rejected else Unavailable
-            if decision != Retryable or attempt == limit or delay >= permit.end - clock():
-                return Failure(CallFailed(error))
-            sleep(delay)
-            delay = min(satMul(delay, 2), permit.policy.maxDelayMs)
+fn generation(c) = match c {
+    Closed { gen, failures: _ } => gen
+    Open { gen, until: _ } => gen
+    HalfOpen { gen } => gen
+}
 
-getWithin(client, path, remaining):
-    response = HTTP.GET(client, path, deadlineBudget = remaining)
-    if response is a transport failure: return Failure(Transport(response.error))
-    if response.status is outside 200..299: return Failure(Status(response.status))
-    return Success(response)
+fn reopen(gen, policy, now) = Open { gen: wrapAdd(gen, 1), until: satAdd(now, policy.cooldownMs) }
 
-classifyGet(error):
-    if error is Status(429, 502, 503, or 504) or a transient transport failure:
-        return Retryable
-    if error is another dependency failure: return Unavailable
-    return Rejected
+/// An expired Open circuit moves to HalfOpen under a fresh generation.
+fn onAdmit(c, now) = match c {
+    Open { gen, until } => if now >= until { HalfOpen { gen: wrapAdd(gen, 1) } } else { c }
+    _ => c
+}
 
-app:
-    with breaker(policy) {
-        resilientCall(classifyGet, fn(ms) => getWithin(client, path, ms))
+/// Only the caller that moved Open to HalfOpen gets the probe permit.
+fn grant(before, after, policy, end) = match after {
+    Closed { gen, failures: _ } => Admitted { permit: Permit { gen: gen, policy: policy, end: end, probe: false } }
+    HalfOpen { gen } => if gen != generation(before) { Admitted { permit: Permit { gen: gen, policy: policy, end: end, probe: true } } } else { Refused }
+    Open { gen: _, until: _ } => Refused
+}
+
+/// A completion from an older generation changes nothing.
+fn onComplete(c, gen, health, policy, now) = if gen != generation(c) { c } else { match c {
+    HalfOpen { gen } => match health {
+        Healthy => Closed { gen: wrapAdd(gen, 1), failures: 0 }
+        _ => reopen(gen, policy, now)
     }
+    Closed { gen, failures } => match health {
+        Healthy => Closed { gen: gen, failures: 0 }
+        Unavailable => if satAdd(failures, 1) >= policy.threshold { reopen(gen, policy, now) } else { Closed { gen: gen, failures: satAdd(failures, 1) } }
+        Cancelled => c
+    }
+    Open { gen: _, until: _ } => c
+} }
+
+/// The breaker owns the state; every fiber in `work` shares it.
+export fn breaker(policy, work) = {
+    mut circuit = Closed { gen: 0, failures: 0 }
+    handle Breaker {
+        admit started => {
+            let end = satAdd(started, policy.budgetMs)
+            let now = monotonicMillis()
+            if now >= end { Expired } else {
+                let next = onAdmit(circuit, now)
+                let answer = grant(circuit, next, policy, end)
+                circuit = next
+                answer
+            }
+        }
+        complete permit health => { circuit = onComplete(circuit, permit.gen, health, policy, monotonicMillis()) }
+    }
+    work()
+}
+
+type Outcome<T, E> = { result: Result<T, RemoteError<E>>, health: Health }
+
+fn healthOf(decision) = match decision {
+    Rejected => Healthy
+    _ => Unavailable
+}
+
+fn retryable(decision) = match decision {
+    Retryable => true
+    _ => false
+}
+
+/// One attempt under the time left; the deadline wins at equality.
+fn attempts(classify, request, permit, n, delay) = {
+    let remaining = wrapSub(permit.end, monotonicMillis())
+    if remaining <= 0 { Outcome { result: Failure { error: TimedOut }, health: Cancelled } } else {
+        let answer = request(remaining)
+        if monotonicMillis() >= permit.end { Outcome { result: Failure { error: TimedOut }, health: Unavailable } } else {
+            match answer {
+                Success { value } => Outcome { result: Success { value: value }, health: Healthy }
+                Failure { error } => retryOrStop(classify, request, permit, n, delay, error)
+            }
+        }
+    }
+}
+
+/// Retry only a retryable failure, within the attempt limit and the budget.
+fn retryOrStop(classify, request, permit, n, delay, error) = {
+    let decision = classify(error)
+    let limit = if permit.probe { 1 } else { permit.policy.maxAttempts }
+    let stop = !retryable(decision) || n >= limit || delay >= wrapSub(permit.end, monotonicMillis())
+    if stop { Outcome { result: Failure { error: CallFailed { error: error } }, health: healthOf(decision) } } else {
+        sleep(delay)
+        attempts(classify, request, permit, wrapAdd(n, 1), min(satMul(delay, 2), permit.policy.maxDelayMs))
+    }
+}
+
+/// An ordinary generic function, run inside the caller's fiber.
+export fn resilientCall(classify, request) = match perform Breaker.admit(monotonicMillis()) {
+    Expired => Failure { error: TimedOut }
+    Refused => Failure { error: CircuitOpen }
+    Admitted { permit } => {
+        mut health = Cancelled
+        let checked = try {
+            let outcome = attempts(classify, request, permit, 1, min(permit.policy.baseDelayMs, permit.policy.maxDelayMs))
+            health = outcome.health
+            outcome.result
+        } finally { perform Breaker.complete(permit, health) }
+        checked ?: Failure { error: TimedOut }
+    }
+}
+
+type HttpError = Transport { message: string } | Status { code: int }
+
+/// The HTTP boundary: any status outside 200..299 becomes a typed failure.
+fn getWithin(client, path, ms) = match httpGetWithin(client, path, "", ms) {
+    Failure { error } => Failure { error: Transport { message: error } }
+    Success { value } => if value >= 200 && value <= 299 { Success { value: value } } else { Failure { error: Status { code: value } } }
+}
+
+fn classifyGet(error) = match error {
+    Transport { message: _ } => Retryable
+    Status { code } => if code == 429 || code == 502 || code == 503 || code == 504 { Retryable }
+        else if code >= 500 { Terminal }
+        else { Rejected }
+}
+
+let policy = Policy { budgetMs: 2000, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 800, threshold: 5, cooldownMs: 30000 }
+
+/// The app: two concurrent calls behind one shared breaker.
+fn main() = match httpCreateClient("https://httpbin.org", 15000) {
+    Failure { error } => print("no client: ${error}")
+    Success { value } => print(with breaker(policy) {
+        let flaky = spawn resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/503", ms))
+        let users = spawn resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/200", ms))
+        "flaky: ${toString(await(flaky))}\nusers: ${toString(await(users))}"
+    })
+}
 ```
 
 Validate a positive budget, attempt limit and breaker threshold, and nonnegative delays and cooldown when constructing the policy.
