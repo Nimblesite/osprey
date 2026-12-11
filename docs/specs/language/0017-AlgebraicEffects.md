@@ -539,7 +539,7 @@ fn firstMatch<T>(xs: List<T>, pred: fn(T) -> bool) -> Option<T> = {
         hit item => Some { value: item }
         return _ => None
     }
-    foldList(xs, (), fn(_, x) => if pred(x) { perform Found.hit(x) } else { () })
+    foldList(xs, {}, fn(_, x) => if pred(x) { perform Found.hit(x) } else {})
 }
 ```
 
