@@ -108,7 +108,7 @@ A type or value with named fields that belong together, such as a project with a
 
 ## Result
 
-A value that is either `Success` with a useful value or `Error` with failure information. `Result` keeps expected failure visible in the type.
+A value that is either `Success` with a useful value or `Error` with failure information. `Result` keeps expected failure visible in the type. The target error model renames `Error { message }` to `Failure { error }` ([why](README.md#error-model)).
 
 ## Type
 

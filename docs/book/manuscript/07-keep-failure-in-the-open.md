@@ -1,5 +1,7 @@
 # Chapter 7 — Keep failure in the open
 
+> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
+
 **Chapter outline.** The teaching plan below has been checked against the current error and arithmetic contracts; the full lesson and checkpoint are still to be written.
 
 ## Reader outcome

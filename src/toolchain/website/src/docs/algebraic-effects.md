@@ -7,6 +7,8 @@ permalink: /docs/effects/
 tags: [algebraic-effects, handlers, applications, testing]
 ---
 
+> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
+
 {% from "native-capture.njk" import capture %}
 
 **Algebraic effects let a function ask for something it needs, such as a file, a web request or a log line, without knowing who will provide it.** Three words do the work:

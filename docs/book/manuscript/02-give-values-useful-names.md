@@ -1,5 +1,7 @@
 # Chapter 2 — Give values useful names
 
+> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
+
 Chapter 1 ended with two values called `name` and `project`. Those names made a one-line program easier to read, but they can do more than shorten a string. A good name records why a value exists.
 
 In this chapter, the Flight Log gains a small plan: who owns it, what they want to learn, whether the plan is active, how many sessions they expect, and how long each session should be. The program will still print one line. The improvement is that every part of that line will come from a stable, meaningful value.

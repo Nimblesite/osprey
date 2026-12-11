@@ -31,6 +31,8 @@
       coerces payloads and keeps the variant; `repeat(s, 0)` is `Success ""`.
   11. [ARITH-EFFECT] / [BUILTIN-INTDIV] (0002, 0004, 0037): int `/` answers
       `float` and never overflows; `intDiv` overflows only at `MIN / -1`.
+  12. [ERR-RESULT] (book, website): renaming shipped `Error { message }` to
+      `Failure { error }` is a bijection that preserves every `match`.
 -/
 
 namespace SpecConsistency
@@ -470,5 +472,44 @@ theorem intDiv_min_neg_one_overflows (min : Nat) :
   show (if intBeq (Int.negSucc min) (Int.negSucc min) then _ else _) = _
   rw [show intBeq (Int.negSucc min) (Int.negSucc min) = true from nat_beq_refl min]
   rfl
+
+/-! ## 12. Porting shipped `Error` code is mechanical — [ERR-RESULT] -/
+
+/-- The shipped compiler's result: `Success { value } | Error { message }`. -/
+inductive ShippedRes (T E : Type) where
+  | success : T → ShippedRes T E
+  | error : E → ShippedRes T E
+
+/-- The port: `Error { message }` becomes `Failure { error }`. -/
+def port {T E : Type} : ShippedRes T E → Res T E
+  | .success v => .success v
+  | .error m => .failure m
+
+def unport {T E : Type} : Res T E → ShippedRes T E
+  | .success v => .success v
+  | .failure e => .error e
+
+theorem port_unport {T E : Type} : ∀ (r : Res T E), port (unport r) = r
+  | .success _ => rfl
+  | .failure _ => rfl
+
+theorem unport_port {T E : Type} : ∀ (r : ShippedRes T E), unport (port r) = r
+  | .success _ => rfl
+  | .error _ => rfl
+
+def matchShipped {T E A : Type} (ok : T → A) (err : E → A) : ShippedRes T E → A
+  | .success v => ok v
+  | .error m => err m
+
+def matchTarget {T E A : Type} (ok : T → A) (err : E → A) : Res T E → A
+  | .success v => ok v
+  | .failure e => err e
+
+/-- Every book and website example keeps its meaning under the port: a
+    `match` with the same arms computes the same answer. -/
+theorem port_preserves_match {T E A : Type} (ok : T → A) (err : E → A) :
+    ∀ (r : ShippedRes T E), matchTarget ok err (port r) = matchShipped ok err r
+  | .success _ => rfl
+  | .error _ => rfl
 
 end SpecConsistency

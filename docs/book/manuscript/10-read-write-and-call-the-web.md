@@ -1,5 +1,7 @@
 # Chapter 10 — Read, write, and call the web
 
+> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
+
 The Flight Log can describe a learning goal. Now let it remember that goal after the program ends. The result we want is small and visible: save `Build a small Osprey CLI`, read it back, and produce `Flight Log: Build a small Osprey CLI` again.
 
 A file brings new possibilities. It may be missing. Writing may fail. Reading may succeed while the contents are unsuitable. An effect gives us a place to choose how storage works; a `Result` gives us a way to describe what happened. We need both.

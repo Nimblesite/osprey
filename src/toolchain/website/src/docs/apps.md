@@ -5,6 +5,9 @@ description: "What runs on Osprey today: native apps on Mac, Windows, iPhone and
 permalink: /docs/apps/
 tags: [applications, native, perception, vigil, packages, wasm]
 ---
+
+> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
+
 {% from "native-capture.njk" import capture %}
 
 Build native apps for Mac, Windows, iPhone, Android and the web with **[Osprey Native](https://ospreynative.dev/)**: one Osprey app, drawn by each platform's own widgets. Every app below is written in Osprey and runs today. The film shows Talon Bank on web, Android and iPhone, Issue Inbox, Storage, Vigil, Metal scenes, Prism and the Proof Workbench, with Windows shots from the WinUI host.

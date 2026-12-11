@@ -1,5 +1,7 @@
 # Chapter 11 — Let work happen together
 
+> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
+
 **Chapter outline.** The full lesson and Flight Log checkpoint are still to be written. The support notes below describe the current implementation rather than the planned concurrency design.
 
 ## Reader outcome

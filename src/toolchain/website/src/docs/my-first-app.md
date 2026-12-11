@@ -11,6 +11,8 @@ tags:
 - algebraic-data-types
 ---
 
+> **Error model.** These examples run on the shipped compiler, which spells a failure `Error { message }` and gives `Arith` per-region policies. The [target error model](/spec/0004-typesystem/) spells it `Failure { error }` and seals `Arith` behind [`try`](/spec/0037-arithmeticeffects/) ([status](/status/)). Renaming `Error` to `Failure` changes no `match` result ([`port_preserves_match`](https://github.com/Nimblesite/osprey/blob/main/docs/research/error-model-evidence/SpecConsistencyProofs.lean)).
+
 {% from "native-capture.njk" import capture %}
 
 Build a native command-line app that remembers how many times it has run. It reads `first-app.json`, turns the file into typed Osprey data, advances the state, and writes valid JSON back.

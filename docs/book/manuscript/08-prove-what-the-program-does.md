@@ -1,5 +1,7 @@
 # Chapter 8 — Prove what the program does
 
+> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
+
 A compiler can tell you that a lesson title is text. It cannot tell you that the title still contains the learner's goal. Both `"Lesson: Read a match"` and `"Lesson: something else"` are valid strings. Only one is the answer we wanted.
 
 This chapter supplies a self-contained Flight Log checkpoint and turns its promises into checks you can run whenever you change it. We will test the words a learner sees, the progression of a lesson, and the limits on a session estimate.

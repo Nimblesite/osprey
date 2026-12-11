@@ -8,6 +8,10 @@ Start with [Chapter 9 — Ask for an effect](manuscript/09-ask-for-an-effect.md)
 
 The current edition has **Chapters 1–4 and 8–10 complete**. The other chapters remain editorial scaffolds. The compiler release still needs to be pinned before publication; `evidence.json` records the development compiler used to verify the examples.
 
+## Error model
+
+Every example runs on the shipped compiler, so a failure is `Error { message }`, `checkedMul` answers `Result<int, string>`, and integer arithmetic takes an `Arith` handler with a per-region policy. The [target error model](../specs/language/0004-TypeSystem.md#resultt-e--err-result) spells a failure `Failure { error }`, gives `checkedMul` a `Result<int, ArithFault>` and seals `Arith` behind [`try`](../specs/language/0037-ArithmeticEffects.md#try--arith-checked). The chapters move when the compiler does ([plan](../plans/error-model.md)). Renaming `Error` to `Failure` is a bijection that changes no `match` result ([`port_preserves_match`](../research/error-model-evidence/SpecConsistencyProofs.lean)).
+
 ## Reader promise
 
 By the end of the finished book, a reader should be able to:
