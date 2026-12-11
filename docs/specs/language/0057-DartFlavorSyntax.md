@@ -142,20 +142,13 @@ A named factory can forward positional and named arguments to a supported constr
 
 An unnamed generative constructor on a concrete non-generic class can combine positional parameters and field formals with a list of field assignments. Direct calls accept optional positional parameters with scalar literal defaults or implicit null defaults for nullable parameters. Tear-offs require positional parameters without defaults. The frontend lowers the initializer expressions in the declaring library and evaluates them in source order before allocating the instance. Direct constructor calls and tear-offs share this lowering. It also supports vtable subclasses whose ancestors have no instance fields, mixins, or constructor work. Constructor bodies, initializer assertions, and declaration defaults combined with initializer lists remain open. [Dart initializer lists](https://dart.dev/language/constructors#use-an-initializer-list)
 
-### Exceptions — [FLAVOR-DART-THROW]
+### Abort effects and `throw` — [FLAVOR-DART-THROW]
 
-Dart exceptions are an algebraic effect. A program has exactly one throw effect, `dart_core::Errors::DartThrow`, with `control raise: fn(any) -> Unit`. Every library of a batch raises through it, so a `catch` in any library sees what any other library threw. The payload is erased ([TYPE-ANY](0004-TypeSystem.md#the-any-type--type-any)) because Dart throws any object. `throw value`, a failed null check `e!` and `rethrow` all perform `raise`, which no handler resumes, so a throw stands in for any type. The batch declares `dart_core` once, and the Dart entry's `main` handles the effect by printing `Unhandled exception:` and the value, then ending.
+Nothing in Osprey throws or panics ([Error Handling](0013-ErrorHandling.md)). Dart `throw value` lowers only to a `control abort -> never` operation of a declared, row-tracked effect — never an untyped exception or hidden `any` catch-all. `try`/`catch` handles only a declared abort effect with a closed error type ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)); arithmetic faults are handled only by `attempt(() => e)` (`Result<T, ArithFault>`, [ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)). `finally` performs no control operation and no `div`.
 
-- **`try`/`catch`:** `try { B } catch (e) { C }` is a dynamic handler of `DartThrow` around `B`. Its arm binds `e` to the thrown value and runs `C` in place of the rest of `B`. `on Object` and `on dynamic` catch everything, as `catch` does.
-- **`finally`:** `finally { F }` adds an outer handler whose arm runs `F` and throws the value on. `F` also runs after the joined outcome on every other way out: falling through, `return`, `break` and `continue`.
-- **Joins:** `B`, each `catch` body and `F` are joined regions ([FLAVOR-DART-IMPERATIVE]), so locals they assign reach the code after the `try`, and `return`, `break` and `continue` inside them leave exactly as in Dart.
-- **`rethrow`:** throws again the value the innermost enclosing `catch` bound.
-- **Not supported yet:** an `on T` clause that tests the thrown type, several `catch` clauses, and a `catch` that reads its stack trace each fail compilation as unsupported, pending [FLAVOR-DART-RUNTIME-TYPE].
-- **Known ARC leak:** under ARC, throwing again from an arm (`finally`, `rethrow`) leaks the payload until [issue 470](https://github.com/Nimblesite/osprey/issues/470) is fixed. `dart_flavor/exceptions.rs` stays red under ARC until then.
+### Checked assertions — [FLAVOR-DART-ASSERT]
 
-### Checked assertion statements — [FLAVOR-DART-ASSERT]
-
-`assert(condition[, message]);` evaluates its Boolean condition once. Success continues without evaluating the message. Failure evaluates the optional message once and raises the non-resuming `DartError` effect with a failed-assertion diagnostic. This lowering runs assertions in Dart-flavor programs. Release-mode elision, constructor initializer assertions, and Dart's catchable `AssertionError` object remain unsupported. [Dart assertions](https://dart.dev/language/error-handling#assert)
+`assert(condition[, message]);` evaluates its Boolean condition once; on `false` it evaluates the optional message and performs a declared `control abort -> never` assertion effect visible in the function's row.
 
 ### Nominal runtime identity — [FLAVOR-DART-RUNTIME-TYPE]
 
@@ -258,19 +251,12 @@ This lets ported `flutter_test` suites keep Flutter's `testWidgets('…', (Widge
 
 ## Nullable types — [FLAVOR-DART-NULLABLE]
 
-Flutter's public API passes `null` for an absent value, so `T?` lowers to Osprey's `Result<T, Unit>`:
+`T?` (including `void Function()?`) lowers to `Option<T>` (`Some { value }` / `None`), because `Result<T, E>` requires a declared `error type` `E` ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)):
 
-- `T?` (also on function types, `void Function()?`) lowers to `Result<T, Unit>`; `null` is the `Failure` case.
-- A plain `T` is accepted wherever `T?` is expected, through the existing value-to-`Success` coercion.
-- An omitted named constructor parameter whose declared or field type is nullable defaults to `null`.
-- `e ?? fallback` is `e` when present, else `fallback`; `e == null` and `e != null` (either operand order) test presence.
-- `e?.m…` evaluates the whole selector chain after `?.` on the present value and is `null` otherwise; a chain that is already `T?` (`a?.b?.c`, a nullable field) stays `T?`, never `T??`.
-- `c ? x : null` (and `c ? null : x`) is `T?`: the non-`null` branch is lifted.
-- `e!` ([FLAVOR-DART-NULL-CHECK]) is `e`'s value; on `null` it performs the `control` operation `DartError.raise` that no handler resumes, so nothing after it runs. The generated `main` handles it by printing Dart's `Unhandled exception:` report and ending the program. This is a desugaring in the Dart frontend only.
-- An interpolated `T?` whose type the frontend knows (a declared `T?`, a function returning one, a `Map` index read) shows its value, or `null`, as Dart's `toString` does.
-- A `T?` is never accepted where a plain `T` is expected; decode it first (`src/osprey/examples/failscompilation/dart_nullable_where_plain_expected.ospo`).
-
-Tested end to end under GC and ARC by `src/toolchain/crates/osprey-cli/tests/dart_flavor.rs`.
+- Plain `T` lifts to `Some`; omitted nullable named parameters default to `None` (`null`).
+- `e ?? fallback`, `e == null`/`e != null`, `e?.m…`, and `c ? x : null` operate on `Option<T>` without flattening `T?` into `T??`.
+- `e!` ([FLAVOR-DART-NULL-CHECK]) performs a declared `control abort -> never` null-check effect visible in the function's row on `None`.
+- A `T?` is never accepted where a plain `T` is expected; decode it first.
 
 ## Stateful widgets and `setState` — [FLAVOR-DART-STATE]
 
@@ -315,6 +301,6 @@ Package `@osprey/flutter` (`src/osprey/packages/flutter/`) ports enough of Flutt
 Package `@osprey/flutter_test` (`src/osprey/packages/flutter_test/`) ports Flutter's `flutter_test` widget testing framework to Dart-flavor Osprey, driven directly against `@osprey/flutter`'s `layoutWidget`, `paintRenderTree`, and `hitTestRenderTree`:
 
 - **[FLAVOR-DART-FLUTTER-TEST-FINDERS]** `src/finders.dart`: `Finder` sum type and `find` constructors (`findText`, `findTextContaining`, `findByKind`, `findByTooltip`, `findByIcon`, `findDescendant`, `findAt`, `findFirst`, `findLast`) plus `findNodes(RenderNode, Finder) -> List<RenderNode>`.
-- **[FLAVOR-DART-FLUTTER-TEST-MATCHERS]** `src/matchers.dart`: `WidgetMatcher` (`findsNothing`, `findsOneWidget`, `findsNWidgets`, `findsWidgets`, `findsAtLeastNWidgets`), `expectFinder` returning `Result<Unit, String>`, plus geometry/value assertion helpers (`expectInt`, `expectDouble`, `expectString`, `expectSize`, `expectOffset`).
+- **[FLAVOR-DART-FLUTTER-TEST-MATCHERS]** `src/matchers.dart`: `WidgetMatcher` (`findsNothing`, `findsOneWidget`, `findsNWidgets`, `findsWidgets`, `findsAtLeastNWidgets`), `expectFinder` returning `Result<Unit, MatchError>`, plus geometry/value assertion helpers (`expectInt`, `expectDouble`, `expectString`, `expectSize`, `expectOffset`).
 - **[FLAVOR-DART-FLUTTER-TEST-TESTER]** `src/widget_tester.dart`: `WidgetTester<S, A>` supporting `pumpWidget`, `pump`, `tap(Finder)`, `tapAt(Offset)`, `setSurfaceSize(Size)`, `getSize(Finder)`, `getTopLeft(Finder)`, `getCenter(Finder)`, `getBottomRight(Finder)`, `paintOps()`, and `testWidgets` runner reporting pass/fail counts with zero panics ([FAILURE-EXPLICIT]).
 - **[FLAVOR-DART-FLUTTER-TEST-WIDGETS]** Ported widget test suites under `src/osprey/packages/flutter_test/tests/` covering `Text`, `Padding`, `Center`, `SizedBox`, `Container`, `Column`, `Row`, `Icon`, `ElevatedButton`, `FloatingActionButton`, `AppBar`, `Scaffold`, and `MaterialApp`, running under both GC and ARC.

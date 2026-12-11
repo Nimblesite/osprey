@@ -5,8 +5,7 @@ semantics live in the linked chapters.
 
 ## Flavors
 
-Default (`.osp`) uses braces, `fn`, and parenthesized calls. ML (`.ospml`) uses
-layout, whitespace application, and currying by default. Python (`.py` with `# osprey: flavor=python`) uses `def`, indentation and flat calls; its supported subset is specified in [Python Flavor Syntax](0041-PythonFlavorSyntax.md). All three frontends lower to the same `osprey_ast::Program` before semantic analysis.
+Default (`.osp`) uses braces, `fn`, and parenthesized calls. ML (`.ospml`) uses layout, whitespace application, and currying by default. Python ([0041](0041-PythonFlavorSyntax.md)), TypeScript ([0054](0054-TypeScriptFlavorSyntax.md)) and Dart ([0057](0057-DartFlavorSyntax.md)) lower to the same `osprey_ast::Program` before semantic analysis.
 
 Shared AST does not mean every surface form exists in every flavor. Default has
 `if` and structural ternary spellings that ML omits. The
@@ -130,13 +129,13 @@ Supported ABI types, callbacks, linking, and the memory-safety boundary are in
 
 ## Type Declarations
 
-A type declaration defines a record, a union, or a type alias. Unions may have
-nullary variants, named-field payloads, or positional payloads.
+A type declaration defines a record, a union, a type alias, or a nominal `error type` ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)). Unions may have nullary variants, named-field payloads, or positional payloads.
 
 ```osprey
 type Point = { x: int, y: int }
 type Shape = Circle { radius: int } | Rectangle { width: int, height: int }
 type Color = Red | Green | Blue
+error type LoadError = Arith { fault: ArithFault } | Parse { at: int }
 ```
 
 Type parameters and variance are defined in
@@ -225,9 +224,10 @@ cannot. `xs [0]` is rejected: [LEX-STATEMENT-BREAK](0002-LexicalStructure.md#the
 6. Comparison `==`, `!=`, `<`, `>`, `<=`, `>=`
 7. Logical AND `&&`
 8. Logical OR `||`
-9. Ternary `? :` and Result default `?:`, both right-associative
+9. Prefix `try` (`try e`, `try { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)); comparing a `Result` or using `try` as an operand takes parentheses (`(try a + b) == r`, `x + (try y ?: 0)`)
+10. Ternary `? :` and Result default `?:`, both right-associative
 
-`?:` supplies a fallback for a `Result` — an index, a lookup, a parse, a fallible call. Arithmetic is not a `Result` and never appears on its left ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+`?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Failure { error: _ } => fallback }` ([ERR-DROP](0013-ErrorHandling.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.
 
 `x |> f(a)` lowers to `f(x, a)`. The two Default lambda spellings lower to
 `Expr::Lambda`:
@@ -264,17 +264,12 @@ is [FLAVOR-ML-GENERICS](0024-MLFlavorSyntax.md#generics-flavor-ml-generics).
 
 ## Indexing
 
-Postfix indexing is available on lists, maps, and strings. It returns a
-`Result`, so callers handle an invalid index or absent key: `Result<T,
-IndexOutOfBounds>` for a list ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)),
-`Result<V, string>` for a map and `Result<string, string>` for a string. An
-index on a parameter whose type a call decides takes that container's result
-at each call.
+Postfix indexing on lists, maps, and strings returns a `Result` whose error type is a declared `error type` ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists and strings ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)) and `Result<V, KeyNotFound>` for maps.
 
 ```osprey
 match values[0] {
-    Success { value }   => print(value)
-    Failure { error }   => print("no element ${error.index} in ${error.length}")
+    Success { value } => print(value)
+    Failure { error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 

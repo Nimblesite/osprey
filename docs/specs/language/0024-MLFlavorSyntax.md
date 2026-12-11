@@ -76,7 +76,7 @@ effect handler arm; the handled computation remains ordinary client code.
 
 ## Functions and Currying
 
-`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows the shared [Arithmetic Effects](0037-ArithmeticEffects.md) contract; handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
+`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`, [ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ```osprey-ml
 inc : int -> int
@@ -268,7 +268,7 @@ created = perform Db.add "buy milk"
 total = perform Db.count ()
 ```
 
-An effect declaration lowers to `Stmt::Effect`; a `perform` expression lowers to `Expr::Perform`. `resume value` (or `resume ()` for `Unit`) invokes a continuation in a control arm. Bare `resume`, including in tail position, denotes the owned continuation value; it is never an implicit invocation. Both follow [EFFECTS-CONTINUATION-OWNERSHIP](0017-AlgebraicEffects.md).
+An effect declaration lowers to `Stmt::Effect` (`control abort op : T => never` declares an abort operation); `perform` lowers to `Expr::Perform`. `resume value` (or `resume ()` for `Unit`) invokes a continuation directly inside its control arm; `resume` is second-class and cannot be captured, returned or stored ([Algebraic Effects](0017-AlgebraicEffects.md)).
 
 `[FLAVOR-ML-EFFECT-OP-NAME]` Operation names are their own namespace. Exactly
 three positions hold one, and each admits nothing else, so a word this flavor
@@ -295,8 +295,7 @@ An operation modifier is a modifier only when an operation name follows it: `abo
 `[FLAVOR-ML-EFFECT-SCOPE]` The ML forms of [EFFECTS-FINALIZATION], [EFFECTS-MASK]
 and [EFFECTS-INSTANCE](0017-AlgebraicEffects.md#scope-composition-and-instances)
 use layout. A handler takes at most one `finally => cleanup` clause beside its
-arms, with no parameter. `mask E` takes an indented body. `instance E` is an
-expression.
+arms, with no parameter, no control operations and no `div`; a `many` continuation cannot span `finally`. `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression).
 
 ```osprey-ml
 effect Log
@@ -306,28 +305,14 @@ answer =
     handle Log
         write m => print "outer ${m}"
         finally => print "closed"
-    handle Log
-        write m => print "inner ${m}"
+    handle Log as audit
+        write m => print "audit ${m}"
+    perform audit.write "a"
     mask Log
         perform Log.write "skipped"
 ```
 
-This prints `outer skipped`, then `closed`. A capability answers only its own
-handlers; the next example prints `audit a`, then `default b`:
-
-```osprey-ml
-effect Log
-    write : string => Unit
-
-audit = instance Log
-answer =
-    handle Log
-        write m => print "default ${m}"
-    handle audit
-        write m => print "audit ${m}"
-    perform audit.write "a"
-    perform Log.write "b"
-```
+This prints `audit a`, `outer skipped`, then `closed`.
 
 `[FLAVOR-ML-EFFECT-ANNOTATIONS]` ML uses the shared operation modifiers from [Algebraic Effects](0017-AlgebraicEffects.md). `static` precedes `effect`; operation modifiers precede the operation name. Layout and the `=>` payload arrow are unchanged.
 
@@ -390,7 +375,7 @@ declare function type parameters.
 
 ## Type Declarations
 
-`[FLAVOR-ML-TYPE]` A type may be a record, a manifest alias, or a union.
+`[FLAVOR-ML-TYPE]` A type may be a record, a manifest alias, a union, or a nominal `error type` ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)).
 
 ```osprey-ml
 type Point =
@@ -398,6 +383,7 @@ type Point =
     y : int
 
 type UserId = int
+error type LoadError = Fault ArithFault | Parse int
 ```
 
 Function-typed fields parenthesise the input list: `check : (int) -> bool`.
@@ -417,19 +403,19 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms.
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. Catch-alls cannot match a `Failure` or an inspected `error type` ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)).
 
 ```osprey-ml
 label result =
     match result
         Success value => value
-        Failure error => error
+        Failure error => error.kind
 ```
 
 Patterns include `_`, literals, bindings, constructor patterns, rows, tuples and
 list patterns such as `[]`, `[one]`, and `[head, ...tail]`. A constructor's
 slots nest as its construction does: `Node (Node l _) Leaf` positionally, and
-`Failure(error = Overflow by)` by field
+`Failure(error = Fault f)` by field
 ([PATTERN-NESTED](0007-PatternMatching.md#nested-patterns--pattern-nested)).
 `A | B => body` is an or-pattern; a nested one in a juxtaposed slot takes parentheses, as in
 `Digit (0 | 1)` ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)).
@@ -445,7 +431,7 @@ disappear during parsing. They allow a constructor pattern in a clause head:
 
 ```osprey-ml
 size : Tree -> int
-size Leaf = Success(value = 0)
+size Leaf = 0
 size (Node left right) = 1 + size left + size right
 ```
 
@@ -554,7 +540,7 @@ and matched by juxtaposition:
 ```osprey-ml
 tree = Node Leaf Leaf
 depth : Tree -> int
-depth Leaf = Success(value = 0)
+depth Leaf = 0
 depth (Node left right) = 1 + depth left + depth right
 ```
 
@@ -563,8 +549,7 @@ only to positionally-declared payloads.
 
 ## Fibers and Channels
 
-`[FLAVOR-ML-SPAWN]` `spawn expression` or `spawn` followed by an indented block
-lowers to `Expr::Spawn`.
+`[FLAVOR-ML-SPAWN]` `spawn expression`, `spawn (deadline: ms) expression` (for `div` bodies), or `spawn` followed by an indented block lowers to `Expr::Spawn`. No control operation crosses `spawn`; faulting bodies handle `Arith` inside (`spawn try work 1`, [ERR-FIBER](0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber)).
 
 `[FLAVOR-ML-CONCURRENCY]` The remaining forms are `await fiber`, bare or
 valued `yield`, `send channel value`, and `recv channel`. Compound operands are
@@ -614,9 +599,10 @@ total (a, b) =
 | `{ x = e }` / `{ x, .. }` | `Expr::Record` / structural pattern |
 | `namespace`, `module`, `state`, `signature`, `import` | shared project AST nodes |
 | `extern f (x : T) -> U` | `Stmt::Extern` |
-| `type`, inline unions | `Stmt::Type` and `TypeVariant` |
+| `type`, `error type`, inline unions | `Stmt::Type` (with error-type flag) and `TypeVariant` |
+| `try e`, `r ?: d` | sealed `Arith` handler, lazy `Failure { error: _ }` match |
 | `match` and equational clauses | `Expr::Match` |
 | `if c => a else b`, `else if`, multi-way `if` | Boolean `Expr::Match` |
 | uppercase record head / lowercase update head | `Expr::TypeConstructor` / `Expr::Update` |
-| `effect`, `perform`, `handler`, `handle`, `resume` | shared effect semantics and lowering |
+| `effect`, `perform`, `handler`, `handle E as cap`, `resume` | shared effect semantics and lowering |
 | `spawn`, `await`, `yield`, `send`, `recv` | shared concurrency AST nodes |
