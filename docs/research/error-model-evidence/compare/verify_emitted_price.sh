@@ -76,17 +76,23 @@ replay_proofs() {
 }
 
 reject_mutant() {
-  local name=$1 edit=$2 theorem=$3 dir="$out/$1"
+  local name=$1 edit=$2 theorem dir="$out/$1"
+  shift 2
   mkdir "$dir"
   mutate_lean "$source" "$edit" "$dir/${source##*/}"
   "$wrapper" "$dir"
   translate "$dir" "$module" "${functions[@]}"
-  if prove "$dir" "$proof" > "$dir/proof.log" 2>&1 ||
-     ! kernel_rejected_at "$here/$proof.lean" "$theorem" "$dir/proof.log"; then
+  if prove "$dir" "$proof" > "$dir/proof.log" 2>&1; then
     cat "$dir/proof.log" >&2
     return 1
   fi
-  printf 'REJECTED %s (%s)\n' "$name" "$theorem"
+  for theorem in "$@"; do
+    if ! kernel_rejected_at "$here/$proof.lean" "$theorem" "$dir/proof.log"; then
+      cat "$dir/proof.log" >&2
+      return 1
+    fi
+    printf 'REJECTED %s (%s)\n' "$name" "$theorem"
+  done
 }
 
 check_prototype() {
@@ -105,8 +111,10 @@ reject_mutant no-overflow-check '/^    if (c == INT64_MIN && d == -1) goto fault
 source="$here/../bench_elegance_perf.c" wrapper=deadline_wrapper module=DeadlineIR proof=EmittedDeadlineChecks
 functions=(deadline_worker loop_div_poll_every_iter)
 check_prototype
-reject_mutant late-expiry 's/>= ctx->deadline/> ctx->deadline/' poll_at_deadline
+reject_mutant late-expiry 's/< ctx->deadline/<= ctx->deadline/' poll_at_deadline
+reject_mutant unchecked-commit 's/return poll_expired(ctx) ? 0 : value;/(void)ctx; return value;/' \
+  commit_at_deadline_without_loop every_return_checks_clock_after_work
 reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
-  s/uint64_t acc = 1;/uint64_t acc = 1; int elapsed = deadline_elapsed(ctx);/
-  s/__builtin_expect(deadline_elapsed(ctx), 0)/__builtin_expect(elapsed, 0)/
+  s/uint64_t acc = 1;/uint64_t acc = 1; int elapsed = poll_expired(ctx);/
+  s/__builtin_expect(poll_expired(ctx), 0)/__builtin_expect(elapsed, 0)/
 }' every_cycle_reads_clock

@@ -208,13 +208,13 @@ Measured by [bench_elegance_perf.c](bench_elegance_perf.c) (`clang -std=c11 -O2`
 | 12-op `inlined-Result-chain` (`#187` fully inlined) | 3.55 ns/call | 0.93× | Same speed only with 14 manual `if (!ok)` checks |
 | 12-op `un-inlined-Result-chain` (`#187` combinator boundary) | 19.08–32.14 ns/call | 7.16–8.42× | Struct packing + branch across call boundary |
 | 12-op `direct-jump (_setjmp)` | 4.65–7.90 ns/call | 1.74–2.07× | C11 UB without `volatile`, no `wasm32`, `4.71×` on ARC |
-| Rule 12 algebraic loop (200M iterations) | 1.514 ns/iter | 1.00× | Same loop body with no clock read |
-| Rule 12 poll every back edge | 1.484 ns/iter | 0.98× | One relaxed atomic tick read per iteration |
-| Rule 12 poll every 64 back edges | 1.492 ns/iter | 0.99× | One relaxed atomic tick read per 64 iterations |
+| Rule 12 algebraic loop (200M iterations) | 1.261 ns/iter | 1.00× | Same loop body with no clock read |
+| Rule 12 poll every back edge | 1.270 ns/iter | 1.01× | One relaxed atomic tick read per iteration and one at result commit |
+| Rule 12 poll every 64 back edges | 1.266 ns/iter | 1.00× | One relaxed atomic tick read per 64 iterations and one at result commit |
 
-The poll rows come from a run that kept the tick loads inside the optimized loops. A repeat run measured 1.251 ns/iteration unpolled, 1.265 with a poll on every iteration, and 1.260 with a poll every 64 iterations. All three returned the same checksum. The benchmark verifies expiry at the first poll and on iteration 64. It measures a cached clock read and a branch in a tight loop. Clock acquisition, scheduler wakeup, and cleanup costs require separate measurements.
+All three loops returned checksum `11511020034248903169`. The benchmark checks a zero-iteration return on either side of the deadline, an expired result after 63 iterations with a 64-iteration poll budget, and expiry at the first scheduled poll. It measures a cached clock read and a branch in a tight loop. Clock acquisition, scheduler wakeup, and cleanup costs require separate measurements.
 
-The emitted-code check runs the every-iteration benchmark worker with clock readings immediately before, at, and after expiry. It checks that the emitted clock comparison is unsigned and verifies that every cycle in Clang's optimized control-flow graph reloads the clock word. Moving the load outside the loop leaves the constant-clock examples intact but breaks the cycle check. Zero iterations skip the benchmark's poll, so the Rule 12 check at result commit still needs its own implementation. The replay uses the repository compiler at `target/debug/osprey` by default. [Proof](compare/EmittedDeadlineChecks.lean) · [Replay command](compare/verify_emitted_price.sh)
+The emitted-code check runs the every-iteration benchmark worker with clock readings immediately before, at, and after expiry. It checks that the comparison is unsigned and that every loop cycle and every return path from the last work block reloads the clock. An empty worker returns its result at tick 9 and reports expiry at tick 10 for a deadline of 10. The replay rejects versions that let equality pass, move the loop's clock load to its prologue, or omit the final clock check. It uses the repository compiler at `target/debug/osprey` by default. [Proof](compare/EmittedDeadlineChecks.lean) · [Replay command](compare/verify_emitted_price.sh)
 
 ---
 

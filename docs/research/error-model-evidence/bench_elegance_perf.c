@@ -114,8 +114,14 @@ static inline uint64_t mix_step(uint64_t acc, uint64_t i) {
     return (acc * 6364136223846793005ULL + 1442695040888963407ULL) ^ i;
 }
 
-static inline int deadline_elapsed(FiberDeadlineCtx *ctx) {
-    return atomic_load_explicit(&ctx->tick, memory_order_relaxed) >= ctx->deadline;
+static inline int poll_expired(FiberDeadlineCtx *ctx) {
+    if (atomic_load_explicit(&ctx->tick, memory_order_relaxed) < ctx->deadline) return 0;
+    ctx->expired = 1;
+    return 1;
+}
+
+static inline uint64_t commit_result(FiberDeadlineCtx *ctx, uint64_t value) {
+    return poll_expired(ctx) ? 0 : value;
 }
 
 __attribute__((noinline))
@@ -129,10 +135,10 @@ __attribute__((noinline))
 static uint64_t loop_div_poll_every_iter(uint64_t n, FiberDeadlineCtx *ctx) {
     uint64_t acc = 1;
     for (uint64_t i = 0; i < n; i++) {
-        if (__builtin_expect(deadline_elapsed(ctx), 0)) { ctx->expired = 1; return 0; }
+        if (__builtin_expect(poll_expired(ctx), 0)) return 0;
         acc = mix_step(acc, i);
     }
-    return acc;
+    return commit_result(ctx, acc);
 }
 
 __attribute__((noinline))
@@ -141,12 +147,12 @@ static uint64_t loop_div_poll_budget_k64(uint64_t n, FiberDeadlineCtx *ctx) {
     uint32_t budget = 64;
     for (uint64_t i = 0; i < n; i++) {
         if (__builtin_expect(--budget == 0, 0)) {
-            if (__builtin_expect(deadline_elapsed(ctx), 0)) { ctx->expired = 1; return 0; }
+            if (__builtin_expect(poll_expired(ctx), 0)) return 0;
             budget = 64;
         }
         acc = mix_step(acc, i);
     }
-    return acc;
+    return commit_result(ctx, acc);
 }
 
 static double now_s(void) {
@@ -197,9 +203,14 @@ int main(void) {
     const uint64_t M = 200000000ULL;
     FiberDeadlineCtx ctx = { 10, 1000000, 0 };
     FiberDeadlineCtx expired = { 10, 10, 0 };
+    assert(loop_div_poll_every_iter(0, &ctx) == 1 && !ctx.expired);
+    assert(loop_div_poll_budget_k64(0, &ctx) == 1 && !ctx.expired);
+    assert(loop_div_poll_every_iter(0, &expired) == 0 && expired.expired);
+    expired.expired = 0;
     assert(loop_div_poll_every_iter(1, &expired) == 0 && expired.expired);
     expired.expired = 0;
-    assert(loop_div_poll_budget_k64(63, &expired) == loop_algebraic_unpolled(63) && !expired.expired);
+    assert(loop_div_poll_budget_k64(63, &expired) == 0 && expired.expired);
+    expired.expired = 0;
     assert(loop_div_poll_budget_k64(64, &expired) == 0 && expired.expired);
     double b_alg = 1e9, b_p1 = 1e9, b_pk = 1e9;
     uint64_t r_alg = 0, r_p1 = 0, r_pk = 0;
