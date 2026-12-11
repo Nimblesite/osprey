@@ -1,0 +1,67 @@
+# Reproducible Empirical & Formal Evidence Corpus — `[ERR-MODEL-OPEN]`
+
+Run everything in one command (compiles temporary binaries strictly into `$TMPDIR`, never into git):
+
+```bash
+./docs/research/error-model-evidence/run_all.sh
+```
+
+**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean`, zero `sorry`), (2) live `osprey 0.39.1` compiler/runtime execution across `--memory=gc`, `--memory=arc`, `--memory=ownership`, and `--target=wasm32`, (3) reproducible ARM64 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`), and (4) peer-reviewed PL/systems papers.
+
+---
+
+## 1. Verdict Matrix for All 13 `[ERR-MODEL-OPEN]` Approaches
+
+| Id | Verdict | Reproducible Proof / Counterexample |
+|---|---|---|
+| **`sticky-fault`** & **`sticky-polled`** | **REFUTED** | `bench_killers.c`: mutual recursion `even(INT64_MIN)` / `odd` has NO loop back-edge and NO self-recursion -> sets sticky fault on step 1, wraps to `INT64_MAX`, and runs `100,000` capped unchecked steps (true bound `9.22e18`). Straight-line `(-2) - INT64_MAX` wraps to `+9223372036854775807` bytes (+9.22 EiB OOM) before any loop back-edge. Lean 4 theorem `sticky_polled_mutual_runs_past_fault` (zero axioms). |
+| **`direct-jump`** (`_setjmp`/`_longjmp`) | **REFUTED** (for `arc`, `ownership`, `wasm32`, `-O2` safety) | `bench_memory_modes.c` (`fib(38)` with **1 owned slot** — not 0-slot scalar `fib`): `--memory=arc` + `unwind.rs` `owner_frame_push/pop` is **`4.71×` slower** (`0.4052s` vs `0.0860s`), and even fully inlined owner frames are **`2.42×` slower** (`0.2078s`). Region entry is `2.28ns` vs `0.41ns` (`5.50×` slower than `ctx*`). `bench_killers.c`: non-volatile local under `clang -O2` prints `expected=42, observed=0 (CLOBBERED/UB!)` (ISO C11 §7.13.2.1p3). Unavailable on `wasm32`. Only fast (`1.02×`) on native `--memory=gc` alone. |
+| **`slot`** (bare `__thread` TLS) | **REFUTED** (replace with `ctx*` param in GC-scanned `HandlerStack`) | `bench_memory_modes.c`: bare `__thread` TLS costs **`1.52×`** (`0.1304s`) due to macOS ARM64 `__tlv_bootstrap`. Worse, `effects_scanned.h` wraps only `malloc`/`realloc`/`free` (`osp_mem_scanned_alloc`), NOT bare `__thread` globals -> GC UAF if GC runs during `finally`. Passing `HandlerStack *ctx` in register `x0` (`ctx*`, Xie & Leijen ICFP 2021) drops cost to **`1.04×`** (`0.0892s`), is GC-scanned automatically, works on `gc`/`arc`/`ownership`/`wasm32`, and uses existing `Val.ptr` + `load`/`store` in `LlvmSubset`. |
+| **`pair-return`** (`{value, tag}` on every fn) | **REFUTED** | `bench_memory_modes.c`: **`1.23×`** on scalar `fib(38)` (`0.1057s` vs `0.0892s` for `ctx*`). `bench_killers.c`: adding a tag to a 16-byte `Vec2 { int64_t x, y }` spills it to 24-byte `sret` memory -> **`2.39×` slower** (`0.1817s` vs `0.0762s` for `ctx*`). And `LlvmSubset/Syntax.lean:23,79-96` does **NOT** support `{T, i1}` returns: `Val.pair` is hardcoded to `(value : Int) (overflow : Bool)` and `Instr` has **NO `insertvalue`**. |
+| **`total-arith`** (unbounded `int` + defined `x / 0`) | **REFUTED** | `bench_killers.c`: tagged small-int/BigInt on 100M array sum is **`5.56×` slower** than wrap-SIMD (`0.0521s` vs `0.0094s`) and **`2.03×` slower** than checked `i64` (`0.0257s`). Breaks `--memory=ownership` scalar `int` copy semantics (any `int` may box to heap) and cannot run in Metal/OpenCL kernels. Lean 4 theorem `total_arith_div_zero_collapses`: defining `x / 0 = 0` makes `fpDiv(0, 5) = 0 = fpDiv(5, 0)` permanent. |
+| **`answer-rule`** (magic compiler `Result` wrap on every abort handler) | **REFUTED** (hurts AE usefulness; subsumed by `sealed` + open `control abort -> never`) | Lean 4 theorem `standard_abort_types_both_result_and_early_exit`: uniform `control abort -> never` + standard `return` clause types BOTH `attempt() -> Result<T, ArithFault>` AND non-error early exit (`Search.found : fn(T) -> never` -> `Option<T>`) AND mixed value+abort effects, whereas `answer-rule` forces early-exit search to return `Error(found)` and breaks `return` clauses. |
+| **`lossy-marker`** (undischargeable row marker on defaults) | **REFUTED** (bypassable if syntactic; overtaints corpus if semantic) | Live probe `probes/probe_lossy_bypass.osp` (`ok0=0 bad=0 equal=true`) + Lean 4 theorem `lossy_syntactic_bypass`: reading `length(message) >= 0` bypasses syntactic unused-binding checks while still returning `0` for every `Error`. Conversely, Lean 4 theorem `lossy_semantic_overtaint` + `corpus_audit.sh` (**1,150 `?:` sites** and **1,183 `Error` match arms** in `src/osprey/packages/` alone, including `policy.osp::guarded` returning exit code `70`) show a semantic rule permanently taints legitimate application boundaries. |
+| **`nonzero-type`** (`NonZeroInt` divisor type) | **REFUTED** (as primary model; useful only as optional refinement) | Lean 4 theorem `nonzero_not_closed_and_still_overflows`: `NonZeroInt` is NOT closed under `+`, `-`, `%`, or `intDiv`, AND `intDiv(I64_MIN, NonZeroInt(-1))` still overflows `i64`. `corpus_audit.sh` finds **36** non-literal `intDiv` sites in `src/osprey/packages/` (dynamically computed denominators like `scale`, `planeShift`, `budget`) and it does nothing for `+`, `-`, `*`, unary `-`, `abs`, or sized narrowing conversions. |
+| **`proved-total`** (ad-hoc Rust discharge rules) | **CURRENT IMPLEMENTATION REFUTED** (must be kernel-proved per bit-width) | **Live zero-day bugs in shipped `osprey 0.39.1`!** `probes/kill_proved_total_intdiv_i8.osp` compiles with NO `Arith.overflow` handler and crashes at runtime (`rc=1: unhandled effect: Arith.overflow`). `probes/kill_proved_total_abs_i8.osp` compiles with ZERO handlers and silently prints `abs(-128:int8) = -128`. Root cause: `arithmetic.rs:363,374` checks `!= i64::MIN` regardless of width (`int8`). Lean 4 theorem `proved_total_i8_unsound` (refutation) & `widening_i32_mul_total` (sound kernel-proved rule). |
+| **`scoped-arms`** (resumable substituting arms via tunneling/caps) | **REFUTED** | Lean 4 theorem `tunneling_captures_monomorphic_arith`: under Zhang & Myers (POPL 2019), an effect tunnels ONLY past polymorphic handlers; ambient `Arith` is concrete in `settle`'s row, so `wrapping(|| => settle(ledger))` still captures and corrupts `settle`. Live probe `probes/probe_instance_cap.osp` also shows capability parameters fail in `osprey 0.39.1` (`cap is not a capability: its type is t3`). |
+| **`restarts`** (Pitman 2001 named recoveries on `Arith`) | **REFUTED** (for `Arith`/errors; ordinary value effects suffice for domain requests) | Offering a `wrap` restart on `+` reintroduces the same dynamic-scoping corruption (`wrapping(|| => settle(ledger))`) AND requires live stack-frame preservation (`effects_coro.c` pthread = `19.82 µs/region`, rejected on `wasm32` and `--memory=ownership`). |
+| **`reflecting-result`** (`+` returns `Result`, compiler auto-reflects) | **OBSERVATIONALLY DISTINCT** (un-reflected = `#187` bloat; always-reflected = `sealed`) | Lean 4 theorem `reflecting_vs_sealed_observational_diff`: first-class `Result` evaluates both operands of `pair(checkedAdd(a,b), checkedAdd(c,d))` (observing both errors) and heap-allocates `@osp_alloc_tagged`; always-reflected short-circuits on the first error and IS `sealed` (Filinski POPL 1994 reify/reflect). Explicit `reflect(r)` on `Result` is orthogonal sugar. |
+| **`sealed` + uniform `control abort -> never` + `ctx*` bubbling** | **SURVIVOR** (with 3-memory-mode specialization & Lean proofs) | Survives ALL benchmarks (`1.04×` on `fib(38)` with 1 owned slot, `0.41ns` region entry, `0.0762s` on 16B `Vec2`), ALL targets (native + `wasm32` + GPU via existing `gpu*` `Result`), ALL 3 memory modes (`gc`/`arc`/`ownership`), keeps AE 100% first-class (`control abort -> never` + standard `return` clause), and fits `LlvmSubset` (`Val.ptr` + `load`/`store`). **Watch item:** `CheckedAddTco.lean` (`checkedAdd_payload_breaks_tco` proves reassociation is unsound if `Overflow` carries `(lhs, rhs)`). |
+
+---
+
+## 2. Empirical Memory-Mode Matrix (`gc` vs `arc` vs `ownership`) — Live `osprey 0.39.1`
+
+Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.1.7 -O2`, `Lean 4.25.0`):
+
+| Capability / Operation | `--memory=gc` | `--memory=arc` | `--memory=ownership` | `--target=wasm32` |
+|---|---|---|---|---|
+| Mixed `[fn(x)=>x+1, fn(x)=>wrapAdd(x,1)]` (`probe_ho_abi.osp`) | PASS (`42 42 6 6 11 11`) | PASS (`42 42 6 6 11 11`) | PASS (`42 42 6 6 11 11`) | PASS |
+| `control once` (`probe_control_once.osp`, `effects_coro.c` pthread) | PASS (`Error(zero)`) | PASS (`19.82 µs/region`) | **REJECTED** (`second owner`) | **REJECTED** (no stack-switch) |
+| `control many` (`probe_control_many.osp`, `Many__Jump` CPS) | PASS (`30`) | PASS (`30`) | **REJECTED** (`second owner`) | PASS |
+| `ctx*` bubbling (`fib(38)`, 1 owned slot) | **`1.04×`** (0 slot drops on exit; GC-scanned `HandlerStack`) | **`1.04×`** (inline `%arc.sN` `osp_release` on exit; **eliminates `4.71×` `unwind.rs`!**) | **`1.04×`** (inline `%arc.sN` `osp_ownership_free`; linear single-owner payload move) | Supported (plain ptr load/store) |
+| `_setjmp`/`_longjmp` (`fib(38)`, 1 owned slot) | `1.02×` (0 owner frames; still C11 UB w/o volatile) | **`4.71×`** (`unwind.rs` push/pop) / **`2.42×`** (inlined) | **`4.71×`** + breaks zero-runtime ownership | **UNSUPPORTED** |
+
+### Why Memory Modes Force Distinct Error-Handling Mechanics
+
+1. **`--memory=gc`**: Tracing GC frees dead stack locals automatically. On abort exit, frames run only `finally` clauses (parking `ctx`'s abort record in a stack local while `ctx` lives in `osp_mem_scanned_alloc` heap). Supports `Result`, `control abort`, `control once`, and `control many`.
+2. **`--memory=arc`**: Cannot use `_setjmp`/`_longjmp` + `unwind.rs` (`4.71×` penalty!). Uses `ctx*` bubbling (`1.04×`): each frame's exit path releases its own `%arc.sN` slots via null-checked `osp_release`, parks `(target_base, op_id, payload, drop_fn)` in an ARC-owned local across `finally`, forwards across `effects_coro.c` baton for `once`, and conservatively checks `ctx->target` inside `Many__Jump` (`reuse_tests.rs:100` skips `effect_rows` on `__many*` helpers!).
+3. **`--memory=ownership`**: Empirically rejects `control once` and `control many` (`[MEM-OWNERSHIP-STATIC]`). Has ZERO refcounts (`osp_ownership_free` only). Therefore `--memory=ownership` supports **`Result<T, E>`** (linear single-owner move) + **linear `control abort -> never`** (`ctx*` bubbling with inline `osp_ownership_free` on `%arc.sN` slots, single-owner linear move of abort payload into `ctx->payload` consumed once by the handler, ZERO runtime `owner_frame_push/pop`), while keeping `control once`/`control many` explicitly restricted to `arc`/`gc`.
+
+---
+
+## 3. Formal Kernel-Checked Proofs (`ErrorModelProofs.lean`)
+
+All 12 theorems verified under `Lean 4.25.0` with **zero `sorry`** and **zero custom axioms**:
+1. `checkedAdd_payload_breaks_tco` — refutes `CheckedAddTco` reassociation when `Overflow` carries `(lhs, rhs)`
+2. `proved_total_i8_unsound` — proves `arithmetic.rs:363,374` (`!= i64::MIN`) is unsound for `int8`
+3. `widening_i32_mul_total` — positive kernel-verified totality rule (`int32 * int32 -> int64`)
+4. `nonzero_not_closed_and_still_overflows` — refutes closure & overflow safety of `NonZeroInt`
+5. `lossy_syntactic_bypass` — refutes syntactic `lossy-marker`
+6. `lossy_semantic_overtaint` — refutes undischargeable semantic `lossy-marker`
+7. `sticky_polled_mutual_runs_past_fault` — refutes `sticky-polled` on mutual recursion
+8. `total_arith_div_zero_collapses` — refutes totalized `x / 0 = 0`
+9. `tunneling_captures_monomorphic_arith` — refutes `scoped-arms` tunneling on ambient `Arith`
+10. `reflecting_vs_sealed_observational_diff` — proves observational split between value `Result` and short-circuiting abort
+11. `abort_never_no_resume` — proves `control abort -> never` bans mid-expression continuation
+12. `standard_abort_types_both_result_and_early_exit` — proves uniform `control abort -> never` + `return` clause strictly dominates `answer-rule` without crippling AE

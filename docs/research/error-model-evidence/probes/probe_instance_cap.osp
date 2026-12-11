@@ -1,0 +1,15 @@
+// Live probe for [scoped-arms] / lexical capabilities:
+// Passing an `instance` capability to a helper fails in osprey 0.39.0 (`cap is not a capability: its type is t3`).
+effect Fail {
+    raise: fn(string) -> string
+}
+
+fn libWork(cap, x) = perform cap.raise("lib:" + x)
+
+fn main() = {
+    let capA = instance Fail
+    let capB = instance Fail
+    handle capA { raise msg => "caughtA(" + msg + ")" }
+    handle capB { raise msg => "caughtB(" + msg + ")" }
+    print(libWork(capA, "1") + " | " + libWork(capB, "2"))
+}

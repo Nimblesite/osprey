@@ -1,0 +1,17 @@
+// Live memory-mode & target matrix probe: `control` (once) effect.
+// Works under native gc/arc; REJECTED on --target=wasm32; REJECTED under --memory=ownership!
+effect Fatal {
+    control halt: fn(string) -> int
+}
+
+fn work(x) = if x == 0 { perform Fatal.halt("zero") } else { x }
+
+fn main() = {
+    let r = {
+        handle Fatal {
+            halt msg => Error { message: msg }
+        }
+        Success { value: work(0) }
+    }
+    print(toString(r))
+}

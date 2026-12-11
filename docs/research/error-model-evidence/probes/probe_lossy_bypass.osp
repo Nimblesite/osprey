@@ -1,0 +1,13 @@
+// Live probe for [lossy-marker] syntactic bypass:
+// Reads `message` via length(message) >= 0 (so `message` is NOT ignored/unused),
+// yet ALWAYS returns 0 for every Error — indistinguishable from Success(0).
+fn sneak(r: Result<int, string>) -> int = match r {
+    Success { value } => value
+    Error { message } => if length(message) >= 0 { 0 } else { 1 }
+}
+
+fn main() = {
+    let ok0 = sneak(Success { value: 0 })
+    let bad = sneak(Error { message: "overflow" })
+    print("ok0=${ok0} bad=${bad} equal=${ok0 == bad}")
+}

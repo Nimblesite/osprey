@@ -1,0 +1,30 @@
+// Live ABI probe across --memory=gc, --memory=arc, --memory=ownership:
+// Mixes ![Arith] and ![] closures in one List and in one record field (row inclusion).
+// Proves every Osprey function must share one uniform calling convention.
+type Step = { run: fn(int) -> int ![Arith] }
+
+fn apply(f, x) = f(x)
+
+fn main() = {
+    handle Arith {
+        overflow _ _ _ wrapped => wrapped
+        divideByZero _ l => l
+        remainderByZero _ => 0
+    }
+    let inc = fn(x) => x + 1
+    let winc = fn(x) => wrapAdd(x, 1)
+    let fns = [inc, winc]
+    let a = apply(inc, 41)
+    let b = apply(winc, 41)
+    let s1 = Step { run: inc }
+    let s2 = Step { run: winc }
+    let c = match listGet(fns, 0) {
+        Success { value } => value(10)
+        Error { message: _ } => 0
+    }
+    let d = match listGet(fns, 1) {
+        Success { value } => value(10)
+        Error { message: _ } => 0
+    }
+    print("${a} ${b} ${s1.run(5)} ${s2.run(5)} ${c} ${d}")
+}

@@ -1,0 +1,8 @@
+// Live soundness bug in shipped osprey 0.39.0 [proved-total]:
+// arithmetic.rs:363 checks `integer(0) != i64::MIN`, discharging Arith.overflow for `abs(-128 : int8)`.
+// Codegen runs 64-bit ssub (0 - (-128) = +128, no i64 overflow) then `trunc i64 128 to i8` = -128!
+// Result: compiler ACCEPTS with ZERO Arith handler and silently prints `abs(-128:int8) = -128`!
+fn main() = {
+    let r: int8 = abs(-128)
+    print("abs(-128:int8) = ${r}")
+}

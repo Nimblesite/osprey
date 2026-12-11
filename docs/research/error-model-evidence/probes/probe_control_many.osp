@@ -1,0 +1,20 @@
+// Live memory-mode & target matrix probe: `control many` effect.
+// Works on native gc/arc AND --target=wasm32 (via Many__Jump CPS); REJECTED under --memory=ownership!
+effect Choose {
+    control many pick: fn() -> bool
+}
+
+fn both() = {
+    let a = perform Choose.pick()
+    if a { 10 } else { 20 }
+}
+
+fn main() = {
+    let out = {
+        handle Choose {
+            pick => wrapAdd(resume(true), resume(false))
+        }
+        both()
+    }
+    print("${out}")
+}

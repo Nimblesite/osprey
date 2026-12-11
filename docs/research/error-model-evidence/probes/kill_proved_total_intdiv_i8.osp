@@ -1,0 +1,10 @@
+// Live soundness bug in shipped osprey 0.39.0 [proved-total]:
+// arithmetic.rs:374 checks `integer(0) != i64::MIN`, discharging Arith.overflow for `-128 : int8`.
+// Result: compiler ACCEPTS with no Arith.overflow handler; runtime CRASHES `unhandled effect: Arith.overflow`!
+fn divMin(y: int8) -> int8 = intDiv(-128, y)
+
+fn main() = {
+    handle Arith { remainderByZero _ => 0 }
+    let y: int8 = -1
+    print("intDiv(-128:int8, -1) = ${divMin(y)}")
+}
