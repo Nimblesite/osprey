@@ -77,23 +77,9 @@ either: static discovery (`[TESTING-LIST]`), the test-case hover
 (`[TESTING-DOC-HOVER]`), and skip warnings (`[TESTING-SKIP-WARNING]`) all treat
 its `test(...)` calls as ordinary calls to the user's own function.
 
-### `exactArithmetic(work: fn() -> a) -> a` — `[TESTING-ARITH-POLICY]`
+### Arithmetic in tests — `[TESTING-ARITH-POLICY]`
 
-The `Arith` policy a test installs around exact-value work. It runs `work` and
-records any arithmetic fault in it as a failed assertion that names the
-operator (`unexpected arithmetic overflow`, `unexpected zero divisor`), so a
-test cannot pass on a wrapped or substituted value. It ships as the `testing`
-unit of the source prelude
-([`prelude/testing.osp`](../../../src/toolchain/crates/osprey-types/src/prelude/testing.osp)),
-which attaches only to a program that names it; a program that declares its
-own `exactArithmetic` keeps its own. Installing it is still explicit and by
-name, as [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)
-requires: no test gets an ambient policy.
-`exactly(work)` is the test body that runs `work` under that policy, so a
-case registers as `test("name", exactly(work))`.
-`wrappingArithmetic(work)` is the lenient policy documentation examples
-install by name instead of each declaring a copy: an overflow keeps the
-wrapped value and a zero divisor gives zero.
+A test writes `try` around fallible arithmetic and asserts on the `Result` like any other value, e.g. `expect(try a + b, Success { value: 3 })`. There is no test arithmetic policy: `Arith` is sealed ([ARITH-EFFECT](0037-ArithmeticEffects.md#the-model--arith-effect)).
 
 The same unit holds the GPU `Result` helpers the GPU suites share:
 `withBuffer(result, work)` runs `work` on a successful operation's value,
