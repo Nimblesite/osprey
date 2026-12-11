@@ -178,27 +178,11 @@ The ceiling counts what the heap holds, not what the program has allocated in to
 - **GC** counts the bytes of every tracked block. Before a request would pass the ceiling the collector runs, so garbage is reclaimed first. While other threads are slow to park it asks again, for about a second in total.
 - **ARC** counts the bytes it holds from the system allocator, which includes dead blocks parked for reuse. Before a request would pass the ceiling every parked block is returned to the system.
 
-A request that still does not fit has two outcomes:
-
-- A single block larger than the whole ceiling is refused. The allocator returns no block, as it does for any size the system cannot serve, and the runtime operation that asked reports its own typed error.
-- Otherwise the heap is full of blocks still in use. The runtime writes one line to standard error and ends the process with status 71, after flushing standard output:
-
-  ```text
-  osprey: heap limit exceeded: backend=gc limit_bytes=67108864 peak_bytes=67102720 request_bytes=8192
-  ```
-
-  `peak_bytes` is the most the heap ever held and never exceeds `limit_bytes`.
-
-Ending the process is a runtime quarantine, not a language operation: compiled code allocates at sites that have no failure branch, so a refusal there would be a store through a null pointer, and growing without a bound takes memory from every other process on the machine. Making exhaustion a value the program can handle needs allocation to be an effect, which is not planned.
-
-Symbolic runs have no ceiling; the engine bounds their memory. Checked by `t_heap_ceiling` in `memory_gc_thread_tests.c` and `memory_arc_tests.c`, and by `a_heap_that_only_grows_ends_at_its_ceiling` in `src/toolchain/crates/osprey-cli/tests/fiber_gc_memory.rs`.
+A refused request follows a typed failure path ([FAILURE-EXPLICIT]). The runtime currently exits with status 71 for a full heap when the allocation site has no failure branch. Replacing that exit is open in the [runtime hardening plan](../../plans/memory-safety-and-compile-time-ownership.md#runtime-hardening). The symbolic engine sets its own memory bound.
 
 ### Refused Blocks and Exhausted Stacks [MEM-REFUSED-STOP]
 
-Two more failures have no branch in compiled code to take, so each ends the run as a quarantine with the same status 71, after flushing standard output:
-
-- **A refused block a builtin must have.** `listSort` and the list builders return a list, never a `Result`, so when the allocator refuses one of their blocks the runtime writes `osprey: allocation refused: <builtin> request_bytes=<n>` to standard error instead of storing through a null pointer (`memory_refused.h`). Checked by `test_refused_sort_buffers_end_the_run_by_name` in `list_sort_tests.c`.
-- **Recursion past a thread's stack.** Every thread that runs Osprey code, the main thread from `osp_mem_boot` and every other one from `osp_thread_start`, has an alternate signal stack. A fault on its own stack writes `osprey: stack exhausted: a call went deeper than the thread's stack allows` to standard error. Any other fault goes to the handler that was installed before (`stack_guard.h`, macOS and Linux). Checked by `recursion_past_the_stack_ends_by_name` in `src/toolchain/crates/osprey-cli/tests/fiber_gc_memory.rs`, on the main thread and in a fiber under both backends.
+Allocation refusal in builtins and stack exhaustion also require typed failure paths. The runtime still diagnoses both and exits with status 71. The hardening plan tracks the missing branches.
 
 ### Conservative Tracing GC [GC-TRACE-CONSERVATIVE]
 
