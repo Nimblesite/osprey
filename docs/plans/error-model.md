@@ -1,8 +1,50 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-Status: fourth draft, **withdrawn** after NeonFx's third round (below). Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8` (Arith only), `5ff7054ee` (abort operations, hand-waved lowering), `5ea0527b5` (operators fault, `attempt` only, `abort` deleted).
+Status: **fifth draft, awaiting NeonFx's audit** (below, [ERR-MODEL-FIVE]). Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8` (Arith only), `5ff7054ee` (abort operations, hand-waved lowering), `5ea0527b5` (operators fault, `attempt` only, `abort` deleted), `caa21ab62` (draft 4, sunk in round 3).
 
 **Evidence rule (owner, 11 December 2026).** Osprey's specs and docs are not evidence and are assumed flawed. A claim in this plan stands only on a kernel-checked proof, on code or an experiment, or, with less weight, on a published paper. Every citation of a spec ID below is a pointer to text that must change, not an argument. Draft 4 breaks this rule throughout and is kept as the record.
+
+## Draft 5 — [ERR-MODEL-FIVE]
+
+One sentence: **a failure either travels as a `Result` value or aborts to a handler that must answer for the whole region, and the one remaining way to turn a failure into an ordinary value leaves a mark every caller can see.**
+
+Evidence status: items marked ✔ I checked myself (kernel or run). Items marked ◻ are NeonFx's measurements in `docs/research/error-model-evidence/`, which I have read and not rerun.
+
+### Rules
+
+1. **Abort operations — [ERR-MODEL-FIVE-ABORT].** An effect operation may be declared `control abort`, with result type `never`. Its handler arm receives the payload and no continuation, and its value is the value of the whole `handle` region. Return clauses stay, so the same form gives `attempt -> Result<T, E>` and early exit `Search.found -> Option<T>` (`standard_abort_types_both_result_and_early_exit`, `abort_never_no_resume`, kernel-checked ✔ by reading the statements). Today the checker rejects `control abort` (`unimplemented_abort`, `osprey-types/src/multiplicity.rs` ✔).
+2. **Failure effects are sealed — [ERR-MODEL-FIVE-SEALED].** `Arith` and every other compiler-declared failure effect have only abort operations and accept no user arms. The only handlers are prelude functions: `attempt(f) : Result<T, E>` reifies, `reflect(r) : T` re-raises (Filinski, POPL 1994). `handle Arith { remainderByZero _ => 0 }` no longer type-checks. The value-returning `wrap*`, `sat*` and `checked*` builtins stay, since they name their policy at the site.
+3. **Loss is marked — [ERR-MODEL-FIVE-LOSSY].** Any elimination of `Result<T, E>` whose success path returns the carried value unchanged and whose failure path also yields a `T` (`r ?: d`, and `match` with `Success { value } => value`) adds `lossy<E>` to the enclosing function's row. This shape is exactly the one that always collapses a failure onto a success (`identity_eliminator_always_collapses` ✔ kernel-checked, no axioms); an eliminator that keeps the two apart is not marked (`injective_result_to_T_no_collapse`, NeonFx, statement read ✔). The row solver already tracks per-operation requirements apart from value types (`effect_rows.rs` ✔), so the mark needs no ABI change.
+4. **No blanket discharge — [ERR-MODEL-FIVE-COLLECT].** There is no `acceptLoss`. `lossy<E>` is a sealed value-mode effect whose one operation hands over the error that was replaced; its one handler is the prelude `collectLost(f) : (T, List<E>)`. `main` must have an empty row, so a program that defaults anything must take the list of what it replaced into its hands at a named place. Honest limit: a program can then drop that list on purpose. No type rule can stop that, because a function into `T` that forgets its input always exists; the rule makes silence a deliberate, greppable act instead of the default.
+5. **Payload — [ERR-MODEL-FIVE-PAYLOAD].** An arithmetic abort carries `{operation, site}`, not operands. Carrying operands makes accumulator reassociation unsound (`checkedAdd_payload_breaks_tco` ✔ statement read: `(1 + MAX) + 1` and `1 + (MAX + 1)` report different operands).
+6. **Device faults** come back in the `Result` the GPU combinators already return (`builtin_docs_gpu.rs` ✔). No device operation in `Arith`.
+7. **Proof-discharged faults — [ERR-MODEL-FIVE-DISCHARGE].** An operation is dropped from the row only by a kernel-checked fact about that width. The current Rust rule compares against `i64::MIN` whatever the width (`arithmetic.rs:363,374`, read ✔; NeonFx reports `abs(-128 : int8)` printing `-128` on 0.39.1 ◻ not reproduced by me). That rule is replaced by per-width theorems, starting with `widening_i32_mul_total`.
+
+### Lowering — [ERR-MODEL-FIVE-LOWERING]
+
+One semantics, two encodings.
+
+- **Native:** an explicit handler-context pointer parameter. An abort stores `(target activation, operation, payload, drop function)` in the context and returns; each caller tests it after a call that can abort and runs its own releases and `finally` on the way out. This answers every round-3 objection: the target is an activation, so masks and instances resolve at the perform; the record lives in a scanned allocation; it is forwarded across the `once` baton and checked in `many` jumps. Cost ◻ 1.03–1.04× on `fib(38)` with one owned slot, 0.41–0.43 ns per region entry. My own numbers for the alternatives ✔: thread-local slot 1.54×, `swifterror` 1.81×, pair return 1.21×, direct jump 1.07× on scalar code.
+- **wasm32:** a global slot, legal because wasm32 has one thread and rejects `once` ◻ (0.98×).
+- Functions whose row is empty take no context parameter.
+- Direct jumps, pair returns and a thread-local slot are not used. The ARC owner-frame cost under direct jumps (◻ 4.71–4.80×) is the deciding number and I have not rerun it.
+
+### What is deleted
+
+User arms on failure effects (all 124 handler sites change meaning or go), `unimplemented_abort`, the width-blind discharge rule, the emitted `unhandled effect` exit and the runtime `abort()` calls quarantined on branch `fix/never-exit`, and every unmarked `?:` (2,422 sites, 1,271 with a literal default ✔ grep).
+
+### Proof obligations before any code lands
+
+- `attempt (reflect r) = r` and `reflect (attempt f) = f ()` for abort-only `f`.
+- An abort runs every `finally` between the perform and its handler exactly once, in all three memory modes.
+- The context encoding refines the abort semantics in `LlvmSubset` (pointer load and store exist ✔; no arithmetic fault and no division are modelled today ✔, so both must be added).
+- Marking is exact: marked implies collapse (done), unmarked identity-eliminators do not exist (by construction of the rule).
+
+### Open, stated plainly
+
+- Whether a value that came from a default should carry the mark in its type as well as in the row. A row follows the computation, so a stored default read later leaves the reader clean. Not solved here.
+- Fiber and child failures at a join.
+- None of NeonFx's ◻ measurements have been rerun by me.
 
 ## Round 3: what sank draft 4
 
