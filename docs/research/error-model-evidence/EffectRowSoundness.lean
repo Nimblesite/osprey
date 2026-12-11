@@ -3,7 +3,7 @@
 
 `TrySurfaceProofs.lean` proves `try` and `?:` sound for arithmetic alone. This file
 adds what that model lacks: a user abort effect with its handler (rules 4 and 5), a
-fiber boundary (rule 8) and a multishot choice with its handler (rule 11), under one
+fiber boundary and a C call (rule 8) and a multishot choice with its handler (rule 11), under one
 type-and-row checker. The theorems say that a program the checker accepts with an
 empty row returns a value: no fault, no unhandled abort and no unhandled choice is
 left at run time; that nothing but a value comes out of a fiber; and that under a
@@ -48,6 +48,7 @@ inductive Expr
   | handleFail (e h : Expr)    -- `handle Fail { die _ => h } in e`
   | handleChoose (e : Expr)    -- `handle Choose { pick => (resume(true), resume(false)) } in e`
   | spawnAwait (e : Expr)      -- `await(spawn e)`
+  | foreign (e : Expr)         -- a callback run under a C frame
   deriving Repr
 
 inductive Val
@@ -119,6 +120,7 @@ def eval (c : Option Bool) : Expr → Out
        | o => o)
     | o => o
   | .spawnAwait e => eval none e   -- a fiber starts with no handlers of its spawner
+  | .foreign e => eval none e      -- no handler is reachable through a C frame
 
 def typeOf : Expr → Option (Ty × Row)
   | .lit _ => some (.int, Row.none)
@@ -153,6 +155,10 @@ def typeOf : Expr → Option (Ty × Row)
     | some (t, r) => some (.pair t, { r with choose := false })
     | none => none
   | .spawnAwait e =>
+    match typeOf e with
+    | some (t, r) => if r = Row.none then some (t, Row.none) else none   -- rule 8
+    | none => none
+  | .foreign e =>
     match typeOf e with
     | some (t, r) => if r = Row.none then some (t, Row.none) else none   -- rule 8
     | none => none
@@ -394,6 +400,26 @@ theorem sound : ∀ (e : Expr) (c : Option Bool) (t : Ty) (r : Row),
         | wrong => rw [ee] at s; exact s
       · simp at h
     · simp at h
+  | foreign e ih =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i t' r' he
+      split at h
+      · rename_i hr
+        simp at h
+        obtain ⟨rfl, rfl⟩ := h
+        subst hr
+        have s := ih none _ _ he
+        simp only [eval]
+        cases ee : eval none e with
+        | val v => rw [ee] at s; exact s
+        | fault k => rw [ee] at s; simp [Sound, Row.none] at s
+        | aborted n => rw [ee] at s; simp [Sound, Row.none] at s
+        | noChoice => rw [ee] at s; simp [Sound, Row.none] at s
+        | wrong => rw [ee] at s; exact s
+      · simp at h
+    · simp at h
 
 /-- **No unhandled effect at run time.** A program accepted with an empty row returns a
     value of its type: no fault, no unhandled abort, no unhandled choice, no confusion. -/
@@ -419,6 +445,26 @@ theorem nothing_crosses_a_fiber_boundary (e : Expr) (c : Option Bool) (t : Ty) (
     · simp at h
       obtain ⟨rfl, rfl⟩ := h
       cases ee : eval c (.spawnAwait e) with
+      | val v => rw [ee] at s; exact ⟨v, rfl, s⟩
+      | fault k => rw [ee] at s; simp [Sound, Row.none] at s
+      | aborted n => rw [ee] at s; simp [Sound, Row.none] at s
+      | noChoice => rw [ee] at s; simp [Sound, Row.none] at s
+      | wrong => rw [ee] at s; exact absurd s id
+    · simp at h
+  · simp at h
+
+/-- **Rule 8, C calls.** Only a value comes back through a C frame: no fault, abort or
+    choice crosses it, whatever handlers surround the call. -/
+theorem nothing_crosses_a_c_call (e : Expr) (c : Option Bool) (t : Ty) (r : Row)
+    (h : typeOf (.foreign e) = some (t, r)) :
+    ∃ v, eval c (.foreign e) = .val v ∧ HasTy v t := by
+  have s := sound (.foreign e) c t r h
+  simp only [typeOf] at h
+  split at h
+  · split at h
+    · simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      cases ee : eval c (.foreign e) with
       | val v => rw [ee] at s; exact ⟨v, rfl, s⟩
       | fault k => rw [ee] at s; simp [Sound, Row.none] at s
       | aborted n => rw [ee] at s; simp [Sound, Row.none] at s
@@ -509,6 +555,53 @@ theorem abort_in_branch_is_accepted :
 theorem abort_in_branch_stops_the_later_branch :
     eval none abortInBranch = .val (.pair (.int (-1)) (.int (-1))) := by decide
 
+/-! ### Rule 9: the explicit forms beside checked arithmetic -/
+
+/-- `wrapAdd`: two's-complement wraparound. -/
+def wrapAdd (x y : Int) : Int :=
+  (x + y + 9223372036854775808) % 18446744073709551616 - 9223372036854775808
+
+/-- `satAdd`: clamp to the range. -/
+def satAdd (x y : Int) : Int :=
+  if x + y < minI then minI else if maxI < x + y then maxI else x + y
+
+/-- `checkedAdd`: the sum as a `Result`. -/
+def checkedAdd (x y : Int) : Out := eval none (.try_ (.bin .add (.lit x) (.lit y)))
+
+theorem wrapAdd_in_range (x y : Int) : minI ≤ wrapAdd x y ∧ wrapAdd x y ≤ maxI := by
+  unfold wrapAdd minI maxI; omega
+
+theorem wrapAdd_exact_when_it_fits (x y : Int) (lo : minI ≤ x + y) (hi : x + y ≤ maxI) :
+    wrapAdd x y = x + y := by
+  unfold wrapAdd; unfold minI at lo; unfold maxI at hi; omega
+
+theorem satAdd_in_range (x y : Int) : minI ≤ satAdd x y ∧ satAdd x y ≤ maxI := by
+  unfold satAdd minI maxI
+  split
+  · omega
+  · split <;> omega
+
+theorem satAdd_exact_when_it_fits (x y : Int) (lo : minI ≤ x + y) (hi : x + y ≤ maxI) :
+    satAdd x y = x + y := by
+  unfold satAdd; unfold minI at *; unfold maxI at *
+  split
+  · omega
+  · split <;> omega
+
+/-- The three explicit forms never fault: none of them needs a `try`. -/
+theorem checkedAdd_never_faults (x y : Int) (k : Kind) : checkedAdd x y ≠ .fault k := by
+  unfold checkedAdd
+  simp only [eval]
+  cases binVal .add x y <;> simp
+
+/-- `checkedAdd` is exactly `try (x + y)`: a value when the sum fits, `Overflow` when not. -/
+theorem checkedAdd_is_try_add (x y : Int) :
+    checkedAdd x y =
+      if minI ≤ x + y ∧ x + y ≤ maxI then .val (.ok (.int (x + y))) else .val (.err .overflow) := by
+  unfold checkedAdd
+  simp only [eval, binVal, checked]
+  by_cases h : minI ≤ x + y ∧ x + y ≤ maxI <;> simp [h]
+
 end EffectRows
 
 open EffectRows in
@@ -517,6 +610,14 @@ open EffectRows in
 #print axioms accepted_program_returns_a_value
 open EffectRows in
 #print axioms nothing_crosses_a_fiber_boundary
+open EffectRows in
+#print axioms nothing_crosses_a_c_call
+open EffectRows in
+#print axioms wrapAdd_in_range
+open EffectRows in
+#print axioms satAdd_in_range
+open EffectRows in
+#print axioms checkedAdd_is_try_add
 open EffectRows in
 #print axioms faulting_fiber_body_is_rejected
 open EffectRows in

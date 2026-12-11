@@ -1,0 +1,46 @@
+#!/usr/bin/env bash
+# [ERR-MODEL-SEVEN] Every rule of the plan, with the kernel-checked theorems that state
+# it. Fails if a named theorem is missing from its file, so the table cannot go stale.
+# The files themselves are checked by run_all.sh and `make _check_fiber_proofs`.
+set -euo pipefail
+here="$(cd "$(dirname "$0")" && pwd)"
+fiber="$here/../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean"
+missing=0
+
+rule() {
+  local number=$1 title=$2 file=$3 path names=() name
+  shift 3
+  path="$here/$file"
+  [[ $file == FiberDeadline.lean ]] && path="$fiber"
+  for name in "$@"; do
+    if grep -Eq "^[[:space:]]*theorem $name( |$|:)" "$path"; then names+=("$name")
+    else echo "MISSING rule $number: theorem $name in $file" >&2; missing=1; fi
+  done
+  printf 'Rule %-2s %-46s %-28s %s\n' "$number" "$title" "$file" "${names[*]}"
+}
+
+rule 1  "Result is Success or Failure"                  TrySurfaceProofs.lean        try_fault_is_not_a_success try_reifies_value
+rule 1  "the two cases never collapse"                  LossyCounterProofs.lean      distinct_constructors_never_collapse
+rule 2  "Arith is sealed; try is its one handler"       TrySurfaceProofs.lean        try_reifies_fault try_never_faults bare_arithmetic_is_rejected try_passes_user_abort sound
+rule 2  "try precedence"                                TrySurfaceProofs.lean        A_limit_accepted B_limit_rejected precedence_dispute_never_runs_wrong operand_needs_parens
+rule 3  "fault kinds, fixed per operator, site-less"    TrySurfaceProofs.lean        div_zero_is_divideByZero rem_zero_is_remainderByZero min_div_neg_one_is_overflow min_rem_neg_one_is_zero first_fault_wins two_sites_one_value
+rule 4  "user aborts never resume and run cleanup"      ErrorModelProofs.lean        abort_never_no_resume abort_exit_zero_leaks_exact_frees abort_exit_zero_double_frees
+rule 4  "finally runs exactly once on abort"            Draft7AdversarialProofs.lean finally_env_exact_once_with_abort_edge once_abandon_body_finally_abort_forwarded
+rule 4  "a handled abort runs the arm"                  EffectRowSoundness.lean      abort_runs_the_arm
+rule 5  "identity is the declaration; mask; instances"  ErrorModelProofs.lean        generative_decl_no_capture target_id_respects_mask target_id_respects_instance
+rule 5  "instances are second-class"                    Draft7AdversarialProofs.lean second_class_capture_closed_no_dangling_perform
+rule 6  "?: is lazy and local"                          TrySurfaceProofs.lean        elvis_lazy elvis_failure_is_fallback try_elvis_literal_never_faults try_elvis_passes_user_abort
+rule 7  "no catch-all over a Failure or its cases"      TrySurfaceProofs.lean        new_case_breaks_every_strict_match catch_all_takes_the_new_case strict_match_runs_the_named_arm
+rule 7  "error types are declared"                      ErrorModelKernelProofs.lean  nominal_error_type_preserves_separate_compilation declared_error_type_rejects_wildcard adding_error_case_breaks_strict_match
+rule 8  "nothing crosses a fiber or a C call"           EffectRowSoundness.lean      nothing_crosses_a_fiber_boundary nothing_crosses_a_c_call faulting_fiber_body_is_rejected fiber_body_cannot_use_spawners_choice
+rule 9  "wrapAdd, satAdd, checkedAdd stay"              EffectRowSoundness.lean      wrapAdd_in_range wrapAdd_exact_when_it_fits satAdd_in_range satAdd_exact_when_it_fits checkedAdd_never_faults checkedAdd_is_try_add
+rule 10 "device equals host, first fault, early stop"   GpuTryProofs.lean            gpu_try_exact_host_equivalence gpu_atomic_min_dispatch_eq_host_sequential u32_chunked_dispatch_eq_host_sequential gpuFold_with_break_eq_hostFold gpuScan_with_break_eq_hostScan gpuFilter_with_break_eq_hostFilter
+rule 11 "multishot: cleanup, aborts, own Result"        Draft7AdversarialProofs.lean many_finally_runs_exact_once_with_abort_hook many_outer_abort_stops_later_branches many_pre_arm_guard_exact_once
+rule 11 "no continuation spans a finally"               LossyCounterProofs.lean      many_spanning_finally_releases_twice many_inside_finally_releases_once
+rule 11 "each branch of a try gets its own Result"      EffectRowSoundness.lean      each_branch_gets_its_own_result both_keeps_the_failure_and_the_value abort_in_branch_stops_the_later_branch
+rule 12 "forever is not algebraic; deadlines"           FiberDeadline.lean           forever_is_not_algebraic terminal_within_bound cancellation_delivered expired_copies_frozen expired_return_rejected untimed_cannot_expire
+rule 12 "div in arms, spawn and try"                    ErrorModelKernelProofs.lean  handler_rejects_div_arm handler_rejects_div_finally undated_div_spawn_rejected try_never_swallows_deadline
+echo "program: an accepted program leaves no unhandled effect at run time (EffectRowSoundness.lean: accepted_program_returns_a_value)"
+grep -Eq "^theorem accepted_program_returns_a_value" "$here/EffectRowSoundness.lean" || missing=1
+[[ $missing == 0 ]] || exit 1
+echo "PASS rule coverage: every one of the 12 rules has named kernel-checked theorems"

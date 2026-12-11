@@ -28,6 +28,8 @@ The cross-rule replay checked 89 named theorems on each of the GC, ARC and WebAs
 
 ## Proofs
 
+Every one of the plan's twelve rules has named kernel-checked theorems about a model. `bash docs/research/error-model-evidence/rule_coverage.sh` prints them rule by rule and fails if one is missing; `run_all.sh` runs it after checking the files.
+
 | File | Model of | Checked by |
 | --- | --- | --- |
 | [TrySurfaceProofs.lean](TrySurfaceProofs.lean) | Parser, type-and-row checker and evaluator for `try`, `?:`, fault kinds, strict error matches, and the fused failure exit of the benchmark expression | Lean + 13 headline theorems in Osprey's proof kernel |
@@ -35,7 +37,7 @@ The cross-rule replay checked 89 named theorems on each of the GC, ARC and WebAs
 | [Draft7AdversarialProofs.lean](Draft7AdversarialProofs.lean) | Second-class instances, cleanup exactly once under abort and multishot, the catch-all check | Lean + all 19 theorems in Osprey's proof kernel |
 | [ErrorModelProofs.lean](ErrorModelProofs.lean) | Counterexamples that refuted the earlier approaches, and declaration identity | Lean |
 | [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot across `finally` releases twice | Lean + all 8 theorems in Osprey's proof kernel |
-| [EffectRowSoundness.lean](EffectRowSoundness.lean) | One type-and-row checker over a user abort handler, a fiber boundary and a multishot handler: an accepted program leaves no unhandled effect, nothing but a value leaves a fiber, each multishot branch of a `try` gets its own `Result` | Lean (17 theorems) |
+| [EffectRowSoundness.lean](EffectRowSoundness.lean) | One type-and-row checker over a user abort handler, a fiber boundary and a multishot handler: an accepted program leaves no unhandled effect, nothing but a value leaves a fiber, each multishot branch of a `try` gets its own `Result` | Lean (24 theorems) |
 | [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, unconditional guarded divisor-1 safety, deadline abort through `try`, spawn/daemon & `div`-arm gates, ownership, and nominal error classification | Osprey's proof kernel (all 43 theorems, `axioms: none`, 5 targeted mutants) |
 | [EmittedPriceChecks.lean](compare/EmittedPriceChecks.lean) | Emitted Clang LLVM IR of `compare/try_expr.c` translated via MLIR + `ir_lean` | Osprey's proof kernel (emitted IR + 2 guard mutants) |
 | [EmittedDeadlineChecks.lean](compare/EmittedDeadlineChecks.lean) | Equality at expiry, unsigned clock comparison, and absence of a cycle without a clock reload in Clang's emitted polling loop | Osprey's proof kernel (emitted IR + late expiry and hoisted clock mutants) |
