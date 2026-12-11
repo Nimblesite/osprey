@@ -324,6 +324,16 @@ match load(path) {
 
 The check reads lowered patterns in every flavor and skips type variables. A match can bind and forward a whole `Result` without inspecting it.
 
+When an exported `LoadError = NotFound | Parse` gains `Timeout`, an unchanged consumer is rebuilt against it:
+
+| Consumer | Result |
+| --- | --- |
+| Names `NotFound` and `Parse` | Rejected, naming `Timeout` |
+| Uses a `_` inside `Failure { error: … }` | Ordinary exhaustiveness (see **Open** below) |
+| Names `NotFound`, `Parse` and `Timeout` | Accepted |
+
+[`cross_module_exhaustiveness.sh`](../../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor.
+
 **Open:** inside `Failure { error: … }` a `_` arm may still cover cases of `E`, so a consumer can ignore one. We want an elegant way to remove that without a special error-type keyword.
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]

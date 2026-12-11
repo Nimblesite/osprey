@@ -130,6 +130,31 @@ variable, parameter or function. A method may still be called `use`:
 
 `andThen(r, next)` passes a `Success` value on and returns a `Failure` unchanged, so `use x <- andThen(step())` keeps a chain flat. `mapError(r, f)` maps the error to another type. For many steps, a user abort effect with `orFail(r)` gives flat `let a = orFail(stepA())` lines under one handler whose return clause builds the `Result`.
 
+```osprey
+type OrderError =
+    InvalidQty { qty: int }
+  | InsufficientFunds { shortfall: int }
+  | PricingFault { fault: ArithFault }
+  | InventoryTimeout
+
+effect OrderAbort { control abort fail: fn(OrderError) -> never }
+
+fn orFail<T>(r: Result<T, OrderError>) -> T ! OrderAbort = match r {
+    Success { value } => value
+    Failure { error } => perform OrderAbort.fail(error)
+}
+
+fn placeOrder(qty: int, unitCents: int, balance: int) -> Result<int, OrderError> = {
+    handle OrderAbort {
+        fail err => Failure { error: err }
+        return total => Success { value: total }
+    }
+    let validQty = orFail(validateQty(qty))
+    let total    = orFail(mapError(try (validQty * unitCents), fn(f) => PricingFault { fault: f }))
+    orFail(debit(balance, total))
+}
+```
+
 ### Rejections [BLOCK-USE-REJECT]
 
 Each is a compile error that names the fix:

@@ -24,7 +24,68 @@ let ok = try n % d == 0 ?: false        // try covers the comparison
 let r = try { let x = a * b; x + c }    // block form
 ```
 
+```osprey
+fn evenlyDivisible(total, parts) = try total % parts == 0 ?: false
+fn quotient(total, parts) = try intDiv(total, parts)
+fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
+```
+
+`evenlyDivisible(10, 0)` deliberately defaults to `false`; `quotient(10, 0)` is a `Failure` with `DivideByZero`, distinct from a quotient of zero. `price(5, 4, -5, 2)` is `18`, and any failed intermediate operation gives the fallback even when the final sum would fit. One `try` covers a formula of any size:
+
+```osprey
+fn monster(a, b, c, d, e, f) =
+    intDiv(((a * b + c) * (d - e)) % (f + intDiv(a, b - c)),
+           (a + b * (c - d)) + (e % f))
+
+fn safeMonster(a, b, c, d, e, f) = try monster(a, b, c, d, e, f) ?: 0
+```
+
+Matching the fault, and recovering locally inside an outer `try`:
+
+```osprey
+fn settleLedger(entries: List<int>, feeBps: int) = {
+    let gross = foldList(entries, 0, fn(acc, x) => acc + x)
+    let fee   = intDiv(gross * feeBps, 10000)
+    gross - fee                                              // int ! Arith
+}
+
+fn reportSettlement(entries: List<int>, feeBps: int) =
+    match try settleLedger(entries, feeBps) {
+        Success { value } => "settled ${value} cents"
+        Failure { error } => match error.kind {
+            Overflow        => "rejected: ledger overflow"
+            DivideByZero    => "rejected: zero divisor"
+            RemainderByZero => "rejected: zero modulus"
+        }
+    }
+
+// The inner `?: 1` replaces a bad divisor locally; the outer `try` still catches the rest.
+fn cellRatio(total: int, width: int, row: int, col: int) =
+    try intDiv(
+        try intDiv(total, row) ?: 1,
+        try (col % (try intDiv(width, row - col) ?: col)) ?: 1)
+```
+
 `try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator, so `try a + b == c` parses as `try ((a + b) == c)`. Compare two `Result`s with `structuralEquals(try a + b, r)`, and parenthesize `try` as an operand (`x + (try y ?: 0)`). Python, TypeScript and Dart spell it `attempt(lambda: e)` / `attempt(() => e)`.
+
+```osprey
+fn spread(a, b, c, d) = try intDiv(a * b + c, d - a) % (b + c) ?: 0
+```
+
+```osprey-ml
+spread (a, b, c, d) = try intDiv (a * b + c, d - a) % (b + c) ?: 0
+```
+
+```python
+# osprey: flavor=python
+def spread(a, b, c, d):
+    return unwrap_or(attempt(lambda: intDiv(a * b + c, d - a) % (b + c)), 0)
+```
+
+```typescript
+const spread = (a: number, b: number, c: number, d: number) =>
+  unwrapOr(attempt(() => intDiv(a * b + c, d - a) % (b + c)), 0);
+```
 
 | Operator | int, int | float, float | int, float / float, int |
 | --- | --- | --- | --- |
@@ -65,6 +126,14 @@ Constant integer expressions fold at compile time; a fold that overflows is a co
 
 `wrapAdd/Sub/Mul` (two's complement), `satAdd/Sub/Mul` (clamped) and `checkedAdd/Sub/Mul` (`Result<int, ArithFault>`) never abort and need no `try`.
 
+```osprey
+fn djb2(bytes: List<int>) -> int =
+    foldList(bytes, 5381, fn(h, b) => wrapAdd(wrapMul(h, 33), b))      // no Arith
+
+fn mixSample(left: int16, right: int16) -> int16 =
+    satAdd(left, right)                                                // clamps
+```
+
 ## GPU kernels — [ARITH-DEVICE-RECOVERY]
 
 A GPU combinator handles its kernel's `Arith`. For example, `gpuMap(xs, f)` returns `Result<GpuBuffer<U>, ArithFault>` on host and device. The lowest failing index determines the fault. Inside a kernel, `try` and `?:` have their usual meaning.
@@ -74,3 +143,22 @@ A GPU combinator handles its kernel's `Arith`. For example, `gpuMap(xs, f)` retu
 - a lane faulting outside every `try` commits `index << 2 | kind` by 32-bit `atomic_min` into one dispatch word; dispatches run in chunks of at most `2^30 - 1` lanes, in order, stopping at the first faulted chunk.
 
 A kernel's output buffer holds plain numbers; a `Result` is consumed inside the kernel. A user abort handled in a kernel carries a device scalar and has no `finally`. A kernel performs no `once` or `many` operation and no `div` code.
+
+```osprey
+fn portfolioRisk(prices: GpuBuffer<int>, shares: GpuBuffer<int>, nav: GpuBuffer<int>) =
+    gpuMap(prices, fn(p, idx) => {
+        let notional = try (p * gpuGet(shares, idx)) ?: 0
+        try intDiv(notional * 10000, gpuGet(nav, idx)) ?: 0
+    })                                                    // Result<GpuBuffer<int>, ArithFault>
+
+// A lane fault outside every `try` becomes the combinator's Failure; the lowest lane wins.
+fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
+    gpuMap(xs, fn(x) => intDiv(x * factor, denom))        // Result<GpuBuffer<int>, ArithFault>
+```
+
+| Kernel workload | Result |
+| --- | --- |
+| `intDiv(10, 1 + MAX)` | `Overflow` from evaluating the divisor |
+| `try (10 % 0) ?: 42` | `42`, handled in the lane |
+| Lane 0 divides by zero while lane 1 overflows | `DivideByZero`, whatever the completion order |
+| A fault at the boundary between two dispatch chunks | The lowest failing index |

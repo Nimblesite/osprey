@@ -68,6 +68,30 @@ A function carries `div` when the checker cannot establish termination of a loop
 - Cloning or resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Cleanup releases every outstanding copy once.
 - Handler arms, `finally`, C callbacks and GPU kernels reject `div`. The resumed body's `div` belongs to the `handle` expression.
 
+```osprey
+fn spawnShare(pair: (int, int)) = spawn try intDiv(pair.0, pair.1)
+fn batchShares(pairs: List<(int, int)>) -> List<Result<int, ArithFault>> =
+    mapList(mapList(pairs, spawnShare), fn(f) => await(f))
+
+fn boundedSearch(grid: Grid, deadline: int) -> Result<Result<int, ArithFault>, DeadlineExceeded> =
+    await(spawn(deadline: deadline) try refineUntilConverged(grid))
+```
+
+| Work | Result or compiler decision |
+| --- | --- |
+| `await(spawn try intDiv(10, 0))` | `Failure` with `DivideByZero` |
+| `spawn(deadline: d) try scanUntilReady()` for a `div` worker | `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>` |
+| Resume a saved copy at tick 9, deadline 10 | Resumes |
+| Resume it at tick 10 with one step of budget left | Rejected; the fiber starts cleanup |
+| Commit a normal return at tick 9, finish cleanup at tick 10 | The result survives cleanup |
+| A timed worker commits a normal return at tick 10 | `DeadlineExceeded` |
+| An untimed worker resumes a copy at the same clock reading | Resumes on its ordinary budget |
+| An unbounded loop in a handler arm or its cleanup | Rejected |
+| An expired worker at tick 10 with one saved copy, service interval at most 2 ticks | Cancels, releases the copy, `DeadlineExceeded` by tick 16 |
+| The same worker with no service | May still run at tick 111 or later |
+
+[`ResumeAtDeadline.lean`](../../research/error-model-evidence/probes/ResumeAtDeadline.lean) and [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean) prove these rows; the elapsed-time rows assume the scheduler bound.
+
 ## How many fibers and channels [CONCURRENCY-HANDLES]
 
 A program can create any number of fibers and channels over its life. A fiber costs memory only while something can still await it or it is still running ([CONCURRENCY-FIBER-LIFETIME]): a program that spawns and awaits in a loop runs in constant memory, however many fibers it makes. A channel costs memory only while something can still name it ([CONCURRENCY-CHANNEL-LIFETIME](#channel-lifetime-concurrency-channel-lifetime)): a few hundred bytes plus its buffer (the runtime tests fail above 512 bytes for a channel of one word), given back when its last handle dies.

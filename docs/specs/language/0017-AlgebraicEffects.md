@@ -147,6 +147,24 @@ finallyClause ::= "finally" "=>" expr
 
 `[EFFECTS-INSTANCE]` An instance exists only as one entry into one handler: `handle Fail<ParseError> as cap { … }` binds `cap` for the handled code, and each entry mints a fresh runtime identity. `perform cap.die(e)` goes to that instance only. A parameter takes it as `cap: instance Fail<ParseError>`, keyed by the declaration. There is no free-standing `instance` expression. An instance is second-class, and so is any closure that captures one: it can be passed down and used, never returned, assigned to `mut`, stored, spawned or passed to C. No operation is ever performed on a dead handler.
 
+```osprey
+type ParseError = BadSyntax { offset: int } | TooLarge
+effect ParseFail { control abort die: fn(ParseError) -> never }
+
+fn parsePair(a: string, b: string) -> Result<(int, int), ParseError> = {
+    handle ParseFail as cap {
+        die err => Failure { error: err }
+        return pair => Success { value: pair }
+    }
+    (parseWith(cap, a), parseWith(cap, b))
+}
+
+fn parseWith(cap: instance ParseFail, raw: string) -> int ! cap = match parseInt(raw) {
+    Success { value } => value
+    Failure { error } => perform cap.die(error)
+}
+```
+
 `[EFFECTS-MASK]` Default `mask E { body }` and ML `mask E` with an indented body
 skip one enclosing activation for that resolved effect instance while evaluating
 `body`. Masking a named capability uses `mask db`. It skips that activation's
@@ -509,6 +527,20 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-HANDLE-ABORT]` An `abort` arm MUST NOT resume. Its answer completes the handler region after required cleanup.
 
+An abort is also a non-failure early exit; the return clause answers normal completion:
+
+```osprey
+effect Found<T> { control abort hit: fn(T) -> never }
+
+fn firstMatch<T>(xs: List<T>, pred: fn(T) -> bool) -> Option<T> = {
+    handle Found<T> {
+        hit item => Some { value: item }
+        return _ => None
+    }
+    forEach(xs, fn(x) => if pred(x) { perform Found.hit(x) } else { () })
+}
+```
+
 `[MULTI-HANDLE-ABORT-MODE]` The operation declaration determines its arm mode as specified in [Effect declarations](#effect-declarations). Unreachable branches cannot change an arm from value interpretation to continuation control.
 
 `[MULTI-HANDLE-ONCE]` A `once` arm may resume at most once on each execution path. Abandonment releases its captured resources.
@@ -530,7 +562,7 @@ fn both() = {
     handle Choose { pick => listConcat(resume(true), resume(false)) }
     [try intDiv(10, divisor())]
 }
-// [Failure { error: ArithFault { kind: DivideByZero } }, Success { value: 5 }]
+// [Failure { error: { kind: DivideByZero } }, Success { value: 5 }]
 ```
 
 A `try` outside the `many` handler ends every branch at the first fault, which leaves through `resume`:
@@ -540,7 +572,7 @@ fn outer() = try {
     handle Choose { pick => wrapAdd(wrapMul(resume(true), 100), resume(false)) }
     intDiv(10, divisor())
 }
-// Failure { error: ArithFault { kind: DivideByZero } }; resume(false) never runs
+// Failure { error: { kind: DivideByZero } }; resume(false) never runs
 ```
 
 A `many` request answered outside a `finally` region is rejected; a `many` handler inside it cleans up once:

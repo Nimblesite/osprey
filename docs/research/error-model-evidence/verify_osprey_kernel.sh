@@ -178,6 +178,21 @@ total_thms += n; total_replays += r
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
 mutants = [
+    ("many-spanning-finally",
+     "  | .spanning => false\n  | .inside => true",
+     "  | .spanning => true\n  | .inside => true",
+     "multishot_finally_accepted_iff_releases_once",
+     "a many request spanning finally is accepted"),
+    ("many-try-shared",
+     "  | .failure e => ⟨.failure e, [true]⟩",
+     "  | .failure e => ⟨.failure e, [true, false]⟩",
+     "multishot_outer_try_ends_every_branch",
+     "outer try lets a later branch run"),
+    ("many-resume-escapes",
+     "  | .direct => true\n  | .closure => false",
+     "  | .direct => true\n  | .closure => true",
+     "multishot_accepted_resume_never_outlives_handler",
+     "resume captured by a closure is accepted"),
     ("nonsticky-gpu",
      "  | .none => incoming\n  | other => other",
      "  | .none => incoming\n  | _ => incoming",

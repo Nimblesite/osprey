@@ -5,7 +5,7 @@
    **Osprey's own proof kernel** (`check-batch.gc`, `check-batch.arc`,
    `check-batch.wasm`) via `verify_osprey_kernel.sh`.
 
-   Four cross-rule pillars proved here:
+   Five cross-rule pillars proved here:
    1. Rule 10 (GPU): Parametric Host–GPU exact bisimulation for thread-private
       sticky-first `try` / `?:` / `match` / `let` / `if` / `fold` / scalar user
       aborts, guarded divisor-1 replacement safety (`MIN % -1 = 0`, no hardware
@@ -26,6 +26,9 @@
       keyword); a `match` taking a `Result` apart rejects any catch-all that a
       `Failure` can reach, allows `_` only after an unguarded `Failure` arm,
       and preserves separate compilation and ordinary sum-type exhaustiveness.
+   5. Rule 11 ([MULTI-HANDLE-MANY-EXAMPLES]): the four multishot examples of
+      0017 — per-branch `try`, outer `try` ends every branch, `finally`
+      spanning rejected, second-class `resume`.
 -/
 
 namespace ErrorModelKernelProofs
@@ -807,5 +810,115 @@ theorem naming_all_cases_passes (n : Nat) (d : Bool) :
   unfold checkOrdinaryMatch
   rw [ble_refl_true n]
   rfl
+
+/-! ==========================================================================
+    PART 5 — [MULTI-HANDLE-MANY-EXAMPLES]: the four multishot examples of
+    0017-AlgebraicEffects.md, each modelled and proved with zero axioms.
+    ========================================================================== -/
+
+inductive MsFault where
+  | divideByZero
+  deriving DecidableEq
+
+inductive MsRes where
+  | success (v : Nat)
+  | failure (e : MsFault)
+  deriving DecidableEq
+
+/-- `fn divisor() = if perform Choose.pick() { 0 } else { 2 }` -/
+def msDivisor (picked : Bool) : Nat := if picked then 0 else 2
+
+/-- `try intDiv(n, d)`: a fresh `try` per entry. -/
+def msTryDiv (n d : Nat) : MsRes :=
+  match d with
+  | 0 => .failure .divideByZero
+  | d + 1 => .success (n / (d + 1))
+
+/-- The captured remainder of `both()`: `[try intDiv(10, divisor())]`. -/
+def bothBranch (picked : Bool) : List MsRes := [msTryDiv 10 (msDivisor picked)]
+
+/-- `pick => listConcat(resume(true), resume(false))` -/
+def both : List MsRes := bothBranch true ++ bothBranch false
+
+/-- `both()` keeps the faulting branch's `Failure` and the other branch's `5`. -/
+theorem multishot_both_per_branch_try :
+    both = [.failure .divideByZero, .success 5] := rfl
+
+/-- Each branch's `Result` depends only on that branch's own answer. -/
+theorem multishot_branch_result_is_branch_local (picked : Bool) :
+    bothBranch picked = [msTryDiv 10 (msDivisor picked)] := rfl
+
+/-- `outer()`: one `try` outside the `many` handler. A branch is the abort
+    payload or its value; `ran` records the branches that started. -/
+structure MsRun where
+  result : MsRes
+  ran : List Bool
+  deriving DecidableEq
+
+/-- `pick => wrapAdd(wrapMul(resume(true), 100), resume(false))`: an abort in
+    `resume(true)` leaves through the arm, so `resume(false)` never starts. -/
+def outerRun : MsRun :=
+  match msTryDiv 10 (msDivisor true) with
+  | .failure e => ⟨.failure e, [true]⟩
+  | .success a =>
+    match msTryDiv 10 (msDivisor false) with
+    | .failure e => ⟨.failure e, [true, false]⟩
+    | .success b => ⟨.success (a * 100 + b), [true, false]⟩
+
+theorem multishot_outer_try_ends_every_branch :
+    outerRun = ⟨.failure .divideByZero, [true]⟩ := rfl
+
+/-- Where the `many` handler sits relative to the `finally` region. -/
+inductive MsPlacement where
+  | spanning   -- `spanning()`: `Choose` answered outside the region
+  | inside     -- `inside()`: the whole `many` handler inside the region
+  deriving DecidableEq
+
+/-- Cleanups run for one entry: a spanning continuation contains the
+    region's exit, so each of the two resumptions releases. -/
+def msReleases : MsPlacement → Nat
+  | .spanning => 2
+  | .inside => 1
+
+/-- [MULTI-HANDLE-MANY-FINALLY]: the checker's decision. -/
+def msFinallyAccepted : MsPlacement → Bool
+  | .spanning => false
+  | .inside => true
+
+/-- The checker accepts exactly the placement that releases once. -/
+theorem multishot_finally_accepted_iff_releases_once (p : MsPlacement) :
+    msFinallyAccepted p = (msReleases p == 1) := by
+  cases p <;> rfl
+
+/-- `inside()` answers `1 + 2` with one release. -/
+theorem multishot_inside_finally_answer :
+    (if true then 1 else 2) + (if false then 1 else 2) = 3 ∧ msReleases .inside = 1 :=
+  ⟨rfl, rfl⟩
+
+/-- How an arm uses `resume`. -/
+inductive MsResumeUse where
+  | direct    -- called inside the arm
+  | closure   -- `pick => fn(x) => resume(x)`
+  deriving DecidableEq
+
+/-- Whether the continuation can run after its handler region has ended. -/
+def msOutlivesHandler : MsResumeUse → Bool
+  | .direct => false
+  | .closure => true
+
+/-- `resume` is second-class: the checker rejects a captured `resume`. -/
+def msResumeAccepted : MsResumeUse → Bool
+  | .direct => true
+  | .closure => false
+
+/-- No accepted arm lets a continuation outlive its handlers. -/
+theorem multishot_accepted_resume_never_outlives_handler (u : MsResumeUse) :
+    msResumeAccepted u = true → msOutlivesHandler u = false := by
+  cases u <;> intro h
+  · rfl
+  · cases h
+
+theorem multishot_resume_escape_rejected :
+    msResumeAccepted .closure = false := rfl
 
 end ErrorModelKernelProofs
