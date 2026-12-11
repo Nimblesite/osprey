@@ -23,7 +23,7 @@ error type ArithFault = { kind: ArithKind }
 type ArithKind = Overflow | DivideByZero | RemainderByZero
 ```
 
-The operator fixes the kind, on every backend and operand type. The fault never carries its site, so two faults in one `try` are equal; wrap each in its own `try` to tell them apart. The first fault from the left wins. Debug builds, and release builds with `--arith-trace`, record the last raise site beside the value for tools; the type is unchanged.
+The operator fixes the kind, on every backend and operand type. The fault never carries its site, so two faults of the same kind in one `try` are equal; wrap each in its own `try` to tell them apart. The first fault from the left wins. Debug builds, and release builds with `--arith-trace`, record the last raise site beside the value for tools; the type is unchanged.
 
 ## Static discharge — [ARITH-EFFECT-DISCHARGE]
 

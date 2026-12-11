@@ -40,7 +40,7 @@ match load(path) {
 
 The rule reads the lowered pattern, so it holds in every flavor. It does not fire where the checked type is a type variable.
 
-**[ERR-LINT-UNUSED]** One lint, default `warn`: a `Failure` arm that binds `error` and never uses it, or a `Result` value that is never used.
+**[ERR-LINT-UNUSED]** One lint, `allow`/`warn`/`error`, default `warn`: a `Failure` arm that binds `error` and never uses it, or a `Result` binding, parameter or statement whose value is never used.
 
 ## Dropping a failure on purpose — [ERR-DROP]
 
@@ -54,7 +54,7 @@ These three are the only drops. TypeScript spells `?:` as `unwrapOr`, Python as 
 
 ### Discarding a Result — [ERROR-RESULT-DISCARD]
 
-A `Result` in statement position, or bound to `_`, is rejected: `an unhandled Result cannot be discarded; use match or ?:`.
+A `Result` in statement position, bound to `_`, or never used is reported by [ERR-LINT-UNUSED].
 
 ## Sequencing — [BLOCK-USE-RESULT]
 
