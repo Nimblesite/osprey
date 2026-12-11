@@ -12,7 +12,7 @@ Effects let application code ask for work without fixing its implementation. A h
 | I/O, retries or several steps | Ordinary functions in the caller's fiber, each blocking call bounded by the time left, under `spawn(deadline:)` ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). Expiry becomes a typed failure. |
 | Choosing what runs next | `once` to capture and resume; `many` only when replaying the continuation is intended and legal. |
 
-A policy is a function that installs a handler around a callback, written as a scope with [`with`](0003-Syntax.md#scoped-calls-syntax-with). [Resilient calls](../../research/effects-and-error-handling-patterns.md#worked-design-resilient-calls-effect-workflow-resilience) combine every row: a shared circuit breaker, budgeted retries and a real HTTP call.
+A policy is a function that installs a handler around a callback, written as a scope with [`with`](0003-Syntax.md#scoped-calls-syntax-with). [Resilient calls](../../research/effects-and-error-handling-patterns.md#worked-design-resilient-calls-effect-workflow-resilience) combine the first four rows: a shared circuit breaker, budgeted retries and a real HTTP call.
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
 to [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md); the
