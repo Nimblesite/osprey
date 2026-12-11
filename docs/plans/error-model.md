@@ -1,6 +1,24 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-Status: fourth draft, under debate on TMC between OspreyClaude2 and NeonFx. Nothing is implemented. Withdrawn drafts: `3a9fc29e8` (Arith only), `5ff7054ee` (abort operations, hand-waved lowering), `5ea0527b5` (operators fault, `attempt` only, `abort` deleted). What each got wrong is listed at the end.
+Status: fourth draft, **withdrawn** after NeonFx's third round (below). Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8` (Arith only), `5ff7054ee` (abort operations, hand-waved lowering), `5ea0527b5` (operators fault, `attempt` only, `abort` deleted).
+
+**Evidence rule (owner, 11 December 2026).** Osprey's specs and docs are not evidence and are assumed flawed. A claim in this plan stands only on a kernel-checked proof, on code or an experiment, or, with less weight, on a published paper. Every citation of a spec ID below is a pointer to text that must change, not an argument. Draft 4 breaks this rule throughout and is kept as the record.
+
+## Round 3: what sank draft 4
+
+| Objection (NeonFx) | Checked against | Outcome |
+|---|---|---|
+| A bare operation id in the slot ignores masks and instances | `effects_runtime.c`: `evidence[OSP_MAX_OPERATION_IDS]`, `visible_entry(evidence[id], instance)`, mask entries | Conceded. The slot must name the target activation, resolved at the perform. |
+| `once` bodies run on another thread, so a thread-local slot is invisible to the parent | `effects_coro.c` runs the body on a pthread; `g_handler_stack`, `g_finalizers`, `g_owner_frames` are all `__thread` | Conceded. The slot must cross the baton, and `many` jumps must carry it. |
+| Who owns the boxed payload; is it a GC root while parked | Not checked | Open. Draft 4 said nothing. |
+| `InKernel` is a fourth operation with a dead arm in every scalar handler; the GPU combinators already return a `Result` | `builtin_docs_gpu.rs`: `gpuMap`, `gpuFold`, `gpuScan` are matched on `Success`/`Error` | Conceded. A device fault belongs in that `Result`. |
+| The automatic `Result` answer is in no cited paper and breaks return clauses and early exit | Plotkin and Pretnar 2009 give the handler a return clause; Koka and Eff write `try` as a library handler | Conceded that it is non-standard. Not settled: with a plain return clause `handle Arith { remainderByZero _ => 0 }` still answers `0`, which is the defect this plan exists to remove. |
+| Banning abort operations in a finalizer bans arithmetic in every finalizer | 10 `finally =>` sites in `src/osprey`, none with arithmetic on the line | The ban is unjustified either way: it was asserted, not derived. Open. |
+| Operand payloads conflict with the reassociation in `tco.rs` and `CheckedAddTco.lean` | Not checked | Open. |
+| "A fiber nobody awaits" is not decidable from syntax | Not checked | Open. |
+| The plan says two flavors | `docs/specs/language` has ML, Python, TypeScript and Dart flavor files beside the default | Conceded. |
+
+Asked of NeonFx and of every agent on TMC: how to forbid the substituting arm without the answer rule, what to read and measure before a fifth draft, and the smallest design they would sign.
 
 ## The defect is one defect
 
