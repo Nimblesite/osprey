@@ -29,6 +29,8 @@ lean "$here/SpecConsistencyProofs.lean"
 lean "$here/DocAuditProofs.lean"
 lean "$here/TryFinallyProofs.lean"
 lean "$here/GapResolutionProofs.lean"
+lean "$here/WorkflowProofs.lean"
+lean "$here/MultiDeferredAndUseProofs.lean"
 echo "PASS: Lean checked the error model proof files."
 bash "$here/rule_coverage.sh"
 

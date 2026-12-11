@@ -199,6 +199,10 @@ total_thms += n; total_replays += r
 n, r = check_module("WorkflowProofs", here / "WorkflowProofs.lean", require_zero_axioms=False)
 total_thms += n; total_replays += r
 
+# 12. MultiDeferredAndUseProofs: [MULTI-DEFERRED] + [BLOCK-USE] + [EFFECTS-HANDLER-STATE], axioms: none
+n, r = check_module("MultiDeferredAndUseProofs", here / "MultiDeferredAndUseProofs.lean", require_zero_axioms=True)
+total_thms += n; total_replays += r
+
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
 mutants = [
@@ -316,11 +320,11 @@ doc_audit_mutants = [
      "  | .controlOnce => true\n  | .controlAbort | .controlMany => false",
      "static_only_admits_value",
      "static stage admits control once"),
-    ("python-host-rejects-many",
-     "  | _, .controlMany => true",
-     "  | .pythonHost, .controlMany => false\n  | _, .controlMany => true",
-     "every_target_supports_many",
-     "python host rejects closure-lowered control many"),
+    ("any-target-accepts-many",
+     "  | _, .controlMany => false",
+     "  | .wasm32, .controlMany => true\n  | _, .controlMany => false",
+     "every_target_rejects_many",
+     "wasm32 accepts deferred control many"),
     ("flavor-wildcard-accepted",
      "  | .wildcardReachesFailure | .bareFailureNoPayload => false",
      "  | .wildcardReachesFailure => true\n  | .bareFailureNoPayload => false",
@@ -416,16 +420,64 @@ gap_mutants = [
      "gpu_oom_never_fabricates_empty_or_arith",
      "GPU allocation OOM fabricates empty buffer"),
 ]
+workflow_mutants = [
+    ("workflow-foreign-settles",
+     "    if ticket = owner then",
+     "    if true then",
+     "foreign_ticket_cannot_settle_probe",
+     "foreign ticket settles active probe"),
+    ("workflow-stale-gen-settles",
+     "        if reported = generation then",
+     "        if true then",
+     "stale_generation_cannot_settle_probe",
+     "stale generation settles active probe"),
+    ("workflow-deadline-retries",
+     "  if deadline ≤ now then .timeout else",
+     "  if deadline < now then .timeout else",
+     "failure_at_deadline_times_out",
+     "failure at exact deadline retries instead of timing out"),
+]
+multi_use_mutants = [
+    ("multi-deferred-accepts-many",
+     "  | .controlMany => .failure .multishotDeferred",
+     "  | .controlMany => .success .controlOnce",
+     "control_many_rejected_every_flavor",
+     "deferred control many accepted"),
+    ("multi-deferred-accepts-replay",
+     "  | .replayableControl => .failure .replayableDeferred",
+     "  | .replayableControl => .success .controlOnce",
+     "replayable_rejected_every_flavor",
+     "deferred replayable modifier accepted"),
+    ("bare-control-becomes-abort",
+     "  | .controlBare => .success .controlOnce",
+     "  | .controlBare => .success .controlAbort",
+     "bare_control_equals_control_once",
+     "bare control lowered to abort instead of once"),
+    ("use-accepts-bare-ident",
+     "  | .bareIdent | .literalExpr => false",
+     "  | .bareIdent => true\n  | .literalExpr => false",
+     "use_bare_ident_rejected",
+     "use accepts bare non-call identifier"),
+    ("use-callback-prepended",
+     "def lowerDefaultUse (callee : Nat) (args : List Nat) (binders restId : Nat) : CanonicalCall :=\n  CanonicalCall.mk callee (args.map CallArg.expr ++ [CallArg.callback binders restId])",
+     "def lowerDefaultUse (callee : Nat) (args : List Nat) (binders restId : Nat) : CanonicalCall :=\n  CanonicalCall.mk callee (CallArg.callback binders restId :: args.map CallArg.expr)",
+     "use_with_args_appends_callback_last",
+     "use prepends callback before arguments"),
+]
 spec_txt = (here / "SpecConsistencyProofs.lean").read_text()
 try_finally_txt = (here / "TryFinallyProofs.lean").read_text()
 doc_audit_txt = (here / "DocAuditProofs.lean").read_text()
 gap_txt = (here / "GapResolutionProofs.lean").read_text()
+workflow_txt = (here / "WorkflowProofs.lean").read_text()
+multi_use_txt = (here / "MultiDeferredAndUseProofs.lean").read_text()
 for src_txt, mname, old, new, theorem, why in (
     [(src_txt, *m) for m in mutants]
     + [(spec_txt, *m) for m in spec_mutants]
     + [(doc_audit_txt, *m) for m in doc_audit_mutants]
     + [(try_finally_txt, *m) for m in try_finally_mutants]
     + [(gap_txt, *m) for m in gap_mutants]
+    + [(workflow_txt, *m) for m in workflow_mutants]
+    + [(multi_use_txt, *m) for m in multi_use_mutants]
 ):
     assert old in src_txt, f"mutant needle missing: {mname}"
     mf = build / f"mutant_{mname}.lean"
@@ -443,6 +495,6 @@ for src_txt, mname, old, new, theorem, why in (
     print(f"REJECTED mutant {mname:26s} ({why})")
 
 dt = time.perf_counter() - t0
-total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants) + len(try_finally_mutants) + len(gap_mutants)
+total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants) + len(try_finally_mutants) + len(gap_mutants) + len(workflow_mutants) + len(multi_use_mutants)
 print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {total_mutants} mutants rejected in {dt:.1f}s")
 PY
