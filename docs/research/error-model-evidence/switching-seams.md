@@ -22,3 +22,4 @@ Inside the ONE semantic core, callers already switch freely per function/module 
 ## 3. What MUST NOT Be Switched by a Flag (Complexity Trap)
 
 Do **not** add a flag that changes core typing rules (e.g., `+` returns `Result` vs `+` performs `Arith` vs `+` is unbounded `BigInt`, or resumable vs abortive `Arith`). That forks every function signature, stdlib API, package on `osprey-packages`, and Lean 4 semantics into N mutually incompatible languages.
+
