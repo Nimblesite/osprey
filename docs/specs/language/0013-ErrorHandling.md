@@ -20,7 +20,7 @@ A `Result` prints as `Success(<value>)` or `Failure(<error>)`, each side rendere
 
 ## Handling a failure — [ERR-MATCH]
 
-A `match` is exhaustive over the types it takes apart, `E` included. **A catch-all that can reach a `Failure` is a compile error**: an arm a `Failure` can reach must write `Failure { error }` or `Failure { error: _ }`, not `_`, a bare variable, a bare `Failure`, an omitted field, `..`, `...rest` or an or-pattern alternative of these.
+Match payloads use ordinary exhaustiveness. At each position where an arm names a Result constructor, every reachable failure must match `Failure` with an explicit `error` field. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure is a compile error.
 
 ```osprey
 type LoadError = Arith { fault: ArithFault } | Parse { at: int }
@@ -32,7 +32,7 @@ match load(path) {
 }
 ```
 
-The check reads lowered patterns, so it holds in every flavor, and it does not fire where the checked type is a type variable.
+The check reads lowered patterns in every flavor and skips type variables. A match can bind and forward a whole Result without inspecting it.
 
 **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint (`allow`, `warn` or `error`, default `warn`) reports an unused `Failure` payload binding or an unused `Result` binding, parameter or statement.
 
@@ -44,7 +44,7 @@ The check reads lowered patterns, so it holds in every flavor, and it does not f
 | `orDefault(r, d)` | same, `d` evaluated first |
 | `discardError(r)` | `Option<T>` |
 
-These three are the only drops. TypeScript spells `?:` as `unwrapOr`, Python as `unwrap_or`. The boolean ternary `{ c } ? a : b` is unrelated.
+TypeScript spells `?:` as `unwrapOr` and Python spells it `unwrap_or`.
 
 ## Sequencing — [BLOCK-USE-RESULT]
 

@@ -307,7 +307,7 @@ match calculation {
 }
 ```
 
-A catch-all that can reach a `Failure` is a compile error ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)). Arithmetic yields a `Result` only under `try`.
+A catch-all that reaches a `Failure` at an inspected Result position is a compile error ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)).
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 
