@@ -154,7 +154,7 @@ A deadline belongs to a fiber: `spawn(deadline: d) e` ([ERR-DEADLINE](0011-Light
   deterministic-mode tie-breaking with it.
 
 ```osprey
-let page = await(spawn(deadline: 500ms) fetch(url)) ?: cachedPage
+let page = await(spawn(deadline: d) fetch(url)) ?: cachedPage
 
 let nearest = scope {
     race(spawn probe(mirrorA), spawn probe(mirrorB))

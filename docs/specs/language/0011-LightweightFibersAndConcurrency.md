@@ -52,12 +52,12 @@ NOT be released while any handle to the fiber is still held.
 
 Code that can run for ever is not algebraic. Divergence is the effect `div`: a function has it when it loops or recurses without a decreasing argument the checker sees, calls a `div` function, or calls an `extern` not declared total. The check is conservative.
 
-- An algebraic body needs no deadline: `spawn e` is `Fiber<T>`.
-- A `div` body needs `spawn(deadline: d) e`, of type `Fiber<Result<T, DeadlineExceeded>>`, or the long-lived `spawnDaemon(token) e`. An undated `spawn` of a `div` body is a compile error.
-- `div` code polls a monotonic clock at every loop back-edge and call. At or after the deadline it raises the sealed deadline abort, which runs pending `finally` clauses and ends the fiber. Expiry wins a tie with return.
-- Osprey's blocking primitives (`recv`, `select`, `await`, `sleep`, runtime I/O) wake at the deadline. An opaque C call cannot be preempted once entered.
-- The deadline belongs to the fiber: cloning or resuming a continuation spends budget and is allowed only before the deadline.
-- Handler arms, `finally` clauses, C callbacks and GPU kernels reject `div`.
+- An algebraic body needs neither a deadline nor polls. `spawn e` is `Fiber<T>`.
+- A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, or the explicit daemon form `spawnDaemon(token) e`. `DeadlineExceeded` is a declared error type.
+- A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses and ends the fiber. A result committed before expiry survives cleanup.
+- Blocking Osprey primitives wake at the deadline. Opaque C calls that cannot be interrupted are outside the wall-clock bound.
+- Cloning or resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Cleanup releases every outstanding copy once.
+- Handler arms, `finally`, C callbacks and GPU kernels reject `div`. The resumed body's `div` belongs to the `handle` expression.
 
 ## How many fibers and channels [CONCURRENCY-HANDLES]
 
