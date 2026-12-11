@@ -16,5 +16,21 @@ build n =
 
 joined xs = foldList xs "" (\(acc, s) => acc + s + "|")
 
+(* A list literal passed AS an operation's argument escapes the scope that
+   knew its flat layout: the arm stores it, and printing it read the flat
+   header as a runtime list and segfaulted (GC and ARC, 0.39.2). *)
+effect Swap
+    swap : List<string> => Unit
+
+swapped first =
+    mut held = [""]
+    handle Swap
+        swap found =>
+            held := found
+    perform Swap.swap [first, "y", "z"]
+    held
+
 made = build 3
 print "${length made} ${joined made}"
+got = swapped "x"
+print "${got} ${length got} ${joined got} ${swapped ""}"
