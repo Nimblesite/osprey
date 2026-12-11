@@ -1,0 +1,11 @@
+// A handler arm that never returns. Under [ERR-MODEL-SEVEN-DEADLINE] this is
+// not an algebraic handler and must not compile: the arm has `div` in its row.
+// 0.39.2 tracks no divergence, so it compiles, and nothing can stop it.
+effect Ask { ask: fn() -> int }
+
+fn spin(n: int) -> int = spin(wrapAdd(n, 1))
+
+fn main() = {
+    handle Ask { ask => spin(0) }
+    print("answer=${perform Ask.ask()}")
+}

@@ -1,0 +1,366 @@
+/- [ERR-MODEL-SEVEN-DEADLINE] Code that can run for ever is not algebraic, and a
+   fiber whose deadline has passed stops within a bound all the same.
+
+   Part one is the definition. A computation with algebraic effects is a
+   well-founded tree: it returns, or it performs an operation and continues in
+   one of that operation's subtrees (Plotkin and Power; Bauer, "What is
+   algebraic about algebraic effects and handlers?": "the set of well-founded
+   trees built inductively"). `forever_is_not_algebraic` proves the owner's
+   sentence, "effects that can continue forever are NOT algebraic by
+   definition": no tree has an infinite run. So divergence is not something a
+   handler arm may do and still be a handler. It is a separate effect, `div`
+   (Plotkin and Pretnar add it as an extra operation, "div : 1 -> 0
+   representing nontermination", and leave the category of sets to do it),
+   and the checker tracks it in the row.
+
+   Part two is the scheduler model, and it keeps the two kinds of code apart.
+   `running false left` is algebraic code: `left` bounds the steps to its
+   return, it has no poll and needs none. `running true left` is code with
+   `div` in its row: the compiler puts a poll at every loop back-edge and call,
+   and `left` counts the steps before the next poll is forced. Only a poll
+   that passes can give a fiber more steps, and only `div` code has one.
+   Handler arms and `finally` clauses are algebraic by rule (no `div` in their
+   rows), which is why `cleaning` is a plain count and not an assumption.
+
+   A scheduler step is a step of this fiber (`FiberStep`) or of anything else
+   (`Tick`: other fibers run, the clock moves). There is no yield step: every
+   theorem holds for code that never yields. `copies` is the number of
+   multishot continuation copies the fiber holds. The deadline and the poll
+   budget belong to the fiber, not to a continuation, so capturing, cloning
+   and resuming a copy are ordinary steps that spend budget and can never buy
+   time; each copy is released once, in cleanup.
+
+   Assumptions, all of them: the clock never goes backwards and no other
+   fiber changes this fiber's state (`Tick`); polls in `div` code are at most
+   `K` steps apart; cleanup takes at most `C` steps plus one per copy.
+   Fairness is not assumed: the bounds count this fiber's own steps, and a
+   scheduler that runs the fiber once in every `F` steps multiplies them by
+   `F`, which is arithmetic not proved here.
+
+   The theorems: a fiber that is algebraic or past its deadline burns fuel on
+   every step (`fiber_step_burns_fuel`), so it takes at most `fuel` more
+   steps (`steps_bounded`, `fuel_at_most`) and is then `done`
+   (`terminal_within_bound`), with every copy released
+   (`done_holds_no_copies`); algebraic code needs no deadline for this
+   (`algebraic_needs_no_deadline`); `div` code before its deadline has no
+   bound at all (`diverging_unbounded_before_deadline`), so the deadline is
+   what stops it; the abort is delivered within `left + 1` steps
+   (`cancellation_delivered`); an unfinished fiber can always step
+   (`not_done_can_step`); `done` takes no step (`done_is_final`).
+
+   The model covers the rule, not emitted code: 0.39.2 emits no poll, tracks
+   no `div` and has no fiber deadline, so there is no IR to tie this to yet. -/
+namespace FiberDeadline
+
+/-! Part one: algebraic means well-founded. -/
+
+/-- A computation over operations `Op`, each answered with a `B`, returning an `A`. -/
+inductive Tree (Op B A : Type) where
+  | ret : A → Tree Op B A
+  | op : Op → (B → Tree Op B A) → Tree Op B A
+
+variable {Op B A : Type}
+
+/-- `Child s t`: after one operation answered, `t` continues as `s`. -/
+inductive Child : Tree Op B A → Tree Op B A → Prop
+  | answer (o : Op) (k : B → Tree Op B A) (b : B) : Child (k b) (.op o k)
+
+theorem tree_accessible (t : Tree Op B A) : Acc Child t := by
+  induction t with
+  | ret a => exact ⟨_, fun s child => nomatch child⟩
+  | op o k ih =>
+    refine ⟨_, fun s child => ?_⟩
+    cases child with
+    | answer _ _ b => exact ih b
+
+theorem no_chain_from {t : Tree Op B A} (acc : Acc Child t) :
+    ∀ (run : Nat → Tree Op B A) (n : Nat), run n = t →
+      (∀ i, Child (run (i + 1)) (run i)) → False := by
+  induction acc with
+  | intro t _ ih =>
+    intro run n here chain
+    exact ih (run (n + 1)) (here ▸ chain n) run (n + 1) rfl chain
+
+/-- A computation that can continue for ever is not algebraic: no tree has an infinite run. -/
+theorem forever_is_not_algebraic (run : Nat → Tree Op B A)
+    (chain : ∀ i, Child (run (i + 1)) (run i)) : False :=
+  no_chain_from (tree_accessible (run 0)) run 0 rfl chain
+
+/-! Part two: the scheduler. -/
+
+inductive Phase where
+  | running (div : Bool) (left : Nat)
+  | cleaning (left : Nat)
+  | done
+
+structure World where
+  clock : Nat
+  phase : Phase
+  copies : Nat
+
+/-- One step of the fiber. `K` is the poll bound, `C` the cleanup bound, `d` the deadline. -/
+inductive FiberStep (K C d : Nat) : World → World → Prop
+  | work {t left m : Nat} {div : Bool} :
+      FiberStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m⟩
+  | clone {t left m : Nat} {div : Bool} :
+      FiberStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩
+  | resume {t left m : Nat} {div : Bool} :
+      FiberStep K C d ⟨t, .running div (left + 1), m + 1⟩ ⟨t, .running div left, m⟩
+  | pollPass {t left m : Nat} : t < d →
+      FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .running true K, m⟩
+  | pollCancel {t left m c : Nat} : d ≤ t → c ≤ C →
+      FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .cleaning c, m⟩
+  | ret {t left m c : Nat} {div : Bool} : c ≤ C →
+      FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning c, m⟩
+  | clean {t c m : Nat} : FiberStep K C d ⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning c, m⟩
+  | drop {t c m : Nat} : FiberStep K C d ⟨t, .cleaning c, m + 1⟩ ⟨t, .cleaning c, m⟩
+  | finish {t : Nat} : FiberStep K C d ⟨t, .cleaning 0, 0⟩ ⟨t, .done, 0⟩
+
+/-- A step of anything else: the clock may move forward, this fiber does not change. -/
+inductive Tick : World → World → Prop
+  | tick {t t' m : Nat} {p : Phase} : t ≤ t' → Tick ⟨t, p, m⟩ ⟨t', p, m⟩
+
+/-- A scheduler run, counting this fiber's own steps. -/
+inductive Run (K C d : Nat) : World → Nat → World → Prop
+  | stop {w : World} : Run K C d w 0 w
+  | tick {w mid w' : World} {n : Nat} : Tick w mid → Run K C d mid n w' → Run K C d w n w'
+  | fiber {w mid w' : World} {n : Nat} :
+      FiberStep K C d w mid → Run K C d mid n w' → Run K C d w (n + 1) w'
+
+/-- Code with no `div` in its row, cleanup, or nothing. -/
+def Algebraic : Phase → Prop
+  | .running true _ => False
+  | _ => True
+
+/-- Nothing can give this fiber more steps: it is algebraic, or its deadline has passed. -/
+def Settled (d : Nat) (w : World) : Prop := d ≤ w.clock ∨ Algebraic w.phase
+
+/-- The most steps the fiber can still take once settled. -/
+def fuel (C : Nat) (w : World) : Nat :=
+  match w.phase with
+  | .running _ left => (C + 2) + w.copies + left + left
+  | .cleaning c => (c + 1) + w.copies
+  | .done => 0
+
+variable {K C d : Nat}
+
+theorem tick_keeps_settled {w w' : World} (step : Tick w w') (settled : Settled d w) :
+    Settled d w' := by
+  cases step with
+  | tick later => exact settled.elim (fun expired => .inl (Nat.le_trans expired later)) .inr
+
+theorem algebraic_running {div : Bool} {left left' : Nat}
+    (alg : Algebraic (.running div left)) : Algebraic (.running div left') := by
+  cases div with
+  | false => exact trivial
+  | true => exact alg.elim
+
+theorem fiber_step_keeps_settled {w w' : World} (step : FiberStep K C d w w')
+    (settled : Settled d w) : Settled d w' := by
+  cases step with
+  | work => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
+  | clone => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
+  | resume => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
+  | pollPass _ => exact settled.elim .inl fun alg => alg.elim
+  | pollCancel _ _ => exact .inr trivial
+  | ret _ => exact .inr trivial
+  | clean => exact .inr trivial
+  | drop => exact .inr trivial
+  | finish => exact .inr trivial
+
+theorem two_more (a left : Nat) : a + (left + 1) + (left + 1) = (a + left + left) + 2 :=
+  congrArg Nat.succ (Nat.succ_add (a + left) left)
+
+theorem one_more (a left : Nat) : a + 1 + left + left = (a + left + left) + 1 := by
+  rw [Nat.succ_add a left, Nat.succ_add (a + left) left]
+
+theorem work_burns (a left : Nat) : a + left + left < a + (left + 1) + (left + 1) := by
+  rw [two_more]; exact Nat.lt_succ_of_lt (Nat.lt_succ_self _)
+
+theorem clone_burns (a left : Nat) : a + 1 + left + left < a + (left + 1) + (left + 1) := by
+  rw [two_more, one_more]; exact Nat.lt_succ_self _
+
+theorem resume_burns (a left : Nat) : a + left + left < a + 1 + (left + 1) + (left + 1) := by
+  rw [two_more (a + 1), one_more]
+  exact Nat.lt_succ_of_lt (Nat.lt_succ_of_lt (Nat.lt_succ_self _))
+
+theorem cleanup_fits {c m left : Nat} (bound : c ≤ C) :
+    (c + 1) + m < (C + 2) + m + left + left :=
+  Nat.lt_of_lt_of_le
+    (Nat.add_lt_add_right (Nat.succ_le_succ (Nat.succ_le_succ bound)) m)
+    (Nat.le_trans (Nat.le_add_right _ left) (Nat.le_add_right _ left))
+
+/-- A settled fiber burns fuel on every step: no poll can pass, and a copy buys nothing. -/
+theorem fiber_step_burns_fuel {w w' : World} (step : FiberStep K C d w w')
+    (settled : Settled d w) : fuel C w' < fuel C w := by
+  cases step with
+  | @work t left m div =>
+    exact work_burns ((C + 2) + m) left
+  | @clone t left m div =>
+    exact clone_burns ((C + 2) + m) left
+  | @resume t left m div =>
+    exact resume_burns ((C + 2) + m) left
+  | pollPass early =>
+    exact settled.elim
+      (fun expired => absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _))
+      (fun alg => alg.elim)
+  | pollCancel _ bound => exact cleanup_fits bound
+  | ret bound => exact cleanup_fits bound
+  | @clean t c m => exact Nat.add_lt_add_right (Nat.lt_succ_self (c + 1)) m
+  | @drop t c m => exact Nat.lt_succ_self _
+  | finish => exact Nat.succ_pos 0
+
+theorem tick_keeps_fuel {w w' : World} (step : Tick w w') : fuel C w' = fuel C w := by
+  cases step with
+  | tick _ => rfl
+
+/-- A settled fiber takes at most `fuel` more steps, whatever else runs. -/
+theorem steps_bounded {w w' : World} {n : Nat} (run : Run K C d w n w')
+    (settled : Settled d w) : n + fuel C w' ≤ fuel C w := by
+  induction run with
+  | stop => exact Nat.le_of_eq (Nat.zero_add _)
+  | tick step _ ih =>
+    exact tick_keeps_fuel (C := C) step ▸ ih (tick_keeps_settled step settled)
+  | @fiber w mid w' n step _ ih =>
+    have rest : n + fuel C w' ≤ fuel C mid := ih (fiber_step_keeps_settled step settled)
+    have burn : fuel C mid < fuel C w := fiber_step_burns_fuel step settled
+    have moved : n + 1 + fuel C w' = (n + fuel C w') + 1 := Nat.succ_add n _
+    exact moved ▸ Nat.le_trans (Nat.succ_le_succ rest) burn
+
+/-- From any state the compiler can produce, the fuel is at most `C + 2 + copies + 2K`. -/
+theorem fuel_at_most {t left m : Nat} {div : Bool} (inBudget : left ≤ K) :
+    fuel C ⟨t, .running div left, m⟩ ≤ (C + 2) + m + K + K :=
+  Nat.add_le_add (Nat.add_le_add_left inBudget _) inBudget
+
+theorem no_fuel_is_done {w : World} (empty : fuel C w = 0) : w.phase = .done := by
+  cases w with
+  | mk t p m =>
+    cases p with
+    | running div left =>
+      have base : C + 2 = 0 :=
+        (Nat.add_eq_zero_iff.mp (Nat.add_eq_zero_iff.mp (Nat.add_eq_zero_iff.mp empty).1).1).1
+      exact nomatch base
+    | cleaning c => exact nomatch (Nat.add_eq_zero_iff.mp empty).1
+    | done => rfl
+
+theorem nothing_left {n k : Nat} (fits : n + k ≤ n) : k = 0 := by
+  cases k with
+  | zero => rfl
+  | succ k =>
+    exact absurd (Nat.lt_of_lt_of_le (Nat.lt_add_of_pos_right (Nat.succ_pos k)) fits)
+      (Nat.lt_irrefl n)
+
+/-- Liveness with a bound: after `fuel` of its own steps a settled fiber is done. -/
+theorem terminal_within_bound {w w' : World} {n : Nat} (run : Run K C d w n w')
+    (settled : Settled d w) (enough : fuel C w ≤ n) : w'.phase = .done :=
+  no_fuel_is_done (nothing_left (Nat.le_trans (steps_bounded run settled) enough))
+
+/-- Algebraic code stops on its own: no deadline, no poll, no clock in the statement. -/
+theorem algebraic_needs_no_deadline {w w' : World} {n : Nat} (run : Run K C d w n w')
+    (alg : Algebraic w.phase) (enough : fuel C w ≤ n) : w'.phase = .done :=
+  terminal_within_bound run (.inr alg) enough
+
+/-- `div` code before its deadline has no bound: it can take any number of steps. -/
+theorem diverging_unbounded_before_deadline {t m : Nat} (early : t < d) :
+    ∀ (n left : Nat), Run K C d ⟨t, .running true left, m⟩ n ⟨t, .running true (if n = 0 then left else K), m⟩
+  | 0, _ => .stop
+  | 1, _ => .fiber (.pollPass early) .stop
+  | n + 2, _ => .fiber (.pollPass early) (diverging_unbounded_before_deadline early (n + 1) K)
+
+/-- A finished fiber takes no further step. -/
+theorem done_is_final {t m : Nat} {w' : World} : ¬ FiberStep K C d ⟨t, .done, m⟩ w' :=
+  fun step => nomatch step
+
+/-- Every copy was released by the time the fiber is done: nothing is left to resume. -/
+theorem done_holds_no_copies {w w' : World} (step : FiberStep K C d w w')
+    (finished : w'.phase = .done) : w'.copies = 0 := by
+  cases step with
+  | finish => rfl
+  | work => exact nomatch finished
+  | clone => exact nomatch finished
+  | resume => exact nomatch finished
+  | pollPass _ => exact nomatch finished
+  | pollCancel _ _ => exact nomatch finished
+  | ret _ => exact nomatch finished
+  | clean => exact nomatch finished
+  | drop => exact nomatch finished
+
+/-- An unfinished fiber can always take a step: it cannot hang short of `done`. -/
+theorem not_done_can_step {t m : Nat} {p : Phase} (unfinished : p ≠ .done) :
+    ∃ w', FiberStep K C d ⟨t, p, m⟩ w' :=
+  match p, m, unfinished with
+  | .running _ _, _, _ => ⟨_, .ret (c := 0) (Nat.zero_le C)⟩
+  | .cleaning (_ + 1), _, _ => ⟨_, .clean⟩
+  | .cleaning 0, _ + 1, _ => ⟨_, .drop⟩
+  | .cleaning 0, 0, _ => ⟨_, .finish⟩
+  | .done, _, isDone => absurd rfl isDone
+
+/-- The fiber has left its own code: the abort was raised or it returned. -/
+def Stopped : Phase → Prop
+  | .running _ _ => False
+  | _ => True
+
+theorem fiber_step_keeps_stopped {w w' : World} (step : FiberStep K C d w w')
+    (stopped : Stopped w.phase) : Stopped w'.phase := by
+  cases step with
+  | work => exact stopped.elim
+  | clone => exact stopped.elim
+  | resume => exact stopped.elim
+  | pollPass _ => exact stopped.elim
+  | pollCancel _ _ => exact stopped.elim
+  | ret _ => exact stopped.elim
+  | clean => exact trivial
+  | drop => exact trivial
+  | finish => exact trivial
+
+theorem run_keeps_stopped {w w' : World} {n : Nat} (run : Run K C d w n w')
+    (stopped : Stopped w.phase) : Stopped w'.phase := by
+  induction run with
+  | stop => exact stopped
+  | tick step _ ih =>
+    cases step with
+    | tick _ => exact ih stopped
+  | fiber step _ ih => exact ih (fiber_step_keeps_stopped step stopped)
+
+theorem spent_one {n left' l : Nat} (spent : n + left' ≤ l) : n + 1 + left' ≤ l + 1 :=
+  (Nat.succ_add n left') ▸ Nat.succ_le_succ spent
+
+/-- While the fiber is still in its own code after the deadline, its poll budget pays
+    for every step, whether it works, clones a continuation or resumes one. -/
+theorem still_running_spent {w w' : World} {n left left' : Nat} {div div' : Bool}
+    (run : Run K C d w n w') (expired : d ≤ w.clock) (start : w.phase = .running div left)
+    (still : w'.phase = .running div' left') : n + left' ≤ left := by
+  induction run generalizing left div with
+  | stop =>
+    have same : Phase.running div left = Phase.running div' left' := start.symm.trans still
+    exact (Phase.running.inj same).2 ▸ Nat.le_of_eq (Nat.zero_add _)
+  | tick step _ ih =>
+    cases step with
+    | tick later => exact ih (Nat.le_trans expired later) start still
+  | @fiber w mid w' n step rest ih =>
+    cases step with
+    | work => exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
+    | clone => exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
+    | resume => exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
+    | pollPass early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
+    | pollCancel _ _ =>
+      exact absurd (show Stopped (Phase.running div' left') from still ▸ run_keeps_stopped rest trivial) id
+    | ret _ =>
+      exact absurd (show Stopped (Phase.running div' left') from still ▸ run_keeps_stopped rest trivial) id
+    | clean => exact nomatch start
+    | drop => exact nomatch start
+    | finish => exact nomatch start
+
+/-- Cancellation is delivered: after more than `left` of its own steps past the deadline
+    the fiber is out of its own code, however many continuation copies it held or made. -/
+theorem cancellation_delivered {w w' : World} {n left : Nat} {div : Bool}
+    (run : Run K C d w n w') (expired : d ≤ w.clock) (start : w.phase = .running div left)
+    (more : left < n) : Stopped w'.phase :=
+  match stillPhase : w'.phase with
+  | .running _ left' =>
+    absurd (Nat.lt_of_lt_of_le more (Nat.le_trans (Nat.le_add_right n left')
+      (still_running_spent run expired start stillPhase))) (Nat.lt_irrefl _)
+  | .cleaning _ => trivial
+  | .done => trivial
+
+end FiberDeadline

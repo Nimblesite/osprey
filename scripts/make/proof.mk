@@ -299,6 +299,18 @@ FIBER_DEADLOCK_THEOREMS := step_keeps_known step_keeps_live step_keeps_stuck stu
 # The mutant lets a fiber wake a waiter on a channel it cannot name.
 FIBER_WAKE_EDIT := s/: Runs w g → Reach w g c → w.waits f c →/: Runs w g → w.waits f c →/
 FIBER_WAKE_MARK := : Runs w g → w.waits f c →
+# [ERR-MODEL-SEVEN-DEADLINE] Code that can run for ever is not algebraic, and a fiber that is
+# algebraic or past its deadline stops within a bound, whatever continuation copies it holds.
+FIBER_DEADLINE_THEOREMS := forever_is_not_algebraic fiber_step_burns_fuel steps_bounded fuel_at_most terminal_within_bound
+FIBER_DEADLINE_THEOREMS += algebraic_needs_no_deadline diverging_unbounded_before_deadline done_is_final done_holds_no_copies
+FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered
+# The mutants: the poll loses its deadline check, cleanup loops, and cloning a continuation is free.
+FIBER_NOCHECK_EDIT := s/| pollPass {t left m : Nat} : t < d →/| pollPass {t left m : Nat} :/
+FIBER_NOCHECK_MARK := | pollPass {t left m : Nat} :
+FIBER_CLEANLOOP_EDIT := s/⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning c, m⟩/⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning (c + 1), m⟩/
+FIBER_CLEANLOOP_MARK := ⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning (c + 1), m⟩
+FIBER_FREECLONE_EDIT := s/⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩/⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩/
+FIBER_FREECLONE_MARK := ⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩
 
 _test_fiber_proofs: $(PROOF_BATCH_TARGETS)
 	$(MAKE) _check_fiber_proofs
@@ -339,3 +351,7 @@ _check_fiber_proofs:
 	$(call kernel_rejects_mutant,FiberLifetime,early,$(FIBER_EARLY_EDIT),$(FIBER_EARLY_MARK),a shared handle is freed under its last sharer)
 	$(call kernel_check_theorems,FiberDeadlock,$(FIBER_DEADLOCK_THEOREMS))
 	$(call kernel_rejects_mutant,FiberDeadlock,wake,$(FIBER_WAKE_EDIT),$(FIBER_WAKE_MARK),a fiber wakes a waiter on a channel it cannot name)
+	$(call kernel_check_theorems,FiberDeadline,$(FIBER_DEADLINE_THEOREMS))
+	$(call kernel_rejects_mutant,FiberDeadline,nocheck,$(FIBER_NOCHECK_EDIT),$(FIBER_NOCHECK_MARK),the poll no longer compares the clock with the deadline)
+	$(call kernel_rejects_mutant,FiberDeadline,cleanloop,$(FIBER_CLEANLOOP_EDIT),$(FIBER_CLEANLOOP_MARK),cleanup loops for ever)
+	$(call kernel_rejects_mutant,FiberDeadline,freeclone,$(FIBER_FREECLONE_EDIT),$(FIBER_FREECLONE_MARK),cloning a continuation spends no budget)
