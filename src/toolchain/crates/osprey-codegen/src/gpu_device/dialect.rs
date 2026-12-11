@@ -2,7 +2,7 @@
 //! literals, the two binary-operator tables, the desugared `?:` gather and the
 //! boolean `match` [GPU-BACKEND-DEVICE].
 
-use super::emit::Emitted;
+use super::emit::{Emitted, Emitter};
 use super::Ty;
 use osprey_ast::{Expr, MatchArm, Pattern};
 use osprey_types::numeric::Numeric;
@@ -109,14 +109,20 @@ pub(super) fn bool_arms(arms: &[MatchArm]) -> Option<(&Expr, &Expr)> {
     })
 }
 
-pub(super) fn int_binary(op: &str, n: Numeric, l: &str, r: &str) -> Emitted {
+pub(super) fn int_binary(
+    emitter: &mut Emitter<'_>,
+    op: &str,
+    n: Numeric,
+    l: &str,
+    r: &str,
+) -> Emitted {
     let suffix = super::numeric::suffix(n);
     Ok(match op {
-        "+" => (Ty::Num(n), format!("osprey_add{suffix}({l}, {r}, fault)")),
-        "-" => (Ty::Num(n), format!("osprey_sub{suffix}({l}, {r}, fault)")),
-        "*" => (Ty::Num(n), format!("osprey_mul{suffix}({l}, {r}, fault)")),
-        "%" => (Ty::Num(n), format!("osprey_rem{suffix}({l}, {r}, fault)")),
-        "/" => (
+        "+" => emitter.checked(Ty::Num(n), format!("osprey_add{suffix}({l}, {r}, fault)")),
+        "-" => emitter.checked(Ty::Num(n), format!("osprey_sub{suffix}({l}, {r}, fault)")),
+        "*" => emitter.checked(Ty::Num(n), format!("osprey_mul{suffix}({l}, {r}, fault)")),
+        "%" => emitter.checked(Ty::Num(n), format!("osprey_rem{suffix}({l}, {r}, fault)")),
+        "/" => emitter.checked(
             Ty::FLOAT,
             format!("osprey_fdiv(from_long((long)({l})), from_long((long)({r})), fault)"),
         ),
@@ -125,15 +131,21 @@ pub(super) fn int_binary(op: &str, n: Numeric, l: &str, r: &str) -> Emitted {
     })
 }
 
-pub(super) fn float_binary(op: &str, n: Numeric, l: &str, r: &str) -> Emitted {
+pub(super) fn float_binary(
+    emitter: &mut Emitter<'_>,
+    op: &str,
+    n: Numeric,
+    l: &str,
+    r: &str,
+) -> Emitted {
     let compute = n.float_compute();
     Ok(match compute {
         Numeric::FLOAT => match op {
             "+" => (Ty::FLOAT, format!("add64({l}, {r})")),
             "-" => (Ty::FLOAT, format!("sub64({l}, {r})")),
             "*" => (Ty::FLOAT, format!("multiply64({l}, {r})")),
-            "/" => (Ty::FLOAT, format!("osprey_fdiv({l}, {r}, fault)")),
-            "%" => (Ty::FLOAT, format!("osprey_frem({l}, {r}, fault)")),
+            "/" => emitter.checked(Ty::FLOAT, format!("osprey_fdiv({l}, {r}, fault)")),
+            "%" => emitter.checked(Ty::FLOAT, format!("osprey_frem({l}, {r}, fault)")),
             "==" => (Ty::Bool, format!("eq64({l}, {r})")),
             "!=" => (Ty::Bool, format!("(!eq64({l}, {r}))")),
             "<" => (Ty::Bool, format!("lt64({l}, {r})")),
@@ -144,8 +156,8 @@ pub(super) fn float_binary(op: &str, n: Numeric, l: &str, r: &str) -> Emitted {
         },
         _ => match op {
             "+" | "-" | "*" => (Ty::Num(compute), format!("((float)(({l}) {op} ({r})))")),
-            "/" => (Ty::Num(compute), format!("osprey_fdiv32({l}, {r}, fault)")),
-            "%" => (Ty::Num(compute), format!("osprey_frem32({l}, {r}, fault)")),
+            "/" => emitter.checked(Ty::Num(compute), format!("osprey_fdiv32({l}, {r}, fault)")),
+            "%" => emitter.checked(Ty::Num(compute), format!("osprey_frem32({l}, {r}, fault)")),
             "==" | "!=" | "<" | "<=" | ">" | ">=" => (Ty::Bool, format!("(({l}) {op} ({r}))")),
             _ => return Err(format!("`{op}` over floats has no device form")),
         },

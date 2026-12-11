@@ -69,7 +69,12 @@ pub(super) fn state_word(ty: Ty, value: &str) -> String {
 /// `widen32`; integer narrowing records overflow before the device cast.
 /// A `float16` target rounds once from the source width, then widens exactly
 /// to its binary32 compute type ([GPU-DEVICE-NATIVE]).
-pub(super) fn convert(target: Ty, source: Ty, value: &str) -> Option<(Ty, String)> {
+pub(super) fn convert(
+    emitter: &mut Emitter<'_>,
+    target: Ty,
+    source: Ty,
+    value: &str,
+) -> Option<(Ty, String)> {
     let Ty::Num(t) = target else { return None };
     let Ty::Num(s) = source else { return None };
     let compute = target.compute();
@@ -89,7 +94,10 @@ pub(super) fn convert(target: Ty, source: Ty, value: &str) -> Option<(Ty, String
             (Numeric::FLOAT, _) if s.is_integer() => format!("from_long((long)({value}))"),
             (Numeric::FLOAT32, _) if s.is_integer() => format!("((float)({value}))"),
             (_, _) if t.is_integer() && s.is_integer() => {
-                format!("osprey_convert{}((long)({value}), fault)", suffix(t))
+                return Some(emitter.checked(
+                    compute,
+                    format!("osprey_convert{}((long)({value}), fault)", suffix(t)),
+                ));
             }
             _ => return None,
         }
@@ -104,10 +112,10 @@ fn conversion(name: &str) -> Option<Numeric> {
 
 /// Unary builtins whose device form exists for every scalar type: the named
 /// conversions and the binary32 math entries.
-pub(super) fn builtin(name: &str, values: &[(Ty, String)]) -> Option<Emitted> {
+fn builtin(emitter: &mut Emitter<'_>, name: &str, values: &[(Ty, String)]) -> Option<Emitted> {
     let [(ty, value)] = values else { return None };
     if let Some(target) = conversion(name) {
-        return convert(Ty::Num(target), *ty, value).map(|(ty, text)| Ok((ty, text)));
+        return convert(emitter, Ty::Num(target), *ty, value).map(Ok);
     }
     if matches!(*ty, Ty::Num(Numeric::FLOAT32))
         && matches!(name, "sqrt" | "exp" | "ln" | "tanh" | "abs")
@@ -134,15 +142,16 @@ impl Emitter<'_> {
             .iter()
             .map(|argument| self.expression(argument))
             .collect::<Result<Vec<_>, _>>()?;
-        if let Some(result) = builtin(name, &values) {
+        if let Some(result) = builtin(self, name, &values) {
             return result;
         }
         let unary = |ty: Ty, text: String| Ok((ty, text));
         match (name, values.as_slice()) {
-            ("intDiv", [(Ty::Num(n), a), (Ty::Num(m), b)]) if n == m && n.is_integer() => unary(
-                Ty::Num(*n),
-                format!("osprey_div{}({a}, {b}, fault)", suffix(*n)),
-            ),
+            ("intDiv", [(Ty::Num(n), a), (Ty::Num(m), b)]) if n == m && n.is_integer() => Ok(self
+                .checked(
+                    Ty::Num(*n),
+                    format!("osprey_div{}({a}, {b}, fault)", suffix(*n)),
+                )),
             ("sqrt" | "exp" | "ln" | "tanh", [(Ty::FLOAT, a)]) => {
                 unary(Ty::FLOAT, format!("{name}64({a})"))
             }
@@ -194,7 +203,7 @@ impl Emitter<'_> {
                 unary(Ty::FLOAT32, format!("gpu_f16_to_f32((ushort)({a}))"))
             }
             ("abs", [(Ty::Num(n), a)]) if n.is_integer() => {
-                unary(Ty::Num(*n), format!("osprey_abs{}({a}, fault)", suffix(*n)))
+                Ok(self.checked(Ty::Num(*n), format!("osprey_abs{}({a}, fault)", suffix(*n))))
             }
             ("abs", [(Ty::FLOAT, a)]) => unary(Ty::FLOAT, format!("abs64({a})")),
             // [BUILTIN-BITWISE] the word operations; the shifts are total on

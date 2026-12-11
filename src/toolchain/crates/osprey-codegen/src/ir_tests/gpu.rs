@@ -42,7 +42,15 @@ fn assert_conversion_pair(source: Numeric, target: Numeric) {
     };
     let ir = module(&conversion_program(ty, &builtin, values));
     assert!(!ir.contains("@osprey_gpu_declined"), "{ty} -> {name}: {ir}");
-    shows(&ir, &["call i32 @osprey_gpu_launch("]);
+    let launch = ir
+        .lines()
+        .find(|line| line.contains("call i32 @osprey_gpu_launch("))
+        .expect("device launch");
+    let may_fault = i32::from(source != target && source.is_integer() && target.is_integer());
+    assert!(
+        launch.ends_with(&format!(", i32 {may_fault})")),
+        "{ty} -> {name}: {launch}"
+    );
 }
 #[test]
 fn every_valid_numeric_conversion_pair_has_a_device_form() {

@@ -17,8 +17,6 @@ int64_t osprey_gpu_elem_bytes(void *buffer);
 int64_t osprey_gpu_get(void *buffer, int64_t index);
 void osprey_gpu_set(void *buffer, int64_t index, int64_t word);
 void *osprey_gpu_matmul(void *left, void *right, int64_t rows, int64_t inner, int64_t cols, int64_t elem_bytes);
-int32_t osprey_gpu_launch(const char *kernel, const char *source, const char *kinds, const int64_t *uniforms,
-                          void *in0, void *in1, void *out, int64_t *acc, int64_t count);
 int32_t osprey_gpu_declined(const char *what);
 void osprey_gpu_finalize(void *buffer);
 void *osprey_gpu_map_file(const char *path, int64_t offset, int64_t count, int64_t elem_bytes);
@@ -221,14 +219,13 @@ static void host_api_workflow(void) {
   osprey_gpu_finalize(x);
 }
 
-// A kernel text that hands its fault word to a checked helper, so the launch
-// reads the word back at once [GPU-DEVICE-FAULT] instead of joining the batch.
+// Only the launch metadata requests readback [GPU-DEVICE-FAULT].
 static const char FAULTING_KERNEL[] =
-    "kernel void osprey_kernel_1(GPU_GLOBAL ulong *fault GPU_BUFFER(3)) { osprey_add(1, 2, fault); }";
+    "kernel void osprey_kernel_1(GPU_GLOBAL ulong *status GPU_BUFFER(3)) { status[0] = 1; }";
 
 static int32_t launch(void *out, const char *kinds, const int64_t *uniforms) {
   void *in = osprey_gpu_alloc(3, 8);
-  return osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, kinds, uniforms, in, NULL, out, NULL, 3);
+  return osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, kinds, uniforms, in, NULL, out, NULL, 3, 1);
 }
 
 static void host_case(const char *mode) {

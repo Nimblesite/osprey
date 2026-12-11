@@ -31,7 +31,7 @@ static void resident_launch(int64_t mark) {
   assert(launch(out, "sb", uniforms) == 1 && downloads == down);
   assert(last_args == 5 + 1 + 2 && last_threads == 3);
   assert(osprey_gpu_get(out, 0) == mark && downloads == down + 1);
-  assert(osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, "", NULL, in, NULL, NULL, &acc, 3) == 1);
+  assert(osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, "", NULL, in, NULL, NULL, &acc, 3, 1) == 1);
   assert(acc == mark && last_threads == 1 && downloads == down + 1);
   unsigned freed = releases;
   osprey_gpu_set(out, 0, 5);

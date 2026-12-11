@@ -19,7 +19,6 @@
 #include "gpu_opencl_api.h"
 #endif
 
-#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -223,53 +222,21 @@ static int32_t failed_launch(const char *kernel, const char *reason) {
   return -1;
 }
 
-// Whether a compiled kernel can record a fault: its text names `fault` once in
-// the signature, and only a checked integer helper mentions it again. A kernel
-// that cannot fault leaves its fault word on the device, so the launch joins
-// the open batch instead of submitting and waiting for one word
-// [LLM-DISPATCH-BATCH]; an unknown kernel is treated as able to fault.
-static int scanned_may_fault(const char *kernel, const char *source) {
-  char head[128];
-  if (!source || snprintf(head, sizeof head, "kernel void %s(", kernel) >= (int)sizeof head) return 1;
-  const char *at = strstr(source, head);
-  if (!at) return 1;
-  const char *end = strstr(at + 1, "\nkernel void ");
-  int mentions = 0;
-  for (const char *p = strstr(at, "fault"); p && (!end || p < end); p = strstr(p + 5, "fault")) mentions++;
-  return mentions > 1;
-}
-
-// The scan's answer per kernel, since a token launches each kernel hundreds of
-// times over a megabyte of source. A kernel's name is one constant of its
-// program, so its address keys the entry; one atomic word holds the address and
-// the answer together, so a racing launch reads a whole entry or none.
-#define GPU_FAULT_CACHE 512
-static _Atomic uint64_t fault_answers[GPU_FAULT_CACHE];
-
-static int may_fault(const char *kernel, const char *source) {
-  uint64_t key = (uint64_t)(uintptr_t)kernel << 1;
-  _Atomic uint64_t *entry = &fault_answers[(key >> 4) % GPU_FAULT_CACHE];
-  uint64_t known = atomic_load_explicit(entry, memory_order_relaxed);
-  if ((known & ~(uint64_t)1) == key) return (int)(known & 1);
-  int answer = scanned_may_fault(kernel, source);
-  atomic_store_explicit(entry, key | (uint64_t)answer, memory_order_relaxed);
-  return answer;
-}
-
 // A compiled kernel's launch site [GPU-BACKEND-DEVICE]: 1 when the device ran
 // the kernel, 0 when the host loop must run, -1 with a recorded failure. A map runs one thread per
 // element into `out`, a buffer left on the device [GPU-BUFFER-RESIDENT]; a
 // fold runs one thread over `count` elements seeded from and reducing into
-// `acc`, the host's accumulator. The `kinds` string names each uniform's kind.
+// `acc`, the host's accumulator. `may_fault` controls fault readback, so total
+// kernels stay batched [LLM-DISPATCH-BATCH].
 int32_t osprey_gpu_launch(const char *kernel, const char *source, const char *kinds, const int64_t *uniforms,
-                          void *in0, void *in1, void *out, int64_t *acc, int64_t count) {
+                          void *in0, void *in1, void *out, int64_t *acc, int64_t count, int32_t may_fault) {
   int64_t fault = 0;
   OspreyGpuDispatch dispatch = {kernel, source, {{0, NULL, NULL, 0, NULL, 8, NULL, 0, 0}}, 0, acc ? 1 : (uint64_t)count};
   buffer_argument(&dispatch, OSPREY_GPU_INPUT, in0);
   buffer_argument(&dispatch, OSPREY_GPU_INPUT, in1);
   if (acc && !out) osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, acc, acc, 1, 8);
   else buffer_argument(&dispatch, OSPREY_GPU_OUTPUT, out);
-  osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, &fault, may_fault(kernel, source) ? &fault : NULL, 1, 8);
+  osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, &fault, may_fault ? &fault : NULL, 1, 8);
   scalar_argument(&dispatch, count);
   if (acc && out) osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, acc, acc, 1, 8);
   for (size_t i = 0; kinds[i]; i++) uniform_argument(&dispatch, kinds[i], uniforms[i]);

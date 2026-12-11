@@ -47,6 +47,7 @@ pub(super) struct Emitter<'a> {
     scopes: Vec<HashMap<String, Local>>,
     pub(super) depth: usize,
     foreign_call: Option<String>,
+    may_fault: bool,
     pub(super) default_float: Ty,
 }
 
@@ -75,6 +76,7 @@ pub(super) fn body(
         scopes: vec![HashMap::new()],
         depth: 0,
         foreign_call: None,
+        may_fault: false,
         default_float: if result_storage.is_some_and(|ty| ty.compute() == Ty::FLOAT32) {
             Ty::FLOAT32
         } else {
@@ -89,6 +91,7 @@ pub(super) fn body(
     }
     let (result_type, result) = emitter.checked_expression(body)?;
     Ok(DeviceBody {
+        may_fault: emitter.may_fault,
         lines: emitter.blocks.pop().unwrap_or_default(),
         result,
         // A boxed host return may look like an integer word. The emitted
@@ -132,6 +135,12 @@ impl Emitter<'_> {
         name
     }
 
+    /// Emit each checked operation where it is evaluated, in source order.
+    pub(super) fn checked(&mut self, ty: Ty, call: String) -> (Ty, String) {
+        self.may_fault = true;
+        (ty, self.declare(ty, &call))
+    }
+
     pub(super) fn bind(&mut self, name: &str, local: Local) {
         if let Some(scope) = self.scopes.last_mut() {
             drop(scope.insert(name.to_string(), local));
@@ -171,7 +180,7 @@ impl Emitter<'_> {
             Expr::Integer(n) => Ok((Ty::INT, int_literal(*n))),
             Expr::Float(f) => Ok((
                 self.default_float,
-                super::numeric::convert(self.default_float, Ty::FLOAT, &float_literal(*f))
+                super::numeric::convert(self, self.default_float, Ty::FLOAT, &float_literal(*f))
                     .map(|(_, text)| text)
                     .ok_or_else(|| "float literal has no device representation".to_string())?,
             )),
@@ -209,7 +218,7 @@ impl Emitter<'_> {
                         })?;
                     match target {
                         Some(storage) if storage.compute() != ty => {
-                            super::numeric::convert(storage, ty, &value)
+                            super::numeric::convert(self, storage, ty, &value)
                                 .ok_or_else(|| "constant has no device conversion".into())
                         }
                         _ => Ok((ty, value)),
@@ -229,8 +238,8 @@ impl Emitter<'_> {
         let (left_ty, l) = super::numeric::fit_literal(left, left_ty, l, right_ty);
         let (right_ty, r) = super::numeric::fit_literal(right, right_ty, r, left_ty);
         match (left_ty, right_ty) {
-            (Ty::Num(a), Ty::Num(b)) if a == b && a.is_integer() => int_binary(op, a, &l, &r),
-            (Ty::Num(a), Ty::Num(b)) if a == b && a.is_float() => float_binary(op, a, &l, &r),
+            (Ty::Num(a), Ty::Num(b)) if a == b && a.is_integer() => int_binary(self, op, a, &l, &r),
+            (Ty::Num(a), Ty::Num(b)) if a == b && a.is_float() => float_binary(self, op, a, &l, &r),
             (Ty::Bool, Ty::Bool) if op == "==" || op == "!=" => {
                 Ok((Ty::Bool, format!("({l} {op} {r})")))
             }
@@ -259,7 +268,7 @@ impl Emitter<'_> {
     fn unary(&mut self, op: &str, operand: &Expr) -> Emitted {
         let (ty, value) = self.expression(operand)?;
         match (op, ty) {
-            ("-", Ty::Num(n)) if n.is_integer() => Ok((
+            ("-", Ty::Num(n)) if n.is_integer() => Ok(self.checked(
                 ty,
                 format!("osprey_neg{}({value}, fault)", super::numeric::suffix(n)),
             )),

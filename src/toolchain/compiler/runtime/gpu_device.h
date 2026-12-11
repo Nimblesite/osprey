@@ -1,6 +1,10 @@
 #ifndef OSPREY_GPU_DEVICE_H
 #define OSPREY_GPU_DEVICE_H
 #include <stdint.h>
+
+int32_t osprey_gpu_launch(const char *kernel, const char *source, const char *kinds,
+                          const int64_t *uniforms, void *in0, void *in1, void *out,
+                          int64_t *acc, int64_t count, int32_t may_fault);
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>

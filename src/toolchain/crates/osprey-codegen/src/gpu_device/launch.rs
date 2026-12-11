@@ -12,7 +12,7 @@ use crate::llty::{LType, Value};
 
 /// The runtime entry points of the launch contract.
 const LAUNCH: &str = "osprey_gpu_launch";
-const LAUNCH_PARAMS: &str = "i8*, i8*, i8*, i64*, i8*, i8*, i8*, i64*, i64";
+const LAUNCH_PARAMS: &str = "i8*, i8*, i8*, i64*, i8*, i8*, i8*, i64*, i64, i32";
 const DECLINED: &str = "osprey_gpu_declined";
 
 /// The device body of `kernel` with the uniforms its launch passes, or the
@@ -211,8 +211,9 @@ fn emit(cg: &mut Codegen, kernel: &DeviceKernel, uniforms: &[Value], site: &Site
     let source = cg.emit_reg(format!("load i8*, i8** {SOURCE_POINTER}"));
     let words = uniform_words(cg, uniforms);
     let (in0, in1) = (input(site, 0), input(site, 1));
+    let may_fault = if kernel.may_fault { "1" } else { "0" };
     let operands = [
-        &name, &source, &kinds, &words, &in0, &in1, site.out, site.acc, site.count,
+        &name, &source, &kinds, &words, &in0, &in1, site.out, site.acc, site.count, may_fault,
     ];
     cg.call("i32", LAUNCH, LAUNCH_PARAMS, &operands)
 }
