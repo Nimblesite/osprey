@@ -1,6 +1,6 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-**Target design [ERR-MODEL-SEVEN].** Draft 7 was accepted at `a7f5b1eea`. The owner then confirmed that `Result` accepts any payload type and uses ordinary exhaustiveness within it. Implementation is open.
+**Target design [ERR-MODEL-SEVEN].** Three TMC reviewers accepted ordinary `Result` payloads, explicit `Failure` arms and the spec consolidation. Implementation is open.
 
 The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e--err-result), [Arithmetic Effects](../specs/language/0037-ArithmeticEffects.md), [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) and [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline). See the [proofs, examples and sources](../research/error-model-evidence/README.md) and the [review history](error-model-history.md).
 
