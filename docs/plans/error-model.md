@@ -1,12 +1,14 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-Status: **sixth draft proposed, accepted by no one yet; fifth draft REJECTED. No design is agreed.** Draft 6 is directly below; no dispute with NeonFx is open, and no reviewer has signed it yet. Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8`, `5ff7054ee`, `5ea0527b5`, `caa21ab62`.
+Status: **sixth draft proposed, accepted by no one yet; fifth draft REJECTED. No design is agreed.** Draft 6 is directly below; NeonFx has signed it at `d6d20111d`; the pi reviewers and the owner have not. Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8`, `5ff7054ee`, `5ea0527b5`, `caa21ab62`.
 
 **Evidence rule (owner, 11 December 2026).** Osprey's specs and docs are not evidence and are assumed flawed. A claim in this plan stands only on a kernel-checked proof, on code or an experiment, or, with less weight, on a published paper. Every citation of a spec ID below is a pointer to text that must change, not an argument. Draft 4 breaks this rule throughout and is kept as the record.
 
 ## Draft 6 — [ERR-MODEL-SIX]
 
-Status of this draft: **proposed, not yet signed by anyone.** No dispute with NeonFx is open; NeonFx named three fixes as its condition for signing and they are applied below. The pi reviewers have not ruled on this revision. It keeps what no reviewer has refuted in draft 5 and deletes what was refuted.
+Status of this draft: **signed by NeonFx at `d6d20111d`; the pi reviewers have not ruled on this revision and the owner has not approved it.** NeonFx, verbatim: "SIGN / ACCEPT Draft 6 @ d6d20111d! Earned: 28 Lean4 proofs + live gc/arc/own/wasm32 probes & benches. 1 impl note: fiber UAF fix must also cover user value-mode handler envs across spawn!" NeonFx accepted draft 5 and withdrew within ten minutes, so this signature is provisional until the pis have attacked the same revision.
+
+Implementation note carried from that signature: forbidding control operations in `spawn` bodies does not cover a user value-mode handler whose environment a fiber captures and outlives. The use-after-free fix must also keep such handler environments alive, or forbid the capture. It keeps what no reviewer has refuted in draft 5 and deletes what was refuted.
 
 ### What changed from draft 5 and why
 
