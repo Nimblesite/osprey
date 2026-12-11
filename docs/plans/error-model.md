@@ -37,6 +37,35 @@ Status of this draft: **signed by NeonFx at `250e960ea`; accepted by OspreyPi2, 
 - A `match` turns a fault into a non-failure only at a `Failure { error }` arm written at that point in the source; `orDefault` and `discardError` are the only other named places. No wildcard or catch-all variable can do it. Not guaranteed: a `Result` handed to code that never looks at it (`fn ignore<T>(_: T) = 0`) is lost without a `match`; the lint reports the unused value where the type is known, and nothing decidable catches every case.
 - A handler catches only the effect whose declaration it names; `mask` and handler instances choose between nested handlers of that one effect.
 
+### Evidence for each rule, and what has none
+
+Everything here is a kernel-checked theorem, a program run on osprey 0.39.1, or a paper. The proofs are in [ErrorModelProofs.lean](../research/error-model-evidence/ErrorModelProofs.lean) (25 theorems, NeonFx) and [LossyCounterProofs.lean](../research/error-model-evidence/LossyCounterProofs.lean) (6 theorems, the author); the programs are in [probes](../research/error-model-evidence/probes/); [run_all.sh](../research/error-model-evidence/run_all.sh) runs all of it and [the evidence README](../research/error-model-evidence/README.md) holds the measured numbers. The author re-ran both proof files on 11 December 2026 at 13:50 with Lean 4.25.0: both exit 0, no `sorry`, no axioms, 31 theorems.
+
+| Rule | Claim | Evidence | Kind |
+| --- | --- | --- | --- |
+| 1, 2 | A `Failure` never equals a `Success`, so `attempt` cannot fake a value | `distinct_constructors_never_collapse` | proof |
+| 2 | An abort operation has no resumption to call | `abort_never_no_resume`, `standard_abort_types_both_result_and_early_exit` | proof |
+| 2 | An abort exit that skips cleanup leaks or double-frees, so the exit must run `finally` | `abort_exit_zero_leaks_exact_frees`, `abort_exit_zero_double_frees` | proof |
+| 2 | An open `Arith` lets a library handler change a caller's arithmetic | `tunneling_captures_monomorphic_arith`, `reflecting_vs_sealed_observational_diff` | proof |
+| 2 | A handler that substitutes a number hides the fault | `total_arith_div_zero_collapses`; `handle Arith { remainderByZero _ => 0 }` in 0.39.1 | proof, code |
+| 3 | A fault that carries its site breaks tail calls | `checkedAdd_site_breaks_tco`, `checkedAdd_payload_breaks_tco` | proof |
+| 3 | `intDiv` by zero raises the remainder operation today | `builtin_docs_core.rs:76` | code |
+| 4 | Abort arms are rejected today | `multiplicity.rs:107` | code |
+| 5 | A same-named effect from another declaration is never captured | `same_name_other_declaration_never_captures`, `other_library_handler_leaves_it_unhandled`, `generative_decl_no_capture` | proof |
+| 5 | A shared string-keyed failure effect is captured by accident | `reflect_shared_string_accidental_capture` | proof |
+| 5 | `mask` and instances route between nested handlers of one effect | `target_id_respects_mask`, `target_id_respects_instance`; Zhang and Myers, POPL 2019 | proof, paper |
+| 5 | Instances must not escape their handler | `probe_instance_cap.osp`; Brachthäuser, Schuster and Ostermann, OOPSLA 2020 | code, paper |
+| 6, 7 | No rule on code shape separates a faked value from honest code | `guarded_collapses`, `identity_eliminator_always_collapses`, `nonidentity_eliminator_still_collapses`, `injective_result_to_T_no_collapse`, `lossy_syntactic_bypass`, `lossy_semantic_overtaint`, `rule3_laundering_bypass_unmarked`, `rule3_cons_nil_discard_collapses`, `rule3_http_response_false_positive`, `rule3_unit_empty_catch_silences_effect`; `probe_lossy_bypass.osp` | proof, code |
+| 7 | The catch-all rule is decidable | Maranget, JFP 2007 | paper |
+| 8 | Charging the body's row at `spawn` is unsound | `fiber_row_at_spawn_unsound` | proof |
+| 8 | A fiber can outlive what it captured today | `kill_fiber_escape_uar.osp`, a live use-after-free on 0.39.1 | code |
+| 9 | Compiler-proved totality is wrong for `int8` today; widening is total | `proved_total_i8_unsound`, `widening_i32_mul_total`, `nonzero_not_closed_and_still_overflows`; `kill_proved_total_abs_i8.osp` (`abs(-128)` gives `-128`), `kill_proved_total_intdiv_i8.osp` | proof, code |
+| 10 | Host and device disagree on a kernel fault today | `gpu.rs:247`, NeonFx's reproduction | code, not rerun by the author |
+| lowering | A polled sticky flag runs past the fault | `sticky_polled_mutual_runs_past_fault`; `bench_killers.c` | proof, code |
+| lowering | Control operations and the higher-order ABI behave as the lowering assumes | `probe_control_once.osp`, `probe_control_many.osp`, `probe_ho_abi.osp`, `probe_collect_lost.osp`, `probe_on_lost.osp`; `bench_memory_modes.c`, `bench_wasm32.c` | code |
+
+Without evidence yet, and owed before any code: rule 7's value-based definition has no kernel-checked statement that it rejects exactly the arms that can receive a `Failure` unwritten; rule 5's second-class discipline has no proof that no instance outlives its handler; rule 8's claim that nothing crosses a fiber boundary has no proof over the checker's rows; rule 10's lowest-failing-index rule has no test on either backend; and no measurement or proof shows this design beats Koka, OCaml 5, Eff, Effekt, Rust or Zig (OspreyPi4). None of the design is implemented, so no test of the new behaviour exists.
+
 ### Examples
 
 ```osprey
