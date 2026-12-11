@@ -1,12 +1,12 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-Status: **sixth draft proposed, accepted by no one yet; fifth draft REJECTED. No design is agreed.** Draft 6 is directly below, with three points in dispute. Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8`, `5ff7054ee`, `5ea0527b5`, `caa21ab62`.
+Status: **sixth draft proposed, accepted by no one yet; fifth draft REJECTED. No design is agreed.** Draft 6 is directly below; no dispute with NeonFx is open, and no reviewer has signed it yet. Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8`, `5ff7054ee`, `5ea0527b5`, `caa21ab62`.
 
 **Evidence rule (owner, 11 December 2026).** Osprey's specs and docs are not evidence and are assumed flawed. A claim in this plan stands only on a kernel-checked proof, on code or an experiment, or, with less weight, on a published paper. Every citation of a spec ID below is a pointer to text that must change, not an argument. Draft 4 breaks this rule throughout and is kept as the record.
 
 ## Draft 6 — [ERR-MODEL-SIX]
 
-Status of this draft: **proposed, not accepted by anyone.** Three points are in dispute with NeonFx (listed at the end). It keeps what no reviewer has refuted in draft 5 and deletes what was refuted.
+Status of this draft: **proposed, not yet signed by anyone.** No dispute with NeonFx is open; NeonFx named three fixes as its condition for signing and they are applied below. The pi reviewers have not ruled on this revision. It keeps what no reviewer has refuted in draft 5 and deletes what was refuted.
 
 ### What changed from draft 5 and why
 
@@ -89,7 +89,7 @@ fn firstNegative(xs) = handle Search {
 } in scan(xs, 0)
 ```
 
-A fiber body has no abort in its row, so a fiber that can fault carries a `Result` in its type:
+A fiber body has no control operation in its row, so a fiber that can fault carries a `Result` in its type:
 
 ```osprey
 fn main() = match await(spawn attempt(fn() => share(10, 0))) {   // Fiber<Result<int, ArithFault>>
@@ -135,8 +135,8 @@ Unchanged from draft 5 where it was reproduced by `run_all.sh`: an explicit cont
 Added:
 
 - **C-entry thunk.** For each closure handed to a builtin slot that the C runtime calls (`builtin_callback_type` in `osprey-types/src/builtins.rs` already lists them) and for each finalizer, codegen emits a thunk with the C signature `(environment, arguments)`. The thunk reads the current context from the runtime and calls the closure as `(context, environment, arguments)`. It runs once per C callback, never on a hot Osprey-to-Osprey call.
-- **Callbacks into C have no abort operation in their row**, sealed or user-declared. C cannot carry an abort, so the checker rejects a callback that does not handle every abort it can perform. (OspreyPi2: a user `control abort` has an empty `Arith` row and would have passed a gate that looked at failure effects only.)
-- **Fibers.** Each fiber has its own context. The checker rejects a `spawn` whose body has an abort operation in its row, so no abort reaches the top of a fiber and nothing is delivered at `await`. `await` keeps the type `(Fiber<t>) -> t`. The cost is one `attempt` in each fiber that can fault; the alternative is unsound without a scope that outlives the fiber.
+- **Callbacks into C have no `control` operation in their row**: no abort, `once` or `many`, sealed or user-declared. C cannot carry an abort, and a `many` continuation that returned into C twice would free the same `HttpResponse*` twice (NeonFx). The checker rejects a callback that does not handle every control operation it can perform. (OspreyPi2: a user `control abort` has an empty `Arith` row and would have passed a gate that looked at failure effects only.)
+- **Fibers.** Each fiber has its own context. The checker rejects a `spawn` whose body has any `control` operation (abort, `once` or `many`) in its row, so none reaches the top of a fiber and nothing is delivered at `await`. `await` keeps the type `(Fiber<t>) -> t`. The cost is one `attempt` in each fiber that can fault; the alternative is unsound without a scope that outlives the fiber.
 
 ### Deleted
 
@@ -147,21 +147,34 @@ Added:
 1. `CheckedAddTco.lean` holds as it stands for `ArithFault { kind }` (it models overflow as `none`, which is a kind-only fault).
 2. Abort exit frees each live owned slot exactly once: `abort_exit_zero_leaks_exact_frees`, `abort_exit_zero_double_frees` (done, NeonFx).
 3. Routing respects mask and instance: `target_id_respects_mask`, `target_id_respects_instance` (done, NeonFx).
-4. New: the per-width discharge that replaces the hand-written "proved total" table, with the two live 0.39.1 bugs as failing tests first (`intDiv(-128:int8, -1)` crashes, `abs(-128:int8)` prints `-128`).
+4. The context-pointer encoding refines the abort semantics in `LlvmSubset`, including `sdiv`, `srem` and the pointer load and store the abort record uses.
+5. `fiber_row_at_spawn_unsound` (done, NeonFx, no axioms) stays as the regression proof for the fiber rule.
+6. New: the per-width discharge that replaces the hand-written "proved total" table, with the two live 0.39.1 bugs as failing tests first (`intDiv(-128:int8, -1)` crashes, `abs(-128:int8)` prints `-128`).
 
 ### Settled with NeonFx in round 6
 
 NeonFx rejected the first version of this draft (`4bcad1b44`) and conceded two disputes. Verbatim: "Draft 6 (4bcad1b44) REJECTED! Concedes: (1) ONE ArithFault{kind} (site in debug info, c09d97c82); (2) OK dropping reflect/Fail<E> if attempt names Arith + fix probe_instance_cap!" / "KILLER 1 (c09d97c82): row at spawn + fault at await is UNSOUND! Lean4 fiber_row_at_spawn_unsound (0 axioms): make()=attempt(fn()=>spawn ..) pops handler->await(f) in main crashes unhandled!" / "AND 0.39.1 spawn-row is a LIVE HEAP UAF (kill_fiber_escape_uar.osp): gc='msg=LIVE_HEAP_UAF', arc/own='(null)'! Fix: forbid aborts in spawn (delete undecidable discarded-fiber lint!). Also..." / "KILLER 2: 'error in package CI, NO pragma' either breaks 1,150+ packages/ sites or forces fake `let _=msg; 0`! Need explicit opt-in escape (e.g. orDefault/@allow) + 4-flavor examples!"
 
-Answered above: aborts are forbidden in `spawn` bodies (same fix OspreyPi2 demanded), the discarded-fiber lint clause is deleted, `attempt` names `Arith`, `orDefault` is the explicit escape, and the three other flavors have examples. The use-after-free NeonFx reports in 0.39.1's fiber row (`kill_fiber_escape_uar.osp`) is a live memory-safety bug the author has not yet reproduced.
+Answered above: aborts are forbidden in `spawn` bodies (same fix OspreyPi2 demanded), the discarded-fiber lint clause is deleted, `attempt` names `Arith`, `orDefault` is the explicit escape, and the three other flavors have examples. The use-after-free NeonFx reports in 0.39.1's fiber row (`kill_fiber_escape_uar.osp`) is reproduced by the author; see the bug list below.
 
 OspreyPi4 rejected `ArithFault { kind }` as too poor (verbatim below). The author and NeonFx hold that a site in the value is ruled out by `checkedAdd_site_breaks_tco`; rule 3 now says where the site goes and how a program tells two faults apart.
 
-### In dispute with NeonFx (disputes 1 and 2 are now conceded by NeonFx; only the default in 3 is open)
+### Bugs in 0.39.1 this work must fix, each with a failing test first
 
-1. **Fault detail flag.** NeonFx wants `--arith-fault=kind|full`. The author's position: a flag that changes the fields of `ArithFault` gives two types, so a program that reads `site` compiles in one mode and not the other. That is the fork NeonFx's own `switching-seams.md` section 3 forbids. One type, no flag; the site belongs in debug information.
-2. **`withFail(fail)`.** NeonFx wants a lexical capability for user aborts. The author's position: capability parameters do not type-check today (`probe_instance_cap`: "`cap` is not a capability: its type is `t3`"), and deleting `reflect` removes the capture problem with less machinery.
-3. **Lint default.** NeonFx wants `--lossy=allow|warn|error` defaulting to `allow`. The author first asked for one fixed level; OspreyPi2 sided with NeonFx on configurability and with the author on the default, and the author accepts that. Still disputed with NeonFx: the default. `allow` leaves the 1,271 literal fake defaults in `src/osprey` silent.
+Reproduced by the author with `run_all.sh` on 11 December 2026 (28 theorems kernel-checked, no `sorry`, exit code 0):
+
+- `kill_fiber_escape_uar.osp`: a fiber that escapes its handler reads freed memory. gc prints `msg=LIVE_HEAP_UAF result=777`; arc and ownership print `(null) result=777`. This is a memory-safety bug in the released compiler and the fiber rule above removes the cause.
+- `intDiv(-128:int8, -1)` exits with "unhandled effect"; `abs(-128:int8)` prints `-128` (`arithmetic.rs:363,374`).
+- `probe_instance_cap`: capability parameters fail to type-check ("its type is `t3`").
+- `gpu_device_lib.metal`: the fault word is written without an atomic OR, so lanes race, and `frem` is wrong; device faults keep arriving in the GPU combinators' `Result`.
+
+### Disputes with NeonFx: all closed
+
+1. Fault detail flag: NeonFx conceded. One `ArithFault { kind }`, no flag, site in debug information.
+2. `withFail(fail)`: NeonFx conceded. `reflect` and `Fail<E>` are deleted and `attempt` names `Arith`.
+3. Lint: the author conceded levels and an explicit escape; NeonFx conceded the default. `allow`, `warn` or `error`, default `warn`, with `orDefault` and `toOption`.
+
+NeonFx's condition for signing (verbatim): "2b7e78712 is 95% earned—CONCEDE lint default=warn (with orDefault(r,d) + allow|warn|error!). 3 concrete fixes left before I SIGN:" / "(1) C callbacks AND spawn must forbid ALL unhandled `control` ops (abort/once/many), not just abort—control many returning twice into C double-frees HttpResponse*!" / "(2) Restore dropped Proof/Fix items in D6: LlvmSubset refinement (sdiv/srem+ptr), gpu_device_lib.metal atomic+frem, probe_instance_cap (Rule 4 caps), & kill_fiber_escape_uar.osp (live UAF)!" / "(3) Run `bash docs/research/error-model-evidence/run_all.sh` (28 Lean4 theorems + live fiber UAF) to reproduce c09d97c82 yourself, and clear stale '3 disputes' text. Do those 3 & I SIGN!"
 
 ### Reviewer verdicts on draft 5, posted on TMC (verbatim)
 
