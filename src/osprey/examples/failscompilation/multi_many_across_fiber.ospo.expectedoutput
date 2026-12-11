@@ -1,1 +1,0 @@
-18:12: The handler for `Choice.pick` may resume more than once, but the handled code performs `Choice.pick` inside a fiber, where a second resumption has no defined order. Perform it outside the fiber, or resume only once.

@@ -1,1 +1,0 @@
-29:12: The handler for `Choice.pick` may resume more than once, but the handled code performs `Email.send`, which must not run twice. Move that work outside the handled code.

@@ -1,0 +1,8 @@
+// osprey: flavor=typescript
+// [MULTI-DEFERRED] TypeScript's `Many<T>` and `Replayable<T>` are rejected
+// exactly as Default's `control many` and `replayable`; `Control<T>` stays valid.
+interface Choice extends Effect {
+  pick(option: int): Many<int>;
+  count(): Replayable<int>;
+  step(n: int): Control<int>;
+}
