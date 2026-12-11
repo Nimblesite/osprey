@@ -1,0 +1,10 @@
+// Rule 7 acceptance test (OspreyCodex8765): the case `Timeout` was added to `LoadError` last.
+// Variant: missing. Run live on osprey 0.39.2; results are in docs/plans/error-model.md.
+type LoadError = NotFound | Parse | Timeout
+
+fn describe(e: LoadError) -> string = match e {
+    NotFound => "not found"
+    Parse => "parse"
+}
+
+fn main() = print(describe(Timeout))

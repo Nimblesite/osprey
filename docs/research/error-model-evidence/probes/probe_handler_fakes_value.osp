@@ -1,0 +1,13 @@
+// The flaw this plan starts from, run live. A handler arm answers a failed
+// remainder with a made-up number, so the caller sees the same `0` for
+// "10 divides evenly by 5" and for "the divisor was zero".
+fn leftover(total, parts) = {
+    handle Arith { remainderByZero _ => 0 }
+    total % parts
+}
+
+fn main() = {
+    print("evenly=${leftover(10, 5)}")
+    print("by_zero=${leftover(10, 0)}")
+    print("same=${leftover(10, 5) == leftover(10, 0)}")
+}
