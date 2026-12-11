@@ -687,8 +687,8 @@ refused"; the rest are the contract the remaining phases build.
   `perform` lends its arguments to the handler until it resumes, and the
   resumed value moves to the performer. The [target error model](../../plans/error-model.md)
   requires exact-once `finally` and ownership release when a continuation is
-  abandoned ([`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean)). `control many` is permanently rejected under
-  `ownership` because resuming twice would duplicate owned values
+  abandoned ([`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean)). Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)); if it
+  returns, `ownership` must still reject `control many`, because resuming twice would duplicate owned values
   ([Tang 2024](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf);
   van Rooij & Krebbers, POPL 2025; [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean)).
 - **Host libraries [MEM-OWNERSHIP-STATIC-HOSTS].** A managed result returned
@@ -715,7 +715,7 @@ No single published system gives a functional language static memory safety with
 | Precise reference counting [Reinking 2021; Ullrich 2019; Lorenzen 2022] | Ownership can be inferred from last uses, and a program can be garbage free: it retains only live values. Parameter modes can be inferred. Borrowing can raise peak memory without bound. | The ledger is the Perceus analysis with `dup` made an error. Owned parameters are inferred ([MEM-OWNERSHIP-STATIC-PARAMETERS]). | Run-time counts. The space bound is not yet met, see below. |
 | Second-class values and modes [Osvald 2016; Lorenzen 2024b] | A value that can't be stored or returned can't escape, with no lifetime written. | Lent closures, lent list literals, `...rest` views and collection reads ([MEM-OWNERSHIP-STATIC-CLOSURES]). | Mode annotations on types and bindings. |
 | Isolation between threads [Clebsch 2015; Fähndrich 2006] | A value that moves between threads of control, leaving no alias behind, needs no lock and no shared count. | `spawn`, `await`, `send` and `recv` move ([MEM-OWNERSHIP-STATIC-FIBERS]). | Capability annotations and a separate exchange heap. |
-| Effects and linearity [Tang 2024] | A handler may drop or re-run a continuation, so a linear value captured by one is unsound unless the operation is known to resume at most once. | `control abort` and `control once` release owned values on exit; `control many` is rejected under `ownership` ([MEM-OWNERSHIP-STATIC-CLOSURES]). | A linearity annotation on operations. `abort`, `once` and `many` already say it. |
+| Effects and linearity [Tang 2024] | A handler may drop or re-run a continuation, so a linear value captured by one is unsound unless the operation is known to resume at most once. | `control abort` and `control once` release owned values on exit; multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)) and a future `control many` stays rejected under `ownership` ([MEM-OWNERSHIP-STATIC-CLOSURES]). | A linearity annotation on operations. `abort` and `once` already say it. |
 | Mutable value semantics [Racordon 2022] | Single-owner collections with no references in the language, copying when a value is used twice. | Values with no observable sharing. | The implicit copy. Osprey refuses the second use so that cost stays visible. |
 | Fully inferred reclamation [Proust 2017] | Frees can be inferred with no annotation, scanning at run time where the analysis is imprecise. | No annotations, ever. | The run-time scan. Osprey refuses the program, which still runs under `gc` or `arc`. |
 
