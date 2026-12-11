@@ -250,25 +250,19 @@ fn abortAbandonsTheRegionCase() = checkAll("abort answers the region from any de
 
 /// The first number over `limit`, found from inside a `forEachList` callback.
 fn firstOver(xs, limit) = {
-    handle Found<int> {
+    handle Found {
         hit x => "found ${toString(x)}"
     }
-    forEachList(xs, fn(x) => match x > limit {
-        true => perform Found.hit(x)
-        false => {}
-    })
+    forEachList(filterList(xs, fn(x) => x > limit), fn(x) => perform Found.hit(x))
     "none over ${toString(limit)}"
 }
 
 /// The first name containing `part`, under a `string` instantiation.
 fn firstNamed(names, part) = {
-    handle Found<string> {
+    handle Found {
         hit name => name
     }
-    forEachList(names, fn(name) => match contains(name, part) {
-        true => perform Found.hit(name)
-        false => {}
-    })
+    forEachList(filterList(names, fn(name) => contains(name, part)), fn(name) => perform Found.hit(name))
     "nobody"
 }
 
