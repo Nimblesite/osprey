@@ -519,6 +519,62 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-HANDLE-MANY-FINALLY]` A `many` request inside a `finally` region answered by a handler outside it is a compile error: the region would release once per resumption. A `many` handler wholly inside the region is allowed. `many` does not compile under `--memory=ownership`, and no multishot continuation spans a fiber.
 
+`[MULTI-HANDLE-MANY-EXAMPLES]` A `try` inside the captured region gives each branch its own `Result`:
+
+```osprey
+effect Choose { control many pick: fn() -> bool }
+
+fn divisor() = if perform Choose.pick() { 0 } else { 2 }
+
+fn both() = {
+    handle Choose { pick => listConcat(resume(true), resume(false)) }
+    [try intDiv(10, divisor())]
+}
+// [Failure { error: ArithFault { kind: DivideByZero } }, Success { value: 5 }]
+```
+
+A `try` outside the `many` handler ends every branch at the first fault, which leaves through `resume`:
+
+```osprey
+fn outer() = try {
+    handle Choose { pick => wrapAdd(wrapMul(resume(true), 100), resume(false)) }
+    intDiv(10, divisor())
+}
+// Failure { error: ArithFault { kind: DivideByZero } }; resume(false) never runs
+```
+
+A `many` request answered outside a `finally` region is rejected; a `many` handler inside it cleans up once:
+
+```osprey
+effect Res { release: fn() -> Unit }
+effect Guard { control stop: fn() -> int }
+
+fn spanning() = {
+    handle Guard {
+        stop => 0
+        finally => perform Res.release()
+    }
+    if perform Choose.pick() { 1 } else { 2 }   // compile error: Choose is answered outside the region
+}
+
+fn inside() = {
+    handle Guard {
+        stop => 0
+        finally => perform Res.release()
+    }
+    handle Choose { pick => wrapAdd(resume(true), resume(false)) }
+    if perform Choose.pick() { 1 } else { 2 }   // 3, and Res.release runs once
+}
+```
+
+`resume` is second-class, so it cannot escape its arm:
+
+```osprey
+handle Choose { pick => fn(x) => resume(x) }    // compile error: resume captured by a closure
+```
+
+The probes [`probe_many_arith_inner.osp`](../../research/error-model-evidence/probes/probe_many_arith_inner.osp), [`probe_many_arith_outer.osp`](../../research/error-model-evidence/probes/probe_many_arith_outer.osp), [`probe_many_finally_twice.osp`](../../research/error-model-evidence/probes/probe_many_finally_twice.osp) and [`probe_many_resume_escape.osp`](../../research/error-model-evidence/probes/probe_many_resume_escape.osp) show today's behavior for each case.
+
 ## Replayability — [MULTI-REPLAY]
 
 `[MULTI-REPLAY]` `replayable` promises that repeated execution with the same arguments and handler context is acceptable. It is a semantic promise about the operation, not a conclusion from its name or body size.
