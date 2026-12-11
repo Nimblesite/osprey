@@ -28,7 +28,10 @@
    multishot continuation copies the fiber holds. The deadline and the poll
    budget belong to the fiber, not to a continuation, so capturing, cloning
    and resuming a copy are ordinary steps that spend budget and can never buy
-   time; each copy is released once, in cleanup.
+   time; each copy is released once, in cleanup. Cloning and resuming also
+   check the deadline themselves: at or after it they are refused and the
+   fiber is cancelled (`cancel`), so the tie at `clock = deadline` goes to
+   the deadline (`expired_copies_frozen`).
 
    Assumptions, all of them: the clock never goes backwards and no other
    fiber changes this fiber's state (`Tick`); polls in `div` code are at most
@@ -102,14 +105,14 @@ structure World where
 inductive FiberStep (K C d : Nat) : World → World → Prop
   | work {t left m : Nat} {div : Bool} :
       FiberStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m⟩
-  | clone {t left m : Nat} {div : Bool} :
+  | clone {t left m : Nat} {div : Bool} : t < d →
       FiberStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩
-  | resume {t left m : Nat} {div : Bool} :
+  | resume {t left m : Nat} {div : Bool} : t < d →
       FiberStep K C d ⟨t, .running div (left + 1), m + 1⟩ ⟨t, .running div left, m⟩
   | pollPass {t left m : Nat} : t < d →
       FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .running true K, m⟩
-  | pollCancel {t left m c : Nat} : d ≤ t → c ≤ C →
-      FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .cleaning c, m⟩
+  | cancel {t left m c : Nat} {div : Bool} : d ≤ t → c ≤ C →
+      FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning c, m⟩
   | ret {t left m c : Nat} {div : Bool} : c ≤ C →
       FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning c, m⟩
   | clean {t c m : Nat} : FiberStep K C d ⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning c, m⟩
@@ -159,10 +162,10 @@ theorem fiber_step_keeps_settled {w w' : World} (step : FiberStep K C d w w')
     (settled : Settled d w) : Settled d w' := by
   cases step with
   | work => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
-  | clone => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
-  | resume => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
+  | clone _ => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
+  | resume _ => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
   | pollPass _ => exact settled.elim .inl fun alg => alg.elim
-  | pollCancel _ _ => exact .inr trivial
+  | cancel _ _ => exact .inr trivial
   | ret _ => exact .inr trivial
   | clean => exact .inr trivial
   | drop => exact .inr trivial
@@ -196,15 +199,15 @@ theorem fiber_step_burns_fuel {w w' : World} (step : FiberStep K C d w w')
   cases step with
   | @work t left m div =>
     exact work_burns ((C + 2) + m) left
-  | @clone t left m div =>
+  | @clone t left m div _ =>
     exact clone_burns ((C + 2) + m) left
-  | @resume t left m div =>
+  | @resume t left m div _ =>
     exact resume_burns ((C + 2) + m) left
   | pollPass early =>
     exact settled.elim
       (fun expired => absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _))
       (fun alg => alg.elim)
-  | pollCancel _ bound => exact cleanup_fits bound
+  | cancel _ bound => exact cleanup_fits bound
   | ret bound => exact cleanup_fits bound
   | @clean t c m => exact Nat.add_lt_add_right (Nat.lt_succ_self (c + 1)) m
   | @drop t c m => exact Nat.lt_succ_self _
@@ -277,13 +280,39 @@ theorem done_holds_no_copies {w w' : World} (step : FiberStep K C d w w')
   cases step with
   | finish => rfl
   | work => exact nomatch finished
-  | clone => exact nomatch finished
-  | resume => exact nomatch finished
+  | clone _ => exact nomatch finished
+  | resume _ => exact nomatch finished
   | pollPass _ => exact nomatch finished
-  | pollCancel _ _ => exact nomatch finished
+  | cancel _ _ => exact nomatch finished
   | ret _ => exact nomatch finished
   | clean => exact nomatch finished
   | drop => exact nomatch finished
+
+/-- The fiber has left its own code: the abort was raised or it returned. -/
+def Stopped : Phase → Prop
+  | .running _ _ => False
+  | _ => True
+
+/-- After the deadline no continuation is cloned or resumed: the copy count of a fiber
+    still in its own code cannot change, so a late resume buys nothing at all. -/
+theorem expired_copies_frozen {w w' : World} (step : FiberStep K C d w w')
+    (expired : d ≤ w.clock) (still : ¬ Stopped w'.phase) : w'.copies = w.copies := by
+  cases step with
+  | work => rfl
+  | clone early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
+  | resume early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
+  | pollPass _ => rfl
+  | cancel _ _ => rfl
+  | ret _ => rfl
+  | clean => exact absurd trivial still
+  | drop => exact absurd trivial still
+  | finish => exact absurd trivial still
+
+/-- At or after the deadline a fiber still in its own code can always be cancelled, at a
+    poll, a clone or a resume alike. -/
+theorem expired_can_cancel {t left m : Nat} {div : Bool} (expired : d ≤ t) :
+    FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning 0, m⟩ :=
+  .cancel expired (Nat.zero_le C)
 
 /-- An unfinished fiber can always take a step: it cannot hang short of `done`. -/
 theorem not_done_can_step {t m : Nat} {p : Phase} (unfinished : p ≠ .done) :
@@ -295,19 +324,14 @@ theorem not_done_can_step {t m : Nat} {p : Phase} (unfinished : p ≠ .done) :
   | .cleaning 0, 0, _ => ⟨_, .finish⟩
   | .done, _, isDone => absurd rfl isDone
 
-/-- The fiber has left its own code: the abort was raised or it returned. -/
-def Stopped : Phase → Prop
-  | .running _ _ => False
-  | _ => True
-
 theorem fiber_step_keeps_stopped {w w' : World} (step : FiberStep K C d w w')
     (stopped : Stopped w.phase) : Stopped w'.phase := by
   cases step with
   | work => exact stopped.elim
-  | clone => exact stopped.elim
-  | resume => exact stopped.elim
+  | clone _ => exact stopped.elim
+  | resume _ => exact stopped.elim
   | pollPass _ => exact stopped.elim
-  | pollCancel _ _ => exact stopped.elim
+  | cancel _ _ => exact stopped.elim
   | ret _ => exact stopped.elim
   | clean => exact trivial
   | drop => exact trivial
@@ -340,10 +364,10 @@ theorem still_running_spent {w w' : World} {n left left' : Nat} {div div' : Bool
   | @fiber w mid w' n step rest ih =>
     cases step with
     | work => exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
-    | clone => exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
-    | resume => exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
+    | clone early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
+    | resume early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
     | pollPass early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
-    | pollCancel _ _ =>
+    | cancel _ _ =>
       exact absurd (show Stopped (Phase.running div' left') from still ▸ run_keeps_stopped rest trivial) id
     | ret _ =>
       exact absurd (show Stopped (Phase.running div' left') from still ▸ run_keeps_stopped rest trivial) id
