@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Master reproducible runner for Osprey [ERR-MODEL-OPEN] empirical + formal evidence corpus.
+# Master reproducible runner for Osprey [ERR-MODEL-SEVEN] empirical + formal evidence corpus.
 # Compiles temporary binaries strictly into $TMPDIR (never inside the git repository).
 set -euo pipefail
 
@@ -8,7 +8,7 @@ build="$(mktemp -d "${TMPDIR:-/tmp}/osprey-err-evidence.XXXXXX")"
 trap 'rm -rf "$build"' EXIT
 
 echo "==================================================================="
-echo "Osprey [ERR-MODEL-OPEN] Reproducible Empirical & Formal Evidence"
+echo "Osprey [ERR-MODEL-SEVEN] Reproducible Empirical & Formal Evidence"
 echo "Date:     $(date -u '+%Y-%m-%dT%H:%M:%SZ')"
 echo "Arch/OS:  $(uname -m) / $(uname -s) $(uname -r)"
 echo "Compiler: $(clang --version | head -1)"
@@ -23,7 +23,8 @@ lean "$here/LossyCounterProofs.lean"
 lean "$here/Draft7AdversarialProofs.lean"
 lean "$here/GpuTryProofs.lean"
 lean "$here/TrySurfaceProofs.lean"
-echo "PASS: all 134 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 19 Draft7AdversarialProofs + 38 GpuTryProofs + 44 TrySurfaceProofs) kernel-checked with zero sorry."
+lean "$here/ErrorModelKernelProofs.lean"
+echo "PASS: all 173 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 19 Draft7AdversarialProofs + 38 GpuTryProofs + 44 TrySurfaceProofs + 39 ErrorModelKernelProofs) kernel-checked with zero sorry."
 
 echo ""
 echo ">>> 2. EMPIRICAL BENCHMARK A: gc vs arc vs ownership propagation (bench_memory_modes.c)"
@@ -34,6 +35,11 @@ echo ""
 echo ">>> 3. EMPIRICAL BENCHMARK B: sticky-polled, pair-return sret, total-arith, direct-jump UB (bench_killers.c)"
 clang -O2 "$here/bench_killers.c" -o "$build/bench_killers"
 "$build/bench_killers"
+
+echo ""
+echo ">>> 3a. EMPIRICAL BENCHMARK B2: deep 12-op try vs #187 Result vs _setjmp + Rule 12 loop poll (bench_elegance_perf.c)"
+clang -std=c11 -O2 -Wall -Wextra -Werror "$here/bench_elegance_perf.c" -o "$build/bench_elegance_perf"
+"$build/bench_elegance_perf"
 
 echo ""
 echo ">>> 3b. EMPIRICAL BENCHMARK C: live wasm32-wasmtime (bench_wasm32.c)"
@@ -62,15 +68,22 @@ fi
 
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
-for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_gpu_fault_overwrite kill_rule7_ast_patterns kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
+for probe in probe_handler_fakes_value kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_gpu_fault_overwrite kill_rule7_ast_patterns kill_rule7_new_case_missing kill_rule7_new_case_wildcard kill_rule7_new_case_named kill_handler_arm_runs_forever kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
   echo "--- Probe: $probe.osp ---"
   case "$probe" in
-    kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|kill_arith_min_rem_neg1|kill_arith_float_rem_zero|kill_instance_site_collision|probe_lossy_bypass|kill_rule7_ast_patterns)
+    probe_handler_fakes_value|kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|kill_arith_min_rem_neg1|kill_arith_float_rem_zero|kill_instance_site_collision|probe_lossy_bypass|kill_rule7_ast_patterns|kill_rule7_new_case_missing|kill_rule7_new_case_wildcard|kill_rule7_new_case_named)
       set +e
       out="$(osprey "$here/probes/$probe.osp" --run --memory=arc 2>&1)"
       rc=$?
       set -e
       echo "  [arc --run] rc=$rc :: $out"
+      ;;
+    kill_handler_arm_runs_forever)
+      set +e
+      out="$(osprey "$here/probes/$probe.osp" --check 2>&1)"
+      rc=$?
+      set -e
+      echo "  [--check] rc=$rc (0.39.2 accepts diverging handler arm without div tracking) :: $out"
       ;;
     kill_gpu_host_metal_split|kill_gpu_fault_overwrite)
       for backend in metal host; do
@@ -136,6 +149,15 @@ out="$(osprey "$here/probes/kill_ts_failure_switch.ts" --run 2>&1 | head -2 | tr
 rc=$?
 set -e
 echo "  [ts --run] rc=$rc :: $out"
+
+for tsprobe in kill_rule7_new_case_missing.ts kill_rule7_new_case_default.ts; do
+  echo "--- Probe: $tsprobe ---"
+  set +e
+  out="$(osprey "$here/probes/$tsprobe" --check 2>&1 | head -2 | tr '\n' ' ')"
+  rc=$?
+  set -e
+  echo "  [ts --check] rc=$rc :: $out"
+done
 
 echo "--- Cross-module exhaustiveness on the release compiler ---"
 bash "$here/probes/cross_module_exhaustiveness.sh"

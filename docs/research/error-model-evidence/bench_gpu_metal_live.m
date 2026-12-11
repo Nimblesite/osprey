@@ -48,6 +48,19 @@ static inline long osprey_sub_priv(long a, long b, thread uint *f) {
     return ov ? osprey_fault_priv(f, FAULT_OVERFLOW) : (long)r;
 }
 
+static inline long osprey_mul_priv(long a, long b, thread uint *f) {
+    if (*f != 0u) return 0;
+    if (a != 0) {
+        if (a == -1 && b == LONG_MIN) return osprey_fault_priv(f, FAULT_OVERFLOW);
+        if (b == -1 && a == LONG_MIN) return osprey_fault_priv(f, FAULT_OVERFLOW);
+        long hi = mulhi(a, b);
+        long lo = a * b;
+        if (hi != (lo >> 63)) return osprey_fault_priv(f, FAULT_OVERFLOW);
+        return lo;
+    }
+    return 0;
+}
+
 static inline long osprey_div_priv(long a, long b, thread uint *f) {
     if (*f != 0u) return 0;
     if (b == 0) return osprey_fault_priv(f, FAULT_DIVIDE_BY_ZERO);
@@ -162,7 +175,124 @@ kernel void k_multilane_atomic_min(
         out[gid] = res;
     }
 }
+
+// --- Throughput kernels (16M lanes on real Metal silicon) ---
+// Compute `a * b + intDiv(c, d)` across 4x16M int64 inputs.
+
+kernel void k_perf_raw_unchecked(
+    device const long *A [[buffer(0)]],
+    device const long *B [[buffer(1)]],
+    device const long *C [[buffer(2)]],
+    device const long *D [[buffer(3)]],
+    device long *out [[buffer(4)]],
+    constant uint &count [[buffer(5)]],
+    uint gid [[thread_position_in_grid]])
+{
+    if (gid >= count) return;
+    out[gid] = A[gid] * B[gid] + C[gid] / D[gid];
+}
+
+kernel void k_perf_rule10_try_elvis(
+    device const long *A [[buffer(0)]],
+    device const long *B [[buffer(1)]],
+    device const long *C [[buffer(2)]],
+    device const long *D [[buffer(3)]],
+    device long *out [[buffer(4)]],
+    device atomic_uint *global_fault [[buffer(5)]],
+    constant uint &count [[buffer(6)]],
+    uint gid [[thread_position_in_grid]])
+{
+    if (gid >= count || gid >= GPU_CHUNK_MAX) return;
+    uint lf = 0u;
+    long p = osprey_mul_priv(A[gid], B[gid], &lf);
+    long q = osprey_div_priv(C[gid], D[gid], &lf);
+    long s = osprey_add_priv(p, q, &lf);
+    out[gid] = (lf == 0u) ? s : 0;
+    (void)global_fault; // local `try ... ?: 0` never leaks a global fault
+}
+
+kernel void k_perf_rule10_unhandled(
+    device const long *A [[buffer(0)]],
+    device const long *B [[buffer(1)]],
+    device const long *C [[buffer(2)]],
+    device const long *D [[buffer(3)]],
+    device long *out [[buffer(4)]],
+    device atomic_uint *global_fault [[buffer(5)]],
+    constant uint &count [[buffer(6)]],
+    uint gid [[thread_position_in_grid]])
+{
+    if (gid >= count || gid >= GPU_CHUNK_MAX) return;
+    uint lf = 0u;
+    long p = osprey_mul_priv(A[gid], B[gid], &lf);
+    long q = osprey_div_priv(C[gid], D[gid], &lf);
+    long s = osprey_add_priv(p, q, &lf);
+    if (lf != 0u) {
+        uint packed = (gid << 2) | (lf & 3u);
+        atomic_fetch_min_explicit(global_fault, packed, memory_order_relaxed);
+    } else {
+        out[gid] = s;
+    }
+}
+
+kernel void k_perf_naive_per_lane(
+    device const long *A [[buffer(0)]],
+    device const long *B [[buffer(1)]],
+    device const long *C [[buffer(2)]],
+    device const long *D [[buffer(3)]],
+    device long *out [[buffer(4)]],
+    device uint *lane_faults [[buffer(5)]],
+    constant uint &count [[buffer(6)]],
+    uint gid [[thread_position_in_grid]])
+{
+    if (gid >= count) return;
+    uint lf = 0u;
+    long p = osprey_mul_priv(A[gid], B[gid], &lf);
+    long q = osprey_div_priv(C[gid], D[gid], &lf);
+    long s = osprey_add_priv(p, q, &lf);
+    lane_faults[gid] = lf;
+    out[gid] = (lf == 0u) ? s : 0;
+}
 )";
+
+static double time_metal_kernel(
+    id<MTLCommandQueue> q,
+    id<MTLComputePipelineState> pso,
+    id<MTLBuffer> bA, id<MTLBuffer> bB, id<MTLBuffer> bC, id<MTLBuffer> bD,
+    id<MTLBuffer> bOut, id<MTLBuffer> bExtra,
+    uint32_t count,
+    bool reset_sentinel)
+{
+    double best_ms = 1e9;
+    for (int iter = 0; iter < 9; iter++) {
+        if (reset_sentinel && bExtra != nil) {
+            *(uint32_t *)bExtra.contents = 0xFFFFFFFFu;
+        }
+        id<MTLCommandBuffer> cb = [q commandBuffer];
+        id<MTLComputeCommandEncoder> enc = [cb computeCommandEncoder];
+        [enc setComputePipelineState:pso];
+        [enc setBuffer:bA offset:0 atIndex:0];
+        [enc setBuffer:bB offset:0 atIndex:1];
+        [enc setBuffer:bC offset:0 atIndex:2];
+        [enc setBuffer:bD offset:0 atIndex:3];
+        [enc setBuffer:bOut offset:0 atIndex:4];
+        if (bExtra != nil) {
+            [enc setBuffer:bExtra offset:0 atIndex:5];
+            [enc setBytes:&count length:sizeof(count) atIndex:6];
+        } else {
+            [enc setBytes:&count length:sizeof(count) atIndex:5];
+        }
+        [enc dispatchThreads:MTLSizeMake(count, 1, 1) threadsPerThreadgroup:MTLSizeMake(256, 1, 1)];
+        [enc endEncoding];
+        [cb commit];
+        [cb waitUntilCompleted];
+        assert(cb.status == MTLCommandBufferStatusCompleted);
+        if (iter >= 2) {
+            double ms = (cb.GPUEndTime - cb.GPUStartTime) * 1000.0;
+            if (ms > 0.0 && ms < best_ms) best_ms = ms;
+        }
+    }
+    return best_ms;
+}
 
 int main(void) {
     @autoreleasepool {
@@ -260,6 +390,77 @@ int main(void) {
 
         printf("PASS bench_gpu_metal_live (%s): try/elvis/fold-shortcircuit (0 iters)/MIN%%-1=0 + 20x4096-lane atomic_min (lane=5, kind=Overflow) VERIFIED LIVE ON SILICON!\n",
                dev.name.UTF8String);
+
+        // --- Test 3: Live 8,388,608-lane (8M) Apple Silicon GPU throughput benchmark ---
+        // Measures GPU hardware execution time (GPUStartTime..GPUEndTime, best of 7 after 2 warmups)
+        // for `a * b + intDiv(c, d)` (320 MB total buffer footprint across A,B,C,D,out).
+        const uint32_t N = 1u << 23; // 8,388,608 lanes (~335 MB total I/O)
+        id<MTLBuffer> bA = [dev newBufferWithLength:(size_t)N * sizeof(int64_t) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> bB = [dev newBufferWithLength:(size_t)N * sizeof(int64_t) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> bC = [dev newBufferWithLength:(size_t)N * sizeof(int64_t) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> bD = [dev newBufferWithLength:(size_t)N * sizeof(int64_t) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> bOut = [dev newBufferWithLength:(size_t)N * sizeof(int64_t) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> bGF = [dev newBufferWithLength:sizeof(uint32_t) options:MTLResourceStorageModeShared];
+        id<MTLBuffer> bPerLane = [dev newBufferWithLength:(size_t)N * sizeof(uint32_t) options:MTLResourceStorageModeShared];
+
+        int64_t *hA = (int64_t *)bA.contents;
+        int64_t *hB = (int64_t *)bB.contents;
+        int64_t *hC = (int64_t *)bC.contents;
+        int64_t *hD = (int64_t *)bD.contents;
+        uint64_t expected_sum = 0;
+        for (uint32_t i = 0; i < N; i++) {
+            int64_t a = (int64_t)(i & 1023u) - 512;
+            int64_t b = (int64_t)((i >> 10) & 1023u) + 1;
+            int64_t c = (int64_t)(i & 65535u) * 7 - 100000;
+            int64_t d = (int64_t)((i % 31u) + 1u);
+            hA[i] = a; hB[i] = b; hC[i] = c; hD[i] = d;
+            expected_sum += (uint64_t)(a * b + c / d);
+        }
+
+        id<MTLComputePipelineState> psoRaw = [dev newComputePipelineStateWithFunction:[lib newFunctionWithName:@"k_perf_raw_unchecked"] error:&err];
+        id<MTLComputePipelineState> psoTry = [dev newComputePipelineStateWithFunction:[lib newFunctionWithName:@"k_perf_rule10_try_elvis"] error:&err];
+        id<MTLComputePipelineState> psoUnh = [dev newComputePipelineStateWithFunction:[lib newFunctionWithName:@"k_perf_rule10_unhandled"] error:&err];
+        id<MTLComputePipelineState> psoNaive = [dev newComputePipelineStateWithFunction:[lib newFunctionWithName:@"k_perf_naive_per_lane"] error:&err];
+        assert(psoRaw && psoTry && psoUnh && psoNaive);
+
+        double ms_raw = time_metal_kernel(q, psoRaw, bA, bB, bC, bD, bOut, nil, N, false);
+        double ms_try = time_metal_kernel(q, psoTry, bA, bB, bC, bD, bOut, bGF, N, true);
+        uint64_t gpu_sum = 0;
+        int64_t *hOut = (int64_t *)bOut.contents;
+        for (uint32_t i = 0; i < N; i++) gpu_sum += (uint64_t)hOut[i];
+        assert(gpu_sum == expected_sum);
+
+        double ms_unh = time_metal_kernel(q, psoUnh, bA, bB, bC, bD, bOut, bGF, N, true);
+        assert(*(uint32_t *)bGF.contents == 0xFFFFFFFFu);
+
+        double ms_naive = time_metal_kernel(q, psoNaive, bA, bB, bC, bD, bOut, bPerLane, N, false);
+
+        // Inject 32 concurrent faults across 8M lanes (lowest = lane 7777 Overflow, plus later div0)
+        hA[7777] = LLONG_MAX; hB[7777] = 2;
+        for (uint32_t k = 1; k < 32; k++) {
+            uint32_t idx = 7777u + k * 100000u;
+            if (idx < N) hD[idx] = 0;
+        }
+        double ms_sparse = time_metal_kernel(q, psoUnh, bA, bB, bC, bD, bOut, bGF, N, true);
+        uint32_t sp_packed = *(uint32_t *)bGF.contents;
+        assert((sp_packed >> 2) == 7777u && (sp_packed & 3u) == 1u);
+
+        double g_elems_raw = ((double)N / 1e9) / (ms_raw / 1000.0);
+        double g_elems_try = ((double)N / 1e9) / (ms_try / 1000.0);
+        double g_elems_unh = ((double)N / 1e9) / (ms_unh / 1000.0);
+        double g_elems_naive = ((double)N / 1e9) / (ms_naive / 1000.0);
+        printf("GPU THROUGHPUT (%s, %u lanes, best of 7 GPU hw timers, checksum=%llu):\n",
+               dev.name.UTF8String, N, (unsigned long long)gpu_sum);
+        printf("  metal-raw-unchecked          : %6.3f ms  (%5.2f Gelem/s, 1.00x,     0 B fault VRAM)\n",
+               ms_raw, g_elems_raw);
+        printf("  metal-rule10-try-elvis       : %6.3f ms  (%5.2f Gelem/s, %.2fx,     4 B fault VRAM)\n",
+               ms_try, g_elems_try, ms_try / ms_raw);
+        printf("  metal-rule10-unhandled-happy : %6.3f ms  (%5.2f Gelem/s, %.2fx,     4 B fault VRAM, 0 atomics)\n",
+               ms_unh, g_elems_unh, ms_unh / ms_raw);
+        printf("  metal-rule10-sparse-32faults : %6.3f ms  (lane=%u kind=Overflow, 4 B fault VRAM)\n",
+               ms_sparse, sp_packed >> 2);
+        printf("  metal-naive-per-lane-faultbuf: %6.3f ms  (%5.2f Gelem/s, %.2fx, %5.1f MB fault VRAM)\n",
+               ms_naive, g_elems_naive, ms_naive / ms_raw, ((double)N * sizeof(uint32_t)) / (1024.0 * 1024.0));
     }
     return 0;
 }

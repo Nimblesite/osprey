@@ -12,7 +12,7 @@ bash docs/research/error-model-evidence/compare/compare.sh # one checked express
 bash docs/research/error-model-evidence/compare/verify_emitted_price.sh # Clang prototype IR and guard mutants
 ```
 
-Binaries go to a temporary folder and are removed. Last full run, 11 December 2026, Apple M4 Max, osprey 0.39.2, Lean 4.25.0: `run_all.sh` exit 0 with all 134 theorems of the five Lean files checked; `make _check_fiber_proofs` exit 0 with 93 theorem replays across the GC, ARC and WebAssembly kernels, every one `axioms: none`, and 10 broken models rejected.
+Binaries go to a temporary folder and are removed. Last full run, 11 December 2026, Apple M4 Max, osprey 0.39.2, Lean 4.25.0: `run_all.sh` exit 0 with all 173 theorems of the six top-level Lean files checked; `make _check_fiber_proofs` exit 0 with 93 theorem replays across the GC, ARC and WebAssembly kernels, every one `axioms: none`, and 10 broken models rejected; `verify_osprey_kernel.sh` exit 0 with 85 theorems replayed across all three Osprey kernels (255 replays) and 4 targeted mutants rejected; `verify_emitted_price.sh` exit 0 replaying emitted Clang LLVM IR through MLIR and `ir_lean` on all three Osprey kernels with 2 guard mutants rejected.
 
 The cross-rule replay checked 85 named theorems on each of the GC, ARC and WebAssembly kernels. All 39 theorems in the core module used no axioms. Four targeted mutants failed in the expected theorem. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
 
@@ -29,13 +29,14 @@ The cross-rule replay checked 85 named theorems on each of the GC, ARC and WebAs
 
 | File | Model of | Checked by |
 | --- | --- | --- |
-| [TrySurfaceProofs.lean](TrySurfaceProofs.lean) | Parser, type-and-row checker and evaluator for `try`, `?:`, fault kinds, strict error matches, and the fused failure exit of the benchmark expression | Lean |
-| [GpuTryProofs.lean](GpuTryProofs.lean) | Device kernel: sticky first fault, early stop, packed 32-bit `atomic_min`, host and device agreement for map, fold, scan and filter | Lean |
-| [Draft7AdversarialProofs.lean](Draft7AdversarialProofs.lean) | Second-class instances, cleanup exactly once under abort and multishot, the catch-all check | Lean |
+| [TrySurfaceProofs.lean](TrySurfaceProofs.lean) | Parser, type-and-row checker and evaluator for `try`, `?:`, fault kinds, strict error matches, and the fused failure exit of the benchmark expression | Lean + 13 headline theorems in Osprey's proof kernel |
+| [GpuTryProofs.lean](GpuTryProofs.lean) | Device kernel: sticky first fault, early stop, packed 32-bit `atomic_min`, host and device agreement for map, fold, scan and filter | Lean + 5 headline theorems in Osprey's proof kernel |
+| [Draft7AdversarialProofs.lean](Draft7AdversarialProofs.lean) | Second-class instances, cleanup exactly once under abort and multishot, the catch-all check | Lean + all 19 theorems in Osprey's proof kernel |
 | [ErrorModelProofs.lean](ErrorModelProofs.lean) | Counterexamples that refuted the earlier approaches, and declaration identity | Lean |
-| [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot across `finally` releases twice | Lean |
-| [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, deadline abort through `try`, ownership, and nominal error classification | Osprey's proof kernel, no axioms, with targeted mutants |
-| [FiberDeadline.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | Rule 12: no well-founded effect tree runs for ever; a fiber with a deadline reaches a final state within a bound | Osprey's proof kernel, no axioms, with mutants |
+| [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot across `finally` releases twice | Lean + all 8 theorems in Osprey's proof kernel |
+| [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, guarded divisor-1 safety, deadline abort through `try`, ownership, and nominal error classification | Osprey's proof kernel (all 39 theorems, `axioms: none`, 4 targeted mutants) |
+| [EmittedPriceChecks.lean](compare/EmittedPriceChecks.lean) | Emitted Clang LLVM IR of `compare/try_expr.c` translated via MLIR + `ir_lean` | Osprey's proof kernel (emitted IR + 2 guard mutants) |
+| [FiberDeadline.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | Rule 12: no well-founded effect tree runs for ever; a fiber with a deadline reaches a final state within a bound | Osprey's proof kernel (`axioms: none`, 6 mutants) |
 
 Count the theorems with `grep -c '^ *theorem ' <file>`; the total moves as reviewers add proofs. None uses `sorry`, `native_decide` or a custom axiom. The Lean-checked files use `propext`, `Classical.choice` and `Quot.sound` at most, printed by `#print axioms` in each run.
 
@@ -44,6 +45,6 @@ Count the theorems with `grep -c '^ *theorem ' <file>`; the total moves as revie
 ## Programs
 
 - [probes/](probes/) are small programs run on the released compiler. Files named `kill_*` are counterexamples that broke an earlier draft or expose a bug in 0.39.2; `probe_*` record current behaviour. [probe_handler_fakes_value.osp](probes/probe_handler_fakes_value.osp) is the flaw the plan starts from: `evenly=0`, `by_zero=0`, `same=true`.
-- `bench_*.c` and [bench_gpu_metal_live.m](bench_gpu_metal_live.m) are prototypes of the lowering, not compiler output: explicit context against jump buffers and tagged returns, on native and WebAssembly, and the device fault word on Metal hardware.
+- `bench_*.c` and [bench_gpu_metal_live.m](bench_gpu_metal_live.m) are prototypes of the lowering, not compiler output: explicit context against jump buffers and tagged returns on native and WebAssembly, deep 12-op `try` and Rule 12 loop-poll costs ([bench_elegance_perf.c](bench_elegance_perf.c)), and both functional checks and an 8,388,608-lane GPU throughput benchmark on Metal hardware.
 - [compare/](compare/) writes `try a * b + intDiv(c, d) ?: 0` as the proposed lowering and as Rust, Swift and Go spell it, checks that all four give the same checksum over 100 million inputs, and times the handler form 0.39.2 ships.
 - [corpus_audit.sh](corpus_audit.sh) counts how the repository's own Osprey code handles `Arith` and `Result` today: 59 `Arith` arms return a literal 0 or an operand.

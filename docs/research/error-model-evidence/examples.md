@@ -59,7 +59,30 @@ Run the executable Lean examples for the two resume times and copy cleanup with 
 | Lane 0 divides by zero while lane 1 overflows | `DivideByZero` regardless of completion order |
 | A fault occurs at the boundary between two dispatch chunks | Ordered merge chooses the lowest failing input index |
 
-The Metal benchmark runs the first two cases on device and exercises scheduling with twenty 4,096-lane dispatches. The C oracle checks chunking and fault-order agreement across 262,144 cases. [Metal benchmark](bench_gpu_metal_live.m) · [Packing oracle](bench_gpu_u32_pack.c) · [Equivalence model](GpuTryProofs.lean)
+The Metal benchmark runs those correctness checks on device, exercises scheduling with twenty 4,096-lane dispatches, and benchmarks **8,388,608 parallel lanes (~335 MB I/O)** directly on Apple M4 Max Metal GPU hardware (`GPUStartTime`..`GPUEndTime`, best of 7 runs after 2 warmups, bit-exact checksum `138835867774` matched to CPU). The C oracle checks chunking and fault-order agreement across 262,144 cases.
+
+```osprey
+// Rule 10: GPU `try` + `?:` + short-circuiting `fold` — exact Host parity, 4 bytes fault VRAM.
+fn portfolioRisk(prices: GpuBuffer<int>, shares: GpuBuffer<int>, nav: GpuBuffer<int>) =
+    gpuMap(prices, fn(p, idx) =>
+        let notional = try (p * gpuGet(shares, idx)) ?: 0
+        let ratio    = try intDiv(notional * 10000, gpuGet(nav, idx)) ?: 0
+        ratio)                                         // Result<GpuBuffer<int>, ArithFault>
+
+// Unhandled overflow/div0 inside a kernel aborts that lane cleanly; lowest lane wins via 4B atomic_min.
+fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
+    gpuMap(xs, fn(x) => intDiv(x * factor, denom))     // Result<GpuBuffer<int>, ArithFault>
+```
+
+| Apple M4 Max Metal GPU workload (8,388,608 lanes, `a * b + intDiv(c, d)`) | GPU time | Throughput | Ratio | Fault VRAM |
+| --- | ---: | ---: | ---: | ---: |
+| `metal-raw-unchecked` (unsafe: wraps on overflow, traps/UB on div0) | 1.160 ms | 7.23 Gelem/s | 1.00× | 0 B |
+| `metal-rule10-unhandled-happy` (checked + sticky + 4B `atomic_min`, 0 atomics fired) | 1.276 ms | 6.57 Gelem/s | 1.10× | **4 B** |
+| `metal-rule10-try-elvis` (`try (a * b + intDiv(c, d)) ?: 0` per lane) | 1.409 ms | 5.95 Gelem/s | 1.21× | **4 B** |
+| `metal-rule10-sparse-32faults` (32 concurrent faults; deterministic lane `7777`, `Overflow`) | 1.152 ms | — | 0.99× | **4 B** |
+| `metal-naive-per-lane-faultbuf` (withdrawn `8edccd8f6` `O(N)` fault buffer) | 1.275 ms | 6.58 Gelem/s | 1.10× | **32.0 MB** |
+
+Because non-faulting lanes never execute `atomic_fetch_min_explicit`, Rule 10 delivers checked arithmetic with exact Host parity at **6.57 Gelem/s (1.10× raw unchecked Metal)** using **4 bytes** of fault VRAM instead of 32 MB (`8,388,608×` less fault memory). [Metal benchmark](bench_gpu_metal_live.m) · [Packing oracle](bench_gpu_u32_pack.c) · [Equivalence model](GpuTryProofs.lean) · [Osprey-kernel model](ErrorModelKernelProofs.lean)
 
 ## Measured lowering costs
 
@@ -161,4 +184,191 @@ fn price(a, b, c, d) = {
 ```
 
 This is [today_handler.osp](compare/today_handler.osp), compiled and run by the same script over a countdown of 100 million calls. It differs from the proposed line in three ways, all measured. It is seven lines against one. It took 38.4 to 41.5 ns per call over three runs, against 0.70 to 1.18 ns for the C prototype of `try` on the identical loop. And it gives a different answer: when the divisor is zero the arm resumes the division with `0` and the product is still added, so the sum is `15000000250000000` where the checked expression gives `15000000100000000`. The gap of `150000000` is exactly the one call where the handler invented an operand, which is the flaw the plan removes. The time is for a released build with its handler-region machinery, measured from process start; it shows the room the new lowering has, not a like-for-like compiler comparison.
+
+### Deep 12-operation arithmetic and Rule 12 loop-poll cost
+
+```osprey
+// 12 checked operators in one readable formula — zero intermediate Result plumbing.
+fn monster(a, b, c, d, e, f) =
+    intDiv(((a * b + c) * (d - e)) % (f + intDiv(a, b - c)),
+           (a + b * (c - d)) + (e % f))
+
+fn safeMonster(a, b, c, d, e, f) = try monster(a, b, c, d, e, f) ?: 0
+```
+
+Measured by [bench_elegance_perf.c](bench_elegance_perf.c) (`clang -std=c11 -O2`, ARM64 Apple M4 Max, best of 5):
+
+| Workload | Time | Ratio | Notes |
+| --- | ---: | ---: | --- |
+| 12-op `rule2-try-fused-exit` (10M inputs, `sum=9846`) | 2.67–3.82 ns/call | 1.00× | 1 line of arithmetic, single failure exit |
+| 12-op `inlined-Result-chain` (`#187` fully inlined) | 3.55 ns/call | 0.93× | Same speed only with 14 manual `if (!ok)` checks |
+| 12-op `un-inlined-Result-chain` (`#187` combinator boundary) | 19.08–32.14 ns/call | 7.16–8.42× | Struct packing + branch across call boundary |
+| 12-op `direct-jump (_setjmp)` | 4.65–7.90 ns/call | 1.74–2.07× | C11 UB without `volatile`, no `wasm32`, `4.71×` on ARC |
+| Rule 12 algebraic loop (200M iters, **0 polls**) | 1.74–2.34 ns/iter | 1.00× | Zero deadline instructions emitted (`algebraic_needs_no_deadline`) |
+| Rule 12 `div` loop (poll every back-edge / budget `K=64`) | 1.72–2.31 ns/iter | 0.98–1.05× | Predicted-not-taken branch hidden by OoO pipeline |
+
+---
+
+## Real-world elegance gallery across all 12 rules
+
+### 1. Financial ledger & layered recovery (Rules 1, 2, 3, 6)
+
+```osprey
+// Pure checked arithmetic: no handler boilerplate, no invented numbers, Arith stays in the row.
+fn settleLedger(entries: List<int>, feeBps: int) =
+    let gross = foldList(entries, 0, fn(acc, x) => acc + x)
+    let fee   = intDiv(gross * feeBps, 10000)
+    gross - fee                                              // int ! Arith
+
+fn reportSettlement(entries: List<int>, feeBps: int) =
+    match try settleLedger(entries, feeBps) {
+        Success { value } => "settled ${value} cents"
+        Failure { error } => match error.kind {
+            Overflow        => "rejected: ledger overflow"
+            DivideByZero    => "rejected: zero divisor"
+            RemainderByZero => "rejected: zero modulus"
+        }
+    }
+
+// Layered recovery: inner `?: 1` replaces a bad divisor locally; outer `try` still catches sum overflow.
+fn cellRatio(total: int, width: int, row: int, col: int) =
+    try intDiv(
+        try intDiv(total, row) ?: 1,
+        try (col % (try intDiv(width, row - col) ?: col)) ?: 1)
+```
+
+### 2. Flat multi-stage domain pipeline with nominal `error type` & user `control abort` (Rules 4, 5, 7)
+
+Instead of nesting five `andThen` closures, declare one nominal `error type` and one module-private `control abort` effect. Every stage stays flat and straight-line, and adding a new error variant (`RateLimited`) breaks every consumer at compile time until explicitly handled:
+
+```osprey
+error type OrderError =
+    InvalidQty { qty: int }
+  | InsufficientFunds { shortfall: int }
+  | PricingFault { fault: ArithFault }
+  | InventoryTimeout
+
+effect OrderAbort {
+    control abort fail(err: OrderError) -> never
+}
+
+fn orFail<T>(r: Result<T, OrderError>) -> T ! OrderAbort = match r {
+    Success { value } => value
+    Failure { error } => perform OrderAbort.fail(error)
+}
+
+fn placeOrder(qty: int, unitCents: int, balance: int) -> Result<int, OrderError> =
+    handle OrderAbort {
+        fail err => Failure { error: err }
+        return total => Success { value: total }
+    } in {
+        let validQty = orFail(validateQty(qty))
+        let total    = orFail(mapError(try (validQty * unitCents), fn(f) => PricingFault { fault: f }))
+        let receipt  = orFail(debit(balance, total))
+        receipt
+    }
+```
+
+### 3. Module isolation, `mask`, and second-class handler capabilities (Rule 5)
+
+Two libraries declaring `effect Fail<E>` get distinct generative identities, and nested handlers of the same exported effect are kept apart by `mask` or a second-class `handle E as cap` instance that cannot escape its handler (eliminating the live `0.39.2` crash in [kill_instance_site_collision.osp](probes/kill_instance_site_collision.osp)):
+
+```osprey
+error type ParseError = BadSyntax { offset: int } | TooLarge
+effect ParseFail { control abort die(err: ParseError) -> never }
+
+fn parsePair(a: string, b: string) -> Result<(int, int), ParseError> =
+    handle ParseFail as cap {
+        die err => Failure { error: err }
+        return pair => Success { value: pair }
+    } in (parseWith(cap, a), parseWith(cap, b))
+
+// `cap` is second-class (Brachthäuser et al. OOPSLA 2020): may be passed down and used, never returned or spawned.
+fn parseWith(cap: instance ParseFail, raw: string) -> int ! cap = match parseInt(raw) {
+    Success { value } => value
+    Failure { error } => perform cap.die(error)
+}
+```
+
+### 4. Exact-once `finally` cleanup across GC, ARC & Ownership (Rules 4, 8)
+
+```osprey
+// Whether `work(conn)` returns normally, aborts on `Arith`, or aborts on a user effect,
+// `releaseConn(conn)` runs once and every live ARC/owned local is freed inline via `ctx*` (zero `unwind.rs` frames).
+fn withConnection<T>(pool: Pool, work: fn(Conn) -> T ! Arith) -> Result<T, ArithFault> = {
+    let conn = acquireConn(pool)
+    try {
+        work(conn)
+    } finally {
+        releaseConn(conn)        // Row must be control-free and `div`-free (Rules 4 & 12)
+    }
+}
+```
+
+### 5. Non-error early exit vs failure effects (Rule 4)
+
+Because `control abort -> never` keeps standard Plotkin–Pretnar return clauses (rather than forcing every abort into `Result`), non-error control flow stays clean and allocation-free:
+
+```osprey
+effect Found<T> { control abort hit(item: T) -> never }
+
+fn firstMatch<T>(xs: List<T>, pred: fn(T) -> bool) -> Option<T> =
+    handle Found<T> {
+        hit item => Some { value: item }
+        return _ => None
+    } in {
+        forEach(xs, fn(x) => if pred(x) { perform Found.hit(x) } else { () })
+    }
+```
+
+### 6. Structured concurrency & deadline-bounded `div` fibers (Rules 8, 12)
+
+```osprey
+// Algebraic worker: zero polls, plain `Fiber<Result<int, ArithFault>>`, one-line fan-out.
+fn spawnShare(pair: (int, int)) = spawn try intDiv(pair.0, pair.1)
+fn batchShares(pairs: List<(int, int)>) -> List<Result<int, ArithFault>> =
+    mapList(mapList(pairs, spawnShare), fn(f) => await(f))
+
+// Diverging (`div`) search: MUST carry a deadline (or `spawnDaemon`), polled at back-edges/calls,
+// and returns `Result<Result<Score, ArithFault>, DeadlineExceeded>`.
+fn boundedSearch(grid: Grid) -> Result<Result<int, ArithFault>, DeadlineExceeded> =
+    await(spawn(deadline: 50ms) try refineUntilConverged(grid))
+```
+
+### 7. Site-explicit total arithmetic beside checked defaults (Rule 9)
+
+```osprey
+// Intentional wraparound (hashes, RNGs) and saturation (DSP audio) name their policy right at the site:
+fn djb2(bytes: List<int>) -> int =
+    foldList(bytes, 5381, fn(h, b) => wrapAdd(wrapMul(h, 33), b))      // row: empty (total!)
+
+fn mixSample(left: int16, right: int16) -> int16 =
+    satAdd(left, right)                                                // row: empty (clamps cleanly)
+```
+
+### 8. Four-flavor parity on the same computation (Default, ML, Python, TypeScript)
+
+All four flavors lower to the exact same handler and strict exhaustive error-matching pass with zero AST forks:
+
+```osprey
+// Default Osprey
+fn spread(a, b, c, d) = try intDiv(a * b + c, d - a) % (b + c) ?: 0
+```
+
+```ocaml
+(* ML flavor *)
+spread (a, b, c, d) = try intDiv (a * b + c, d - a) % (b + c) ?: 0
+```
+
+```python
+# osprey: flavor=python
+def spread(a, b, c, d):
+    return unwrap_or(attempt(lambda: intDiv(a * b + c, d - a) % (b + c)), 0)
+```
+
+```typescript
+// TypeScript flavor
+const spread = (a: number, b: number, c: number, d: number) =>
+  unwrapOr(attempt(() => intDiv(a * b + c, d - a) % (b + c)), 0);
+```
 
