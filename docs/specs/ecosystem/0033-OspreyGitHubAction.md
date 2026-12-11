@@ -8,15 +8,11 @@ inputs into a co-located Osprey program and surface that program's stdout as the
 action's outputs. The `action.yml` is a thin shell; all logic lives in a single
 `.osp` file beside it. The initial action uses the **native** target as a packaging choice. The `input` builtin ([BUILTIN-INPUT]) also ships in the portable wasm runtime ([WASM-TARGET-RUNTIME]); wasm packaging remains unimplemented.
 
-The design is fixed by three properties of the compiler, each verified against
-the tree rather than assumed:
+The design fixes one explicit input channel rather than reading ambient environment variables (`env`, [BUILTIN-PROCESS-ENV]) or forwarded argv (`args`, [BUILTIN-PROCESS-ARGS]):
 
-1. `osprey <file> --run` executes the compiled binary with **inherited stdio and
-   no forwarded argv** — command-line arguments never reach the program.
-2. There is **no environment-variable builtin** — an `.osp` program cannot read
-   `INPUT_*` or any other env var.
-3. The **only** program-visible input channel is stdin, read one line at a time
-   by `input` ([BUILTIN-INPUT], `osp_input`).
+1. `action.yml` invokes `osprey <file> --run` with one canonical JSON line on stdin, keeping inputs self-contained and independent of `INPUT_*` env var naming.
+2. The program reads that line with `input()` ([BUILTIN-INPUT], `osp_input`), which returns `Option<string>` (`Some { value: line }` for a line and `None` on EOF; [`input_lines_then_none`](../../research/error-model-evidence/SpecConsistencyProofs.lean)).
+3. The program writes `key=value` lines to stdout and communicates job status through `main`'s integer exit code.
 
 Everything below follows from those facts.
 
@@ -35,15 +31,15 @@ fixed path.
 ## Input Ferry [GHA-FERRY-STDIN]
 
 Inputs cross into the program on **stdin only**. Because `input` consumes a
-single line (it reads to the first `\n`, strips it, and returns `""` on EOF), the
+single line (it reads to the first `\n`, strips it, and returns `Some { value: line }`, or `None` on EOF; [`input_lines_then_none`](../../research/error-model-evidence/SpecConsistencyProofs.lean)), the
 wrapper MUST serialize all inputs into **one line** — canonically a JSON object —
 and the program MUST read that one line with a single `input()` call and parse it
 with the JSON builtins ([BUILTIN-JSON]) and string builtins as needed. Relying on a fixed sequence of
 `input()` calls across multiple lines is forbidden: it is positional, brittle,
 and breaks silently when an input is added.
 
-Neither argv nor environment variables are a valid ferry channel. A wrapper that
-attempts to pass inputs as process arguments or expects the program to read
+Neither argv nor `INPUT_*` environment variables are a valid action ferry channel. A wrapper that
+attempts to pass action inputs as process arguments or expects the program to read
 `INPUT_*` is a defect.
 
 ## IO Contract [GHA-IO-CONTRACT]

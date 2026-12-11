@@ -22,7 +22,7 @@ Start with the [practical guide](/docs/effects/). Every flavor supports:
 - `return` clauses that transform normal completion.
 - `handle static` and static handler values that remove handled effect dispatch after source validation.
 - Compile-time rejection of unhandled operations, including requests through helpers and callbacks.
-- Integer overflow and zero divisors request the built-in `Arith` effect; each region chooses its policy.
+- Integer overflow and zero divisors request the built-in `Arith` effect; shipped builds install per-region policies while [the target error model](/spec/0037-arithmeticeffects/) seals `Arith` behind `try` on both host and GPU kernels.
 
 Value handlers and static interpretation have native, WebAssembly and mobile paths. Multi-shot (`many`) handlers run on native and WebAssembly with identical output: the compiler turns the code after each request into an ordinary closure, so no target needs stack switching for them. A `once` control handler outside a `many` region requires the native target. Open `!e` annotations have a closed-program prototype; independently quantified effect rows in function types, owned escaping continuations and `abort` unwinding remain unfinished. [The effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md) records the evidence and remaining work.
 
@@ -34,7 +34,7 @@ Every published version is listed on the [Releases](/docs/releases/) page. For h
 
 ## Implemented foundations
 
-- Open [syntax flavors](/docs/flavors/): Default (`.osp`), ML (`.ospml`), Python (`.py`) and TypeScript (`.ts`) today, with Dart next and more flavors on the way — all parsed into the same syntax tree
+- Open [syntax flavors](/docs/flavors/): Default (`.osp`), ML (`.ospml`), Python (`.py`), TypeScript (`.ts`) and Dart (`.dart`) today — all parsed into the same syntax tree
 - Hindley–Milner type inference, algebraic data types and exhaustive pattern
   matching for supported patterns
 - User-defined generics, declaration-site variance, generic effects and explicit
@@ -63,16 +63,16 @@ are compiled and compared with checked-in expected output.
 | Target | Output | Runtime boundary |
 | --- | --- | --- |
 | `native` | Executable for the host platform | Native runtime, including resumable effects; GC by default, ARC, or compile-time ownership |
-| `python` | Shared library and C header on Linux/macOS | Loaded by CPython through `osprey-interop`; scalar ABI and opaque Python handles; no dynamic control continuations, fibers, HTTP/WebSocket or process spawning |
+| `python` | Shared library and C header on Linux/macOS | Loaded by CPython through `osprey-interop`; scalar ABI and opaque Python handles; rejects `control once` continuations (shipped builds reject dynamic `control`), fibers, HTTP/WebSocket and process spawning |
 | `wasm32` | WebAssembly module | WASI/browser host; ARC by default; tracing GC is rejected; unsupported features rejected before code generation |
-| `ios`, `ios-sim` | ARM64 static archive and C header | Swift host, iOS 15 minimum; ARC by default; tracing GC and resumable effects are rejected |
+| `ios`, `ios-sim` | ARM64 static archive and C header | Swift host, iOS 15 minimum; ARC by default; tracing GC and `control once` continuations outside `many` are rejected (`many` and value effects run) |
 | `macos` | ARM64 static archive and C header | Swift host, macOS 12 minimum; ARC by default; same C ABI restrictions as the iOS archive |
-| `android-arm64`, `android-x64` | ARM64 or x86-64 static archive and C header | Android host and JNI, API 26 minimum; ARC by default; tracing GC and resumable effects are rejected |
+| `android-arm64`, `android-x64` | ARM64 or x86-64 static archive and C header | Android host and JNI, API 26 minimum; ARC by default; tracing GC and `control once` continuations outside `many` are rejected (`many` and value effects run) |
 | `linux-x64`, `linux-arm64` | Static archive and C header for that Linux | Desktop hosts such as Osprey Native; native ARC runtime |
 | `windows-x64` | DLL and C header | WinUI host (MinGW clang, ARC runtime) |
 | `wasm32-direct` | WebAssembly module, the same as `wasm32` | Built without LLVM, clang, `wasm-ld` or a WASI sysroot |
 
-The compiler rejects unsupported target operations during `--check`, `--llvm`, and compilation. The iOS, macOS and Android archive targets reject `resume` and unavailable built-in process, HTTP, and WebSocket operations. Their hosts provide platform networking through the C boundary. The `macos` archive target is separate from an ordinary native macOS executable; its [Swift host contract](/spec/0038-iostarget/#mac-host-ios-macos-host) applies. WebAssembly also rejects fibers, terminal control, and arbitrary C imports; approved browser imports and supported host filesystem operations remain available.
+The compiler rejects unsupported target operations during `--check`, `--llvm`, and compilation. The iOS, macOS and Android archive targets reject `control once` continuations outside `many` and unavailable built-in process, HTTP, and WebSocket operations. Their hosts provide platform networking through the C boundary. The `macos` archive target is separate from an ordinary native macOS executable; its [Swift host contract](/spec/0038-iostarget/#mac-host-ios-macos-host) applies. WebAssembly rejects `control once` outside `many`, terminal control, and arbitrary C imports; cooperative fibers ([CONCURRENCY-WASM](/spec/0011-lightweightfibersandconcurrency/)), `many` handlers, approved browser imports and supported host filesystem operations remain available.
 
 [Issue Inbox](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/mobile) demonstrates the same Osprey project on iOS and Android, including ML modules and a small Default-flavor C entry point. Its screenshots come from actual simulator/emulator runs. Earlier builds were verified on a physical iPhone and through the shared C ABI on both Android ABIs. Those platform runs predate the callable handler migration; current checks cover shared domain behavior, LLVM/ABI generation, and native C entrypoints on Linux. Simulator, emulator, device, and hosted CI execution must be refreshed for the migrated sources; see the [validation record](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md#validation).
 
