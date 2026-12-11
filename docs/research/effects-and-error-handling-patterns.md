@@ -56,17 +56,88 @@ with breaker(policy) {
 
 ### Retry and time [RESILIENCE-RETRY]
 
-Start one monotonic budget before breaker admission. Attempts and backoff share it. Check the time before an attempt and again before accepting its result, with expiry winning at equality. Cap exponential backoff with saturating arithmetic. Return the last failure if the next delay would leave no time for another attempt. The first attempt counts toward the configured maximum.
-
-Classify failures explicitly as retryable dependency failures, terminal dependency failures or request rejections. The retryable class also grants permission to replay that request. For HTTP, translate status responses such as 503 before classification. A request rejection can show that the dependency is reachable even when the caller receives `CallFailed`.
+Start one monotonic budget before breaker admission. Classify each failure as retryable, terminal dependency failure or request rejection. The retryable class grants permission to replay that request. A request rejection can show that the dependency is reachable even when the caller receives `CallFailed`.
 
 The adapter must bound transport work by the remaining time and release its resources on cancellation. Existing HTTP timeouts and a clamp around `poll` alone leave DNS and blocking `connect` outside that guarantee. Gate any hard HTTP timeout claim on evidence for resolution, connect, TLS, reads, writes and cleanup. [Fiber deadline contract](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)
 
 ### Breaker [RESILIENCE-BREAKER]
 
-Use two short, serialized value operations to admit a call and record its outcome. The handler holds no turn during the request, backoff or await. Closed admits calls and counts consecutive dependency failures on completed logical calls. A healthy response resets the count, and caller cancellation leaves it alone. Open rejects without I/O. After cooldown, one caller atomically takes the half-open permit and makes one attempt. Its success or request rejection closes the breaker. Its dependency failure or cancellation reopens it and restarts cooldown.
+Admission and completion are short, serialized value operations. Each change between Closed, Open and HalfOpen creates a fresh opaque generation. The handler holds no turn during I/O or backoff. Calls admitted in Closed can finish within their budgets even if another call opens the breaker. [Handler turns](../specs/language/0036-StructuredConcurrency.md#the-handler-is-the-monitor--serial-turn)
 
-Tag each permit with an opaque generation that changes when the breaker moves between Closed, Open and HalfOpen. Ignore completions from prior generations, so a late success from a previously admitted call cannot resolve an active probe. In the closed state, admitted calls can finish within their budgets even if a different call opens the breaker. A total cleanup releases a cancelled probe through the same state owner. [Handler turns](../specs/language/0036-StructuredConcurrency.md#the-handler-is-the-monitor--serial-turn)
+### Reference algorithm [RESILIENCE-ALGORITHM]
+
+Pseudocode for the signed target. `withAdmission` registers total cleanup before granting the permit and hands the permit to that cleanup before a cancellation can take effect. Cleanup reports the final health once, with `Cancelled` as the initial value.
+
+```text
+breaker(policy, work):
+    state = Closed(freshGeneration(), failures = 0)
+    handle Breaker with two value operations:
+        admit(started):
+            now = clock()
+            end = satAdd(started, policy.budgetMs)
+            if now >= end: return Failure(TimedOut)
+            if state is Closed(g, _): return Success(Permit(g, policy, end, probe = false))
+            if state is Open(_, until) and now >= until:
+                state = HalfOpen(freshGeneration())
+                return Success(Permit(state.generation, policy, end, probe = true))
+            return Failure(CircuitOpen)
+
+        complete(permit, health):
+            if permit.generation != state.generation: return
+            if state is HalfOpen:
+                if health == Healthy: state = Closed(freshGeneration(), 0)
+                else: state = Open(freshGeneration(), satAdd(clock(), policy.cooldownMs))
+            else if state is Closed(g, failures):
+                if health == Healthy: state = Closed(g, 0)
+                if health == Unavailable:
+                    next = satAdd(failures, 1)
+                    if next >= policy.threshold:
+                        state = Open(freshGeneration(), satAdd(clock(), policy.cooldownMs))
+                    else: state = Closed(g, next)
+    return work()
+
+resilientCall(classify, request):
+    started = clock()
+    withAdmission(started) as permit:
+        limit = 1 if permit.probe else permit.policy.maxAttempts
+        delay = min(permit.policy.baseDelayMs, permit.policy.maxDelayMs)
+        repeat for attempt = 1 through limit:
+            remaining = permit.end - clock()
+            if remaining <= 0: return Failure(TimedOut)
+            answer = request(remaining)
+            if clock() >= permit.end:
+                health = Unavailable
+                return Failure(TimedOut)
+            if answer is Success(value):
+                health = Healthy
+                return Success(value)
+            error = answer.error
+            decision = classify(error)
+            health = Healthy if decision == Rejected else Unavailable
+            if decision != Retryable or attempt == limit or delay >= permit.end - clock():
+                return Failure(CallFailed(error))
+            sleep(delay)
+            delay = min(satMul(delay, 2), permit.policy.maxDelayMs)
+
+getWithin(client, path, remaining):
+    response = HTTP.GET(client, path, deadlineBudget = remaining)
+    if response is a transport failure: return Failure(Transport(response.error))
+    if response.status is outside 200..299: return Failure(Status(response.status))
+    return Success(response)
+
+classifyGet(error):
+    if error is Status(429, 502, 503, or 504) or a transient transport failure:
+        return Retryable
+    if error is another dependency failure: return Unavailable
+    return Rejected
+
+app:
+    with breaker(policy) {
+        resilientCall(classifyGet, fn(ms) => getWithin(client, path, ms))
+    }
+```
+
+Validate a positive budget, attempt limit and breaker threshold, and nonnegative delays and cooldown when constructing the policy.
 
 ## Acceptance [EFFECT-WORKFLOW-ACCEPTANCE]
 
