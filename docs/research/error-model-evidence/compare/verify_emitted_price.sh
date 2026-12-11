@@ -129,8 +129,8 @@ reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
   s/__builtin_expect(poll_expired(ctx), 0)/__builtin_expect(elapsed, 0)/
 }' every_cycle_checks_deadline
 
-# [ERR-MODEL-SEVEN] Hand-written IR of the planned `try`, `?:`, `error type` and
-# `spawn(deadline:)` lowerings, in the compiler's output shape: no C, no Clang.
+# [ERR-MODEL-SEVEN] Hand-written IR of the planned `try`, `?:`, Result sum
+# payloads and `spawn(deadline:)` lowerings, in the compiler's output shape: no C, no Clang.
 planned_wrapper() { :; }
 source="$here/planned.ll" wrapper=planned_wrapper module=PlannedIR proof=PlannedChecks
 functions=(share_try blend_try remainder_try blendOrZero report load describe collatz_deadline steps)

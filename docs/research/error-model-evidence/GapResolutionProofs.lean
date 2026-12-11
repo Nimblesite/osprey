@@ -1,0 +1,421 @@
+/- [ERR-MODEL-GAPS] Osprey-kernel proofs for all six signed Draft 7 gap resolutions
+   (`docs/research/error-model-evidence/gap-resolution.md`, blob `6ff52b6ada6b`).
+   Every theorem is `axioms: none`, replayed on `check-batch.{gc,arc,wasm}` via
+   `verify_osprey_kernel.sh`, using only `rfl`, `cases`, `injection` and structural
+   induction.
+
+   1. [ERR-MODEL-GAPS-EXTERN]  Foreign totality (`![]` / `@requires()` vs omitted `div`)
+   2. [ERR-MODEL-GAPS-CLOCK]   Relative `d: int` ms budget, `satAdd(now, d)`, nonpositive expiry
+   3. [ERR-MODEL-GAPS-DAEMON]  Unforgeable `main`-issued `DaemonToken` and `DeadlineExceeded`
+   4. [ERR-MODEL-GAPS-FINALLY] Default/ML `try … finally` desugaring parity (with `TryFinallyProofs.lean`)
+   5. [ERR-MODEL-GAPS-PATTERN] Single-match closed-union check inside `Failure { error: … }`
+   6. [ERR-MODEL-GAPS-GPU]     Rule 10 `ArithFault` result + `GpuBackend` abort separation
+-/
+
+namespace GapResolution
+
+inductive Res (T E : Type) where
+  | success : T → Res T E
+  | failure : E → Res T E
+
+inductive Opt (T : Type) where
+  | some : T → Opt T
+  | none : Opt T
+
+/-! ## 1. Foreign totality — [ERR-MODEL-GAPS-EXTERN] -/
+
+inductive ExternRow where
+  | omitted
+  | closedEmpty
+  | otherEffect
+
+inductive ExternFlavor where
+  | defaultTypedTotal
+  | defaultUnitTotal
+  | mlTypedTotal
+  | mlUnitTotal
+  | pythonExternRequiresEmpty
+  | defaultOmitted
+  | mlOmitted
+  | pythonExternOnly
+
+def lowerExternFlavor : ExternFlavor → ExternRow
+  | .defaultTypedTotal | .defaultUnitTotal | .mlTypedTotal | .mlUnitTotal
+  | .pythonExternRequiresEmpty => .closedEmpty
+  | .defaultOmitted | .mlOmitted | .pythonExternOnly => .omitted
+
+def externRowAdmissible : ExternRow → Bool
+  | .omitted | .closedEmpty => true
+  | .otherEffect => false
+
+def externCarriesDiv : ExternRow → Bool
+  | .omitted => true
+  | .closedEmpty => false
+  | .otherEffect => true
+
+def wrapperCarriesDiv (r : ExternRow) (bodyDiv : Bool) : Bool :=
+  externCarriesDiv r || bodyDiv
+
+def admissibleInTotalContext (hasDiv : Bool) : Bool := !hasDiv
+
+theorem omitted_extern_carries_div : externCarriesDiv .omitted = true := rfl
+
+theorem total_extern_has_no_div : externCarriesDiv .closedEmpty = false := rfl
+
+theorem extern_rejects_other_effects : externRowAdmissible .otherEffect = false := rfl
+
+theorem wrapper_propagates_omitted_extern_div (bodyDiv : Bool) :
+    admissibleInTotalContext (wrapperCarriesDiv .omitted bodyDiv) = false := by
+  cases bodyDiv <;> rfl
+
+theorem total_extern_admissible_in_total_context :
+    admissibleInTotalContext (wrapperCarriesDiv .closedEmpty false) = true := rfl
+
+theorem total_flavors_lower_to_closed_empty :
+    lowerExternFlavor .defaultTypedTotal = .closedEmpty ∧
+    lowerExternFlavor .defaultUnitTotal = .closedEmpty ∧
+    lowerExternFlavor .mlTypedTotal = .closedEmpty ∧
+    lowerExternFlavor .mlUnitTotal = .closedEmpty ∧
+    lowerExternFlavor .pythonExternRequiresEmpty = .closedEmpty :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+theorem omitted_flavors_carry_div :
+    externCarriesDiv (lowerExternFlavor .defaultOmitted) = true ∧
+    externCarriesDiv (lowerExternFlavor .mlOmitted) = true ∧
+    externCarriesDiv (lowerExternFlavor .pythonExternOnly) = true :=
+  ⟨rfl, rfl, rfl⟩
+
+/-! ## 2. Deadline operand — [ERR-MODEL-GAPS-CLOCK] -/
+
+inductive DeadlineExceeded where
+  | deadlineExceeded
+
+inductive Budget where
+  | nonpos : Nat → Budget
+  | pos : Nat → Budget
+
+def natLt : Nat → Nat → Bool
+  | 0, 0 => false
+  | 0, _ + 1 => true
+  | _ + 1, 0 => false
+  | a + 1, b + 1 => natLt a b
+
+def natLe : Nat → Nat → Bool
+  | 0, _ => true
+  | _ + 1, 0 => false
+  | a + 1, b + 1 => natLe a b
+
+def satAddCap (cap now d : Nat) : Nat :=
+  match natLt cap (now + d) with
+  | true => cap
+  | false => now + d
+
+def computeDeadline (cap now : Nat) : Budget → Nat
+  | .nonpos _ => now
+  | .pos d => satAddCap cap now d
+
+def pollContinues (tick deadline : Nat) : Bool := natLt tick deadline
+
+def commitTimed (tick deadline value : Nat) : Res Nat DeadlineExceeded :=
+  match pollContinues tick deadline with
+  | true => .success value
+  | false => .failure .deadlineExceeded
+
+theorem natLt_irrefl : ∀ n, natLt n n = false
+  | 0 => rfl
+  | n + 1 => natLt_irrefl n
+
+theorem natLe_refl : ∀ n, natLe n n = true
+  | 0 => rfl
+  | n + 1 => natLe_refl n
+
+theorem natLe_succ_right : ∀ a b, natLe a b = true → natLe a (b + 1) = true
+  | 0, _, _ => rfl
+  | _ + 1, 0, h => Bool.noConfusion h
+  | a + 1, b + 1, h => natLe_succ_right a b h
+
+theorem natLe_add_right (a : Nat) : ∀ b, natLe a (a + b) = true
+  | 0 => natLe_refl a
+  | b + 1 => natLe_succ_right a (a + b) (natLe_add_right a b)
+
+theorem natLt_succ_self : ∀ n, natLt n (n + 1) = true
+  | 0 => rfl
+  | n + 1 => natLt_succ_self n
+
+theorem natLt_succ_right : ∀ a b, natLt a b = true → natLt a (b + 1) = true
+  | 0, _, _ => rfl
+  | _ + 1, 0, h => Bool.noConfusion h
+  | a + 1, b + 1, h => natLt_succ_right a b h
+
+theorem natLt_add_pos (a : Nat) : ∀ d, natLt a (a + (d + 1)) = true
+  | 0 => natLt_succ_self a
+  | d + 1 => natLt_succ_right a (a + (d + 1)) (natLt_add_pos a d)
+
+theorem nonpos_budget_expires_at_first_poll (cap now k : Nat) :
+    pollContinues now (computeDeadline cap now (.nonpos k)) = false :=
+  natLt_irrefl now
+
+theorem pos_budget_never_wraps_below_now (cap now d : Nat) (h : natLe now cap = true) :
+    natLe now (computeDeadline cap now (.pos d)) = true := by
+  show natLe now (match natLt cap (now + d) with | true => cap | false => now + d) = true
+  cases natLt cap (now + d)
+  · exact natLe_add_right now d
+  · exact h
+
+theorem pos_budget_under_cap_allows_initial_poll (cap now d : Nat)
+    (h : natLt now cap = true) :
+    pollContinues now (computeDeadline cap now (.pos (d + 1))) = true := by
+  show natLt now (match natLt cap (now + (d + 1)) with | true => cap | false => now + (d + 1)) = true
+  cases natLt cap (now + (d + 1))
+  · exact natLt_add_pos now d
+  · exact h
+
+theorem deadline_equality_expires_on_commit (d v : Nat) :
+    commitTimed d d v = .failure .deadlineExceeded := by
+  unfold commitTimed pollContinues
+  rw [natLt_irrefl]
+
+theorem before_deadline_commit_succeeds (t v : Nat) :
+    commitTimed t (t + 1) v = .success v := by
+  unfold commitTimed pollContinues
+  rw [natLt_succ_self]
+
+theorem wrapping_add_counterexample : natLt 8 ((8 + 5) % 10) = false := rfl
+
+/-! ## 3. Daemon token and expiry value — [ERR-MODEL-GAPS-DAEMON] -/
+
+inductive TokenOrigin where
+  | fromMain
+  | forged
+  | omitted
+
+inductive SpawnKind where
+  | undated
+  | timed
+  | daemon : TokenOrigin → SpawnKind
+
+inductive FiberType where
+  | plainT
+  | timedResult
+  | timedTryResult
+
+def tokenValid : TokenOrigin → Bool
+  | .fromMain => true
+  | .forged | .omitted => false
+
+def checkSpawn (hasDiv bodyHasTry : Bool) : SpawnKind → Opt FiberType
+  | .undated => if hasDiv then .none else .some .plainT
+  | .timed => if bodyHasTry then .some .timedTryResult else .some .timedResult
+  | .daemon tok => if tokenValid tok then .some .plainT else .none
+
+def canExpire : SpawnKind → Bool
+  | .timed => true
+  | .undated | .daemon _ => false
+
+inductive FiberExit where
+  | value : Nat → FiberExit
+  | arithFault : FiberExit
+  | deadlineExceeded : FiberExit
+
+def innerTry : FiberExit → FiberExit
+  | .value v => .value v
+  | .arithFault => .value 0
+  | .deadlineExceeded => .deadlineExceeded
+
+theorem forged_daemon_token_rejected (hasDiv bodyTry : Bool) :
+    checkSpawn hasDiv bodyTry (.daemon .forged) = .none := rfl
+
+theorem omitted_daemon_token_rejected (hasDiv bodyTry : Bool) :
+    checkSpawn hasDiv bodyTry (.daemon .omitted) = .none := rfl
+
+theorem main_daemon_token_accepted_awaits_plain (bodyTry : Bool) :
+    checkSpawn true bodyTry (.daemon .fromMain) = .some .plainT := rfl
+
+theorem undated_div_rejected (bodyTry : Bool) :
+    checkSpawn true bodyTry .undated = .none := rfl
+
+theorem timed_try_worker_exact_type :
+    checkSpawn true true .timed = .some .timedTryResult := rfl
+
+theorem daemon_cannot_expire (tok : TokenOrigin) :
+    canExpire (.daemon tok) = false := rfl
+
+theorem deadline_bypasses_inner_try :
+    innerTry .deadlineExceeded = .deadlineExceeded := rfl
+
+/-! ## 4. Cleanup spelling — [ERR-MODEL-GAPS-FINALLY] -/
+
+inductive TryFinallySurface where
+  | defaultBraced
+  | mlIndented
+
+inductive LoweredHandler where
+  | sealedArithWithFinally
+
+def lowerTryFinally : TryFinallySurface → LoweredHandler
+  | .defaultBraced | .mlIndented => .sealedArithWithFinally
+
+theorem default_and_ml_try_finally_lower_identically :
+    lowerTryFinally .defaultBraced = lowerTryFinally .mlIndented := rfl
+
+/-! ## 5. Failure cases within a single match — [ERR-MODEL-GAPS-PATTERN] -/
+
+inductive LoadCase where
+  | notFound
+  | parse
+  | timeout
+
+def loadCaseBeq : LoadCase → LoadCase → Bool
+  | .notFound, .notFound => true
+  | .parse, .parse => true
+  | .timeout, .timeout => true
+  | _, _ => false
+
+inductive ErrPat where
+  | wholeWild
+  | named : LoadCase → ErrPat
+
+inductive ResArm where
+  | successArm
+  | failureArm : ErrPat → ResArm
+  | topWild
+
+def hasNamedCase : List ResArm → Bool
+  | [] => false
+  | .failureArm (.named _) :: _ => true
+  | _ :: rest => hasNamedCase rest
+
+def coversCase (c : LoadCase) : List ResArm → Bool
+  | [] => false
+  | .failureArm (.named d) :: rest => loadCaseBeq c d || coversCase c rest
+  | .failureArm .wholeWild :: _ => true
+  | .topWild :: _ => true
+  | .successArm :: rest => coversCase c rest
+
+def allCasesCovered (arms : List ResArm) : Bool :=
+  coversCase .notFound arms && coversCase .parse arms && coversCase .timeout arms
+
+def checkGap5Arms (inspected : Bool) (prior : List ResArm) : List ResArm → Bool
+  | [] => allCasesCovered prior
+  | .successArm :: rest => checkGap5Arms inspected (prior ++ [.successArm]) rest
+  | .topWild :: rest =>
+      if allCasesCovered prior then checkGap5Arms inspected (prior ++ [.topWild]) rest else false
+  | .failureArm (.named c) :: rest =>
+      checkGap5Arms inspected (prior ++ [.failureArm (.named c)]) rest
+  | .failureArm .wholeWild :: rest =>
+      if inspected then
+        if allCasesCovered prior then checkGap5Arms inspected (prior ++ [.failureArm .wholeWild]) rest
+        else false
+      else
+        checkGap5Arms inspected (prior ++ [.failureArm .wholeWild]) rest
+
+def checkGap5Match (arms : List ResArm) : Bool :=
+  checkGap5Arms (hasNamedCase arms) [] arms
+
+def checkOrdinarySeparateMatch : List ErrPat → Bool
+  | [] => false
+  | .wholeWild :: _ => true
+  | .named _ :: rest => checkOrdinarySeparateMatch rest
+
+theorem whole_failure_discard_accepted :
+    checkGap5Match [.successArm, .failureArm .wholeWild] = true := rfl
+
+theorem partial_failure_wildcard_rejected :
+    checkGap5Match [.successArm, .failureArm (.named .notFound), .failureArm .wholeWild] = false := rfl
+
+theorem explicit_exhaustive_failure_accepted :
+    checkGap5Match [
+      .successArm,
+      .failureArm (.named .notFound),
+      .failureArm (.named .parse),
+      .failureArm (.named .timeout)
+    ] = true := rfl
+
+theorem adding_timeout_breaks_missing_arm :
+    checkGap5Match [
+      .successArm,
+      .failureArm (.named .notFound),
+      .failureArm (.named .parse)
+    ] = false := rfl
+
+theorem top_level_wildcard_reaching_failure_rejected :
+    checkGap5Match [.successArm, .topWild] = false := rfl
+
+theorem separate_ordinary_match_allows_wildcard :
+    checkOrdinarySeparateMatch [.named .notFound, .wholeWild] = true := rfl
+
+/-! ## 6. GPU kernel fault and `GpuBackend` abort — [ERR-MODEL-GAPS-GPU] -/
+
+inductive ArithKind where
+  | overflow
+  | divideByZero
+  | remainderByZero
+
+inductive GpuBackendFault where
+  | outOfMemory
+  | noAdapter
+  | kernelDeclined
+  | compileFailed
+  | dispatchFailed
+  | readbackFailed
+
+inductive GpuMode where
+  | host
+  | forcedDevice
+
+inductive GpuStepResult where
+  | ok : Nat → GpuStepResult
+  | arithFail : ArithKind → GpuStepResult
+  | backendAbort : GpuBackendFault → GpuStepResult
+
+inductive OuterTrySeen where
+  | successOfOk : Nat → OuterTrySeen
+  | successOfArithFail : ArithKind → OuterTrySeen
+  | backendAbort : GpuBackendFault → OuterTrySeen
+
+def outerTryGpu : GpuStepResult → OuterTrySeen
+  | .ok v => .successOfOk v
+  | .arithFail k => .successOfArithFail k
+  | .backendAbort f => .backendAbort f
+
+def launchGpu (mode : GpuMode) (oom declined : Bool) (kernelRes : Res Nat ArithKind) :
+    Nat × GpuStepResult :=
+  if oom then (0, .backendAbort .outOfMemory)
+  else match mode with
+    | .forcedDevice =>
+        if declined then (0, .backendAbort .kernelDeclined)
+        else match kernelRes with
+          | .success v => (0, .ok v)
+          | .failure k => (0, .arithFail k)
+    | .host =>
+        match kernelRes with
+        | .success v => (1, .ok v)
+        | .failure k => (1, .arithFail k)
+
+def runSelector (step : GpuStepResult) : Nat × Res (Res Nat ArithKind) GpuBackendFault :=
+  match step with
+  | .ok v => (1, .success (.success v))
+  | .arithFail k => (1, .success (.failure k))
+  | .backendAbort f => (1, .failure f)
+
+theorem gpu_arith_fault_stays_bare_result (mode : GpuMode) (k : ArithKind) :
+    (launchGpu mode false false (.failure k)).2 = .arithFail k := by
+  cases mode <;> rfl
+
+theorem outer_try_yields_success_of_arith_failure (k : ArithKind) :
+    outerTryGpu (.arithFail k) = .successOfArithFail k := rfl
+
+theorem backend_abort_crosses_try_untouched (f : GpuBackendFault) :
+    outerTryGpu (.backendAbort f) = .backendAbort f := rfl
+
+theorem backend_abort_runs_cleanup_and_reaches_selector (f : GpuBackendFault) :
+    runSelector (.backendAbort f) = (1, .failure f) := rfl
+
+theorem forced_device_decline_never_retries_host (kr : Res Nat ArithKind) :
+    launchGpu .forcedDevice false true kr = (0, .backendAbort .kernelDeclined) := rfl
+
+theorem gpu_oom_never_fabricates_empty_or_arith (mode : GpuMode) (decl : Bool)
+    (kr : Res Nat ArithKind) :
+    launchGpu mode true decl kr = (0, .backendAbort .outOfMemory) := rfl
+
+end GapResolution

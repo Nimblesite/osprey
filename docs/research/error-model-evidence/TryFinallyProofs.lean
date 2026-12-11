@@ -1,4 +1,4 @@
-/- Proposed, unsigned (plan: Needs sign-off): `try { body } finally { cleanup }` (`axioms: none`).
+/- Signed [ERR-MODEL-GAPS-FINALLY] (`gap-resolution.md`, blob `6ff52b6ada6b`): `try { body } finally { cleanup }` (`axioms: none`).
    Replayed on `check-batch.{gc,arc,wasm}` via `verify_osprey_kernel.sh` (`rfl`/`cases` only).
    The form desugars to the sealed `Arith` handler with a `finally =>` clause
    ([EFFECTS-FINALIZATION]); it adds no AST node. The model runs the body to one of its

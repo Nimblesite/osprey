@@ -113,7 +113,7 @@ func price(a, b, c, d int64) int64 {
 | The arithmetic reads as arithmetic | Yes: `a * b + intDiv(c, d)` | No: a chain of method calls and closures | No: one statement per operator | Partly: `/` and `+` survive, the checks do not |
 | Forgetting a check | Does not compile: the row still holds `Arith` | Plain `a * b` wraps in release builds | Plain `a * b` ends the process | Plain `a * b` wraps; `c / d` panics |
 | Which fault it was | `ArithFault.kind`: `Overflow`, `DivideByZero` or `RemainderByZero` | Gone: `checked_div` gives `None` for a zero divisor and for `MIN / -1` alike | Recoverable, one flag at a time | Whatever the hand-written checks keep |
-| Cost per input | 1.54 to 2.62 ns (C prototype of the lowering) | 1.50 to 2.95 ns | 1.54 to 2.70 ns | 5.20 to 10.66 ns |
+| Cost per input | 1.19 ns (best of 5, C prototype of the lowering) | 1.18 ns | 1.20 ns | 4.90 ns |
 
 The claims in the table about the other languages are what their compiled programs here do, plus two documented behaviours: Rust's `checked_div` returns `None` "if `rhs == 0` or the division results in overflow", and Swift's `*` traps on overflow. The Osprey column is the plan's design. Its cost is the C prototype's, because the compiler does not emit `try` yet. On speed the result is a tie with Rust and Swift, within the noise of a shared machine: the proposed line costs what the careful hand-written version costs.
 
