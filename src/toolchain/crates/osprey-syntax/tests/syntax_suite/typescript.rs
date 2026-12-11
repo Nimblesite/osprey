@@ -127,6 +127,10 @@ fn typescript_functions_bindings_and_types_equal_default_ast() {
             "type Label = string\ntype Lookup = Map<string, int>\nfn keep(value: any) -> any = value\n",
             "type Label = string;\ntype Lookup = Map<string, int>;\nfunction keep(value: unknown): any {\n  return value;\n}\n",
         ),
+        (
+            "fn unreachable(value: never) -> never = value\n",
+            "function unreachable(value: never): never { return value; }\n",
+        ),
     ] {
         equal(default, source);
     }

@@ -264,6 +264,27 @@ theorem non_unit_non_result_discard_always_errors (lvl : LintLevel) :
 theorem discarded_result_uses_lint_level (lvl : LintLevel) :
     discardVerdict .result lvl = .lint lvl := rfl
 
+inductive BindingRole where
+  | ordinary | result | failurePayload
+
+def unusedResultBinding (role : BindingRole) (read ignored : Bool) : Bool :=
+  if read || ignored then false else
+    match role with
+    | .result | .failurePayload => true
+    | .ordinary => false
+
+theorem read_binding_has_no_unused_result_lint (role : BindingRole) (ignored : Bool) :
+    unusedResultBinding role true ignored = false := rfl
+
+theorem explicit_discard_has_no_unused_result_lint (role : BindingRole) :
+    unusedResultBinding role false true = false := rfl
+
+theorem unused_result_and_failure_payload_share_one_rule :
+    unusedResultBinding .result false false = true ∧
+    unusedResultBinding .failurePayload false false = true ∧
+    unusedResultBinding .ordinary false false = false :=
+  ⟨rfl, rfl, rfl⟩
+
 /-! ## 6. GPU allocation, launch decline vs ArithFault, and kernel purity — [GPU-BUFFER], [GPU-KERNEL-PURE] -/
 
 inductive AllocFault where
