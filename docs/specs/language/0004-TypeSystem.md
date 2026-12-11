@@ -79,8 +79,8 @@ A tool reports every part of a type the checker proved, and writes `_` for a
 part it proved nothing about.
 
 ```osprey
-fn bothArms(f) = if f { Success { value: 1 } } else { Error { message: "e" } }
-// reported: fn bothArms(f: bool) -> Result<int, string>
+fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: Empty } }
+// reported: fn bothArms(f: bool) -> Result<int, ParseError>
 
 fn onlySuccess() = Success { value: 1 }
 // reported: fn onlySuccess() -> Result<int, _>
@@ -89,7 +89,7 @@ fn onlySuccess() = Success { value: 1 }
 Reporting is a property of the canonical AST, so both surfaces report the same
 signature for the same program ([FLAVOR-IR-EQUIV]).
 
-`onlySuccess` builds no `Error`, so its `E` is undecided
+`onlySuccess` builds no `Failure`, so its `E` is undecided
 ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)) and is reported as `_`.
 
 A declared record is reported by its **name and its row** together:
@@ -445,7 +445,7 @@ A literal outside the range of the type it resolves to is a compile error at the
 
 ### Arithmetic at width — [TYPE-NUMERIC-ARITH-WIDTH]
 
-Integer arithmetic is checked at the operand type's width under [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total): `+`, `-`, `*`, unary `-`, `%`, `intDiv` and `abs` perform the same `Arith` operations as at 64 bits when the result does not fit the type, and the handler's recovery value is at that type. Unary `-` on an unsigned type performs `Arith.overflow` for every nonzero operand. The backend emits `llvm.sadd.with.overflow.iN` and `llvm.uadd.with.overflow.iN` and their subtract and multiply forms for the type's `N` and kind. `wrapAdd`, `satAdd` and the rest of [BUILTIN-TOTAL-ARITH] and the bitwise builtins of [BUILTIN-BITWISE] are open over every integer type: wrapping, clamping and shift limits are taken from the width, so `wrapAdd` on `uint8` `255, 1` is `0` and `shiftLeft` on `int16` is `0` for a count outside `0..15`.
+Integer arithmetic is checked at the operand type's width under [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total): `+`, `-`, `*`, unary `-`, `%`, `intDiv` and `abs` abort `Arith` as at 64 bits when the result does not fit the type. Unary `-` on an unsigned type aborts `Overflow` for every nonzero operand. The backend emits `llvm.sadd.with.overflow.iN` and `llvm.uadd.with.overflow.iN` and their subtract and multiply forms for the type's `N` and kind. `wrapAdd`, `satAdd` and the rest of [BUILTIN-TOTAL-ARITH] and the bitwise builtins of [BUILTIN-BITWISE] are open over every integer type: wrapping, clamping and shift limits are taken from the width, so `wrapAdd` on `uint8` `255, 1` is `0` and `shiftLeft` on `int16` is `0` for a count outside `0..15`.
 
 Float arithmetic at `float32` is the native binary32 operation, correctly rounded, with no contraction into fused multiply-add on any backend. Arithmetic at `float16` computes the operation in binary32 and rounds the result to binary16 once; for `+`, `-`, `*`, `/` and `sqrt` that is the correctly rounded binary16 result, because 24 significand bits exceed twice binary16's 11 plus two. [FLOAT-COMPARE] holds at every float width. [FLOAT-IEEE-RESULTS] holds at every width: `sqrt` and the four operations have one byte-exact answer everywhere; the transcendental functions are each host's `libm` at that width (`expf`, `tanhf`).
 
@@ -470,7 +470,7 @@ is already known to be float.
 
 Arithmetic operands must be numeric values, not `Result` values. A caller must
 match a `Result` or use `?:` to obtain a number before applying an arithmetic
-operator. The operator's own fault is an `Arith` effect, never a `Result` wrapper.
+operator. The operator's own fault aborts `Arith`; only `try` makes it a `Result`.
 
 ### Floating-point comparison — [FLOAT-COMPARE]
 
@@ -503,7 +503,7 @@ follow the [LLVM conversion contract](https://llvm.org/docs/LangRef.html#llvm-fp
 
 ## Result Preservation
 
-Rule 5 of [ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result) holds at every position that consumes a value, with no exceptions: an argument, binding, plain-`T` return, comparison or function-value call either keeps the whole `Result` or is rejected, and interpolation shows the whole `Success` or `Error`. The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic has no `Result` to erase: its faults go to an `Arith` handler ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+A `Result` is never unwrapped implicitly ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)), at every position that consumes a value, with no exceptions: an argument, binding, plain-`T` return, comparison or function-value call either keeps the whole `Result` or is rejected, and interpolation shows the whole `Success` or `Failure`. The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 ## Function Types
 
@@ -546,7 +546,7 @@ A lambda (`fn(...) => expr` or `|x| => expr`) captures every free identifier fro
 
 The same holds for a lambda whose type is still generic. It has no single closure value and is specialised at each call site, but it reads the bindings it captured where it was written, whether it is called there, from a nested lambda, from a handler arm or from a fiber, and it keeps them alive for as long as it can be called.
 
-Every `Result` has one block shape whatever its `T` and `E` ([TYPE-RECORD-RESULT](#result-fields--type-record-result)). A closure whose only undecided type is the `E` of a `Result` it builds no `Error` for is therefore concrete, and a generic `with`-suite handler value needs no `Result` annotation to compile.
+Every `Result` has one block shape whatever its `T` and `E` ([TYPE-RECORD-RESULT](#result-fields--type-record-result)). A closure whose only undecided type is the `E` of a `Result` it builds no `Failure` for is therefore concrete, and a generic `with`-suite handler value needs no `Result` annotation to compile.
 
 ```osprey
 fn makeAdder(n: int) -> (int) -> int = fn(x: int) => x + n
@@ -664,7 +664,7 @@ The contexts are declared types, never inferred ones: an annotated binding, a fu
 
 ### Result fields — [TYPE-RECORD-RESULT]
 
-A field of type `Result<T, E>`, in any record or union, stores the whole `Success` or `Error`. Every way of moving the value — a field read, a pattern, an argument, a closure capture, a shared cell, a permitted conversion to `any` ([TYPE-ANY](#the-any-type--type-any)), an update of another field — MUST keep which case it is and its payload.
+A field of type `Result<T, E>`, in any record or union, stores the whole `Success` or `Failure`. Every way of moving the value — a field read, a pattern, an argument, a closure capture, a shared cell, a permitted conversion to `any` ([TYPE-ANY](#the-any-type--type-any)), an update of another field — MUST keep which case it is and its payload.
 
 The native and wasm32 backends use one Result block for every `T` and `E`: a 64-bit success payload word, a byte discriminant and an error payload slot. Each payload keeps its exact value: floats their IEEE bits, booleans their truth value, pointers their ownership and concrete type. An aggregate field holds a pointer to the block.
 
@@ -776,7 +776,7 @@ let n = person.name        // ok
 // Result: match before access
 match personResult {
     Success { value }   => print(value.name)
-    Error   { message } => print(message)
+    Failure   { error } => print(error)
 }
 
 // Union: discriminate first
@@ -792,7 +792,7 @@ n = person.name        // ok
 // Result: match before access
 match personResult
     Success value => print value.name
-    Error message => print message
+    Failure error => print error
 
 // Union: discriminate first
 area =
@@ -940,7 +940,7 @@ let total = sumOfInts([])                // ok if sumOfInts: (List<int>) -> int
 
 match numbers[0] {
     Success { value }   => print(value)
-    Error   { message } => print("no element ${message.index} in ${message.length}")
+    Failure   { error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 
@@ -1003,7 +1003,7 @@ Index lookup returns `Result<V, string>`:
 ```osprey
 match ages["Alice"] {
     Success { value }   => print(toString(value))
-    Error   { message } => print(message)
+    Failure   { error } => print(error)
 }
 ```
 
@@ -1137,14 +1137,10 @@ does selects it:
 
 A `Result` written without its type holds a value of one type argument only
 and is selected by that one: `Success { value: 7 }` by every
-`Result<int, E>` arm, `Error { message: "bad" }` by every
-`Result<T, string>` arm. A `Result` whose type is known is selected by both
-arguments.
-
-An `Error` whose payload is not a string, written without its type, holds a
-value of an error type that nothing names. No arm could select it by an
-exact type, so converting it to `any` is a compile error. Write its type
-first: `let failed: Result<int, Fault> = Error { message: fault }`.
+`Result<int, E>` arm, `Failure { error: Empty }` by every
+`Result<T, ParseError>` arm. A `Result` whose type is known is selected by both
+arguments. When nothing fixes the other argument, converting it to `any` is a
+compile error. Write its type first: `let failed: Result<int, Fault> = Failure { error: fault }`.
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
@@ -1236,7 +1232,7 @@ Leave the parameter to inference, or write its element type
 `print` and `toString` render an `any` to the same text as the typed value
 ([BUILTIN-PRINT-FORM](../runtime/0012-Built-InFunctions.md#printvalue-printable---unit--builtin-print)):
 records as their row (`{ x: 1, y: "a" }`), unions by variant, lists by
-element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
+element and a `Result` as `Success(…)` or `Failure(…)`. A map renders as
 `<map>` and a function or foreign handle as `<handle>`.
 
 > **Status: implemented** on the GC and ARC memory backends in both flavors.

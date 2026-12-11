@@ -88,7 +88,7 @@ Required value renderers:
 - `int`, `float`, `bool`, `string`, `Unit`.
 - Records and anonymous objects with field names and nested values.
 - Union variants with tag and payload fields.
-- `Result<T, E>` as `Success(value)` or `Error(message/value)`.
+- `Result<T, E>` as `Success(value)` or `Failure(message/value)`.
 - Lists with length and paged children.
 - Maps with length and paged key/value entries.
 - Strings with UTF-8 validation and byte/codepoint display policy matching the

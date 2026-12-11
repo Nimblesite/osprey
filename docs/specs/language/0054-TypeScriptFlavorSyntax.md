@@ -8,7 +8,7 @@ This specification adds a surface to [Language Flavors](0023-LanguageFlavors.md)
 
 The concrete syntax is TypeScript 7; the canonical AST is Osprey. The frontend parses a TypeScript syntax tree, validates the supported surface and lowers directly to `osprey_ast::Program`. TypeScript spelling disappears before project assembly, Hindley–Milner inference, effect checking, static specialization, memory management and LLVM generation. These phases must not inspect the source flavor ([FLAVOR-BOUNDARY]).
 
-There is no JavaScript engine, prototype chain, garbage-collected object graph shared with JavaScript, event loop, `Promise`, Node.js API, npm dependency or JavaScript standard library in a compiled program. Existing Osprey types, arithmetic policies, closures, fibers, handlers and target restrictions retain their meaning. TypeScript-looking source is not a promise of JavaScript runtime behavior except where this specification states one.
+There is no JavaScript engine, prototype chain, garbage-collected object graph shared with JavaScript, event loop, `Promise`, Node.js API, npm dependency or JavaScript standard library in a compiled program. Existing Osprey types, the error model, closures, fibers, handlers and target restrictions retain their meaning. TypeScript-looking source is not a promise of JavaScript runtime behavior except where this specification states one.
 
 Equivalent programs in Default, ML, Python and TypeScript have equal canonical ASTs after removing source locations and normalizing generated names. Equivalent flat-call programs emit identical LLVM IR under the same options.
 
@@ -130,7 +130,7 @@ A union of object types whose members each declare a `readonly kind` property wi
 
 A `switch (value.kind)` over such a union lowers to an exhaustive Osprey `match`. The value switched on is a binding. Each `case` binds the fields its body reads as `value.field`, under the field's own name. When the case also reads a parameter, local or function of that name, the field is bound under a fresh name that occurs nowhere in the file instead, so `value.field` never reads the other binding. A missing case is a compile error even where TypeScript would allow fallthrough to the end. A case in tail position ends with `return`; any other case ends with `break`, which the lowering drops. Adjacent `case` labels with no statements between them are one or-pattern ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)): every joined variant must declare each field the body reads, at one type. Fallthrough out of a case that has statements and `default` are rejected.
 
-`Result<T, E>` is the union `{ readonly kind: "success"; readonly value: T } | { readonly kind: "error"; readonly message: E }`, so it lowers to Osprey's own `Result`. `Success(value)` and `Error(message)` construct its variants.
+`Result<T, E>` is the union `{ readonly kind: "success"; readonly value: T } | { readonly kind: "failure"; readonly error: E }`, so it lowers to Osprey's own `Result`. `Success(value)` and `Failure(error)` construct its variants.
 
 ## Expressions and iteration — [FLAVOR-TS-EXPRESSIONS]
 

@@ -423,13 +423,13 @@ field names shared with Default positional unions.
 label result =
     match result
         Success value => value
-        Error message => message
+        Failure error => error
 ```
 
 Patterns include `_`, literals, bindings, constructor patterns, rows, tuples and
 list patterns such as `[]`, `[one]`, and `[head, ...tail]`. A constructor's
 slots nest as its construction does: `Node (Node l _) Leaf` positionally, and
-`Error(message = Overflow by)` by field
+`Failure(error = Overflow by)` by field
 ([PATTERN-NESTED](0007-PatternMatching.md#nested-patterns--pattern-nested)).
 `A | B => body` is an or-pattern; a nested one in a juxtaposed slot takes parentheses, as in
 `Digit (0 | 1)` ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)).
@@ -437,7 +437,7 @@ slots nest as its construction does: `Node (Node l _) Leaf` positionally, and
 A constructor payload binder takes its **column**, not the field that shares its
 spelling, so `Node l r` may rename freely against a named payload as well as a
 positional one — ML's one form is Default's `Node(l, r)`
-([Union patterns](0007-PatternMatching.md#union-patterns)). `Success`/`Error` are
+([Union patterns](0007-PatternMatching.md#union-patterns)). `Success`/`Failure` are
 the exception, binding by role.
 
 `[FLAVOR-ML-PATTERN-GROUP]` Parentheses around a **single** pattern group it and

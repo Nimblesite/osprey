@@ -30,7 +30,7 @@ Strings are inserted unchanged. Integers, floats, and booleans use their normal
 scalar rendering.
 
 A `Result` is never unwrapped at an interpolation hole. It renders as the
-complete `Success(value)` or `Error(message)` value, preserving its failure
+complete `Success(value)` or `Failure(error)` value, preserving its failure
 channel exactly as `toString` does:
 
 ```osprey

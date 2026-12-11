@@ -257,7 +257,7 @@ only when every declaration writes a row; the call performs their union. A field
 row has no open tail. Each entry names a declared effect, and a generic effect
 names its instance (`![Signal<Query>]`). A field of type `Result<F, E>`
 with `F` a function type may write a row too: a construction stores a function
-that fits the row or an `Error` value, which holds no function. A row on a field
+that fits the row or a `Failure` value, which holds no function. A row on a field
 that holds no function is rejected.
 
 ```osprey

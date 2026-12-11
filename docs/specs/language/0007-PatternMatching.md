@@ -25,7 +25,7 @@ This applies equally to literal catch-all bindings, Result and union payloads, l
 
 ### Result binder roles — [PATTERN-RESULT-BINDERS]
 
-A Result binder's spelling never changes the constructor's payload role. A `Success` binder named `message` retains the successful value's type, including records and callable values; an `Error` binder named `value` retains the error payload ([ERR-PAYLOAD](0013-ErrorHandling.md#resultt-e--err-result)). Python keyword labels select payload slots and create only their written binders, so `Success(value=message)` never creates a hidden `value` binding.
+A Result binder's spelling never changes the constructor's payload role. A `Success` binder named `message` retains the successful value's type, including records and callable values; a `Failure` binder named `value` retains the error payload ([ERR-PAYLOAD](0013-ErrorHandling.md#resultt-e--err-result)). Python keyword labels select payload slots and create only their written binders, so `Success(value=message)` never creates a hidden `value` binding.
 
 ## Union patterns
 
@@ -65,11 +65,11 @@ let side = match tree {
 ML drops the payload delimiters (`Some value`, `Node left _`). It has only the
 one form, and that form is the positional one — ML `Some value` is the same
 constructor pattern as Default `Some(value)`, so an ML binder always takes its
-column and may be renamed freely. `Success`/`Error` are the single exception:
+column and may be renamed freely. `Success`/`Failure` are the single exception:
 each has one payload that binds by ROLE, not by spelling — ML `Success section`
-and `Error reason` bind the success value and the error payload under the
-chosen names, exactly as Default's `Success { value }` and `Error { message }`
-(or the positional `Success(section)` and `Error(reason)`) do — so the binder's type is the payload's type wherever it is used, including
+and `Failure reason` bind the success value and the error payload under the
+chosen names, exactly as Default's `Success { value }` and `Failure { error }`
+(or the positional `Success(section)` and `Failure(reason)`) do — so the binder's type is the payload's type wherever it is used, including
 as the argument of a generic call.
 
 ## Wildcard patterns
@@ -167,7 +167,7 @@ ignores, or tests it with a literal or type-annotated pattern.
 
 ## Nested patterns — [PATTERN-NESTED]
 
-A pattern may appear wherever a pattern slot takes a binding: a positional or named constructor argument, a `Success`/`Error` payload, a tuple component, a list element and a structural row field. Patterns nest to any depth, and every form composes with every other: literal, binding, `_`, constructor, list, tuple and row.
+A pattern may appear wherever a pattern slot takes a binding: a positional or named constructor argument, a `Success`/`Failure` payload, a tuple component, a list element and a structural row field. Patterns nest to any depth, and every form composes with every other: literal, binding, `_`, constructor, list, tuple and row.
 
 ```osprey
 type Tree = Leaf | Node(Tree, Tree)
@@ -182,8 +182,8 @@ fn leftDepth(tree) = match tree {
 fn explain(result) = match result {
     Success { value: 0 }               => "zero"
     Success { value }                  => "got ${value}"
-    Error { message: Overflow { by } } => "over by ${by}"
-    Error { message: DivZero }         => "divided by zero"
+    Failure { error: Overflow { by } } => "over by ${by}"
+    Failure { error: DivZero }         => "divided by zero"
 }
 ```
 
@@ -199,8 +199,8 @@ leftDepth tree = match tree
 explain result = match result
     Success(value = 0)              => "zero"
     Success value                   => "got ${value}"
-    Error(message = Overflow by)    => "over by ${by}"
-    Error(message = DivZero)        => "divided by zero"
+    Failure(error = Overflow by)    => "over by ${by}"
+    Failure(error = DivZero)        => "divided by zero"
 ```
 
 ML writes a pattern as it builds the value: positional slots by juxtaposition, each a binder, `_`, a payload-free variant, a literal or a parenthesised pattern, and named fields as `Ctor(field = pattern)`, which names every slot it lists. A Default brace slot is `field` or `field: pattern`.
@@ -249,7 +249,7 @@ size shape = match shape
     Dot | Empty                            => 0.0
 ```
 
-**[PATTERN-OR-SYNTAX]** `|` binds more loosely than every other pattern form. An or-pattern may be a whole arm's pattern or any nested pattern ([PATTERN-NESTED](#nested-patterns--pattern-nested)): a constructor argument, a named field, a `Success` or `Error` payload, a tuple component, a list element or a row field. Inside a delimited slot its alternatives end at the next `,` or closing delimiter. ML writes a nested or-pattern in parentheses when the slot is juxtaposed, as in `Digit (0 | 1)`. A leading or trailing `|` is rejected, and so is a single alternative in parentheses used only to group. In Default, `|` after a pattern is always an alternative: the lambda form `|x| => body` starts an expression and cannot start an arm.
+**[PATTERN-OR-SYNTAX]** `|` binds more loosely than every other pattern form. An or-pattern may be a whole arm's pattern or any nested pattern ([PATTERN-NESTED](#nested-patterns--pattern-nested)): a constructor argument, a named field, a `Success` or `Failure` payload, a tuple component, a list element or a row field. Inside a delimited slot its alternatives end at the next `,` or closing delimiter. ML writes a nested or-pattern in parentheses when the slot is juxtaposed, as in `Digit (0 | 1)`. A leading or trailing `|` is rejected, and so is a single alternative in parentheses used only to group. In Default, `|` after a pattern is always an alternative: the lambda form `|x| => body` starts an expression and cannot start an arm.
 
 Each flavor uses its own spelling for the same node:
 
@@ -264,7 +264,7 @@ TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVO
 
 **[PATTERN-OR-ORDER]** Alternatives are tried left to right, and the first that matches supplies the arm's bindings. Testing an alternative has no effect other than the test, so the order is observable only through which bindings are taken.
 
-**[PATTERN-OR-BINDINGS]** Every alternative of one or-pattern binds the same set of names, and each name has one type across all of them. The compiler rejects an alternative that omits a name another one binds, naming the variable and the alternative, and rejects a name whose types do not unify with an ordinary type error at the later binder. `_` binds nothing, so alternatives with no bindings always agree. A binding follows [PATTERN-BINDING-SCOPE](#binding-scope--pattern-binding-scope) exactly as in a plain arm. `Success { value: v } | Error { message: v }` is legal only when the Result's `T` and `E` are the same type ([PATTERN-RESULT-BINDERS](#result-binder-roles--pattern-result-binders)).
+**[PATTERN-OR-BINDINGS]** Every alternative of one or-pattern binds the same set of names, and each name has one type across all of them. The compiler rejects an alternative that omits a name another one binds, naming the variable and the alternative, and rejects a name whose types do not unify with an ordinary type error at the later binder. `_` binds nothing, so alternatives with no bindings always agree. A binding follows [PATTERN-BINDING-SCOPE](#binding-scope--pattern-binding-scope) exactly as in a plain arm. `Success { value: v } | Failure { error: v }` is legal only when the Result's `T` and `E` are the same type ([PATTERN-RESULT-BINDERS](#result-binder-roles--pattern-result-binders)).
 
 **[PATTERN-OR-TYPE]** Each alternative is typed against the scrutinee's type, or the slot's type when nested, as if it were the only pattern there. An alternative naming a variant of another union, or a literal of another type, is a type error.
 
@@ -295,7 +295,7 @@ behavior is required, but the compiler does not prove scalar exhaustiveness.
 
 ## Result patterns
 
-`Result<T, E>` uses the built-in `Success { value }` and `Error { message }`
+`Result<T, E>` uses the built-in `Success { value }` and `Failure { error }`
 variants:
 
 ```osprey
@@ -303,27 +303,27 @@ let calculation = checkedAdd(9223372036854775807, 1)
 
 match calculation {
     Success { value }   => print("result=${value}")
-    Error { message }   => print("error=${message}")
+    Failure { error }   => print("error=${error}")
 }
 ```
 
-Arithmetic operators produce no `Result` and are matched no differently from any other total expression ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+A catch-all that can reach a `Failure`, or that covers the cases of a declared error type, is a compile error ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)). Arithmetic yields a `Result` only under `try`.
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 
-A `Success`/`Error` pattern may be matched against a value that is not a
+A `Success`/`Failure` pattern may be matched against a value that is not a
 `Result`: the scrutinee is treated as if wrapped in `Success`, so `Success`
-binds the value itself and the `Error` arm is unreachable. Both the type
+binds the value itself and the `Failure` arm is unreachable. Both the type
 checker and code generation apply this rule identically.
 
 The `Success` arm is therefore taken **unconditionally** for a non-`Result`
 scrutinee. A value's magnitude or sign MUST NOT select the arm — a negative
 scalar is a `Success` payload, not an error sentinel. Under a
 negative-means-error heuristic `match -1 { Success { value } => value ... }`
-would take the `Error` arm and `abs(-1)` would observe `0`, silently wrong on
+would take the `Failure` arm and `abs(-1)` would observe `0`, silently wrong on
 every negative value.
 
-This rule governs hand-written `Success`/`Error` arms only. `?:` does **not**
+This rule governs hand-written `Success`/`Failure` arms only. `?:` does **not**
 inherit it: its scrutinee must be a real `Result`, and a plain value on its
 left is a compile-time error
 ([PATTERN-RESULT-DEFAULT](#result-default---pattern-result-default)).
@@ -349,15 +349,15 @@ ML has no structural-ternary surface.
 ### Result Default `?:` — [PATTERN-RESULT-DEFAULT]
 
 For a `Result`, `result ?: fallback` yields the `Success` payload or lazily
-evaluates `fallback` for `Error`.
+evaluates `fallback` for `Failure`.
 
 ```osprey
 let safe = checkedAdd(10, 2) ?: 0
-let failed = checkedAdd(9223372036854775807, 1) ?: 0
+let q = try a / b ?: 0
 ```
 
-`?:` is right-associative and binds below every other operator
-([Syntax](0003-Syntax.md#expressions)). The same spelling is available in ML.
+`?:` is right-associative and binds below every other operator, `try` included
+([Syntax](0003-Syntax.md#expressions)). It desugars to a `match` whose failure arm is `Failure { error: _ }`. The same spelling is available in ML.
 It is an explicit handling operation: the result of `?:` is the unwrapped
 success type, and the fallback must have that same plain type.
 

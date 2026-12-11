@@ -358,7 +358,7 @@ rather than rendered: a wholly-unknown parameter stays bare, and a wholly
 unknown return type drops the arrow entirely. The arrow used to fall back to
 `-> Unit`, which is a positive claim rather than an absent one — and one the
 checker refutes, since annotating
-`fn bothArms(f) = if f { Success { value: 1 } } else { Error { message: "e" } }`
+`fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: "e" } }`
 with `-> Unit` fails as *cannot unify Unit with `Result<t5, t6>`*. That
 function now reports `-> Result<int, _>`.
 

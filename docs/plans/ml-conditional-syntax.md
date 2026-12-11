@@ -7,7 +7,7 @@ indent level:
 
 ```ml
 channelOf (clip, channel) = match clip.clipChannels > channel && channel >= 0
-    false => Error(message = IncompatibleLayout(detail = "The output has no such channel."))
+    false => Failure(error = IncompatibleLayout(detail = "The output has no such channel."))
     true => match clip.clipChannels == 1
         true => Success(value = clip.clipSamples)
         false => Success(value = interleaved clip channel)
@@ -39,7 +39,7 @@ sign x = if x < 0 => -1 else 1
 
 // Chain: each `else if` starts a line aligned with the `if`, or indented under it.
 channelOf (clip, channel) =
-    if channel < 0 || channel >= clip.clipChannels => Error(message = noSuchChannel)
+    if channel < 0 || channel >= clip.clipChannels => Failure(error = noSuchChannel)
     else if clip.clipChannels == 1 => Success(value = clip.clipSamples)
     else Success(value = interleaved clip channel)
 

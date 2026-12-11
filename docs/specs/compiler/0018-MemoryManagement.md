@@ -505,7 +505,7 @@ A binding can't borrow a value read from a `mut` binding or a file-scope
 binding, which can be replaced while the borrower still reads it, and is
 refused as needing a second owner.
 
-**Lent Results.** `Success { value: made }` and `Error { message: text }`
+**Lent Results.** `Success { value: made }` and `Failure { error: text }`
 hold their payload and their message the same way a record holds a field: a
 binding at its last use moves in, a fresh value is owned, and a binding that is
 read again is lent and left out of the Result's drop walk. A Result that lends
@@ -625,7 +625,7 @@ specialization of [Reinking 2021], with the count removed. The same
 holds for a value the function owns under a name, a binding or an owned
 parameter, at its last read: `let who = made.name` where nothing reads `made`
 again, and `fn show(outcome) = match outcome { Done { result } => result }`. The
-message of an `Error` is a field of its Result and is taken the same way. A
+error of a `Failure` is a field of its Result and is taken the same way. A
 record update `base { field: value }` takes each field it keeps out of a base
 nothing reads again, and a function that updates a parameter owns it; a base
 that is read again, in the update's own new fields included, is refused.

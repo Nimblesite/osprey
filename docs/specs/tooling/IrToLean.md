@@ -40,7 +40,7 @@ The interchange format is MLIR generic syntax, as printed by `mlir-opt --mlir-pr
 
 Rules:
 
-- **[IR-LEAN-READER-TOTAL]** Reading never guesses. A malformed module is an `Error` naming the line. An attribute or type outside the port is kept as text, and a consumer that needs its structure refuses it.
+- **[IR-LEAN-READER-TOTAL]** Reading never guesses. A malformed module is a `Failure` naming the line. An attribute or type outside the port is kept as text, and a consumer that needs its structure refuses it.
 - **[IR-LEAN-READER-PURE]** The package performs no effect. Index arithmetic uses the wrapping builtins, so a caller needs no `Arith` handler.
 
 ## Translation [IR-LEAN-TRANSLATE]

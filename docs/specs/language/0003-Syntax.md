@@ -274,7 +274,7 @@ at each call.
 ```osprey
 match values[0] {
     Success { value }   => print(value)
-    Error { message }   => print("no element ${message.index} in ${message.length}")
+    Failure { error }   => print("no element ${error.index} in ${error.length}")
 }
 ```
 

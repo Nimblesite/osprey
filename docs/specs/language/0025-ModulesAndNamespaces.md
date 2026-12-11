@@ -116,7 +116,7 @@ module Tax
         answer
 ```
 
-A module that needs to expose a failure may export a `Result`-returning function; module boundaries do not erase its error channel. Nor do they erase an arithmetic fault: it crosses the boundary as an undischarged requirement and is rejected at the program entry if nothing handles it, so the policy is installed once per program rather than once per module ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+A module exposes failures via `Result<T, E>` (with a declared `error type` `E`) or an exported abort effect; module boundaries never erase failure channels or `Arith` rows, which callers handle with `try` ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 Unascribed module items are private unless marked `export`. An ascribed module
 exports the items named by its signature.
@@ -292,13 +292,7 @@ the owning handler arms.
 
 ## Effects and Capabilities `[MODULES-EFFECTS]`
 
-Module boundaries do not erase effect rows. Signature functions and effects
-retain their generic binders, operation payloads/results, and declared effect
-rows. Importing a module does not install or handle an effect.
-
-A state module exposes state access through an owned algebraic effect and a
-lexical handler installer. Callers must handle that effect or propagate it in
-the ordinary language rules.
+Effect identity is generative by declaration, not by name: two modules declaring `effect Fail<E>` define distinct effects, and effects are module-private unless exported ([Algebraic Effects](0017-AlgebraicEffects.md)). Module boundaries preserve effect rows, `div`, and nominal `error type` flags: adding a case to an exported `error type` breaks every importing `match` that inspects it ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)). Importing a module never installs a handler. State modules expose state through an owned effect and lexical handler installer.
 
 ## Initialisation `[MODULES-INIT]`
 
@@ -457,6 +451,6 @@ directory/manifest inputs, AST flattening, LLVM output, source-name restoration,
 and byte-exact execution. `src/toolchain/crates/osprey-project/tests/` covers graph,
 visibility, signature, state, entry, cycle, and opaque-boundary behavior.
 
-`mixed_flavor_project_graphs_emit_identical_ir` in `src/toolchain/crates/osprey-cli/tests/cross_flavor_ir_equiv.rs` requires byte-identical IR for all eight flavor assignments to a three-file graph. It covers split namespace contributions, imported modules, abstract and manifest signature types, and caller-supplied effect and arithmetic handlers.
+`mixed_flavor_project_graphs_emit_identical_ir` in `src/toolchain/crates/osprey-cli/tests/cross_flavor_ir_equiv.rs` requires byte-identical IR for all eight flavor assignments to a three-file graph. It covers split namespace contributions, imported modules, abstract and manifest signature types, caller-supplied effect handlers and `try`.
 
 The editor's incremental project support shares compiler discovery and parsing rules, overlays all open Default/ML sources, and reuses unchanged syntax and checked programs. Source creation/deletion, buffer closure and manifest changes invalidate the affected inputs. The normative editor contract and named transport tests are [LSP-WORKSPACE] and [LSP-PROJECT-BATCH] in [spec 0020](../tooling/0020-LanguageServerAndEditors.md#project-wide-analysis-lsp-workspace).
