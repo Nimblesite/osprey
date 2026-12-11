@@ -94,3 +94,69 @@ Run `bash docs/research/error-model-evidence/compare/compare.sh` for the C proto
 Clang's optimized prototype keeps the zero-divisor and minimum-divided-by-minus-one checks ahead of `sdiv`. The multiply and add use overflow intrinsics, and the return joins the scalar success and fallback paths. The quotient guard matters because LLVM leaves both signed division overflow and division by zero undefined. [Prototype source](compare/try_expr.c) · [LLVM signed division](https://llvm.org/docs/LangRef.html#sdiv-instruction)
 
 The countdown exercises a semantic difference. At `n = 50000000`, the C prototype returns zero for the whole expression. The shipped Osprey handler substitutes zero for the division and still adds the product, so its checksum is larger by `150000000`. The script reports those times separately. The C prototype timings measure a proposed lowering, and the Lean theorem applies to the mathematical model. [Comparison source and runner](compare/compare.sh)
+
+### What each language makes you write for that line
+
+The four programs in [compare/](compare/) compute the same function and agree on every one of the 100 million inputs. This is the function body in each, copied from the files that were compiled and timed.
+
+```osprey
+fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
+```
+
+```rust
+fn price(a: i64, b: i64, c: i64, d: i64) -> i64 {
+    a.checked_mul(b)
+        .and_then(|p| c.checked_div(d).and_then(|q| p.checked_add(q)))
+        .unwrap_or(0)
+}
+```
+
+```swift
+func price(_ a: Int64, _ b: Int64, _ c: Int64, _ d: Int64) -> Int64 {
+    let (p, mulOverflow) = a.multipliedReportingOverflow(by: b)
+    if mulOverflow || d == 0 { return 0 }
+    let (q, divOverflow) = c.dividedReportingOverflow(by: d)
+    if divOverflow { return 0 }
+    let (s, addOverflow) = p.addingReportingOverflow(q)
+    return addOverflow ? 0 : s
+}
+```
+
+```go
+func price(a, b, c, d int64) int64 {
+	p, over := mulOverflows(a, b) // 11 more lines, written by hand
+	if over || d == 0 || (c == math.MinInt64 && d == -1) {
+		return 0
+	}
+	q := c / d
+	s := p + q
+	if (p > 0 && q > 0 && s < 0) || (p < 0 && q < 0 && s >= 0) {
+		return 0
+	}
+	return s
+}
+```
+
+| | Osprey (proposed) | Rust | Swift | Go |
+| --- | --- | --- | --- | --- |
+| The arithmetic reads as arithmetic | Yes: `a * b + intDiv(c, d)` | No: a chain of method calls and closures | No: one statement per operator | Partly: `/` and `+` survive, the checks do not |
+| Forgetting a check | Does not compile: the row still holds `Arith` | Plain `a * b` wraps in release builds | Plain `a * b` ends the process | Plain `a * b` wraps; `c / d` panics |
+| Which fault it was | `ArithFault.kind`: `Overflow`, `DivideByZero` or `RemainderByZero` | Gone: `checked_div` gives `None` for a zero divisor and for `MIN / -1` alike | Recoverable, one flag at a time | Whatever the hand-written checks keep |
+| Cost per input | 1.54 to 2.62 ns (C prototype of the lowering) | 1.50 to 2.95 ns | 1.54 to 2.70 ns | 5.20 to 10.66 ns |
+
+The claims in the table about the other languages are what their compiled programs here do, plus two documented behaviours: Rust's `checked_div` returns `None` "if `rhs == 0` or the division results in overflow", and Swift's `*` traps on overflow. The Osprey column is the plan's design. Its cost is the C prototype's, because the compiler does not emit `try` yet. On speed the result is a tie with Rust and Swift, within the noise of a shared machine: the proposed line costs what the careful hand-written version costs.
+
+### Against what 0.39.2 makes you write today
+
+```osprey
+fn price(a, b, c, d) = {
+    handle Arith {
+        overflow _ _ _ _ => 0
+        remainderByZero _ => 0
+    }
+    a * b + intDiv(c, d)
+}
+```
+
+This is [today_handler.osp](compare/today_handler.osp), compiled and run by the same script over a countdown of 100 million calls. It differs from the proposed line in three ways, all measured. It is seven lines against one. It took 38.4 to 41.5 ns per call over three runs, against 0.70 to 1.18 ns for the C prototype of `try` on the identical loop. And it gives a different answer: when the divisor is zero the arm resumes the division with `0` and the product is still added, so the sum is `15000000250000000` where the checked expression gives `15000000100000000`. The gap of `150000000` is exactly the one call where the handler invented an operand, which is the flaw the plan removes. The time is for a released build with its handler-region machinery, measured from process start; it shows the room the new lowering has, not a like-for-like compiler comparison.
+
