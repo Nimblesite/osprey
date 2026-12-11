@@ -484,5 +484,25 @@
       "TAP"
     ],
     "durationSeconds": 256.926
+  },
+  "tic-tac-toe-proof": {
+    "name": "Mathematical Proofs Explained With Tic-Tac-Toe",
+    "description": "A hunch about tic-tac-toe, why no number of wins proves it, and the logical proof, checked by the Lean and Osprey proof kernels, that the strategy never loses.",
+    "kind": "intro",
+    "content": "/assets/videos/osprey-tic-tac-toe-proof.mp4",
+    "poster": "/assets/videos/osprey-tic-tac-toe-proof-poster.jpg",
+    "posterAlt": "A tic-tac-toe board with the Osprey logo and the title Mathematical Proofs Explained With Tic-Tac-Toe.",
+    "captions": "/assets/videos/osprey-tic-tac-toe-proof.en.vtt",
+    "chapters": "/assets/videos/osprey-tic-tac-toe-proof.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-12-11T19:00:00+11:00",
+    "tags": [
+      "Osprey",
+      "proofs",
+      "tic-tac-toe",
+      "formal verification"
+    ],
+    "durationSeconds": 153.828
   }
 }

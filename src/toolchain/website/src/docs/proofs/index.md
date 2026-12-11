@@ -7,6 +7,8 @@ permalink: /docs/proofs/
 
 {% from "native-capture.njk" import capture %}
 
+{% videoPlayer "tic-tac-toe-proof", true %}
+
 A proof states a precise claim and supplies evidence a checker can verify. Osprey has a proof kernel written in Osprey, a Workbench for building small arguments, and a port of [Lean](https://lean-lang.org/)'s library of checked mathematics, [Mathlib](https://leanprover-community.github.io/mathlib-overview.html), that already checks real exported proofs. To use proofs inside your own modules, start with [dependent types](/docs/proofs/dependent-types/); for proofs about compiled code, read [formal verification](/docs/proofs/formal-verification/).
 
 When the work is complete you will be able to:
