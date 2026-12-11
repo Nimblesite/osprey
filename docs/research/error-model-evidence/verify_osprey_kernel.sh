@@ -49,7 +49,9 @@ ALLOWED_AXIOMS = {"none", "propext", "Quot.sound", "Classical.choice"}
 
 def check_module(mod: str, src: pathlib.Path, require_zero_axioms: bool, only=None, backends=("gc", "arc", "wasm")):
     olean = build / f"{mod}.olean"
-    subprocess.check_call(["lean", "-o", str(olean), str(src)], env=env, stdout=subprocess.DEVNULL)
+    compiled = subprocess.run(["lean", "-o", str(olean), str(src)], env=env, capture_output=True, text=True)
+    if compiled.returncode != 0:
+        sys.exit(compiled.stdout + compiled.stderr)
     thms = list(only) if only is not None else public_theorems(src)
     assert thms, f"No public theorems in {src}"
 

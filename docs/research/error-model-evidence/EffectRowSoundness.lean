@@ -648,7 +648,7 @@ open EffectRows in
 #print axioms satAdd_in_range
 open EffectRows in
 #print axioms checkedAdd_is_try_add
-#print axioms in_range_iff
+#print axioms EffectRows.in_range_iff
 open EffectRows in
 #print axioms faulting_fiber_body_is_rejected
 open EffectRows in
