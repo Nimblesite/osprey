@@ -80,7 +80,7 @@ The eight arithmetic entries in `ir_proved` (`checked_arith.osp`, `tco_and_inlin
 
 These are claims of the design, not facts about the code:
 
-- That every ARC function can leave through its exit path from any call site. The runtime unwinder relies on the slots being releasable at every suspension point, which suggests it; it has not been tested.
+- That every ARC function can leave through its exit path from any call site. Evidence for: `arc/unwind.rs` registers a function's null-initialised slots `%arc.s0…` once, and `__osprey_owner_frames_unwind` releases every non-null slot at whatever call the thread was suspended in, so the slots are already required to be releasable at every call. An inline exit does the same loads and releases. It has not been built or tested.
 - The cost of the hidden-result test on hot paths.
 - That `ir_lean` translates the lowered shape without new work.
 - The fiber and structured-concurrency interaction with cancellation ([0036](../specs/language/0036-StructuredConcurrency.md)).
