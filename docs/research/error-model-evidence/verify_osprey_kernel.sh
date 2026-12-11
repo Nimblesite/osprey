@@ -203,6 +203,16 @@ mutants = [
      "  | true, .undated => some .plainValue",
      "undated_div_spawn_rejected",
      "undated spawn accepts diverging div body"),
+    ("result-catch-all-allowed",
+     "      if failCovered then checkResultArms rest true else false",
+     "      if failCovered then checkResultArms rest true else checkResultArms rest true",
+     "result_match_rejects_catch_all_reaching_failure",
+     "Result match accepts catch-all reaching Failure"),
+    ("guarded-failure-discharges",
+     "      let coversAllFailures := (!guarded) && (!partialPayload)",
+     "      let coversAllFailures := !partialPayload",
+     "guarded_failure_does_not_discharge_catch_all",
+     "guarded Failure discharges later catch-all"),
 ]
 for mname, old, new, theorem, why in mutants:
     assert old in src_txt, f"mutant needle missing: {mname}"

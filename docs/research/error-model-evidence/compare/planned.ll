@@ -176,9 +176,9 @@ join:
 }
 
 ; ---------------------------------------------------------------------------------
-; Rule 7: a declared error type. A case with a payload is a boxed block.
+; Rule 7: an ordinary sum payload in Result. A case with a payload is a boxed block.
 ;
-;   error type LoadError = Fault { fault: ArithFault } | Parse { at: int }
+;   type LoadError = Fault { fault: ArithFault } | Parse { at: int }
 ;   fn load(raw, parts) = if raw < 0 { Failure { error: Parse { at: raw } } }
 ;                         else { mapError(try intDiv(raw, parts), fn(f) => Fault { fault: f }) }
 ;   fn describe(raw, parts) = match load(raw, parts) {

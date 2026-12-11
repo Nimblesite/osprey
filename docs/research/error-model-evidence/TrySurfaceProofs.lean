@@ -576,12 +576,11 @@ theorem A_divisible_total (ρ : Nat → Val) (hρ : ∀ i, HasTy (ρ i) (Γ0 i))
   cases hv with
   | bool b => exact ⟨b, ev⟩
 
-/-! ## Rule 7: a match over an error's cases names every case
+/-! ## Rule 7: wildcard-free sum matching vs catch-all matching
 
-  An error type is a list of declared cases. An arm names a case (`some c`) or
-  is a catch-all (`none`). `strict` is rule 7: every arm names a declared case
-  and every case has an arm. `lax` is the usual exhaustiveness check, which a
-  catch-all satisfies. -/
+  A closed sum type (such as `E` in `Result<T, E>`) is a list of cases. An arm
+  names a case (`some c`) or is a catch-all (`none`). `strict` names every case
+  with no catch-all; `lax` also permits a catch-all. -/
 
 def strict (cases : List Nat) (arms : List (Option Nat)) : Prop :=
   (∀ a ∈ arms, ∃ c, a = some c ∧ c ∈ cases) ∧ (∀ c ∈ cases, some c ∈ arms)
@@ -593,7 +592,7 @@ def lax (cases : List Nat) (arms : List (Option Nat)) : Prop :=
 def selected (arms : List (Option Nat)) (c : Nat) : Option (Option Nat) :=
   arms.find? (fun a => a = some c ∨ a = none)
 
-/-- Under rule 7, adding a case to an error type breaks every match over it. -/
+/-- Adding a case to a closed sum breaks every wildcard-free match over it. -/
 theorem new_case_breaks_every_strict_match (cases : List Nat) (arms : List (Option Nat))
     (c : Nat) (hnew : c ∉ cases) (h : strict cases arms) : ¬ strict (c :: cases) arms := by
   intro h'
@@ -626,7 +625,7 @@ theorem catch_all_takes_the_new_case (arms : List (Option Nat)) (c : Nat)
       have hnot' : some c ∉ rest := fun h => hnot (List.mem_cons_of_mem _ h)
       simpa [hne, selected] using ih hall' hnot'
 
-/-- Under rule 7 every declared case runs an arm that names that very case. -/
+/-- Under a wildcard-free match every case runs the arm that names it. -/
 theorem strict_match_runs_the_named_arm (cases : List Nat) (arms : List (Option Nat))
     (c : Nat) (hc : c ∈ cases) (h : strict cases arms) : selected arms c = some (some c) := by
   have hmem : some c ∈ arms := h.2 c hc
@@ -651,7 +650,7 @@ theorem strict_match_runs_the_named_arm (cases : List Nat) (arms : List (Option 
         have hno' : none ∉ rest := fun h => hno (List.mem_cons_of_mem _ h)
         simpa [heq, selected] using ih hmem' hno'
 
-/-- Rule 7 is strictly stronger than the usual check. -/
+/-- Wildcard-free matching is strictly stronger than lax matching. -/
 theorem strict_implies_lax (cases : List Nat) (arms : List (Option Nat))
     (h : strict cases arms) : lax cases arms :=
   Or.inr h.2

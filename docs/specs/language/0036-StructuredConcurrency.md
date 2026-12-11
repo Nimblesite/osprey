@@ -117,7 +117,7 @@ keep running; code can only finalize. This makes the Kotlin bug class of a
 swallowed `CancellationException` — a fiber that ignores its own cancellation
 — unrepresentable rather than discouraged.
 
-Cancellation abandons the owned continuation under [MULTI-COST-ABORT](0017-AlgebraicEffects.md). It does not change the operation's declared mode or multiplicity. Reusable continuations retain the same ownership and cleanup obligations.
+Cancellation abandons the suspended continuation under [MULTI-COST-ABORT](0017-AlgebraicEffects.md). It does not change the operation's declared mode or multiplicity. Reusable continuations retain the same cleanup obligations.
 
 ### Finalizers — [CANCEL-FINALLY]
 

@@ -21,10 +21,11 @@
       (`uses = 2`, unsound), whereas linear `control abort -> never` unwinds `n`
       frames releasing every live owned slot exactly once (`live = 0`,
       `doubleFrees = 0`) and moves the payload with single ownership (`owners = 1`).
-   4. Rule 7 (Modular nominal `error type`, Cardelli POPL 1997): match acceptance
-      depends solely on the matched type's declared `isErrorType` flag, invariant
-      under arbitrary downstream linking; adding a case breaks every strict match
-      while a catch-all silently swallows the new case.
+   4. Rule 7 (Explicit `Failure` arms & ordinary `E` exhaustiveness, Maranget
+      JFP 2007; Cardelli POPL 1997): `E` is any ordinary type (no `error type`
+      keyword); a `match` taking a `Result` apart rejects any catch-all that a
+      `Failure` can reach, allows `_` only after an unguarded `Failure` arm,
+      and preserves separate compilation and ordinary sum-type exhaustiveness.
 -/
 
 namespace ErrorModelKernelProofs
@@ -716,76 +717,94 @@ theorem ownership_preserves_linearity (m : Multiplicity) (h : ownershipAllows m 
   | many => cases h
 
 /-! ==========================================================================
-    PART 4 — RULE 7: MODULAR NOMINAL `error type` SEPARATE COMPILATION
-    (Cardelli POPL 1997; Maranget JFP 2007)
+    PART 4 — RULE 7: EXPLICIT `Failure` ARMS & ORDINARY `E` EXHAUSTIVENESS
+    (Maranget JFP 2007; Cardelli POPL 1997)
     ========================================================================== -/
 
-structure TypeDecl where
-  isErrorType : Bool
-  caseCount : Nat
+inductive ResultArm where
+  | success (guarded : Bool)
+  | failure (guarded : Bool) (partialPayload : Bool)
+  | catchAll
   deriving DecidableEq
 
-/-- Whole-program classification (withdrawn `faf34baf9` Rule 7): marks a type as an
-    error type if ANY downstream module uses it as `E` in `Result<_, E>`. -/
-def wholeProgramIsError (decl : TypeDecl) (downstreamResultUses : Bool) : Bool :=
-  decl.isErrorType || downstreamResultUses
+/-- A `match` takes a `Result` position apart only when some arm names
+    `Success` or `Failure`; whole-Result forwarding binds without inspecting. -/
+def takesResultApart : List ResultArm → Bool
+  | [] => false
+  | .catchAll :: rest => takesResultApart rest
+  | _ :: _ => true
 
-/-- Nominal classification (Rule 7, Cardelli POPL 1997): depends solely on the type's
-    own `error type` declaration flag, ignoring downstream uses. -/
-def nominalIsError (decl : TypeDecl) (_downstreamResultUses : Bool) : Bool :=
-  decl.isErrorType
+/-- At an inspected `Result<T, E>` position (for any ordinary type `E`, no
+    `error type` keyword), a `catchAll` reachable by `Failure` is rejected.
+    Only a whole, unguarded `Failure { error }` / `Failure { error: _ }` arm
+    (`guarded = false ∧ partialPayload = false`) discharges `Failure`
+    reachability; a guarded or partial-payload `Failure` arm does not. -/
+def checkResultArms : List ResultArm → Bool → Bool
+  | [], _ => true
+  | .success _ :: rest, failCovered => checkResultArms rest failCovered
+  | .failure guarded partialPayload :: rest, failCovered =>
+      let coversAllFailures := (!guarded) && (!partialPayload)
+      checkResultArms rest (failCovered || coversAllFailures)
+  | .catchAll :: rest, failCovered =>
+      if failCovered then checkResultArms rest true else false
 
-def checkMatchWith (isErr : TypeDecl → Bool → Bool) (decl : TypeDecl) (downstream : Bool)
-    (namedCases : Nat) (hasWildcard : Bool) : Bool :=
-  if isErr decl downstream then
-    (!hasWildcard) && (Nat.ble decl.caseCount namedCases)
-  else
-    hasWildcard || (Nat.ble decl.caseCount namedCases)
+def checkResultMatch (arms : List ResultArm) : Bool :=
+  if takesResultApart arms then checkResultArms arms false else true
 
-/-- Separate-compilation breakage of whole-program classification (Cardelli POPL 1997):
-    a valid wildcard `match` on package A's `Status` compiles alone (`downstream = false`)
-    and breaks when linked with package B writing `Result<int, A.Status>` (`downstream = true`). -/
-theorem whole_program_breaks_separate_compilation :
-    checkMatchWith wholeProgramIsError ⟨false, 3⟩ false 1 true = true ∧
-    checkMatchWith wholeProgramIsError ⟨false, 3⟩ true 1 true = false :=
-  ⟨rfl, rfl⟩
+/-- Ordinary exhaustive match over any sum type `E`: depends solely on `E`'s own
+    constructors (never on downstream uses `_downstream`), allows `_` anywhere
+    outside a reachable `Failure`, and requires all `caseCount` cases when no
+    wildcard is written. -/
+def checkOrdinaryMatch (caseCount namedCases : Nat) (hasWildcard : Bool)
+    (_downstream : Bool) : Bool :=
+  hasWildcard || Nat.ble caseCount namedCases
 
-/-- Nominal `error type` restores separate compilation: package A's judgment is identical
-    before and after linking with ANY downstream package B. -/
-theorem nominal_error_type_preserves_separate_compilation (decl : TypeDecl)
-    (named : Nat) (wild : Bool) (d1 d2 : Bool) :
-    checkMatchWith nominalIsError decl d1 named wild =
-    checkMatchWith nominalIsError decl d2 named wild := rfl
+theorem whole_result_forwarding_allowed :
+    checkResultMatch [.catchAll] = true := rfl
 
-/-- Non-error sum types (like `Status` or `bool`) keep wildcard matching even if another
-    module mentions them, while declared `error type`s forbid wildcards locally. -/
-theorem non_error_type_allows_wildcard (n named : Nat) (d : Bool) :
-    checkMatchWith nominalIsError ⟨false, n⟩ d named true = true := rfl
+theorem result_match_rejects_catch_all_reaching_failure :
+    checkResultMatch [.success false, .catchAll] = false := rfl
 
-theorem declared_error_type_rejects_wildcard (n named : Nat) (d : Bool) :
-    checkMatchWith nominalIsError ⟨true, n⟩ d named true = false := rfl
+theorem guarded_failure_does_not_discharge_catch_all :
+    checkResultMatch [.success false, .failure true false, .catchAll] = false := rfl
 
-/-- Adding a new case (`n → n + 1`) to a declared `error type` breaks every consumer
-    that named only `n` cases, whereas a non-error match with `_` silently survives. -/
-theorem ble_succ_self_false : ∀ n : Nat, Nat.ble (n + 1) n = false
+theorem partial_failure_does_not_discharge_catch_all :
+    checkResultMatch [.success false, .failure false true, .catchAll] = false := rfl
+
+theorem result_match_accepts_explicit_failure :
+    checkResultMatch [.success false, .failure false false] = true := rfl
+
+theorem result_match_allows_wildcard_after_whole_failure :
+    checkResultMatch [.success true, .failure false false, .catchAll] = true := rfl
+
+theorem result_match_rejects_catch_all_before_failure :
+    checkResultMatch [.success true, .catchAll, .failure false false] = false := rfl
+
+theorem ordinary_match_preserves_separate_compilation (caseCount named : Nat)
+    (wild d1 d2 : Bool) :
+    checkOrdinaryMatch caseCount named wild d1 =
+    checkOrdinaryMatch caseCount named wild d2 := rfl
+
+theorem ordinary_match_allows_wildcard (n named : Nat) (d : Bool) :
+    checkOrdinaryMatch n named true d = true := rfl
+
+private theorem ble_succ_self_false : ∀ n : Nat, Nat.ble (n + 1) n = false
   | 0 => rfl
   | n + 1 => ble_succ_self_false n
 
-theorem adding_error_case_breaks_strict_match (n : Nat) (d : Bool) :
-    checkMatchWith nominalIsError ⟨true, n + 1⟩ d n false = false := by
-  unfold checkMatchWith nominalIsError
-  dsimp only
+theorem adding_case_breaks_wildcard_free_match (n : Nat) (d : Bool) :
+    checkOrdinaryMatch (n + 1) n false d = false := by
+  unfold checkOrdinaryMatch
   rw [ble_succ_self_false n]
   rfl
 
-theorem ble_refl_true : ∀ n : Nat, Nat.ble n n = true
+private theorem ble_refl_true : ∀ n : Nat, Nat.ble n n = true
   | 0 => rfl
   | n + 1 => ble_refl_true n
 
-theorem naming_all_error_cases_passes (n : Nat) (d : Bool) :
-    checkMatchWith nominalIsError ⟨true, n⟩ d n false = true := by
-  unfold checkMatchWith nominalIsError
-  dsimp only
+theorem naming_all_cases_passes (n : Nat) (d : Bool) :
+    checkOrdinaryMatch n n false d = true := by
+  unfold checkOrdinaryMatch
   rw [ble_refl_true n]
   rfl
 

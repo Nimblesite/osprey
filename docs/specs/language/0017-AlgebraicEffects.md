@@ -329,12 +329,12 @@ raises a second failure or blocks forever. Cleanup that can fault handles it
 inside the clause with `try`. A handler arm has no `div` either; `resume` is not
 charged to the arm.
 
-A shared delimiting activation remains alive while any owned continuation or
-active branch retains it. Each independently owned inner branch scope finalizes
-once when that branch finishes or is abandoned; the shared activation finalizes
-once after its last owner is released. Capturing many does not implicitly clone
-an affine resource or copy a finalizer's authority to release a shared resource.
-Nested finalizers execute inner to outer, once each.
+A shared delimiting activation remains alive while any captured continuation or
+active branch retains it. Each inner branch scope finalizes once when that
+branch finishes or is abandoned; the shared activation finalizes once after its
+last active branch ends. Capturing `many` does not implicitly clone an affine
+resource or copy a finalizer's authority to release a shared resource. Nested
+finalizers execute inner to outer, once each.
 
 Runtime handlers register their cleanup on a per-thread finalizer stack before
 the activation starts. Normal completion runs the top entry after the return
@@ -529,7 +529,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-REPLAY-STATE]` Branches MUST NOT implicitly share mutable cells that were assumed isolated. Immutable state may be threaded through results. A handler implementing a `replayable` operation must establish the promised semantics from its operations and captures. Immutable captured values and explicitly threaded immutable branch state are the baseline; a mutable or external resource requires a checked replay-capable abstraction with specified share/snapshot behavior. An annotation alone cannot turn an arbitrary captured cell into such a resource. Static origin alone does not prove arbitrary captured state replayable. Discharge preserves this evidence even when state access becomes ordinary residual code and the original operation no longer appears in its row.
 
-`[MULTI-REPLAY-FIBER]` A continuation stays within its fiber. Cross-fiber use is a compile error at the originating operation ([ERR-FIBER](0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber)).
+`[MULTI-REPLAY-FIBER]` A continuation stays within its fiber. Cross-fiber use is a compile error at the originating operation ([ERR-FIBER](0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)).
 
 ## Cost model — [MULTI-COST]
 

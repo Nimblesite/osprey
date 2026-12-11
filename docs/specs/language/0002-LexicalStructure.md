@@ -21,12 +21,12 @@ continuation positions, plus `_`; digits remain continuation-only.
 ## Keywords — [LEX-RESERVED]
 
 The Default grammar reserves the words used by its declarations and
-expressions, including `let`, `mut`, `fn`, `extern`, `type`, `error`, `where`, `effect`,
+expressions, including `let`, `mut`, `fn`, `extern`, `type`, `where`, `effect`,
 `perform`, `handle`, `handler`, `mask`, `instance`, `finally`, `in`, `resume`, `try`, `never`, `spawn`, `await`, `yield`, `send`, `recv`,
 `select`, `match`, `if`, `else`, `import`, `namespace`, `module`, `signature`,
 `export`, `opaque`, `state`, `as`, `true`, and `false`.
 
-ML reserves the corresponding words its surface uses, including `try`, `never`, `mask`, `instance`, `handler` and `do`; it does not reserve Default-only `let`, `fn`, `if` or `else`. `finally` is a keyword in ML only at the head of a handler clause. `try` is a keyword (never a function) in Default and ML ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)).
+ML reserves the corresponding words its surface uses, including `try`, `never`, `mask`, `instance`, `handler` and `do`; it does not reserve Default-only `let`, `fn`, `if` or `else`. `finally` is a keyword in ML only at the head of a handler clause. `try` is a keyword (never a function) in Default and ML ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
 `in` and `out` are variance markers inside type-parameter declarations
 ([TYPE-VARIANCE-DECL](0004-TypeSystem.md#generics-and-variance)). Outside that
@@ -75,7 +75,7 @@ are defined in [Type System](0004-TypeSystem.md).
 
 ## Operators
 
-- Arithmetic: `+`, `-`, `*`, `/`, `%`. Integer `+`, `-`, `*`, `%` and unary `-` have type `int`; `/` has type `float`; floating-point `+`, `-`, `*`, and unary `-` are IEEE-754 binary64. No arithmetic operator traps, panics, wraps silently, or fakes a value; a fault aborts through the sealed `Arith` effect and becomes a `Result` only under `try` ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+- Arithmetic: `+`, `-`, `*`, `/`, `%`. Integer `+`, `-`, `*`, `%` and unary `-` have type `int`; `/` has type `float`; floating-point `+`, `-`, `*`, and unary `-` are IEEE-754 binary64. No arithmetic operator traps, panics, wraps silently, or fakes a value; a fault aborts through the sealed `Arith` effect and becomes a `Result` only under `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 - Comparison: `==`, `!=`, `<`, `>`, `<=`, `>=`.
 - Boolean: `&&`, `||`, `!`. `&&` and `||` short-circuit.
 - Calls and data access: `()`, `.`, `[]`.

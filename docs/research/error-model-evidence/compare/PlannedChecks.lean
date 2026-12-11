@@ -1,5 +1,5 @@
 /- [ERR-MODEL-SEVEN] Theorems on the hand-written IR of the planned lowerings of `try`,
-   `?:`, a declared `error type` and `spawn(deadline:)` (`compare/planned.ll`),
+   `?:`, a `Result` sum payload and `spawn(deadline:)` (`compare/planned.ll`),
    translated by `ir_lean` into `PlannedIR`. Concrete theorems are
    `kernel_rfl` and replay in Osprey's own kernels with no axioms; the ledger theorems
    cover every input. The compiler does not emit this IR yet: these theorems are the
@@ -97,7 +97,7 @@ theorem report_ledger (a b c d : Int) (r : St) (v : Val)
   run_follows_ledger PlannedIR.module 16 PlannedIR.«report» [.int a, .int b, .int c, .int d] St.empty r v
     St.empty_good done
 
-/-! ### Rule 7: `error type LoadError = Fault { fault: ArithFault } | Parse { at: int }` -/
+/-! ### Rule 7: `type LoadError = Fault { fault: ArithFault } | Parse { at: int }` -/
 
 /-- The `LoadError` a `Failure` carries: its case and payload, and the live heap. -/
 def loadError (raw parts : Int) : Option (Option Val × Option Val × Nat) :=

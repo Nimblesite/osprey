@@ -396,7 +396,7 @@ declarations:
 ### Keywords `[LSP-HOVER-KEYWORD]`
 
 Every reserved keyword hovers to a one-line meaning — `match`, `handle`, `in`,
-`fn`, `let`, `effect`, `perform`, `resume`, `try`, `never`, `error`, `spawn`, and the rest. A keyword is
+`fn`, `let`, `effect`, `perform`, `resume`, `try`, `never`, `spawn`, and the rest. A keyword is
 reserved, so it can never be a declared symbol, a built-in, a parameter or a
 written type; it reaches hover as an ordinary word that no declaration-driven
 path can answer, and previously returned nothing — even though the highlighter
