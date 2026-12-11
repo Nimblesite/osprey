@@ -36,6 +36,15 @@ pub(super) fn sections(entry: &DocEntry, flavor: Flavor, location: &str) -> Stri
 /// The declared row in the author's source spelling. Editor symbols carry a
 /// resolved row, but API pages should show local effect names from the source.
 pub(super) fn effect_row(entry: &DocEntry, flavor: Flavor) -> String {
+    if matches!(
+        entry.declaration.as_ref(),
+        Some(Stmt::Extern {
+            terminates: true,
+            ..
+        })
+    ) {
+        return " ![]".to_owned();
+    }
     let Some(Stmt::Function {
         effects,
         effect_tail,

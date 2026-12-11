@@ -9,11 +9,15 @@ use super::{
 impl Analyzer<'_> {
     fn scalar_extern_value(&self, scope: &[String], name: &str) -> Option<Value> {
         let parameters = self.index.extern_parameters(scope, name)?;
+        let diverges = !self.index.extern_totality(scope, name)?;
         let (params, ret) = self.extern_signature(scope, name)?;
         (params.iter().all(scalar_type) && scalar_type(ret)).then(|| {
             Value::from_callable(Callable::Known(Box::new(KnownCallable {
                 parameters: parameters.clone(),
-                summary: super::Summary::default(),
+                summary: super::Summary {
+                    diverges,
+                    ..super::Summary::default()
+                },
                 returned: super::value_shapes::value_shape(ret).map(Box::new),
             })))
         })

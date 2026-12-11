@@ -77,7 +77,10 @@ impl<'a> Index<'a> {
                     drop(self.effect_operations.insert(name.clone(), names));
                 }
                 Stmt::Extern {
-                    name, parameters, ..
+                    name,
+                    parameters,
+                    terminates,
+                    ..
                 } => {
                     let names: Vec<_> = parameters.iter().map(|p| p.name.clone()).collect();
                     self.register_callable(
@@ -86,6 +89,7 @@ impl<'a> Index<'a> {
                         IndexedCallable::Extern {
                             parameters: names,
                             signature: name.clone(),
+                            terminates: *terminates,
                         },
                     );
                 }
@@ -152,6 +156,13 @@ impl<'a> Index<'a> {
     pub(super) fn extern_signature_name(&self, scope: &[String], name: &str) -> Option<&str> {
         match resolve_named(&self.qualified, &self.bare, scope, name)? {
             IndexedCallable::Extern { signature, .. } => Some(signature),
+            IndexedCallable::Function(_) => None,
+        }
+    }
+
+    pub(super) fn extern_totality(&self, scope: &[String], name: &str) -> Option<bool> {
+        match resolve_named(&self.qualified, &self.bare, scope, name)? {
+            IndexedCallable::Extern { terminates, .. } => Some(*terminates),
             IndexedCallable::Function(_) => None,
         }
     }

@@ -60,28 +60,25 @@ impl Analyzer<'_> {
         (!env.shadowed.contains(name)
             && !env.values.contains_key(name)
             && self.index.resolve(scope, name).is_none()
-            && !self.foreign_callee(function, scope, env))
+            && self.foreign_totality(function, scope, env).is_none())
         .then_some(name)
     }
 
-    pub(super) fn foreign_callee(
+    pub(super) fn foreign_totality(
         &self,
         function: &Expr,
         scope: &[String],
         env: &CallableEnv,
-    ) -> bool {
+    ) -> Option<bool> {
         match function {
-            Expr::TypeApply { function, .. } => self.foreign_callee(function, scope, env),
-            Expr::Identifier(name) => {
-                !env.shadowed.contains(name)
-                    && !env.values.contains_key(name)
-                    && self.index.extern_parameters(scope, name).is_some()
+            Expr::TypeApply { function, .. } => self.foreign_totality(function, scope, env),
+            Expr::Identifier(name)
+                if !env.shadowed.contains(name) && !env.values.contains_key(name) =>
+            {
+                self.index.extern_totality(scope, name)
             }
-            Expr::Path(path) => self
-                .index
-                .extern_parameters(scope, &path.to_string())
-                .is_some(),
-            _ => false,
+            Expr::Path(path) => self.index.extern_totality(scope, &path.to_string()),
+            _ => None,
         }
     }
 

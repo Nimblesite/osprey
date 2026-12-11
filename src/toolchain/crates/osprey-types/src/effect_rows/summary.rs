@@ -138,6 +138,7 @@ impl Summary {
 
     pub(super) fn union(&mut self, other: Self) {
         self.required.extend(other.required);
+        self.diverges |= other.diverges;
         self.runtime_builtins.extend(other.runtime_builtins);
         if self.parameter_uses.len() + other.parameter_uses.len() <= MAX_PROVENANCE_NODES {
             self.parameter_uses.extend(other.parameter_uses);

@@ -81,7 +81,7 @@ impl Analyzer<'_> {
         crate::methods::parts(expression).is_none()
             && (expression_name(function) != Some("Channel") || env.shadowed.contains("Channel"))
             && self.builtin_callee(function, scope, env).is_none()
-            && !self.foreign_callee(function, scope, env)
+            && self.foreign_totality(function, scope, env).is_none()
             && self.known_callee_source(function, scope, env)
     }
 
@@ -199,7 +199,8 @@ impl Analyzer<'_> {
         env: &CallableEnv,
     ) -> Summary {
         let mut out = Summary::default();
-        if self.foreign_callee(function, scope, env) {
+        if let Some(terminates) = self.foreign_totality(function, scope, env) {
+            out.diverges = !terminates;
             out.union(self.foreign_argument_effects(
                 function,
                 arguments,

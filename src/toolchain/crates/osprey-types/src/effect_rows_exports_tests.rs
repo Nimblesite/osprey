@@ -2,6 +2,33 @@
 
 use crate::{check_program, check_program_exports};
 
+#[test]
+fn omitted_foreign_totality_propagates_through_wrappers_and_aliases() -> Result<(), String> {
+    use osprey_syntax::Flavor;
+    for (source, flavor) in [
+        ("extern fn wait_for_work() -> int\nextern fn read_ready() -> int ![]\nfn leaf() = wait_for_work()\nfn relay() = leaf()\nfn ready() = read_ready()\nfn aliased() = { let call = wait_for_work\n call() }\n", Flavor::Default),
+        ("extern wait_for_work -> int\nextern read_ready -> int ![]\nleaf () = wait_for_work ()\nrelay () = leaf ()\nready () = read_ready ()\naliased () =\n    call = wait_for_work\n    call ()\n", Flavor::Ml),
+        ("@extern\ndef wait_for_work() -> int: ...\n@requires()\n@extern\ndef read_ready() -> int: ...\ndef leaf():\n    return wait_for_work()\ndef relay():\n    return leaf()\ndef ready():\n    return read_ready()\ndef aliased():\n    call = wait_for_work\n    return call()\n", Flavor::Python),
+    ] {
+        let types = inferred_types(source, flavor);
+        for name in ["leaf", "relay", "aliased"] {
+            assert_eq!(types.function_effects.get(name).ok_or(name)?.operations, ["div"], "{flavor}: {name}");
+        }
+        assert!(types.function_effects.get("ready").ok_or("ready")?.operations.is_empty(), "{flavor}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_empty_function_row_cannot_hide_foreign_divergence() {
+    let source = "extern fn foreign_wait() -> int\nfn relay() = foreign_wait()\nfn bad() -> int ![] = relay()\nfn allowed() -> int ![div] = relay()\n";
+    let parsed = osprey_syntax::parse_program(source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let errors = check_program(&parsed.program);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(errors[0].message.contains("`bad` terminates"), "{errors:?}");
+}
+
 /// [LSP-EFFECT-REQUIREMENTS] Expose the entry proof, not written upper bounds.
 #[test]
 fn published_effect_requirements_preserve_discharge_and_uncertainty() -> Result<(), String> {

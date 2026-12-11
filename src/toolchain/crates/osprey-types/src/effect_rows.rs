@@ -80,6 +80,8 @@ use osprey_ast::{
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 
+const DIV: &str = "div";
+
 type HandlerCandidates = HashMap<(u32, u32), BTreeSet<Vec<String>>>;
 
 #[derive(Clone, Default)]
@@ -242,6 +244,7 @@ struct CallArguments {
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct Summary {
     required: Requirements,
+    diverges: bool,
     runtime_builtins: BTreeSet<String>,
     parameter_uses: BTreeSet<ParameterUse>,
     unresolved_dynamic_call: bool,
@@ -289,6 +292,7 @@ enum IndexedCallable {
     Extern {
         parameters: Vec<String>,
         signature: String,
+        terminates: bool,
     },
 }
 

@@ -369,7 +369,7 @@ impl Analyzer<'_> {
                 }]
                 .into_iter()
                 .collect(),
-                unresolved_dynamic_call: false,
+                ..Summary::default()
             },
         }
     }

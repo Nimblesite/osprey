@@ -396,6 +396,7 @@ fn known_effects_callable(summary: Summary) -> Callable {
 fn collect_known_effects(callable: &Callable, summary: &mut Summary) {
     match callable {
         Callable::Known(known) => {
+            summary.diverges |= known.summary.diverges;
             summary
                 .required
                 .extend(known.summary.required.iter().cloned());

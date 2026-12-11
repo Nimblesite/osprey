@@ -82,7 +82,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
         let unknown: BTreeSet<_> = function
             .declared_effects
             .iter()
-            .filter(|effect| !index.effects.contains_key(&effect.name))
+            .filter(|effect| effect.name != super::DIV && !index.effects.contains_key(&effect.name))
             .map(|effect| effect.name.clone())
             .collect();
         if !unknown.is_empty() {
@@ -135,6 +135,18 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
         if function.effect_row_present {
             let result_type = instances.signatures.get(&function.name).map(|(_, ret)| ret);
             let row = &full_application(function.body, own, returned.as_ref(), result_type);
+            if row.diverges
+                && function.effect_tail.is_none()
+                && !function
+                    .declared_effects
+                    .iter()
+                    .any(|effect| effect.name == super::DIV)
+            {
+                errors.push(TypeError::new(format!(
+                    "Osprey cannot prove that `{}` terminates. Add `div` to its declared effects or use terminating calls.",
+                    function.qualified
+                )).with_pos(function.position));
+            }
             let undeclared: BTreeSet<_> = row
                 .required
                 .iter()

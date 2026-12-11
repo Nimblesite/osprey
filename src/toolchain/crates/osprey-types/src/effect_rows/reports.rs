@@ -27,6 +27,7 @@ pub(super) fn report(instances: &Instances, row: Summary) -> EffectRequirements 
         .required
         .iter()
         .map(|requirement| operation_name(instances, requirement))
+        .chain(row.diverges.then(|| super::DIV.to_owned()))
         .collect();
     let unresolved_instances = row.required.iter().any(|requirement| {
         !requirement.arguments.is_empty()
