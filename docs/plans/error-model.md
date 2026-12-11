@@ -1,8 +1,8 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-**Target design [ERR-MODEL-SEVEN].** Accepted by three TMC reviewers; this is the single implementation plan. Other plans link here and do not repeat its items.
+**Target design [ERR-MODEL-SEVEN].** Unanimously signed by three TMC reviewers across Draft 7 (`a7f5b1eea`), ordinary `Result` payloads (`a642c0f17`), and all six gap resolutions ([`gap-resolution.md`](../research/error-model-evidence/gap-resolution.md), `6ff52b6ada6b`). This is the single implementation plan; other plans link here and do not repeat its items.
 
-The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e--err-result), [Pattern Matching](../specs/language/0007-PatternMatching.md#handling-a-failure--err-match), [Arithmetic Effects](../specs/language/0037-ArithmeticEffects.md), [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md), [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) and [GPU kernel failures](../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure). Evidence: [proofs, probes and sources](../research/error-model-evidence/README.md); rejected drafts: [history](error-model-history.md).
+The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e--err-result), [Pattern Matching](../specs/language/0007-PatternMatching.md#handling-a-failure--err-match), [Arithmetic Effects](../specs/language/0037-ArithmeticEffects.md), [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md), [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline), [FFI](../specs/compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks), and [GPU kernel failures](../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure). Evidence: [proofs, probes and sources](../research/error-model-evidence/README.md); rejected drafts: [history](error-model-history.md).
 
 ## How to work it
 
@@ -11,26 +11,15 @@ The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e-
 
 | Order | Section | Needs | Lane |
 | --- | --- | --- | --- |
-| 0 | [Needs sign-off](#needs-sign-off) | — | — |
 | 1 | [Results](#results) | — | A |
 | 2 | [Abort lowering](#abort-lowering) | Results | B |
 | 3 | [`try` and the sealed `Arith`](#try-and-the-sealed-arith) | Abort lowering | B |
 | 3 | [Pattern checks and lints](#pattern-checks-and-lints) | Results | A |
-| 3 | [GPU](#gpu) | Results | C |
+| 3 | [GPU](#gpu) | Abort lowering | C |
 | 4 | [Effects](#effects) | Abort lowering | B |
 | 5 | [Multishot](#multishot) | Effects, `try` | B |
 | 5 | [Fibers, C callbacks and deadlines](#fibers-c-callbacks-and-deadlines) | Effects | C |
 | 6 | [Docs and gate](#docs-and-gate) | all | A |
-
-## Needs sign-off
-
-The signed Draft 7 (`a7f5b1eea`) leaves these undefined or was changed after signing. No code depends on them until all three reviewers accept an answer.
-
-- [ ] Spelling of an `extern` declared total (Draft 7 rule 12 requires the declaration, not its syntax).
-- [ ] Type and unit of `d` in `spawn(deadline: d)` (the signed example writes `50ms`; Osprey has no duration literal), and the type of `token` in `spawnDaemon(token)`.
-- [ ] `GpuKernelError` in [GPU-KERNEL-FAILURE](../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure) (`eb4f3bc40`) against rule 10's `ArithFault`.
-- [ ] `try … finally`: the signed `withConnection` example spells `try { … } finally { … }`; no grammar has it. Proposed: desugar to the `Arith` handler's `finally` clause, kernel-proved in [`TryFinallyProofs.lean`](../research/error-model-evidence/TryFinallyProofs.lean).
-- [ ] A rule stopping a `_` arm covering cases of `E` inside `Failure`, with no error-type keyword ([ERR-MATCH] open note).
 
 ## Results
 
@@ -38,18 +27,19 @@ The signed Draft 7 (`a7f5b1eea`) leaves these undefined or was changed after sig
 - [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs` `result_default`); add `orDefault`, `discardError`, `mapError` (`orFail` is user code, [BLOCK-USE-RESULT]); delete `toOption`.
 - [ ] `Option<T>` is the prelude type; Python flavor's `None` (`Unit` today) becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]); `input()` returns `Option<string>`.
 - [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
+- [ ] Migrate Dart nullability (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` and Dart `throw`/`e!`/`assert` (`[FLAVOR-DART-THROW]`, `[FLAVOR-DART-NULL-CHECK]`, `[FLAVOR-DART-ASSERT]`) to declared `control abort -> never` effects (fixing ARC re-abort payload leak #470).
 
 ## Abort lowering
 
 - [ ] `never` bottom type; abort operations return it.
 - [ ] `try` lowers to the operand's operations with one local exit per fault, no handler frame ([planned IR](../research/error-model-evidence/compare/planned.ll), proved in [`PlannedChecks.lean`](../research/error-model-evidence/compare/PlannedChecks.lean)).
-- [ ] User aborts compile by evidence passing (`ctx*`, Xie and Leijen ICFP 2021), not `_setjmp` ([`bench_memory_modes.c`](../research/error-model-evidence/bench_memory_modes.c)); every exit releases its captured environments.
+- [ ] User aborts compile by evidence passing (Xie and Leijen, ICFP 2021), not `_setjmp` ([`bench_memory_modes.c`](../research/error-model-evidence/bench_memory_modes.c)): native `ctx*` with uniform `(ctx, env, args)` closures and C-entry thunk `(env, args)`, wasm32 global slot, and GC-scanned / ARC drop-fn / ownership single-move abort records; every exit releases its captured environments.
 - [ ] No runtime abort or exit ([FAILURE-EXPLICIT]): drop the WASI libc `abort` import; the wasm32 dead wait (status 70) diverges.
 
 ## `try` and the sealed `Arith`
 
 - [ ] `try` keyword: precedence above `?:`, below every other binary operator; block form; desugared to the handler with no AST node. Diagnostic for `try a + b == Success { … }`. `attempt(…)` in Python, TypeScript and Dart.
-- [ ] `withConnection` (`try { … } finally { … }`) releases exactly once on GC, ARC and ownership, after its [sign-off](#needs-sign-off).
+- [ ] `try { body } finally { cleanup }` (Default) and indented `try` / `finally` blocks (ML) desugar to the sealed `Arith` handler with its `finally` clause ([ERR-MODEL-GAPS-FINALLY], [`TryFinallyProofs.lean`](../research/error-model-evidence/TryFinallyProofs.lean), [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)): verify parse against neighboring forms, run `withConnection` exact-once release on return, `Arith` fault and another abort across GC, ARC and ownership, and prove emitted cleanup on each applicable backend.
 - [ ] `Arith` becomes a sealed abort with `ArithFault { kind }`; delete value-mode `Arith`, `handle Arith`, policies, `exactArithmetic`, `wrappingArithmetic` and every policy in examples and tests.
 - [ ] Kind bugs: `intDiv` by zero raises the remainder operation (`intDiv` in `builtin_docs_core.rs`); float `%` by zero raises the divide operation.
 - [ ] Debug builds and `--arith-trace` record the last raise site beside the value.
@@ -57,8 +47,8 @@ The signed Draft 7 (`a7f5b1eea`) leaves these undefined or was changed after sig
 
 ## Pattern checks and lints
 
-- [ ] [ERR-MATCH]: value-based check that no catch-all reaches a `Failure` (usefulness per taken-apart position, Maranget JFP 2007). TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (TypeScript `variant_pattern`).
-- [ ] [ERR-LINT-UNUSED], default `warn`.
+- [ ] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: value-based check that no catch-all reaches a `Failure` (Maranget, JFP 2007), and within a single `match`, at any payload position where a `Failure` arm names a case of a closed union, require every reachable case there to be named explicitly (whole-payload `Failure { error: _ }` and separate matches on the bound payload remain ordinary; [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)). Extend [`cross_module_exhaustiveness.sh`](../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) for all four consumers. TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
+- [ ] [ERR-LINT-UNUSED] (`unused-result` in [LINT-LEVELS](../specs/language/0026-DocumentationComments.md#lint-levels-lint-levels)), default `warn`.
 
 ## Effects
 
@@ -80,17 +70,19 @@ The signed Draft 7 (`a7f5b1eea`) leaves these undefined or was changed after sig
 - [ ] Reject `spawn` bodies and C callbacks with an unhandled abort, `once` or `many`; C-entry thunk for foreign threads.
 - [ ] Fix the fiber use-after-free (`kill_fiber_escape_uar.osp`), including captured handler environments.
 - [ ] `div` effect and termination check; `div` rejected in arms, `finally`, C callbacks and GPU kernels (`kill_handler_arm_runs_forever.osp`).
-- [ ] `spawn(deadline: d)`, `spawnDaemon(token) e`, `DeadlineExceeded`, back-edge and call polls, expiry-wins commit, deadline-aware blocking primitives; delete `within`.
+- [ ] [ERR-MODEL-GAPS-EXTERN]: `extern fn f(...) -> T ![]` (Default & Unit shorthand), ML `extern ... ![]`, and Python `@extern` + `@requires()` declare terminating foreign calls without `div`; omission adds `div` and propagates through wrappers (check C ABI unchanged; [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
+- [ ] [ERR-MODEL-GAPS-CLOCK] & [ERR-MODEL-GAPS-DAEMON]: `spawn(deadline: d) e` takes relative `d: int` ms evaluated once in the caller and stored as `satAdd(now, d)` on the monotonic ms clock (`d <= 0` expires at first poll; expiry wins tie with commit); opaque prelude `DaemonToken` supplied only via optional `main(daemon: DaemonToken)` for `spawnDaemon(token) e` (awaits `T`, unforgeable, never expires); ordinary prelude `type DeadlineExceeded = DeadlineExceeded`; timed `try` worker returns `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>`; back-edge/call polls, deadline-aware blocking primitives; delete `within`. Test with a controlled clock (`GapResolutionProofs.lean`).
 - [ ] Runtime service bound `Q` per step, so the elapsed-time theorem in `FiberDeadlineService.lean` applies.
-- [ ] IR-to-Lean proof of the emitted poll (today only [planned IR](../research/error-model-evidence/compare/PlannedChecks.lean)).
+- [ ] IR-to-Lean proof of the emitted deadline conversion, poll and commit ordering (today only [planned IR](../research/error-model-evidence/compare/PlannedChecks.lean)).
 
 ## GPU
 
-- [ ] Combinators handle their kernel's `Arith` and return `Result` with the same `ArithFault` kind on host and device; lowest failing index wins.
+- [ ] [ERR-MODEL-GAPS-GPU]: combinators handle kernel `Arith` and return `Result<_, ArithFault> ! GpuBackend` with the same lowest-index `ArithFault` kind on host and device (test two heterogeneous lane faults in both orders, `Success(Failure(...))` under outer `try`, and local recovery under inner `try`).
+- [ ] `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }`: forced-backend decline, init, compile, allocation/OOM, dispatch and readback failures abort through `GpuBackend.fail` with no host retry, crossing `try` untouched, running cleanup and reaching the selecting handler (`Result<R, GpuBackendFault>`); existing effect-boundary checks apply ([GPU-KERNEL-FAILURE](../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure), [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
 - [ ] Thread-private first-fault words, early return with safe divisor `1`, loop exit, 32-bit `atomic_min` dispatch word, chunks of `2^30 - 1` lanes.
 - [ ] Bugs: overwriting `osprey_fault` (`gpu_device_lib.metal`); `osprey_div` records the remainder fault; missing `lane_fault` breaks in `gpuFilter/Fold/Scan` (`filter_entry`, `accumulating_entry` in `gpu_device/entries.rs`); `strstr(source, "fault")` (`scanned_may_fault` in `gpu_runtime.c`); host loop aborts past `operation.finish` (`map_into` in `osprey-codegen/src/gpu.rs`).
 
 ## Docs and gate
 
 - [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) and delete their scope notes.
-- [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as the specs say on `gc`, `arc` and `wasm32`, and the planned-IR theorems hold on emitted IR.
+- [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as the specs say on `gc`, `arc` and `wasm32`, and the planned-IR and gap-model theorems hold on Osprey-emitted IR (`ir_lean`), ratcheting `proof-coverage-floor.json`.

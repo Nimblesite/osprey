@@ -45,5 +45,10 @@ Check two different lane faults in both orders on host and device, `Success(Fail
 ## Order of work
 
 - [x] Resolve objections on TMC and record three acceptances of the same decision text.
-- [ ] Audit the error-model changes made after the signed baseline. Keep restatements of accepted rules, apply this decision record and remove unsigned changes in these six areas. Record unresolved questions explicitly. Use one normative home per rule.
-- [ ] Fold the approved test-first work into the single [implementation plan](../../plans/error-model.md), then remove its resolved open items. Run the Osprey proof kernel for every provable obligation and record which proofs cover models and which cover emitted IR.
+- [x] Audit the error-model changes made after the signed baseline. Keep restatements of accepted rules, apply this decision record and remove unsigned changes in these six areas. Record unresolved questions explicitly. Use one normative home per rule.
+- [x] Fold the approved test-first work into the single [implementation plan](../../plans/error-model.md), then remove its resolved open items. Run the Osprey proof kernel for every provable obligation and record which proofs cover models and which cover emitted IR.
+
+## Proof coverage status
+
+- **Model proofs (Osprey kernel on `gc`, `arc`, `wasm32`):** [`GapResolutionProofs.lean`](GapResolutionProofs.lean) (40 theorems, `axioms: none`, 8 rejected mutants) covers all six signed gaps alongside [`TryFinallyProofs.lean`](TryFinallyProofs.lean) (9 theorems, `axioms: none`, 3 mutants). Full gate [`verify_osprey_kernel.sh`](verify_osprey_kernel.sh): 237 theorems (711 replays) + 41 rejected mutants PASS.
+- **Emitted-IR proofs (`ir_lean`):** prototype/planned IR is proved in [`compare/verify_emitted_price.sh`](compare/verify_emitted_price.sh) (53 theorems + 17 mutants) and current Osprey-emitted checked arithmetic in [`safety-ir-lean.sh`](../../../scripts/proof/safety-ir-lean.sh) (26 theorems, 3.38% floor). Compiler-emitted IR proofs for the new Draft 7 & gap rules land with each implementation item in [`error-model.md`](../../plans/error-model.md).
