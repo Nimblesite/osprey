@@ -32,6 +32,7 @@ RUN_BLOCK = re.compile(r"^ {8}run: \|\n(?P<body>(?: {10}.*\n|\n)*)", re.MULTILIN
 # Jobs whose outcome the gate is asked about, in the order the table lists them.
 JOBS = (
     "build",
+    "ferroui-capi",
     "github-release",
     "brew",
     "scoop",
@@ -45,27 +46,29 @@ ALWAYS_RUN = ("scope", "version", "preflight", "audit")
 
 OK, SKIP, FAIL, CANCEL = "success", "skipped", "failure", "cancelled"
 
-# Each row is label | expected verdict | nine job outcomes | five scope flags.
+# Each row is label | expected verdict | ten job outcomes | five scope flags.
 # S/K/F/C mean success/skipped/failure/cancelled; 1/0 mean true/false.
 # A cancelled job outside a tag's required set still fails the global sweep.
-ROWS = """full release, every channel published|pass|SSSSSSSSS|11110
-full release, Homebrew silently skipped|fail|SSKSSSSSS|11110
-full release, a build leg failed|fail|FKKKKKKSK|11110
-full release, web compiler deploy failed|fail|SSSSSSSSF|11110
-full release, a job was cancelled|fail|SSSCSSSSS|11110
-website-only tag, site deployed|pass|KKKKKKKSK|00010
-website-only tag, site silently skipped|fail|KKKKKKKKK|00010
-website-only tag, an unrequired job was cancelled|fail|CKKKKKKSK|00010
-prerelease leaves the live site alone|pass|SSSSSSSKS|11111
-prerelease, Open VSX skipped|fail|SSSSSSKKS|11111
-vsix-only tag, extension published|pass|SKKKSSSKK|01100
-vsix-only tag, Marketplace skipped|fail|SKKKSKSKK|01100
-a job that should always run did not|fail|SSSSSSSSS|11110
-audit skipped on full release|fail|SSSSSSSSS|11110
-audit skipped on website release|fail|KKKKKKKSK|00010
-audit skipped on prerelease|fail|SSSSSSSKS|11111
-audit skipped on extension release|fail|SKKKSSSKK|01100
-audit failed on full release|fail|SSSSSSSSS|11110"""
+ROWS = """full release, every channel published|pass|SSSSSSSSSS|11110
+full release, Homebrew silently skipped|fail|SSSKSSSSSS|11110
+full release, ferroui-capi silently skipped|fail|SKSSSSSSSS|11110
+full release, ferroui-capi build failed|fail|SFKKKSSSSK|11110
+full release, a build leg failed|fail|FKKKKKKKSK|11110
+full release, web compiler deploy failed|fail|SSSSSSSSSF|11110
+full release, a job was cancelled|fail|SSSSCSSSSS|11110
+website-only tag, site deployed|pass|KKKKKKKKSK|00010
+website-only tag, site silently skipped|fail|KKKKKKKKKK|00010
+website-only tag, an unrequired job was cancelled|fail|CKKKKKKKSK|00010
+prerelease leaves the live site alone|pass|SSSSSSSSKS|11111
+prerelease, Open VSX skipped|fail|SSSSSSSKKS|11111
+vsix-only tag, extension published|pass|SKKKKSSSKK|01100
+vsix-only tag, Marketplace skipped|fail|SKKKKSKSKK|01100
+a job that should always run did not|fail|SSSSSSSSSS|11110
+audit skipped on full release|fail|SSSSSSSSSS|11110
+audit skipped on website release|fail|KKKKKKKKSK|00010
+audit skipped on prerelease|fail|SSSSSSSSKS|11111
+audit skipped on extension release|fail|SKKKKSSSKK|01100
+audit failed on full release|fail|SSSSSSSSSS|11110"""
 
 
 def case(row):

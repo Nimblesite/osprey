@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 from pathlib import Path
 from package_coverage_evidence import record_measurements, seal_evidence, source_inputs
-from package_coverage_projects import PACKAGES_DIR, project_dirs
+from package_coverage_projects import OWN_GATE, PACKAGES_DIR, project_dirs
 from package_coverage_test_support import (
     ROOT, FOOTER, GOLDEN, CoverageTestCase, add_package, bad_report_cases,
     file_report, check_c_runtime, c_runtime_gate_cases, own_report, py_source, write_gates, write_json,
@@ -48,6 +48,9 @@ class PackageThresholdTests(CoverageTestCase):
         shipped = project_dirs(ROOT, PACKAGES_DIR)
         self.assertEqual(set(packages), shipped, "Every package must have its own coverage gate")
         self.assert_gated_group(packages, ROOT / "src" / "osprey" / "packages")
+        for name in OWN_GATE:
+            self.assertTrue((ROOT / "src/osprey/packages" / name / "osprey.toml").is_file(), name)
+            self.assertGreaterEqual(config["projects"][name][name]["threshold"], 90, name)
 
     def test_collection_runs_at_most_one_compiler_per_cpu(self):
         # 19 concurrent `osprey test` collections exhausted the CI runner's memory (exit 143), twice.

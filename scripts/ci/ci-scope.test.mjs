@@ -171,17 +171,18 @@ test('unfinished mobile casting stays out of every CI path', () => {
 test('the coverage gate only compares collected reports and never builds or tests', () => {
   const runs = [...coverageJob.matchAll(/^ {8}run: (.+)$/gm)].map((m) => m[1]).filter((r) => r !== '|')
   assert.deepEqual(runs.filter((r) => r.startsWith('make ')),
-    ['make _coverage_check_rust', 'make _coverage_check_vscode_extension', 'make _coverage_check_packages', 'make _coverage_check_c_runtime'])
+    ['make _coverage_check_rust', 'make _coverage_check_vscode_extension', 'make _coverage_check_packages', 'make _coverage_check_c_runtime',
+      'make _coverage_check_ferroui'])
   assert.doesNotMatch(coverageJob, /cargo |swift |xcodebuild|rust-toolchain|typediagram|ios-test|run\.sh/)
   assert.match(coverageJob, /^    runs-on: ubuntu-latest$/m)
 })
 
 test('failed coverage producers stop report retrieval and comparison', () => {
   assert.match(coverageJob, /name: Require successful coverage producers[^\n]*\n\s+id: producers/)
-  for (const gate of ['VS Code extension thresholds', 'Package thresholds', 'C runtime thresholds']) {
+  for (const gate of ['VS Code extension thresholds', 'Package thresholds', 'C runtime thresholds', '"@osprey/ferroui threshold"']) {
     assert.ok(coverageJob.includes(`- name: ${gate}\n        if: \${{ !cancelled() && steps.producers.outcome == 'success' }}`))
   }
-  assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 3)
+  assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 4)
 })
 
 // [REPO-SPLIT-CANARY] Each split repository's app gets two smoke journeys on each platform; its full suite runs in its CI.
