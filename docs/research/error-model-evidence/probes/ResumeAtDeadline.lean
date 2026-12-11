@@ -4,12 +4,12 @@ open FiberDeadline
 
 -- [ERR-MODEL-SEVEN-DEADLINE] One saved continuation, one step of budget.
 example : FiberStep 1 0 10 ⟨9, .running true 1, 1⟩ ⟨9, .running true 0, 0⟩ :=
-  .resume (by decide)
+  .resume (.inr (by decide))
 
 theorem resume_at_expiry_rejected :
     ¬ FiberStep 1 0 10 ⟨10, .running true 1, 1⟩ ⟨10, .running true 0, 0⟩ := by
   intro step
-  have frozen := expired_copies_frozen step (by decide) (fun h => h)
+  have frozen := expired_copies_frozen step (by decide) rfl (fun h => h)
   cases frozen
 
 -- Expiry starts cleanup with every saved copy still owned by the fiber.
@@ -37,3 +37,10 @@ example : ¬ FiberStep 1 0 10 ⟨10, .running true 0, 0⟩ ⟨10, .cleaning .ret
 
 example : Run 1 0 10 ⟨10, .running true 0, 0⟩ 2 ⟨10, .done .deadlineExceeded, 0⟩ :=
   .fiber (expired_can_cancel (by decide)) (.fiber .finish .stop)
+
+-- The very same clock reading cannot expire an ordinary, untimed fiber.
+example : FiberStep 1 0 10 ⟨10, .running false 1, 1⟩ ⟨10, .running false 0, 0⟩ :=
+  .resume (.inl rfl)
+
+example : ¬ FiberStep 1 0 10 ⟨10, .running false 0, 0⟩ ⟨10, .cleaning .deadlineExceeded 0, 0⟩ :=
+  untimed_cannot_expire

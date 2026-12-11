@@ -109,14 +109,14 @@ structure World where
 inductive FiberStep (K C d : Nat) : World → World → Prop
   | work {t left m : Nat} {div : Bool} :
       FiberStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m⟩
-  | clone {t left m : Nat} {div : Bool} : t < d →
+  | clone {t left m : Nat} {div : Bool} : (div = false ∨ t < d) →
       FiberStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩
-  | resume {t left m : Nat} {div : Bool} : t < d →
+  | resume {t left m : Nat} {div : Bool} : (div = false ∨ t < d) →
       FiberStep K C d ⟨t, .running div (left + 1), m + 1⟩ ⟨t, .running div left, m⟩
   | pollPass {t left m : Nat} : t < d →
       FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .running true K, m⟩
-  | cancel {t left m c : Nat} {div : Bool} : d ≤ t → c ≤ C →
-      FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning .deadlineExceeded c, m⟩
+  | cancel {t left m c : Nat} : d ≤ t → c ≤ C →
+      FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .cleaning .deadlineExceeded c, m⟩
   | ret {t left m c : Nat} {div : Bool} : (div = false ∨ t < d) → c ≤ C →
       FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning .returned c, m⟩
   | clean {exit : Exit} {t c m : Nat} : FiberStep K C d ⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit c, m⟩
@@ -300,11 +300,14 @@ def Stopped : Phase → Prop
 /-- After the deadline no continuation is cloned or resumed: the copy count of a fiber
     still in its own code cannot change, so a late resume buys nothing at all. -/
 theorem expired_copies_frozen {w w' : World} (step : FiberStep K C d w w')
-    (expired : d ≤ w.clock) (still : ¬ Stopped w'.phase) : w'.copies = w.copies := by
+    (expired : d ≤ w.clock) {left : Nat} (timed : w.phase = .running true left)
+    (still : ¬ Stopped w'.phase) : w'.copies = w.copies := by
   cases step with
   | work => rfl
-  | clone early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
-  | resume early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
+  | clone allowed | resume allowed =>
+    have timedMode := (Phase.running.inj timed).1
+    rw [timedMode] at allowed
+    exact allowed.elim (fun impossible => nomatch impossible) (fun early => (Nat.not_lt_of_ge expired early).elim)
   | pollPass _ => rfl
   | cancel _ _ => rfl
   | ret _ _ => rfl
@@ -314,8 +317,8 @@ theorem expired_copies_frozen {w w' : World} (step : FiberStep K C d w w')
 
 /-- At or after the deadline a fiber still in its own code can always be cancelled, at a
     poll, a clone or a resume alike. -/
-theorem expired_can_cancel {t left m : Nat} {div : Bool} (expired : d ≤ t) :
-    FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning .deadlineExceeded 0, m⟩ :=
+theorem expired_can_cancel {t left m : Nat} (expired : d ≤ t) :
+    FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .cleaning .deadlineExceeded 0, m⟩ :=
   .cancel expired (Nat.zero_le C)
 
 /-- Equality belongs to expiry, even if the worker's next instruction would return. -/
@@ -378,9 +381,8 @@ theorem still_running_spent {w w' : World} {n left left' : Nat} {div div' : Bool
     | tick later => exact ih (Nat.le_trans expired later) start still
   | @fiber w mid w' n step rest ih =>
     cases step with
-    | work => exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
-    | clone early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
-    | resume early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
+    | work | clone _ | resume _ =>
+      exact (Phase.running.inj start).2 ▸ spent_one (ih expired rfl still)
     | pollPass early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
     | cancel _ _ =>
       exact absurd (show Stopped (Phase.running div' left') from still ▸ run_keeps_stopped rest trivial) id
@@ -390,14 +392,45 @@ theorem still_running_spent {w w' : World} {n left left' : Nat} {div div' : Bool
     | drop => exact nomatch start
     | finish => exact nomatch start
 
-/-- Cancellation is delivered: after more than `left` of its own steps past the deadline
-    the fiber is out of its own code, however many continuation copies it held or made. -/
-theorem cancellation_delivered {w w' : World} {n left : Nat} {div : Bool}
-    (run : Run K C d w n w') (expired : d ≤ w.clock) (start : w.phase = .running div left)
-    (more : left < n) : Stopped w'.phase :=
+/-- An untimed fiber cannot take the transition that raises a deadline abort. -/
+theorem untimed_cannot_expire {t left m c : Nat} :
+    ¬ FiberStep K C d ⟨t, .running false left, m⟩ ⟨t, .cleaning .deadlineExceeded c, m⟩ :=
+  fun step => nomatch step
+
+/-- Once an executing timed fiber expires, its only exit is deadline cancellation. -/
+def DeadlinePath : Phase → Prop
+  | .running timed _ => timed = true
+  | .cleaning exit _ | .done exit => exit = .deadlineExceeded
+
+theorem expired_step_preserves_deadline_path {w w' : World} (step : FiberStep K C d w w')
+    (expired : d ≤ w.clock) (path : DeadlinePath w.phase) : DeadlinePath w'.phase := by
+  cases step with
+  | work | clone _ | resume _ | pollPass _ | clean | drop | finish => exact path
+  | cancel _ _ => rfl
+  | ret allowed _ =>
+    rw [show _ = true from path] at allowed
+    exact allowed.elim (fun impossible => nomatch impossible) (fun early => (Nat.not_lt_of_ge expired early).elim)
+
+theorem expired_run_preserves_deadline_path {w w' : World} {n : Nat} (run : Run K C d w n w')
+    (expired : d ≤ w.clock) (path : DeadlinePath w.phase) : DeadlinePath w'.phase := by
+  induction run with
+  | stop => exact path
+  | tick step _ ih =>
+    cases step with
+    | tick later => exact ih (Nat.le_trans expired later) path
+  | @fiber w mid w' n step _ ih =>
+    have sameClock : w.clock = mid.clock := by cases step <;> rfl
+    exact ih (sameClock ▸ expired) (expired_step_preserves_deadline_path step expired path)
+
+/-- After one poll budget of its own steps, an expired timed worker enters
+    cleanup or finishes, with the timeout outcome in either state. -/
+theorem cancellation_delivered {w w' : World} {n left : Nat}
+    (run : Run K C d w n w') (expired : d ≤ w.clock) (start : w.phase = .running true left)
+    (more : left < n) : Stopped w'.phase ∧ DeadlinePath w'.phase := by
+  refine ⟨?_, expired_run_preserves_deadline_path run expired (start.symm ▸ rfl)⟩
   match stillPhase : w'.phase with
   | .running _ left' =>
-    absurd (Nat.lt_of_lt_of_le more (Nat.le_trans (Nat.le_add_right n left')
+    exact absurd (Nat.lt_of_lt_of_le more (Nat.le_trans (Nat.le_add_right n left')
       (still_running_spent run expired start stillPhase))) (Nat.lt_irrefl _)
   | .cleaning _ _ => trivial
   | .done _ => trivial

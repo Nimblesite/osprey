@@ -44,7 +44,8 @@ fn both() = handle Choose { pick => listConcat(resume(true), resume(false)) }
 | Resume one saved copy at tick 9 with deadline 10 | The copy can resume |
 | Resume it at tick 10 with one step of budget left | The guard rejects the resume and the fiber can start cleanup |
 | Commit a normal return at tick 9 and finish cleanup at tick 10 | The original result survives cleanup |
-| Attempt to commit a normal return at tick 10 | Cleanup ends with `DeadlineExceeded` |
+| A timed worker attempts to commit a normal return at tick 10 | Cleanup ends with `DeadlineExceeded` |
+| An ordinary untimed worker resumes a copy at the same clock reading | Resumption proceeds using its ordinary execution budget |
 | Put an unbounded loop in the handler arm or its cleanup | The checker must reject the declaration |
 
 Run the executable Lean examples for the two resume times and copy cleanup with `lake build FiberDeadline` followed by `lake env lean ../../../../../docs/research/error-model-evidence/probes/ResumeAtDeadline.lean` from `src/toolchain/benchmarks/proof/tools`. The model bounds fiber steps. Elapsed time requires scheduler and blocking-operation guarantees. [Deadline examples](probes/ResumeAtDeadline.lean) · [Deadline model](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean)
