@@ -7,19 +7,24 @@ The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e-
 ## How to work it
 
 - Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one reaches it ([PROOF-COVERAGE-IR]). Tick the box in the same commit.
-- Claim a section on TMC before starting it; one agent per section. Sections in the same lane run in parallel once their dependency is ticked.
+- Start implementation after all three TMC reviewers accept the same spec revision. Claim a section on TMC and start it when its listed dependencies are complete.
 
 | Order | Section | Needs | Lane |
 | --- | --- | --- | --- |
+| 1 | [Continuation surface](#continuation-surface) | — | B |
 | 1 | [Results](#results) | — | A |
 | 2 | [Abort lowering](#abort-lowering) | Results | B |
 | 3 | [`try` and the sealed `Arith`](#try-and-the-sealed-arith) | Abort lowering | B |
 | 3 | [Pattern checks and lints](#pattern-checks-and-lints) | Results | A |
 | 3 | [GPU](#gpu) | Abort lowering | C |
 | 4 | [Effects](#effects) | Abort lowering | B |
-| 5 | [Multishot](#multishot) | Effects, `try` | B |
 | 5 | [Fibers, C callbacks and deadlines](#fibers-c-callbacks-and-deadlines) | Effects | C |
-| 6 | [Docs and gate](#docs-and-gate) | all | A |
+| 6 | [Workflow examples](#workflow-examples) | Results, `try`, Effects, Fibers | A |
+| 7 | [Docs and gate](#docs-and-gate) | all | A |
+
+## Continuation surface
+
+- [ ] [MULTI-DEFERRED]: reject multishot declarations in compiler and editor checks across the flavors. Replace active multishot examples and CI requirements with rejection coverage, and verify bare `control` and `control abort`.
 
 ## Results
 
@@ -53,21 +58,15 @@ The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e-
 ## Effects
 
 - [ ] User abort arms (`unimplemented_abort` in `osprey-types/src/multiplicity.rs` rejects them).
-- [ ] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`, `__manyAnswer` in `many/helpers.rs`.
-- [ ] `finally` performs no control operation and has no `div`; stop swallowing aborts in `__manyFinally` (`many/helpers.rs`) and `abandon_body` (`effects_coro.c`).
+- [ ] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`.
+- [ ] `finally` performs no control operation and has no `div`; stop swallowing aborts in `abandon_body` (`effects_coro.c`).
 - [ ] Generative effect identity; effects private unless exported; no prelude failure effect or `reflect`.
 - [ ] `handle E as cap` instances; delete the `instance` expression (`infer_instance` in `handler_scope.rs`); second-class instances and capturing closures. `kill_instance_site_collision.osp` becomes a compile error.
 - [ ] `resume` second-class.
 
-## Multishot
-
-- [ ] Fallible arithmetic legal in a `many` region (`probe_many_arith_outer.osp`).
-- [ ] Abort handlers reinstalled per resumption with fresh instances (`step_builtin` in `many/sequence.rs`, `generic_errors` in `many/helpers.rs`, `handler` in `many/escape.rs`).
-- [ ] Enforce the [multishot examples](../specs/language/0017-AlgebraicEffects.md#handler-obligations--multi-handle) in compiled code, including rejection across `finally` and exactly one release when the handler is inside.
-
 ## Fibers, C callbacks and deadlines
 
-- [ ] Reject `spawn` bodies and C callbacks with an unhandled abort, `once` or `many`; C-entry thunk for foreign threads.
+- [ ] Reject `spawn` bodies and C callbacks with an unhandled control operation. Add the C-entry thunk for foreign threads.
 - [ ] Fix the fiber use-after-free (`kill_fiber_escape_uar.osp`), including captured handler environments.
 - [ ] `div` effect and termination check; `div` rejected in arms, `finally`, C callbacks and GPU kernels (`kill_handler_arm_runs_forever.osp`).
 - [ ] [ERR-MODEL-GAPS-EXTERN]: `extern fn f(...) -> T ![]` (Default & Unit shorthand), ML `extern ... ![]`, and Python `@extern` + `@requires()` declare terminating foreign calls without `div`; omission adds `div` and propagates through wrappers (check C ABI unchanged; [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
@@ -81,6 +80,10 @@ The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e-
 - [ ] `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }`: forced-backend decline, init, compile, allocation/OOM, dispatch and readback failures abort through `GpuBackend.fail` with no host retry, crossing `try` untouched, running cleanup and reaching the selecting handler (`Result<R, GpuBackendFault>`); existing effect-boundary checks apply ([GPU-KERNEL-FAILURE](../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure), [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
 - [ ] Thread-private first-fault words, early return with safe divisor `1`, loop exit, 32-bit `atomic_min` dispatch word, chunks of `2^30 - 1` lanes.
 - [ ] Bugs: overwriting `osprey_fault` (`gpu_device_lib.metal`); `osprey_div` records the remainder fault; missing `lane_fault` breaks in `gpuFilter/Fold/Scan` (`filter_entry`, `accumulating_entry` in `gpu_device/entries.rs`); `strstr(source, "fault")` (`scanned_may_fault` in `gpu_runtime.c`); host loop aborts past `operation.finish` (`map_into` in `osprey-codegen/src/gpu.rs`).
+
+## Workflow examples
+
+- [ ] Wire [EFFECTS-WORKFLOW](../specs/language/0017-AlgebraicEffects.md) examples into the corpus. Exercise scoped resources through `use`, explicit failures and value effects, and timed workers with a controlled clock and transport. Verify cleanup and retry behavior against [the workflow proofs](../research/error-model-evidence/WorkflowProofs.lean). Gate the HTTP example on the transport stages in its [worked design](../research/effects-and-error-handling-patterns.md#retry-and-time-resilience-retry).
 
 ## Docs and gate
 

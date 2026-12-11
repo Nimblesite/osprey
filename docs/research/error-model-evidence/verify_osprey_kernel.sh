@@ -196,6 +196,9 @@ total_thms += n; total_replays += r
 n, r = check_module("GapResolutionProofs", here / "GapResolutionProofs.lean", require_zero_axioms=True)
 total_thms += n; total_replays += r
 
+n, r = check_module("WorkflowProofs", here / "WorkflowProofs.lean", require_zero_axioms=False)
+total_thms += n; total_replays += r
+
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
 mutants = [

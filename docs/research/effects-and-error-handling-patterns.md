@@ -1,20 +1,6 @@
 # Common patterns with effects and explicit failure [EFFECT-WORKFLOW-PATTERNS]
 
-**For TMC review.** These patterns use the signed [Draft 7 model](../plans/error-model.md).
-
-| Need | Use |
-| --- | --- |
-| The caller can act on a failure | Return `Result<T, E>`. Name `Failure` explicitly and match the cases the caller inspects. A worker handles its own control effects and returns the outcome as data. |
-| A block needs to stop early and release resources | Use a local abort handler when a failure must exit the block. Its return and abort arms produce the boundary's `Result`. Put resource release in a total `finally`. |
-| A workflow needs a clock, store or shared state | Use value operations when a contextual dependency or state owner should supply the answer. Keep shared-state turns short and pass ordinary data between turns. |
-| A workflow needs I/O, retries or several steps | Compose ordinary functions and explicit results in the worker. Put each blocking attempt under the time it has left, using a signed fiber deadline where the runtime and operation can honor it. Translate expiry into a typed failure at the boundary. |
-| A workflow needs to control what runs next | Use `once` when a handler needs to capture and resume a continuation. Use `many` only when replaying the continuation and its captured state is intentional and legal. Keep control operations and their handlers in the same fiber. |
-
-## Scope syntax [EFFECT-WORKFLOW-SCOPE]
-
-In the default flavor, contextual `with f(a, b) { body }` desugars to `f(a, b, fn() => { body })` before AST construction. An optional `as x` before the block gives the callback one parameter. Argument evaluation, binding scope, closure capture and failure behavior follow the explicit call. Multistatement `if` branches use the existing [#530 plan](../plans/ml-conditional-syntax.md).
-
-For example, `with withConnection(pool) as conn { process(conn) }` calls the scoped resource helper. The helper owns acquisition, release and its `Result` boundary.
+Worked examples for [EFFECTS-WORKFLOW](../specs/language/0017-AlgebraicEffects.md) and [BLOCK-USE](../specs/language/0008-BlockExpressions.md#flat-binding-with-use-block-use).
 
 ## Runnable example: lookup policy [EFFECT-WORKFLOW-LOOKUP]
 
@@ -46,12 +32,6 @@ fn main() = {
 
 ## Worked design: resilient calls [EFFECT-WORKFLOW-RESILIENCE]
 
-```osprey
-with breaker(policy) {
-    resilientCall(classifyGet, fn(ms) => getWithin(client, path, ms))
-}
-```
-
 `resilientCall` is an ordinary generic function. The request receives its remaining budget and returns `Result<T, E>`. The package returns `Result<T, RemoteError<E>>`, where the failure is `TimedOut`, `CircuitOpen` or `CallFailed { error: E }`. `breaker(policy, work)` configures one shared breaker for workers that finish within its scope. Admission supplies the policy along with the permit, so workers need only their request and classification.
 
 ### Retry and time [RESILIENCE-RETRY]
@@ -62,11 +42,11 @@ The adapter must bound transport work by the remaining time and release its reso
 
 ### Breaker [RESILIENCE-BREAKER]
 
-Admission and completion are short, serialized value operations. Each change between Closed, Open and HalfOpen creates a fresh opaque generation. The handler holds no turn during I/O or backoff. Calls admitted in Closed can finish within their budgets even if another call opens the breaker. [Handler turns](../specs/language/0036-StructuredConcurrency.md#the-handler-is-the-monitor--serial-turn)
+Admission and completion are short, serialized value operations. Each change between Closed, Open and HalfOpen creates a fresh opaque generation. An exhausted generation or ticket counter fails closed. Before admission, the caller registers cleanup with a fresh ticket. Cleanup can settle the probe even if cancellation discards the admission's answer, and a different ticket cannot settle it. Calls admitted in Closed can finish within budget even if another call opens the breaker. [Kill-safety](../specs/language/0036-StructuredConcurrency.md#kill-safety--cancel-killsafe)
 
 ### Reference algorithm [RESILIENCE-ALGORITHM]
 
-Osprey for the signed target. It needs the planned `with` sugar, #530 block branches and a budgeted HTTP adapter (`httpGetWithin`), so it does not compile on 0.39.2. `try … finally` reports the call's health exactly once, including when a deadline cancels the worker ([ERR-DEADLINE]), with `Cancelled` as the initial value.
+Target Osprey uses [#530 block branches](../plans/ml-conditional-syntax.md), typed failures, timed fibers and a budgeted HTTP adapter (`httpGetWithin`). The local finalizer abandons any still-live probe. Only `DeadlineExceeded` from the timed fiber becomes `TimedOut` at the await boundary.
 
 **Library `@osprey/resilience`, written once:**
 
@@ -74,67 +54,97 @@ Osprey for the signed target. It needs the planned `with` sugar, #530 block bran
 type Health = Healthy | Unavailable | Cancelled
 type Decision = Retryable | Terminal | Rejected
 type RemoteError<E> = TimedOut | CircuitOpen | CallFailed { error: E }
-type Circuit = Closed { gen: int, failures: int } | Open { gen: int, until: int } | HalfOpen { gen: int }
+type Circuit = Closed { gen: int, failures: int } | Open { gen: int, until: int }
+    | HalfOpen { gen: int, owner: int } | Exhausted
 type Policy = { budgetMs: int, maxAttempts: int, baseDelayMs: int, maxDelayMs: int, threshold: int, cooldownMs: int }
 type Permit = { gen: int, policy: Policy, end: int, probe: bool }
 type Admission = Admitted { permit: Permit } | Expired | Refused
+type Ticket = Issued { value: int } | NoTicket
+type Report = Finished { gen: int, health: Health } | Abandoned
 
-/// Two short, total value operations: no turn is held during I/O or backoff.
 effect Breaker {
-    admit: fn(int) -> Admission
-    complete: fn(Permit, Health) -> Unit
+    ticket: fn() -> Ticket
+    admit: fn(int, int) -> Admission
+    complete: fn(int, Report) -> Unit
 }
 
-fn generation(c) = match c {
-    Closed { gen, failures: _ } => gen
-    Open { gen, until: _ } => gen
-    HalfOpen { gen } => gen
+effect CallScope { enter: fn() -> Unit }
+
+fn advance(gen, build) = {
+    let next = satAdd(gen, 1)
+    if next == gen { Exhausted } else { build(next) }
 }
 
-fn reopen(gen, policy, now) = Open { gen: wrapAdd(gen, 1), until: satAdd(now, policy.cooldownMs) }
+fn reopen(gen, policy, now) =
+    advance(gen, fn(next) => Open { gen: next, until: satAdd(now, policy.cooldownMs) })
 
-/// An expired Open circuit moves to HalfOpen under a fresh generation.
-fn onAdmit(c, now) = match c {
-    Open { gen, until } => if now >= until { HalfOpen { gen: wrapAdd(gen, 1) } } else { c }
+fn onAdmit(c, ticket, now) = match c {
+    Open { gen, until } => if now >= until {
+        advance(gen, fn(next) => HalfOpen { gen: next, owner: ticket })
+    } else { c }
     _ => c
 }
 
-/// Only the caller that moved Open to HalfOpen gets the probe permit.
-fn grant(before, after, policy, end) = match after {
+fn grant(c, ticket, policy, end) = match c {
     Closed { gen, failures: _ } => Admitted { permit: Permit { gen: gen, policy: policy, end: end, probe: false } }
-    HalfOpen { gen } => if gen != generation(before) { Admitted { permit: Permit { gen: gen, policy: policy, end: end, probe: true } } } else { Refused }
-    Open { gen: _, until: _ } => Refused
+    HalfOpen { gen, owner } => if ticket == owner {
+        Admitted { permit: Permit { gen: gen, policy: policy, end: end, probe: true } }
+    } else { Refused }
+    _ => Refused
 }
 
-/// A completion from an older generation changes nothing.
-fn onComplete(c, gen, health, policy, now) = if gen != generation(c) { c } else { match c {
-    HalfOpen { gen } => match health {
-        Healthy => Closed { gen: wrapAdd(gen, 1), failures: 0 }
-        _ => reopen(gen, policy, now)
+fn settleProbe(c, gen, report, policy, now) = match report {
+    Abandoned => reopen(gen, policy, now)
+    Finished { gen: reported, health } => if reported != gen { c } else {
+        match health {
+            Healthy => advance(gen, fn(next) => Closed { gen: next, failures: 0 })
+            _ => reopen(gen, policy, now)
+        }
     }
-    Closed { gen, failures } => match health {
-        Healthy => Closed { gen: gen, failures: 0 }
-        Unavailable => if satAdd(failures, 1) >= policy.threshold { reopen(gen, policy, now) } else { Closed { gen: gen, failures: satAdd(failures, 1) } }
-        Cancelled => c
-    }
-    Open { gen: _, until: _ } => c
-} }
+}
 
-/// The breaker owns the state; every fiber in `work` shares it.
+fn settleClosed(c, gen, failures, report, policy, now) = match report {
+    Abandoned => c
+    Finished { gen: reported, health } => if reported != gen { c } else {
+        match health {
+            Healthy => Closed { gen: gen, failures: 0 }
+            Unavailable => {
+                let count = satAdd(failures, 1)
+                if count >= policy.threshold { reopen(gen, policy, now) }
+                else { Closed { gen: gen, failures: count } }
+            }
+            Cancelled => c
+        }
+    }
+}
+
 export fn breaker(policy, work) = {
     mut circuit = Closed { gen: 0, failures: 0 }
+    mut serial = 0
     handle Breaker {
-        admit started => {
+        ticket => {
+            let next = satAdd(serial, 1)
+            if next == serial { NoTicket } else {
+                serial = next
+                Issued { value: next }
+            }
+        }
+        admit ticket started => {
             let end = satAdd(started, policy.budgetMs)
             let now = monotonicMillis()
             if now >= end { Expired } else {
-                let next = onAdmit(circuit, now)
-                let answer = grant(circuit, next, policy, end)
-                circuit = next
-                answer
+                circuit = onAdmit(circuit, ticket, now)
+                grant(circuit, ticket, policy, end)
             }
         }
-        complete permit health => { circuit = onComplete(circuit, permit.gen, health, policy, monotonicMillis()) }
+        complete ticket report => {
+            let now = monotonicMillis()
+            circuit = match circuit {
+                HalfOpen { gen, owner } => if ticket == owner { settleProbe(circuit, gen, report, policy, now) } else { circuit }
+                Closed { gen, failures } => settleClosed(circuit, gen, failures, report, policy, now)
+                _ => circuit
+            }
+        }
     }
     work()
 }
@@ -151,9 +161,8 @@ fn retryable(decision) = match decision {
     _ => false
 }
 
-/// One attempt under the time left; the deadline wins at equality.
 fn attempts(classify, request, permit, n, delay) = {
-    let remaining = wrapSub(permit.end, monotonicMillis())
+    let remaining = satSub(permit.end, monotonicMillis())
     if remaining <= 0 { Outcome { result: Failure { error: TimedOut }, health: Cancelled } } else {
         let answer = request(remaining)
         if monotonicMillis() >= permit.end { Outcome { result: Failure { error: TimedOut }, health: Unavailable } } else {
@@ -165,42 +174,60 @@ fn attempts(classify, request, permit, n, delay) = {
     }
 }
 
-/// Retry only a retryable failure, within the attempt limit and the budget.
 fn retryOrStop(classify, request, permit, n, delay, error) = {
     let decision = classify(error)
     let limit = if permit.probe { 1 } else { permit.policy.maxAttempts }
-    let stop = !retryable(decision) || n >= limit || delay >= wrapSub(permit.end, monotonicMillis())
-    if stop { Outcome { result: Failure { error: CallFailed { error: error } }, health: healthOf(decision) } } else {
+    let remaining = satSub(permit.end, monotonicMillis())
+    if remaining <= 0 { Outcome { result: Failure { error: TimedOut }, health: healthOf(decision) } }
+    else if !retryable(decision) || n >= limit || delay >= remaining {
+        Outcome { result: Failure { error: CallFailed { error: error } }, health: healthOf(decision) }
+    } else {
         sleep(delay)
-        attempts(classify, request, permit, wrapAdd(n, 1), min(satMul(delay, 2), permit.policy.maxDelayMs))
+        attempts(classify, request, permit, satAdd(n, 1), min(satMul(delay, 2), permit.policy.maxDelayMs))
     }
 }
 
-/// An ordinary generic function, run inside the caller's fiber.
-export fn resilientCall(classify, request) = match perform Breaker.admit(monotonicMillis()) {
-    Expired => Failure { error: TimedOut }
-    Refused => Failure { error: CircuitOpen }
-    Admitted { permit } => {
-        mut health = Cancelled
-        let checked = try {
+fn runAdmitted(started, ticket, classify, request) = {
+    handle CallScope {
+        enter => {}
+        finally => perform Breaker.complete(ticket, Abandoned)
+    }
+    perform CallScope.enter()
+    match perform Breaker.admit(ticket, started) {
+        Expired => Failure { error: TimedOut }
+        Refused => Failure { error: CircuitOpen }
+        Admitted { permit } => {
             let outcome = attempts(classify, request, permit, 1, min(permit.policy.baseDelayMs, permit.policy.maxDelayMs))
-            health = outcome.health
+            perform Breaker.complete(ticket, Finished { gen: permit.gen, health: outcome.health })
             outcome.result
-        } finally { perform Breaker.complete(permit, health) }
-        checked ?: Failure { error: TimedOut }
+        }
     }
 }
 
-type HttpError = Transport { message: string } | Status { code: int }
+export fn resilientCall(classify, request) = {
+    let started = monotonicMillis()
+    match perform Breaker.ticket() {
+        NoTicket => Failure { error: CircuitOpen }
+        Issued { value } => runAdmitted(started, value, classify, request)
+    }
+}
 
-/// The HTTP boundary: any status outside 200..299 becomes a typed failure.
+export fn awaitRemote(worker) = match await(worker) {
+    Success { value } => value
+    Failure { error: DeadlineExceeded } => Failure { error: TimedOut }
+}
+
+type HttpError = TransientTransport { message: string }
+    | TerminalTransport { message: string } | Status { code: int }
+
 export fn getWithin(client, path, ms) = match httpGetWithin(client, path, "", ms) {
-    Failure { error } => Failure { error: Transport { message: error } }
+    Failure { error } => Failure { error: error }
     Success { value } => if value >= 200 && value <= 299 { Success { value: value } } else { Failure { error: Status { code: value } } }
 }
 
 export fn classifyGet(error) = match error {
-    Transport { message: _ } => Retryable
+    TransientTransport { message: _ } => Retryable
+    TerminalTransport { message: _ } => Terminal
     Status { code } => if code == 429 || code == 502 || code == 503 || code == 504 { Retryable }
         else if code >= 500 { Terminal }
         else { Rejected }
@@ -211,18 +238,18 @@ export fn classifyGet(error) = match error {
 **App code:**
 
 ```osprey
-import resilience
+import resilience::*
 
-let policy = Policy { budgetMs: 2000, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 800, threshold: 5, cooldownMs: 30000 }
+let policy = { budgetMs: 2000, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 800, threshold: 5, cooldownMs: 30000 }
 
-/// The app: two concurrent calls behind one shared breaker.
-fn main() = match httpCreateClient("https://httpbin.org", 15000) {
+fn main() = match httpCreateClient("http://127.0.0.1:8080", 2000) {
     Failure { error } => print("no client: ${error}")
-    Success { value } => print(with breaker(policy) {
-        let flaky = spawn resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/503", ms))
-        let users = spawn resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/200", ms))
-        "flaky: ${toString(await(flaky))}\nusers: ${toString(await(users))}"
-    })
+    Success { value } => {
+        use <- breaker(policy)
+        let flaky = spawn(deadline: policy.budgetMs) resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/503", ms))
+        let users = spawn(deadline: policy.budgetMs) resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/200", ms))
+        print("flaky: ${toString(awaitRemote(flaky))}\nusers: ${toString(awaitRemote(users))}")
+    }
 }
 ```
 
@@ -234,4 +261,3 @@ Validate a positive budget, attempt limit and breaker threshold, and nonnegative
 - [ ] Prove the state transitions in the Osprey kernel, including simultaneous admission at cooldown, stale completion, cancellation and successful recovery.
 - [ ] Prove the budget arithmetic and show via a controlled clock that expiry wins at equality, retries stay within the attempt limit and non-retryable failures issue a single request.
 - [ ] Exercise a local HTTP fixture for 503 then 200, a delayed response and a cancelled half-open probe. Verify outbound request counts, resource cleanup and which transport stages honor the deadline before publishing a hard timeout claim.
-- [ ] For `with`, check parser and lowering equivalence to the explicit call, including argument order, capture and handler scope.

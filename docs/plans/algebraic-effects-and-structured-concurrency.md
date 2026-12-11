@@ -1,15 +1,8 @@
-# Algebraic effects, reusable continuations and structured concurrency
+# Algebraic effects and structured concurrency
 
-Finish algebraic effects: scoped row polymorphism; owned, reusable continuations with a runnable `control abort`; structured concurrency over them (scopes, cancellation, finalizers, deadlines, turns, `reentrant`, `atomic`); and the debugger and editor views of them. Local and implicit effects follow once stabilization mode is lifted.
+Finish scoped row polymorphism, effect ownership, structured concurrency, and their debugger and editor views. The [error-model plan](error-model.md) owns failure and continuation changes.
 
 Contracts: [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) (including implicit effects and host operations), [compile-time effects](../specs/language/0056-Metaprogramming.md#compile-time-effects-meta-effects), [Structured Concurrency](../specs/language/0036-StructuredConcurrency.md), [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md), [WebAssembly target](../specs/compiler/0022-WebAssemblyTarget.md), [Language Server](../specs/tooling/0020-LanguageServerAndEditors.md) and [Debugger](../specs/tooling/0021-Debugger.md).
-
-## Invariants
-
-- [EFFECTS-INV-MULTISHOT-REAL]: multi-shot (`many`) continuations are built for real. No agent may refuse, defer, scope down, stub, simulate (re-dispatch or loops), feature-flag or downgrade them to `once`, even while compiler support is unfinished; tests assert multi-shot behaviour, and a test that is red because support is missing stays red ([COMPILER-RED-FAILS], [EXAMPLE-CLEANARCH-INV-NO-SKIP]).
-- [EFFECTS-INV-MULTISHOT-PORTABLE]: `many` is a compiler feature, not a platform trick. The captured remainder is an ordinary heap value (continuation-passing frames or closures) that any backend can call again; the implementation contains no copying, saving or switching of machine stacks, no `ucontext`, `setjmp`/`longjmp`, assembly or register names, no `#if` on architecture or operating system, and no thread-backed continuation. A design that needs any of these is rejected, however well it works on one machine, and a target never gets a weaker `many`.
-- [EFFECTS-INV-MULTISHOT-GENERAL]: one mechanism reads one fact, an operation declared `many`. The compiler and runtime never name, count or special-case an effect, operation, handler shape, example or use case; retry, backtracking search, what-if authorization, validation fixes and pagination are handlers written in ordinary Osprey source.
-- [EFFECTS-INV-MULTISHOT-WASM]: every `many` program that runs natively compiles and runs on wasm32 and prints the same bytes. No separate golden, no skipped or moved test ([MULTI-WASM-MANY], [WASM-TARGET-EFFECTS-MANY], [CI-MULTISHOT-WASM]); a change that makes a `many` program fail or differ on wasm32 is a defect in that change.
 
 ## Scoped row polymorphism
 
@@ -18,17 +11,13 @@ Contracts: [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) (incl
 
 ## Continuation ownership and lifetime
 
-The [error-model plan](error-model.md) owns abort unwinding, second-class `resume`, and multishot interaction with `finally`. The [ownership plan](memory-safety-and-compile-time-ownership.md#continuations-fibers-and-channels) owns the `ownership` restrictions.
+The [ownership plan](memory-safety-and-compile-time-ownership.md#continuations-fibers-and-channels) owns the `ownership` restrictions.
 
 - [ ] Pin finalizer order and zero live ARC objects when a suspended native continuation is cancelled or dropped [EFFECTS-FINALIZATION], [CANCEL-KILLSAFE].
 
-## Reusable continuations
-
-- [ ] Let a `many` continuation cross an iterator stage (`range(..) |> fold(..)`) and lower a captured effect with type parameters by instantiating its request layout per use; both are rejected by name today (`what_a_many_continuation_cannot_cross_is_rejected_by_name` in `osprey-cli/tests/staged_many.rs`). Check: those programs run and print every branch, and their rejection cases are deleted.
-
 ## Structured concurrency
 
-This work shares the unwinding above: `abandon_body()` in `src/toolchain/compiler/runtime/effects_coro.c` already runs handler finalizers inner to outer, and the fiber runtime's `select` primitive has a source-order deterministic tie-break. Constraints: structured concurrency (`scope`/`cancel`/`join`) starts on native and follows `wasm32`'s cooperative fiber contract ([CONCURRENCY-WASM], [WASM-TARGET-RUNTIME]); `many` is closure-lowered and already runs on every target including `wasm32` ([`DocAuditProofs.lean`](../research/error-model-evidence/DocAuditProofs.lean) `every_target_supports_many`); deterministic mode ([CONCURRENCY-DETERMINISTIC]) is sequential, so `cancel` before the victim's driving `await` still dequeues it and turn order is spawn order; staged effects keep captured-state ownership and alias evidence through discharge, and residual memory access still requires the same synchronization and exclusivity proof; cycles are rejected statically, with no Orleans-style runtime deadlock timeout.
+This work shares the unwinding above: `abandon_body()` in `src/toolchain/compiler/runtime/effects_coro.c` already runs handler finalizers inner to outer, and the fiber runtime's `select` primitive has a source-order deterministic tie-break. Constraints: structured concurrency (`scope`/`cancel`/`join`) starts on native and follows `wasm32`'s cooperative fiber contract ([CONCURRENCY-WASM], [WASM-TARGET-RUNTIME]); deterministic mode ([CONCURRENCY-DETERMINISTIC]) is sequential, so `cancel` before the victim's driving `await` still dequeues it and turn order is spawn order; staged effects keep captured-state ownership and alias evidence through discharge, and residual memory access still requires the same synchronization and exclusivity proof; cycles are rejected statically, with no Orleans-style runtime deadlock timeout.
 
 - [ ] `scope` keyword and `scope_expression` in `src/toolchain/tree-sitter-osprey/grammar.js` and `src/toolchain/tree-sitter-osprey-ml/grammar.js`, lowered to one `Expr::Scope` (`osprey-syntax/src/default/expr.rs`, `osprey-syntax/src/ml/`, `osprey-ast/src/lib.rs`) [CANCEL-SCOPE]. Check: `cargo test -p osprey-syntax` parses `scope { ... }` to `Expr::Scope` in both flavors.
 - [ ] Scope registry in `src/toolchain/compiler/runtime/fiber_runtime.c`: `spawn` attaches to the innermost scope, normal exit waits for children, scope exit reclaims its fiber and channel handle memory, and an implicit root scope wraps program entry [CANCEL-SCOPE]. Check: `run_test_corpus.sh gc` and `arc` reproduce every existing golden byte for byte.
@@ -48,9 +37,9 @@ This work shares the unwinding above: `abandon_body()` in `src/toolchain/compile
 
 - [ ] Reproduce or close the review lead of 2026-11-06 (unconfirmed): static-handler monotonicity is not transitive, and invalid unused arms are erased before they are checked (`osprey-ast/src/stage.rs`, `lower_static.rs`). Check: a confirmed case becomes a GitHub bug with a failing test.
 - [ ] Run the 63 resumable-effect corpus programs the macOS host target skips with "a suspended continuation cannot cross or outlive a synchronous host call" (`src/osprey/tests/effects/{multiplicity,resume,scope}`, `src/osprey/tests/modules/{ml_layout_depth,module_effects_rows,signature_ascription}.test.*`; `osprey-cli/src/target_capabilities.rs`). Check: they run on the macOS host and match their goldens.
-- [ ] `once` continuations on wasm32 when the stack-switching backend provides them, with answers identical to native; until then the rejection names the operation (`osprey-cli/src/target_capabilities.rs`, `osprey-cli/tests/target_capabilities.rs`, `osprey-cli/tests/staged_multiplicity.rs` `ONCE_ON_WASM`) [MULTI-WASM], [STAGE-WASM]. Check: `ONCE_ON_WASM` compiles and runs, a `MANY_ON_WASM` twin keeps compiling and running ([EFFECTS-INV-MULTISHOT-WASM]), and capability rejections still name the operation.
+- [ ] `once` continuations on wasm32 when the stack-switching backend provides them, with answers identical to native; until then the rejection names the operation (`osprey-cli/src/target_capabilities.rs`, `osprey-cli/tests/target_capabilities.rs`, `osprey-cli/tests/staged_multiplicity.rs` `ONCE_ON_WASM`) [MULTI-WASM], [STAGE-WASM]. Check the output against the native golden and verify capability rejections name the operation.
 - [ ] Effect trace: a debug build and the DAP view record the resolved perform site, the actual runtime handler instance and the resumption branch, innermost first, excluding static-discharged sites (`osprey-debug`, debug codegen, the VS Code extension's DAP view) [MULTI-TRACE], [DEBUGGER-EFFECT-TRACE]. Check: a paused session shows the trace and selecting an entry navigates to the perform or arm.
-- [ ] LSP replay-boundary view (`osprey-lsp/src/effects/implementations.rs`, `osprey-lsp/src/effects/tests.rs`) [LSP-EFFECT-MULTIPLICITY]. Check: on a `many` handler arm `textDocument/implementation` returns the perform sites that arm can answer, and a dynamic handler region whose operations are all value-mode (never `control once`) publishes the "declaring Log static would remove it from the runtime" hint ([STAGE-HANDLE-STATIC]; [`DocAuditProofs.lean`](../research/error-model-evidence/DocAuditProofs.lean) `control_once_never_suggested_static`); tests pin both reports.
+- [ ] Pin LSP handler implementations and the hint to declare a handler static for value-only operations ([STAGE-HANDLE-STATIC], [`DocAuditProofs.lean`](../research/error-model-evidence/DocAuditProofs.lean) `control_once_never_suggested_static`).
 
 ## Local and implicit effects
 

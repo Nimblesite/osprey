@@ -97,7 +97,7 @@ Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direc
 
 Tracking issue: #30.
 
-- [ ] Implement one-shot continuations on wasm32 when the stack-switching proposal lands ([the effects plan](algebraic-effects-and-structured-concurrency.md)). Check: the 37 `a continuation for` rows match the native goldens and are deleted; a `many` program never appears in the manifest ([EFFECTS-INV-MULTISHOT-WASM], [CI-MULTISHOT-WASM]).
+- [ ] Remove the one-shot capability entries from the wasm32 corpus manifest when [the effects plan](algebraic-effects-and-structured-concurrency.md#targets-traces-and-editor) lands one-shot continuations. Check against the native goldens.
 - [ ] Give wasm32 the HTTP builtins, which need sockets today. Check: the 14 `HTTP builtin` rows match the native goldens and are deleted.
 - [ ] Give wasm32 the `listDir` directory builtin. Check: the two `directory access builtin` rows are deleted.
 - [ ] Resolve the foreign C imports `sqlite3_open`, `fiber_set_deterministic_mode`, `osprey_net_local_address` and `websocket_stop_server` on wasm32, keeping the two documented browser host imports. Check: each is compiled to wasm or supplied by the host and its seven rows are deleted.
@@ -114,7 +114,7 @@ Not accepted yet: feasibility work only. Both need a new emitter and a non-C run
 - [ ] Each is a new emitter on the [target model](#target-model-and-emitters-target-plan); the backend split is tracked there, not here.
 - [ ] JavaScript MVP: ES modules and a runtime for values, ADTs, closures, `Result`, lists, maps and effect context. Check: the portable corpus matches its goldens.
 - [ ] .NET MVP: the same surface with `Task`-backed fibers and channels. Check: the portable corpus matches its goldens.
-- [ ] Shared resumable lowering: mark the functions that cross suspension points (`perform`, `resume`, `yield`, `await`, `send`, `recv`, `select`) and lower them to compiler-emitted state machines or CPS; mapping `resume` onto promises, `Task` or plain calls is the one too-lossy approach. Check: control-operation programs give the native answers on both targets, and `many` continuations run as the ordinary heap closures the compiler already writes ([EFFECTS-INV-MULTISHOT-PORTABLE], [the effects plan](algebraic-effects-and-structured-concurrency.md)).
+- [ ] Shared resumable lowering: mark functions that cross suspension points (`perform`, `resume`, `yield`, `await`, `send`, `recv`, `select`) and lower them to compiler-emitted state machines or CPS. Check that control-operation programs give the native answers on both targets.
 
 Background: [OCaml effects](https://ocaml.org/manual/5.5/effects.html), [Koka](https://koka-lang.github.io/koka/doc/index.html), [JS execution model](https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Execution_model), [Node AsyncLocalStorage](https://nodejs.org/api/async_context.html#class-asynclocalstorage), [TC39 Async Context](https://github.com/tc39/proposal-async-context), [.NET AsyncLocal](https://learn.microsoft.com/en-us/dotnet/api/system.threading.asynclocal-1?view=net-10.0), [.NET Channels](https://learn.microsoft.com/en-us/dotnet/core/extensions/channels), [ECMA-335](https://ecma-international.org/publications-and-standards/standards/ecma-335/).
 
