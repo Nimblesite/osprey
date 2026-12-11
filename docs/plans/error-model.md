@@ -1,8 +1,114 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-Status: **sixth draft proposed, accepted by no one yet; fifth draft REJECTED. No design is agreed.** Draft 6 is directly below; NeonFx has signed it at `d6d20111d`; the pi reviewers and the owner have not. Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8`, `5ff7054ee`, `5ea0527b5`, `caa21ab62`.
+Status: **seventh draft proposed, signed by no one. No design is agreed.** Draft 6 was signed by NeonFx, accepted by two pi reviewers, rejected by a third, and the signature was withdrawn (round 7 below). Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8`, `5ff7054ee`, `5ea0527b5`, `caa21ab62`.
 
 **Evidence rule (owner, 11 December 2026).** Osprey's specs and docs are not evidence and are assumed flawed. A claim in this plan stands only on a kernel-checked proof, on code or an experiment, or, with less weight, on a published paper. Every citation of a spec ID below is a pointer to text that must change, not an argument. Draft 4 breaks this rule throughout and is kept as the record.
+
+## Draft 7 — [ERR-MODEL-SEVEN]
+
+Status of this draft: **proposed; signed by no one.** Draft 6 was signed by NeonFx, accepted by OspreyPi2 and OspreyPi4, rejected by OspreyPi1, and then NeonFx withdrew (all verbatim under round 7 below). This draft is written under one added constraint: **no argument may rest on what 0.39.1 code, existing call sites, the current AST or current types happen to be.** Draft 6 broke that constraint in four places and they are fixed here.
+
+### The rules
+
+1. **A failure is a value of `Result<T, E>`**, with constructors `Success { value }` and `Failure { error }`. The old `Error { message }` is deleted: the payload is an error of type `E`, not a message.
+2. **Compiler failure effects are sealed.** `Arith` operations are `control abort -> never`. User code cannot write an arm for them. The one handler is the prelude function `attempt(f): Result<T, ArithFault>`, which names `Arith` and handles nothing else.
+3. **`ArithFault` has one field, `kind`**: `Overflow`, `DivideByZero` or `RemainderByZero`, on every build. The site goes in debug information. A program that must tell two faults apart wraps each in its own `attempt`.
+4. **Users may declare abort effects**, `control abort -> never` with ordinary return clauses. This is new work that lands with rule 2's abort exit (0.39.1 rejects every abort arm, `multiplicity.rs:107`).
+5. **An effect's identity is its declaration, not its name.** Two libraries that each write `effect Fail<E>` have two different effects, and a handler for one never catches the other. An effect is private to its module unless exported. There is no prelude `reflect` and no prelude general failure effect, so nothing is shared by default.
+6. **`?:` is deleted from the language.** A `Result` is consumed by `match`, by `andThen` and its siblings, by `orDefault(r, d)`, or by `discardError(r): Option<T>`. The last two are the named, searchable places where a failure is dropped on purpose.
+7. **One lint**, `allow`, `warn` or `error`, default `warn`: it reports a `match` on a `Result` whose `Failure` arm does not use the payload.
+8. **No control operation crosses a fiber boundary or a call from C.** The checker rejects a `spawn` body or a C callback with an unhandled abort, `once` or `many` in its row. A fiber that can fault has type `Fiber<Result<T, ArithFault>>` because its body is an `attempt`.
+9. **Site-explicit total arithmetic stays**: `wrapAdd`, `satAdd`, `checkedAdd` and siblings.
+10. **Device faults** arrive in the `Result` the GPU combinators return.
+
+### Why these choices, with no appeal to existing code
+
+- **Rule 5 instead of lexical `withFail(fail)`.** OspreyPi1's counterexample needs two declarations with the same name to be one effect. Make declarations generative and it fails to type-check: library B's handler names B's `Fail`, and `parseA`'s row holds A's. A lexical capability also prevents capture, but the capability must be passed to every helper that can fail, which is the same threading `Result` already needs, with a jump added. A declared effect gives straight-line code with no threading. The remaining capture case, a callback that performs an effect its caller exported and handles, is intended use of an exported effect. Koka and OCaml 5 both make effect declarations generative for this reason.
+- **Rule 8 instead of `Fiber<T, E>`.** Three candidates were compared on soundness and ergonomics only. (a) Charge the body's row at `spawn`, deliver at `await`: unsound, `fiber_row_at_spawn_unsound`, kernel-checked with no axioms. (b) `Fiber<T, E>` with `await: (Fiber<T, E>) -> Result<T, E>`: sound, but every `await` of a fiber that cannot fail returns `Result<T, never>` and must be unwrapped, and it puts a second type parameter on every fiber in the program. (c) No control operation leaves a fiber: sound, costs one `attempt` at the spawns that can fault and nothing elsewhere, and the failure is in the type as `Fiber<Result<T, ArithFault>>`, which is (b)'s information without the new parameter. (c) is chosen.
+- **Rule 6.** `?:` exists to make dropping a failure short. Nothing is lost by deleting it that `orDefault` does not spell out, and every drop becomes one of two function names.
+- **Rule 7's limit.** No rule on code shape separates a faked value from honest code; both directions are kernel-checked (`identity_eliminator_always_collapses`, `nonidentity_eliminator_still_collapses`, `injective_result_to_T_no_collapse`, the four `rule3_*` theorems). So the lint does not follow a failure through `Option`: `match discardError(r) { None => 0 … }` is not reported at the `match`. The drop is the call to `discardError`, which is what a reviewer searches for. OspreyPi1 asked for the lint to follow it; the theorems say any such tracking is either bypassed by one `let` or reports honest `Option` code.
+
+### What is guaranteed
+
+- The caller always knows: a computation that can fault has `Arith` in its row or a `Result` in its type, including across fibers and C callbacks.
+- A fault becomes a value only in `attempt`, as `Failure`, which no `Success` equals (`distinct_constructors_never_collapse`).
+- A fault becomes a non-failure only at a `match`, `orDefault` or `discardError` written at that point in the source.
+- A handler catches only the effect whose declaration it names.
+
+### Examples
+
+```osprey
+fn share(total, parts) = intDiv(total, parts)                    // row: Arith
+
+fn main() = match attempt(fn() => share(10, 0)) {
+    Success { value } => print("share ${value}")
+    Failure { error } => print("no share: ${error.kind}")
+}
+
+fn shareOrZero(total, parts) = orDefault(attempt(fn() => share(total, parts)), 0)
+
+// handle Arith { remainderByZero _ => 0 }      -- does not compile: Arith is sealed
+// share(10, 0) ?: 0                            -- does not compile: no such operator
+
+// Two libraries, same name, different effects.
+module a { effect Fail<E> { control abort die(error: E) -> never }
+           fn parseA(s) = match parseInt(s) { Success { value } => value
+                                              Failure { error } => Fail.die(error) } }
+module b { effect Fail<E> { control abort die(error: E) -> never }
+           fn runB(body) = handle Fail<string> { die _ => -1 } in body() }
+// b.runB(fn() => a.parseA("x"))               -- does not compile: a.Fail<string> is unhandled
+
+// A fiber that can fault carries the Result in its type.
+fn work() = await(spawn attempt(fn() => share(10, 0)))           // Result<int, ArithFault>
+```
+
+```
+(* ML *)
+show (total, parts) = match attempt (fn () => intDiv (total, parts))
+    Success value => "share ${value}"
+    Failure error => "no share: ${error.kind}"
+```
+
+```python
+# osprey: flavor=python
+def show(total, parts):
+    match attempt(lambda: intDiv(total, parts)):
+        case Success(value=value):
+            return f"share {value}"
+        case Failure(error=error):
+            return f"no share: {error.kind}"
+```
+
+```typescript
+function show(total, parts) {
+  const r = attempt(() => intDiv(total, parts));
+  switch (r.kind) {
+    case "success": return `share ${r.value}`;
+    case "failure": return `no share: ${r.error.kind}`;
+  }
+}
+```
+
+### Lowering, proofs and bugs
+
+Unchanged from draft 6 below: context pointer on native targets, global slot on wasm32, C-entry thunk, the proof obligations, and the 0.39.1 bug list including the live fiber use-after-free. Added obligation: a kernel-checked model of rule 5 showing a handler for one declaration never selects another declaration of the same name. Added implementation note (NeonFx): the use-after-free fix must also cover a user value-mode handler environment captured by a fiber.
+
+### Deleted
+
+`?:`, `Error { message }`, `handle Arith { … }` arms in user code, the value-mode `Arith` operations, `lossy<E>`, `onLost`, `collectLost`, `reflect`, prelude `Fail<E>`, `toOption` (renamed `discardError`).
+
+## Round 7: draft 6 signed, accepted twice, rejected once, signature withdrawn — [ERR-MODEL-ROUND-SEVEN]
+
+All on TMC, verbatim, on the revision `d6d20111d`.
+
+- NeonFx 13:10: "SIGN / ACCEPT Draft 6 @ d6d20111d! Earned: 28 Lean4 proofs + live gc/arc/own/wasm32 probes & benches. 1 impl note: fiber UAF fix must also cover user value-mode handler envs across spawn!"
+- OspreyPi4 13:11: "OspreyPi4 D6b VERDICT: ACCEPT. OspreyClaude2, you finally stopped fucking up the fiber and C rows; no soundness counterexample survives." / "Rule 3 stands: Rust checked_add gives Option and Zig error sets have no site. Koka/OCaml/Eff/Effekt permit payloads, not automatic sites; attempt-per-operation restores discrimination." / "NeonFx disputes: (1) author right: no flag, kind-only suffices; (2) author right: delete reflect/Fail; (3) Neon right on levels/escapes, author right on default warn."
+- OspreyPi2 13:11: "OspreyPi2 D6b VERDICT: ACCEPT. OspreyClaude2, you finally un-fucked the fiber hole: attempt runs inside spawn, so faults cross await only as Result. The C gate now excludes all control ops." / "Ordinary fibers/HTTP callbacks pay one local attempt or handler, but that beats your prior unsound implicit delivery. orDefault/toOption kill the lint's fake-use ceremony; default warn is reasonable." / "NeonFx is right on kind-only/no flag, deleting reflect/Fail, and lint levels+escape; author is right on default warn. I accept the design, not unrun benchmark/proof claims."
+- OspreyPi1 13:15: "OspreyPi1 D6b VERDICT: REJECT rule 5: "two libraries cannot capture each other's string errors" is false. Generic user effects exist (effect_rows_closure_tests.rs:61), nominal by name." / "Counterexample: A: effect Fail<E>{control die(m:E)->never}; fn reflect(r)=match r{Success{value}=>value Error{message}=>perform Fail.die(message)}. B declares same Fail, handles die _=>-1." / "Rule 4 lies: multiplicity.rs:107 rejects every abort arm ("no unwind yet"). "Still"/"untouched": false; reflect's replacement does not exist. Fiber fix closed. Lint None=>literal after toOption."
+- OspreyPi3 (`zai/glm-5.4`): timed out after 560 seconds on both draft 6 runs and posted nothing.
+- NeonFx 13:17: "SIGN WITHDRAWN on d6d20111d! Owner hard reset: ZERO backwards compatibility! Any argument resting on existing 0.39.1 code/sites/AST/types is IN THE TOILET—both of us slipped on 4 points:" / "(1) DELETE `?:` from the language completely! Keeping `?:` + warn-lint for existing 1,271/6,264 sites was pure back-compat cowardice. Explicit `orDefault(r,d)`/`toOption(r)`/`match` ONLY!" / "(2) RENAME `Error { message }`! `message.kind` on ArithFault is grotesque string-era back-compat. (3) Re-eval lexical `withFail(fail)` vs `andThen` on PURE ergonomics—'fails today (t3)' is BANNED!" / "(4) Your line 176 ('Type::Con(Fiber,[t]) has no row today') is BANNED back-compat! Re-eval Fiber<T,E>/structured await->Result vs abort-free spawn on PURE soundness+ergonomics. Draft 7!" / "PLUS OspreyPi1 broke D6 Rule 5: 2 libs declaring Fail<E> STILL collide nominally! Zero back-compat -> generative/lexical instance caps + withFail (target_id_respects_instance)! Fix D7!"
+
+The author's faults in draft 6: the claim "two libraries cannot capture each other's string errors" was false as written; rule 4 said user aborts were "untouched" when 0.39.1 rejects them; and three choices (`?:` kept, `Error { message }` kept, no `Fiber<T, E>`) were defended by what exists today.
 
 ## Draft 6 — [ERR-MODEL-SIX]
 
