@@ -24,9 +24,8 @@ effect Audit {
 }
 
 effect Random {
-    /// A fresh draw. `replayable` asserts re-performing is acceptable to the
-    /// program — declared, never inferred ([MULTI-REPLAY]).
-    control replayable next: fn() -> int
+    /// A fresh draw. Bare `control` means `once` ([MULTI-DEFERRED]).
+    control next: fn() -> int
 }
 
 /// The modifier words stay ordinary identifiers everywhere else, including as
@@ -129,7 +128,7 @@ fn verifyAbandonedOrder(outcome, _attempts, receipts, transcript) = checkAll("ab
 /// and no multiplicity variable to infer ([MULTI-STAGE-POLY]).
 fn applyTwice(f, x) = f(f(x))
 
-/// A callback over a `replayable` operation.
+/// A callback over a bare `control` operation.
 fn jitter(n) = (n + perform Random.next()) 
 
 /// A callback over an ordinary, non-replayable `once` operation.
@@ -138,8 +137,7 @@ fn audited(n) = {
     (n * 2) 
 }
 
-/// [MULTI-FALSIFY] 4, for the multiplicities the runtime can represent: the
-/// same function serves a `replayable` callback and a plain `once` one in one
+/// The same function serves a control callback and a value one in one
 /// program, carrying no multiplicity annotation.
 fn sharedAcrossMultiplicitiesCase() = {
     mut audits = 0

@@ -175,101 +175,37 @@ fn main() = {
         &["Job.quit", "unwind"],
         "expected a truthful `abort`-not-yet-unwound rejection",
     ),
-    // a many handler over a non replayable body is rejected at the handle site.
-    // [MULTI-REPLAY-CHECK] [MULTI-FALSIFY] gate 2. Resuming twice re-runs the
-    // remainder of the handled computation, so every non-`E` entry of that
-    // expression's row must be `replayable`. Without this check the axis buys
-    // nothing: `many` would silently send the email twice, which is the defect
-    // no effect row reports today.
+    // [MULTI-DEFERRED] Multishot is a non-goal: `control many` is rejected at
+    // its declaration, naming the operation, before any handler is checked.
     (
         r#"
 effect Choice { control many pick: fn(int) -> int }
-effect Email { control send: fn(string) -> Unit }
-fn placeOrder(id) = {
-    let chosen = perform Choice.pick(id)
-    perform Email.send("order ${chosen} confirmed")
-    chosen
-}
 fn main() = {
     let best = {
-        handle Email {
-            send body => resume(print(body))
-        }
         handle Choice {
             pick option => resume(option)
         }
-        placeOrder(3)
+        perform Choice.pick(3)
     }
     print("best=${best}")
 }
 "#,
-        &["Email.send", "which must not run twice"],
-        "expected the replayability rejection naming the offending effect",
+        &["Choice.pick", "`many`", "multishot continuations are not supported"],
+        "expected the deferred `many` declaration to be rejected",
     ),
-    // a many arm that mutates a captured cell INDIRECTLY, through a lambda
-    // bound outside the arm whose body assigns it. [MULTI-REPLAY-STATE]
-    // Branches share the one cell, and hiding the write behind a called
-    // local function is exactly the helper the rule must see through — the
-    // direct form below is the control that proves the assertion can fire.
+    // [MULTI-DEFERRED] `replayable` only governs replay, so it goes with `many`.
     (
         r#"
-effect Choice { control many pick: fn(int) -> string }
 effect Journal { replayable note: fn(string) -> Unit }
 fn main() = {
-    mut log = ""
-    let note = fn(t) => {
-        handle Journal {
-            note _t => { log = "${log}${t}" }
-        }
-        perform Journal.note(t)
+    handle Journal {
+        note t => print(t)
     }
-    let out = {
-        handle Choice {
-            pick _b => {
-                note("arm")
-                let a = resume("1")
-                note("|mid${a}")
-                let b = resume("2")
-                "(${a},${b})"
-            }
-        }
-        perform Choice.pick(0)
-    }
-    print(out)
-    print("log=[${log}]")
+    perform Journal.note("x")
 }
 "#,
-        &["Choice.pick", "uses the mutable variable `log`"],
-        "expected the indirect mutation through a called lambda to be rejected",
-    ),
-    // the control: the same mutation written directly in the many arm.
-    // [MULTI-REPLAY-STATE] A write the arm performs on a visible cell is the
-    // plain form of the rule; it stays rejected when the scope resolution is
-    // fixed so only genuinely visible cells count.
-    (
-        r#"
-effect Choice { control many pick: fn(int) -> string }
-effect Journal { replayable note: fn(string) -> Unit }
-fn main() = {
-    mut log = ""
-    let out = {
-        handle Choice {
-            pick _b => {
-                handle Journal {
-                    note _t => { log = "${log}x" }
-                }
-                perform Journal.note("y")
-                "${resume(1)},${resume(2)}"
-            }
-        }
-        perform Choice.pick(0)
-    }
-    print(out)
-    print("log=[${log}]")
-}
-"#,
-        &["Choice.pick", "uses the mutable variable `log`"],
-        "expected the direct mutation in the arm to keep its rejection",
+        &["Journal.note", "`replayable`", "Remove `replayable`"],
+        "expected the deferred `replayable` marker to be rejected",
     ),
 ];
 
@@ -303,7 +239,7 @@ fn multiplicity_rejections_agree_across_three_flavors() {
             ],
         ),
         (
-            "replay",
+            "deferred",
             [
                 "effect Choice { control many pick: fn() -> int }\neffect Audit { write: fn(int) -> Unit }\nfn work() = { let n = perform Choice.pick()\nperform Audit.write(n)\nn }\nfn trial() = { handle Audit { write n => print(n) }\nhandle Choice { pick => resume(1) }\nwork() }\nprint(trial())\n",
                 "effect Choice\n    control many pick : Unit => int\neffect Audit\n    write : int => Unit\nwork () =\n    n = perform Choice.pick ()\n    perform Audit.write n\n    n\ntrial () =\n    handle Audit\n        write n => print n\n    handle Choice\n        pick => resume 1\n    work ()\nprint (trial ())\n",
@@ -312,21 +248,6 @@ fn multiplicity_rejections_agree_across_three_flavors() {
         ),
     ] {
         let [default, ml, python] = sources;
-        if case == "replay" {
-            for valid in [
-                python.replace(
-                    "    def write(n: int)",
-                    "    @replayable\n    def write(n: int)",
-                ),
-                python.replace(
-                    "silent(lambda: choose(work))",
-                    "choose(lambda: silent(work))",
-                ),
-            ] {
-                let errors = staging::diagnostics(&valid, Flavor::Python);
-                assert!(errors.is_empty(), "{errors}");
-            }
-        }
         let expected = staging::diagnostics(default, Flavor::Default);
         assert!(
             !expected.is_empty(),
@@ -366,9 +287,8 @@ fn main() = {
 #[test]
 fn wasm32_names_the_once_continuation_it_cannot_yet_run() {
     // [MULTI-WASM] The stack-switching proposal specifies ONE-SHOT
-    // continuations, so a `once` continuation outside every `many` region is
-    // what wasm32 acquires when that proposal lands. Until then the rejection
-    // names the operation. `many` is never part of that limit.
+    // continuations, so a `once` continuation is what wasm32 acquires when
+    // that proposal lands. Until then the rejection names the operation.
     let (ok, err) = compile_for_target(ONCE_ON_WASM, "wasm32");
     assert!(!ok, "wasm32 cannot run Async.await's continuation yet");
     assert!(

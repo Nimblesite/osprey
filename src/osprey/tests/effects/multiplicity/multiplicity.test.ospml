@@ -20,9 +20,8 @@ effect Audit
     line : string => Unit
 
 effect Random
-    (** A fresh draw; `replayable` asserts re-performing is acceptable
-        ([MULTI-REPLAY]). *)
-    control replayable next : Unit => int
+    (** A fresh draw. Bare `control` means `once` ([MULTI-DEFERRED]). *)
+    control next : Unit => int
 
 (** The modifier words stay ordinary identifiers everywhere else, including as
     operation names — the contextual-keyword rule of [MULTI-DECL]. *)
@@ -106,7 +105,7 @@ verifyAbandonedOrder (outcome, _attempts, receipts, transcript) = checkAll "aban
     multiplicity twin of [STAGE-FALSIFY]'s shared function ([MULTI-STAGE-POLY]). *)
 applyTwice (f, x) = f (f x)
 
-(** A callback over a `replayable` operation. *)
+(** A callback over a bare `control` operation. *)
 jitter n = (n + perform Random.next ()) 
 
 (** A callback over an ordinary, non-replayable `once` operation. *)
@@ -114,7 +113,7 @@ audited n =
     perform Email.deliver "audit ${toString n}"
     (n * 2) 
 
-(** [MULTI-FALSIFY] 4, for the multiplicities the runtime can represent. *)
+(** The same function serves a control callback and a value one. *)
 sharedAcrossMultiplicitiesCase () =
     mut audits = 0
     noisy =
