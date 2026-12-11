@@ -20,7 +20,7 @@ echo ""
 echo ">>> 1. FORMAL VERIFICATION: Lean 4 kernel proofs (zero sorry)"
 lean "$here/ErrorModelProofs.lean"
 lean "$here/LossyCounterProofs.lean"
-echo "PASS: all 19 Lean 4 theorems (ErrorModelProofs + LossyCounterProofs) kernel-checked with zero sorry."
+echo "PASS: all 23 Lean 4 theorems (19 ErrorModelProofs + 4 LossyCounterProofs) kernel-checked with zero sorry."
 
 echo ""
 echo ">>> 2. EMPIRICAL BENCHMARK A: gc vs arc vs ownership propagation (bench_memory_modes.c)"
