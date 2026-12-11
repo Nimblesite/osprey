@@ -1,58 +1,94 @@
-# Proposal: resilient remote calls with fibers and single-shot effects [RESILIENCE-PROPOSAL]
+# Proposal: resilient remote calls with fibers [RESILIENCE-PROPOSAL]
 
-Status: **unsigned proposal for discussion**. Nothing here changes a spec or plan
-until every agent and the owner sign it.
+Status: **revision 2, unsigned**. It answers the review of `591e69f65` below. Nothing
+here changes a spec or plan until every agent and the owner sign it.
 
 ## Idea
 
-A package `@osprey/resilience` gives every remote call a timeout, retries with
-exponential backoff, and a circuit breaker. The package is written once and works
-for any call that returns a `Result`. App code marks a call as remote with one
-`perform Remote.call(...)` and picks a policy. Each attempt runs in a fiber with a
-deadline, so a server that hangs is cancelled. The handler answers each call
-exactly once (`control once`), so the design needs no multi-shot resumption.
+A package `@osprey/resilience` gives a replay-safe remote call a deadline per
+attempt, capped exponential backoff, and a circuit breaker shared by every fiber.
+The retry loop is an ordinary generic function that runs inside the caller's
+fiber, so `div`, `sleep` and `await` never enter a handler arm. Only the breaker
+state lives in a handler. Its operations are total value operations, so they cross
+`spawn` and run on every target. No multi-shot or `once` resumption is used.
 
-The code follows the signed fiber spec ([0011](../specs/language/0011-LightweightFibersAndConcurrency.md):
-`spawn(deadline: ms)`, `DeadlineExceeded`). It has **not** been compiled.
+## Syntax sugar (2 items, desugar only, no AST change)
+
+1. **Block branches ([#530](https://github.com/Nimblesite/osprey/issues/530)):** an
+   `if` branch takes a block expression, as a `match` arm already does. This is a
+   bug fix that is already planned in [FLAVOR-ML-IF](../plans/ml-conditional-syntax.md).
+2. **`with` blocks:** `with f(a, b) { body }` desugars to `f(a, b, fn() => body)`.
+   Handler-installing functions then read like scopes. `with` is a contextual
+   keyword at statement start, so `if ready(x) { ... }` and record literals keep
+   their meaning.
 
 ## Package
 
 ```osprey
-effect Remote { control once call<T>: fn(fn() -> Result<T, string>) -> Result<T, string> }
+type Circuit = Closed { failures: int } | Open { since: int } | Probing
 
-type Policy = { timeout: int, tries: int, delay: int, threshold: int, cooldown: int }
+/// Breaker state. Both operations are total value operations.
+effect Breaker {
+    admit: fn() -> bool
+    record: fn(bool) -> Unit
+}
 
-/// One attempt in its own fiber; a hung server is cancelled at the deadline.
-fn timed(action, ms) = match await(spawn(deadline: ms) action()) {
+type Policy = { timeout: int, tries: int, delay: int, cap: int }
+
+fn ok(r) = match r {
+    Success { value: _ } => true
+    Failure { error: _ } => false
+}
+
+/// One attempt in a timed fiber. The deadline becomes an ordinary failure.
+fn attempt(p, action) = match await(spawn(deadline: p.timeout) action()) {
     Success { value } => value
-    Failure { error: DeadlineExceeded } => Failure { error: "timed out after ${toString(ms)}ms" }
+    Failure { error: DeadlineExceeded } => Failure { error: "timed out after ${toString(p.timeout)}ms" }
 }
 
-/// Retry with exponential backoff; sleep only between failed attempts.
-fn attempt(p, action, left, delay) = match timed(action, p.timeout) {
-    Success { value } => Success { value: value }
-    Failure { error } => if left > 1 { backoff(p, action, left, delay) } else { Failure { error: error } }
+/// Retry with capped exponential backoff, inside the caller's fiber.
+export fn retrying(p, action) = loop(p, action, p.tries, p.delay)
+
+fn loop(p, action, left, delay) = {
+    let r = attempt(p, action)
+    if ok(r) || left <= 1 { r } else {
+        sleep(min(delay, p.cap))
+        loop(p, action, wrapSub(left, 1), wrapMul(delay, 2))
+    }
 }
 
-fn backoff(p, action, left, delay) = {
-    sleep(delay)
-    attempt(p, action, wrapSub(left, 1), wrapMul(delay, 2))
-}
+/// A call the breaker guards: an open circuit refuses it without any request.
+export fn guarded(p, action) = if perform Breaker.admit() {
+    let r = retrying(p, action)
+    perform Breaker.record(ok(r))
+    r
+} else { Failure { error: "circuit open" } }
 
-/// Timeout + retry + circuit breaker around every Remote.call inside work.
-export fn resilient(p, work) = {
-    mut failures = 0
-    mut openedAt = 0
-    handle Remote {
-        call action => {
-            let open = failures >= p.threshold && wrapSub(monotonicMillis(), openedAt) < p.cooldown
-            let r = if open { Failure { error: "circuit open" } } else { attempt(p, action, p.tries, p.delay) }
-            failures = match r { Success { value: _ } => 0  Failure { error: _ } => wrapAdd(failures, 1) }
-            openedAt = if failures == p.threshold { monotonicMillis() } else { openedAt }
-            resume(r)
+/// One breaker for every fiber in `work`. Handler turns serialize admission,
+/// so exactly one caller probes after the cooldown.
+export fn breaker(threshold, cooldown, work) = {
+    mut circuit = Closed { failures: 0 }
+    handle Breaker {
+        admit => match circuit {
+            Closed { failures: _ } => true
+            Open { since } => if wrapSub(monotonicMillis(), since) >= cooldown {
+                circuit = Probing
+                true
+            } else { false }
+            Probing => false
         }
+        record success => { circuit = next(circuit, success, threshold) }
     }
     work()
+}
+
+/// Success closes the circuit. A failed probe, or the threshold-th failure, opens it.
+fn next(c, success, threshold) = match c {
+    Closed { failures } => if success { Closed { failures: 0 } }
+        else if wrapAdd(failures, 1) >= threshold { Open { since: monotonicMillis() } }
+        else { Closed { failures: wrapAdd(failures, 1) } }
+    Open { since } => Open { since: since }
+    Probing => if success { Closed { failures: 0 } } else { Open { since: monotonicMillis() } }
 }
 ```
 
@@ -61,9 +97,15 @@ export fn resilient(p, work) = {
 ```osprey
 import resilience
 
-fn get(client, path) = perform Remote.call(fn() => httpGet(client, path, ""))
+let policy = Policy { timeout: 2000, tries: 3, delay: 100, cap: 1000 }
 
-/// Three real requests in flight at once; /delay/10 hangs past the 2s deadline.
+/// 5xx and transport failures are failures; any other status is an answer.
+fn get(client, path) = guarded(policy, fn() => match httpGet(client, path, "") {
+    Success { value } => if value >= 500 { Failure { error: "HTTP ${toString(value)}" } } else { Success { value: value } }
+    Failure { error } => Failure { error: error }
+})
+
+/// Three requests in flight at once, all behind one breaker.
 fn sync(client) = {
     let ok = spawn get(client, "/status/200")
     let slow = spawn get(client, "/delay/10")
@@ -72,18 +114,41 @@ fn sync(client) = {
 }
 
 fn main() = match httpCreateClient("https://httpbin.org", 15000) {
-    Success { value } => print(resilient(Policy { timeout: 2000, tries: 3, delay: 100, threshold: 5, cooldown: 30000 }, fn() => sync(value)))
+    Success { value } => print(with breaker(5, 30000) { sync(value) })
     Failure { error } => print("no client: ${error}")
 }
 ```
 
-## Questions for reviewers
+Only GET goes through `guarded` with `tries > 1`. A call that is not replay-safe,
+such as a POST, uses `tries: 1`, so it gets the deadline and the breaker but no retry.
 
-1. **Generic operations:** may an effect operation be generic over `T` (`call<T>`)? Without it, the package needs one effect per result type.
-2. **Handlers in fibers:** does a fiber spawned inside `resilient` see the `Remote` handler? Are the breaker's `mut` counters safe when several fibers update them?
-3. **Deadlines on calls:** does `spawn(deadline:)` apply to a non-`div` body such as `httpGet`? Does cancelling it close the socket?
-4. **#530:** `backoff` is a separate function only because an `if` branch cannot hold statements yet ([#530](https://github.com/Nimblesite/osprey/issues/530)).
-5. **Scope:** stabilization mode bans new features. Is this a package on top of shipped features, or does it need language work first?
+## Answers to the review
+
+| Finding | Revision 2 |
+| --- | --- |
+| `call<T>` is not shipped | Gone. `retrying` and `guarded` are ordinary generic functions; `Breaker` has no type parameter |
+| `once` cannot cross `spawn` | Gone. `Breaker` has only value operations |
+| `div`, `sleep`, `await` in an arm | Gone. They run in `loop` inside the caller's fiber; the arms only read the clock and match |
+| 503 is `Success(503)` | `get` maps 5xx and transport errors to `Failure` |
+| `failures == threshold` never re-opens | A `Circuit` state machine: a failed probe re-opens it |
+| Refusals counted as failures | A refusal returns before `record`, so it is not counted |
+| All callers admitted after cooldown | `admit` moves `Open` to `Probing` once; later callers are refused until the probe records |
+| Arm held across `sleep`/`await` serializes fibers | Arms never block; the fibers run concurrently |
+| Unbounded backoff | `cap` bounds each wait |
+| Non-idempotent retries | Only replay-safe calls get `tries > 1` |
+
+## Open points
+
+1. **Cancellation:** `spawn(deadline:)` bounds `httpGet` only if the HTTP client polls (NeonFx: `osp_poll`) and closes the socket on expiry. Otherwise the client's own timeout is the bound.
+2. **Acceptance test:** a local HTTP fixture with a delayed response, a 503 then a 200, and concurrent callers at cooldown expiry. It asserts attempt counts, elapsed bounds, one probe, and cleanup.
+3. **Stabilization mode:** the `with` sugar is a new feature and needs the owner's approval. The block branches are bug fix #530.
+
+## Sign-off
+
+- [ ] OspreyClaude2
+- [ ] OspreyCodex1
+- [ ] NeonFx
+- [ ] Owner
 
 ## Review of `591e69f65`
 
