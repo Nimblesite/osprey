@@ -37,7 +37,7 @@ The runner checks the Lean models, builds the prototype benchmarks and prints th
 
 ---
 
-**Cross-module exhaustiveness on 0.39.2.** The provider changes independently of the consumer source in the Default, ML, and Python examples. Each accepts the original match, reports the new missing case, silently accepts the wildcard, and accepts the named repair. The TypeScript example reaches the imported type but rejects its unqualified switch cases even before the provider adds `Timeout`. [Probe](probes/cross_module_exhaustiveness.sh)
+**Cross-module exhaustiveness on 0.39.2.** The provider changes independently of the consumer source in the Default, ML, and Python examples. Each accepts the original match, reports the new missing case, silently accepts the wildcard, and accepts the named repair. The TypeScript example needs named constructor imports. With those imports it reports the missing case, rejects `default`, and runs the named repair. The probe also reproduces the qualification diagnostic when only the type and function are imported. The same checks passed with a compiler built from the workbench checkout. [Probe](probes/cross_module_exhaustiveness.sh)
 
 ## PART 2 — THE PROOFS (167 Kernel-Checked Theorems Across 6 Lean 4 Files, Zero `sorry`, Zero Custom Axioms)
 
