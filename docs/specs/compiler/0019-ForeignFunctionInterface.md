@@ -95,7 +95,7 @@ extern osprey_ffi_null -> Ptr             // a NULL argument
 
 ## Callbacks and Effects [FFI-CALLBACKS]
 
-A named top-level function or capture-free lambda passed to `extern fn` lowers to a raw C code pointer. Captures are a compile error. Under [ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber), a C callback handles its abort, `once` and `many` effects internally and rejects `div` in its row (proved in [`EffectRowSoundness.lean`](../../research/error-model-evidence/EffectRowSoundness.lean) and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `c_callback_rejects_control_and_div`). A foreign thread enters through a thunk that creates a fresh effect context. An `extern fn` carries `div` unless declared total with `![]` ([ERR-DEADLINE](../language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)).
+A named top-level function or capture-free lambda passed to `extern fn` lowers to a raw C code pointer. Captures are a compile error. Under [ERR-FIBER](../language/0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber), a C callback handles its abort, `once` and `many` effects internally and rejects `div` in its row (proved in [`EffectRowSoundness.lean`](../../research/error-model-evidence/EffectRowSoundness.lean) and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `c_callback_rejects_control_and_div`). A foreign thread enters through a thunk that creates a fresh effect context. An `extern fn` carries `div` unless declared total ([ERR-DEADLINE](../language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)).
 
 ## Raw TLS Sessions [FFI-TLS-CLIENT]
 

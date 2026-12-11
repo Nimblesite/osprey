@@ -59,10 +59,10 @@ let amount = await(share) ?: 0
 
 ## Deadlines and divergence [ERR-DEADLINE]
 
-A function carries `div` when the checker cannot establish termination of a loop, recursion or blocking operation, or when it calls a `div` function or an `extern` declared without `![]` ([extern grammar](0003-Syntax.md#extern-declarations)).
+A function carries `div` when the checker cannot establish termination of a loop, recursion or blocking operation, or when it calls a `div` function or an `extern` without a totality declaration.
 
 - An algebraic body needs neither a deadline nor polls. `spawn e` is `Fiber<T>`.
-- A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, where `d` is a [`monotonicMillis()`](../runtime/0012-Built-InFunctions.md#nowunixmillis---int-and-monotonicmillis---int--builtin-clock) reading and the prelude declares `type DeadlineExceeded = DeadlineExceeded`. The daemon form `spawnDaemon e` is `Fiber<T>`: it never sees a deadline and ends only by returning or by [`cancel`](0036-StructuredConcurrency.md#requesting-cancellation--cancel-request) ([`daemon_never_sees_deadline_exceeded`](../../research/error-model-evidence/ErrorModelKernelProofs.lean)).
+- A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, or the explicit daemon form `spawnDaemon(token) e`.
 - A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses and ends the fiber. A result committed before expiry survives cleanup.
 - Blocking Osprey primitives wake at the deadline. Opaque C calls that cannot be interrupted are outside the wall-clock bound.
 - Cloning or resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Cleanup releases every outstanding copy once.

@@ -47,7 +47,7 @@ Each item lands test first: a failing test, then the fix, then an Osprey-kernel 
 - [ ] Reject `spawn` bodies and C callbacks with an unhandled abort, `once` or `many`; C-entry thunk for foreign threads.
 - [ ] Fix the fiber use-after-free (`kill_fiber_escape_uar.osp`), including captured handler environments.
 - [ ] `div` effect and termination check; `div` rejected in arms, `finally`, C callbacks and GPU kernels (`kill_handler_arm_runs_forever.osp`).
-- [ ] `spawn(deadline: d)`, `spawnDaemon e`, `DeadlineExceeded`, `extern … ![]`, back-edge and call polls, expiry-wins commit, deadline-aware blocking primitives; delete `within`.
+- [ ] `spawn(deadline: d)`, `spawnDaemon(token)`, `DeadlineExceeded`, back-edge and call polls, expiry-wins commit, deadline-aware blocking primitives; delete `within`.
 - [ ] Runtime service bound `Q` per step, so the elapsed-time theorem in `FiberDeadlineService.lean` applies.
 - [ ] IR-to-Lean proof of the emitted poll (today only [planned IR](../research/error-model-evidence/compare/PlannedChecks.lean)).
 

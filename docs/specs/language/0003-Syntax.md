@@ -114,10 +114,10 @@ positionally; there is no source name for a named argument to target.
 ## Extern Declarations
 
 An extern declares a C-ABI symbol and has no body. Parameter types are required;
-an omitted return type means `Unit`. An extern without an effect set carries `div`; `![]` declares it total ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)).
+an omitted return type means `Unit`.
 
 ```ebnf
-extern ::= "extern" "fn" identifier "(" externParameters? ")" ("->" type)? effectSet?
+extern ::= "extern" "fn" identifier "(" externParameters? ")" ("->" type)?
 ```
 
 ```osprey
