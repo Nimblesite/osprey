@@ -131,15 +131,13 @@ Before emission, the compiler checks the complete program for unsupported target
 
 Process APIs, built-in HTTP/WebSocket operations, terminal APIs, and arbitrary host FFI are rejected at compile time. Fibers, channels, `select`, `yield`, `fiberDone` and `sleep` are supported ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)); `fiber_set_deterministic_mode` stays a rejected foreign import, since wasm32 is always sequential. Multi-shot (`many`) continuations are always available and are never rejected ([WASM-TARGET-EFFECTS-MANY](#multi-shot-continuations-wasm-target-effects-many)); other effect constructs require the capabilities specified by [MULTI-WASM](../language/0017-AlgebraicEffects.md). Runtime-provided browser bridge imports remain supported. File, random, and input operations use their portable runtime implementations; access still depends on the WASI host. An unavailable capability must produce a compile error, never a link-time surprise. Removing a rejection requires a working runtime implementation and target tests.
 
-## Fatal Diagnostics [WASI-LIBC-ABI]
+## Diagnostics [WASI-LIBC-ABI]
 
-The WASI target also accepts `extern fn perror(message: string) -> Unit` and `extern fn abort() -> Unit`. The compiler checks these exact signatures before emission. wasi-libc supplies both functions: `perror` writes a diagnostic to standard error, and `abort` terminates execution with a trap. Their `Unit` return types follow [FFI-UNIT-RETURN](0019-ForeignFunctionInterface.md#unit-returns-ffi-unit-return).
-
-This is a closed set of libc imports. Other libc symbols remain compile errors under [WASM-TARGET-CAPABILITIES].
+WASI accepts `extern fn perror(message: string) -> Unit` for diagnostics. The compiler checks its signature before emission. Other libc symbols are rejected, including process-terminating imports ([FAILURE-EXPLICIT]).
 
 ## Effect Support [WASM-TARGET-EFFECTS]
 
-Effect meaning is target-independent. Validated static discharge, value dispatch, `try`, user `control abort -> never` (lowered via the wasm global abort slot with exact-once `finally` and cleanup), and control continuations obey [Error Handling](../language/0004-TypeSystem.md#resultt-e--err-result) and [Algebraic Effects](../language/0017-AlgebraicEffects.md). Fiber deadlines for `div` bodies poll the WASI monotonic clock and wake via `poll_oneoff`. Multi-shot continuations are supported in full; `once` continuations outside `many` regions report the missing capability before linking.
+Effect meaning is target-independent. WASM supports static discharge, value dispatch and multishot. A `once` continuation outside a `many` region is rejected before linking. The [target error model](../../plans/error-model.md) adds `try`, exact-once abort cleanup and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
 
 ### Multi-shot continuations [WASM-TARGET-EFFECTS-MANY]
 

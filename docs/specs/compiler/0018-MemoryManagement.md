@@ -701,9 +701,9 @@ refused"; the rest are the contract the remaining phases build.
   owns them; a value `perform` lends that an arm keeps in a cell is copied
   first, as in `fault = "${op}"`.
   `perform` lends its arguments to the handler until it resumes, and the
-  resumed value moves to the performer. `control abort -> never` and
-  `control once` run every pending `finally` and release owned allocations
-  exactly once on abort or discard. `control many` is permanently rejected under
+  resumed value moves to the performer. The [target error model](../../plans/error-model.md)
+  requires exact-once `finally` and ownership release when a continuation is
+  abandoned. `control many` is permanently rejected under
   `ownership` because resuming twice would duplicate owned values
   ([Tang 2024](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf);
   van Rooij & Krebbers, POPL 2025).
@@ -754,7 +754,7 @@ Rust is the reference point for static ownership. This backend has to do better 
 - **No aliasing model to obey. Built.** Rust needs Stacked Borrows or Tree Borrows to say which unsafe programs are defined [Jung 2020; Villani 2025]. Osprey values are immutable, so read-only borrows never conflict, and a `mut` binding, the only thing that changes, can't be borrowed.
 - **Freed at the last use. Built for owners.** Rust runs a destructor at the end of the binding's scope. Osprey releases an owner after its last read, the garbage-free property of [Reinking 2021]. A borrowed argument still lives for the whole call, see below.
 - **Refusal never changes a program. Built.** A Rust program the borrow checker refuses must be rewritten, often with `Rc<RefCell<T>>`, which moves the check to run time and can panic. A program `ownership` refuses compiles unchanged under `gc` or `arc` and gives the same output ([MEM-OPAQUE]).
-- **Effects and continuations under one rule. Built as refusal.** Rust has no effect handlers. Osprey applies [Tang 2024]: `control many` stays permanently refused under `ownership`; the target accepts `control abort` and `control once` with exact-once cleanup on abort and discard.
+- **Continuation multiplicity.** `ownership` rejects `control many`. Exact-once cleanup for abort and discard is tracked in the [error model plan](../../plans/error-model.md).
 - **In-place update of persistent collections. Decided, not built.** A derived version whose source is at its last use may overwrite it [Lorenzen 2023]. Rust has no persistent collections in its language to do this for.
 - **A proof of the shipped checker. Built for the model, open for the lowering.** Rust's proofs are of models: λRust [Jung 2018], Oxide [Weiss 2019] and Featherweight Rust [Pearce 2021], not of `rustc`. Osprey's ledger is a mechanised transition system whose accepted paths are proved to keep one owner per allocation and a live lender for every borrow, with a theorem for each lowering rule, replayed by Osprey's own proof kernel ([MEM-OWNERSHIP-STATIC-MODEL]). The emitted code of selected functions is proved against it ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]). Open: that every function the compiler emits is a path of the model. The backend is not declared shipped without it.
 - **A space bound. Not built.** [Lorenzen 2022] show that unrestricted borrowing can raise peak memory by an arbitrary amount and define the frame-limited bound that avoids it. Osprey must meet that bound: a value at its last use is given to a callee that can free it earlier. Until then, benchmarks report peak live bytes for `ownership` beside `gc` and `arc`, separately from exit-time leaks.
