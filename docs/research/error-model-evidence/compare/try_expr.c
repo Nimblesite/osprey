@@ -2,6 +2,7 @@
 //   fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
 // Each checked operator branches to one fault exit; no Result is built because `?:` consumes it at once.
 // `unchecked` is the same expression with wrapping operators and a guarded divide, to price the checks.
+#include <inttypes.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <time.h>
@@ -68,7 +69,31 @@ static void countdown(void) {
     printf("%-22s %.2f ns/iter  sum=%llu\n", "c-try-countdown", best * 1e9 / 1e8, (unsigned long long)acc);
 }
 
+static int check_price_boundaries(void) {
+    const struct {
+        int64_t a, b, c, d, expected;
+    } cases[] = {
+        {INT64_MAX, 2, 1, 0, 0},
+        {2, 3, 1, 0, 0},
+        {-1, 1, INT64_MIN, -1, 0},
+        {INT64_MAX, 1, 1, 1, 0},
+        {5, 4, -5, 2, 18},
+        {0, 0, INT64_MIN, 1, INT64_MIN},
+        {0, 0, INT64_MIN, -2, INT64_C(4611686018427387904)},
+    };
+    for (size_t i = 0; i < sizeof cases / sizeof cases[0]; ++i) {
+        int64_t actual = price_try(cases[i].a, cases[i].b, cases[i].c, cases[i].d);
+        if (actual != cases[i].expected) {
+            fprintf(stderr, "checked expression case %zu: expected %" PRId64 ", got %" PRId64 "\n",
+                    i, cases[i].expected, actual);
+            return 1;
+        }
+    }
+    return 0;
+}
+
 int main(void) {
+    if (check_price_boundaries() != 0) return 1;
     RUN("c-try-lowering", price_try);
     RUN("c-unchecked-wrap", price_unchecked);
     countdown();

@@ -446,6 +446,35 @@ theorem A_arith_parse :
       (.elvis (.try_ (.bin .add (.bin .mul (.v 0) (.v 1)) (.bin .div (.v 2) (.v 3)))) (.lit 0)) := by
   decide
 
+/-- The signed-64 division overflow test used by the C prototype. -/
+theorem price_division_guard {c d : Int} (hc : minI ≤ c ∧ c ≤ maxI) (nz : d ≠ 0) :
+    (minI ≤ c.tdiv d ∧ c.tdiv d ≤ maxI) ↔ ¬ (c = minI ∧ d = -1) := by
+  by_cases posOne : d = 1
+  · subst d
+    simpa using hc
+  by_cases negOne : d = -1
+  · subst d
+    simp only [Int.tdiv_neg, Int.tdiv_one, and_true]
+    unfold minI maxI at hc ⊢
+    omega
+  have denom : 1 < d.natAbs := by omega
+  have num : c.natAbs ≤ 9223372036854775808 := by
+    unfold minI maxI at hc
+    omega
+  have quot : (c.tdiv d).natAbs < 9223372036854775808 := by
+    rw [Int.natAbs_tdiv]
+    by_cases zero : c.natAbs = 0
+    · rw [zero]
+      change 0 / d.natAbs < 9223372036854775808
+      rw [Nat.zero_div]
+      decide
+    exact Nat.lt_of_lt_of_le (Nat.div_lt_self (Nat.pos_of_ne_zero zero) denom) num
+  constructor
+  · exact fun _ pair => negOne pair.2
+  · intro _
+    unfold minI maxI
+    omega
+
 /-- A single failure exit for checked multiply, division and addition. All
     operations here are mathematical integers. The lowering can pass its
     intermediates directly and use the caller's zero fallback on any fault. -/
@@ -453,34 +482,40 @@ def priceBranch (a b c d : Int) : Int :=
   let product := a * b
   if minI ≤ product ∧ product ≤ maxI then
     if d = 0 then 0 else
-    let quotient := Int.tdiv c d
-    let total := product + quotient
-    if minI ≤ quotient ∧ quotient ≤ maxI then
-      if minI ≤ total ∧ total ≤ maxI then total else 0
-    else 0
+    if c = minI ∧ d = -1 then 0 else
+    let total := product + Int.tdiv c d
+    if minI ≤ total ∧ total ≤ maxI then total else 0
   else 0
 
 /-- The benchmark expression and the fused failure exit give the same value.
     The separate quotient check preserves a division fault even when adding
     the product would bring the mathematical sum back into range. -/
-theorem price_branch_equivalent (ρ : Nat → Val) (a b c d : Int) :
+theorem price_branch_equivalent (ρ : Nat → Val) (a b c d : Int)
+    (numerator : minI ≤ c ∧ c ≤ maxI) :
     eval ρ (.elvis (.try_ (.bin .add (.bin .mul (.lit a) (.lit b))
                                     (.bin .div (.lit c) (.lit d)))) (.lit 0)) =
       .val (.int (priceBranch a b c d)) := by
   by_cases product : minI ≤ a * b ∧ a * b ≤ maxI
   · by_cases zero : d = 0
     · simp only [priceBranch, eval, binVal, checked, if_pos product, if_pos zero]
-    · by_cases quotient : minI ≤ Int.tdiv c d ∧ Int.tdiv c d ≤ maxI
-      · by_cases total : minI ≤ a * b + Int.tdiv c d ∧ a * b + Int.tdiv c d ≤ maxI
-        · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero, if_pos quotient, if_pos total]
-        · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero, if_pos quotient, if_neg total]
-      · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero, if_neg quotient]
+    · by_cases overflow : c = minI ∧ d = -1
+      · have quotient := fun fits => (price_division_guard numerator zero).mp fits overflow
+        simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero,
+          if_pos overflow, if_neg quotient]
+      · have quotient := (price_division_guard numerator zero).mpr overflow
+        by_cases total : minI ≤ a * b + Int.tdiv c d ∧ a * b + Int.tdiv c d ≤ maxI
+        · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero,
+            if_neg overflow, if_pos quotient, if_pos total]
+        · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero,
+            if_neg overflow, if_pos quotient, if_neg total]
   · simp only [priceBranch, eval, binVal, checked, if_neg product]
 
 example : priceBranch maxI 2 1 0 = 0 := by decide
 example : priceBranch (-1) 1 minI (-1) = 0 := by decide
 example : priceBranch maxI 1 1 1 = 0 := by decide
 example : priceBranch 5 4 (-5) 2 = 18 := by decide
+example : priceBranch 0 0 minI 1 = minI := by decide
+example : priceBranch 0 0 minI (-2) = 4611686018427387904 := by decide
 
 /-- Both placements agree on pure arithmetic: the dispute is only about comparisons. -/
 theorem A_B_agree_on_arithmetic : parse placementA tArith = parse placementB tArith := by decide
@@ -639,6 +674,8 @@ open TrySurface in
 #print axioms try_never_faults
 open TrySurface in
 #print axioms price_branch_equivalent
+open TrySurface in
+#print axioms price_division_guard
 open TrySurface in
 #print axioms try_elvis_literal_never_faults
 open TrySurface in

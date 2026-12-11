@@ -80,15 +80,17 @@ The native result favors explicit context over tagged returns and ARC jump frame
 fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
 ```
 
-The calculation returns `18` for `price(5, 4, -5, 2)`. It returns the fallback on multiplication overflow, division by zero, division overflow, or addition overflow. Even if the final mathematical sum would fit, a failed intermediate operation still triggers the fallback. The Lean theorem proves that the expression and a single failure exit agree in the checked-integer model. [Model and boundary examples](TrySurfaceProofs.lean)
+The calculation returns `18` for `price(5, 4, -5, 2)`. It returns the fallback on multiplication overflow, division by zero, division overflow, or addition overflow. Even if the final mathematical sum would fit, a failed intermediate operation still triggers the fallback. The Lean theorem proves that the expression and a single failure exit agree in the checked-integer model. A second theorem proves that, for an in-range numerator and nonzero divisor, checking the `INT64_MIN / -1` pair is sufficient. The C runner also checks the boundary cases before timing. [Model and boundary examples](TrySurfaceProofs.lean)
 
-Run `bash docs/research/error-model-evidence/compare/compare.sh` for the C prototype and the available Rust, Swift, and Go toolchains. These are the observed range across two Apple Silicon runs, each taking the best of five timed passes over 100 million generated inputs. All four checked implementations produced checksum `17537142575821851062` and `97661` zero outputs.
+Run `bash docs/research/error-model-evidence/compare/compare.sh` for the C prototype and the available Rust, Swift, and Go toolchains. These are the observed range across three Apple Silicon runs, each taking the best of five timed passes over 100 million generated inputs. All four checked implementations produced checksum `17537142575821851062` and `97661` zero outputs.
 
 | Implementation | ns per input |
 | --- | ---: |
-| C prototype failure exit | 1.78–2.62 |
+| C prototype failure exit | 1.54–2.62 |
 | Rust checked-operation chain | 1.50–2.95 |
 | Swift reporting-overflow operations | 1.54–2.70 |
-| Go explicit overflow checks | 7.55–10.66 |
+| Go explicit overflow checks | 5.20–10.66 |
+
+Clang's optimized prototype keeps the zero-divisor and minimum-divided-by-minus-one checks ahead of `sdiv`. The multiply and add use overflow intrinsics, and the return joins the scalar success and fallback paths. The quotient guard matters because LLVM leaves both signed division overflow and division by zero undefined. [Prototype source](compare/try_expr.c) · [LLVM signed division](https://llvm.org/docs/LangRef.html#sdiv-instruction)
 
 The countdown exercises a semantic difference. At `n = 50000000`, the C prototype returns zero for the whole expression. The shipped Osprey handler substitutes zero for the division and still adds the product, so its checksum is larger by `150000000`. The script reports those times separately. The C prototype timings measure a proposed lowering, and the Lean theorem applies to the mathematical model. [Comparison source and runner](compare/compare.sh)

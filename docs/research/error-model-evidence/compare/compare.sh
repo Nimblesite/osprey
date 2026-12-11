@@ -6,7 +6,7 @@ here="$(cd "$(dirname "$0")" && pwd)"
 build="$(mktemp -d "${TMPDIR:-/tmp}/osprey-err-compare.XXXXXX")"
 trap 'rm -rf "$build"' EXIT
 
-clang -O2 "$here/try_expr.c" -o "$build/c"
+clang -O2 -Wall -Wextra -Werror "$here/try_expr.c" -o "$build/c"
 c_output=$("$build/c")
 printf '%s\n' "$c_output"
 reference=$(printf '%s\n' "$c_output" | awk '/^c-try-lowering / { print $NF, $(NF-1) }')

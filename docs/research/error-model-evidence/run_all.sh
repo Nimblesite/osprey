@@ -23,7 +23,7 @@ lean "$here/LossyCounterProofs.lean"
 lean "$here/Draft7AdversarialProofs.lean"
 lean "$here/GpuTryProofs.lean"
 lean "$here/TrySurfaceProofs.lean"
-echo "PASS: all 133 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 19 Draft7AdversarialProofs + 38 GpuTryProofs + 43 TrySurfaceProofs) kernel-checked with zero sorry."
+echo "PASS: all 134 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 19 Draft7AdversarialProofs + 38 GpuTryProofs + 44 TrySurfaceProofs) kernel-checked with zero sorry."
 
 echo ""
 echo ">>> 2. EMPIRICAL BENCHMARK A: gc vs arc vs ownership propagation (bench_memory_modes.c)"
