@@ -12,7 +12,12 @@ bin=$(cd "$(dirname "$1")" && pwd)/$(basename "$1")
 out=$2
 root=$(cd "$(dirname "$0")/../.." && pwd)
 prefix=${FERROUI_CAPI_PREFIX:-$(bash "$root/scripts/fetch-ferroui-capi.sh")}
-python3 "$root/scripts/ferroui-bindings.py" --check --source "${FERROUI_SRC_DIR:-$HOME/.cache/osprey/ferroui-src}"
+# MSYS2 hands Windows paths (C:/...): ':' would split PATH and LIBRARY_PATH inside them.
+! command -v cygpath >/dev/null || prefix=$(cygpath -u "$prefix")
+source=${FERROUI_SRC_DIR:-$HOME/.cache/osprey/ferroui-src}
+# A prebuilt library (FERROUI_CAPI_PREFIX) comes without FerroUI's sources: check completeness against its header.
+if [ -d "$source/.git" ]; then generated=(--source "$source"); else generated=(--header "$prefix/include/ferroui.h"); fi
+python3 "$root/scripts/ferroui-bindings.py" --check "${generated[@]}"
 mkdir -p "$out"
 out=$(cd "$out" && pwd)
 suite="$root/src/osprey/packages/ferroui/tests"
