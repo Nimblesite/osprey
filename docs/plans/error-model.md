@@ -19,6 +19,7 @@ Each item lands test first: a failing test, then the fix, then an Osprey-kernel 
 
 - [ ] `try` keyword: precedence above `?:`, below every other binary operator; block form; desugared to the handler with no AST node. Diagnostic for `try a + b == Success { … }`. `attempt(…)` in Python, TypeScript and Dart.
 - [ ] `never` bottom type; abort operations return it.
+- [ ] No runtime abort or exit ([FAILURE-EXPLICIT]): drop the WASI libc `abort` import; the wasm32 dead wait (status 70) diverges; `input()` returns `Option<string>`.
 - [ ] `Arith` becomes a sealed abort with `ArithFault { kind }`; delete value-mode `Arith`, `handle Arith`, policies, `exactArithmetic`, `wrappingArithmetic` and every policy in examples and tests.
 - [ ] Kind bugs: `intDiv` by zero raises the remainder operation (`builtin_docs_core.rs:76`); float `%` by zero raises the divide operation.
 - [ ] Debug builds and `--arith-trace` record the last raise site beside the value.

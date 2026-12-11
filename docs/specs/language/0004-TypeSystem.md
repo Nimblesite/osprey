@@ -505,7 +505,10 @@ follow the [LLVM conversion contract](https://llvm.org/docs/LangRef.html#llvm-fp
 
 ```osprey
 type Result<T, E> = Success { value: T } | Failure { error: E }
+type Option<T> = Some { value: T } | None
 ```
+
+`Option<T>` is an absent value, not a failure: `discardError` and `input()` return it.
 
 `E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Failure { error }` binds the exact value the producer built, on every backend and memory mode.
 

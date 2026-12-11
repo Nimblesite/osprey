@@ -130,9 +130,9 @@ While cleanup runs, the fiber is shielded: further cancellation requests MUST NO
 `await` keeps its type, `Fiber<T> -> T`. Awaiting a fiber that was cancelled
 cannot produce a `T`, so cancellation **propagates along the await edge**: the
 awaiter itself unwinds as cancelled. Results flow up; cancellation flows down
-and across await edges. At program entry, awaiting a cancelled fiber runs the
-entry finalizers and exits the process with a nonzero status and a one-line
-diagnostic naming the fiber's spawn site.
+and across await edges. At program entry, `main` unwinds the same way: its finalizers
+run and the program ends as cancelled, with a one-line diagnostic naming the
+fiber's spawn site.
 
 To observe instead of propagate, `join` is the firewall:
 

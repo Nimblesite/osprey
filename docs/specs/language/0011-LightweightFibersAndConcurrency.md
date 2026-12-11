@@ -164,7 +164,7 @@ The report is a diagnostic: the exit status and the program's output do not chan
 | --- | --- |
 | `gc` (native) | every fiber waiting in `send` or `recv` on a channel only waiting fibers reach, unless a stale word on some stack still names the channel |
 | `arc`, `ownership` (native) | nothing: the waiting fiber's own reference keeps the channel's count above zero, and a count cannot tell that reference from one that could wake it |
-| one thread (wasm32, sequential mode's last wait, `osprey hunt`) | the whole-program case, exactly: a wait with no fiber left to run stops the run with status 70 ([CONCURRENCY-WASM](#fibers-on-wasm32-concurrency-wasm)), and the symbolic engine reports it as a finding at the wait's line |
+| one thread (wasm32, sequential mode's last wait, `osprey hunt`) | the whole-program case, exactly: a wait with no fiber left to run is reported once and diverges ([CONCURRENCY-WASM](#fibers-on-wasm32-concurrency-wasm)), and the symbolic engine reports it as a finding at the wait's line |
 
 A report is never a false alarm. Scanning conservatively only adds references, so a fiber that could be woken is always connected; one that is stuck may go unreported. A fiber waiting in `select`, or awaiting a fiber that is itself stuck, is not counted.
 
@@ -187,7 +187,7 @@ This section explains how fibers run where there are no threads. WASI preview 1 
 
 Every fiber shares the one stack, and both wasm hosts give it a native program's depth ([WASM-TARGET-NODE](../compiler/0022-WebAssemblyTarget.md)), so `fiber_showcase` recurses 80,000 frames inside a fiber on wasm32 as it does natively. `sleep` sleeps the thread through WASI's own clock subscription.
 
-A wait that no queued fiber can satisfy could only be woken by another thread, and there is none. Instead of hanging, the run stops with `osprey: every fiber is blocked: this wait can never be woken` and exit status 70. A `select` with nothing queued takes its `timeout` arm at once, without waiting for the clock, as in [sequential execution](#deterministic-execution-concurrency-deterministic).
+A wait that no queued fiber can satisfy could only be woken by another thread, and there is none. The wait diverges like any `div` code: the runtime writes `osprey: every fiber is blocked: this wait can never be woken` to stderr once, and a deadline on an enclosing `spawn` ends it as `Failure { error: DeadlineExceeded }` ([ERR-DEADLINE](#deadlines-and-divergence-err-deadline)). Today's runtime instead exits with status 70. A `select` with nothing queued takes its `timeout` arm at once, without waiting for the clock, as in [sequential execution](#deterministic-execution-concurrency-deterministic).
 
 ## Buffered channels [CONCURRENCY-CHANNEL]
 

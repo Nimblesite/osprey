@@ -55,27 +55,33 @@ print 42
 print true
 ```
 
-### `input() -> string` — [BUILTIN-INPUT]
-Reads one line from standard input (without its trailing newline) and returns it
-as a string. End-of-file ends a line just as a newline does, and at end-of-file
-with nothing read — including when stdin is closed or not connected — the result
-is the empty string `""` rather than a failure. Elapsed silence is not
+### `input() -> Option<string>` — [BUILTIN-INPUT]
+Reads one line from standard input (without its trailing newline) and returns
+`Some { value: line }`. End-of-file ends a line just as a newline does; at
+end-of-file with nothing read, including when stdin is closed or not connected,
+the result is `None`, so an empty line and no input never look alike. Elapsed silence is not
 end-of-file: a producer that is connected but has not written yet is waited for,
 so a slow writer's line still arrives whole. A launcher that cannot supply input
 must close the child's standard input. Parse the line with
 `parseInt`/`parseFloat` when a number is wanted.
 
 ```osprey
-let line = input()                 // "" if there is no input
-let n    = parseInt(input()) ?: 0  // a number, or 0 when absent/unparseable
+let line = input()                 // None if there is no input
+let n    = match input() {
+    Some { value } => parseInt(value) ?: 0
+    None => 0
+}
 ```
 
 ```osprey-ml
-line = input ()                    // "" if there is no input
+line = input ()                    // None if there is no input
 n =
-    match parseInt (input ())      // a number, or 0 when absent/unparseable
-        Success value => value
-        Failure _       => 0
+    match input ()
+        Some value =>
+            match parseInt value
+                Success value => value
+                Failure { error: _ } => 0
+        None => 0
 ```
 
 ### `args() -> List<string>` — [BUILTIN-PROCESS-ARGS]
