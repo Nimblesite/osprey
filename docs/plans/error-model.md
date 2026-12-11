@@ -74,6 +74,16 @@ Each claim below was checked in code before it was written here.
 - **Elision has a proof target.** `LlvmSubset/Exec.lean`'s `evalOvf` returns the pair `(value, !inRange)`, so "this check is dead" is a statement about `inRange` that the kernel can check.
 - **A fault in a child fiber** needs a rule at the join; a thread-local slot does not reach the parent. Same finding as NeonFx's.
 
+### Vetted from the pi brainstorm (OspreyPi1, glm-5.4)
+
+- **Refuted by running it.** The pi claimed the checker treats `x / -1` as total while it overflows. `/` is float division: `q(minInt)` printed `9.223372036854776e+18`. `intDiv(x, -1)` unhandled is rejected at compile time ("Nothing handles `Arith.overflow` at program entry"), and `minInt % -1` is `0`. No hole.
+- **`pair-return` is the lowering the proof model already speaks.** `LlvmSubset/Syntax.lean` has `Val.pair (value) (overflow)` and `Instr.extract`. A `{T, i1}` return stays inside the modelled subset; a thread-local slot or a jump does not. Against that, it measured 1.21 on call-dense code.
+- **No division is proved today.** `BinOp` is `add sub mul and or xor shl smax`, and `Fault` has no arithmetic case. Proving any division, checked or elided, starts with adding `sdiv`/`srem` to the model.
+- **The compiler emits a process exit.** `osprey-codegen/src/effects.rs` (`emit_unhandled_guard`) emits `call void @exit(i32 1)` for a failed handler lookup. In scope, with the runtime `abort()` above.
+- **A row marker follows the computation, not the value.** A substituted value stored and read later leaves the reader's row clean, and two divisions under one region give one marker for two values. `lossy-marker` as a row entry is weaker than stated; tracking the value needs a type.
+- **Named policies** (new candidate `named-policy`): a substituting handler may only be a named, closed, total function of the fault operands; the name rides in the row (`![Arith<Zero>]`), a site lowers to a `select` with no lookup, and an exact function rejects it. Not vetted.
+- **Sealing changes what existing arms mean.** `handle Arith { divideByZero _ l => l } sum(xs) / length(xs) + 1` answers `1` for `[]` today because the arm resumes; sealed, `+ 1` never runs. Every one of the 124 handler sites is a semantic change, not a rename.
+
 ## Candidate mechanics, under vetting
 
 None of these is accepted. Each is out for attack with NeonFx and two pi agents.
