@@ -32,10 +32,14 @@ pub(crate) fn gen_perform(
         ));
     }
 
-    // Evaluate + coerce arguments to the operation's parameter types.
+    // Evaluate + coerce arguments to the operation's parameter types. A list
+    // literal escapes here: the arm sees only `List<T>`, so its flat layout
+    // becomes a runtime list ([`crate::listlit::escaping`]); an arm that stored
+    // `[a, b]` and printed it read the flat header and segfaulted.
     let mut typed = Vec::new();
     for (i, a) in args.iter().enumerate() {
         let v = gen_expr(cg, a)?;
+        let v = crate::listlit::escaping(cg, v);
         let v = if sig.param_is_erased(i)? {
             crate::effect_generics::box_erased(
                 cg,
