@@ -182,6 +182,26 @@ theorem before_deadline_commit_succeeds (t v : Nat) :
 
 theorem wrapping_add_counterexample : natLt 8 ((8 + 5) % 10) = false := rfl
 
+def remainingTime : Nat → Nat → Nat
+  | _, 0 => 0
+  | 0, cutoff + 1 => cutoff + 1
+  | tick + 1, cutoff + 1 => remainingTime tick cutoff
+
+theorem no_time_remains_at_or_after_cutoff :
+    ∀ cutoff tick : Nat, cutoff ≤ tick → remainingTime tick cutoff = 0
+  | 0, 0, _ => rfl
+  | 0, _ + 1, _ => rfl
+  | cutoff + 1, 0, expired => False.elim (Nat.not_succ_le_zero cutoff expired)
+  | cutoff + 1, tick + 1, expired =>
+    no_time_remains_at_or_after_cutoff cutoff tick (Nat.le_of_succ_le_succ expired)
+
+theorem remaining_time_is_positive_before_cutoff :
+    ∀ cutoff tick : Nat, tick < cutoff → 0 < remainingTime tick cutoff
+  | 0, tick, before => False.elim (Nat.not_succ_le_zero tick before)
+  | cutoff + 1, 0, _ => Nat.zero_lt_succ cutoff
+  | cutoff + 1, tick + 1, before =>
+    remaining_time_is_positive_before_cutoff cutoff tick (Nat.lt_of_succ_lt_succ before)
+
 /-! ## 3. Daemon token and expiry value — [ERR-MODEL-GAPS-DAEMON] -/
 
 inductive TokenOrigin where

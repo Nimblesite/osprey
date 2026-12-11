@@ -344,6 +344,45 @@ static void test_inline_fiber_handler_isolation(void) {
   assert(fiber_set_deterministic_mode(false) == 0);
 }
 
+static int64_t commit_timed_value(void *env) {
+  (void)env;
+  assert(!fiber_deadline_reached());
+  assert(fiber_commit_result() == 1);
+  assert(fiber_commit_result() == 1 && !fiber_deadline_reached());
+  return -1; // An ordinary value, distinct from the await status.
+}
+
+static void assert_expired_before_entry(int64_t budget) {
+  atomic_store(&ran_unawaited, false);
+  void *handle = fiber_spawn_env_timed(sets_a_flag, NULL, 0, budget);
+  int64_t result = 42;
+  assert(handle != NULL);
+  assert(fiber_await_timed(handle, &result) == 0 && result == 42);
+  assert(fiber_await_timed(handle, &result) == 0 && !atomic_load(&ran_unawaited));
+}
+
+static void test_timed_fiber_commit_and_expiry(void) {
+  assert(fiber_cutoff_ms(20, INT64_MIN) == 20);
+  assert(fiber_cutoff_ms(20, 15) == 35);
+  assert(fiber_cutoff_ms(INT64_MAX - 1, 2) == INT64_MAX);
+  assert(fiber_ms_left(INT64_MAX - 1, INT64_MAX) == 1);
+  assert(fiber_ms_left(INT64_MAX, INT64_MAX) == 0);
+  assert(fiber_ms_left(-1, 35) == 0);
+  for (unsigned deterministic = 0; deterministic < 2; deterministic++) {
+    assert(fiber_set_deterministic_mode(deterministic != 0) == 0);
+    assert_expired_before_entry(INT64_MIN);
+    assert_expired_before_entry(-1);
+    assert_expired_before_entry(0);
+    void *handle = fiber_spawn_env_timed(commit_timed_value, NULL, 0, INT64_MAX);
+    int64_t result = 42;
+    assert(handle != NULL);
+    assert(fiber_await_timed(handle, &result) == 1 && result == -1);
+    assert(fiber_await_timed(handle, &result) == 1 && result == -1);
+    assert(fiber_await_timed(NULL, &result) == -1);
+  }
+  assert(fiber_set_deterministic_mode(false) == 0);
+}
+
 // fiber_cleanup_results reclaims the fibers whose handles died without
 // touching a fiber a handle still holds: the runtime stays fully usable.
 void test_cleanup_results(void) {
@@ -417,6 +456,7 @@ void run_all_fiber_tests(void) {
   test_fiber_spawn_env_forms();
   test_deterministic_mode();
   test_inline_fiber_handler_isolation();
+  test_timed_fiber_commit_and_expiry();
   test_cleanup_results();
   test_fiber_process_bridge();
   test_channel_fifo_and_wraparound();

@@ -42,6 +42,10 @@ typedef struct Fiber {
   // scalar/float bits: they may coincidentally equal a live heap address.
   bool result_managed;
   bool completed;
+  bool timed;
+  bool committed;
+  bool expired;
+  int64_t cutoff_ms;
   bool running; // sequential only: on some stack below this one, not finished
   pthread_mutex_t mutex;
   pthread_cond_t cond;
@@ -88,6 +92,32 @@ static Fiber *queue_head;
 static Fiber *queue_tail;
 // The fiber whose thread this is; NULL on a thread no fiber owns.
 static _Thread_local Fiber *thread_fiber;
+
+extern int64_t osprey_monotonic_millis(void);
+
+static int64_t deadline_remaining(void) {
+  Fiber *fiber = thread_fiber;
+  if (!fiber || !fiber->timed || fiber->committed) return INT64_MAX;
+  if (fiber->expired) return 0;
+  return fiber_ms_left(osprey_monotonic_millis(), fiber->cutoff_ms);
+}
+
+int64_t fiber_deadline_reached(void) {
+  return deadline_remaining() == 0;
+}
+
+// [ERR-DEADLINE] The commit poll decides once. Cleanup after a commit cannot
+// turn an already accepted value into a deadline failure.
+int64_t fiber_commit_result(void) {
+  Fiber *fiber = thread_fiber;
+  if (!fiber || !fiber->timed) return 1;
+  if (fiber_deadline_reached()) {
+    fiber->expired = true;
+    return 0;
+  }
+  fiber->committed = true;
+  return 1;
+}
 
 // Enable/disable deterministic fiber execution
 int64_t fiber_set_deterministic_mode(bool enabled) {
@@ -141,12 +171,24 @@ static void report_stuck_fibers(void) {
 
 // Restores the parent's effect handlers so perform calls work inside the
 // fiber, then runs its body.
+static int64_t run_fiber_body(void *raw) {
+  Fiber *fiber = raw;
+  if (fiber_deadline_reached()) {
+    fiber->expired = true;
+    return 0;
+  }
+  int64_t result = fiber->env_function(fiber->env);
+  if (fiber_commit_result()) return result;
+  if (fiber->result_managed) osp_release((void *)(uintptr_t)result);
+  return 0;
+}
+
 static void run_with_parent_handlers(Fiber *fiber) {
   HandlerSnapshot *snapshot = fiber->handler_snapshot;
   fiber->handler_snapshot = NULL;
   Fiber *caller = thread_fiber;
   thread_fiber = fiber;
-  int64_t result = __osprey_handler_run_snapshot(snapshot, fiber->env_function, fiber->env);
+  int64_t result = __osprey_handler_run_snapshot(snapshot, run_fiber_body, fiber);
   thread_fiber = caller;
   // The spawn transferred its capture cell to the runtime until the thunk
   // returned. [GC-ARC-PERCEUS] [MEM-FIBER-ISOLATION]
@@ -284,12 +326,16 @@ static void schedule(Fiber *fiber) {
 // program spawning in a loop keeps only the fibers it can still await.
 // [CONCURRENCY-SPAWN-AWAIT] [CONCURRENCY-FIBER-LIFETIME]
 static Fiber *fiber_start(int64_t (*env_fn)(void *), void *env, bool result_managed,
-                          size_t *refused) {
+                          const int64_t *deadline, size_t *refused) {
   *refused = 0;
   held_reclaim();
   report_stuck_fibers();
   Fiber *fiber = env_fn ? fiber_new(env_fn, env, result_managed, refused) : NULL;
   if (fiber) {
+    if (deadline) {
+      fiber->timed = true;
+      fiber->cutoff_ms = *deadline;
+    }
     schedule(fiber);
   }
   return fiber;
@@ -299,7 +345,7 @@ static Fiber *fiber_start(int64_t (*env_fn)(void *), void *env, bool result_mana
 // fiber_release, or NULL when refused.
 Fiber *fiber_spawn_env(int64_t (*fn)(void *), void *env) {
   size_t refused = 0;
-  return fiber_start(fn, env, false, &refused);
+  return fiber_start(fn, env, false, NULL, &refused);
 }
 
 // Spawn a compiler-generated closure thunk and preserve whether its erased
@@ -309,10 +355,11 @@ Fiber *fiber_spawn_env(int64_t (*fn)(void *), void *env) {
 // branch, so a fiber the runtime cannot allocate stops the run by name instead
 // of handing back a handle the program would carry on with (#359)
 // [MEM-REFUSED-STOP]. NULL for a NULL body, which compiled code never passes.
-void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_managed) {
+static void *spawn_managed(int64_t (*fn)(void *), void *env, int64_t result_managed,
+                           const int64_t *deadline) {
   HeldHandle *handle = held_handle_new(OSP_MEM_FIBER_HANDLE, "spawn");
   size_t refused = 0;
-  handle->held = (Held *)fiber_start(fn, env, result_managed != 0, &refused);
+  handle->held = (Held *)fiber_start(fn, env, result_managed != 0, deadline, &refused);
   if (handle->held) {
     return handle;
   }
@@ -321,6 +368,15 @@ void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_man
     osp_alloc_refused("spawn", refused);
   }
   return NULL;
+}
+
+void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_managed) {
+  return spawn_managed(fn, env, result_managed, NULL);
+}
+
+void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed, int64_t budget_ms) {
+  int64_t deadline = fiber_cutoff_ms(osprey_monotonic_millis(), budget_ms);
+  return spawn_managed(fn, env, result_managed, &deadline);
 }
 
 // Claims the first queued fiber, if it was spawned no later than `last`: the
@@ -393,6 +449,19 @@ int64_t fiber_await(void *handle) {
   int64_t result = fiber_join(fiber);
   fiber_release(fiber);
   return result;
+}
+
+int64_t fiber_await_timed(void *handle, int64_t *result) {
+  Fiber *fiber = (Fiber *)held_of_handle(handle);
+  if (!fiber || !fiber->timed || !result) {
+    fiber_release(fiber);
+    return -1;
+  }
+  int64_t value = fiber_join(fiber);
+  int64_t status = !fiber->completed ? -1 : fiber->expired ? 0 : 1;
+  if (status == 1) *result = value;
+  fiber_release(fiber);
+  return status;
 }
 
 // Wait until no completed runner is still dropping its hold. Only a fiber whose
