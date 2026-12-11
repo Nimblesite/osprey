@@ -10,7 +10,7 @@ make _check_fiber_proofs                                   # deadline theorems i
 bash docs/research/error-model-evidence/compare/compare.sh # one checked expression in C, Rust, Swift, Go
 ```
 
-Binaries go to a temporary folder and are removed. Last full run, 11 December 2026, Apple M4 Max, osprey 0.39.2, Lean 4.25.0: `run_all.sh` exit 0; `make _check_fiber_proofs` exit 0 with 93 theorem replays across the GC, ARC and WebAssembly kernels, every one `axioms: none`, and 10 broken models rejected.
+Binaries go to a temporary folder and are removed. Last full run, 11 December 2026, Apple M4 Max, osprey 0.39.2, Lean 4.25.0: `run_all.sh` exit 0 with all 134 theorems of the five Lean files checked; `make _check_fiber_proofs` exit 0 with 93 theorem replays across the GC, ARC and WebAssembly kernels, every one `axioms: none`, and 10 broken models rejected.
 
 ## Where to look
 
