@@ -472,7 +472,9 @@ fn run_python_option_probe(stdin_bytes: &[u8]) -> Result<String, String> {
         .spawn()
         .map_err(|e| format!("spawn: {e}"))?;
     if let Some(mut stdin) = child.stdin.take() {
-        stdin.write_all(stdin_bytes).map_err(|e| format!("write stdin: {e}"))?;
+        stdin
+            .write_all(stdin_bytes)
+            .map_err(|e| format!("write stdin: {e}"))?;
     }
     let output = child.wait_with_output().map_err(|e| format!("wait: {e}"))?;
     if !output.status.success() {

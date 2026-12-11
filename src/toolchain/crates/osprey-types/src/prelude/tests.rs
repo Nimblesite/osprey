@@ -155,8 +155,18 @@ fn later_prelude_units_rebase_cleanly_into_ranges_past_every_earlier_unit() {
         (3, TESTING_GPU, (&units().testing_gpu), &[]),
         (4, TESTING_RESULT, (&units().testing_result), &[]),
         (6, TESTING_SETUP, (&units().testing_setup), &[]),
-        (7, OPTION, (&units().option), &[(&units().testing_setup)][..]),
-        (8, RESULT_OPTION, (&units().result_option), &[(&units().option)][..]),
+        (
+            7,
+            OPTION,
+            (&units().option),
+            &[(&units().testing_setup)][..],
+        ),
+        (
+            8,
+            RESULT_OPTION,
+            (&units().result_option),
+            &[(&units().option)][..],
+        ),
     ] {
         let base = PRELUDE_LINE_BASE + index * PRELUDE_UNIT_STRIDE;
         assert_in_range(source, unit, base, |line| line >= base, earlier);
@@ -455,7 +465,10 @@ fn option_prelude_attaches_from_constructor_pattern_or_type_annotation_and_respe
         match o { Some { value } => match value { Success => print(\"ok\") Failed => print(\"no\") } None => print(\"none\") }\n";
     let names = attached_names(own_success);
     assert!(names.contains(&"Option".to_string()), "{names:?}");
-    assert_none_attached(&names, &["andThen", "orDefault", "mapError", "discardError"]);
+    assert_none_attached(
+        &names,
+        &["andThen", "orDefault", "mapError", "discardError"],
+    );
     assert_type_checks(own_success, "Option works beside user-defined Success");
 }
 

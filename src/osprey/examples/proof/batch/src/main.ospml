@@ -10,9 +10,11 @@ namespace proof
 // `FAIL <name>: <reason>`; there is no exit-status builtin, so the FAIL line
 // is the failure signal the parent harness validates on stdout.
 
-main () = match split (input (), "\t")
-    Success parts => fields parts
-    Error message => fail "" "input: ${message}"
+main () = match input ()
+    None => fail "" "malformed input, expected \"<path><TAB><name>\""
+    Some line => match split (line, "\t")
+        Success parts => fields parts
+        Error message => fail "" "input: ${message}"
 
 fields parts = match parts
     [path, name] => entered (path, name)

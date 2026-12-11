@@ -181,7 +181,13 @@ fn build_some_str(
     let field_ty = view.fields.first().map_or(LType::I64, |(_, ty)| *ty);
     crate::arc::open_conditional(cg, mark);
     let stored = storage_value(cg, Value::new(raw, LType::Str), field_ty)?;
-    let made = materialize_held(cg, osprey_types::names::SOME, view, &[stored], &[Held::Moved])?;
+    let made = materialize_held(
+        cg,
+        osprey_types::names::SOME,
+        view,
+        &[stored],
+        &[Held::Moved],
+    )?;
     let carried = crate::arc::consume_into_store(cg, &made.operand);
     crate::arc::close_conditional(cg);
     Ok((made.operand, carried))

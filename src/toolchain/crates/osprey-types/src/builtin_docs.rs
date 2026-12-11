@@ -266,6 +266,6 @@ mod tests {
     #[test]
     fn zero_arg_builtin_omits_the_parameters_section() {
         let md = builtin_hover_markdown("input").expect("input is documented");
-        crate::testkit::contents(&md, &["input() -> string"], &["**Parameters**"]);
+        crate::testkit::contents(&md, &["input() -> Option<string>"], &["**Parameters**"]);
     }
 }

@@ -9,7 +9,9 @@ main () =
         overflow _op _lhs _rhs wrapped => wrapped
         divideByZero _op _lhs => 0.0
         remainderByZero _lhs => 0
-    line = input ()
-    match isEmpty line
-        true => cleanupProcess 0
-        false => print (Checker::answer line)
+    match input ()
+        None => cleanupProcess 0
+        Some line =>
+            match isEmpty line
+                true => cleanupProcess 0
+                false => print (Checker::answer line)

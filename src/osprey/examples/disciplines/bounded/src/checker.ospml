@@ -28,10 +28,12 @@ module Checker
             overflow _ _ _ wrapped => wrapped
             divideByZero _ _ => 0.0
             remainderByZero _ => 0
-        line = input ()
-        match isEmpty line
-            true => nothing ()
-            false => print (answer (line, judge))
+        match input ()
+            None => nothing ()
+            Some line =>
+                match isEmpty line
+                    true => nothing ()
+                    false => print (answer (line, judge))
 
     nothing () = cleanupProcess 0
 

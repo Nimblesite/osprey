@@ -194,8 +194,13 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
         this.timeout(TEST_TIMEOUT_MS);
         const program = path.join(fixtures.path, `console.${flavor}`);
         const input =
-          console === "integratedTerminal" ? "input()" : '"console answer"';
-        const mlInput = console === "integratedTerminal" ? "input ()" : input;
+          console === "integratedTerminal"
+            ? 'match input() { Some { value } => value  None => "" }'
+            : '"console answer"';
+        const mlInput =
+          console === "integratedTerminal"
+            ? 'match input ()\n        Some value => value\n        None => ""'
+            : input;
         fs.writeFileSync(
           program,
           flavor === "osp"
