@@ -271,7 +271,7 @@ TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVO
 
 **[PATTERN-OR-EXHAUSTIVE]** An or-pattern covers the union of what its alternatives cover. Exhaustiveness and reachability ([TYPE-MATCH-EXHAUSTIVE](#exhaustiveness-and-unreachable-arms-type-match-exhaustive)) treat `A | B => body` as the arms `A => body` and `B => body` in that order. An alternative no value can reach, because an earlier arm or an earlier alternative of the same pattern already covers it, is rejected as unreachable, and the diagnostic points at that alternative, not the whole arm.
 
-**[PATTERN-OR-BODY]** The arm body is checked and compiled once. The result equals writing one arm per alternative with that body, without the duplicated code: every flavor lowers to one `Pattern::Or` node, never to copied arms. The body's effects are its own. A `many` continuation captured in the body of an or-pattern arm resumes as it does in a plain arm, with the same answers under GC, ARC and wasm32 ([MULTI-WASM-MANY](0017-AlgebraicEffects.md)).
+**[PATTERN-OR-BODY]** The arm body is checked and compiled once. The result equals writing one arm per alternative with that body, without the duplicated code: every flavor lowers to one `Pattern::Or` node, never to copied arms. The body's effects are its own.
 
 ## Exhaustiveness and unreachable arms [TYPE-MATCH-EXHAUSTIVE]
 

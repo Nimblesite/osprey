@@ -295,7 +295,7 @@ An operation modifier is a modifier only when an operation name follows it: `abo
 `[FLAVOR-ML-EFFECT-SCOPE]` The ML forms of [EFFECTS-FINALIZATION], [EFFECTS-MASK]
 and [EFFECTS-INSTANCE](0017-AlgebraicEffects.md#scope-composition-and-instances)
 use layout. A handler takes at most one `finally => cleanup` clause beside its
-arms, with no parameter, no control operations and no `div`; a `many` continuation cannot span `finally` (proved in [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean), [`LossyCounterProofs.lean`](../../research/error-model-evidence/LossyCounterProofs.lean), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`). `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression; proved in [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean)).
+arms, with no parameter, no control operations and no `div` (proved in [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean), [`LossyCounterProofs.lean`](../../research/error-model-evidence/LossyCounterProofs.lean), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`). `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression; proved in [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean)).
 
 ```osprey-ml
 effect Log
@@ -321,7 +321,7 @@ static effect Parallel
     forEach : (int, int => Unit) => Unit
 
 effect Choice T
-    control many pick : List<T> => T
+    control pick : List<T> => T
 ```
 
 Both flavors preserve these contracts in the shared effect declaration ([FLAVOR-BOUNDARY](0023-LanguageFlavors.md#canonical-ast-boundary)).

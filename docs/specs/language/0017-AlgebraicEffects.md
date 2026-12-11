@@ -10,9 +10,9 @@ Effects let application code ask for work without fixing its implementation. A h
 | A block must stop early and release what it holds | A local abort handler whose arms produce the boundary's `Result`, with release in a total `finally`. |
 | A clock, store, policy or shared state | A value operation. Keep each turn short and total, and pass ordinary data between turns. |
 | I/O, retries or several steps | Ordinary functions in the caller's fiber, each blocking call bounded by the time left, under `spawn(deadline:)` ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). Expiry becomes a typed failure. |
-| Choosing what runs next | `once` to capture and resume; `many` only when replaying the continuation is intended and legal. |
+| Choosing what runs next | A `control` operation, resumed at most once. |
 
-A policy is a function that installs a handler around a callback, written as a scope with [`with`](0003-Syntax.md#scoped-calls-syntax-with). [Resilient calls](../../research/effects-and-error-handling-patterns.md#worked-design-resilient-calls-effect-workflow-resilience) combine the first four rows: a shared circuit breaker, budgeted retries and a real HTTP call.
+A policy is a function that installs a handler around a callback; `use <- breaker(policy)` runs the rest of the block under it ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)). [Resilient calls](../../research/effects-and-error-handling-patterns.md#worked-design-resilient-calls-effect-workflow-resilience) combine the first four rows: a shared circuit breaker, budgeted retries and a real HTTP call.
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
 to [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md); the
@@ -47,7 +47,7 @@ Default `handler E { op args => body }` and ML `handler E` with indented arms
 produce callable values. `h(work)` / `h work` installs `h` while calling the
 zero-argument function `work`. Construction installs nothing. Handler factories,
 parameters, return values and ordinary function composition work normally:
-`with outer { inner(work) }` installs `outer` around `inner`.
+`outer(|| => inner(work))`, or `use <- outer` before `inner(work)`, installs `outer` around `inner`.
 
 `[EFFECTS-HANDLER-VALUE-STATE]` A factory invocation captures its own environment.
 Repeated calls of the resulting handler share its captured cells; independent
@@ -69,7 +69,7 @@ fn runReport() = {
 
 ```ebnf
 effectDecl ::= [ "static" ] "effect" IDENT [ "<" typeParams ">" ] "{" opDecl* "}"
-opDecl ::= [ "control" [ "abort" | "once" | "many" ] ] [ "replayable" ] IDENT ":" fnType
+opDecl ::= [ "control" [ "abort" | "once" ] ] [ "replayable" ] IDENT ":" fnType
 ```
 
 ML uses layout and `payload => result` operation types; the semantic fields
@@ -78,8 +78,8 @@ are identical. Modifiers are contextual. A modifier followed immediately by
 operations.
 
 An undecorated **value operation**, on normal completion of its arm, returns a value to the caller, which continues once. Value mode alone does not prove termination or exclude effects requested by that arm. A **control operation** gives the handler its suspended
-remainder, called a continuation. Its multiplicity defaults to `once`;
-`abort` permits no resumption and `many` permits repeated resumption. Mode is
+remainder, called a continuation. Bare `control` and `control once` resume at
+most once; `abort` permits no resumption. `control many` is rejected ([MULTI-DEFERRED](#multiplicity--multi-axis)). Mode is
 part of the operation's interface, so substituting a handler cannot change it.
 Searching an arm for `resume`, including unreachable code, never selects mode.
 `replayable` is independent of mode; see [Replayability](#replayability--multi-replay).
@@ -522,6 +522,8 @@ A `once` continuation outside every `many` region still needs the target's one-s
 `[STAGE-POLY-PARAMETRIC]` An unmarked value-effect contract may have both dynamic and explicitly selected static interpretations. The callback's operation requirements retain identity through higher-order calls; selection changes discharge, not the signature. A `static effect` remains a requirement for static interpretation. No implicit stage parameter or promotion is introduced.
 
 ## Multiplicity — [MULTI-AXIS]
+
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** The `many` keyword is removed in every flavor: `control many` is a compile error that names the operation and says to use `control`. Bare `control` is valid and means `once`. Every rule below about `many`, reusable continuations and replay describes a possible future design. Do not implement, extend or test it; delete `many` support where it exists. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 

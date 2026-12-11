@@ -487,17 +487,15 @@ Identity is the declaration, not the instantiation: `handle static Tensor<List<f
 both this query read in the opposite direction.
 
 On a handler arm, `textDocument/implementation` returns every `perform` site the
-arm can answer. For an arm of a `many` operation that set IS the replay set the
-author is responsible for, so the server surfaces it before the arm is written
-([MULTI-TRACE](../language/0017-AlgebraicEffects.md#effect-trace--multi-trace)).
+arm can answer.
 
 On a handler region for a dynamic value effect that meets static coverage and
 purity obligations ([STAGE-STATIC-TOTAL](../language/0017-AlgebraicEffects.md#static-handlers--stage-handle-static),
 [MULTI-STAGE](../language/0017-AlgebraicEffects.md#relation-to-stage--multi-stage);
 proved in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean)
 `static_hint_requires_value_mode`, `control_once_never_suggested_static`), the
-server publishes an informational diagnostic (never for `control once`, `abort`,
-or `many`, which cannot be `static`):
+server publishes an informational diagnostic (never for `control once` or `abort`,
+which cannot be `static`):
 
 ```text
 handler for Log covers pure value operations on every arm; declaring Log static would

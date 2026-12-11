@@ -50,7 +50,7 @@ NOT be released while any handle to the fiber is still held.
 
 ## Fibers and C callbacks [ERR-FIBER]
 
-No abort, `once` or `many` operation crosses `spawn` or a C callback. A fiber can reify a fault as a `Result` and return it to its awaiter.
+No abort or `once` operation crosses `spawn` or a C callback. A fiber can reify a fault as a `Result` and return it to its awaiter.
 
 ```osprey
 let share = spawn try intDiv(total, count)

@@ -240,25 +240,6 @@ let zero = fn() => 0
 The pipe-delimited form requires at least one parameter because `||` is the
 logical-OR token.
 
-### Scoped calls [SYNTAX-WITH]
-
-`with f(a, b) { body }` is `f(a, b, fn() => { body })`, and `with h { body }`
-is `h(fn() => { body })`. `with f(a) as x { body }` passes `fn(x) => { body }`.
-`with` is a keyword only where an expression starts and a callee follows it, so
-`with` stays usable as a name elsewhere. The parser rewrites the form to the explicit call, so
-argument order, capture, typing, effects and failures are exactly the call's.
-The callee decides whether and how often the body runs. It runs the body
-under a handler it installs, or around a resource it acquires:
-
-```osprey
-with breaker(policy) {
-    resilientCall(classifyGet, fn(ms) => getWithin(client, "/users", ms))
-}
-```
-
-ML writes `with breaker policy` followed by an indented block. Python writes
-`with breaker(policy):` ([FLAVOR-PYTHON-EFFECT](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect)).
-
 ### Call-site type arguments [SYNTAX-TYPE-ARGUMENTS]
 
 A call may carry an explicit type-argument list between the callee and its

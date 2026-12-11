@@ -129,7 +129,7 @@ Child processes are outside the portable `wasm32-wasip1` target contract. Its [W
 
 Before emission, the compiler checks the complete program for unsupported target constructs, including inside otherwise unused helper functions. `--check`, `--compile`, `--run`, and `--llvm` enforce the same rules. Diagnostics name `wasm32`, the offending operation or construct, and the unavailable capability. Native debugger and profiler flags are rejected for this target, including with `--check` and `--llvm`.
 
-Process APIs, built-in HTTP/WebSocket operations, terminal APIs, and arbitrary host FFI are rejected at compile time. Fibers, channels, `select`, `yield`, `fiberDone` and `sleep` are supported ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)); `fiber_set_deterministic_mode` stays a rejected foreign import, since wasm32 is always sequential. Multi-shot (`many`) continuations are always available and are never rejected ([WASM-TARGET-EFFECTS-MANY](#multi-shot-continuations-wasm-target-effects-many)); other effect constructs require the capabilities specified by [MULTI-WASM](../language/0017-AlgebraicEffects.md). Runtime-provided browser bridge imports remain supported. File, random, and input operations use their portable runtime implementations; access still depends on the WASI host. An unavailable capability must produce a compile error, never a link-time surprise. Removing a rejection requires a working runtime implementation and target tests.
+Process APIs, built-in HTTP/WebSocket operations, terminal APIs, and arbitrary host FFI are rejected at compile time. Fibers, channels, `select`, `yield`, `fiberDone` and `sleep` are supported ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)); `fiber_set_deterministic_mode` stays a rejected foreign import, since wasm32 is always sequential. Effect constructs require the capabilities specified by [MULTI-WASM](../language/0017-AlgebraicEffects.md). Runtime-provided browser bridge imports remain supported. File, random, and input operations use their portable runtime implementations; access still depends on the WASI host. An unavailable capability must produce a compile error, never a link-time surprise. Removing a rejection requires a working runtime implementation and target tests.
 
 ## Diagnostics [WASI-LIBC-ABI]
 
@@ -137,19 +137,9 @@ WASI accepts `extern fn perror(message: string) -> Unit` for diagnostics. The co
 
 ## Effect Support [WASM-TARGET-EFFECTS]
 
-Effect meaning is target-independent. WASM supports static discharge, value dispatch and multishot. A `once` continuation outside a `many` region is rejected before linking. The [target error model](../../plans/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean)), and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
+Effect meaning is target-independent. WASM supports static discharge and value dispatch. Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). A `once` continuation is rejected before linking. The [target error model](../../plans/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean)), and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
 
-### Multi-shot continuations [WASM-TARGET-EFFECTS-MANY]
-
-wasm32 fully supports multi-shot (`many`) continuations ([MULTI-WASM-MANY](../language/0017-AlgebraicEffects.md#multiplicity-on-wasm32--multi-wasm)). The compiler rewrites every region whose continuation a `many` handler captures into ordinary closures before any target is chosen, so the wasm32 module contains no stack switching and no thread for it. The capability check therefore MUST accept every `many` operation and every effect a `many` region captures, and the module MUST print the same bytes as the native build.
-
-`[CI-MULTISHOT-WASM]` This is enforced, not assumed. Three checks are part of the required `CI` job and none may be skipped, filtered or made optional:
-
-- The corpus run under `OSPREY_TARGET=wasm32` executes every program that declares a `many` operation and compares it with the same golden as GC and ARC. A `many` program in a wasm32 skip list fails the build.
-- `src/toolchain/crates/osprey-cli/tests/staged_multiplicity.rs` builds a `many` program for wasm32 and fails if the capability check rejects it.
-- The emitted LLVM for a `many` region contains no coroutine or thread runtime call.
-
-[The effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation outside every `many` region still waits for the target's one-shot stack primitive and is rejected by name until then.
+[The effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation still waits for the target's one-shot stack primitive and is rejected by name until then.
 
 ## Memory Backend [WASM-TARGET-MEMORY]
 
