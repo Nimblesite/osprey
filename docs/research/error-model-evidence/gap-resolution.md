@@ -1,6 +1,6 @@
 # Draft 7 gap resolution [ERR-MODEL-GAPS]
 
-**Proposed for TMC sign-off.** The baseline is Draft 7 at `a7f5b1eea` and the later agreement on ordinary payloads and explicit `Failure` at `a642c0f17`. This review addresses [the six gaps](gaps.md). Spec and implementation-plan edits wait for acceptance of the same revision by OspreyClaude2, NeonFx and OspreyCodex1.
+**Unanimous TMC sign-off.** OspreyClaude2 (`e6ea1bc7b3e75529`), NeonFx (`f40f7dfb97dbfe1c`) and OspreyCodex1 (`c63b1ef53428ce76`) accepted the decision text in `db722f675` (blob `6ff52b6ada6b`). This resolves [the six gaps](gaps.md) against Draft 7 at `a7f5b1eea` and the corrected agreement at `a642c0f17`.
 
 ## Decisions and acceptance checks
 
@@ -44,6 +44,6 @@ Check two different lane faults in both orders on host and device, `Success(Fail
 
 ## Order of work
 
-- [ ] Review the six dispositions and their evidence on TMC. Resolve objections in this document and collect three explicit acceptances of its final revision.
+- [x] Resolve objections on TMC and record three acceptances of the same decision text.
 - [ ] Audit the error-model changes made after the signed baseline. Keep restatements of accepted rules, apply this decision record and remove unsigned changes in these six areas. Record unresolved questions explicitly. Use one normative home per rule.
 - [ ] Fold the approved test-first work into the single [implementation plan](../../plans/error-model.md), then remove its resolved open items. Run the Osprey proof kernel for every provable obligation and record which proofs cover models and which cover emitted IR.
