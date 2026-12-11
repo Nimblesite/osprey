@@ -214,6 +214,8 @@ Measured by [bench_elegance_perf.c](bench_elegance_perf.c) (`clang -std=c11 -O2`
 
 The poll rows come from a run that kept the tick loads inside the optimized loops. The benchmark verifies expiry at the first poll and on iteration 64. It measures a cached clock read and a branch in a tight loop. Clock acquisition, scheduler wakeup, and cleanup costs require separate measurements.
 
+The emitted-code check runs the every-iteration benchmark worker with clock readings immediately before, at, and after expiry. It checks that the emitted clock comparison is unsigned and verifies that every cycle in Clang's optimized control-flow graph reloads the clock word. Moving the load outside the loop leaves the constant-clock examples intact but breaks the cycle check. Zero iterations skip the benchmark's poll, so the Rule 12 check at result commit still needs its own implementation. The replay uses the repository compiler at `target/debug/osprey` by default. [Proof](compare/EmittedDeadlineChecks.lean) · [Replay command](compare/verify_emitted_price.sh)
+
 ---
 
 ## Real-world elegance gallery across all 12 rules

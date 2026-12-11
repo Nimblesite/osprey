@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# [ERR-MODEL-SEVEN-EXAMPLES] Replay proofs about the emitted C prototype.
+# [ERR-MODEL-SEVEN-EXAMPLES] Replay proofs about the emitted C prototypes.
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 root=$(cd "$here/../../../.." && pwd)
@@ -8,7 +8,7 @@ out=$(mktemp -d "${TMPDIR:-/tmp}/osprey-price-proof.XXXXXX")
 trap 'rm -rf "$out"' EXIT
 source "$root/scripts/proof/replay.sh"
 
-compiler=${OSPREY_BIN:-osprey}
+compiler=${OSPREY_BIN:-"$root/target/debug/osprey"}
 compiler=$(command -v "$compiler")
 mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebrew/opt/llvm/bin/mlir-translate)")}
 "$compiler" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
@@ -22,7 +22,7 @@ replay quotient.ndjson LlvmSubset.truncatedQuotient_eq_tdiv 'propext, Quot.sound
 LEAN_PATH="$lean_path" "$exporter" LlvmSubset.Exec -- LlvmSubset.signedAdd_eq_add > "$out/add.ndjson"
 replay add.ndjson LlvmSubset.signedAdd_eq_add propext
 
-translate() {
+price_wrapper() {
   local dir=$1
   cat > "$dir/wrapper.c" <<'SOURCE'
 #define main benchmark_main
@@ -32,41 +32,81 @@ int64_t checked_price(int64_t a, int64_t b, int64_t c, int64_t d) {
     return price_try(a, b, c, d);
 }
 SOURCE
+}
+
+deadline_wrapper() {
+  local dir=$1
+  cat > "$dir/wrapper.c" <<'SOURCE'
+#define main benchmark_main
+#include "bench_elegance_perf.c"
+#undef main
+uint64_t deadline_worker(uint64_t count, FiberDeadlineCtx *ctx) {
+    return loop_div_poll_every_iter(count, ctx);
+}
+SOURCE
+}
+
+translate() {
+  local dir=$1 module=$2 fn count args=()
+  shift 2
+  count=$#
+  for fn in "$@"; do args+=(--func="$fn"); done
   "$mlir_bin/clang" -O2 -S -emit-llvm "$dir/wrapper.c" -o "$dir/full.ll"
-  "$mlir_bin/llvm-extract" --func=checked_price -S "$dir/full.ll" -o "$dir/price.ll"
-  "$mlir_bin/mlir-translate" --import-llvm "$dir/price.ll" |
-    "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/price.mlir"
-  "$out/ir_lean" "$dir/price.mlir" PriceIR checked_price > "$dir/PriceIR.lean"
-  grep -qF 'Translated 1 of 1 defined functions' "$dir/PriceIR.lean"
-  LEAN_PATH="$lean_path" lean --root="$dir" -o "$dir/PriceIR.olean" "$dir/PriceIR.lean"
+  "$mlir_bin/llvm-extract" "${args[@]}" -S "$dir/full.ll" -o "$dir/prototype.ll"
+  "$mlir_bin/mlir-translate" --import-llvm "$dir/prototype.ll" |
+    "$mlir_bin/mlir-opt" --mlir-print-op-generic --mlir-print-local-scope > "$dir/prototype.mlir"
+  "$out/ir_lean" "$dir/prototype.mlir" "$module" "$@" > "$dir/$module.lean"
+  grep -qF "Translated $count of $count defined functions" "$dir/$module.lean"
+  LEAN_PATH="$lean_path" lean --root="$dir" -o "$dir/$module.olean" "$dir/$module.lean"
 }
 
 prove() {
-  local dir=$1
-  LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$here" -o "$dir/EmittedPriceChecks.olean" "$here/EmittedPriceChecks.lean"
+  local dir=$1 proof=$2
+  LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$here" -o "$dir/$proof.olean" "$here/$proof.lean"
 }
 
-cp "$here/try_expr.c" "$out/"
-translate "$out"
-prove "$out"
-while read -r _ name _; do
-  theorem="EmittedPriceChecks.$name"
-  LEAN_PATH="$out:$lean_path" "$exporter" EmittedPriceChecks -- "$theorem" > "$out/$name.ndjson"
-  replay "$name.ndjson" "$theorem" none
-done < <(rg '^theorem ' "$here/EmittedPriceChecks.lean")
+replay_proofs() {
+  local dir=$1 proof=$2 name theorem
+  prove "$dir" "$proof"
+  while read -r _ name _; do
+    theorem="$proof.$name"
+    LEAN_PATH="$dir:$lean_path" "$exporter" "$proof" -- "$theorem" > "$dir/$name.ndjson"
+    replay "$name.ndjson" "$theorem" none "$dir"
+  done < <(rg '^theorem ' "$here/$proof.lean")
+}
 
-reject_missing_guard() {
+reject_mutant() {
   local name=$1 edit=$2 theorem=$3 dir="$out/$1"
   mkdir "$dir"
-  mutate_lean "$here/try_expr.c" "$edit" "$dir/try_expr.c"
-  translate "$dir"
-  if prove "$dir" > "$dir/proof.log" 2>&1 ||
-     ! kernel_rejected_at "$here/EmittedPriceChecks.lean" "$theorem" "$dir/proof.log"; then
+  mutate_lean "$source" "$edit" "$dir/${source##*/}"
+  "$wrapper" "$dir"
+  translate "$dir" "$module" "${functions[@]}"
+  if prove "$dir" "$proof" > "$dir/proof.log" 2>&1 ||
+     ! kernel_rejected_at "$here/$proof.lean" "$theorem" "$dir/proof.log"; then
     cat "$dir/proof.log" >&2
     return 1
   fi
   printf 'REJECTED %s (%s)\n' "$name" "$theorem"
 }
 
-reject_missing_guard no-zero-check '/^    if (d == 0) goto fault;$/d' handles_zero_divisor
-reject_missing_guard no-overflow-check '/^    if (c == INT64_MIN && d == -1) goto fault;$/d' handles_division_overflow
+check_prototype() {
+  cp "$source" "$out/"
+  "$wrapper" "$out"
+  translate "$out" "$module" "${functions[@]}"
+  replay_proofs "$out" "$proof"
+}
+
+source="$here/try_expr.c" wrapper=price_wrapper module=PriceIR proof=EmittedPriceChecks
+functions=(checked_price)
+check_prototype
+reject_mutant no-zero-check '/^    if (d == 0) goto fault;$/d' handles_zero_divisor
+reject_mutant no-overflow-check '/^    if (c == INT64_MIN && d == -1) goto fault;$/d' handles_division_overflow
+
+source="$here/../bench_elegance_perf.c" wrapper=deadline_wrapper module=DeadlineIR proof=EmittedDeadlineChecks
+functions=(deadline_worker loop_div_poll_every_iter)
+check_prototype
+reject_mutant late-expiry 's/>= ctx->deadline/> ctx->deadline/' poll_at_deadline
+reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
+  s/uint64_t acc = 1;/uint64_t acc = 1; int elapsed = deadline_elapsed(ctx);/
+  s/__builtin_expect(deadline_elapsed(ctx), 0)/__builtin_expect(elapsed, 0)/
+}' every_cycle_reads_clock
