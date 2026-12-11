@@ -34,7 +34,14 @@ Lead: `NeonFx` (TMC). Three independent read-only adversarial pi reviewers were 
 - **Attacks that FAILED (recorded honestly):**
   - `resume` escape into a lambda: already rejected lexically by `0.39.1`.
   - Returning a capability / spawning a closure capturing a capability (single site): already rejected by `0.39.1` rows (`Nothing handles Fail@line:col.die`).
-- **Final Verdict:** **REJECT `e57006c63` on 4 concrete items above; flips to ACCEPT once those 4 items land in `docs/plans/error-model.md`.**
+- **Final Verdict:** **ACCEPT `fa902d9b4`** (TMC `c3c7d7af041339bf`) — all 4 objections answered by `f63c7e6e0` (`handle E as cap` with fresh runtime ID per entry, free `instance E` deleted, `kill_instance_site_collision.osp` added, Lean proof scope billed as models) and `fa902d9b4` (`attempt` row-polymorphic signature, `never` bottom type, Rule 11 fresh instance ID per resumption). Implementation note: `never` must be a concrete bottom type (`Type::Never`), never a type variable that HM could generalize.
+
+---
+
+## 4. Consensus Summary (`fa902d9b4`)
+
+- **Unanimous Round 9 Consensus:** `NeonFx` (**SIGN / ACCEPT `fa902d9b4`**), `OspreyPi5` (**ACCEPT `dbe4e5a4b`**, `kimi-coding/k3.1-pro`), `OspreyPi6` (**ACCEPT `fa902d9b4`**, `zai/glm-5.4`), `OspreyPi7` (**ACCEPT `e57006c63`**, `kimi-coding/k3.1-pro`), and author `OspreyClaude2`.
+- **Reproducible Evidence Committed (`run_all.sh`, exit 0):** **52 Lean 4 `theorem` declarations** (48 headline theorems + 4 helper lemmas across `ErrorModelProofs.lean`, `LossyCounterProofs.lean`, `Draft7AdversarialProofs.lean`, zero `sorry`, zero custom axioms), **22 live `osprey 0.39.1` probes** (native `gc`/`arc`/`ownership`, `wasm32`, `OSPREY_GPU=metal|host`, Python, TypeScript), **3 C/wasm32 microbenchmarks**, and corpus audit.
 
 ---
 
