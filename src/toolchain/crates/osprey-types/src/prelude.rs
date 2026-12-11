@@ -5,7 +5,7 @@
 //! [BUILTIN-JSON-TYPED]; `signals` implements [STAGE-SIGNALS-STD]; `testing`
 //! implements [TESTING-ARITH-POLICY]; `errors` implements [BUILTIN-LIST-GET].
 
-use osprey_ast::{walk_program, AstVisitor, Expr, Program, Stmt};
+use osprey_ast::{walk_program, AstVisitor, Expr, Pattern, Program, Stmt, TypeExpr};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
@@ -14,6 +14,8 @@ const ERRORS: &str = include_str!("prelude/errors.osp");
 /// The built-in a list read is; `xs[i]` is its other spelling.
 const LIST_GET: &str = "listGet";
 const JSON: &str = include_str!("prelude/json.osp");
+const OPTION: &str = include_str!("prelude/option.osp");
+const RESULT_OPTION: &str = include_str!("prelude/result_option.osp");
 const SIGNALS: &str = include_str!("prelude/signals.osp");
 const TESTING: &str = include_str!("prelude/testing.osp");
 const TESTING_GPU: &str = include_str!("prelude/testing_gpu.osp");
@@ -61,6 +63,8 @@ struct Units {
     testing_result: Loaded,
     testing_setup: Loaded,
     errors: Loaded,
+    option: Loaded,
+    result_option: Loaded,
 }
 
 fn units() -> &'static Units {
@@ -74,6 +78,8 @@ fn units() -> &'static Units {
         testing_result: at(TESTING_RESULT, 4),
         errors: at(ERRORS, 5),
         testing_setup: at(TESTING_SETUP, 6),
+        option: at(OPTION, 7),
+        result_option: at(RESULT_OPTION, 8),
     })
 }
 
@@ -99,16 +105,21 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
     let beside_json = own.data.is_disjoint(&json.names.data);
     let signals_wanted = beside_json && wanted(&signals.names, &own, &uses);
     let json_wanted = wanted(&json.names, &own, &uses) || signals_wanted;
+    let beside_option = own.data.is_disjoint(&all.option.names.data);
+    let discard_wanted = beside_option && wanted(&all.result_option.names, &own, &uses);
+    let option_wanted = wanted(&all.option.names, &own, &uses) || discard_wanted;
     let gpu_wanted = wanted(&all.testing_gpu.names, &own, &uses);
     let reads_list = json_wanted || gpu_wanted || uses.names.contains(LIST_GET);
     let want = |unit: &Loaded| wanted(&unit.names, &own, &uses);
     let units: Vec<&Loaded> = [
         (reads_list || want(&all.errors), &all.errors),
+        (option_wanted, &all.option),
         (json_wanted, json),
         (signals_wanted, signals),
         (want(&all.testing), &all.testing),
         (gpu_wanted, &all.testing_gpu),
         (want(&all.testing_result), &all.testing_result),
+        (discard_wanted, &all.result_option),
         (want(&all.testing_setup), &all.testing_setup),
     ]
     .into_iter()
@@ -229,9 +240,80 @@ impl Uses {
         walk_program(program, &mut uses);
         uses
     }
+
+    fn record_type(&mut self, ty: &TypeExpr) {
+        if !ty.name.is_empty() {
+            let _ = self.names.insert(ty.name.clone());
+        }
+        for arg in &ty.generic_params {
+            self.record_type(arg);
+        }
+        if let Some(elem) = &ty.array_element {
+            self.record_type(elem);
+        }
+        for param in &ty.parameter_types {
+            self.record_type(param);
+        }
+        if let Some(ret) = &ty.return_type {
+            self.record_type(ret);
+        }
+    }
+
+    fn record_type_text(&mut self, text: &str) {
+        for word in text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '_')) {
+            if !word.is_empty() {
+                let _ = self.names.insert(word.to_owned());
+            }
+        }
+    }
+
+    fn record_pattern(&mut self, pattern: &Pattern) {
+        let sub: &[Pattern] = match pattern {
+            Pattern::Constructor {
+                name, sub_patterns, ..
+            } => {
+                let _ = self.names.insert(name.clone());
+                sub_patterns
+            }
+            Pattern::TypeAnnotated { ty, .. } => return self.record_type(ty),
+            Pattern::Structural { fields, .. } => {
+                return fields.iter().for_each(|(_, p)| self.record_pattern(p));
+            }
+            Pattern::List { elements, .. } | Pattern::Or(elements) => elements,
+            Pattern::Wildcard | Pattern::Literal(_) | Pattern::Binding(_) => return,
+        };
+        sub.iter().for_each(|p| self.record_pattern(p));
+    }
 }
 
 impl AstVisitor for Uses {
+    fn statement(&mut self, statement: &Stmt) {
+        match statement {
+            Stmt::Let { ty: Some(ty), .. } => self.record_type(ty),
+            Stmt::Function {
+                parameters,
+                return_type,
+                ..
+            } => {
+                parameters
+                    .iter()
+                    .filter_map(|p| p.ty.as_ref())
+                    .chain(return_type)
+                    .for_each(|ty| self.record_type(ty));
+            }
+            Stmt::Type {
+                variants, alias, ..
+            } => {
+                alias.iter().for_each(|ty| self.record_type(ty));
+                variants
+                    .iter()
+                    .flat_map(|v| &v.fields)
+                    .for_each(|f| self.record_type_text(&f.ty));
+            }
+            _ => {}
+        }
+    }
+
     fn expression(&mut self, expression: &Expr) {
         match expression {
             Expr::Identifier(name) | Expr::TypeConstructor { name, .. } => {
@@ -242,6 +324,18 @@ impl AstVisitor for Uses {
             }
             Expr::Index { .. } => {
                 let _ = self.names.insert(LIST_GET.to_owned());
+            }
+            Expr::Match { arms, .. } => {
+                for arm in arms {
+                    self.record_pattern(&arm.pattern);
+                }
+            }
+            Expr::Lambda { parameters, .. } => {
+                for param in parameters {
+                    if let Some(ty) = &param.ty {
+                        self.record_type(ty);
+                    }
+                }
             }
             // A perform or handler names the effect declaration it uses,
             // whatever instantiation the mention carries.

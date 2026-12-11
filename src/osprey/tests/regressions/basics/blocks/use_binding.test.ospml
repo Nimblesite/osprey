@@ -105,7 +105,28 @@ lifted () = mapList ([0, 1, 4], \n =>
         Success(value = w + 100)
     shown outcome)
 
-exactArithmetic (\() => print "one: ${shown (one 9)} | ${shown (one 1)}\ntwo: ${shown (two 9)} | ${shown (two 1)} | ${shown (two 2)}\neight ok: ${shown (eight 99)}\neight fails: ${everyFailure (eight, [1, 2, 3, 4, 5, 6, 7, 8])}\ntwelve ok: ${shown (twelve 99)}\ntwelve fails: ${everyFailure (twelve, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}\nguards: ${shown (guarded 5)} | ${shown (guarded 2)} | ${shown (guarded 4)}\nframed: ${framed 1} | ${framed 3}\narms: ${shown (byKind ("chain", 4))} | ${shown (byKind ("chain", 0))} | ${shown (byKind ("other", 1))}\nlambdas: ${toString (lifted ())}\nhandler: ${audit ()}")
+(** Zero-arg-prefix handler scope: `use <- wrapScope ()` ([BLOCK-USE]). *)
+wrapScope body = "[${body ()}]"
+
+(** [ERR-RESULT], [ERR-DROP], [BLOCK-USE-RESULT]: Option, orDefault, discardError, mapError. *)
+showOption opt = match opt
+    Some value => "some:${toString value}"
+    None => "none"
+
+resultHelpersSummary () =
+    use <- wrapScope ()
+    kept = orDefault (step (1, 9, 9), 99)
+    fallback = orDefault (step (1, 9, 1), 99)
+    someOpt = showOption (discardError (step (1, 41, 9)))
+    noneOpt = showOption (discardError (step (1, 41, 1)))
+    mappedOk = shown (mapError (step (1, 5, 9), \e => "wrapped:${e}"))
+    mappedErr = shown (mapError (step (1, 5, 1), \e => "wrapped:${e}"))
+    directOpt = showOption (Some(value = 7))
+    emptyOpt : Option<int>
+    emptyOpt = None
+    "${toString kept}/${toString fallback}/${someOpt}/${noneOpt}/${mappedOk}/${mappedErr}/${directOpt}/${showOption emptyOpt}"
+
+exactArithmetic (\() => print "one: ${shown (one 9)} | ${shown (one 1)}\ntwo: ${shown (two 9)} | ${shown (two 1)} | ${shown (two 2)}\neight ok: ${shown (eight 99)}\neight fails: ${everyFailure (eight, [1, 2, 3, 4, 5, 6, 7, 8])}\ntwelve ok: ${shown (twelve 99)}\ntwelve fails: ${everyFailure (twelve, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}\nguards: ${shown (guarded 5)} | ${shown (guarded 2)} | ${shown (guarded 4)}\nframed: ${framed 1} | ${framed 3}\narms: ${shown (byKind ("chain", 4))} | ${shown (byKind ("chain", 0))} | ${shown (byKind ("other", 1))}\nlambdas: ${toString (lifted ())}\nhandler: ${audit ()}\nhelpers: ${resultHelpersSummary ()}")
 
 (** [LEX-USE-ARROW] Outside a `use` head, `x<-1` still reads as `x < -1`. *)
 belowMinusOne x = x<-1
@@ -120,6 +141,7 @@ useBindingCase () = checkAll "use binding chains" [
     structuralEquals (lifted ()) ["error: 1 is below 2", "ok 102", "ok 105"],
     framed 3 == "<outer><inner>ok 13</inner></outer>",
     audit () == "audited [error: 1 is below 2][ok 12]",
+    resultHelpersSummary () == "[10/99/some:42/none/ok 6/error: wrapped:step 1 refused 5/some:7/none]",
     belowMinusOne (-5),
     !(belowMinusOne (-1)),
     !(belowMinusOne 3)

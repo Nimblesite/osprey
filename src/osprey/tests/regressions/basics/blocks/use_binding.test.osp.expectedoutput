@@ -9,6 +9,7 @@ framed: <outer><inner>error: step 2 refused 1</inner></outer> | <outer><inner>ok
 arms: ok 25 | error: 1 is below 2 | error: unknown kind other
 lambdas: ["error: 1 is below 2", "ok 102", "ok 105"]
 handler: audited [error: 1 is below 2][ok 12]
+helpers: [10/99/some:42/none/ok 6/error: wrapped:step 1 refused 5/some:7/none]
 ok 1 - use flattens chains of every length and passes each Error through unchanged
 1..1
 # tests=1 passed=1 failed=0 skipped=0

@@ -1,13 +1,27 @@
-//! The Result helpers programs share: `andThen` chaining and a
+//! The Result helpers programs share: `andThen`, `orDefault`, `mapError`, and a
 //! Result-returning division. Its own unit, so a program that declares its
 //! own `Success` still gets the testing policy without it. Implements
-//! [FAILURE-EXPLICIT] and [BLOCK-USE-RESULT].
+//! [FAILURE-EXPLICIT], [ERR-DROP], and [BLOCK-USE-RESULT].
 
 /// The one `Result` bind, the one `use` names: `next` applied to `result`'s
 /// value, or `result`'s error passed through unchanged ([ERR-PAYLOAD]).
 fn andThen(result, next) = match result {
     Success { value } => next(value)
     Error { message } => Error { message: message }
+}
+
+/// Return `result`'s value on `Success`, or the eagerly evaluated `fallback`
+/// on failure ([ERR-DROP]).
+fn orDefault(result, fallback) = match result {
+    Success { value } => value
+    Error { message: _ } => fallback
+}
+
+/// Transform a failure payload with `transform`, returning `Success`
+/// unchanged ([BLOCK-USE-RESULT]).
+fn mapError(result, transform) = match result {
+    Success { value } => Success { value: value }
+    Error { message } => Error { message: transform(message) }
 }
 
 /// A Result API over `/` that deliberately converts a recorded zero-divisor

@@ -126,7 +126,29 @@ fn lifted() = mapList([0, 1, 4], fn(n) => {
     shown(outcome)
 })
 
-exactArithmetic(fn() => print("one: ${shown(one(9))} | ${shown(one(1))}\ntwo: ${shown(two(9))} | ${shown(two(1))} | ${shown(two(2))}\neight ok: ${shown(eight(99))}\neight fails: ${everyFailure(eight, [1, 2, 3, 4, 5, 6, 7, 8])}\ntwelve ok: ${shown(twelve(99))}\ntwelve fails: ${everyFailure(twelve, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}\nguards: ${shown(guarded(5))} | ${shown(guarded(2))} | ${shown(guarded(4))}\nframed: ${framed(1)} | ${framed(3)}\narms: ${shown(byKind("chain", 4))} | ${shown(byKind("chain", 0))} | ${shown(byKind("other", 1))}\nlambdas: ${toString(lifted())}\nhandler: ${audit()}"))
+/// Zero-arg-prefix handler scope: `use <- wrapScope()` ([BLOCK-USE]).
+fn wrapScope(body) = "[${body()}]"
+
+/// [ERR-RESULT], [ERR-DROP], [BLOCK-USE-RESULT]: Option, orDefault, discardError, mapError.
+fn showOption(opt) = match opt {
+    Some { value } => "some:${toString(value)}"
+    None => "none"
+}
+
+fn resultHelpersSummary() = {
+    use <- wrapScope()
+    let kept = orDefault(step(1, 9, 9), 99)
+    let fallback = orDefault(step(1, 9, 1), 99)
+    let someOpt = showOption(discardError(step(1, 41, 9)))
+    let noneOpt = showOption(discardError(step(1, 41, 1)))
+    let mappedOk = shown(mapError(step(1, 5, 9), fn(e) => "wrapped:${e}"))
+    let mappedErr = shown(mapError(step(1, 5, 1), fn(e) => "wrapped:${e}"))
+    let directOpt = showOption(Some { value: 7 })
+    let emptyOpt: Option<int> = None
+    "${toString(kept)}/${toString(fallback)}/${someOpt}/${noneOpt}/${mappedOk}/${mappedErr}/${directOpt}/${showOption(emptyOpt)}"
+}
+
+exactArithmetic(fn() => print("one: ${shown(one(9))} | ${shown(one(1))}\ntwo: ${shown(two(9))} | ${shown(two(1))} | ${shown(two(2))}\neight ok: ${shown(eight(99))}\neight fails: ${everyFailure(eight, [1, 2, 3, 4, 5, 6, 7, 8])}\ntwelve ok: ${shown(twelve(99))}\ntwelve fails: ${everyFailure(twelve, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}\nguards: ${shown(guarded(5))} | ${shown(guarded(2))} | ${shown(guarded(4))}\nframed: ${framed(1)} | ${framed(3)}\narms: ${shown(byKind("chain", 4))} | ${shown(byKind("chain", 0))} | ${shown(byKind("other", 1))}\nlambdas: ${toString(lifted())}\nhandler: ${audit()}\nhelpers: ${resultHelpersSummary()}"))
 
 /// [LEX-USE-ARROW] Outside a `use` head, `x<-1` still reads as `x < -1`.
 fn belowMinusOne(x) = x<-1
@@ -141,6 +163,7 @@ fn useBindingCase() = checkAll("use binding chains", [
     structuralEquals(lifted(), ["error: 1 is below 2", "ok 102", "ok 105"]),
     framed(3) == "<outer><inner>ok 13</inner></outer>",
     audit() == "audited [error: 1 is below 2][ok 12]",
+    resultHelpersSummary() == "[10/99/some:42/none/ok 6/error: wrapped:step 1 refused 5/some:7/none]",
     belowMinusOne(-5),
     !belowMinusOne(-1),
     !belowMinusOne(3)
