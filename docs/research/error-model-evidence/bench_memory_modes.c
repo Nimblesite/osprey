@@ -14,7 +14,7 @@ typedef struct OspOwnerFrame {
     int64_t count;
 } OspOwnerFrame;
 
-typedef struct { int64_t val; uint8_t fault; } TagVal;
+typedef void *BenchSlot;
 typedef struct { uint64_t target; int32_t op; void *payload; } AbortSlot;
 
 static __thread OspOwnerFrame *g_owner_frames = NULL;
@@ -52,6 +52,8 @@ static volatile void *g_null_slot = NULL;
 static volatile int64_t g_n = 38;
 
 #define NO_OPT(x) __asm__ volatile("" : "+r"(x))
+#define FIB_INPUT(n) NO_OPT(n)
+#include "bench_fiber_recursion.h"
 
 // --- 1. Baseline (today): checked add + cold call, 1 null-checked owned slot ---
 __attribute__((noinline))
@@ -122,26 +124,8 @@ static int64_t fib_arc_longjmp_inline_frame(int64_t n) {
 }
 
 // --- 5. --memory=arc / ownership + TLS abort-slot bubbling (NO owner_frame push/pop!) ---
-__attribute__((noinline))
-static int64_t fib_slot_bubble_owned(int64_t n) {
-    NO_OPT(n);
-    void *s0 = (void *)g_null_slot;
-    if (n < 2) return n;
-    int64_t a = fib_slot_bubble_owned(n - 1);
-    if (__builtin_expect(g_abort_slot.target != 0, 0)) goto exit_abort;
-    int64_t b = fib_slot_bubble_owned(n - 2);
-    if (__builtin_expect(g_abort_slot.target != 0, 0)) goto exit_abort;
-    int64_t out;
-    if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) {
-        cold_set_slot();
-        goto exit_abort;
-    }
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    return out;
-exit_abort:
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    return 0;
-}
+DEFINE_SLOT_FIB(fib_slot_bubble_owned, (int64_t n), FIB_DIRECT,
+                g_abort_slot.target, cold_set_slot())
 
 // --- 6. --memory=ownership + {tag, val} 2-reg return (ZERO TLS, ZERO owner_frame!) ---
 __attribute__((noinline))
@@ -166,26 +150,8 @@ exit_abort:
 }
 
 // --- 7. --memory=arc / ownership + explicit ctx* param (Xie&Leijen ICFP21, ZERO __tlv_bootstrap!) ---
-__attribute__((noinline))
-static int64_t fib_ctxptr_owned(AbortSlot *ctx, int64_t n) {
-    NO_OPT(n);
-    void *s0 = (void *)g_null_slot;
-    if (n < 2) return n;
-    int64_t a = fib_ctxptr_owned(ctx, n - 1);
-    if (__builtin_expect(ctx->target != 0, 0)) goto exit_abort;
-    int64_t b = fib_ctxptr_owned(ctx, n - 2);
-    if (__builtin_expect(ctx->target != 0, 0)) goto exit_abort;
-    int64_t out;
-    if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) {
-        ctx->target = 1;
-        goto exit_abort;
-    }
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    return out;
-exit_abort:
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    return 0;
-}
+DEFINE_SLOT_FIB(fib_ctxptr_owned, (AbortSlot *ctx, int64_t n), FIB_CONTEXT,
+                ctx->target, ctx->target = 1)
 
 // --- 8. Pure function WITH unused ctx* param (measures uniform-ABI tax on pure code!) ---
 __attribute__((noinline))

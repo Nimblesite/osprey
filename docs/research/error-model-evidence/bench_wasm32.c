@@ -7,7 +7,9 @@
 //   5. pure baseline (no ctx*, no check)
 #include <stdint.h>
 
-typedef struct { int64_t val; uint8_t fault; } TagVal;
+typedef int64_t BenchSlot;
+#define FIB_INPUT(n) ((void)0)
+#include "bench_fiber_recursion.h"
 typedef struct { uint64_t target; int32_t op; int64_t payload; } AbortSlot;
 
 static AbortSlot g_slot = {0, 0, 0};
@@ -31,40 +33,8 @@ static int64_t fib_today(int64_t n) {
     return out;
 }
 
-__attribute__((noinline))
-static int64_t fib_global_slot(int64_t n) {
-    int64_t s0 = g_null_slot;
-    if (n < 2) return n;
-    int64_t a = fib_global_slot(n - 1);
-    if (__builtin_expect(g_slot.target != 0, 0)) goto abort_exit;
-    int64_t b = fib_global_slot(n - 2);
-    if (__builtin_expect(g_slot.target != 0, 0)) goto abort_exit;
-    int64_t out;
-    if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) { g_slot.target = 1; goto abort_exit; }
-    if (__builtin_expect(s0 != 0, 0)) cold_release(s0);
-    return out;
-abort_exit:
-    if (__builtin_expect(s0 != 0, 0)) cold_release(s0);
-    return 0;
-}
-
-__attribute__((noinline))
-static int64_t fib_ctxptr(AbortSlot *ctx, int64_t n) {
-    int64_t s0 = g_null_slot;
-    if (n < 2) return n;
-    int64_t a = fib_ctxptr(ctx, n - 1);
-    if (__builtin_expect(ctx->target != 0, 0)) goto abort_exit;
-    int64_t b = fib_ctxptr(ctx, n - 2);
-    if (__builtin_expect(ctx->target != 0, 0)) goto abort_exit;
-    int64_t out;
-    if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) { ctx->target = 1; goto abort_exit; }
-    if (__builtin_expect(s0 != 0, 0)) cold_release(s0);
-    return out;
-abort_exit:
-    if (__builtin_expect(s0 != 0, 0)) cold_release(s0);
-    return 0;
-}
-
+DEFINE_SLOT_FIB(fib_global_slot, (int64_t n), FIB_DIRECT, g_slot.target, g_slot.target = 1)
+DEFINE_SLOT_FIB(fib_ctxptr, (AbortSlot *ctx, int64_t n), FIB_CONTEXT, ctx->target, ctx->target = 1)
 __attribute__((noinline))
 static TagVal fib_pair_return(int64_t n) {
     int64_t s0 = g_null_slot;
