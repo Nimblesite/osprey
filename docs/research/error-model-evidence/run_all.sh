@@ -216,5 +216,9 @@ print(f"control once (effects_coro pthread, 2000 regions, best of 3): {best:.2f}
 PY
 
 echo ""
+echo ">>> 5b. DIFFERENTIAL: proved model == C prototype == osprey-emitted code (20,736 boundary cases)"
+bash "$here/differential/run.sh"
+
+echo ""
 echo ">>> 6. REPRODUCIBLE CORPUS AUDIT"
 bash "$here/corpus_audit.sh"

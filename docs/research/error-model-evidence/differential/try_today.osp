@@ -1,0 +1,45 @@
+// [ERR-MODEL-SEVEN] `try a * b + intDiv(c, d)` built from what osprey 0.39.2 already has,
+// run over every combination of twelve boundary values (20,736 cases). The Arith arms do
+// not answer with a number: they perform a non-resuming operation, so the whole
+// expression ends at the first fault. The fault is raised in a callee (`price`), across
+// a call boundary. The checksum must equal the Lean model's and the C prototype's.
+effect Fault {
+    control raise: fn(int) -> int
+}
+
+fn price(a, b, c, d) = a * b + intDiv(c, d)
+
+fn tryPrice(a, b, c, d) = {
+    handle Fault {
+        raise kind => Error { message: kind }
+    }
+    handle Arith {
+        overflow _ _ _ _ => perform Fault.raise(1000003)
+        remainderByZero _ => perform Fault.raise(2000003)
+    }
+    Success { value: price(a, b, c, d) }
+}
+
+fn edge(i) = match i {
+    0 => wrapSub(-9223372036854775807, 1)
+    1 => -9223372036854775807
+    2 => -4294967296
+    3 => -2
+    4 => -1
+    5 => 0
+    6 => 1
+    7 => 2
+    8 => 2147483648
+    9 => 4294967296
+    10 => 9223372036854775806
+    _ => 9223372036854775807
+}
+
+fn term(i) = match tryPrice(edge(i % 12), edge(intDiv(i, 12) % 12), edge(intDiv(i, 144) % 12), edge(intDiv(i, 1728) % 12)) {
+    Success { value } => value
+    Error { message } => message
+}
+
+fn sweep(i, acc) = if i >= 20736 { acc } else { sweep(wrapAdd(i, 1), wrapAdd(wrapMul(acc, 31), term(i))) }
+
+fn main() = print("${sweep(0, 0)}")
