@@ -4,11 +4,11 @@
 
 ## The guarantee — [ARITH-TOTAL]
 
-Arithmetic never traps, wraps silently or fakes a value. Every fallible site is exactly one of: proved total (a nonzero literal divisor, a constant fold, IEEE float closure); inside a `try`; or in a function whose row carries `Arith` to a caller that is. Anything else is a compile error. Zero-divisor and `MIN / -1` guards branch before the faulting instruction; `MIN % -1` is `0`.
+Arithmetic adds `Arith` to the effect row unless proved total. The row propagates to a `try` or a GPU combinator boundary. An unhandled row is a compile error. Zero-divisor and `MIN / -1` guards branch before the faulting instruction. `MIN % -1` is `0`.
 
 ## The model — [ARITH-EFFECT]
 
-`Arith` is a sealed, compiler-declared effect whose operations are `control abort -> never`. User code cannot redeclare it, write an arm for it, or install a policy. Its one handler is `try` ([ARITH-CHECKED](#try--arith-checked)).
+`Arith` is a sealed effect with `control abort -> never` operations. User code handles it with [`try`](#try--arith-checked). GPU combinators handle it at the [kernel boundary](#gpu-kernels--arith-device-recovery).
 
 | Operator | int, int | float, float |
 | --- | --- | --- |
