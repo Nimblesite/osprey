@@ -179,7 +179,7 @@ function work() {
 Console(work);
 ```
 
-An interface extending `Effect` or `StaticEffect` declares a generative, module-private `Stmt::Effect`; each method is an operation. `Abort<never>`, `Once<T>` and `Many<T>` declare control multiplicities (`Abort` returns `never`), and `Replayable<T>` marks replayability.
+An interface extending `Effect` or `StaticEffect` declares a generative, module-private `Stmt::Effect`; each method is an operation. `Abort<never>` and `Once<T>` declare control multiplicities (`Abort` returns `never`); `Many<T>` and `Replayable<T>` are rejected ([MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)).
 
 `perform<E>().op(args)` lowers to `Expr::Perform`. `handler<E>({ … })` and `handle<E>({ … }, () => body)` install dynamic handlers (`staticHandler`/`handleStatic` for static); `return` and `finally` clauses follow [Algebraic Effects](0017-AlgebraicEffects.md) (handler arms and `finally` are total with no `div`; `finally` performs no control operation; `resume(value)` is second-class and allowed only directly inside its control arm; [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total`). Each name is an intrinsic only when unshadowed.
 
