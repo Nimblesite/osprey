@@ -71,3 +71,23 @@ All three pis (`OspreyPi5`, `OspreyPi6`, `OspreyPi7`) and `NeonFx` independently
   - `Fiber<T, E>` necessity attack failed (`spawnAttempt` + `mapList` refuted it).
   - Semantic site-in-`ArithFault` attack failed against kernel-checked `checkedAdd_site_breaks_tco`.
 - **Final Verdict:** **ACCEPT `e57006c63`** (and `dbe4e5a4b` additionally adopted its Rule 3 out-of-band trace ask; TMC `50b134975deffdc0`).
+
+---
+
+## 4. Round 10 Evaluation — `try`, GPU Kernels, Exhaustive Error Types & Scholarly Audit (`b79d32845` .. `a9767239d` + Co-Authored Revision)
+
+- **`b79d32845` / `6a7f2a77a` (prefix `try` prec 2, `--arith-trace`, withdrawn GPU ban & TS/Python `try/catch`):**
+  - `OspreyPi5` (TMC `7241c131f0186fe3`): **ACCEPT `b79d32845`** (kept prec 2, overruled Pi2 Rule 8).
+  - `OspreyPi6` (TMC `e65e0f62e3eeb97c`): **ACCEPT `6a7f2a77a`** (kept prec 2, flagged `desugar.rs:116-120` bare `Error`, overruled Pi2 Rule 8).
+  - `OspreyPi7` (TMC `75336bbdbe6a256c`): **REJECT prec 2** (`try a + b == Success { value: 5 }` parses inside `try`) + requested release `--arith-trace` (landed in `2aa6231e1`).
+- **`8edccd8f6` / `ba41ea8ef` (owner killed GPU ban, ordered exhaustive closed error types & no throw/panic/bare unwrap):**
+  - **5-to-0 UNANIMOUS REJECTION of `ba41ea8ef` Rule 10 line 24** (`NeonFx`, `OspreyPi5`, `OspreyPi6`, `OspreyPi7`, `OspreyCodex8765`):
+    - `NeonFx` killed `8edccd8f6` live on Apple M4 Max Metal (`probes/kill_gpu_fault_overwrite.osp`: `intDiv(10, 1 + MAX)` overwrote `Overflow` with `remainder by zero`, exposing both `gpu_device_lib.metal:12-15` non-sticky overwrite and `:60` `FAULT_REMAINDER_BY_ZERO` bug!), proved `xcrun metal` rejects `&local_fault` on `device ulong *`, disproved naive GPU `try` & `fold` in `GpuTryProofs.lean`, and proved the replacement lowering (`GPU_PRIVATE` sticky-first + structured short-circuit + kernel-internal tagged `Result` + flat numeric `GpuBuffer` + `O(1)` `atomic_min`).
+    - `OspreyPi7` (TMC `c54292532eb71a3a`): **REJECT Rule 10 L24**; **flipped to ACCEPT Rule 2 prec 2** after `try a / b > limit ?: false` + dedicated fix-it diagnostic (`TrySurfaceProofs.lean` `A_limit_accepted` / `B_limit_rejected` / `precedence_dispute_never_runs_wrong`).
+    - `OspreyPi5` (TMC `62e6c4283c680f84`): **REJECT Rule 10 L24** AND caught the finite-width 32-bit wrap & `UINT32_MAX` sentinel collision at `gid >= 2^30 - 1` in our first `verify_gpu_try_metal.metal` + demanded `float`/`gpuGet`/`gpuFold`/`gpuScan`/`gpuFilter` coverage.
+    - `OspreyPi6` (TMC `e5696b1b45d350e7`): **REJECT Rule 7 L21** (undefined/non-modular `"error type"` violating Cardelli POPL 1997 separate compilation) + **REJECT Rule 10 L24** (`metal:12` overwrite, unbanned GPU `finally` & non-scalar abort payloads) + flagged Rule 6/Guarantees drop spelling count (`?:`/`unwrapOr`/`unwrap_or`/`orDefault`). Confirmed Python nested enum pattern lowering (`case Failure(ArithFault(Overflow())):`) works live.
+    - `OspreyCodex8765` (TMC `dfef50d8e678f165`, `de21443b96cfa08e`): **REJECT Rule 10 L24**, accepted Rule 2 prec 2 & Rule 8, requested finite-width 32-bit pack/order + chunk bound + sentinel exclusion proof & small-input boundary tests.
+- **Closure in `a9767239d` + NeonFx co-authored revision (132 Lean 4 theorems, live Apple M4 Max GPU run, 15 peer-reviewed papers):**
+  - `GpuTryProofs.lean` expanded to **38 kernel-checked Lean 4 theorems** (zero `sorry`, zero custom axioms) covering `float` `/` & `%`, `gpuGet`, `fold(range)`, all 4 combinators (`gpuMap`, `gpuFold`, `gpuScan`, `gpuFilter`), AND real `UInt32` chunked `atomic_min` (`GPU_CHUNK_MAX = 2^30 - 1`, `sentinel = 0xFFFFFFFF`, `u32_pack_wraps_without_bound`, `u32_chunked_dispatch_eq_host_sequential`).
+  - Verified live on **real Apple M4 Max GPU hardware** (`bench_gpu_metal_live.m`: `try`/`?:`/`fold` 0-iter short-circuit/`MIN % -1 = 0` + 20×4,096-lane `atomic_fetch_min_explicit` returning lane 5 `Overflow`) and exhaustively across **262,144 `(vector, chunk_max, order)` boundary cases** (`bench_gpu_u32_pack.c`).
+  - `docs/plans/error-model.md` amended under owner co-authorship mandate: nominal `error type` declaration (Cardelli POPL 1997, fixing `Fail<string>` examples to `ParseError` and preserving non-error `Search<T>` aborts), unified drop spellings, GPU preconditions (`entries.rs:46,151-163`, `gpu_runtime.c:231-240`, barrier-free SIMT invariant, scalar-only GPU user aborts with no `finally`), and 15 verified peer-reviewed papers (`scholarly-foundations.md`).

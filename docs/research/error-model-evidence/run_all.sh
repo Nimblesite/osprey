@@ -23,7 +23,7 @@ lean "$here/LossyCounterProofs.lean"
 lean "$here/Draft7AdversarialProofs.lean"
 lean "$here/GpuTryProofs.lean"
 lean "$here/TrySurfaceProofs.lean"
-echo "PASS: all 117 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 19 Draft7AdversarialProofs + 23 GpuTryProofs + 42 TrySurfaceProofs) kernel-checked with zero sorry."
+echo "PASS: all 132 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 19 Draft7AdversarialProofs + 38 GpuTryProofs + 42 TrySurfaceProofs) kernel-checked with zero sorry."
 
 echo ""
 echo ">>> 2. EMPIRICAL BENCHMARK A: gc vs arc vs ownership propagation (bench_memory_modes.c)"
@@ -140,9 +140,15 @@ echo "  [ts --run] rc=$rc :: $out"
 echo "--- Probe: verify_gpu_try_metal.metal ---"
 if command -v xcrun >/dev/null 2>&1; then
   xcrun -sdk macosx metal -c "$here/probes/verify_gpu_try_metal.metal" -o "$build/verify_gpu_try_metal.air" 2>&1
-  echo "  [xcrun metal] PASS: thread-private sticky try + O(1) atomic_min shader compiled cleanly"
+  echo "  [xcrun metal] PASS: thread-private sticky try + chunked 32-bit atomic_min shader compiled cleanly"
 else
   echo "  [xcrun metal] SKIP: macOS xcrun not found"
+fi
+clang -O2 "$here/bench_gpu_u32_pack.c" -o "$build/bench_gpu_u32_pack"
+"$build/bench_gpu_u32_pack"
+if [[ "$(uname -s)" == "Darwin" ]]; then
+  clang -O2 -fobjc-arc -framework Metal -framework Foundation "$here/bench_gpu_metal_live.m" -o "$build/bench_gpu_metal_live"
+  "$build/bench_gpu_metal_live"
 fi
 
 echo ""

@@ -6,7 +6,7 @@ Run everything in one command (compiles temporary binaries strictly into `$TMPDI
 ./docs/research/error-model-evidence/run_all.sh
 ```
 
-**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` + `GpuTryProofs.lean` = **75 `theorem` declarations**, zero `sorry`, zero custom axioms — note: proved over abstract checker/runtime/GPU operational models, not yet tied to emitted LLVM/Metal IR), (2) **23 live `osprey 0.39.1` probes + 1 Apple `xcrun metal` shader check** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) peer-reviewed PL/systems papers.
+**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` + `GpuTryProofs.lean` + `TrySurfaceProofs.lean` = **132 `theorem` declarations**, zero `sorry`, zero custom axioms — note: proved over abstract checker/runtime/GPU operational models, not yet tied to emitted LLVM/Metal IR), (2) **23 live `osprey 0.39.1` probes + 1 Apple `xcrun metal` shader check + 262,144-case `bench_gpu_u32_pack.c` boundary suite** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) **14 peer-reviewed PL/compilers/GPU papers** cataloged in [`scholarly-foundations.md`](scholarly-foundations.md).
 
 ---
 
@@ -69,9 +69,9 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 
 ---
 
-## 3. Formal Kernel-Checked Proofs (75 Theorems Across 4 Lean 4 Files)
+## 3. Formal Kernel-Checked Proofs (132 Theorems Across 5 Lean 4 Files)
 
-All **75 `theorem` declarations** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterProofs.lean` + **19** in `Draft7AdversarialProofs.lean` + **23** in `GpuTryProofs.lean`) verified under `Lean 4.25.0` (`run_all.sh`, exit code 0) with **zero `sorry`** and **zero custom axioms** (built-in `propext`, `Classical.choice`, `Quot.sound` only, audited by `#print axioms`):
+All **132 `theorem` declarations** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterProofs.lean` + **19** in `Draft7AdversarialProofs.lean` + **38** in `GpuTryProofs.lean` + **42** in `TrySurfaceProofs.lean`) verified under `Lean 4.25.0` (`run_all.sh`, exit code 0) with **zero `sorry`** and **zero custom axioms** (built-in `propext`, `Classical.choice`, `Quot.sound` only, audited by `#print axioms`):
 1. `checkedAdd_payload_breaks_tco` — refutes `CheckedAddTco` reassociation when `Overflow` carries `(lhs, rhs)`
 2. `proved_total_i8_unsound` — proves `arithmetic.rs:363,374` (`!= i64::MIN`) is unsound for `int8`
 3. `widening_i32_mul_total` — positive kernel-verified totality rule (`int32 * int32 -> int64`)
@@ -104,10 +104,12 @@ All **75 `theorem` declarations** (**25** in `ErrorModelProofs.lean` + **8** in 
     - Rule 11 (multishot `control many` × abort / `attempt` / `finally`): `many_post_arm_drop_skips_on_abort`, `many_pre_arm_guard_exact_once`, `many_finally_skips_on_abort_without_hook`, `many_finally_runs_exact_once_with_abort_hook`, `many_reinstalled_abort_bypasses_return_clause`, `many_outer_abort_stops_later_branches`
     - Rule 7 (value-based catch-all ban): `rule7_value_check_rejects_iff_unwritten_failure_reachable`, `rule7_accepted_match_forbids_unwritten_failure_drop`
     - Rule 10 (GPU host=device lowest-failing-index parity): `gpu_lowest_failing_index_host_eq_device`, `gpu_two_lane_div0_overflow_gives_div0`
-49–75. `GpuTryProofs.lean` (NeonFx, **23 `theorem` declarations**, ZERO `sorry`, ZERO `Classical.choice`, ZERO custom axioms — formal disproof of `8edccd8f6`'s naive GPU lowering + ironclad host-device bisimulation proof for the tweaked GPU `try`/`?:`/`match`/`fold`/scalar-abort lowering):
+49–86. `GpuTryProofs.lean` (NeonFx, **38 `theorem` declarations**, ZERO `sorry`, ZERO custom axioms — formal disproof of `8edccd8f6`'s naive GPU lowering + ironclad host-device bisimulation across ALL 4 GPU combinators + portable chunked `UInt32` `atomic_min` closing `OspreyPi5`'s wrap/sentinel counterexample):
     - Disproof of `8edccd8f6` (`gpu_device_lib.metal:12-15`): `gpu_8edccd8f6_nonsticky_overwrites_first_fault` (zero axioms), `gpu_8edccd8f6_unshortcircuited_loop_enters_on_fake_zero` (zero axioms)
-    - Ironclad Host–GPU bisimulation across nested `try`, `?:`, `match Result`, `if`, `let`, `fold(range)`, and scoped scalar user aborts: `gpu_try_exact_host_equivalence`, `gpu_try_elvis_contains_arith_locally`, `gpu_try_never_swallows_user_abort`
-    - Schedule-independent O(1) 4/8-byte `atomic_min((lane << 2) | code)` multi-lane dispatch equivalence: `unpack_pack_roundtrip`, `pack_strictly_monotone_in_lane`, `atomicMin_comm`, `atomicMin_assoc`, `atomicMin_idem`, `reduceAtomicMin_swap`, `gpu_atomic_min_dispatch_eq_host_sequential`
+    - Host–GPU bisimulation across nested `try`, `?:`, `match Result`, `if`, `let`, `gpuGet`, float `/` & `%`, `fold(range)`, and scoped scalar user aborts: `gpu_try_exact_host_equivalence`, `gpu_try_elvis_contains_arith_locally`, `gpu_try_never_swallows_user_abort`
+    - Finite-width portable 32-bit chunked `atomic_min` (`chunk_max = 2^30 - 1`, `sentinel = 0xFFFFFFFF`, Metal 1.0+ & OpenCL 1.1+): `u32_pack_wraps_without_bound` (reproduces `OspreyPi5`'s wrap & sentinel collision), `u32_pack_toNat_eq`, `u32_pack_lt_sentinel`, `u32_pack_strictly_monotone`, `u32_unpack_pack_roundtrip`, `u32_chunk_dispatch_eq_hostMapLoop`, `u32_chunked_dispatch_eq_host_sequential`, `reduceAtomicMin_swap`
+    - All 4 GPU combinators with structured `if (lane_fault != 0) break;`: `gpu_atomic_min_dispatch_eq_host_sequential` (`gpuMap`), `gpuFold_with_break_eq_hostFold`, `gpuScan_with_break_eq_hostScan`, `gpuFilter_with_break_eq_hostFilter`
+87–128. `TrySurfaceProofs.lean` (OspreyClaude2, **42 `theorem` declarations**, ZERO `sorry`, ZERO `native_decide`): surface parser/typechecker/row soundness (`sound`, `accepted_program_returns_a_value`), `try` precedence A vs B (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`), fault kinds, and strict error-case matching (`new_case_breaks_every_strict_match`, `strict_match_runs_the_named_arm`).
 
 ## 4. Round 8–9 Live Probes Added to `probes/` (All Run by `run_all.sh`)
 

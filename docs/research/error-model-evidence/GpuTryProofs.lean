@@ -77,7 +77,8 @@ def checkedRem (a b : Int) : OpRes :=
 
 -- -----------------------------------------------------------------------------
 -- 2. Kernel AST supporting nested `try`, `?:`, `match Result`, `if`, `let`,
---    `fold(range(lo, hi), seed, step)`, and scoped scalar user aborts.
+--    `fold(range(lo, hi), seed, step)`, float `/` & `%`, bounds-checked
+--    `gpuGet`, and scoped scalar user aborts.
 -- -----------------------------------------------------------------------------
 
 inductive BinArith where
@@ -90,6 +91,20 @@ def evalBinArith : BinArith → Int → Int → OpRes
   | .mul => checkedMul
   | .div => checkedDiv
   | .rem => checkedRem
+
+/-- Float `/` and `%` zero-divisor fault semantics (Rule 3: `/` -> DivideByZero,
+    `%` -> RemainderByZero; non-zero finite operation abstracted as total fn). -/
+inductive FloatOp where
+  | fdiv
+  | frem
+  deriving DecidableEq, Repr
+
+def evalFloatOp (fOp : FloatOp) (nonZeroStep : Int → Int → Int) (a b : Int) : OpRes :=
+  if b == 0 then
+    match fOp with
+    | .fdiv => .fault .divideByZero
+    | .frem => .fault .remainderByZero
+  else .ok (nonZeroStep a b)
 
 inductive BinCmp where
   | eq | lt
@@ -120,14 +135,22 @@ abbrev Env := Nat → KVal
 def Env.set (ρ : Env) (x : Nat) (v : KVal) : Env :=
   fun y => if y == x then v else ρ y
 
+/-- Read-only captured GPU buffers (`gpuGet` oracle, `gpu_device/loops.rs:120`). -/
+abbrev BufEnv := Nat → List Int
+
+def bufLookup (bufs : BufEnv) (bufId : Nat) (idx : Int) : Option Int :=
+  if idx < 0 then none else (bufs bufId)[idx.toNat]?
+
 inductive KExpr where
   | litInt (n : Int)
   | litBool (b : Bool)
   | var (x : Nat)
   | arith (op : BinArith) (l r : KExpr)
+  | floatOp (op : FloatOp) (l r : KExpr)
   | cmp (op : BinCmp) (l r : KExpr)
   | ifElse (c t e : KExpr)
   | letIn (x : Nat) (rhs body : KExpr)
+  | gpuGet (bufId : Nat) (idx fallback : KExpr)
   | foldRange (lo hi seed : KExpr) (accVar idxVar : Nat) (step : KExpr)
   | tryExpr (body : KExpr)
   | elvis (scrut fallback : KExpr)
@@ -205,77 +228,99 @@ def runHostFold (stepFn : Int → KVal → Outcome) : Nat → Int → KVal → O
       | .ok acc' => runHostFold stepFn n (curIdx + 1) acc'
       | err => err
 
-/-- Exact Host big-step evaluator (direct-style immediate unwind on abort). -/
-def evalHost (ρ : Env) : KExpr → Outcome
+/-- Exact Host big-step evaluator (direct-style immediate unwind on abort).
+    Parameterized by captured read-only buffers `bufs` (`gpuGet`) and total
+    IEEE non-zero float step `fStep` (shared identically by Host and GPU). -/
+def evalHost (bufs : BufEnv) (fStep : Int → Int → Int) (ρ : Env) : KExpr → Outcome
   | .litInt n => .ok (.int n)
   | .litBool b => .ok (.bool b)
   | .var x => .ok (ρ x)
   | .arith op l r =>
-      match evalHost ρ l with
+      match evalHost bufs fStep ρ l with
       | .ok lv =>
-          match evalHost ρ r with
+          match evalHost bufs fStep ρ r with
           | .ok rv =>
               match evalBinArith op lv.asInt rv.asInt with
               | .ok v => .ok (.int v)
               | .fault k => .arith k
           | err => err
       | err => err
-  | .cmp op l r =>
-      match evalHost ρ l with
+  | .floatOp op l r =>
+      match evalHost bufs fStep ρ l with
       | .ok lv =>
-          match evalHost ρ r with
+          match evalHost bufs fStep ρ r with
+          | .ok rv =>
+              match evalFloatOp op fStep lv.asInt rv.asInt with
+              | .ok v => .ok (.int v)
+              | .fault k => .arith k
+          | err => err
+      | err => err
+  | .cmp op l r =>
+      match evalHost bufs fStep ρ l with
+      | .ok lv =>
+          match evalHost bufs fStep ρ r with
           | .ok rv => .ok (.bool (evalBinCmp op lv.asInt rv.asInt))
           | err => err
       | err => err
   | .ifElse c t e =>
-      match evalHost ρ c with
-      | .ok cv => if cv.asBool then evalHost ρ t else evalHost ρ e
+      match evalHost bufs fStep ρ c with
+      | .ok cv => if cv.asBool then evalHost bufs fStep ρ t else evalHost bufs fStep ρ e
       | err => err
   | .letIn x rhs body =>
-      match evalHost ρ rhs with
-      | .ok rv => evalHost (ρ.set x rv) body
+      match evalHost bufs fStep ρ rhs with
+      | .ok rv => evalHost bufs fStep (ρ.set x rv) body
+      | err => err
+  | .gpuGet bufId idx fallback =>
+      match evalHost bufs fStep ρ idx with
+      | .ok idxV =>
+          match bufLookup bufs bufId idxV.asInt with
+          | some w => .ok (.int w)
+          | none => evalHost bufs fStep ρ fallback
       | err => err
   | .foldRange lo hi seed accVar idxVar step =>
-      match evalHost ρ lo with
+      match evalHost bufs fStep ρ lo with
       | .ok loV =>
-          match evalHost ρ hi with
+          match evalHost bufs fStep ρ hi with
           | .ok hiV =>
-              match evalHost ρ seed with
+              match evalHost bufs fStep ρ seed with
               | .ok seedV =>
                   let trips : Nat := if loV.asInt < hiV.asInt then (hiV.asInt - loV.asInt).toNat else 0
-                  runHostFold (fun curIdx acc => evalHost ((ρ.set accVar acc).set idxVar (.int curIdx)) step)
+                  runHostFold (fun curIdx acc => evalHost bufs fStep ((ρ.set accVar acc).set idxVar (.int curIdx)) step)
                     trips loV.asInt seedV
               | err => err
           | err => err
       | err => err
   | .tryExpr body =>
-      match evalHost ρ body with
+      match evalHost bufs fStep ρ body with
       | .ok v => .ok (.resOk v)
       | .arith k => .ok (.resErr k)
       | .userAbort tag p => .userAbort tag p
   | .elvis scrut fallback =>
-      match evalHost ρ scrut with
+      match evalHost bufs fStep ρ scrut with
       | .ok (.resOk v) => .ok v
-      | .ok (.resErr _) => evalHost ρ fallback
+      | .ok (.resErr _) => evalHost bufs fStep ρ fallback
       | .ok other => .ok other
       | err => err
   | .matchRes scrut okVar okArm errVar errArm =>
-      match evalHost ρ scrut with
-      | .ok (.resOk v) => evalHost (ρ.set okVar v) okArm
-      | .ok (.resErr k) => evalHost (ρ.set errVar (.int k.code)) errArm
+      match evalHost bufs fStep ρ scrut with
+      | .ok (.resOk v) => evalHost bufs fStep (ρ.set okVar v) okArm
+      | .ok (.resErr k) => evalHost bufs fStep (ρ.set errVar (.int k.code)) errArm
       | .ok other => .ok other
       | err => err
   | .userAbort tag payload =>
-      match evalHost ρ payload with
+      match evalHost bufs fStep ρ payload with
       | .ok pv => .userAbort tag pv
       | err => err
   | .handleAbort tag body errVar handler =>
-      match evalHost ρ body with
+      match evalHost bufs fStep ρ body with
       | .ok v => .ok v
       | .arith k => .arith k
       | .userAbort tag' p =>
-          if tag' == tag then evalHost (ρ.set errVar p) handler
+          if tag' == tag then evalHost bufs fStep (ρ.set errVar p) handler
           else .userAbort tag' p
+
+def emptyBufs : BufEnv := fun _ => []
+def defaultFStep : Int → Int → Int := fun a b => a.tdiv b
 
 -- KILL THEOREM 1: 8edccd8f6's naive GPU lowering DISAGREES with Host on
 -- `try intDiv(10, i64Max + 1)` — reproduces live M4 Max Metal run!
@@ -283,9 +328,9 @@ def exprOverwriteKill : KExpr :=
   .arith .div (.litInt 10) (.arith .add (.litInt i64Max) (.litInt 1))
 
 theorem gpu_8edccd8f6_nonsticky_overwrites_first_fault :
-    evalHost (fun _ => .int 0) (.tryExpr exprOverwriteKill) = .ok (.resErr .overflow) ∧
+    evalHost emptyBufs defaultFStep (fun _ => .int 0) (.tryExpr exprOverwriteKill) = .ok (.resErr .overflow) ∧
     (evalNaiveTry (fun _ => .int 0) exprOverwriteKill).1 = .resErr .divideByZero ∧
-    evalHost (fun _ => .int 0) (.tryExpr exprOverwriteKill) ≠
+    evalHost emptyBufs defaultFStep (fun _ => .int 0) (.tryExpr exprOverwriteKill) ≠
       .ok (evalNaiveTry (fun _ => .int 0) exprOverwriteKill).1 := by
   decide
 
@@ -297,7 +342,7 @@ def exprLoopFakeZeroKill : KExpr :=
     (.foldRange (.var 0) (.litInt 50) (.litInt 0) 1 2 (.arith .add (.var 1) (.var 2)))
 
 theorem gpu_8edccd8f6_unshortcircuited_loop_enters_on_fake_zero :
-    evalHost (fun _ => .int 0) (.tryExpr exprLoopFakeZeroKill) = .ok (.resErr .overflow) ∧
+    evalHost emptyBufs defaultFStep (fun _ => .int 0) (.tryExpr exprLoopFakeZeroKill) = .ok (.resErr .overflow) ∧
     (evalNaiveTry (fun _ => .int 0) exprLoopFakeZeroKill).2 = 50 := by
   decide
 
@@ -330,6 +375,16 @@ def gpuCheckedOp (op : BinArith) (a b : Int) (st : GpuState) : KVal × GpuState 
       | .fault k => (.int 0, .arith k)
   | aborted => (.int 0, aborted) -- sticky-first: NEVER overwrites an earlier fault!
 
+/-- Sticky-first checked float `/` and `%` on a `GPU_PRIVATE` fault register. -/
+def gpuCheckedFloatOp (op : FloatOp) (fStep : Int → Int → Int) (a b : Int) (st : GpuState)
+    : KVal × GpuState :=
+  match st with
+  | .ok =>
+      match evalFloatOp op fStep a b with
+      | .ok v => (.int v, .ok)
+      | .fault k => (.int 0, .arith k)
+  | aborted => (.int 0, aborted)
+
 def dummyVal : KVal := .int 0
 
 /-- Structurally-recursive GPU fold helper with `if (st != ok) break;` guard. -/
@@ -345,7 +400,8 @@ def runGpuFold (stepFn : Int → KVal → KVal × GpuState)
 
 /-- Flat GPU kernel evaluator: takes and returns `(KVal × GpuState)` using ONLY
     thread-private registers and structured `if (st != ok)` short-circuiting. -/
-def evalGpu (ρ : Env) (e : KExpr) (st : GpuState) : KVal × GpuState :=
+def evalGpu (bufs : BufEnv) (fStep : Int → Int → Int) (ρ : Env) (e : KExpr) (st : GpuState)
+    : KVal × GpuState :=
   match st with
   | .arith k => (dummyVal, .arith k)
   | .userAbort tag p => (dummyVal, .userAbort tag p)
@@ -355,71 +411,83 @@ def evalGpu (ρ : Env) (e : KExpr) (st : GpuState) : KVal × GpuState :=
     | .litBool b => (.bool b, .ok)
     | .var x => (ρ x, .ok)
     | .arith op l r =>
-        let (lv, st1) := evalGpu ρ l .ok
-        let (rv, st2) := evalGpu ρ r st1
+        let (lv, st1) := evalGpu bufs fStep ρ l .ok
+        let (rv, st2) := evalGpu bufs fStep ρ r st1
         gpuCheckedOp op lv.asInt rv.asInt st2
+    | .floatOp op l r =>
+        let (lv, st1) := evalGpu bufs fStep ρ l .ok
+        let (rv, st2) := evalGpu bufs fStep ρ r st1
+        gpuCheckedFloatOp op fStep lv.asInt rv.asInt st2
     | .cmp op l r =>
-        let (lv, st1) := evalGpu ρ l .ok
-        let (rv, st2) := evalGpu ρ r st1
+        let (lv, st1) := evalGpu bufs fStep ρ l .ok
+        let (rv, st2) := evalGpu bufs fStep ρ r st1
         match st2 with
         | .ok => (.bool (evalBinCmp op lv.asInt rv.asInt), .ok)
         | aborted => (dummyVal, aborted)
     | .ifElse c t e =>
-        let (cv, st1) := evalGpu ρ c .ok
+        let (cv, st1) := evalGpu bufs fStep ρ c .ok
         match st1 with
-        | .ok => if cv.asBool then evalGpu ρ t .ok else evalGpu ρ e .ok
+        | .ok => if cv.asBool then evalGpu bufs fStep ρ t .ok else evalGpu bufs fStep ρ e .ok
         | aborted => (dummyVal, aborted)
     | .letIn x rhs body =>
-        let (rv, st1) := evalGpu ρ rhs .ok
-        evalGpu (ρ.set x rv) body st1
+        let (rv, st1) := evalGpu bufs fStep ρ rhs .ok
+        evalGpu bufs fStep (ρ.set x rv) body st1
+    | .gpuGet bufId idx fallback =>
+        let (idxV, st1) := evalGpu bufs fStep ρ idx .ok
+        match st1 with
+        | .ok =>
+            match bufLookup bufs bufId idxV.asInt with
+            | some w => (.int w, .ok)
+            | none => evalGpu bufs fStep ρ fallback .ok
+        | aborted => (dummyVal, aborted)
     | .foldRange lo hi seed accVar idxVar step =>
-        let (loV, st1) := evalGpu ρ lo .ok
-        let (hiV, st2) := evalGpu ρ hi st1
-        let (seedV, st3) := evalGpu ρ seed st2
+        let (loV, st1) := evalGpu bufs fStep ρ lo .ok
+        let (hiV, st2) := evalGpu bufs fStep ρ hi st1
+        let (seedV, st3) := evalGpu bufs fStep ρ seed st2
         match st3 with
         | .ok =>
             let trips : Nat := if loV.asInt < hiV.asInt then (hiV.asInt - loV.asInt).toNat else 0
-            runGpuFold (fun curIdx acc => evalGpu ((ρ.set accVar acc).set idxVar (.int curIdx)) step .ok)
+            runGpuFold (fun curIdx acc => evalGpu bufs fStep ((ρ.set accVar acc).set idxVar (.int curIdx)) step .ok)
               trips loV.asInt seedV .ok
         | aborted => (dummyVal, aborted)
     | .tryExpr body =>
         -- Fresh `GPU_PRIVATE` local register (`st_local = .ok`), zero heap!
-        let (v, localSt) := evalGpu ρ body .ok
+        let (v, localSt) := evalGpu bufs fStep ρ body .ok
         match localSt with
         | .ok => (.resOk v, .ok)
         | .arith k => (.resErr k, .ok)
         | .userAbort tag p => (dummyVal, .userAbort tag p)
     | .elvis scrut fallback =>
-        let (sv, st1) := evalGpu ρ scrut .ok
+        let (sv, st1) := evalGpu bufs fStep ρ scrut .ok
         match st1 with
         | .ok =>
             match sv with
             | .resOk v => (v, .ok)
-            | .resErr _ => evalGpu ρ fallback .ok
+            | .resErr _ => evalGpu bufs fStep ρ fallback .ok
             | other => (other, .ok)
         | aborted => (dummyVal, aborted)
     | .matchRes scrut okVar okArm errVar errArm =>
-        let (sv, st1) := evalGpu ρ scrut .ok
+        let (sv, st1) := evalGpu bufs fStep ρ scrut .ok
         match st1 with
         | .ok =>
             match sv with
-            | .resOk v => evalGpu (ρ.set okVar v) okArm .ok
-            | .resErr k => evalGpu (ρ.set errVar (.int k.code)) errArm .ok
+            | .resOk v => evalGpu bufs fStep (ρ.set okVar v) okArm .ok
+            | .resErr k => evalGpu bufs fStep (ρ.set errVar (.int k.code)) errArm .ok
             | other => (other, .ok)
         | aborted => (dummyVal, aborted)
     | .userAbort tag payload =>
-        let (pv, st1) := evalGpu ρ payload .ok
+        let (pv, st1) := evalGpu bufs fStep ρ payload .ok
         match st1 with
         | .ok => (dummyVal, .userAbort tag pv)
         | aborted => (dummyVal, aborted)
     | .handleAbort tag body errVar handler =>
         -- Fresh `GPU_PRIVATE` local register for this handler scope, zero heap!
-        let (v, localSt) := evalGpu ρ body .ok
+        let (v, localSt) := evalGpu bufs fStep ρ body .ok
         match localSt with
         | .ok => (v, .ok)
         | .arith k => (dummyVal, .arith k)
         | .userAbort tag' p =>
-            if tag' == tag then evalGpu (ρ.set errVar p) handler .ok
+            if tag' == tag then evalGpu bufs fStep (ρ.set errVar p) handler .ok
             else (dummyVal, .userAbort tag' p)
 
 def toOutcome : KVal × GpuState → Outcome
@@ -428,12 +496,12 @@ def toOutcome : KVal × GpuState → Outcome
   | (_, .userAbort tag p) => .userAbort tag p
 
 -- Helper lemma: aborted GPU register is sticky and invariant across any expr.
-theorem evalGpu_aborted_arith (ρ : Env) (e : KExpr) (k : ArithKind) :
-    evalGpu ρ e (.arith k) = (dummyVal, .arith k) := by
+theorem evalGpu_aborted_arith (bufs : BufEnv) (fStep : Int → Int → Int) (ρ : Env) (e : KExpr) (k : ArithKind) :
+    evalGpu bufs fStep ρ e (.arith k) = (dummyVal, .arith k) := by
   cases e <;> rfl
 
-theorem evalGpu_aborted_user (ρ : Env) (e : KExpr) (tag : Nat) (p : KVal) :
-    evalGpu ρ e (.userAbort tag p) = (dummyVal, .userAbort tag p) := by
+theorem evalGpu_aborted_user (bufs : BufEnv) (fStep : Int → Int → Int) (ρ : Env) (e : KExpr) (tag : Nat) (p : KVal) :
+    evalGpu bufs fStep ρ e (.userAbort tag p) = (dummyVal, .userAbort tag p) := by
   cases e <;> rfl
 
 -- Helper lemma: loop equivalence assuming step equivalence for all states.
@@ -470,12 +538,14 @@ theorem runGpuFold_eq_runHostFold
 -- =============================================================================
 -- CROWN JEWEL THEOREM 1: EXACT HOST-GPU SEMANTIC EQUIVALENCE
 -- For EVERY kernel expression `e` (arbitrarily nested `try`, `?:`, `match`,
--- `if`, `let`, `fold(range)`, and scoped user abort handlers) and EVERY
--- environment `ρ`, the flat thread-private GPU state machine produces the
--- EXACT SAME value, ArithFault kind, or unhandled user abort as Host!
+-- `if`, `let`, `gpuGet`, float `/` & `%`, `fold(range)`, and scoped scalar user
+-- abort handlers), EVERY captured buffer environment `bufs`, EVERY IEEE non-zero
+-- float oracle `fStep`, and EVERY variable environment `ρ`:
+--   the flat thread-private GPU state machine produces the EXACT SAME value,
+--   ArithFault kind, or unhandled user abort as Host!
 -- =============================================================================
-theorem gpu_try_exact_host_equivalence (e : KExpr) :
-    ∀ ρ : Env, toOutcome (evalGpu ρ e .ok) = evalHost ρ e := by
+theorem gpu_try_exact_host_equivalence (bufs : BufEnv) (fStep : Int → Int → Int) (e : KExpr) :
+    ∀ ρ : Env, toOutcome (evalGpu bufs fStep ρ e .ok) = evalHost bufs fStep ρ e := by
   induction e with
   | litInt n =>
       intro ρ; rfl
@@ -487,7 +557,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hl := ihl ρ
-      cases hgl : evalGpu ρ l .ok with
+      cases hgl : evalGpu bufs fStep ρ l .ok with
       | mk lv st1 =>
           rw [hgl] at hl
           cases st1 with
@@ -495,7 +565,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
               simp [toOutcome] at hl
               rw [← hl]
               have hr := ihr ρ
-              cases hgr : evalGpu ρ r .ok with
+              cases hgr : evalGpu bufs fStep ρ r .ok with
               | mk rv st2 =>
                   rw [hgr] at hr
                   cases st2 with
@@ -518,11 +588,11 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
               simp [toOutcome] at hl
               rw [← hl]
               simp [evalGpu_aborted_user, gpuCheckedOp, toOutcome]
-  | cmp op l r ihl ihr =>
+  | floatOp op l r ihl ihr =>
       intro ρ
       simp only [evalGpu, evalHost]
       have hl := ihl ρ
-      cases hgl : evalGpu ρ l .ok with
+      cases hgl : evalGpu bufs fStep ρ l .ok with
       | mk lv st1 =>
           rw [hgl] at hl
           cases st1 with
@@ -530,7 +600,42 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
               simp [toOutcome] at hl
               rw [← hl]
               have hr := ihr ρ
-              cases hgr : evalGpu ρ r .ok with
+              cases hgr : evalGpu bufs fStep ρ r .ok with
+              | mk rv st2 =>
+                  rw [hgr] at hr
+                  cases st2 with
+                  | ok =>
+                      simp [toOutcome] at hr
+                      rw [← hr]
+                      simp only [gpuCheckedFloatOp]
+                      cases evalFloatOp op fStep lv.asInt rv.asInt <;> rfl
+                  | arith k =>
+                      simp [toOutcome] at hr
+                      rw [← hr]; rfl
+                  | userAbort tag p =>
+                      simp [toOutcome] at hr
+                      rw [← hr]; rfl
+          | arith k =>
+              simp [toOutcome] at hl
+              rw [← hl]
+              simp [evalGpu_aborted_arith, gpuCheckedFloatOp, toOutcome]
+          | userAbort tag p =>
+              simp [toOutcome] at hl
+              rw [← hl]
+              simp [evalGpu_aborted_user, gpuCheckedFloatOp, toOutcome]
+  | cmp op l r ihl ihr =>
+      intro ρ
+      simp only [evalGpu, evalHost]
+      have hl := ihl ρ
+      cases hgl : evalGpu bufs fStep ρ l .ok with
+      | mk lv st1 =>
+          rw [hgl] at hl
+          cases st1 with
+          | ok =>
+              simp [toOutcome] at hl
+              rw [← hl]
+              have hr := ihr ρ
+              cases hgr : evalGpu bufs fStep ρ r .ok with
               | mk rv st2 =>
                   rw [hgr] at hr
                   cases st2 with
@@ -555,7 +660,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hc := ihc ρ
-      cases hgc : evalGpu ρ c .ok with
+      cases hgc : evalGpu bufs fStep ρ c .ok with
       | mk cv st1 =>
           rw [hgc] at hc
           cases st1 with
@@ -577,7 +682,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hr := ihr ρ
-      cases hgr : evalGpu ρ rhs .ok with
+      cases hgr : evalGpu bufs fStep ρ rhs .ok with
       | mk rv st1 =>
           rw [hgr] at hr
           cases st1 with
@@ -593,11 +698,33 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
               simp [toOutcome] at hr
               rw [← hr]
               simp [evalGpu_aborted_user, toOutcome]
+  | gpuGet bufId idx fallback ihi ihf =>
+      intro ρ
+      simp only [evalGpu, evalHost]
+      have hi := ihi ρ
+      cases hgi : evalGpu bufs fStep ρ idx .ok with
+      | mk idxV st1 =>
+          rw [hgi] at hi
+          cases st1 with
+          | ok =>
+              simp [toOutcome] at hi
+              rw [← hi]
+              cases hlu : bufLookup bufs bufId idxV.asInt with
+              | some w => simp [hlu, toOutcome]
+              | none =>
+                  simp [hlu]
+                  exact ihf ρ
+          | arith k =>
+              simp [toOutcome] at hi
+              rw [← hi]; rfl
+          | userAbort tag p =>
+              simp [toOutcome] at hi
+              rw [← hi]; rfl
   | foldRange lo hi seed accVar idxVar step ihlo ihhi ihseed ihstep =>
       intro ρ
       simp only [evalGpu, evalHost]
       have hlo := ihlo ρ
-      cases hglo : evalGpu ρ lo .ok with
+      cases hglo : evalGpu bufs fStep ρ lo .ok with
       | mk loV st1 =>
           rw [hglo] at hlo
           cases st1 with
@@ -605,7 +732,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
               simp [toOutcome] at hlo
               rw [← hlo]
               have hhi := ihhi ρ
-              cases hghi : evalGpu ρ hi .ok with
+              cases hghi : evalGpu bufs fStep ρ hi .ok with
               | mk hiV st2 =>
                   rw [hghi] at hhi
                   cases st2 with
@@ -613,7 +740,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
                       simp [toOutcome] at hhi
                       rw [← hhi]
                       have hsd := ihseed ρ
-                      cases hgsd : evalGpu ρ seed .ok with
+                      cases hgsd : evalGpu bufs fStep ρ seed .ok with
                       | mk seedV st3 =>
                           rw [hgsd] at hsd
                           cases st3 with
@@ -621,8 +748,8 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
                               simp [toOutcome] at hsd
                               rw [← hsd]
                               exact runGpuFold_eq_runHostFold
-                                (fun curIdx acc => evalGpu ((ρ.set accVar acc).set idxVar (.int curIdx)) step .ok)
-                                (fun curIdx acc => evalHost ((ρ.set accVar acc).set idxVar (.int curIdx)) step)
+                                (fun curIdx acc => evalGpu bufs fStep ((ρ.set accVar acc).set idxVar (.int curIdx)) step .ok)
+                                (fun curIdx acc => evalHost bufs fStep ((ρ.set accVar acc).set idxVar (.int curIdx)) step)
                                 (fun curIdx acc => ihstep ((ρ.set accVar acc).set idxVar (.int curIdx)))
                                 (if loV.asInt < hiV.asInt then (hiV.asInt - loV.asInt).toNat else 0)
                                 loV.asInt seedV
@@ -652,7 +779,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hb := ihb ρ
-      cases hgb : evalGpu ρ body .ok with
+      cases hgb : evalGpu bufs fStep ρ body .ok with
       | mk bv localSt =>
           rw [hgb] at hb
           cases localSt <;> simp [toOutcome] at hb ⊢ <;> rw [← hb]
@@ -660,7 +787,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hs := ihs ρ
-      cases hgs : evalGpu ρ scrut .ok with
+      cases hgs : evalGpu bufs fStep ρ scrut .ok with
       | mk sv st1 =>
           rw [hgs] at hs
           cases st1 with
@@ -682,7 +809,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hs := ihs ρ
-      cases hgs : evalGpu ρ scrut .ok with
+      cases hgs : evalGpu bufs fStep ρ scrut .ok with
       | mk sv st1 =>
           rw [hgs] at hs
           cases st1 with
@@ -704,7 +831,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hp := ihp ρ
-      cases hgp : evalGpu ρ payload .ok with
+      cases hgp : evalGpu bufs fStep ρ payload .ok with
       | mk pv st1 =>
           rw [hgp] at hp
           cases st1 <;> simp [toOutcome] at hp ⊢ <;> rw [← hp]
@@ -712,7 +839,7 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
       intro ρ
       simp only [evalGpu, evalHost]
       have hb := ihb ρ
-      cases hgb : evalGpu ρ body .ok with
+      cases hgb : evalGpu bufs fStep ρ body .ok with
       | mk bv localSt =>
           rw [hgb] at hb
           cases localSt with
@@ -732,11 +859,12 @@ theorem gpu_try_exact_host_equivalence (e : KExpr) :
 
 -- Corollary: `try e ?: fallback` (with pure literal fallback and no user aborts
 -- in `e`) NEVER escapes to the lane's global fault word!
-theorem gpu_try_elvis_contains_arith_locally (ρ : Env) (body : KExpr) (defaultVal : Int)
-    (hNoUserAbort : ∀ tag p, (evalGpu ρ body .ok).2 ≠ .userAbort tag p) :
-    (evalGpu ρ (.elvis (.tryExpr body) (.litInt defaultVal)) .ok).2 = .ok := by
+theorem gpu_try_elvis_contains_arith_locally (bufs : BufEnv) (fStep : Int → Int → Int)
+    (ρ : Env) (body : KExpr) (defaultVal : Int)
+    (hNoUserAbort : ∀ tag p, (evalGpu bufs fStep ρ body .ok).2 ≠ .userAbort tag p) :
+    (evalGpu bufs fStep ρ (.elvis (.tryExpr body) (.litInt defaultVal)) .ok).2 = .ok := by
   simp only [evalGpu]
-  cases h : evalGpu ρ body .ok with
+  cases h : evalGpu bufs fStep ρ body .ok with
   | mk v st =>
       cases st with
       | ok => rfl
@@ -748,8 +876,9 @@ theorem gpu_try_elvis_contains_arith_locally (ρ : Env) (body : KExpr) (defaultV
           exact this rfl
 
 -- Corollary: `try` NEVER swallows a user abort on GPU (exact Rule 2 + Rule 4).
-theorem gpu_try_never_swallows_user_abort (ρ : Env) (tag : Nat) (payload : Int) :
-    evalGpu ρ (.tryExpr (.userAbort tag (.litInt payload))) .ok =
+theorem gpu_try_never_swallows_user_abort (bufs : BufEnv) (fStep : Int → Int → Int)
+    (ρ : Env) (tag : Nat) (payload : Int) :
+    evalGpu bufs fStep ρ (.tryExpr (.userAbort tag (.litInt payload))) .ok =
       (dummyVal, .userAbort tag (.int payload)) := by
   rfl
 
@@ -839,49 +968,52 @@ inductive LaneResult where
   | fault (k : ArithKind)
   deriving DecidableEq, Repr
 
-def runLaneHost (k : KExpr) (x : Int) : LaneResult :=
-  match evalHost (fun _ => .int x) k with
+def runLaneHost (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (x : Int) : LaneResult :=
+  match evalHost bufs fStep (fun _ => .int x) k with
   | .ok v => .ok v
   | .arith err => .fault err
   | .userAbort _ _ => .fault .overflow -- unreachable for well-typed GPU kernels
 
-def runLaneGpu (k : KExpr) (x : Int) : LaneResult :=
-  match evalGpu (fun _ => .int x) k .ok with
+def runLaneGpu (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (x : Int) : LaneResult :=
+  match evalGpu bufs fStep (fun _ => .int x) k .ok with
   | (v, .ok) => .ok v
   | (_, .arith err) => .fault err
   | (_, .userAbort _ _) => .fault .overflow
 
-theorem runLaneGpu_eq_runLaneHost (k : KExpr) (x : Int) :
-    runLaneGpu k x = runLaneHost k x := by
+theorem runLaneGpu_eq_runLaneHost (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (x : Int) :
+    runLaneGpu bufs fStep k x = runLaneHost bufs fStep k x := by
   unfold runLaneGpu runLaneHost
-  have h := gpu_try_exact_host_equivalence k (fun _ => .int x)
-  cases hg : evalGpu (fun _ => .int x) k .ok with
+  have h := gpu_try_exact_host_equivalence bufs fStep k (fun _ => .int x)
+  cases hg : evalGpu bufs fStep (fun _ => .int x) k .ok with
   | mk v st =>
       rw [hg] at h
       cases st <;> simp [toOutcome] at h <;> rw [← h]
 
 /-- Sequential Host `gpuMap` loop: stops at the FIRST failing lane `0..N-1`. -/
-def hostMapLoop (k : KExpr) : List Int → Except ArithKind (List KVal)
+def hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : List Int → Except ArithKind (List KVal)
   | [] => .ok []
   | x :: xs =>
-      match runLaneHost k x with
+      match runLaneHost bufs fStep k x with
       | .fault err => .error err
       | .ok v =>
-          match hostMapLoop k xs with
+          match hostMapLoop bufs fStep k xs with
           | .error err => .error err
           | .ok vs => .ok (v :: vs)
 
 /-- Parallel GPU `gpuMap` dispatch with ONE single `atomic_min` fault word! -/
-def gpuMapDispatchAux (k : KExpr) (startLane : Nat) : List Int → List KVal × Option Nat
+def gpuMapDispatchAux (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (startLane : Nat)
+    : List Int → List KVal × Option Nat
   | [] => ([], none)
   | x :: xs =>
-      let (restVals, restMin) := gpuMapDispatchAux k (startLane + 1) xs
-      match runLaneGpu k x with
+      let (restVals, restMin) := gpuMapDispatchAux bufs fStep k (startLane + 1) xs
+      match runLaneGpu bufs fStep k x with
       | .ok v => (v :: restVals, restMin)
       | .fault err => (dummyVal :: restVals, atomicMin (some (packFault startLane err)) restMin)
 
-def gpuMapDispatch (k : KExpr) (xs : List Int) : Except ArithKind (List KVal) :=
-  let (vals, faultWord) := gpuMapDispatchAux k 0 xs
+def gpuMapDispatch (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (xs : List Int)
+    : Except ArithKind (List KVal) :=
+  let (vals, faultWord) := gpuMapDispatchAux bufs fStep k 0 xs
   match faultWord with
   | none => .ok vals
   | some w =>
@@ -891,22 +1023,23 @@ def gpuMapDispatch (k : KExpr) (xs : List Int) : Except ArithKind (List KVal) :=
 
 -- Helper: every packed word produced by `gpuMapDispatchAux k startLane xs`
 -- has value `>= startLane * 4 + 1`.
-theorem gpuMapDispatchAux_bound (k : KExpr) (startLane : Nat) (xs : List Int) :
-    ∀ w, (gpuMapDispatchAux k startLane xs).2 = some w → startLane * 4 + 1 ≤ w := by
+theorem gpuMapDispatchAux_bound (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (startLane : Nat) (xs : List Int) :
+    ∀ w, (gpuMapDispatchAux bufs fStep k startLane xs).2 = some w → startLane * 4 + 1 ≤ w := by
   induction xs generalizing startLane with
   | nil =>
       intro w h; cases h
   | cons x xs ih =>
       intro w h
       simp only [gpuMapDispatchAux] at h
-      cases hlane : runLaneGpu k x with
+      cases hlane : runLaneGpu bufs fStep k x with
       | ok v =>
           rw [hlane] at h
           have hb := ih (startLane + 1) w h
           omega
       | fault err =>
           rw [hlane] at h
-          cases hrest : (gpuMapDispatchAux k (startLane + 1) xs).2 with
+          cases hrest : (gpuMapDispatchAux bufs fStep k (startLane + 1) xs).2 with
           | none =>
               rw [hrest] at h
               simp [atomicMin] at h
@@ -927,23 +1060,24 @@ theorem gpuMapDispatchAux_bound (k : KExpr) (startLane : Nat) (xs : List Int) :
               simp only [packFault]; omega
 
 -- Helper: exact equivalence for any starting lane index `startLane`.
-theorem gpuMapDispatchAux_eq_hostMapLoop (k : KExpr) (startLane : Nat) (xs : List Int) :
-    (match (gpuMapDispatchAux k startLane xs).2 with
-     | none => Except.ok (gpuMapDispatchAux k startLane xs).1
+theorem gpuMapDispatchAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (startLane : Nat) (xs : List Int) :
+    (match (gpuMapDispatchAux bufs fStep k startLane xs).2 with
+     | none => Except.ok (gpuMapDispatchAux bufs fStep k startLane xs).1
      | some w =>
          match unpackKind w with
          | some err => Except.error err
-         | none => Except.error .overflow) = hostMapLoop k xs := by
+         | none => Except.error .overflow) = hostMapLoop bufs fStep k xs := by
   induction xs generalizing startLane with
   | nil =>
       simp [gpuMapDispatchAux, hostMapLoop]
   | cons x xs ih =>
       simp only [gpuMapDispatchAux, hostMapLoop]
-      rw [← runLaneGpu_eq_runLaneHost k x]
-      cases hlane : runLaneGpu k x with
+      rw [← runLaneGpu_eq_runLaneHost bufs fStep k x]
+      cases hlane : runLaneGpu bufs fStep k x with
       | ok v =>
           have ih' := ih (startLane + 1)
-          cases hrest : (gpuMapDispatchAux k (startLane + 1) xs).2 with
+          cases hrest : (gpuMapDispatchAux bufs fStep k (startLane + 1) xs).2 with
           | none =>
               rw [hrest] at ih'
               simp only at ih' ⊢
@@ -961,13 +1095,11 @@ theorem gpuMapDispatchAux_eq_hostMapLoop (k : KExpr) (startLane : Nat) (xs : Lis
                   simp only at ih' ⊢
                   rw [← ih']
       | fault err =>
-          -- Because `startLane < startLane + 1`, `packFault startLane err` is
-          -- STRICTLY smaller than any fault in `xs`!
-          cases hrest : (gpuMapDispatchAux k (startLane + 1) xs).2 with
+          cases hrest : (gpuMapDispatchAux bufs fStep k (startLane + 1) xs).2 with
           | none =>
               simp [atomicMin, unpack_pack_roundtrip]
           | some w' =>
-              have hb := gpuMapDispatchAux_bound k (startLane + 1) xs w' hrest
+              have hb := gpuMapDispatchAux_bound bufs fStep k (startLane + 1) xs w' hrest
               have hc := err.code_bounds
               have hlt : packFault startLane err < w' := by
                 simp only [packFault]; omega
@@ -976,12 +1108,435 @@ theorem gpuMapDispatchAux_eq_hostMapLoop (k : KExpr) (startLane : Nat) (xs : Lis
               simp [atomicMin, hmin, unpack_pack_roundtrip]
 
 -- =============================================================================
--- CROWN JEWEL THEOREM 2: PARALLEL GPU DISPATCH (ONE 4/8-BYTE `atomic_min` WORD)
+-- CROWN JEWEL THEOREM 2: PARALLEL GPU DISPATCH (ONE 4-BYTE `atomic_min` WORD)
 -- EQUALS SEQUENTIAL HOST `gpuMap` LOOP FOR EVERY KERNEL AND EVERY INPUT BUFFER!
 -- =============================================================================
-theorem gpu_atomic_min_dispatch_eq_host_sequential (k : KExpr) (xs : List Int) :
-    gpuMapDispatch k xs = hostMapLoop k xs :=
-  gpuMapDispatchAux_eq_hostMapLoop k 0 xs
+theorem gpu_atomic_min_dispatch_eq_host_sequential
+    (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (xs : List Int) :
+    gpuMapDispatch bufs fStep k xs = hostMapLoop bufs fStep k xs :=
+  gpuMapDispatchAux_eq_hostMapLoop bufs fStep k 0 xs
+
+-- -----------------------------------------------------------------------------
+-- 7. PART 4: REAL FINITE-WIDTH `UInt32` CHUNKED `atomic_min` PROOFS
+--    Closes OspreyPi5's exact 32-bit wrap & sentinel counterexample!
+--    Works on Metal 1.0+ AND OpenCL 1.1+ with ZERO 64-bit atomic extensions!
+-- -----------------------------------------------------------------------------
+
+/-- Max lanes per portable 32-bit atomic_min chunk: `2^30 - 1 = 1,073,741,823`.
+    For any `lane < u32ChunkMax`, `lane <= 2^30 - 2`, so
+    `(lane << 2) | 3 <= 0xFFFFFFFB < 0xFFFFFFFF = u32Sentinel`. -/
+def u32ChunkMax : Nat := (1 <<< 30) - 1
+def u32Sentinel : UInt32 := 0xFFFFFFFF
+
+def u32Pack (lane : Nat) (k : ArithKind) : UInt32 :=
+  (UInt32.ofNat lane <<< 2) ||| UInt32.ofNat k.code
+
+def u32UnpackKind (packed : UInt32) : Option ArithKind :=
+  unpackKind packed.toNat
+
+def u32AtomicMin (a b : UInt32) : UInt32 := if a ≤ b then a else b
+
+-- Reproduces OspreyPi5's exact counterexample without the chunk bound:
+-- lane 2^30 wraps to 3 < 5 (lane 1 Overflow), AND lane 2^30 - 1 hits 0xFFFFFFFF!
+theorem u32_pack_wraps_without_bound :
+    u32Pack (1 <<< 30) .remainderByZero < u32Pack 1 .overflow ∧
+    u32Pack ((1 <<< 30) - 1) .remainderByZero = u32Sentinel := by
+  decide
+
+-- Helper: for any `n` and `c < 4`, `(n * 4) ||| c = n * 4 + c`.
+theorem nat_mul4_lor_lt4 (n c : Nat) (hc : c < 4) : (n * 4) ||| c = n * 4 + c := by
+  apply Nat.eq_of_testBit_eq
+  intro i
+  rw [Nat.testBit_or]
+  cases i with
+  | zero =>
+      simp only [Nat.testBit_zero]
+      have h1 : (n * 4) % 2 = 0 := by omega
+      have h2 : (n * 4 + c) % 2 = c % 2 := by omega
+      simp [h1, h2]
+  | succ i' =>
+      cases i' with
+      | zero =>
+          simp only [Nat.testBit_succ, Nat.testBit_zero]
+          have h1 : n * 4 / 2 % 2 = 0 := by omega
+          have h2 : (n * 4 + c) / 2 % 2 = c / 2 % 2 := by omega
+          simp [h1, h2]
+      | succ i'' =>
+          simp only [Nat.testBit_succ]
+          have h1 : n * 4 / 2 / 2 = n := by omega
+          have h2 : c / 2 / 2 = 0 := by omega
+          have h3 : (n * 4 + c) / 2 / 2 = n := by omega
+          rw [h1, h2, h3, Nat.zero_testBit, Bool.or_false]
+
+-- Exact arithmetic identity on real `UInt32` when `lane < u32ChunkMax`:
+-- ZERO 32-bit wrap AND strictly below `u32Sentinel` (`0xFFFFFFFF`)!
+theorem u32_pack_toNat_eq (lane : Nat) (k : ArithKind) (h : lane < u32ChunkMax) :
+    (u32Pack lane k).toNat = lane * 4 + k.code := by
+  have hk := k.code_bounds
+  have hBound : lane < 1073741823 := h
+  unfold u32Pack
+  rw [UInt32.toNat_or, UInt32.toNat_shiftLeft]
+  have hLaneMod : (UInt32.ofNat lane).toNat = lane := by
+    rw [UInt32.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  have hCodeMod : (UInt32.ofNat k.code).toNat = k.code := by
+    rw [UInt32.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
+  have hShift : (2 : UInt32).toNat % 32 = 2 := rfl
+  rw [hLaneMod, hCodeMod, hShift, Nat.shiftLeft_eq]
+  have hMulMod : lane * 2 ^ 2 % 2 ^ 32 = lane * 4 := by
+    have : lane * 2 ^ 2 = lane * 4 := by omega
+    rw [this]
+    exact Nat.mod_eq_of_lt (by omega)
+  rw [hMulMod]
+  exact nat_mul4_lor_lt4 lane k.code (by omega)
+
+theorem u32_pack_lt_sentinel (lane : Nat) (k : ArithKind) (h : lane < u32ChunkMax) :
+    (u32Pack lane k).toNat < u32Sentinel.toNat := by
+  rw [u32_pack_toNat_eq lane k h]
+  have hk := k.code_bounds
+  have hBound : lane < 1073741823 := h
+  have hSent : u32Sentinel.toNat = 4294967295 := rfl
+  omega
+
+theorem u32_pack_strictly_monotone {l1 l2 : Nat} (k1 k2 : ArithKind)
+    (h12 : l1 < l2) (h2 : l2 < u32ChunkMax) :
+    (u32Pack l1 k1).toNat < (u32Pack l2 k2).toNat := by
+  rw [u32_pack_toNat_eq l1 k1 (Nat.lt_trans h12 h2), u32_pack_toNat_eq l2 k2 h2]
+  have hk1 := k1.code_bounds
+  have hk2 := k2.code_bounds
+  omega
+
+theorem u32_unpack_pack_roundtrip (lane : Nat) (k : ArithKind) (h : lane < u32ChunkMax) :
+    u32UnpackKind (u32Pack lane k) = some k := by
+  unfold u32UnpackKind
+  rw [u32_pack_toNat_eq lane k h]
+  exact unpack_pack_roundtrip lane k
+
+/-- Single-chunk real-`UInt32` GPU dispatch (invariant: `startLane + xs.length ≤ u32ChunkMax`). -/
+def u32ChunkAux (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (startLane : Nat)
+    : List Int → List KVal × UInt32
+  | [] => ([], u32Sentinel)
+  | x :: xs =>
+      let (restVals, restMin) := u32ChunkAux bufs fStep k (startLane + 1) xs
+      match runLaneGpu bufs fStep k x with
+      | .ok v => (v :: restVals, restMin)
+      | .fault err => (dummyVal :: restVals, u32AtomicMin (u32Pack startLane err) restMin)
+
+def u32ChunkDispatch (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (xs : List Int)
+    : Except ArithKind (List KVal) :=
+  let (vals, faultWord) := u32ChunkAux bufs fStep k 0 xs
+  if faultWord == u32Sentinel then .ok vals
+  else
+    match u32UnpackKind faultWord with
+    | some err => .error err
+    | none => .error .overflow
+
+theorem u32ChunkAux_bound (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (startLane : Nat) (xs : List Int) (hFit : startLane + xs.length ≤ u32ChunkMax) :
+    (u32ChunkAux bufs fStep k startLane xs).2 = u32Sentinel ∨
+    startLane * 4 + 1 ≤ (u32ChunkAux bufs fStep k startLane xs).2.toNat := by
+  induction xs generalizing startLane with
+  | nil =>
+      left; rfl
+  | cons x xs ih =>
+      simp only [List.length_cons] at hFit
+      have hLane : startLane < u32ChunkMax := by omega
+      have hNext : startLane + 1 + xs.length ≤ u32ChunkMax := by omega
+      simp only [u32ChunkAux]
+      cases hrun : runLaneGpu bufs fStep k x with
+      | ok v =>
+          simp only
+          cases ih (startLane + 1) hNext with
+          | inl hSent => left; exact hSent
+          | inr hGe => right; omega
+      | fault err =>
+          simp only
+          right
+          have hPack := u32_pack_toNat_eq startLane err hLane
+          have hk := err.code_bounds
+          have hltS := u32_pack_lt_sentinel startLane err hLane
+          unfold u32AtomicMin
+          cases hCmp : decide (u32Pack startLane err ≤ (u32ChunkAux bufs fStep k (startLane + 1) xs).2) with
+          | true =>
+              simp only [of_decide_eq_true hCmp, ite_true]
+              omega
+          | false =>
+              have hNotLe : ¬ (u32Pack startLane err ≤ (u32ChunkAux bufs fStep k (startLane + 1) xs).2) :=
+                of_decide_eq_false hCmp
+              simp only [hNotLe, ite_false]
+              cases ih (startLane + 1) hNext with
+              | inl hSent =>
+                  rw [hSent] at hNotLe
+                  exfalso; apply hNotLe
+                  exact Nat.le_of_lt hltS
+              | inr hGe => omega
+
+theorem u32ChunkAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (startLane : Nat) (xs : List Int) (hFit : startLane + xs.length ≤ u32ChunkMax) :
+    (if (u32ChunkAux bufs fStep k startLane xs).2 == u32Sentinel
+     then Except.ok (u32ChunkAux bufs fStep k startLane xs).1
+     else match u32UnpackKind (u32ChunkAux bufs fStep k startLane xs).2 with
+          | some err => Except.error err
+          | none => Except.error .overflow) = hostMapLoop bufs fStep k xs := by
+  induction xs generalizing startLane with
+  | nil =>
+      simp [u32ChunkAux, hostMapLoop]
+  | cons x xs ih =>
+      simp only [List.length_cons] at hFit
+      have hLane : startLane < u32ChunkMax := by omega
+      have hNext : startLane + 1 + xs.length ≤ u32ChunkMax := by omega
+      simp only [u32ChunkAux, hostMapLoop]
+      rw [← runLaneGpu_eq_runLaneHost bufs fStep k x]
+      cases hrun : runLaneGpu bufs fStep k x with
+      | ok v =>
+          simp only
+          have ih' := ih (startLane + 1) hNext
+          cases hEq : ((u32ChunkAux bufs fStep k (startLane + 1) xs).2 == u32Sentinel)
+          · rw [hEq] at ih'
+            simp only [Bool.false_eq_true, ite_false] at ih' ⊢
+            rw [← ih']
+            cases u32UnpackKind (u32ChunkAux bufs fStep k (startLane + 1) xs).2 <;> rfl
+          · rw [hEq] at ih'
+            simp only [ite_true] at ih' ⊢
+            rw [← ih']
+      | fault err =>
+          simp only
+          have hPack := u32_pack_toNat_eq startLane err hLane
+          have hk := err.code_bounds
+          have hltS := u32_pack_lt_sentinel startLane err hLane
+          have hMinEq : u32AtomicMin (u32Pack startLane err) (u32ChunkAux bufs fStep k (startLane + 1) xs).2
+              = u32Pack startLane err := by
+            unfold u32AtomicMin
+            have hLe : u32Pack startLane err ≤ (u32ChunkAux bufs fStep k (startLane + 1) xs).2 := by
+              cases u32ChunkAux_bound bufs fStep k (startLane + 1) xs hNext with
+              | inl hSent =>
+                  rw [hSent]
+                  exact Nat.le_of_lt hltS
+              | inr hGe =>
+                  show (u32Pack startLane err).toNat ≤ (u32ChunkAux bufs fStep k (startLane + 1) xs).2.toNat
+                  omega
+            simp [hLe]
+          rw [hMinEq]
+          have hNeSent : (u32Pack startLane err == u32Sentinel) = false := by
+            cases hC : (u32Pack startLane err == u32Sentinel) with
+            | false => rfl
+            | true =>
+                have hEqS : u32Pack startLane err = u32Sentinel := eq_of_beq hC
+                have := congrArg UInt32.toNat hEqS
+                omega
+          rw [hNeSent]
+          simp only [Bool.false_eq_true, ite_false, u32_unpack_pack_roundtrip startLane err hLane]
+
+-- REAL UInt32 SINGLE-CHUNK THEOREM (0 wrap, 0 sentinel collision!)
+theorem u32_chunk_dispatch_eq_hostMapLoop
+    (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (xs : List Int)
+    (hFit : xs.length ≤ u32ChunkMax) :
+    u32ChunkDispatch bufs fStep k xs = hostMapLoop bufs fStep k xs := by
+  unfold u32ChunkDispatch
+  exact u32ChunkAux_eq_hostMapLoop bufs fStep k 0 xs (by simpa using hFit)
+
+/-- Multi-chunk host dispatch over arbitrary-length list of chunks (each chunk
+    has `c.length ≤ u32ChunkMax`): runs `u32ChunkDispatch` on each chunk in order
+    and stops immediately on the first faulting chunk! -/
+def u32ChunkedDispatch (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : List (List Int) → Except ArithKind (List KVal)
+  | [] => .ok []
+  | c :: cs =>
+      match u32ChunkDispatch bufs fStep k c with
+      | .error err => .error err
+      | .ok vs =>
+          match u32ChunkedDispatch bufs fStep k cs with
+          | .error err => .error err
+          | .ok rest => .ok (vs ++ rest)
+
+theorem hostMapLoop_append (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (xs ys : List Int) :
+    hostMapLoop bufs fStep k (xs ++ ys) =
+      match hostMapLoop bufs fStep k xs with
+      | .error err => .error err
+      | .ok vs =>
+          match hostMapLoop bufs fStep k ys with
+          | .error err => .error err
+          | .ok ws => .ok (vs ++ ws) := by
+  induction xs with
+  | nil =>
+      simp only [List.nil_append, hostMapLoop]
+      cases hostMapLoop bufs fStep k ys <;> rfl
+  | cons x xs ih =>
+      simp only [List.cons_append, hostMapLoop]
+      cases runLaneHost bufs fStep k x with
+      | fault err => rfl
+      | ok v =>
+          rw [ih]
+          cases hostMapLoop bufs fStep k xs with
+          | error err => rfl
+          | ok vs =>
+              cases hostMapLoop bufs fStep k ys <;> rfl
+
+-- =============================================================================
+-- CROWN JEWEL THEOREM 3: MULTI-CHUNK PORTABLE 32-BIT `atomic_min` DISPATCH
+-- EQUALS SEQUENTIAL HOST `gpuMap` FOR ARBITRARY-LENGTH BUFFERS (> 2^30 LANES!)
+-- =============================================================================
+theorem u32_chunked_dispatch_eq_host_sequential
+    (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (chunks : List (List Int))
+    (hFit : ∀ c ∈ chunks, c.length ≤ u32ChunkMax) :
+    u32ChunkedDispatch bufs fStep k chunks = hostMapLoop bufs fStep k chunks.flatten := by
+  induction chunks with
+  | nil => rfl
+  | cons c cs ih =>
+      simp only [u32ChunkedDispatch, List.flatten_cons]
+      rw [hostMapLoop_append]
+      have hc : c.length ≤ u32ChunkMax := hFit c (List.Mem.head cs)
+      rw [u32_chunk_dispatch_eq_hostMapLoop bufs fStep k c hc]
+      have hcs : ∀ c' ∈ cs, c'.length ≤ u32ChunkMax :=
+        fun c' hm => hFit c' (List.Mem.tail c hm)
+      rw [ih hcs]
+
+-- -----------------------------------------------------------------------------
+-- 8. PART 5: ALL FOUR GPU COMBINATORS — `gpuFold`, `gpuScan`, `gpuFilter`
+--    (closing OspreyPi5's coverage audit + `entries.rs:33-55, 138-164` no-break bug!)
+-- -----------------------------------------------------------------------------
+
+def foldEnv (acc : KVal) (elem : Int) : Env :=
+  (Env.set (Env.set (fun _ => KVal.int 0) 0 acc) 1 (KVal.int elem))
+
+/-- Binary kernel step `(acc, elem)` bound to vars `0` and `1`. -/
+def runFoldStepHost (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (acc : KVal) (elem : Int) : LaneResult :=
+  match evalHost bufs fStep (foldEnv acc elem) k with
+  | .ok v => .ok v
+  | .arith err => .fault err
+  | .userAbort _ _ => .fault .overflow
+
+def runFoldStepGpu (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (acc : KVal) (elem : Int) : LaneResult :=
+  match evalGpu bufs fStep (foldEnv acc elem) k .ok with
+  | (v, .ok) => .ok v
+  | (_, .arith err) => .fault err
+  | (_, .userAbort _ _) => .fault .overflow
+
+theorem runFoldStepGpu_eq_host (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr) (acc : KVal) (elem : Int) :
+    runFoldStepGpu bufs fStep k acc elem = runFoldStepHost bufs fStep k acc elem := by
+  unfold runFoldStepGpu runFoldStepHost
+  have h := gpu_try_exact_host_equivalence bufs fStep k (foldEnv acc elem)
+  cases hg : evalGpu bufs fStep (foldEnv acc elem) k .ok with
+  | mk v st =>
+      rw [hg] at h
+      cases st <;> simp [toOutcome] at h <;> rw [← h]
+
+/-- `gpuFold` with structured `if (lane_fault != 0) break;` vs Host fold. -/
+def hostGpuFold (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : KVal → List Int → Except ArithKind KVal
+  | acc, [] => .ok acc
+  | acc, x :: xs =>
+      match runFoldStepHost bufs fStep k acc x with
+      | .fault err => .error err
+      | .ok acc' => hostGpuFold bufs fStep k acc' xs
+
+def deviceGpuFold (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : KVal → List Int → Option ArithKind → KVal × Option ArithKind
+  | acc, _, some err => (acc, some err) -- `if (lane_fault != 0) break;`!
+  | acc, [], none => (acc, none)
+  | acc, x :: xs, none =>
+      match runFoldStepGpu bufs fStep k acc x with
+      | .fault err => (acc, some err)
+      | .ok acc' => deviceGpuFold bufs fStep k acc' xs none
+
+theorem gpuFold_with_break_eq_hostFold (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (acc : KVal) (xs : List Int) :
+    (match deviceGpuFold bufs fStep k acc xs none with
+     | (v, none) => Except.ok v
+     | (_, some err) => Except.error err) = hostGpuFold bufs fStep k acc xs := by
+  induction xs generalizing acc with
+  | nil => rfl
+  | cons x xs ih =>
+      simp only [deviceGpuFold, hostGpuFold]
+      rw [runFoldStepGpu_eq_host]
+      cases runFoldStepHost bufs fStep k acc x with
+      | fault err => rfl
+      | ok acc' => exact ih acc'
+
+/-- `gpuScan` with structured `if (lane_fault != 0) break;` vs Host scan. -/
+def hostGpuScan (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : KVal → List Int → Except ArithKind (List KVal)
+  | _, [] => .ok []
+  | acc, x :: xs =>
+      match runFoldStepHost bufs fStep k acc x with
+      | .fault err => .error err
+      | .ok acc' =>
+          match hostGpuScan bufs fStep k acc' xs with
+          | .error err => .error err
+          | .ok rest => .ok (acc' :: rest)
+
+def deviceGpuScan (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : KVal → List Int → Option ArithKind → List KVal × Option ArithKind
+  | _, _, some err => ([], some err) -- `if (lane_fault != 0) break;`!
+  | _, [], none => ([], none)
+  | acc, x :: xs, none =>
+      match runFoldStepGpu bufs fStep k acc x with
+      | .fault err => ([], some err)
+      | .ok acc' =>
+          let (rest, f) := deviceGpuScan bufs fStep k acc' xs none
+          (acc' :: rest, f)
+
+theorem gpuScan_with_break_eq_hostScan (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (acc : KVal) (xs : List Int) :
+    (match deviceGpuScan bufs fStep k acc xs none with
+     | (vs, none) => Except.ok vs
+     | (_, some err) => Except.error err) = hostGpuScan bufs fStep k acc xs := by
+  induction xs generalizing acc with
+  | nil => rfl
+  | cons x xs ih =>
+      simp only [deviceGpuScan, hostGpuScan]
+      rw [runFoldStepGpu_eq_host]
+      cases runFoldStepHost bufs fStep k acc x with
+      | fault err => rfl
+      | ok acc' =>
+          simp only
+          have ih' := ih acc'
+          cases hdev : deviceGpuScan bufs fStep k acc' xs none with
+          | mk rest f =>
+              rw [hdev] at ih'
+              cases f <;> simp [← ih']
+
+/-- `gpuFilter` with structured `if (lane_fault != 0) break;` vs Host filter. -/
+def hostGpuFilter (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : List Int → Except ArithKind (List Int)
+  | [] => .ok []
+  | x :: xs =>
+      match runLaneHost bufs fStep k x with
+      | .fault err => .error err
+      | .ok pred =>
+          match hostGpuFilter bufs fStep k xs with
+          | .error err => .error err
+          | .ok rest => .ok (if pred.asBool then x :: rest else rest)
+
+def deviceGpuFilter (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    : List Int → Option ArithKind → List Int × Option ArithKind
+  | _, some err => ([], some err) -- `if (lane_fault != 0) break;`!
+  | [], none => ([], none)
+  | x :: xs, none =>
+      match runLaneGpu bufs fStep k x with
+      | .fault err => ([], some err)
+      | .ok pred =>
+          let (rest, f) := deviceGpuFilter bufs fStep k xs none
+          (if pred.asBool then x :: rest else rest, f)
+
+theorem gpuFilter_with_break_eq_hostFilter (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
+    (xs : List Int) :
+    (match deviceGpuFilter bufs fStep k xs none with
+     | (vs, none) => Except.ok vs
+     | (_, some err) => Except.error err) = hostGpuFilter bufs fStep k xs := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+      simp only [deviceGpuFilter, hostGpuFilter]
+      rw [runLaneGpu_eq_runLaneHost]
+      cases runLaneHost bufs fStep k x with
+      | fault err => rfl
+      | ok pred =>
+          simp only
+          cases hdev : deviceGpuFilter bufs fStep k xs none with
+          | mk rest f =>
+              rw [hdev] at ih
+              cases f <;> simp [← ih]
 
 -- Smoke check: verify axioms used by our Crown Jewel theorems!
 #print axioms gpu_8edccd8f6_nonsticky_overwrites_first_fault
@@ -991,5 +1546,12 @@ theorem gpu_atomic_min_dispatch_eq_host_sequential (k : KExpr) (xs : List Int) :
 #print axioms gpu_try_never_swallows_user_abort
 #print axioms reduceAtomicMin_swap
 #print axioms gpu_atomic_min_dispatch_eq_host_sequential
+#print axioms u32_pack_wraps_without_bound
+#print axioms u32_pack_toNat_eq
+#print axioms u32_pack_lt_sentinel
+#print axioms u32_chunked_dispatch_eq_host_sequential
+#print axioms gpuFold_with_break_eq_hostFold
+#print axioms gpuScan_with_break_eq_hostScan
+#print axioms gpuFilter_with_break_eq_hostFilter
 
 end GpuTryProofs
