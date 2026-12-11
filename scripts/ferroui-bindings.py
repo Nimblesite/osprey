@@ -194,6 +194,34 @@ def chunked_functions(prefix: str, stmts: list[str], chunk_size: int = 120) -> l
     return lines
 
 
+REACH_DEFAULTS = {"int": "0", "int32": "toInt32(0)", "float": "0.0", "bool": "false", "string": '""',
+                  "Ptr": "ferroui::osprey_ffi_null()"}
+REACH_RESULTS = {"int": "0", "int32": "toInt32(0)", "Unit": "ferroui::nothing()"}
+
+
+def reach_externs(texts: list[str]) -> tuple[list[str], list[str]]:
+    """Every `ferro_*` extern called once, never run, so its declaration reaches the emitted IR for the ABI check.
+
+    Each callback type gets one named stub, since Osprey passes a callback to C only as a named function."""
+    stubs: dict[str, str] = {}
+    stmts: list[str] = []
+    externs = sorted(set(m for text in texts for m in re.findall(r"^extern fn (ferro_\w+)\((.*)\) -> \S+$", text, re.M)))
+    for name, raw in externs:
+        args = []
+        for param in re.split(r",\s*(?![^()]*\))", raw) if raw else []:
+            pname, ptype = [part.strip() for part in param.split(":", 1)]
+            if ptype.startswith("fn("):
+                if ptype not in stubs:
+                    inner, result = re.match(r"fn\((.*)\) -> (\w+)", ptype).groups()
+                    params = ", ".join(f"_a{i}: {kind.strip()}" for i, kind in enumerate(inner.split(",")))
+                    stubs[ptype] = f"fn reachCallback{len(stubs)}({params}) = {REACH_RESULTS[result]}"
+                args.append(f"{pname}: reachCallback{list(stubs).index(ptype)}")
+            else:
+                args.append(f"{pname}: {REACH_DEFAULTS[ptype]}")
+        stmts.append(f"let _ = ferroui::{name}({', '.join(args)})")
+    return list(stubs.values()), stmts
+
+
 def generate_all_bindings_test(abi_text: str, objects_text: str, views_text: str, capi_text: str) -> str:
     enums = enum_variants(abi_text)
     abi_stmts: list[str] = []
@@ -205,6 +233,8 @@ def generate_all_bindings_test(abi_text: str, objects_text: str, views_text: str
             abi_stmts.append(f"let _ = ferroui::{fn_name}(value: ferroui::{variant})")
     for entry in re.findall(r"^extern fn (ferro_type_\w+)\(\) -> int", capi_text, re.MULTILINE):
         abi_stmts.append(f"let _ = ferroui::{entry}()")
+    abi_stmts.append("let _ = reachAbi(enabled: false)")
+    stubs, reach_stmts = reach_externs([abi_text, capi_text])
 
     # Parse each `// <name>(params) -> ...:` doc block directly above its `fn <name>(`.
     sig_re = re.compile(r"// (\w+)\(([^)]*)\) -> [^:]+:")
@@ -258,6 +288,14 @@ def generate_all_bindings_test(abi_text: str, objects_text: str, views_text: str
     lines += chunked_functions("exerciseObjects", obj_stmts)
     lines.append("")
     lines += chunked_functions("exerciseViews", view_stmts)
+    lines.append("")
+    lines.append("// Every ferroui.h function, never run: its declaration reaches the IR for scripts/tests/ferroui_abi.py.")
+    lines += stubs
+    lines += chunked_functions("reachAll", reach_stmts)
+    lines.append("fn reachAbi(enabled) = match enabled {")
+    lines.append("    true => reachAll()")
+    lines.append("    false => 0")
+    lines.append("}")
     lines.append("")
     return "\n".join(lines)
 
