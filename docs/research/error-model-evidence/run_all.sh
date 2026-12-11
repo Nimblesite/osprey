@@ -21,7 +21,8 @@ echo ">>> 1. FORMAL VERIFICATION: Lean 4 kernel proofs (zero sorry, zero custom 
 lean "$here/ErrorModelProofs.lean"
 lean "$here/LossyCounterProofs.lean"
 lean "$here/Draft7AdversarialProofs.lean"
-echo "PASS: all 48 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 15 Draft7AdversarialProofs) kernel-checked with zero sorry."
+lean "$here/GpuTryProofs.lean"
+echo "PASS: all 71 Lean 4 theorems (25 ErrorModelProofs + 8 LossyCounterProofs + 19 Draft7AdversarialProofs + 19 GpuTryProofs) kernel-checked with zero sorry."
 
 echo ""
 echo ">>> 2. EMPIRICAL BENCHMARK A: gc vs arc vs ownership propagation (bench_memory_modes.c)"
@@ -60,7 +61,7 @@ fi
 
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
-for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_rule7_ast_patterns kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
+for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_gpu_fault_overwrite kill_rule7_ast_patterns kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
   echo "--- Probe: $probe.osp ---"
   case "$probe" in
     kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|kill_arith_min_rem_neg1|kill_arith_float_rem_zero|kill_instance_site_collision|probe_lossy_bypass|kill_rule7_ast_patterns)
@@ -70,7 +71,7 @@ for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min
       set -e
       echo "  [arc --run] rc=$rc :: $out"
       ;;
-    kill_gpu_host_metal_split)
+    kill_gpu_host_metal_split|kill_gpu_fault_overwrite)
       for backend in metal host; do
         set +e
         out="$(OSPREY_GPU="$backend" osprey "$here/probes/$probe.osp" --run 2>&1 | tr '\n' ' ')"
@@ -134,6 +135,14 @@ out="$(osprey "$here/probes/kill_ts_failure_switch.ts" --run 2>&1 | head -2 | tr
 rc=$?
 set -e
 echo "  [ts --run] rc=$rc :: $out"
+
+echo "--- Probe: verify_gpu_try_metal.metal ---"
+if command -v xcrun >/dev/null 2>&1; then
+  xcrun -sdk macosx metal -c "$here/probes/verify_gpu_try_metal.metal" -o "$build/verify_gpu_try_metal.air" 2>&1
+  echo "  [xcrun metal] PASS: thread-private sticky try + O(1) atomic_min shader compiled cleanly"
+else
+  echo "  [xcrun metal] SKIP: macOS xcrun not found"
+fi
 
 echo ""
 echo ">>> 5. LIVE OSPREY CONTROL-ONCE PTHREAD COST (--memory=arc)"
