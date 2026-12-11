@@ -63,7 +63,7 @@ The parser, type-and-row checker, GPU state machine, and fiber scheduler results
 
 ## PART 3 — THE SOURCES
 
-The sources are in [citations.md](citations.md): **30 primary sources** (29 papers/technical reports/theses plus the Swift language reference) whose PDFs/texts were opened directly and quoted word for word (with what each supports and where it cuts against the plan), and 1 unobtainable item withdrawn, on which nothing rests. The primary quotations are in [citations.md](citations.md) and the plan under [What the literature says, quoted](../../plans/error-model.md#what-the-literature-says-quoted).
+The sources are in [citations.md](citations.md): **30 primary sources** (29 papers/technical reports/theses plus the Swift language reference) whose PDFs/texts were opened directly and quoted word for word (with what each supports and where it cuts against the plan), and 1 unobtainable item withdrawn, on which nothing rests. The primary quotations are in [citations.md](citations.md) and the plan under What the literature says, quoted (Draft 7 plan text, `git show 2b2e956cb:docs/plans/error-model.md`).
 
 ---
 

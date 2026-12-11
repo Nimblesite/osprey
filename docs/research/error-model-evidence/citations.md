@@ -4,7 +4,7 @@ Every source the [plan](../../plans/error-model.md) leans on, with what it suppo
 
 ## Checked, and quoted in the plan
 
-The quotations for these are in the plan under [What the literature says, quoted](../../plans/error-model.md#what-the-literature-says-quoted) and are not repeated here.
+The quotations for these are in the plan under What the literature says, quoted (Draft 7 plan text, `git show 2b2e956cb:docs/plans/error-model.md`) and are not repeated here.
 
 | Source | Rules | What it supports | Where it cuts against the plan |
 | --- | --- | --- | --- |
