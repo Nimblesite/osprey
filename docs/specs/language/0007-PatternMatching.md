@@ -48,7 +48,7 @@ nothing, and one that named the *wrong* field silently loaded another slot —
 returning a payload pointer out of an `-> int` function.
 
 ```osprey
-type Option = Some { value: int } | None
+// `Option<T>` is the prelude type ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result))
 type Tree = Leaf | Node(Tree, Tree)
 
 let message = match option {
