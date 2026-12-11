@@ -44,7 +44,7 @@ The runner checks the six top-level Lean models, builds the prototype benchmarks
 
 **Cross-module exhaustiveness on 0.39.2.** The provider changes independently of the consumer source in the Default, ML, and Python examples. Each accepts the original match, reports the new missing case, silently accepts the wildcard, and accepts the named repair. The TypeScript example needs named constructor imports. With those imports it reports the missing case, rejects `default`, and runs the named repair. The probe also reproduces the qualification diagnostic when only the type and function are imported. The same checks passed with a compiler built from the workbench checkout. [Probe](probes/cross_module_exhaustiveness.sh)
 
-## PART 2 — THE PROOFS (220 Kernel-Checked Theorems Across 9 Lean 4 Files, Zero `sorry`, Zero Custom Axioms)
+## PART 2 — THE PROOFS (224 Kernel-Checked Theorems Across 10 Lean 4 Files, Zero `sorry`, Zero Custom Axioms)
 
 | Proof File | Theorems | Checked By | Axioms (`#print axioms`) | What It Proves |
 |---|---:|---|---|---|
@@ -57,7 +57,8 @@ The runner checks the six top-level Lean models, builds the prototype benchmarks
 | [`EmittedPriceChecks.lean`](compare/EmittedPriceChecks.lean) | **7** | **Osprey's own proof kernel** (`compare/verify_emitted_price.sh`, on emitted Clang LLVM -> MLIR -> `ir_lean`) | **`axioms: none`** | Verifies emitted Clang LLVM IR of `compare/try_expr.c` across boundary cases (`INT64_MIN / -1`, div-by-zero, overflow) + **2 rejected guard mutants**. |
 | [`ResumeAtDeadline.lean`](probes/ResumeAtDeadline.lean) | **1** | **Osprey's own proof kernel** (`verify_osprey_kernel.sh` on `gc`/`arc`/`wasm32`) | **`axioms: none`** | Proves `resume_at_expiry_rejected` alongside executable examples of pre-expiry resume, deadline cancellation, copy release, return-vs-expiry race, and untimed fiber immunity. |
 | [`FiberDeadline.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | **35** (15 headline replayed) | **Osprey's own proof kernel** (`make _check_fiber_proofs` on `gc`/`arc`/`wasm32`) | **`axioms: none`** | Proves `forever_is_not_algebraic`, `algebraic_needs_no_deadline`, `diverging_unbounded_before_deadline`, `fiber_step_burns_fuel`, `terminal_within_bound`, `cancellation_delivered`, `done_is_final`, `done_holds_no_copies`, `not_done_can_step`, `expired_copies_frozen`, `expired_can_cancel`, `expired_return_rejected`, `untimed_cannot_expire` + **6 rejected mutants** (`nocheck`, `cleanloop`, `freeclone`, `lateresume`, `latereturn`, `untimedexpiry`). |
-| **TOTAL** | **220** | **Lean 4.25.0 + Osprey Proof Kernel (111+ theorems = 333+ `gc`/`arc`/`wasm32` replays + 13 rejected mutants)** | **0 `sorry`, 0 custom axioms** | All 12 rules model-verified + Clang prototype LLVM IR verified through `ir_lean`. |
+| [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean) | **4** (2 headline replayed) | **Osprey's own proof kernel** (`make _check_fiber_proofs` on `gc`/`arc`/`wasm32`) | **`axioms: none`** | `expired_finishes_within_service_bound` derives elapsed-time termination given bounded service. `expired_can_starve` proves arbitrary delay without service. The gate rejects a model with unbounded service intervals. |
+| **TOTAL** | **224** | **Lean 4.25.0 + Osprey Proof Kernel (113+ theorems = 339+ `gc`/`arc`/`wasm32` replays + 14 rejected mutants)** | **0 `sorry`, 0 custom axioms** | Models for all 12 rules and checked-arithmetic proofs over emitted LLVM IR. |
 
 The Osprey checked-arithmetic gate verified 18 theorems in each kernel, including four `tryMulAdd` outcomes and a ledger theorem for every successful interpreter run of that function. Three optimized-IR mutations were rejected at nine named theorem sites. The coverage crosscheck includes `tryMulAdd` and records 743 of 26,271 emitted instructions across 17 proved functions. It checks a composition of existing checked operations. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Gate](../../../scripts/proof/safety-ir-lean.sh)
 
@@ -67,7 +68,7 @@ The parser, type-and-row checker, GPU state machine, and fiber scheduler results
 
 ## PART 3 — THE SOURCES
 
-The sources are in [citations.md](citations.md): **29 primary sources** whose PDFs/texts were opened directly and quoted word for word (with what each supports and where it cuts against the plan), and 2 unobtainable items withdrawn, on which nothing rests. The primary quotations are in [citations.md](citations.md) and the plan under [What the literature says, quoted](../../plans/error-model.md#what-the-literature-says-quoted).
+The sources are in [citations.md](citations.md): **30 primary sources** whose PDFs/texts were opened directly and quoted word for word (with what each supports and where it cuts against the plan), and 1 unobtainable item withdrawn, on which nothing rests. The primary quotations are in [citations.md](citations.md) and the plan under [What the literature says, quoted](../../plans/error-model.md#what-the-literature-says-quoted).
 
 ---
 

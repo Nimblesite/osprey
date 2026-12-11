@@ -1,6 +1,6 @@
 # Sources — [ERR-MODEL-SEVEN-SOURCES]
 
-Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means OspreyClaude2 or NeonFx fetched the paper's own PDF on 11 December 2026, extracted its text with `pdftotext` or PDFKit, and copied the quotation word for word from that text. Twenty-nine sources were checked this way. Two could not be fetched; they are listed at the end as withdrawn. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
+Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means OspreyClaude2 or NeonFx fetched the paper's own PDF on 11 December 2026, extracted its text with `pdftotext` or PDFKit, and copied the quotation word for word from that text. Thirty sources were checked this way. One could not be fetched; it is listed at the end as withdrawn. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
 
 ## Checked, and quoted in the plan
 
@@ -56,12 +56,13 @@ These twelve were first cited by NeonFx in paraphrase. Each PDF has now been ope
 
 **Filinski, "Controlling Effects", PhD thesis, Carnegie Mellon, CMU-CS-96-119, 1996 ([PDF](https://www.cs.cmu.edu/~rwh/students/filinski.pdf)).** "to handle a potential exception in a computation M1, we first reify M1 and then inspect it, taking the appropriate action for either of the two possibilities (normal or exceptional value)." (The PDF's text layer drops the ligature in "first"; it is restored here.) Supports rule 2 exactly: `try e` reifies the computation into a `Result`, and `match` inspects it. Earlier evidence files cited his POPL 1994 paper "Representing Monads" for this. That paper was not obtained; the thesis, which contains the same development, is cited in its place.
 
+**Rice, "Classes of Recursively Enumerable Sets and Their Decision Problems", Transactions of the American Mathematical Society 74, 1953 ([PDF, archived copy of the AMS file](https://web.archive.org/web/2id_/https://www.ams.org/tran/1953-074-02/S0002-9947-1953-0053041-6/S0002-9947-1953-0053041-6.pdf)).** "Perhaps our most interesting result (and the one which gives this paper its name) is the fact that no nontrivial class is completely recursive." Supports refusing a semantic lossy marker: whether a function "really" loses an error is a non-trivial property of what it computes, so no checker decides it. The plan's case does not need the theorem. It rests on the kernel-checked counterexamples in [ErrorModelProofs.lean](ErrorModelProofs.lean) and [LossyCounterProofs.lean](LossyCounterProofs.lean).
+
 ## Withdrawn
 
-Two sources cited in earlier evidence files could not be obtained on 11 December 2026: the publishers' servers refused the request from every address tried. They are withdrawn, and nothing in the plan rests on them.
+One source cited in earlier evidence files could not be obtained on 11 December 2026: the publisher and every mirror tried refused the request. It is withdrawn, and nothing in the plan rests on it.
 
 - Cabral and Marques, "Exception Handling: A Field Study in Java and .NET", ECOOP 2007. It was cited beside Yuan and others for rule 7. Rule 7's empirical support is Yuan and others and de Pádua and Shang, both checked.
-- Rice, "Classes of Recursively Enumerable Sets and Their Decision Problems", 1953. It was cited for the undecidability of a semantic lossy marker. The case against that marker is the kernel-checked counterexamples in [ErrorModelProofs.lean](ErrorModelProofs.lean) and [LossyCounterProofs.lean](LossyCounterProofs.lean), which need no citation.
 
 ## What no source backs
 
