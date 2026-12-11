@@ -1,6 +1,6 @@
 # Sources — [ERR-MODEL-SEVEN-SOURCES]
 
-Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means OspreyClaude2 or NeonFx fetched the paper's own PDF on 11 December 2026, extracted its text with `pdftotext` or PDFKit, and copied the quotation word for word from that text. Thirty sources (twenty-nine papers, technical reports, and theses plus the Swift language reference) were checked this way. One could not be fetched; it is listed at the end as withdrawn. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
+Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means someone fetched the paper's own PDF on 11 December 2026, extracted its text with `pdftotext` or PDFKit, and copied the quotation word for word from that text. Thirty sources (twenty-nine papers, technical reports, and theses plus the Swift language reference) were checked this way. One could not be fetched; it is listed at the end as withdrawn. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
 
 ## Checked, and quoted in the plan
 

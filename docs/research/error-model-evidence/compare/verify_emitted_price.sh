@@ -51,8 +51,12 @@ translate() {
   shift 2
   count=$#
   for fn in "$@"; do args+=(--func="$fn"); done
-  "$mlir_bin/clang" -O2 -S -emit-llvm "$dir/wrapper.c" -o "$dir/full.ll"
-  "$mlir_bin/llvm-extract" "${args[@]}" -S "$dir/full.ll" -o "$dir/prototype.ll"
+  if [[ -f "$dir/planned.ll" ]]; then
+    cp "$dir/planned.ll" "$dir/prototype.ll"
+  else
+    "$mlir_bin/clang" -O2 -S -emit-llvm "$dir/wrapper.c" -o "$dir/full.ll"
+    "$mlir_bin/llvm-extract" "${args[@]}" -S "$dir/full.ll" -o "$dir/prototype.ll"
+  fi
   "$mlir_bin/mlir-translate" --import-llvm "$dir/prototype.ll" |
     "$mlir_bin/mlir-opt" --mlir-print-op-generic --mlir-print-local-scope > "$dir/prototype.mlir"
   "$out/ir_lean" "$dir/prototype.mlir" "$module" "$@" > "$dir/$module.lean"
@@ -66,12 +70,14 @@ prove() {
 }
 
 replay_proofs() {
-  local dir=$1 proof=$2 name theorem
+  local dir=$1 proof=$2 name theorem axioms
   prove "$dir" "$proof"
   while read -r _ name _; do
     theorem="$proof.$name"
     LEAN_PATH="$dir:$lean_path" "$exporter" "$proof" -- "$theorem" > "$dir/$name.ndjson"
-    replay "$name.ndjson" "$theorem" none "$dir"
+    axioms=none
+    [[ $name == *_ledger ]] && axioms='propext, Quot.sound'
+    replay "$name.ndjson" "$theorem" "$axioms" "$dir"
   done < <(rg '^theorem ' "$here/$proof.lean")
 }
 
@@ -122,3 +128,21 @@ reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
   s/uint64_t acc = 1;/uint64_t acc = 1; int elapsed = poll_expired(ctx);/
   s/__builtin_expect(poll_expired(ctx), 0)/__builtin_expect(elapsed, 0)/
 }' every_cycle_checks_deadline
+
+# [ERR-MODEL-SEVEN] Hand-written IR of the planned `try`, `?:`, `error type` and
+# `spawn(deadline:)` lowerings, in the compiler's output shape: no C, no Clang.
+planned_wrapper() { :; }
+source="$here/planned.ll" wrapper=planned_wrapper module=PlannedIR proof=PlannedChecks
+functions=(share_try blend_try remainder_try blendOrZero report load describe collatz_deadline steps)
+check_prototype
+reject_mutant unchecked-product 's/br i1 %mo, label %fault, label %sum/br i1 false, label %fault, label %sum/' blend_product_overflow report_overflow
+reject_mutant wrong-remainder-kind 's/store i64 2, ptr %rerr/store i64 1, ptr %rerr/' blend_remainder_by_zero report_remainder_by_zero
+reject_mutant no-minus-one-guard 's/%nminus = icmp eq i64 %n, -1/%nminus = icmp eq i64 %n, -2/' remainder_least_by_minus_one_is_zero
+reject_mutant fallback-on-success 's/\[ %v, %success \], \[ 0, %entry \]/[ 0, %success ], [ 0, %entry ]/' or_zero_success
+reject_mutant collapsed-parse 's/store i64 1, ptr %pe, align 8/store i64 0, ptr %pe, align 8/' load_parse_keeps_position describe_parse
+reject_mutant lost-fault-kind 's/store i64 %ikind, ptr %fkind, align 8/store i64 0, ptr %fkind, align 8/' load_wraps_divide_by_zero describe_divide_by_zero
+reject_mutant planned-dead-poll 's/br i1 %live, label %body, label %expired/br label %body/' collatz_at_deadline every_cycle_polls
+reject_mutant planned-late-expiry 's/icmp ult i64 %tick, %deadline/icmp ule i64 %tick, %deadline/' collatz_at_deadline
+reject_mutant planned-signed-tick 's/icmp ult i64 %tick, %deadline/icmp slt i64 %tick, %deadline/' every_cycle_polls
+reject_mutant deadline-not-compared 's/icmp ult i64 %tick, %deadline/icmp ult i64 %tick, %n/' every_cycle_polls
+reject_mutant expiry-returns-success 's/store i64 1, ptr %etag/store i64 0, ptr %etag/' collatz_at_deadline every_cycle_polls

@@ -9,11 +9,11 @@ The proofs, programs, measurements and sources behind the [error model plan](../
 make _check_fiber_proofs                                   # deadline theorems in Osprey's own proof kernel
 bash docs/research/error-model-evidence/verify_osprey_kernel.sh # cross-rule models and targeted mutants
 bash docs/research/error-model-evidence/compare/compare.sh # one checked expression in C, Rust, Swift, Go
-bash docs/research/error-model-evidence/compare/verify_emitted_price.sh # checked arithmetic and deadline prototype IR
+bash docs/research/error-model-evidence/compare/verify_emitted_price.sh # checked arithmetic, deadline prototype and planned lowering IR
 bash scripts/proof/safety-ir-lean.sh "$(command -v osprey)" # Osprey-emitted checked-arithmetic IR
 ```
 
-Binaries go to a temporary folder and are removed. On 11 December 2026, on Apple M4 Max with Osprey 0.39.2 and Lean 4.25.0, `run_all.sh` checked all 201 theorems in the seven top-level Lean files. The [dossier](PROOF-DOSSIER.md) includes 55 more theorems in five files covered by the deadline and emitted-IR gates. The fiber gate completed 99 axiom-free replays across GC, ARC and WebAssembly. It rejected seven deadline mutants, three lifetime mutants, and one deadlock mutant. The emitted prototype gate uses the repository compiler by default or the compiler specified by `OSPREY_BIN`.
+Binaries go to a temporary folder and are removed. On 11 December 2026, on Apple M4 Max with Osprey 0.39.2 and Lean 4.25.0, `run_all.sh` checked all 201 theorems in the seven top-level Lean files. The [dossier](PROOF-DOSSIER.md) includes 93 more theorems in six files covered by the deadline and emitted-IR gates. The fiber gate completed 99 axiom-free replays across GC, ARC and WebAssembly. It rejected seven deadline mutants, three lifetime mutants, and one deadlock mutant. The emitted prototype gate uses the repository compiler by default or the compiler specified by `OSPREY_BIN`.
 
 The cross-rule replay checks 90 named theorems on each of the GC, ARC and WebAssembly kernels. All 43 theorems in the core module used no axioms. Five targeted mutants failed in their expected theorems. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
 
@@ -24,7 +24,7 @@ The cross-rule replay checks 90 named theorems on each of the GC, ARC and WebAss
 | What does the code look like, and what does it cost? | [examples.md](examples.md) |
 | Which theorem or program backs which rule? | [PROOF-DOSSIER.md](PROOF-DOSSIER.md) |
 | Which papers were read, what do they say, and where do they disagree? | [citations.md](citations.md) |
-| What did the final reviewers accept, and which counterexamples forced fixes? | [Adversarial review record](history/pi-verdicts-final.md) |
+| Review record: verdicts and the counterexamples that forced fixes | [Adversarial review record](history/pi-verdicts-final.md) |
 | What was tried and thrown out before Draft 7? | [history/](history/) |
 
 ## Proofs
@@ -42,11 +42,12 @@ Every one of the plan's twelve rules has named kernel-checked theorems about a m
 | [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, unconditional guarded divisor-1 safety, deadline abort through `try`, spawn/daemon & `div`-arm gates, ownership, and nominal error classification | Osprey's proof kernel (all 43 theorems, `axioms: none`, 5 targeted mutants) |
 | [EmittedPriceChecks.lean](compare/EmittedPriceChecks.lean) | Emitted Clang LLVM IR of `compare/try_expr.c` translated via MLIR + `ir_lean` | Osprey's proof kernel (emitted IR + 2 guard mutants) |
 | [EmittedDeadlineChecks.lean](compare/EmittedDeadlineChecks.lean) | Expiry at a poll or at result commit, unsigned clock comparison, and effective expiry guards on loops and return paths in Clang's emitted prototype | Osprey's proof kernel (emitted IR + late expiry, unchecked commit, discarded clock read and hoisted clock mutants) |
+| [PlannedChecks.lean](compare/PlannedChecks.lean) | Hand-written IR of the planned `try`, `?:`, `error type` and `spawn(deadline:)` lowerings ([planned.ll](compare/planned.ll)): each fault kind and its order, `MIN % -1 = 0`, the lazy fallback, a nested error type keeping its case and position, and an unsigned deadline check on every loop cycle. The compiler does not emit this IR yet | Osprey's proof kernel (all 38 theorems + 11 mutants) |
 | [ResumeAtDeadline.lean](probes/ResumeAtDeadline.lean) | Resumption and result-commit boundary examples, plus cancellation and continuation release | Lean and the expiry-resumption theorem in Osprey's proof kernel |
 | [FiberDeadline.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | Rule 12: no well-founded effect tree runs for ever; a fiber with a deadline reaches a final state within a bound | Osprey's proof kernel (`axioms: none`, 6 mutants) |
 | [FiberDeadlineService.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean) | Deadline termination with bounded service, and arbitrary delay without it | Osprey's proof kernel (`axioms: none`, 1 mutant) |
 
-Count the theorems with `grep -c '^ *theorem ' <file>`; the total moves as reviewers add proofs. None uses `sorry`, `native_decide` or a custom axiom. The Lean-checked files use `propext`, `Classical.choice` and `Quot.sound` at most, printed by `#print axioms` in each run.
+Count the theorems with `grep -c '^ *theorem ' <file>`; the total moves as proofs are added. None uses `sorry`, `native_decide` or a custom axiom. The Lean-checked files use `propext`, `Classical.choice` and `Quot.sound` at most, printed by `#print axioms` in each run.
 
 **Scope.** The design rules have formal models. The checked-expression and polling prototypes have proofs over Clang-generated LLVM. The poll proof treats each clock load as a read from the interpreter's supplied memory. Clock publication and scheduler service remain runtime obligations. The checked-arithmetic fixture has proofs over optimized Osprey-generated LLVM, including first-fault behavior for a composed multiply and add. The compiler implementation must connect each new rule to Osprey-emitted code through `ir_lean` and the proof-coverage floor.
 
@@ -56,4 +57,4 @@ Count the theorems with `grep -c '^ *theorem ' <file>`; the total moves as revie
 - `bench_*.c` and [bench_gpu_metal_live.m](bench_gpu_metal_live.m) are prototypes of the lowering, not compiler output: explicit context against jump buffers and tagged returns on native and WebAssembly, deep 12-op `try` and Rule 12 loop-poll costs ([bench_elegance_perf.c](bench_elegance_perf.c)), and both functional checks and an 8,388,608-lane GPU throughput benchmark on Metal hardware.
 - [compare/](compare/) writes `try a * b + intDiv(c, d) ?: 0` as the proposed lowering and as Rust, Swift and Go spell it, checks that all four give the same checksum over 100 million inputs, and times the handler form 0.39.2 ships.
 - [differential/](differential/) builds `try a * b + intDiv(c, d)` on the released compiler from features it already has (non-resuming `Arith` arms, the fault raised in a callee) and checks it against the proved Lean evaluator and the C prototype over 20,736 boundary cases: one checksum, `1167748539688641386`, under GC and ARC.
-- [corpus_audit.sh](corpus_audit.sh) counts how the repository's own Osprey code handles `Arith` and `Result` today: 59 `Arith` arms return a literal 0 or an operand.
+- [corpus_audit.sh](corpus_audit.sh) counts how the repository's own Osprey code handles `Arith` and `Result` today: 70 `Arith` arms return a literal 0 or an operand.

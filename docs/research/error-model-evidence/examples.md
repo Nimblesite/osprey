@@ -39,7 +39,7 @@ fn both() = handle Choose { pick => listConcat(resume(true), resume(false)) }
 
 | Work | Result or compiler decision |
 | --- | --- |
-| `await(spawn try intDiv(10, 0))` | `Result<int, ArithFault>` containing `DivideByZero` |
+| `await spawn try intDiv(10, 0)` | `Result<int, ArithFault>` containing `DivideByZero` |
 | `spawn(deadline: d) try scanUntilReady()` for a `div` worker | `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>` |
 | Resume one saved copy at tick 9 with deadline 10 | The copy can resume |
 | Resume it at tick 10 with one step of budget left | The guard rejects the resume and the fiber can start cleanup |
@@ -336,12 +336,12 @@ fn firstMatch<T>(xs: List<T>, pred: fn(T) -> bool) -> Option<T> =
 // Algebraic worker: zero polls, plain `Fiber<Result<int, ArithFault>>`, one-line fan-out.
 fn spawnShare(pair: (int, int)) = spawn try intDiv(pair.0, pair.1)
 fn batchShares(pairs: List<(int, int)>) -> List<Result<int, ArithFault>> =
-    mapList(mapList(pairs, spawnShare), fn(f) => await(f))
+    mapList(mapList(pairs, spawnShare), fn(f) => await f)
 
 // Diverging (`div`) search: MUST carry a deadline (or `spawnDaemon`), polled at back-edges/calls,
 // and returns `Result<Result<Score, ArithFault>, DeadlineExceeded>`.
 fn boundedSearch(grid: Grid) -> Result<Result<int, ArithFault>, DeadlineExceeded> =
-    await(spawn(deadline: 50ms) try refineUntilConverged(grid))
+    await spawn(deadline: 50ms) try refineUntilConverged(grid)
 ```
 
 ### 7. Site-explicit total arithmetic beside checked defaults (Rule 9)
