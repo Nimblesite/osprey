@@ -106,6 +106,22 @@ theorem lossy_semantic_overtaint :
     ∃ f : Result Int String → Int, f (.success 0) = 0 ∧ f (.error "overflow") = 70 := by
   exact ⟨guardedBoundary, rfl, rfl⟩
 
+/-- Counterexample to marking EVERY `Result T E → T` (rather than only identity-success eliminators):
+    `tagParity : Result Int String → Int` maps `Success v` to `2 * v` (even) and `Error _` to `1` (odd),
+    so NO error ever collapses onto ANY success (`∀ v e, tagParity (.success v) ≠ tagParity (.error e)`),
+    and the caller recovers `failed ↔ out % 2 ≠ 0`. Similarly `tagStr : Result String String → String`
+    prefixes `"OK:"` vs `"ERR:"`. Therefore `lossy` is exact ONLY for identity-success eliminators
+    (matching `LossyCounterProofs.identity_eliminator_always_collapses`'s `hid` hypothesis!). -/
+def tagParity (r : Result Int String) : Int :=
+  match r with
+  | .success v => 2 * v
+  | .error _ => 1
+
+theorem injective_result_to_T_no_collapse (v : Int) (e : String) :
+    tagParity (.success v) ≠ tagParity (.error e) := by
+  simp only [tagParity]
+  omega
+
 /-! ## 5. Refutation of `sticky-polled`: mutual recursion never hits a loop back-edge or self-call -/
 
 def wrapSubI64 (a b : Int) : Int :=
@@ -209,6 +225,7 @@ theorem standard_abort_types_both_result_and_early_exit :
 #print axioms nonzero_not_closed_and_still_overflows
 #print axioms lossy_syntactic_bypass
 #print axioms lossy_semantic_overtaint
+#print axioms injective_result_to_T_no_collapse
 #print axioms sticky_polled_mutual_runs_past_fault
 #print axioms total_arith_div_zero_collapses
 #print axioms tunneling_captures_monomorphic_arith
