@@ -1,8 +1,7 @@
 //! Expression arguments lowering.
 use super::{
-    checked_intrinsic, fn_pointer, gen_checked_arith, gen_expr, gen_print, to_string_value,
-    with_application, with_lambda_captures, Codegen, CodegenError, Expr, FnSig, LType,
-    NamedArgument, Result, Value,
+    checked_intrinsic, gen_checked_arith, gen_expr, gen_print, to_string_value, with_application,
+    with_lambda_captures, Codegen, CodegenError, Expr, FnSig, LType, NamedArgument, Result, Value,
 };
 
 /// A call to a user-defined or runtime function. Parameter types come from
@@ -364,7 +363,7 @@ pub(super) fn eval_arg(
             }
             if ffi && (cg.fn_params.contains_key(&target) || cg.extern_params.contains_key(&target))
             {
-                return Ok(ffi_pointer(cg, &target));
+                return Ok(ffi_pointer(cg, &target, sig));
             }
             let v = gen_expr(cg, expr)?;
             value_arg(cg, v, Some(sig), ffi)
@@ -376,7 +375,7 @@ pub(super) fn eval_arg(
     }
 }
 
-fn ffi_pointer(cg: &mut Codegen, name: &str) -> Value {
+fn ffi_pointer(cg: &mut Codegen, name: &str, sig: &FnSig) -> Value {
     if cg.extern_params.contains_key(name) {
         let parameters = cg.fn_param_ltypes(name).unwrap_or_default();
         let parameters = crate::llty::comma_join(&parameters, |ty| {
@@ -385,7 +384,8 @@ fn ffi_pointer(cg: &mut Codegen, name: &str) -> Value {
         let result = cg.foreign_return(name);
         cg.add_extern(format!("declare {result} @{name}({parameters})"));
     }
-    fn_pointer(cg, name)
+    let (ret, params) = crate::expr::fn_ptr_parts(cg, name);
+    crate::closure::c_callback(cg, name, (&ret, &params), sig)
 }
 
 fn value_arg(cg: &mut Codegen, value: Value, sig: Option<&FnSig>, ffi: bool) -> Result<Value> {

@@ -237,10 +237,16 @@ pub(crate) fn mono_fn_pointer(
 /// `i64 (i64, i64, i8*)*` — return type (a `{ T, i8 }*` Result block, or the
 /// inferred scalar; `Unit` rides as `i64`) then its parameter type list.
 fn fn_ptr_type(cg: &Codegen, name: &str) -> String {
+    let (ret, params) = fn_ptr_parts(cg, name);
+    format!("{ret} ({params})*")
+}
+
+/// The return and comma-joined parameter spellings of `name`'s LLVM function type.
+pub(crate) fn fn_ptr_parts(cg: &Codegen, name: &str) -> (String, String) {
     let params = crate::llty::comma_join(&cg.fn_param_ltypes(name).unwrap_or_default(), |t| {
         t.to_string()
     });
-    format!("{} ({params})*", cg.fn_ret_spelling(name))
+    (cg.fn_ret_spelling(name), params)
 }
 
 /// LLVM requires a decimal point or exponent in a `double` literal; render a
