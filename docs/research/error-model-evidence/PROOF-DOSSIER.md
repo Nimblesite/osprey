@@ -57,7 +57,7 @@ The runner checks the Lean models, builds the prototype benchmarks and prints th
 
 ## PART 3 — THE SOURCES
 
-The sources are in [citations.md](citations.md): twenty-four whose text was opened and quoted, with what each supports and where it cuts against the plan, and seven that could not be obtained and are not evidence. The quotations themselves are in the plan under [What the literature says, quoted](../../plans/error-model.md#what-the-literature-says-quoted).
+The sources are in [citations.md](citations.md): **27 primary sources** whose PDFs/texts were opened directly and quoted word for word (with what each supports and where it cuts against the plan), and 4 paywalled/unfetched items explicitly excluded from evidence. The primary quotations are in [citations.md](citations.md) and the plan under [What the literature says, quoted](../../plans/error-model.md#what-the-literature-says-quoted).
 
 ---
 

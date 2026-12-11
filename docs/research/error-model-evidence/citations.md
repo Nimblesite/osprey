@@ -1,6 +1,6 @@
 # Sources — [ERR-MODEL-SEVEN-SOURCES]
 
-Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means OspreyClaude2 fetched the paper's own PDF on 11 December 2026, converted it with `pdftotext`, and copied the quotation from that text. A source that could not be fetched is listed at the end and is **not evidence**. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
+Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means OspreyClaude2 or NeonFx fetched the paper's own PDF on 11 December 2026, extracted its text with `pdftotext` or PDFKit, and copied the quotation word for word from that text. A source whose PDF could not be fetched is listed at the end and is **not evidence**. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
 
 ## Checked, and quoted in the plan
 
@@ -26,7 +26,7 @@ The quotations for these are in the plan under [What the literature says, quoted
 
 ## Checked after the plan's section was written
 
-These nine were first cited by NeonFx in paraphrase. Each has now been opened; the quotation is the paper's own words.
+These twelve were first cited by NeonFx in paraphrase. Each PDF has now been opened directly and checked; every quotation below is copied word for word from that PDF.
 
 **Xie and Leijen, "Generalized Evidence Passing for Effect Handlers", ICFP 2021 ([doi:10.1145/3473576](https://doi.org/10.1145/3473576)).** "we present a sequence of refinements of algebraic effects, going via multi-prompt delimited control, generalized evidence passing, yield bubbling, and finally a monadic translation into plain lambda calculus which can be compiled efficiently to many target platforms." Supports passing an explicit context and bubbling an abort outward, which is the lowering measured in [examples.md](examples.md#measured-lowering-costs). It does not measure Osprey.
 
@@ -46,18 +46,20 @@ These nine were first cited by NeonFx in paraphrase. Each has now been opened; t
 
 **Henriksen and others, "Futhark: Purely Functional GPU-Programming with Nested Parallelism and In-Place Array Updates", PLDI 2017 ([PDF](https://futhark-lang.org/publications/pldi17.pdf)).** "dynamic checks (much like bounds checks) are automatically inserted inside the map, but they can often be sliced/hoisted out of the map itself and checked in advance". Correction on the record: earlier evidence files credited this paper with the device failure slot claimed by compare-and-exchange and read by the host. That mechanism is not in this paper. It is in Henriksen's "Bounds Checking on GPU", listed above.
 
+**Brachthäuser, Schuster and Ostermann, "Effects as Capabilities: Effect Handlers and Lightweight Effect Polymorphism", PACMPL 4 (OOPSLA 2020), Art. 126 ([doi:10.1145/3428194](https://doi.org/10.1145/3428194); extended TR "Effekt: Lightweight Effect Polymorphism for Handlers", Univ. Tübingen, Oct 2020, [archived PDF](https://web.archive.org/web/2023/https://se.informatik.uni-tuebingen.de/publications/brachthaeuser20effekt.pdf)).** "Effect systems extend the guarantees of programming languages from type safety to effect safety: all effects (e.g., exceptions) are eventually handled, and they are not accidentally handled by the wrong handler." And: "To guarantee effect safety, we separate functions from values and treat all functions as second-class." Directly backs rule 5's second-class handler instance discipline closed under capture: instances and closures capturing them can be passed down and called, never returned, stored or spawned.
+
+**Biernacki, Piróg, Polesiuk and Sieczkowski, "Handle with Care: Relational Interpretation of Algebraic Effects and Handlers", PACMPL 2 (POPL 2018), Art. 8 ([PDF](https://www.ii.uni.wroc.pl/~dabi/publications/POPL18/biernacki-al-popl18.pdf)).** "In order to explore the potential of algebraic effects in a programming language more fully, we introduce a new construct, lift, written [−]_l, which dynamically creates a new occurrence of a particular effect l in the type, pushing the original occurrences deeper in the row." Directly backs rule 5's `mask` for isolating nested handlers of the same exported effect.
+
+**Biernacki, Piróg, Polesiuk and Sieczkowski, "Binders by Day, Labels by Night: Effect Instances via Lexically Scoped Handlers", PACMPL 4 (POPL 2020), Art. 48 ([doi:10.1145/3371116](https://doi.org/10.1145/3371116); [author PDF](https://ii.uni.wroc.pl/~ppolesiuk/papers/popl20.pdf)).** "In this paper, we propose a solution based on lexically scoped effects in which each use (an “instance”) of an effect can be singled out by name, bound by an enclosing handler and tracked in the type of the expression." And: "We formalise our core results in Coq, and introduce an experimental surface-level programming language to show that our approach is applicable in practice." Directly backs rule 5's `handle E as cap` with fresh runtime identity per entry/resumption.
+
 ## Not checked: not evidence
 
-These were cited in earlier evidence files. Their PDFs could not be fetched on 11 December 2026 (publisher pages returned HTML or refused), so nothing in the plan may rest on them until someone opens them.
+These four were cited in earlier evidence files. Their PDFs could not be fetched on 11 December 2026 (paywalled or unreachable), so nothing in the plan rests on them:
 
-- Brachthäuser, Schuster and Ostermann, "Effects as Capabilities", OOPSLA 2020. Cited for rule 5's second-class instances, with a quotation that has not been compared with the paper.
-- Biernacki, Piróg, Polesiuk and Sieczkowski, "Handle with Care", POPL 2018, and "Binders by Day, Labels by Night", POPL 2020. Cited for `mask` and lexically scoped instances.
-- Leijen, "Algebraic Effect Handlers with Resources and Deep Finalization", MSR-TR-2018-10. Cited for multishot against `finally`.
-- Filinski, "Representing Monads", POPL 1994. Cited for `try` as reification.
-- Cabral and Marques, "Exception Handling: A Field Study in Java and .NET", ECOOP 2007. Cited for rule 7.
+- Leijen, "Algebraic Effect Handlers with Resources and Deep Finalization", MSR-TR-2018-10. Cited for multishot against `finally`; rule 11 stands instead on the checked papers (Ahman & Bauer ESOP 2020, Tang et al. POPL 2024, van Rooij & Krebbers POPL 2025), `many_spanning_finally_releases_twice`, and `probe_many_finally_twice.osp`.
+- Filinski, "Representing Monads", POPL 1994. Cited for `try` as reification; rule 2 stands instead on Plotkin & Pretnar LMCS 2013, Peyton Jones et al. PLDI 1999, Leijen POPL 2017, and `TrySurfaceProofs.lean`.
+- Cabral and Marques, "Exception Handling: A Field Study in Java and .NET", ECOOP 2007. Cited for rule 7; rule 7 stands instead on Yuan et al. OSDI 2014, de Pádua & Shang MSR 2018, Maranget JFP 2007, Cardelli POPL 1997, and `TrySurfaceProofs.lean`.
 - Rice, 1953. Cited for the undecidability of a semantic lossy marker. The plan's case against that marker rests on the Lean counterexamples in [ErrorModelProofs.lean](ErrorModelProofs.lean) and [LossyCounterProofs.lean](LossyCounterProofs.lean), not on this citation.
-
-Rule 5 does not depend on the unchecked sources: its evidence is Zhang and Myers above, the theorems `same_name_other_declaration_never_captures` and `generative_decl_no_capture`, and the probe `kill_instance_site_collision.osp`.
 
 ## What no source backs
 
