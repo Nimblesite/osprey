@@ -76,10 +76,8 @@ before code generation, and a trace naming them would describe code the binary
 does not contain
 ([STAGE-RESIDUE](../language/0017-AlgebraicEffects.md#zero-residue--stage-residue)).
 
-For a continuation resumed at most once the trace is a straight line and adds
-context to the physical stack. For a multi-shot continuation it is the only
-stack that corresponds to the source, because the physical stack after a second
-resume describes a control path no source line expresses. Debug builds (and
+A continuation resumes at most once, so the trace is a straight line that adds
+context to the physical stack. Debug builds (and
 release builds with `--arith-trace`) also record the last `ArithFault` raise
 site out-of-band beside the value so the debugger inspects the live stack and
 site without altering `ArithFault`'s single-field type

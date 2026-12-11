@@ -351,22 +351,17 @@ innermost live frame outward, including under nested partial handlers.
 
 `finally => cleanup` in a handler is a `Unit` cleanup clause. It runs exactly
 once when that activation ends: normal completion, abandonment, cancellation or
-an abort from the body, a `once` arm, or a `many` arm before it resumes. Every
+an abort from the body or a `once` arm before it resumes. Every
 abort releases every captured environment on its way out. On normal completion
 the return clause runs first.
 
 `[EFFECTS-FINALLY-TOTAL]` A `finally` clause performs no control operation (no
-unhandled abort, `once` or `many` in its row) and has no `div`, so cleanup never
+unhandled abort or `once` in its row) and has no `div`, so cleanup never
 raises a second failure or blocks forever. Cleanup that can fault handles it
 inside the clause with `try`. A handler arm has no `div` either; `resume` is not
 charged to the arm.
 
-A shared delimiting activation remains alive while any captured continuation or
-active branch retains it. Each inner branch scope finalizes once when that
-branch finishes or is abandoned; the shared activation finalizes once after its
-last active branch ends. Capturing `many` does not implicitly clone an affine
-resource or copy a finalizer's authority to release a shared resource. Nested
-finalizers execute inner to outer, once each.
+Nested finalizers execute inner to outer, once each.
 
 Runtime handlers register their cleanup on a per-thread finalizer stack before
 the activation starts. Normal completion runs the top entry after the return
@@ -462,11 +457,11 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## WebAssembly — [STAGE-WASM]
 
-`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Multi-shot (`many`) control is supported on wasm32 without exception ([MULTI-WASM-MANY]). Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` outside every `many` region depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` outside `many` until Draft 7 lands).
+`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` until Draft 7 lands).
 
 ### Multiplicity on wasm32 — [MULTI-WASM]
 
-`[MULTI-WASM]` Continuation semantics are independent of the target. Every backend, wasm32 included, MUST run `many` ([MULTI-WASM-MANY]); no backend may lack it. For `once` outside a `many` region (and shipped `abort` outside `many` until Draft 7 lands), a backend without the required capability MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
+`[MULTI-WASM]` Continuation semantics are independent of the target. A backend without the one-shot capability a `once` continuation needs (and shipped `abort` until Draft 7 lands) MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
 
 | Operation shape | Backend obligation |
 |---|---|
@@ -474,16 +469,6 @@ Source validation evidence, mutation authority and replay-relevant operation and
 | Dynamic value | Value dispatch without capturing a continuation |
 | Control `abort` | Non-local transfer plus exact-once cleanup on every target (no continuation capture under [ERR-MODEL-SEVEN](../../plans/error-model.md)) |
 | Control `once` | Second-class affine continuation (no escape) |
-| Control `many` | Reusable continuation with independent branches, on every target ([MULTI-WASM-MANY]) |
-
-`[MULTI-WASM-MANY]` wasm32 fully supports multi-shot continuations. This is an invariant of the language, with no exception:
-
-- A program whose `many` regions compile and run on a native target MUST compile and run on wasm32, and MUST print the same bytes.
-- The compiler MUST NOT reject a `many` operation, its handler, or any effect a `many` region captures on wasm32 for want of a continuation capability. A `many` continuation is an ordinary heap closure that the compiler writes, so it needs no stack switching, no threads and no platform primitive ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)).
-- An effect whose handler sits between a `many` request and the handler that answers it is captured with it and runs the same way, so a `once` or non-resuming `control` operation inside a `many` region is supported on wasm32 too.
-- A `many` program MUST NOT be skipped, downgraded to `once`, or given a separate expected output on wasm32. The test corpus runs every `many` program under GC, ARC and wasm32 against one golden, and that run is a required CI check ([CI-MULTISHOT-WASM](../compiler/0022-WebAssemblyTarget.md#effect-support-wasm-target-effects)).
-
-A `once` continuation outside every `many` region still needs the target's one-shot stack primitive and is rejected by name until wasm32 provides it. That limit never applies to `many`.
 
 ## Reactive signals — [STAGE-SIGNALS]
 
@@ -644,7 +629,7 @@ The [accepted release examples](../../research/error-model-evidence/probes/probe
 
 ## Cost model — [MULTI-COST]
 
-`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A `many` continuation MUST use a representation every target runs, with no machine-stack copying ([MULTI-WASM-MANY]). One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
+`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
 
 `[MULTI-COST-ABORT]` Dropping a continuation runs the finalizers of abandoned regions in nesting order and releases every owned operand. The rule applies to early exit, cancellation and abort. A successful resume transfers ownership appropriately; it must not make finalizers run twice. [EFFECTS-FINALIZATION] owns lifetime and ordering; [CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally) owns cancellation shielding.
 
