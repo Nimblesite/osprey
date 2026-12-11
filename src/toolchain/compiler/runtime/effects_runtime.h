@@ -21,6 +21,7 @@ typedef struct HandlerSnapshot HandlerSnapshot;
 
 size_t __osprey_handler_try_snapshot(HandlerSnapshot **out);
 HandlerSnapshot *__osprey_handler_snapshot(void);
+void __osprey_handler_snapshot_free(HandlerSnapshot *snap);
 void __osprey_handler_restore(HandlerSnapshot *snap);
 int64_t __osprey_handler_run_snapshot(HandlerSnapshot *snap, int64_t (*body)(void *), void *env);
 

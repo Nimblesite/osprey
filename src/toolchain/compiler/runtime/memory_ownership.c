@@ -114,6 +114,8 @@ static inline void own_take(OspArcHdr *h) {
   }
 }
 
+const bool osp_mem_counts_shared_environments = false;
+
 void osp_retain(void *o) {
   if (!o) {
     return;

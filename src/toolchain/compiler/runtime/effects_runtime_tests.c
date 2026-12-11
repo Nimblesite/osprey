@@ -170,13 +170,37 @@ static void t_snapshot_restore(void) {
   CHECK(snap != NULL);
   push_ok(OP_C, fn_a, NULL);
   CHECK(__osprey_handler_depth() == 3);
-  __osprey_handler_restore(snap); // frees snap
+  __osprey_handler_restore(snap); // installs snap with its references
   CHECK(__osprey_handler_depth() == 2);
   CHECK(__osprey_handler_lookup(OP_C) == NULL);
   CHECK(__osprey_handler_lookup(OP_B) == (void *)fn_b);
   CHECK(__osprey_handler_lookup_env(OP_A) == &env_a);
   CHECK(__osprey_handler_pop() == 0 && __osprey_handler_pop() == 0);
   __osprey_handler_restore(NULL); // tolerated
+}
+
+// [MEM-FIBER-ISOLATION] A copied handler environment can outlive the
+// activation that originally owned it.
+static void t_snapshot_keeps_environment_alive(void) {
+  size_t before = osp_arc_live_objects();
+  for (int installed = 0; installed < 2; installed++) {
+    void *env = osp_alloc_tagged(16, OSP_MEM_RAW);
+    push_ok(OP_A, fn_a, env);
+    push_ok(OP_B, fn_b, env);
+    HandlerSnapshot *snapshot = __osprey_handler_snapshot();
+    CHECK(__osprey_handler_pop() == 0 && __osprey_handler_pop() == 0);
+    osp_release(env);
+    CHECK(osp_arc_live_objects() == before + 1);
+    if (installed) {
+      __osprey_handler_restore(snapshot);
+      CHECK(__osprey_handler_lookup_env(OP_B) == env);
+      CHECK(__osprey_handler_pop() == 0 && __osprey_handler_pop() == 0);
+      __osprey_handler_stack_cleanup();
+    } else {
+      __osprey_handler_snapshot_free(snapshot);
+    }
+    CHECK(osp_arc_live_objects() == before);
+  }
 }
 
 // After cleanup the thread's stack re-initializes lazily and works again.
@@ -479,6 +503,7 @@ int main(void) {
   t_operation_id_bound();
   t_overflow_exact();
   t_snapshot_restore();
+  t_snapshot_keeps_environment_alive();
   t_cleanup_reinit();
   t_coro_ping_pong();
   t_mailbox_owns_managed_slots();

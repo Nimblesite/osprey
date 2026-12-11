@@ -58,6 +58,9 @@ int64_t osp_mem_string_length(const void *p);
 // sentinel must print (under OSPREY_ARC_DEBUG) even for a program that never
 // allocates, or the harness cannot tell "no leaks" from "never audited".
 void osp_mem_boot(void);
+// Shared effect environments have reference-counted owners in ARC. GC traces
+// the snapshot itself, and ownership-mode environments are lexical borrows.
+extern const bool osp_mem_counts_shared_environments;
 // Guards the calling thread's stack: recursion past it ends by name (stack_guard.h).
 void osp_stack_guard_arm(void);
 

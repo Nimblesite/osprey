@@ -187,6 +187,7 @@ void *__osprey_coro_new(void *env) {
 static void coro_thread_cleanup(void *raw) {
     CoroStartArgs *args = raw;
     __osprey_handler_stack_cleanup();
+    __osprey_handler_snapshot_free(args->snapshot);
     // Before `done` wakes the host: an exiting stack must never block a collection.
     osp_mem_baton_thread_exit();
     osp_prof_thread_unregister();
@@ -247,6 +248,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     osp_mem_baton_prepare();
 
     if (osp_thread_start(&coro->thread, __osprey_coro_thread, args, false) != 0) {
+        __osprey_handler_snapshot_free(args->snapshot);
         free(args);
         fprintf(stderr, "FATAL: Failed to start effect continuation thread\n");
         abort();

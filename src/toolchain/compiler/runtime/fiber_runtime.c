@@ -134,9 +134,7 @@ static void fiber_free(Held *held) {
     osp_release((void *)(uintptr_t)fiber->result);
   }
   osp_release(fiber->env); // never ran: the capture cell is still the runtime's
-  if (fiber->handler_snapshot != NULL) {
-    osp_mem_scanned_free(fiber->handler_snapshot);
-  }
+  __osprey_handler_snapshot_free(fiber->handler_snapshot);
   pthread_mutex_destroy(&fiber->mutex);
   pthread_cond_destroy(&fiber->cond);
   osp_mem_scanned_free(fiber);

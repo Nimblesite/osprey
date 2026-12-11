@@ -60,6 +60,7 @@ typedef struct {
     int evidence[OSP_MAX_OPERATION_IDS];  // operation id -> innermost live entry
     int top;  // Index of top element (-1 means empty)
     HandlerScope *suspended;
+    HandlerSnapshot *inherited;
 } HandlerStack;
 
 struct HandlerScope {
@@ -96,6 +97,7 @@ static void ensure_handler_stack_initialized(void) {
         g_handler_stack->refused = 0;
         g_handler_stack->top = -1;
         g_handler_stack->suspended = NULL;
+        g_handler_stack->inherited = NULL;
         clear_evidence(g_handler_stack);
     }
 }
@@ -463,9 +465,11 @@ void __osprey_handler_stack_cleanup(void) {
             g_handler_stack->suspended = scope->previous;
             free(scope);
         }
+        HandlerSnapshot *inherited = g_handler_stack->inherited;
         free(g_handler_stack->stack);
         free(g_handler_stack);
         g_handler_stack = NULL;
+        __osprey_handler_snapshot_free(inherited);
     }
 }
 
@@ -474,6 +478,16 @@ struct HandlerSnapshot {
     int count;
     HandlerEntry entries[];
 };
+
+void __osprey_handler_snapshot_free(HandlerSnapshot *snap) {
+    if (!snap) return;
+    if (osp_mem_counts_shared_environments) {
+        for (int i = 0; i < snap->count; i++) {
+            osp_release(snap->entries[i].env);
+        }
+    }
+    free(snap);
+}
 
 // Copy the current thread's handler stack into *out (called in the parent before
 // a spawn). An empty stack needs no copy: *out is NULL and restoring NULL keeps a
@@ -489,6 +503,11 @@ size_t __osprey_handler_try_snapshot(HandlerSnapshot **out) {
     if (snap == NULL) return bytes;
     snap->count = depth;
     memcpy(snap->entries, g_handler_stack->stack, (size_t)depth * sizeof(HandlerEntry));
+    if (osp_mem_counts_shared_environments) {
+        for (int i = 0; i < depth; i++) {
+            osp_retain(snap->entries[i].env);
+        }
+    }
     *out = snap;
     return 0;
 }
@@ -505,8 +524,8 @@ HandlerSnapshot *__osprey_handler_snapshot(void) {
 }
 
 // Restore a snapshot into the current thread's handler stack (called at fiber thread start)
-// Frees the snapshot after restoring. The stack's evidence is rebuilt from the
-// restored entries, so their origin thread's slots never leak across.
+// The installed stack owns the incoming snapshot and its environments.
+// Evidence is rebuilt here so the origin thread's slots never leak across.
 void __osprey_handler_restore(HandlerSnapshot *snap) {
     if (snap == NULL) return;
     ensure_handler_stack_initialized();
@@ -519,7 +538,9 @@ void __osprey_handler_restore(HandlerSnapshot *snap) {
     g_handler_stack->top = count - 1;
     clear_evidence(g_handler_stack);
     link_range(g_handler_stack, 0, count);
-    free(snap);
+    HandlerSnapshot *previous = g_handler_stack->inherited;
+    g_handler_stack->inherited = snap;
+    __osprey_handler_snapshot_free(previous);
 }
 
 // [EFFECTS-FIBER-PERFORM] A worker can run on its awaiter's thread. In that

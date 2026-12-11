@@ -511,6 +511,24 @@ theorem queued_worker_restores_caller_evidence {T : Type}
     (worker : FiberEvidence → T × FiberEvidence) :
     (runInSnapshot caller snapshot worker).2 = caller := rfl
 
+/-! [MEM-FIBER-ISOLATION] Each copied ARC handler entry keeps one reference. -/
+
+def retainEntries : Nat → Nat → Nat
+  | 0, references => references
+  | count + 1, references => Nat.succ (retainEntries count references)
+
+def releaseEntries : Nat → Nat → Nat
+  | 0, references => references
+  | count + 1, references => releaseEntries count (Nat.pred references)
+
+theorem snapshot_holds_environment_after_activation_exits :
+    Nat.pred (retainEntries 1 1) = 1 := rfl
+
+theorem snapshot_release_balances_all_copied_references :
+    ∀ count references, releaseEntries count (retainEntries count references) = references
+  | 0, _ => rfl
+  | count + 1, references => snapshot_release_balances_all_copied_references count references
+
 /-! [MULTI-DECL-ABORT-RESULT] Joining an unreachable arm contributes no value. -/
 
 def joinNeverLeft {T : Type} : Sum Empty T → T
