@@ -1,14 +1,6 @@
 # Draft 7 gaps
 
-The signed Draft 7 (`a7f5b1eea`) leaves these gaps. Each one needs your decision before implementation.
-
-Since that time, several changes have been added to specs and plans, but the newer changes have not been signed off on.
-
-## Instructions
-
-- Address the gaps listed here and get sign-off on the changes between all agents before continuing on to any further spec/plan edits.
-- Ignore current changes in the specs. They are not valid until we have sign-off.
-- Create a new document that specifies the changes for these gaps.
+This is the original review list for Draft 7 (`a7f5b1eea`). The [unanimously approved gap resolution](gap-resolution.md) records the decisions and acceptance checks.
 
 ## Gaps
 
