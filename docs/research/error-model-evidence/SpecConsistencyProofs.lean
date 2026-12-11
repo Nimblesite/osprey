@@ -29,6 +29,8 @@
       running each finalizer once.
   10. [ERR-RESULT] / [BUILTIN-STRING-REPEAT] (0004, 0012): `Option<out T>`
       coerces payloads and keeps the variant; `repeat(s, 0)` is `Success ""`.
+  11. [ARITH-EFFECT] / [BUILTIN-INTDIV] (0002, 0004, 0037): int `/` answers
+      `float` and never overflows; `intDiv` overflows only at `MIN / -1`.
 -/
 
 namespace SpecConsistency
@@ -435,5 +437,38 @@ theorem repeat_zero_is_empty {C : Type} (s : List C) : repeatStr s 0 = .success 
 
 theorem repeat_negative_fails {C : Type} (s : List C) (k : Nat) :
     repeatStr s (.negSucc k) = .failure () := rfl
+
+/-! ## 11. Integer `/` answers `float` — [ARITH-EFFECT], [BUILTIN-INTDIV] -/
+
+/-- The faults `a / b` can raise on two `int`s: the operands promote to
+    `float`, so only a zero divisor faults. -/
+def slashFault : Int → Opt ArithKind
+  | 0 => .some .divideByZero
+  | _ => .none
+
+def intBeq : Int → Int → Bool
+  | .ofNat a, .ofNat b => Nat.beq a b
+  | .negSucc a, .negSucc b => Nat.beq a b
+  | _, _ => false
+
+/-- `intDiv` at a width whose most negative value is `-min`: `MIN / -1` overflows. -/
+def intDivFault (min : Nat) (a b : Int) : Opt ArithKind :=
+  match b with
+  | 0 => .some .divideByZero
+  | -1 => if intBeq a (Int.negSucc (min - 1)) then .some .overflow else .none
+  | _ => .none
+
+theorem slash_never_overflows (b : Int) : slashFault b = .some .overflow → False := by
+  intro h
+  match b, h with
+  | 0, h => exact Opt.noConfusion h (fun h2 => ArithKind.noConfusion h2)
+  | .ofNat (_ + 1), h => exact Opt.noConfusion h
+  | .negSucc _, h => exact Opt.noConfusion h
+
+theorem intDiv_min_neg_one_overflows (min : Nat) :
+    intDivFault (min + 1) (Int.negSucc min) (-1) = .some .overflow := by
+  show (if intBeq (Int.negSucc min) (Int.negSucc min) then _ else _) = _
+  rw [show intBeq (Int.negSucc min) (Int.negSucc min) = true from nat_beq_refl min]
+  rfl
 
 end SpecConsistency

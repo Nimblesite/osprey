@@ -13,7 +13,8 @@ Arithmetic adds `Arith` to the effect row unless proved total. The row propagate
 | Operator | int, int | float, float |
 | --- | --- | --- |
 | `+ - *`, unary `-`, `abs` | MAY abort `Overflow` | total (IEEE) |
-| `/`, `intDiv` | MAY abort `DivideByZero`, `Overflow` | MAY abort `DivideByZero` |
+| `/` (answers `float`) | MAY abort `DivideByZero`, never `Overflow` ([`slash_never_overflows`](../../research/error-model-evidence/SpecConsistencyProofs.lean)) | MAY abort `DivideByZero` |
+| `intDiv` | MAY abort `DivideByZero`, `Overflow` | — |
 | `%` | MAY abort `RemainderByZero` | MAY abort `RemainderByZero` |
 
 ## `try` — [ARITH-CHECKED]

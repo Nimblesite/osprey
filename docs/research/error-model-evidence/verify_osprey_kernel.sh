@@ -284,6 +284,11 @@ spec_mutants = [
      "      ([fin], .cancelled)",
      "cancel_reaches_main",
      "cancellation stops before main"),
+    ("slash-overflows",
+     "  | _ => .none\n\ndef intBeq",
+     "  | _ => .some .overflow\n\ndef intBeq",
+     "slash_never_overflows",
+     "int / reports Overflow"),
 ]
 spec_txt = (here / "SpecConsistencyProofs.lean").read_text()
 for src_txt, mname, old, new, theorem, why in (
