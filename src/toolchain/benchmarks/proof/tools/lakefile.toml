@@ -97,3 +97,7 @@ name = "ArcAnalysis"
 # [EFFECT-ROWS] Algebraic effect-row inference, handler discharge & entry validation.
 [[lean_lib]]
 name = "EffectRows"
+
+# [PROOF-TICTACTOE] A tic-tac-toe strategy that never loses (Osprey proof films).
+[[lean_lib]]
+name = "TicTacToe"
