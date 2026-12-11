@@ -67,6 +67,7 @@ impl Checker {
 
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
         let disc = self.infer_expr(value, env);
+        let previous_patterns = std::mem::take(&mut self.result_patterns);
         let result = self.ctx.fresh();
         let bodies = arms
             .iter()
@@ -74,6 +75,7 @@ impl Checker {
             .collect::<Vec<_>>();
         let result = self.match_result(result, bodies);
         let erasure = self.erasure(&disc);
+        self.check_failure_coverage(arms, erasure);
         if arms
             .iter()
             .any(|arm| usefulness::nested(&arm.pattern, erasure))
@@ -83,6 +85,7 @@ impl Checker {
             self.check_exhaustive(&disc, arms);
             self.check_redundant_arms(arms, &disc);
         }
+        self.result_patterns = previous_patterns;
         result
     }
 
@@ -168,6 +171,13 @@ impl Checker {
                 self.bind_list_pattern(elements, rest.as_deref(), disc, local);
             }
             Pattern::Or(alternatives) => self.bind_alternatives(alternatives, disc, local),
+        }
+        if matches!(pattern, Pattern::Binding(name) | Pattern::Constructor { name, .. } if is_result_variant(name))
+            && is_result(&self.ctx.expose(disc))
+        {
+            let _ = self
+                .result_patterns
+                .insert(std::ptr::from_ref(pattern).addr());
         }
     }
 

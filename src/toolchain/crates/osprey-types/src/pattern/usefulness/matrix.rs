@@ -6,7 +6,7 @@ use super::{Row, Space, OPEN_ROW, ROW};
 pub(super) fn column_heads(matrix: &[Row]) -> Vec<String> {
     let mut heads: Vec<String> = Vec::new();
     for row in matrix {
-        if let Some(Space::Ctor(name, _)) = row.first()
+        if let Some(Space::Ctor(name, ..)) = row.first()
             && !name.starts_with(OPEN_ROW)
             && !heads.contains(name)
         {
@@ -24,8 +24,8 @@ pub(super) fn specialize(matrix: &[Row], name: &str, arity: usize) -> Vec<Row> {
         .filter_map(|row| {
             let (head, rest) = row.split_first()?;
             let args = match head {
-                Space::Ctor(head, args) if head == name => args.clone(),
-                Space::Ctor(head, args) => project_open_row(head, args, name)?,
+                Space::Ctor(head, args, _) if head == name => args.clone(),
+                Space::Ctor(head, args, _) => project_open_row(head, args, name)?,
                 Space::Opaque(key, _) if key == name => Vec::new(),
                 Space::Any => vec![Space::Any; arity],
                 _ => return None,
@@ -37,7 +37,7 @@ pub(super) fn specialize(matrix: &[Row], name: &str, arity: usize) -> Vec<Row> {
 
 /// An earlier open row covers extensions of its fields. Reorder its slots
 /// into the target field order, filling unconstrained fields with wildcards.
-fn project_open_row(head: &str, slots: &[Space], target: &str) -> Option<Row> {
+pub(super) fn project_open_row(head: &str, slots: &[Space], target: &str) -> Option<Row> {
     let fields = head.strip_prefix(OPEN_ROW)?;
     let target = target
         .strip_prefix(OPEN_ROW)
@@ -89,7 +89,7 @@ pub(super) fn alternative_checks(space: &Space) -> Vec<(Space, Vec<Space>, Space
                 std::iter::once(own).chain(nested).collect::<Vec<_>>()
             })
             .collect(),
-        Space::Ctor(name, args) => args
+        Space::Ctor(name, args, slot_kind) => args
             .iter()
             .enumerate()
             .flat_map(|(column, arg)| {
@@ -101,7 +101,7 @@ pub(super) fn alternative_checks(space: &Space) -> Vec<(Space, Vec<Space>, Space
                             if let Some(target) = slots.get_mut(column) {
                                 *target = slot;
                             }
-                            Space::Ctor(name.clone(), slots)
+                            Space::Ctor(name.clone(), slots, *slot_kind)
                         };
                         (with(vector), before.into_iter().map(with).collect(), shown)
                     })
@@ -126,7 +126,7 @@ pub(super) fn default_rows(matrix: &[Row]) -> Vec<Row> {
 pub(super) fn rebuild(name: &str, arity: usize, witness: &[Space]) -> Row {
     let split = arity.min(witness.len());
     let (args, rest) = witness.split_at(split);
-    prepend(Space::Ctor(name.to_owned(), args.to_vec()), rest.to_vec())
+    prepend(Space::ctor(name.to_owned(), args.to_vec()), rest.to_vec())
 }
 
 pub(super) fn prepend(head: Space, rest: Row) -> Row {

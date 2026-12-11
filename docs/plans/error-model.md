@@ -26,13 +26,13 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## Continuation surface
 
-- [ ] [MULTI-DEFERRED]: reject multishot declarations in compiler and editor checks across the flavors. Replace active multishot examples and CI requirements with rejection coverage, and verify bare `control` and `control abort`.
+- [x] [MULTI-DEFERRED]: reject multishot declarations in compiler and editor checks across the flavors. Replace active multishot examples and CI requirements with rejection coverage, and verify bare `control` and `control abort`.
 
 ## Results
 
 - [ ] `Result` constructors become `Success { value }` / `Failure { error }` in the compiler, prelude, every flavor, tests and examples; `Error { message }` is deleted.
 - [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs` `result_default`); add `orDefault`, `discardError`, `mapError` (`orFail` is user code, [BLOCK-USE-RESULT]); delete `toOption`.
-- [x] `Option<T>` is the prelude type; Python flavor's `None` (`Unit` today) becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]); `input()` returns `Option<string>`.
+- [x] `Option<T>` is the prelude type. Python flavor's `None` becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]), and `input()` returns `Option<string>`.
 - [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [ ] Migrate Dart nullability (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` and Dart `throw`/`e!`/`assert` (`[FLAVOR-DART-THROW]`, `[FLAVOR-DART-NULL-CHECK]`, `[FLAVOR-DART-ASSERT]`) to declared `control abort -> never` effects (fixing ARC re-abort payload leak #470).
 
@@ -82,7 +82,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [ ] [ERR-MODEL-GAPS-GPU]: combinators handle kernel `Arith` and return `Result<_, ArithFault> ! GpuBackend` with the same lowest-index `ArithFault` kind on host and device (test two heterogeneous lane faults in both orders, `Success(Failure(...))` under outer `try`, and local recovery under inner `try`).
 - [ ] `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }`: forced-backend decline, init, compile, allocation/OOM, dispatch and readback failures abort through `GpuBackend.fail` with no host retry, crossing `try` untouched, running cleanup and reaching the selecting handler (`Result<R, GpuBackendFault>`); existing effect-boundary checks apply ([GPU-KERNEL-FAILURE](../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure), [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
 - [ ] Thread-private first-fault words, early return with safe divisor `1`, loop exit, 32-bit `atomic_min` dispatch word, chunks of `2^30 - 1` lanes.
-- [ ] Bugs: overwriting `osprey_fault` (`gpu_device_lib.metal`); `osprey_div` records the remainder fault; missing `lane_fault` breaks in `gpuFilter/Fold/Scan` (`filter_entry`, `accumulating_entry` in `gpu_device/entries.rs`); `strstr(source, "fault")` (`scanned_may_fault` in `gpu_runtime.c`); host loop aborts past `operation.finish` (`map_into` in `osprey-codegen/src/gpu.rs`).
+- [x] Device `intDiv` records `DivideByZero` across integer widths.
+- [ ] Stop `osprey_fault` overwriting the lane's first fault. Exit faulting `gpuFilter/Fold/Scan` loops, replace `scanned_may_fault` string scanning with lowering metadata, and release the host map operation before propagating its abort.
 
 ## Workflow examples
 

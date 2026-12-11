@@ -5,6 +5,7 @@
 //! means some value reaches no arm — the witness shows one. Implements
 //! [PATTERN-NESTED] and [TYPE-MATCH-EXHAUSTIVE].
 
+mod failures;
 mod matrix;
 use matrix::{
     alternative_checks, column_heads, default_rows, expand, prepend, rebuild, specialize,
@@ -22,10 +23,23 @@ use osprey_ast::{Expr, MatchArm, Pattern};
 #[derive(Clone)]
 enum Space {
     Any,
-    Ctor(String, Vec<Space>),
+    Ctor(String, Vec<Space>, ResultSlot),
     Opaque(String, String),
     /// An or-pattern: the union of its alternatives ([PATTERN-OR-EXHAUSTIVE]).
     Or(Vec<Space>),
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ResultSlot {
+    Other,
+    Omitted,
+    Explicit,
+}
+
+impl Space {
+    fn ctor(name: String, args: Vec<Self>) -> Self {
+        Self::Ctor(name, args, ResultSlot::Other)
+    }
 }
 
 /// A matrix row: one space per column.
@@ -153,12 +167,20 @@ impl Checker {
 
     fn pattern_space(&self, pattern: &Pattern, erasure: Erasure) -> Space {
         let erased = erasure.whole;
+        let result = self
+            .result_patterns
+            .contains(&std::ptr::from_ref(pattern).addr());
         match pattern {
             Pattern::Binding(name) if is_result_variant(name) => {
-                Space::Ctor(name.clone(), vec![Space::Any])
+                let slot = if result {
+                    ResultSlot::Omitted
+                } else {
+                    ResultSlot::Other
+                };
+                Space::Ctor(name.clone(), vec![Space::Any], slot)
             }
             Pattern::Binding(name) if self.names_variant(name) => {
-                Space::Ctor(name.clone(), vec![Space::Any; self.arity(name)])
+                Space::ctor(name.clone(), vec![Space::Any; self.arity(name)])
             }
             Pattern::TypeAnnotated { name, ty } if erased => {
                 // An invalid annotation provides no coverage of an erased domain.
@@ -171,7 +193,7 @@ impl Checker {
                 name,
                 fields,
                 sub_patterns,
-            } => self.constructor_space(name, fields, sub_patterns, erasure),
+            } => self.constructor_space(name, fields, sub_patterns, erasure, result),
             Pattern::Structural { fields, open } => self.row_space(fields, *open),
             // An or-pattern directly inside another is spliced in, so every
             // alternative is checked in its own context ([PATTERN-OR-EXHAUSTIVE]).
@@ -195,10 +217,10 @@ impl Checker {
         let end = if open {
             Space::Any
         } else {
-            Space::Ctor(LIST_NIL.to_owned(), Vec::new())
+            Space::ctor(LIST_NIL.to_owned(), Vec::new())
         };
         elements.iter().rev().fold(end, |tail, element| {
-            Space::Ctor(LIST_CONS.to_owned(), vec![self.space(element), tail])
+            Space::ctor(LIST_CONS.to_owned(), vec![self.space(element), tail])
         })
     }
 
@@ -210,12 +232,20 @@ impl Checker {
         fields: &[String],
         slots: &[Pattern],
         erasure: Erasure,
+        observed_result: bool,
     ) -> Space {
         if is_result_variant(name) {
             let payload = slots.first().map_or(Space::Any, |slot| {
                 self.pattern_space(slot, erasure.payload(name))
             });
-            return Space::Ctor(name.to_owned(), vec![payload]);
+            let slot = if !observed_result {
+                ResultSlot::Other
+            } else if fields.is_empty() && slots.is_empty() {
+                ResultSlot::Omitted
+            } else {
+                ResultSlot::Explicit
+            };
+            return Space::Ctor(name.to_owned(), vec![payload], slot);
         }
         let Some(info) = self.ctors.get(name) else {
             return Space::Any;
@@ -236,7 +266,7 @@ impl Checker {
                 slot.map_or(Space::Any, |slot| self.space(slot))
             })
             .collect();
-        Space::Ctor(name.to_owned(), args)
+        Space::ctor(name.to_owned(), args)
     }
 
     /// Sorted field names align structural slots regardless of their source order.
@@ -250,7 +280,7 @@ impl Checker {
             .join(",");
         let args = sorted.iter().map(|(_, slot)| self.space(slot)).collect();
         let prefix = if open { OPEN_ROW } else { ROW };
-        Space::Ctor(format!("{prefix}{name}"), args)
+        Space::ctor(format!("{prefix}{name}"), args)
     }
 
     fn arity(&self, name: &str) -> usize {
@@ -302,7 +332,7 @@ impl Checker {
             return matrix.is_empty().then(Vec::new);
         };
         match head {
-            Space::Ctor(name, args) => {
+            Space::Ctor(name, args, _) => {
                 let inner = [args.as_slice(), rest].concat();
                 let witness = self.useful(&specialize(matrix, name, args.len()), &inner)?;
                 Some(rebuild(name, args.len(), &witness))
@@ -338,7 +368,7 @@ impl Checker {
             (_, missing) => {
                 let witness = self.useful(&default_rows(matrix), rest)?;
                 let head = missing.flatten().map_or(Space::Any, |(name, arity)| {
-                    Space::Ctor(name, vec![Space::Any; arity])
+                    Space::ctor(name, vec![Space::Any; arity])
                 });
                 Some(prepend(head, witness))
             }
@@ -368,7 +398,7 @@ impl Checker {
     /// A space spelled as the Default pattern that matches it.
     fn render(&self, space: &Space) -> String {
         let (name, args) = match space {
-            Space::Ctor(name, args) => (name, args),
+            Space::Ctor(name, args, _) => (name, args),
             Space::Opaque(_, shown) => return shown.clone(),
             Space::Any => return "_".to_owned(),
             Space::Or(alternatives) => {
@@ -416,7 +446,7 @@ fn render_list(space: &Space, render: &dyn Fn(&Space) -> String) -> String {
     let mut cell = space;
     loop {
         match cell {
-            Space::Ctor(name, args) if name == LIST_CONS => {
+            Space::Ctor(name, args, _) if name == LIST_CONS => {
                 if let Some(head) = args.first() {
                     shown.push(render(head));
                 }
@@ -425,7 +455,7 @@ fn render_list(space: &Space, render: &dyn Fn(&Space) -> String) -> String {
                     None => break,
                 }
             }
-            Space::Ctor(name, _) if name == LIST_NIL => break,
+            Space::Ctor(name, ..) if name == LIST_NIL => break,
             _ => {
                 shown.push("..._".to_owned());
                 break;
@@ -452,7 +482,7 @@ fn labelled(
 
 fn literal_space(literal: &Expr) -> Space {
     let shown = match literal {
-        Expr::Bool(value) => return Space::Ctor(value.to_string(), Vec::new()),
+        Expr::Bool(value) => return Space::ctor(value.to_string(), Vec::new()),
         Expr::Integer(value) => value.to_string(),
         Expr::Float(value) => value.to_string(),
         Expr::Str(text) => format!("{text:?}"),
