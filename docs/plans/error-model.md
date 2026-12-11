@@ -278,9 +278,9 @@ show (total, parts) = match try (intDiv (total, parts))
 # osprey: flavor=python
 def show(total, parts):
     match attempt(lambda: intDiv(total, parts)):
-        case Success(value=value):
+        case Success(value):
             return f"share {value}"
-        case Failure(error=error):
+        case Failure(error):
             return f"no share: {error.kind}"
 ```
 
@@ -304,7 +304,11 @@ fn inline(a, b, c, d) = try intDiv(a * b + c, d - a) % (b + c) ?: 0       // no 
 
 fn report(a, b, c, d) = match try blend(a, b, c, d) {
     Success { value } => "blend ${value}"
-    Failure { error } => "no blend: ${error.kind}"
+    Failure { error } => match error.kind {
+        Overflow        => "too big"
+        DivideByZero    => "d equals a"
+        RemainderByZero => "b + c is zero"
+    }
 }
 ```
 
@@ -316,7 +320,10 @@ inline (a, b, c, d) = try intDiv (a * b + c, d - a) % (b + c) ?: 0
 
 report (a, b, c, d) = match try blend (a, b, c, d)
     Success value => "blend ${value}"
-    Failure error => "no blend: ${error.kind}"
+    Failure error => match error.kind
+        Overflow        => "too big"
+        DivideByZero    => "d equals a"
+        RemainderByZero => "b + c is zero"
 
 mean xs = intDiv (foldList (xs, 0, \(a, b) => a + b), length xs)
 variance xs =
