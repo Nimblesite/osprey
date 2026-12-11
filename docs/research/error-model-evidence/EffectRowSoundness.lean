@@ -1,0 +1,531 @@
+/-
+[ERR-MODEL-SEVEN] Effect rows are sound across handlers, fibers and multishot.
+
+`TrySurfaceProofs.lean` proves `try` and `?:` sound for arithmetic alone. This file
+adds what that model lacks: a user abort effect with its handler (rules 4 and 5), a
+fiber boundary (rule 8) and a multishot choice with its handler (rule 11), under one
+type-and-row checker. The theorems say that a program the checker accepts with an
+empty row returns a value: no fault, no unhandled abort and no unhandled choice is
+left at run time; that nothing but a value comes out of a fiber; and that under a
+multishot handler each branch of a `try` gets its own `Result`.
+
+It is a model of the rules, not of the compiler.
+-/
+namespace EffectRows
+
+def maxI : Int := 9223372036854775807
+def minI : Int := -9223372036854775808
+
+inductive Kind | overflow | divideByZero
+  deriving DecidableEq, Repr
+
+inductive Ty
+  | int
+  | res (t : Ty)      -- Result<t, ArithFault>
+  | pair (t : Ty)     -- the two answers of a multishot handler
+  deriving DecidableEq, Repr
+
+/-- An effect row: which of the three effects may still escape. -/
+structure Row where
+  arith : Bool
+  abort : Bool
+  choose : Bool
+  deriving DecidableEq, Repr
+
+def Row.none : Row := ⟨false, false, false⟩
+def Row.union (a b : Row) : Row := ⟨a.arith || b.arith, a.abort || b.abort, a.choose || b.choose⟩
+
+inductive Op | add | mul | div
+  deriving DecidableEq, Repr
+
+inductive Expr
+  | lit (n : Int)
+  | pick (a b : Expr)          -- `if perform Choose.pick() { a } else { b }`
+  | bin (op : Op) (a b : Expr) -- checked arithmetic
+  | try_ (e : Expr)            -- `try e`
+  | elvis (e d : Expr)         -- `e ?: d`
+  | fail (e : Expr)            -- `perform Fail.die(e)`, a user abort
+  | handleFail (e h : Expr)    -- `handle Fail { die _ => h } in e`
+  | handleChoose (e : Expr)    -- `handle Choose { pick => (resume(true), resume(false)) } in e`
+  | spawnAwait (e : Expr)      -- `await(spawn e)`
+  deriving Repr
+
+inductive Val
+  | int (n : Int)
+  | ok (v : Val)
+  | err (k : Kind)
+  | pair (a b : Val)
+  deriving DecidableEq, Repr
+
+/-- What running an expression can produce. `wrong` is a type confusion. -/
+inductive Out
+  | val (v : Val)
+  | fault (k : Kind)
+  | aborted (n : Int)
+  | noChoice          -- a `pick` with no handler in this fiber
+  | wrong
+  deriving DecidableEq, Repr
+
+def checked (z : Int) : Out :=
+  if minI ≤ z ∧ z ≤ maxI then .val (.int z) else .fault .overflow
+
+def binVal : Op → Int → Int → Out
+  | .add, x, y => checked (x + y)
+  | .mul, x, y => checked (x * y)
+  | .div, x, y => if y = 0 then .fault .divideByZero else checked (Int.tdiv x y)
+
+/-- `c` is the answer of the enclosing multishot handler, if this fiber has one. -/
+def eval (c : Option Bool) : Expr → Out
+  | .lit n => .val (.int n)
+  | .pick a b =>
+    match c with
+    | none => .noChoice
+    | some true => eval c a
+    | some false => eval c b
+  | .bin op a b =>
+    match eval c a with
+    | .val (.int x) =>
+      (match eval c b with
+       | .val (.int y) => binVal op x y
+       | .val _ => .wrong
+       | o => o)
+    | .val _ => .wrong
+    | o => o
+  | .try_ e =>
+    match eval c e with
+    | .val v => .val (.ok v)
+    | .fault k => .val (.err k)
+    | o => o
+  | .elvis e d =>
+    match eval c e with
+    | .val (.ok v) => .val v
+    | .val (.err _) => eval c d
+    | .val _ => .wrong
+    | o => o
+  | .fail e =>
+    match eval c e with
+    | .val (.int n) => .aborted n
+    | .val _ => .wrong
+    | o => o
+  | .handleFail e h =>
+    match eval c e with
+    | .aborted _ => eval c h
+    | o => o
+  | .handleChoose e =>
+    match eval (some true) e with
+    | .val v1 =>
+      (match eval (some false) e with
+       | .val v2 => .val (.pair v1 v2)
+       | o => o)
+    | o => o
+  | .spawnAwait e => eval none e   -- a fiber starts with no handlers of its spawner
+
+def typeOf : Expr → Option (Ty × Row)
+  | .lit _ => some (.int, Row.none)
+  | .pick a b =>
+    match typeOf a, typeOf b with
+    | some (ta, ra), some (tb, rb) =>
+      if ta = tb then some (ta, { Row.union ra rb with choose := true }) else none
+    | _, _ => none
+  | .bin _ a b =>
+    match typeOf a, typeOf b with
+    | some (.int, ra), some (.int, rb) => some (.int, { Row.union ra rb with arith := true })
+    | _, _ => none
+  | .try_ e =>
+    match typeOf e with
+    | some (t, r) => some (.res t, { r with arith := false })
+    | none => none
+  | .elvis e d =>
+    match typeOf e, typeOf d with
+    | some (.res t, re), some (td, rd) => if t = td then some (t, Row.union re rd) else none
+    | _, _ => none
+  | .fail e =>
+    match typeOf e with
+    | some (.int, r) => some (.int, { r with abort := true })
+    | _ => none
+  | .handleFail e h =>
+    match typeOf e, typeOf h with
+    | some (t, re), some (th, rh) =>
+      if t = th then some (t, Row.union { re with abort := false } rh) else none
+    | _, _ => none
+  | .handleChoose e =>
+    match typeOf e with
+    | some (t, r) => some (.pair t, { r with choose := false })
+    | none => none
+  | .spawnAwait e =>
+    match typeOf e with
+    | some (t, r) => if r = Row.none then some (t, Row.none) else none   -- rule 8
+    | none => none
+
+inductive HasTy : Val → Ty → Prop
+  | int (n : Int) : HasTy (.int n) .int
+  | ok {v : Val} {t : Ty} : HasTy v t → HasTy (.ok v) (.res t)
+  | err (k : Kind) (t : Ty) : HasTy (.err k) (.res t)
+  | pair {a b : Val} {t : Ty} : HasTy a t → HasTy b t → HasTy (.pair a b) (.pair t)
+
+/-- The row accounts for the outcome: a value has the type, and anything else is in the row. -/
+def Sound (c : Option Bool) (o : Out) (t : Ty) (r : Row) : Prop :=
+  match o with
+  | .val v => HasTy v t
+  | .fault _ => r.arith = true
+  | .aborted _ => r.abort = true
+  | .noChoice => r.choose = true ∧ c = none
+  | .wrong => False
+
+def Row.le (a b : Row) : Prop :=
+  (a.arith = true → b.arith = true) ∧ (a.abort = true → b.abort = true) ∧
+  (a.choose = true → b.choose = true)
+
+theorem Sound.mono {c : Option Bool} {o : Out} {t : Ty} {r r' : Row}
+    (h : Sound c o t r) (le : Row.le r r') : Sound c o t r' := by
+  cases o with
+  | val v => exact h
+  | fault k => exact le.1 h
+  | aborted n => exact le.2.1 h
+  | noChoice => exact ⟨le.2.2 h.1, h.2⟩
+  | wrong => exact h
+
+theorem checked_sound (c : Option Bool) (z : Int) (r : Row) (h : r.arith = true) :
+    Sound c (checked z) .int r := by
+  unfold checked
+  split
+  · exact HasTy.int z
+  · exact h
+
+theorem binVal_sound (c : Option Bool) (op : Op) (x y : Int) (r : Row) (h : r.arith = true) :
+    Sound c (binVal op x y) .int r := by
+  cases op
+  · exact checked_sound c _ r h
+  · exact checked_sound c _ r h
+  · show Sound c (if y = 0 then Out.fault Kind.divideByZero else checked (Int.tdiv x y)) .int r
+    split
+    · exact h
+    · exact checked_sound c _ r h
+
+/-- **Soundness.** Whatever an accepted expression does is in its type or its row. -/
+theorem sound : ∀ (e : Expr) (c : Option Bool) (t : Ty) (r : Row),
+    typeOf e = some (t, r) → Sound c (eval c e) t r := by
+  intro e
+  induction e with
+  | lit n =>
+    intro c t r h
+    simp [typeOf] at h
+    obtain ⟨rfl, rfl⟩ := h
+    exact HasTy.int n
+  | pick a b iha ihb =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i ta ra tb rb ha hb
+      split at h
+      · rename_i heq
+        simp at h
+        obtain ⟨rfl, rfl⟩ := h
+        subst heq
+        cases c with
+        | none => exact ⟨rfl, rfl⟩
+        | some b' =>
+          cases b' with
+          | true =>
+            exact (iha (some true) _ _ ha).mono
+              ⟨by intro x; simp [Row.union, x], by intro x; simp [Row.union, x], by intro _; rfl⟩
+          | false =>
+            exact (ihb (some false) _ _ hb).mono
+              ⟨by intro x; simp [Row.union, x], by intro x; simp [Row.union, x], by intro _; rfl⟩
+      · simp at h
+    · simp at h
+  | bin op a b iha ihb =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i ra rb ha hb
+      simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      have sa := iha c _ _ ha
+      have sb := ihb c _ _ hb
+      simp only [eval]
+      cases ea : eval c a with
+      | val va =>
+        rw [ea] at sa
+        cases sa with
+        | int x =>
+          cases eb : eval c b with
+          | val vb =>
+            rw [eb] at sb
+            cases sb with
+            | int y => exact binVal_sound c op x y _ rfl
+          | fault k => exact rfl
+          | aborted n => rw [eb] at sb; simp [Sound] at sb ⊢; simp [Row.union, sb]
+          | noChoice => rw [eb] at sb; simp [Sound] at sb ⊢; simp [Row.union, sb]
+          | wrong => rw [eb] at sb; exact sb
+      | fault k => exact rfl
+      | aborted n => rw [ea] at sa; simp [Sound] at sa ⊢; simp [Row.union, sa]
+      | noChoice => rw [ea] at sa; simp [Sound] at sa ⊢; simp [Row.union, sa]
+      | wrong => rw [ea] at sa; exact sa
+    · simp at h
+  | try_ e ih =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i t' r' he
+      simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      have s := ih c _ _ he
+      simp only [eval]
+      cases ee : eval c e with
+      | val v => rw [ee] at s; exact HasTy.ok s
+      | fault k => exact HasTy.err k _
+      | aborted n => rw [ee] at s; exact s
+      | noChoice => rw [ee] at s; exact s
+      | wrong => rw [ee] at s; exact s
+    · simp at h
+  | elvis e d ihe ihd =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i t' re td rd he hd
+      split at h
+      · rename_i heq
+        simp at h
+        obtain ⟨rfl, rfl⟩ := h
+        subst heq
+        have se := ihe c _ _ he
+        have sd := ihd c _ _ hd
+        simp only [eval]
+        cases ee : eval c e with
+        | val v =>
+          rw [ee] at se
+          cases se with
+          | ok hv => exact hv
+          | err k =>
+            exact sd.mono
+              ⟨by intro x; simp [Row.union, x], by intro x; simp [Row.union, x],
+               by intro x; simp [Row.union, x]⟩
+        | fault k => rw [ee] at se; simp [Sound] at se ⊢; simp [Row.union, se]
+        | aborted n => rw [ee] at se; simp [Sound] at se ⊢; simp [Row.union, se]
+        | noChoice => rw [ee] at se; simp [Sound] at se ⊢; simp [Row.union, se]
+        | wrong => rw [ee] at se; exact se
+      · simp at h
+    · simp at h
+  | fail e ih =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i r' he
+      simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      have s := ih c _ _ he
+      simp only [eval]
+      cases ee : eval c e with
+      | val v =>
+        rw [ee] at s
+        cases s with
+        | int n => exact rfl
+      | fault k => rw [ee] at s; exact s
+      | aborted n => exact rfl
+      | noChoice => rw [ee] at s; exact s
+      | wrong => rw [ee] at s; exact s
+    · simp at h
+  | handleFail e hh ihe ihh =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i t' re th rh he hhty
+      split at h
+      · rename_i heq
+        simp at h
+        obtain ⟨rfl, rfl⟩ := h
+        subst heq
+        have se := ihe c _ _ he
+        have sh := ihh c _ _ hhty
+        simp only [eval]
+        cases ee : eval c e with
+        | val v => rw [ee] at se; exact se
+        | fault k => rw [ee] at se; simp [Sound] at se ⊢; simp [Row.union, se]
+        | aborted n =>
+          exact sh.mono
+            ⟨by intro x; simp [Row.union, x], by intro x; simp [Row.union, x],
+             by intro x; simp [Row.union, x]⟩
+        | noChoice => rw [ee] at se; simp [Sound] at se ⊢; simp [Row.union, se]
+        | wrong => rw [ee] at se; exact se
+      · simp at h
+    · simp at h
+  | handleChoose e ih =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i t' r' he
+      simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      have s1 := ih (some true) _ _ he
+      have s2 := ih (some false) _ _ he
+      simp only [eval]
+      cases e1 : eval (some true) e with
+      | val v1 =>
+        rw [e1] at s1
+        cases e2 : eval (some false) e with
+        | val v2 => rw [e2] at s2; exact HasTy.pair s1 s2
+        | fault k => rw [e2] at s2; exact s2
+        | aborted n => rw [e2] at s2; exact s2
+        | noChoice => rw [e2] at s2; simp [Sound] at s2
+        | wrong => rw [e2] at s2; exact s2
+      | fault k => rw [e1] at s1; exact s1
+      | aborted n => rw [e1] at s1; exact s1
+      | noChoice => rw [e1] at s1; simp [Sound] at s1
+      | wrong => rw [e1] at s1; exact s1
+    · simp at h
+  | spawnAwait e ih =>
+    intro c t r h
+    simp only [typeOf] at h
+    split at h
+    · rename_i t' r' he
+      split at h
+      · rename_i hr
+        simp at h
+        obtain ⟨rfl, rfl⟩ := h
+        subst hr
+        have s := ih none _ _ he
+        simp only [eval]
+        cases ee : eval none e with
+        | val v => rw [ee] at s; exact s
+        | fault k => rw [ee] at s; simp [Sound, Row.none] at s
+        | aborted n => rw [ee] at s; simp [Sound, Row.none] at s
+        | noChoice => rw [ee] at s; simp [Sound, Row.none] at s
+        | wrong => rw [ee] at s; exact s
+      · simp at h
+    · simp at h
+
+/-- **No unhandled effect at run time.** A program accepted with an empty row returns a
+    value of its type: no fault, no unhandled abort, no unhandled choice, no confusion. -/
+theorem accepted_program_returns_a_value (e : Expr) (t : Ty)
+    (h : typeOf e = some (t, Row.none)) : ∃ v, eval none e = .val v ∧ HasTy v t := by
+  have s := sound e none t Row.none h
+  cases ee : eval none e with
+  | val v => rw [ee] at s; exact ⟨v, rfl, s⟩
+  | fault k => rw [ee] at s; simp [Sound, Row.none] at s
+  | aborted n => rw [ee] at s; simp [Sound, Row.none] at s
+  | noChoice => rw [ee] at s; simp [Sound, Row.none] at s
+  | wrong => rw [ee] at s; exact absurd s id
+
+/-- **Rule 8.** Whatever handlers surround the `await`, only a value comes out of an
+    accepted fiber: no fault, abort or choice crosses the boundary. -/
+theorem nothing_crosses_a_fiber_boundary (e : Expr) (c : Option Bool) (t : Ty) (r : Row)
+    (h : typeOf (.spawnAwait e) = some (t, r)) :
+    ∃ v, eval c (.spawnAwait e) = .val v ∧ HasTy v t := by
+  have s := sound (.spawnAwait e) c t r h
+  simp only [typeOf] at h
+  split at h
+  · split at h
+    · simp at h
+      obtain ⟨rfl, rfl⟩ := h
+      cases ee : eval c (.spawnAwait e) with
+      | val v => rw [ee] at s; exact ⟨v, rfl, s⟩
+      | fault k => rw [ee] at s; simp [Sound, Row.none] at s
+      | aborted n => rw [ee] at s; simp [Sound, Row.none] at s
+      | noChoice => rw [ee] at s; simp [Sound, Row.none] at s
+      | wrong => rw [ee] at s; exact absurd s id
+    · simp at h
+  · simp at h
+
+/-- Rule 8, the other half: a fiber body that can still fault is rejected. The `try`
+    has to be inside the fiber, as in `await(spawn try share(10, 0))`. -/
+theorem faulting_fiber_body_is_rejected (a b : Expr) :
+    typeOf (.spawnAwait (.bin .div a b)) = none := by
+  simp only [typeOf]
+  split
+  · rename_i t r h
+    split at h
+    · simp at h
+      obtain ⟨_, rfl⟩ := h
+      simp [Row.none]
+    · simp at h
+  · rfl
+
+/-- A fiber does not see its spawner's multishot handler. -/
+theorem fiber_body_cannot_use_spawners_choice (a b : Expr) :
+    typeOf (.handleChoose (.spawnAwait (.pick a b))) = none := by
+  simp only [typeOf]
+  split
+  · rename_i t r h
+    split at h
+    · rename_i t' r' h'
+      split at h'
+      · rename_i ta ra tb rb _ _
+        split at h'
+        · simp at h'
+          obtain ⟨_, rfl⟩ := h'
+          simp [Row.none] at h
+        · simp at h'
+      · simp at h'
+    · simp at h
+  · rfl
+
+/-- **Rule 11.** Under a multishot handler each branch of a `try` gets its own
+    `Result`: the handled expression never faults, whatever either branch does. -/
+theorem each_branch_gets_its_own_result (e : Expr) (c : Option Bool) (k : Kind) :
+    eval c (.handleChoose (.try_ e)) ≠ .fault k := by
+  simp only [eval]
+  cases e1 : eval (some true) e <;> cases e2 : eval (some false) e <;> simp
+
+/-- **Rule 2.** `try` turns a fault into a value and passes a user abort through. -/
+theorem try_passes_user_abort (e : Expr) (c : Option Bool) (n : Int) :
+    eval c (.try_ e) = .aborted n ↔ eval c e = .aborted n := by
+  simp only [eval]
+  cases eval c e <;> simp
+
+/-- **Rule 4.** A handled abort ends the handled expression and runs the arm: the
+    operand that was being computed is never given a made-up value. -/
+theorem abort_runs_the_arm (e h : Expr) (c : Option Bool) (n : Int)
+    (ab : eval c e = .aborted n) : eval c (.handleFail e h) = eval c h := by
+  simp only [eval, ab]
+
+/-- The plan's `both()` example: `[try intDiv(10, divisor())]` under `Choose`, with the
+    divisor `0` in one branch and `2` in the other. -/
+def both : Expr :=
+  .handleChoose (.try_ (.bin .div (.lit 10) (.pick (.lit 0) (.lit 2))))
+
+theorem both_is_accepted : typeOf both = some (.pair (.res .int), Row.none) := by decide
+
+theorem both_keeps_the_failure_and_the_value :
+    eval none both = .val (.pair (.err .divideByZero) (.ok (.int 5))) := by decide
+
+/-- The same through a fiber, with the fault of one branch dropped by the caller. -/
+def sweep : Expr :=
+  .spawnAwait (.handleChoose (.elvis (.try_ (.bin .div (.lit 10) (.pick (.lit 0) (.lit 2)))) (.lit 0)))
+
+theorem sweep_is_accepted : typeOf sweep = some (.pair .int, Row.none) := by decide
+
+theorem sweep_value : eval none sweep = .val (.pair (.int 0) (.int 5)) := by decide
+
+/-- A user abort raised in the first branch of a multishot handler and handled outside
+    it ends the whole handled expression: the arm's answer is the result, and the
+    second branch's `1` never appears. -/
+def abortInBranch : Expr :=
+  .handleFail (.handleChoose (.pick (.fail (.lit 7)) (.lit 1))) (.handleChoose (.lit (-1)))
+
+theorem abort_in_branch_is_accepted :
+    typeOf abortInBranch = some (.pair .int, Row.none) := by decide
+
+theorem abort_in_branch_stops_the_later_branch :
+    eval none abortInBranch = .val (.pair (.int (-1)) (.int (-1))) := by decide
+
+end EffectRows
+
+open EffectRows in
+#print axioms sound
+open EffectRows in
+#print axioms accepted_program_returns_a_value
+open EffectRows in
+#print axioms nothing_crosses_a_fiber_boundary
+open EffectRows in
+#print axioms faulting_fiber_body_is_rejected
+open EffectRows in
+#print axioms fiber_body_cannot_use_spawners_choice
+open EffectRows in
+#print axioms each_branch_gets_its_own_result
+open EffectRows in
+#print axioms try_passes_user_abort
+open EffectRows in
+#print axioms both_keeps_the_failure_and_the_value
+open EffectRows in
+#print axioms sweep_value
