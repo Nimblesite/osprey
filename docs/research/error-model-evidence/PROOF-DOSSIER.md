@@ -1,14 +1,13 @@
-# `[ERR-MODEL-SEVEN]` Master Proof Dossier: Code, Formal Proofs & Scholarly Articles
+# Error model proof dossier — [ERR-MODEL-SEVEN]
 
-**Pinned plan:** [`docs/plans/error-model.md`](../../plans/error-model.md) (Rules 1–12, commit `cc2e11022`)  
-**One-command verification (zero compiled binaries in git):**
+The [plan](../../plans/error-model.md) defines the design. The [examples](examples.md) show its source syntax and measured lowering costs.
 
 ```bash
 ./docs/research/error-model-evidence/run_all.sh
 make _check_fiber_proofs
 ```
 
-Both commands exit `0` on macOS ARM64 (Apple M4 Max, `osprey 0.39.1`/`0.39.2`, `Lean 4.25.0`, `clang 23.1.7`, `wasmtime`, `xcrun metal`).
+The runner checks the Lean models, builds the prototype benchmarks and prints the release-probe outcomes. The fiber target replays the headline theorems in Osprey's kernel on GC, ARC and WebAssembly and rejects deliberately broken models.
 
 ---
 
@@ -38,7 +37,7 @@ Both commands exit `0` on macOS ARM64 (Apple M4 Max, `osprey 0.39.1`/`0.39.2`, `
 
 ---
 
-## PART 2 — THE PROOFS (161 Kernel-Checked Theorems Across 6 Lean 4 Files, Zero `sorry`, Zero Custom Axioms)
+## PART 2 — THE PROOFS (163 Kernel-Checked Theorems Across 6 Lean 4 Files, Zero `sorry`, Zero Custom Axioms)
 
 | Proof File | Theorems | Checked By | Axioms (`#print axioms`) | What It Proves |
 |---|---:|---|---|---|
@@ -47,8 +46,8 @@ Both commands exit `0` on macOS ARM64 (Apple M4 Max, `osprey 0.39.1`/`0.39.2`, `
 | [`Draft7AdversarialProofs.lean`](Draft7AdversarialProofs.lean) | **19** | Lean 4.25.0 (`run_all.sh`) | `none` / `propext` / `Quot.sound` only | Second-class capture-closed capabilities (`second_class_capture_closed_no_dangling_perform`, `non_capture_closed_closure_dangles`), exact-once `finally`/env/multishot abort cleanup (7 theorems), Rule 7 value-based reachability (`rule7_value_check_rejects_iff_unwritten_failure_reachable`, `rule7_accepted_match_forbids_unwritten_failure_drop`), GPU lowest-failing-index host=device parity, multishot reinstalled abort & outer abort. |
 | [`GpuTryProofs.lean`](GpuTryProofs.lean) | **38** | Lean 4.25.0 (`run_all.sh`) | `none` / `propext` / `Classical.choice` / `Quot.sound` | Disproves `8edccd8f6`'s naive GPU overwrite & fake-0 loop (`gpu_8edccd8f6_nonsticky_overwrites_first_fault`, `gpu_8edccd8f6_unshortcircuited_loop_enters_on_fake_zero`); proves exact Host–GPU bisimulation across nested `try`, `?:`, `match`, `if`, `let`, `gpuGet`, `float` `/` & `%`, `fold(range)`, and scalar user aborts (`gpu_try_exact_host_equivalence`); proves real `UInt32` chunked `atomic_min` at `2^30 - 1` (`u32_pack_wraps_without_bound`, `u32_pack_toNat_eq`, `u32_pack_lt_sentinel`, `u32_chunked_dispatch_eq_host_sequential`, `reduceAtomicMin_swap`); proves all 4 combinators (`gpuMap`, `gpuFold_with_break_eq_hostFold`, `gpuScan_with_break_eq_hostScan`, `gpuFilter_with_break_eq_hostFilter`). |
 | [`TrySurfaceProofs.lean`](TrySurfaceProofs.lean) | **42** | Lean 4.25.0 (`run_all.sh`) | `none` / `propext` / `Quot.sound` (0 `native_decide`) | Pratt parser + row type soundness (`sound`, `accepted_program_returns_a_value`, `bare_arithmetic_is_rejected`), precedence A vs B (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`), Rule 3 fault kinds, lazy `?:`, and strict error-case matching (`new_case_breaks_every_strict_match`, `catch_all_takes_the_new_case`, `strict_match_runs_the_named_arm`). |
-| [`FiberDeadline.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | **29** (11 headline replayed) | **Osprey's own proof kernel** (`make _check_fiber_proofs`) on `gc`, `arc`, `wasm32` | **`axioms: none`** | Proves `forever_is_not_algebraic` (no well-founded effect tree has an infinite run), `algebraic_needs_no_deadline`, `diverging_unbounded_before_deadline`, `fiber_step_burns_fuel`, `terminal_within_bound`, `cancellation_delivered`, `done_is_final`, `done_holds_no_copies`, `not_done_can_step` — **plus 3 rejected mutants** (`nocheck`, `cleanloop`, `freeclone`). |
-| **TOTAL** | **161** | **Lean 4.25.0 + Osprey Proof Kernel** | **0 `sorry`, 0 custom axioms** | **All 12 rules of `[ERR-MODEL-SEVEN]` model-verified.** |
+| [`FiberDeadline.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | **31** (13 headline replayed) | **Osprey's own proof kernel** (`make _check_fiber_proofs`) on `gc`, `arc`, `wasm32` | **`axioms: none`** | Proves `forever_is_not_algebraic` (no well-founded effect tree has an infinite run), `algebraic_needs_no_deadline`, `diverging_unbounded_before_deadline`, `fiber_step_burns_fuel`, `terminal_within_bound`, `cancellation_delivered`, `done_is_final`, `done_holds_no_copies`, `not_done_can_step` — `expired_copies_frozen`, `expired_can_cancel` and four rejected mutants (`nocheck`, `cleanloop`, `freeclone`, `lateresume`). |
+| **TOTAL** | **163** | **Lean 4.25.0 + Osprey Proof Kernel** | **0 `sorry`, 0 custom axioms** | Model properties listed above |
 
 > **Honest Scope Disclosure:** Every theorem above proves coherence, soundness, and equivalence on **formal models** of the parser, type-and-row checker, GPU state machine, and fiber scheduler — **not yet tied to emitted LLVM/Metal IR**, because the new error model is not yet implemented in `osprey` `0.39.2`. Connecting each invariant to emitted IR via `ir_lean` / `proof-coverage` is a mandatory implementation gate as each rule lands.
 
@@ -123,4 +122,4 @@ Full detailed rule-by-rule mapping: [`scholarly-foundations.md`](scholarly-found
 
 **Multishot continuations and resources (Rules 11–12).** Earlier 2020/2021 runtimes (OCaml 5 PLDI 2021; Ahman & Bauer ESOP 2020) restricted to one-shot continuations. Modern static effect systems — **Tang et al. (POPL 2024, "Soundly Handling Linearity")** via control-flow linearity and **van Rooij & Krebbers (POPL 2025 Distinguished Paper, "Affect")** via Iris/Coq affine types — directly establish how **multi-shot continuations coexist soundly with linear/owned resources**! Osprey enforces that static separation by banning `control many` under `--memory=ownership`, forbidding spanning `finally`, and banning `div` in handler arms and `finally`. Each restriction needs compiler enforcement. [OCaml](https://arxiv.org/abs/2104.00250) · [Runners in Action](https://arxiv.org/abs/1910.11629) · [Affect](https://robbertkrebbers.nl/research/articles/affect.pdf)
 
-**Rule 12 (`cc2e11022`) rejections & remediation.** `OspreyCodex8765`, `OspreyPi5`, `OspreyPi6`, and `OspreyPi7` rejected `cc2e11022` Rule 12 on 5 concrete defects: (1) `FiberStep.resume` allowed resuming at `t = d` ([ResumeAtDeadline.lean](probes/ResumeAtDeadline.lean) — fixed via `t < d` guard on `clone` and `resume` in `FiberDeadline.lean`), (2) missing `await`/`spawn` return types (`Fiber<T>` for algebraic vs `Fiber<Result<T, DeadlineExceeded>>` for deadline `div` fibers), (3) blocking `recv`/runtime I/O vs opaque `extern` FFI (`extern` carries `div`, OS timed waits for runtime blocking ops, opaque FFI outside hard preemption & banned in `finally`), (4) `main`/`spawnDaemon` for long-lived servers + implicit clone step per resumption after the first + data-dependent finite cleanup bound `C`, and (5) C callbacks & GPU kernels rejecting `div` + `--memory=ownership` trivially having `copies = 0`. All 5 are now amended in `docs/plans/error-model.md` Rule 12 awaiting final verification alongside Claude's `FiberDeadline.lean` `t < d` update.
+**Deadline review.** At `cc2e11022`, `FiberStep.resume` accepted one final resume at the deadline. Commit `3335bba03` added the strict clock guard. The current [Lean examples](probes/ResumeAtDeadline.lean) accept the step immediately before expiry, rule it out at expiry without axioms, and show cancellation and copy release. The Osprey kernel gate rejects a mutant that restores the old resume behavior. The remaining implementation obligations include clock comparison and poll placement in emitted code, bounded blocking operations, and ownership of real continuation allocations during cancellation.

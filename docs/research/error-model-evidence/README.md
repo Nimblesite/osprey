@@ -1,12 +1,13 @@
-# Reproducible Empirical & Formal Evidence Corpus — `[ERR-MODEL-OPEN]`
+# Error model evidence — [ERR-MODEL-SEVEN]
 
-Run everything in one command (compiles temporary binaries strictly into `$TMPDIR`, never into git):
+Start with the [examples](examples.md) for source syntax, boundary cases and measured costs. The [proof dossier](PROOF-DOSSIER.md) maps the models, probes and primary sources to the [plan](../../plans/error-model.md).
 
 ```bash
 ./docs/research/error-model-evidence/run_all.sh
+make _check_fiber_proofs
 ```
 
-**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` + `GpuTryProofs.lean` + `TrySurfaceProofs.lean` = **132 `theorem` declarations**, zero `sorry`, zero custom axioms — note: proved over abstract checker/runtime/GPU operational models, not yet tied to emitted LLVM/Metal IR), (2) **23 live `osprey 0.39.1` probes + 1 Apple `xcrun metal` shader check + 262,144-case `bench_gpu_u32_pack.c` boundary suite** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) **14 peer-reviewed PL/compilers/GPU papers** cataloged in [`scholarly-foundations.md`](scholarly-foundations.md).
+The alternatives below record the evidence from earlier design rounds. Consult the current plan for decisions such as retaining `?:`.
 
 ---
 

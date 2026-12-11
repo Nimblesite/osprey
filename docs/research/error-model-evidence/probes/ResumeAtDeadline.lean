@@ -2,9 +2,26 @@ import FiberDeadline
 
 open FiberDeadline
 
-/-- At the deadline, one remaining step lets a saved continuation resume. -/
-theorem resume_at_expiry (d : Nat) :
-    FiberStep 1 0 d ⟨d, .running true 1, 1⟩ ⟨d, .running true 0, 0⟩ :=
-  FiberStep.resume
+-- [ERR-MODEL-SEVEN-DEADLINE] One saved continuation, one step of budget.
+example : FiberStep 1 0 10 ⟨9, .running true 1, 1⟩ ⟨9, .running true 0, 0⟩ :=
+  .resume (by decide)
 
-#print axioms resume_at_expiry
+theorem resume_at_expiry_rejected :
+    ¬ FiberStep 1 0 10 ⟨10, .running true 1, 1⟩ ⟨10, .running true 0, 0⟩ := by
+  intro step
+  have frozen := expired_copies_frozen step (by decide) (fun h => h)
+  cases frozen
+
+-- Expiry starts cleanup with every saved copy still owned by the fiber.
+example (copies : Nat) :
+    FiberStep 1 0 10 ⟨10, .running true 1, copies⟩ ⟨10, .cleaning 0, copies⟩ :=
+  expired_can_cancel (by decide)
+
+example (copies : Nat) :
+    FiberStep 1 0 10 ⟨10, .cleaning 0, copies + 1⟩ ⟨10, .cleaning 0, copies⟩ :=
+  .drop
+
+example : FiberStep 1 0 10 ⟨10, .cleaning 0, 0⟩ ⟨10, .done, 0⟩ :=
+  .finish
+
+#print axioms resume_at_expiry_rejected

@@ -1,0 +1,72 @@
+# Error model examples — [ERR-MODEL-SEVEN-EXAMPLES]
+
+The Osprey snippets use the proposed syntax in the [plan](../../plans/error-model.md). The proof and benchmark commands below run today. Release probes show current compiler behavior.
+
+## One recovery boundary for a whole expression
+
+```osprey
+fn evenlyDivisible(total, parts) = try total % parts == 0 ?: false
+fn quotient(total, parts) = try intDiv(total, parts)
+fn isExpected(total, parts, expected) = (try intDiv(total, parts)) == expected
+```
+
+- `evenlyDivisible(10, 5)` gives `true`, `evenlyDivisible(10, 3)` gives `false`, and `evenlyDivisible(10, 0)` deliberately defaults to `false`.
+- `quotient(10, 0)` gives `Failure` with `DivideByZero`. The caller can distinguish it from a legitimate quotient of zero.
+- Parentheses in `isExpected` keep the comparison outside `try`. Its `expected` argument is a `Result`. [Parser and evaluation model](TrySurfaceProofs.lean)
+
+## Adding a failure case forces a decision
+
+An exported `LoadError` starts with `Missing` and `Corrupt`. When it gains `Timeout`, turn the same consumer into three compiler cases.
+
+| Consumer | Required result |
+| --- | --- |
+| Names `Missing` and `Corrupt` | Reject and name `Timeout` |
+| Names `Missing` and `Corrupt` and has `_ => retry()` | Reject because `Timeout` reaches the wildcard |
+| Names `Missing`, `Corrupt`, and `Timeout` | Accept and run the named arm |
+
+The release fixtures exercise the three cases in the same file. The wildcard currently runs and prints `something else`. The full implementation gate rebuilds the unchanged consumer after updating a separately compiled provider. [Missing](probes/kill_rule7_new_case_missing.osp) · [Wildcard](probes/kill_rule7_new_case_wildcard.osp) · [Named](probes/kill_rule7_new_case_named.osp)
+
+## Branch-local errors and fiber deadlines
+
+```osprey
+effect Choose { control many pick: fn() -> bool }
+fn divisor() = if perform Choose.pick() { 0 } else { 2 }
+fn both() = handle Choose { pick => listConcat(resume(true), resume(false)) }
+            in [try intDiv(10, divisor())]
+```
+
+`both()` preserves the failure of the first branch and the value `5` of the second. The outer handler combines ordinary values and each branch keeps its own arithmetic result.
+
+| Work | Result or compiler decision |
+| --- | --- |
+| `await(spawn try intDiv(10, 0))` | `Result<int, ArithFault>` containing `DivideByZero` |
+| `spawn(deadline: d) try scanUntilReady()` for a `div` worker | `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>` |
+| Resume one saved copy at tick 9 with deadline 10 | The copy can resume |
+| Resume it at tick 10 with one step of budget left | The guard rejects the resume and the fiber can start cleanup |
+| Put an unbounded loop in the handler arm or its cleanup | The checker must reject the declaration |
+
+Run the executable Lean examples for the two resume times and copy cleanup with `lake build FiberDeadline` followed by `lake env lean ../../../../../docs/research/error-model-evidence/probes/ResumeAtDeadline.lean` from `src/toolchain/benchmarks/proof/tools`. The model bounds fiber steps. Elapsed time requires scheduler and blocking-operation guarantees. [Deadline examples](probes/ResumeAtDeadline.lean) · [Deadline model](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean)
+
+## Host and GPU return the same fault
+
+| Kernel workload | Required result |
+| --- | --- |
+| `intDiv(10, 1 + MAX)` | `Overflow` from evaluating the divisor |
+| `try (10 % 0) ?: 42` | Value `42` with the fault handled locally |
+| Lane 0 divides by zero while lane 1 overflows | `DivideByZero` regardless of completion order |
+| A fault occurs at the boundary between two dispatch chunks | Ordered merge chooses the lowest failing input index |
+
+The Metal benchmark runs the first two cases on device and exercises scheduling with twenty 4,096-lane dispatches. The C oracle checks chunking and fault-order agreement across 262,144 cases. [Metal benchmark](bench_gpu_metal_live.m) · [Packing oracle](bench_gpu_u32_pack.c) · [Equivalence model](GpuTryProofs.lean)
+
+## Measured lowering costs
+
+These are prototype microbenchmarks from an arm64 macOS run of `./docs/research/error-model-evidence/run_all.sh`. The native and Wasmtime rows use their own baselines. They measure the proposed ABI in isolation.
+
+| Workload | Explicit context | Comparison |
+| --- | ---: | ---: |
+| Native `fib(38)` with one owned slot | 88.2 ms | 86.3 ms for the benchmark's current-lowering baseline and 413.0 ms for ARC with jump and unwind frames |
+| Native handler-region entry, 50 million entries with no fault | 0.41 ns per entry | 2.26 ns with `_setjmp` |
+| Native 16-byte return, 100 million calls | 76.3 ms | 178.9 ms with a tagged pair returned through memory |
+| Wasmtime `fib(36)` | 105.7 ms | 82.5 ms for the benchmark baseline and 108.8 ms for a tagged pair, with startup included |
+
+The native result favors explicit context over tagged returns and ARC jump frames on these workloads. The Wasmtime baseline is 23.2 ms faster than the prototype context path, so retain that comparison when measuring implementation builds. [Native ABI](bench_memory_modes.c) · [Aggregate return](bench_killers.c) · [WebAssembly](bench_wasm32.c) · [Generalized Evidence Passing, Xie and Leijen](https://doi.org/10.1145/3473576)
