@@ -307,6 +307,53 @@ theorem target_id_respects_instance (op instA instB actA actB : Nat) (hne : inst
   have hbeq : (instB == instA) = false := beq_false_of_ne hne
   simp [resolveTarget, hbeq]
 
+/-! ## 12. Refutation of Draft 5 (`b11370749`) Rule 3 (`lossy<E>`) & Rule 5 (`{op, site}`) -/
+
+/-- Step 1: `Result → Option` has differently-headed arms (`some` vs `none`), so `b11370749` Rule 3
+    EXEMPTS it (row = empty). Step 2: `Option → Int` is NOT a `Result` elimination, so Rule 3
+    EXEMPTS it too (row = empty). Composition STILL collapses every `Error` onto `Success 0`! -/
+def toOptExempt (r : Result Int String) : Option Int :=
+  match r with
+  | .success v => some v
+  | .error _ => none
+
+def optOrZero (o : Option Int) : Int :=
+  match o with
+  | some v => v
+  | none => 0
+
+def launderResultViaOption (r : Result Int String) : Int :=
+  optOrZero (toOptExempt r)
+
+theorem rule3_laundering_bypass_unmarked (e : String) :
+    launderResultViaOption (.error e) = 0 ∧
+    launderResultViaOption (.error e) = launderResultViaOption (.success 0) := by
+  simp [launderResultViaOption, toOptExempt, optOrZero]
+
+/-- Even `{operation, site}` (Draft 5 Rule 5, `b11370749`) STILL breaks `CheckedAddTco.lean`
+    reassociation when two addition sites appear in the same recursion (`siteA`, `siteB`, `siteBase`).
+    Right-associated `1 +_A (2 +_B I64_MAX)` overflows at `siteB`, whereas left-associated
+    `((0 +_A 1) +_B 2) +_Base I64_MAX` overflows at `siteBase`! -/
+inductive Site where | siteA | siteB | siteBase deriving DecidableEq, Repr
+
+inductive SiteRes where
+  | ok (v : Int)
+  | overflow (s : Site)
+  deriving DecidableEq, Repr
+
+def addAt (s : Site) (a b : Int) : SiteRes :=
+  if I64_MIN ≤ a + b ∧ a + b ≤ I64_MAX then .ok (a + b) else .overflow s
+
+def bindSite (r : SiteRes) (f : Int → SiteRes) : SiteRes :=
+  match r with
+  | .ok v => f v
+  | .overflow s => .overflow s
+
+theorem checkedAdd_site_breaks_tco :
+    bindSite (addAt .siteB 2 I64_MAX) (fun r => addAt .siteA 1 r) ≠
+    bindSite (bindSite (addAt .siteA 0 1) (fun a => addAt .siteB a 2)) (fun b => addAt .siteBase b I64_MAX) := by
+  decide
+
 #print axioms checkedAdd_payload_breaks_tco
 #print axioms proved_total_i8_unsound
 #print axioms widening_i32_mul_total
@@ -324,5 +371,7 @@ theorem target_id_respects_instance (op instA instB actA actB : Nat) (hne : inst
 #print axioms abort_exit_zero_double_frees
 #print axioms target_id_respects_mask
 #print axioms target_id_respects_instance
+#print axioms rule3_laundering_bypass_unmarked
+#print axioms checkedAdd_site_breaks_tco
 
 end Osprey.ErrorModelEvidence
