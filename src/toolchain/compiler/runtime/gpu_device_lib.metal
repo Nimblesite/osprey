@@ -57,7 +57,7 @@ T osprey_mul##SUFFIX(T a, T b, GPU_GLOBAL ulong *fault) { \
     return (T)signed_word(p.low, negative); \
 } \
 T osprey_div##SUFFIX(T a, T b, GPU_GLOBAL ulong *fault) { \
-    if (b == 0) return (T)osprey_fault(fault, FAULT_REMAINDER_BY_ZERO); \
+    if (b == 0) return (T)osprey_fault(fault, FAULT_DIVIDE_BY_ZERO); \
     if (SIGNED && (ulong)(U)a == INTEGER_SIGN##SUFFIX && is_minus_one((long)b)) return (T)osprey_fault(fault, FAULT_OVERFLOW); \
     ulong x = SIGNED ? magnitude((long)a) : (ulong)(U)a, y = SIGNED ? magnitude((long)b) : (ulong)(U)b; \
     return (T)signed_word(x / y, SIGNED && ((is_negative((long)a)) != (is_negative((long)b)))); \

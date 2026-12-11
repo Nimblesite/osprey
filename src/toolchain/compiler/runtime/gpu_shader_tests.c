@@ -315,7 +315,7 @@ static void integer_pair##SUFFIX(T a, T b) { \
   fault = 0; got = osprey_mul##SUFFIX(a, b, &fault); \
   expect_integer(got, x * y, low, high, fault, 0); \
   fault = 0; got = osprey_div##SUFFIX(a, b, &fault); \
-  expect_integer(got, y ? x / y : 0, low, high, fault, y ? 0 : FAULT_REMAINDER_BY_ZERO); \
+  expect_integer(got, y ? x / y : 0, low, high, fault, y ? 0 : FAULT_DIVIDE_BY_ZERO); \
   fault = 0; got = osprey_rem##SUFFIX(a, b, &fault); \
   expect_integer(got, y ? x % y : 0, low, high, fault, y ? 0 : FAULT_REMAINDER_BY_ZERO); \
   fault = 0; got = osprey_neg##SUFFIX(a, &fault); \
@@ -368,10 +368,11 @@ static void check_checked_integers(void) {
   fault = 0; assert(osprey_div(INT64_MIN, -1, &fault) == 0 && fault == FAULT_OVERFLOW);
   fault = 0; assert(osprey_neg(INT64_MIN, &fault) == 0 && fault == FAULT_OVERFLOW);
   fault = 0; assert(osprey_abs(INT64_MIN, &fault) == 0 && fault == FAULT_OVERFLOW);
-  fault = 0; assert(osprey_div(1, 0, &fault) == 0 && fault == FAULT_REMAINDER_BY_ZERO);
+  fault = 0; assert(osprey_div(1, 0, &fault) == 0 && fault == FAULT_DIVIDE_BY_ZERO);
   fault = 0; assert(osprey_rem(1, 0, &fault) == 0 && fault == FAULT_REMAINDER_BY_ZERO);
   fault = 0; assert(osprey_fdiv(from_long(1), 0, &fault) == 0 && fault == FAULT_DIVIDE_BY_ZERO);
-  checks += 17;
+  fault = 0; assert(osprey_frem(from_long(1), 0, &fault) == 0 && fault == FAULT_REMAINDER_BY_ZERO);
+  checks += 18;
 }
 
 static void check_matmul_kernel(void) {
