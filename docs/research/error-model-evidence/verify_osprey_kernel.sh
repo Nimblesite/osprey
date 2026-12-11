@@ -162,7 +162,15 @@ subprocess.check_call(["lake", "build", "FiberDeadlineService"], cwd=tools, stdo
 n, r = check_module("ResumeAtDeadline", here / "probes/ResumeAtDeadline.lean", require_zero_axioms=True)
 total_thms += n; total_replays += r
 
-# 5. Reject 4 broken mutants of ErrorModelKernelProofs.lean
+n, r = check_module(
+    "EffectRowSoundness",
+    here / "EffectRowSoundness.lean",
+    require_zero_axioms=False,
+    only=["EffectRows.each_branch_gets_its_own_result"],
+)
+total_thms += n; total_replays += r
+
+# Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
 mutants = [
     ("nonsticky-gpu",

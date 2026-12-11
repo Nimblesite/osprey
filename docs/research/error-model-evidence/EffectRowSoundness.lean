@@ -506,12 +506,19 @@ theorem fiber_body_cannot_use_spawners_choice (a b : Expr) :
     · simp at h
   · rfl
 
-/-- **Rule 11.** Under a multishot handler each branch of a `try` gets its own
-    `Result`: the handled expression never faults, whatever either branch does. -/
-theorem each_branch_gets_its_own_result (e : Expr) (c : Option Bool) (k : Kind) :
-    eval c (.handleChoose (.try_ e)) ≠ .fault k := by
-  simp only [eval]
-  cases e1 : eval (some true) e <;> cases e2 : eval (some false) e <;> simp
+def branchResult : Out → Option Val
+  | .val v => some (.ok v)
+  | .fault k => some (.err k)
+  | _ => none
+
+/-- **Rule 11.** The two-resume handler pairs the results in resumption order.
+    Each result carries its own branch's value or arithmetic fault. -/
+theorem each_branch_gets_its_own_result (e : Expr) (c : Option Bool) (left right : Val)
+    (first : branchResult (eval (some true) e) = some left)
+    (second : branchResult (eval (some false) e) = some right) :
+    eval c (.handleChoose (.try_ e)) = .val (.pair left right) := by
+  cases e1 : eval (some true) e <;> cases e2 : eval (some false) e <;>
+    simp_all [branchResult, eval]
 
 /-- **Rule 2.** `try` turns a fault into a value and passes a user abort through. -/
 theorem try_passes_user_abort (e : Expr) (c : Option Bool) (n : Int) :

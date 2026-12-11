@@ -84,7 +84,7 @@ fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
 | `metal-rule10-sparse-32faults` (32 concurrent faults; deterministic lane `7777`, `Overflow`) | 1.152 ms | — | 0.99× | **4 B** |
 | `metal-naive-per-lane-faultbuf` (withdrawn `8edccd8f6` `O(N)` fault buffer) | 1.275 ms | 6.58 Gelem/s | 1.10× | **32.0 MB** |
 
-Because non-faulting lanes never execute `atomic_fetch_min_explicit`, Rule 10 delivers checked arithmetic with exact Host parity at **6.57 Gelem/s (1.10× raw unchecked Metal)** using **4 bytes** of fault VRAM instead of 32 MB (`8,388,608×` less fault memory). [Metal benchmark](bench_gpu_metal_live.m) · [Packing oracle](bench_gpu_u32_pack.c) · [Equivalence model](GpuTryProofs.lean) · [Osprey-kernel model](ErrorModelKernelProofs.lean)
+The fault-free checked workload reached **6.57 Gelem/s (1.10× the elapsed time of raw unchecked Metal)** using **4 bytes** of fault VRAM. Separate Metal cases checked selected integer values and lowest-fault ordering against the host. The packing oracle exercises chunk boundaries, and the equivalence models cover a broader set of host and device behaviors. [Metal benchmark](bench_gpu_metal_live.m) · [Packing oracle](bench_gpu_u32_pack.c) · [Equivalence model](GpuTryProofs.lean) · [Osprey-kernel model](ErrorModelKernelProofs.lean)
 
 ## Measured lowering costs
 
@@ -214,7 +214,7 @@ Measured by [bench_elegance_perf.c](bench_elegance_perf.c) (`clang -std=c11 -O2`
 
 All three loops returned checksum `11511020034248903169`. The benchmark checks a zero-iteration return on either side of the deadline, an expired result after 63 iterations with a 64-iteration poll budget, and expiry at the first scheduled poll. It measures a cached clock read and a branch in a tight loop. Clock acquisition, scheduler wakeup, and cleanup costs require separate measurements.
 
-The emitted-code check runs the every-iteration benchmark worker with clock readings immediately before, at, and after expiry. It checks that the comparison is unsigned and that every loop cycle and every return path from the last work block reloads the clock. An empty worker returns its result at tick 9 and reports expiry at tick 10 for a deadline of 10. The replay rejects versions that let equality pass, move the loop's clock load to its prologue, or omit the final clock check. It uses the repository compiler at `target/debug/osprey` by default. [Proof](compare/EmittedDeadlineChecks.lean) · [Replay command](compare/verify_emitted_price.sh)
+The emitted-code check runs the every-iteration benchmark worker with clock readings immediately before, at, and after expiry. Every loop cycle and return path after work crosses an unsigned comparison of a fresh clock read against the deadline. The expired edge sets the flag and suppresses the normal result. An empty worker returns its result at tick 9 and reports expiry at tick 10 for a deadline of 10. The replay rejects a version that keeps the final clock load but discards its value, as well as versions that let equality pass, move the loop clock load to the prologue, or omit the final check. [Proof](compare/EmittedDeadlineChecks.lean) · [Replay command](compare/verify_emitted_price.sh)
 
 ---
 

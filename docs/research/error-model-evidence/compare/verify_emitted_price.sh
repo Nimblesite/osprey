@@ -113,8 +113,12 @@ functions=(deadline_worker loop_div_poll_every_iter)
 check_prototype
 reject_mutant late-expiry 's/< ctx->deadline/<= ctx->deadline/' poll_at_deadline
 reject_mutant unchecked-commit 's/return poll_expired(ctx) ? 0 : value;/(void)ctx; return value;/' \
-  commit_at_deadline_without_loop every_return_checks_clock_after_work
+  commit_at_deadline_without_loop every_return_checks_deadline_after_work
+reject_mutant unused-commit-clock \
+  's/return poll_expired(ctx) ? 0 : value;/(void)atomic_load_explicit(\&ctx->tick, memory_order_relaxed); return value;/' \
+  commit_at_deadline_without_loop every_return_checks_deadline_after_work
+test "$(rg -c 'load atomic i64.*monotonic' "$out/unused-commit-clock/prototype.ll")" -eq 2
 reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
   s/uint64_t acc = 1;/uint64_t acc = 1; int elapsed = poll_expired(ctx);/
   s/__builtin_expect(poll_expired(ctx), 0)/__builtin_expect(elapsed, 0)/
-}' every_cycle_reads_clock
+}' every_cycle_checks_deadline
