@@ -42,6 +42,25 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 | `ctx*` bubbling (`fib(38)`, 1 owned slot) | **`1.04×`** (0 slot drops on exit; GC-scanned `HandlerStack`) | **`1.04×`** (inline `%arc.sN` `osp_release` on exit; **eliminates `4.71×` `unwind.rs`!**) | **`1.04×`** (inline `%arc.sN` `osp_ownership_free`; linear single-owner payload move) | Supported (plain ptr load/store) |
 | `_setjmp`/`_longjmp` (`fib(38)`, 1 owned slot) | `1.02×` (0 owner frames; still C11 UB w/o volatile) | **`4.71×`** (`unwind.rs` push/pop) / **`2.42×`** (inlined) | **`4.71×`** + breaks zero-runtime ownership | **UNSUPPORTED** |
 
+### Live `wasm32` (`wasmtime` Cranelift JIT, `fib(36)` with 1 owned slot — `bench_wasm32.c`)
+
+| Lowering | Time (best of 3) | Ratio vs Today | Notes |
+|---|---:|---:|---|
+| `run_today` (cold handler call, 1 slot) | `0.0844 s` | `1.00×` | Baseline |
+| `run_global_slot` (single-threaded linear-mem global) | **`0.0828 s`** | **`0.98×`** | Zero TLS lookup on single-threaded `wasm32` |
+| `run_ctxptr` (explicit `ctx*` local 0) | `0.1074 s` | `1.27×` | Uniform with native `ctx*` |
+| `run_pair_return` (`{i64, i8}` aggregate return) | `0.1122 s` | `1.33×` | Slowest on `wasm32` (shadow-stack `sret`) |
+| `run_pure` (pure direct call, no check / no `ctx*`) | **`0.0460 s`** | **`0.55×`** | Confirms pure direct calls pay zero tax |
+
+### Still Open for Productive Design Discussion (Not Eliminated)
+
+1. **`ctx*` (native) + `global-slot` (`wasm32`) vs native `--memory=gc` `direct-jump`**: `ctx*` is `1.03×` on ARM64 across `gc`/`arc`/`ownership` and `5.5×` faster on region entry (`0.43ns` vs `2.34ns`), while `global-slot` is `0.98×` on `wasm32` — both share the EXACT same exit-path / `LlvmSubset` proof shape!
+2. **`sealed` + open `control abort -> never` vs `answer-rule`**: Sealing `Arith` (only `attempt() -> Result` handles it) gives `answer-rule`'s anti-substitution guarantee for arithmetic while leaving general `control abort -> never` + `return` clauses completely intact for AE (early-exit search, parsers, coroutines).
+3. **Explicit Filinski `reflect`/`reify` bridge** (`attempt` reifies `![Arith]` -> `Result`; optional `reflect(res)` lifts `Result<T, E>` into `![Fail<E>]`) vs `use x <- andThen(...)`.
+4. **Kernel-proved `proved-total` (per bit-width!) + optional `NonZero` refinement**: Fixing `arithmetic.rs:363,374` and adding kernel-verified widening/path-sensitive totality (`widening_i32_mul_total`, `match b { 0 => ...; _ => ... }`) eliminates boilerplate safely without changing the core error model.
+5. **`ArithFault` payload `{ op, site }` vs `{ op, lhs, rhs }`**: Keeping `{ op, site }` preserves `CheckedAddTco.lean` & `collatz` TCO; keeping `(lhs, rhs)` breaks reassociation (`checkedAdd_payload_breaks_tco`).
+6. **Scoped opt-in `lossy` lint vs undischargeable row marker**: Undischargeable `lossy` is refuted (bypassable syntactically, over-taints 1,150+ package sites semantically), but an opt-in audit/lint on modules marked `exact` could still be weighed.
+
 ### Why Memory Modes Force Distinct Error-Handling Mechanics
 
 1. **`--memory=gc`**: Tracing GC frees dead stack locals automatically. On abort exit, frames run only `finally` clauses (parking `ctx`'s abort record in a stack local while `ctx` lives in `osp_mem_scanned_alloc` heap). Supports `Result`, `control abort`, `control once`, and `control many`.
