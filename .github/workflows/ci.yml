@@ -1606,12 +1606,71 @@ jobs:
         run: ${{ matrix.run }}
 
 
+  # @osprey/ferroui, FerroUI's own Osprey bindings, against libferroui_capi at scripts/ferroui-capi-version
+  # [FERROUI-RAW]: the package must be what scripts/ferroui-bindings.py makes of upstream, and its suite runs
+  # headless (FERROUI_HEADLESS=1) under GC and ARC, plus in a real window on macOS. The library is built
+  # once per pinned revision and cached.
+  test-ferroui:
+    name: "Tests: @osprey/ferroui (${{ matrix.os }})"
+    needs: [changes, build, build-macos]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            compiler: osprey-build
+            path: .
+          - os: macos-15
+            compiler: osprey-macos
+            path: target/release
+    steps:
+      - uses: actions/checkout@v7
+      - name: Setup Osprey toolchain (no rebuild)
+        if: runner.os == 'Linux'
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - name: Install Rust (FerroUI's C library on a cache miss)
+        if: runner.os == 'macOS'
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+      - name: FerroUI's Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
+      - uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.compiler }}
+          path: ${{ matrix.path }}
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: FerroUI's C library at the pinned revision
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/osprey/ferroui-capi
+          key: ${{ runner.os }}-${{ runner.arch }}-ferroui-capi-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/fetch-ferroui-capi.sh') }}
+      - name: "@osprey/ferroui suite"
+        run: make _test_ferroui
+      - name: Upload @osprey/ferroui coverage
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-ferroui-${{ runner.os }}
+          path: target/coverage/ferroui/
+          retention-days: 7
+          if-no-files-found: error
+
   # ═══ STAGE 4 ════════════════════════════════════════════════════════════════
   # Thresholds are enforced HERE, against reports the test jobs produced. This
   # job builds nothing and runs nothing: it reads reports and compares numbers.
   coverage:
     name: Coverage thresholds
-    needs: [changes, test-rust, test-extension, test-packages, test-c-runtime]
+    needs: [changes, test-rust, test-extension, test-packages, test-c-runtime, test-ferroui]
     if: ${{ always() && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1655,6 +1714,13 @@ jobs:
           name: coverage-c-runtime
           path: src/toolchain/compiler/bin/cov/
 
+      - uses: actions/download-artifact@v8
+        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        with:
+          pattern: coverage-ferroui-*
+          path: target/coverage/ferroui/
+          merge-multiple: true
+
       - name: Rust per-crate thresholds
         if: ${{ !cancelled() && steps.merge-rust.outcome == 'success' }}
         run: make _coverage_check_rust
@@ -1670,6 +1736,10 @@ jobs:
       - name: C runtime thresholds
         if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
         run: make _coverage_check_c_runtime
+
+      - name: "@osprey/ferroui threshold"
+        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        run: make _coverage_check_ferroui
 
       - name: Upload combined coverage
         uses: actions/upload-artifact@v7
@@ -1729,6 +1799,7 @@ jobs:
       - test-website
       - test-integration
       - test-apple
+      - test-ferroui
       - coverage
       - windows
       - audit

@@ -470,6 +470,12 @@
         "threshold": 98.3,
         "language": "osprey"
       }
+    },
+    "ferroui": {
+      "ferroui": {
+        "language": "osprey",
+        "threshold": 99.7
+      }
     }
   }
 }
