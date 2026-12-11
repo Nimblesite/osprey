@@ -45,6 +45,7 @@ Against the three criteria:
 ## Why not the alternatives
 
 - **`Result` only.** It requires operators to return `Result` (#187, then #230), or to wrap silently, or `int` to be arbitrary precision, which a GPU kernel cannot run.
+- **A user failure effect.** [The `use` plan](result-payloads-and-flat-use-binding.md) already rejected a `Refuse` effect: it "turns total data flow into control flow and makes every caller install a handler". That holds for every failure a function can return. Operators are the one place the data-flow form was tried and failed.
 - **Effects for all failures.** A failure in a row is not a value: it cannot be put in a list, accumulated, stored, sent to a fiber or serialised. Spec 0013 and the Python flavor ("Expected failure uses Osprey `Result`", [0041](../specs/language/0041-PythonFlavorSyntax.md)) already rule it out.
 - **Keep value arms and ban bad ones.** Value arms are dynamically scoped. `wrapping(|| => settle(ledger))` wraps every addition inside `settle`, which was written expecting faults to be reported. Abandoning a callee is the only handler behaviour that cannot change what the callee computes.
 
@@ -67,7 +68,9 @@ Whether the hidden result travels as a second return value or in a per-fiber slo
 
 A kernel body whose row contains `Arith` records a fault word on the device, as it does today. When the dispatch completes with a fault, the GPU combinator call faults on the host with that kind, and the enclosing `attempt` yields `Error`. The device runs no handler and builds no payload. This replaces the abort in [ARITH-DEVICE-RECOVERY](../specs/language/0037-ArithmeticEffects.md#device-recovery-arith-device-recovery).
 
-`ArithFault` carries a kind and no operands so that the host and device backends can answer with the same value. Which lane's fault is reported when several lanes fault with different kinds must be the same on every backend; the rule (lowest lane, or lowest kind) is not settled.
+`ArithFault` carries a kind and no operands so that the host and device backends can answer with the same value.
+
+**[ERR-MODEL-DEVICE-LANES]** The lanes of a GPU combinator are independent pure computations, so each lane faults on its own and no lane observes another. A combinator whose lanes fault reports the first kind, in the declaration order `Overflow`, `DivideByZero`, `RemainderByZero`, that any lane raised. The device ORs one bit per kind into the fault word, which is order-free and needs no lane index; the host backend finishes the remaining lanes after a fault and applies the same rule. Both backends then answer with the same `Error`.
 
 ## Proofs — [ERR-MODEL-PROOF]
 
@@ -99,9 +102,12 @@ These are claims of the design, not facts about the code:
 | `=> 0` only becomes `?: 0` | Conceded: no model removes the ability to choose a default. This one removes continuation on an invented value, makes propagation the zero-effort path, and leaves one countable construct. |
 | Lowering cannot cross helpers, closures, `map`/`fold`, field rows, ARC, `finally`, distinct `E` | No arms and one payload type, so nothing depends on a handler's `E`. Static rows decide which calls test the hidden result. |
 | `control abort` already exists | Wrong. The checker rejects it, control regions take one pthread each and are rejected on wasm32. |
-| Device clause is fake | The device builds no payload and runs no arm; the fault is raised on the host after dispatch. Lane choice is open. |
+| Device clause is fake | The device builds no payload and runs no arm; the fault is raised on the host after dispatch. Lanes: [ERR-MODEL-DEVICE-LANES]. |
 | Auto-wrapping gives `Result<Result<…>>` and forces early exit into `Error` | `attempt` is an ordinary function returning `Result<T, ArithFault>`; a body that is already a `Result` nests explicitly and is flattened with `andThen`. Early exit is not a fault and is untouched. |
 | Wrapping and clamping are domain arithmetic | Agreed. They stay, as operations. Only the dynamically scoped region form goes. |
 | Range analysis is heuristic typing | Dropped. The existing literal-divisor and constant-fold rules are unchanged; nothing new is inferred. |
 | The policies in 0037 already allow an outer abort | They do, through a user control effect on a pthread. The fabricating arm remains legal beside it, and is shorter. |
 | `conv.rs` and the `ir_proved` proofs were missed | The proofs are over `checked*` and unaffected. `conv.rs` is now covered: conversions fault like operators, and the wrapping conversion is listed as unverified. |
+| Checked exceptions in a trench coat | One compiler-declared fault type, inferred rows, no user-declared faults, no catch by type and no arms, so there is nothing to capture and nothing to declare. |
+| No `ir_proved` proof uses `Arith` | Agreed, and it counts against the current design: handler dispatch is what the proofs cannot reach. |
+| One AST across flavors | `attempt` is a builtin call. Rejecting `Arith` arms is a checker rule. No AST node is added or changed. |
