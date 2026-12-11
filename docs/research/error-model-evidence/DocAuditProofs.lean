@@ -7,7 +7,7 @@
 
    1. [ERR-DROP] / [BUILTIN-RESULT] / [BLOCK-USE-RESULT] (0004, 0007, 0008, 0012)
    2. [STAGE-STATIC-TOTAL] / [MULTI-STAGE] / [LSP-EFFECT-MULTIPLICITY] (0017, 0020)
-   3. [TARGET-CAPS] / [MULTI-WASM-MANY] / [PYTHON-HOST] (Targets, 0017, 0022, 0042, iOS, Android)
+   3. [TARGET-CAPS] / [MULTI-DEFERRED] / [PYTHON-HOST] (Targets, 0017, 0022, 0042, iOS, Android)
    4. [FLAVOR-BOUNDARY] / [ERR-MATCH] / [ARITH-CHECKED] / [PORT-SUITE] (0001-03, 0023-24, 0041, 0043, 0054, 0057)
    5. [LINT-LEVELS] / [ERR-LINT-UNUSED] / [BLOCK-DISCARD] (0004, 0008, 0020, 0026, 0054)
    6. [GPU-BUFFER] / [GPU-SCAN] / [GPU-FILTER] / [GPU-KERNEL-PURE] / [GPU-BACKEND-DEVICE] (0034, 0017, 0037)
@@ -139,37 +139,40 @@ theorem static_hint_requires_value_mode (m : OpMode) (p : Bool) :
   | controlOnce => intro h; exact Bool.noConfusion h
   | controlMany => intro h; exact Bool.noConfusion h
 
-/-! ## 3. Target capability matrix — [TARGET-CAPS], [MULTI-WASM-MANY], [PYTHON-HOST] -/
+/-! ## 3. Target capability matrix — [TARGET-CAPS], [MULTI-DEFERRED], [PYTHON-HOST] -/
 
 inductive Target where
   | native | wasm32 | ios | macos | android | pythonHost
 
 inductive EffectFeature where
-  | staticValue | dynamicValue | controlAbort | controlOnceOutsideMany | controlMany
+  | staticValue | dynamicValue | controlAbort | controlOnce | controlMany
 
 def targetSupports : Target → EffectFeature → Bool
   | _, .staticValue => true
   | _, .dynamicValue => true
   | _, .controlAbort => true
-  | _, .controlMany => true
-  | .native, .controlOnceOutsideMany => true
-  | .wasm32, .controlOnceOutsideMany => false
-  | .ios, .controlOnceOutsideMany => false
-  | .macos, .controlOnceOutsideMany => false
-  | .android, .controlOnceOutsideMany => false
-  | .pythonHost, .controlOnceOutsideMany => false
+  | _, .controlMany => false
+  | .native, .controlOnce => true
+  | .wasm32, .controlOnce => false
+  | .ios, .controlOnce => false
+  | .macos, .controlOnce => false
+  | .android, .controlOnce => false
+  | .pythonHost, .controlOnce => false
 
-theorem every_target_supports_many (t : Target) :
-    targetSupports t .controlMany = true := by
+theorem every_target_rejects_many (t : Target) :
+    targetSupports t .controlMany = false := by
   cases t <;> rfl
 
 theorem every_target_supports_abort (t : Target) :
     targetSupports t .controlAbort = true := by
   cases t <;> rfl
 
-theorem only_once_outside_many_is_rejected (t : Target) (f : EffectFeature) :
-    targetSupports t f = false → f = .controlOnceOutsideMany := by
-  cases t <;> cases f <;> intro h <;> first | rfl | exact Bool.noConfusion h
+theorem native_supports_once :
+    targetSupports .native .controlOnce = true := rfl
+
+theorem rejected_feature_is_once_or_deferred_many (t : Target) (f : EffectFeature) :
+    targetSupports t f = false → f = .controlOnce ∨ f = .controlMany := by
+  cases t <;> cases f <;> intro h <;> first | exact Or.inl rfl | exact Or.inr rfl | exact Bool.noConfusion h
 
 theorem python_host_matches_mobile_and_wasm (f : EffectFeature) :
     targetSupports .pythonHost f = targetSupports .wasm32 f := by

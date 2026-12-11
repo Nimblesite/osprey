@@ -8,7 +8,7 @@ semantics live in the linked chapters.
 Default (`.osp`) uses braces, `fn`, and parenthesized calls. ML (`.ospml`) uses layout, whitespace application, and currying by default. Python ([0041](0041-PythonFlavorSyntax.md)), TypeScript ([0054](0054-TypeScriptFlavorSyntax.md)) and Dart ([0057](0057-DartFlavorSyntax.md)) lower to the same `osprey_ast::Program` before semantic analysis.
 
 Shared AST does not mean every surface form exists in every flavor. Default has
-`if` and structural ternary spellings that ML omits. The
+structural ternary spelling that ML omits. The
 surface/core contract is [FLAVOR-BOUNDARY](0023-LanguageFlavors.md); complete ML
 grammar is in [ML Flavor Syntax](0024-MLFlavorSyntax.md). Multi-file and
 cross-flavor project limits are specified in
@@ -33,7 +33,7 @@ expression-oriented and immutable-first; a `mut` binding exists only to back
 and writes as it interprets operations
 ([EFFECTS-HANDLER-STATE](0017-AlgebraicEffects.md#handler-owned-state)). The
 checker therefore permits reassignment only in an effect handler arm. A free
-procedural `x = x + 1` in ordinary statement position is a type error.
+procedural `x = x + 1` in ordinary statement position is a type error (proved in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) `mut_assign_only_in_handler_arm`, `ordinary_stmt_mutation_rejected`).
 
 ```osprey
 effect Counter { tick: fn() -> int }

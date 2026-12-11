@@ -118,11 +118,11 @@ keep running; code can only finalize. This makes the Kotlin bug class of a
 swallowed `CancellationException` — a fiber that ignores its own cancellation
 — unrepresentable rather than discouraged.
 
-Cancellation abandons the suspended continuation under [MULTI-COST-ABORT](0017-AlgebraicEffects.md). It does not change the operation's declared mode or multiplicity. Reusable continuations retain the same cleanup obligations.
+Cancellation abandons the suspended continuation under [MULTI-COST-ABORT](0017-AlgebraicEffects.md). It does not change the operation's declared mode or multiplicity.
 
 ### Finalizers — [CANCEL-FINALLY]
 
-Finalizer syntax, lifetime, ordering and behavior under reusable continuations are defined in [Algebraic Effects](0017-AlgebraicEffects.md). Cancellation requests the same cleanup as other abandonment.
+Finalizer syntax, lifetime and ordering are defined in [Algebraic Effects](0017-AlgebraicEffects.md). Cancellation requests the same cleanup as other abandonment.
 
 While cleanup runs, the fiber is shielded from further cancellation and deadline expiry; pending cancellation continues unwinding once cleanup completes. Finalizers are total and perform no control operation or `div` ([EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization)).
 
@@ -202,7 +202,7 @@ A **turn** is an operation's arm evaluation under one logical owner. State mutat
 - State changes occur only within a turn. Cancellation of its performer follows [CANCEL-KILLSAFE].
 - Statically discharged handlers ([Algebraic Effects](0017-AlgebraicEffects.md)) leave erased dispatch absent from the runtime turn graph; their residual memory access still requires the same synchronization or exclusivity proof.
 
-Serialization does not prove that captured resources can be duplicated. Reusable continuations also satisfy the canonical replay and ownership rules.
+Serialization governs turn ordering for shared handler state; multishot replay remains deferred under [MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis).
 
 ```mermaid
 sequenceDiagram
@@ -298,7 +298,7 @@ let receipt = atomic {
   only turn-safe operations: no `spawn`, `await`, `send`, `recv`, `sleep`,
   and no operation of a handler that performs outside work. A block that
   logs inside `atomic` is a compile error.
-- Every repeated attempt satisfies [MULTI-REPLAY](0017-AlgebraicEffects.md), including captured-state and resource obligations. A restricted row alone does not prove safe replay.
+- Every repeated `atomic` attempt must avoid duplicate external actions and preserve captured-state isolation (the separate `replayable` continuation modifier is deferred under [MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)).
 
 ### Minimal contention — [SERIAL-CONTENTION]
 

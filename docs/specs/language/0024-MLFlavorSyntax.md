@@ -14,7 +14,7 @@ Native DSP source should preserve the grouping and precision of the published fo
 
 | Construct | Required behavior |
 | --- | --- |
-| Conditional expression | A chain of scalar cases can use `if … then … else if … else …`. Evaluate only the chosen branch and lower the expression to the existing Boolean match. |
+| Conditional expression | A chain of scalar cases uses `if … => … else if … => … else …` ([FLAVOR-ML-IF](#conditionals)). Evaluate only the chosen branch and lower the expression to the existing Boolean match. |
 | IEEE division | Provide infix notation for the existing `floatDiv` operation so a ratio can be read in operand order inside a larger equation. Preserve signed zero, infinity and NaN behavior and the distinct effect contract of checked division. |
 | Powers | Express exponentiation in infix form with documented associativity and precedence relative to unary minus. Preserve the numeric operation used by the source formula. |
 | Small constants | Accept decimal scientific notation such as `1e-9` and `1e-18`. Decimal-point and scientific notation for the same value must produce the same binary64 bits. |
@@ -578,7 +578,7 @@ callback, as in the Default flavor
 `use p <- f (a, b)` is `f (a, b, \p => <rest>)`, `use p <- f (a)` is
 `f (a, \p => <rest>)` and `use <- f ()` is `f (\() => <rest>)`. Two binders,
 `use p, q <- f (a)`, make the uncurried callback `\(p, q) =>`. The `<` and `-` of
-`<-` must touch.
+`<-` must touch (Default/ML lowering parity proved in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) `default_and_ml_use_lower_identically`).
 
 ```osprey-ml
 total (a, b) =

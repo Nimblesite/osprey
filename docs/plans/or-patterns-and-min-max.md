@@ -41,4 +41,4 @@ Each hand-written copy is deleted in the same change that uses the builtin.
 
 ## Gate
 
-- [ ] No spec carries a "not implemented" status for either construct; the corpus, the multi-shot suites and the Clean Architecture sample pass under GC, ARC and wasm32 with identical output; `make ci` is green and `src/osprey/tests/coverage-thresholds.json` has not gone down.
+- [ ] No spec carries a "not implemented" status for either construct; the corpus and the Clean Architecture sample pass under GC, ARC and wasm32 with identical output; `make ci` is green and `src/osprey/tests/coverage-thresholds.json` has not gone down.

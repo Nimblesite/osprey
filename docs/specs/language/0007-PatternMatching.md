@@ -423,4 +423,4 @@ fn tier(score) = if score >= 2000 { Epic } else if score >= 500 { Solid } else {
 ```
 
 Lowering produces nested two-arm boolean matches; no `if` node reaches type
-checking or code generation. ML writes the matches directly.
+checking or code generation. ML provides its own `if` expression ([FLAVOR-ML-IF](0024-MLFlavorSyntax.md#conditionals)).

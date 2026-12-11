@@ -116,8 +116,8 @@ rewrite: the checker and code generator see only the ordinary call and lambda,
 so the IR is byte-identical to the nested form written by hand.
 
 - `use _ <- f(...)` is a guard step: its value is discarded.
-- `use <- f(...)` passes a callback that takes no argument, such as a resource
-  scope: `use <- withLock(lock)`.
+- `use <- f(...)` passes a zero-argument callback, such as a resource or handler
+  scope: `use <- withLock(lock)` or `use <- outer()` (`outer(fn() => <rest>)`).
 - `use a, b <- f(...)` passes a callback with two parameters.
 - A `use` works in any block: a function body, a match arm, a handler arm or a
   lambda.
@@ -161,10 +161,12 @@ Each is a compile error that names the fix:
 
 - a `use` on the last line of its block, which leaves the callback no body;
 - a `use` outside any block, such as at the top of a file;
-- a right-hand side that is not a call, such as `use x <- 42`;
+- a right-hand side that is not a call, such as `use x <- 42` or bare `use <- outer` (write `use <- outer()`);
 - a callee that passes its callback a different number of values than the
   `use` binds: "`andThen` passes 1 value to its callback, but this callback takes
   2". The same message reports a written lambda of the wrong arity.
+
+Lowering equivalence, argument order, call-RHS rejection and exact-once scoped cleanup are proved in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) (`use_zero_arg_call_lowers_to_unary_callback`, `use_bare_ident_rejected`, `use_scope_matches_explicit_call`, `use_resource_releases_exactly_once`).
 
 ### Lexing [LEX-USE-ARROW]
 
