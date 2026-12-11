@@ -25,7 +25,7 @@ impl Checker {
             })
             .collect::<Vec<_>>();
         let result = self.ctx.fresh();
-        self.match_result(result, &bodies)
+        self.match_result(result, bodies)
     }
 
     fn infer_select_operation(&mut self, operation: &SelectOperation, env: &TypeEnv) -> Type {

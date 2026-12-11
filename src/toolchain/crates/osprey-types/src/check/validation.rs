@@ -134,7 +134,7 @@ fn discard_error(ty: &Type) -> Option<String> {
     match ty {
         // Never constrained, so nothing here proves it is not `Unit`.
         Type::Var(_) => None,
-        Type::Con { name, .. } if name == names::UNIT => None,
+        Type::Con { name, .. } if matches!(name.as_str(), names::UNIT | names::NEVER) => None,
         other => Some(format!(
             "This statement computes a value of type `{other}` and throws it away. Use the value, or \
              remove the statement. Only if it must run for its side effects, write `let _ =` before it."

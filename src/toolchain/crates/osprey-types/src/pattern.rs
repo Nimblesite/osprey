@@ -72,7 +72,7 @@ impl Checker {
             .iter()
             .map(|arm| self.infer_arm(arm, &disc, env))
             .collect::<Vec<_>>();
-        let result = self.match_result(result, &bodies);
+        let result = self.match_result(result, bodies);
         let erasure = self.erasure(&disc);
         if arms
             .iter()

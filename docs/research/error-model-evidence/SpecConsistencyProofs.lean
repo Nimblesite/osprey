@@ -490,4 +490,25 @@ theorem port_preserves_match {T E A : Type} (ok : T → A) (err : E → A) :
   | .success _ => rfl
   | .error _ => rfl
 
+/-! [MULTI-DECL-ABORT-RESULT] Joining an unreachable arm contributes no value. -/
+
+def joinNeverLeft {T : Type} : Sum Empty T → T
+  | .inl impossible => nomatch impossible
+  | .inr value => value
+
+def joinNeverRight {T : Type} : Sum T Empty → T
+  | .inl value => value
+  | .inr impossible => nomatch impossible
+
+theorem never_has_no_value : ¬ Nonempty Empty
+  | ⟨impossible⟩ => nomatch impossible
+
+theorem either_reachable_arm_supplies_value {T : Type} (value : T) :
+    joinNeverLeft (.inr value) = value ∧ joinNeverRight (.inl value) = value :=
+  ⟨rfl, rfl⟩
+
+theorem joining_two_never_arms_is_uninhabited : ¬ Nonempty (Sum Empty Empty)
+  | ⟨.inl impossible⟩ => nomatch impossible
+  | ⟨.inr impossible⟩ => nomatch impossible
+
 end SpecConsistency

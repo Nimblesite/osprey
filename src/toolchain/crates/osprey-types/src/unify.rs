@@ -145,6 +145,12 @@ pub(crate) fn unify_assignable(
 ) -> Result<(), TypeError> {
     let (seen_left, seen_right) = ctx.seen_through(expected, actual);
     let (expected, actual) = (seen_left.as_ref(), seen_right.as_ref());
+    if actual.is_named(names::NEVER) {
+        if matches!(expected, Type::Var(_)) && !ctx.is_open_literal(expected) {
+            return unify(ctx, expected, actual);
+        }
+        return Ok(());
+    }
     // Erasure is ONE-WAY [TYPE-ANY]. Every value assigns into an `any` slot;
     // no annotation recovers one back out. Recovery by declared type was an
     // unchecked cast — it printed a heap address as a decimal integer (#209)

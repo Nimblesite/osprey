@@ -38,7 +38,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## Abort lowering
 
-- [ ] `never` bottom type; abort operations return it.
+- [x] `never` bottom type at assignments and branch joins ([proofs](../research/error-model-evidence/SpecConsistencyProofs.lean)).
+- [ ] Abort operations return `never` and lower without a returning edge.
 - [ ] `try` lowers to the operand's operations with one local exit per fault, no handler frame ([planned IR](../research/error-model-evidence/compare/planned.ll), proved in [`PlannedChecks.lean`](../research/error-model-evidence/compare/PlannedChecks.lean)).
 - [ ] User aborts compile by evidence passing (Xie and Leijen, ICFP 2021), not `_setjmp` ([`bench_memory_modes.c`](../research/error-model-evidence/bench_memory_modes.c)): native `ctx*` with uniform `(ctx, env, args)` closures and C-entry thunk `(env, args)`, wasm32 global slot, and GC-scanned / ARC drop-fn / ownership single-move abort records; every exit releases its captured environments.
 - [ ] No runtime abort or exit ([FAILURE-EXPLICIT]): drop the WASI libc `abort` import; the wasm32 dead wait (status 70) diverges.

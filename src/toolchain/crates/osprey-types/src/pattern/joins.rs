@@ -5,14 +5,20 @@ impl Checker {
     /// A known erased arm keeps the whole result erased, regardless of arm
     /// order. A concrete result annotation must still pass one-way assignment.
     /// Implements [TYPE-ANY].
-    pub(crate) fn match_result(&mut self, result: Type, bodies: &[Type]) -> Type {
+    pub(crate) fn match_result(&mut self, result: Type, mut bodies: Vec<Type>) -> Type {
+        if !bodies.is_empty() {
+            bodies.retain(|ty| !self.ctx.expose(ty).is_named(names::NEVER));
+            if bodies.is_empty() {
+                return Type::con(names::NEVER, Vec::new());
+            }
+        }
         if bodies
             .iter()
             .any(|ty| self.ctx.apply(ty).is_named(names::ANY))
         {
-            return self.erased_match_result(bodies);
+            return self.erased_match_result(&bodies);
         }
-        for body in bodies {
+        for body in &bodies {
             self.push_unify(&result, body);
         }
         result
@@ -31,6 +37,47 @@ impl Checker {
 mod tests {
     use crate::testutil::{bad_with, ok};
     use osprey_syntax::parse_program;
+
+    #[test]
+    fn never_flows_into_value_types_without_deciding_reachable_match_arms() {
+        let source = "
+            fn relay(missing: never) = missing
+            fn accept(missing: never) -> int = missing
+            fn recoverFirst(flag: bool, missing: never) = match flag {
+                true => missing
+                false => 42
+            }
+            fn recoverLast(flag: bool, missing: never) = match flag {
+                false => 42
+                true => missing
+            }
+            fn neither(flag: bool, missing: never) = match flag {
+                false => missing
+                true => missing
+            }
+        ";
+        ok(source);
+        let types = crate::infer_program(&parse_program(source).program);
+        for (function, expected) in [
+            ("relay", "never"),
+            ("accept", "int"),
+            ("recoverFirst", "int"),
+            ("recoverLast", "int"),
+            ("neither", "never"),
+        ] {
+            assert!(
+                types
+                    .return_type(function)
+                    .is_some_and(|ty| ty.is_named(expected)),
+                "{function}"
+            );
+        }
+        bad_with("fn impossible() -> never = 42\n", "do not match");
+        bad_with(
+            "fn impossible(value: any) -> never = value\n",
+            "cannot be used as `never`",
+        );
+    }
 
     #[test]
     fn a_known_erased_match_arm_keeps_the_join_erased_in_either_order() {

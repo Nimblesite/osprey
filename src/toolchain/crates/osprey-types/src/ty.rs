@@ -33,6 +33,8 @@ pub mod names {
     pub const FUNCTION: &str = "Function";
     /// The unit type, returned by expressions with no meaningful value.
     pub const UNIT: &str = "Unit";
+    /// The bottom type of expressions that cannot return a value.
+    pub const NEVER: &str = "never";
     /// The `Result<ok, err>` sum type.
     pub const RESULT: &str = "Result";
     /// `Result`'s ok-variant constructor (`Success { value }`).
