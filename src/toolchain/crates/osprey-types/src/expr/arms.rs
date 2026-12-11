@@ -148,8 +148,15 @@ impl Checker {
                 local.insert(p.clone(), crate::ty::Scheme::mono(pty));
             }
             self.resume_ctx.push(if mode.is_control() {
+                // An abort arm's `resume` is already rejected
+                // ([MULTI-HANDLE-ABORT]); typing its argument against `never`
+                // would report the same mistake twice.
                 crate::check::ResumeSite::Control {
-                    op_ret: op_ret.clone(),
+                    op_ret: if op_ret.is_named(names::NEVER) {
+                        self.ctx.fresh()
+                    } else {
+                        op_ret.clone()
+                    },
                     answer: answer.clone(),
                 }
             } else {

@@ -519,7 +519,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations. Independently, `replayable` may decorate either a value or control operation: the promise concerns repeating that operation when some enclosing continuation is replayed, not whether this operation captures a continuation itself. Control operations default to `once`. A value operation cannot claim `abort` or `many`; its normal return supplies one answer.
 
-`[MULTI-DECL-ABORT-RESULT]` An `abort` operation returns `never`, the bottom type with no values: it fits any expected type and nothing after it runs. Users may declare abort effects, with any payload type.
+`[MULTI-DECL-ABORT-RESULT]` An `abort` operation returns `never`, the bottom type with no values: it fits any expected type and nothing after it runs. Declaring any other result is a compile error naming the operation and the type written. The call lowers with no returning edge. Users may declare abort effects, with any payload type (model `declError` in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean): `abort_result_not_never_rejected`, `accepted_abort_returns_never`, `result_rule_only_for_abort`, `modifier_errors_take_precedence`; pinned by `abort_result_rule_matches_the_kernel_model`).
 
 ## Handler obligations — [MULTI-HANDLE]
 

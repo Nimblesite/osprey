@@ -1,0 +1,15 @@
+# osprey: flavor=python
+# [MULTI-DECL-ABORT-RESULT] Python's `@abort` returns `NoReturn` (or `Never`),
+# exactly as Default's `control abort`: `-> int` is rejected.
+from typing import NoReturn
+
+
+@effect
+class Fail:
+    @control
+    @abort
+    def fail(reason: str) -> int: ...
+
+    @control
+    @abort
+    def stop(reason: str) -> NoReturn: ...

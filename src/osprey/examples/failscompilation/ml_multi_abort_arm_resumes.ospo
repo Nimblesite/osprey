@@ -2,11 +2,9 @@
 // [MULTI-HANDLE-ABORT] [MULTI-DECL] The multiplicity keyword is part of the ML
 // operation declaration too. An arm for an `abort` operation MUST NOT resume.
 effect Fail
-    control abort fail : string => Unit
+    control abort fail : string => never
 
-risky () =
-    perform Fail.fail "nope"
-    1
+risky () = perform Fail.fail "nope"
 
 outcome =
     handle Fail

@@ -1,0 +1,7 @@
+// osprey: flavor=typescript
+// [MULTI-DECL-ABORT-RESULT] TypeScript's `Abort<T>` returns `never`, exactly as
+// Default's `control abort`: `Abort<int>` is rejected; `Abort<never>` stays valid.
+interface Fail extends Effect {
+  fail(reason: string): Abort<int>;
+  stop(reason: string): Abort<never>;
+}

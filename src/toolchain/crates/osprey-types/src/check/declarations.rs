@@ -5,6 +5,24 @@ use super::{
 };
 use crate::ty::names;
 
+/// An `abort` operation that declares a result other than `never`: the arm's
+/// value answers the whole region, so the `perform` has no result to give.
+/// Implements [MULTI-DECL-ABORT-RESULT].
+fn abort_result_error(effect: &str, operation: &EffectOperation) -> Option<String> {
+    if operation.declared_multiplicity != Some(osprey_ast::Multiplicity::Abort) {
+        return None;
+    }
+    let Type::Fun { ret, .. } = type_name_to_type(&operation.ty, &HashMap::new()) else {
+        return None;
+    };
+    (!ret.is_named(names::NEVER)).then(|| {
+        format!(
+            "Operation `{effect}.{}` is declared `abort`, so it never returns, but its result type is `{ret}`. Declare its result `never`.",
+            operation.name
+        )
+    })
+}
+
 /// The first `Fiber` or `Channel` in `ty` written with no element type. Codegen
 /// needs that type at `await` and `recv`; a bare `Map` or `List` field does not.
 fn bare_handle(ty: &Type) -> Option<&str> {
@@ -152,7 +170,10 @@ impl Checker {
         }
         // Implements [MULTI-DECL].
         for operation in operations {
-            if let Some(message) = operation.modifier_error(name, stage) {
+            let message = operation
+                .modifier_error(name, stage)
+                .or_else(|| abort_result_error(name, operation));
+            if let Some(message) = message {
                 self.record_err(TypeError::new(message), operation.position.or(position));
             }
         }

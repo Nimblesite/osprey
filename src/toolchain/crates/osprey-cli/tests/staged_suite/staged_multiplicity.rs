@@ -122,8 +122,8 @@ fn main() = {
     // its value answers the whole region and the `perform` never returns.
     (
         r#"
-effect Fail { control abort fail: fn(string) -> int }
-fn risky() = satAdd(perform Fail.fail("nope"), 1)
+effect Fail { control abort fail: fn(string) -> never }
+fn risky() = perform Fail.fail("nope")
 fn main() = {
     let outcome = {
         handle Fail {
@@ -136,6 +136,13 @@ fn main() = {
 "#,
         &["Fail.fail", "abort"],
         "expected the abort-arm rejection naming the arm",
+    ),
+    // [MULTI-DECL-ABORT-RESULT] an abort operation returns `never`; any other
+    // declared result is rejected at the declaration, naming the type.
+    (
+        "effect Job { control abort quit: fn(string) -> Result<int, string> }\nfn main() = print(\"\")\n",
+        &["Job.quit", "`abort`", "`Result<int, string>`", "Declare its result `never`"],
+        "expected the abort result-type rejection",
     ),
     // multiplicity on a static operation is rejected.
     // [MULTI-AXIS-STATIC] Static effects sit outside the lattice:
@@ -212,9 +219,17 @@ fn multiplicity_rejections_agree_across_three_flavors() {
         (
             "abort",
             [
-                "effect Fail { control abort stop: fn() -> int }\nfn trial() = {\nhandle Fail { stop => resume(1) }\nperform Fail.stop()\n}\nprint(trial())\n",
-                "effect Fail\n    control abort stop : Unit => int\ntrial () =\n    handle Fail\n        stop => resume 1\n    perform Fail.stop ()\nprint (trial ())\n",
-                "@effect\nclass Fail:\n    @control\n    @abort\n    def stop() -> int: ...\n@handler(Fail)\nclass fail:\n    def stop():\n        return resume(1)\nprint(fail(lambda: perform(Fail.stop())))\n",
+                "effect Fail { control abort stop: fn() -> never }\nfn trial() = {\nhandle Fail { stop => resume(1) }\nperform Fail.stop()\n}\nprint(trial())\n",
+                "effect Fail\n    control abort stop : Unit => never\ntrial () =\n    handle Fail\n        stop => resume 1\n    perform Fail.stop ()\nprint (trial ())\n",
+                "from typing import NoReturn\n@effect\nclass Fail:\n    @control\n    @abort\n    def stop() -> NoReturn: ...\n@handler(Fail)\nclass fail:\n    def stop():\n        return resume(1)\nprint(fail(lambda: perform(Fail.stop())))\n",
+            ],
+        ),
+        (
+            "abort result",
+            [
+                "effect Fail { control abort stop: fn() -> int }\nfn trial() = {\nhandle Fail { stop => 1 }\nperform Fail.stop()\n}\nprint(trial())\n",
+                "effect Fail\n    control abort stop : Unit => int\ntrial () =\n    handle Fail\n        stop => 1\n    perform Fail.stop ()\nprint (trial ())\n",
+                "@effect\nclass Fail:\n    @control\n    @abort\n    def stop() -> int: ...\n@handler(Fail)\nclass fail:\n    def stop():\n        return 1\nprint(fail(lambda: perform(Fail.stop())))\n",
             ],
         ),
         (
@@ -315,4 +330,43 @@ fn an_abort_perform_has_no_returning_edge() {
         0,
         "a returning control call keeps its edge"
     );
+}
+
+/// The kernel model's verdict for one runtime declaration: `declError` in
+/// `docs/research/error-model-evidence/MultiDeferredAndUseProofs.lean` (1c).
+/// `modifierError` speaks first; only then does an `abort` need `never`.
+fn abort_result_verdict(modifier: &str, never: bool) -> Option<&'static str> {
+    (modifier == "control abort" && !never).then_some("Declare its result `never`")
+}
+
+#[test]
+fn abort_result_rule_matches_the_kernel_model() {
+    // [MULTI-DECL-ABORT-RESULT] Every writable runtime modifier crossed with a
+    // `never`, a scalar and a `Result` result: the abort row fires exactly when
+    // the kernel model says, and never for any other modifier.
+    let mut checked = 0;
+    for modifier in ["", "control", "control once", "control abort"] {
+        for (result, never) in [
+            ("never", true),
+            ("int", false),
+            ("Result<int, string>", false),
+        ] {
+            let source =
+                format!("effect Job {{ {modifier} quit: fn(string) -> {result} }}\nprint(\"\")\n");
+            let found = staging::diagnostics(&source, Flavor::Default);
+            let case = format!("`{modifier}` -> {result}");
+            match abort_result_verdict(modifier, never) {
+                Some(fragment) => {
+                    assert!(found.contains(fragment), "{case}: {found}");
+                    assert!(
+                        found.contains("Job.quit") && found.contains(&format!("`{result}`")),
+                        "{case}: {found}"
+                    );
+                }
+                None => assert!(!found.contains("is declared `abort`"), "{case}: {found}"),
+            }
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 12);
 }

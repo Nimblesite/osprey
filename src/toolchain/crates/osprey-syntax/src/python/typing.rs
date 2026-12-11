@@ -102,6 +102,7 @@ fn annotation_name(name: &str) -> Option<&'static str> {
         "Dict" => Some("Map"),
         "Any" => Some("any"),
         "Final" => Some("Final"),
+        "NoReturn" | "Never" => Some("never"),
         _ => None,
     }
 }

@@ -168,6 +168,61 @@ theorem shipped_existing_rules_unchanged (o : Option Mult) (h : o ≠ some .many
     | abort => exact ⟨rfl, fun _ => rfl⟩
     | once => exact ⟨rfl, fun _ => rfl⟩
 
+/-! ## 1c. `abort` returns `never` ([MULTI-DECL-ABORT-RESULT]): `collect_effect`
+    (`src/toolchain/crates/osprey-types/src/check/declarations.rs`) reports
+    `modifier_error` first, then `abort_result_error`. The Rust test
+    `abort_result_rule_matches_the_kernel_model` enumerates this table. -/
+
+inductive DeclError where
+  | modifier (e : ModifierError) | abortResultNotNever
+
+def abortResultError (d : OpDecl) (retNever : Bool) : Option DeclError :=
+  match d.declared, retNever with
+  | some .abort, false => some .abortResultNotNever
+  | _, _ => none
+
+def declError (d : OpDecl) (retNever : Bool) : Option DeclError :=
+  match modifierError d with
+  | some e => some (.modifier e)
+  | none => abortResultError d retNever
+
+theorem abort_result_not_never_rejected (d : OpDecl) (hm : modifierError d = none)
+    (hd : d.declared = some .abort) : declError d false = some .abortResultNotNever := by
+  unfold declError
+  rw [hm]
+  unfold abortResultError
+  rw [hd]
+
+theorem abort_returning_never_accepted :
+    declError ⟨.control, some .abort, false, .runtime⟩ true = none := rfl
+
+theorem accepted_abort_returns_never (d : OpDecl) (r : Bool)
+    (hd : d.declared = some .abort) (h : declError d r = none) : r = true := by
+  obtain ⟨m, o, rp, s⟩ := d
+  cases o with
+  | none => cases hd
+  | some k => cases k with
+    | once => cases hd
+    | many => cases hd
+    | abort => cases r with
+      | true => rfl
+      | false => cases m <;> cases rp <;> cases s <;> cases h
+
+theorem result_rule_only_for_abort (d : OpDecl) (r : Bool) (h : d.declared ≠ some .abort) :
+    declError d r = (modifierError d).map DeclError.modifier := by
+  obtain ⟨m, o, rp, s⟩ := d
+  cases o with
+  | none => cases m <;> cases rp <;> cases s <;> cases r <;> rfl
+  | some k => cases k with
+    | abort => exact absurd rfl h
+    | once => cases m <;> cases rp <;> cases s <;> cases r <;> rfl
+    | many => cases m <;> cases rp <;> cases s <;> cases r <;> rfl
+
+theorem modifier_errors_take_precedence (d : OpDecl) (r : Bool) (e : ModifierError)
+    (h : modifierError d = some e) : declError d r = some (.modifier e) := by
+  unfold declError
+  rw [h]
+
 inductive IdentPos where
   | ordinaryBinding | operationName | controlModifier
 
