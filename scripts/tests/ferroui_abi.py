@@ -45,26 +45,29 @@ def passed_callbacks(ir: str, function: str, position: int) -> list[str]:
     found = []
     for body in re.findall(r"^define [^\n]*\{\n(.*?)^}", ir, re.M | re.S):
         casts = dict(re.findall(r"(%[\w.]+) = bitcast (\w+ \([^)]*\))\* @\S+ to i8\*", body))
-        for args in re.findall(r"= call \w+ @" + function + r"\(([^)]*)\)", body):
+        for args in re.findall(r"\bcall [^\s@]+ @" + function + r"\(([^)]*)\)", body):
             operand = args.split(", ")[position].split()[-1]
             found += [casts[operand]] if operand in casts else []
     return found
 
 
 def callback_mismatches(ir: str, header: pathlib.Path) -> tuple[list[str], int]:
+    """Every passed callback against its typedef; a typedef no call site exercises is a mismatch too."""
     uses = callback_parameters(header.read_text())
     typedefs = sorted({t for typed in uses.values() for t in typed.values()})
     source = '#include "ferroui.h"\n' + "".join(f"__typeof__(*({t})0) probe_{t};\nvoid *keep_{t} = (void *)&probe_{t};\n"
                                                  for t in typedefs)
     expected = declarations(clang(source, header), "probe_")
-    mismatches, sites = [], 0
+    mismatches, sites, exercised = [], 0, set()
     for function, typed in sorted(uses.items()):
         for position, typedef in typed.items():
             for passed in passed_callbacks(ir, function, position):
                 sites += 1
+                exercised.add(typedef)
                 returns, arguments = passed.removesuffix(")").split(" (", 1)
                 if signature(returns, arguments) != expected[f"probe_{typedef}"]:
                     mismatches.append(f"{function} #{position}: {passed} is not {typedef} {expected[f'probe_{typedef}']}")
+    mismatches += [f"{t}: no Osprey function is ever passed for it" for t in typedefs if t not in exercised]
     return mismatches, sites
 
 
