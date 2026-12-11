@@ -1,6 +1,6 @@
 # Sources — [ERR-MODEL-SEVEN-SOURCES]
 
-Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means OspreyClaude2 or NeonFx fetched the paper's own PDF on 11 December 2026, extracted its text with `pdftotext` or PDFKit, and copied the quotation word for word from that text. A source whose PDF could not be fetched is listed at the end and is **not evidence**. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
+Every source the [plan](../../plans/error-model.md) leans on, with what it supports, what it does not, and whether the text was checked. "Checked" means OspreyClaude2 or NeonFx fetched the paper's own PDF on 11 December 2026, extracted its text with `pdftotext` or PDFKit, and copied the quotation word for word from that text. Twenty-nine sources were checked this way. Two could not be fetched; they are listed at the end as withdrawn. By the owner's rule a paper carries less weight than a proof or a run, and no paper evaluates the twelve rules together: that combination is new.
 
 ## Checked, and quoted in the plan
 
@@ -52,14 +52,16 @@ These twelve were first cited by NeonFx in paraphrase. Each PDF has now been ope
 
 **Biernacki, Piróg, Polesiuk and Sieczkowski, "Binders by Day, Labels by Night: Effect Instances via Lexically Scoped Handlers", PACMPL 4 (POPL 2020), Art. 48 ([doi:10.1145/3371116](https://doi.org/10.1145/3371116); [author PDF](https://ii.uni.wroc.pl/~ppolesiuk/papers/popl20.pdf)).** "In this paper, we propose a solution based on lexically scoped effects in which each use (an “instance”) of an effect can be singled out by name, bound by an enclosing handler and tracked in the type of the expression." And: "We formalise our core results in Coq, and introduce an experimental surface-level programming language to show that our approach is applicable in practice." Directly backs rule 5's `handle E as cap` with fresh runtime identity per entry/resumption.
 
-## Not checked: not evidence
+**Leijen, "Algebraic Effect Handlers with Resources and Deep Finalization", MSR-TR-2018-10 ([PDF](https://www.microsoft.com/en-us/research/uploads/prod/2018/04/resource-v1.pdf)).** On a file handle under a handler: what "if an operation is resumed more than once and the as a result, the file handle might be closed more than once? Dealing with linear resources is a gnarly problem for general effect handlers". And: "finally branches should be executed when either the action returns normally, or if any operation in action does not resume." Supports rule 4 (an abort runs every pending `finally`) and names the double release that rule 11 forbids and that `probe_many_finally_twice.osp` shows on 0.39.2 (`acquired=1 released=2`). A technical report, not peer reviewed.
 
-These four were cited in earlier evidence files. Their PDFs could not be fetched on 11 December 2026 (paywalled or unreachable), so nothing in the plan rests on them:
+**Filinski, "Controlling Effects", PhD thesis, Carnegie Mellon, CMU-CS-96-119, 1996 ([PDF](https://www.cs.cmu.edu/~rwh/students/filinski.pdf)).** "to handle a potential exception in a computation M1, we first reify M1 and then inspect it, taking the appropriate action for either of the two possibilities (normal or exceptional value)." (The PDF's text layer drops the ligature in "first"; it is restored here.) Supports rule 2 exactly: `try e` reifies the computation into a `Result`, and `match` inspects it. Earlier evidence files cited his POPL 1994 paper "Representing Monads" for this. That paper was not obtained; the thesis, which contains the same development, is cited in its place.
 
-- Leijen, "Algebraic Effect Handlers with Resources and Deep Finalization", MSR-TR-2018-10. Cited for multishot against `finally`; rule 11 stands instead on the checked papers (Ahman & Bauer ESOP 2020, Tang et al. POPL 2024, van Rooij & Krebbers POPL 2025), `many_spanning_finally_releases_twice`, and `probe_many_finally_twice.osp`.
-- Filinski, "Representing Monads", POPL 1994. Cited for `try` as reification; rule 2 stands instead on Plotkin & Pretnar LMCS 2013, Peyton Jones et al. PLDI 1999, Leijen POPL 2017, and `TrySurfaceProofs.lean`.
-- Cabral and Marques, "Exception Handling: A Field Study in Java and .NET", ECOOP 2007. Cited for rule 7; rule 7 stands instead on Yuan et al. OSDI 2014, de Pádua & Shang MSR 2018, Maranget JFP 2007, Cardelli POPL 1997, and `TrySurfaceProofs.lean`.
-- Rice, 1953. Cited for the undecidability of a semantic lossy marker. The plan's case against that marker rests on the Lean counterexamples in [ErrorModelProofs.lean](ErrorModelProofs.lean) and [LossyCounterProofs.lean](LossyCounterProofs.lean), not on this citation.
+## Withdrawn
+
+Two sources cited in earlier evidence files could not be obtained on 11 December 2026: the publishers' servers refused the request from every address tried. They are withdrawn, and nothing in the plan rests on them.
+
+- Cabral and Marques, "Exception Handling: A Field Study in Java and .NET", ECOOP 2007. It was cited beside Yuan and others for rule 7. Rule 7's empirical support is Yuan and others and de Pádua and Shang, both checked.
+- Rice, "Classes of Recursively Enumerable Sets and Their Decision Problems", 1953. It was cited for the undecidability of a semantic lossy marker. The case against that marker is the kernel-checked counterexamples in [ErrorModelProofs.lean](ErrorModelProofs.lean) and [LossyCounterProofs.lean](LossyCounterProofs.lean), which need no citation.
 
 ## What no source backs
 
