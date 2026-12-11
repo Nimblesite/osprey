@@ -6,7 +6,7 @@
 
 ### Foreign totality [ERR-MODEL-GAPS-EXTERN]
 
-Use `extern fn f(...) -> T ![]` as an explicit closed empty Osprey effect row and a trusted declaration that the foreign call terminates. Omission adds `div`. This is a contract with the foreign implementation and makes no claim about its side effects, execution time or interruptibility.
+Use `extern fn f(...) -> T ![]` as a trusted declaration that the foreign call terminates. The Unit shorthand keeps the row suffix, and ML attaches it to its existing `extern` declaration. Python pairs `@extern` with the existing empty-row annotation `@requires()`. Omission adds `div`. The contract covers termination only.
 
 Check that omission propagates `div` through a wrapper and fails in a context requiring termination. Check that the same terminating C fixture with `![]` satisfies the row check and retains its C ABI. Prove the row distinction and propagation. Specify the declaration in the [FFI spec](../../specs/compiler/0019-ForeignFunctionInterface.md) and link it from [ERR-DEADLINE].
 
@@ -18,27 +18,29 @@ Use a controlled clock to check completion before expiry, cancellation at equali
 
 ### Daemon token and expiry value [ERR-MODEL-GAPS-DAEMON]
 
-Keep `spawnDaemon(token) e`. Use a prelude `DaemonToken` with one named value `Daemon` as the caller's explicit opt-in to an untimed fiber. It carries no runtime identity or permissions. The token is a typed marker, so an arbitrary value or omitted argument is rejected. The daemon awaits to `T`. Define `DeadlineExceeded` as an ordinary prelude type with one payload-free constructor, used as the error of timed fibers. A timed worker using `try` returns `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>`.
+Keep `spawnDaemon(token) e`. The runtime supplies an opaque prelude `DaemonToken` through an optional parameter `main(daemon: DaemonToken)`. Code can pass the token to helpers and cannot construct one. The daemon awaits to `T`. Define `DeadlineExceeded` as an ordinary prelude type with one payload-free constructor of the same name. A timed worker using `try` returns `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>`.
 
-Check the exact await types, rejection of an undated `div` body and a wrong token, and expiry of a timed worker beside an untimed daemon. Prove that an untimed fiber cannot expire and expiry bypasses an inner `try`. Specify both types in [ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline).
+Check the exact await types, successful token forwarding from `main`, rejection of a forged or omitted token and of an undated `div` body. Prove that an untimed fiber cannot expire and expiry bypasses an inner `try`. Specify both types in [ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline).
 
 ### Cleanup spelling [ERR-MODEL-GAPS-FINALLY]
 
-In the default and ML flavors, desugar `try { body } finally { cleanup }` to the sealed `Arith` handler for `body` with its existing `finally` clause. Reuse the ordinary cleanup effect restrictions.
+Desugar `try { body } finally { cleanup }` in the default flavor, and the equivalent indented `try` and `finally` blocks in ML, to the sealed `Arith` handler for `body` with its existing `finally` clause. Reuse the ordinary cleanup effect restrictions.
 
 The [cleanup model](TryFinallyProofs.lean) checks the order and exactly-once count on return, arithmetic failure and another abort. Before closing the implementation item, check the parse against neighboring forms, run those outcomes with an observable release, and prove the emitted cleanup path on each applicable backend. Specify the surface form under [ARITH-CHECKED] and link the existing [EFFECTS-FINALIZATION] contract.
 
 ### Failure cases [ERR-MODEL-GAPS-PATTERN]
 
-Apply the later agreement at `a642c0f17`. Each reachable failure at a destructured `Result` position requires `Failure` with an explicit `error` field. A match inside that field uses ordinary exhaustiveness, including a wildcard. An explicitly discarded payload such as `Failure { error: _ }` is valid.
+Keep ordinary `Result` payloads and explicit `Failure` as agreed at `a642c0f17`. Resolve the open note from `eef638af8` within a single match. At a payload position where a `Failure` arm names a case of a closed union, require every reachable case there to be named explicitly. A wildcard remains valid when the whole payload is ignored. A separate match on the bound payload uses ordinary exhaustiveness. The check follows structural patterns within the match and tracks no origin through bindings or calls.
 
-Check that a wildcard hides neither a top-level nor a nested `Failure`, that explicit discard compiles, and that an ordinary exhaustive payload match accepts a wildcard. Prove reachability of failures at destructured positions. Remove the conflicting open note in [ERR-MATCH].
+Extend the [cross-module probe](probes/cross_module_exhaustiveness.sh) with a provider that adds a case. Test an explicit exhaustive consumer, a sibling wildcard under `Failure`, a whole-payload discard and a separate ordinary match. Prove that every reachable inspected case is named. Record the rule in [ERR-MATCH](../../specs/language/0007-PatternMatching.md#handling-a-failure--err-match).
 
 ### GPU kernel fault [ERR-MODEL-GAPS-GPU]
 
-Restore Draft 7 rule 10. Kernel arithmetic produces `Failure` carrying `ArithFault` with the same lowest-index fault kind on host and device. Remove the unsigned `GpuKernelError` change. Forced-backend launch failures are a separate question whose public representation this review leaves open.
+Restore Draft 7 rule 10. Kernel arithmetic produces `Failure` carrying `ArithFault` with the same lowest-index fault kind on host and device. Remove the unsigned `GpuKernelError` change.
 
-Check heterogeneous faults in two lanes in both orders on host and device. Check that outer `try` yields `Success(Failure(...))` and an inner `try` consumes its lane fault. Keep the dispatch proof about deterministic fault selection and verify [GPU-KERNEL-FAILURE] and the arithmetic spec agree.
+Use the ordinary abort mechanism for backend failures at the selecting handler. A combinator such as `gpuMap` returns `Result<GpuBuffer<U>, ArithFault> ! GpuBackend`. The operation `GpuBackend.fail(fault: GpuBackendFault) -> never` carries the calling operation and its backend diagnostic. The selecting handler returns `Result<R, GpuBackendFault>` for a body returning `R`. A forced backend decline, launch failure or allocation failure takes this path without a host retry. The existing effect-boundary checks apply.
+
+Check two different lane faults in both orders on host and device, `Success(Failure(...))` under outer `try` and local recovery under inner `try`. Extend the GPU selection and allocation fixtures to check that backend failure crosses `try`, runs cleanup and reaches the selecting handler. Prove the fault selection and the two exits. [GPU-KERNEL-FAILURE](../../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure)
 
 ## Order of work
 
