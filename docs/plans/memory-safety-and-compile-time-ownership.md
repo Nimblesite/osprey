@@ -30,7 +30,7 @@ Contracts: [MEM-OWNERSHIP-STATIC](../specs/compiler/0018-MemoryManagement.md#com
 
 ## Continuations, fibers and channels
 
-- [ ] Continuations ([MEM-OWNERSHIP-STATIC-CLOSURES]): accept a `control` handler that resumes at most once; a dropped continuation frees everything it owns and runs finalizers exactly once; `many` stays refused, reported once at the handler and never through meaningless positions in the prelude's `__many*` helpers.
+- [ ] Continuations ([MEM-OWNERSHIP-STATIC-CLOSURES]): accept `control abort -> never` and `control once` handlers; an abort or dropped continuation frees every owner and runs `finally` exact-once; `control many` stays permanently refused under `ownership`, reported once at the handler (never via `__many*`).
 - [ ] Fibers and channels ([MEM-OWNERSHIP-STATIC-FIBERS], [MEM-FIBER-ISOLATION]): move `spawn` captures, permit one owning `await`, and move values through `send` and `recv` while preserving managed-handle sharing and finalization.
 
 ## Ownership runtime and conformance

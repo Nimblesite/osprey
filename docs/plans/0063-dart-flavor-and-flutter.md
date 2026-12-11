@@ -31,7 +31,7 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 ## Phase 4: Basic Flutter App E2E & Verification
 
 - [x] `[FLAVOR-DART-FLUTTER]` Write E2E test suite (`src/osprey/packages/flutter/tests/main.dart` + `osprey.toml`) running a complete Flutter counter app (`MaterialApp`, `Scaffold`, `AppBar`, `Center`, `Column`, `Text`, `FloatingActionButton`, `ElevatedButton`, `Icons.add`, `ThemeData`)
-- [x] Verify initial render, layout geometry (`Size`, `Offset`, `BoxConstraints`, `EdgeInsets`), multiple interactive taps (`0 -> 1 -> 2 -> 3 -> reset -> 0`), theme switching, and invalid control ordinal refusal (`Result::Error`)
+- [x] Verify initial render, layout geometry (`Size`, `Offset`, `BoxConstraints`, `EdgeInsets`), multiple interactive taps (`0 -> 1 -> 2 -> 3 -> reset -> 0`), theme switching, and invalid control ordinal refusal (`Failure`)
 - [x] Compile and run the Flutter E2E suite under both GC and ARC via `osprey`
 - [x] Run `cargo clippy --workspace --all-targets` and `cargo test` for touched crates; commit cleanly after each step
 
@@ -73,8 +73,8 @@ Porting `go_router`, `provider` and Material with Flutter's public API verbatim 
 | `class MyApp extends StatelessWidget` in another file/package (open hierarchy, `build` override) | Subclasses lower to a sealed sum type only within one file | [FLAVOR-DART-CLASSES] |
 | `context.watch<T>()`, `Provider.of<T>` (type-indexed lookup) | Osprey matches an `any` on its exact type ([TYPE-ANY-REIFIED]) and on a generic family ([TYPE-ANY-FAMILY]): on an `Object`, `is List`, `is Map` and `is Function` lower to family arms, and `is List<int>` or `is Map<String, int>` (a collection of scalars) to an exact arm that promotes the local (`dart_erased_collection_is`). A collection of a type that has subtypes (`is List<num>`, `is List<Widget>`) and type-indexed lookup are still open ([plan](any-type-matching.md)) | spec 0004 |
 
-- [x] Nullable values ([FLAVOR-DART-NULLABLE], 8ccf90982, be60219aa): `T?` lowers to `Result<T, Unit>`; `null`, `??`, `== null`, omitted nullable named parameters, `?.` chains, `c ? x : null` and `T?` returns run under GC and ARC.
-- [x] Null check `e!` ([FLAVOR-DART-NULL-CHECK], 0e6c28442): desugared in the Dart frontend only (no AST or type-system change). `e!` on `null` performs a non-resuming `control` operation `DartError.raise`; the generated `main` prints Dart's `Unhandled exception:` report. A program split across files with `!` outside `main`'s file is untested.
+- [ ] Migrate Dart nullable values (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` (`Some`/`None`), keeping `null`, `??`, `== null`, single-layer `?.` chains, and `c ? x : null` green under GC and ARC ([ERR-RESULT]).
+- [ ] Migrate Dart `throw`, `e!` (`[FLAVOR-DART-NULL-CHECK]`), and `assert` (`[FLAVOR-DART-ASSERT]`) from erased `any` `DartThrow`/`DartError` to declared `control abort -> never` effects (`[FLAVOR-DART-THROW]`, [error-model plan](error-model.md)), and fix the ARC re-abort payload leak ([issue 470](https://github.com/Nimblesite/osprey/issues/470)).
 
 Today's `@osprey/flutter` is Elm-style (`ElevatedButton(label, onPressed: A)` action values into a `FlutterApp<S, A>` reducer), so its API cannot match Flutter's callbacks. Each blocker is a language feature, decided once, then the core is rebuilt on Flutter's `Widget`/`Element`/`State` model.
 

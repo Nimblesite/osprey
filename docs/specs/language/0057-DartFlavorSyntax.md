@@ -254,7 +254,7 @@ This lets ported `flutter_test` suites keep Flutter's `testWidgets('…', (Widge
 `T?` (including `void Function()?`) lowers to `Option<T>` (`Some { value }` / `None`), because `Result<T, E>` requires a declared `error type` `E` ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)):
 
 - Plain `T` lifts to `Some`; omitted nullable named parameters default to `None` (`null`).
-- `e ?? fallback`, `e == null`/`e != null`, `e?.m…`, and `c ? x : null` operate on `Option<T>` without flattening `T?` into `T??`.
+- `e ?? fallback`, `e == null`/`e != null`, `e?.m…`, and `c ? x : null` operate on `Option<T>`; optional chains flatten into a single `Option<T>` layer, never `Option<Option<T>>`.
 - `e!` ([FLAVOR-DART-NULL-CHECK]) performs a declared `control abort -> never` null-check effect visible in the function's row on `None`.
 - A `T?` is never accepted where a plain `T` is expected; decode it first.
 

@@ -8,13 +8,13 @@ Specs: [0004 Type System](../specs/language/0004-TypeSystem.md) (`TYPE-NUMERIC-*
 
 `toGpu`, `fromGpu`, `gpuIota`, `gpuMap`, `gpuZipWith`, `gpuFold`, `gpuScan`, `gpuFilter`, `gpuGet` and `gpuMatMul` return `Result`, and the corpus, fixture, app and documentation callers handle it. The runtime suites and the IR regressions `gpu_get_checks_readback_before_loading_a_scalar` and `gpu_materialization_checks_readback_before_loading_any_scalar` verify those gates only, not every language caller or real-device failure.
 
-- [ ] Remove the remaining GPU allocation, dispatch, readback and decline panic paths and fabricated empty allocation results; pin typed or handled failures and migrate their callers. Check: `src/toolchain/compiler/runtime/gpu_*.c` and the decline paths of `osprey-codegen` hold no abort or exit outside a commented quarantine with its failing test, no failure returns a fabricated empty buffer, and every language caller propagates the producer's `Error`.
+- [ ] Remove the remaining GPU allocation, dispatch, readback and decline panic paths and fabricated empty allocation results; pin declared error types and migrate callers. Check: `src/toolchain/compiler/runtime/gpu_*.c` and `osprey-codegen` decline paths hold no abort or exit outside a commented quarantine with its failing test, no failure returns a fabricated empty buffer, and every language caller propagates the producer's `Failure`.
 
 ## Forced-Metal gate [GPU-DEVICE-NATIVE]
 
 Both ML workload corpus twins (`src/osprey/tests/core/gpu/mlkernels.test.*`) compute in `float32` and pass all 17 cases on the host; on Metal each flavor passed 12 of 17 on 2026-11-12 (Apple M4 Max, gc and arc, zero live ARC objects).
 
-- [ ] Device division by zero in cases 8, 11 and 12: make the device match the host's total result, or change the case's documented contract with the reason, under [ARITH-DEVICE-RECOVERY] in [the targets plan](compile-targets-and-code-generation.md#gpu-computation-and-graphics-backends).
+- [ ] Device faults in cases 8, 11 and 12: lower kernel faults with sticky thread-private fault words, safe divisor `1`, early loop exit, and chunked 32-bit `atomic_min` so host and device both return `Failure { error: ArithFault { kind } }` for the lowest failing index ([ARITH-DEVICE-RECOVERY], [error-model plan](error-model.md)).
 - [ ] `rowDot` declines in cases 15 and 16: give the kernel a device form.
 - [ ] Twin parity on the device: the 2026-11-05 run showed the ML twin declining `degenerate` in cases 10 and 11 where the Default twin compiles it, and the 2026-11-12 run did not; twins must emit identical IR, so find out why they can diverge and add the IR-parity regression.
 - [ ] `src/toolchain/compiler/runtime/gpu_shader_tests.c`: the full binary32 scalar-operation oracle, device half loads and stores, and the checked sized-integer operations, bit for bit against the host (spec 0034 lists them as this plan's remaining gates). Then record a forced Metal run of `src/osprey/tests/core/gpu/*` in the spec with the date and device, and run the same gates on OpenCL hardware or record in the spec why it is unavailable.
