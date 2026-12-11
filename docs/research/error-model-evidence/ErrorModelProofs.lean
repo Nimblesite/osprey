@@ -411,6 +411,23 @@ theorem reflect_shared_string_accidental_capture (op innerAct outerAct : Nat) :
     resolveTarget op 0 0 [.handler op 0 innerAct, .handler op 0 outerAct] = some innerAct := by
   simp [resolveTarget]
 
+/-! ## 13. Refutation of Draft 6 (`4bcad1b44`) Fiber Rule ("row at `spawn`, fault at `await`") -/
+
+/-- Models Draft 6's fiber lifecycle:
+    1. `make()` executes `attempt(fn() => spawn child)` — `attempt` pushes handler `act`,
+       `spawn` returns `Fiber` immediately without faulting, and `attempt` POPS `act` on return.
+    2. `main()` (empty row, `handlers = []`) executes `await(f)` OUTSIDE `attempt`, delivering the
+       child's parked `Arith` abort into `main`'s handler stack `[]`.
+    `resolveTarget` returns `none`: an empty-row, type-checked program triggers an UNHANDLED ABORT! -/
+def stackAfterAttemptReturns (outerStack : List StackEntry) (op act : Nat) : List StackEntry :=
+  match (.handler op 0 act :: outerStack) with
+  | _ :: rest => rest
+  | [] => []
+
+theorem fiber_row_at_spawn_unsound (op act : Nat) :
+    resolveTarget op 0 0 (stackAfterAttemptReturns [] op act) = none := by
+  rfl
+
 #print axioms checkedAdd_payload_breaks_tco
 #print axioms proved_total_i8_unsound
 #print axioms widening_i32_mul_total
@@ -434,5 +451,6 @@ theorem reflect_shared_string_accidental_capture (op innerAct outerAct : Nat) :
 #print axioms rule3_http_response_false_positive
 #print axioms rule3_unit_empty_catch_silences_effect
 #print axioms reflect_shared_string_accidental_capture
+#print axioms fiber_row_at_spawn_unsound
 
 end Osprey.ErrorModelEvidence

@@ -20,7 +20,7 @@ echo ""
 echo ">>> 1. FORMAL VERIFICATION: Lean 4 kernel proofs (zero sorry)"
 lean "$here/ErrorModelProofs.lean"
 lean "$here/LossyCounterProofs.lean"
-echo "PASS: all 27 Lean 4 theorems (23 ErrorModelProofs + 4 LossyCounterProofs) kernel-checked with zero sorry."
+echo "PASS: all 28 Lean 4 theorems (24 ErrorModelProofs + 4 LossyCounterProofs) kernel-checked with zero sorry."
 
 echo ""
 echo ">>> 2. EMPIRICAL BENCHMARK A: gc vs arc vs ownership propagation (bench_memory_modes.c)"
@@ -59,7 +59,7 @@ fi
 
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
-for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap; do
+for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_fiber_escape_uar probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap; do
   echo "--- Probe: $probe.osp ---"
   case "$probe" in
     kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|probe_lossy_bypass)
@@ -68,6 +68,15 @@ for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 probe_lossy_by
       rc=$?
       set -e
       echo "  [arc --run] rc=$rc :: $out"
+      ;;
+    kill_fiber_escape_uar)
+      for mode in gc arc ownership; do
+        set +e
+        out="$(osprey "$here/probes/$probe.osp" --run --memory="$mode" 2>&1 | tr '\n' ' ')"
+        rc=$?
+        set -e
+        echo "  [--memory=$mode] rc=$rc :: $out"
+      done
       ;;
     probe_instance_cap)
       set +e

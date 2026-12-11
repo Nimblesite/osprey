@@ -1,0 +1,37 @@
+// Reproducible live memory-safety bug in shipped osprey 0.39.1:
+// Charging a fiber's effect row at `spawn` (`make`) lets `make` install `handle Arith`
+// capturing a heap string `msg`, return `Fiber<int>`, and FREE `msg` on return.
+// When the child fiber later faults after `send(ch, 1)`, `--memory=gc` prints
+// `msg=LIVE_HEAP_UAF`, while `--memory=arc` and `--memory=ownership` dereference
+// freed/nulled memory and print `(null)`!
+fn work(ch, x) = {
+    let _ = recv(ch)
+    intDiv(1, x)
+}
+
+fn make(ch, suffix) = {
+    let msg = "LIVE_" + suffix
+    handle Arith {
+        divideByZero _ _ => 99.0
+        overflow _ _ _ _ => {
+            print("msg=${msg}")
+            777
+        }
+        remainderByZero _ => {
+            print("msg=${msg}")
+            777
+        }
+    }
+    spawn work(ch, 0)
+}
+
+fn main() = {
+    match Channel(1) {
+        Success { value: ch } => {
+            let f = make(ch, "HEAP_UAF")
+            send(ch, 1)
+            print("result=${await(f)}")
+        }
+        Error { message } => print(message)
+    }
+}

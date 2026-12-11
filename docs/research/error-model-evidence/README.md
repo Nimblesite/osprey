@@ -71,7 +71,7 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 
 ## 3. Formal Kernel-Checked Proofs (`ErrorModelProofs.lean` + `LossyCounterProofs.lean`)
 
-All **27 theorems** (**23** in `ErrorModelProofs.lean` + **4** in `LossyCounterProofs.lean`) verified under `Lean 4.25.0` with **zero `sorry`** and **zero custom axioms**:
+All **28 theorems** (**24** in `ErrorModelProofs.lean` + **4** in `LossyCounterProofs.lean`) verified under `Lean 4.25.0` with **zero `sorry`** and **zero custom axioms**:
 1. `checkedAdd_payload_breaks_tco` — refutes `CheckedAddTco` reassociation when `Overflow` carries `(lhs, rhs)`
 2. `proved_total_i8_unsound` — proves `arithmetic.rs:363,374` (`!= i64::MIN`) is unsound for `int8`
 3. `widening_i32_mul_total` — positive kernel-verified totality rule (`int32 * int32 -> int64`)
@@ -95,4 +95,5 @@ All **27 theorems** (**23** in `ErrorModelProofs.lean` + **4** in `LossyCounterP
 21. `rule3_http_response_false_positive` — refutes `error-model.md:100` ("marked implies collapse"): `HttpResp(200, s)` vs `HttpResp(404, e)` share one constructor yet never collapse
 22. `rule3_unit_empty_catch_silences_effect` — refutes Draft 5 `b11370749` Rule 3 `Unit` exemption: `match r { Success v => log(v); Error _ => () }` is unmarked yet swallows every `Error`
 23. `reflect_shared_string_accidental_capture` — proves shared ambient `Fail<String>` lets an inner `attempt` steal an outer callback's `reflect` error (Zhang & Myers POPL 2019); distinct lexical capability instances prevent it
-24–27. `LossyCounterProofs.lean`: `guarded_collapses`, `identity_eliminator_always_collapses`, `nonidentity_eliminator_still_collapses`, `distinct_constructors_never_collapse`
+24. `fiber_row_at_spawn_unsound` — refutes Draft 6 (`4bcad1b44`) fiber rule ("row at `spawn`, fault at `await`"): `attempt(fn() => spawn ...)` pops its handler on return, leaving `await(f)` in empty-row `main` with `handlers = []` (`resolveTarget = none`, unhandled abort crash); paired with live `0.39.1` heap-UAF probe `probes/kill_fiber_escape_uar.osp` (`gc`: `msg=LIVE_HEAP_UAF`, `arc`/`ownership`: `(null)`)
+25–28. `LossyCounterProofs.lean`: `guarded_collapses`, `identity_eliminator_always_collapses`, `nonidentity_eliminator_still_collapses`, `distinct_constructors_never_collapse`
