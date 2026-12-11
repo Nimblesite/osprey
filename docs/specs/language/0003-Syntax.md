@@ -117,15 +117,16 @@ An extern declares a C-ABI symbol and has no body. Parameter types are required;
 an omitted return type means `Unit`.
 
 ```ebnf
-extern ::= "extern" "fn" identifier "(" externParameters? ")" ("->" type)?
+extern ::= "extern" "fn" identifier "(" externParameters? ")" ("->" type)? ("!" "[" "]")?
 ```
 
 ```osprey
 extern fn sqlite3_open(filename: string, ppDb: Ptr) -> int
+extern fn sqrtf(x: float32) -> float32 ![]
 ```
 
-Supported ABI types, callbacks, linking, and the memory-safety boundary are in
-[Foreign Function Interface](../compiler/0019-ForeignFunctionInterface.md).
+Supported ABI types, totality (`![]`), callbacks, linking, and the memory-safety boundary are in
+[Foreign Function Interface](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks).
 
 ## Type Declarations
 
@@ -223,7 +224,7 @@ cannot. `xs [0]` is rejected: [LEX-STATEMENT-BREAK](0002-LexicalStructure.md#the
 6. Comparison `==`, `!=`, `<`, `>`, `<=`, `>=`
 7. Logical AND `&&`
 8. Logical OR `||`
-9. Prefix `try` (`try e`, `try { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`). Precedence and Result comparison are proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`) and [`SpecConsistencyProofs.lean`](../../research/error-model-evidence/SpecConsistencyProofs.lean) (`eq_rejects_result`, `seqRes_sound`)
+9. Prefix `try` (`try e`, `try { ... }`, `try { ... } finally { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler (and its `finally` clause when written, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`). Precedence, `try … finally` cleanup and Result comparison are proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`), [`TryFinallyProofs.lean`](../../research/error-model-evidence/TryFinallyProofs.lean) (`cleanup_exactly_once`, `cleanup_runs_last`), and [`SpecConsistencyProofs.lean`](../../research/error-model-evidence/SpecConsistencyProofs.lean) (`eq_rejects_result`, `seqRes_sound`)
 10. Ternary `? :` and Result default `?:`, both right-associative
 
 `?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Failure { error: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.

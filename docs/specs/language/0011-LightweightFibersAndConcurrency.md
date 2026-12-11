@@ -59,11 +59,14 @@ let amount = await(share) ?: 0
 
 ## Deadlines and divergence [ERR-DEADLINE]
 
-A function carries `div` when the checker cannot establish termination of a loop, recursion or blocking operation, or when it calls a `div` function or an `extern` without a totality declaration.
+A function carries `div` when the checker cannot establish termination of a loop, recursion or blocking operation, or when it calls a `div` function or an `extern` without a `![]` totality declaration ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)).
 
 - An algebraic body needs neither a deadline nor polls. `spawn e` is `Fiber<T>`.
-- A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, or the explicit daemon form `spawnDaemon(token) e`.
-- A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses and ends the fiber. A result committed before expiry survives cleanup.
+- A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, or `spawnDaemon(token) e` of type `Fiber<T>`.
+- `d: int` is a budget in milliseconds from spawn (e.g. `spawn(deadline: 50) e`). The caller evaluates `d` once before scheduling the body; the runtime samples `now` from the monotonic millisecond clock and stores `satAdd(now, d)`, with nonpositive budgets (`d <= 0`) expiring at the first poll.
+- `DeadlineExceeded` is an ordinary prelude type with one payload-free constructor (`type DeadlineExceeded = DeadlineExceeded`). A timed worker using `try` returns `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>`.
+- `DaemonToken` is an opaque prelude type supplied only through an optional parameter `main(daemon: DaemonToken)`. Code may forward the token to helpers and cannot construct one. A daemon awaits to `T` and never expires.
+- A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses, bypasses any inner `try`, and ends the fiber. A result committed before expiry survives cleanup.
 - Blocking Osprey primitives wake at the deadline. Opaque C calls that cannot be interrupted are outside the wall-clock bound.
 - Cloning or resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Cleanup releases every outstanding copy once.
 - Handler arms, `finally`, C callbacks and GPU kernels reject `div`. The resumed body's `div` belongs to the `handle` expression.
@@ -75,14 +78,15 @@ fn spawnShare(share: Share) = spawn try intDiv(share.total, share.count)
 fn batchShares(pairs: List<Share>) -> List<Result<int, ArithFault>> =
     mapList(mapList(pairs, spawnShare), fn(f) => await(f))
 
-fn boundedSearch(grid: Grid, deadline: int) -> Result<Result<int, ArithFault>, DeadlineExceeded> =
-    await(spawn(deadline: deadline) try refineUntilConverged(grid))
+fn boundedSearch(grid: Grid) -> Result<Result<int, ArithFault>, DeadlineExceeded> =
+    await(spawn(deadline: 50) try refineUntilConverged(grid))
 ```
 
 | Work | Result or compiler decision |
 | --- | --- |
 | `await(spawn try intDiv(10, 0))` | `Failure` with `DivideByZero` |
-| `spawn(deadline: d) try scanUntilReady()` for a `div` worker | `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>` |
+| `spawn(deadline: 50) try scanUntilReady()` for a `div` worker | `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>` |
+| `spawnDaemon(daemon) serve()` with `daemon: DaemonToken` from `main` | `Fiber<T>`, untimed, never expires |
 | Resume a saved copy at tick 9, deadline 10 | Resumes |
 | Resume it at tick 10 with one step of budget left | Rejected; the fiber starts cleanup |
 | Commit a normal return at tick 9, finish cleanup at tick 10 | The result survives cleanup |
@@ -92,7 +96,7 @@ fn boundedSearch(grid: Grid, deadline: int) -> Result<Result<int, ArithFault>, D
 | An expired worker at tick 10 with one saved copy, service interval at most 2 ticks | Cancels, releases the copy, `DeadlineExceeded` by tick 16 |
 | The same worker with no service | May still run at tick 111 or later |
 
-[`ResumeAtDeadline.lean`](../../research/error-model-evidence/probes/ResumeAtDeadline.lean) and [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean) prove these rows; the elapsed-time rows assume the scheduler bound.
+[`ResumeAtDeadline.lean`](../../research/error-model-evidence/probes/ResumeAtDeadline.lean), [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean), and [`GapResolutionProofs.lean`](../../research/error-model-evidence/GapResolutionProofs.lean) (`nonpos_budget_expires_at_first_poll`, `pos_budget_never_wraps_below_now`, `deadline_equality_expires_on_commit`, `forged_daemon_token_rejected`, `main_daemon_token_accepted_awaits_plain`, `daemon_cannot_expire`, `deadline_bypasses_inner_try`) prove these rows; the elapsed-time rows assume the scheduler bound.
 
 ## How many fibers and channels [CONCURRENCY-HANDLES]
 

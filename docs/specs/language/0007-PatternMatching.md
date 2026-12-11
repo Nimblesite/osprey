@@ -311,7 +311,7 @@ match calculation {
 
 ### Handling a failure — [ERR-MATCH]
 
-Payloads use ordinary exhaustiveness. At each position where an arm names a `Result` constructor, every reachable failure must match `Failure` with an explicit `error` field. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure is a compile error.
+Payloads are ordinary types. At each position where an arm names a `Result` constructor, every reachable failure must match `Failure` with an explicit `error` field. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure is a compile error. Within a single `match`, at any payload position where a `Failure` arm names a case of a closed union, every reachable case there must be named explicitly — a sibling wildcard or catch-all covering remaining cases of that closed union inside `Failure` is a compile error. A wildcard remains valid when the whole payload is ignored (`Failure { error: _ }`) and no sibling arm inspects cases of that union. A separate `match` on a bound payload uses ordinary exhaustiveness; the check follows structural patterns within the match and tracks no origin through bindings or calls.
 
 ```osprey
 type LoadError = Arith { fault: ArithFault } | Parse { at: int }
@@ -330,12 +330,11 @@ When an exported `LoadError = NotFound | Parse` gains `Timeout`, an unchanged co
 | Consumer | Result |
 | --- | --- |
 | Names `NotFound` and `Parse` | Rejected, naming `Timeout` |
-| Uses a `_` inside `Failure { error: … }` | Ordinary exhaustiveness (see **Open** below) |
+| Names `NotFound` beside `Failure { error: _ }` in the same `match` | Rejected: closed union inspected inside `Failure` cannot use a catch-all |
+| Ignores the whole payload (`Failure { error: _ }` alone) or matches bound `error` separately | Accepted |
 | Names `NotFound`, `Parse` and `Timeout` | Accepted |
 
-[`cross_module_exhaustiveness.sh`](../../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor. Kernel-checked proofs: [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean) (`rule7_value_check_rejects_iff_unwritten_failure_reachable`), [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean) (`result_match_rejects_catch_all_reaching_failure`, `guarded_failure_does_not_discharge_catch_all`), [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) (`new_case_breaks_every_strict_match`), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) (`wildcard_reaching_failure_always_rejected`, `python_and_ts_short_failure_arms_accepted`).
-
-**Open:** inside `Failure { error: … }` a `_` arm may still cover cases of `E`, so a consumer can ignore one. We want an elegant way to remove that without a special error-type keyword.
+[`cross_module_exhaustiveness.sh`](../../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor. Kernel-checked proofs: [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean) (`rule7_value_check_rejects_iff_unwritten_failure_reachable`), [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean) (`result_match_rejects_catch_all_reaching_failure`, `guarded_failure_does_not_discharge_catch_all`), [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) (`new_case_breaks_every_strict_match`), [`GapResolutionProofs.lean`](../../research/error-model-evidence/GapResolutionProofs.lean) (`whole_failure_discard_accepted`, `partial_failure_wildcard_rejected`, `explicit_exhaustive_failure_accepted`, `adding_timeout_breaks_missing_arm`, `separate_ordinary_match_allows_wildcard`), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) (`wildcard_reaching_failure_always_rejected`, `python_and_ts_short_failure_arms_accepted`).
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 

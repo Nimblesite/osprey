@@ -224,7 +224,7 @@ The table accepts the memory safety rules in [MEM-LINT-SELECTION] and these gene
 `undocumented-export`, `unexampled-export`, `redundant-annotation`,
 `redundant-callback`, `repeated-literal`, `consecutive-print`, `closing-run`,
 `unused-private`, `unused-variable`, `unused-parameter`,
-`unused-pattern-binding`, `unused-handler-parameter`, `module-deep-hierarchy`,
+`unused-pattern-binding`, `unused-handler-parameter`, `unused-result` ([ERR-LINT-UNUSED](0008-BlockExpressions.md#unused-results--err-lint-unused)), `module-deep-hierarchy`,
 `state-boundary`, `namespace-folder-drift`, `namespace-reverse-domain` and
 `unused-import`. An unknown rule or level is a manifest error at its line, in
 the compiler and in the package manager, so a misspelt rule never silently

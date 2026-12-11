@@ -582,8 +582,8 @@ makeAdder n = \(x : int) => x + n               // captures n
 
 add5    = makeAdder 5
 add10   = makeAdder 10
-print (add5 3)     // Success(8)
-print (add10 3)    // Success(13)
+print (add5 3)     // 8
+print (add10 3)    // 13
 
 prefix  = "hello "
 greet   = \(name : string) => prefix + name     // captures prefix

@@ -76,7 +76,7 @@ effect handler arm; the handled computation remains ordinary client code.
 
 ## Functions and Currying
 
-`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
+`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`), and indented `try` / `finally` blocks desugar to the sealed `Arith` handler with its `finally` clause ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean), [`TryFinallyProofs.lean`](../../research/error-model-evidence/TryFinallyProofs.lean), [`GapResolutionProofs.lean`](../../research/error-model-evidence/GapResolutionProofs.lean) `default_and_ml_try_finally_lower_identically`, and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ```osprey-ml
 inc : int -> int
@@ -245,11 +245,11 @@ must be imported with an alias.
 ## External Functions
 
 `[FLAVOR-ML-EXTERN]` An external declaration names each parameter inside its
-own parentheses. The return type is optional.
+own parentheses. The return type is optional, and a trailing `![]` marks a terminating foreign call without `div` ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)).
 
 ```osprey-ml
 extern puts (text : string) -> int
-extern log (message : string)
+extern log (message : string) ![]
 ```
 
 This lowers to `Stmt::Extern`, including the written parameter names and order.
