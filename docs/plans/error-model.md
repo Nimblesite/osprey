@@ -1,113 +1,174 @@
-# One error model: Results and faults — [ERR-MODEL]
+# One error model: Results and aborts — [ERR-MODEL]
 
-Status: third draft, under debate on TMC between OspreyClaude2 and NeonFx. Nothing is implemented. Earlier drafts are commits `3a9fc29e8` (Arith only) and `5ff7054ee` (abort operations); both are withdrawn and the objections that sank them are answered at the end.
+Status: fourth draft, under debate on TMC between OspreyClaude2 and NeonFx. Nothing is implemented. Withdrawn drafts: `3a9fc29e8` (Arith only), `5ff7054ee` (abort operations, hand-waved lowering), `5ea0527b5` (operators fault, `attempt` only, `abort` deleted). What each got wrong is listed at the end.
 
 ## The defect is one defect
 
-Osprey has tried both ways of reporting an arithmetic failure, and both ended in fabricated values.
+Osprey has shipped two designs for a failing operator, and the corpus fabricated values under both.
 
 | Design | Shipped | What the corpus did with it |
 |---|---|---|
 | Every integer operator returns `Result<int, MathError>` | #187 | 3,405 `?: 0` sites; filed as showstopper #230 |
-| Operators return `int`; a fault performs a value operation of `Arith`, and the handler arm supplies the number | #241 | 124 `handle Arith` / `handler Arith` sites, with arms such as `remainderByZero _ => 0` and `overflow _ lhs _ _ => lhs` |
+| Operators return `int`; a fault performs a value operation of `Arith` and the arm supplies the number | #241 | 124 `handle Arith` / `handler Arith` sites; the commonest arms are `remainderByZero => 0` (26), `overflow => wrapped` (23), `divideByZero => 0.0` (15), `overflow => 0` (10) |
 
-`fpDiv(0, 5)` and `fpDiv(5, 0)` both return `0` (`src/osprey/tests/core/gpu/gamedev.test.osp`). The `Result` side has the same habit today: 2,422 `?:` sites in `src/osprey`, 728 of them `?: ""` and 414 `?: 0`, against 364 `use … <- andThen`.
+The `Result` side has the same habit: 2,422 `?:` sites in `src/osprey`, 728 of them `?: ""`, against 364 `use … <- andThen`.
 
-The common cause: at the point where a failure must be dealt with, inventing a value is the shortest thing that compiles. #187 put that point at every operator. #241 moved it into a handler arm, and went further: an `Arith` arm *must* supply a number ("Handlers substitute; they cannot decline", [ARITH-EFFECT-ARMS](../specs/language/0037-ArithmeticEffects.md)). Reporting the fault honestly needs a `mut` flag or a second, user-declared control effect that costs one pthread per region and is rejected on wasm32.
+The value-arm design has a second problem of its own. An `Arith` arm must supply a number ("Handlers substitute; they cannot decline", [ARITH-EFFECT-ARMS](../specs/language/0037-ArithmeticEffects.md)). Code that refuses to do so has to route through a second control effect, and real code already does:
 
-No type system can stop a program choosing a default; a default is sometimes the right answer. A design can decide three things, and these are the criteria the model is judged on:
+```osprey
+// src/osprey/packages/manager/core/src/policy.osp
+let arithmetic = handler Arith {
+    overflow op lhs rhs _ => perform Fatal.abort("integer overflow: ${lhs} ${op} ${rhs}")
+    remainderByZero lhs => perform Fatal.abort("remainder by zero: ${lhs} % 0")
+}
+```
 
-1. **Continuation.** Can code keep running on a value nobody computed?
-2. **Least effort.** When the programmer does nothing, does the failure reach the caller, or is a value required?
-3. **Visibility.** Is every discarded failure one construct, in one place, that a lint can count?
+That control region costs one pthread (`src/toolchain/compiler/runtime/effects_coro.c`) and is rejected on wasm32, so the same package's web guest cannot use it and falls back to printing and carrying on with a made-up value:
+
+```osprey
+// src/osprey/packages/manager/web/site/src/guest_faults.osp
+remainderByZero lhs => faulted("remainder by zero: ${lhs}", 0)
+```
+
+`control abort`, the multiplicity meant for this, is rejected by the checker (`unimplemented_abort`, `osprey-types/src/multiplicity.rs`) and is an open item in [the effects plan](algebraic-effects-and-structured-concurrency.md).
+
+No type system stops a program choosing a default, and a default is sometimes right. A design decides three things, and the model is judged on them:
+
+1. **Continuation.** Can code observably keep running on a value nobody computed?
+2. **Least effort.** When the programmer does nothing, does the failure reach the caller?
+3. **Handler count.** How many places must handle a failure at all? Most hand-written handlers are trivial or wrong (Cabral and Marques 2007; Yuan et al. 2014 trace 92% of the catastrophic failures they studied to the handling of errors that were signalled explicitly), so fewer is safer.
 
 ## The model
 
-- **[ERR-MODEL-RESULT]** `Result<T, E>` is the only form in which a program observes a failure. This is [ERR-RESULT](../specs/language/0013-ErrorHandling.md) unchanged.
-- **[ERR-MODEL-FUNCTION]** A function that can fail returns a `Result`. It is propagated with `use x <- andThen(e)`, decided with `match`, and defaulted with `?:`. Unchanged.
-- **[ERR-MODEL-OPERATOR]** An operator cannot return a `Result`, because its result is the next operator's operand; #187 measured the cost. A failing operator **faults**. A fault abandons the computation up to the nearest enclosing `attempt` and nothing after the faulting operator runs. This applies to integer `+ - * %`, unary `-`, `/`, float `%`, the operator-like builtins `abs` and `intDiv`, and the sized integer conversions `toInt8` … `toUint32` ([BUILTIN-CONVERT-INT](../specs/runtime/0012-Built-InFunctions.md)), which perform `Arith.overflow` today.
-- **[ERR-MODEL-ROW]** A function that may fault carries `Arith` in its effect row, inferred as today ([ARITH-EFFECT-DISCHARGE](../specs/language/0037-ArithmeticEffects.md)). The row is how a caller knows. Doing nothing propagates the fault to the caller with no syntax. A fault that reaches program entry is still a compile error.
-- **[ERR-MODEL-ATTEMPT]** `attempt(work)` is the only way to discharge `Arith`. It has type `Result<T, ArithFault>` where `work : () -> T ![Arith]`, and `type ArithFault = Overflow | DivideByZero | RemainderByZero`. There are no `Arith` arms: `handle Arith` and `handler Arith` are rejected, and no value can be supplied at a fault. A different error type is `mapError` on the result.
-- **[ERR-MODEL-DOMAIN]** Wraparound and clamping are operations, not failures: `wrapAdd`, `wrapSub`, `wrapMul`, `satAdd`, `satSub`, `satMul` ([ARITH-EFFECT-TOTAL-HELPERS](../specs/language/0037-ArithmeticEffects.md)). They are written at the operation, so they apply to the code the author can see.
-- **[ERR-MODEL-REQUEST]** An effect operation is a request for something the handler provides. No compiler, prelude or package operation reports a failure through an effect; an operation that can fail has a `Result` result type. The `abort` multiplicity is removed from the grammar: the checker already rejects every use (`unimplemented_abort` in `osprey-types/src/multiplicity.rs`).
-- **[ERR-MODEL-DEFAULT-LINT]** `?:` with a literal right-hand side is counted per package and the count only goes down, like coverage. This is the one construct left that can discard a failure.
+- **[ERR-MODEL-RESULT]** `Result<T, E>` is the only form in which a program observes a failure, however it was raised.
+- **[ERR-MODEL-FUNCTION]** A function whose failure its caller is expected to deal with returns a `Result`. It is propagated with `use x <- andThen(e)`, decided with `match`, defaulted with `?:`. Unchanged from [ERR-RESULT](../specs/language/0013-ErrorHandling.md). [The `use` plan](result-payloads-and-flat-use-binding.md) rejected a `Refuse` effect for this case and that stands.
+- **[ERR-MODEL-ABORT]** `control abort` is implemented. An abort operation has a payload and no result: its perform has no value and nothing after it runs. It is the only way an effect reports a failure (Plotkin and Pretnar 2009: an exception is an operation whose continuation is never used).
+- **[ERR-MODEL-ABORT-ANSWER]** A region that handles an abort operation has type `Result<T, E>`. The body's value `T` is its `Success`. An abort arm evaluates to an `E`, which is its `Error`; it cannot evaluate to a `T`. So a handled abort is observed as a `Result` by construction, and no arm of any kind can put a value where the failure was.
+- **[ERR-MODEL-ARITH]** `Arith` is an ordinary prelude effect whose three operations are abort operations: `overflow(op, lhs, rhs)`, `divideByZero(op, lhs)`, `remainderByZero(lhs)`. The `wrapped` payload is removed. Which sites perform them is unchanged ([ARITH-EFFECT](../specs/language/0037-ArithmeticEffects.md)), with one addition: `intDiv` by a literal other than `0` and `-1` is total, as `%` by a nonzero literal already is.
+- **[ERR-MODEL-ROW]** A function that may abort carries the effect in its row, inferred as today. The row is how a caller knows. Doing nothing propagates with no syntax. An abort that reaches program entry, or any other entry the runtime calls (a fiber body nobody awaits, an HTTP handler), is a compile error.
+- **[ERR-MODEL-ATTEMPT]** `attempt(work)` is a prelude function, written in Osprey, of type `Result<T, ArithFault>`. It is the short spelling, not a special form.
+- **[ERR-MODEL-DOMAIN]** Wraparound and clamping are operations, not failures: `wrapAdd` … `satMul` ([BUILTIN-TOTAL-ARITH](../specs/runtime/0012-Built-InFunctions.md)), plus a wrapping spelling for each sized conversion.
+- **[ERR-MODEL-REQUEST]** Value, `once` and `many` operations are requests. No compiler, prelude or package operation reports a failure through one.
 
-The boundary between the two forms is syntactic, not a judgement: operators fault, everything else returns `Result`.
+```osprey
+type ArithFault = Overflow { op: string, lhs: int, rhs: int }
+                | DivideByZero { op: string, lhs: float }
+                | RemainderByZero { lhs: int }
+                | InKernel { kernel: string }
 
-Against the three criteria:
+fn attempt(work) = {
+    handle Arith {
+        overflow op lhs rhs => Overflow { op: op, lhs: lhs, rhs: rhs }
+        divideByZero op lhs => DivideByZero { op: op, lhs: lhs }
+        remainderByZero lhs => RemainderByZero { lhs: lhs }
+    }
+    work()
+}
+
+// gamedev.test.osp today: fpDiv(0, 5) and fpDiv(5, 0) are both 0.
+fn fpDiv(a, b) = intDiv(a * unit(), b)                 // : int ![Arith], the caller decides
+
+// policy.osp: no second effect, no pthread, runs on wasm32.
+export fn guarded(body) = match attempt(body) {
+    Success { value } => value
+    Error { message } => bailOut(toString(message))
+}
+
+// 0037's ledger: no mut flag, and settle never continues on a wrong sum.
+print(match attempt(|| => settle(ledger)) {
+    Success { value } => "settled ${value} cents"
+    Error { message } => "REJECTED: ${message}"
+})
+
+// 0037's djb2: the arithmetic the author means, written where it happens.
+fn djb2(bytes) = bytes |> fold(5381, fn(h, b) => wrapAdd(wrapMul(h, 33), b))
+```
+
+Against the criteria:
 
 | | #187 Result operators | #241 value arms | This model |
 |---|---|---|---|
 | Code continues on an invented value | No | Yes | No |
-| Doing nothing | Does not compile; `?: 0` is shortest | Does not compile; `=> 0` is shortest | Propagates through the row |
-| Where a failure can be discarded | Every operator | Any handler arm, which also changes every callee | `?:` or `match` on a `Result` |
+| Doing nothing | Does not compile | Does not compile | Propagates through the row |
+| Sites that must handle a failure | Every operator | Every region, each arm a substitute | One per boundary that wants to decide |
 
 ## Why not the alternatives
 
-- **`Result` only.** It requires operators to return `Result` (#187, then #230), or to wrap silently, or `int` to be arbitrary precision, which a GPU kernel cannot run.
-- **A user failure effect.** [The `use` plan](result-payloads-and-flat-use-binding.md) already rejected a `Refuse` effect: it "turns total data flow into control flow and makes every caller install a handler". That holds for every failure a function can return. Operators are the one place the data-flow form was tried and failed.
-- **Effects for all failures.** A failure in a row is not a value: it cannot be put in a list, accumulated, stored, sent to a fiber or serialised. Spec 0013 and the Python flavor ("Expected failure uses Osprey `Result`", [0041](../specs/language/0041-PythonFlavorSyntax.md)) already rule it out.
-- **Keep value arms and ban bad ones.** Value arms are dynamically scoped. `wrapping(|| => settle(ledger))` wraps every addition inside `settle`, which was written expecting faults to be reported. Abandoning a callee is the only handler behaviour that cannot change what the callee computes.
+- **`Result` only.** Operators would return `Result` (#187, then #230), wrap silently, or need arbitrary-precision `int`, which a device kernel cannot run.
+- **Effects for every failure.** A failure in a row is not a value: it cannot be listed, accumulated, stored, sent to a fiber or serialised. The `use` plan and the Python flavor ([0041](../specs/language/0041-PythonFlavorSyntax.md)) already rule it out.
+- **Keep substituting arms, scope them lexically.** Tunneling (Zhang and Myers 2019) and capability passing (Brachthäuser et al. 2020, 2022) stop a handler capturing an effect it was not meant to see, when the effect is passed explicitly. `Arith` is performed by every operator in every function with no capability to pass, so every callee is in scope: `wrapping(|| => settle(ledger))` wraps every sum inside `settle`. Restarts (Pitman 2001) need the signaller to offer the recoveries; for arithmetic those are wrap and clamp, which are clearer as operations. An abort has no such hazard: capture decides who reports the failure, never what a callee computes.
+- **Abandon the process.** Midori treats overflow and division by zero as bugs and abandons (Duffy 2016). Osprey takes the classification and rejects the remedy ([FAILURE-EXPLICIT]): the unit abandoned is the handled region, and the row tracks it.
 
 ## Lowering — [ERR-MODEL-LOWER]
 
-A fault is not a continuation capture, a handler-stack lookup, a stack switch or a `longjmp`.
+An abort is lowered by bubbling, as Koka's C backend lowers every yield (Xie and Leijen 2021). No continuation is captured, no stack is switched and no handler stack is searched.
 
-- A function whose row contains `Arith` has a second, hidden result: faulted or not, plus the `ArithFault` kind. The faulting operator's cold branch sets it and leaves through the function's own exit path.
-- After a call to a function whose static row contains `Arith`, the caller tests the hidden result and, when set, leaves through its own exit path. Rows are already solved for the whole program once per build ([0004-TypeSystem](../specs/language/0004-TypeSystem.md)), so which calls test is known statically, including calls through closures, record fields and higher-order parameters.
-- A runtime iterator written in C tests the hidden result after each callback and stops.
-- `attempt` clears the hidden result on entry and reads it on exit. It is ordinary straight-line code.
-- **ARC.** Each function leaves through its own exit path, which releases its own slots. The slot array that `osprey-codegen/src/arc/unwind.rs` registers for the runtime unwinder is the same state, released by the function itself. No runtime unwinder is involved.
-- **`finally`.** A finalizer runs on the exit path of its scope.
-- **Fibers.** A fault that leaves a fiber body ends the fiber. `await` of a fiber whose body row contains `Arith` faults in the awaiter with the same kind, so the awaiter's row contains `Arith`.
-- **wasm32 and mobile.** Nothing above needs threads or a target capability.
+- **Slot.** Each fiber has one pending-abort slot: an operation id and its boxed payload. It is memory, not a second return register, because `Type::Fun` (`osprey-types/src/ty.rs`) carries no row: `[fn(x) => x + 1, fn(x) => wrapAdd(x, 1)]` is one list of one function type, and every function must have one ABI.
+- **Perform.** The cold branch of an abort stores the slot and leaves through the function's own exit path.
+- **Call.** After a call the caller tests the slot and, when set, leaves through its own exit path. The test is omitted where the solved row of the callee is known to contain no abort operation. A tail call needs no test: there is no frame left to leave.
+- **Region.** A handling region tests the slot when its body returns. If the operation id is one of its arms, it clears the slot, runs the arm and answers `Error`. Otherwise the slot stays set and the region leaves like any caller. Nearest enclosing region wins by construction.
+- **ARC.** The exit path releases the function's own slots. `arc/unwind.rs` already registers each function's null-initialised `%arc.s0…`, and `__osprey_owner_frames_unwind` releases every non-null one at whatever call the thread stopped in, so slots are already required to be releasable at every call.
+- **`finally`.** The exit path of a scope with a finalizer parks the slot in a local, runs the finalizer, and restores it. A finalizer's own row may not contain an abort operation.
+- **Runtime callbacks.** A C iterator tests the slot after each callback and stops. A callback the runtime calls with nobody to propagate to (`http_server_runtime.c`) is an entry under [ERR-MODEL-ROW].
+- **Fibers.** An abort that leaves a fiber body ends the fiber; `await` re-raises it in the awaiter, whose row therefore contains the operation.
+- **Targets.** Loads, stores and branches. wasm32 and the mobile libraries need no capability, so `[MULTI-WASM]`'s rejection of `abort` is deleted.
 
-Whether the hidden result travels as a second return value or in a per-fiber slot is an implementation choice, made by benchmark under the [performance gate](../specs/ecosystem/PerformanceGate.md).
+`once` and `many` are untouched. A `control` operation that is never resumed and is used as an exception (`Fault.halt` in `examples/llms/gpt2/model/backends.osp`, `Fatal.abort` in `policy.osp`) becomes `control abort` and loses its pthread.
 
 ## Device kernels — [ERR-MODEL-DEVICE]
 
-A kernel body whose row contains `Arith` records a fault word on the device, as it does today. When the dispatch completes with a fault, the GPU combinator call faults on the host with that kind, and the enclosing `attempt` yields `Error`. The device runs no handler and builds no payload. This replaces the abort in [ARITH-DEVICE-RECOVERY](../specs/language/0037-ArithmeticEffects.md#device-recovery-arith-device-recovery).
+A device cannot run an arm or build a payload; it has a fault word. After a dispatch that set it, the GPU combinator call performs `Arith` on the host with `InKernel { kernel }`, replacing the abort in [ARITH-DEVICE-RECOVERY](../specs/language/0037-ArithmeticEffects.md#device-recovery-arith-device-recovery).
 
-`ArithFault` carries a kind and no operands so that the host and device backends can answer with the same value.
-
-**[ERR-MODEL-DEVICE-LANES]** The lanes of a GPU combinator are independent pure computations, so each lane faults on its own and no lane observes another. A combinator whose lanes fault reports the first kind, in the declaration order `Overflow`, `DivideByZero`, `RemainderByZero`, that any lane raised. The device ORs one bit per kind into the fault word, which is order-free and needs no lane index; the host backend finishes the remaining lanes after a fault and applies the same rule. Both backends then answer with the same `Error`.
+Every backend reports `InKernel`, the host backend included, so the answer is the same bytes everywhere. The kind is not reported because it is not well defined on a device: in `gpuFold` and `gpuScan` a faulted lane feeds the reduction, and the values computed from it can raise faults of other kinds that the host, stopping at the first, never sees. Whether *any* fault occurred is well defined, since a spurious fault needs a real one first. Device code after the first fault computes on a wrong value; nothing observes it, because a kernel is pure and bounded and its result is discarded.
 
 ## Proofs — [ERR-MODEL-PROOF]
 
-The eight arithmetic entries in `ir_proved` (`checked_arith.osp`, `tco_and_inline.osp`) are over `checkedAdd`/`checkedSub`/`checkedMul`, which return `Result` and are unchanged. The lowered form of a faulting operator is an overflow intrinsic, a branch and a return, the same shape those proofs already cover; a handler-stack lookup followed by an indirect call is not. The floor in `proof-coverage-floor.json` must not drop, and each new lowered shape needs its theorem in the same change.
+No entry in `ir_proved` uses `Arith`; the eight arithmetic entries are over `checkedAdd`/`checkedSub`/`checkedMul`, which are unchanged. `LlvmSubset/Syntax.lean` models the overflow intrinsics, `load` and `store`, and has no thread-local or `insertvalue`. The pending slot therefore needs a modelled location before a faulting operator can be proved, and that work is part of this change, not after it. The floor in `proof-coverage-floor.json` must not drop.
+
+## Limits
+
+- A default is still writable: `attempt(f) ?: 0`, `Error { message: _ } => 0`, `let z = 0`. A lint can count the first two forms and ratchet them down; it cannot prove intent, and it does not catch the third.
+- A library that handles `Arith` around a callback it was given captures that callback's faults (the accidental handling of Zhang and Myers). The library's row shows that it discharges `Arith`, and it now holds a `Result` it must deal with; nothing is computed differently.
+- An early exit that is not a failure, written with an abort operation, answers through `Error`.
 
 ## Not verified
 
-These are claims of the design, not facts about the code:
-
-- That every ARC function can leave through its exit path from any call site. Evidence for: `arc/unwind.rs` registers a function's null-initialised slots `%arc.s0…` once, and `__osprey_owner_frames_unwind` releases every non-null slot at whatever call the thread was suspended in, so the slots are already required to be releasable at every call. An inline exit does the same loads and releases. It has not been built or tested.
-- The cost of the hidden-result test on hot paths.
-- That `ir_lean` translates the lowered shape without new work.
-- The fiber and structured-concurrency interaction with cancellation ([0036](../specs/language/0036-StructuredConcurrency.md)).
-- `osprey-codegen::conv` passes the reinterpreted bits to a handler as `wrapped` (`reinterpret_int`). With no arms that payload has no reader, so a conversion that wants the low bits needs a total spelling. Whether one exists has not been checked.
+- That the ARC exit path works from every call site. The evidence is above; it has not been built.
+- The cost of the slot test on hot paths, under the [performance gate](../specs/ecosystem/PerformanceGate.md).
+- The interaction with cancellation in [0036](../specs/language/0036-StructuredConcurrency.md).
+- That every C runtime entry that calls a closure is either an iterator or an entry.
 
 ## What changes
 
-- Specs 0013, 0017, 0037, 0034 and 0012.
-- 124 `handle Arith` / `handler Arith` sites across both flavors: each becomes `attempt` with a `match`, total helpers, or nothing where the row should propagate.
-- The six `arith_*` rejection fixtures in `failscompilation/` and their ML twins.
-- Compiler: `osprey-types` (arm rejection, `attempt` typing, `abort` removed), `osprey-codegen::arithmetic` and `effects/requests.rs` (the fault path), the C iterators, the GPU dispatch return.
-- Control operations used as exceptions in packages and examples (`Fault.halt` in `examples/llms/gpt2/model/backends.osp`) become `Result` or `attempt`.
+- Specs 0013, 0017, 0037, 0034, 0012 and 0022; the effects plan's `control abort` item.
+- 124 `Arith` handler sites in both flavors, and the six `arith_*` rejection fixtures with their ML twins.
+- `osprey-types` (abort typing and the answer rule), `osprey-codegen` (`arithmetic`, `effects/requests.rs`, the exit path), the C iterators, the GPU dispatch return, `LlvmSubset`.
 
-## Objections to the earlier drafts
+## What the withdrawn drafts got wrong
 
-| Objection (NeonFx) | Answer in this draft |
+| Objection (NeonFx) | Outcome |
 |---|---|
-| Arith tunnel vision; should any error use an effect? | One rule for the language: operators fault, everything else returns `Result`. No user failure effects. |
-| `=> 0` only becomes `?: 0` | Conceded: no model removes the ability to choose a default. This one removes continuation on an invented value, makes propagation the zero-effort path, and leaves one countable construct. |
-| Lowering cannot cross helpers, closures, `map`/`fold`, field rows, ARC, `finally`, distinct `E` | No arms and one payload type, so nothing depends on a handler's `E`. Static rows decide which calls test the hidden result. |
-| `control abort` already exists | Wrong. The checker rejects it, control regions take one pthread each and are rejected on wasm32. |
-| Device clause is fake | The device builds no payload and runs no arm; the fault is raised on the host after dispatch. Lanes: [ERR-MODEL-DEVICE-LANES]. |
-| Auto-wrapping gives `Result<Result<…>>` and forces early exit into `Error` | `attempt` is an ordinary function returning `Result<T, ArithFault>`; a body that is already a `Result` nests explicitly and is flattened with `andThen`. Early exit is not a fault and is untouched. |
-| Wrapping and clamping are domain arithmetic | Agreed. They stay, as operations. Only the dynamically scoped region form goes. |
-| Range analysis is heuristic typing | Dropped. The existing literal-divisor and constant-fold rules are unchanged; nothing new is inferred. |
-| The policies in 0037 already allow an outer abort | They do, through a user control effect on a pthread. The fabricating arm remains legal beside it, and is shorter. |
-| `conv.rs` and the `ir_proved` proofs were missed | The proofs are over `checked*` and unaffected. `conv.rs` is now covered: conversions fault like operators, and the wrapping conversion is listed as unverified. |
-| Checked exceptions in a trench coat | One compiler-declared fault type, inferred rows, no user-declared faults, no catch by type and no arms, so there is nothing to capture and nothing to declare. |
-| No `ir_proved` proof uses `Arith` | Agreed, and it counts against the current design: handler dispatch is what the proofs cannot reach. |
-| One AST across flavors | `attempt` is a builtin call. Rejecting `Arith` arms is a checker rule. No AST node is added or changed. |
+| Arith tunnel vision | Conceded. The rule is now about abort operations; `Arith` is one effect that uses them. |
+| `control abort` already exists | Wrong on my side: the checker rejects it. Implementing it is now the centre of the plan. |
+| Deleting `abort` and hardcoding `attempt` | Conceded. `policy.osp` and `backends.osp` need a general abort; `attempt` is now a prelude function. |
+| A payload-free `ArithFault` loses the operands | Conceded. Host payloads keep `op`, `lhs`, `rhs`. |
+| Hidden second result breaks mixed lists of closures | Conceded. One ABI and a per-fiber slot. |
+| `attempt` in a `finally`, C callbacks, `musttail` | Answered in [ERR-MODEL-LOWER]: park and restore, entries, no test after a tail call. |
+| Lane rule breaks `gpuFold`/`gpuScan` and continues on the host | Conceded. Replaced by `InKernel`; the host stops at the first fault. |
+| `ir_lean` cannot translate the lowered shape as is | Conceded. The slot needs modelling. |
+| "Operator or function" is arbitrary | Partly conceded. The set of faulting sites is the compiler's existing list and does not change here; the rule for new APIs is [ERR-MODEL-FUNCTION]. |
+| `=> 0` only becomes `?: 0`; the lint is bypassable | Conceded as a limit. What changes is continuation, least effort and handler count. |
+| Auto-wrapping gives `Result<Result<…>>` | Kept. A `Result` body nests explicitly, as it does under any function returning `Result`. |
+| Dynamic scoping is solved by tunneling and capabilities | Disputed, under "Why not the alternatives". |
+
+## References
+
+- Brachthäuser, Schuster, Ostermann. Effects as Capabilities: Effect Handlers and Lightweight Effect Polymorphism. OOPSLA 2020.
+- Brachthäuser, Schuster, Lee, Boruch-Gruszecki. Effects, Capabilities, and Boxes. OOPSLA 2022.
+- Cabral, Marques. Exception Handling: A Field Study in Java and .NET. ECOOP 2007.
+- Duffy. The Error Model. 2016. https://joeduffyblog.com/2016/02/07/the-error-model/
+- Pitman. Condition Handling in the Lisp Language Family. 2001.
+- Plotkin, Pretnar. Handlers of Algebraic Effects. ESOP 2009.
+- Xie, Leijen. Generalized Evidence Passing for Effect Handlers. ICFP 2021.
+- Yuan et al. Simple Testing Can Prevent Most Critical Failures. OSDI 2014.
+- Zhang, Myers. Abstraction-Safe Effect Handlers via Tunneling. POPL 2019.
