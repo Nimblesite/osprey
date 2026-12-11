@@ -4,6 +4,23 @@ const U16: PositionEncoding = PositionEncoding::Utf16;
 const OSP: &str = "file:///a.osp";
 
 #[test]
+fn unused_result_statement_warns_in_each_flavor() {
+    for (uri, source, line) in [
+        (OSP, "fn main() = {\n    parseInt(\"bad\")\n    print(\"ok\")\n}\n", 1),
+        ("file:///a.ospml", "main () =\n    parseInt \"bad\"\n    print \"ok\"\n", 1),
+        ("file:///a.py", "# osprey: flavor=python\ndef main() -> None:\n    parseInt(\"bad\")\n    print(\"ok\")\n", 2),
+        ("file:///a.ts", "// osprey: flavor=typescript\nfunction main() {\n    parseInt(\"bad\");\n    print(\"ok\");\n}\n", 2),
+    ] {
+        let diagnostics = compute(source, uri, U16);
+        assert!(diagnostics.iter().all(|diagnostic| diagnostic.severity != Severity::Error), "{uri}: {diagnostics:?}");
+        let warnings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.code.as_deref() == Some("unused-result")).collect();
+        assert_eq!(warnings.len(), 1, "{uri}: {diagnostics:?}");
+        assert_eq!(warnings[0].range.0, line, "{uri}");
+        assert_eq!(warnings[0].severity, Severity::Warning, "{uri}");
+    }
+}
+
+#[test]
 fn inferred_program_is_clean_and_redundant_return_is_a_warning() {
     assert!(compute("fn main() = print(\"hi\")\n", OSP, U16).is_empty());
     let diags = compute("fn main() -> Unit = print(\"hi\")\n", OSP, U16);

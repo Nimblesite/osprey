@@ -433,19 +433,38 @@ fn lint_project(name: &str, manifest: &str) -> std::path::PathBuf {
 }
 
 #[test]
-fn unused_result_statements_follow_the_configured_lint_level() {
+fn unused_results_follow_the_configured_lint_level() {
     let script = lint_project("unused_result", "[project]\nname = \"app\"\n");
     let manifest = script.with_file_name("osprey.toml");
     std::fs::write(
         &script,
-        "fn main() = {\n    parseInt(\"bad\")\n    print(parseInt(\"42\") ?: 0)\n}\n",
+        "fn ignore(result: Result<int, string>) = 0\n\
+         fn main() = {\n\
+             parseInt(\"bad\")\n\
+             let saved = parseInt(\"bad\")\n\
+             let seen = match parseInt(\"bad\") {\n\
+                 Success { value } => value\n\
+                 Error { message } => 0\n\
+             }\n\
+             print(satAdd(seen, ignore(parseInt(\"42\"))))\n\
+         }\n",
     )
     .expect("write the unused Result example");
 
     let advisory = run_file(&script, &["--check"]);
-    advisory.expect_stderr(0, &["1 warning (unused-result)"], &[]);
+    advisory.expect_stderr(
+        0,
+        &[
+            "This statement ignores a `Result`.",
+            "The Result `result` is never checked.",
+            "The Result `saved` is never checked.",
+            "The failure payload `message` is never read.",
+            "4 warnings (unused-result)",
+        ],
+        &[],
+    );
     run_file(&script, &["--check", "--warnings-as-errors"])
-        .expect_rejected(&["1 warning (unused-result)"]);
+        .expect_rejected(&["4 warnings (unused-result)"]);
 
     for (level, code) in [("allow", 0), ("deny", 1)] {
         std::fs::write(

@@ -91,7 +91,13 @@ impl Checker {
     pub(crate) fn infer_arm(&mut self, arm: &MatchArm, disc: &Type, env: &TypeEnv) -> Type {
         let mut local = env.child();
         self.reject_rebound_names(&arm.pattern);
+        let position = match &arm.body {
+            Expr::Block { position, .. } => *position,
+            _ => None,
+        };
+        let previous_arm = std::mem::replace(&mut self.pattern_arm, position);
         self.bind_pattern(&arm.pattern, disc, &mut local);
+        self.pattern_arm = previous_arm;
         self.record_arm_binders(arm, &local);
         self.infer_expr(&arm.body, &local)
     }

@@ -140,8 +140,15 @@ pub(super) fn publish_program(
         }
         ((pos.line, pos.column), site)
     }));
+    let failure_binders = checker
+        .failure_binders
+        .iter()
+        .filter(|(_, _, ty)| checker.ctx.apply(ty).is_named(crate::ty::names::RESULT))
+        .map(|(at, name, _)| ((at.line, at.column), name.clone()))
+        .collect::<HashSet<_>>();
     ProgramTypes {
         result_warnings: std::mem::take(&mut checker.result_warnings).into(),
+        failure_binders: Arc::new(failure_binders),
         obligations: Arc::new(publish_obligations(&mut checker)),
         methods: crate::methods::collect(program, &checker.methods).into(),
         resolved_deferred_methods: crate::methods::collect_resolved(

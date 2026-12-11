@@ -8,7 +8,10 @@ use std::collections::{HashMap, HashSet};
 
 use osprey_ast::{AstNode, AstVisitor, Expr, Parameter, Position, Program, Stmt};
 
-use crate::{check::infer_checked, methods, pattern::pattern_binders_where, TypeWarning};
+use crate::{
+    check::infer_checked, lint_level::UNUSED_RESULT, methods, pattern::pattern_binders_where,
+    ty::names, ProgramTypes, Type, TypeWarning,
+};
 
 /// The source binding form behind an unused-symbol diagnostic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -62,9 +65,11 @@ struct Binding {
 struct Owner<'a> {
     name: &'a str,
     position: Option<Position>,
+    function: Option<&'a str>,
 }
 
-struct Analysis {
+struct Analysis<'a> {
+    types: &'a ProgramTypes,
     bindings: Vec<Binding>,
     scope: Vec<usize>,
     method_reads: HashMap<usize, String>,
@@ -110,9 +115,10 @@ pub fn unused_symbols(program: &Program) -> Vec<UnusedSymbol> {
 
 pub(crate) fn unused_symbols_with_types(
     program: &Program,
-    types: &crate::info::ProgramTypes,
+    types: &ProgramTypes,
 ) -> Vec<UnusedSymbol> {
     let mut analysis = Analysis {
+        types,
         bindings: Vec::new(),
         scope: Vec::new(),
         method_reads: method_reads(
@@ -125,6 +131,7 @@ pub(crate) fn unused_symbols_with_types(
     let owner = Owner {
         name: "",
         position: None,
+        function: None,
     };
     for statement in &program.statements {
         analysis.statement(statement, owner, false);
@@ -137,10 +144,23 @@ fn unused(binding: Binding) -> Option<UnusedSymbol> {
     (!binding.used && !name.is_empty() && !name.starts_with(['_', '$'])).then_some(binding.symbol)
 }
 
-impl Analysis {
-    fn bind(&mut self, name: &str, kind: UnusedKind, owner: Owner<'_>) {
+impl Analysis<'_> {
+    fn bind(&mut self, name: &str, kind: UnusedKind, owner: Owner<'_>, ty: Option<&Type>) -> usize {
         let index = self.declare(name, kind, owner);
+        self.check_result_type(index, ty);
         self.scope.push(index);
+        index
+    }
+
+    fn check_result_type(&mut self, index: usize, ty: Option<&Type>) {
+        if ty.is_some_and(|ty| ty.is_named(names::RESULT)) {
+            let symbol = &mut self.bindings[index].symbol;
+            symbol.warning.rule = UNUSED_RESULT;
+            symbol.warning.message = format!(
+                "The Result `{}` is never checked. Handle it with `match` or `?:`.",
+                symbol.name
+            );
+        }
     }
 
     fn declare(&mut self, name: &str, kind: UnusedKind, owner: Owner<'_>) -> usize {
@@ -182,14 +202,16 @@ impl Analysis {
                 position,
                 ..
             } => {
-                let name = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.clone());
+                let label = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.clone());
                 self.parameters(
                     parameters,
                     body,
                     Owner {
-                        name: &name,
+                        name: &label,
                         position: *position,
+                        function: Some(name),
                     },
+                    self.types.param_types(name).unwrap_or_default(),
                 );
             }
             Stmt::Let {
@@ -201,8 +223,16 @@ impl Analysis {
                 let owner = Owner {
                     name,
                     position: *position,
+                    ..parent
                 };
-                let binding = local.then(|| self.declare(name, UnusedKind::Variable, owner));
+                let binding = local.then(|| {
+                    let index = self.declare(name, UnusedKind::Variable, owner);
+                    self.check_result_type(
+                        index,
+                        self.types.source_let_type(owner.function, *position),
+                    );
+                    index
+                });
                 self.expression(value, owner);
                 self.scope.extend(binding);
             }
@@ -229,10 +259,21 @@ impl Analysis {
         }
     }
 
-    fn parameters(&mut self, parameters: &[Parameter], body: &Expr, owner: Owner<'_>) {
+    fn parameters(
+        &mut self,
+        parameters: &[Parameter],
+        body: &Expr,
+        owner: Owner<'_>,
+        types: &[Type],
+    ) {
         let depth = self.scope.len();
-        for parameter in parameters {
-            self.bind(&parameter.name, UnusedKind::Parameter, owner);
+        for (index, parameter) in parameters.iter().enumerate() {
+            let _ = self.bind(
+                &parameter.name,
+                UnusedKind::Parameter,
+                owner,
+                types.get(index),
+            );
         }
         self.expression(source_body(parameters, body), owner);
         self.scope.truncate(depth);
@@ -254,14 +295,22 @@ impl Analysis {
                 body,
                 position,
                 ..
-            } => self.parameters(
-                parameters,
-                body,
-                Owner {
-                    name: "<lambda>",
-                    position: *position,
-                },
-            ),
+            } => {
+                let types = match self.types.lambda_type(owner.function, *position) {
+                    Some(Type::Fun { params, .. }) => params.as_slice(),
+                    _ => &[],
+                };
+                self.parameters(
+                    parameters,
+                    body,
+                    Owner {
+                        name: "<lambda>",
+                        position: *position,
+                        ..owner
+                    },
+                    types,
+                );
+            }
             Expr::Block {
                 statements, value, ..
             } => self.block(statements, value.as_deref(), owner),
@@ -284,11 +333,14 @@ impl Analysis {
                 body,
                 return_clause,
                 finally,
+                position,
                 ..
             } => {
                 // A capability-named handler reads that binding ([EFFECTS-INSTANCE]).
                 self.read(osprey_ast::effect_name::base(effect));
-                self.handler(effect, arms, body, owner);
+                let site =
+                    position.and_then(|at| self.types.handler_ops.get(&(at.line, at.column)));
+                self.handler(effect, arms, body, owner, site);
                 for clause in return_clause.iter().chain(finally) {
                     self.expression(clause, owner);
                 }
@@ -326,10 +378,26 @@ impl Analysis {
     fn arms(&mut self, arms: &[osprey_ast::MatchArm], owner: Owner<'_>) {
         for arm in arms {
             let depth = self.scope.len();
+            let position = match &arm.body {
+                Expr::Block { position, .. } => *position,
+                _ => None,
+            };
             for name in
                 pattern_binders_where(&arm.pattern, &|name| !self.constructors.contains(name))
             {
-                self.bind(&name, UnusedKind::PatternBinding, owner);
+                let ty = position.and_then(|at| self.types.binder_type(&name, at, at));
+                let index = self.bind(&name, UnusedKind::PatternBinding, owner, ty);
+                if position.is_some_and(|at| {
+                    self.types
+                        .failure_binders
+                        .contains(&((at.line, at.column), name.clone()))
+                }) {
+                    let warning = &mut self.bindings[index].symbol.warning;
+                    warning.rule = UNUSED_RESULT;
+                    warning.message = format!(
+                        "The failure payload `{name}` is never read. Bind it to `_` to discard it."
+                    );
+                }
             }
             self.expression(&arm.body, owner);
             self.scope.truncate(depth);
@@ -342,6 +410,7 @@ impl Analysis {
         arms: &[osprey_ast::HandlerArm],
         body: &Expr,
         owner: Owner<'_>,
+        site: Option<&crate::info::HandlerSite>,
     ) {
         let effect = osprey_ast::symbol::demangle_message(effect);
         for arm in arms {
@@ -350,9 +419,12 @@ impl Analysis {
             let arm_owner = Owner {
                 name: &name,
                 position: arm.position,
+                ..owner
             };
-            for parameter in &arm.params {
-                self.bind(parameter, UnusedKind::HandlerParameter, arm_owner);
+            let op = site.and_then(|site| site.ops.get(&arm.operation));
+            for (index, parameter) in arm.params.iter().enumerate() {
+                let ty = op.and_then(|op| op.params.get(index));
+                let _ = self.bind(parameter, UnusedKind::HandlerParameter, arm_owner, ty);
             }
             self.expression(&arm.body, arm_owner);
             self.scope.truncate(depth);

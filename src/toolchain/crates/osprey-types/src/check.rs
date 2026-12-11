@@ -231,6 +231,8 @@ pub(crate) struct Checker {
     /// Bare statement values, checked against the final substitution.
     discards: Vec<Discard>,
     result_warnings: Vec<crate::TypeWarning>,
+    pub(crate) pattern_arm: Option<Position>,
+    pub(crate) failure_binders: Vec<(Position, String, Type)>,
     /// The built-in function names — user code may not redefine these.
     builtins: HashSet<String>,
     /// Source mutation boundaries were already checked before static discharge.

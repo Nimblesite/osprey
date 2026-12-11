@@ -39,6 +39,8 @@ impl Checker {
             scheme_obligations: HashMap::new(),
             discards: Vec::new(),
             result_warnings: Vec::new(),
+            pattern_arm: None,
+            failure_binders: Vec::new(),
             builtins: HashSet::new(),
             source_contracts_validated: false,
             resume_ctx: Vec::new(),

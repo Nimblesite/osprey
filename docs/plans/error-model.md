@@ -55,7 +55,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Pattern checks and lints
 
 - [ ] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: value-based check that no catch-all reaches a `Failure` (Maranget, JFP 2007), and within a single `match`, at any payload position where a `Failure` arm names a case of a closed union, require every reachable case there to be named explicitly (whole-payload `Failure { error: _ }` and separate matches on the bound payload remain ordinary; [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)). Extend [`cross_module_exhaustiveness.sh`](../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) for all four consumers. TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
-- [ ] [ERR-LINT-UNUSED] (`unused-result` in [LINT-LEVELS](../specs/language/0026-DocumentationComments.md#lint-levels-lint-levels)), default `warn`.
+- [x] [ERR-LINT-UNUSED] (`unused-result` in [LINT-LEVELS](../specs/language/0026-DocumentationComments.md#lint-levels-lint-levels)), default `warn`.
 
 ## Effects
 

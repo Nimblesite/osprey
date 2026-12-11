@@ -90,6 +90,7 @@ pub struct OpType {
 #[derive(Debug, Clone, Default)]
 pub struct ProgramTypes {
     pub(crate) result_warnings: Arc<[crate::TypeWarning]>,
+    pub(crate) failure_binders: Arc<std::collections::HashSet<((u32, u32), String)>>,
     /// Checked signal metadata at source callee identities, before discharge.
     pub(crate) signal_queries: Arc<HashMap<usize, EffectRequirements>>,
     /// Function/extern name → (resolved parameter types, resolved return type).

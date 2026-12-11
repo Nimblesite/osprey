@@ -42,6 +42,12 @@ impl Checker {
         disc: &Type,
         local: &mut TypeEnv,
     ) {
+        if let Some(at) = self.pattern_arm
+            && name == names::ERROR
+            && self.is_result_pattern(name, disc)
+        {
+            self.record_failure_binders(at, fields, sub_patterns, disc);
+        }
         if !sub_patterns.is_empty() && self.is_result_pattern(name, disc) {
             self.bind_result_slot(name, fields, sub_patterns, disc, local);
             return;
@@ -106,6 +112,26 @@ impl Checker {
                     .ctors
                     .get(name)
                     .is_some_and(|ctor| ctor.owner == names::RESULT))
+    }
+
+    fn record_failure_binders(
+        &mut self,
+        at: osprey_ast::Position,
+        fields: &[String],
+        sub_patterns: &[Pattern],
+        disc: &Type,
+    ) {
+        let disc = self.ctx.expose(disc);
+        let names = if sub_patterns.is_empty() {
+            fields.to_vec()
+        } else {
+            sub_patterns
+                .iter()
+                .flat_map(super::pattern_binder_names)
+                .collect()
+        };
+        self.failure_binders
+            .extend(names.into_iter().map(|name| (at, name, disc.clone())));
     }
 
     /// `Success(p)`, `Error { message: p }`: the one slot is matched at the
