@@ -102,7 +102,7 @@ Rebinding equals in-place update only while the value has one name. The frontend
 - an update to a local after a nested function has read it, because that function keeps the earlier value;
 - a function that updates more than one parameter.
 
-A rebinding that nothing reads afterwards binds no name, so the shared checker applies its own rule for a discarded value to it; a discarded `Result` is rejected there.
+A rebinding that nothing reads afterwards binds no name, so the shared checker applies its own rule for a discarded value to it; a discarded `Result` is reported by [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard) (default `warn`).
 
 ## Types — [FLAVOR-TS-TYPES]
 
@@ -226,7 +226,7 @@ An error is an `HttpError` record with a `status` and a `message`, never a throw
 
 **[TS-PORT-EXPRESS-SERVE]** `app.listen(port, callback)` starts the native listener through the existing HTTP server ([HTTP-SERVER](../runtime/0014-HTTP.md)) and runs `callback`. The server then holds the process open ([HTTP-SERVER-KEEPALIVE](../runtime/0014-HTTP.md)): the program's entry returns, and the process keeps serving until the server is stopped, as a Node.js process does while a server is open. Request and response bytes, framing and client disconnects follow the HTTP server contract.
 
-Express code calls `app.listen` as a statement and discards what it returns, and Osprey rejects a discarded `Result`. `app.listen` therefore returns a `Server` value, either `listening` with the server handle or `failed` with the reason, and it prints a listener that cannot start, as Node.js reports the unhandled error. A failure is never silent, and a program that wants to act on it switches on the returned value. `close(server)` stops a listening server and returns a `Result`. A failure inside the port while it serves a request becomes a 500 reply with Express's final-handler page, never a crash.
+Express code calls `app.listen` as a statement and discards what it returns, and an unused `Result` triggers [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard). `app.listen` therefore returns a `Server` value, either `listening` with the server handle or `failed` with the reason, and it prints a listener that cannot start, as Node.js reports the unhandled error. A failure is never silent, and a program that wants to act on it switches on the returned value. `close(server)` stops a listening server and returns a `Result`. A failure inside the port while it serves a request becomes a 500 reply with Express's final-handler page, never a crash.
 
 **[TS-PORT-EXPRESS-ORACLE]** Acceptance compares the port with the pinned real Express over real loopback HTTP: the same request corpus is sent to both servers, and status, security-relevant headers, content type, byte length and body bytes must match. The corpus covers routing and path parameters, repeated and empty query values, method rejection, middleware order, mounted routers, error handlers, JSON bodies (valid, malformed and wrongly typed) and binary bodies. The suite runs under native GC and ARC during source-coverage collection. A response that differs from Express only by a documented divergence is asserted as that divergence, never skipped.
 

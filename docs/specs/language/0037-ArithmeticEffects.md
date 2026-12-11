@@ -24,7 +24,7 @@ let ok = try n % d == 0 ?: false        // try covers the comparison
 let r = try { let x = a * b; x + c }    // block form
 ```
 
-`try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator. Comparing the `Result` itself needs parentheses: `(try a + b) == r`. As an operand it needs parentheses: `x + (try y ?: 0)`. Python, TypeScript and Dart spell it `attempt(lambda: e)` / `attempt(() => e)`.
+`try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator, so `try a + b == c` parses as `try ((a + b) == c)`. Compare two `Result`s with `structuralEquals(try a + b, r)`, and parenthesize `try` as an operand (`x + (try y ?: 0)`). Python, TypeScript and Dart spell it `attempt(lambda: e)` / `attempt(() => e)`.
 
 | Operator | int, int | float, float | int, float / float, int |
 | --- | --- | --- | --- |

@@ -223,7 +223,7 @@ cannot. `xs [0]` is rejected: [LEX-STATEMENT-BREAK](0002-LexicalStructure.md#the
 6. Comparison `==`, `!=`, `<`, `>`, `<=`, `>=`
 7. Logical AND `&&`
 8. Logical OR `||`
-9. Prefix `try` (`try e`, `try { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); comparing a `Result` or using `try` as an operand takes parentheses (`(try a + b) == r`, `x + (try y ?: 0)`)
+9. Prefix `try` (`try e`, `try { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`)
 10. Ternary `? :` and Result default `?:`, both right-associative
 
 `?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Failure { error: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.

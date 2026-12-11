@@ -97,9 +97,9 @@ type. Equality is equality of renderings: both sides render as `toString`
 renders them ([BUILTIN-PRINT-FORM](../runtime/0012-Built-InFunctions.md#printvalue-printable---unit--builtin-print))
 and compare byte for byte, so records, unions, lists and `Result`s compare
 whole, at any depth. The diagnostic shows exactly the two rendered values:
-`# expect failed: expected Failure(DivZero), got Failure(Overflow { by: 3 })`. A
-`Result` operand renders a `Success` as its bare payload and a `Failure` as
-`Failure(<payload>)`, the payload at its own type `E`.
+`# expect failed: expected Failure({ kind: DivideByZero }), got Failure({ kind: Overflow })`. A
+`Result` operand renders as `Success(<value>)` or `Failure(<error>)`
+([ERR-RESULT-FORMAT](0004-TypeSystem.md#formatting--err-result-format)), each payload at its own type.
 
 A compared operand must be printable
 ([TYPE-CONSTRAINTS](0004-TypeSystem.md#built-in-constraints--type-constraints)).

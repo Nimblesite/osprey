@@ -110,8 +110,9 @@ stateDiagram-v2
     Cancelled --> [*]
 ```
 
-There is no edge from `Running` to `Finalizing`: cancellation never preempts
-executing code. And there is no "catch" state: cancellation is **not a value
+There is no edge from `Running` to `Finalizing` for explicit `cancel`:
+cancellation never preempts executing code outside suspension points; only
+`div` deadline polls can interrupt a running fiber ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). And there is no "catch" state: cancellation is **not a value
 and not an exception**. No expression can observe it from inside and decide to
 keep running; code can only finalize. This makes the Kotlin bug class of a
 swallowed `CancellationException` — a fiber that ignores its own cancellation
@@ -123,7 +124,7 @@ Cancellation abandons the suspended continuation under [MULTI-COST-ABORT](0017-A
 
 Finalizer syntax, lifetime, ordering and behavior under reusable continuations are defined in [Algebraic Effects](0017-AlgebraicEffects.md). Cancellation requests the same cleanup as other abandonment.
 
-While cleanup runs, the fiber is shielded: further cancellation requests MUST NOT interrupt it, including at its suspension points. Shielding ends with cleanup; pending cancellation then continues unwinding. Finalizers are total and perform no control operation ([EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization)).
+While cleanup runs, the fiber is shielded from further cancellation and deadline expiry; pending cancellation continues unwinding once cleanup completes. Finalizers are total and perform no control operation or `div` ([EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization)).
 
 ### Observing completion — [CANCEL-JOIN]
 
@@ -178,7 +179,7 @@ Findler, PLDI 2004):
   discarded and the fiber then unwinds. A fiber cancelled while still queued
   for a turn is dequeued without the arm running. Handler state never
   witnesses a half-turn.
-- Captured resources are released according to the canonical [continuation ownership rules](0017-AlgebraicEffects.md), under every memory backend.
+- Captured resources are released according to the canonical [finalization and cleanup rules](0017-AlgebraicEffects.md#finalization-effects-finalization), under every memory backend.
 
 ## Part 2 — Turn isolation: reentrancy and serialization
 

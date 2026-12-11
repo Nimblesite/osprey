@@ -29,7 +29,7 @@ A Result binder's spelling never changes the constructor's payload role. A `Succ
 
 ## Union patterns
 
-A bare variant name matches that variant and binds nothing, whether or not the variant carries a payload. A payload has two destructuring forms, and the **form written** — not how the payload was declared — decides how binders map onto slots:
+A bare variant name matches that variant and binds nothing, whether or not the variant carries a payload — except `Failure` under [ERR-MATCH](#handling-a-failure--err-match), which requires an explicit `error` field. A payload has two destructuring forms, and the **form written** — not how the payload was declared — decides how binders map onto slots:
 
 - `Ctor { a, b }` binds each binder to the field of that same name, independent
   of their order in the pattern.

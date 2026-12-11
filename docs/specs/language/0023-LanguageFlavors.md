@@ -5,8 +5,9 @@ flavor owns parsing and lowering; type checking, effect checking, project
 assembly, and code generation are shared, so the set of flavors is open.
 
 The ML surface is specified in [ML Flavor Syntax](0024-MLFlavorSyntax.md), the
-Python surface in [Python Flavor Syntax](0041-PythonFlavorSyntax.md) and the TypeScript
-surface in [TypeScript Flavor Syntax](0054-TypeScriptFlavorSyntax.md). A Dart flavor is planned.
+Python surface in [Python Flavor Syntax](0041-PythonFlavorSyntax.md), the TypeScript
+surface in [TypeScript Flavor Syntax](0054-TypeScriptFlavorSyntax.md), and the Dart
+surface in [Dart Flavor Syntax](0057-DartFlavorSyntax.md).
 
 <a id="the-one-law"></a>
 
@@ -131,6 +132,7 @@ specified in [Currying Canonicalisation](#currying-canonicalisation).
 | effect | braced operations | layout operations | `Stmt::Effect` |
 | lexical handler | `handle E { ... }` for the rest of a block | layout `handle E` for the rest of a block | `Expr::Handler` |
 | callable handler | `handler E { ... }`, applied with `h(work)` | layout `handler E`, applied with `h work` | shared handler-value lowering |
+| checked arithmetic | `try e` | `try e` | desugars to sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)) |
 | fiber operations | `spawn`, `await`, `yield`, `send`, `recv` | same keywords with ML application | shared expression nodes |
 
 Positional union payloads use numeric internal field names that source cannot

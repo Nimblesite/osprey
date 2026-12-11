@@ -404,13 +404,15 @@ Primitive spellings are case-sensitive.
 | `string`         | UTF-8 encoded                                                      |
 | `bool`           | `true` \| `false`                                                  |
 | `Unit`           | The single value `()`; the return type of a function with no result|
+| `never`          | Bottom type with no values, returned by `control abort -> never` ([MULTI-DECL-ABORT-RESULT](0017-AlgebraicEffects.md#declaring-multiplicity--multi-decl)) |
 | `any`            | A value of any type, read by matching on its type or its fields ([TYPE-ANY](#the-any-type--type-any)) |
 | `Result<T, E>`   | Error-handling sum type ([ERR-RESULT](#resultt-e--err-result)) |
+| `Option<T>`      | Optional value `Some { value: T } \| None` ([ERR-RESULT](#resultt-e--err-result)) |
 | `List<T>`        | Immutable sequential collection                                    |
 | `Map<K, V>`      | Immutable key/value collection                                     |
 | `Iterator<T>`    | Opaque range pipeline (see [Iterators](0010-LoopConstructsAndFunctionalIterators.md)) |
 
-Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is total: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is checked: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 ### Sized numeric types — [TYPE-NUMERIC-SIZED]
 
@@ -455,7 +457,7 @@ An integer of any type interpolates in decimal. A float of any width interpolate
 
 ### Container words — [TYPE-NUMERIC-WORD]
 
-A sized scalar stored in a `List`, `Map`, `Result` payload, `any` box, fiber result or closure environment is one 8-byte word: a signed integer sign-extended, an unsigned integer zero-extended, a `float32` or `float16` its bit pattern zero-extended. The container tag names the element (`List#i32`, `Gpu#u8`, `[]f16`), so a read recovers the value at its type and `listGet(xs, 0) == toUint8(7)` compares two `uint8`s. The cost of a list element is therefore unchanged; code that needs dense storage uses a buffer.
+A sized scalar stored in a `List`, `Map`, `Result` payload, `any` box, fiber result or closure environment is one 8-byte word: a signed integer sign-extended, an unsigned integer zero-extended, a `float32` or `float16` its bit pattern zero-extended. The container tag names the element (`List#i32`, `Gpu#u8`, `[]f16`), so a read recovers the value at its type and `(listGet(xs, 0) ?: toUint8(0)) == toUint8(7)` compares two `uint8`s. The cost of a list element is therefore unchanged; code that needs dense storage uses a buffer.
 
 ### Numeric operand constraints — [FLOAT-OPERANDS]
 
@@ -1484,17 +1486,16 @@ Write each step as `use a <- andThen(step(1, n))` on its own line. Deeply nested
 
 ## Unused symbols `[TYPE-WARNINGS-UNUSED]`
 
-A program that passes type checking reports a Warning for each unread lexical binding below. These warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
+A program that passes type checking reports a Warning for each unread lexical binding below. Unused `Result` bindings, parameters, statements and `Failure` payload bindings are reported by [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard) (`allow`, `warn`, `error`, default `warn`). Ordinary warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
 
 | Rule | Binding | Message |
 | --- | --- | --- |
-| `unused-variable` | A local `let` or `mut` whose value is never read | `The variable ` + the name in backticks |
-| ` is never used. Remove it.unused-parameter` | A function or lambda parameter never read by its body | `The parameter ` + the name in backticks |
-| ` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ + the name in backticks |
-| `.unused-pattern-binding` | An unread match or select pattern binder | `The pattern binding ` + the name in backticks |
-| ` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.unused-handler-parameter` | An unread effect operation argument in a handler arm | `The parameter ` + the name in backticks + ` of handler ` + the qualified operation in backticks |
+| `unused-variable` | A local `let` or `mut` whose value is never read | ``The variable `x` is never used. Remove it.`` |
+| `unused-parameter` | A function or lambda parameter never read by its body | ``The parameter `x` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_x`.`` |
+| `unused-pattern-binding` | An unread match or select pattern binder | ``The pattern binding `x` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.`` |
+| `unused-handler-parameter` | An unread effect operation argument in a handler arm | ``The parameter `x` of handler `E.op` is never used. Remove it. Only if the operation's signature requires it, rename it `_x`.`` |
 
-Usage is resolved by lexical binding identity. A shadowing declaration cannot count as a read of the outer binding. The initializer of ` is never used. Remove it. Only if the operation's signature requires it, rename it `_ + the name in backticks + `.let x = x` reads the previous `x`, before introducing the new one. Captures in nested functions, handlers and spawned fibers count as reads. Assignment to a mutable local alone does not read it. Pattern names belong to their own arm; a name used in another arm cannot discharge its warning. Reading an actual callable field does not read a same-named free function.
+Usage is resolved by lexical binding identity. A shadowing declaration cannot count as a read of the outer binding. The initializer of `let x = x` reads the previous `x`, before introducing the new one. Captures in nested functions, handlers and spawned fibers count as reads. Assignment to a mutable local alone does not read it. Pattern names belong to their own arm; a name used in another arm cannot discharge its warning. Reading an actual callable field does not read a same-named free function.
 
 Names beginning with `_` explicitly opt out. Module and top-level declaration names are excluded because they can be used through exports or native entry points; a private module member is checked by [TYPE-WARNINGS-UNUSED-PRIVATE] instead. Parameters in their function bodies are still checked. Pattern binders inside a top-level expression remain local to that expression and are checked normally. Foreign declarations, effect operation declarations and signature members have no body to analyze and do not receive unused-parameter warnings. Compiler-generated curry or annotation-checking bindings are not user declarations and must not be reported as unused variables. An invalid program receives no speculative unused-symbol warnings.
 

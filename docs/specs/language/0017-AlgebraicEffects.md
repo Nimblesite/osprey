@@ -134,9 +134,9 @@ unhandled-effect error. Deep resumption reinstalls the suspended activation and
 all intervening scopes for the resumed computation.
 
 ```ebnf
-handlerTarget ::= effectRef | capabilityName
+handleExpr   ::= "handle" [ "static" ] effectRef [ "as" identifier ] "{" clauses "}"
 handlerValue ::= "handler" [ "static" ] effectRef [ "as" identifier ] "{" clauses "}"
-maskExpr ::= "mask" handlerTarget "{" expr "}"
+maskExpr     ::= "mask" ( effectRef | capabilityName ) "{" expr "}"
 clauses ::= { handlerArm } [ returnClause ] { handlerArm } [ finallyClause ] { handlerArm }
           | { handlerArm } finallyClause { handlerArm } [ returnClause ] { handlerArm }
 returnClause ::= "return" identifier "=>" expr
@@ -422,7 +422,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## GPU legality — [STAGE-GPU-LEGAL]
 
-`[STAGE-GPU-LEGAL]` A kernel requires an empty residual dynamic row after validated static discharge, and must satisfy the target's data-type, memory and control-flow restrictions. An empty row alone does not prove an arbitrary program executable on a GPU.
+`[STAGE-GPU-LEGAL]` After validated static discharge, a kernel's residual row admits only `Arith` (handled by the GPU combinator or `try`) and kernel-local scalar `control abort -> never` without `finally` ([ARITH-DEVICE-RECOVERY](0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). `once`, `many`, `div`, `finally`, unhandled user aborts and non-scalar aborts are rejected, and the kernel must satisfy the target's data-type, memory and control-flow restrictions. An empty row alone does not prove an arbitrary program executable on a GPU.
 
 `[STAGE-GPU-KERNEL]` A `kernel` region supplies static interpretations for its device operations. It is checked using the same transformation and residual obligations as other static regions.
 
@@ -430,18 +430,18 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## WebAssembly — [STAGE-WASM]
 
-`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Multi-shot (`many`) control is supported on wasm32 without exception ([MULTI-WASM-MANY]). A `once` or `abort` continuation outside every `many` region is the only dynamic control that still depends on a target capability.
+`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Multi-shot (`many`) control is supported on wasm32 without exception ([MULTI-WASM-MANY]). Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` outside every `many` region depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` outside `many` until Draft 7 lands).
 
 ### Multiplicity on wasm32 — [MULTI-WASM]
 
-`[MULTI-WASM]` Continuation semantics are independent of the target. Every backend, wasm32 included, MUST run `many` ([MULTI-WASM-MANY]); no backend may lack it. For `once` and `abort` outside a `many` region, a backend without the required capability MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
+`[MULTI-WASM]` Continuation semantics are independent of the target. Every backend, wasm32 included, MUST run `many` ([MULTI-WASM-MANY]); no backend may lack it. For `once` outside a `many` region (and shipped `abort` outside `many` until Draft 7 lands), a backend without the required capability MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
 
 | Operation shape | Backend obligation |
 |---|---|
 | Static value | Validated discharge and supported residual code |
 | Dynamic value | Value dispatch without capturing a continuation |
-| Control `abort` | Non-local transfer plus complete cleanup |
-| Control `once` | Owned affine continuation |
+| Control `abort` | Non-local transfer plus exact-once cleanup on every target (no continuation capture under [ERR-MODEL-SEVEN](../../plans/error-model.md)) |
+| Control `once` | Second-class affine continuation (no escape) |
 | Control `many` | Reusable continuation with independent branches, on every target ([MULTI-WASM-MANY]) |
 
 `[MULTI-WASM-MANY]` wasm32 fully supports multi-shot continuations. This is an invariant of the language, with no exception:
@@ -573,7 +573,7 @@ fn inside() = {
 handle Choose { pick => fn(x) => resume(x) }    // compile error: resume captured by a closure
 ```
 
-The probes [`probe_many_arith_inner.osp`](../../research/error-model-evidence/probes/probe_many_arith_inner.osp), [`probe_many_arith_outer.osp`](../../research/error-model-evidence/probes/probe_many_arith_outer.osp), [`probe_many_finally_twice.osp`](../../research/error-model-evidence/probes/probe_many_finally_twice.osp) and [`probe_many_resume_escape.osp`](../../research/error-model-evidence/probes/probe_many_resume_escape.osp) show today's behavior for each case.
+The probes [`probe_many_arith_inner.osp`](../../research/error-model-evidence/probes/probe_many_arith_inner.osp), [`probe_many_arith_outer.osp`](../../research/error-model-evidence/probes/probe_many_arith_outer.osp), [`probe_many_finally_twice.osp`](../../research/error-model-evidence/probes/probe_many_finally_twice.osp) and [`probe_many_resume_escape.osp`](../../research/error-model-evidence/probes/probe_many_resume_escape.osp) show today's behavior for each case. [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean) proves all four with Osprey's proof kernel and no axioms (`multishot_both_per_branch_try`, `multishot_outer_try_ends_every_branch`, `multishot_finally_accepted_iff_releases_once`, `multishot_accepted_resume_never_outlives_handler`); `verify_osprey_kernel.sh` also rejects a mutant of each rule.
 
 ## Replayability — [MULTI-REPLAY]
 
@@ -589,7 +589,7 @@ The probes [`probe_many_arith_inner.osp`](../../research/error-model-evidence/pr
 
 ## Cost model — [MULTI-COST]
 
-`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs transfer and cleanup; once needs an affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once` and `abort`. A `many` continuation MUST use a representation every target runs, with no machine-stack copying ([MULTI-WASM-MANY]). One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
+`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/error-model.md)); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A `many` continuation MUST use a representation every target runs, with no machine-stack copying ([MULTI-WASM-MANY]). One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
 
 `[MULTI-COST-ABORT]` Dropping a continuation runs the finalizers of abandoned regions in nesting order and releases every owned operand. The rule applies to early exit, cancellation and abort. A successful resume transfers ownership appropriately; it must not make finalizers run twice. [EFFECTS-FINALIZATION] owns lifetime and ordering; [CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally) owns cancellation shielding.
 

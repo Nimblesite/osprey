@@ -192,7 +192,7 @@ A wait that no queued fiber can satisfy could only be woken by another thread, a
 ## Buffered channels [CONCURRENCY-CHANNEL]
 
 `Channel(capacity)` creates a FIFO channel whose positive integer `capacity` is
-the number of buffered values. A zero, negative or unallocatable capacity is an
+the number of buffered values. A zero, negative or unallocatable capacity is a
 `Failure` with the message `Channel capacity must be positive and fit in memory`;
 the runtime does not implement rendezvous channels, and it never aborts.
 
@@ -310,7 +310,7 @@ implemented yet, as stated in [CONCURRENCY-CANCEL-DESIGN].
 The shipped runtime has **no cancellation**: a spawned fiber always runs to
 completion, `await` blocks until it does, and `fiberDone` is the only probe.
 The normative target that changes this — lexical scopes that own their fibers,
-`cancel` delivered only at suspension points, `finally` finalizers, `join`
+`cancel` delivered at suspension points (and deadline polls in `div` code, [ERR-DEADLINE](#deadlines-and-divergence-err-deadline)), `finally` finalizers, `join`
 returning an `Outcome<T>`, and deadline/racing forms — is specified in
 [Structured Concurrency](0036-StructuredConcurrency.md) and delivered by
 the structured-concurrency section of [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md#structured-concurrency). Until it lands,
