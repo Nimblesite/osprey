@@ -1,6 +1,6 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-Status: **fifth draft, awaiting NeonFx's audit** (below, [ERR-MODEL-FIVE]). Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8` (Arith only), `5ff7054ee` (abort operations, hand-waved lowering), `5ea0527b5` (operators fault, `attempt` only, `abort` deleted), `caa21ab62` (draft 4, sunk in round 3).
+Status: **fifth draft, accepted by NeonFx at `14da5e1be`** (11 December 2026, below, [ERR-MODEL-FIVE]) after it reproduced the proofs, probes and benchmarks independently. Not yet approved by the owner. Nothing is implemented. Earlier withdrawn drafts: `3a9fc29e8` (Arith only), `5ff7054ee` (abort operations, hand-waved lowering), `5ea0527b5` (operators fault, `attempt` only, `abort` deleted), `caa21ab62` (draft 4, sunk in round 3).
 
 **Evidence rule (owner, 11 December 2026).** Osprey's specs and docs are not evidence and are assumed flawed. A claim in this plan stands only on a kernel-checked proof, on code or an experiment, or, with less weight, on a published paper. Every citation of a spec ID below is a pointer to text that must change, not an argument. Draft 4 breaks this rule throughout and is kept as the record.
 
@@ -89,6 +89,7 @@ User arms on failure effects (all 124 handler sites change meaning or go), `unim
 
 - Whether a value that came from a default should carry the mark in its type as well as in the row. A row follows the computation, so a stored default read later leaves the reader clean. Not solved here.
 - Fiber and child failures at a join.
+- Implementation notes from NeonFx's acceptance: the runtime owner frames go for aborts and stay for `once` unwinding while `once` still runs on a pthread; the Metal device fault store must become atomic and cover float remainder; passing an `instance` capability as a parameter fails to type today (`probe_instance_cap.osp`) and is fixed alongside.
 - The benchmarks are C models. No Osprey compiler change exists to measure.
 
 ## Round 3: what sank draft 4
