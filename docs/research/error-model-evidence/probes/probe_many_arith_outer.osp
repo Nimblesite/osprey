@@ -1,0 +1,16 @@
+// Multishot x Arith: one branch of the choice divides by zero. The Arith
+// handler sits inside the captured region (per branch) in `inner`, and outside
+// the many handler in `outer`.
+effect Choose { control many pick: fn() -> bool }
+
+fn divisor() = if perform Choose.pick() { 0 } else { 2 }
+
+fn outer() = {
+    handle Arith { remainderByZero _ => 0 - 1 }
+    {
+        handle Choose { pick => wrapAdd(wrapMul(resume(true), 100), resume(false)) }
+        intDiv(10, divisor())
+    }
+}
+
+fn main() = print("outer=${outer()}")

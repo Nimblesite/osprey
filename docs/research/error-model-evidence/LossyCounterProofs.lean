@@ -79,3 +79,38 @@ theorem other_library_handler_leaves_it_unhandled
 
 #print axioms same_name_other_declaration_never_captures
 #print axioms other_library_handler_leaves_it_unhandled
+
+/-! ## Multishot continuations and `finally`
+
+A trace is the list of resource events a run performs. A `many` arm that resumes
+twice runs the captured continuation `k` once per answer. The cleanup of a
+`finally` region is one `release`. If the region lies inside the captured
+continuation, the cleanup is part of `k`; if the whole `many` handler lies
+inside the region, the cleanup follows both resumptions. -/
+
+inductive Ev where
+  | acquire
+  | release
+  deriving DecidableEq
+
+def releases (t : List Ev) : Nat := t.count Ev.release
+
+def resumeTwice (k : Bool → List Ev) : List Ev := k true ++ k false
+
+/-- A continuation that spans a `finally` region releases twice for one entry,
+whatever the rest of the branch does. -/
+theorem many_spanning_finally_releases_twice (rest : Bool → List Ev)
+    (clean : ∀ b, releases (rest b) = 0) :
+    releases (resumeTwice (fun b => rest b ++ [Ev.release])) = 2 := by
+  simp [releases, resumeTwice, List.count_append] at *
+  simp [clean]
+
+/-- With the `many` handler inside the `finally` region the cleanup runs once. -/
+theorem many_inside_finally_releases_once (rest : Bool → List Ev)
+    (clean : ∀ b, releases (rest b) = 0) :
+    releases (resumeTwice rest ++ [Ev.release]) = 1 := by
+  simp [releases, resumeTwice, List.count_append] at *
+  simp [clean]
+
+#print axioms many_spanning_finally_releases_twice
+#print axioms many_inside_finally_releases_once

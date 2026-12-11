@@ -1,0 +1,42 @@
+// Multishot x finally: one acquire before the choice point, one handler region,
+// and the cleanup runs once per resumption. On osprey 0.39.1 this prints
+// `acquired=1 released=2`: the resource is released twice.
+effect Choose { control many pick: fn() -> bool }
+effect Res {
+    replayable acquire: fn() -> int
+    replayable release: fn() -> Unit
+}
+effect Guard { control replayable stop: fn() -> int }
+
+fn body() = {
+    handle Guard {
+        stop => 0
+        finally => perform Res.release()
+    }
+    {
+        let handle_ = perform Res.acquire()
+        let a = perform Choose.pick()
+        if a { handle_ } else { wrapAdd(handle_, 1) }
+    }
+}
+
+fn main() = {
+    mut acquired = 0
+    mut released = 0
+    let out = {
+        handle Res {
+            acquire => {
+                acquired = wrapAdd(acquired, 1)
+                7
+            }
+            release => {
+                released = wrapAdd(released, 1)
+            }
+        }
+        {
+            handle Choose { pick => wrapAdd(resume(true), resume(false)) }
+            body()
+        }
+    }
+    print("out=${out} acquired=${acquired} released=${released}")
+}

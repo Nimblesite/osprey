@@ -1,0 +1,23 @@
+// Multishot x escape: the arm returns a closure over `resume`, and main calls
+// it after the handler region has ended, twice.
+effect Choose { control many pick: fn() -> bool }
+effect Outer { control replayable tag: fn() -> int }
+
+fn body() = {
+    let a = perform Choose.pick()
+    let t = perform Outer.tag()
+    if a { wrapAdd(t, 10) } else { wrapAdd(t, 20) }
+}
+
+fn make() = {
+    handle Outer { tag => resume(1) }
+    {
+        handle Choose { pick => fn(x) => resume(x) }
+        body()
+    }
+}
+
+fn main() = {
+    let k = make()
+    print("first=${k(true)} second=${k(false)}")
+}
