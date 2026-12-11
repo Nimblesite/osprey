@@ -1,6 +1,6 @@
 # Error model evidence — [ERR-MODEL-SEVEN-EVIDENCE]
 
-The [error model plan](../../plans/error-model.md) specifies `try`, declared error types and fiber deadlines. The evidence includes formal models, release compiler runs, checked IR, and measurements of the proposed lowering.
+The [current specs](../../specs/language/0013-ErrorHandling.md) use ordinary Result payload types and explicit `Failure` arms. This evidence records formal models, release runs, checked IR and performance measurements, including earlier Draft 7 experiments.
 
 ## Run it
 
@@ -15,7 +15,7 @@ bash scripts/proof/safety-ir-lean.sh "$(command -v osprey)" # Osprey-emitted che
 
 Binaries go to a temporary folder and are removed. On 11 December 2026, on Apple M4 Max with Osprey 0.39.2 and Lean 4.25.0, `run_all.sh` checked all 201 theorems in the seven top-level Lean files. The [dossier](PROOF-DOSSIER.md) includes 93 more theorems in six files covered by the deadline and emitted-IR gates. The fiber gate completed 99 axiom-free replays across GC, ARC and WebAssembly. It rejected seven deadline mutants, three lifetime mutants, and one deadlock mutant. The emitted prototype gate uses the repository compiler by default or the compiler specified by `OSPREY_BIN`.
 
-The cross-rule replay checks 93 named theorems on each of the GC, ARC and WebAssembly kernels. All 43 theorems in the core module use no axioms. Five targeted mutants fail in their expected theorems. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
+The cross-rule replay checks 93 named theorems in each of the GC, ARC and WebAssembly kernels. All 43 core theorems use no axioms. Five targeted mutants fail in their expected theorems. The nominal-classification model describes the earlier proposal.
 
 ## Where to look
 
@@ -42,7 +42,7 @@ Every one of the plan's twelve rules has named kernel-checked theorems about a m
 | [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, unconditional guarded divisor-1 safety, deadline abort through `try`, spawn/daemon & `div`-arm gates, ownership, and nominal error classification | Osprey's proof kernel (all 43 theorems, `axioms: none`, 5 targeted mutants) |
 | [EmittedPriceChecks.lean](compare/EmittedPriceChecks.lean) | Emitted Clang LLVM IR of `compare/try_expr.c` translated via MLIR + `ir_lean` | Osprey's proof kernel (emitted IR + 2 guard mutants) |
 | [EmittedDeadlineChecks.lean](compare/EmittedDeadlineChecks.lean) | Expiry at a poll or at result commit, unsigned clock comparison, and effective expiry guards on loops and return paths in Clang's emitted prototype | Osprey's proof kernel (emitted IR + late expiry, unchecked commit, discarded clock read and hoisted clock mutants) |
-| [PlannedChecks.lean](compare/PlannedChecks.lean) | Hand-written IR of the planned `try`, `?:`, `error type` and `spawn(deadline:)` lowerings ([planned.ll](compare/planned.ll)): each fault kind and its order, `MIN % -1 = 0`, the lazy fallback, a nested error type keeping its case and position, and an unsigned deadline check on every loop cycle. The compiler does not emit this IR yet | Osprey's proof kernel (all 38 theorems + 11 mutants) |
+| [PlannedChecks.lean](compare/PlannedChecks.lean) | Hand-written IR ([planned.ll](compare/planned.ll)) for `try`, `?:`, tagged payloads and deadlines: fault kinds and order, `MIN % -1 = 0`, lazy fallback, nested payload preservation and an unsigned deadline check on every loop cycle | Osprey's proof kernel (all 38 theorems + 11 mutants) |
 | [ResumeAtDeadline.lean](probes/ResumeAtDeadline.lean) | Resumption and result-commit boundary examples, plus cancellation and continuation release | Lean and the expiry-resumption theorem in Osprey's proof kernel |
 | [FiberDeadline.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | Rule 12: no well-founded effect tree runs for ever; a fiber with a deadline reaches a final state within a bound | Osprey's proof kernel (`axioms: none`, 6 mutants) |
 | [FiberDeadlineService.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean) | Deadline termination with bounded service, and arbitrary delay without it | Osprey's proof kernel (`axioms: none`, 1 mutant) |

@@ -36,7 +36,7 @@ The entries below were checked against their primary PDFs. Direct quotations use
 
 **Benton and Kennedy, "Exceptional Syntax", JFP 11(4), 2001 ([PDF](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/exceptionalsyntax.pdf)).** "the syntactic construct used for exception handling in ML-like programming languages, and in much theoretical work on exceptions, has subtly undesirable features", and their repair: "We replace the ML-style handle construct with a new one, which builds in a continuation to be applied only in the case that no exception is raised". Supports the shape of `match try e { Success … Failure … }`: the handler covers `e` alone, and the success arm runs outside it. It says nothing on operator precedence.
 
-**Cardelli, "Program Fragments, Linking, and Modularization", POPL 1997 ([PDF](http://lucacardelli.name/Papers/Linking.A4.pdf)).** "Anomalous module systems have emerged in functional and object-oriented programming where software components are not separately typecheckable and compilable." Supports rejecting the author's first definition of an error type, under which a downstream package could change how an upstream `match` type-checks. The nominal `error type` declaration is Osprey's way to meet the requirement; the paper does not prescribe it.
+**Cardelli, "Program Fragments, Linking, and Modularization", POPL 1997 ([PDF](http://lucacardelli.name/Papers/Linking.A4.pdf)).** "Anomalous module systems have emerged in functional and object-oriented programming where software components are not separately typecheckable and compilable." Supports keeping a module’s pattern checks independent of how downstream code uses its types.
 
 **Mitchell and Plotkin, "Abstract Types Have Existential Type", TOPLAS 10(3), 1988 ([PDF](https://homepages.inf.ed.ac.uk/gdp/publications/Abstract_existential.pdf)).** "An important aspect of this construct is that access to the representation is limited. We cannot apply arbitrary operations on pairs of reals to elements of type complex; only the explicitly declared operations may be used." Supports sealing by analogy only: `Arith` is reachable through its one declared operation, `try`. The paper is about types, not effects.
 
@@ -66,4 +66,4 @@ One source cited in earlier evidence files could not be obtained on 11 December 
 
 ## What no source backs
 
-Sealing `Arith` in particular, the placement of `try` just above `?:`, the hard error for a catch-all over an error type where Maranget gives a warning, and the twelve rules as one design. Those rest on the proofs and runs in the [evidence index](README.md), or on nothing yet, as the plan says in its own list of what is owed.
+Osprey specifies the sealed `Arith` effect, prefix `try` precedence and explicit `Failure` arms. The [evidence index](README.md) records their models and implementation gates.

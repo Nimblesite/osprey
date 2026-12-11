@@ -1,8 +1,8 @@
 # One error model: Results and aborts — [ERR-MODEL]
 
-Status: **Draft 7 [ERR-MODEL-SEVEN], unanimous reviewer ACCEPT at `a7f5b1eea`. Not implemented.**
+**Target design [ERR-MODEL-SEVEN].** Draft 7 was accepted at `a7f5b1eea`. The owner then confirmed that `Result` accepts any payload type and uses ordinary exhaustiveness within it. Implementation is open.
 
-The contract is the specs: [Error Handling](../specs/language/0013-ErrorHandling.md), [Arithmetic Effects](../specs/language/0037-ArithmeticEffects.md), [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) (identity, instances, `finally`, multishot) and [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) (`div`, deadlines). Evidence: [index](../research/error-model-evidence/README.md) · [proof dossier](../research/error-model-evidence/PROOF-DOSSIER.md) · [examples](../research/error-model-evidence/examples.md) · [sources](../research/error-model-evidence/citations.md). The full Draft 7 rationale is `git show 2b2e956cb:docs/plans/error-model.md`; the review record is [error-model-history.md](error-model-history.md).
+The contract lives in [Error Handling](../specs/language/0013-ErrorHandling.md), [Arithmetic Effects](../specs/language/0037-ArithmeticEffects.md), [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) and [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline). See the [proofs, examples and sources](../research/error-model-evidence/README.md) and the [review history](error-model-history.md).
 
 Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one can reach it ([PROOF-COVERAGE-IR]).
 

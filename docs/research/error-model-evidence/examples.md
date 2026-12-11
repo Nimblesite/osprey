@@ -14,17 +14,17 @@ fn isExpected(total, parts, expected) = (try intDiv(total, parts)) == expected
 - `quotient(10, 0)` gives `Failure` with `DivideByZero`. The caller can distinguish it from a legitimate quotient of zero.
 - Parentheses in `isExpected` keep the comparison outside `try`. Its `expected` argument is a `Result`. [Parser and evaluation model](TrySurfaceProofs.lean)
 
-## Adding a failure case forces a decision
+## Adding a case to a Result payload
 
 An exported `LoadError` starts with `NotFound` and `Parse`. When it gains `Timeout`, turn the same consumer into three compiler cases.
 
 | Consumer | Required result |
 | --- | --- |
 | Names `NotFound` and `Parse` | Reject and name `Timeout` |
-| Names `NotFound` and `Parse` and has a wildcard | Reject because `Timeout` reaches the wildcard |
+| Uses a wildcard inside `Failure { error: ... }` | The payload follows ordinary exhaustiveness in its flavor |
 | Names `NotFound`, `Parse`, and `Timeout` | Accept and run the named arm |
 
-Run `bash docs/research/error-model-evidence/probes/cross_module_exhaustiveness.sh` to see the provider evolve in a temporary project. Set `OSPREY_BIN` to run the same check with a compiler built from source. On 0.39.2, Default, ML, and Python all reject the missing case, print `something else` through a wildcard, and print `timeout` once the arm is named. TypeScript needs explicit imports for the case constructors as well as the type. With those imports, the unchanged switch reports the missing case, a switch with `default` is rejected, and the named repair prints `timeout`. The compiler assembles these sources together. The implementation gate still needs nominal error declarations, strict wildcard rejection, and a rebuild against an updated provider interface. [Cross-module probe](probes/cross_module_exhaustiveness.sh)
+On 0.39.2, Default, ML and Python reject the missing case, print `something else` through a payload wildcard and print `timeout` when explicitly matched. TypeScript requires constructor imports and rejects `default`. These runs assemble sources from separate modules. [Cross-module probe](probes/cross_module_exhaustiveness.sh)
 
 ## Branch-local errors and fiber deadlines
 
@@ -260,12 +260,12 @@ fn cellRatio(total: int, width: int, row: int, col: int) =
         try (col % (try intDiv(width, row - col) ?: col)) ?: 1)
 ```
 
-### 2. Flat multi-stage domain pipeline with nominal `error type` & user `control abort` (Rules 4, 5, 7)
+### 2. Flat multi-stage pipeline with a user abort (Rules 4, 5, 7)
 
-Instead of nesting five `andThen` closures, declare one nominal `error type` and one module-private `control abort` effect. Every stage stays flat and straight-line, and adding a new error variant (`RateLimited`) breaks every consumer at compile time until explicitly handled:
+An ordinary sum carries the payload. A module-private abort keeps the steps flat.
 
 ```osprey
-error type OrderError =
+type OrderError =
     InvalidQty { qty: int }
   | InsufficientFunds { shortfall: int }
   | PricingFault { fault: ArithFault }
@@ -297,7 +297,7 @@ fn placeOrder(qty: int, unitCents: int, balance: int) -> Result<int, OrderError>
 Two libraries declaring `effect Fail<E>` get distinct generative identities, and nested handlers of the same exported effect are kept apart by `mask` or a second-class `handle E as cap` instance that cannot escape its handler (eliminating the live `0.39.2` crash in [kill_instance_site_collision.osp](probes/kill_instance_site_collision.osp)):
 
 ```osprey
-error type ParseError = BadSyntax { offset: int } | TooLarge
+type ParseError = BadSyntax { offset: int } | TooLarge
 effect ParseFail { control abort die(err: ParseError) -> never }
 
 fn parsePair(a: string, b: string) -> Result<(int, int), ParseError> =
