@@ -94,6 +94,23 @@ const spread = (a: int, b: int, c: int, d: int) =>
 | `/` | `float` | `float` | `float` |
 | `%` | `int` | `float` | `float` (int promoted) |
 
+### `try … finally` — [ARITH-CHECKED-FINALLY]
+
+`try { body } finally { cleanup }` desugars to the sealed `Arith` handler with a `finally => cleanup` clause ([EFFECTS-FINALIZATION](0017-AlgebraicEffects.md#finalization-effects-finalization)), so it adds no AST node. The cleanup runs exactly once, after the body's last step, whether the body returns, faults on `Arith` or aborts on another effect. An `Arith` fault becomes `Failure`; another effect's abort passes through. The cleanup obeys [EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization).
+
+```osprey
+fn withConnection<T>(pool: Pool, work: fn(Conn) -> T ! Arith) -> Result<T, ArithFault> = {
+    let conn = acquireConn(pool)
+    try {
+        work(conn)
+    } finally {
+        releaseConn(conn)
+    }
+}
+```
+
+Proved in [`TryFinallyProofs.lean`](../../research/error-model-evidence/TryFinallyProofs.lean) (`cleanup_exactly_once`, `cleanup_runs_last`, `arith_answers_failure`, `other_abort_passes_through`, `no_finally_is_plain_try`).
+
 ### Negated Literals — [ARITH-NEG-LITERAL]
 
 `-1` folds to an `int` literal and `-1.5` to a `float` literal at parse time. `-(-9223372036854775808)` overflows like any other negation.
@@ -137,7 +154,7 @@ fn mixSample(left: int16, right: int16) -> int16 =
 
 ## GPU kernels — [ARITH-DEVICE-RECOVERY]
 
-A GPU combinator handles its kernel's `Arith`. For example, `gpuMap(xs, f)` returns `Result<GpuBuffer<U>, ArithFault>` on host and device. The lowest failing index determines the fault. Inside a kernel, `try` and `?:` have their usual meaning.
+A GPU combinator handles its kernel's `Arith` at the boundary defined by [GPU-KERNEL-FAILURE](../runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure). The lowest failing index determines the fault. Inside a kernel, `try` and `?:` have their usual meaning.
 
 - each `try` and each lane keeps a thread-private fault word that records only the first fault;
 - after a fault, every fallible operation returns at once with safe divisor `1`, and loops stop, so nothing runs on a made-up value;
@@ -147,11 +164,11 @@ A kernel's output buffer holds plain numbers; a `Result` is consumed inside the 
 
 ```osprey
 fn notional(prices: GpuBuffer<int>, shares: GpuBuffer<int>) =
-    gpuZipWith(prices, shares, fn(p, s) => try (p * s) ?: 0)   // Result<GpuBuffer<int>, ArithFault>
+    gpuZipWith(prices, shares, fn(p, s) => try (p * s) ?: 0)   // Result<GpuBuffer<int>, GpuKernelError>
 
 // A lane fault outside every `try` becomes the combinator's Failure; the lowest lane wins.
 fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
-    gpuMap(xs, fn(x) => intDiv(x * factor, denom))        // Result<GpuBuffer<int>, ArithFault>
+    gpuMap(xs, fn(x) => intDiv(x * factor, denom))        // Result<GpuBuffer<int>, GpuKernelError>
 ```
 
 | Kernel workload | Result |

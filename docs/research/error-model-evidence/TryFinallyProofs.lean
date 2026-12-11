@@ -1,0 +1,110 @@
+/- [ARITH-CHECKED-FINALLY] `try { body } finally { cleanup }` (`axioms: none`).
+   Replayed on `check-batch.{gc,arc,wasm}` via `verify_osprey_kernel.sh` (`rfl`/`cases` only).
+   The form desugars to the sealed `Arith` handler with a `finally =>` clause
+   ([EFFECTS-FINALIZATION]); it adds no AST node. The model runs the body to one of its
+   three outcomes, then the handler, and counts cleanup runs. Proved:
+   1. cleanup runs exactly once on success, on an `Arith` fault and on any other abort;
+   2. an `Arith` fault becomes `Failure { error: ArithFault { kind } }`, success becomes `Success`;
+   3. another effect's abort passes through unchanged, after cleanup;
+   4. cleanup runs after the body's last step and before the handler's answer is visible;
+   5. without `finally` the form is exactly `try { body }`. -/
+
+namespace TryFinally
+
+inductive Kind where
+  | overflow
+  | divideByZero
+  | remainderByZero
+  deriving DecidableEq
+
+inductive Res (T E : Type) where
+  | success : T → Res T E
+  | failure : E → Res T E
+
+/-- How the body ends: a value, an `Arith` fault, or another effect's abort (tag `u`). -/
+inductive Outcome where
+  | value : Nat → Outcome
+  | arith : Kind → Outcome
+  | other : Nat → Outcome
+
+/-- What the enclosing code sees: an answered `Result`, or an abort still unwinding. -/
+inductive Seen where
+  | answer : Res Nat Kind → Seen
+  | unwinding : Nat → Seen
+
+/-- Trace events, in order: the body's steps, then each cleanup run. -/
+inductive Ev where
+  | step
+  | cleanup
+  deriving DecidableEq
+
+/-- The sealed `Arith` handler: the return clause wraps, the abort arm builds `Failure`. -/
+def handleArith : Outcome → Seen
+  | .value v => .answer (.success v)
+  | .arith k => .answer (.failure k)
+  | .other u => .unwinding u
+
+/-- [EFFECTS-FINALIZATION]: the activation ends once, so its `finally` runs once. -/
+def runFinally (cleanup : Bool) : List Ev :=
+  match cleanup with
+  | true => [.cleanup]
+  | false => []
+
+/-- `try { body } finally { cleanup }`: body steps, then the clause, then the answer. -/
+def tryFinally (steps : List Ev) (o : Outcome) (cleanup : Bool) : List Ev × Seen :=
+  (steps ++ runFinally cleanup, handleArith o)
+
+def cleanups : List Ev → Nat
+  | [] => 0
+  | .cleanup :: rest => cleanups rest + 1
+  | .step :: rest => cleanups rest
+
+def steps : Nat → List Ev
+  | 0 => []
+  | n + 1 => .step :: steps n
+
+theorem steps_have_no_cleanup : ∀ n, cleanups (steps n) = 0
+  | 0 => rfl
+  | n + 1 => steps_have_no_cleanup n
+
+theorem cleanups_append_one : ∀ (xs : List Ev), cleanups (xs ++ [.cleanup]) = cleanups xs + 1
+  | [] => rfl
+  | .cleanup :: rest => by
+      show cleanups (rest ++ [.cleanup]) + 1 = cleanups rest + 1 + 1
+      rw [cleanups_append_one rest]
+  | .step :: rest => cleanups_append_one rest
+
+/-- One cleanup on every outcome: success, an `Arith` fault, or another effect's abort. -/
+theorem cleanup_exactly_once (n : Nat) (o : Outcome) :
+    cleanups (tryFinally (steps n) o true).1 = 1 := by
+  show cleanups (steps n ++ [.cleanup]) = 1
+  rw [cleanups_append_one, steps_have_no_cleanup]
+
+theorem success_answers_success (n v : Nat) :
+    (tryFinally (steps n) (.value v) true).2 = .answer (.success v) := rfl
+
+theorem arith_answers_failure (n : Nat) (k : Kind) :
+    (tryFinally (steps n) (.arith k) true).2 = .answer (.failure k) := rfl
+
+theorem other_abort_passes_through (n u : Nat) :
+    (tryFinally (steps n) (.other u) true).2 = .unwinding u := rfl
+
+/-- The last event is the cleanup: nothing of the body runs after it. -/
+def lastEv : List Ev → Option Ev
+  | [] => none
+  | [e] => some e
+  | _ :: rest => lastEv rest
+
+theorem lastEv_append_one : ∀ (xs : List Ev) (e : Ev), lastEv (xs ++ [e]) = some e
+  | [], _ => rfl
+  | [_], _ => rfl
+  | _ :: y :: rest, e => lastEv_append_one (y :: rest) e
+
+theorem cleanup_runs_last (n : Nat) (o : Outcome) :
+    lastEv (tryFinally (steps n) o true).1 = some .cleanup :=
+  lastEv_append_one (steps n) .cleanup
+
+theorem no_finally_is_plain_try (n : Nat) (o : Outcome) :
+    tryFinally (steps n) o false = (steps n ++ [], handleArith o) := rfl
+
+end TryFinally

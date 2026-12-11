@@ -188,6 +188,10 @@ total_thms += n; total_replays += r
 n, r = check_module("DocAuditProofs", here / "DocAuditProofs.lean", require_zero_axioms=True)
 total_thms += n; total_replays += r
 
+# 9. TryFinallyProofs: `try { body } finally { cleanup }` exact-once cleanup, axioms: none
+n, r = check_module("TryFinallyProofs", here / "TryFinallyProofs.lean", require_zero_axioms=True)
+total_thms += n; total_replays += r
+
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
 mutants = [
@@ -346,12 +350,31 @@ doc_audit_mutants = [
      "admissible_finalizer_is_total",
      "finally admits diverging op"),
 ]
+try_finally_mutants = [
+    ("finally-runs-twice",
+     "  | true => [.cleanup]\n  | false => []",
+     "  | true => [.cleanup, .cleanup]\n  | false => []",
+     "cleanup_exactly_once",
+     "try-finally cleanup runs twice"),
+    ("finally-before-body",
+     "  (steps ++ runFinally cleanup, handleArith o)",
+     "  (runFinally cleanup ++ steps, handleArith o)",
+     "cleanup_runs_last",
+     "cleanup runs before the body ends"),
+    ("finally-swallows-other-abort",
+     "  | .other u => .unwinding u",
+     "  | .other _ => .answer (.failure .overflow)",
+     "other_abort_passes_through",
+     "try-finally catches another effect's abort"),
+]
 spec_txt = (here / "SpecConsistencyProofs.lean").read_text()
+try_finally_txt = (here / "TryFinallyProofs.lean").read_text()
 doc_audit_txt = (here / "DocAuditProofs.lean").read_text()
 for src_txt, mname, old, new, theorem, why in (
     [(src_txt, *m) for m in mutants]
     + [(spec_txt, *m) for m in spec_mutants]
     + [(doc_audit_txt, *m) for m in doc_audit_mutants]
+    + [(try_finally_txt, *m) for m in try_finally_mutants]
 ):
     assert old in src_txt, f"mutant needle missing: {mname}"
     mf = build / f"mutant_{mname}.lean"
@@ -369,6 +392,6 @@ for src_txt, mname, old, new, theorem, why in (
     print(f"REJECTED mutant {mname:26s} ({why})")
 
 dt = time.perf_counter() - t0
-total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants)
+total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants) + len(try_finally_mutants)
 print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {total_mutants} mutants rejected in {dt:.1f}s")
 PY
