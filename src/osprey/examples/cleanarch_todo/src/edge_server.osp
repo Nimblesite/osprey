@@ -1,6 +1,6 @@
 // Ported from jasontaylordev/CleanArchitecture (MIT), src/Web/Program.cs: `app.Run()`. The only
 // module that opens a socket, so everything the tests compile builds for every target, wasm32
-// included ([EXAMPLE-CLEANARCH-BOOK-DATA], [MULTI-WASM-MANY]).
+// included ([EXAMPLE-CLEANARCH-BOOK-DATA]).
 
 namespace todo;
 

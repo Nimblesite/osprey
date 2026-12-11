@@ -1,11 +1,9 @@
-// Page-plan permutations: one captured pagination query, resumed with four page
-// shapes ([EXAMPLE-CLEANARCH-MULTISHOT-PLAN], [MULTI-HANDLE-MANY]). Every case
-// asks `PagePlan` over seeded rows and pins all four answers exactly: the rows
-// in title order, totalCount, hasPrevious and hasNext. The captured point is
-// `Paging.window`, so nothing before it re-runs: one start reading, one settle
-// reading per branch and the harness's own reading give `readings == 6`
-// ([MULTI-HANDLE-MANY]). A page query writes nothing, so the stored rows stay
-// the seeds and no event is published ([MULTI-REPLAY], [MULTI-DECL]).
+// Page-plan permutations: one pagination query run with four page shapes
+// ([EXAMPLE-CLEANARCH-INV-ONESHOT]). Every case asks `PagePlan` over seeded rows
+// and pins all four answers exactly: the rows in title order, totalCount,
+// hasPrevious and hasNext. Each shape runs the query once, two readings each,
+// plus the harness's own reading: `readings == 9`. A page query writes
+// nothing, so the stored rows stay the seeds and no event is published.
 
 namespace todo;
 
@@ -90,8 +88,8 @@ fn planShaped(answers, total, counts, nexts) = foldList(range(0, 4) |> toList, t
     ok && planTotal(answers, at) == total && planCount(answers, at) == (listGet(counts, at) ?: satSub(0, 1))
         && planFlags(answers, at, at == 1, listGet(nexts, at) ?: false))
 
-/// One start reading, one settle per branch and the harness reading; four answers; no event.
-fn planCalm(plan) = plan.readings == 6 && length(plan.answers) == 4 && length(plan.events) == 0
+/// Two readings per shape and the harness reading; four answers; no event.
+fn planCalm(plan) = plan.readings == 9 && length(plan.answers) == 4 && length(plan.events) == 0
 
 /// The stored rows as the queries see them, in stored order.
 fn planStoredDones(items) = mapList(items, fn(item) => item.done)
@@ -111,12 +109,12 @@ fn planSplit(first, rest, total) = [planPage(first, total, false, true), planPag
 /// The probe kept every seed row and its one seeded list titled `title` in `colour` exactly.
 fn planKeptOneList(plan, title, colour, seeds) = structuralEquals(plan.items, seeds) && structuralEquals(plan.lists, [TodoHarness::seedList(1, title, colour)])
 
-module MultishotPlanCases {
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] the four shapes in shapes() order over six
+module WhatIfPlanCases {
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] the four shapes in shapes() order over six
     /// unsorted rows: title order d,n,o,p,s,t comes from seeds [t,o,d,s,p,n] (ids 1..6,
     /// "p" done), so sorted ids are [3,6,2,5,4,1].
-    /// [MULTI-HANDLE-MANY] one start + one settle reading per branch + the harness
-    /// reading = readings 6; [MULTI-REPLAY] a page query writes nothing.
+    /// Two readings per shape + the harness reading = readings 9; a page
+    /// query writes nothing.
     export fn planShapesOrderCase() = {
         let seeds = planSeeds(1, ["t", "o", "d", "s", "p", "n"], ["p"])
         let plan = planOneList("Work", "#78909C", seeds)
@@ -124,7 +122,7 @@ module MultishotPlanCases {
         let all6 = listAppend(first5, planSpec(1, "t", false))
         // N=6: (1,5) five rows, hasNext 5 < 6 true; (2,5) the sixth alone; (1,10) and (1,50) all six
         expect(plan.answers, [planPage(first5, 6, false, true), planPage([planSpec(1, "t", false)], 6, true, false), planPage(all6, 6, false, false), planPage(all6, 6, false, false)])
-        checkAll("four resumptions in shapes() order; sorting is by title, not id or seed order", [
+        checkAll("four cases in shapes() order; sorting is by title, not id or seed order", [
             structuralEquals(TodoProbe::shapes(), ["page 1 of 5", "page 2 of 5", "page 1 of 10", "page 1 of 50"]),
             length(TodoProbe::shapes()) == 4,
             planCalm(plan), length(plan.items) == 6,
@@ -136,7 +134,7 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] zero rows in the asked list: every branch
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] zero rows in the asked list: every branch
     /// answers an empty page with totalCount 0 and hasNext false, while branch 2 still
     /// answers hasPrevious true (pageNumber > 1, however few rows). The two rows of the
     /// other list never leak in: the page filters items by the asked listId only.
@@ -155,10 +153,10 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] a listId with no rows answers four empty
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] a listId with no rows answers four empty
     /// pages — never NotFound: the page query filters items by listId and never reads
     /// the list row itself, so a missing id and an existing but bare list row plan
-    /// the same four pages ([MULTI-HANDLE-MANY] readings 6 for each ask).
+    /// the same four pages ([EXAMPLE-CLEANARCH-INV-ONESHOT] readings 9 for each ask).
     export fn planMissingListCase() = {
         let lists = [TodoHarness::seedList(1, "Work", "#5C6BC0")]
         let gone = TodoHarness::probed(TodoHarness::admin(), lists, [], PagePlan { listId: 99 })
@@ -168,7 +166,7 @@ module MultishotPlanCases {
         expect(gone.answers, empty)
         expect(bare.answers, empty)
         checkAll("a missing listId and a bare list row both plan four empty pages", [
-            gone.readings == 6, bare.readings == 6,
+            gone.readings == 9, bare.readings == 9,
             length(gone.answers) == 4, length(bare.answers) == 4,
             length(gone.events) == 0, length(bare.events) == 0,
             planTotal(gone.answers, 0) == 0, planTotal(gone.answers, 1) == 0, planTotal(gone.answers, 2) == 0, planTotal(gone.answers, 3) == 0,
@@ -182,9 +180,9 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] one done row: page 1 of 5/10/50 answers it
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] one done row: page 1 of 5/10/50 answers it
     /// with `done` carried through, page 2 of 5 answers empty but hasPrevious true
-    /// (pageNumber > 1 regardless). [MULTI-REPLAY] the stored row keeps done true,
+    /// (pageNumber > 1 regardless). [EXAMPLE-CLEANARCH-INV-ONESHOT] the stored row keeps done true,
     /// untouched by any branch, and no event publishes for a plain read.
     export fn planOneItemCase() = {
         let seeds = planSeeds(1, ["Q"], ["Q"])
@@ -203,7 +201,7 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] four titles in numeric-lex order ("1" is a
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] four titles in numeric-lex order ("1" is a
     /// prefix of "10" and "1..." sorts before "2..."): title order 1,10,2,20 differs
     /// from the seed order [10,2,1,20] and from id order. Page 2 of 5 is empty with
     /// hasPrevious true, and every hasNext is false because 5, 10 and 50 all pass 4.
@@ -224,7 +222,7 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] exactly five rows, the (1,5) boundary: page
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] exactly five rows, the (1,5) boundary: page
     /// 1 of 5 fills up with hasNext false (5 < 5 fails), page 2 of 5 is empty with
     /// hasPrevious true, and pages 1 of 10/50 repeat all five. Seeds [m,k,i,g,e] sort
     /// to e,g,i,k,m — the exact reverse of both seed and id order.
@@ -248,7 +246,7 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] nine rows: page 1 of 5 stops at five with
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] nine rows: page 1 of 5 stops at five with
     /// hasNext true (5 < 9), page 2 of 5 holds the remaining four in title order with
     /// hasPrevious true and hasNext false (10 passes 9), and pages 1 of 10/50 hold
     /// all nine. The done row "f" keeps its flag through the split.
@@ -271,10 +269,10 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] exactly ten rows, the (1,10) boundary: page
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] exactly ten rows, the (1,10) boundary: page
     /// 1 of 10 answers everything with hasNext false (10 < 10 fails) while page 1 of 5
     /// still splits with hasNext true (5 < 10), and page 2 of 5 answers rows 6..10 in
-    /// title order. [MULTI-HANDLE-MANY] four resumptions, readings 6.
+    /// title order. [EXAMPLE-CLEANARCH-INV-ONESHOT] four cases, readings 9.
     export fn planExactlyTenCase() = {
         let seeds = planSeeds(1, ["r", "p", "n", "l", "t", "j", "h", "f", "v", "x"], ["l"])
         let plan = planOneList("Ten", "#78909C", seeds)
@@ -294,7 +292,7 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] eleven rows, the first shape with three
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] eleven rows, the first shape with three
     /// hasNext true: page 1 of 5 has 5 < 11, page 2 of 5 and page 1 of 10 have
     /// 10 < 11, page 1 of 50 fills all eleven. The done row "z5x" sorts between
     /// "z5" and "z6" (prefix rule, then digit order) — character-wise title order.
@@ -320,10 +318,10 @@ module MultishotPlanCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN] sort stress: digits, upper case and lower
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT] sort stress: digits, upper case and lower
     /// case in one list — character codes order them 1 < 10 < 2 < 20 < A < B < aa <
     /// b < c, which differs from the seed order AND from id order AND from any
-    /// case-folded order. [MULTI-HANDLE-MANY] four resumptions of one captured query.
+    /// case-folded order. [EXAMPLE-CLEANARCH-INV-ONESHOT] four runs of one query.
     export fn planSortStressCase() = {
         let seeds = planSeeds(1, ["b", "A", "10", "2", "aa", "B", "1", "20", "c"], ["A"])
         let plan = planOneList("Mixed", "#D98B2B", seeds)

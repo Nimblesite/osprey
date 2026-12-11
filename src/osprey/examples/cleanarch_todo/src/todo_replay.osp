@@ -1,59 +1,60 @@
-// Osprey-only: resuming a request. MediatR's `next()` delegate runs once, so the C#
-// has none of this: a transaction that resumes the SAME captured request after a
-// lost commit, and the defaults the what-if probes replace ([EXAMPLE-CLEANARCH-INV-MULTISHOT]).
+// Osprey-only: retrying a request. The C# template has none of this: a transaction
+// that runs the request again after a lost commit, and the defaults the what-if probes replace ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 
 namespace todo;
 
-/// One transaction. `begin` is `many` ([MULTI-DECL]): a lost commit resumes the SAME
-/// request from here ([EXAMPLE-CLEANARCH-MULTISHOT-RETRY]).
+/// One transaction. `begin` answers the attempt number ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 effect Tx {
-    control many replayable begin: fn() -> int
+    begin: fn() -> int
 }
 
-/// Which request to validate: the one sent, or one per candidate fix ([EXAMPLE-CLEANARCH-MULTISHOT-VALIDATE]).
+/// Which request to validate: the one sent, or a candidate fix.
 effect Rules {
-    control many replayable candidate: fn(Request) -> Request
+    candidate: fn(Request) -> Request
 }
 
-/// Which page to read: the one asked, or several shapes ([EXAMPLE-CLEANARCH-MULTISHOT-PLAN]).
+/// Which page to read: the one asked, or another shape.
 effect Paging {
-    control many replayable window: fn(ItemQuery) -> ItemQuery
+    window: fn(ItemQuery) -> ItemQuery
 }
 
 /// Optimistic transactions over the store.
 effect Rollback {
     /// Open a transaction: remember the rows, answer the store version.
-    replayable begin: fn() -> int
+    begin: fn() -> int
     /// Commit at that version; a rival who got in first rolls these writes back and fails it.
-    replayable commitAt: fn(int) -> Result<Unit, string>
+    commitAt: fn(int) -> Result<Unit, string>
     /// Test seam: queue a rival writer who lands before the next commit.
     rival: fn(string) -> Unit
 }
 
 /// The transaction that retries, and the answers the app gives the probes' questions.
 module TodoReplay {
-    /// Run `attempt`; after a lost commit resume it again from `Tx.begin`, up to three
-    /// attempts, with the lost attempt's events unpublished ([MULTI-REPLAY]).
-    export fn transacted(attempt) = {
-        handle Tx {
-            begin => {
-                let mark = perform Events.mark()
-                let first = resume(1)
-                let second = match lostCommit(first) {
-                    true => resume(rewound(mark, 2))
-                    false => first
-                }
-                let third = match lostCommit(second) {
-                    true => resume(rewound(mark, 3))
-                    false => second
-                }
-                match lostCommit(third) {
-                    true => rewound(mark, third)
-                    false => third
-                }
+    /// Run `attempt`; after a lost commit run it again with the lost attempt's
+    /// events unpublished, up to three attempts.
+    export fn transacted(attempt) = attempted(attempt, 1)
+
+    fn attempted(attempt, number) = {
+        let mark = perform Events.mark()
+        let outcome = {
+            handle Tx {
+                begin => number
+            }
+            attempt()
+        }
+        match lostCommit(outcome) {
+            false => outcome
+            true => match number < maxAttempts {
+                true => retried(mark, attempt, number)
+                false => rewound(mark, outcome)
             }
         }
-        attempt()
+    }
+
+    /// The next attempt, once the lost one's events are unpublished.
+    fn retried(mark, attempt, number) = {
+        perform Events.rewind(mark)
+        attempted(attempt, satAdd(number, 1))
     }
 
     /// `work` inside one attempt's transaction: a lost commit refuses, naming the attempt.
@@ -101,20 +102,22 @@ module TodoReplay {
     /// The request as sent and the page as asked: the app answers each once.
     export fn asSent(work) = TodoHost::relog({
         handle Rules {
-            candidate request => resume(request)
+            candidate request => request
         }
         handle Paging {
-            window query => resume(query)
+            window query => query
         }
         TodoHost::holdingLog(work)
     })
+
+    let maxAttempts = 3
 
     fn lostCommit(outcome) = match outcome {
         Error { message: Conflict _ } => true
         _ => false
     }
 
-    /// `next` (an attempt number, or the last conflict) once the lost attempt's events are unpublished.
+    /// The last conflict, once the lost attempt's events are unpublished.
     fn rewound(mark, next) = {
         perform Events.rewind(mark)
         next

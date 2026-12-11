@@ -1,5 +1,5 @@
-// The retry transaction over items, queries, seed sizes and the conflict text ([EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY]).
-// The fixtures and helpers are the ones at the top of `multishot_retry_cases.osp`.
+// The retry transaction over items, queries, seed sizes and the conflict text ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+// The fixtures and helpers are the ones at the top of `whatif_retry_cases.osp`.
 
 namespace todo;
 
@@ -10,12 +10,12 @@ let fourItemIds = [1, 2, 3, 4]
 /// The ids of the seven items `retrySevenItems` seeds.
 let sevenItemIds = [1, 2, 3, 4, 5, 6, 7]
 
-module MultishotRetryItemsCases {
+module WhatIfRetryItemsCases {
     /// CreateItem: rivals only burn list ids, so the item id is the seed
     /// count plus one whatever the rival count, and a lost attempt's row is
     /// restored; an invalid title refuses before any commit, and the item
     /// use cases never check that the list exists.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryCreateItemCase() = {
         let ask = newItem(1, "Nails")
         let calm = retryAsked([], retryItems(), ask)
@@ -48,7 +48,7 @@ module MultishotRetryItemsCases {
     /// UpdateItemDetail: the detail re-lands after every lost commit, moving
     /// the list, note and priority, and an unknown priority number reads as
     /// None; three rivals keep the seeds, and a missing item refuses before
-    /// any commit. [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// any commit. [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryItemDetailCase() = {
         let ask = itemDetail(1, 2, 3, "weekly")
         let calm = retryAsked([], retryItems(), ask)
@@ -86,7 +86,7 @@ module MultishotRetryItemsCases {
 
     /// DeleteItem: the row is restored by every lost commit and only the
     /// committing attempt removes it; a missing item answers NotFound
-    /// before any commit. [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// before any commit. [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryDeleteItemCase() = {
         let runs = retryDeleteRuns(dropItem(2), dropItem(2), dropItem(9), "TodoItem")
         let calm = runs.calm
@@ -111,7 +111,7 @@ module MultishotRetryItemsCases {
     /// every landed rival, so the view nests the rivals in title order with
     /// their queue-order ids; three rivals make even the query answer
     /// attempt 3's conflict with the seeds intact.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryGetTodosCase() = {
         let calm = retryAsked([], retryItems(), GetTodos)
         let busy = retryAsked(["Zulu", "Alpha"], retryItems(), GetTodos)
@@ -149,7 +149,7 @@ module MultishotRetryItemsCases {
     /// Seeds of several sizes shift every new id: five lists push the rivals
     /// to 6..8, and ids are assigned by COUNT (the seeds' length), so
     /// non-contiguous seed ids 5 and 7 still hand the rival id 3 and the
-    /// request id 4. [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// request id 4. [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retrySeedSizesCase() = {
         let ask = newList("Mine", "")
         let five = retryFiveLists()
@@ -182,10 +182,10 @@ module MultishotRetryItemsCases {
     }
 
     /// Every request kind answers the same attempt-3 conflict with its exact
-    /// versions after three rivals: the attempt number is the resume value,
+    /// versions after three rivals: the attempt number is `Tx.begin`'s answer,
     /// the expected version is the one the attempt opened on, and the new
     /// version is one more; neither attempt 1 nor 2 is ever the answer.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY], [FAILURE-EXPLICIT].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT], [FAILURE-EXPLICIT].
     export fn retryConflictTextCase() = {
         let create = retryAsked(threeRivals, [], newList("Mine", ""))
         let rename = retryAsked(threeRivals, [], editList(1, "Chores", ""))
@@ -212,7 +212,7 @@ module MultishotRetryItemsCases {
     /// ItemsWithPagination under conflict: rivals only add lists, so the
     /// page the committing attempt answers is the seeds' page unchanged for
     /// 0 and 2 rivals alike; three rivals answer the conflict with all
-    /// seven items intact. [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// seven items intact. [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryPaginationCase() = {
         let seeds = [TodoHarness::seedList(1, "Shopping", "#78909C")]
         let ask = itemQuery(1, 1, 5)

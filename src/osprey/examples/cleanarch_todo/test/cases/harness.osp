@@ -117,9 +117,8 @@ module TodoHarness {
         PagePlan { listId } => TodoProbe::pagePlan(listId)
     }
 
-    /// A what-if question over the pipeline: its probe answers one of the
-    /// app's `many` operations itself, so it resumes the same request several
-    /// times. Answers `{ answers, events, readings, lists, items }`; the
+    /// A what-if question over the pipeline: its probe runs the same request
+    /// once per case. Answers `{ answers, events, readings, lists, items }`; the
     /// clock advances one per reading, so `readings` counts every reading
     /// made before this one.
     export fn probed(principal, seedLists, seedItems, question) =
@@ -135,8 +134,8 @@ module TodoHarness {
         }))
 
     /// One request sent while each of `rivals` commits first: every queued
-    /// rival wins one attempt's commit, so the transaction handler resumes
-    /// the request again. Answers `{ settled, events, readings, lists, items }`.
+    /// rival wins one attempt's commit, so the transaction handler re-runs
+    /// the request. Answers `{ settled, events, readings, lists, items }`.
     export fn contested(rivals, seedLists, seedItems, ask) =
         quiet(fn() => TodoHost::withClock(0, 1, fn() =>
             stored(seedLists, seedItems, fn() => {

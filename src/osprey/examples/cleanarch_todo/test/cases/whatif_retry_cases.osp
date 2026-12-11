@@ -1,5 +1,5 @@
-// The retry transaction, asserted thickly ([EXAMPLE-CLEANARCH-MULTISHOT-RETRY],
-// [MULTI-REPLAY]): every command kind crossed with rival counts, duplicate rival
+// The retry transaction, asserted thickly ([EXAMPLE-CLEANARCH-INV-ONESHOT],
+// [EXAMPLE-CLEANARCH-INV-ONESHOT]): every command kind crossed with rival counts, duplicate rival
 // titles asserting the queue's FIFO order (each queued rival wins exactly one
 // commit), stores seeded to several sizes so new ids shift, and the exact
 // conflict text with its versions ([FAILURE-EXPLICIT]).
@@ -8,10 +8,10 @@
 // administrator. A lost commit restores the attempt's opening rows, saves the
 // rival list under the next list id, bumps the store version and fails with
 // "attempt N: store changed under transaction at V, now V+1"; the transaction
-// handler then resumes the SAME request from Tx.begin, at most three attempts.
+// handler then re-runs the request from a fresh Tx.begin, at most three attempts.
 // `dispatch` reads the clock once before and once after the whole transaction
 // whatever the attempt count, and the report's own reading is the third, so
-// readings == 3 for every run here ([MULTI-HANDLE-MANY]).
+// readings == 3 for every run here ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 
 namespace todo;
 
@@ -101,13 +101,13 @@ fn retryThird() = "attempt 3: store changed under transaction at 3, now 4"
 /// `run` gave up with the attempt-3 conflict.
 fn retryExpectGaveUp(run) = expect(retryWhy(run.settled), retryThird())
 
-/// Each of `runs` read the clock exactly three times ([MULTI-HANDLE-MANY]).
+/// Each of `runs` read the clock exactly three times ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 fn retryReadsThree(runs) = mapList(runs, fn(run) => run.readings == 3)
 
 /// Each of `runs` published no event.
 fn retryQuiet(runs) = mapList(runs, noEvents)
 
-/// Each of `runs` took the three readings and published no event ([MULTI-HANDLE-MANY]).
+/// Each of `runs` took the three readings and published no event ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 fn retryCalm(runs) = listConcat(retryReadsThree(runs), retryQuiet(runs))
 
 /// `run` settled as a plain Updated.
@@ -167,13 +167,13 @@ fn retryRow(id, title) = ItemView { id: id, title: title, done: false, priority:
 /// A TodosView over the given lists.
 fn retryTodosView(lists) = TodosView { priorities: priorityLookup(), colours: colourLookup(), lists: lists }
 
-module MultishotRetryCases {
+module WhatIfRetryCases {
     /// 0..5 rivals against one CreateList: each of the first k ≤ 2 rivals
     /// burns one attempt (landing as ids 1..k) and the next lands "Mine" as
     /// id k+1; k ≥ 3 exhausts the attempts, only the first three rivals are
     /// saved, and attempt 3's conflict answers; readings stay 3 because
-    /// retries resume after the start reading.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// retries re-run inside the transaction, after the start reading.
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryRivalCountsCase() = {
         let ask = mineListAsk()
         let none = retryBareAsked([], ask)
@@ -204,7 +204,7 @@ module MultishotRetryCases {
     /// exactly one commit — ["Rival","Rival"] burns attempts 1 and 2 and
     /// "Mine" lands as id 3, and three duplicates exhaust the attempts with
     /// attempt 3's conflict; versions climb 1→2→3→4 whatever the titles.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY], [MULTI-HANDLE-MANY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryDuplicateRivalsCase() = {
         let ask = mineListAsk()
         let pair = retryBareAsked(["Rival", "Rival"], ask)
@@ -235,7 +235,7 @@ module MultishotRetryCases {
     /// landed as id 3, while a request that fails validation never reaches
     /// its commit, so no rival is consumed; a whitespace-only title is valid
     /// as sent (only "" is empty) and stores verbatim.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY],
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT],
     /// [EXAMPLE-CLEANARCH-INV-FAITHFUL].
     export fn retryCreateListValidationCase() = {
         let ask = mineListAsk()
@@ -269,7 +269,7 @@ module MultishotRetryCases {
     /// at the store's end, blank colour keeps the list's own, and a rival
     /// named like the new title fails attempt 2's uniqueness check; a
     /// missing list answers NotFound before any commit, burning no rival.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryUpdateListCase() = {
         let ask = editList(1, "Chores", "")
         let calm = retryAsked([], retryItems(), ask)
@@ -300,7 +300,7 @@ module MultishotRetryCases {
     /// DeleteList: every lost commit restores the list and its cascaded
     /// items, and only the committing attempt deletes; three rivals keep the
     /// seeds and every item; a missing list refuses before any commit.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryDeleteListCase() = {
         let runs = retryDeleteRuns(dropList(1), dropList(2), dropList(9), "TodoList")
         let calm = runs.calm
@@ -323,7 +323,7 @@ module MultishotRetryCases {
     /// committing attempt reads, so landed rivals count, and the purge
     /// clears lists and items together; three or more rivals keep
     /// everything and only the first three rivals ever land.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryPurgeCase() = {
         let calm = retryAsked([], retryItems(), PurgeTodoLists)
         let twice = retryAsked(twoRivals, retryItems(), PurgeTodoLists)
@@ -347,7 +347,7 @@ module MultishotRetryCases {
     /// A false→true completion under 0..5 rivals: each lost attempt's event
     /// is rewound and the committing attempt publishes exactly once; three
     /// or more lost attempts publish nothing and leave every item seeded.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY], [MULTI-HANDLE-MANY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryCompleteItemCase() = {
         let ask = editItem(1, "Milk", true)
         let seeds = retryItems()
@@ -384,7 +384,7 @@ module MultishotRetryCases {
     /// and a renaming under three rivals — no event is ever published, the
     /// lost attempts leave the seeds exactly, and a refusal (missing item,
     /// empty or over-long title) burns no rival.
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-RETRY], [MULTI-REPLAY].
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT].
     export fn retryUpdateItemWithoutFlipCase() = {
         let doneSeeds = [
             TodoHarness::seedItem(1, 1, "Milk", true),

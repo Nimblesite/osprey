@@ -1,11 +1,9 @@
-// Authorization what-if ([EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ]): every request
-// kind sent once through `TodoProbe::whoMayRun`, which resumes the SAME
-// captured continuation as the anonymous party, a user and the administrator
-// ([MULTI-HANDLE-MANY]). Each branch's writes and events are undone before the
-// next branch ([MULTI-REPLAY]), so after any probe the rows equal the seeds,
-// `events` is empty, and every branch saw the same store version and ids.
-// `Auth.who` is `dispatch`'s first perform, so each branch re-runs the whole
-// request: 2 clock readings per branch, 3 branches, + the report's own = 7.
+// Authorization what-if ([EXAMPLE-CLEANARCH-INV-ONESHOT]): every request kind
+// sent once through `TodoProbe::whoMayRun`, which runs it as the anonymous
+// party, a user and the administrator. Each run's writes and events are undone
+// before the next, so after any probe the rows equal the seeds, `events` is
+// empty, and every run saw the same store version and ids. Each run reads the
+// clock twice: 3 runs x 2 + the report's own = 7.
 
 namespace todo;
 
@@ -165,7 +163,7 @@ fn authzBranchTexts(report) = mapList(report.answers, authzAnswerText)
 
 /// Every report answers its three branches identically, whatever principal
 /// started the run: the start principal is inert because `whoMayRun` handles
-/// `Auth.who` itself ([MULTI-HANDLE-MANY]).
+/// `Auth.who` itself ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 fn authzSameAnswers(reports) = match reports {
     [first, ...rest] => foldList(rest, true, fn(same, report) =>
         same && structuralEquals(authzBranchTexts(report), authzBranchTexts(first)))
@@ -181,10 +179,10 @@ fn authzAllBranches(answer) = [answer, answer, answer]
 /// Each probe charges two clock readings per branch and one for the report.
 fn authzReadsEveryBranch(reports) = authzEvery(reports, fn(report) => report.readings == 7)
 
-module MultishotAuthzCases {
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: CreateList has no
+module WhatIfAuthzCases {
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: CreateList has no
     /// access rule, so all three branches succeed; each branch reopens the
-    /// same snapshot ([MULTI-REPLAY-STATE]), so all three get the same id and
+    /// same snapshot ([EXAMPLE-CLEANARCH-INV-ONESHOT]), so all three get the same id and
     /// nothing is stored.
     export fn whoMayCreateListCase() = {
         let bare = authzAsAnonymous([], [], newList("Travel", "#5C6BC0"))
@@ -194,8 +192,8 @@ module MultishotAuthzCases {
         expect(bare.answers, authzAllBranches(createdId(1)))
         expect(solo.answers, authzAllBranches(createdId(2)))
         expect(pair.answers, authzAllBranches(createdId(3)))
-        // Auth.who is dispatch's first perform: 3 branches x 2 readings + the report's own = 7 [MULTI-HANDLE-MANY].
-        checkAll("three resumes per store shape; no branch's list survives [MULTI-REPLAY]", [
+        // Auth.who is dispatch's first perform: 3 branches x 2 readings + the report's own = 7 [EXAMPLE-CLEANARCH-INV-ONESHOT].
+        checkAll("three runs per store shape; no branch's list survives [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([bare, solo, pair]),
             structuralEquals(bare.lists, []),
             structuralEquals(authzTitlesOf(solo.lists), ["Solo"]),
@@ -214,7 +212,7 @@ module MultishotAuthzCases {
             fn(report) => noEvents(report) && structuralEquals(report.lists, []) && structuralEquals(report.items, []))
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: UpdateList has no
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: UpdateList has no
     /// rule, so even the anonymous branch may rename; a missing id answers the
     /// typed NotFound fault in every branch, and validation runs before the
     /// lookup, so a broken title refuses before the id is ever read.
@@ -234,7 +232,7 @@ module MultishotAuthzCases {
         expect(dup.answers, authzAllBranches(dupFault))
         expect(missing.answers, authzAllBranches(noList))
         expect(invalid.answers, authzAllBranches(emptyTitle))
-        checkAll("five shapes x three branches: full re-run, no write and no event survives [MULTI-REPLAY]", [
+        checkAll("five shapes x three branches: full re-run, no write and no event survives [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([rename, blank, dup, missing, invalid]),
             answeredThree(missing),
             authzListsKept(rename), authzListsKept(blank),
@@ -243,7 +241,7 @@ module MultishotAuthzCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: DeleteList has no
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: DeleteList has no
     /// rule, so all three branches answer Updated; a missing id (or an empty
     /// store) answers the typed NotFound fault, and each branch's cascade drop
     /// is undone.
@@ -258,7 +256,7 @@ module MultishotAuthzCases {
         expect(keep.answers, authzAllBranches(updatedOk()))
         expect(missing.answers, authzAllBranches(noList))
         expect(bare.answers, authzAllBranches(missingRow("TodoList", 1)))
-        checkAll("four shapes x three branches: rows equal the seeds, events empty [MULTI-REPLAY]", [
+        checkAll("four shapes x three branches: rows equal the seeds, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([drop, keep, missing, bare]),
             answeredThree(keep), answeredThree(bare),
             authzListsKept(drop), authzListsKept(keep),
@@ -269,7 +267,7 @@ module MultishotAuthzCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: GetTodos demands
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: GetTodos demands
     /// only sign-in, so the anonymous branch answers Unauthorized while the
     /// user and administrator branches answer the identical full view; the
     /// abandoned reads publish nothing and store nothing.
@@ -300,7 +298,7 @@ module MultishotAuthzCases {
             fn(report) => authzItemsKept(report) && structuralEquals(authzBranchTexts(report), ["unauthorized", "todos view", "todos view"]))
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: CreateItem has no
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: CreateItem has no
     /// rule and the ported validator checks only the title, so even a missing
     /// parent list answers the new id; an empty title collects its one
     /// problem; every branch's row is undone.
@@ -316,7 +314,7 @@ module MultishotAuthzCases {
         expect(bare.answers, authzAllBranches(createdId(1)))
         expect(orphan.answers, authzAllBranches(createdId(4)))
         expect(empty.answers, authzAllBranches(noTitle))
-        checkAll("four shapes x three branches: same id per branch, no row kept [MULTI-REPLAY]", [
+        checkAll("four shapes x three branches: same id per branch, no row kept [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([fresh, bare, orphan, empty]),
             answeredThree(bare), answeredThree(empty),
             authzItemsKept(fresh), authzItemsKept(orphan),
@@ -327,7 +325,7 @@ module MultishotAuthzCases {
             fn(report) => structuralEquals(authzBranchTexts(report), ["created 4", "created 4", "created 4"]))
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: UpdateItem has no
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: UpdateItem has no
     /// rule, so all three branches may flip Done either way; the completion
     /// event a false->true flip raises is undone with the branch, so `events`
     /// stays empty, and a missing item answers the typed NotFound fault.
@@ -347,7 +345,7 @@ module MultishotAuthzCases {
         expect(down.answers, authzAllBranches(updatedOk()))
         expect(idle.answers, authzAllBranches(updatedOk()))
         expect(missing.answers, authzAllBranches(noItem))
-        checkAll("six shapes x three branches: events empty and rows restored every time [MULTI-REPLAY]", [
+        checkAll("six shapes x three branches: events empty and rows restored every time [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([flip, again, down, idle, missing]),
             answeredThree(missing),
             authzItemsKept(flip), structuralEquals(again.items, doneSeeds),
@@ -358,7 +356,7 @@ module MultishotAuthzCases {
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: UpdateItemDetail
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: UpdateItemDetail
     /// has no rule, so every priority wire number (0-4 and the unknown -1)
     /// runs in all three branches: six priorities x (one expect + five checks)
     /// prove the answers, readings, rows and events.
@@ -367,7 +365,7 @@ module MultishotAuthzCases {
             let probe = authzAsAnonymous(authzTwoLists(), authzThreeItems(), authzDetail(1, level))
             // No rule and no validator on detail: all three branches answer Updated whatever the wire number.
             expect(probe.answers, authzAllBranches(updatedOk()))
-            checkAll("priority ${toString(level)}: full re-run per branch, row and event undone [MULTI-REPLAY]", [
+            checkAll("priority ${toString(level)}: full re-run per branch, row and event undone [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
                 answeredThree(probe),
                 probe.readings == 7,
                 authzItemsKept(probe),
@@ -378,14 +376,14 @@ module MultishotAuthzCases {
         let missing = authzAsAdmin(authzTwoLists(), authzThreeItems(), authzDetail(99, 2))
         // authorize and validate both pass for detail, so the lookup runs and NotFound names kind and id.
         expect(missing.answers, authzAllBranches(missingRow("TodoItem", 99)))
-        checkAll("the missing item refuses in all three branches [MULTI-HANDLE-MANY]", [
+        checkAll("the missing item refuses in all three branches [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             missing.readings == 7, answeredThree(missing),
             authzItemsKept(missing),
             noEvents(missing)
         ])
     }
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ], [MULTI-REPLAY]: DeleteItem has no
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: DeleteItem has no
     /// rule; every branch answers Updated or the typed NotFound fault, and the
     /// removal is undone, leaving exactly the seed rows.
     export fn whoMayDeleteItemCase() = {
@@ -397,7 +395,7 @@ module MultishotAuthzCases {
         expect(drop.answers, authzAllBranches(updatedOk()))
         expect(missing.answers, authzAllBranches(noItem))
         expect(bare.answers, authzAllBranches(missingRow("TodoItem", 1)))
-        checkAll("three shapes x three branches: rows equal the seeds, events empty [MULTI-REPLAY]", [
+        checkAll("three shapes x three branches: rows equal the seeds, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
             authzReadsEveryBranch([drop, missing, bare]),
             answeredThree(drop), answeredThree(bare), answeredThree(missing),
             authzItemsKept(drop), authzItemsKept(missing),

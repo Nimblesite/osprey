@@ -608,7 +608,7 @@ _coverage_check_packages:
 	python3 scripts/packages/package_coverage.py --compiler $(BIN) --reports $(COVERAGE_DIR)/packages --thresholds $(COVERAGE_THRESHOLDS_FILE)
 
 .PHONY: _test_cleanarch
-# The Clean Architecture todo port's use cases, multi-shot handlers included, under GC and ARC. [EXAMPLE-CLEANARCH-INV-TESTS]
+# The Clean Architecture todo port's use cases and what-if probes, under GC and ARC. [EXAMPLE-CLEANARCH-INV-TESTS]
 _test_cleanarch:
 	for memory in gc arc; do $(BIN) test src/osprey/examples/cleanarch_todo/test --memory=$$memory || exit 1; done
 
