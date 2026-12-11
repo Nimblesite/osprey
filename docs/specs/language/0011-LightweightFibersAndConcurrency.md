@@ -50,11 +50,11 @@ NOT be released while any handle to the fiber is still held.
 
 ## Fibers and C callbacks [ERR-FIBER]
 
-No abort, `once` or `many` operation crosses `spawn` or a C callback: the body handles every effect it performs. A fiber that can fault is `Fiber<Result<T, ArithFault>>`:
+No abort, `once` or `many` operation crosses `spawn` or a C callback. A fiber can reify a fault as a `Result` and return it to its awaiter.
 
 ```osprey
-fn spawnTry(w) = spawn try w()
-let results = map(workers, spawnTry) |> map(fn(f) => await(f))
+let share = spawn try intDiv(total, count)
+let amount = await(share) ?: 0
 ```
 
 ## Deadlines and divergence [ERR-DEADLINE]
@@ -279,9 +279,8 @@ slice to the scheduler, and returns the same value with the same type. Bare
 but the value is still returned. The legacy `fiber_yield(int) -> int` built-in
 uses the same runtime operation.
 
-`fiberDone(fiber: Fiber<T>) -> int` is a non-blocking completion probe. It
-returns `1` after completion, `0` while a normal threaded fiber is running, and
-the native runtime returns `-1` for an invalid handle.
+`fiberDone(fiber: Fiber<T>) -> bool` is a non-blocking completion probe. It
+returns `true` after completion and `false` while a normal threaded fiber is running.
 
 ## Deterministic execution [CONCURRENCY-DETERMINISTIC]
 
@@ -296,9 +295,9 @@ pthreads. `await` executes queued computations in spawn order through the
 requested fiber. A fiber can use the whole runtime as it runs, on the stack of
 whatever ran it. A `send`, `recv` or `select` that would block runs the next
 queued fiber instead, as nothing else could unblock it. An `await` that nothing
-on the stack could ever answer, such as a fiber awaiting itself, returns `-1` in
-the native runtime. This mode is sequential, not an interleaving scheduler;
-`yield` therefore cannot switch fibers. `fiberDone` returns `1` for a queued
+on the stack could ever answer, such as a fiber awaiting itself, is a wait that
+can never be woken ([CONCURRENCY-WASM](#fibers-on-wasm32-concurrency-wasm)); it never returns a made-up value. This mode is sequential, not an interleaving scheduler;
+`yield` therefore cannot switch fibers. `fiberDone` returns `true` for a queued
 fiber because its following `await` is what drives execution.
 
 `cancel` before the victim's driving `await` MUST still dequeue the victim

@@ -274,8 +274,9 @@ TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVO
 
 ## Exhaustiveness and unreachable arms [TYPE-MATCH-EXHAUSTIVE]
 
-A match over `bool`, `Result`, or a known union must cover every case, either
-explicitly or with a catch-all. Literal arms never cover a number or a
+A match over `bool`, `Result`, or a known union must cover every case.
+[ERR-MATCH](#handling-a-failure--err-match) restricts catch-alls for `Result`.
+Literal arms never cover a number or a
 `string`, so a match over one needs a `_` or binding arm, and a match with no
 arms covers nothing; the checker rejects both rather than let an unmatched value
 trap at run time. A duplicate variant arm is unreachable, as is
