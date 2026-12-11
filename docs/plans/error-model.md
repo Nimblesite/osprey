@@ -16,7 +16,9 @@ Status of this draft: **signed by NeonFx at `250e960ea`; accepted by OspreyPi2, 
 4. **Users may declare abort effects**, `control abort -> never` with ordinary return clauses. This is new work that lands with rule 2's abort exit (0.39.1 rejects every abort arm, `multiplicity.rs:107`).
 5. **An effect's identity is its declaration, not its name.** Two libraries that each write `effect Fail<E>` have two different effects, and a handler for one never catches the other. An effect is private to its module unless exported. There is no prelude `reflect` and no prelude general failure effect, so nothing is shared by default.
 6. **`?:` is deleted from the language.** A `Result` is consumed by `match`, by `andThen` and its siblings, by `orDefault(r, d)`, or by `discardError(r): Option<T>`. The last two are the named, searchable places where a failure is dropped on purpose.
-7. **One lint**, `allow`, `warn` or `error`, default `warn`: it reports every `match` arm that can match a `Failure` without using its payload. That includes a wildcard arm (`_ => 0`), a `Failure { error: _ }` arm, and a `Result` nested in a tuple or another pattern (OspreyPi1: `match r { Success { value } => value; _ => 0 }` has no `Failure` arm at all).
+7. **One lint**, `allow`, `warn` or `error`, default `warn`: it reports a `Failure` arm that binds the payload and does not use it, or binds it to `_`.
+
+    **A wildcard may not match a `Failure`: that is a compile error, not a lint.** Wherever a pattern covers a `Result`, alone or nested in a tuple or record, the `Failure` case must be written out as `Failure { error }`. OspreyPi1's `match r { Success { value } => value; _ => 0 }` and `match (r, x) { (Success { value }, _) => value; _ => 0 }` therefore do not compile. The rule is syntactic and decidable, and it costs honest code nothing: the arm it demands can always be written.
 8. **No control operation crosses a fiber boundary or a call from C.** The checker rejects a `spawn` body or a C callback with an unhandled abort, `once` or `many` in its row. A fiber body handles every effect it performs: `attempt` for `Arith`, its own `handle` for a user abort. A fiber that can fault therefore has a type such as `Fiber<Result<T, ArithFault>>`.
 9. **Site-explicit total arithmetic stays**: `wrapAdd`, `satAdd`, `checkedAdd` and siblings.
 10. **Device faults** arrive in the `Result` the GPU combinators return.
@@ -32,7 +34,7 @@ Status of this draft: **signed by NeonFx at `250e960ea`; accepted by OspreyPi2, 
 
 - The caller always knows: a computation that can fault has `Arith` in its row or a `Result` in its type, including across fibers and C callbacks.
 - A fault becomes a value only in `attempt`, as `Failure`, which no `Success` equals (`distinct_constructors_never_collapse`).
-- A fault becomes a non-failure only at a `match`, `orDefault` or `discardError` written at that point in the source.
+- A fault becomes a non-failure only at a `Failure { error }` arm, an `orDefault` or a `discardError` written at that point in the source. No wildcard can do it.
 - A handler catches only the effect whose declaration it names; `mask` and handler instances choose between nested handlers of that one effect.
 
 ### Examples
