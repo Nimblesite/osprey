@@ -28,7 +28,7 @@ inductive CastOp where
   deriving Repr
 
 inductive BinOp where
-  | add | sub | mul | and | or | xor | shl | smax
+  | add | sub | mul | and | or | xor | shl | smax | sdiv
   deriving Repr
 
 /-- Signed arithmetic with overflow intrinsics (`llvm.intr.s{add,sub,mul}.with.overflow`). -/
@@ -127,7 +127,7 @@ structure Module where
 inductive Fault where
   | fuel | undefinedRegister | badPointer | useAfterFree | doubleFree
   | outOfBounds | uninitialised | badPhi | noBlock | noFunction | unreachable
-  | unsupported | badArguments | freeOfStack | freeInside | movedFrom
+  | unsupported | badArguments | freeOfStack | freeInside | movedFrom | undefinedDivision
   deriving DecidableEq, Repr
 
 mutual

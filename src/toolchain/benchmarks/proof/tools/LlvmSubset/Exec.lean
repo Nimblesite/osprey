@@ -162,6 +162,15 @@ def bitwise (op : Nat → Nat → Nat) (a b : Int) : Except Fault Int :=
   | .ofNat x, .ofNat y => .ok (op x y : Nat)
   | _, _ => .error .unsupported
 
+/-- A plain signed division faults if LLVM leaves the operation undefined. -/
+def signedDivide (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
+  let signed := fun v => if bits = 1 then -(wrap bits v) else wrap bits v
+  let a := signed lhs
+  let b := signed rhs
+  if b == 0 || (a == Int.negOfNat (2 ^ (bits - 1)) && b == -1) then
+    .error .undefinedDivision
+  else .ok (a.tdiv b)
+
 def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
   | .int a, .int b => do
     let exact ← match op with
@@ -170,6 +179,7 @@ def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
       | .xor => bitwise (natXor 64) a b
       | .shl => if b < 0 then .error .unsupported else .ok (a * (2 ^ b.toNat : Nat))
       | .smax => .ok (if intLt a b then b else a)
+      | .sdiv => signedDivide bits a b
     .ok (.int (wrap bits exact))
   | _, _ => .error .unsupported
 

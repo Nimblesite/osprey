@@ -221,6 +221,12 @@ def named(scope, op, kind):
         return cast(scope, op, kind)
     elif listContains(BINARY, kind):
         return two(scope, op, lambda d: f".bin {d} .{kind}")
+    elif kind == "sdiv":
+        match Ir.get_attr(op.properties + op.attributes, "isExact"):
+            case Success():
+                return Error(message="exact signed division is outside the subset")
+            case Error():
+                return two(scope, op, lambda d: f".bin {d} .sdiv")
     else:
         return Error(message=f"operation {op.name} is outside the subset")
 

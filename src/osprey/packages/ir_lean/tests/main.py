@@ -153,6 +153,8 @@ def binary_cases():
     """Every binary operation, then one outside the subset."""
     kinds = ["add", "sub", "mul", "and", "or", "xor", "shl"]
     each(kinds, lambda k: lean('%0 = "llvm.' + k + '"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), lambda k: accepted("0, 1", [f".bin 2 .{k} (.int 64) 0 1"], ret(2), PAIR))
+    expect(lean('%0 = "llvm.sdiv"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .sdiv (.int 64) 0 1"], ret(2), PAIR))
+    expect(lean('%0 = "llvm.sdiv"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("exact signed division is outside the subset", PAIR))
     return expect(lean('%0 = "llvm.udiv"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), refused("operation llvm.udiv is outside the subset", PAIR))
 
 
