@@ -68,6 +68,8 @@ Admission and completion are short, serialized value operations. Each change bet
 
 Osprey for the signed target. It needs the planned `with` sugar, #530 block branches and a budgeted HTTP adapter (`httpGetWithin`), so it does not compile on 0.39.2. `try … finally` reports the call's health exactly once, including when a deadline cancels the worker ([ERR-DEADLINE]), with `Cancelled` as the initial value.
 
+**Library `@osprey/resilience`, written once:**
+
 ```osprey
 type Health = Healthy | Unavailable | Cancelled
 type Decision = Retryable | Terminal | Rejected
@@ -192,17 +194,24 @@ export fn resilientCall(classify, request) = match perform Breaker.admit(monoton
 type HttpError = Transport { message: string } | Status { code: int }
 
 /// The HTTP boundary: any status outside 200..299 becomes a typed failure.
-fn getWithin(client, path, ms) = match httpGetWithin(client, path, "", ms) {
+export fn getWithin(client, path, ms) = match httpGetWithin(client, path, "", ms) {
     Failure { error } => Failure { error: Transport { message: error } }
     Success { value } => if value >= 200 && value <= 299 { Success { value: value } } else { Failure { error: Status { code: value } } }
 }
 
-fn classifyGet(error) = match error {
+export fn classifyGet(error) = match error {
     Transport { message: _ } => Retryable
     Status { code } => if code == 429 || code == 502 || code == 503 || code == 504 { Retryable }
         else if code >= 500 { Terminal }
         else { Rejected }
 }
+
+```
+
+**App code:**
+
+```osprey
+import resilience
 
 let policy = Policy { budgetMs: 2000, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 800, threshold: 5, cooldownMs: 30000 }
 
