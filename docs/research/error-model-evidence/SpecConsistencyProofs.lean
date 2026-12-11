@@ -1,39 +1,17 @@
 /- [ERR-MODEL-SEVEN] Proofs for the Draft 7 spec-consistency audit (`axioms: none`).
-
-   Each section proves the rule a spec now states, so specs that used to
-   disagree cite one theorem. Replayed by Osprey's proof kernel
-   (`check-batch.gc`, `check-batch.arc`, `check-batch.wasm`) through
-   `verify_osprey_kernel.sh`. No `simp`, no `decide` on propositions with
-   classical instances, no `native_decide`: every proof is `rfl`, `cases`,
-   `injection` or structural induction.
-
-   1. [ERR-RESULT-FORMAT] / [TESTING-EQUALITY] (0004, 0027): rendering a
-      `Result` is injective when its payload renderings are, so "equal
-      renderings" is exactly "equal values"; a bare `T` is its `Success`.
-   2. [BOOL-COMPARE-OPERANDS] / [BUILTIN-STRUCTURAL-EQUALS] (0009, 0012, 0037,
-      0003): `==` rejects a `Result` operand; `structuralEquals` on `Result` is
-      an equivalence that agrees with equality; two faults of one kind are equal.
-   3. [BUILTIN-WEBSOCKET] / [HTTP-SERVER] (0015, 0014): one handle-table model;
-      a dead handle is a `Failure`, close is idempotent, nothing is a sentinel.
-   4. [BUILTIN-INPUT] (0012): `input()` is `Some` for each line, `None` only at EOF.
-   5. [MULTI-COST] / [TARGET-CAPS] / [STAGE-WASM] (0017, Targets, iOS, Android,
-      0022): an abort-only handler evaluated with a captured continuation that is
-      never resumed equals direct early exit, so `control abort` and `try` need
-      no continuation capture on any target.
-   6. [FLAVOR-DART-THROW] (0057): a handler for one abort effect never
-      intercepts another effect's abort.
-   7. [ERR-DEADLINE] (0011): a wait no fiber can satisfy never completes for any
-      fuel; with a deadline it is `Failure DeadlineExceeded` once time reaches it.
-   8. [ERR-LINT-UNUSED] (0008, 0054): discarding a `Result` warns by default.
-   9. [CANCEL-JOIN] (0036): cancellation unwinds every awaiter up to `main`,
-      running each finalizer once.
-  10. [ERR-RESULT] / [BUILTIN-STRING-REPEAT] (0004, 0012): `Option<out T>`
-      coerces payloads and keeps the variant; `repeat(s, 0)` is `Success ""`.
-  11. [ARITH-EFFECT] / [BUILTIN-INTDIV] (0002, 0004, 0037): int `/` answers
-      `float` and never overflows; `intDiv` overflows only at `MIN / -1`.
-  12. [ERR-RESULT] (book, website): renaming shipped `Error { message }` to
-      `Failure { error }` is a bijection that preserves every `match`.
--/
+   Replayed on `check-batch.{gc,arc,wasm}` via `verify_osprey_kernel.sh` (`rfl`/`cases`/`injection`/induction only).
+   1. [ERR-RESULT-FORMAT]/[TESTING-EQUALITY]: injective `Result` rendering; bare `T` promotes to `Success`.
+   2. [BOOL-COMPARE-OPERANDS]/[BUILTIN-STRUCTURAL-EQUALS]: `==` rejects `Result`; `structuralEquals` sound.
+   3. [BUILTIN-WEBSOCKET]/[HTTP-SERVER]: sentinel-free handle table; dead handle fails; close idempotent.
+   4. [BUILTIN-INPUT]: `input()` returns `Some` per line, `None` only at EOF.
+   5. [MULTI-COST]/[TARGET-CAPS]/[STAGE-WASM]: abort needs no continuation capture on any target.
+   6. [FLAVOR-DART-THROW]: an abort handler never intercepts another effect's abort.
+   7. [ERR-DEADLINE]: dead waits diverge without deadline and hit `DeadlineExceeded` with one.
+   8. [ERR-LINT-UNUSED]: discarding a `Result` warns by default.
+   9. [CANCEL-JOIN]: cancellation unwinds every awaiter to `main`, running each finalizer once.
+  10. [ERR-RESULT]/[BUILTIN-STRING-REPEAT]: `Option<out T>` variance; `repeat(s, 0)` is `Success ""`.
+  11. [ARITH-EFFECT]/[BUILTIN-INTDIV]: int `/` answers `float` (never overflows); `intDiv` overflows at `MIN / -1`.
+  12. [ERR-RESULT]: renaming `Error { message }` to `Failure { error }` is a match-preserving bijection. -/
 
 namespace SpecConsistency
 
