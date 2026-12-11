@@ -3,7 +3,7 @@
 - [Hindley-Milner Inference](#hindley-milner-inference--type-inference)
 - [Generics and Variance](#generics-and-variance)
 - [Built-in Types](#built-in-types)
-- [Result Preservation](#result-preservation)
+- [`Result<T, E>`](#resultt-e--err-result)
 - [Function Types](#function-types)
 - [Record Types](#record-types--type-record) — including [anonymous records](#anonymous-records--type-record-anon) and [tuples](#tuples--type-tuple)
 - [Union Types](#union-types)
@@ -42,7 +42,7 @@ twice (f, x)     = f (f x)                   // <T>((T) -> T, T) -> T
 compose (f, g)   = \x => f (g x)             // <A,B,C>((B)->C,(A)->B) -> (A)->C
 ```
 
-`add` follows [ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked): integer `+ - *` return `int`. With a `float` operand, the integer is promoted and the IEEE-754 operation returns plain `float`.
+`add` follows [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked): integer `+ - *` return `int`. With a `float` operand, the integer is promoted and the IEEE-754 operation returns plain `float`.
 
 Record fields and foreign declarations include types as part of their syntax;
 annotations on bindings and functions constrain the inferred type. An
@@ -90,7 +90,7 @@ Reporting is a property of the canonical AST, so both surfaces report the same
 signature for the same program ([FLAVOR-IR-EQUIV]).
 
 `onlySuccess` builds no `Failure`, so its `E` is undecided
-([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)) and is reported as `_`.
+([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)) and is reported as `_`.
 
 A declared record is reported by its **name and its row** together:
 
@@ -405,12 +405,12 @@ Primitive spellings are case-sensitive.
 | `bool`           | `true` \| `false`                                                  |
 | `Unit`           | The single value `()`; the return type of a function with no result|
 | `any`            | A value of any type, read by matching on its type or its fields ([TYPE-ANY](#the-any-type--type-any)) |
-| `Result<T, E>`   | Error-handling sum type (see [Error Handling](0013-ErrorHandling.md)) |
+| `Result<T, E>`   | Error-handling sum type ([ERR-RESULT](#resultt-e--err-result)) |
 | `List<T>`        | Immutable sequential collection                                    |
 | `Map<K, V>`      | Immutable key/value collection                                     |
 | `Iterator<T>`    | Opaque range pipeline (see [Iterators](0010-LoopConstructsAndFunctionalIterators.md)) |
 
-Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is total: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is total: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 ### Sized numeric types — [TYPE-NUMERIC-SIZED]
 
@@ -501,9 +501,19 @@ The codegen conversion tests assert this path for signed NaNs, infinities,
 both range boundaries, signed zeros and fractional values. These semantics
 follow the [LLVM conversion contract](https://llvm.org/docs/LangRef.html#llvm-fptosi-sat-intrinsic).
 
-## Result Preservation
+## `Result<T, E>` — [ERR-RESULT]
 
-A `Result` is never unwrapped implicitly ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)), at every position that consumes a value, with no exceptions: an argument, binding, plain-`T` return, comparison or function-value call either keeps the whole `Result` or is rejected, and interpolation shows the whole `Success` or `Failure`. The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+```osprey
+type Result<T, E> = Success { value: T } | Failure { error: E }
+```
+
+`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Failure { error }` binds the exact value the producer built, on every backend and memory mode.
+
+A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
+
+### Formatting — [ERR-RESULT-FORMAT]
+
+A `Result` prints as `Success(<value>)` or `Failure(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are.
 
 ## Function Types
 
@@ -578,7 +588,7 @@ print (greet "world")                                         // "hello world"
 Closures and named functions are interchangeable wherever their complete
 function types match, including iterator callbacks and record fields. A
 `Result<T, E>` returned through a function-value call remains a `Result<T, E>`
-and must be handled explicitly ([Result Preservation](#result-preservation)).
+and must be handled explicitly ([ERR-RESULT](#resultt-e--err-result)).
 
 A function type contains its ordered parameter types and return type. Parameter names are not part of its identity and do not travel with a value assigned to that type. Calls through function values therefore use the argument-slot rule in [CALL-ARGUMENTS](0005-FunctionCalls.md#argument-forms-call-arguments), including calls through record fields.
 
@@ -1265,7 +1275,7 @@ fn doubled(n) -> Result<int, string> = checkedAdd(n, n)
 ```
 
 Writing `-> int` for `doubled` would be a type error; a return annotation cannot
-erase the body's `Result` ([Result Preservation](#result-preservation)).
+erase the body's `Result` ([ERR-RESULT](#resultt-e--err-result)).
 
 ## Redundant Annotations — [TYPE-ANNOTATION-REDUNDANT]
 
@@ -1370,7 +1380,7 @@ in them is ever reported:
 Types inserted by module-signature elaboration are compiler-generated constraints and never receive a redundancy warning. A written annotation in a private member's body or signature is checked normally, even if its spelling equals the module's signature; an exported member's signature is held fixed as above. The compiler records this provenance when it inserts a constraint; matching member names or type spellings is not evidence that an annotation was generated.
 
 An annotation that would erase a `Result` is not redundant either — it is a
-type error ([Result Preservation](#result-preservation)), reported as one.
+type error ([ERR-RESULT](#resultt-e--err-result)), reported as one.
 
 **An ill-typed program reports none.** The types inferred for a program that
 does not typecheck are the checker's best effort at code it has already

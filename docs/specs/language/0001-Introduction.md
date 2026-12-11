@@ -14,7 +14,7 @@ Osprey is a statically typed functional language built around algebraic effects.
 
 ## Failure safety — [FAILURE-EXPLICIT]
 
-Every failure appears in the static type as `Result<T, E>` or as a typed abort in the effect row. See [Error Handling](0013-ErrorHandling.md).
+Every failure appears in the static type as `Result<T, E>` or as a typed abort in the effect row. See [`Result`](0004-TypeSystem.md#resultt-e--err-result).
 
 Osprey has no panic, abort or exit operation, and none may be added: no
 builtin, prelude function, runtime entry point or `extern` binding may end the
@@ -28,7 +28,7 @@ operating system to its status width; any other `main` and a program without a
 `main` exit `0`. A failed test outranks `main`'s status ([TESTING-EXIT]).
 
 `try` turns a sealed `Arith` abort into a `Result`; `?:` supplies an explicit
-fallback ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)).
+fallback ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
 Raw foreign declarations may expose a C integer status as ABI data. Safe
 Osprey-facing APIs MUST translate a failing status into `Result` or a typed

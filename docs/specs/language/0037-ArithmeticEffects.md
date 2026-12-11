@@ -8,13 +8,33 @@ Arithmetic never traps, wraps silently or fakes a value. Every fallible site is 
 
 ## The model — [ARITH-EFFECT]
 
-`Arith` is a sealed, compiler-declared effect whose operations are `control abort -> never`. User code cannot redeclare it, write an arm for it, or install a policy. Its one handler is `try` ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)).
+`Arith` is a sealed, compiler-declared effect whose operations are `control abort -> never`. User code cannot redeclare it, write an arm for it, or install a policy. Its one handler is `try` ([ARITH-CHECKED](#try--arith-checked)).
 
 | Operator | int, int | float, float |
 | --- | --- | --- |
 | `+ - *`, unary `-`, `abs` | MAY abort `Overflow` | total (IEEE) |
 | `/`, `intDiv` | MAY abort `DivideByZero`, `Overflow` | MAY abort `DivideByZero` |
 | `%` | MAY abort `RemainderByZero` | MAY abort `RemainderByZero` |
+
+## `try` — [ARITH-CHECKED]
+
+```osprey
+let q = try a / b ?: 0                  // (try (a / b)) ?: 0
+let ok = try n % d == 0 ?: false        // try covers the comparison
+let r = try { let x = a * b; x + c }    // block form
+```
+
+`try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator. Comparing the `Result` itself needs parentheses: `(try a + b) == r`. As an operand it needs parentheses: `x + (try y ?: 0)`. Python, TypeScript and Dart spell it `attempt(lambda: e)` / `attempt(() => e)`.
+
+| Operator | int, int | float, float | int, float / float, int |
+| --- | --- | --- | --- |
+| `+ - *` | `int` | `float` | `float` (int promoted) |
+| `/` | `float` | `float` | `float` |
+| `%` | `int` | `float` | `float` (int promoted) |
+
+### Negated Literals — [ARITH-NEG-LITERAL]
+
+`-1` folds to an `int` literal and `-1.5` to a `float` literal at parse time. `-(-9223372036854775808)` overflows like any other negation.
 
 ## `ArithFault` — [ARITH-EFFECT-OPS]
 

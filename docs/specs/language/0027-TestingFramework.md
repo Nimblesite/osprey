@@ -56,7 +56,7 @@ matches `expect`.
 
 Passes when `result` is a `Failure` whose payload equals `payload` (see
 [Equality semantics](#equality-semantics)). `payload` has the `E` of `result`
-([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)); any other type is
+([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)); any other type is
 a compile error. The
 `Success` payload is never rendered or loaded, so `T` may be any type, a `Map`
 included. `E` is taken from the checked type of `result`, so any expression

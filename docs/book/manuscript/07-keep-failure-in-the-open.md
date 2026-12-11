@@ -36,4 +36,4 @@ Parse an estimate, show a successful duration, and retain the exact parser messa
 
 ## Source map
 
-`0001-Introduction`, `0007-PatternMatching`, `0013-ErrorHandling`, `0037-ArithmeticEffects`
+`0001-Introduction`, `0007-PatternMatching`, `0004-TypeSystem`, `0008-BlockExpressions`, `0037-ArithmeticEffects`

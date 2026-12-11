@@ -16,7 +16,6 @@ Syntax, types, expressions, effects and module semantics.
 - [Boolean Operations](0009-BooleanOperations.md)
 - [Iterators and Iteration](0010-LoopConstructsAndFunctionalIterators.md)
 - [Fibers and Concurrency](0011-LightweightFibersAndConcurrency.md)
-- [Error Handling](0013-ErrorHandling.md)
 - [Algebraic Effects](0017-AlgebraicEffects.md)
 - [Language Flavors](0023-LanguageFlavors.md)
 - [ML Flavor Syntax](0024-MLFlavorSyntax.md)

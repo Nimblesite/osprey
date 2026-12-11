@@ -128,7 +128,7 @@ An object literal constructs the record its syntax names: an annotated binding (
 
 A union of object types whose members each declare a `readonly kind` property with a distinct string-literal type declares an Osprey sum type. Each member is one variant. Its name is the PascalCase form of its `kind` literal, so `{ kind: "circle"; r: number }` is variant `Circle` and `"not-found"` is `NotFound`. The `kind` property is the tag and is not stored as a field. Variant names must be distinct after case conversion. A union discriminated by any other property, or with a member lacking `kind`, is rejected. An object literal with a `kind` property constructs the variant its literal names and needs no other context; one with no other property is the variant's bare constructor.
 
-A `switch (value.kind)` over such a union lowers to an exhaustive Osprey `match`. Each `case` binds fields read as `value.field` (avoiding capture of outer names); `case "failure":` lowers to `Failure { error: _ }` or `Failure { error }`, never a bare binding. Missing cases and fallthrough with statements are compile errors, and a `default` that a `failure` can reach is rejected ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)). Adjacent empty `case` labels form one or-pattern ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)).
+A `switch (value.kind)` over such a union lowers to an exhaustive Osprey `match`. Each `case` binds fields read as `value.field` (avoiding capture of outer names); `case "failure":` lowers to `Failure { error: _ }` or `Failure { error }`, never a bare binding. Missing cases and fallthrough with statements are compile errors, and a `default` that a `failure` can reach is rejected ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)). Adjacent empty `case` labels form one or-pattern ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)).
 
 `Result<T, E>` is `{ readonly kind: "success"; readonly value: T } | { readonly kind: "failure"; readonly error: E }`, for any `E`. `Success(value)` and `Failure(error)` construct its variants.
 
@@ -146,8 +146,8 @@ A `switch (value.kind)` over such a union lowers to an exhaustive Osprey `match`
 | `xs.length` | `listLength`, the number of elements of a list |
 | `console.log(value)` | `print(value)`; exactly one argument |
 | `new Map<string, T>()` | the empty map literal |
-| `attempt(() => e)` | Default `try e`: handles sealed `Arith`, returns `Result<T, ArithFault>`; works in GPU kernels too ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)) |
-| `unwrapOr(result, fallback)` | Default `result ?: fallback`: lazy `match` lowering to `Failure { error: _ }`, total; no bare `unwrap` ([ERR-DROP](0013-ErrorHandling.md#dropping-a-failure-on-purpose--err-drop)) |
+| `attempt(() => e)` | Default `try e`: handles sealed `Arith`, returns `Result<T, ArithFault>`; works in GPU kernels too ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)) |
+| `unwrapOr(result, fallback)` | Default `result ?: fallback`: lazy `match` lowering to `Failure { error: _ }`, total; no bare `unwrap` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)) |
 | `for (const x of iterator) { … }` | `forEach(iterator, callback)` |
 | `{ ...record, field: value }` | immutable `Expr::Update` |
 | `xs.map(f)`, `xs.filter(p)`, `xs.reduce(f, init)` | `mapList`, `filterList` and `foldList(xs, init, f)`; each returns a list or the folded value, as a JavaScript array method does |
@@ -204,7 +204,7 @@ An import source names a module by convention, because the frontend reads one fi
 
 Side-effect imports, `import *`, a default import of a project file, dynamic `import()`, `require`, `export default` and re-exports are rejected.
 
-`spawn(work)`, `spawn(work, { deadline })` (required for `div` bodies), `awaitFiber(fiber)`, `yieldFiber()`, `yieldFiber(value)`, `send(channel, value)` and `recv(channel)` lower to fiber expressions ([ERR-FIBER](0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber), [ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). They are not promises; no control operation crosses `spawn` (write `spawn(() => attempt(() => work()))` for faulting bodies). `spawn(() => work(x))` spawns `work(x)` and `spawn(work)` spawns `work()`; other arguments are rejected.
+`spawn(work)`, `spawn(work, { deadline })` (required for `div` bodies), `awaitFiber(fiber)`, `yieldFiber()`, `yieldFiber(value)`, `send(channel, value)` and `recv(channel)` lower to fiber expressions ([ERR-FIBER](0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber), [ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). They are not promises; no control operation crosses `spawn` (write `spawn(() => attempt(() => work()))` for faulting bodies). `spawn(() => work(x))` spawns `work(x)` and `spawn(work)` spawns `work()`; other arguments are rejected.
 
 ## First port: Express — [TS-PORT-EXPRESS]
 

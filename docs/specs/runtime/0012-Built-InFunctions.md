@@ -1,7 +1,7 @@
 # Built-in Functions
 
 Reference for built-in functions available in every Osprey program. A fallible
-built-in returns a `Result` ([ERR-RESULT](../language/0013-ErrorHandling.md#resultt-e--err-result));
+built-in returns a `Result` ([ERR-RESULT](../language/0004-TypeSystem.md#resultt-e--err-result));
 arithmetic built-ins abort `Arith` instead.
 
 Built-ins are shared by both language flavors. Examples use the Default
@@ -23,7 +23,7 @@ A value renders the way its literal is written — [BUILTIN-PRINT-FORM]:
 | record | `{ code: 1, why: "empty" }`, fields in declaration order |
 | union variant | `DivZero`, `Overflow { by: 3 }`, `Node(Leaf, Leaf)` |
 | `List` | `[1, 2, 3]`, `[]` when empty |
-| `Result` | `Success(value)` or `Failure(payload)`, the payload as `toString` renders it ([ERR-RESULT-FORMAT](../language/0013-ErrorHandling.md#formatting--err-result-format)) |
+| `Result` | `Success(value)` or `Failure(payload)`, the payload as `toString` renders it ([ERR-RESULT-FORMAT](../language/0004-TypeSystem.md#formatting--err-result-format)) |
 
 A record prints its fields and not its type name: records are structural, so two declarations with the same fields are the same shape and print alike. A quoted string is escaped exactly as its literal is written ([LEX-STRING-LITERAL](../language/0002-LexicalStructure.md#booleans-and-strings--lex-string-literal)): `\"`, `\\`, `\n`, `\r`, `\t`, `\e` and `\0`, so `{ why: "a\"b" }` reads back unambiguously. A string on its own prints as its bare text. Nesting composes: a record holding a list of unions prints each level by its own row. GC, ARC and wasm32 produce the same text. An erased `any` renders through its shape descriptor to the same text as the typed value; a `Map` or opaque runtime handle inside one shows a kind label such as `<map>`, never the pointer word.
 
@@ -474,7 +474,7 @@ Each has signature `(a: int, b: int) -> Result<int, ArithFault>`. Overflow-check
 integer addition, subtraction, and multiplication, lowering to
 `llvm.sadd.with.overflow`, `llvm.ssub.with.overflow`, and
 `llvm.smul.with.overflow` respectively. An overflowing operation returns
-`Failure { error: { kind: Overflow } }`; otherwise `Success(result)`. They are `try a + b` without the `try` ([ARITH-CHECKED](../language/0013-ErrorHandling.md#arithmetic--arith-checked)). Their `Success` payload is never implicitly unwrapped.
+`Failure { error: { kind: Overflow } }`; otherwise `Success(result)`. They are `try a + b` without the `try` ([ARITH-CHECKED](../language/0037-ArithmeticEffects.md#try--arith-checked)). Their `Success` payload is never implicitly unwrapped.
 
 ```osprey
 checkedAdd(2, 3)                      // Success(5)

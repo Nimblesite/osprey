@@ -116,7 +116,7 @@ module Tax
         answer
 ```
 
-A module exposes failures via `Result<T, E>` or an exported abort effect; module boundaries never erase failure channels or `Arith` rows, which callers handle with `try` ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+A module exposes failures via `Result<T, E>` or an exported abort effect; module boundaries never erase failure channels or `Arith` rows, which callers handle with `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 Unascribed module items are private unless marked `export`. An ascribed module
 exports the items named by its signature.

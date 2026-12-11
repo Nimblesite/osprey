@@ -39,7 +39,7 @@ task = spawn (work 41)
 answer = await task
 ```
 
-`await` returns the fiber's complete source type and never erases a `Result`. A `spawn` body handles every abort, `once` and `many` effect it performs ([ERR-FIBER](0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber)), so a fiber that can fault is `spawn try work()`, of type `Fiber<Result<T, ArithFault>>`. Each spawn site allocates a distinct capture cell. Pointer and floating-point values likewise return with their source type.
+`await` returns the fiber's complete source type and never erases a `Result`. A fiber that can fault is `spawn try work()` ([ERR-FIBER](#fibers-and-c-callbacks-err-fiber)). Each spawn site allocates a distinct capture cell. Pointer and floating-point values likewise return with their source type.
 
 A `Fiber<T>` handle is reusable: awaiting the same completed fiber more than
 once MUST return the same `T` value on every call. For a managed `T`, every
@@ -47,6 +47,15 @@ once MUST return the same `T` value on every call. For a managed `T`, every
 value MUST NOT invalidate a later await. A fiber's result is released with the
 fiber, when nothing can await it again ([CONCURRENCY-FIBER-LIFETIME]); it MUST
 NOT be released while any handle to the fiber is still held.
+
+## Fibers and C callbacks [ERR-FIBER]
+
+No abort, `once` or `many` operation crosses `spawn` or a C callback: the body handles every effect it performs. A fiber that can fault is `Fiber<Result<T, ArithFault>>`:
+
+```osprey
+fn spawnTry(w) = spawn try w()
+let results = map(workers, spawnTry) |> map(fn(f) => await(f))
+```
 
 ## Deadlines and divergence [ERR-DEADLINE]
 

@@ -38,7 +38,7 @@ Each rule names its source and the rule that implements it.
 - An import states its level. A plain import is level 0. A level-1 import makes a module's exports available to compile-time code only. The provisional spelling is `import static`, sharing the word the effect system already uses for compile-time handlers ([STAGE](0017-AlgebraicEffects.md#stage--stage-axis)); the grammar is settled per flavor in [the metaprogramming plan](../../plans/compile-time-metaprogramming.md#surface-syntax).
 - A binding is usable only at the level it was defined, except by the two crossings of [META-STAGE-LEVEL].
 - Each compilation instantiates level-1 modules afresh. No level-1 value survives into the program, into another compilation or into another module's compilation except through an expansion.
-- A module compiled for level 1 is the same source compiled the ordinary way. There is no second language for macros: every flavor writes them, and every Osprey rule applies to them, including [FAILURE-EXPLICIT](0013-ErrorHandling.md).
+- A module compiled for level 1 is the same source compiled the ordinary way. There is no second language for macros: every flavor writes them, and every Osprey rule applies to them, including [FAILURE-EXPLICIT](0004-TypeSystem.md#resultt-e--err-result).
 
 ## Kernel `[META-KERNEL]`
 

@@ -2,7 +2,7 @@
 
 **Target design [ERR-MODEL-SEVEN].** Draft 7 was accepted at `a7f5b1eea`. The owner then confirmed that `Result` accepts any payload type and uses ordinary exhaustiveness within it. Implementation is open.
 
-The contract lives in [Error Handling](../specs/language/0013-ErrorHandling.md), [Arithmetic Effects](../specs/language/0037-ArithmeticEffects.md), [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) and [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline). See the [proofs, examples and sources](../research/error-model-evidence/README.md) and the [review history](error-model-history.md).
+The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e--err-result), [Arithmetic Effects](../specs/language/0037-ArithmeticEffects.md), [Algebraic Effects](../specs/language/0017-AlgebraicEffects.md) and [Fibers](../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline). See the [proofs, examples and sources](../research/error-model-evidence/README.md) and the [review history](error-model-history.md).
 
 Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one can reach it ([PROOF-COVERAGE-IR]).
 

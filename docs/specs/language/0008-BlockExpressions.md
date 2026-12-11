@@ -55,8 +55,9 @@ block without one yields `Unit`.
 
 ## Discarded values [BLOCK-DISCARD]
 
-A statement in a block, lambda or file scope must have type `Unit`. An unused
-`Result` follows [ERR-LINT-UNUSED](0013-ErrorHandling.md#handling-a-failure--err-match).
+A statement in a block, lambda or file scope must have type `Unit`. **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint
+(`allow`, `warn` or `error`, default `warn`) reports an unused `Result` binding,
+parameter or statement, and an unused `Failure` payload binding.
 For other known types, report a compile error at the statement:
 
 ```
@@ -124,6 +125,10 @@ so the IR is byte-identical to the nested form written by hand.
 `use` is a keyword in both flavors, so it is no longer a valid name for a
 variable, parameter or function. A method may still be called `use`:
 `app.use(log)` is a method call.
+
+### Sequencing Results — [BLOCK-USE-RESULT]
+
+`andThen(r, next)` passes a `Success` value on and returns a `Failure` unchanged, so `use x <- andThen(step())` keeps a chain flat. `mapError(r, f)` maps the error to another type. For many steps, a user abort effect with `orFail(r)` gives flat `let a = orFail(stepA())` lines under one handler whose return clause builds the `Result`.
 
 ### Rejections [BLOCK-USE-REJECT]
 

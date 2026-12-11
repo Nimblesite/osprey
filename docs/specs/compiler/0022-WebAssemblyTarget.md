@@ -139,7 +139,7 @@ This is a closed set of libc imports. Other libc symbols remain compile errors u
 
 ## Effect Support [WASM-TARGET-EFFECTS]
 
-Effect meaning is target-independent. Validated static discharge, value dispatch, `try`, user `control abort -> never` (lowered via the wasm global abort slot with exact-once `finally` and cleanup), and control continuations obey [Error Handling](../language/0013-ErrorHandling.md) and [Algebraic Effects](../language/0017-AlgebraicEffects.md). Fiber deadlines for `div` bodies poll the WASI monotonic clock and wake via `poll_oneoff`. Multi-shot continuations are supported in full; `once` continuations outside `many` regions report the missing capability before linking.
+Effect meaning is target-independent. Validated static discharge, value dispatch, `try`, user `control abort -> never` (lowered via the wasm global abort slot with exact-once `finally` and cleanup), and control continuations obey [Error Handling](../language/0004-TypeSystem.md#resultt-e--err-result) and [Algebraic Effects](../language/0017-AlgebraicEffects.md). Fiber deadlines for `div` bodies poll the WASI monotonic clock and wake via `poll_oneoff`. Multi-shot continuations are supported in full; `once` continuations outside `many` regions report the missing capability before linking.
 
 ### Multi-shot continuations [WASM-TARGET-EFFECTS-MANY]
 

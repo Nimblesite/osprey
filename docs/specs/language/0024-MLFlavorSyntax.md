@@ -76,7 +76,7 @@ effect handler arm; the handled computation remains ordinary client code.
 
 ## Functions and Currying
 
-`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`, [ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
+`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ```osprey-ml
 inc : int -> int
@@ -402,7 +402,7 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)).
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)).
 
 ```osprey-ml
 label result =
@@ -548,7 +548,7 @@ only to positionally-declared payloads.
 
 ## Fibers and Channels
 
-`[FLAVOR-ML-SPAWN]` `spawn expression`, `spawn (deadline: ms) expression` (for `div` bodies), or `spawn` followed by an indented block lowers to `Expr::Spawn`. No control operation crosses `spawn`; faulting bodies handle `Arith` inside (`spawn try work 1`, [ERR-FIBER](0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber)).
+`[FLAVOR-ML-SPAWN]` `spawn expression`, `spawn (deadline: ms) expression` (for `div` bodies), or `spawn` followed by an indented block lowers to `Expr::Spawn`. No control operation crosses `spawn`; faulting bodies handle `Arith` inside (`spawn try work 1`, [ERR-FIBER](0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)).
 
 `[FLAVOR-ML-CONCURRENCY]` The remaining forms are `await fiber`, bare or
 valued `yield`, `send channel value`, and `recv channel`. Compound operands are

@@ -25,7 +25,7 @@ This applies equally to literal catch-all bindings, Result and union payloads, l
 
 ### Result binder roles — [PATTERN-RESULT-BINDERS]
 
-A Result binder's spelling never changes the constructor's payload role. A `Success` binder named `message` retains the successful value's type, including records and callable values; a `Failure` binder named `value` retains the error payload ([ERR-PAYLOAD](0013-ErrorHandling.md#resultt-e--err-result)). Python keyword labels select payload slots and create only their written binders, so `Success(value=message)` never creates a hidden `value` binding.
+A Result binder's spelling never changes the constructor's payload role. A `Success` binder named `message` retains the successful value's type, including records and callable values; a `Failure` binder named `value` retains the error payload ([ERR-PAYLOAD](0004-TypeSystem.md#resultt-e--err-result)). Python keyword labels select payload slots and create only their written binders, so `Success(value=message)` never creates a hidden `value` binding.
 
 ## Union patterns
 
@@ -307,7 +307,23 @@ match calculation {
 }
 ```
 
-A catch-all that reaches a `Failure` at an inspected Result position is a compile error ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)).
+### Handling a failure — [ERR-MATCH]
+
+Payloads use ordinary exhaustiveness. At each position where an arm names a `Result` constructor, every reachable failure must match `Failure` with an explicit `error` field. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure is a compile error.
+
+```osprey
+type LoadError = Arith { fault: ArithFault } | Parse { at: int }
+
+match load(path) {
+    Success { value } => value
+    Failure { error: Arith { fault: _ } } => 0
+    Failure { error: Parse { at } } => at
+}
+```
+
+The check reads lowered patterns in every flavor and skips type variables. A match can bind and forward a whole `Result` without inspecting it.
+
+**Open:** inside `Failure { error: … }` a `_` arm may still cover cases of `E`, so a consumer can ignore one. We want an elegant way to remove that without a special error-type keyword.
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 
@@ -365,6 +381,16 @@ The scrutinee must be a `Result`; `?:` is not a boolean operator and never
 reinterprets a plain value as `Success`. Use the ordinary boolean ternary for a
 boolean condition. This separation prevents Result handling from becoming an
 implicit truthiness conversion.
+
+### Dropping a failure on purpose — [ERR-DROP]
+
+| Form | Meaning |
+| --- | --- |
+| `r ?: d` | `d` evaluates only on failure |
+| `orDefault(r, d)` | same, `d` evaluated first |
+| `discardError(r)` | `Option<T>` |
+
+TypeScript spells `?:` as `unwrapOr` and Python spells it `unwrap_or`.
 
 ### Boolean ternary
 
