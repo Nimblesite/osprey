@@ -4,6 +4,7 @@
 #ifndef OSPREY_EFFECTS_RUNTIME_H
 #define OSPREY_EFFECTS_RUNTIME_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Every (effect instantiation, operation) pair a program can perform is
@@ -21,6 +22,7 @@ typedef struct HandlerSnapshot HandlerSnapshot;
 size_t __osprey_handler_try_snapshot(HandlerSnapshot **out);
 HandlerSnapshot *__osprey_handler_snapshot(void);
 void __osprey_handler_restore(HandlerSnapshot *snap);
+int64_t __osprey_handler_run_snapshot(HandlerSnapshot *snap, int64_t (*body)(void *), void *env);
 
 // All entries installed by one activation share its starting depth. Suspending
 // an arm removes that activation and intervening scopes until its call returns.
@@ -28,6 +30,7 @@ void __osprey_handler_restore(HandlerSnapshot *snap);
 typedef struct HandlerScope HandlerScope;
 int __osprey_handler_depth(void);
 int __osprey_handler_push_scoped(int operation_id, void *handler_func_ptr, void *env, int base);
+int __osprey_handler_pop(void);
 HandlerScope *__osprey_handler_suspend_scope(int operation_id);
 void __osprey_handler_restore_scope(HandlerScope *scope);
 

@@ -14,6 +14,7 @@
 #include <string.h>
 #include <unistd.h>
 
+#include "effects_runtime.h"
 #include "fiber_tests_shared.h"
 #include "memory_hooks.h"
 #include "socket_platform.h"
@@ -315,6 +316,34 @@ void test_deterministic_mode(void) {
   assert(d != NULL && fiber_await(d) == 42);
 }
 
+enum { INLINE_FIBER_OPERATION = 23 };
+
+static int64_t installed_inline_handler(void *env) {
+  (void)env;
+  void *handler = __osprey_handler_lookup_in(INLINE_FIBER_OPERATION, 0);
+  if (handler == (void *)test_function_1) return 1;
+  if (handler == (void *)test_function_2) return 2;
+  return 0;
+}
+
+// [EFFECTS-FIBER-PERFORM]: queued fibers see the evidence at spawn and leave
+// the awaiter's evidence in place, even when the queue runs on its stack.
+static void test_inline_fiber_handler_isolation(void) {
+  assert(fiber_set_deterministic_mode(true) == 0);
+  void *outside = spawn_fiber(installed_inline_handler, NULL);
+  assert(__osprey_handler_push_scoped(INLINE_FIBER_OPERATION, (void *)test_function_1, NULL,
+                                    __osprey_handler_depth()) == 0);
+  void *inside = spawn_fiber(installed_inline_handler, NULL);
+  assert(__osprey_handler_pop() == 0);
+  assert(__osprey_handler_push_scoped(INLINE_FIBER_OPERATION, (void *)test_function_2, NULL,
+                                    __osprey_handler_depth()) == 0);
+  assert(fiber_await(inside) == 1);
+  assert(fiber_await(outside) == 0);
+  assert(installed_inline_handler(NULL) == 2);
+  assert(__osprey_handler_pop() == 0);
+  assert(fiber_set_deterministic_mode(false) == 0);
+}
+
 // fiber_cleanup_results reclaims the fibers whose handles died without
 // touching a fiber a handle still holds: the runtime stays fully usable.
 void test_cleanup_results(void) {
@@ -387,6 +416,7 @@ void run_all_fiber_tests(void) {
   test_fiber_yield_passthrough();
   test_fiber_spawn_env_forms();
   test_deterministic_mode();
+  test_inline_fiber_handler_isolation();
   test_cleanup_results();
   test_fiber_process_bridge();
   test_channel_fifo_and_wraparound();

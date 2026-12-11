@@ -15,17 +15,12 @@
 #include "memory_refused.h"
 #include <unistd.h>
 
+#include "effects_runtime.h"
 #include "fiber_api.h"
 #include "memory_hooks.h"
 #include "memory_parked_wait.h"
 #include "osprey_thread.h"
 #include "profiler_runtime.h"
-
-// Forward declarations for effect handler snapshot/restore
-typedef struct HandlerSnapshot HandlerSnapshot;
-size_t __osprey_handler_try_snapshot(HandlerSnapshot **out);
-void __osprey_handler_restore(HandlerSnapshot *snap);
-void __osprey_handler_stack_cleanup(void);
 
 // Fiber runtime implementation in C for linking with LLVM-generated code
 
@@ -147,11 +142,12 @@ static void report_stuck_fibers(void) {
 // Restores the parent's effect handlers so perform calls work inside the
 // fiber, then runs its body.
 static void run_with_parent_handlers(Fiber *fiber) {
-  if (fiber->handler_snapshot != NULL) {
-    __osprey_handler_restore(fiber->handler_snapshot);
-    fiber->handler_snapshot = NULL;
-  }
-  int64_t result = fiber->env_function(fiber->env);
+  HandlerSnapshot *snapshot = fiber->handler_snapshot;
+  fiber->handler_snapshot = NULL;
+  Fiber *caller = thread_fiber;
+  thread_fiber = fiber;
+  int64_t result = __osprey_handler_run_snapshot(snapshot, fiber->env_function, fiber->env);
+  thread_fiber = caller;
   // The spawn transferred its capture cell to the runtime until the thunk
   // returned. [GC-ARC-PERCEUS] [MEM-FIBER-ISOLATION]
   osp_release(fiber->env);
@@ -197,11 +193,7 @@ static void *fiber_thread_func(void *arg) {
   // per-fiber sample attribution [PROF-COLLECT-REGISTRY]. No-op when inactive.
   osp_prof_thread_register(fiber->id, "fiber");
 
-  thread_fiber = fiber;
   run_with_parent_handlers(fiber);
-  // The handler stack is this thread's own; left behind, every fiber kept about
-  // 64 KiB for the life of the process. [CONCURRENCY-HANDLES]
-  __osprey_handler_stack_cleanup();
   runner_releasing_enter();
 
   pthread_mutex_lock(&fiber->mutex);

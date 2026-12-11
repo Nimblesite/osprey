@@ -490,6 +490,27 @@ theorem port_preserves_match {T E A : Type} (ok : T → A) (err : E → A) :
   | .success _ => rfl
   | .error _ => rfl
 
+/-! [EFFECTS-FIBER-PERFORM] A queued worker restores the caller's three stacks. -/
+
+structure FiberEvidence where
+  handlers : List Nat
+  finalizers : List Nat
+  owners : List Nat
+
+def runInSnapshot {T : Type} (caller : FiberEvidence) (snapshot : List Nat)
+    (worker : FiberEvidence → T × FiberEvidence) : T × FiberEvidence :=
+  ((worker ⟨snapshot, [], []⟩).1, caller)
+
+theorem queued_worker_cannot_access_caller_cleanup_stacks
+    (caller : FiberEvidence) (snapshot : List Nat) :
+    (runInSnapshot caller snapshot (fun observed => (observed, observed))).1 =
+      ⟨snapshot, [], []⟩ := rfl
+
+theorem queued_worker_restores_caller_evidence {T : Type}
+    (caller : FiberEvidence) (snapshot : List Nat)
+    (worker : FiberEvidence → T × FiberEvidence) :
+    (runInSnapshot caller snapshot worker).2 = caller := rfl
+
 /-! [MULTI-DECL-ABORT-RESULT] Joining an unreachable arm contributes no value. -/
 
 def joinNeverLeft {T : Type} : Sum Empty T → T
