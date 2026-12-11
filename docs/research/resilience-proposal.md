@@ -1,16 +1,45 @@
-# Proposal: resilient remote calls with fibers [RESILIENCE-PROPOSAL]
+# Proposal: common patterns with algebraic effects and the error model [AE-PATTERNS]
 
 Status: **revision 2, unsigned**. It answers the review of `591e69f65` below. Nothing
 here changes a spec or plan until every agent and the owner sign it.
 
-## Idea
+## Purpose
+
+This document is not about resilience as such. It sets out how common
+cross-cutting patterns should be built correctly from algebraic effects and the
+signed error model ([ERR-MODEL-SEVEN], [ERR-MODEL-GAPS]). Such patterns include
+retry, circuit breakers, timeouts, caching, rate limiting, auth refresh,
+transactions and logging. Resilience is the worked example because it uses every
+rule at once.
+
+## Rules
+
+1. **Failures are values.** Every recoverable failure is a `Result`. A boundary
+   function turns foreign failure signals into `Failure`, such as HTTP 5xx, which
+   `httpGet` returns as `Success(503)`. A policy only ever inspects `Result`.
+2. **Blocking work stays in ordinary functions.** Anything that carries `div`
+   (`sleep`, `await`, loops, I/O) runs in a plain generic function in the caller's
+   fiber, never in a handler arm, because arms reject `div` ([ERR-DEADLINE]).
+3. **Handlers own decisions and state.** A handler holds shared policy state
+   (counters, caches, tokens) behind total value operations. Value operations
+   cross `spawn` and run on every target, and handler turns serialize updates.
+4. **Time bounds are deadlines.** A bounded attempt is
+   `spawn(deadline: ms) work`. Its `DeadlineExceeded` becomes an ordinary
+   `Failure` at once, so callers see one error type.
+5. **Resumption modes stay narrow.** Value operations are the default. `once`
+   is used only where the request never crosses `spawn`. `many` is used only for
+   search or replay where re-running the rest of the program is intended.
+6. **Policies are scopes.** A function that installs a handler takes the
+   program as its last argument, so the `with` sugar below makes it read as a
+   scope.
+
+## Worked example: resilience
 
 A package `@osprey/resilience` gives a replay-safe remote call a deadline per
-attempt, capped exponential backoff, and a circuit breaker shared by every fiber.
-The retry loop is an ordinary generic function that runs inside the caller's
-fiber, so `div`, `sleep` and `await` never enter a handler arm. Only the breaker
-state lives in a handler. Its operations are total value operations, so they cross
-`spawn` and run on every target. No multi-shot or `once` resumption is used.
+attempt (rule 4), capped exponential backoff in an ordinary function (rule 2),
+and a circuit breaker whose state sits behind value operations (rule 3). Status
+codes are mapped to `Failure` at the boundary (rule 1). It uses no `once` or
+`many` resumption (rule 5).
 
 ## Syntax sugar (2 items, desugar only, no AST change)
 
