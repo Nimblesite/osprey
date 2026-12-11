@@ -134,9 +134,8 @@ unhandled-effect error. Deep resumption reinstalls the suspended activation and
 all intervening scopes for the resumed computation.
 
 ```ebnf
-instanceExpr ::= "instance" effectRef
 handlerTarget ::= effectRef | capabilityName
-handlerValue ::= "handler" [ "static" ] handlerTarget "{" clauses "}"
+handlerValue ::= "handler" [ "static" ] effectRef [ "as" identifier ] "{" clauses "}"
 maskExpr ::= "mask" handlerTarget "{" expr "}"
 clauses ::= { handlerArm } [ returnClause ] { handlerArm } [ finallyClause ] { handlerArm }
           | { handlerArm } finallyClause { handlerArm } [ returnClause ] { handlerArm }
@@ -144,29 +143,9 @@ returnClause ::= "return" identifier "=>" expr
 finallyClause ::= "finally" "=>" expr
 ```
 
-Here `capabilityName` resolves to an ordinary bound instance value; effect names resolve to declarations. ML replaces braces with layout. `instance` accepts a declaration/instantiation, not an existing `@capability` row reference. Block-scoped `handle` uses the same target and clauses as `handler`.
+`[EFFECTS-IDENTITY]` An effect's identity is its declaration, not its name: two modules that each declare `effect Fail<E>` have two effects, and a handler for one never catches the other. An effect is private to its module unless exported. The prelude declares no shared failure effect.
 
-`[EFFECTS-INSTANCE]` `let db = instance Store<T>` creates a fresh typed capability
-identity, without installing an implementation. `handler db { … }` / `handle db`
-installs one; `perform db.get(key)` selects only implementations of that identity.
-Unnamed `Store<T>` operations use the default identity for that instantiation.
-Handles may be passed and captured; their identity and lifetime remain in types.
-A named row entry `Store<T>@db` refers to that capability. A formal capability
-parameter binds the corresponding row identity; unrelated instances never unify.
-A fresh identity can escape only with its lifetime/requirements preserved, never
-as a claim that its future operations have already been handled.
-
-The compiler fixes each capability's identity at its `instance` site: the type
-is `Capability<E, #line:col>`, so two `instance` expressions never unify, even
-of the same effect. A capability name in `perform`, `handle`, `handler` or
-`mask` resolves lexically to a binding before any effect declaration. The
-static effect proof tracks each capability as its own requirement (rendered
-`Store@3:15.get` in diagnostics), and an unhandled capability operation is an
-ordinary unhandled-effect error. An effect form that names a binding whose type
-is not a capability is rejected. A compile-time handler (`handle static`) cannot
-answer a capability, because a capability is a runtime identity. At runtime each
-`instance` draws a fresh identity and the default identity is `0`. A handler
-answers only requests carrying its own identity.
+`[EFFECTS-INSTANCE]` An instance exists only as one entry into one handler: `handle Fail<ParseError> as cap { … }` binds `cap` for the handled code, and each entry mints a fresh runtime identity. `perform cap.die(e)` goes to that instance only. A parameter takes it as `cap: instance Fail<ParseError>`, keyed by the declaration. There is no free-standing `instance` expression. An instance is second-class, and so is any closure that captures one: it can be passed down and used, never returned, assigned to `mut`, stored, spawned or passed to C. No operation is ever performed on a dead handler.
 
 `[EFFECTS-MASK]` Default `mask E { body }` and ML `mask E` with an indented body
 skip one enclosing activation for that resolved effect instance while evaluating
@@ -330,17 +309,7 @@ supplies `Unit`. A control arm can run more code after a resume returns.
 Returning without resuming or transferring the continuation abandons its
 remainder and answers `B`. Value and abort arms have no usable continuation.
 
-`[EFFECTS-CONTINUATION-OWNERSHIP]` Bare `resume` denotes the continuation value in both flavors, including in tail position. It never implicitly calls or drops it. Default `resume()` and ML `resume ()` invoke with `Unit`; ML `resume value` supplies an argument. Returning bare `resume` transfers ownership into the answer and requires a compatible answer type; otherwise it is a type error.
-`let k = resume`, passing it to an owning parameter or capturing it in an
-escaping closure transfers ownership and removes the former owner's right to
-use it. Its type records input `R`, answer `B`, residual row, multiplicity and
-captured lifetimes. Latent resume effects and drop/finalizer effects are tracked separately: both explicit and implicit drop must discharge cleanup requirements at that site, or retain the required handler context through owned captures. Escaping cannot silently lose finalizer handlers. A once call consumes it; a many call borrows its reusable
-snapshot for one branch. An owning alias can outlive the original arm only
-when every captured resource permits that lifetime. Borrowed callbacks cannot
-retain it. A scope exit drops untransferred ownership; `drop(k)` explicitly
-drops an owned continuation. Transfer delays abandonment and cleanup until the
-new owner consumes or drops it. Ordinary copying of a continuation's ownership
-is rejected; reusable invocation does not imply unrestricted copying.
+`[EFFECTS-CONTINUATION-OWNERSHIP]` `resume` is second-class, like a handler instance: it is used inside its arm and cannot be captured by a closure, returned, stored or spawned. A continuation therefore never outlives the handlers, instances or `try` it was captured under. Returning without resuming drops it, running its cleanup.
 
 `[EFFECTS-RESUME-NESTING]` The continuation includes intervening suspended arm
 frames up to its answering handler. Their post-resume work settles from the
@@ -351,22 +320,23 @@ handlers and owned continuation transfer.
 ### Finalization `[EFFECTS-FINALIZATION]`
 
 `finally => cleanup` in a handler is a `Unit` cleanup clause. It runs exactly
-once when that activation's ownership ends, after normal completion, abandoned
-work or cancellation. It runs outside its own activation with cleanup's effects
-accounted for in the enclosing row. Cleanup cannot resume the dropped
-continuation. Cancellation cannot interrupt cleanup; scheduling is specified by
-[CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally).
+once when that activation ends: normal completion, abandonment, cancellation or
+an abort from the body, a `once` arm, or a `many` arm before it resumes. Every
+abort releases every captured environment on its way out. On normal completion
+the return clause runs first.
 
-On normal body completion, the return clause transforms the answer before the activation finalizer runs. Cleanup returns `Unit` and cannot replace that answer; any explicit outward control transfer during cleanup follows ordinary outer-handler semantics.
+`[EFFECTS-FINALLY-TOTAL]` A `finally` clause performs no control operation (no
+unhandled abort, `once` or `many` in its row) and has no `div`, so cleanup never
+raises a second failure or blocks forever. Cleanup that can fault handles it
+inside the clause with `try`. A handler arm has no `div` either; `resume` is not
+charged to the arm.
 
 A shared delimiting activation remains alive while any owned continuation or
 active branch retains it. Each independently owned inner branch scope finalizes
 once when that branch finishes or is abandoned; the shared activation finalizes
 once after its last owner is released. Capturing many does not implicitly clone
 an affine resource or copy a finalizer's authority to release a shared resource.
-Nested finalizers execute inner to outer. A finalizer that itself transfers
-control must still unwind the remaining outer finalizers; already-run cleanup
-is never repeated.
+Nested finalizers execute inner to outer, once each.
 
 Runtime handlers register their cleanup on a per-thread finalizer stack before
 the activation starts. Normal completion runs the top entry after the return
@@ -533,7 +503,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations. Independently, `replayable` may decorate either a value or control operation: the promise concerns repeating that operation when some enclosing continuation is replayed, not whether this operation captures a continuation itself. Control operations default to `once`. A value operation cannot claim `abort` or `many`; its normal return supplies one answer.
 
-`[MULTI-DECL-ABORT-RESULT]` An `abort` operation never returns to its perform site. Its written result type describes an unreachable result; use of that result does not make the operation resumable. The operation's arguments and the handler's answer type remain checked.
+`[MULTI-DECL-ABORT-RESULT]` An `abort` operation returns `never`, the bottom type with no values: it fits any expected type and nothing after it runs. Users may declare abort effects; a failure abort that becomes a `Result<T, E>` carries a declared error type ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)), while a control-flow abort such as `found(item: T)` carries any `T`.
 
 ## Handler obligations — [MULTI-HANDLE]
 
@@ -547,7 +517,9 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-HANDLE-MANY]` Each resume of a `many` continuation starts from the same captured remainder and returns that branch's handler answer. It does not rerun work performed before capture. The runtime must preserve the captured environment and handler scope independently for each branch.
 
-`[MULTI-HANDLE-MANY-LEXICAL]` Resumptions may be passed to callbacks or stored in an explicitly owned continuation value whose lifetime keeps the required frames and handler environment alive. Escape is governed by ownership and resource lifetime, not a blanket ban based on lambda syntax. Borrowed resumptions cannot escape their owner. The continuation-value surface is [EFFECTS-CONTINUATION-OWNERSHIP]; finalization is [EFFECTS-FINALIZATION].
+`[MULTI-HANDLE-MANY-ABORT]` An abort never returns, so it is replayable and fallible arithmetic is legal inside a `many` region. Every abort handler inside the region, `try` included, is reinstalled per resumption with a fresh instance, so each branch gets its own `Result`. An abort handled outside the `many` handler leaves through `resume`, ends every branch and drops each unfinished continuation with its cleanup.
+
+`[MULTI-HANDLE-MANY-FINALLY]` A `many` request inside a `finally` region answered by a handler outside it is a compile error: the region would release once per resumption. A `many` handler wholly inside the region is allowed. `many` does not compile under `--memory=ownership`, and no multishot continuation spans a fiber.
 
 ## Replayability — [MULTI-REPLAY]
 
