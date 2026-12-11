@@ -113,7 +113,7 @@ What it does not say: it does not show that a run answers. A per-function theore
 
 ## Theorems about emitted code [IR-LEAN-EMITTED]
 
-The checked-arithmetic gate retains the Osprey-generated definitions through `opt -O2` and translates the five checked functions. Its `tryMulAdd` examples cover an exact result, overflow in the product even when the mathematical sum fits, and overflow in the addition at both signed bounds. The ownership ledger theorem applies to every successful interpreter run of that function. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean) · [Gate](../../../scripts/proof/safety-ir-lean.sh)
+The checked-arithmetic gate retains the Osprey-generated definitions through `opt -O2` and translates the seven checked functions. Its `tryMulAdd` examples cover an exact result, overflow in the product even when the mathematical sum fits, and overflow in the addition at both signed bounds. The ownership ledger theorem applies to every successful interpreter run of that function. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean) · [Gate](../../../scripts/proof/safety-ir-lean.sh) Its `price` and `quoteCode` examples cover a declared error set: each failure is its own tagged case carrying the operands that failed, the match reaches a different arm for each, and a mutant that stores one error case under another's tag is rejected.
 
 `src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean` states theorems about `single_owner.test.osp`, for every input:
 

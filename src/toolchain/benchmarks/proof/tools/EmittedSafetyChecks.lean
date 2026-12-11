@@ -1,6 +1,6 @@
 /- [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] Theorems about the LLVM IR the Osprey
    compiler emits for `checkedAdd`, `checkedSub`, `checkedMul`, a squaring
-   `checkedMul(a, a)` and the two-operator expression `tryMulAdd`
+   `checkedMul(a, a)` the two-operator expression `tryMulAdd` and the declared error set `price` / `quoteCode`
    (`src/osprey/examples/proof/safety/checked_arith.osp`).
 
    `EmittedSafetyMod` is generated on every run by `scripts/proof/safety-ir-lean.sh`
@@ -153,5 +153,69 @@ theorem tryMulAdd_ledger (a b c : Int) (r : St) (v : Val)
     Good r ∧ OwnershipLedger.Safe (view r.mem) :=
   run_follows_ledger EmittedSafetyMod.module 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)»
     [.int a, .int b, .int c] St.empty r v St.empty_good done
+
+/-! ### [ERR-MODEL-SEVEN] `price` and `quoteCode`: a declared error set matched in full
+
+`price` returns one of three declared cases. Each failure is its own case with its own
+tag and carries the operands that failed; `quoteCode` reaches a different arm for each,
+so the emitted code never folds one error into another or into a made-up price. -/
+
+/-- A `Quote` block: `{ tag : i64 @ 0, first field @ 8, second field @ 16 }`. -/
+structure QuoteSeen where
+  tag : Option Val
+  first : Option Val
+  second : Option Val
+  liveHeap : Nat
+  deriving DecidableEq, Repr
+
+def observePrice (a b stock : Int) : Option QuoteSeen :=
+  match runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«price(i64,i64,i64)»
+      [.int a, .int b, .int stock] St.empty with
+  | .ok (.ptr blkIdx 0, after) => do
+    let blk ← after.mem[blkIdx]?
+    return ⟨blk.cells.lookup 0, blk.cells.lookup 8, blk.cells.lookup 16,
+      (after.mem.filter fun b => b.heap && b.live).length⟩
+  | _ => none
+
+/-- The value `quoteCode` returns and the heap blocks still live afterwards. -/
+def observeQuote (a b stock : Int) : Option (Int × Nat) :=
+  match runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
+      [.int a, .int b, .int stock] St.empty with
+  | .ok (.int n, after) => some (n, (after.mem.filter fun b => b.heap && b.live).length)
+  | _ => none
+
+theorem price_priced :
+    observePrice 3 4 1 = some ⟨some (.int 0), some (.int 12), none, 1⟩ := by kernel_rfl
+
+/-- `2^32 * 2^32` overflows: the case names both operands, not a product. -/
+theorem price_overflowed_keeps_operands :
+    observePrice 4294967296 4294967296 1 =
+      some ⟨some (.int 1), some (.int 4294967296), some (.int 4294967296), 1⟩ := by kernel_rfl
+
+/-- No stock is its own case, checked before the multiply, even when it would overflow. -/
+theorem price_out_of_stock :
+    observePrice 4294967296 4294967296 0 =
+      some ⟨some (.int 2), some (.int 4294967296), none, 1⟩ := by kernel_rfl
+
+theorem quoteCode_priced : observeQuote 3 4 1 = some (12, 0) := by kernel_rfl
+
+theorem quoteCode_overflowed : observeQuote 4294967296 4294967296 1 = some (-1, 0) := by
+  kernel_rfl
+
+theorem quoteCode_out_of_stock : observeQuote 3 4 0 = some (-2, 0) := by kernel_rfl
+
+theorem price_ledger (a b stock : Int) (r : St) (v : Val)
+    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«price(i64,i64,i64)»
+        [.int a, .int b, .int stock] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«price(i64,i64,i64)»
+    [.int a, .int b, .int stock] St.empty r v St.empty_good done
+
+theorem quoteCode_ledger (a b stock : Int) (r : St) (v : Val)
+    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
+        [.int a, .int b, .int stock] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
+    [.int a, .int b, .int stock] St.empty r v St.empty_good done
 
 end EmittedSafetyChecks

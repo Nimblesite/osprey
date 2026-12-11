@@ -1,9 +1,11 @@
 {
-  "all": 0.50,
-  "ir": 2.82,
+  "all": 0.60,
+  "ir": 3.38,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
+    "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: price",
+    "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: quoteCode",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeAdd",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeMul",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: safeSquare",

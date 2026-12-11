@@ -11,12 +11,30 @@ fn tryMulAdd(a, b, c) = match checkedMul(a, b) {
   Error { message } => Error { message: message }
 }
 
+// [ERR-MODEL-SEVEN] A declared error set: every way `price` can fail is its own case
+// carrying the operands that failed, and `quoteCode` matches all of them with no catch-all.
+type Quote = Priced { value: int } | Overflowed { left: int, right: int } | OutOfStock { wanted: int }
+
+fn price(a, b, stock) = match stock {
+  0 => OutOfStock { wanted: a }
+  _ => match checkedMul(a, b) {
+    Success { value } => Priced { value: value }
+    Error { message: _ } => Overflowed { left: a, right: b }
+  }
+}
+
+fn quoteCode(a, b, stock) = match price(a, b, stock) {
+  Priced { value } => value
+  Overflowed { left: _, right: _ } => -1
+  OutOfStock { wanted: _ } => -2
+}
+
 fn main() = match safeAdd(1, 2) {
   Success { value } => match safeSub(value, 1) {
     Success { value: v2 } => match safeMul(v2, 3) {
       Success { value: v3 } => match safeSquare(v3) {
         Success { value: v4 } => match tryMulAdd(v4, 1, 0) {
-          Success { value: v5 } => v5
+          Success { value: v5 } => quoteCode(v5, 1, 1)
           Error { message: _ } => 0
         }
         Error { message: _ } => 0
