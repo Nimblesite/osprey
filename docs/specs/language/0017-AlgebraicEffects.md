@@ -306,16 +306,14 @@ print(answering(|| => perform Ask.value()))
 `[EFFECTS-RESUME]` Inside a control arm, `resume(v)` supplies `R` and runs the
 captured remainder deeply; it returns that branch's answer `B`. `resume()`
 supplies `Unit`. A control arm can run more code after a resume returns.
-Returning without resuming or transferring the continuation abandons its
-remainder and answers `B`. Value and abort arms have no usable continuation.
+Returning without resuming abandons the remainder and answers `B`. Value and
+abort arms have no usable continuation.
 
 `[EFFECTS-CONTINUATION-OWNERSHIP]` `resume` is second-class, like a handler instance: it is used inside its arm and cannot be captured by a closure, returned, stored or spawned. A continuation therefore never outlives the handlers, instances or `try` it was captured under. Returning without resuming drops it, running its cleanup.
 
 `[EFFECTS-RESUME-NESTING]` The continuation includes intervening suspended arm
 frames up to its answering handler. Their post-resume work settles from the
-innermost live frame outward; crossing a handler boundary can make this differ
-from reversing perform-entry order. Preserve this behavior under nested partial
-handlers and owned continuation transfer.
+innermost live frame outward, including under nested partial handlers.
 
 ### Finalization `[EFFECTS-FINALIZATION]`
 
@@ -513,7 +511,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-HANDLE-ABORT-MODE]` The operation declaration determines its arm mode as specified in [Effect declarations](#effect-declarations). Unreachable branches cannot change an arm from value interpretation to continuation control.
 
-`[MULTI-HANDLE-ONCE]` Each `once` continuation is an affine owned value. Moving it transfers the right to resume; copying that right or consuming it twice is rejected. One resume on each alternative control-flow branch is permitted. Abandonment releases its captured resources.
+`[MULTI-HANDLE-ONCE]` A `once` arm may resume at most once on each execution path. Abandonment releases its captured resources.
 
 `[MULTI-HANDLE-MANY]` Each resume of a `many` continuation starts from the same captured remainder and returns that branch's handler answer. It does not rerun work performed before capture. The runtime must preserve the captured environment and handler scope independently for each branch.
 
@@ -531,7 +529,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-REPLAY-STATE]` Branches MUST NOT implicitly share mutable cells that were assumed isolated. Immutable state may be threaded through results. A handler implementing a `replayable` operation must establish the promised semantics from its operations and captures. Immutable captured values and explicitly threaded immutable branch state are the baseline; a mutable or external resource requires a checked replay-capable abstraction with specified share/snapshot behavior. An annotation alone cannot turn an arbitrary captured cell into such a resource. Static origin alone does not prove arbitrary captured state replayable. Discharge preserves this evidence even when state access becomes ordinary residual code and the original operation no longer appears in its row.
 
-`[MULTI-REPLAY-FIBER]` A reusable continuation MUST NOT duplicate a live fiber's execution, wait-queue membership or affine resources. Cross-fiber use requires an ownership-transfer protocol; implementations lacking it reject that use with the originating perform site. Serializing an arm is not proof that its continuation is safely cloneable.
+`[MULTI-REPLAY-FIBER]` A continuation stays within its fiber. Cross-fiber use is a compile error at the originating operation ([ERR-FIBER](0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber)).
 
 ## Cost model — [MULTI-COST]
 
@@ -561,7 +559,7 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[STAGE-FALSIFY]` Acceptance requires both-flavor tests for static/dynamic observational equivalence, shadowed captures and helpers, once-only ordered argument evaluation, wrong used/unused arm contracts, generic instances, cross-module resolution, nested regions, kernel residual effects, dependency-report precision and absence of static dispatch in IR. Shared higher-order code must work with both static and dynamic callbacks.
 
-`[MULTI-FALSIFY]` Acceptance requires an operation-level retry that does not repeat a later external action; rejection of unsafe replay; a pure search producing all alternatives; the same higher-order combinator serving affine and reusable operations; stored-continuation lifetime checks; independent branch state; finalization under resume, abandonment and cancellation; and target-specific capability tests. Compiler success or clean IR alone is insufficient: observable output and ownership must agree with the contracts.
+`[MULTI-FALSIFY]` Tests cover retry without duplicate external actions, rejection of unsafe replay and escaping `resume`, exhaustive search, independent branch state, affine and reusable operations through one combinator, and finalization on each backend.
 
 ## References — [STAGE-RESEARCH]
 
