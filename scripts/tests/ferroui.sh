@@ -21,7 +21,8 @@ ar rcs "$out/libferrouitest.a" "$out/appkit.o"
 export CPATH="$prefix/include" LIBRARY_PATH="$prefix/lib:$out" LD_LIBRARY_PATH="$prefix/lib" DYLD_LIBRARY_PATH="$prefix/lib"
 export PATH="$prefix/lib:$PATH"
 for project in "$root/src/osprey/packages/ferroui" "$suite"; do "$bin" "$project" --check --analyse --warnings-as-errors; done
-golden="$suite/goldens/$(uname -s | tr '[:upper:]' '[:lower:]')/window.png"
+case "$(uname -s)" in Darwin) system=darwin ;; Linux) system=linux ;; *) system=windows ;; esac
+golden="$suite/goldens/$system/window.png"
 for memory in gc arc; do
     python3 "$root/scripts/tests/ferroui_abi.py" "$bin" "$suite" "$prefix/include/ferroui.h" "$memory"
     shot="$out/window-$memory.png"
