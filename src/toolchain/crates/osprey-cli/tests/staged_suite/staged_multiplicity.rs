@@ -35,7 +35,7 @@ fn suspend_sites(source: &str) -> usize {
 const MIXED_ABORT: &str = r#"
 effect Job {
     control step: fn(int) -> int
-    control abort quit: fn(string) -> int
+    control abort quit: fn(string) -> never
 }
 fn run() = {
     let a = perform Job.step(1)
@@ -56,7 +56,11 @@ fn main() = {
 
 /// `MIXED_ABORT` with the `abort` keyword (and so the explicit `control`) removed.
 fn mixed_undeclared() -> String {
-    MIXED_ABORT.replacen("control abort quit", "quit", 1)
+    MIXED_ABORT.replacen(
+        "control abort quit: fn(string) -> never",
+        "quit: fn(string) -> int",
+        1,
+    )
 }
 
 #[test]
@@ -65,10 +69,8 @@ fn the_undeclared_control_pays_for_a_continuation_at_every_perform_site() {
     // way [STAGE-RESIDUE] is: an `abort` perform site must not allocate a
     // continuation, because the declaration says the arm never resumes.
     //
-    // That saving is the `control abort` item of
-    // docs/plans/algebraic-effects-and-structured-concurrency.md and is blocked on that plan's
-    // structured-concurrency work — see the test below for why. What is measurable
-    // NOW is the baseline it must beat: without the keyword, BOTH perform sites
+    // That saving is the evidence-passing item of docs/plans/error-model.md
+    // (Abort lowering). What is measurable NOW is the baseline it must beat: without the keyword, BOTH perform sites
     // pay, including the one whose arm never resumes. Pinning it here means the
     // phase-4 measurement is a comparison against a recorded number rather than
     // against a memory.
@@ -156,25 +158,6 @@ fn main() = {
         &["Parallel.forEach", "multiplicity"],
         "expected multiplicity-on-static rejection",
     ),
-    // an abort declaration is rejected until a dropped continuation unwinds.
-    // [MULTI-HANDLE-ABORT-MODE] [MULTI-COST-ABORT] `abort` inverts the meaning
-    // of a `resume`-free arm: it must ABANDON the region rather than substitute
-    // its value. Abandoning ends the suspended computation with `pthread_exit`,
-    // and a killed thread runs no epilogue — the discarded frames' owned heap
-    // operands are never released
-    // (docs/specs/language/0017-AlgebraicEffects.md, "Known limits of abandoning a
-    // region"). Compiling the arm under today's substituting rule would make
-    // the `perform` RETURN, which is the opposite of what the declaration says.
-    //
-    // So the declaration is rejected until the effects plan's structured-concurrency work
-    // supplies the unwinding.
-    // Rejecting is not a placeholder: it is the truthful answer, and the one
-    // the broken-code process requires over a silently wrong one.
-    (
-        MIXED_ABORT,
-        &["Job.quit", "unwind"],
-        "expected a truthful `abort`-not-yet-unwound rejection",
-    ),
     // [MULTI-DEFERRED] Multishot is a non-goal: `control many` is rejected at
     // its declaration, naming the operation, before any handler is checked.
     (
@@ -190,7 +173,11 @@ fn main() = {
     print("best=${best}")
 }
 "#,
-        &["Choice.pick", "`many`", "multishot continuations are not supported"],
+        &[
+            "Choice.pick",
+            "`many`",
+            "multishot continuations are not supported",
+        ],
         "expected the deferred `many` declaration to be rejected",
     ),
     // [MULTI-DEFERRED] `replayable` only governs replay, so it goes with `many`.
@@ -294,5 +281,38 @@ fn wasm32_names_the_once_continuation_it_cannot_yet_run() {
     assert!(
         err.contains("Async.await"),
         "the rejection must name Async.await, got: {err}"
+    );
+}
+
+#[test]
+fn an_abort_perform_has_no_returning_edge() {
+    // [MULTI-DECL-ABORT-RESULT] `Job.quit` returns `never`: its handler
+    // abandons the region, so the call is followed by `unreachable` and the
+    // `satAdd` after it is never reached. The undeclared control is the
+    // falsifier: there `quit` returns an `int` and the call does return.
+    // A handler call goes through a function pointer (`call … %rN(`); only ARC
+    // root stores may sit between it and the block's end.
+    let ends_in_unreachable = |ir: &str| {
+        let lines: Vec<&str> = ir.lines().map(str::trim).collect();
+        lines
+            .iter()
+            .enumerate()
+            .filter(|(_, line)| {
+                line.contains(" = call ") && line.contains(" %r") && !line.contains(" @")
+            })
+            .filter(|(at, _)| {
+                let rest = lines.get(at + 1..).unwrap_or_default();
+                rest.iter().find(|line| !line.starts_with("store ")) == Some(&"unreachable")
+            })
+            .count()
+    };
+    assert!(
+        ends_in_unreachable(&compile_staged(MIXED_ABORT)) > 0,
+        "the abort call must end its block"
+    );
+    assert_eq!(
+        ends_in_unreachable(&compile_staged(&mixed_undeclared())),
+        0,
+        "a returning control call keeps its edge"
     );
 }

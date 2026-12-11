@@ -3,7 +3,8 @@
 (** Resumption multiplicity — how many times an effect's request may be answered
     ([MULTI-AXIS], docs/specs/language/0017-AlgebraicEffects.md). The ML twin of
     `multiplicity.test.osp`, sharing its golden.
-    Implements [MULTI-AXIS], [MULTI-DECL], [MULTI-HANDLE-ONCE], [MULTI-COMPAT]. *)
+    Implements [MULTI-AXIS], [MULTI-DECL], [MULTI-DECL-ABORT-RESULT], [MULTI-HANDLE-ABORT],
+    [MULTI-HANDLE-ONCE], [MULTI-COMPAT]. *)
 
 effect Charge
     (** Settle `amount`. The handler may retry internally before answering, but
@@ -22,6 +23,15 @@ effect Audit
 effect Random
     (** A fresh draw. Bare `control` means `once` ([MULTI-DEFERRED]). *)
     control next : Unit => int
+
+(** Refuse a request outright. `abort` returns `never`: the arm's value answers
+    the whole region and nothing after the `perform` runs ([MULTI-DECL-ABORT-RESULT]). *)
+effect Refuse
+    control abort refuse : string => never
+
+(** Stop a search at the first hit, for any payload type. *)
+effect Found T
+    control abort hit : T => never
 
 (** The modifier words stay ordinary identifiers everywhere else, including as
     operation names — the contextual-keyword rule of [MULTI-DECL]. *)
@@ -146,9 +156,81 @@ contextualKeywordCase () =
         total == 15, abort == 115
     ]
 
+(** A `never` arm joins an `int` arm: the refusal fits any expected type.
+    The line after the refusal is dead, so it never reaches the audit. *)
+guardedAmount n = match n < 0
+    true =>
+        perform Audit.line "refusing ${toString n}\n"
+        perform Refuse.refuse "negative ${toString n}"
+        perform Audit.line "after refusing\n"
+        n
+    false => n
+
+(** The refusal unwinds `depth` frames, each holding a list of its own. *)
+nestedAmount (n, depth) = match depth
+    0 => guardedAmount n
+    _ =>
+        held = [depth, n]
+        length held + nestedAmount (n, depth - 1) - 2
+
+(** One guarded request: its answer and the audit transcript, which records
+    each run of the handler's `finally`. *)
+refusedAt (n, depth) =
+    mut transcript = ""
+    outcome =
+        handle Audit
+            line message => transcript := "${transcript}${message}"
+        handle Refuse
+            refuse why => Error(message = why)
+            finally => perform Audit.line "closed\n"
+        Success(value = nestedAmount (n, depth))
+    shown = match outcome
+        Success value => "ok ${toString value}"
+        Error message => "refused ${message}"
+    "${shown} ${transcript}"
+
+(** [MULTI-HANDLE-ABORT] an abort arm abandons the region at every depth: the
+    region answers with the arm's value, the dead line never runs, and the
+    `finally` runs exactly once on both the normal and the abandoned exit. *)
+abortAbandonsTheRegionCase () = checkAll "abort answers the region from any depth" [
+    refusedAt (5, 0) == "ok 5 closed\n",
+    refusedAt (0, 3) == "ok 0 closed\n",
+    refusedAt (-3, 0) == "refused negative -3 refusing -3\nclosed\n",
+    refusedAt (-7, 1) == "refused negative -7 refusing -7\nclosed\n",
+    refusedAt (-1, 4) == "refused negative -1 refusing -1\nclosed\n",
+    !contains (refusedAt (-9, 2)) "after refusing"
+]
+
+(** The first number over `limit`, found from inside a `forEachList` callback. *)
+firstOver (xs, limit) =
+    handle Found
+        hit x => "found ${toString x}"
+    forEachList (filterList xs (\x => x > limit), \x => perform Found.hit x)
+    "none over ${toString limit}"
+
+(** The first name containing `part`, under a `string` instantiation. *)
+firstNamed (names, part) =
+    handle Found
+        hit name => name
+    forEachList (filterList names (\name => contains name part), \name => perform Found.hit name)
+    "nobody"
+
+(** A generic abort leaves a callback early under each instantiation, and a
+    search that finds nothing returns the region's own value. *)
+abortLeavesACallbackCase () = checkAll "a generic abort stops the search at the first hit" [
+    firstOver ([1, 4, 9, 2], 3) == "found 4",
+    firstOver ([9, 1], 3) == "found 9",
+    firstOver ([1, 2], 3) == "none over 3",
+    firstOver ([], 0) == "none over 0",
+    firstNamed (["ada", "grace", "barbara"], "ra") == "grace",
+    firstNamed (["ada", "grace"], "z") == "nobody"
+]
+
 exactTests [
     { name = "a once arm retrying internally sends exactly one receipt", work = retrySendsOneReceiptCase },
     { name = "a once arm that declines to resume sends no receipt", work = declineSendsNoReceiptCase },
     { name = "one unannotated function serves both multiplicities", work = sharedAcrossMultiplicitiesCase },
-    { name = "abort, once, many and replayable stay legal identifiers", work = contextualKeywordCase }
+    { name = "abort, once, many and replayable stay legal identifiers", work = contextualKeywordCase },
+    { name = "an abort arm answers the region from any depth", work = abortAbandonsTheRegionCase },
+    { name = "a generic abort leaves a callback at the first hit", work = abortLeavesACallbackCase }
 ]

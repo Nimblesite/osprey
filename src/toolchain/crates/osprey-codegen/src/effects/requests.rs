@@ -60,7 +60,23 @@ pub(crate) fn gen_perform(
         operation,
         instance: &target.instance,
     };
-    dispatch_request(cg, &request, &sig, &site.op.ret, typed)
+    let answer = dispatch_request(cg, &request, &sig, &site.op.ret, typed)?;
+    Ok(if site.op.ret.is_named(osprey_types::names::NEVER) {
+        diverge(cg)
+    } else {
+        answer
+    })
+}
+
+/// An `abort` operation returns `never`: its handler abandons the region, so
+/// the call has no returning edge. The block ends in `unreachable`, and the
+/// code after it lowers into a fresh block no edge reaches, typed only so it
+/// stays well-formed IR. Implements [MULTI-DECL-ABORT-RESULT].
+fn diverge(cg: &mut Codegen) -> Value {
+    cg.emit("unreachable");
+    let dead = cg.fresh_label();
+    cg.start_block(&dead);
+    Value::never()
 }
 
 /// What one request asks for: the operation of an effect instantiation,

@@ -379,6 +379,25 @@ impl Value {
         Value::new("0", LType::I64)
     }
 
+    /// The value of an expression that cannot return: it reaches no join, so
+    /// [`crate::pattern`] drops it from every `phi` ([MULTI-DECL-ABORT-RESULT]).
+    pub(crate) fn never() -> Value {
+        Value {
+            inferred_type: Some(osprey_types::Type::con(
+                osprey_types::names::NEVER,
+                Vec::new(),
+            )),
+            ..Self::unit()
+        }
+    }
+
+    /// Whether this is [`Value::never`]: control never reaches its use.
+    pub(crate) fn is_never(&self) -> bool {
+        self.inferred_type
+            .as_ref()
+            .is_some_and(|ty| ty.is_named(osprey_types::names::NEVER))
+    }
+
     /// The checked payload type of a named generic container.
     pub(crate) fn element_type(&self, container: &str) -> Option<osprey_types::Type> {
         match self.inferred_type.as_ref()? {
