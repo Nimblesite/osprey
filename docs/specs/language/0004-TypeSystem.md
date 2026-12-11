@@ -1148,16 +1148,11 @@ does selects it:
   `mapSet(Map(), "a", None)` by the first `Map<string, Opt<T>>` arm. An
   `Opt<int>` arm selects none of them.
 
-A `Result` written without its type holds a value of one type argument only
-and is selected by that one: `Success { value: 7 }` by every
-`Result<int, E>` arm, `Failure { error: "bad" }` by every
-`Result<T, string>` arm. A `Result` whose type is known is selected by both
-arguments.
-
-A `Failure` whose payload is not a string, written without its type, holds a
-value of an error type that nothing names. No arm could select it by an
-exact type, so converting it to `any` is a compile error. Write its type
-first: `let failed: Result<int, Fault> = Failure { error: fault }`.
+A partly known `Result` is selected by its known type argument. For example,
+`Success { value: 7 }` matches `Result<int, E>` and a `Failure` with payload
+type `Fault` matches `Result<T, Fault>`. A fully known `Result` matches on
+both arguments. Partly known non-string failures are tracked in the
+[type-matching plan](../../plans/any-type-matching.md#semantics-still-open).
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same

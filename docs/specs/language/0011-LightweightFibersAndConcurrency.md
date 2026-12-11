@@ -59,7 +59,7 @@ let amount = await(share) ?: 0
 
 ## Deadlines and divergence [ERR-DEADLINE]
 
-Code that can run for ever is not algebraic. Divergence is the effect `div`: a function has it when it loops or recurses without a decreasing argument the checker sees, calls a `div` function, or calls an `extern` not declared total. The check is conservative.
+A function carries `div` when the checker cannot establish termination of a loop, recursion or blocking operation, or when it calls a `div` function or an `extern` without a totality declaration.
 
 - An algebraic body needs neither a deadline nor polls. `spawn e` is `Fiber<T>`.
 - A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, or the explicit daemon form `spawnDaemon(token) e`.
