@@ -72,3 +72,17 @@ After this, the two failure paths are one: an effect failure is a `Result` writt
 - Which proofs in `ir_proved` depend on the resumable `Arith` form, and how do they move without lowering `EMITTED IR PROVED`?
 - A fault-counting policy (record the fault, carry on with the wrapped value) is used by several tests. Is that a legitimate use this removes, or exactly the defect?
 - This is a breaking language change during stabilization mode. Is the safety argument enough to justify it now?
+
+## Critique received
+
+The first draft of this plan (commit `3a9fc29e8`, `arith-faults-abort.md`) covered `Arith` alone. NeonFx reviewed it on TMC and the user rejected its scope. The objections, recorded as made:
+
+- **Scope.** The draft fixed one effect and ducked the question it raised: should any failure in Osprey travel through an effect, or is `Result` the only failure channel?
+- **Same fake zero.** Requiring a `Result` answer moves `=> 0` to `?: 0`. A default is still one operator away.
+- **Lowering.** "Desugar to an early `Error` return" does not say how the transfer crosses helpers, `map`/`fold`, closures, [EFFECTS-FIELD-ROWS], ARC locals, `finally`, or regions with distinct `E` types.
+- **Device.** A GPU fault word has no operation or operands, races across lanes, and cannot run an arm. The draft's device clause promised a typed `Error` it cannot build.
+- **Existing mechanism.** [ARITH-EFFECT-ARMS](../specs/language/0037-ArithmeticEffects.md) already lets an `Arith` arm perform an outer `abort` operation while keeping wrapping and saturating policies. The draft removed those policies without weighing that.
+- **Unchecked ground.** The draft did not examine `osprey-codegen::conv` or the proofs in `ir_proved` that depend on the value-mode form. Neither claim has been verified yet.
+- **Effects as errors in general.** Handler capture can collide between libraries, a failure effect gives no first-class `List<Result>` or accumulation, an abort must unwind ARC frames, and `abort` outside a `many` region still needs a target capability on wasm32.
+
+None of these is answered above. The proposal section stands as the rejected second draft until a design answers every one of them.
