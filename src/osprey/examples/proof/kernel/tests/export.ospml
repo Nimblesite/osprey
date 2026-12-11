@@ -267,9 +267,10 @@ module ExportTests
     (** `∀ {α : Sort u₁} {β : Sort u₂} {φ : Sort u₃} {g : β → φ} {f : α → β},
         Bijective g → Bijective f → Bijective (g ∘ f)`, from Mathlib's source. *)
     composedBijection () =
-        Terms::pi ("α", sorted "u₁", Terms::pi ("β", sorted "u₂", Terms::pi ("φ", sorted "u₃",
-            Terms::pi ("g", Terms::pi ("x", BVar 1, BVar 1), Terms::pi ("f", Terms::pi ("x", BVar 3, BVar 3),
-                Terms::pi ("hg", bijective (BVar 3, BVar 2, BVar 1, "u₂", "u₃"),
-                    Terms::pi ("hf", bijective (BVar 5, BVar 4, BVar 1, "u₁", "u₂"),
-                        bijective (BVar 6, BVar 4, Terms::apps (Const "Function.comp" [level "u₁", level "u₂", level "u₃"], [BVar 6, BVar 5, BVar 4, BVar 3, BVar 2]), "u₁", "u₃"
-                        ))))))))
+        comp = Terms::apps (Const "Function.comp" [level "u₁", level "u₂", level "u₃"], [BVar 6, BVar 5, BVar 4, BVar 3, BVar 2])
+        goal = bijective (BVar 6, BVar 4, comp, "u₁", "u₃")
+        withHf = Terms::pi ("hf", bijective (BVar 5, BVar 4, BVar 1, "u₁", "u₂"), goal)
+        withHg = Terms::pi ("hg", bijective (BVar 3, BVar 2, BVar 1, "u₂", "u₃"), withHf)
+        withF = Terms::pi ("f", Terms::pi ("x", BVar 3, BVar 3), withHg)
+        withG = Terms::pi ("g", Terms::pi ("x", BVar 1, BVar 1), withF)
+        Terms::pi ("α", sorted "u₁", Terms::pi ("β", sorted "u₂", Terms::pi ("φ", sorted "u₃", withG)))

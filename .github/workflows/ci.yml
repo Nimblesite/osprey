@@ -1008,7 +1008,7 @@ jobs:
         run: tar -xf target/c-runtime-tests.tar -C src/toolchain/compiler/bin
 
       - name: C runtime suites with coverage
-        run: make -j"$(getconf _NPROCESSORS_ONLN)" _test_c_runtime
+        run: make -j2 _test_c_runtime
 
       - name: Hunt mock runtime and corpus tooling assertions
         run: make _test_hunt_mock

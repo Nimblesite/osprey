@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Check pinned OpenAI and Lean core proof exports [PROOF-RUNNABLE-LIBRARY]."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import json
 import os
@@ -428,11 +429,18 @@ def main():
         if not args.skip_lean:
             verify_lean(group)
     memories = ("gc", "arc", "wasm32") if args.memory == "all" else (args.memory,)
-    for memory in memories:
-        command = checker_command(args.compiler.resolve(), memory, args.reuse_binaries)
+    commands = [(memory, checker_command(args.compiler.resolve(), memory, args.reuse_binaries)) for memory in memories]
+    def verify_memory(item):
+        memory, command = item
         verify_contract(command)
         for group in groups:
             verify_group(command, group, memory)
+    if len(commands) > 1:
+        with ThreadPoolExecutor(max_workers=len(commands)) as pool:
+            for _ in pool.map(verify_memory, commands):
+                pass
+    else:
+        verify_memory(commands[0])
 
 
 if __name__ == "__main__":
