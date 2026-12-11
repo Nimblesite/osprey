@@ -4,7 +4,7 @@
 
 ## The guarantee — [ARITH-TOTAL]
 
-Arithmetic adds `Arith` to the effect row unless proved total. The row propagates to a `try` or a GPU combinator boundary. An unhandled row is a compile error. Zero-divisor and `MIN / -1` guards branch before the faulting instruction. `MIN % -1` is `0`.
+Arithmetic adds `Arith` to the effect row unless proved total. The row propagates to a `try` or a GPU combinator boundary. An unhandled row is a compile error. Zero-divisor and `intDiv(MIN, -1)` guards branch before the faulting instruction. `MIN % -1` is `0`.
 
 ## The model — [ARITH-EFFECT]
 

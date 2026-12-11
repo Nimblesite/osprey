@@ -302,14 +302,13 @@ theorem gpu_alloc_zero_succeeds :
 inductive ArithKind where
   | overflow | divideByZero | remainderByZero
 
-inductive GpuOutcome (T : Type) where
-  | ok : T → GpuOutcome T
-  | arithFault : ArithKind → GpuOutcome T
-  | declinedLaunch : Nat → GpuOutcome T
+inductive GpuKernelError where
+  | kernelFault : ArithKind → GpuKernelError
+  | backendFailure : String → GpuKernelError
 
-theorem gpu_arith_fault_ne_declined_launch {T : Type} (k : ArithKind) (reason : Nat) :
-    (GpuOutcome.arithFault k : GpuOutcome T) ≠ .declinedLaunch reason :=
-  fun h => GpuOutcome.noConfusion h
+theorem gpu_arith_fault_ne_declined_launch (k : ArithKind) (reason : String) :
+    GpuKernelError.kernelFault k ≠ .backendFailure reason :=
+  fun h => GpuKernelError.noConfusion h
 
 inductive KernelOp where
   | pureScalar | arith | localScalarAbort | dynamicEffect | controlOnce | controlMany | divOp | finallyClause | nonScalarAbort

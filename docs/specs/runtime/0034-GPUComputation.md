@@ -108,9 +108,21 @@ wte : Result<GpuBuffer<float32>, string> = gpuLoadTensor ("model.safetensors", "
 
 A kernel is an ordinary function or lambda over device scalars. Under [ERR-MODEL-SEVEN](../../plans/error-model.md), the five combinators below handle the kernel's `Arith` row on host and device ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery); proved in [`GpuTryProofs.lean`](../../research/error-model-evidence/GpuTryProofs.lean), [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean), [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `gpu_kernel_admits_only_safe_ops`).
 
+### Kernel failures — [GPU-KERNEL-FAILURE]
+
+`gpuMap`, `gpuZipWith`, `gpuFold`, `gpuScan` and `gpuFilter` use the same ordinary error union on host and device.
+
+```osprey
+type GpuKernelError = KernelFault { fault: ArithFault } | BackendFailure { reason: string }
+```
+
+An arithmetic fault that escapes the kernel becomes `Failure { error: KernelFault { fault } }`. The first fault follows [ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery). Backend initialization, compilation, allocation, dispatch and readback failures, including a declined forced-device launch, become `Failure { error: BackendFailure { reason } }` with the original reason. No failed operation publishes an output.
+
+[`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) (`gpu_arith_fault_ne_declined_launch`) proves the two error cases are distinct.
+
 ### `gpuMap` — [GPU-MAP]
 
-Maps each element independently and returns `Result<GpuBuffer<U>, ArithFault>`. `U` must satisfy [GPU-BUFFER-ELEM].
+Maps each element independently and returns `Result<GpuBuffer<U>, GpuKernelError>`. `U` must satisfy [GPU-BUFFER-ELEM].
 
 ```osprey
 fn squares(buf: GpuBuffer<int>) = gpuMap(buf, fn(x) => x * x)
@@ -122,7 +134,7 @@ squares (buf : GpuBuffer<int>) = gpuMap (buf, \x => x * x)
 
 ### `gpuFold` — [GPU-FOLD]
 
-Reduces a buffer into a scalar accumulator `U` and returns `Result<U, ArithFault>`. `combine` runs left to right. A device may reassociate only when it preserves the exact host outcome, including the first fault.
+Reduces a buffer into a scalar accumulator `U` and returns `Result<U, GpuKernelError>`. `combine` runs left to right. A device may reassociate only when it preserves the exact host outcome, including the first fault.
 
 ```osprey
 fn total(buf: GpuBuffer<int>) = gpuFold(buf, 0, fn(sum, x) => sum + x)
@@ -134,7 +146,7 @@ total (buf : GpuBuffer<int>) = gpuFold (buf, 0, \(sum, x) => sum + x)
 
 ### `gpuZipWith` — [GPU-ZIPWITH]
 
-Combines corresponding elements through a binary kernel and returns `Result<GpuBuffer<V>, ArithFault>`. The output length is the shorter input length.
+Combines corresponding elements through a binary kernel and returns `Result<GpuBuffer<V>, GpuKernelError>`. The output length is the shorter input length.
 
 ```osprey
 fn dot(xs: GpuBuffer<float>, ys: GpuBuffer<float>) = {
@@ -167,13 +179,13 @@ at (m, i) = gpuGet (m, i) ?: 0.0
 rowSum (m, r) = at (m, r * 3) + at (m, r * 3 + 1)
 ```
 
-### `gpuScan(buffer: GpuBuffer<T>, initial: T, combine: fn(T, T) -> T) -> Result<GpuBuffer<T>, ArithFault>` — [GPU-SCAN]
+### `gpuScan(buffer: GpuBuffer<T>, initial: T, combine: fn(T, T) -> T) -> Result<GpuBuffer<T>, GpuKernelError>` — [GPU-SCAN]
 
-Inclusive prefix scan: element `i` of the result is `combine` folded over the source through element `i`, seeded with `initial` — so the first element is `combine(initial, src[0])`, not `src[0]`, and the result always has the source's length. Scan is *the* classic parallel primitive — segmented scans and flag vectors are how nested data parallelism flattens onto flat hardware ([Blelloch, CACM 1996](https://doi.org/10.1145/227234.227246); [NESL](https://www.cs.cmu.edu/~scandal/nesl.html)). The order contract is `gpuFold`'s: element `i` is the left-to-right fold through `i` on every backend. A device backend may substitute the work-efficient parallel scan only where it reproduces the host's exact bytes, and falls back to the sequential order where it cannot. No device form exists yet: a forced-device launch declines with a visible declined-launch `Failure` whose open payload is distinct from `ArithFault` ([GPU-BACKEND-DEVICE]; [`GpuTryProofs.lean`](../../research/error-model-evidence/GpuTryProofs.lean), [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `gpu_arith_fault_ne_declined_launch`).
+Inclusive prefix scan: element `i` of the result is `combine` folded over the source through element `i`, seeded with `initial` — so the first element is `combine(initial, src[0])`, not `src[0]`, and the result always has the source's length. Scan is *the* classic parallel primitive — segmented scans and flag vectors are how nested data parallelism flattens onto flat hardware ([Blelloch, CACM 1996](https://doi.org/10.1145/227234.227246); [NESL](https://www.cs.cmu.edu/~scandal/nesl.html)). The order contract is `gpuFold`'s: element `i` is the left-to-right fold through `i` on every backend. A device backend may substitute the work-efficient parallel scan only where it reproduces the host's exact bytes, and falls back to the sequential order where it cannot. Today, forced-device launches decline under [GPU-BACKEND-DEVICE].
 
-### `gpuFilter(buffer: GpuBuffer<T>, predicate: fn(T) -> bool) -> Result<GpuBuffer<T>, ArithFault>` — [GPU-FILTER]
+### `gpuFilter(buffer: GpuBuffer<T>, predicate: fn(T) -> bool) -> Result<GpuBuffer<T>, GpuKernelError>` — [GPU-FILTER]
 
-Stream compaction: keeps the elements the pure predicate accepts, preserving source order. The host backend fills a source-length scratch buffer and publishes the kept prefix; a device backend implements the same contract with a scan-based compaction. No device form exists yet: a forced-device launch declines with a visible declined-launch `Failure` whose open payload is distinct from `ArithFault` ([GPU-BACKEND-DEVICE]; [`GpuTryProofs.lean`](../../research/error-model-evidence/GpuTryProofs.lean), [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `gpu_arith_fault_ne_declined_launch`).
+Stream compaction: keeps the elements the pure predicate accepts, preserving source order. The host backend fills a source-length scratch buffer and publishes the kept prefix; a device backend implements the same contract with a scan-based compaction. Today, forced-device launches decline under [GPU-BACKEND-DEVICE].
 
 ## Dense linear algebra
 
@@ -387,7 +399,7 @@ Each device-admissible kernel is compiled to the **device dialect**; host extrac
 
 The emitter lowers a kernel body from its AST: literals, parameters, captured uniforms, file-scope literal constants, `+ - * / %` and the comparisons, `&&`/`||` with the host's short circuit, unary minus and `!`, `intDiv`, `toFloat`, `abs`, `wrapAdd`/`wrapSub`/`wrapMul`, `sqrt`/`exp`/`ln`/`tanh` and every other function of [BUILTIN-MATH] and its sections, the `toFloat*`/`toInt*` conversions and the `floatBits` families, the bitwise builtins, `gpuLength` of a captured buffer, `gpuGet(buffer, index) ?: default` over a captured buffer, a `match` with `true`/`false` arms, an immutable `let`, a `fold` over a `range(start, end)` as an in-order loop, and calls to the program's own functions, inlined at the AST level with each scalar argument bound once and each lambda or named-function argument inlined wherever the helper calls it, in the scopes it closed over — so a reduction written through a higher-order helper (`addAll(size, fn(c) => …)`) keeps its device form. Everything else — a string, a list, a record, a computed function value (a record field or an unknown call result), a `fold` over anything but a range, recursion — **declines** in today's emitter: the kernel keeps its host lowering and its launch site records the reason. Under [ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery), device lowering adds `try`, `?:`, and kernel-local `Result` `match` via thread-private fault words. `gpuScan` and `gpuFilter` have no device form yet and decline as a whole.
 
-The runtime dispatches the kernel or selects the host loop. `gpuMap` and `gpuZipWith` dispatch by element, while `gpuFold` preserves host order. Fault-free launches can remain batched ([LLM-DISPATCH-BATCH]). A forced-device launch can be declined at runtime. The target error model requires a visible failure for that case. Its payload is open and distinct from a lane's `ArithFault` ([`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `gpu_arith_fault_ne_declined_launch`, [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean) `gpu_lowest_failing_index_host_eq_device`).
+The runtime dispatches the kernel or selects the host loop. `gpuMap` and `gpuZipWith` dispatch by element, while `gpuFold` preserves host order. Fault-free launches can remain batched ([LLM-DISPATCH-BATCH]). A declined forced-device launch follows [GPU-KERNEL-FAILURE](#kernel-failures--gpu-kernel-failure).
 
 #### Native arithmetic — [GPU-DEVICE-NATIVE]
 
