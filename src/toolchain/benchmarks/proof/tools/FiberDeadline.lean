@@ -91,10 +91,14 @@ theorem forever_is_not_algebraic (run : Nat → Tree Op B A)
 
 /-! Part two: the scheduler. -/
 
+inductive Exit where
+  | returned
+  | deadlineExceeded
+
 inductive Phase where
   | running (div : Bool) (left : Nat)
-  | cleaning (left : Nat)
-  | done
+  | cleaning (exit : Exit) (left : Nat)
+  | done (exit : Exit)
 
 structure World where
   clock : Nat
@@ -112,12 +116,12 @@ inductive FiberStep (K C d : Nat) : World → World → Prop
   | pollPass {t left m : Nat} : t < d →
       FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .running true K, m⟩
   | cancel {t left m c : Nat} {div : Bool} : d ≤ t → c ≤ C →
-      FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning c, m⟩
-  | ret {t left m c : Nat} {div : Bool} : c ≤ C →
-      FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning c, m⟩
-  | clean {t c m : Nat} : FiberStep K C d ⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning c, m⟩
-  | drop {t c m : Nat} : FiberStep K C d ⟨t, .cleaning c, m + 1⟩ ⟨t, .cleaning c, m⟩
-  | finish {t : Nat} : FiberStep K C d ⟨t, .cleaning 0, 0⟩ ⟨t, .done, 0⟩
+      FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning .deadlineExceeded c, m⟩
+  | ret {t left m c : Nat} {div : Bool} : (div = false ∨ t < d) → c ≤ C →
+      FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning .returned c, m⟩
+  | clean {exit : Exit} {t c m : Nat} : FiberStep K C d ⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit c, m⟩
+  | drop {exit : Exit} {t c m : Nat} : FiberStep K C d ⟨t, .cleaning exit c, m + 1⟩ ⟨t, .cleaning exit c, m⟩
+  | finish {exit : Exit} {t : Nat} : FiberStep K C d ⟨t, .cleaning exit 0, 0⟩ ⟨t, .done exit, 0⟩
 
 /-- A step of anything else: the clock may move forward, this fiber does not change. -/
 inductive Tick : World → World → Prop
@@ -142,8 +146,8 @@ def Settled (d : Nat) (w : World) : Prop := d ≤ w.clock ∨ Algebraic w.phase
 def fuel (C : Nat) (w : World) : Nat :=
   match w.phase with
   | .running _ left => (C + 2) + w.copies + left + left
-  | .cleaning c => (c + 1) + w.copies
-  | .done => 0
+  | .cleaning _ c => (c + 1) + w.copies
+  | .done _ => 0
 
 variable {K C d : Nat}
 
@@ -166,7 +170,7 @@ theorem fiber_step_keeps_settled {w w' : World} (step : FiberStep K C d w w')
   | resume _ => exact settled.elim .inl fun alg => .inr (algebraic_running alg)
   | pollPass _ => exact settled.elim .inl fun alg => alg.elim
   | cancel _ _ => exact .inr trivial
-  | ret _ => exact .inr trivial
+  | ret _ _ => exact .inr trivial
   | clean => exact .inr trivial
   | drop => exact .inr trivial
   | finish => exact .inr trivial
@@ -208,9 +212,9 @@ theorem fiber_step_burns_fuel {w w' : World} (step : FiberStep K C d w w')
       (fun expired => absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _))
       (fun alg => alg.elim)
   | cancel _ bound => exact cleanup_fits bound
-  | ret bound => exact cleanup_fits bound
-  | @clean t c m => exact Nat.add_lt_add_right (Nat.lt_succ_self (c + 1)) m
-  | @drop t c m => exact Nat.lt_succ_self _
+  | ret _ bound => exact cleanup_fits bound
+  | @clean _ t c m => exact Nat.add_lt_add_right (Nat.lt_succ_self (c + 1)) m
+  | @drop _ t c m => exact Nat.lt_succ_self _
   | finish => exact Nat.succ_pos 0
 
 theorem tick_keeps_fuel {w w' : World} (step : Tick w w') : fuel C w' = fuel C w := by
@@ -235,7 +239,7 @@ theorem fuel_at_most {t left m : Nat} {div : Bool} (inBudget : left ≤ K) :
     fuel C ⟨t, .running div left, m⟩ ≤ (C + 2) + m + K + K :=
   Nat.add_le_add (Nat.add_le_add_left inBudget _) inBudget
 
-theorem no_fuel_is_done {w : World} (empty : fuel C w = 0) : w.phase = .done := by
+theorem no_fuel_is_done {w : World} (empty : fuel C w = 0) : ∃ exit, w.phase = .done exit := by
   cases w with
   | mk t p m =>
     cases p with
@@ -243,8 +247,8 @@ theorem no_fuel_is_done {w : World} (empty : fuel C w = 0) : w.phase = .done := 
       have base : C + 2 = 0 :=
         (Nat.add_eq_zero_iff.mp (Nat.add_eq_zero_iff.mp (Nat.add_eq_zero_iff.mp empty).1).1).1
       exact nomatch base
-    | cleaning c => exact nomatch (Nat.add_eq_zero_iff.mp empty).1
-    | done => rfl
+    | cleaning _ c => exact nomatch (Nat.add_eq_zero_iff.mp empty).1
+    | done exit => exact ⟨exit, rfl⟩
 
 theorem nothing_left {n k : Nat} (fits : n + k ≤ n) : k = 0 := by
   cases k with
@@ -255,12 +259,12 @@ theorem nothing_left {n k : Nat} (fits : n + k ≤ n) : k = 0 := by
 
 /-- Liveness with a bound: after `fuel` of its own steps a settled fiber is done. -/
 theorem terminal_within_bound {w w' : World} {n : Nat} (run : Run K C d w n w')
-    (settled : Settled d w) (enough : fuel C w ≤ n) : w'.phase = .done :=
+    (settled : Settled d w) (enough : fuel C w ≤ n) : ∃ exit, w'.phase = .done exit :=
   no_fuel_is_done (nothing_left (Nat.le_trans (steps_bounded run settled) enough))
 
 /-- Algebraic code stops on its own: no deadline, no poll, no clock in the statement. -/
 theorem algebraic_needs_no_deadline {w w' : World} {n : Nat} (run : Run K C d w n w')
-    (alg : Algebraic w.phase) (enough : fuel C w ≤ n) : w'.phase = .done :=
+    (alg : Algebraic w.phase) (enough : fuel C w ≤ n) : ∃ exit, w'.phase = .done exit :=
   terminal_within_bound run (.inr alg) enough
 
 /-- `div` code before its deadline has no bound: it can take any number of steps. -/
@@ -271,12 +275,12 @@ theorem diverging_unbounded_before_deadline {t m : Nat} (early : t < d) :
   | n + 2, _ => .fiber (.pollPass early) (diverging_unbounded_before_deadline early (n + 1) K)
 
 /-- A finished fiber takes no further step. -/
-theorem done_is_final {t m : Nat} {w' : World} : ¬ FiberStep K C d ⟨t, .done, m⟩ w' :=
+theorem done_is_final {exit : Exit} {t m : Nat} {w' : World} : ¬ FiberStep K C d ⟨t, .done exit, m⟩ w' :=
   fun step => nomatch step
 
 /-- Every copy was released by the time the fiber is done: nothing is left to resume. -/
-theorem done_holds_no_copies {w w' : World} (step : FiberStep K C d w w')
-    (finished : w'.phase = .done) : w'.copies = 0 := by
+theorem done_holds_no_copies {exit : Exit} {w w' : World} (step : FiberStep K C d w w')
+    (finished : w'.phase = .done exit) : w'.copies = 0 := by
   cases step with
   | finish => rfl
   | work => exact nomatch finished
@@ -284,7 +288,7 @@ theorem done_holds_no_copies {w w' : World} (step : FiberStep K C d w w')
   | resume _ => exact nomatch finished
   | pollPass _ => exact nomatch finished
   | cancel _ _ => exact nomatch finished
-  | ret _ => exact nomatch finished
+  | ret _ _ => exact nomatch finished
   | clean => exact nomatch finished
   | drop => exact nomatch finished
 
@@ -303,7 +307,7 @@ theorem expired_copies_frozen {w w' : World} (step : FiberStep K C d w w')
   | resume early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
   | pollPass _ => rfl
   | cancel _ _ => rfl
-  | ret _ => rfl
+  | ret _ _ => rfl
   | clean => exact absurd trivial still
   | drop => exact absurd trivial still
   | finish => exact absurd trivial still
@@ -311,18 +315,29 @@ theorem expired_copies_frozen {w w' : World} (step : FiberStep K C d w w')
 /-- At or after the deadline a fiber still in its own code can always be cancelled, at a
     poll, a clone or a resume alike. -/
 theorem expired_can_cancel {t left m : Nat} {div : Bool} (expired : d ≤ t) :
-    FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning 0, m⟩ :=
+    FiberStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning .deadlineExceeded 0, m⟩ :=
   .cancel expired (Nat.zero_le C)
 
+/-- Equality belongs to expiry, even if the worker's next instruction would return. -/
+theorem expired_return_rejected {t left m c : Nat} (expired : d ≤ t) :
+    ¬ FiberStep K C d ⟨t, .running true left, m⟩ ⟨t, .cleaning .returned c, m⟩ := by
+  intro step
+  cases step with
+  | ret eligible _ =>
+    exact eligible.elim (fun impossible => nomatch impossible) (Nat.not_lt_of_ge expired)
+
 /-- An unfinished fiber can always take a step: it cannot hang short of `done`. -/
-theorem not_done_can_step {t m : Nat} {p : Phase} (unfinished : p ≠ .done) :
+theorem not_done_can_step {t m : Nat} {p : Phase} (unfinished : ∀ exit, p ≠ .done exit) :
     ∃ w', FiberStep K C d ⟨t, p, m⟩ w' :=
   match p, m, unfinished with
-  | .running _ _, _, _ => ⟨_, .ret (c := 0) (Nat.zero_le C)⟩
-  | .cleaning (_ + 1), _, _ => ⟨_, .clean⟩
-  | .cleaning 0, _ + 1, _ => ⟨_, .drop⟩
-  | .cleaning 0, 0, _ => ⟨_, .finish⟩
-  | .done, _, isDone => absurd rfl isDone
+  | .running false _, _, _ => ⟨_, .ret (.inl rfl) (Nat.zero_le C)⟩
+  | .running true _, _, _ =>
+    if early : t < d then ⟨_, .ret (.inr early) (Nat.zero_le C)⟩
+    else ⟨_, expired_can_cancel (Nat.le_of_not_gt early)⟩
+  | .cleaning _ (_ + 1), _, _ => ⟨_, .clean⟩
+  | .cleaning _ 0, _ + 1, _ => ⟨_, .drop⟩
+  | .cleaning _ 0, 0, _ => ⟨_, .finish⟩
+  | .done exit, _, isDone => absurd rfl (isDone exit)
 
 theorem fiber_step_keeps_stopped {w w' : World} (step : FiberStep K C d w w')
     (stopped : Stopped w.phase) : Stopped w'.phase := by
@@ -332,7 +347,7 @@ theorem fiber_step_keeps_stopped {w w' : World} (step : FiberStep K C d w w')
   | resume _ => exact stopped.elim
   | pollPass _ => exact stopped.elim
   | cancel _ _ => exact stopped.elim
-  | ret _ => exact stopped.elim
+  | ret _ _ => exact stopped.elim
   | clean => exact trivial
   | drop => exact trivial
   | finish => exact trivial
@@ -369,7 +384,7 @@ theorem still_running_spent {w w' : World} {n left left' : Nat} {div div' : Bool
     | pollPass early => exact absurd (Nat.lt_of_lt_of_le early expired) (Nat.lt_irrefl _)
     | cancel _ _ =>
       exact absurd (show Stopped (Phase.running div' left') from still ▸ run_keeps_stopped rest trivial) id
-    | ret _ =>
+    | ret _ _ =>
       exact absurd (show Stopped (Phase.running div' left') from still ▸ run_keeps_stopped rest trivial) id
     | clean => exact nomatch start
     | drop => exact nomatch start
@@ -384,7 +399,7 @@ theorem cancellation_delivered {w w' : World} {n left : Nat} {div : Bool}
   | .running _ left' =>
     absurd (Nat.lt_of_lt_of_le more (Nat.le_trans (Nat.le_add_right n left')
       (still_running_spent run expired start stillPhase))) (Nat.lt_irrefl _)
-  | .cleaning _ => trivial
-  | .done => trivial
+  | .cleaning _ _ => trivial
+  | .done _ => trivial
 
 end FiberDeadline

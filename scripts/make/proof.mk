@@ -303,16 +303,19 @@ FIBER_WAKE_MARK := : Runs w g → w.waits f c →
 # algebraic or past its deadline stops within a bound, whatever continuation copies it holds.
 FIBER_DEADLINE_THEOREMS := forever_is_not_algebraic fiber_step_burns_fuel steps_bounded fuel_at_most terminal_within_bound
 FIBER_DEADLINE_THEOREMS += algebraic_needs_no_deadline diverging_unbounded_before_deadline done_is_final done_holds_no_copies
-FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered expired_copies_frozen expired_can_cancel
+FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered expired_copies_frozen expired_can_cancel expired_return_rejected
 # The mutants: the poll loses its deadline check, cleanup loops, and cloning a continuation is free.
 FIBER_NOCHECK_EDIT := s/| pollPass {t left m : Nat} : t < d →/| pollPass {t left m : Nat} :/
 FIBER_NOCHECK_MARK := | pollPass {t left m : Nat} :
-FIBER_CLEANLOOP_EDIT := s/⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning c, m⟩/⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning (c + 1), m⟩/
-FIBER_CLEANLOOP_MARK := ⟨t, .cleaning (c + 1), m⟩ ⟨t, .cleaning (c + 1), m⟩
+FIBER_CLEANLOOP_EDIT := s/⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit c, m⟩/⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit (c + 1), m⟩/
+FIBER_CLEANLOOP_MARK := ⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit (c + 1), m⟩
 FIBER_FREECLONE_EDIT := s/⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩/⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩/
 FIBER_FREECLONE_MARK := ⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩
 FIBER_LATERESUME_EDIT := s/| resume {t left m : Nat} {div : Bool} : t < d →/| resume {t left m : Nat} {div : Bool} : t ≤ d →/
 FIBER_LATERESUME_MARK := | resume {t left m : Nat} {div : Bool} : t ≤ d →
+
+FIBER_LATERETURN_EDIT := s/(div = false ∨ t < d) → c ≤ C →/c ≤ C →/
+FIBER_LATERETURN_MARK := | ret {t left m c : Nat} {div : Bool} : c ≤ C →
 
 _test_fiber_proofs: $(PROOF_BATCH_TARGETS)
 	$(MAKE) _check_fiber_proofs
@@ -358,3 +361,4 @@ _check_fiber_proofs:
 	$(call kernel_rejects_mutant,FiberDeadline,cleanloop,$(FIBER_CLEANLOOP_EDIT),$(FIBER_CLEANLOOP_MARK),cleanup loops for ever)
 	$(call kernel_rejects_mutant,FiberDeadline,freeclone,$(FIBER_FREECLONE_EDIT),$(FIBER_FREECLONE_MARK),cloning a continuation spends no budget)
 	$(call kernel_rejects_mutant,FiberDeadline,lateresume,$(FIBER_LATERESUME_EDIT),$(FIBER_LATERESUME_MARK),a resume at the deadline itself is let through)
+	$(call kernel_rejects_mutant,FiberDeadline,latereturn,$(FIBER_LATERETURN_EDIT),$(FIBER_LATERETURN_MARK),a normal return at the deadline itself is let through)
