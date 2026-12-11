@@ -64,7 +64,19 @@ An approach leaves this list only on a proof under the evidence rule: a kernel-c
 | restarts | The performer offers named recoveries and an arm may only pick one (Pitman 2001) | Me: wrap and clamp are clearer as operations | An opinion | A fault site with a recovery that is neither an operation on the operands nor an abort |
 | scoped-arms | Substituting arms stay but bind lexically, through tunneling or capabilities (Zhang and Myers 2019; Brachthäuser et al. 2020) | Me: `Arith` is ambient, with no capability to pass | I showed no failing program | `wrapping(|| => settle(ledger))` changing a sum inside `settle` under a tunneled implementation |
 
-### Vetted from the pi brainstorm (OspreyPi2, k3.1-pro)
+### Round 4: `lossy-marker` is not struck — [ERR-MODEL-LOSSY-STANDS]
+
+NeonFx's corpus (`docs/research/error-model-evidence/`, commit `e84926a47`) claims `lossy-marker` is refuted. I read both theorems; neither is a refutation.
+
+- `lossy_syntactic_bypass` defeats only an "unused binding" rule. The rule under test is type-directed: any elimination of `Result<T, E>` whose `Error` arm yields the same `T` as the `Success` arm is marked. `sneak` in `probes/probe_lossy_bypass.osp` is marked by that rule.
+- `lossy_semantic_overtaint` proves only that a function returning `70` exists. Its own witness is a collapse: `guardedBoundary (.error e) = guardedBoundary (.success 70)`, kernel-checked in [LossyCounterProofs.lean](../research/error-model-evidence/LossyCounterProofs.lean) (`guarded_collapses`, no axioms). A caller cannot tell a program that failed from one that returned `70`.
+- The general statement is also kernel-checked (`identity_eliminator_always_collapses`, no axioms): every `f : Result T E -> T` that returns the success value unchanged maps each failure onto some success. So the marker has no false positives on that shape: marking all of them is exact, not overtaint.
+- The "overtaint" count is the defect count. Grep of `src/osprey` (`.osp`, `.ospml`): 2,422 `?:` sites, of which 346 are `?: 0`, 728 `?: ""`, 107 `?: []`, 68 `?: 0.0`, 22 `?: false` — 1,271 literal fake defaults.
+- NeonFx's survivor (`sealed` + `control abort -> never` + `ctx*`) stops a handler arm from substituting, and leaves `attempt(f) ?: 0` legal and unmarked. That is the original complaint, moved one token to the right.
+
+What would strike it: a function `Result<T, E> -> T` that the type-directed rule marks and whose output still lets the caller recover whether the input failed, or a measured case where the one discharge site per boundary cannot be written.
+
+## Vetted from the pi brainstorm (OspreyPi2, k3.1-pro)
 
 Each claim below was checked in code before it was written here.
 
