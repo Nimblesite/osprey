@@ -1,0 +1,207 @@
+#!/usr/bin/env bash
+# [ERR-MODEL-SEVEN] Replay error-model Lean proofs directly in Osprey's own proof
+# kernel (`check-batch.gc`, `check-batch.arc`, `check-batch.wasm`) and reject
+# broken mutants. Compiles temporary .olean/.ndjson strictly into $TMPDIR.
+set -euo pipefail
+
+here="$(cd "$(dirname "$0")" && pwd)"
+root="$(cd "$here/../../.." && pwd)"
+tools="$root/src/toolchain/benchmarks/proof/tools"
+build="$(mktemp -d "${TMPDIR:-/tmp}/osprey-kernel-replay.XXXXXX")"
+trap 'rm -rf "$build"' EXIT
+
+for bin in check-batch.gc check-batch.arc check-batch.wasm; do
+  if [[ ! -f "$root/target/proof/openai/$bin" ]]; then
+    echo "Missing $root/target/proof/openai/$bin — building proof batch checkers..."
+    make -C "$root" _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm >/dev/null
+    break
+  fi
+done
+
+python3 -u - "$root" "$tools" "$here" "$build" <<'PY'
+import os, re, subprocess, sys, pathlib, time
+from concurrent.futures import ThreadPoolExecutor
+
+root = pathlib.Path(sys.argv[1])
+tools = pathlib.Path(sys.argv[2])
+here = pathlib.Path(sys.argv[3])
+build = pathlib.Path(sys.argv[4])
+
+exporter = subprocess.check_output(["lake", "env", "which", "lean4export"], cwd=tools, text=True).strip()
+base_lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], cwd=tools, text=True).strip()
+env = dict(os.environ, LEAN_PATH=f"{build}:{base_lean_path}")
+
+def public_theorems(src: pathlib.Path):
+    ns, thms = [], []
+    for line in src.read_text().splitlines():
+        m_ns = re.match(r'^namespace\s+(\S+)', line)
+        m_end = re.match(r'^end\s+(\S+)', line)
+        m_thm = re.match(r'^(?:private\s+)?theorem\s+([A-Za-z0-9_.\']+)', line)
+        if m_ns:
+            ns.append(m_ns.group(1))
+        elif m_end and ns and ns[-1] == m_end.group(1):
+            ns.pop()
+        elif m_thm and not line.startswith("private"):
+            thms.append((".".join(ns) + "." if ns else "") + m_thm.group(1))
+    return thms
+
+ALLOWED_AXIOMS = {"none", "propext", "Quot.sound", "Classical.choice"}
+
+def check_module(mod: str, src: pathlib.Path, require_zero_axioms: bool, only=None, backends=("gc", "arc", "wasm")):
+    olean = build / f"{mod}.olean"
+    subprocess.check_call(["lean", "-o", str(olean), str(src)], env=env, stdout=subprocess.DEVNULL)
+    thms = list(only) if only is not None else public_theorems(src)
+    assert thms, f"No public theorems in {src}"
+
+    def export_one(thm):
+        nd = build / f"{thm}.ndjson"
+        p = subprocess.run([exporter, mod, "--", thm], env=env, capture_output=True, text=True, check=True)
+        nd.write_text(p.stdout)
+        return thm, nd
+
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        exported = list(ex.map(export_one, thms))
+
+    total_replays = 0
+    axioms_seen = set()
+    for backend in backends:
+        def replay_one(item):
+            thm, nd = item
+            if backend == "wasm":
+                c = subprocess.run(
+                    ["node", "--stack-size=4096", str(root / "scripts/proof/proof-batch-wasm.mjs"),
+                     str(root / "target/proof/openai/check-batch.wasm"), str(build)],
+                    input=f"{thm}.ndjson\t{thm}\n", capture_output=True, text=True
+                )
+            else:
+                c = subprocess.run(
+                    [str(root / f"target/proof/openai/check-batch.{backend}")],
+                    input=f"{nd}\t{thm}\n", capture_output=True, text=True
+                )
+            out = c.stdout.strip()
+            prefix = f"PASS {thm} | axioms: "
+            if c.returncode != 0 or not out.startswith(prefix):
+                return thm, False, out or c.stderr.strip()
+            ax = out[len(prefix):].strip()
+            ax_set = {x.strip() for x in ax.split(",") if x.strip()}
+            if require_zero_axioms and ax != "none":
+                return thm, False, f"expected axioms: none, got: {ax}"
+            if not ax_set.issubset(ALLOWED_AXIOMS):
+                return thm, False, f"disallowed axiom: {ax}"
+            return thm, True, ax
+
+        with ThreadPoolExecutor(max_workers=8) as ex:
+            results = list(ex.map(replay_one, exported))
+        bad = [r for r in results if not r[1]]
+        if bad:
+            for thm, _, msg in bad:
+                print(f"FAIL [{backend}] {thm}: {msg}", file=sys.stderr)
+            sys.exit(1)
+        for _, _, ax in results:
+            axioms_seen.add(ax)
+        total_replays += len(results)
+    print(f"PASS {mod:28s}: {len(thms):2d}/{len(thms):2d} theorems x {len(backends)} Osprey kernels ({total_replays:3d} replays) | axioms={sorted(axioms_seen)}")
+    return len(thms), total_replays
+
+t0 = time.perf_counter()
+total_thms = 0
+total_replays = 0
+
+# 1. ErrorModelKernelProofs: 100% axioms: none across gc, arc, wasm
+n, r = check_module("ErrorModelKernelProofs", here / "ErrorModelKernelProofs.lean", require_zero_axioms=True)
+total_thms += n; total_replays += r
+
+# 2. LossyCounterProofs: 100% across gc, arc, wasm (none / propext)
+n, r = check_module("LossyCounterProofs", here / "LossyCounterProofs.lean", require_zero_axioms=False)
+total_thms += n; total_replays += r
+
+# 3. Draft7AdversarialProofs: 100% across gc, arc, wasm (none / propext / Quot.sound)
+n, r = check_module("Draft7AdversarialProofs", here / "Draft7AdversarialProofs.lean", require_zero_axioms=False)
+total_thms += n; total_replays += r
+
+# 4. TrySurfaceProofs headline surface theorems across gc, arc, wasm
+n, r = check_module(
+    "TrySurfaceProofs",
+    here / "TrySurfaceProofs.lean",
+    require_zero_axioms=False,
+    only=[
+        "TrySurface.try_reifies_fault",
+        "TrySurface.try_reifies_value",
+        "TrySurface.try_never_faults",
+        "TrySurface.try_fault_is_not_a_success",
+        "TrySurface.try_passes_user_abort",
+        "TrySurface.elvis_lazy",
+        "TrySurface.try_elvis_passes_user_abort",
+        "TrySurface.A_limit_accepted",
+        "TrySurface.B_limit_rejected",
+        "TrySurface.precedence_dispute_never_runs_wrong",
+        "TrySurface.new_case_breaks_every_strict_match",
+        "TrySurface.catch_all_takes_the_new_case",
+        "TrySurface.strict_match_runs_the_named_arm",
+    ],
+)
+total_thms += n; total_replays += r
+
+# 5. GpuTryProofs headline pure theorems across gc, arc, wasm
+n, r = check_module(
+    "GpuTryProofs",
+    here / "GpuTryProofs.lean",
+    require_zero_axioms=False,
+    only=[
+        "GpuTryProofs.ArithKind.code_bounds",
+        "GpuTryProofs.ArithKind.code_injective",
+        "GpuTryProofs.gpu_try_never_swallows_user_abort",
+        "GpuTryProofs.unpack_pack_roundtrip",
+        "GpuTryProofs.reduceAtomicMin_swap",
+    ],
+)
+total_thms += n; total_replays += r
+
+# 6. ResumeAtDeadline: 100% axioms: none across gc, arc, wasm
+subprocess.check_call(["lake", "build", "FiberDeadline"], cwd=tools, stdout=subprocess.DEVNULL)
+n, r = check_module("ResumeAtDeadline", here / "probes/ResumeAtDeadline.lean", require_zero_axioms=True)
+total_thms += n; total_replays += r
+
+# 5. Reject 4 broken mutants of ErrorModelKernelProofs.lean
+src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
+mutants = [
+    ("nonsticky-gpu",
+     "  | .none => incoming\n  | other => other",
+     "  | .none => incoming\n  | _ => incoming",
+     "stickySet_preserves_first_arith",
+     "GPU overwrites first fault"),
+    ("try-swallows-deadline",
+     "  | .deadlineExceeded => .deadlineExceeded",
+     "  | .deadlineExceeded => onArith .overflow",
+     "try_never_swallows_deadline",
+     "try catches DeadlineExceeded"),
+    ("ownership-allows-many",
+     "  | .many => false",
+     "  | .many => true",
+     "ownership_preserves_linearity",
+     "ownership mode allows control many"),
+    ("divisor-zero-unsafe",
+     "  if isZero || isMinNeg1 then 1 else rawDivisor",
+     "  if isZero || isMinNeg1 then 0 else rawDivisor",
+     "safeDivisor_never_zero",
+     "guarded divisor substitutes 0 instead of 1"),
+]
+for mname, old, new, theorem, why in mutants:
+    assert old in src_txt, f"mutant needle missing: {mname}"
+    mf = build / f"mutant_{mname}.lean"
+    mf.write_text(src_txt.replace(old, new, 1))
+    result = subprocess.run(["lean", str(mf)], cwd=build, env=env, capture_output=True, text=True)
+    log = build / f"{mname}.log"
+    log.write_text(result.stdout + result.stderr)
+    rejection = subprocess.run(
+        ["bash", "-c", 'source "$1"; rejected_at "$2" "$3" "$4"', "verify-mutant",
+         str(root / "scripts/proof/replay.sh"), str(mf), theorem, str(log)]
+    )
+    if result.returncode == 0 or rejection.returncode != 0:
+        print(f"FAIL: mutant {mname} did not break {theorem}\n{log.read_text()}", file=sys.stderr)
+        sys.exit(1)
+    print(f"REJECTED ErrorModelKernelProofs mutant {mname:22s} ({why})")
+
+dt = time.perf_counter() - t0
+print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {len(mutants)} mutants rejected in {dt:.1f}s")
+PY

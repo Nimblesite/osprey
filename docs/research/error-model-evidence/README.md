@@ -7,10 +7,13 @@ The proofs, programs, measurements and sources behind the [error model plan](../
 ```bash
 ./docs/research/error-model-evidence/run_all.sh            # Lean files, benchmarks, probes, corpus audit
 make _check_fiber_proofs                                   # deadline theorems in Osprey's own proof kernel
+bash docs/research/error-model-evidence/verify_osprey_kernel.sh # cross-rule models and targeted mutants
 bash docs/research/error-model-evidence/compare/compare.sh # one checked expression in C, Rust, Swift, Go
 ```
 
 Binaries go to a temporary folder and are removed. Last full run, 11 December 2026, Apple M4 Max, osprey 0.39.2, Lean 4.25.0: `run_all.sh` exit 0 with all 134 theorems of the five Lean files checked; `make _check_fiber_proofs` exit 0 with 93 theorem replays across the GC, ARC and WebAssembly kernels, every one `axioms: none`, and 10 broken models rejected.
+
+The cross-rule replay checked 85 named theorems on each of the GC, ARC and WebAssembly kernels. All 39 theorems in the core module used no axioms. Four targeted mutants failed in the expected theorem. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
 
 ## Where to look
 
@@ -30,6 +33,7 @@ Binaries go to a temporary folder and are removed. Last full run, 11 December 20
 | [Draft7AdversarialProofs.lean](Draft7AdversarialProofs.lean) | Second-class instances, cleanup exactly once under abort and multishot, the catch-all check | Lean |
 | [ErrorModelProofs.lean](ErrorModelProofs.lean) | Counterexamples that refuted the earlier approaches, and declaration identity | Lean |
 | [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot across `finally` releases twice | Lean |
+| [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, deadline abort through `try`, ownership, and nominal error classification | Osprey's proof kernel, no axioms, with targeted mutants |
 | [FiberDeadline.lean](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean) | Rule 12: no well-founded effect tree runs for ever; a fiber with a deadline reaches a final state within a bound | Osprey's proof kernel, no axioms, with mutants |
 
 Count the theorems with `grep -c '^ *theorem ' <file>`; the total moves as reviewers add proofs. None uses `sorry`, `native_decide` or a custom axiom. The Lean-checked files use `propext`, `Classical.choice` and `Quot.sound` at most, printed by `#print axioms` in each run.
