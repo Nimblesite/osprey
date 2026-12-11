@@ -1,0 +1,17 @@
+// Live probe for Rule 3 (signed MIN % -1 parity check, OspreyPi5, arithmetic.rs:189-203):
+// Codegen computes `overflow = (left == MIN && right == -1)`, replaces divisor with 1 to
+// avoid LLVM srem poison, and returns 0 on int8/int16/int32/int64 — which caught an earlier
+// Draft 7 Rule 3 wording error; Rule 3 @ dbe4e5a4b now specifies MIN % -1 = 0 mathematically.
+fn main() = {
+    handle Arith {
+        overflow _ _ _ _ => 99
+        remainderByZero _ => 88
+    }
+    let a: int8 = -128
+    let b: int8 = -1
+    let c: int16 = -32768
+    let d: int16 = -1
+    let e: int32 = -2147483648
+    let f: int32 = -1
+    print("i8=${a % b} i16=${c % d} i32=${e % f}")
+}

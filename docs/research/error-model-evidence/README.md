@@ -6,7 +6,7 @@ Run everything in one command (compiles temporary binaries strictly into `$TMPDI
 ./docs/research/error-model-evidence/run_all.sh
 ```
 
-**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` = **48 theorems**, zero `sorry`, zero custom axioms), (2) **19 live `osprey 0.39.1` probes** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) peer-reviewed PL/systems papers.
+**Evidence rule:** Zero appeals to existing Osprey specs or docs (assumed flawed). Every verdict below is backed strictly by (1) Lean 4 kernel-checked theorems (`ErrorModelProofs.lean` + `LossyCounterProofs.lean` + `Draft7AdversarialProofs.lean` = **48 headline theorems + 4 helper lemmas = 52 `theorem` declarations**, zero `sorry`, zero custom axioms — note: proved over abstract checker/runtime models, not over the compiler IR yet, as `OspreyPi6` rightly audited), (2) **22 live `osprey 0.39.1` probes** across `--memory=gc`, `--memory=arc`, `--memory=ownership`, `--target=wasm32`, `OSPREY_GPU=metal|host`, Python, and TypeScript flavors, (3) reproducible ARM64/wasm32 C/LLVM microbenchmarks (`bench_memory_modes.c`, `bench_killers.c`, `bench_wasm32.c`), and (4) peer-reviewed PL/systems papers.
 
 ---
 
@@ -109,6 +109,9 @@ All **48 theorems** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterP
 
 | Probe | Rule / Target | Measured Live Result (`osprey 0.39.1`, `run_all.sh`) |
 |---|---|---|
+| `kill_instance_site_collision.osp` | Rule 5 (`handler_scope.rs:123-126` source-site capability identity, OspreyPi6) | `--run --memory=arc` and `--memory=gc` **TYPE-CHECK with 0 errors and CRASH at runtime** (`unhandled effect: Fail.die`) because two calls to `make()` share `#line:col`! Closed by Rule 5 second-class discipline + fresh runtime activation ID per handler entry |
+| `kill_arith_min_rem_neg1.osp` | Rule 3 (`arithmetic.rs:189-203` signed `MIN % -1`, OspreyPi5) | `--run --memory=arc` prints `i8=0 i16=0 i32=0` (caught an earlier Draft 7 Rule 3 typo; Rule 3 @ `dbe4e5a4b` now specifies `MIN % -1 = 0` mathematically) |
+| `kill_arith_float_rem_zero.osp` | Rule 3 (`arithmetic.rs:161-164` float `% 0.0`, OspreyPi5) | `--run --memory=arc` prints `frem=100.0` under `divideByZero => 100.0` only (raises `DivideByZero` instead of `RemainderByZero`) |
 | `kill_gpu_host_metal_split.osp` | Rule 10 (GPU Metal vs Host fallback) | `OSPREY_GPU=metal` -> `GPU_ERR kernel: osprey_kernel_0: integer overflow`; `OSPREY_GPU=host` -> `HOST_OVERFLOW` + `GPU_OK len=1` (disagrees with Metal; under abort-mode skips `operation.finish`) |
 | `kill_rule7_ast_patterns.osp` | Rule 7 (5 `osprey-ast` `Pattern` forms) | Prints `open=0 annot=0 adt=0 list=0 bare=0` (all 5 silently drop `Error` to `0` on `0.39.1`) |
 | `kill_spawn_flavor_syntax.py` | Rule 8 (Python `spawn` thunk semantics) | `--check` rc=1: `` `int` is not a function `` (proves `spawn(work())` vs `spawn(lambda: work())`) |

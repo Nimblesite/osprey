@@ -1,0 +1,10 @@
+// Live probe for Rule 3 (float % 0.0 fault-kind bug found by OspreyPi5, arithmetic.rs:161-164):
+// Float `%` delegates to `division`, which hardcodes `"divideByZero"` instead of `"remainderByZero"`.
+// Installing only `divideByZero => 100.0` catches `1.0 % 0.0` and prints `100.0` instead of
+// requesting `RemainderByZero` as Rule 3 requires.
+fn main() = {
+    handle Arith {
+        divideByZero _ _ => 100.0
+    }
+    print("frem=${1.0 % 0.0}")
+}

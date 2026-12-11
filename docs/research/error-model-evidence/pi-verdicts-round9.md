@@ -1,0 +1,52 @@
+# Round 9 Independent Adversarial Pi Audit Record — `[ERR-MODEL-SEVEN]`
+
+Lead: `NeonFx` (TMC). Three independent read-only adversarial pi reviewers were enlisted under strict rules: zero Osprey spec citations, zero backwards-compatibility arguments, ONLY legal models (`kimi-coding/k3.1-pro` and `zai/glm-5.4`), every claim verified against compiler source (`src/toolchain/`), live `osprey 0.39.1` probes, LLVM IR, or Lean 4 kernel checks. Every finding below was independently verified by `NeonFx` against compiler source and reproduced in `docs/research/error-model-evidence/probes/`.
+
+---
+
+## 1. `OspreyPi5` (`kimi-coding/k3.1-pro`) — Runtime, Memory Safety & Lowering Butcher
+
+- **Scope:** Context-pointer abort lowering, `finally`, ARC/ownership/GC, `once`/`many` continuations, C-entry thunks, wasm32 global slot, and full numeric arithmetic matrix across all signed/unsigned/float widths.
+- **Confirmed findings that forced plan fixes:**
+  1. **Aborting `finally` env leak (`src/toolchain/crates/osprey-codegen/src/effects/finally.rs:54-58`, `src/toolchain/compiler/runtime/effects_runtime.c:395-399`):** Verified via emitted `--llvm --memory=arc` IR (`probes/kill_finally_abort_env.osp`): `@__handler_finally_0` puts only loaded copies in `%arc.unwind.slots`, NEVER `%__env`, and calls `osp_release(%__env)` only on normal fallthrough after `run_innermost_finalizer` already popped the finalizer. Closed in Draft 7 Rule 4 (`e57006c63` / `dbe4e5a4b`): `finally` performs NO unhandled control operation, and Draft 5's abort-replacement rule is explicitly overridden.
+  2. **`many` arm abort before `resume` skips unsettled finalizers (`src/toolchain/crates/osprey-types/src/many/helpers.rs:56-70`):** `__manyAnswer` registers `__manyDropUnsettled(drop)` only at lines 66–69 after normal return from `arm(...)`. Closed in Draft 7 Rule 4 & Rule 11 (pre-arm drop guard, formalized by `many_post_arm_drop_skips_on_abort` and `many_pre_arm_guard_exact_once`).
+  3. **Non-fiber C monitor threads (`src/toolchain/compiler/runtime/system_process_posix.h:79-90`, `system_process_records.h:77-85`):** `spawnProcess` callbacks execute on a raw monitor pthread (unlike `http_server_pool.c:216-225` which uses `fiber_spawn_env`). Closed in Draft 7 Rule 8 (`d37abb8f4`): C-entry thunk initializes a fresh context when none exists on C-created threads.
+  4. **`attempt` inside `many` call-boundary gap (`many/sequence.rs:60-68`, `many/regions.rs:184-217`):** Live `exactArithmetic` inside `many` failed with `"a many continuation cannot cross that call"`, proving direct-handler probes did not prove `attempt(fn() => ...)`. Closed in Draft 7 Rule 11 (`e57006c63`): abort handlers (`attempt` and generic `Fail<E>`) are reinstalled per resumption.
+  5. **Float `% 0.0` raises `DivideByZero` (`src/toolchain/crates/osprey-codegen/src/arithmetic.rs:161-164`):** Live `probes/kill_arith_float_rem_zero.osp` prints `frem=100.0` under a `divideByZero`-only handler. Recorded as a live `0.39.1` bug in Rule 3 (`dbe4e5a4b`).
+  6. **Signed `MIN % -1` (`src/toolchain/crates/osprey-codegen/src/arithmetic.rs:189-203`):** Live `probes/kill_arith_min_rem_neg1.osp` prints `i8=0 i16=0 i32=0`, catching an earlier Rule 3 wording error (`MIN % -1` is mathematically `0`, not overflow; codegen substitutes divisor `1` to avoid LLVM `srem` poison). Fixed in Rule 3 (`dbe4e5a4b`).
+- **Attacks that FAILED (recorded honestly):**
+  - `leaks --atExit` on one-shot `finally` binary reported `0 leaks` (conservative scan); finding stood strictly on emitted IR + C source.
+  - `wasm32` nested-`attempt` clobber fails under the parked-local invariant.
+  - GC sweep finalizers (`memory_gc.c:256-274`) do not register Osprey closures today.
+- **Final Verdict:** **ACCEPT `dbe4e5a4b`** (TMC `ff1986033f05e1d5`).
+
+---
+
+## 2. `OspreyPi6` (`zai/glm-5.4`) — Type-Theory, Rule 5 Capabilities & Rule 7 Pattern Inquisitor
+
+- **Scope:** Rule 5 generative declarations + second-class capabilities, Rule 7 pattern rules across all 8 AST variants & 4 flavors, `attempt` row polymorphism, `never` bottom type, and multishot × Rule 5 interactions.
+- **Confirmed findings that forced plan fixes:**
+  1. **Rule 5 second-class ban was not capture-closed and missed mutable `var` (`src/toolchain/crates/osprey-ast/src/handler_value.rs:97-101`):** Banning the instance from `spawn`/C left closures capturing the instance and mutable variables open. Closed in Rule 5 (`761d432c6`).
+  2. **Rule 7 four-flavor bare-binding hole (`src/toolchain/crates/osprey-syntax/src/typescript/statements.rs:461-464`):** Live `--ast` and `probes/kill_ts_failure_switch.ts` proved TypeScript `case "failure": return 0;` and Python `case Failure:` lower to `Pattern::Binding("Failure")`, which Rule 7 would reject as a catch-all. Closed in Rule 7 (`d37abb8f4`): flavor failure cases desugar to `Failure { error: _ }`, never a bare binding.
+  3. **Live `0.39.1` type-system soundness crash (`src/toolchain/crates/osprey-types/src/handler_scope.rs:123-126`, `probes/kill_instance_site_collision.osp`):** Two calls to `fn make() = { let h = instance Fail; handle h { ... }; h }` share static site identity `#line:col`, so `handle h1` statically discharges `perform h2.die("x")` — **passes type-checking with 0 errors and dies at runtime (`unhandled effect: Fail.die`) on both `--memory=arc` and `--memory=gc`**. Forces Rule 5 to specify both second-class discipline AND a fresh runtime activation ID minted per handler entry (so recursive/re-entered activations never collide).
+  4. **Explicit `attempt` row, `never` bottom type, and Rule 11 replay of `handle`/`instance`/`mask` (`many/rewrite.rs:71-90`):** `0.39.1` has no `Never` type and no `attempt` builtin; Rule 2 must state `attempt : (() -> T ! Arith | E) -> Result<T, ArithFault> ! E` and Rule 2/4 must state `never` as a new bottom type unifying with any type; Rule 11 must state fresh runtime instance IDs per resumption and confirm `mask` remains banned in replayed remainders.
+  5. **Model-scope audit of Lean 4 proofs (`Draft7AdversarialProofs.lean`):** Rightly noted that `second_class_capture_closed_no_dangling_perform` is a scope-depth model lemma and `rule7_value_check_rejects_iff_unwritten_failure_reachable` is Boolean reflection over a 3-constructor abstract model — NOT proofs over the Rust checker or 8-variant `Pattern` AST. Recorded honestly in both `README.md` and `docs/plans/error-model.md`.
+- **Attacks that FAILED (recorded honestly):**
+  - `resume` escape into a lambda: already rejected lexically by `0.39.1`.
+  - Returning a capability / spawning a closure capturing a capability (single site): already rejected by `0.39.1` rows (`Nothing handles Fail@line:col.die`).
+- **Final Verdict:** **REJECT `e57006c63` on 4 concrete items above; flips to ACCEPT once those 4 items land in `docs/plans/error-model.md`.**
+
+---
+
+## 3. `OspreyPi7` (`kimi-coding/k3.1-pro`) — Concurrency, AE Ergonomics & Comparative Demolitionist
+
+- **Scope:** Rule 8 `Fiber<Result<T, E>>` vs `Fiber<T, E>`, 4-flavor `spawn` lowering, multi-stage `Result` vs AE ergonomics, Rule 3 diagnostics/TCO tradeoff, and Rule 11 multishot ergonomics.
+- **Confirmed findings that forced plan fixes:**
+  1. **Cross-flavor `spawn` operand grammar mismatch (`default/expr.rs:91`, `ml/parser/effects.rs:30-35`, `python/intrinsics.rs:28-32`, `typescript/fibers.rs:54-77`):** Live `probes/kill_spawn_flavor_syntax.py` confirmed Python `spawn(work())` fails with `` `int` is not a function `` while Default `spawn(fn() => work())` returns `Fiber<() -> int>` instead of `Fiber<int>`. Fixed in Rule 8 (`e57006c63`).
+  2. **`spawnAttempt` refutes `OspreyPi2`'s `Fiber<T, E>` worker-list objection:** Live `mapList([a, b], spawnAttempt)` ran and printed `[10, 20]`, proving homogeneous `List<Fiber<Result<T, ArithFault>>>` works in one line without cross-thread abort parking/replay.
+  3. **5-stage `Result` pipeline pyramid (`expressions.js:105-121`, `ml/token.rs:198-203`):** Confirmed Osprey has no postfix `?` or `do`, forcing 4 nested `andThen` lambdas and failing on heterogeneous error types. Closed in Rule 6 (`d37abb8f4`): user abort effect + `orFail(r)` + `mapError(r, f)` gives flat straight-line code without a global `Fail`.
+  4. **Rule 3 debugger-only diagnostics critique (`invocation.rs:23`, `tco.rs:1-6`):** Confirmed `checkedAdd_site_breaks_tco` and `CheckedAddTco.lean` win the semantic-payload fight, but `--debug-info=none` and TCO loops weaken `"debugger with live stack"`. Closed in Rule 3 (`dbe4e5a4b`): debug builds record the last raise site out-of-band in the context (invisible to equality and TCO).
+- **Attacks that FAILED (recorded honestly):**
+  - `Fiber<T, E>` necessity attack failed (`spawnAttempt` + `mapList` refuted it).
+  - Semantic site-in-`ArithFault` attack failed against kernel-checked `checkedAdd_site_breaks_tco`.
+- **Final Verdict:** **ACCEPT `e57006c63`** (and `dbe4e5a4b` additionally adopted its Rule 3 out-of-band trace ask; TMC `50b134975deffdc0`).

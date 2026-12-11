@@ -60,10 +60,10 @@ fi
 
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
-for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_fiber_escape_uar kill_gpu_host_metal_split kill_rule7_ast_patterns kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
+for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_rule7_ast_patterns kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
   echo "--- Probe: $probe.osp ---"
   case "$probe" in
-    kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|probe_lossy_bypass|kill_rule7_ast_patterns)
+    kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|kill_arith_min_rem_neg1|kill_arith_float_rem_zero|kill_instance_site_collision|probe_lossy_bypass|kill_rule7_ast_patterns)
       set +e
       out="$(osprey "$here/probes/$probe.osp" --run --memory=arc 2>&1)"
       rc=$?

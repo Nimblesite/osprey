@@ -1,0 +1,24 @@
+// Live 0.39.1 soundness bug discovered by OspreyPi6 (`osprey-types/src/handler_scope.rs:123-126`):
+// Static capability identity is keyed by source site (`#line:col`), while runtime liveness is
+// per handler activation. Calling `make()` twice produces two runtime instances `h1`, `h2`
+// with the SAME static type `Capability<Fail, #line:col>`: `handle h1` statically discharges
+// `perform h2.die("x")`, so the program TYPE-CHECKS with zero errors and CRASHES at runtime
+// with `unhandled effect: Fail.die`!
+// Closed by Draft 7 Rule 5: handler instances are second-class (cannot be returned from `make()`)
+// AND every handler entry mints a fresh runtime activation ID carried inside the capability.
+effect Fail {
+    die: fn(string) -> int
+}
+
+fn make() = {
+    let h = instance Fail
+    handle h { die m => 1 }
+    h
+}
+
+fn main() = {
+    let h1 = make()
+    let h2 = make()
+    handle h1 { die m => 111 }
+    print("${perform h2.die("x")}")
+}
