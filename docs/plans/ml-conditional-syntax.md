@@ -97,6 +97,11 @@ The 1,040 existing arms are rewritten mechanically by that fix and checked with 
 - [x] tree-sitter-osprey-ml for every form (`if` is an external token that re-opens layout like
   `=>`), corpus test `test/corpus/conditionals.txt`, and `if`/`else` in the TextMate grammar
 - [x] Formatter round-trip for every form (`osprey fmt --check` leaves the regression twin unchanged)
+- [ ] Default `if` branches take a block expression like a `match` arm, so a branch can hold `let`
+  ([#530](https://github.com/Nimblesite/osprey/issues/530)): `if_expression` in
+  `tree-sitter-osprey/grammar/expressions.js` takes a bare `expression` today. Fold the `negative`
+  helper back into `label` in the Default twin, and keep a declaration-in-branch regression in every
+  flavor (Default `if` and ternary, ML, Python, TypeScript, Dart) on one golden
 - [ ] `bool-match` warning in every flavor that has `if`, with its quick fix
 - [ ] Rewrite the corpus's Boolean matches; IR unchanged
 - [x] Spec: [ML Flavor Syntax](../specs/language/0024-MLFlavorSyntax.md#conditionals-flavor-ml-if)
