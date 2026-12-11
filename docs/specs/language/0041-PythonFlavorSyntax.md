@@ -121,7 +121,7 @@ def product(a, b, rows, inner, cols):
 
 `@effect` and `@static_effect` make the class an Osprey dynamic/static `Stmt::Effect`, not a record. Operation signatures have complete types and an exact `...` body; no receiver is added. Empty field lists and generic binders retain their existing meaning. `perform(E.op(args))` lowers directly to `Expr::Perform`: its argument is an operation reference with argument syntax, not an ordinary function call evaluated first.
 
-Operations are value-mode by default. `@control` declares control mode; `@abort` (`-> never`), `@once`, `@many`, and `@replayable` record multiplicity/replay metadata ([Algebraic Effects](0017-AlgebraicEffects.md)). Handler arms and `finally` clauses must be total (no `div`); `finally` performs no control operation ([`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total`).
+Operations are value-mode by default. `@control` declares control mode; `@abort` (`-> never`) and `@once` record multiplicity, and `@many` and `@replayable` are rejected ([MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)). Handler arms and `finally` clauses must be total (no `div`); `finally` performs no control operation ([`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total`).
 
 ## Handlers — [FLAVOR-PYTHON-HANDLER]
 

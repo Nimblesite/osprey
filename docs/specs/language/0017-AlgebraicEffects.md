@@ -69,7 +69,7 @@ fn runReport() = {
 
 ```ebnf
 effectDecl ::= [ "static" ] "effect" IDENT [ "<" typeParams ">" ] "{" opDecl* "}"
-opDecl ::= [ "control" [ "abort" | "once" ] ] [ "replayable" ] IDENT ":" fnType
+opDecl ::= [ "control" [ "abort" | "once" ] ] IDENT ":" fnType
 ```
 
 ML uses layout and `payload => result` operation types; the semantic fields
@@ -82,7 +82,6 @@ remainder, called a continuation. Bare `control` and `control once` resume at
 most once; `abort` permits no resumption. `control many` is rejected ([MULTI-DEFERRED](#multiplicity--multi-axis)). Mode is
 part of the operation's interface, so substituting a handler cannot change it.
 Searching an arm for `resume`, including unreachable code, never selects mode.
-`replayable` is independent of mode; see [Replayability](#replayability--multi-replay).
 
 `[EFFECTS-OP-TYPING]` Operations must be declared; performs and arm parameters
 must match their positional arity and types. Unknown or duplicate arms are
@@ -124,7 +123,7 @@ memory(|| => audit("A-17"))
 
 - `[EFFECTS-IMPLICIT-SCOPE]` An effect name in `perform`, `handler`, `handle` or `mask` that resolves to no declaration implies an effect owned by the module where it is performed. A module that only handles a name and imports no effect of that name has an unknown effect: an error. The same name implied in two modules is two effects; a handler outside both names the one it means by module path, and an ambiguous name is an error listing both.
 - `[EFFECTS-IMPLICIT-OPS]` The implied operations are those named by the owning module's performs and handler arms. Each operation's type is inferred by unification over all of them, and is generalised like a top-level function's. A use that leaves a type unconstrained is an error that asks for a declaration; no type is defaulted. A handler in another module is checked against the implied interface: an arm for an operation the interface lacks is an error with the nearest operation suggested, and an implied operation no perform uses is a warning.
-- `[EFFECTS-IMPLICIT-MODE]` Implied operations are value operations of a dynamic effect, and may be installed statically ([STAGE-HANDLE-STATIC](#static-handlers--stage-handle-static)). Control operations, `replayable`, `static effect`, type parameters and variance require a written declaration.
+- `[EFFECTS-IMPLICIT-MODE]` Implied operations are value operations of a dynamic effect, and may be installed statically ([STAGE-HANDLE-STATIC](#static-handlers--stage-handle-static)). Control operations, `static effect`, type parameters and variance require a written declaration.
 - `[EFFECTS-IMPLICIT-SAME]` An implied effect is identical to the written declaration of its interface: rows, identity, discharge, lowering and diagnostics. Writing the declaration out changes no output. Test: every corpus program with an implicit effect compiles to the same IR with the implied declaration inserted.
 - `[EFFECTS-IMPLICIT-OUTLINE]` The effect and operation names are known from the parse, so they are part of the module's outline ([META-ORDER-OUTLINE](0056-Metaprogramming.md#order-of-expansion-meta-order)); the operation types are known after inference.
 - `[EFFECTS-IMPLICIT-SHOW]` Diagnostics and hovers print the implied declaration, and the editor offers to write it out ([LSP-EFFECTS-IMPLICIT](../tooling/0020-LanguageServerAndEditors.md#implied-effect-interfaces-lsp-effects-implicit)).
@@ -508,7 +507,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## Multiplicity — [MULTI-AXIS]
 
-`[MULTI-DEFERRED]` **Multishot is a non-goal.** The `many` keyword is removed in every flavor: `control many` is a compile error that names the operation and says to use `control`. Bare `control` is valid and means `once`. Every rule below about `many`, reusable continuations and replay describes a possible future design. Do not implement, extend or test it; delete `many` support where it exists. Only `abort` and `once` are in force.
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** The `many` and `replayable` keywords are removed in every flavor: `control many` is a compile error that names the operation and says to use `control`, and `replayable`, which only governs replay, is rejected the same way. Bare `control` is valid and means `once`. Every rule below about `many`, reusable continuations and replay describes a possible future design. Do not implement, extend or test it; delete `many` support where it exists. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 
