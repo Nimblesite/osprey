@@ -370,3 +370,38 @@ fn abort_result_rule_matches_the_kernel_model() {
     }
     assert_eq!(checked, 12);
 }
+
+#[test]
+fn finally_rule_matches_the_kernel_model() {
+    // [EFFECTS-FINALLY-TOTAL] `finallyAdmissible` in
+    // docs/research/error-model-evidence/DocAuditProofs.lean admits only a
+    // value operation: an unhandled `abort` or `once` (bare `control` is `once`)
+    // is rejected, and the same operation handled inside the clause is not.
+    let mut checked = 0;
+    for (modifier, result, admissible) in [
+        ("", "int", true),
+        ("control", "int", false),
+        ("control once", "int", false),
+        ("control abort", "never", false),
+    ] {
+        for inside in [false, true] {
+            let call = if inside {
+                "{ handle Op { go => 0 } perform Op.go() }"
+            } else {
+                "perform Op.go()"
+            };
+            let source = format!(
+                "effect Op {{ {modifier} go: fn() -> {result} }}\neffect Log {{ note: fn(string) -> Unit }}\nfn run() = {{\nhandle Log {{\nnote line => print(line)\nfinally => print(\"closed ${{{call}}}\")\n}}\nperform Log.note(\"x\")\n}}\nfn main() = {{\nhandle Op {{ go => 0 }}\nrun()\n}}\n"
+            );
+            let found = staging::diagnostics(&source, Flavor::Default);
+            let rejected = found.contains("The `finally` clause performs `Op.go`");
+            assert_eq!(
+                rejected,
+                !(admissible || inside),
+                "`{modifier}` inside={inside}: {found}"
+            );
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 8);
+}

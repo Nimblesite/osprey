@@ -34,6 +34,11 @@ impl OperationAxis {
     pub(crate) fn multiplicity_of(&self, effect: &str, operation: &str) -> Multiplicity {
         self.table.multiplicity_of(effect, operation)
     }
+
+    /// Whether `effect.operation` was declared `control` ([EFFECTS-HANDLER-ARMS]).
+    pub(crate) fn is_control(&self, effect: &str, operation: &str) -> bool {
+        self.table.mode_of(effect, operation).is_control()
+    }
 }
 
 /// Every obligation one handler arm owes its operation's declared

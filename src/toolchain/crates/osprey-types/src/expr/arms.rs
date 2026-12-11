@@ -204,7 +204,9 @@ impl Checker {
             let transform = self.infer_expr(clause, env);
             self.resume_ctx = outer_resume;
             self.push_assign(&Type::fun(vec![body_ty], answer.clone()), &transform);
-        } else {
+        } else if !self.ctx.prune(&body_ty).is_named(names::NEVER) {
+            // A body that cannot finish answers nothing, so only the arms pin
+            // the answer ([MULTI-DECL-ABORT-RESULT]).
             self.push_assign(&answer, &body_ty);
         }
         // Checked only now: the handled expression is what pins the answer, so

@@ -358,7 +358,9 @@ the return clause runs first.
 unhandled abort or `once` in its row) and has no `div`, so cleanup never
 raises a second failure or blocks forever. Cleanup that can fault handles it
 inside the clause with `try`. A handler arm has no `div` either; `resume` is not
-charged to the arm.
+charged to the arm. An unhandled control operation in the clause is a compile error naming it
+(model `finallyAdmissible` in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean);
+pinned by `finally_rule_matches_the_kernel_model`).
 
 Nested finalizers execute inner to outer, once each.
 

@@ -31,6 +31,7 @@ pub(super) fn validate_handler_arms(
         return_clause,
         finally,
         stage,
+        position,
         ..
     } = expression
     {
@@ -67,11 +68,40 @@ pub(super) fn validate_handler_arms(
         for clause in return_clause.iter().chain(finally) {
             validate_handler_arms(analyzer, axis, clause, scope, env, errors);
         }
+        if let Some(cleanup) = finally {
+            errors.extend(finally_control_errors(
+                analyzer, axis, cleanup, scope, env, *position,
+            ));
+        }
         return;
     }
     walk_children(expression, |child| {
         validate_handler_arms(analyzer, axis, child, scope, env, errors);
     });
+}
+
+/// A `finally` whose row still needs a control operation could stop early or
+/// suspend while it cleans up. Implements [EFFECTS-FINALLY-TOTAL].
+fn finally_control_errors(
+    analyzer: &Analyzer<'_>,
+    axis: &crate::multiplicity::OperationAxis,
+    cleanup: &Expr,
+    scope: &[String],
+    env: &CallableEnv,
+    position: Option<osprey_ast::Position>,
+) -> Vec<TypeError> {
+    let row = analyzer.expression(cleanup, scope, env);
+    row.required
+        .iter()
+        .filter(|need| axis.is_control(&need.effect, &need.operation))
+        .map(|need| {
+            let (effect, operation) = (&need.effect, &need.operation);
+            TypeError::new(format!(
+                "The `finally` clause performs `{effect}.{operation}`, a control operation, so cleanup could stop early or suspend. Handle `{effect}` inside the clause, or make `{operation}` a value operation."
+            ))
+            .with_pos(position)
+        })
+        .collect()
 }
 
 // Fail closed rather than bind future operations to the construction handler.

@@ -1,0 +1,19 @@
+// osprey: flavor=ml
+// [EFFECTS-FINALLY-TOTAL] A `finally` clause performs no control operation,
+// exactly as in Default: the unhandled `Ask.ask` is rejected.
+effect Ask
+    control ask : Unit => int
+
+effect Log
+    note : string => Unit
+
+guarded () =
+    handle Log
+        note line => print line
+        finally => print "closed ${toString (perform Ask.ask ())}"
+    perform Log.note "working"
+
+main () =
+    handle Ask
+        ask => resume 3
+    guarded ()

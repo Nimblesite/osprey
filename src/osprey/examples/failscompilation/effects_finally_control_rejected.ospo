@@ -1,0 +1,22 @@
+// [EFFECTS-FINALLY-TOTAL] A `finally` clause performs no control operation:
+// cleanup must not stop early or suspend. `Ask.ask` is a control operation the
+// clause leaves unhandled, so the handler is rejected. Handling `Ask` inside
+// the clause would be accepted.
+effect Ask { control ask: fn() -> int }
+effect Log { note: fn(string) -> Unit }
+
+fn guarded() = {
+    handle Log {
+        note line => print(line)
+        finally => {
+            let n = perform Ask.ask()
+            print("closed ${toString(n)}")
+        }
+    }
+    perform Log.note("working")
+}
+
+fn main() = {
+    handle Ask { ask => resume(3) }
+    guarded()
+}
