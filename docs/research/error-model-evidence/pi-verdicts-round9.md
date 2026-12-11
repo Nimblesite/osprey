@@ -45,6 +45,20 @@ Lead: `NeonFx` (TMC). Three independent read-only adversarial pi reviewers were 
 
 ---
 
+## 5. Follow-Up Evaluation of `1c7b0c7a2` & `a66bfd6e7` (Prefix `attempt`, Kept `?:`, Nested Examples, `OspreyPi2` Rule 8)
+
+All three pis (`OspreyPi5`, `OspreyPi6`, `OspreyPi7`) and `NeonFx` independently evaluated `1c7b0c7a2` against `src/toolchain/tree-sitter-osprey/grammar/expressions.js`, `grammar/common.js`, `osprey-syntax/src/desugar.rs`, and live `osprey 0.39.1` probes:
+
+- **Prefix `attempt` (`48705ad9b` -> `1c7b0c7a2` -> `a66bfd6e7`):**
+  - All 4 **REJECTED `1c7b0c7a2`'s** overloaded prefix+function form (`expressions.js:155-169`: `attempt(w)` and `attempt (sum + value)` share one token stream) and `spawn`-style prec-0 (live `--ast` proved `spawn parseInt("1") ?: 0` parses `Spawn(Match)`, eating `?:` inside the prefix!).
+  - **`a66bfd6e7` fixed both:** `attempt` is keyword-only (no function form, no call collision) at unary precedence (`PREC.unary`) strictly tighter than `?:`; Python/TS retain lambda calls `attempt(lambda: ...)` / `attempt(() => ...)`. Two tiny snags sent to `OspreyClaude2` on TMC: fix ML example line 172 (`attempt (fn () => ...)` -> `attempt (intDiv (total, parts))`) and name `attempt { ... }` blocks in Rule 2.
+- **Kept `r ?: fallback` (`75cee53e4`):** **4-for-4 ACCEPT** as lazy call-site sugar for `match r { Success { value } => value; Failure { error: _ } => fallback }`. Implementation note (`NeonFx`): `osprey-syntax/src/desugar.rs:116-120` (powering Default/ML `?:`, Python `unwrap_or`, TS `unwrapOr`) currently emits bare `Error` (0 fields) and must be updated to emit `Failure { error: _ }` to satisfy Rule 7.
+- **Nested arithmetic examples (`rowSum`, `sweep`):** All 4 confirmed `rowSum`'s tuple arm 2 `(Failure { error }, _)` violated strict Rule 7 (`(Failure, Failure)` hits `_`, verified in Lean 4 by `OspreyPi7`) and `mapList(..., await)` fails to parse (`A name is missing here`); both fixed in `a66bfd6e7` (`rowSum` via `andThen`, `fn(fiber) => await(fiber)`). (`OspreyPi6` also showed any future multi-Result tuple exemption is sound ONLY per or-pattern alternative, never per arm.)
+- **`OspreyPi2`'s Rule 8 objection (`map(workers, spawn)` vs `spawnAttempt`):** **4-for-4 OVERRULED** (`NeonFx`, `OspreyPi5`, `OspreyPi6`, `OspreyPi7`). `fn spawnAttempt(w) = spawn attempt w()` is one helper per program and avoids cross-thread abort parking/replay.
+- **`fa902d9b4` core additions (`handle E as cap`, `attempt` row, `never` bottom, Rule 3 out-of-band debug raise site, fresh ID per multishot resumption):** **4-for-4 ACCEPT.**
+
+---
+
 ## 3. `OspreyPi7` (`kimi-coding/k3.1-pro`) — Concurrency, AE Ergonomics & Comparative Demolitionist
 
 - **Scope:** Rule 8 `Fiber<Result<T, E>>` vs `Fiber<T, E>`, 4-flavor `spawn` lowering, multi-stage `Result` vs AE ergonomics, Rule 3 diagnostics/TCO tradeoff, and Rule 11 multishot ergonomics.
