@@ -3,39 +3,43 @@
 ## Runtime surface [BUILTIN-WEBSOCKET]
 
 The native runtime exposes a text-frame WebSocket transport. Handles and
-operation results are `int`; negative values report failure.
+counts are `int` values on success. Every fallible builtin returns
+`Result<int, string>`, including for invalid URLs, invalid handles and
+transport failures ([FAILURE-EXPLICIT](../language/0004-TypeSystem.md#resultt-e--err-result)).
 
 ## Client [BUILTIN-WEBSOCKET-CLIENT]
 
 ```osprey
-websocketConnect(url: string) -> int
-websocketSend(wsID: int, message: string) -> int
-websocketClose(wsID: int) -> int
+websocketConnect(url: string) -> Result<int, string>
+websocketSend(wsID: int, message: string) -> Result<int, string>
+websocketClose(wsID: int) -> Result<int, string>
 ```
 
-`websocketConnect` accepts a `ws://` URL and returns a connection handle. It
-rejects any other scheme, including `wss://`, and it rejects a URL whose host
-or port cannot be parsed. Connection, name resolution and the upgrade exchange
-each report their own negative code, and every failure releases the socket
-before returning. `websocketSend` returns `0` on success and rejects a handle
-that names no live connection. `websocketClose` releases the handle; closing a
-handle that is already closed is a no-op rather than an error. The language
-surface does not expose a receive callback or incoming-frame iterator, so the
-client never reads frames after the upgrade response.
+`websocketConnect` accepts a `ws://` URL and returns a connection handle in
+`Success`. It rejects any other scheme, including `wss://`, and it rejects a
+URL whose host or port cannot be parsed. Connection, name resolution and the
+upgrade exchange each return `Failure` naming the reason, and every failure
+releases the socket before returning. `websocketSend` returns `Success { value: 0 }`
+and returns `Failure` for a handle that names no live connection.
+`websocketClose` releases the handle; closing a handle that is already closed
+is a no-op (`Success { value: 0 }`) rather than a failure. The language surface
+does not expose a receive callback or incoming-frame iterator, so the client
+never reads frames after the upgrade response.
 
 ## Server [BUILTIN-WEBSOCKET-SERVER]
 
 ```osprey
-websocketCreateServer(port: int, address: string, path: string) -> int
-websocketServerListen(serverID: int) -> int
-websocketServerBroadcast(serverID: int, message: string) -> int
+websocketCreateServer(port: int, address: string, path: string) -> Result<int, string>
+websocketServerListen(serverID: int) -> Result<int, string>
+websocketServerBroadcast(serverID: int, message: string) -> Result<int, string>
 websocketKeepAlive() -> Unit
 ```
 
 The server accepts upgrade requests, sends a welcome text frame, and echoes
 received text payloads. A connection that sends nothing, that is not an upgrade
 request, or that omits `Sec-WebSocket-Key` is closed without a response.
-`websocketServerBroadcast` returns the number of connections written. The
+`websocketServerBroadcast` returns the number of connections written in
+`Success`, or `Failure` for an invalid server handle. The
 `path` argument is stored with the server but is not used to filter upgrade
 requests.
 

@@ -133,7 +133,7 @@ editor integration are specified in [Testing Framework](../language/0027-Testing
 
 ## Numeric Functions
 
-The numeric builtins are inside the arithmetic totality guarantee: none may trap, panic, wrap silently, or return an unspecified value ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)). `abs` preserves the input numeric type and `intDiv` returns `int`; an unrepresentable integer result aborts `Arith`, handled by `try` ([ARITH-EFFECT](../language/0037-ArithmeticEffects.md#the-model--arith-effect)). `checkedAdd`/`checkedSub`/`checkedMul` return `Result<int, ArithFault>`. The wrapping and saturating helpers are total and perform nothing.
+The numeric builtins are inside the arithmetic totality guarantee: none may trap, panic, wrap silently, or return an unspecified value ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)). `abs` and `intDiv` preserve the input numeric type; an unrepresentable integer result aborts `Arith`, handled by `try` ([ARITH-EFFECT](../language/0037-ArithmeticEffects.md#the-model--arith-effect)). `checkedAdd`/`checkedSub`/`checkedMul` return `Result<int, ArithFault>`. The wrapping and saturating helpers are total and perform nothing.
 
 ### `abs(n: T) -> T`, where `T` is any numeric type — [BUILTIN-ABS]
 Returns the absolute value with the input's numeric type. Because the most negative value of a signed type has no positive counterpart, `abs(-9223372036854775808)` and `abs` of `int8` `-128` abort `Overflow`; it never wraps. On an unsigned type `abs` is the identity. A constant integer argument other than the minimum is total.
@@ -484,13 +484,13 @@ integer addition, subtraction, and multiplication, lowering to
 
 ```osprey
 checkedAdd(2, 3)                      // Success(5)
-checkedMul(4294967296, 4294967296)    // Failure(Overflow)
+checkedMul(4294967296, 4294967296)    // Failure({ kind: Overflow })
 fn twice(n) -> Result<int, ArithFault> = checkedMul(n, 2)
 ```
 
 ```osprey-ml
 checkedAdd (2, 3)                      // Success(5)
-checkedMul (4294967296, 4294967296)    // Failure(Overflow)
+checkedMul (4294967296, 4294967296)    // Failure({ kind: Overflow })
 
 twice : int -> Result<int, ArithFault>
 twice n = checkedMul (n, 2)
@@ -510,7 +510,7 @@ fn coinFlip() = randomBelow(2) ?: 0   // 0 or 1
 ```
 
 ```osprey-ml
-token = random ()        // e.g. 7240982340198 (varies every call)
+token = random () ?: 0   // e.g. 7240982340198 (varies every call)
 coinFlip () =
     match randomBelow 2   // 0 or 1
         Success value => value
@@ -522,11 +522,11 @@ A cryptographically-secure uniform random integer in the half-open range
 `[0, n)`. The result is **unbiased**: it is drawn by rejection sampling, so every
 value in the range is equally likely (a plain `random() % n` is not). A
 non-positive `n` returns `Failure`; otherwise `Success(value)` with
-`0 <= value < n`. Compose for an arbitrary range: `lo + (randomBelowhi - lo)`.
+`0 <= value < n`. Compose for an arbitrary range: `lo + (randomBelow(hi - lo) ?: 0)`.
 
 ```osprey
 let die = randomBelow(6) ?: 0          // a fair face 0..5
-match randomBelow(0) { Success { value } => value  Failure { error } => 0 - 1 }  // Failure
+match randomBelow(0) { Success { value } => value  Failure { error: _ } => 0 - 1 }  // Failure
 ```
 
 ```osprey-ml
@@ -536,7 +536,7 @@ die =
         Failure _       => 0
 match randomBelow 0
     Success value => value
-    Failure error => 0 - 1       // Failure
+    Failure _ => 0 - 1           // Failure
 ```
 
 ### `secureRandomBytes(n: int) -> Result<List<int>, string>` — [BUILTIN-RANDOM-BYTES]
@@ -587,10 +587,11 @@ Two values are equal when:
 | a union | both are the same variant and every payload field is equal |
 | `List<T>` | both have the same length and equal elements in the same order |
 | `Map<string, V>` | both have the same keys and equal values for each key |
+| `Result<T, E>` | both are `Success` with equal values or both are `Failure` with equal errors |
 
 `T` must be a type whose every part has a decided equality. A type that
 contains a function, a runtime handle (a fiber, a channel, an HTTP or file
-handle, a GPU buffer), `any` or `Result` is a compile error. A function's
+handle, a GPU buffer) or `any` is a compile error. A function's
 equality is not decided, and a handle names an external resource, so neither
 has contents to compare. As with `==`, a generic caller carries the
 requirement to each call site, which is checked at its own type.
@@ -604,6 +605,16 @@ let differ = structuralEquals([1, 2], [1, 2, 3])                                
 The Default/ML twins `src/osprey/tests/regressions/basics/operators/structural_equals.test.*`
 pin every row; `src/osprey/examples/failscompilation/structural_equals_*.ospo` pin the
 rejected types.
+
+## Result Functions — [BUILTIN-RESULT]
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `orDefault` | `(Result<T, E>, T) -> T` | Returns `value` on `Success`, or eager `default` on `Failure` ([ERR-DROP](../language/0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)) |
+| `discardError` | `Result<T, E> -> Option<T>` | Converts `Success { value }` to `Some { value }` and `Failure` to `None` ([ERR-DROP](../language/0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)) |
+| `andThen` | `(Result<T, E>, (T) -> Result<U, E>) -> Result<U, E>` | Passes `Success` payload to `next`, returns `Failure` unchanged ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
+| `mapError` | `(Result<T, E>, (E) -> F) -> Result<T, F>` | Transforms a `Failure` payload with `f`, returns `Success` unchanged ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
+| `orFail` | `Result<T, E> -> T ! Fail<E>` | Returns `value` on `Success` or aborts through an enclosing user abort effect ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
 
 ## String Functions — [BUILTIN-STRING]
 

@@ -16,7 +16,7 @@ flowchart LR
 
 `GpuBuffer<T>` is an opaque, immutable, densely-packed array — the device-transferable representation of a sequence. It is distinct from `List<T>`: a list is a persistent structure optimized for sharing; a buffer is contiguous unboxed storage laid out the way accelerator memcpy and coalesced access require. Buffers are values like any other — they obey the same ownership analysis and memory backends as every heap value ([0018](../compiler/0018-MemoryManagement.md)), and a buffer's copy on the device ([GPU-BUFFER-RESIDENT]) is released when the buffer is.
 
-Buffer allocation is total: a negative length, a length whose byte count would overflow, and a failed data allocation all yield the **empty** buffer. Combinator loops bound their trip counts by allocated lengths and every store is bounds-checked, so a failed allocation is observably the empty buffer — never a partial result, an out-of-bounds write, or a trap.
+Buffer allocation returns `Result<GpuBuffer<T>, string>`: a negative length, a length whose byte count would overflow, and a failed data allocation each return `Failure` naming the reason — never an empty buffer, a partial result, an out-of-bounds write, or a trap ([FAILURE-EXPLICIT](../language/0004-TypeSystem.md#resultt-e--err-result)). Combinator loops bound their trip counts by allocated lengths and every store is bounds-checked.
 
 ### Element restriction — [GPU-BUFFER-ELEM]
 
@@ -73,11 +73,11 @@ Reads `count` little-endian IEEE-754 binary32 values starting at byte `offset` o
 Every failure is a `Failure` whose message names the operation, the path and the reason, through the channel `readFile` uses ([BUILTIN-FILE-ERRMSG](0012-Built-InFunctions.md#failure-reasons--builtin-file-errmsg)): the operating system's own wording for a file that is missing or unreadable and for a negative `offset` (`Invalid argument`), `a negative element count`, the short-read sentence above, and `read failed` when the stream reports an error mid-way.
 
 ```osprey
-let wte = gpuLoad("gpt2_124M.bin", 1024, 50257 * 768) ?: toGpu([toFloat32(0.0)])
+let wte: Result<GpuBuffer<float32>, string> = gpuLoad("gpt2_124M.bin", 1024, 50257 * 768)
 ```
 
 ```osprey-ml
-wte = gpuLoad ("gpt2_124M.bin", 1024, 50257 * 768) ?: toGpu [toFloat32 0.0]
+wte : Result<GpuBuffer<float32>, string> = gpuLoad ("gpt2_124M.bin", 1024, 50257 * 768)
 ```
 
 ### `gpuMapFile(path: string, offset: int, count: int) -> Result<GpuBuffer<T>, string>` — [GPU-BUFFER-MAPPED]
@@ -97,11 +97,11 @@ The tensor's `shape` is read past but **not returned**: a buffer is rank-1, whic
 Errors are a `Failure` naming the file or the tensor and one of: `shorter than a safetensors header prefix`, `header length is not plausible for safetensors` (above 100 MiB), `file ends inside the header`, `no tensor of that name in the header`, `dtype is not F64, F32, F16 or BF16`, the dtype mismatch sentence above, `data_offsets are missing or inverted`, `byte span is not a whole number of elements` — plus every reason [GPU-BUFFER-LOAD] reports for reading the bytes themselves.
 
 ```osprey
-let wte: GpuBuffer<float32> = gpuLoadTensor("model.safetensors", "wte.weight") ?: toGpu([toFloat32(0.0)])
+let wte: Result<GpuBuffer<float32>, string> = gpuLoadTensor("model.safetensors", "wte.weight")
 ```
 
 ```osprey-ml
-wte : GpuBuffer<float32> = gpuLoadTensor ("model.safetensors", "wte.weight") ?: toGpu [toFloat32 0.0]
+wte : Result<GpuBuffer<float32>, string> = gpuLoadTensor ("model.safetensors", "wte.weight")
 ```
 
 ## Kernels
@@ -169,11 +169,11 @@ rowSum (m, r) = at (m, r * 3) + at (m, r * 3 + 1)
 
 ### `gpuScan(buffer: GpuBuffer<T>, initial: T, combine: fn(T, T) -> T) -> Result<GpuBuffer<T>, ArithFault>` — [GPU-SCAN]
 
-Inclusive prefix scan: element `i` of the result is `combine` folded over the source through element `i`, seeded with `initial` — so the first element is `combine(initial, src[0])`, not `src[0]`, and the result always has the source's length. Scan is *the* classic parallel primitive — segmented scans and flag vectors are how nested data parallelism flattens onto flat hardware ([Blelloch, CACM 1996](https://doi.org/10.1145/227234.227246); [NESL](https://www.cs.cmu.edu/~scandal/nesl.html)). The order contract is `gpuFold`'s: element `i` is the left-to-right fold through `i` on every backend. A device backend may substitute the work-efficient parallel scan only where it reproduces the host's exact bytes, and falls back to the sequential order where it cannot. No device form exists yet: a selected device declines `gpuScan`, and the run stops naming it ([GPU-BACKEND-DEVICE]).
+Inclusive prefix scan: element `i` of the result is `combine` folded over the source through element `i`, seeded with `initial` — so the first element is `combine(initial, src[0])`, not `src[0]`, and the result always has the source's length. Scan is *the* classic parallel primitive — segmented scans and flag vectors are how nested data parallelism flattens onto flat hardware ([Blelloch, CACM 1996](https://doi.org/10.1145/227234.227246); [NESL](https://www.cs.cmu.edu/~scandal/nesl.html)). The order contract is `gpuFold`'s: element `i` is the left-to-right fold through `i` on every backend. A device backend may substitute the work-efficient parallel scan only where it reproduces the host's exact bytes, and falls back to the sequential order where it cannot. No device form exists yet: a selected device declines `gpuScan` with a declined-launch `Failure` naming it ([GPU-BACKEND-DEVICE]).
 
 ### `gpuFilter(buffer: GpuBuffer<T>, predicate: fn(T) -> bool) -> Result<GpuBuffer<T>, ArithFault>` — [GPU-FILTER]
 
-Stream compaction: keeps the elements the pure predicate accepts, preserving source order. The host backend fills a source-length scratch buffer and publishes the kept prefix; a device backend implements the same contract with a scan-based compaction. No device form exists yet: a selected device declines `gpuFilter`, and the run stops naming it ([GPU-BACKEND-DEVICE]).
+Stream compaction: keeps the elements the pure predicate accepts, preserving source order. The host backend fills a source-length scratch buffer and publishes the kept prefix; a device backend implements the same contract with a scan-based compaction. No device form exists yet: a selected device declines `gpuFilter` with a declined-launch `Failure` naming it ([GPU-BACKEND-DEVICE]).
 
 ## Dense linear algebra
 
@@ -193,12 +193,12 @@ Errors name the operand: `gpuMatMulQuant: weights: unsupported tensor type; expe
 
 ```osprey
 fn linear(x, w, tokens, inputs, outputs) = gpuMatMul(x, w, tokens, inputs, outputs)
-let logits = linear(hidden, wte, 64, 768, 50257) ?: toGpu([0.0])
+let logits = linear(hidden, wte, 64, 768, 50257)
 ```
 
 ```osprey-ml
 linear (x, w, tokens, inputs, outputs) = gpuMatMul (x, w, tokens, inputs, outputs)
-logits = linear (hidden, wte, 64, 768, 50257) ?: toGpu [0.0]
+logits = linear (hidden, wte, 64, 768, 50257)
 ```
 
 ### `gpuSigmoid(x: GpuBuffer<float32>) -> Result<GpuBuffer<float32>, string>` — [LLM-SIGMOID]
@@ -211,9 +211,9 @@ The recurrent gated delta rule of Qwen3.5's linear attention (`torch_recurrent_g
 
 ## Kernel purity — [GPU-KERNEL-PURE]
 
-The compiler rejects any GPU combinator call whose kernel performs an algebraic effect **that a handler must discharge at run time**, directly or through any chain of helpers and lambdas. An effect a *static* handler has already erased ([0017-AlgebraicEffects.md](../language/0017-AlgebraicEffects.md)) is not present in the kernel by the time this gate runs, so it is not an effect the kernel performs — the rule is about what reaches the device, not about how the source was written. The proof reuses the static effect discharge machinery ([EFFECTS-STATIC-DISCHARGE](../language/0017-AlgebraicEffects.md)): the kernel's operation summary must be empty of every effect but one. The exception is `Arith`: the combinator handles it and returns a `Result` ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). Wrapping the call in any other handler does not lift the restriction — a handler makes an effect *dischargeable*, but a kernel body still cannot leave the device to reach one, so the requirement is purity, not handledness.
+The compiler rejects any GPU combinator call whose kernel performs an algebraic effect **that a handler must discharge at run time**, directly or through any chain of helpers and lambdas. An effect a *static* handler has already erased ([0017-AlgebraicEffects.md](../language/0017-AlgebraicEffects.md)) is not present in the kernel by the time this gate runs, so it is not an effect the kernel performs — the rule is about what reaches the device, not about how the source was written. The proof reuses the static effect discharge machinery ([EFFECTS-STATIC-DISCHARGE](../language/0017-AlgebraicEffects.md)): the kernel's operation summary admits only `Arith` (handled by the combinator or `try`, [ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)) and kernel-local scalar `control abort -> never` without `finally`. `once`, `many`, `div`, `finally`, unhandled user aborts and non-scalar aborts are rejected. Wrapping the call in any other handler does not lift the restriction — a handler makes an effect *dischargeable*, but a kernel body still cannot leave the device to reach one, so the requirement is purity, not handledness.
 
-Effect-typed parallelism is the studied way to draw this line: Dex distinguishes the parallelism-destroying `State` effect from a parallelism-preserving accumulation effect ([Paszke et al., ICFP 2021](https://arxiv.org/abs/2104.05372)), on effect-system foundations from Koka ([Leijen, 2014](https://arxiv.org/abs/1406.2061)); which handler shapes commute with parallel evaluation at all is formalized in "Parallel Algebraic Effect Handlers" ([Xie, Johnson, Maclaurin, Paszke, ICFP 2024](https://doi.org/10.1145/3674651)) — the theory closest to Osprey's handlers. Today's rule is the sound conservative point on that spectrum: an effect row empty of everything but `Arith`. A parallelism-preserving accumulation effect, if ever added, must be justified against that work.
+Effect-typed parallelism is the studied way to draw this line: Dex distinguishes the parallelism-destroying `State` effect from a parallelism-preserving accumulation effect ([Paszke et al., ICFP 2021](https://arxiv.org/abs/2104.05372)), on effect-system foundations from Koka ([Leijen, 2014](https://arxiv.org/abs/1406.2061)); which handler shapes commute with parallel evaluation at all is formalized in "Parallel Algebraic Effect Handlers" ([Xie, Johnson, Maclaurin, Paszke, ICFP 2024](https://doi.org/10.1145/3674651)) — the theory closest to Osprey's handlers. Today's rule is the sound conservative point on that spectrum: an effect row admitting only `Arith` and kernel-local scalar `abort`. A parallelism-preserving accumulation effect, if ever added, must be justified against that work.
 
 The check fails closed: a kernel whose effects the checker cannot prove (for example, a function value received as a parameter from an unknown call site, or a closure whose provenance analysis widens out) is rejected with a `cannot prove GPU kernel pure` error. Passing a named function or an inline lambda always gives the checker what it needs.
 
@@ -244,7 +244,7 @@ loud x =
 
 ### Kernel forms — [GPU-KERNEL-FORM]
 
-Every pure function form is a valid kernel. Normatively that means all of: a named top-level function, an inline lambda, a lambda with a **block body containing local bindings**, a closure capturing enclosing locals (a folded scalar piped back into a `gpuMap`), and helpers reached from the kernel — including **recursive** helpers such as a row walk over a flat matrix. The purity proof ([GPU-KERNEL-PURE]) is the only gate; syntax shape is never one.
+Every pure function form is a valid kernel. Normatively that means all of: a named top-level function, an inline lambda, a lambda with a **block body containing local bindings**, a closure capturing enclosing locals (a folded scalar piped back into a `gpuMap`), and helpers reached from the kernel — including **terminating (non-`div`) recursive** helpers such as a row walk over a flat matrix ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). The purity proof ([GPU-KERNEL-PURE]) is the only gate; syntax shape is never one.
 
 Every form above compiles and runs today, without annotations. A recursive helper is **monomorphised**: the call site's argument types fix one instantiation, which is emitted as a real function and called, and the self-call inside it becomes a direct recursive call to that same symbol (`src/toolchain/crates/osprey-codegen/src/monofn.rs`). This is the one place polymorphism is resolved by emitting a definition rather than by inlining; the language-wide rule is unchanged, because inlining cannot specialise a body that calls itself.
 
@@ -267,11 +267,16 @@ The operand does **not** generalize, because there is no numeric class to quanti
 Scalar element types convert **explicitly, inside kernels** — never implicitly at buffer boundaries. The primitives are the target-named conversions of [BUILTIN-CONVERT-FLOAT](0012-Built-InFunctions.md#float-conversions--builtin-convert-float) and [BUILTIN-CONVERT-INT](0012-Built-InFunctions.md#integer-conversions--builtin-convert-int); `toFloat(n: int) -> float` (round-to-nearest-even; exact for `|n| <= 2^53`) makes the canonical float-pipeline seed expressible, and `toFloat32` the binary32 one:
 
 ```osprey
-let xs = toGpu(range(0, 100000)) |> gpuMap(toFloat)
+let xs = {
+    use idx <- andThen(toGpu(range(0, 100000)))
+    mapError(gpuMap(idx, toFloat), toString)
+}
 ```
 
 ```osprey-ml
-xs = toGpu (range (0, 100000)) |> gpuMap toFloat
+xs =
+    use idx <- andThen (toGpu (range (0, 100000)))
+    mapError (gpuMap (idx, toFloat), toString)
 ```
 
 Every float conversion is total — every number has a nearest value in the target format — so each returns a bare value rather than a `Result`, and each registers in [0012-Built-InFunctions.md](0012-Built-InFunctions.md) with a docs entry like every builtin. All are usable both as a direct call and, as above, as a first-class kernel passed by name. An integer narrowing (`toUint8`) is an `Arith` operation, which on a device is the overflow fault ([GPU-DEVICE-FAULT]). `floatToInt` returns a `Result` and so stays on the host.
@@ -340,7 +345,7 @@ A kernel's `Arith` is handled by its combinator, identically on host and device 
 
 `builtin_kernels_are_extracted_with_specialized_scalar_abis` pins scalar definitions and intrinsic instructions in both flavors. The existing `kernel_frontier` twins assert conversion rounding, float and integer absolute values, all six total arithmetic builtins, accumulator boundaries and lexical shadowing under both extraction modes.
 
-`closed_generic_kernels_extract_with_their_definition_environment` and its ML counterpart require all five combinators to emit scalar kernel definitions with leading captured uniforms, float element slots and source capture metadata. The `kernel_frontier` twins additionally pin launch-site shadowing, live mutable-cell identity, managed captures when extraction declines, and and the combinator's `Failure` on overflow. `kernels_reducing_through_higher_order_helpers_keep_their_device_form` requires a kernel that reduces through a helper taking a lambda to launch, never decline, and to emit the same device source from every flavor.
+`closed_generic_kernels_extract_with_their_definition_environment` and its ML counterpart require all five combinators to emit scalar kernel definitions with leading captured uniforms, float element slots and source capture metadata. The `kernel_frontier` twins additionally pin launch-site shadowing, live mutable-cell identity, managed captures when extraction declines, and the combinator's `Failure` on overflow. `kernels_reducing_through_higher_order_helpers_keep_their_device_form` requires a kernel that reduces through a helper taking a lambda to launch, never decline, and to emit the same device source from every flavor.
 
 The `file_scope_generic_binding` twins assert declaration-scope reads through ordinary and GPU callbacks despite launch-site shadowing, including module-stored generic lambdas.
 
@@ -380,7 +385,7 @@ Every GPU program has defined, deterministic semantics with no GPU present: the 
 
 Each device-admissible kernel is compiled to the **device dialect**; host extraction ([GPU-KERNEL-EXTRACT]) alone does not establish device support. The dialect is a C-family source shared by Metal and OpenCL (`src/toolchain/compiler/runtime/gpu_f64.metal`, `gpu_math64.metal`, `gpu_device_lib.metal`), which the running program's kernels extend (`src/toolchain/crates/osprey-codegen/src/gpu_device.rs`). The dialect spells each element type of [TYPE-NUMERIC-SIZED]: `char`, `short`, `int` and `long` for the signed integers, `uchar`, `ushort` and `uint` for the unsigned, `uchar` for `bool`, native `float` for `float32`, `half` storage read and written through `float` for `float16`, and the bits of a binary64 in a `ulong` for `float`. It reaches the GPU through one shared dispatch contract (`src/toolchain/compiler/runtime/gpu_device.h`): a kernel name, the program's kernel source, element buffers typed at their element width, a result buffer, a fault word, the element count and the kernel's uniforms, each a scalar word or a buffer handle bound as its bytes and its length. Both adapters compile the library and the program's kernels once, keep one pipeline per kernel name, and execute `gpuMatMul` through the same path as every compiled kernel. No CUDA code, SDK or NVIDIA-specific representation is involved.
 
-The emitter lowers a kernel body from its AST: literals, parameters, captured uniforms, file-scope literal constants, `+ - * / %` and the comparisons, `&&`/`||` with the host's short circuit, unary minus and `!`, `intDiv`, `toFloat`, `abs`, `wrapAdd`/`wrapSub`/`wrapMul`, `sqrt`/`exp`/`ln`/`tanh` and every other function of [BUILTIN-MATH] and its sections, the `toFloat*`/`toInt*` conversions and the `floatBits` families, the bitwise builtins, `gpuLength` of a captured buffer, `gpuGet(buffer, index) ?: default` over a captured buffer, a `match` with `true`/`false` arms, an immutable `let`, a `fold` over a `range(start, end)` as an in-order loop, and calls to the program's own functions, inlined at the AST level with each scalar argument bound once and each lambda or named-function argument inlined wherever the helper calls it, in the scopes it closed over — so a reduction written through a higher-order helper (`addAll(size, fn(c) => …)`) keeps its device form. Everything else — a string, a list, a record, a computed function value (a record field or an unknown call result), a `fold` over anything but a range, a `match` over anything but a boolean or a `gpuGet` result, recursion — **declines**: the kernel keeps its host lowering and its launch site records the reason. `gpuScan` and `gpuFilter` have no device form yet and decline as a whole.
+The emitter lowers a kernel body from its AST: literals, parameters, captured uniforms, file-scope literal constants, `+ - * / %` and the comparisons, `&&`/`||` with the host's short circuit, unary minus and `!`, `intDiv`, `toFloat`, `abs`, `wrapAdd`/`wrapSub`/`wrapMul`, `sqrt`/`exp`/`ln`/`tanh` and every other function of [BUILTIN-MATH] and its sections, the `toFloat*`/`toInt*` conversions and the `floatBits` families, the bitwise builtins, `gpuLength` of a captured buffer, `gpuGet(buffer, index) ?: default` over a captured buffer, a `match` with `true`/`false` arms, an immutable `let`, a `fold` over a `range(start, end)` as an in-order loop, and calls to the program's own functions, inlined at the AST level with each scalar argument bound once and each lambda or named-function argument inlined wherever the helper calls it, in the scopes it closed over — so a reduction written through a higher-order helper (`addAll(size, fn(c) => …)`) keeps its device form. Everything else — a string, a list, a record, a computed function value (a record field or an unknown call result), a `fold` over anything but a range, recursion — **declines** in today's emitter: the kernel keeps its host lowering and its launch site records the reason. Under [ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery), device lowering adds `try`, `?:`, and kernel-local `Result` `match` via thread-private fault words. `gpuScan` and `gpuFilter` have no device form yet and decline as a whole.
 
 The runtime dispatches the kernel or selects the host loop. `gpuMap` and `gpuZipWith` dispatch by element, while `gpuFold` preserves host order. Fault-free launches can remain batched ([LLM-DISPATCH-BATCH]). A forced-device launch can be declined at runtime. The target error model requires a visible failure for that case. Its payload is open and distinct from a lane's `ArithFault`.
 
@@ -418,14 +423,14 @@ Choosing where arithmetic runs is an *effect*, not a global switch. A program de
 
 ```osprey
 static effect Tensor<B> {
-    build: fn(int, fn(int) -> float) -> B
+    build: fn(int, fn(int) -> float) -> Result<B, string>
     get: fn(B, int) -> float
     device: fn() -> string
 }
 
 fn onLists(work) = {
     handle static Tensor<List<float>> {
-        build n f => range(0, n) |> map(f) |> toList()
+        build n f => Success { value: range(0, n) |> map(f) |> toList() }
         get b i => listGet(b, i) ?: 0.0
         device => "lists"
     }
@@ -434,7 +439,10 @@ fn onLists(work) = {
 
 fn onGpu(work) = {
     handle static Tensor<GpuBuffer<float>> {
-        build n f => toGpu(range(0, n)) |> gpuMap(f)
+        build n f => {
+            use idx <- andThen(toGpu(range(0, n)))
+            mapError(gpuMap(idx, f), toString)
+        }
         get b i => gpuGet(b, i) ?: 0.0
         device => gpuDevice()
     }
@@ -443,33 +451,41 @@ fn onGpu(work) = {
 
 // The model never names a buffer type; the handler installed around it does.
 fn halves(n) = perform Tensor.build(n, fn(i) => toFloat(i) * 1.5)
-fn report() = "${perform Tensor.device()}: ${perform Tensor.get(halves(4), 3)}"
+fn report() = match halves(4) {
+    Success { value } => "${perform Tensor.device()}: ${perform Tensor.get(value, 3)}"
+    Failure { error } => "${perform Tensor.device()}: ${error}"
+}
 
 print("${onLists(report)} / ${onGpu(report)}")  // lists: 4.5 / host: 4.5
 ```
 
 ```osprey-ml
 static effect Tensor B
-    build : (int, (int) -> float) => B
+    build : (int, (int) -> float) => Result<B, string>
     get : (B, int) => float
     device : Unit => string
 
 onLists work =
     handle static Tensor<List<float>>
-        build n f => range 0 n |> map f |> toList
+        build n f => Success(value = range 0 n |> map f |> toList)
         get b i => listGet b i ?: 0.0
         device => "lists"
     work ()
 
 onGpu work =
     handle static Tensor<GpuBuffer<float>>
-        build n f => toGpu (range (0, n)) |> gpuMap f
+        build n f =>
+            use idx <- andThen (toGpu (range (0, n)))
+            mapError (gpuMap (idx, f), toString)
         get b i => gpuGet b i ?: 0.0
         device => gpuDevice ()
     work ()
 
 halves n = perform Tensor.build n (\i => toFloat i * 1.5)
-report () = "${perform Tensor.device ()}: ${perform Tensor.get (halves 4) 3}"
+report () =
+    match halves 4
+        Success value => "${perform Tensor.device ()}: ${perform Tensor.get (value, 3)}"
+        Failure error => "${perform Tensor.device ()}: ${error}"
 
 print "${onLists report} / ${onGpu report}"  // lists: 4.5 / host: 4.5
 ```

@@ -53,7 +53,7 @@ type Target { name: String platform: Platform emitter: Emitter artifact: Artifac
 
 - A capability is a named facility a program may need: fibers, sockets, files, processes, terminal, foreign calls, one-shot continuations, GPU kernels.
 - The checker collects the capabilities a program needs. A target that lacks one rejects the program before lowering, with an error that names the feature and the target. This is the existing rule ([WASM-TARGET-CAPABILITIES](0022-WebAssemblyTarget.md#target-capability-checking-wasm-target-capabilities)), read from the target's row, not from a match on its name.
-- Multi-shot continuations are not a capability. Every target has them ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)). A `once` or `abort` control operation outside every `many` region needs the one-shot capability, on every target alike.
+- Multi-shot continuations are not a capability. Every target has them ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)). Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation on every target; only a `once` control operation outside every `many` region needs the one-shot capability (shipped wasm32 and mobile targets still require it for `abort` outside `many` until Draft 7 lands).
 
 ## Lowered program [TARGET-LOWERED]
 
