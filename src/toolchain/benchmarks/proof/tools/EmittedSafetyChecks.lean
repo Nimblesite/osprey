@@ -1,6 +1,6 @@
 /- [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] Theorems about the LLVM IR the Osprey
-   compiler emits for `checkedAdd`, `checkedSub`, `checkedMul` and a squaring
-   `checkedMul(a, a)`
+   compiler emits for `checkedAdd`, `checkedSub`, `checkedMul`, a squaring
+   `checkedMul(a, a)` and the two-operator expression `tryMulAdd`
    (`src/osprey/examples/proof/safety/checked_arith.osp`).
 
    `EmittedSafetyMod` is generated on every run by `scripts/proof/safety-ir-lean.sh`
@@ -111,5 +111,47 @@ theorem safeSquare_ledger (a : Int) (r : St) (v : Val)
     Good r ∧ OwnershipLedger.Safe (view r.mem) :=
   run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSquare(i64)»
     [.int a] St.empty r v St.empty_good done
+
+/-! ### [ERR-MODEL-SEVEN] `tryMulAdd(a, b, c)`: `a * b + c` with one failure exit
+
+The emitted counterpart of the plan's `first_fault_wins`: a fault in the multiply
+ends the expression even when the mathematical `a * b + c` would fit, so no
+operand is invented for the operator that failed. -/
+
+def observeTry (a b c : Int) : Option ResultSeen :=
+  match runFn EmittedSafetyMod.module 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)»
+      [.int a, .int b, .int c] St.empty with
+  | .ok (.ptr blkIdx 0, after) => do
+    let blk ← after.mem[blkIdx]?
+    let hasMsg := match blk.cells.lookup 16 with
+      | some (.int 0) => false
+      | some _ => true
+      | none => false
+    return ⟨blk.cells.lookup 8, blk.cells.lookup 0, hasMsg,
+      (after.mem.filter fun b => b.heap && b.live).length⟩
+  | _ => none
+
+theorem tryMulAdd_in_range :
+    observeTry 5 4 (-2) = some ⟨some (.int 0), some (.int 18), false, 1⟩ := by kernel_rfl
+
+/-- `2^32 * 2^31 = 2^63` overflows; adding `-1` would bring the sum back to `INT64_MAX`. -/
+theorem tryMulAdd_first_fault_wins :
+    observeTry 4294967296 2147483648 (-1) = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by
+  kernel_rfl
+
+theorem tryMulAdd_add_overflow :
+    observeTry 1 9223372036854775807 1 = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by
+  kernel_rfl
+
+theorem tryMulAdd_add_underflow :
+    observeTry (-9223372036854775808) 1 (-1) = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by
+  kernel_rfl
+
+theorem tryMulAdd_ledger (a b c : Int) (r : St) (v : Val)
+    (done : runFn EmittedSafetyMod.module 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)»
+        [.int a, .int b, .int c] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedSafetyMod.module 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)»
+    [.int a, .int b, .int c] St.empty r v St.empty_good done
 
 end EmittedSafetyChecks

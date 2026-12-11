@@ -113,6 +113,8 @@ What it does not say: it does not show that a run answers. A per-function theore
 
 ## Theorems about emitted code [IR-LEAN-EMITTED]
 
+The checked-arithmetic gate extracts the five Osprey-generated LLVM functions it checks, runs `opt -O2`, and translates their optimized bodies. Its `tryMulAdd` examples cover an exact result, overflow in the product even when the mathematical sum fits, and overflow in the addition at both signed bounds. The ownership ledger theorem applies to every successful interpreter run of that function. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean) · [Gate](../../../scripts/proof/safety-ir-lean.sh)
+
 `src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean` states theorems about `single_owner.test.osp`, for every input:
 
 | Theorem | Statement |

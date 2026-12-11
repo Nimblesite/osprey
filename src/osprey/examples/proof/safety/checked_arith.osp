@@ -4,11 +4,21 @@ fn safeSub(a, b) = checkedSub(a, b)
 fn safeMul(a, b) = checkedMul(a, b)
 fn safeSquare(a) = checkedMul(a, a)
 
+// [ERR-MODEL-SEVEN] Two checked operators as one expression: the first fault ends the
+// whole expression, and no operand is invented for the operator that failed.
+fn tryMulAdd(a, b, c) = match checkedMul(a, b) {
+  Success { value: product } => checkedAdd(product, c)
+  Error { message } => Error { message: message }
+}
+
 fn main() = match safeAdd(1, 2) {
   Success { value } => match safeSub(value, 1) {
     Success { value: v2 } => match safeMul(v2, 3) {
       Success { value: v3 } => match safeSquare(v3) {
-        Success { value: v4 } => v4
+        Success { value: v4 } => match tryMulAdd(v4, 1, 0) {
+          Success { value: v5 } => v5
+          Error { message: _ } => 0
+        }
         Error { message: _ } => 0
       }
       Error { message: _ } => 0
