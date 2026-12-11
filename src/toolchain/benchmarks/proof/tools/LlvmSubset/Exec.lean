@@ -2,7 +2,7 @@
    block by block against tracked memory. It is total (fuel bounds calls and
    block transitions), so Lean can evaluate it inside a proof and compile it
    for the differential check against the real binary. -/
-import LlvmSubset.Force
+import LlvmSubset.Arithmetic
 namespace LlvmSubset
 
 
@@ -169,7 +169,7 @@ def signedDivide (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
   let b := signed rhs
   if b == 0 || (a == Int.negOfNat (2 ^ (bits - 1)) && b == -1) then
     .error .undefinedDivision
-  else .ok (a.tdiv b)
+  else .ok (truncatedQuotient bits a b)
 
 def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
   | .int a, .int b => do
@@ -189,7 +189,7 @@ def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
 def evalOvf (op : OvfOp) (bits : Nat) : Val → Val → Except Fault Val
   | .int a, .int b =>
     let exact : Int := match op with
-      | .sadd => a + b
+      | .sadd => signedAdd a b
       | .ssub => a - b
       | .smul => a * b
     let half : Nat := 2 ^ (bits - 1)

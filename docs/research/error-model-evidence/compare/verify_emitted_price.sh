@@ -17,6 +17,11 @@ lake build LlvmSubset lean4export
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 
+LEAN_PATH="$lean_path" "$exporter" LlvmSubset.Exec -- LlvmSubset.truncatedQuotient_eq_tdiv > "$out/quotient.ndjson"
+replay quotient.ndjson LlvmSubset.truncatedQuotient_eq_tdiv 'propext, Quot.sound'
+LEAN_PATH="$lean_path" "$exporter" LlvmSubset.Exec -- LlvmSubset.signedAdd_eq_add > "$out/add.ndjson"
+replay add.ndjson LlvmSubset.signedAdd_eq_add propext
+
 translate() {
   local dir=$1
   cat > "$dir/wrapper.c" <<'SOURCE'

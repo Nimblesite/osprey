@@ -91,6 +91,8 @@ Stated limits:
 
 Plain scalar `llvm.sdiv` uses truncating signed division. The interpreter reports `undefinedDivision` for a zero divisor or signed quotient overflow. The translator refuses `sdiv exact` because its additional poison condition is outside this model. [LLVM signed division](https://llvm.org/docs/LangRef.html#sdiv-instruction)
 
+`LlvmSubset/Arithmetic.lean` builds large quotients one bit at a time. `truncatedQuotient_eq_tdiv` proves equivalence for every nonzero divisor, and the emitted-price replay checks that theorem in each Osprey kernel.
+
 Memory changes only through four primitives in `LlvmSubset/Memory.lean`: `allocBlk`, `liveBlk`, `touch` and `killBlk`.
 
 ## General theorem [IR-LEAN-GENERAL]
