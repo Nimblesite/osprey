@@ -1,0 +1,29 @@
+// Live probe testing bounded streaming `onLost` (O(1) memory, non-retaining observer)
+// across --memory=gc, --memory=arc, --memory=ownership, and --target=wasm32!
+effect LossyStr {
+    lost: fn(string) -> Unit
+}
+
+fn onLost(work) = {
+    mut count = 0
+    let value = {
+        handle LossyStr {
+            lost msg => {
+                print("lost: ${msg}")
+                count = wrapAdd(count, 1)
+            }
+        }
+        work()
+    }
+    print("value=${value} count=${count}")
+}
+
+fn risky(r: Result<int, string>) = match r {
+    Success { value } => value
+    Error { message } => {
+        perform LossyStr.lost(message)
+        0
+    }
+}
+
+fn main() = onLost(fn() => wrapAdd(risky(Success { value: 40 }), risky(Error { message: "bad" })))

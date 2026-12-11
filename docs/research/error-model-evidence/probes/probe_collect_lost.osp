@@ -1,0 +1,27 @@
+// Live probe testing Draft 5 [ERR-MODEL-FIVE-COLLECT]:
+// Does `collectLost` (a value-mode handler capturing `mut lost: List<string> = []`)
+// compile and run under --memory=gc, --memory=arc, AND --memory=ownership?
+effect LossyStr {
+    lost: fn(string) -> Unit
+}
+
+fn collectLost(work) = {
+    mut items: List<string> = []
+    let value = {
+        handle LossyStr {
+            lost msg => { items = listAppend(items, msg) }
+        }
+        work()
+    }
+    print("value=${value} lost=${listLength(items)}")
+}
+
+fn risky(r: Result<int, string>) = match r {
+    Success { value } => value
+    Error { message } => {
+        perform LossyStr.lost(message)
+        0
+    }
+}
+
+fn main() = collectLost(fn() => wrapAdd(risky(Success { value: 40 }), risky(Error { message: "bad" })))

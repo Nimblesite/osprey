@@ -59,7 +59,7 @@ fi
 
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
-for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_instance_cap; do
+for probe in kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap; do
   echo "--- Probe: $probe.osp ---"
   case "$probe" in
     kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|probe_lossy_bypass)
