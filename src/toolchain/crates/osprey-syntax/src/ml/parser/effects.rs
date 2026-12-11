@@ -31,7 +31,28 @@ impl Parser<'_> {
     /// inline expression, parsed exactly like a `=`/`=>` body ([FLAVOR-ML-SPAWN]).
     pub(in crate::ml) fn spawn_expr(&mut self) -> MlExpr {
         self.advance(); // `spawn`
-        MlExpr::Spawn(Box::new(self.body_after_eq()))
+        let deadline = self.spawn_deadline();
+        MlExpr::Spawn {
+            body: Box::new(self.body_after_eq()),
+            deadline,
+        }
+    }
+
+    fn spawn_deadline(&mut self) -> Option<Box<MlExpr>> {
+        if !matches!(self.peek(), TokKind::LParen)
+            || !matches!(self.peek_at(1), TokKind::Ident(word) if word == "deadline")
+            || !matches!(self.peek_at(2), TokKind::Colon)
+        {
+            return None;
+        }
+        self.advance();
+        self.advance();
+        self.advance();
+        let budget = self.expr(0);
+        if !self.eat(&TokKind::RParen) {
+            self.error(crate::missing(")", " after the deadline budget"));
+        }
+        Some(Box::new(budget))
     }
 
     /// `perform Effect.op arg…` — perform an effect operation with

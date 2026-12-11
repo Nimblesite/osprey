@@ -34,42 +34,81 @@ const CHANNEL_REFUSED: &str = "Channel capacity must be positive and fit in memo
 
 /// `spawn e` — lower `e` as a zero-parameter closure and start it on a real
 /// fiber via `fiber_spawn_env_owned(thunk, cell, result_managed)`.
-pub(crate) fn gen_spawn(cg: &mut Codegen, e: &Expr) -> Result<Value> {
+pub(crate) fn gen_spawn(cg: &mut Codegen, e: &Expr, deadline: Option<&Expr>) -> Result<Value> {
     cg.lowered.fibers = true;
+    let budget = deadline.map(|d| gen_expr(cg, d)).transpose()?;
     let id = cg.next_lambda_id();
     let thunk = format!("__fiber_thunk_{id}");
     let caps = crate::closure::capture_list(cg, &[], e);
     let cell_ty = crate::closure::cell_struct_ty(&caps);
     let saved = cg.enter_nested_body(e);
     crate::closure::reload_captures(cg, &cell_ty, &caps);
-    let elem = thunk_body(cg, e);
+    let elem = thunk_body(cg, e, budget.is_some());
     cg.exit_nested_fn(saved, "i64", &thunk, &[(LType::Ptr, String::from("__env"))]);
     let elem = elem?;
     let sig = (Vec::new(), THUNK_SIG.0, THUNK_SIG.1, None, None, None);
     let cell = crate::closure::cell_value(cg, id, &thunk, &cell_ty, &caps, &sig);
     let result_managed = i64::from(elem.ty.is_managed_ptr()).to_string();
-    let r = cg.call(
-        "i8*",
-        "fiber_spawn_env_owned",
-        "i64 (i8*)*, i8*, i64",
-        &[&format!("@{thunk}"), &cell.operand, &result_managed],
-    );
-    // Tag the handle with the fiber's element type so `await` recovers it. The
-    // runtime hands the handle over at +1, like a constructor.
+    let args: [&str; 3] = [&format!("@{thunk}"), &cell.operand, &result_managed];
+    let r = spawn_call(cg, id, &args, budget)?;
     let handle = Value::new(r, LType::Ptr).with_fiber_elem(&elem);
     crate::arc::own(cg, &handle);
     Ok(handle)
 }
 
+fn spawn_call(
+    cg: &mut Codegen,
+    id: usize,
+    args: &[&str; 3],
+    budget: Option<Value>,
+) -> Result<String> {
+    let Some(budget) = budget else {
+        return Ok(cg.call("i8*", "fiber_spawn_env_owned", "i64 (i8*)*, i8*, i64", args));
+    };
+    let failure = format!("__fiber_deadline_{id}");
+    emit_deadline_failure(cg, &failure)?;
+    Ok(cg.call(
+        "i8*",
+        "fiber_spawn_env_timed",
+        "i64 (i8*)*, i8*, i64, i64, i64 ()*",
+        &[
+            args[0],
+            args[1],
+            args[2],
+            &budget.operand,
+            &format!("@{failure}"),
+        ],
+    ))
+}
+
+fn emit_deadline_failure(cg: &mut Codegen, name: &str) -> Result<()> {
+    let saved = cg.enter_nested_fn();
+    let tag = Expr::Identifier(osprey_types::names::DEADLINE_EXCEEDED.to_owned());
+    let result = gen_expr(cg, &tag).and_then(|tag| crate::result::make_error(cg, tag));
+    if let Ok(value) = &result {
+        return_fiber_value(cg, value.clone());
+    }
+    cg.exit_nested_fn(saved, "i64", name, &[]);
+    result.map(|_| ())
+}
+
 /// Lower the spawned expression into the thunk and box its result to the
 /// uniform `i64` fiber-result ABI; returns the element type so the spawn site
 /// can tag the handle for `await` to unbox.
-fn thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
+fn thunk_body(cg: &mut Codegen, e: &Expr, timed: bool) -> Result<Value> {
     let v = crate::expr::gen_body(cg, e)?;
     // Await restores the runtime list ABI, so materialize an inlined generic
     // call's literal result before its pointer crosses the fiber boundary.
-    let v = crate::listlit::escaping(cg, v);
-    let elem = v.clone();
+    let mut v = crate::listlit::escaping(cg, v);
+    if timed {
+        let inner = v.ty;
+        v = crate::result::make_ok(cg, v, inner)?;
+    }
+    return_fiber_value(cg, v.clone());
+    Ok(v)
+}
+
+fn return_fiber_value(cg: &mut Codegen, v: Value) {
     // The result escapes boxed across the fiber boundary: dup it before the
     // thunk's owners drop, so the runtime's completed-result slot holds +1
     // until main's fiber cleanup [GC-ARC-PERCEUS].
@@ -77,7 +116,6 @@ fn thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
     let b = box_to_i64(cg, v);
     crate::arc::epilogue(cg, None);
     cg.emit(format!("ret i64 {}", b.operand));
-    Ok(elem)
 }
 
 /// `await(fiber)` — block on the C runtime until the fiber completes, then

@@ -1,0 +1,3 @@
+// [ERR-DEADLINE] The caller's deadline budget is an int in milliseconds.
+let fiber = spawn(deadline: "10") 7
+print(await(fiber) ?: 0)

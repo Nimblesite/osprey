@@ -86,11 +86,11 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
 
 /// A spawned fiber, typed for a conversion to `any` by what it runs
 /// ([TYPE-ANY-REIFIED]).
-fn spawned(cg: &mut Codegen, body: &Expr) -> Result<Value> {
-    let element = static_type(cg, body);
-    let mut fiber = crate::fiber::gen_spawn(cg, body)?;
-    fiber.reified =
-        element.map(|element| osprey_types::Type::con(osprey_types::names::FIBER, vec![element]));
+fn spawned(cg: &mut Codegen, body: &Expr, deadline: Option<&Expr>) -> Result<Value> {
+    let element =
+        static_type(cg, body).map(|elem| osprey_types::Type::fiber(elem, deadline.is_some()));
+    let mut fiber = crate::fiber::gen_spawn(cg, body, deadline)?;
+    fiber.reified = element;
     Ok(fiber)
 }
 
@@ -151,7 +151,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         Expr::List(elements, position) => crate::listlit::gen_list(cg, elements, *position),
         Expr::Map(entries) => crate::collections::gen_map_literal(cg, entries),
         Expr::Index { target, index } => crate::listlit::gen_index(cg, target, index),
-        Expr::Spawn(e) => spawned(cg, e),
+        Expr::Spawn { body, deadline } => spawned(cg, body, deadline.as_deref()),
         Expr::Await(e) => crate::fiber::gen_await(cg, e),
         Expr::Yield(e) => crate::fiber::gen_yield(cg, e.as_deref()),
         Expr::Send { channel, value } => crate::fiber::gen_send(cg, channel, value),
@@ -326,7 +326,7 @@ fn describe(expr: &Expr) -> String {
         Expr::Lambda { .. } => "lambda",
         Expr::TypeConstructor { .. } => "type constructor",
         Expr::Update { .. } => "record update",
-        Expr::Spawn(_) => "spawn",
+        Expr::Spawn { .. } => "spawn",
         Expr::Await(_) => "await",
         Expr::Perform { .. } => "perform",
         Expr::Handler { .. } => "handler",

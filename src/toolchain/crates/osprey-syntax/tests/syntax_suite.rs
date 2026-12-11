@@ -25,3 +25,36 @@ mod scope_syntax;
 mod typescript;
 #[path = "syntax_suite/typescript_effects.rs"]
 mod typescript_effects;
+
+#[test]
+fn timed_spawn_flavors_share_the_worker_and_budget() {
+    use osprey_ast::{Expr, Stmt};
+    use osprey_syntax::{parse_program_with_flavor, Flavor};
+
+    let examples = [
+        (Flavor::Default, "let job = spawn(deadline: 7) work()"),
+        (Flavor::Ml, "job = spawn (deadline: 7) work ()"),
+        (Flavor::Python, "job = spawn(work, deadline=7)"),
+        (
+            Flavor::TypeScript,
+            "const job = spawn(work, { deadline: 7 });",
+        ),
+    ];
+    for (flavor, source) in examples {
+        let parsed = parse_program_with_flavor(source, flavor);
+        assert!(parsed.errors.is_empty(), "{flavor:?}: {:?}", parsed.errors);
+        let [Stmt::Let {
+            value: Expr::Spawn { body, deadline },
+            ..
+        }] = parsed.program.statements.as_slice()
+        else {
+            panic!("{flavor:?}: {:?}", parsed.program.statements);
+        };
+        assert_eq!(deadline.as_deref(), Some(&Expr::Integer(7)), "{flavor:?}");
+        assert!(
+            matches!(body.as_ref(), Expr::Call { function, .. }
+            if function.as_ref() == &Expr::Identifier("work".to_owned())),
+            "{flavor:?}: {body:?}"
+        );
+    }
+}

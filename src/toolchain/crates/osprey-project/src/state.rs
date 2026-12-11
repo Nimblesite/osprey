@@ -245,7 +245,12 @@ impl<'a> Inspector<'a> {
             | Expr::Recv(operand) => {
                 self.expr(operand, in_owner_arm, position);
             }
-            Expr::Spawn(operand) => self.escaping(operand, position),
+            Expr::Spawn { body, deadline } => {
+                if let Some(budget) = deadline {
+                    self.expr(budget, in_owner_arm, position);
+                }
+                self.escaping(body, position);
+            }
             Expr::Call {
                 function,
                 arguments,

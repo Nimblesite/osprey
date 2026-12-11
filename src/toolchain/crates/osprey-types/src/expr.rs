@@ -164,10 +164,7 @@ impl Checker {
                 fields,
             } => self.infer_constructor(name, type_args, fields, env),
             Expr::Update { record, fields } => self.infer_update(record, fields, env),
-            Expr::Spawn(inner) => {
-                let t = self.infer_expr(inner, env);
-                Type::con(names::FIBER, vec![t])
-            }
+            Expr::Spawn { body, deadline } => self.infer_spawn(body, deadline.as_deref(), env),
             Expr::Await(inner) => self.infer_unwrap_con(inner, names::FIBER, env),
             Expr::Recv(channel) => self.infer_recv(channel, env),
             Expr::Send { channel, value } => self.infer_send(channel, value, env),
@@ -335,6 +332,14 @@ impl Checker {
         let elem = self.ctx.fresh();
         self.push_unify(&t, &Type::con(con, vec![elem.clone()]));
         elem
+    }
+
+    fn infer_spawn(&mut self, body: &Expr, deadline: Option<&Expr>, env: &TypeEnv) -> Type {
+        if let Some(budget) = deadline {
+            let budget_type = self.infer_expr(budget, env);
+            self.push_unify(&Type::int(), &budget_type);
+        }
+        Type::fiber(self.infer_expr(body, env), deadline.is_some())
     }
 }
 

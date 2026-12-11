@@ -61,6 +61,8 @@ pub mod names {
     pub const ITERATOR: &str = "Iterator";
     /// The lightweight concurrent execution context type.
     pub const FIBER: &str = "Fiber";
+    /// The typed failure of a timed fiber ([ERR-DEADLINE]).
+    pub const DEADLINE_EXCEEDED: &str = "DeadlineExceeded";
     /// The inter-fiber message-passing channel type.
     pub const CHANNEL: &str = "Channel";
     /// The opaque foreign pointer type used for C interop.
@@ -152,6 +154,17 @@ impl Type {
     /// A nullary named type (`int`, `Unit`, a bare user type).
     pub(crate) fn prim(name: impl Into<String>) -> Type {
         Type::con(name, Vec::new())
+    }
+
+    /// A worker running `value`, with a typed expiry result when timed.
+    #[must_use]
+    pub fn fiber(value: Type, timed: bool) -> Type {
+        let element = if timed {
+            Type::result(value, Type::prim(names::DEADLINE_EXCEEDED))
+        } else {
+            value
+        };
+        Type::con(names::FIBER, vec![element])
     }
     prim_types! {
         /// The `int` primitive type.

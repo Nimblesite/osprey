@@ -84,10 +84,10 @@ fn lambda_and_spawn_cannot_create_handler_factories() {
         "SpawnCounter",
         Expr::Integer(0),
         Vec::new(),
-        Expr::Spawn(Box::new(handler(
-            "CounterFx",
-            Expr::Identifier("count".to_string()),
-        ))),
+        Expr::Spawn {
+            body: Box::new(handler("CounterFx", Expr::Identifier("count".to_string()))),
+            deadline: None,
+        },
     );
     rejects(
         "spawn.osp",

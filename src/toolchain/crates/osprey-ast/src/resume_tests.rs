@@ -102,7 +102,10 @@ fn call_forms() -> Vec<Expr> {
             target: b(Expr::Identifier("xs".into())),
             index: b(r()),
         },
-        Expr::Spawn(b(r())),
+        Expr::Spawn {
+            body: b(r()),
+            deadline: None,
+        },
         Expr::Await(b(r())),
         Expr::Recv(b(r())),
         Expr::Yield(Some(b(r()))),

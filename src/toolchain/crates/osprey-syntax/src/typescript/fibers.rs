@@ -3,9 +3,9 @@
 //! Default `result ?: fallback`. Implements [FLAVOR-TS-INTEROP].
 use super::context::{Lowerer, Result};
 use osprey_ast::Expr;
-use oxc_ast::ast::{ArrowFunctionBody, CallExpression, Expression};
+use oxc_ast::ast::{ArrowFunctionBody, CallExpression, Expression, ObjectPropertyKind};
 
-const SPAWN: &str = "`spawn(work)` takes one function of no parameters";
+const SPAWN: &str = "`spawn` takes a function of no parameters and an optional `{ deadline }`";
 const UNWRAP_OR: &str = "`unwrapOr(result, fallback)` takes a result and its fallback";
 
 impl Lowerer<'_> {
@@ -53,8 +53,15 @@ impl Lowerer<'_> {
 
     /// `spawn(() => work(x))` spawns `work(x)`; `spawn(work)` spawns `work()`.
     fn spawn(&mut self, call: &CallExpression<'_>) -> Result<Expr> {
-        let [argument] = call.arguments.as_slice() else {
+        let [argument, options @ ..] = call.arguments.as_slice() else {
             return Err(self.error(call.span, SPAWN));
+        };
+        let deadline = match options {
+            [] => None,
+            [options] => Some(Box::new(
+                self.spawn_deadline(options.as_expression(), call)?,
+            )),
+            _ => return Err(self.error(call.span, SPAWN)),
         };
         let work = match argument.as_expression() {
             Some(Expression::ArrowFunctionExpression(arrow)) => {
@@ -71,7 +78,24 @@ impl Lowerer<'_> {
             Some(work) => apply_lambda(self.expr(work)?),
             None => return Err(self.error(call.span, SPAWN)),
         };
-        Ok(Expr::Spawn(Box::new(work)))
+        Ok(Expr::Spawn {
+            body: Box::new(work),
+            deadline,
+        })
+    }
+
+    fn spawn_deadline(
+        &mut self,
+        options: Option<&Expression<'_>>,
+        call: &CallExpression<'_>,
+    ) -> Result<Expr> {
+        if let Some(Expression::ObjectExpression(object)) = options
+            && let [ObjectPropertyKind::ObjectProperty(property)] = object.properties.as_slice()
+            && self.property_name(property)? == "deadline"
+        {
+            return self.expr(&property.value);
+        }
+        Err(self.error(call.span, SPAWN))
     }
 }
 

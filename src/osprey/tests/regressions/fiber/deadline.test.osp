@@ -1,0 +1,32 @@
+// [ERR-DEADLINE] A timed handle awaits a typed Result on either path.
+fn expired() = await(spawn(deadline: 0) print("body must never run"))
+fn longBudget() = 9223372036854775807
+fn callerBudget() = {
+    print("budget")
+    longBudget()
+}
+fn work() = {
+    print("worker")
+    "payload"
+}
+fn completed() = await(spawn(deadline: callerBudget()) work())
+
+fn expiredBeforeEntry() = match expired() {
+    Success { value: _ } => false
+    Failure { error: DeadlineExceeded } => true
+}
+
+fn readHandle(fiber: Fiber<Result<int, DeadlineExceeded>>) = await(fiber) ?: 0
+fn ordinaryWork() -> Result<int, DeadlineExceeded> = Success { value: 17 }
+
+fn deadlineCases() = {
+    let deadline = 42
+    checkAll("timed fiber outcomes", [
+        expiredBeforeEntry(),
+        (completed() ?: "expired") == "payload",
+        await(spawn (deadline)) == 42,
+        readHandle(spawn ordinaryWork()) == 17,
+        readHandle(spawn(deadline: longBudget()) 23) == 23
+    ])
+}
+test("timed fiber outcomes", deadlineCases)

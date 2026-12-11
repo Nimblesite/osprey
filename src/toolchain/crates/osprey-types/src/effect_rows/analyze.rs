@@ -262,9 +262,15 @@ impl Analyzer<'_> {
             | Expr::FieldAccess {
                 target: operand, ..
             }
-            | Expr::Spawn(operand)
             | Expr::Await(operand)
             | Expr::Recv(operand) => self.expression(operand, scope, env),
+            Expr::Spawn { body, deadline } => {
+                let mut out = deadline
+                    .as_deref()
+                    .map_or_else(Summary::default, |budget| self.expression(budget, scope, env));
+                out.union(self.expression(body, scope, env));
+                out
+            }
             Expr::Yield(value) | Expr::Resume(value) => value
                 .as_deref()
                 .map_or_else(Summary::default, |v| self.expression(v, scope, env)),

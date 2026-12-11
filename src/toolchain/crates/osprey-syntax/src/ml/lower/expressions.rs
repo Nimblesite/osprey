@@ -83,7 +83,10 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             fields,
         } => lower_record(name, &type_args, fields),
         MlExpr::Block { items, value, pos } => lower_block(items, value, pos),
-        MlExpr::Spawn(body) => Expr::Spawn(Box::new(lower_expr(*body))),
+        MlExpr::Spawn { body, deadline } => Expr::Spawn {
+            body: Box::new(lower_expr(*body)),
+            deadline: deadline.map(|budget| Box::new(lower_expr(*budget))),
+        },
         MlExpr::Perform {
             effect,
             operation,

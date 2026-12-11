@@ -158,7 +158,10 @@ pub(crate) enum MlExpr {
     },
     /// `spawn body` — start a fiber whose body (an indented block or inline
     /// expression) runs concurrently ([FLAVOR-ML-SPAWN]).
-    Spawn(Box<MlExpr>),
+    Spawn {
+        body: Box<MlExpr>,
+        deadline: Option<Box<MlExpr>>,
+    },
     /// `perform Effect.op arg…` — perform an effect operation with
     /// whitespace-applied arguments ([FLAVOR-ML-EFFECT]).
     Perform {

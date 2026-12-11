@@ -167,6 +167,12 @@ fn later_prelude_units_rebase_cleanly_into_ranges_past_every_earlier_unit() {
             (&units().result_option),
             &[(&units().option)][..],
         ),
+        (
+            9,
+            DEADLINE,
+            (&units().deadline),
+            &[(&units().result_option)][..],
+        ),
     ] {
         let base = PRELUDE_LINE_BASE + index * PRELUDE_UNIT_STRIDE;
         assert_in_range(source, unit, base, |line| line >= base, earlier);

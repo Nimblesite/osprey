@@ -349,7 +349,10 @@ fn every_container_with_a_nested_let() -> Vec<Expr> {
             record: "r".into(),
             fields: vec![field("update")],
         },
-        Expr::Spawn(b("spawn")),
+        Expr::Spawn {
+            body: b("spawn"),
+            deadline: None,
+        },
         Expr::Await(b("await")),
         Expr::Recv(b("recv")),
         Expr::Yield(Some(b("yield"))),

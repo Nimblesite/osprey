@@ -259,10 +259,15 @@ fn offset_expr(expr: &mut Expr, offset: u32) {
             }
             offset_expr(function, offset);
         }
-        Expr::Unary { operand, .. }
-        | Expr::Spawn(operand)
-        | Expr::Await(operand)
-        | Expr::Recv(operand) => offset_expr(operand, offset),
+        Expr::Unary { operand, .. } | Expr::Await(operand) | Expr::Recv(operand) => {
+            offset_expr(operand, offset)
+        }
+        Expr::Spawn { body, deadline } => {
+            if let Some(budget) = deadline {
+                offset_expr(budget, offset);
+            }
+            offset_expr(body, offset);
+        }
         Expr::Call {
             function,
             arguments,

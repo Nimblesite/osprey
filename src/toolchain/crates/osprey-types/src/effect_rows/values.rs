@@ -311,14 +311,22 @@ impl Analyzer<'_> {
                 )),
                 ..Value::default()
             }),
-            Expr::Spawn(value) => Some(Value {
-                field_names: Some(BTreeSet::new()),
-                fiber_payload: Some(Box::new(
-                    self.value(value, scope, env)
-                        .unwrap_or_else(Value::unknown_callable),
-                )),
-                ..Value::default()
-            }),
+            Expr::Spawn { body, deadline } => {
+                let mut payload = self
+                    .value(body, scope, env)
+                    .unwrap_or_else(Value::unknown_callable);
+                if deadline.is_some() {
+                    payload = Value {
+                        result_payload: Some(Box::new(payload)),
+                        ..Value::default()
+                    };
+                }
+                Some(Value {
+                    field_names: Some(BTreeSet::new()),
+                    fiber_payload: Some(Box::new(payload)),
+                    ..Value::default()
+                })
+            }
             Expr::Await(fiber) => Some(
                 self.value(fiber, scope, env)
                     .and_then(project_fiber_value)

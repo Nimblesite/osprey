@@ -88,7 +88,12 @@ impl Lowerer<'_> {
             "resume_expression" => {
                 Expr::Resume(self.first_named(node).map(|n| Box::new(self.lower_expr(n))))
             }
-            "spawn_expression" => Expr::Spawn(Box::new(self.lower_inner_expr(node))),
+            "spawn_expression" => Expr::Spawn {
+                body: Box::new(self.lower_expr_field(node, "body")),
+                deadline: node
+                    .child_by_field_name("deadline")
+                    .map(|value| Box::new(self.lower_expr(value))),
+            },
             "yield_expression" => {
                 Expr::Yield(self.first_named(node).map(|n| Box::new(self.lower_expr(n))))
             }

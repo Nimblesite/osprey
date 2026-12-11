@@ -90,6 +90,14 @@ pub fn parse_tree(source: &str) -> Option<Tree> {
 }
 
 fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
+    if let Some(name) = node.child_by_field_name("budget_name")
+        && name.utf8_text(src) != Ok("deadline")
+    {
+        out.push(SyntaxError {
+            message: "Use `deadline:` to give this `spawn` a time budget.".to_owned(),
+            position: position_from_point(name.start_position()),
+        });
+    }
     if let Some(error) = call_variance_error(node, src) {
         out.push(error);
         return;

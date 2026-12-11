@@ -2,7 +2,7 @@
 //! runtime contract.
 //! Implements [FLAVOR-PYTHON-INTEROP], [FLAVOR-PYTHON-EXPRESSIONS].
 use super::context::{apply, position, Lowerer, Result};
-use osprey_ast::{Expr, FieldAssignment, Stmt};
+use osprey_ast::{Expr, FieldAssignment, NamedArgument, Stmt};
 use tree_sitter::Node;
 
 impl Lowerer<'_> {
@@ -20,6 +20,9 @@ impl Lowerer<'_> {
             return Ok(None);
         }
         let (args, named) = self.arguments(Self::field(node, "arguments")?)?;
+        if name == "spawn" {
+            return self.spawn(node, args, named).map(Some);
+        }
         if !named.is_empty() {
             return self.unsupported(node);
         }
@@ -28,7 +31,6 @@ impl Lowerer<'_> {
 
     fn fiber_call(&self, node: Node<'_>, name: &str, args: &[Expr]) -> Result<Expr> {
         match (name, args) {
-            ("spawn", [work]) => Ok(Expr::Spawn(Box::new(apply(work.clone(), Vec::new())))),
             ("await_fiber", [fiber]) => Ok(Expr::Await(Box::new(fiber.clone()))),
             ("yield_fiber", []) => Ok(Expr::Yield(None)),
             ("yield_fiber", [value]) => Ok(Expr::Yield(Some(Box::new(value.clone())))),
@@ -39,6 +41,21 @@ impl Lowerer<'_> {
             }),
             _ => self.unsupported(node),
         }
+    }
+
+    fn spawn(&self, node: Node<'_>, args: Vec<Expr>, named: Vec<NamedArgument>) -> Result<Expr> {
+        let Ok([work]) = <[Expr; 1]>::try_from(args) else {
+            return self.unsupported(node);
+        };
+        let deadline = match <[NamedArgument; 1]>::try_from(named) {
+            Err(named) if named.is_empty() => None,
+            Ok([budget]) if budget.name == "deadline" => Some(Box::new(budget.value)),
+            _ => return self.unsupported(node),
+        };
+        Ok(Expr::Spawn {
+            body: Box::new(apply(work, Vec::new())),
+            deadline,
+        })
     }
 
     /// `unwrap_or(result, fallback)` is Default `result ?: fallback`: the

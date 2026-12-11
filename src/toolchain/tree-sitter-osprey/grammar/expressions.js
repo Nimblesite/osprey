@@ -220,7 +220,11 @@ module.exports = {
       seq('(', $.expression, ')'),
     ),
 
-  spawn_expression: ($) => prec.right(seq('spawn', $.expression)),
+  spawn_expression: ($) => prec.right(seq(
+    'spawn',
+    optional(seq('(', field('budget_name', $.identifier), ':', field('deadline', $.expression), ')')),
+    field('body', $.expression),
+  )),
   yield_expression: ($) => prec.right(seq('yield', optional($.expression))),
   await_call: ($) => seq('await', '(', $.expression, ')'),
   send_call: ($) => seq('send', '(', $.expression, ',', $.expression, ')'),

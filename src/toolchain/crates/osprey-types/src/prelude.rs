@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 const ERRORS: &str = include_str!("prelude/errors.osp");
+const DEADLINE: &str = include_str!("prelude/deadline.osp");
 /// The built-in a list read is; `xs[i]` is its other spelling.
 const LIST_GET: &str = "listGet";
 /// The built-in stdin line reader; returns `Option<string>` ([BUILTIN-INPUT]).
@@ -67,6 +68,7 @@ struct Units {
     errors: Loaded,
     option: Loaded,
     result_option: Loaded,
+    deadline: Loaded,
 }
 
 fn units() -> &'static Units {
@@ -82,6 +84,7 @@ fn units() -> &'static Units {
         testing_setup: at(TESTING_SETUP, 6),
         option: at(OPTION, 7),
         result_option: at(RESULT_OPTION, 8),
+        deadline: at(DEADLINE, 9),
     })
 }
 
@@ -125,6 +128,7 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
         (want(&all.testing_result), &all.testing_result),
         (discard_wanted, &all.result_option),
         (want(&all.testing_setup), &all.testing_setup),
+        (want(&all.deadline), &all.deadline),
     ]
     .into_iter()
     .filter_map(|(want, unit)| want.then_some(unit))
@@ -328,6 +332,13 @@ impl AstVisitor for Uses {
             }
             Expr::Index { .. } => {
                 let _ = self.names.insert(LIST_GET.to_owned());
+            }
+            Expr::Spawn {
+                deadline: Some(_), ..
+            } => {
+                let _ = self
+                    .names
+                    .insert(crate::names::DEADLINE_EXCEEDED.to_owned());
             }
             Expr::Match { arms, .. } => {
                 for arm in arms {

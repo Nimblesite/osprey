@@ -704,7 +704,12 @@ union Expr {
         fields: List<FieldAssignment>
     }
     # `spawn expr` — start a fiber.
-    Spawn { _0: Box<Expr> }
+    Spawn {
+        /// Expression evaluated by the worker fiber.
+        body: Box<Expr>
+        /// Relative budget in milliseconds evaluated by the caller.
+        deadline: Option<Box<Expr>>
+    }
     # `yield`/`yield expr` from a fiber.
     Yield { _0: Option<Box<Expr>> }
     # `await expr` — await a fiber result.

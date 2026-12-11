@@ -428,7 +428,7 @@ impl AstVisitor for Capabilities<'_> {
                     ));
                 }
             }
-            Expr::Spawn(_)
+            Expr::Spawn { .. }
             | Expr::Await(_)
             | Expr::Yield(_)
             | Expr::Send { .. }
