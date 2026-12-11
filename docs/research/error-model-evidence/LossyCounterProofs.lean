@@ -44,3 +44,38 @@ theorem distinct_constructors_never_collapse {T E A B : Type}
 
 #print axioms nonidentity_eliminator_still_collapses
 #print axioms distinct_constructors_never_collapse
+
+/-! ## Draft 7 rule 5: an effect's identity is its declaration, not its name -/
+
+/-- An effect is identified by the declaration that introduced it (here its
+declaring module) together with its name. -/
+structure EffectId where
+  decl : Nat
+  name : String
+  deriving DecidableEq
+
+/-- Innermost-first handler stack: each entry is the effect it handles and its
+activation. `route` returns the activation that catches a perform of `e`. -/
+def route (e : EffectId) : List (EffectId × Nat) → Option Nat
+  | [] => none
+  | (h, act) :: rest => if h = e then some act else route e rest
+
+/-- A handler for another declaration with the SAME NAME never catches the
+perform: it is skipped and the perform is routed as if it were not there. -/
+theorem same_name_other_declaration_never_captures
+    (name : String) (declA declB act : Nat) (hne : declB ≠ declA)
+    (outer : List (EffectId × Nat)) :
+    route ⟨declA, name⟩ ((⟨declB, name⟩, act) :: outer) = route ⟨declA, name⟩ outer := by
+  have h : (⟨declB, name⟩ : EffectId) ≠ ⟨declA, name⟩ := by
+    intro heq; exact hne (congrArg EffectId.decl heq)
+  simp [route, h]
+
+/-- With only library B's handler installed, library A's perform is unhandled,
+so the program is rejected instead of B silently answering A's failure. -/
+theorem other_library_handler_leaves_it_unhandled
+    (name : String) (declA declB act : Nat) (hne : declB ≠ declA) :
+    route ⟨declA, name⟩ [(⟨declB, name⟩, act)] = none := by
+  rw [same_name_other_declaration_never_captures name declA declB act hne]; rfl
+
+#print axioms same_name_other_declaration_never_captures
+#print axioms other_library_handler_leaves_it_unhandled

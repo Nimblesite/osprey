@@ -91,7 +91,7 @@ function show(total, parts) {
 
 ### Lowering, proofs and bugs
 
-Unchanged from draft 6 below: context pointer on native targets, global slot on wasm32, C-entry thunk, the proof obligations, and the 0.39.1 bug list including the live fiber use-after-free. Added obligation: a kernel-checked model of rule 5 showing a handler for one declaration never selects another declaration of the same name. Added implementation note (NeonFx): the use-after-free fix must also cover a user value-mode handler environment captured by a fiber.
+Unchanged from draft 6 below: context pointer on native targets, global slot on wasm32, C-entry thunk, the proof obligations, and the 0.39.1 bug list including the live fiber use-after-free. Rule 5 is kernel-checked on a routing model: `same_name_other_declaration_never_captures` and `other_library_handler_leaves_it_unhandled` in `docs/research/error-model-evidence/LossyCounterProofs.lean` (both depend on the standard axiom `propext` only). Added implementation note (NeonFx): the use-after-free fix must also cover a user value-mode handler environment captured by a fiber.
 
 ### Deleted
 
