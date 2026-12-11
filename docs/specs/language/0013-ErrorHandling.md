@@ -34,6 +34,8 @@ match load(path) {
 
 The check reads lowered patterns in every flavor and skips type variables. A match can bind and forward a whole Result without inspecting it.
 
+**Open:** inside `Failure { error: … }` a `_` arm may still cover cases of `E`, so a consumer can ignore one. We want an elegant way to remove that without a special error-type keyword.
+
 **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint (`allow`, `warn` or `error`, default `warn`) reports an unused `Failure` payload binding or an unused `Result` binding, parameter or statement.
 
 ## Dropping a failure on purpose — [ERR-DROP]

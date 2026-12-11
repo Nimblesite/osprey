@@ -13,6 +13,7 @@ Each item lands test first: a failing test, then the fix, then an Osprey-kernel 
 - [ ] [ERR-MATCH]: value-based check that no catch-all reaches a `Failure` (usefulness per taken-apart position, Maranget JFP 2007). TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
 - [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs:116-120`); add `orDefault`, `discardError`, `mapError`, `orFail`; delete `toOption`.
 - [ ] [ERR-LINT-UNUSED], default `warn`.
+- [ ] Find an elegant way to stop a `_` arm covering cases of `E` inside `Failure`, with no error-type keyword ([ERR-MATCH] open note).
 
 ## `try` and the sealed `Arith`
 
