@@ -128,6 +128,48 @@ fn both() = handle Choose { pick => listConcat(resume(true), resume(false)) }
 fn work() = await(spawn attempt share(10, 0))           // the attempt runs inside the fiber; Result<int, ArithFault>
 ```
 
+Arithmetic at depth, shown to the owner on 11 December 2026 and put here for review. The arithmetic never changes shape; the only added syntax is `attempt` where a `Result` is wanted and `?:` where a default is wanted.
+
+```osprey
+// A deeply nested expression: any operator can fault, one attempt catches whichever goes first.
+fn monster(a, b, c, d, e, f) =
+    intDiv(
+        ((a * b + c) * (d - e)) % (f + intDiv(a, b - c)),
+        intDiv(
+            (a + b * (c - intDiv(d, e % f))) * (f - a),
+            ((b % c) + intDiv(e, d - a)) * intDiv(c * c, f % (a + b))))
+
+fn safe(a, b, c, d, e, f) = attempt monster(a, b, c, d, e, f) ?: 0
+
+// Nested attempts: each layer decides what a failure below it means.
+fn cell(grid, row, col) =
+    attempt intDiv(
+        attempt intDiv(grid.total, row) ?: 1,
+        attempt (col % (attempt intDiv(grid.width, row - col) ?: col)) ?: 1)
+
+fn rowSum(grid, row) =
+    foldList(range(0, grid.width), Success { value: 0 }, fn(acc, col) =>
+        match (acc, cell(grid, row, col)) {
+            (Success { value: sum }, Success { value }) => attempt (sum + value)
+            (Failure { error }, _)                      => Failure { error }
+            (_, Failure { error })                      => Failure { error }
+        })
+
+// Fibers, multishot and nested arithmetic together.
+fn leg(a, b) = intDiv(a * a - b, (if perform Choose.pick() { a - b } else { a + b }) % b)
+
+fn branches(a, b) =
+    handle Choose { pick => listConcat(resume(true), resume(false)) }
+    in [attempt intDiv(leg(a, b) * leg(b, a), leg(a, a) - leg(b, b))]
+
+fn sweep(pairs) =
+    mapList(mapList(pairs, fn(p) => spawn attempt foldList(branches(p.a, p.b), 0, fn(sum, r) =>
+                sum + (r ?: 0))),
+            await)                                   // List<Result<int, ArithFault>>
+```
+
+Open questions these examples raise, not yet ruled on by any reviewer: how far the prefix `attempt` extends (here it takes one call or one parenthesised expression, and binds tighter than `?:`), and whether `(_, Failure { error })` after `(Failure { error }, _)` passes rule 7 as written, since the first arm's `_` sits at a `Result` position that the third arm takes apart.
+
 ```
 (* ML *)
 show (total, parts) = match attempt (fn () => intDiv (total, parts))
