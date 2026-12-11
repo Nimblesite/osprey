@@ -8,15 +8,9 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
+#include "bench_time.h"
 
 #define NO_OPT(x) __asm__ volatile("" : "+r"(x))
-
-static double now_s(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
-}
 
 // === KILL 1: sticky-polled ===
 // Mutual recursion has NO loop back-edge and NO self-recursion; checking sticky flag
@@ -27,26 +21,24 @@ static const int64_t STEP_CAP = 100000; // cap so test terminates instead of seg
 
 static int64_t odd_sticky(int64_t n);
 
+static inline int64_t sticky_dec(int64_t n) {
+    int64_t next;
+    if (__builtin_sub_overflow(n, 1, &next)) { g_sticky_fault = 1; } // wraps I64_MIN -> I64_MAX!
+    return next;
+}
+
 __attribute__((noinline))
 static int64_t even_sticky(int64_t n) {
     NO_OPT(n);
-    g_mutual_steps++;
-    if (g_mutual_steps >= STEP_CAP) return -999; // safety guard for reproducer
-    if (n == 0) return 1;
-    int64_t next;
-    if (__builtin_sub_overflow(n, 1, &next)) { g_sticky_fault = 1; } // wraps I64_MIN -> I64_MAX!
-    return odd_sticky(next); // mutual call (NOT self-recursion, NOT loop back-edge!)
+    if (++g_mutual_steps >= STEP_CAP) return -999; // safety guard for reproducer
+    return n == 0 ? 1 : odd_sticky(sticky_dec(n)); // mutual call (NOT self-recursion, NOT back-edge!)
 }
 
 __attribute__((noinline))
 static int64_t odd_sticky(int64_t n) {
     NO_OPT(n);
-    g_mutual_steps++;
-    if (g_mutual_steps >= STEP_CAP) return -999;
-    if (n == 0) return 0;
-    int64_t next;
-    if (__builtin_sub_overflow(n, 1, &next)) { g_sticky_fault = 1; }
-    return even_sticky(next); // mutual call
+    if (++g_mutual_steps >= STEP_CAP) return -999;
+    return n == 0 ? 0 : even_sticky(sticky_dec(n)); // mutual call
 }
 
 static void run_kill_sticky_polled(void) {
@@ -75,7 +67,7 @@ __attribute__((noinline))
 static Vec2 step_vec2_ctx(AbortSlot *ctx, Vec2 v) {
     NO_OPT(v.x);
     int64_t nx, ny;
-    if (__builtin_expect(__builtin_add_overflow(v.x, 1, &nx) | __builtin_add_overflow(v.y, 2, &ny), 0)) {
+    if (__builtin_expect((int)__builtin_add_overflow(v.x, 1, &nx) | (int)__builtin_add_overflow(v.y, 2, &ny), 0)) {
         ctx->target = 1;
         return (Vec2){0, 0};
     }
@@ -86,7 +78,7 @@ __attribute__((noinline))
 static Vec2Pair step_vec2_pair(Vec2 v) {
     NO_OPT(v.x);
     int64_t nx, ny;
-    if (__builtin_expect(__builtin_add_overflow(v.x, 1, &nx) | __builtin_add_overflow(v.y, 2, &ny), 0)) {
+    if (__builtin_expect((int)__builtin_add_overflow(v.x, 1, &nx) | (int)__builtin_add_overflow(v.y, 2, &ny), 0)) {
         return (Vec2Pair){{0, 0}, 1};
     }
     return (Vec2Pair){{nx, ny}, 0};
@@ -205,35 +197,20 @@ static int64_t sum_tagged_arr(const int64_t *tarr, int64_t m) {
 
 static void run_kill_total_arith(void) {
     const int64_t N = 38;
-    double best_i64 = 1e9, best_big = 1e9;
+    double best_i64, best_big;
     int64_t r1 = 0, r2 = 0;
-    for (int r = 0; r < 5; r++) {
-        double t0 = now_s(); r1 = fib_i64_checked(N); double dt = now_s() - t0;
-        if (dt < best_i64) best_i64 = dt;
-    }
-    for (int r = 0; r < 5; r++) {
-        double t0 = now_s(); r2 = fib_tagged_bigint((N << 1) | 1); double dt = now_s() - t0;
-        if (dt < best_big) best_big = dt;
-    }
+    TIME_BEST_OF_5(best_i64, r1, fib_i64_checked(N));
+    TIME_BEST_OF_5(best_big, r2, fib_tagged_bigint((N << 1) | 1));
     // Tight data-parallel array sum (100M elements): native i64 (SIMD-vectorizable) vs checked i64 vs tagged BigInt
     const int64_t M = 100000000LL;
     int64_t *arr = malloc((size_t)M * sizeof(int64_t));
     int64_t *tarr = malloc((size_t)M * sizeof(int64_t));
     for (int64_t i = 0; i < M; i++) { arr[i] = i & 7; tarr[i] = ((i & 7) << 1) | 1; }
-    double best_arr_wrap = 1e9, best_arr_chk = 1e9, best_arr_big = 1e9;
+    double best_arr_wrap, best_arr_chk, best_arr_big;
     int64_t s0 = 0, s1 = 0, s2 = 0;
-    for (int r = 0; r < 5; r++) {
-        double t0 = now_s(); s0 = sum_i64_arr(arr, M); double dt = now_s() - t0;
-        if (dt < best_arr_wrap) best_arr_wrap = dt;
-    }
-    for (int r = 0; r < 5; r++) {
-        double t0 = now_s(); s1 = sum_i64_checked_arr(arr, M); double dt = now_s() - t0;
-        if (dt < best_arr_chk) best_arr_chk = dt;
-    }
-    for (int r = 0; r < 5; r++) {
-        double t0 = now_s(); s2 = sum_tagged_arr(tarr, M); double dt = now_s() - t0;
-        if (dt < best_arr_big) best_arr_big = dt;
-    }
+    TIME_BEST_OF_5(best_arr_wrap, s0, sum_i64_arr(arr, M));
+    TIME_BEST_OF_5(best_arr_chk, s1, sum_i64_checked_arr(arr, M));
+    TIME_BEST_OF_5(best_arr_big, s2, sum_tagged_arr(tarr, M));
     free(arr); free(tarr);
     printf("[KILL total-arith] fib(38) i64=%.4fs vs tagged-BigInt=%.4fs (%.2fx); 100M sum: wrap-SIMD=%.4fs, checked-i64=%.4fs (%.2fx), tagged-BigInt=%.4fs (%.2fx vs wrap, %.2fx vs checked) sums=%lld/%lld/%lld\n",
            best_i64, best_big, best_big / best_i64,

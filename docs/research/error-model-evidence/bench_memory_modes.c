@@ -6,7 +6,7 @@
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
-#include <time.h>
+#include "bench_time.h"
 
 typedef struct OspOwnerFrame {
     struct OspOwnerFrame *previous;
@@ -81,47 +81,37 @@ static int64_t fib_gc_longjmp(int64_t n) {
     return out;
 }
 
-// --- 3. --memory=arc + _setjmp/_longjmp + REAL arc/unwind.rs owner_frame_push/pop ---
-__attribute__((noinline))
-static int64_t fib_arc_longjmp_unwind(int64_t n) {
-    NO_OPT(n);
-    void *s0 = (void *)g_null_slot;
-    void **slot_ptrs[1] = { &s0 };
-    OspOwnerFrame frame;
-    owner_frame_push(&frame, slot_ptrs, 1);
-    if (n < 2) {
-        owner_frame_pop(&frame);
-        return n;
-    }
-    int64_t a = fib_arc_longjmp_unwind(n - 1);
-    int64_t b = fib_arc_longjmp_unwind(n - 2);
-    int64_t out;
-    if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) cold_longjmp();
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    owner_frame_pop(&frame);
-    return out;
+static inline void owner_frame_push_inline(OspOwnerFrame *frame, void ***slots, int64_t count) {
+    *frame = (OspOwnerFrame){ g_owner_frames, slots, count };
+    g_owner_frames = frame;
 }
 
-// --- 4. --memory=arc + _setjmp/_longjmp with INLINED owner_frame push/pop (best-case) ---
-__attribute__((noinline))
-static int64_t fib_arc_longjmp_inline_frame(int64_t n) {
-    NO_OPT(n);
-    void *s0 = (void *)g_null_slot;
-    void **slot_ptrs[1] = { &s0 };
-    OspOwnerFrame frame = { g_owner_frames, slot_ptrs, 1 };
-    g_owner_frames = &frame;
-    if (n < 2) {
-        g_owner_frames = frame.previous;
-        return n;
+#define DEFINE_ARC_LONGJMP_FIB(name, PUSH_FRAME, POP_FRAME)                   \
+    __attribute__((noinline)) static int64_t name(int64_t n) {                \
+        NO_OPT(n);                                                            \
+        void *s0 = (void *)g_null_slot;                                       \
+        void **slot_ptrs[1] = { &s0 };                                        \
+        OspOwnerFrame frame;                                                  \
+        PUSH_FRAME;                                                           \
+        if (n < 2) { POP_FRAME; return n; }                                   \
+        int64_t a = name(n - 1);                                              \
+        int64_t b = name(n - 2);                                              \
+        int64_t out;                                                          \
+        if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) cold_longjmp(); \
+        if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);                \
+        POP_FRAME;                                                            \
+        return out;                                                           \
     }
-    int64_t a = fib_arc_longjmp_inline_frame(n - 1);
-    int64_t b = fib_arc_longjmp_inline_frame(n - 2);
-    int64_t out;
-    if (__builtin_expect(__builtin_add_overflow(a, b, &out), 0)) cold_longjmp();
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    g_owner_frames = frame.previous;
-    return out;
-}
+
+// --- 3. --memory=arc + _setjmp/_longjmp + REAL arc/unwind.rs owner_frame_push/pop ---
+DEFINE_ARC_LONGJMP_FIB(fib_arc_longjmp_unwind,
+    owner_frame_push(&frame, slot_ptrs, 1),
+    owner_frame_pop(&frame))
+
+// --- 4. --memory=arc + _setjmp/_longjmp with INLINED owner_frame push/pop (best-case) ---
+DEFINE_ARC_LONGJMP_FIB(fib_arc_longjmp_inline_frame,
+    owner_frame_push_inline(&frame, slot_ptrs, 1),
+    g_owner_frames = frame.previous)
 
 // --- 5. --memory=arc / ownership + TLS abort-slot bubbling (NO owner_frame push/pop!) ---
 DEFINE_SLOT_FIB(fib_slot_bubble_owned, (int64_t n), FIB_DIRECT,
@@ -153,38 +143,24 @@ exit_abort:
 DEFINE_SLOT_FIB(fib_ctxptr_owned, (AbortSlot *ctx, int64_t n), FIB_CONTEXT,
                 ctx->target, ctx->target = 1)
 
+#define DEFINE_PURE_FIB(name, params, ignore_ctx, recurse)                    \
+    __attribute__((noinline)) static int64_t name params {                    \
+        NO_OPT(n);                                                            \
+        ignore_ctx;                                                           \
+        void *s0 = (void *)g_null_slot;                                       \
+        if (n < 2) return n;                                                  \
+        int64_t a = recurse(name, n - 1);                                     \
+        int64_t b = recurse(name, n - 2);                                     \
+        int64_t out = (int64_t)((uint64_t)a + (uint64_t)b);                   \
+        if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);                \
+        return out;                                                           \
+    }
+
 // --- 8. Pure function WITH unused ctx* param (measures uniform-ABI tax on pure code!) ---
-__attribute__((noinline))
-static int64_t fib_pure_with_ctxptr(AbortSlot *ctx, int64_t n) {
-    NO_OPT(n);
-    (void)ctx;
-    void *s0 = (void *)g_null_slot;
-    if (n < 2) return n;
-    int64_t a = fib_pure_with_ctxptr(ctx, n - 1);
-    int64_t b = fib_pure_with_ctxptr(ctx, n - 2);
-    int64_t out = (int64_t)((uint64_t)a + (uint64_t)b);
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    return out;
-}
+DEFINE_PURE_FIB(fib_pure_with_ctxptr, (AbortSlot *ctx, int64_t n), (void)ctx, FIB_CONTEXT)
 
 // --- 9. Pure function WITHOUT ctx* param (true zero-overhead pure baseline) ---
-__attribute__((noinline))
-static int64_t fib_pure_no_ctxptr(int64_t n) {
-    NO_OPT(n);
-    void *s0 = (void *)g_null_slot;
-    if (n < 2) return n;
-    int64_t a = fib_pure_no_ctxptr(n - 1);
-    int64_t b = fib_pure_no_ctxptr(n - 2);
-    int64_t out = (int64_t)((uint64_t)a + (uint64_t)b);
-    if (__builtin_expect(s0 != NULL, 0)) cold_release(s0);
-    return out;
-}
-
-static double now_s(void) {
-    struct timespec ts;
-    clock_gettime(CLOCK_MONOTONIC, &ts);
-    return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
-}
+DEFINE_PURE_FIB(fib_pure_no_ctxptr, (int64_t n), (void)0, FIB_DIRECT)
 
 // --- 10. Region entry/fault microbench for ctx* vs _setjmp/_longjmp ---
 static void bench_region_entry(AbortSlot *ctx) {
@@ -216,11 +192,8 @@ static void bench_region_entry(AbortSlot *ctx) {
 }
 
 #define BENCH(label, expr) do { \
-    double best = 1e9; int64_t res = 0; \
-    for (int r = 0; r < 5; r++) { \
-        double t0 = now_s(); res = (expr); double dt = now_s() - t0; \
-        if (dt < best) best = dt; \
-    } \
+    double best; int64_t res = 0; \
+    TIME_BEST_OF_5(best, res, (expr)); \
     if (base < 0) base = best; \
     printf("%-38s %.4f s  (%.2fx)  res=%lld\n", label, best, best / base, (long long)res); \
 } while (0)
