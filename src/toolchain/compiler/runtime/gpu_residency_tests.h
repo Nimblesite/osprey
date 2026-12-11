@@ -29,7 +29,7 @@ static void resident_launch(int64_t mark) {
   int64_t uniforms[2] = {7, (int64_t)(intptr_t)table}, acc = 5;
   unsigned down = downloads;
   assert(launch(out, "sb", uniforms) == 1 && downloads == down);
-  assert(last_args == 5 + 1 + 2 && last_threads == 3);
+  assert(last_args == 6 + 1 + 2 && last_threads == 3);
   assert(osprey_gpu_get(out, 0) == mark && downloads == down + 1);
   assert(osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, "", NULL, in, NULL, NULL, &acc, 3, 1) == 1);
   assert(acc == mark && last_threads == 1 && downloads == down + 1);

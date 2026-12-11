@@ -369,6 +369,8 @@ static void check_checked_integers(void) {
   fault = 0; assert(osprey_neg(INT64_MIN, &fault) == 0 && fault == FAULT_OVERFLOW);
   fault = 0; assert(osprey_abs(INT64_MIN, &fault) == 0 && fault == FAULT_OVERFLOW);
   fault = 0; assert(osprey_div(1, 0, &fault) == 0 && fault == FAULT_DIVIDE_BY_ZERO);
+  assert(osprey_add(2, 3, &fault) == 0 && fault == FAULT_DIVIDE_BY_ZERO);
+  assert(osprey_rem(1, 0, &fault) == 0 && fault == FAULT_DIVIDE_BY_ZERO);
   fault = 0; assert(osprey_rem(1, 0, &fault) == 0 && fault == FAULT_REMAINDER_BY_ZERO);
   fault = 0; assert(osprey_fdiv(from_long(1), 0, &fault) == 0 && fault == FAULT_DIVIDE_BY_ZERO);
   fault = 0; assert(osprey_frem(from_long(1), 0, &fault) == 0 && fault == FAULT_REMAINDER_BY_ZERO);
@@ -381,6 +383,21 @@ static void check_matmul_kernel(void) {
   osprey_matmul64(left, left, out, 2, 2, 2, 4);
   assert(out[0] == bits(-1.75) && out[1] == bits(-3.5) && out[2] == bits(7.0) && out[3] == bits(7.0));
   checks += 4;
+}
+
+static void check_packed_fault_order(void) {
+  atomic_uint word = ATOMIC_VAR_INIT(UINT32_MAX);
+  const ulong last = (UINT32_C(1) << 30) - 2;
+  osprey_publish_fault(&word, last, FAULT_REMAINDER_BY_ZERO);
+  assert(atomic_load(&word) == UINT32_MAX - 4);
+  osprey_publish_fault(&word, 1, FAULT_DIVIDE_BY_ZERO);
+  osprey_publish_fault(&word, 2, FAULT_OVERFLOW);
+  assert(atomic_load(&word) == ((1 << 2) | FAULT_DIVIDE_BY_ZERO));
+  atomic_store(&word, UINT32_MAX);
+  osprey_publish_fault(&word, 1, FAULT_REMAINDER_BY_ZERO);
+  osprey_publish_fault(&word, 0, FAULT_OVERFLOW);
+  assert(atomic_load(&word) == FAULT_OVERFLOW);
+  checks += 3;
 }
 
 // [GPU-MATMUL]: a cancelling dot product must round to +0 for every k-order.
@@ -410,6 +427,7 @@ int main(void) {
   check_binary("div", divide64, host_div);
   check_unary_and_conversions();
   check_checked_integers();
+  check_packed_fault_order();
   check_exact_functions();
   check_matmul_kernel();
   check_transcendental("exp", exp64, expl, 960, 73);

@@ -38,22 +38,26 @@ static char selected_storage[16];
 // reduction seeded from `out`, and a kernel that faults.
 static const char KERNELS[] =
     "kernel void osprey_kernel_probe(GPU_GLOBAL const ulong *in0 GPU_BUFFER(0), GPU_GLOBAL const ulong *in1 GPU_BUFFER(1),"
-    " GPU_GLOBAL ulong *out GPU_BUFFER(2), GPU_GLOBAL ulong *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4),"
-    " GPU_PARAM scale GPU_BUFFER(5), GPU_GLOBAL const ulong *table GPU_BUFFER(6), GPU_PARAM table_len GPU_BUFFER(7) GPU_THREAD) {\n"
-    "  ulong i = GPU_INDEX;\n  if (i >= count) return;\n"
+    " GPU_GLOBAL ulong *out GPU_BUFFER(2), GPU_GLOBAL GPU_FAULT_WORD *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4),"
+    " GPU_PARAM base GPU_BUFFER(5), GPU_PARAM scale GPU_BUFFER(6), GPU_GLOBAL const ulong *table GPU_BUFFER(7), GPU_PARAM table_len GPU_BUFFER(8) GPU_THREAD) {\n"
+    "  ulong lane = GPU_INDEX;\n  if (lane >= count) return;\n  ulong i = base + lane;\n"
     "  ulong gathered = i < table_len ? table[i] : 0ul;\n"
     "  out[i] = add64(tanh64(in0[i]), multiply64(scale, sub64(exp64(in1[i]), ln64(gathered))));\n}\n"
     "kernel void osprey_kernel_sum(GPU_GLOBAL const ulong *in0 GPU_BUFFER(0), GPU_GLOBAL const ulong *in1 GPU_BUFFER(1),"
-    " GPU_GLOBAL ulong *out GPU_BUFFER(2), GPU_GLOBAL ulong *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4) GPU_THREAD) {\n"
+    " GPU_GLOBAL ulong *out GPU_BUFFER(2), GPU_GLOBAL GPU_FAULT_WORD *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4), GPU_PARAM base GPU_BUFFER(5) GPU_THREAD) {\n"
     "  if (GPU_INDEX != 0) return;\n  ulong acc = out[0];\n"
-    "  for (ulong i = 0; i < count; i++) acc = add64(acc, in0[i]);\n  out[0] = acc;\n}\n"
+    "  for (ulong i = base; i < base + count; i++) acc = add64(acc, in0[i]);\n  out[0] = acc;\n}\n"
     "kernel void osprey_kernel_fault(GPU_GLOBAL const ulong *in0 GPU_BUFFER(0), GPU_GLOBAL const ulong *in1 GPU_BUFFER(1),"
-    " GPU_GLOBAL ulong *out GPU_BUFFER(2), GPU_GLOBAL ulong *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4) GPU_THREAD) {\n"
+    " GPU_GLOBAL ulong *out GPU_BUFFER(2), GPU_GLOBAL GPU_FAULT_WORD *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4) GPU_THREAD) {\n"
     "  ulong i = GPU_INDEX;\n  if (i >= count) return;\n"
-    "  out[i] = (ulong)osprey_add((long)in0[i], (long)in0[i], fault);\n}\n"
+    "  ulong kind = 0; long x = (long)in0[i];\n"
+    "  out[i] = (ulong)(x < 0 ? osprey_div(1, 0, &kind) : osprey_add(x, x, &kind));\n"
+    "  if (kind) osprey_publish_fault(fault, i, kind);\n}\n"
     "kernel void osprey_kernel_convert(GPU_GLOBAL const long *in0 GPU_BUFFER(0), GPU_GLOBAL const long *in1 GPU_BUFFER(1),"
-    " GPU_GLOBAL long *out GPU_BUFFER(2), GPU_GLOBAL ulong *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4) GPU_THREAD) {\n"
-    "  if (GPU_INDEX < count) out[GPU_INDEX] = (long)osprey_convert_i8(in0[GPU_INDEX], fault);\n}\n"
+    " GPU_GLOBAL long *out GPU_BUFFER(2), GPU_GLOBAL GPU_FAULT_WORD *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4) GPU_THREAD) {\n"
+    "  ulong i = GPU_INDEX;\n  if (i >= count) return;\n"
+    "  ulong kind = 0; out[i] = (long)osprey_convert_i8(in0[i], &kind);\n"
+    "  if (kind) osprey_publish_fault(fault, i, kind);\n}\n"
     "kernel void osprey_kernel_float32(GPU_GLOBAL const float *a GPU_BUFFER(0),"
     " GPU_GLOBAL const float *b GPU_BUFFER(1), GPU_GLOBAL float *out GPU_BUFFER(2) GPU_THREAD) {\n"
     "  if (GPU_INDEX != 0) return;\n"
@@ -389,26 +393,30 @@ static OspreyGpuDispatch raw_dispatch(const char *kernel, int64_t count) {
 // A faulting kernel records the fault word the runtime aborts on; the abort
 // itself is covered by gpu_selection_tests.c, since a Metal device must not be
 // used across a fork.
-static void fault_case(const char *name, const int64_t input[4], const int64_t expected[4]) {
+static void fault_case(const char *name, const int64_t input[4], const int64_t expected[4],
+                       uint32_t packed) {
   void *a = osprey_gpu_alloc(4, 8);
   memcpy(osprey_gpu_data(a), input, 4 * sizeof(int64_t));
-  int64_t out[4] = {7, 7, 7, 7}, fault = 0;
+  int64_t out[4] = {7, 7, 7, 7};
+  uint32_t fault = OSPREY_GPU_NO_FAULT;
   OspreyGpuDispatch d = raw_dispatch(name, 4);
   osprey_gpu_arg(&d, OSPREY_GPU_INPUT, osprey_gpu_data(a), NULL, 4, 8);
   osprey_gpu_arg(&d, OSPREY_GPU_INPUT, osprey_gpu_data(a), NULL, 4, 8);
   osprey_gpu_arg(&d, OSPREY_GPU_OUTPUT, out, out, 4, 8);
-  osprey_gpu_arg(&d, OSPREY_GPU_OUTPUT, &fault, &fault, 1, 8);
+  osprey_gpu_arg(&d, OSPREY_GPU_OUTPUT, &fault, &fault, 1, sizeof fault);
   osprey_gpu_arg(&d, OSPREY_GPU_SCALAR, NULL, NULL, 4, 8);
-  assert(osprey_gpu_device_dispatch(&d) == 1 && fault == OSPREY_GPU_FAULT_OVERFLOW);
+  assert(osprey_gpu_device_dispatch(&d) == 1 && fault == packed);
   for (unsigned i = 0; i < 4; i++) assert(out[i] == expected[i]);
   checks += 5;
 }
 
 static void compiled_fault(void) {
-  const int64_t addition[4] = {0, 0, INT64_MAX, 0}, zeros[4] = {0, 0, 0, 0};
-  fault_case("osprey_kernel_fault", addition, zeros);
+  const int64_t divide_first[4] = {0, -1, INT64_MAX, 0}, zeros[4] = {0, 0, 0, 0};
+  const int64_t overflow_first[4] = {0, INT64_MAX, -1, 0};
+  fault_case("osprey_kernel_fault", divide_first, zeros, (1 << 2) | OSPREY_GPU_FAULT_DIVIDE_BY_ZERO);
+  fault_case("osprey_kernel_fault", overflow_first, zeros, (1 << 2) | OSPREY_GPU_FAULT_OVERFLOW);
   const int64_t conversion[4] = {127, 128, -128, -129}, narrowed[4] = {127, 0, -128, 0};
-  fault_case("osprey_kernel_convert", conversion, narrowed);
+  fault_case("osprey_kernel_convert", conversion, narrowed, (1 << 2) | OSPREY_GPU_FAULT_OVERFLOW);
 }
 
 // [GPU-DEVICE-NATIVE]: FMA and reassociation each change these binary32 results.
@@ -452,19 +460,19 @@ int main(void) {
   compiled_fault();
   quantized_products();
 #if defined(OSPREY_GPU_METAL)
-  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 35);
+  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 36);
 #endif
   native_float32_rounding();
 #if defined(OSPREY_GPU_METAL)
-  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 36);
+  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 37);
 #endif
   native_byte_transfers();
 #if defined(OSPREY_GPU_METAL)
-  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 37);
+  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 38);
 #endif
   native_float32_products();
 #if defined(OSPREY_GPU_METAL)
-  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 40);
+  if (strcmp(selected, "opencl") != 0) assert(osprey_gpu_metal_completed() == 41);
 #endif
   printf("[ok] device parity: %u checks over binary64 and binary32 products, compiled kernels, reductions, faults, byte transfers and the quantized products\n", checks);
   return 0;

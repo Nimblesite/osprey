@@ -83,6 +83,8 @@ int32_t osprey_gpu_readable(void *buffer, int64_t index);
 #define OSPREY_GPU_FAULT_OVERFLOW 1
 #define OSPREY_GPU_FAULT_DIVIDE_BY_ZERO 2
 #define OSPREY_GPU_FAULT_REMAINDER_BY_ZERO 3
+#define OSPREY_GPU_FAULT_CHUNK_MAX ((UINT32_C(1) << 30) - 1)
+#define OSPREY_GPU_NO_FAULT UINT32_MAX
 
 // The first completed dispatch is always reported; `OSPREY_GPU_TRACE=1`
 // reports every one.

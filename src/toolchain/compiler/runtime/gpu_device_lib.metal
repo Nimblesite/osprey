@@ -9,9 +9,23 @@ constant ulong FAULT_OVERFLOW = 1;
 constant ulong FAULT_DIVIDE_BY_ZERO = 2;
 constant ulong FAULT_REMAINDER_BY_ZERO = 3;
 
-long osprey_fault(GPU_GLOBAL ulong *fault, ulong code) {
-    fault[0] = code;
+long osprey_fault(GPU_PRIVATE ulong *fault, ulong code) {
+    if (*fault == 0) *fault = code;
     return 0;
+}
+
+// The 30-bit lane number sorts ahead of the two-bit kind [GPU-DEVICE-FAULT].
+void osprey_publish_fault(GPU_GLOBAL GPU_FAULT_WORD *word, ulong lane, ulong kind) {
+    uint packed = ((uint)lane << 2) | (uint)kind;
+#if defined(__METAL_VERSION__)
+    atomic_fetch_min_explicit(word, packed, memory_order_relaxed);
+#elif defined(__OPENCL_VERSION__) || defined(__OPENCL_C_VERSION__)
+    atomic_min(word, packed);
+#else
+    uint found = atomic_load_explicit(word, memory_order_relaxed);
+    while (packed < found && !atomic_compare_exchange_weak_explicit(
+           word, &found, packed, memory_order_relaxed, memory_order_relaxed)) {}
+#endif
 }
 
 // Magnitudes as unsigned words: the device backends have no signed 64-bit
@@ -31,48 +45,56 @@ long signed_word(ulong magnitude_word, bool negative) {
 #define CHECKED_INTEGER(SUFFIX, T, U, BITS, SIGNED) \
 constant ulong INTEGER_SIGN##SUFFIX = ((ulong)1) << (BITS - 1); \
 constant ulong INTEGER_MASK##SUFFIX = (ulong)(U)~(U)0; \
-T osprey_convert##SUFFIX(long value, GPU_GLOBAL ulong *fault) { \
+T osprey_convert##SUFFIX(long value, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     long low = SIGNED ? (long)(0ul - INTEGER_SIGN##SUFFIX) : 0; \
     ulong high = SIGNED ? INTEGER_SIGN##SUFFIX - 1 : INTEGER_MASK##SUFFIX; \
     bool overflow = value < low || (value >= 0 && (ulong)value > high); \
     return overflow ? (T)osprey_fault(fault, FAULT_OVERFLOW) : (T)value; \
 } \
-T osprey_add##SUFFIX(T a, T b, GPU_GLOBAL ulong *fault) { \
+T osprey_add##SUFFIX(T a, T b, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     ulong x = (ulong)(U)a, y = (ulong)(U)b; \
     ulong r = (x + y) & INTEGER_MASK##SUFFIX; \
     bool overflow = SIGNED ? ((~(x ^ y) & (x ^ r) & INTEGER_SIGN##SUFFIX) != 0) : r < x; \
     return overflow ? (T)osprey_fault(fault, FAULT_OVERFLOW) : (T)(U)r; \
 } \
-T osprey_sub##SUFFIX(T a, T b, GPU_GLOBAL ulong *fault) { \
+T osprey_sub##SUFFIX(T a, T b, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     ulong x = (ulong)(U)a, y = (ulong)(U)b; \
     ulong r = (x - y) & INTEGER_MASK##SUFFIX; \
     bool overflow = SIGNED ? (((x ^ y) & (x ^ r) & INTEGER_SIGN##SUFFIX) != 0) : x < y; \
     return overflow ? (T)osprey_fault(fault, FAULT_OVERFLOW) : (T)(U)r; \
 } \
-T osprey_mul##SUFFIX(T a, T b, GPU_GLOBAL ulong *fault) { \
+T osprey_mul##SUFFIX(T a, T b, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     bool negative = SIGNED && ((is_negative((long)a)) != (is_negative((long)b))); \
     Wide p = wide_product(SIGNED ? magnitude((long)a) : (ulong)(U)a, SIGNED ? magnitude((long)b) : (ulong)(U)b); \
     ulong limit = SIGNED ? (negative ? INTEGER_SIGN##SUFFIX : INTEGER_SIGN##SUFFIX - 1) : INTEGER_MASK##SUFFIX; \
     if (p.high != 0 || p.low > limit) return (T)osprey_fault(fault, FAULT_OVERFLOW); \
     return (T)signed_word(p.low, negative); \
 } \
-T osprey_div##SUFFIX(T a, T b, GPU_GLOBAL ulong *fault) { \
+T osprey_div##SUFFIX(T a, T b, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     if (b == 0) return (T)osprey_fault(fault, FAULT_DIVIDE_BY_ZERO); \
     if (SIGNED && (ulong)(U)a == INTEGER_SIGN##SUFFIX && is_minus_one((long)b)) return (T)osprey_fault(fault, FAULT_OVERFLOW); \
     ulong x = SIGNED ? magnitude((long)a) : (ulong)(U)a, y = SIGNED ? magnitude((long)b) : (ulong)(U)b; \
     return (T)signed_word(x / y, SIGNED && ((is_negative((long)a)) != (is_negative((long)b)))); \
 } \
-T osprey_rem##SUFFIX(T a, T b, GPU_GLOBAL ulong *fault) { \
+T osprey_rem##SUFFIX(T a, T b, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     if (b == 0) return (T)osprey_fault(fault, FAULT_REMAINDER_BY_ZERO); \
     ulong x = SIGNED ? magnitude((long)a) : (ulong)(U)a, y = SIGNED ? magnitude((long)b) : (ulong)(U)b; \
     return (T)signed_word(x % y, SIGNED && is_negative((long)a)); \
 } \
-T osprey_neg##SUFFIX(T a, GPU_GLOBAL ulong *fault) { \
+T osprey_neg##SUFFIX(T a, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     ulong x = (ulong)(U)a; \
     bool overflow = SIGNED ? x == INTEGER_SIGN##SUFFIX : x != 0; \
     return overflow ? (T)osprey_fault(fault, FAULT_OVERFLOW) : (T)(U)(0ul - x); \
 } \
-T osprey_abs##SUFFIX(T a, GPU_GLOBAL ulong *fault) { \
+T osprey_abs##SUFFIX(T a, GPU_PRIVATE ulong *fault) { \
+    if (*fault) return (T)0; \
     return SIGNED && is_negative((long)a) ? osprey_neg##SUFFIX(a, fault) : a; \
 }
 CHECKED_INTEGER(_i8, signed char, unsigned char, 8, 1)
@@ -84,14 +106,16 @@ CHECKED_INTEGER(_u16, unsigned short, unsigned short, 16, 0)
 CHECKED_INTEGER(_u32, uint, uint, 32, 0)
 #undef CHECKED_INTEGER
 
-ulong osprey_fdiv(ulong a, ulong b, GPU_GLOBAL ulong *fault) {
+ulong osprey_fdiv(ulong a, ulong b, GPU_PRIVATE ulong *fault) {
+    if (*fault) return 0ul;
     if (!is_zero(b)) return divide64(a, b);
     long zero = osprey_fault(fault, FAULT_DIVIDE_BY_ZERO);
     return (ulong)zero;
 }
 
 // [GPU-DEVICE-NATIVE] [%] shares the exact software binary64 remainder.
-ulong osprey_frem(ulong a, ulong b, GPU_GLOBAL ulong *fault) {
+ulong osprey_frem(ulong a, ulong b, GPU_PRIVATE ulong *fault) {
+    if (*fault) return 0ul;
     if (!is_zero(b)) return fmod64(a, b);
     long zero = osprey_fault(fault, FAULT_REMAINDER_BY_ZERO);
     return (ulong)zero;
@@ -206,14 +230,16 @@ ushort gpu_f64_to_f16(ulong x) {
     return (ushort)(sign + (ushort)gpu_round_shift(significand, shift));
 }
 
-float osprey_fdiv32(float a, float b, GPU_GLOBAL ulong *fault) {
+float osprey_fdiv32(float a, float b, GPU_PRIVATE ulong *fault) {
+    if (*fault) return 0.0f;
     if (b != 0.0f) return a / b;
     long zero = osprey_fault(fault, FAULT_DIVIDE_BY_ZERO);
     return (float)zero;
 }
 
 // [GPU-DEVICE-NATIVE] Binary16 computes here and rounds once on storage.
-float osprey_frem32(float a, float b, GPU_GLOBAL ulong *fault) {
+float osprey_frem32(float a, float b, GPU_PRIVATE ulong *fault) {
+    if (*fault) return 0.0f;
     if (b == 0.0f) {
         long zero = osprey_fault(fault, FAULT_REMAINDER_BY_ZERO);
         return (float)zero;

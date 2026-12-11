@@ -28,7 +28,9 @@ static unsigned releases_by_adapter[4];
 static uint64_t last_threads;
 
 #if defined(OSPREY_GPU_METAL) || defined(OSPREY_GPU_OPENCL)
-static int64_t injected_fault;
+static uint32_t injected_fault = OSPREY_GPU_NO_FAULT;
+static uint64_t inject_at_base;
+static uint64_t last_chunk_base, last_chunk_lanes;
 static char last_kernel[64];
 // The mock device holds a buffer as a copy of its words.
 typedef struct {
@@ -60,11 +62,20 @@ static int mock_dispatch(const OspreyGpuDispatch *d, int64_t mark) {
   last_args = d->count;
   (void)snprintf(last_kernel, sizeof last_kernel, "%s", d->kernel);
   last_threads = d->threads;
+  if (strcmp(d->kernel, "osprey_kernel_1") == 0) {
+    last_chunk_base = d->args[5].count;
+    last_chunk_lanes = d->args[4].count;
+  }
   for (unsigned i = 0; i < d->count; i++) {
     const OspreyGpuArg *arg = &d->args[i];
     if (arg->kind == OSPREY_GPU_SCALAR) continue;
     MockObject *o = bind(arg);
-    if (arg->kind == OSPREY_GPU_OUTPUT) o->words[0] = i == 3 ? injected_fault : mark;
+    if (arg->kind == OSPREY_GPU_OUTPUT && i == 3 && arg->elem_bytes == sizeof(uint32_t)) {
+      const uint32_t fault = last_chunk_base == inject_at_base ? injected_fault : OSPREY_GPU_NO_FAULT;
+      memcpy(o->words, &fault, sizeof fault);
+    } else if (arg->kind == OSPREY_GPU_OUTPUT) {
+      memcpy(o->words, &mark, arg->elem_bytes);
+    }
     if (arg->kind == OSPREY_GPU_OUTPUT && arg->out) memcpy(arg->out, o->words, arg->count * arg->elem_bytes);
     if (!arg->slot) free(o);
   }
@@ -282,7 +293,7 @@ static void fails(int32_t status, const char *expected) {
   osp_io_error_clear();
   device_error = 0;
 #if defined(OSPREY_GPU_METAL) || defined(OSPREY_GPU_OPENCL)
-  injected_fault = 0;
+  injected_fault = OSPREY_GPU_NO_FAULT;
 #endif
 }
 
@@ -353,11 +364,11 @@ static int32_t device_failure_on_launch(void) {
 // reason on the io_error channel, never an abort. The same launch works again
 // once the device recovers, so a failure leaves nothing to retry behind.
 static void handled_device_faults(void) {
-  static const struct { int64_t code; const char *reason; } faults[] = {
+  static const struct { uint32_t code; const char *reason; } faults[] = {
     {OSPREY_GPU_FAULT_DIVIDE_BY_ZERO, "division by zero"},
     {OSPREY_GPU_FAULT_REMAINDER_BY_ZERO, "remainder by zero"},
     {OSPREY_GPU_FAULT_OVERFLOW, "integer overflow"},
-    {INT64_MAX, "unknown fault"},
+    {4, "unknown fault"},
   };
   void *out = osprey_gpu_alloc(1, 8);
   assert(out && osprey_gpu_len(out) == 1);
@@ -367,15 +378,31 @@ static void handled_device_faults(void) {
     assert(launch(out, "", NULL) == -1);
     const char *error = osp_io_error();
     assert(error && strstr(error, "kernel: osprey_kernel_1") && strstr(error, faults[i].reason));
-    injected_fault = 0;
+    injected_fault = OSPREY_GPU_NO_FAULT;
     osp_io_error_clear();
     assert(launch(out, "", NULL) == 1 && !osp_io_error());
   }
 }
 
+static void stops_at_first_faulted_chunk(void) {
+  const int64_t chunk = OSPREY_GPU_FAULT_CHUNK_MAX;
+  void *out = osprey_gpu_alloc(1, 8);
+  inject_at_base = (uint64_t)chunk;
+  injected_fault = OSPREY_GPU_FAULT_REMAINDER_BY_ZERO;
+  unsigned before = dispatches;
+  assert(osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, "", NULL,
+                          NULL, NULL, out, NULL, 2 * chunk + 1, 1) == -1);
+  assert(dispatches == before + 2 && last_chunk_base == (uint64_t)chunk);
+  assert(last_chunk_lanes == (uint64_t)chunk && last_threads == (uint64_t)chunk);
+  assert(strstr(osp_io_error(), "remainder by zero"));
+  injected_fault = OSPREY_GPU_NO_FAULT;
+  inject_at_base = 0;
+}
+
 static void handled_launch_failure(void) {
   select_mode("auto");
   handled_device_faults();
+  stops_at_first_faulted_chunk();
   osp_io_error_clear();
   assert(too_many_uniforms() == -1);
   assert(strstr(osp_io_error(), "too many kernel arguments") != NULL);

@@ -39,7 +39,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Abort lowering
 
 - [x] `never` bottom type at assignments and branch joins ([proofs](../research/error-model-evidence/SpecConsistencyProofs.lean)).
-- [ ] Abort operations return `never` and lower without a returning edge.
+- [x] Abort operations return `never` and lower without a returning edge.
 - [ ] `try` lowers to the operand's operations with one local exit per fault, no handler frame ([planned IR](../research/error-model-evidence/compare/planned.ll), proved in [`PlannedChecks.lean`](../research/error-model-evidence/compare/PlannedChecks.lean)).
 - [ ] User aborts compile by evidence passing (Xie and Leijen, ICFP 2021), not `_setjmp` ([`bench_memory_modes.c`](../research/error-model-evidence/bench_memory_modes.c)): native `ctx*` with uniform `(ctx, env, args)` closures and C-entry thunk `(env, args)`, wasm32 global slot, and GC-scanned / ARC drop-fn / ownership single-move abort records; every exit releases its captured environments.
 - [ ] No runtime abort or exit ([FAILURE-EXPLICIT]): drop the WASI libc `abort` import; the wasm32 dead wait (status 70) diverges.
@@ -73,7 +73,9 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [ ] Fix the fiber use-after-free (`kill_fiber_escape_uar.osp`), including captured handler environments.
 - [ ] `div` effect and termination check; `div` rejected in arms, `finally`, C callbacks and GPU kernels (`kill_handler_arm_runs_forever.osp`).
 - [ ] [ERR-MODEL-GAPS-EXTERN]: `extern fn f(...) -> T ![]` (Default & Unit shorthand), ML `extern ... ![]`, and Python `@extern` + `@requires()` declare terminating foreign calls without `div`; omission adds `div` and propagates through wrappers (check C ABI unchanged; [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
-- [ ] [ERR-MODEL-GAPS-CLOCK] & [ERR-MODEL-GAPS-DAEMON]: `spawn(deadline: d) e` takes relative `d: int` ms evaluated once in the caller and stored as `satAdd(now, d)` on the monotonic ms clock (`d <= 0` expires at first poll; expiry wins tie with commit); opaque prelude `DaemonToken` supplied only via optional `main(daemon: DaemonToken)` for `spawnDaemon(token) e` (awaits `T`, unforgeable, never expires); ordinary prelude `type DeadlineExceeded = DeadlineExceeded`; timed `try` worker returns `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>`; back-edge/call polls, deadline-aware blocking primitives; delete `within`. Test with a controlled clock (`GapResolutionProofs.lean`).
+- [x] [ERR-MODEL-GAPS-CLOCK]: evaluate the timed-spawn budget once in the caller, store a saturated monotonic cutoff and return `Result<T, DeadlineExceeded>` through ordinary `await`.
+- [ ] Poll `div` back edges and calls, wake blocking primitives on expiry, and commit before cleanup with expiry winning ties. Verify timed `try` workers return `Fiber<Result<Result<T, ArithFault>, DeadlineExceeded>>` with a controlled clock (`GapResolutionProofs.lean`).
+- [ ] [ERR-MODEL-GAPS-DAEMON]: only optional `main(daemon: DaemonToken)` receives the opaque token for `spawnDaemon(token) e`; its `await` answers `T`. Delete `within`.
 - [ ] Runtime service bound `Q` per step, so the elapsed-time theorem in `FiberDeadlineService.lean` applies.
 - [ ] IR-to-Lean proof of the emitted deadline conversion, poll and commit ordering (today only [planned IR](../research/error-model-evidence/compare/PlannedChecks.lean)).
 
@@ -81,9 +83,10 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - [ ] [ERR-MODEL-GAPS-GPU]: combinators handle kernel `Arith` and return `Result<_, ArithFault> ! GpuBackend` with the same lowest-index `ArithFault` kind on host and device (test two heterogeneous lane faults in both orders, `Success(Failure(...))` under outer `try`, and local recovery under inner `try`).
 - [ ] `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }`: forced-backend decline, init, compile, allocation/OOM, dispatch and readback failures abort through `GpuBackend.fail` with no host retry, crossing `try` untouched, running cleanup and reaching the selecting handler (`Result<R, GpuBackendFault>`); existing effect-boundary checks apply ([GPU-KERNEL-FAILURE](../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure), [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
-- [ ] Thread-private first-fault words, early return with safe divisor `1`, loop exit, 32-bit `atomic_min` dispatch word, chunks of `2^30 - 1` lanes.
+- [x] Thread-private first-fault words and early loop exits, with a 32-bit `atomic_min` dispatch word over chunks of at most `2^30 - 1` lanes.
 - [x] Device `intDiv` records `DivideByZero` across integer widths.
-- [ ] Stop `osprey_fault` overwriting the lane's first fault. Exit faulting `gpuFilter/Fold/Scan` loops, replace `scanned_may_fault` string scanning with lowering metadata, and release the host map operation before propagating its abort.
+- [x] Pass fault readback metadata from lowering.
+- [ ] Lower kernel-local `try` and its safe-divisor path. Release the host map operation before propagating its abort.
 
 ## Workflow examples
 

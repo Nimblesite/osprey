@@ -222,6 +222,24 @@ static int32_t failed_launch(const char *kernel, const char *reason) {
   return -1;
 }
 
+static int32_t launch_chunks(OspreyGpuDispatch *dispatch, void *out, int64_t count,
+                             int sequential, const uint32_t *fault, int may_fault) {
+  for (int64_t base = 0;;) {
+    int64_t lanes = count - base;
+    if (may_fault && lanes > OSPREY_GPU_FAULT_CHUNK_MAX) lanes = OSPREY_GPU_FAULT_CHUNK_MAX;
+    dispatch->args[4].count = (uint64_t)lanes;
+    dispatch->args[5].count = (uint64_t)base;
+    dispatch->threads = sequential ? 1 : (uint64_t)lanes;
+    int status = settled(osprey_gpu_device_dispatch(dispatch), out);
+    if (status < 0) return failed_launch(dispatch->kernel, osp_io_error());
+    if (status == 0) return 0;
+    if (*fault != OSPREY_GPU_NO_FAULT)
+      return failed_launch(dispatch->kernel, fault_message(*fault & UINT32_C(3)));
+    base += lanes;
+    if (base == count) return status;
+  }
+}
+
 // A compiled kernel's launch site [GPU-BACKEND-DEVICE]: 1 when the device ran
 // the kernel, 0 when the host loop must run, -1 with a recorded failure. A map runs one thread per
 // element into `out`, a buffer left on the device [GPU-BUFFER-RESIDENT]; a
@@ -230,20 +248,18 @@ static int32_t failed_launch(const char *kernel, const char *reason) {
 // kernels stay batched [LLM-DISPATCH-BATCH].
 int32_t osprey_gpu_launch(const char *kernel, const char *source, const char *kinds, const int64_t *uniforms,
                           void *in0, void *in1, void *out, int64_t *acc, int64_t count, int32_t may_fault) {
-  int64_t fault = 0;
-  OspreyGpuDispatch dispatch = {kernel, source, {{0, NULL, NULL, 0, NULL, 8, NULL, 0, 0}}, 0, acc ? 1 : (uint64_t)count};
+  uint32_t fault = OSPREY_GPU_NO_FAULT;
+  OspreyGpuDispatch dispatch = {kernel, source, {{0, NULL, NULL, 0, NULL, 8, NULL, 0, 0}}, 0, 0};
   buffer_argument(&dispatch, OSPREY_GPU_INPUT, in0);
   buffer_argument(&dispatch, OSPREY_GPU_INPUT, in1);
   if (acc && !out) osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, acc, acc, 1, 8);
   else buffer_argument(&dispatch, OSPREY_GPU_OUTPUT, out);
-  osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, &fault, may_fault ? &fault : NULL, 1, 8);
+  osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, &fault, may_fault ? &fault : NULL, 1, sizeof fault);
   scalar_argument(&dispatch, count);
+  scalar_argument(&dispatch, 0);
   if (acc && out) osprey_gpu_arg(&dispatch, OSPREY_GPU_OUTPUT, acc, acc, 1, 8);
   for (size_t i = 0; kinds[i]; i++) uniform_argument(&dispatch, kinds[i], uniforms[i]);
-  int status = settled(osprey_gpu_device_dispatch(&dispatch), out);
-  if (status < 0) return failed_launch(kernel, osp_io_error());
-  if (status > 0 && fault) return failed_launch(kernel, fault_message(fault));
-  return status;
+  return launch_chunks(&dispatch, out, count, acc != NULL, &fault, may_fault);
 }
 
 // A launch site whose kernel has no device form [GPU-BACKEND-DEVICE]: the host
