@@ -297,9 +297,10 @@ test.describe("blog search and social metadata", () => {
     ]);
   });
 
-  test("repo-split article leads /blog/ with LCP priority, WebP art, social cards and Mermaid diagram [REPO-SPLIT]", async ({ page }) => {
-    const slug = "/blog/2026-12-06-splitting-osprey-into-four-repositories/";
-    const heroPng = "https://www.ospreylang.dev/assets/images/blog/splitting-osprey-repos.png";
+  test("error-handling article leads /blog/ with LCP priority, WebP art, BlogPosting SEO, Mermaid diagram, and runnable example", async ({ page }, testInfo) => {
+    const { executeExample } = require("./helpers");
+    const slug = "/blog/2026-12-12-error-handling-without-exceptions-result-use-try/";
+    const heroPng = "https://www.ospreylang.dev/assets/images/blog/error-handling-result-use-try.png";
     await page.goto("/blog/", { waitUntil: "domcontentloaded" });
     const cards = page.locator(".blog-posts .card");
     await expect(cards.first().locator(".card-title a")).toHaveAttribute("href", slug);
@@ -309,6 +310,40 @@ test.describe("blog search and social metadata", () => {
     await expect(laterImg).toHaveAttribute("loading", "lazy");
 
     await cards.first().locator(".card-title a").click();
+    await expect(page).toHaveURL(new RegExp(`${slug}$`));
+    await expect(page).toHaveTitle("Result, use, and try: Error Handling Without Exceptions");
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", heroPng);
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", heroPng);
+    await expect(page.locator(".prose-hero")).toHaveAttribute("fetchpriority", "high");
+    await expect.poll(() => page.locator(".prose-hero").evaluate((el) => new URL(el.currentSrc).pathname))
+      .toBe("/assets/images/blog/error-handling-result-use-try.webp");
+    await expect(page.locator("figure.diagram pre.mermaid svg")).toBeVisible();
+
+    const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+    const post = data["@graph"].find((item) => item["@type"] === "BlogPosting");
+    expect(post).toMatchObject({
+      headline: "Result, use, and try: Error Handling Without Exceptions",
+      image: { url: heroPng, width: 1600, height: 840 },
+      mainEntityOfPage: { "@type": "WebPage", "@id": `https://www.ospreylang.dev${slug}` },
+      author: { name: "Christian Findlay", url: "https://www.christianfindlay.com/" },
+    });
+    const text = (await page.locator("article.prose").innerText()).toLowerCase();
+    expect(text).not.toContain("algebraic effect");
+    expect(text).not.toContain("continuation");
+    const snippet = await page.locator("pre > code.language-osprey", { hasText: "fn charge(" }).textContent();
+    expect(await executeExample(snippet, testInfo.outputPath("blog-error-handling/charge.osp")))
+      .toBe("charged Ada 120\ndeclined: Bob needs 120, has 50\nfallback\n");
+  });
+
+  test("repo-split article keeps WebP art, social cards and Mermaid diagram [REPO-SPLIT]", async ({ page }) => {
+    const slug = "/blog/2026-12-06-splitting-osprey-into-four-repositories/";
+    const heroPng = "https://www.ospreylang.dev/assets/images/blog/splitting-osprey-repos.png";
+    await page.goto("/blog/", { waitUntil: "domcontentloaded" });
+    const card = page.locator(".blog-posts .card", { has: page.locator(`.card-title a[href="${slug}"]`) });
+    await expect(card).toHaveCount(1);
+    await expect(card.locator(".card-media img")).toHaveAttribute("loading", "lazy");
+
+    await card.locator(".card-title a").click();
     await expect(page).toHaveURL(new RegExp(`${slug}$`));
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", heroPng);
     await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", heroPng);
