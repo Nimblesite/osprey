@@ -44,6 +44,26 @@ Measured on arm64, Homebrew clang 23.1.7, `-O2`, best of five. These are C model
 - Corpus: 266 `intDiv`/`%` sites in `.osp` files, 210 with a literal divisor. `osprey-types/src/arithmetic.rs` (`nonzero_literal`) already treats those as total. The handlers exist for the other 56.
 - `gpuMap`, `gpuFold` and `gpuScan` already answer with a `Result` (`builtin_docs_gpu.rs`).
 
+## Approaches not yet ruled out — [ERR-MODEL-OPEN]
+
+An approach leaves this list only on a proof under the evidence rule: a kernel-checked lemma, a program or test that fails, a measurement, or a paper that shows the defect. "No other language does it" and "a spec forbids it" are not proofs. The burden is on whoever wants it gone, NeonFx first.
+
+| Id | Approach | What has been said against it | Why that is not a proof | What would be one |
+|---|---|---|---|---|
+| answer-rule | A region that handles an abort has type `Result<T, E>` by typing rule | NeonFx: not in Plotkin and Pretnar, Koka or Eff; breaks return clauses and early exit | Being non-standard is not a defect. No program was shown that is needed and cannot be typed | A program from the corpus that the rule rejects and no rewrite fixes, or a soundness counterexample |
+| sealed | Failure effects have no arms; only reify and reflect | Nothing. NeonFx proposed it | Untested: `policy.osp` and `backends.osp` map faults to their own error types | A corpus handler that cannot be written as `attempt` plus a function over the `Result` |
+| direct-jump | Abort unwinds the owner-frame stack to a mark and jumps to the region | Nothing | Measured 1.07 against today on call-dense code | A leak or use-after-free under ARC or GC in a five-layer nest, or a target it cannot run on with no fallback |
+| slot | Per-fiber pending slot tested after calls | NeonFx: ignores masks, instances and the body thread. Me: 1.54 on call-dense code | The three bugs are repairs, not refutations. The cost is one shape of code on one machine | The same cost from real Osprey output, with tests omitted where the solved row has no abort |
+| pair-return | Every function returns `{value, tag}` in two registers | NeonFx's mixed-closure objection, against a version where only some functions did | A uniform two-register ABI has one function type. Measured 1.21 | Its cost on real output, and whether `LlvmSubset` can model it |
+| reflecting-result | Operators return `Result` and the compiler reflects it into the row at each use | The 3,405 `?: 0` sites of #187 | #187 had no reflection: every site had to unwrap by hand. This is `sealed` seen from the value side | A proof that the two differ in what a program can observe |
+| lossy-marker | A default in place of a failure leaves an undischargeable marker in the row | NeonFx: a function `Result<int, E> -> int` always exists | That shows the function can be written, not that it cannot be tracked | A program that substitutes and stays unmarked under a rule simple enough to state, or a count showing most of the corpus becomes marked for sound reasons |
+| proved-total | Fault sites proved unreachable leave the row | Nothing | Already implemented for literal divisors | A site the checker would accept that faults at run time |
+| nonzero-type | The divisor has a type that excludes zero; building one returns a `Result` | Never discussed | — | A corpus division where the check cannot move to where the divisor is made |
+| sticky-fault | Inside a pure region arithmetic keeps going on the wrapped value and sets a sticky flag; the region answers `Error` if the flag is set. Same rule on host, wasm32 and device, and no test after any call | Never discussed. It is what the device fault word already does, and what IEEE NaN does for floats | — | A pure Osprey program that fails to terminate, or indexes memory, because of a wrapped value before the region ends |
+| total-arith | Arithmetic is total: unbounded `int`, `x / 0` defined, as Koka and Lean define it | Me: a device cannot run unbounded integers | I asserted it and measured nothing. A fixed-width device type could stay separate | The cost of unbounded `int` on the benchmark suite, and an owner ruling on a defined `x / 0` |
+| restarts | The performer offers named recoveries and an arm may only pick one (Pitman 2001) | Me: wrap and clamp are clearer as operations | An opinion | A fault site with a recovery that is neither an operation on the operands nor an abort |
+| scoped-arms | Substituting arms stay but bind lexically, through tunneling or capabilities (Zhang and Myers 2019; Brachthäuser et al. 2020) | Me: `Arith` is ambient, with no capability to pass | I showed no failing program | `wrapping(|| => settle(ledger))` changing a sum inside `settle` under a tunneled implementation |
+
 ## Candidate mechanics, under vetting
 
 None of these is accepted. Each is out for attack with NeonFx and two pi agents.
