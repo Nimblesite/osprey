@@ -33,8 +33,10 @@ package-coverage-record:
 
 ## ferroui-test: @osprey/ferroui, FerroUI's own Osprey bindings at scripts/ferroui-capi-version, against
 ##               libferroui_capi: the package is exactly what scripts/ferroui-bindings.py makes of upstream
-##               and declares all 633 ferroui.h functions once; its suite passes headless and (Mac) windowed
-##               under GC and ARC, at the projects.ferroui coverage floor. Expect "@osprey/ferroui: 99.xx%". [FERROUI-RAW]
+##               and declares all 633 ferroui.h functions once, each matching Clang's C11 ABI, with no warning;
+##               its suite passes under GC and ARC headless (window PNG == tests/goldens/<os>/window.png;
+##               FERROUI_UPDATE_GOLDENS=1 rewrites it) and, on a Mac, windowed with its menus read back from
+##               AppKit, at the projects.ferroui coverage floor. Expect "@osprey/ferroui: 99.xx%". [FERROUI-RAW]
 .PHONY: ferroui-test ferroui-capi-dist
 ferroui-test: build
 	$(MAKE) _test_ferroui

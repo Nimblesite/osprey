@@ -1657,7 +1657,9 @@ jobs:
           key: ${{ runner.os }}-${{ runner.arch }}-ferroui-capi-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/fetch-ferroui-capi.sh') }}
       - name: "@osprey/ferroui suite"
         run: make _test_ferroui
-      - name: Upload @osprey/ferroui coverage
+      # Always: a run on a new system or after a FerroUI bump carries the window PNG to commit as its golden.
+      - name: Upload @osprey/ferroui coverage and window shots
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: coverage-ferroui-${{ runner.os }}
