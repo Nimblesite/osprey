@@ -1,0 +1,9 @@
+# [FERROUI-RAW] End-to-end and complete API test suite for @osprey/ferroui against libferroui_capi.
+[project]
+name = "ferroui-tests"
+source_roots = [".", "../src"]
+default_namespace = "ferrouitests"
+entry = "main.ospml"
+
+[modules]
+allow_wildcard_imports = false

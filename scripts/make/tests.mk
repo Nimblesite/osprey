@@ -616,3 +616,11 @@ _test_cleanarch:
 
 _test_python_app_ports:
 	python3 scripts/packages/test-python-app-ports.py --compiler $(BIN)
+
+.PHONY: _test_ferroui _coverage_check_ferroui
+# @osprey/ferroui's suite against the pinned libferroui_capi, headless and (Mac) windowed, GC and ARC. [FERROUI-RAW]
+_test_ferroui:
+	bash scripts/tests/ferroui.sh $(BIN) $(COVERAGE_DIR)/ferroui
+
+_coverage_check_ferroui:
+	python3 scripts/tests/ferroui_coverage.py $(COVERAGE_DIR)/ferroui $(COVERAGE_THRESHOLDS_FILE)
