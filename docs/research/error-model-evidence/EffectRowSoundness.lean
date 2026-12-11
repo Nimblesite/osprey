@@ -67,8 +67,30 @@ inductive Out
   | wrong
   deriving DecidableEq, Repr
 
+/-- Compare the magnitude directly, including the offset in Int.negSucc. -/
+def inRange : Int → Bool
+  | .ofNat n | .negSucc n => Nat.ble n 9223372036854775807
+
+theorem in_range_iff (z : Int) : inRange z = true ↔ minI ≤ z ∧ z ≤ maxI := by
+  cases z with
+  | ofNat n =>
+    change Nat.ble n 9223372036854775807 = true ↔ minI ≤ (n : Int) ∧
+      (n : Int) ≤ ((9223372036854775807 : Nat) : Int)
+    rw [Nat.ble_eq, Int.ofNat_le]
+    exact ⟨fun h => ⟨Int.neg_ofNat_le_ofNat 9223372036854775808 n, h⟩, And.right⟩
+  | negSucc n =>
+    have lower : minI ≤ Int.negSucc n ↔ n ≤ 9223372036854775807 := by
+      change -((9223372036854775808 : Nat) : Int) ≤ Int.negSucc n ↔ _
+      rw [Int.negSucc_eq, Int.neg_le_neg_iff]
+      change ((n + 1 : Nat) : Int) ≤ ((Nat.succ 9223372036854775807 : Nat) : Int) ↔ _
+      rw [Int.ofNat_le, Nat.succ_le_succ_iff]
+    have upper : Int.negSucc n ≤ maxI :=
+      Int.le_trans (Int.negSucc_le_zero n) (Int.ofNat_zero_le 9223372036854775807)
+    rw [inRange, Nat.ble_eq, lower]
+    exact ⟨fun h => ⟨h, upper⟩, And.left⟩
+
 def checked (z : Int) : Out :=
-  if minI ≤ z ∧ z ≤ maxI then .val (.int z) else .fault .overflow
+  if inRange z then .val (.int z) else .fault .overflow
 
 def binVal : Op → Int → Int → Out
   | .add, x, y => checked (x + y)
@@ -538,18 +560,10 @@ def branchShare : Expr := .try_ (.bin .div (.lit 10) (.pick (.lit 0) (.lit 2)))
 
 def both : Expr := .handleChoose branchShare
 
--- Reduce a literal comparison rather than the Int decision procedure, which
--- computes a subtraction at the 64-bit bound.
-private theorem checked_five : checked 5 = .val (.int 5) :=
-  if_pos ⟨Int.neg_ofNat_le_ofNat 9223372036854775808 5, Int.ofNat_le.mpr (Nat.le_of_ble_eq_true rfl)⟩
-
-private theorem ten_div_two : Int.tdiv 10 2 = 5 := rfl
-
 theorem both_is_accepted : typeOf both = some (.pair (.res .int), Row.none) := by decide
 
 theorem both_keeps_the_failure_and_the_value :
-    eval none both = .val (.pair (.err .divideByZero) (.ok (.int 5))) := by
-  simp [both, branchShare, eval, binVal, ten_div_two, checked_five]
+    eval none both = .val (.pair (.err .divideByZero) (.ok (.int 5))) := rfl
 
 /-- The same through a fiber, with the fault of one branch dropped by the caller. -/
 def sweep : Expr :=
@@ -557,8 +571,7 @@ def sweep : Expr :=
 
 theorem sweep_is_accepted : typeOf sweep = some (.pair .int, Row.none) := by decide
 
-theorem sweep_value : eval none sweep = .val (.pair (.int 0) (.int 5)) := by
-  simp [sweep, branchShare, eval, binVal, ten_div_two, checked_five]
+theorem sweep_value : eval none sweep = .val (.pair (.int 0) (.int 5)) := rfl
 
 /-- A user abort raised in the first branch of a multishot handler and handled outside
     it ends the whole handled expression: the arm's answer is the result, and the
@@ -616,7 +629,7 @@ theorem checkedAdd_is_try_add (x y : Int) :
     checkedAdd x y =
       if minI ≤ x + y ∧ x + y ≤ maxI then .val (.ok (.int (x + y))) else .val (.err .overflow) := by
   unfold checkedAdd
-  simp only [eval, binVal, checked]
+  simp only [eval, binVal, checked, in_range_iff]
   by_cases h : minI ≤ x + y ∧ x + y ≤ maxI <;> simp [h]
 
 end EffectRows
@@ -635,6 +648,7 @@ open EffectRows in
 #print axioms satAdd_in_range
 open EffectRows in
 #print axioms checkedAdd_is_try_add
+#print axioms in_range_iff
 open EffectRows in
 #print axioms faulting_fiber_body_is_rejected
 open EffectRows in

@@ -167,8 +167,11 @@ n, r = check_module(
     here / "EffectRowSoundness.lean",
     require_zero_axioms=False,
     only=[
+        "EffectRows.in_range_iff",
         "EffectRows.each_branch_gets_its_own_result",
+        "EffectRows.both_is_accepted",
         "EffectRows.both_keeps_the_failure_and_the_value",
+        "EffectRows.sweep_is_accepted",
         "EffectRows.sweep_value",
         "EffectRows.abort_in_branch_stops_the_later_branch",
     ],
