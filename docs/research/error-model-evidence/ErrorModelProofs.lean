@@ -354,6 +354,63 @@ theorem checkedAdd_site_breaks_tco :
     bindSite (bindSite (addAt .siteA 0 1) (fun a => addAt .siteB a 2)) (fun b => addAt .siteBase b I64_MAX) := by
   decide
 
+/-- Pi2's own discarding bug (`Cons` vs `Nil` — differently-headed constructors, so EXEMPT under
+    `b11370749` Rule 3!): `keepOk` returns `[v]` vs `[]`, then `sumList (rs.flatMap keepOk)` maps
+    `[Error e]` to `0`, collapsing `[Error e]` onto `[]` and `[Success 0]` with ZERO `lossy<E>` mark! -/
+def keepOk (r : Result Int String) : List Int :=
+  match r with
+  | .success v => [v]
+  | .error _ => []
+
+def sumList : List Int → Int
+  | [] => 0
+  | x :: xs => x + sumList xs
+
+theorem rule3_cons_nil_discard_collapses (e : String) :
+    sumList ([Result.error e].flatMap keepOk) = 0 ∧
+    sumList ([Result.error e].flatMap keepOk) = sumList ([Result.success 0].flatMap keepOk) := by
+  simp [keepOk, sumList]
+
+/-- False positive under `b11370749` Rule 3 (refuting `error-model.md:100` "marked implies collapse"):
+    `HttpResp.mk 200 s` vs `HttpResp.mk 404 e` share the SAME constructor (`HttpResp.mk`), so Rule 3
+    marks the match `lossy<String>`, yet the mapping NEVER collapses any `Error` onto any `Success`. -/
+structure HttpResp where
+  status : Nat
+  body : String
+  deriving DecidableEq, Repr
+
+def toHttpResp (r : Result String String) : HttpResp :=
+  match r with
+  | .success ok => ⟨200, ok⟩
+  | .error err => ⟨404, err⟩
+
+theorem rule3_http_response_false_positive (ok err : String) :
+    toHttpResp (.success ok) ≠ toHttpResp (.error err) := by
+  intro h
+  have hs : (toHttpResp (.success ok)).status = (toHttpResp (.error err)).status :=
+    congrArg HttpResp.status h
+  simp [toHttpResp] at hs
+
+/-- Empty-catch `Unit` exemption under `b11370749` Rule 3 (`match r { Success v => log(v); Error _ => () }`):
+    returns `Unit` with NO `mut` assignment (EXEMPT -> row = empty), yet silently swallows every
+    `Error` leaving the trace identical to doing nothing (Cabral & Marques 2007 / Yuan et al. OSDI 2014). -/
+def runEmptyCatch (r : Result Int String) (trace : List Int) : List Int :=
+  match r with
+  | .success v => trace ++ [v]
+  | .error _ => trace
+
+theorem rule3_unit_empty_catch_silences_effect (e : String) (trace : List Int) :
+    runEmptyCatch (.error e) trace = trace := by
+  rfl
+
+/-- Shared `Fail<String>` accidental capture (Zhang & Myers POPL 2019): when two unrelated libraries
+    both use ambient `Fail<String>` (`inst = 0`), an inner `attempt` (`innerAct`) dynamically steals
+    an outer callback's `reflect` error instead of letting it reach `outerAct`. Distinct lexical
+    capability tokens (`instA ≠ instB`) eliminate the collision (by `target_id_respects_instance`). -/
+theorem reflect_shared_string_accidental_capture (op innerAct outerAct : Nat) :
+    resolveTarget op 0 0 [.handler op 0 innerAct, .handler op 0 outerAct] = some innerAct := by
+  simp [resolveTarget]
+
 #print axioms checkedAdd_payload_breaks_tco
 #print axioms proved_total_i8_unsound
 #print axioms widening_i32_mul_total
@@ -373,5 +430,9 @@ theorem checkedAdd_site_breaks_tco :
 #print axioms target_id_respects_instance
 #print axioms rule3_laundering_bypass_unmarked
 #print axioms checkedAdd_site_breaks_tco
+#print axioms rule3_cons_nil_discard_collapses
+#print axioms rule3_http_response_false_positive
+#print axioms rule3_unit_empty_catch_silences_effect
+#print axioms reflect_shared_string_accidental_capture
 
 end Osprey.ErrorModelEvidence

@@ -58,8 +58,8 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 2. **`sealed` + open `control abort -> never` vs `answer-rule`**: Sealing `Arith` (only `attempt() -> Result` handles it) gives `answer-rule`'s anti-substitution guarantee for arithmetic while leaving general `control abort -> never` + `return` clauses completely intact for AE (early-exit search, parsers, coroutines).
 3. **Explicit Filinski `reflect`/`reify` bridge** (`attempt` reifies `![Arith]` -> `Result`; optional `reflect(res)` lifts `Result<T, E>` into `![Fail<E>]`) vs `use x <- andThen(...)`.
 4. **Kernel-proved `proved-total` (per bit-width!) + optional `NonZero` refinement**: Fixing `arithmetic.rs:363,374` and adding kernel-verified widening/path-sensitive totality (`widening_i32_mul_total`, `match b { 0 => ...; _ => ... }`) eliminates boilerplate safely without changing the core error model.
-5. **`ArithFault` payload `{ op, site }` vs `{ op, lhs, rhs }`**: Keeping `{ op, site }` preserves `CheckedAddTco.lean` & `collatz` TCO; keeping `(lhs, rhs)` breaks reassociation (`checkedAdd_payload_breaks_tco`).
-6. **Scoped opt-in `lossy` lint vs undischargeable row marker**: Undischargeable `lossy` is refuted (bypassable syntactically, over-taints 1,150+ package sites semantically), but an opt-in audit/lint on modules marked `exact` could still be weighed.
+5. **`ArithFault` payload `{ op }` vs `{ op, site, lhs, rhs }`**: Both `(lhs, rhs)` (`checkedAdd_payload_breaks_tco`) AND `{ op, site }` (`checkedAdd_site_breaks_tco`) break `CheckedAddTco.lean` accumulator reassociation. Switching payload detail by build mode (`kind` in release, `full` with 1 `tco.rs` guard in debug) avoids the tradeoff cleanly (see `switching-seams.md`).
+6. **Opt-in `--lossy=allow|warn|error` lint vs `lossy<E>` row marker**: Even widened Draft 5 Rule 3 (`b11370749`) is refuted in BOTH directions — bypassed unmarked by `Option` laundering (`rule3_laundering_bypass_unmarked`), `Cons`/`Nil` list discarding (`rule3_cons_nil_discard_collapses`), and empty `Unit` catches (`rule3_unit_empty_catch_silences_effect`), while false-positiving on `HttpResponse { status: 404 }` (`rule3_http_response_false_positive`) and `tagParity` (`injective_result_to_T_no_collapse`). See `switching-seams.md` for the 4 low-complexity switching seams.
 
 ### Why Memory Modes Force Distinct Error-Handling Mechanics
 
@@ -69,18 +69,30 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 
 ---
 
-## 3. Formal Kernel-Checked Proofs (`ErrorModelProofs.lean`)
+## 3. Formal Kernel-Checked Proofs (`ErrorModelProofs.lean` + `LossyCounterProofs.lean`)
 
-All 12 theorems verified under `Lean 4.25.0` with **zero `sorry`** and **zero custom axioms**:
+All **27 theorems** (**23** in `ErrorModelProofs.lean` + **4** in `LossyCounterProofs.lean`) verified under `Lean 4.25.0` with **zero `sorry`** and **zero custom axioms**:
 1. `checkedAdd_payload_breaks_tco` — refutes `CheckedAddTco` reassociation when `Overflow` carries `(lhs, rhs)`
 2. `proved_total_i8_unsound` — proves `arithmetic.rs:363,374` (`!= i64::MIN`) is unsound for `int8`
 3. `widening_i32_mul_total` — positive kernel-verified totality rule (`int32 * int32 -> int64`)
 4. `nonzero_not_closed_and_still_overflows` — refutes closure & overflow safety of `NonZeroInt`
 5. `lossy_syntactic_bypass` — refutes syntactic `lossy-marker`
 6. `lossy_semantic_overtaint` — refutes undischargeable semantic `lossy-marker`
-7. `sticky_polled_mutual_runs_past_fault` — refutes `sticky-polled` on mutual recursion
-8. `total_arith_div_zero_collapses` — refutes totalized `x / 0 = 0`
-9. `tunneling_captures_monomorphic_arith` — refutes `scoped-arms` tunneling on ambient `Arith`
-10. `reflecting_vs_sealed_observational_diff` — proves observational split between value `Result` and short-circuiting abort
-11. `abort_never_no_resume` — proves `control abort -> never` bans mid-expression continuation
-12. `standard_abort_types_both_result_and_early_exit` — proves uniform `control abort -> never` + `return` clause strictly dominates `answer-rule` without crippling AE
+7. `injective_result_to_T_no_collapse` — `tagParity` (`2*v` vs `1`) is `Result Int E -> Int` with zero collapse
+8. `sticky_polled_mutual_runs_past_fault` — refutes `sticky-polled` on mutual recursion
+9. `total_arith_div_zero_collapses` — refutes totalized `x / 0 = 0`
+10. `tunneling_captures_monomorphic_arith` — refutes `scoped-arms` tunneling on ambient `Arith`
+11. `reflecting_vs_sealed_observational_diff` — proves observational split between value `Result` and short-circuiting abort
+12. `abort_never_no_resume` — proves `control abort -> never` bans mid-expression continuation
+13. `standard_abort_types_both_result_and_early_exit` — proves uniform `control abort -> never` + `return` clause strictly dominates `answer-rule` without crippling AE
+14. `abort_exit_zero_leaks_exact_frees` — null-checked slot release leaves 0 live slots on abort exit
+15. `abort_exit_zero_double_frees` — repeated abort cleanup frees nothing
+16. `target_id_respects_mask` — activation-ID lookup honors `mask` entries
+17. `target_id_respects_instance` — activation-ID lookup isolates distinct `instance` capabilities
+18. `rule3_laundering_bypass_unmarked` — refutes Draft 5 `b11370749` Rule 3 via `Result -> Option -> 0` (both steps exempt!)
+19. `checkedAdd_site_breaks_tco` — refutes Draft 5 `b11370749` Rule 5 (`{operation, site}` still breaks `CheckedAddTco.lean` on 2-site recursion)
+20. `rule3_cons_nil_discard_collapses` — refutes Draft 5 `b11370749` Rule 3 via `Cons`/`Nil` (`[v]` vs `[]`) -> `sum` collapsing `[Error e]` to `0` unmarked
+21. `rule3_http_response_false_positive` — refutes `error-model.md:100` ("marked implies collapse"): `HttpResp(200, s)` vs `HttpResp(404, e)` share one constructor yet never collapse
+22. `rule3_unit_empty_catch_silences_effect` — refutes Draft 5 `b11370749` Rule 3 `Unit` exemption: `match r { Success v => log(v); Error _ => () }` is unmarked yet swallows every `Error`
+23. `reflect_shared_string_accidental_capture` — proves shared ambient `Fail<String>` lets an inner `attempt` steal an outer callback's `reflect` error (Zhang & Myers POPL 2019); distinct lexical capability instances prevent it
+24–27. `LossyCounterProofs.lean`: `guarded_collapses`, `identity_eliminator_always_collapses`, `nonidentity_eliminator_still_collapses`, `distinct_constructors_never_collapse`
