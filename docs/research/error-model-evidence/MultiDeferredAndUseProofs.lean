@@ -81,6 +81,93 @@ theorem accepted_op_is_value_once_or_abort (fl : Flavor) (m : SurfaceOpModifier)
   | replayableValue => intro h; exact Res.noConfusion h
   | replayableControl => intro h; exact Res.noConfusion h
 
+/-! ## 1b. The shipped rule, line for line: `EffectOperation::modifier_error`
+    (`src/toolchain/crates/osprey-ast/src/signature.rs`). The first failing
+    check wins, so precedence is part of the contract. The Rust conformance test
+    `modifier_error_matches_the_kernel_model` enumerates all 32 inputs against
+    this table. -/
+
+inductive Mode where | value | control
+inductive Mult where | abort | once | many
+inductive Stage where | runtime | compileTime
+
+structure OpDecl where
+  mode : Mode
+  declared : Option Mult
+  replayable : Bool
+  stage : Stage
+
+inductive ModifierError where
+  | manyDeferred | replayableDeferred | controlOnStatic | multiplicityOnValue
+
+def modifierError : OpDecl → Option ModifierError
+  | ⟨_, some .many, _, _⟩ => some .manyDeferred
+  | ⟨_, _, true, _⟩ => some .replayableDeferred
+  | ⟨.control, _, _, .compileTime⟩ => some .controlOnStatic
+  | ⟨.value, some _, _, _⟩ => some .multiplicityOnValue
+  | _ => none
+
+/-- What a declaration means once accepted: absent is `once` ([MULTI-COMPAT]). -/
+def effective (d : OpDecl) : Mult := d.declared.getD .once
+
+theorem shipped_many_rejected_first (m : Mode) (r : Bool) (s : Stage) :
+    modifierError ⟨m, some .many, r, s⟩ = some .manyDeferred := by
+  cases m <;> cases r <;> cases s <;> rfl
+
+theorem shipped_replayable_rejected (m : Mode) (o : Option Mult) (s : Stage)
+    (h : o ≠ some .many) : modifierError ⟨m, o, true, s⟩ = some .replayableDeferred := by
+  cases o with
+  | none => cases m <;> cases s <;> rfl
+  | some k => cases k with
+    | many => exact absurd rfl h
+    | abort => cases m <;> cases s <;> rfl
+    | once => cases m <;> cases s <;> rfl
+
+/-- The deleted `many` pipeline is unreachable: no accepted declaration means
+    `many`, so `arm_errors` never sees one. -/
+theorem shipped_accepted_never_many (d : OpDecl) (h : modifierError d = none) :
+    effective d ≠ .many := by
+  obtain ⟨m, o, r, s⟩ := d
+  cases o with
+  | none => intro e; cases e
+  | some k => cases k with
+    | many => cases m <;> cases r <;> cases s <;> cases h
+    | abort => intro e; cases e
+    | once => intro e; cases e
+
+theorem shipped_accepted_never_replayable (d : OpDecl) (h : modifierError d = none) :
+    d.replayable = false := by
+  obtain ⟨m, o, r, s⟩ := d
+  cases r with
+  | false => rfl
+  | true => cases o with
+    | none => cases m <;> cases s <;> cases h
+    | some k => cases k <;> cases m <;> cases s <;> cases h
+
+theorem shipped_bare_control_is_control_once (r : Bool) (s : Stage) :
+    modifierError ⟨.control, none, r, s⟩ = modifierError ⟨.control, some .once, r, s⟩ ∧
+    effective ⟨.control, none, r, s⟩ = .once := by
+  cases r <;> cases s <;> exact ⟨rfl, rfl⟩
+
+theorem shipped_runtime_control_accepted :
+    modifierError ⟨.control, none, false, .runtime⟩ = none ∧
+    modifierError ⟨.control, some .once, false, .runtime⟩ = none ∧
+    modifierError ⟨.control, some .abort, false, .runtime⟩ = none ∧
+    modifierError ⟨.value, none, false, .runtime⟩ = none ∧
+    modifierError ⟨.value, none, false, .compileTime⟩ = none :=
+  ⟨rfl, rfl, rfl, rfl, rfl⟩
+
+/-- The pre-existing static and value rules keep their verdicts below the deferral. -/
+theorem shipped_existing_rules_unchanged (o : Option Mult) (h : o ≠ some .many) :
+    modifierError ⟨.control, o, false, .compileTime⟩ = some .controlOnStatic ∧
+    (o ≠ none → modifierError ⟨.value, o, false, .runtime⟩ = some .multiplicityOnValue) := by
+  cases o with
+  | none => exact ⟨rfl, fun e => absurd rfl e⟩
+  | some k => cases k with
+    | many => exact absurd rfl h
+    | abort => exact ⟨rfl, fun _ => rfl⟩
+    | once => exact ⟨rfl, fun _ => rfl⟩
+
 inductive IdentPos where
   | ordinaryBinding | operationName | controlModifier
 

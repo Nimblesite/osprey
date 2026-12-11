@@ -3,12 +3,12 @@
 //! replaces, so the emitted LLVM IR is byte-identical, in both flavors.
 use super::{ir_for, Flavor};
 
-const STEP: &str = "fn step(i, x) = match x < 100 {\n    true => Success { value: x + i }\n    false => Error { message: \"step ${toString(i)} refused\" }\n}\nfn scoped(label, body) = \"<${label}>${body()}</${label}>\"\nfn both(x, y, next) = next(x, y)\n";
+const STEP: &str = "fn step(i, x) = match x < 100 {\n    true => Success { value: x + i }\n    false => Error { message: \"step ${toString(i)} refused\" }\n}\nfn scoped(label, body) = \"<${label}>${body()}</${label}>\"\nfn both(x, y, next) = next(x, y)\neffect Console { write: fn(string) -> Unit }\nfn audited(prefix, work) = {\n    handle Console { write message => print(\"${prefix}${message}\") }\n    work()\n}\nfn report(n) = {\n    perform Console.write(toString(n))\n    \"reported\"\n}\n";
 
-const ML_STEP: &str = "step (i, x) = match x < 100\n    true => Success(value = x + i)\n    false => Error(message = \"step ${toString i} refused\")\nscoped (label, body) = \"<${label}>${body ()}</${label}>\"\nboth (x, y, next) = next (x, y)\n";
+const ML_STEP: &str = "step (i, x) = match x < 100\n    true => Success(value = x + i)\n    false => Error(message = \"step ${toString i} refused\")\nscoped (label, body) = \"<${label}>${body ()}</${label}>\"\nboth (x, y, next) = next (x, y)\neffect Console\n    write : string => Unit\naudited (prefix, work) =\n    handle Console\n        write message => print \"${prefix}${message}\"\n    work ()\nreport n =\n    perform Console.write (toString n)\n    \"reported\"\n";
 
 /// Each case: a `use` program, its flavor, and the Default pyramid it must equal.
-const CASES: [(&str, &str, Flavor, &str); 6] = [
+const CASES: [(&str, &str, Flavor, &str); 8] = [
     (
         "three binds",
         "fn chain(n) = {\n    use a <- andThen(step(1, n))\n    use b <- andThen(step(2, a))\n    use c <- andThen(step(3, b))\n    Success { value: a + b + c }\n}\n",
@@ -44,6 +44,20 @@ const CASES: [(&str, &str, Flavor, &str); 6] = [
         "chain n =\n    use <- scoped (\"outer\")\n    use p, q <- both (n, n + 1)\n    \"${toString (p * q)}\"\n",
         Flavor::Ml,
         "fn chain(n) = scoped(\"outer\", fn() => both(n, n + 1, fn(p, q) => \"${toString(p * q)}\"))\n",
+    ),
+    // [EFFECTS-WORKFLOW] A policy that installs a handler runs the rest of the
+    // block under it: `use <- audited(p)` is `audited(p, fn() => rest)`.
+    (
+        "handler policy",
+        "fn chain(n) = {\n    use <- audited(\"[a] \")\n    report(n)\n}\n",
+        Flavor::Default,
+        "fn chain(n) = audited(\"[a] \", fn() => report(n))\n",
+    ),
+    (
+        "ML handler policy",
+        "chain n =\n    use <- audited (\"[a] \")\n    report n\n",
+        Flavor::Ml,
+        "fn chain(n) = audited(\"[a] \", fn() => report(n))\n",
     ),
 ];
 

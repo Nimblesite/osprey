@@ -228,4 +228,67 @@ mod tests {
         assert!(!table.is_replayable("Tile", "size"));
         assert!(!table.is_replayable("Absent", "gone"));
     }
+
+    /// The kernel model's verdict for one declaration: `modifierError` in
+    /// `docs/research/error-model-evidence/MultiDeferredAndUseProofs.lean`,
+    /// row for row, first match wins. `Kernel` is compile-time like `Static`.
+    fn kernel_verdict(
+        mode: OperationMode,
+        declared: Option<Multiplicity>,
+        replayable: bool,
+        stage: Stage,
+    ) -> Option<&'static str> {
+        match (mode, declared, replayable, stage.is_compile_time()) {
+            (_, Some(Multiplicity::Many), _, _) => Some("is declared `many`"),
+            (_, _, true, _) => Some("is marked `replayable`"),
+            (OperationMode::Control, _, _, true) => Some("of a `static effect`"),
+            (OperationMode::Value, Some(_), _, _) => Some("on value operation"),
+            _ => None,
+        }
+    }
+
+    /// [MULTI-DEFERRED] Conformance of the shipped rule with the kernel model:
+    /// every mode, written multiplicity, replay marker and stage, 48 inputs.
+    /// The theorems `shipped_*` prove the model's properties; this pins the
+    /// Rust to the model, so a change to either breaks one of them.
+    #[test]
+    fn modifier_error_matches_the_kernel_model() {
+        let mut checked = 0;
+        for mode in [OperationMode::Value, OperationMode::Control] {
+            for declared in [
+                None,
+                Some(Multiplicity::Abort),
+                Some(Multiplicity::Once),
+                Some(Multiplicity::Many),
+            ] {
+                for replayable in [false, true] {
+                    for stage in [Stage::Dynamic, Stage::Static, Stage::Kernel] {
+                        let operation = EffectOperation {
+                            name: "pick".into(),
+                            mode,
+                            declared_multiplicity: declared,
+                            replayable,
+                            ty: "fn() -> int".into(),
+                            parameters: Vec::new(),
+                            return_type: String::new(),
+                            doc: None,
+                            position: None,
+                        };
+                        let actual = operation.modifier_error("Choice", stage);
+                        let case = format!("{mode:?} {declared:?} replayable={replayable} {stage:?}");
+                        match kernel_verdict(mode, declared, replayable, stage) {
+                            None => assert_eq!(actual, None, "{case}"),
+                            Some(fragment) => {
+                                let message = actual.unwrap_or_default();
+                                assert!(message.contains(fragment), "{case}: {message}");
+                                assert!(message.contains("Choice.pick") || message.contains("`pick`"), "{case}: {message}");
+                            }
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 48);
+    }
 }
