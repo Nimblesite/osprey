@@ -1,85 +1,117 @@
-/-! [PROOF-TICTACTOE] A tic-tac-toe strategy for the first player that never loses.
+/-! [PROOF-TICTACTOE] A tic-tac-toe strategy for the first player that never loses,
+proved by logic, not by playing games.
 
-The rules, in priority order, when X moves first:
-1. Take the centre.
-2. If you can complete a line, do it.
-3. If they can complete a line, block it.
-4. Otherwise attack: make a move that threatens to complete a line, but never one
-   whose forced block hands them two threats at once.
-5. If no such attack exists, play any empty square.
+Squares are numbered 0..8, row by row. The rules, when X moves first:
+1. Take the centre (square 4).
+2. If you can complete a line, do it (the game ends with X's win).
+3. Otherwise answer O's last square with its partner. The eight outer squares form
+   four pairs, each corner with the next edge clockwise: 0-1, 2-5, 8-7, 6-3.
 
-The theorem walks every game: every reply O could make, and every move the rules
-allow X (where a rule allows several, all of them). None ends with O completing a
-line. Checked by Lean's kernel and by the Osprey proof kernel. -/
+The argument:
+* Every line runs through the centre, or contains one whole pair (`cover`).
+* X answers every O square with its partner at once, so O never holds both squares
+  of a pair (`play_paired`).
+* So every line holds a square O does not own: O never completes a line, even on
+  the move O has just made (`o_never_wins`). -/
 
 namespace TicTacToe
 
 inductive Cell | e | x | o
   deriving DecidableEq
 
-abbrev Board := List Cell
-
-def empty : Board := [.e, .e, .e, .e, .e, .e, .e, .e, .e]
-
-def squares : List Nat := [0, 1, 2, 3, 4, 5, 6, 7, 8]
+/-- A board: what is on each square. Only squares 0..8 matter. -/
+abbrev Board := Nat → Cell
 
 def lines : List (List Nat) :=
   [[0, 1, 2], [3, 4, 5], [6, 7, 8], [0, 3, 6], [1, 4, 7], [2, 5, 8], [0, 4, 8], [2, 4, 6]]
 
-def at' (b : Board) (i : Nat) : Cell := b.getD i .e
+/-- Each corner pairs with the next edge clockwise; the centre pairs with itself. -/
+def partner : Nat → Nat
+  | 0 => 1 | 1 => 0 | 2 => 5 | 5 => 2 | 8 => 7 | 7 => 8 | 6 => 3 | 3 => 6 | n => n
 
-def place (b : Board) (i : Nat) (p : Cell) : Board := b.set i p
+/-- The only facts about the board's shape the argument uses. -/
+theorem cover : ∀ l ∈ lines, 4 ∈ l ∨ ∃ t ∈ l, t < 9 ∧ t ≠ 4 ∧ partner t ∈ l := by decide
 
-def won (b : Board) (p : Cell) : Bool := lines.any fun l => l.all fun i => at' b i == p
+theorem partner_partner : ∀ t, t < 9 → partner (partner t) = t := by decide
 
-def free (b : Board) : List Nat := squares.filter fun i => at' b i == .e
+theorem partner_moves : ∀ t, t < 9 → t ≠ 4 → partner t ≠ t ∧ partner t ≠ 4 ∧ partner t < 9 := by
+  decide
 
-/-- The squares where `p` completes a line now. -/
-def threats (b : Board) (p : Cell) : List Nat := (free b).filter fun m => won (place b m p) p
+def set (b : Board) (s : Nat) (c : Cell) : Board := fun t => if t = s then c else b t
 
-/-- An attack whose forced block does not hand O two threats at once. -/
-def safeAttack (b : Board) (m : Nat) : Bool :=
-  let next := place b m .x
-  match threats next .x with
-  | [] => false
-  | [block] => (threats (place next block .o) .o).length < 2
-  | _ => true
+/-- The centre is X's, and every pair is empty, or one O with one X. -/
+def Paired (b : Board) : Prop :=
+  b 4 = .x ∧ ∀ t, t < 9 → t ≠ 4 → (b t = .e → b (partner t) = .e) ∧ (b t = .o → b (partner t) = .x)
 
-def orElse (moves fallback : List Nat) : List Nat := if moves.isEmpty then fallback else moves
+/-- No pair holds two O's, and the centre is not O's. -/
+def Safe (b : Board) : Prop :=
+  b 4 ≠ .o ∧ ∀ t, t < 9 → t ≠ 4 → b t = .o → b (partner t) ≠ .o
 
-/-- Every move the rules allow X. -/
-def strategy (b : Board) : List Nat :=
-  if at' b 4 == .e then [4]
-  else orElse (threats b .x) (orElse (threats b .o) (orElse ((free b).filter (safeAttack b)) (free b)))
+/-- X's opening: the centre. -/
+def start : Board := set (fun _ => .e) 4 .x
 
-/-- Results of every game from `b`: (X wins, draws, O wins). -/
-structure Tally where
-  wins : Nat
-  draws : Nat
-  losses : Nat
-  deriving DecidableEq
+/-- O plays `s`; X answers with its partner. -/
+def answer (b : Board) (s : Nat) : Board := set (set b s .o) (partner s) .x
 
-def Tally.add (a b : Tally) : Tally := ⟨a.wins + b.wins, a.draws + b.draws, a.losses + b.losses⟩
+/-- Every position after X's move in a game X plays by the rules. -/
+inductive Play : Board → Prop
+  | start : Play start
+  | reply {b : Board} {s : Nat} : Play b → s < 9 → b s = .e → Play (answer b s)
 
-def Cell.other : Cell → Cell
-  | .x => .o
-  | _ => .x
+theorem start_paired : Paired start := by
+  refine ⟨rfl, fun t ht h4 => ?_⟩
+  have := (partner_moves t ht h4).2.1
+  simp [start, set, h4, this]
 
-def games : Nat → Board → Cell → Tally
-  | 0, _, _ => ⟨0, 1, 0⟩
-  | fuel + 1, b, p =>
-    if won b .x then ⟨1, 0, 0⟩
-    else if won b .o then ⟨0, 0, 1⟩
-    else match free b with
-      | [] => ⟨0, 1, 0⟩
-      | open_ =>
-        let moves := if p == .x then strategy b else open_
-        moves.foldl (fun t m => t.add (games fuel (place b m p) p.other)) ⟨0, 0, 0⟩
+theorem answer_paired {b : Board} {s : Nat} (hb : Paired b) (hs : s < 9) (he : b s = .e) :
+    Paired (answer b s) := by
+  obtain ⟨hc, hp⟩ := hb
+  have s4 : s ≠ 4 := fun h => by subst h; rw [hc] at he; cases he
+  obtain ⟨ps, p4, plt⟩ := partner_moves s hs s4
+  refine ⟨by simp [answer, set, p4.symm, s4.symm, hc], fun t ht t4 => ?_⟩
+  obtain ⟨pt, pt4, ptlt⟩ := partner_moves t ht t4
+  by_cases h1 : t = s
+  · subst h1; simp [answer, set, ps.symm]
+  by_cases h2 : t = partner s
+  · subst h2; simp [answer, set]
+  have q1 : partner t ≠ s := fun h => h2 (by rw [← h, partner_partner t ht])
+  have q2 : partner t ≠ partner s := fun h => h1 (by
+    rw [← partner_partner t ht, h, partner_partner s hs])
+  simpa [answer, set, h1, h2, q1, q2] using hp t ht t4
 
-/-- Every game X plays by the rules: 800 wins, 120 draws, no losses. -/
-theorem every_game : games 10 empty .x = ⟨800, 120, 0⟩ := by decide +kernel
+theorem play_paired {b : Board} (h : Play b) : Paired b := by
+  induction h with
+  | start => exact start_paired
+  | reply _ hs he ih => exact answer_paired ih hs he
 
-/-- The headline: following the rules, X never loses. -/
-theorem never_loses : (games 10 empty .x).losses = 0 := by rw [every_game]
+/-- After O's move, before X answers, still no pair holds two O's. -/
+theorem o_move_safe {b : Board} {s : Nat} (hb : Paired b) (hs : s < 9) (he : b s = .e) :
+    Safe (set b s .o) := by
+  obtain ⟨hc, hp⟩ := hb
+  have s4 : s ≠ 4 := fun h => by subst h; rw [hc] at he; cases he
+  refine ⟨by simp [set, s4.symm, hc], fun t ht t4 ho => ?_⟩
+  have pe := (hp s hs s4).1 he
+  by_cases h1 : t = s
+  · subst h1; simp [set, (partner_moves t ht t4).1, pe]
+  have bt : b t = .o := by simpa [set, h1] using ho
+  by_cases h2 : partner t = s
+  · rw [← h2, partner_partner t ht, bt] at pe; cases pe
+  simp [set, h2, (hp t ht t4).2 bt]
+
+/-- If no pair holds two O's and the centre is not O's, every line has a square
+O does not own. -/
+theorem safe_blocks {b : Board} (h : Safe b) : ∀ l ∈ lines, ∃ t ∈ l, b t ≠ .o := by
+  intro l hl
+  rcases cover l hl with h4 | ⟨t, ht, hlt, t4, hpt⟩
+  · exact ⟨4, h4, h.1⟩
+  · by_cases ho : b t = .o
+    · exact ⟨partner t, hpt, h.2 t hlt t4 ho⟩
+    · exact ⟨t, ht, ho⟩
+
+/-- The headline: whatever O plays, in any game X plays by the rules, O never
+completes a line. X never loses. -/
+theorem o_never_wins {b : Board} {s : Nat} (h : Play b) (hs : s < 9) (he : b s = .e) :
+    ∀ l ∈ lines, ∃ t ∈ l, set b s .o t ≠ .o :=
+  safe_blocks (o_move_safe (play_paired h) hs he)
 
 end TicTacToe
