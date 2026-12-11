@@ -13,7 +13,7 @@ Each item closes with a named test or a dated receipt in `target/local-coding-mo
 ## Storage and arithmetic
 
 - [ ] [LLM-STATE-OWNED] `appended` in `src/osprey/examples/llms/qwen/model/src/attention.py` copies every cached key and value row per token (12.0 tokens/s at positions 12–132, 7.4 at 132–516). Attribute the slope with `OSPREY_GPU_TIMING=2` at 512 positions (copy kernels, score kernel or allocation), then build the `GpuState` design or the fixed-capacity-block stopgap the spec describes. Check: token time measured at 1K and 32K cached positions before and after is flat, [LLM-SPEED] holds at 32K, and `failscompilation` cases reject capture by an escaping closure.
-- [ ] [LLM-ARITH-IEEE] The kernel-side `Arith` policy with IEEE semantics; the finite-logits check is done (`model_decode_nan_logits`). Check: a device kernel reaches the handler, as [ARITH-DEVICE-RECOVERY] in [the targets plan](compile-targets-and-code-generation.md) requires.
+- [ ] [LLM-ARITH-IEEE] Kernels use IEEE float arithmetic and `floatDiv`; the finite-logits check is done (`model_decode_nan_logits`).
 
 ## Speed `[LLM-SPEED]` `[LLM-PROMPT-RATE]`
 

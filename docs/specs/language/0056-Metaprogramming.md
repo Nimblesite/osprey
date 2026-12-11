@@ -122,7 +122,7 @@ Six mechanisms are specified. They share the kernel and nothing else, and a seve
 An expression marked `static` is evaluated at level 1 and replaced by its value.
 
 - Any Osprey function whose effect row is empty, or contains only compile-time effects, can be evaluated at compile time. There is no restricted sub-language.
-- `[META-EVAL-AGREE]` A function evaluated at compile time returns what it returns at run time, for every memory mode and target. Integer arithmetic follows the [`Arith`](0037-ArithmeticEffects.md) policy of the call site at both levels.
+- `[META-EVAL-AGREE]` A function evaluated at compile time returns what it returns at run time, for every memory mode and target. Integer arithmetic aborts the sealed [`Arith`](0037-ArithmeticEffects.md) the same way at both levels.
 - A value crosses to level 0 only if its type can be written as a literal: numbers, strings, booleans, records, unions, lists and maps of those, and `Code<T>`. A compile-time function value or a reference cell does not cross.
 - A failed evaluation is a `Result`, and a `Failure` that reaches the boundary is a compile error at the `static` expression carrying the error's value.
 

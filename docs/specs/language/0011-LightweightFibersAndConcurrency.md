@@ -183,13 +183,13 @@ A wait that no queued fiber can satisfy could only be woken by another thread, a
 ## Buffered channels [CONCURRENCY-CHANNEL]
 
 `Channel(capacity)` creates a FIFO channel whose positive integer `capacity` is
-the number of buffered values. A zero, negative or unallocatable capacity is an
-`Failure` with the message `Channel capacity must be positive and fit in memory`;
+the number of buffered values. A zero, negative or unallocatable capacity is
+`Failure(OutOfRange { name: "capacity", value: capacity })`;
 the runtime does not implement rendezvous channels, and it never aborts.
 
 | Operation | Type | Behavior |
 | --- | --- | --- |
-| `Channel(capacity)` | `int -> Result<Channel<T>, string>` | Create a positive-capacity buffer, or a `Failure` for a capacity it cannot honour; `T` is inferred from use. |
+| `Channel(capacity)` | `int -> Result<Channel<T>, ArgumentError>` | Create a positive-capacity buffer, or a `Failure` for a capacity it cannot honour; `T` is inferred from use. |
 | `send(channel, value)` | `(Channel<T>, T) -> Unit` | Block while the buffer is full, then append `value`. |
 | `recv(channel)` | `Channel<T> -> T` | Block while the buffer is empty, then remove its oldest value. |
 

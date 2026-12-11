@@ -1,11 +1,17 @@
 # Built-in Functions
 
 Reference for built-in functions available in every Osprey program. A fallible
-built-in returns `Result<T, E>` with a declared error type `E`
+built-in returns `Result<T, E>` with one of these declared error types
 ([ERR-TYPE](../language/0013-ErrorHandling.md#error-types--err-type)); arithmetic
-built-ins abort `Arith` instead. Where this page still writes
-`Result<T, string>` or "a `Failure` naming the reason", the target is a declared
-error type per family (open in the [error-model plan](../../plans/error-model.md)).
+built-ins abort `Arith` instead.
+
+```osprey
+error type IoError       = NotFound { path: string } | Denied { path: string } | IoFailed { path: string, reason: string }
+error type ParseError    = BadSyntax { at: int, reason: string } | NumberTooLarge { at: int }
+error type ArgumentError = OutOfRange { name: string, value: int } | NotPresent { what: string } | BadArgument { name: string, reason: string }
+error type KeyNotFound   = { key: string }
+error type IndexOutOfBounds = { index: int, length: int }
+```
 
 Built-ins are shared by both language flavors. Examples use the Default
 surface unless an ML example clarifies different call syntax.
@@ -105,9 +111,9 @@ match listGet(args(), 0) {
 main () = print (join (args ()) ",")
 ```
 
-### `env(name: string) -> Result<string, string>` — [BUILTIN-PROCESS-ENV]
+### `env(name: string) -> Result<string, KeyNotFound>` — [BUILTIN-PROCESS-ENV]
 Reads one environment variable. A set variable, even an empty one, is
-`Success`; an unset one is `Failure("env: variable is not set")`. A WASI host
+`Success`; an unset one is `Failure(KeyNotFound { key: name })`. A WASI host
 exposes only the variables it was told to pass through.
 
 ```osprey
@@ -442,9 +448,9 @@ There is no rounding builtin: rounding to a narrower format is
 `toFloat32` or `toFloat16` ([BUILTIN-CONVERT-FLOAT](#float-conversions--builtin-convert-float)),
 and arithmetic at that format stays there ([TYPE-NUMERIC-ARITH-WIDTH](../language/0004-TypeSystem.md#arithmetic-at-width--type-numeric-arith-width)).
 
-### `floatToInt(x: F) -> Result<int, string>`, where `F` is any float type — [BUILTIN-FLOATTOINT]
+### `floatToInt(x: F) -> Result<int, ArgumentError>`, where `F` is any float type — [BUILTIN-FLOATTOINT]
 Checked truncation toward zero from `float`, `float32` or `float16`. `Success(n)` when `x` is finite and `n` fits
-in the `int` range (`-2^63 <= n < 2^63`); `Failure` with a clear message when
+in the `int` range (`-2^63 <= n < 2^63`); `Failure(OutOfRange …)` when
 `x` is NaN, an infinity, or a finite value whose truncation falls outside the
 range. A narrower integer is reached with `toInt32` and its siblings afterwards. `floatToInt(-2.9)` is `Success(-2)`; `floatToInt(sqrt(-1.0))` is `Failure`. Because it returns a `Result`, it cannot occupy a GPU combinator's scalar return slot. Convert on the host before creating a buffer, or keep a rounded value as a float with `trunc`.
 
@@ -506,7 +512,7 @@ drawn fresh from the operating system's CSPRNG (`arc4random_buf` on macOS/BSD,
 reproducible.
 
 A draw either carries OS entropy or the process stops. `random()` answers `int`,
-not `Result<int, string>`, so a source that cannot supply the bytes has nowhere to
+not a `Result`, so a source that cannot supply the bytes has nowhere to
 report — and a predictable value returned from this call is undetectable by the
 caller and worst exactly where it matters, since the WebSocket handshake nonce
 draws from it too. When no source can fill the request the runtime prints
@@ -528,7 +534,7 @@ coinFlip () =
         Failure _       => 0
 ```
 
-### `randomBelow(n: int) -> Result<int, string>` — [BUILTIN-RANDOM-BELOW]
+### `randomBelow(n: int) -> Result<int, ArgumentError>` — [BUILTIN-RANDOM-BELOW]
 A cryptographically-secure uniform random integer in the half-open range
 `[0, n)`. The result is **unbiased**: it is drawn by rejection sampling, so every
 value in the range is equally likely (a plain `random() % n` is not). A
@@ -550,9 +556,9 @@ match randomBelow 0
     Failure error => 0 - 1       // Failure
 ```
 
-### `secureRandomBytes(n: int) -> Result<List<int>, string>` — [BUILTIN-RANDOM-BYTES]
+### `secureRandomBytes(n: int) -> Result<List<int>, ArgumentError>` — [BUILTIN-RANDOM-BYTES]
 
-Draws `n` bytes (`0 <= n <= 65536`) from the operating system's CSPRNG (the same source `random()` uses) and returns them as a `List<int>` of values in `0..=255`, for keys, nonces and login state without shelling out to `/dev/urandom`. A count outside `0..=65536` returns `Failure` naming the requested count and range (`secureRandomBytes: <n>: count must be 0 to 65536`). Works on every target, including Windows and wasm32.
+Draws `n` bytes (`0 <= n <= 65536`) from the operating system's CSPRNG (the same source `random()` uses) and returns them as a `List<int>` of values in `0..=255`, for keys, nonces and login state without shelling out to `/dev/urandom`. A count outside `0..=65536` returns `Failure(OutOfRange { name: "n", value: n })`. Works on every target, including Windows and wasm32.
 
 ```osprey
 let nonce = secureRandomBytes(16) ?: []
@@ -724,9 +730,9 @@ contains ("hello", "")             // true
 "image.png"      |> endsWith ".png"     // true
 ```
 
-#### `indexOf(s: string, needle: string) -> Result<int, string>` — [BUILTIN-STRING-INDEXOF]
+#### `indexOf(s: string, needle: string) -> Result<int, ArgumentError>` — [BUILTIN-STRING-INDEXOF]
 Returns the byte index of the first occurrence of `needle`, or
-`Failure` with `"indexOf: substring not found"` if absent. An empty `needle`
+`Failure(NotPresent { what: needle })` if absent. An empty `needle`
 returns `Success { value: 0 }`.
 
 ### Cursor Access — [BUILTIN-STRING-CURSOR]
@@ -744,11 +750,11 @@ quadratic. Making these O(1) requires a length-carrying string ABI.
 #### `byteLength(s: string) -> int` — [BUILTIN-STRING-BYTELENGTH]
 Byte length of the underlying UTF-8 storage. Equivalent to `length(s)`.
 
-#### `byteAt(s: string, i: int) -> Result<int, string>` — [BUILTIN-STRING-BYTEAT]
+#### `byteAt(s: string, i: int) -> Result<int, ArgumentError>` — [BUILTIN-STRING-BYTEAT]
 Returns the UTF-8 byte at index `i` as an `int` in `[0, 255]`, or `Failure` if
 `i < 0` or `i >= byteLength(s)`. Does **not** allocate.
 
-#### `codePointAt(s: string, byteIndex: int) -> Result<int, string>` — [BUILTIN-STRING-CODEPOINTAT]
+#### `codePointAt(s: string, byteIndex: int) -> Result<int, ArgumentError>` — [BUILTIN-STRING-CODEPOINTAT]
 Decodes the UTF-8 codepoint starting at `byteIndex` and returns it as an `int`.
 Returns `Failure` if the index is out of range, does not land on a codepoint
 boundary, or begins a truncated, overlong, surrogate, out-of-range, or otherwise
@@ -781,18 +787,18 @@ nextChar (s, i) =
         Failure error => Failure(error = error)
 ```
 
-#### `codePointWidth(codepoint: int) -> Result<int, string>` — [BUILTIN-STRING-CODEPOINTWIDTH]
+#### `codePointWidth(codepoint: int) -> Result<int, ArgumentError>` — [BUILTIN-STRING-CODEPOINTWIDTH]
 Returns the number of UTF-8 bytes the codepoint encodes to (1–4), or `Failure`
 if `codepoint` is not a valid Unicode scalar value.
 
-#### `fromCodePoint(codepoint: int) -> Result<string, string>` — [BUILTIN-STRING-FROMCODEPOINT]
+#### `fromCodePoint(codepoint: int) -> Result<string, ArgumentError>` — [BUILTIN-STRING-FROMCODEPOINT]
 Builds a single-codepoint `string`. Inverse of `codePointAt`. Returns `Failure`
 for surrogates, values outside `0..0x10FFFF`, and U+0000, which the
 NUL-terminated string ABI cannot represent.
 
 ### Substrings — [BUILTIN-STRING-SUBSTRINGS]
 
-#### `substring(s: string, start: int, end: int) -> Result<string, string>` — [BUILTIN-STRING-SUBSTRING]
+#### `substring(s: string, start: int, end: int) -> Result<string, ArgumentError>` — [BUILTIN-STRING-SUBSTRING]
 Extracts bytes in `[start, end)`. Returns `Failure` if
 `start < 0`, `end > length(s)`, or `start > end`. This is the byte-level
 operation a decoder walks with, so a bound inside a UTF-8 character yields part of
@@ -809,9 +815,8 @@ same character rule as `take`: `take(s, n) + drop(s, n)` is always `s`.
 
 ### Splitting and Joining — [BUILTIN-STRING-LIST]
 
-#### `split(s: string, separator: string) -> Result<List<string>, string>` — [BUILTIN-STRING-SPLIT]
-Splits `s` on every occurrence of `separator`. Returns `Failure` with
-`"split: separator must not be empty"` if `separator` is empty.
+#### `split(s: string, separator: string) -> Result<List<string>, ArgumentError>` — [BUILTIN-STRING-SPLIT]
+Splits `s` on every occurrence of `separator`. Returns `Failure(BadArgument { name: "separator", reason: "empty" })` if `separator` is empty.
 
 ```osprey
 match split("a,b,c", ",") {
@@ -846,30 +851,30 @@ ASCII case conversion. Other bytes are copied unchanged.
 #### `trimEnd(s: string) -> string` — [BUILTIN-STRING-TRIMEND]
 Remove leading, trailing, or both runs of ASCII whitespace.
 
-#### `replace(s: string, needle: string, replacement: string) -> Result<string, string>` — [BUILTIN-STRING-REPLACE]
+#### `replace(s: string, needle: string, replacement: string) -> Result<string, ArgumentError>` — [BUILTIN-STRING-REPLACE]
 Replaces every occurrence of `needle` with `replacement`. Returns `Failure` if
 `needle` is empty.
 
-#### `repeat(s: string, n: int) -> Result<string, string>` — [BUILTIN-STRING-REPEAT]
+#### `repeat(s: string, n: int) -> Result<string, ArgumentError>` — [BUILTIN-STRING-REPEAT]
 Concatenates `s` with itself `n` times. Returns `Failure` if `n < 0`.
 `repeat(s, 0) == ""`.
 
 #### `reverse(s: string) -> string` — [BUILTIN-STRING-REVERSE]
 Reverses byte order.
 
-#### `padStart(s: string, targetLength: int, fill: string) -> Result<string, string>` — [BUILTIN-STRING-PADSTART]
-#### `padEnd(s: string, targetLength: int, fill: string) -> Result<string, string>` — [BUILTIN-STRING-PADEND]
+#### `padStart(s: string, targetLength: int, fill: string) -> Result<string, ArgumentError>` — [BUILTIN-STRING-PADSTART]
+#### `padEnd(s: string, targetLength: int, fill: string) -> Result<string, ArgumentError>` — [BUILTIN-STRING-PADEND]
 Pads `s` on the left or right with repeated bytes from `fill` until it reaches
 `targetLength` bytes. Returns `s` unchanged if already long enough and `Failure`
 if `fill` is empty.
 
 ### Parsing — [BUILTIN-STRING-PARSING]
 
-#### `parseInt(s: string) -> Result<int, string>` — [BUILTIN-STRING-PARSEINT]
+#### `parseInt(s: string) -> Result<int, ParseError>` — [BUILTIN-STRING-PARSEINT]
 Parses a base-10 signed integer. Leading/trailing whitespace is rejected;
 callers must `trim` first. Returns `Failure` on invalid or out-of-range input.
 
-#### `parseFloat(s: string) -> Result<float, string>` — [BUILTIN-STRING-PARSEFLOAT]
+#### `parseFloat(s: string) -> Result<float, ParseError>` — [BUILTIN-STRING-PARSEFLOAT]
 Parses a finite base-10 number with an optional sign, decimal point, and
 decimal exponent. At least one digit is required; surrounding whitespace,
 NaN, infinity, hexadecimal floats, malformed exponents, and non-finite results
@@ -889,22 +894,22 @@ greeting = "Hello, " + name + "!"
 
 ## File System Functions — [BUILTIN-FILE]
 
-### `writeFile(path: string, content: string) -> Result<int, string>`
+### `writeFile(path: string, content: string) -> Result<int, IoError>`
 Writes or replaces a file and returns the number of bytes written. `Success`
 means every byte reached the file: a partial write and a failed flush are both
 `Failure`. Buffering means the bytes leave for the file when it is closed, so a
 full disk or a hung-up pipe is discovered there rather than at the write, and
 either one is reported.
 
-### `readFile(path: string) -> Result<string, string>`
+### `readFile(path: string) -> Result<string, IoError>`
 Reads a complete stream. The length is whatever the stream produced, not what
 seeking to the end claimed it would be — a FIFO, socket or character device
 cannot be seeked and reports its size as `-1`, so a seek-derived length reads
 those sources as empty and truncates or overruns their contents.
 
-### `readFileBytes(path: string, offset: int, count: int) -> Result<List<int>, string>` — [BUILTIN-FILE-BYTES]
+### `readFileBytes(path: string, offset: int, count: int) -> Result<List<int>, IoError>` — [BUILTIN-FILE-BYTES]
 
-Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A negative `offset` or `count`, a file that can't be opened and a failed read are each a `Failure` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
+Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A negative `offset` or `count`, a file that can't be opened and a failed read are each an `IoError` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
 
 ```osprey
 match readFileBytes("model.gguf", 0, 4) {
@@ -913,9 +918,9 @@ match readFileBytes("model.gguf", 0, 4) {
 }
 ```
 
-### `writeFileBytes(path: string, bytes: List<int>) -> Result<int, string>` — [BUILTIN-FILE-WRITE-BYTES]
+### `writeFileBytes(path: string, bytes: List<int>) -> Result<int, IoError>` — [BUILTIN-FILE-WRITE-BYTES]
 
-Writes `bytes` to the file at `path` as binary, replacing any file there, and returns how many bytes it wrote. Each element must be from 0 to 255; NUL is an ordinary byte, which `writeFile`'s text cannot hold. An element outside 0 to 255 is a `Failure` naming its index and value (`writeFileBytes: logo.png: element 3 is 256, outside 0..255`), and it is refused before the file is opened, so nothing on disk changes. A path that can't be opened or a failed write is a `Failure` naming the system's reason, never a partial success. `--no-fs` refuses it.
+Writes `bytes` to the file at `path` as binary, replacing any file there, and returns how many bytes it wrote. Each element must be from 0 to 255; NUL is an ordinary byte, which `writeFile`'s text cannot hold. An element outside 0 to 255 is an `IoError` naming its index and value (`IoFailed`, reason `element 3 is 256, outside 0..255`), and it is refused before the file is opened, so nothing on disk changes. A path that can't be opened or a failed write is an `IoFailed` naming the system's reason, never a partial success. `--no-fs` refuses it.
 
 ```osprey
 match writeFileBytes("logo.png", [137, 80, 78, 71]) {
@@ -924,9 +929,9 @@ match writeFileBytes("logo.png", [137, 80, 78, 71]) {
 }
 ```
 
-### `fileSize(path: string) -> Result<int, string>` — [BUILTIN-FILE-SIZE]
+### `fileSize(path: string) -> Result<int, IoError>` — [BUILTIN-FILE-SIZE]
 
-The byte length of the regular file at `path`, as `stat` reports it, so a reader of a large binary file (a GGUF header, a tensor table) knows where the file ends before its first `readFileBytes`. A path that cannot be stated is a `Failure` naming the system's reason; a path that is not a regular file (a directory, FIFO, socket or device, whose length `stat` cannot vouch for) is `fileSize: <path>: not a regular file`. It never returns a guessed or negative length. `--no-fs` refuses it.
+The byte length of the regular file at `path`, as `stat` reports it, so a reader of a large binary file (a GGUF header, a tensor table) knows where the file ends before its first `readFileBytes`. A path that cannot be stated is an `IoFailed` naming the system's reason; a path that is not a regular file (a directory, FIFO, socket or device, whose length `stat` cannot vouch for) is `IoFailed` with reason `not a regular file`. It never returns a guessed or negative length. `--no-fs` refuses it.
 
 ```osprey
 match fileSize("model.gguf") {
@@ -935,9 +940,9 @@ match fileSize("model.gguf") {
 }
 ```
 
-### `listDir(path: string) -> Result<List<string>, string>` — [BUILTIN-FILE-LISTDIR]
+### `listDir(path: string) -> Result<List<string>, IoError>` — [BUILTIN-FILE-LISTDIR]
 
-The entries of one directory, as full child paths built by the runtime's single path joiner (`osp_path_child`). Exactly one separator ever joins the parts, so `listDir("a/")` yields `a/x`, never `a//x`. A directory entry carries one trailing `/`, so a walker recurses without stating every entry. A symbolic link is never marked as a directory, so following the marks cannot loop. `.` and `..` never appear, and the order is the filesystem's: sort it when the order matters. Any failure (a missing path, a file, a read error mid-listing, a path too long) is a `Failure` naming the reason. It is never a partial list. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+The entries of one directory, as full child paths built by the runtime's single path joiner (`osp_path_child`). Exactly one separator ever joins the parts, so `listDir("a/")` yields `a/x`, never `a//x`. A directory entry carries one trailing `/`, so a walker recurses without stating every entry. A symbolic link is never marked as a directory, so following the marks cannot loop. `.` and `..` never appear, and the order is the filesystem's: sort it when the order matters. Any failure (a missing path, a file, a read error mid-listing, a path too long) is an `IoError` naming the reason. It is never a partial list. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match listDir("src") {
@@ -946,17 +951,17 @@ match listDir("src") {
 }
 ```
 
-### `kindOf(path: string) -> Result<string, string>` — [BUILTIN-FILE-KIND]
+### `kindOf(path: string) -> Result<string, IoError>` — [BUILTIN-FILE-KIND]
 
-`"dir"`, `"file"` or `"other"` for one path, as `stat` reports it. A path that cannot be stated is a `Failure` naming the reason, never a guessed kind. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+`"dir"`, `"file"` or `"other"` for one path, as `stat` reports it. A path that cannot be stated is an `IoError` naming the reason, never a guessed kind. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
-### `makeDir(path: string) -> Result<int, string>` — [BUILTIN-FILE-MAKEDIR]
+### `makeDir(path: string) -> Result<int, IoError>` — [BUILTIN-FILE-MAKEDIR]
 
-Creates one directory. It is idempotent: an existing directory is `Success 0`. A file in the way, a missing parent or a refused permission is a `Failure` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Creates one directory. It is idempotent: an existing directory is `Success 0`. A file in the way, a missing parent or a refused permission is an `IoError` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
-### `pathKind(path: string) -> Result<string, string>` — [BUILTIN-FILE-PATHKIND]
+### `pathKind(path: string) -> Result<string, IoError>` — [BUILTIN-FILE-PATHKIND]
 
-Classifies one path without following a symbolic link (`lstat` on POSIX, `GetFileAttributesA` on Windows): `"missing"`, `"dir"`, `"file"`, `"symlink"` or `"other"`. Unlike `kindOf`, an absent path (or a path whose component is a regular file) returns `Success("missing")` rather than `Failure`; only a path that cannot be checked (such as an unreadable parent directory) is a `Failure` naming the system's reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Classifies one path without following a symbolic link (`lstat` on POSIX, `GetFileAttributesA` on Windows): `"missing"`, `"dir"`, `"file"`, `"symlink"` or `"other"`. Unlike `kindOf`, an absent path (or a path whose component is a regular file) returns `Success("missing")` rather than `Failure`; only a path that cannot be checked (such as an unreadable parent directory) is an `IoFailed` naming the system's reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match pathKind("osprey.lock") {
@@ -965,9 +970,9 @@ match pathKind("osprey.lock") {
 }
 ```
 
-### `fileMode(path: string) -> Result<int, string>` — [BUILTIN-FILE-MODE]
+### `fileMode(path: string) -> Result<int, IoError>` — [BUILTIN-FILE-MODE]
 
-Returns the permission bits of one path (`st_mode & 0o7777`, so `0o755` is `493`) without following a symbolic link. Windows has no POSIX mode bits: a read-only file reports `0o444`, any other file reports `0o666`, directories include `0o111`, and no file is marked executable. A missing or inaccessible path is a `Failure` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Returns the permission bits of one path (`st_mode & 0o7777`, so `0o755` is `493`) without following a symbolic link. Windows has no POSIX mode bits: a read-only file reports `0o444`, any other file reports `0o666`, directories include `0o111`, and no file is marked executable. A missing or inaccessible path is an `IoError` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match fileMode("run.sh") {
@@ -980,23 +985,23 @@ match fileMode("run.sh") {
 
 Three pure decisions behind these builtins live once in `host_rules.h`: the Windows mode bits above, which errno means "absent" (exactly `ENOENT` and `ENOTDIR`, so the removals are idempotent), and the `secureRandomBytes` count check (0 to 65536; negatives refused). The gate `make _test_gate_host-rules-ir-lean` ([IR-LEAN-HOST-RULES]) proves their compiled LLVM IR in Lean's kernel, replays its theorems in Osprey's proof kernel (all but the two negative-count ones, an engine limitation) and requires four IR mutants to lose their theorems.
 
-### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
+### `linkCount(path: string) -> Result<int, IoError>` — [BUILTIN-FILE-LINKS]
 
-Returns how many hard links name the file at `path` (`st_nlink` on POSIX, `nNumberOfLinks` via `FILE_FLAG_OPEN_REPARSE_POINT` on Windows) without following a symbolic link. A missing or inaccessible path is a `Failure` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Returns how many hard links name the file at `path` (`st_nlink` on POSIX, `nNumberOfLinks` via `FILE_FLAG_OPEN_REPARSE_POINT` on Windows) without following a symbolic link. A missing or inaccessible path is an `IoError` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
-### `removeFile(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE]
+### `removeFile(path: string) -> Result<int, IoError>` — [BUILTIN-FILE-REMOVE]
 
-Deletes one file or symbolic link (`unlink` on POSIX, `DeleteFileA` on Windows) without following a link. It is idempotent: an absent path is `Success 0`. A directory or a permission failure is a `Failure` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Deletes one file or symbolic link (`unlink` on POSIX, `DeleteFileA` on Windows) without following a link. It is idempotent: an absent path is `Success 0`. A directory or a permission failure is an `IoError` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
-### `removeTree(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE-TREE]
+### `removeTree(path: string) -> Result<int, IoError>` — [BUILTIN-FILE-REMOVE-TREE]
 
-Deletes a file, symbolic link or entire directory tree depth-first without following any symbolic link or Windows reparse point outside the tree. It is idempotent: an absent path is `Success 0`. On Windows, read-only attributes inside the tree are cleared before removal. Any failure to list or unlink an entry is a `Failure` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Deletes a file, symbolic link or entire directory tree depth-first without following any symbolic link or Windows reparse point outside the tree. It is idempotent: an absent path is `Success 0`. On Windows, read-only attributes inside the tree are cleared before removal. Any failure to list or unlink an entry is an `IoError` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
-### `renamePath(from: string, to: string) -> Result<int, string>` — [BUILTIN-FILE-RENAME]
+### `renamePath(from: string, to: string) -> Result<int, IoError>` — [BUILTIN-FILE-RENAME]
 
-Moves `from` to `to`, replacing an existing file at `to` (`rename` on POSIX, `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH` on Windows), atomically when both paths are on the same file system. A missing source or OS refusal is a `Failure` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Moves `from` to `to`, replacing an existing file at `to` (`rename` on POSIX, `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH` on Windows), atomically when both paths are on the same file system. A missing source or OS refusal is an `IoError` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
-### `makeDirExclusive(path: string) -> Result<int, string>` — [BUILTIN-FILE-MAKEDIR-EXCLUSIVE]
+### `makeDirExclusive(path: string) -> Result<int, IoError>` — [BUILTIN-FILE-MAKEDIR-EXCLUSIVE]
 
 Creates one new directory exclusively and fails with `Failure` if anything already exists at `path`, so it works as a lock or a private scratch claim. On POSIX the directory is created with mode `0700` (owner-only); on Windows it inherits the parent directory's ACL (owner-only inside the per-user temp directory). `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
@@ -1008,9 +1013,9 @@ Returns the host directory for temporary files with no trailing separator: `TMPD
 let scratch = "${tempDir()}/osprey-work"
 ```
 
-### `findOnPath(name: string) -> Result<string, string>` — [BUILTIN-FIND-ON-PATH]
+### `findOnPath(name: string) -> Result<string, IoError>` — [BUILTIN-FIND-ON-PATH]
 
-Locates the first runnable program named `name` along `PATH`, matching `command -v` on POSIX (regular file with execute permission) and `where` on Windows (trying `.exe`, `.com`, `.cmd` and `.bat`, or `name` verbatim when it already contains `.`). A name containing `/` or `\`, an empty name, an unset `PATH` or a missing program is a `Failure` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Locates the first runnable program named `name` along `PATH`, matching `command -v` on POSIX (regular file with execute permission) and `where` on Windows (trying `.exe`, `.com`, `.cmd` and `.bat`, or `name` verbatim when it already contains `.`). A name containing `/` or `\`, an empty name, an unset `PATH` or a missing program is an `IoError` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match findOnPath("git") {
@@ -1019,9 +1024,9 @@ match findOnPath("git") {
 }
 ```
 
-### `loadTensor(path: string, name: string) -> Result<List<float>, string>` — [BUILTIN-FILE-TENSOR]
+### `loadTensor(path: string, name: string) -> Result<List<float>, IoError>` — [BUILTIN-FILE-TENSOR]
 
-Reads the tensor `name` out of the safetensors file at `path` as a host list. Every `F64`, `F32`, `F16` or `BF16` element widens exactly to the `float` it holds, in file order. A missing name, an unsupported dtype, malformed `data_offsets`, and a file that ends before the tensor does are each a `Failure` naming the reason; none of them yields a shorter list. The reader is the one `gpuLoadTensor` uses ([GPU-BUFFER-TENSOR](0034-GPUComputation.md)), so the two loaders accept and refuse the same files, but `loadTensor` builds no `GpuBuffer` and calls nothing on the GPU surface. A program that loads its weights this way and never names a GPU built-in links no GPU code. Like `gpuLoadTensor`, it may answer an operation of a static handler; `--no-fs` refuses it.
+Reads the tensor `name` out of the safetensors file at `path` as a host list. Every `F64`, `F32`, `F16` or `BF16` element widens exactly to the `float` it holds, in file order. A missing name, an unsupported dtype, malformed `data_offsets`, and a file that ends before the tensor does are each an `IoError` naming the reason; none of them yields a shorter list. The reader is the one `gpuLoadTensor` uses ([GPU-BUFFER-TENSOR](0034-GPUComputation.md)), so the two loaders accept and refuse the same files, but `loadTensor` builds no `GpuBuffer` and calls nothing on the GPU surface. A program that loads its weights this way and never names a GPU built-in links no GPU code. Like `gpuLoadTensor`, it may answer an operation of a static handler; `--no-fs` refuses it.
 
 ```osprey
 match loadTensor("model.safetensors", "wte.weight") {
@@ -1052,7 +1057,7 @@ runtime operation that reports no reason falls back to a fixed description.
 
 ## Process Operations — [BUILTIN-PROCESS]
 
-### `spawnProcess(command: string, callback: fn(int, int, string) -> Unit) -> Result<int, string>`
+### `spawnProcess(command: string, callback: fn(int, int, string) -> Unit) -> Result<int, IoError>`
 Starts a process and returns its handle. The callback receives the handle,
 event kind (`1` stdout, `2` stderr, `3` exit), and event text.
 
@@ -1109,14 +1114,14 @@ The runtime holds at most 1000 unreleased processes at once, not 1000 over the p
 ### Shell-free argv execution — [BUILTIN-PROCESS-ARGV]
 
 ```osprey
-runArgv(program: string, args: List<string>, cwd: string) -> Result<int, string>
+runArgv(program: string, args: List<string>, cwd: string) -> Result<int, IoError>
 runStatus(handle: int) -> int
 runStdout(handle: int) -> string
 runStderr(handle: int) -> string
-runFree(handle: int) -> Result<int, string>
+runFree(handle: int) -> Result<int, ArgumentError>
 ```
 
-`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Failure` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `-1` from `runStatus` and `runFree` (as `Failure`), and `""` from `runStdout` and `runStderr`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns an `IoError` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `-1` from `runStatus` and `Failure(BadArgument …)` from `runFree`, and `""` from `runStdout` and `runStderr`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
 
 ```osprey
 match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
@@ -1135,10 +1140,10 @@ A `.bat` or `.cmd` script only runs through `cmd.exe`, and `cmd.exe` re-parses i
 ## JSON Document Functions — [BUILTIN-JSON]
 
 ```osprey
-jsonParse(text: string) -> Result<int, string>
-jsonGet(document: int, path: string) -> Result<string, string>
+jsonParse(text: string) -> Result<int, ParseError>
+jsonGet(document: int, path: string) -> Result<string, ArgumentError>
 jsonLength(document: int, path: string) -> int
-jsonFree(document: int) -> Result<int, string>
+jsonFree(document: int) -> Result<int, ArgumentError>
 ```
 
 `jsonParse` returns a positive opaque document handle. Paths use dotted object
@@ -1206,7 +1211,7 @@ reason, frees everything it allocated.
 
 `jsonDecode` reads numbers as values. A number with neither fraction nor
 exponent is an integer and must fit in 64 bits; any other number must be a
-finite double. A number outside those ranges is a `Failure` naming its byte,
+finite double. A number outside those ranges is `NumberTooLarge` at its byte,
 never a rounded or clamped value. The handle API keeps such a number as text.
 
 ### Typed values — [BUILTIN-JSON-TYPED]
@@ -1216,15 +1221,15 @@ type Json = JsonNull | JsonBool(bool) | JsonInt(int) | JsonFloat(float)
           | JsonString(string) | JsonArray(List<Json>) | JsonObject(List<JsonMember>)
 type JsonMember = JsonMember(string, Json)
 
-jsonEncode(json: Json) -> Result<string, string>
-jsonDecode(text: string) -> Result<Json, string>
-jsonQuote(text: string) -> Result<string, string>
-jsonField(value: Json, name: string) -> Result<Json, string>
-jsonIndex(value: Json, index: int) -> Result<Json, string>
-jsonText(value: Json) -> Result<string, string>
-jsonInt(value: Json) -> Result<int, string>
-jsonFloat(value: Json) -> Result<float, string>
-jsonBool(value: Json) -> Result<bool, string>
+jsonEncode(json: Json) -> Result<string, ParseError>
+jsonDecode(text: string) -> Result<Json, ParseError>
+jsonQuote(text: string) -> Result<string, ParseError>
+jsonField(value: Json, name: string) -> Result<Json, ArgumentError>
+jsonIndex(value: Json, index: int) -> Result<Json, ArgumentError>
+jsonText(value: Json) -> Result<string, ArgumentError>
+jsonInt(value: Json) -> Result<int, ArgumentError>
+jsonFloat(value: Json) -> Result<float, ArgumentError>
+jsonBool(value: Json) -> Result<bool, ArgumentError>
 ```
 
 `Json` is an ordinary union with positional payloads, so a program builds a
@@ -1246,8 +1251,8 @@ is a `Failure`. `jsonQuote(text)` is `jsonEncode(JsonString(text))`.
 `jsonField` returns the first member with the given name. `jsonIndex` returns
 an array element. `jsonText`, `jsonInt`, `jsonFloat` and `jsonBool` return a
 scalar's value; `jsonFloat` also accepts `JsonInt` and widens it. Each accessor
-returns `Failure` with a message naming the accessor and the reason, such as
-`jsonField: no member email` or `jsonIndex: not an array`.
+returns `BadArgument { name, reason }` naming the accessor and the reason, such as
+`jsonField` / `no member email`.
 
 These declarations are one unit of Osprey source that the compiler attaches
 to a program that names any of them; the prelude is a list of such
@@ -1269,16 +1274,15 @@ which duplicate a reader keeps. Names compare after unescaping, so `"ab"` and
 `"a\u0062"` are the same name. Neither parser imposes a byte limit on the
 text.
 
-A rejection's `Failure` message names the operation, the byte offset where the
-text stopped being JSON, and the reason:
-`jsonDecode: byte 3: expected ',' or ']' in array`. A repeated name is
+A rejection is `BadSyntax { at, reason }`: the byte offset where the text
+stopped being JSON and the reason, e.g. `at: 3`, `expected ',' or ']' in array`. A repeated name is
 reported at its object's opening brace. A text that is absent entirely reports
 `document: no text`.
 
 ## Terminal Functions — [BUILTIN-TERM]
 
 ```osprey
-termReadKey() -> Result<string, string>
+termReadKey() -> Result<string, IoError>
 termRawMode(enabled: int) -> Unit
 termCols() -> int
 termRows() -> int
@@ -1389,7 +1393,7 @@ listSortBy(evidence, fn(x, y) => order(x.title, y.title))
 `Map()` and map literals create string-keyed maps. Map iteration order is
 unspecified.
 
-#### `mapGet(map: Map<string, V>, key: string) -> Result<V, string>` — [BUILTIN-MAP-GET]
+#### `mapGet(map: Map<string, V>, key: string) -> Result<V, KeyNotFound>` — [BUILTIN-MAP-GET]
 Equivalent to `map[key]`. A missing key returns `Failure`.
 
 #### `mapContains(map: Map<string, V>, key: string) -> bool` — [BUILTIN-MAP-CONTAINS]
