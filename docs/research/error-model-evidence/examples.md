@@ -47,8 +47,10 @@ fn both() = handle Choose { pick => listConcat(resume(true), resume(false)) }
 | A timed worker attempts to commit a normal return at tick 10 | Cleanup ends with `DeadlineExceeded` |
 | An ordinary untimed worker resumes a copy at the same clock reading | Resumption proceeds using its ordinary execution budget |
 | Put an unbounded loop in the handler arm or its cleanup | The checker must reject the declaration |
+| At tick 10, an expired worker has one saved copy and no work steps left. Each service interval is at most 2 ticks | It cancels, releases the copy and finishes with `DeadlineExceeded` by tick 16 |
+| The same worker gets no service | It can still be running at tick 111, or any later tick |
 
-Run the executable Lean examples for the two resume times and copy cleanup with `lake build FiberDeadline` followed by `lake env lean ../../../../../docs/research/error-model-evidence/probes/ResumeAtDeadline.lean` from `src/toolchain/benchmarks/proof/tools`. The model bounds fiber steps. Elapsed time requires scheduler and blocking-operation guarantees. [Deadline examples](probes/ResumeAtDeadline.lean) · [Deadline model](../../../src/toolchain/benchmarks/proof/tools/FiberDeadline.lean)
+Run the Lean examples with `lake build FiberDeadlineService` followed by `lake env lean ../../../../../docs/research/error-model-evidence/probes/ResumeAtDeadline.lean` from `src/toolchain/benchmarks/proof/tools`. The elapsed-time example assumes a bound on scheduling, blocked time and step execution. [Deadline examples](probes/ResumeAtDeadline.lean) · [Service model](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean)
 
 ## Host and GPU return the same fault
 

@@ -304,6 +304,7 @@ FIBER_WAKE_MARK := : Runs w g → w.waits f c →
 FIBER_DEADLINE_THEOREMS := forever_is_not_algebraic fiber_step_burns_fuel steps_bounded fuel_at_most terminal_within_bound
 FIBER_DEADLINE_THEOREMS += algebraic_needs_no_deadline diverging_unbounded_before_deadline done_is_final done_holds_no_copies
 FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered expired_copies_frozen expired_can_cancel expired_return_rejected untimed_cannot_expire
+FIBER_DEADLINE_SERVICE_THEOREMS := expired_finishes_within_service_bound expired_can_starve
 # The mutants: the poll loses its deadline check, cleanup loops, and cloning a continuation is free.
 FIBER_NOCHECK_EDIT := s/| pollPass {t left m : Nat} : t < d →/| pollPass {t left m : Nat} :/
 FIBER_NOCHECK_MARK := | pollPass {t left m : Nat} :
@@ -319,6 +320,8 @@ FIBER_LATERETURN_MARK := | ret {t left m c : Nat} {div : Bool} : c ≤ C →
 
 FIBER_UNTIMEDEXPIRY_EDIT := /| cancel {t left m c : Nat} :/{s/{t left m c : Nat}/{t left m c : Nat} {div : Bool}/;n;s/\.running true left/.running div left/;}
 FIBER_UNTIMEDEXPIRY_MARK := | cancel {t left m c : Nat} {div : Bool} :
+FIBER_UNBOUNDED_SERVICE_EDIT := s/ready.clock ≤ w.clock + quantum/ready.clock ≤ ready.clock/
+FIBER_UNBOUNDED_SERVICE_MARK := ready.clock ≤ ready.clock
 
 _test_fiber_proofs: $(PROOF_BATCH_TARGETS)
 	$(MAKE) _check_fiber_proofs
@@ -366,3 +369,5 @@ _check_fiber_proofs:
 	$(call kernel_rejects_mutant,FiberDeadline,lateresume,$(FIBER_LATERESUME_EDIT),$(FIBER_LATERESUME_MARK),a resume at the deadline itself is let through)
 	$(call kernel_rejects_mutant,FiberDeadline,latereturn,$(FIBER_LATERETURN_EDIT),$(FIBER_LATERETURN_MARK),a normal return at the deadline itself is let through)
 	$(call kernel_rejects_mutant,FiberDeadline,untimedexpiry,$(FIBER_UNTIMEDEXPIRY_EDIT),$(FIBER_UNTIMEDEXPIRY_MARK),an untimed fiber receives a deadline abort)
+	$(call kernel_check_theorems,FiberDeadlineService,$(FIBER_DEADLINE_SERVICE_THEOREMS))
+	$(call kernel_rejects_mutant,FiberDeadlineService,unbounded,$(FIBER_UNBOUNDED_SERVICE_EDIT),$(FIBER_UNBOUNDED_SERVICE_MARK),a service interval can take arbitrarily long)

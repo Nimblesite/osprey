@@ -1,6 +1,7 @@
-import FiberDeadline
+import FiberDeadlineService
 
 open FiberDeadline
+open FiberDeadlineService
 
 -- [ERR-MODEL-SEVEN-DEADLINE] One saved continuation, one step of budget.
 example : FiberStep 1 0 10 ⟨9, .running true 1, 1⟩ ⟨9, .running true 0, 0⟩ :=
@@ -44,3 +45,13 @@ example : FiberStep 1 0 10 ⟨10, .running false 1, 1⟩ ⟨10, .running false 0
 
 example : ¬ FiberStep 1 0 10 ⟨10, .running false 0, 0⟩ ⟨10, .cleaning .deadlineExceeded 0, 0⟩ :=
   untimed_cannot_expire
+
+-- Three two-unit intervals suffice to cancel, release the saved copy, and finish.
+example : ServiceRun 1 0 10 2 ⟨10, .running true 0, 1⟩ 3 ⟨16, .done .deadlineExceeded, 0⟩ :=
+  .step (.tick (t' := 12) (by decide)) (by decide) (.cancel (by decide) (by decide))
+    (.step (.tick (t' := 14) (by decide)) (by decide) .drop
+      (.step (.tick (t' := 16) (by decide)) (by decide) .finish .stop))
+
+-- With no service bound an expired worker can still be running at tick 111.
+example : Run 1 0 10 ⟨10, .running true 0, 1⟩ 0 ⟨111, .running true 0, 1⟩ :=
+  expired_can_starve 100 0 1

@@ -158,7 +158,7 @@ n, r = check_module(
 total_thms += n; total_replays += r
 
 # 6. ResumeAtDeadline: 100% axioms: none across gc, arc, wasm
-subprocess.check_call(["lake", "build", "FiberDeadline"], cwd=tools, stdout=subprocess.DEVNULL)
+subprocess.check_call(["lake", "build", "FiberDeadlineService"], cwd=tools, stdout=subprocess.DEVNULL)
 n, r = check_module("ResumeAtDeadline", here / "probes/ResumeAtDeadline.lean", require_zero_axioms=True)
 total_thms += n; total_replays += r
 
