@@ -1,7 +1,15 @@
 // [FERROUI-RAW] End-to-end and complete API test suite for @osprey/ferroui over libferroui_capi:
 // exercises ABI checks, Layer 1 fluent objects, Layer 2 frames/memo/signals, custom controls/drawing,
-// capi.osp completion APIs, and every single generated binding in abi.osp, objects.osp, views.osp, and capi.osp.
+// capi.osp completion APIs, every single generated binding in abi.osp, objects.osp, views.osp, and capi.osp,
+// and a real window: its menus read back from AppKit (windowed, macOS) and its pixels (headless PNG).
 namespace ferrouitests
+
+// appkit.c, built by scripts/tests/ferroui.sh.
+// @link: ferrouitest
+extern ferroui_appkit_menu_titles -> string
+extern ferroui_appkit_process_name -> string
+extern ferroui_appkit_present -> int
+extern ferroui_shot_path -> string
 
 effect Log
     record : string => Unit
@@ -56,6 +64,82 @@ onWake _token = ferroui::nothing ()
 onReleaseData _ptr = ferroui::nothing ()
 
 onSubscribeData (_data, _sender, _arg) = 0
+
+// The window journey's state: the window, its menu bar, the timer's ticks and what it saw.
+mut shownWindow = 0
+mut shownBar = 0
+mut ticks = 0
+mut journeyed = [""]
+
+effect Journey
+    keepWindow : int => Unit
+    keepBar : int => Unit
+    tick : Unit => int
+    saw : string => Unit
+
+journal work =
+    handle Journey
+        keepWindow window => shownWindow := window
+        keepBar bar => shownBar := bar
+        tick =>
+            ticks := ticks + 1
+            ticks
+        saw found => journeyed := listConcat journeyed [found]
+    work ()
+
+property name = ferroui::ferro_property_id (name, -1)
+
+appName () = "Osprey FerroUI"
+
+menuItem label = ferroobjects::header (ferroobjects::nativeMenuItem (), label)
+
+submenu (title, items) =
+    entry = menuItem title
+    _ = ferroui::ferro_set_handle (entry, property "Menu", ferroui::children (ferroobjects::nativeMenu (), items))
+    entry
+
+appkit (yes, no) = match ferroui_appkit_present () == 1
+    true => yes
+    false => no
+
+// Waits (50 ms ticks, 10 s at most) for AppKit to hold `wanted`; headless there is nothing to wait for.
+settled (wanted, count) =
+    titles = ferroui_appkit_menu_titles ()
+    titles == appkit (wanted, "") || count >= 200
+
+onJourneyTick (_token, _elapsed) = journal (\() =>
+    count = perform Journey.tick ()
+    match listLength journeyed
+        1 => match settled ("File,Edit", count)
+            false => 0
+            true =>
+                perform Journey.saw "first=${ferroui_appkit_menu_titles ()}"
+                _ = ferroui::ferro_add_child (shownBar, submenu ("Help", [menuItem "About"]))
+                0
+        _ => match settled ("File,Edit,Help", count)
+            false => 0
+            true =>
+                perform Journey.saw "second=${ferroui_appkit_menu_titles ()}"
+                perform Journey.saw "name=${ferroui_appkit_process_name ()}"
+                perform Journey.saw "capture=${toInt (ferroui::ferro_window_capture_png (shownWindow, ferroui_shot_path (), -1))}"
+                _ = ferroui::ferro_quit ()
+                1)
+
+onJourneyStart _token = journal (\() =>
+    content = ferroui::children (ferroobjects::stackPanel (), [
+        ferroobjects::text (ferroobjects::textBlock (), "Hello from Osprey"),
+        ferroobjects::content (ferroobjects::button (), "Press")])
+    window = ferroobjects::height (ferroobjects::width (ferroobjects::title (ferroobjects::window (), appName ()), 320.0), 200.0)
+    _ = ferroui::ferro_set_handle (window, property "Content", content)
+    bar = ferroui::children (ferroobjects::nativeMenu (), [
+        submenu ("File", [menuItem "Open", menuItem "Save"]),
+        submenu ("Edit", [menuItem "Undo"])])
+    _ = ferroui::ferro_set_handle (window, property "NativeMenu.Menu", bar)
+    _ = ferroui::ferro_show window
+    perform Journey.keepWindow window
+    perform Journey.keepBar bar
+    _ = ferroui::ferro_timer_start (50, onJourneyTick, 0)
+    0)
 
 guarded work =
     handle Arith
@@ -246,3 +330,14 @@ test ("every generated ABI ID, enum, type entry, Layer 1 object, and Layer 2 vie
     expect (allbindings::exerciseViews () > 1000, true)
     expect (allbindings::exerciseObjects () > 2000, true)
     ferroui::ferro_clear_error ())
+
+test ("a real window: app name, menus read back from AppKit, a menu added live, and its headless pixels", \() => guarded (\() =>
+    expect (toInt (ferroui::ferro_app_set_name (appName (), -1)), 0)
+    expect (toInt (ferroui::ferro_app_run (ferroui::osprey_ffi_null (), onJourneyStart, 0)), 0)
+    expect (ticks > 0, true)
+    expect (journeyed, [
+        "",
+        "first=${appkit ("File,Edit", "")}",
+        "second=${appkit ("File,Edit,Help", "")}",
+        "name=${appkit (appName (), "")}",
+        "capture=${appkit ("-12", "0")}"])))
