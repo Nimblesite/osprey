@@ -349,16 +349,17 @@ static int64_t commit_timed_value(void *env) {
   assert(!fiber_deadline_reached());
   assert(fiber_commit_result() == 1);
   assert(fiber_commit_result() == 1 && !fiber_deadline_reached());
-  return -1; // An ordinary value, distinct from the await status.
+  return -1;
 }
+
+static int64_t deadline_failure_value(void) { return INT64_MIN; }
 
 static void assert_expired_before_entry(int64_t budget) {
   atomic_store(&ran_unawaited, false);
-  void *handle = fiber_spawn_env_timed(sets_a_flag, NULL, 0, budget);
-  int64_t result = 42;
+  void *handle = fiber_spawn_env_timed(sets_a_flag, NULL, 0, budget, deadline_failure_value);
   assert(handle != NULL);
-  assert(fiber_await_timed(handle, &result) == 0 && result == 42);
-  assert(fiber_await_timed(handle, &result) == 0 && !atomic_load(&ran_unawaited));
+  assert(fiber_await(handle) == INT64_MIN);
+  assert(fiber_await(handle) == INT64_MIN && !atomic_load(&ran_unawaited));
 }
 
 static void test_timed_fiber_commit_and_expiry(void) {
@@ -373,12 +374,11 @@ static void test_timed_fiber_commit_and_expiry(void) {
     assert_expired_before_entry(INT64_MIN);
     assert_expired_before_entry(-1);
     assert_expired_before_entry(0);
-    void *handle = fiber_spawn_env_timed(commit_timed_value, NULL, 0, INT64_MAX);
-    int64_t result = 42;
+    void *handle =
+        fiber_spawn_env_timed(commit_timed_value, NULL, 0, INT64_MAX, deadline_failure_value);
     assert(handle != NULL);
-    assert(fiber_await_timed(handle, &result) == 1 && result == -1);
-    assert(fiber_await_timed(handle, &result) == 1 && result == -1);
-    assert(fiber_await_timed(NULL, &result) == -1);
+    assert(fiber_await(handle) == -1);
+    assert(fiber_await(handle) == -1);
   }
   assert(fiber_set_deterministic_mode(false) == 0);
 }

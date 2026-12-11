@@ -21,9 +21,8 @@ void fiber_release(Fiber *fiber);
 extern const size_t fiber_record_bytes;
 
 void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_managed);
-void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed, int64_t budget_ms);
-// Returns 1 with a result, 0 on deadline expiry, and -1 for an invalid await.
-int64_t fiber_await_timed(void *handle, int64_t *result);
+void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed,
+                            int64_t budget_ms, int64_t (*deadline_failure)(void));
 int64_t fiber_deadline_reached(void);
 int64_t fiber_commit_result(void);
 

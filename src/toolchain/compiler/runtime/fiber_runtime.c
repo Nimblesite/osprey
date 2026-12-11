@@ -46,6 +46,7 @@ typedef struct Fiber {
   bool committed;
   bool expired;
   int64_t cutoff_ms;
+  int64_t (*deadline_failure)(void);
   bool running; // sequential only: on some stack below this one, not finished
   pthread_mutex_t mutex;
   pthread_cond_t cond;
@@ -173,12 +174,12 @@ static int64_t run_fiber_body(void *raw) {
   Fiber *fiber = raw;
   if (fiber_deadline_reached()) {
     fiber->expired = true;
-    return 0;
+    return fiber->deadline_failure();
   }
   int64_t result = fiber->env_function(fiber->env);
   if (fiber_commit_result()) return result;
   if (fiber->result_managed) osp_release((void *)(uintptr_t)result);
-  return 0;
+  return fiber->deadline_failure();
 }
 
 static void run_with_parent_handlers(Fiber *fiber) {
@@ -324,7 +325,8 @@ static void schedule(Fiber *fiber) {
 // program spawning in a loop keeps only the fibers it can still await.
 // [CONCURRENCY-SPAWN-AWAIT] [CONCURRENCY-FIBER-LIFETIME]
 static Fiber *fiber_start(int64_t (*env_fn)(void *), void *env, bool result_managed,
-                          const int64_t *deadline, size_t *refused) {
+                          const int64_t *deadline, int64_t (*deadline_failure)(void),
+                          size_t *refused) {
   *refused = 0;
   held_reclaim();
   report_stuck_fibers();
@@ -333,6 +335,7 @@ static Fiber *fiber_start(int64_t (*env_fn)(void *), void *env, bool result_mana
     if (deadline) {
       fiber->timed = true;
       fiber->cutoff_ms = *deadline;
+      fiber->deadline_failure = deadline_failure;
     }
     schedule(fiber);
   }
@@ -343,7 +346,7 @@ static Fiber *fiber_start(int64_t (*env_fn)(void *), void *env, bool result_mana
 // fiber_release, or NULL when refused.
 Fiber *fiber_spawn_env(int64_t (*fn)(void *), void *env) {
   size_t refused = 0;
-  return fiber_start(fn, env, false, NULL, &refused);
+  return fiber_start(fn, env, false, NULL, NULL, &refused);
 }
 
 // Spawn a compiler-generated closure thunk and preserve whether its erased
@@ -354,10 +357,11 @@ Fiber *fiber_spawn_env(int64_t (*fn)(void *), void *env) {
 // of handing back a handle the program would carry on with (#359)
 // [MEM-REFUSED-STOP]. NULL for a NULL body, which compiled code never passes.
 static void *spawn_managed(int64_t (*fn)(void *), void *env, int64_t result_managed,
-                           const int64_t *deadline) {
+                           const int64_t *deadline, int64_t (*deadline_failure)(void)) {
   HeldHandle *handle = held_handle_new(OSP_MEM_FIBER_HANDLE, "spawn");
   size_t refused = 0;
-  handle->held = (Held *)fiber_start(fn, env, result_managed != 0, deadline, &refused);
+  handle->held = (Held *)fiber_start(fn, env, result_managed != 0, deadline, deadline_failure,
+                                    &refused);
   if (handle->held) {
     return handle;
   }
@@ -369,12 +373,14 @@ static void *spawn_managed(int64_t (*fn)(void *), void *env, int64_t result_mana
 }
 
 void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_managed) {
-  return spawn_managed(fn, env, result_managed, NULL);
+  return spawn_managed(fn, env, result_managed, NULL, NULL);
 }
 
-void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed, int64_t budget_ms) {
+void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed,
+                            int64_t budget_ms, int64_t (*deadline_failure)(void)) {
+  if (!deadline_failure) return NULL;
   int64_t deadline = fiber_cutoff_ms(osprey_monotonic_millis(), budget_ms);
-  return spawn_managed(fn, env, result_managed, &deadline);
+  return spawn_managed(fn, env, result_managed, &deadline, deadline_failure);
 }
 
 // Claims the first queued fiber, if it was spawned no later than `last`: the
@@ -447,19 +453,6 @@ int64_t fiber_await(void *handle) {
   int64_t result = fiber_join(fiber);
   fiber_release(fiber);
   return result;
-}
-
-int64_t fiber_await_timed(void *handle, int64_t *result) {
-  Fiber *fiber = (Fiber *)held_of_handle(handle);
-  if (!fiber || !fiber->timed || !result) {
-    fiber_release(fiber);
-    return -1;
-  }
-  int64_t value = fiber_join(fiber);
-  int64_t status = !fiber->completed ? -1 : fiber->expired ? 0 : 1;
-  if (status == 1) *result = value;
-  fiber_release(fiber);
-  return status;
 }
 
 // Wait until no completed runner is still dropping its hold. Only a fiber whose
