@@ -71,7 +71,6 @@ pub struct OperationTable {
 struct Declared {
     mode: OperationMode,
     multiplicity: Multiplicity,
-    replayable: bool,
 }
 
 impl OperationTable {
@@ -114,22 +113,6 @@ impl OperationTable {
         self.declared(effect, operation)
             .map_or_else(Multiplicity::default, |d| d.multiplicity)
     }
-
-    /// Whether an indexed operation can resume a continuation repeatedly.
-    #[must_use]
-    pub fn has_many(&self) -> bool {
-        self.declared
-            .values()
-            .any(|operation| operation.multiplicity == Multiplicity::Many)
-    }
-
-    /// Whether re-performing `effect.operation` is acceptable to the program.
-    /// Implements [MULTI-REPLAY].
-    #[must_use]
-    pub fn is_replayable(&self, effect: &str, operation: &str) -> bool {
-        self.declared(effect, operation)
-            .is_some_and(|d| d.replayable)
-    }
 }
 
 impl crate::AstVisitor for OperationTable {
@@ -146,7 +129,6 @@ impl crate::AstVisitor for OperationTable {
                 Declared {
                     mode: operation.mode,
                     multiplicity: operation.multiplicity(),
-                    replayable: operation.replayable,
                 },
             );
         }
@@ -212,8 +194,6 @@ mod tests {
         // Undecorated and undeclared alike read as the `once` default.
         assert_eq!(table.multiplicity_of("Choice", "seed"), Multiplicity::Once);
         assert_eq!(table.multiplicity_of("Absent", "gone"), Multiplicity::Once);
-        assert!(table.is_replayable("Choice", "seed"));
-        assert!(!table.is_replayable("Choice", "pick"));
         // A written instantiation names the same declaration
         // [EFFECTS-GENERIC-INSTANTIATION]: `Choice<int>` is declared by `Choice`.
         assert_eq!(
@@ -221,12 +201,6 @@ mod tests {
             Multiplicity::Many
         );
         assert_eq!(table.mode_of("Choice<int>", "pick"), OperationMode::Control);
-        assert!(table.is_replayable("Choice<List<int>>", "seed"));
-        // Replayability is DECLARED. A static operation is not replayable by
-        // virtue of being static: its captured state has to earn that
-        // ([MULTI-REPLAY-STATE]).
-        assert!(!table.is_replayable("Tile", "size"));
-        assert!(!table.is_replayable("Absent", "gone"));
     }
 
     /// The kernel model's verdict for one declaration: `modifierError` in
@@ -275,13 +249,17 @@ mod tests {
                             position: None,
                         };
                         let actual = operation.modifier_error("Choice", stage);
-                        let case = format!("{mode:?} {declared:?} replayable={replayable} {stage:?}");
+                        let case =
+                            format!("{mode:?} {declared:?} replayable={replayable} {stage:?}");
                         match kernel_verdict(mode, declared, replayable, stage) {
                             None => assert_eq!(actual, None, "{case}"),
                             Some(fragment) => {
                                 let message = actual.unwrap_or_default();
                                 assert!(message.contains(fragment), "{case}: {message}");
-                                assert!(message.contains("Choice.pick") || message.contains("`pick`"), "{case}: {message}");
+                                assert!(
+                                    message.contains("Choice.pick") || message.contains("`pick`"),
+                                    "{case}: {message}"
+                                );
                             }
                         }
                         checked += 1;
