@@ -97,6 +97,11 @@ fn emit_deadline_failure(cg: &mut Codegen, name: &str) -> Result<()> {
 /// can tag the handle for `await` to unbox.
 fn thunk_body(cg: &mut Codegen, e: &Expr, timed: bool) -> Result<Value> {
     let v = crate::expr::gen_body(cg, e)?;
+    if timed {
+        // Commit the worker's value before dropping its frame. The runtime
+        // preserves this decision while the thunk packages and releases it.
+        drop(cg.call("i64", "fiber_commit_result", "", &[]));
+    }
     // Await restores the runtime list ABI, so materialize an inlined generic
     // call's literal result before its pointer crosses the fiber boundary.
     let mut v = crate::listlit::escaping(cg, v);

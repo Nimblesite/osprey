@@ -94,13 +94,19 @@ static Fiber *queue_tail;
 // The fiber whose thread this is; NULL on a thread no fiber owns.
 static _Thread_local Fiber *thread_fiber;
 
+#if defined(OSPREY_FIBER_TEST_CLOCK)
+extern int64_t fiber_test_monotonic_millis(void);
+#define fiber_clock_millis fiber_test_monotonic_millis
+#else
 extern int64_t osprey_monotonic_millis(void);
+#define fiber_clock_millis osprey_monotonic_millis
+#endif
 
 static int64_t deadline_remaining(void) {
   Fiber *fiber = thread_fiber;
   if (!fiber || !fiber->timed || fiber->committed) return INT64_MAX;
   if (fiber->expired) return 0;
-  return fiber_ms_left(osprey_monotonic_millis(), fiber->cutoff_ms);
+  return fiber_ms_left(fiber_clock_millis(), fiber->cutoff_ms);
 }
 
 int64_t fiber_deadline_reached(void) {
@@ -379,7 +385,7 @@ void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_man
 void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed,
                             int64_t budget_ms, int64_t (*deadline_failure)(void)) {
   if (!deadline_failure) return NULL;
-  int64_t deadline = fiber_cutoff_ms(osprey_monotonic_millis(), budget_ms);
+  int64_t deadline = fiber_cutoff_ms(fiber_clock_millis(), budget_ms);
   return spawn_managed(fn, env, result_managed, &deadline, deadline_failure);
 }
 

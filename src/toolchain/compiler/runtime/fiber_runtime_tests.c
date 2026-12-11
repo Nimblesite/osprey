@@ -344,11 +344,30 @@ static void test_inline_fiber_handler_isolation(void) {
   assert(fiber_set_deterministic_mode(false) == 0);
 }
 
+extern int64_t osprey_monotonic_millis(void);
+static _Atomic int64_t deadline_test_tick = -1;
+int64_t fiber_test_monotonic_millis(void);
+
+int64_t fiber_test_monotonic_millis(void) {
+  int64_t tick = atomic_load(&deadline_test_tick);
+  return tick < 0 ? osprey_monotonic_millis() : tick;
+}
+
 static int64_t commit_timed_value(void *env) {
   (void)env;
+  atomic_store(&deadline_test_tick, 29);
   assert(!fiber_deadline_reached());
   assert(fiber_commit_result() == 1);
+  atomic_store(&deadline_test_tick, 30);
   assert(fiber_commit_result() == 1 && !fiber_deadline_reached());
+  return -1;
+}
+
+static int64_t commit_at_deadline(void *env) {
+  (void)env;
+  atomic_store(&deadline_test_tick, 30);
+  assert(fiber_commit_result() == 0);
+  assert(fiber_deadline_reached());
   return -1;
 }
 
@@ -374,11 +393,16 @@ static void test_timed_fiber_commit_and_expiry(void) {
     assert_expired_before_entry(INT64_MIN);
     assert_expired_before_entry(-1);
     assert_expired_before_entry(0);
-    void *handle =
-        fiber_spawn_env_timed(commit_timed_value, NULL, 0, INT64_MAX, deadline_failure_value);
+    atomic_store(&deadline_test_tick, 20);
+    void *handle = fiber_spawn_env_timed(commit_timed_value, NULL, 0, 10, deadline_failure_value);
     assert(handle != NULL);
     assert(fiber_await(handle) == -1);
     assert(fiber_await(handle) == -1);
+    atomic_store(&deadline_test_tick, 20);
+    void *tied = fiber_spawn_env_timed(commit_at_deadline, NULL, 0, 10, deadline_failure_value);
+    assert(tied != NULL && fiber_await(tied) == INT64_MIN);
+    assert(fiber_await(tied) == INT64_MIN);
+    atomic_store(&deadline_test_tick, -1);
   }
   assert(fiber_set_deterministic_mode(false) == 0);
 }
