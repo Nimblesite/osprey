@@ -53,7 +53,7 @@ NOT be released while any handle to the fiber is still held.
 Code that can run for ever is not algebraic. Divergence is the effect `div`: a function has it when it loops or recurses without a decreasing argument the checker sees, calls a `div` function, or calls an `extern` not declared total. The check is conservative.
 
 - An algebraic body needs neither a deadline nor polls. `spawn e` is `Fiber<T>`.
-- A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, or the explicit daemon form `spawnDaemon(token) e`. `DeadlineExceeded` is a declared error type.
+- A `div` body requires `spawn(deadline: d) e` of type `Fiber<Result<T, DeadlineExceeded>>`, or the explicit daemon form `spawnDaemon(token) e`.
 - A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses and ends the fiber. A result committed before expiry survives cleanup.
 - Blocking Osprey primitives wake at the deadline. Opaque C calls that cannot be interrupted are outside the wall-clock bound.
 - Cloning or resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Cleanup releases every outstanding copy once.
@@ -183,13 +183,13 @@ A wait that no queued fiber can satisfy could only be woken by another thread, a
 ## Buffered channels [CONCURRENCY-CHANNEL]
 
 `Channel(capacity)` creates a FIFO channel whose positive integer `capacity` is
-the number of buffered values. A zero, negative or unallocatable capacity is
-`Failure(OutOfRange { name: "capacity", value: capacity })`;
+the number of buffered values. A zero, negative or unallocatable capacity is an
+`Failure` with the message `Channel capacity must be positive and fit in memory`;
 the runtime does not implement rendezvous channels, and it never aborts.
 
 | Operation | Type | Behavior |
 | --- | --- | --- |
-| `Channel(capacity)` | `int -> Result<Channel<T>, ArgumentError>` | Create a positive-capacity buffer, or a `Failure` for a capacity it cannot honour; `T` is inferred from use. |
+| `Channel(capacity)` | `int -> Result<Channel<T>, string>` | Create a positive-capacity buffer, or a `Failure` for a capacity it cannot honour; `T` is inferred from use. |
 | `send(channel, value)` | `(Channel<T>, T) -> Unit` | Block while the buffer is full, then append `value`. |
 | `recv(channel)` | `Channel<T> -> T` | Block while the buffer is empty, then remove its oldest value. |
 

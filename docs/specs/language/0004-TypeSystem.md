@@ -79,8 +79,8 @@ A tool reports every part of a type the checker proved, and writes `_` for a
 part it proved nothing about.
 
 ```osprey
-fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: Empty } }
-// reported: fn bothArms(f: bool) -> Result<int, ParseError>
+fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: "e" } }
+// reported: fn bothArms(f: bool) -> Result<int, string>
 
 fn onlySuccess() = Success { value: 1 }
 // reported: fn onlySuccess() -> Result<int, _>
@@ -345,9 +345,9 @@ operation results outputs ([Algebraic Effects](0017-AlgebraicEffects.md#generic-
 
 `[TYPE-VARIANCE-ASSIGN]` **Variance directs assignability structurally.** Plain HM unification is unchanged. At assignment sites (call arguments, annotated bindings and return positions), covariant (`out`) arguments recurse expected-accepts-actual, contravariant (`in`) arguments recurse with the roles flipped, and invariant arguments unify exactly. Recursion through same-name variance-declared constructors preserves that direction. Ordinary leaves unify exactly; permitted erasure to `any` also requires the representation adaptation below.
 
-`[TYPE-VARIANCE-COERCION]` **Implicit `Success` promotion applies at direct value sites, never inside a constructor argument.** A bare `T` satisfies a `Result<T, E>` slot; the inverse never holds. `Feed<int>` therefore does not satisfy `Feed<Result<int, ParseError>>`, regardless of its variance marker. A `Feed<(int) -> Result<int, ParseError>>` cannot satisfy `Feed<(int) -> int>` either. Direct function assignments still compare parameters contravariantly and returns covariantly, with direct-site promotion where allowed: `(Result<int, ParseError>) -> bool` satisfies an `(int) -> bool` slot.
+`[TYPE-VARIANCE-COERCION]` **Implicit `Success` promotion applies at direct value sites, never inside a constructor argument.** A bare `T` satisfies a `Result<T, E>` slot; the inverse never holds. `Feed<int>` therefore does not satisfy `Feed<Result<int, string>>`, regardless of its variance marker. A `Feed<(int) -> Result<int, string>>` cannot satisfy `Feed<(int) -> int>` either. Direct function assignments still compare parameters contravariantly and returns covariantly, with direct-site promotion where allowed: `(Result<int, string>) -> bool` satisfies an `(int) -> bool` slot.
 
-Erasure to `any` is a separate conversion. Supported list, Result and nominal record/union adapters rebuild the affected representation recursively rather than reinterpreting its pointer. For example, `List<List<int>>` can satisfy `List<List<any>>` by boxing the inner elements; `Result<List<int>, ParseError>` can satisfy `Result<List<any>, ParseError>` by adapting a success payload while preserving an error and its payload. Neither conversion inserts nested `Success` wrappers.
+Erasure to `any` is a separate conversion. Supported list, Result and nominal record/union adapters rebuild the affected representation recursively rather than reinterpreting its pointer. For example, `List<List<int>>` can satisfy `List<List<any>>` by boxing the inner elements; `Result<List<int>, string>` can satisfy `Result<List<any>, string>` by adapting a success payload while preserving an error and its payload. Neither conversion inserts nested `Success` wrappers.
 
 For `Feed<out T>` with a field containing `T`, `Feed<int>` can satisfy `Feed<any>`. For `Gate<in T>` with an `(T) -> bool` field, `Gate<any>` can satisfy `Gate<int>`: its callable adapter boxes the supplied integer for the original consumer. This does not recover an arbitrary `any` as an integer. Function-valued payloads require the corresponding callable adapters. Rebuilding a record or union preserves its constructor tag, fields and original immutable value, including nullary variants; recursive nominal conversions reuse a memoized converter.
 
@@ -998,7 +998,7 @@ a key.
 
 #### Lookup — [TYPE-MAP-LOOKUP]
 
-Index lookup returns `Result<V, KeyNotFound>`:
+Index lookup returns `Result<V, string>`:
 
 ```osprey
 match ages["Alice"] {
@@ -1098,7 +1098,7 @@ fn describe(v: any) = match v {
 | `any` | every value: the arm is a catch-all and binds the value unchanged |
 
 Type arguments nest to any depth: `List<Opt<string>>`,
-`Map<string, List<Point>>`, `Result<List<int>, ParseError>` and
+`Map<string, List<Point>>`, `Result<List<int>, string>` and
 `Box<(int) -> bool>` are arm types.
 
 The test is on the exact type. `List<int>` does not select a `List<float>`,
@@ -1137,10 +1137,14 @@ does selects it:
 
 A `Result` written without its type holds a value of one type argument only
 and is selected by that one: `Success { value: 7 }` by every
-`Result<int, E>` arm, `Failure { error: Empty }` by every
-`Result<T, ParseError>` arm. A `Result` whose type is known is selected by both
-arguments. When nothing fixes the other argument, converting it to `any` is a
-compile error. Write its type first: `let failed: Result<int, Fault> = Failure { error: fault }`.
+`Result<int, E>` arm, `Failure { error: "bad" }` by every
+`Result<T, string>` arm. A `Result` whose type is known is selected by both
+arguments.
+
+A `Failure` whose payload is not a string, written without its type, holds a
+value of an error type that nothing names. No arm could select it by an
+exact type, so converting it to `any` is a compile error. Write its type
+first: `let failed: Result<int, Fault> = Failure { error: fault }`.
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
@@ -1257,7 +1261,7 @@ annotated `Int` is a type mismatch rather than a silent alias.
 
 ```osprey
 let xs: List<int> = []
-fn doubled(n) -> Result<int, ArithFault> = checkedAdd(n, n)
+fn doubled(n) -> Result<int, string> = checkedAdd(n, n)
 ```
 
 Writing `-> int` for `doubled` would be a type error; a return annotation cannot

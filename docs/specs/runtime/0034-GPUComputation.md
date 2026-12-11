@@ -26,13 +26,7 @@ The restriction has one spelling in the compiler: inference enforces it at the c
 
 ## Buffer built-ins
 
-Every fallible GPU built-in returns `Result<T, GpuError>`:
-
-```osprey
-error type GpuError = BadOperand { operand: string, reason: string } | DeviceFailed { reason: string } | LoadFailed { io: IoError }
-```
-
-### `toGpu(source) -> Result<GpuBuffer<T>, GpuError>` — [GPU-BUFFER-FROM-LIST]
+### `toGpu(source) -> Result<GpuBuffer<T>, string>` — [GPU-BUFFER-FROM-LIST]
 
 Produces a dense buffer from a host `List<T>` — or, per [GPU-BUFFER-FUSE], from an `Iterator<T>`. `T` must satisfy [GPU-BUFFER-ELEM]. The element type comes from the source, whether that source is a literal, a list value returned by a function, or a list built at runtime — a float list copies in as a float buffer, never as raw words, and a `List<float32>`'s 8-byte words pack into a 4-byte-per-element buffer ([TYPE-NUMERIC-WORD](../language/0004-TypeSystem.md#container-words--type-numeric-word)).
 
@@ -64,15 +58,15 @@ A `filter` stage leaves the kept count unknown until the loop has run, so the bu
 
 This is fusion in the [Futhark](https://futhark-lang.org)/Accelerate sense, and the reason the surface needs no separate buffer builder: the iterator pipeline is one.
 
-### `fromGpu(buffer: GpuBuffer<T>) -> Result<List<T>, GpuError>` — [GPU-BUFFER-TO-LIST]
+### `fromGpu(buffer: GpuBuffer<T>) -> Result<List<T>, string>` — [GPU-BUFFER-TO-LIST]
 
-Materializes a buffer back into a host list in `Success`. A failed device download returns `DeviceFailed` with the runtime reason and leaves the resident buffer pending so a later read can retry. No scalar is read on that error path, and a valid empty buffer succeeds with an empty list ([FAILURE-EXPLICIT]). Match the result before consuming the list. The element type crosses with the values: a `GpuBuffer<float>` becomes a `List<float>` whose elements read back as floats, not as the machine words the list runtime stores them in, and a `GpuBuffer<uint8>` becomes a `List<uint8>` whose words are the zero-extended bytes. Round-tripping is therefore lossless in both directions for every scalar [GPU-BUFFER-ELEM] admits.
+Materializes a buffer back into a host list in `Success`. A failed device download returns `Failure` with the original runtime reason and leaves the resident buffer pending so a later read can retry. No scalar is read on that error path, and a valid empty buffer succeeds with an empty list ([FAILURE-EXPLICIT]). Match the result before consuming the list. The element type crosses with the values: a `GpuBuffer<float>` becomes a `List<float>` whose elements read back as floats, not as the machine words the list runtime stores them in, and a `GpuBuffer<uint8>` becomes a `List<uint8>` whose words are the zero-extended bytes. Round-tripping is therefore lossless in both directions for every scalar [GPU-BUFFER-ELEM] admits.
 
 ### `gpuLength(buffer: GpuBuffer<T>) -> int` — [GPU-BUFFER-LENGTH]
 
 The element count. Constant time.
 
-### `gpuLoad(path: string, offset: int, count: int) -> Result<GpuBuffer<float32>, GpuError>` — [GPU-BUFFER-LOAD]
+### `gpuLoad(path: string, offset: int, count: int) -> Result<GpuBuffer<float32>, string>` — [GPU-BUFFER-LOAD]
 
 Reads `count` little-endian IEEE-754 binary32 values starting at byte `offset` of the file at `path` into a `GpuBuffer<float32>`, byte for byte with no widening — the layout of llm.c's checkpoints and of any raw dump of a float32 array. A program that wants binary64 arithmetic maps `toFloat` over the result and says so. A `count` of zero yields the empty buffer. The result is the whole buffer or a `Failure`, never a partially filled buffer: a file holding fewer than `count` values from `offset` is `file ends before the tensor does`, so a truncated weight file never loads as a smaller model. A `Failure` also leaves no buffer behind under any memory backend — the buffer allocated for the result is released before the reason is reported, which the ARC corpus lane's zero-leak sentinel and `memory_golden_tests.c` both count.
 
@@ -86,21 +80,21 @@ let wte = gpuLoad("gpt2_124M.bin", 1024, 50257 * 768) ?: toGpu([toFloat32(0.0)])
 wte = gpuLoad ("gpt2_124M.bin", 1024, 50257 * 768) ?: toGpu [toFloat32 0.0]
 ```
 
-### `gpuMapFile(path: string, offset: int, count: int) -> Result<GpuBuffer<T>, GpuError>` — [GPU-BUFFER-MAPPED]
+### `gpuMapFile(path: string, offset: int, count: int) -> Result<GpuBuffer<T>, string>` — [GPU-BUFFER-MAPPED]
 
 Maps `count` elements of the file at `path`, starting at byte `offset`, as an immutable buffer of the numeric type `T` the program's use pins. Nothing is read or copied up front: pages load when first touched, and on unified memory the GPU reads those same pages ([LLM-WEIGHTS-MAPPED](../applications/LocalCodingModel.md)). OpenCL devices upload from the mapping. A negative offset or count, an offset that isn't a multiple of the element width, a region past the end of the file, anything but a regular file and a failed map are each a `Failure` naming the reason. WASM has no mapping, so it answers a `Failure`. `--no-fs` refuses it. Shortening the file while it's mapped is outside this contract.
 
 ```osprey
-let weights: Result<GpuBuffer<float32>, GpuError> = gpuMapFile("weights.bin", 1024, 50257 * 768)
+let weights: Result<GpuBuffer<float32>, string> = gpuMapFile("weights.bin", 1024, 50257 * 768)
 ```
 
-### `gpuLoadTensor(path: string, name: string) -> Result<GpuBuffer<T>, GpuError>` — [GPU-BUFFER-TENSOR]
+### `gpuLoadTensor(path: string, name: string) -> Result<GpuBuffer<T>, string>` — [GPU-BUFFER-TENSOR]
 
 Reads one named tensor out of a [safetensors](https://github.com/huggingface/safetensors/blob/main/README.md) file — the Hugging Face interchange format: an 8-byte little-endian header length `N`, then `N` bytes of JSON mapping each tensor name to its `dtype`, `shape` and `data_offsets`, then the tensor bytes — into a buffer of the float type `T` the program's own use of the result pins (an annotation, a `gpuMatMul` operand, a kernel's element type); `T` is never inferred from the file. The entry is located by its quoted name followed by a colon, so `h.1.attn.weight` never matches inside `h.11.attn.weight`, and the header's entry order is irrelevant: `__metadata__` may come first or last. `data_offsets` are relative to the start of the data section, byte `8 + N`. Four storage types are admitted, each into exactly one element type: `F64` into `float`, `F32` into `float32`, `F16` (binary16, including subnormals, infinities and NaN) into `float16`, and `BF16` (the upper sixteen bits of a binary32) into `float32` by exact widening. A tensor whose `dtype` is not the one `T` admits is `tensor wte.weight is F16, the program asked for float32`, never a silent conversion. The byte span must be a whole number of elements.
 
 The tensor's `shape` is read past but **not returned**: a buffer is rank-1, which [the targets plan](../../plans/compile-targets-and-code-generation.md) names as the first surface gap, so the program states the shape it knows to [GPU-MATMUL]. Until a multi-dimensional index space exists this is the honest contract rather than a shape the type cannot carry.
 
-Errors are `LoadFailed`, or `BadOperand` naming the tensor and one of: `shorter than a safetensors header prefix`, `header length is not plausible for safetensors` (above 100 MiB), `file ends inside the header`, `no tensor of that name in the header`, `dtype is not F64, F32, F16 or BF16`, the dtype mismatch sentence above, `data_offsets are missing or inverted`, `byte span is not a whole number of elements` — plus every reason [GPU-BUFFER-LOAD] reports for reading the bytes themselves.
+Errors are a `Failure` naming the file or the tensor and one of: `shorter than a safetensors header prefix`, `header length is not plausible for safetensors` (above 100 MiB), `file ends inside the header`, `no tensor of that name in the header`, `dtype is not F64, F32, F16 or BF16`, the dtype mismatch sentence above, `data_offsets are missing or inverted`, `byte span is not a whole number of elements` — plus every reason [GPU-BUFFER-LOAD] reports for reading the bytes themselves.
 
 ```osprey
 let wte: GpuBuffer<float32> = gpuLoadTensor("model.safetensors", "wte.weight") ?: toGpu([toFloat32(0.0)])
@@ -167,11 +161,11 @@ let total = toGpu([1.5, 2.5]) |> gpuFold(0.0, fn(a, v) => a + v)
 total = toGpu [1.5, 2.5] |> gpuFold 0.0 (\(a, v) => a + v)
 ```
 
-### `gpuIota(n: int) -> Result<GpuBuffer<int>, GpuError>` — [GPU-IOTA]
+### `gpuIota(n: int) -> Result<GpuBuffer<int>, string>` — [GPU-IOTA]
 
 The index buffer `[0, n)`. Kernels see element values, not positions, so gather, stencil, and matrix addressing all start from `gpuIota`: map over the indices and read neighbours with `gpuGet`. Zero succeeds with an empty buffer. A negative count, an element count whose byte size overflows, or an allocation failure returns `Failure` carrying the runtime reason; none becomes a successful empty buffer ([FAILURE-EXPLICIT]). Match the result before mapping or reading its buffer.
 
-### `gpuGet(buffer: GpuBuffer<T>, index: int) -> Result<T, IndexOutOfBounds>` — [GPU-GET]
+### `gpuGet(buffer: GpuBuffer<T>, index: int) -> Result<T, string>` — [GPU-GET]
 
 Bounds-checked read of one element at the buffer's element type. An out-of-bounds index returns `Failure` rather than a sentinel value, so a wrong gather is a visible failure, not silent zeros. Usable inside a kernel — reading a buffer is pure — which is how a `gpuIota`-driven kernel expresses matrix rows and stencils.
 
@@ -195,7 +189,7 @@ Stream compaction: keeps the elements the pure predicate accepts, preserving sou
 
 ## Dense linear algebra
 
-### `gpuMatMul(left: GpuBuffer<F>, right: GpuBuffer<F>, rows: int, inner: int, cols: int) -> Result<GpuBuffer<F>, GpuError>`, where `F` is `float` or `float32` — [GPU-MATMUL]
+### `gpuMatMul(left: GpuBuffer<F>, right: GpuBuffer<F>, rows: int, inner: int, cols: int) -> Result<GpuBuffer<F>, string>`, where `F` is `float` or `float32` — [GPU-MATMUL]
 
 The dense product of a `rows × inner` matrix and an `inner × cols` matrix, both row-major in flat float buffers, as the row-major `rows × cols` buffer: `out[r * cols + c]` is the sum over `k` from `0` to `inner - 1` of `left[r * inner + k] * right[k * cols + c]`. The sum is accumulated **in `k` order starting from `0.0`, at `F`'s own width, with each product formed before it is added** — no fused multiply-add. That order is the contract, exactly as [GPU-FOLD]'s is: a device backend may reassociate or contract only where it produces the host's bytes. The host walks `r`, then `k`, then `c`, which writes each output row contiguously and still accumulates every element in `k` order; the test that pins the order sums `2^53 + 1 - 2^53` to `0.0` at `float`, and `2^24 + 1 - 2^24` at `float32`, where any other association gives `1.0`.
 
@@ -203,11 +197,11 @@ The element type is one float type for all three buffers, fixed by the signature
 
 A matrix is a flat buffer plus the shape the program states, because a buffer is rank-1; the multi-dimensional surface [the targets plan](../../plans/compile-targets-and-code-generation.md) owes is what removes the three shape arguments.
 
-### `gpuMatMulQuant(x: GpuBuffer<float32>, weights: GpuBuffer<uint8>, type: string, rows: int, inner: int, cols: int) -> Result<GpuBuffer<float32>, GpuError>` — [LLM-MATMUL-QUANT]
+### `gpuMatMulQuant(x: GpuBuffer<float32>, weights: GpuBuffer<uint8>, type: string, rows: int, inner: int, cols: int) -> Result<GpuBuffer<float32>, string>` — [LLM-MATMUL-QUANT]
 
 The product of a `rows × inner` `float32` matrix and `cols` rows of quantized weights, as the row-major `rows × cols` `float32` buffer: `out[r * cols + c]` is the sum over `k` of `x[r * inner + k] * w_c[k]`, where row `c` of the weights is `inner / <weights per block>` consecutive blocks in the GGUF block format `type` names, exactly as a GGUF stores a `[cols, inner]` tensor and as [`gpuMapFile`](#gpumapfilepath-string-offset-int-count-int---resultgpubuffert-string--gpu-buffer-mapped) presents it. The formats are `Q4_K`, `Q8_0`, `Q6_K`, `Q5_K`, `Q3_K`, `IQ4_NL`, `IQ4_XS` and `IQ3_S`, each decoded exactly as ggml's `dequantize_row_<type>` does; the weights start on a 4-byte boundary, which a GGUF's 32-byte tensor alignment gives, because the library kernels read whole words. The sum is accumulated **by 32 lanes per output, then a butterfly**: lane `l` of output `i` adds, from `0.0` and in block order, the products of its own weights of every block (each format fixes which weights a lane owns: `Q4_K` and `Q5_K` give lane `l` sub-block `l / 4`'s weights `(l % 4) * 8 .. + 8`, `Q8_0` gives it weights `l * 8 .. + 8`, and so on in `gpu_device_lib.metal`'s `<type>_lane` functions), each weight rounded as ggml decodes it (for `Q4_K`, `d * scale * q` minus `dmin * min`: two roundings), multiplied by `x`, then added, every step rounded at binary32 and nothing contracted; the 32 lane sums are then combined by exclusive-or butterfly, each lane adding its partner's sum at offsets 16, 8, 4, 2 and 1 in that order, and lane 0's total is the output. The order is a function of the format alone, so the host oracle (`src/toolchain/compiler/runtime/gpu_host.c`, which compiles the same lane functions as C and performs the same butterfly) and the library kernels `osprey_matmul_<type>` (`gpu_device_lib.metal`, one simdgroup of 32 threads per output, each thread reading whole words of its blocks, so a 27B model's weights stream at the device's memory bandwidth instead of one thread's) write the same words, which `gpu_device_tests.c` checks bit for bit. On the selected device the operands and result stay resident ([GPU-BUFFER-RESIDENT]), and consecutive products batch into one submission ([LLM-DISPATCH-BATCH]).
 
-Errors are `BadOperand` naming the operand and reason: `gpuMatMulQuant: weights: unsupported tensor type; expected Q4_K, Q8_0, Q6_K, Q5_K, Q3_K, IQ4_NL, IQ4_XS, IQ3_S`, `gpuMatMulQuant: weights: must start on a 4-byte boundary`, `gpuMatMulQuant: inner: must be a positive multiple of 256` (32 for `Q8_0` and `IQ4_NL`), `gpuMatMulQuant: x operand: has N elements, the stated shape needs M` (likewise `weights`, counted in bytes), `gpuMatMulQuant: operands: x must hold float32 and the weights uint8`, `gpuMatMulQuant: result: rows * cols is negative or overflows`. The call is `Failure`, never a partial buffer. Further block formats are added by name as the model needs them. On a device the 32 lanes of a group compute a **tile of 8 rows by 4 columns** of outputs (`QUANT_ROWS` and `QUANT_COLS` in `gpu_device_lib.metal`): each block of inputs is read once per tile and multiplied into every column's decoded weights, so a batch of `T` rows reads and decodes the weights `T / 8` times and reads the inputs `cols / 4` times, while every output's sum stays the lane-for-lane chain above and so the host's bytes; a one-row product is one tile with seven idle rows. On Metal a product of **32 rows or more** (`QUANT_MM_ROWS`, a prompt chunk) runs the kernel's `_mm` form instead: a 256-thread group per 64-by-64 tile decodes its weights once per 32-wide step into threadgroup memory and multiplies 8x8 `float32` tiles on the SIMD-group matrix units. Those units fuse and order the sums themselves, so this form is held to the host oracle within 2^-16 of each row's largest result (`quant_close` in `gpu_device_tests.c`, every block format), not bit for bit; fewer rows, as in decoding one token, keep the bit-exact chain.
+Errors name the operand: `gpuMatMulQuant: weights: unsupported tensor type; expected Q4_K, Q8_0, Q6_K, Q5_K, Q3_K, IQ4_NL, IQ4_XS, IQ3_S`, `gpuMatMulQuant: weights: must start on a 4-byte boundary`, `gpuMatMulQuant: inner: must be a positive multiple of 256` (32 for `Q8_0` and `IQ4_NL`), `gpuMatMulQuant: x operand: has N elements, the stated shape needs M` (likewise `weights`, counted in bytes), `gpuMatMulQuant: operands: x must hold float32 and the weights uint8`, `gpuMatMulQuant: result: rows * cols is negative or overflows`. The call is `Failure`, never a partial buffer. Further block formats are added by name as the model needs them. On a device the 32 lanes of a group compute a **tile of 8 rows by 4 columns** of outputs (`QUANT_ROWS` and `QUANT_COLS` in `gpu_device_lib.metal`): each block of inputs is read once per tile and multiplied into every column's decoded weights, so a batch of `T` rows reads and decodes the weights `T / 8` times and reads the inputs `cols / 4` times, while every output's sum stays the lane-for-lane chain above and so the host's bytes; a one-row product is one tile with seven idle rows. On Metal a product of **32 rows or more** (`QUANT_MM_ROWS`, a prompt chunk) runs the kernel's `_mm` form instead: a 256-thread group per 64-by-64 tile decodes its weights once per 32-wide step into threadgroup memory and multiplies 8x8 `float32` tiles on the SIMD-group matrix units. Those units fuse and order the sums themselves, so this form is held to the host oracle within 2^-16 of each row's largest result (`quant_close` in `gpu_device_tests.c`, every block format), not bit for bit; fewer rows, as in decoding one token, keep the bit-exact chain.
 
 ```osprey
 fn linear(x, w, tokens, inputs, outputs) = gpuMatMul(x, w, tokens, inputs, outputs)
@@ -219,11 +213,11 @@ linear (x, w, tokens, inputs, outputs) = gpuMatMul (x, w, tokens, inputs, output
 logits = linear (hidden, wte, 64, 768, 50257) ?: toGpu [0.0]
 ```
 
-### `gpuSigmoid(x: GpuBuffer<float32>) -> Result<GpuBuffer<float32>, GpuError>` — [LLM-SIGMOID]
+### `gpuSigmoid(x: GpuBuffer<float32>) -> Result<GpuBuffer<float32>, string>` — [LLM-SIGMOID]
 
 `1 / (1 + exp(-x))` of every element, on the target's own binary32 `exp` and division (an activation runs thousands per token, too many for the shared wider `exp` the kernel math rounds from), so the host and a device agree within `exp`'s ulps, not bit for bit. An operand that does not hold `float32` is `gpuSigmoid: operand: x must hold float32`.
 
-### `gpuDeltaRule(state, queries, keys, values, beta, decay: GpuBuffer<float32>, heads: int, dim: int) -> Result<GpuBuffer<float32>, GpuError>` — [LLM-DELTA-RULE]
+### `gpuDeltaRule(state, queries, keys, values, beta, decay: GpuBuffer<float32>, heads: int, dim: int) -> Result<GpuBuffer<float32>, string>` — [LLM-DELTA-RULE]
 
 The recurrent gated delta rule of Qwen3.5's linear attention (`torch_recurrent_gated_delta_rule`) over one or more tokens, fused into one library kernel. `state` holds the `heads × dim × dim` cells of the state, as a previous result does (anything after the cells is ignored); `queries`, `keys` and `values` hold `dim` values per head per token, `beta` and `decay` one per head per token, and the token count `T` is how many times `heads × dim` divides `queries`. The result is the state after the last token, then the `T × heads × dim` outputs in token order. Thread `t` owns value element `t % dim` of head `t / dim`: for each token it decays its state column by that head's `decay`, recalls the column through the keys, adds `(value − recalled) × beta` times the keys to it, writes it and reads it out through the queries; every product is rounded before its add, in a fixed order, and the host oracle (`gpu_host.c`) runs the same chain, so every backend writes the same bytes. Errors: `gpuDeltaRule: shape: heads and dim must be positive and small enough for 32-bit indices`, `gpuDeltaRule: queries: must hold heads * dim values per token, for 32-bit indices' worth of tokens`, `gpuDeltaRule: state: must hold at least heads * dim * dim cells`, `gpuDeltaRule: <operand>: has N elements, the stated shape needs M`, `gpuDeltaRule: operands: every operand must hold float32`. [LLM-PREFILL] passes a prompt chunk's `T` tokens in one call.
 
@@ -337,7 +331,7 @@ A kernel function takes, in this order:
 
 There is **no environment pointer and no closure struct**. A capturing kernel compiles to a function whose captures are arguments, not to a heap cell with a hidden `env` parameter. The return is a scalar.
 
-A kernel that would return an unhandled `Result` is rejected before the program links, at one of two gates. `gpuFold`, `gpuScan` and `gpuFilter` have signatures that pin the kernel's result — the accumulator's own type, or `bool` — so inference rejects such a kernel at the call (`cannot unify int with Result<int, GpuError>`). `gpuMap` and `gpuZipWith` leave the result type `U` free, so the gate is codegen's scalar backstop on the stored element: `a gpuMap kernel result cannot be an unhandled Result; handle it inside the kernel`. Handle failure inside the kernel with `?:` or `match`.
+A kernel that would return an unhandled `Result` is rejected before the program links, at one of two gates. `gpuFold`, `gpuScan` and `gpuFilter` have signatures that pin the kernel's result — the accumulator's own type, or `bool` — so inference rejects such a kernel at the call (`cannot unify int with Result<int, string>`). `gpuMap` and `gpuZipWith` leave the result type `U` free, so the gate is codegen's scalar backstop on the stored element: `a gpuMap kernel result cannot be an unhandled Result; handle it inside the kernel`. Handle failure inside the kernel with `?:` or `match`.
 
 A kernel's `Arith` is handled by its combinator, identically on host and device ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). `handle static Arith` is rejected.
 
@@ -356,7 +350,7 @@ A kernel's `Arith` is handled by its combinator, identically on host and device 
   keeps the inlined lowering rather than emitting a call to a symbol that was
   never defined.
 
-`builtin_kernels_are_extracted_with_specialized_scalar_abis` pins scalar definitions and intrinsic instructions in both flavors.  The existing `kernel_frontier` twins assert conversion rounding, float and integer absolute values, all six total arithmetic builtins, accumulator boundaries and lexical shadowing under both extraction modes.
+`builtin_kernels_are_extracted_with_specialized_scalar_abis` pins scalar definitions and intrinsic instructions in both flavors. The existing `kernel_frontier` twins assert conversion rounding, float and integer absolute values, all six total arithmetic builtins, accumulator boundaries and lexical shadowing under both extraction modes.
 
 `closed_generic_kernels_extract_with_their_definition_environment` and its ML counterpart require all five combinators to emit scalar kernel definitions with leading captured uniforms, float element slots and source capture metadata. The `kernel_frontier` twins additionally pin launch-site shadowing, live mutable-cell identity, managed captures when extraction declines, and and the combinator's `Failure` on overflow. `kernels_reducing_through_higher_order_helpers_keep_their_device_form` requires a kernel that reduces through a helper taking a lambda to launch, never decline, and to emit the same device source from every flavor.
 

@@ -171,7 +171,7 @@ A pattern may appear wherever a pattern slot takes a binding: a positional or na
 
 ```osprey
 type Tree = Leaf | Node(Tree, Tree)
-error type MathError = DivZero | Overflow { by: int }
+type MathError = DivZero | Overflow { by: int }
 
 fn leftDepth(tree) = match tree {
     Node(Node(inner, _), _) => 2 + leftDepth(inner)
@@ -189,7 +189,7 @@ fn explain(result) = match result {
 
 ```osprey-ml
 type Tree = Leaf | Node Tree Tree
-error type MathError = DivZero | Overflow(by : int)
+type MathError = DivZero | Overflow(by : int)
 
 leftDepth tree = match tree
     Node (Node inner _) _ => 2 + leftDepth inner
@@ -307,7 +307,7 @@ match calculation {
 }
 ```
 
-A catch-all that can reach a `Failure`, or that covers the cases of a declared error type, is a compile error ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)). Arithmetic yields a `Result` only under `try`.
+A catch-all that can reach a `Failure` is a compile error ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)). Arithmetic yields a `Result` only under `try`.
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 

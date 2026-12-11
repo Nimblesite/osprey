@@ -8,7 +8,7 @@ Specs: [0004 Type System](../specs/language/0004-TypeSystem.md) (`TYPE-NUMERIC-*
 
 `toGpu`, `fromGpu`, `gpuIota`, `gpuMap`, `gpuZipWith`, `gpuFold`, `gpuScan`, `gpuFilter`, `gpuGet` and `gpuMatMul` return `Result`, and the corpus, fixture, app and documentation callers handle it. The runtime suites and the IR regressions `gpu_get_checks_readback_before_loading_a_scalar` and `gpu_materialization_checks_readback_before_loading_any_scalar` verify those gates only, not every language caller or real-device failure.
 
-- [ ] Remove the remaining GPU allocation, dispatch, readback and decline panic paths and fabricated empty allocation results; pin declared error types and migrate callers. Check: `src/toolchain/compiler/runtime/gpu_*.c` and `osprey-codegen` decline paths hold no abort or exit outside a commented quarantine with its failing test, no failure returns a fabricated empty buffer, and every language caller propagates the producer's `Failure`.
+- [ ] Remove the remaining GPU allocation, dispatch, readback and decline panic paths and fabricated empty allocation results; return `Failure` and migrate callers. Check: `src/toolchain/compiler/runtime/gpu_*.c` and `osprey-codegen` decline paths hold no abort or exit outside a commented quarantine with its failing test, no failure returns a fabricated empty buffer, and every language caller propagates the producer's `Failure`.
 
 ## Forced-Metal gate [GPU-DEVICE-NATIVE]
 

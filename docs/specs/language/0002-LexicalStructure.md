@@ -26,7 +26,7 @@ expressions, including `let`, `mut`, `fn`, `extern`, `type`, `error`, `where`, `
 `select`, `match`, `if`, `else`, `import`, `namespace`, `module`, `signature`,
 `export`, `opaque`, `state`, `as`, `true`, and `false`.
 
-ML reserves the corresponding words its surface uses, including `try`, `never`, `error`, `mask`, `instance`, `handler` and `do`; it does not reserve Default-only `let`, `fn`, `if` or `else`. `finally` is a keyword in ML only at the head of a handler clause. `error` marks an `error type` declaration ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)); `try` is a keyword (never a function) in Default and ML ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)).
+ML reserves the corresponding words its surface uses, including `try`, `never`, `mask`, `instance`, `handler` and `do`; it does not reserve Default-only `let`, `fn`, `if` or `else`. `finally` is a keyword in ML only at the head of a handler clause. `try` is a keyword (never a function) in Default and ML ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)).
 
 `in` and `out` are variance markers inside type-parameter declarations
 ([TYPE-VARIANCE-DECL](0004-TypeSystem.md#generics-and-variance)). Outside that

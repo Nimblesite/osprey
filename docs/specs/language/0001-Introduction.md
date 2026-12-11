@@ -14,8 +14,7 @@ Osprey is a statically typed functional language built around algebraic effects.
 
 ## Failure safety — [FAILURE-EXPLICIT]
 
-Every failure appears in the static type as `Result<T, E>` with a declared
-error type or as a typed abort in the effect row. See [Error Handling](0013-ErrorHandling.md).
+Every failure appears in the static type as `Result<T, E>` or as a typed abort in the effect row. See [Error Handling](0013-ErrorHandling.md).
 
 Osprey has no panic, abort or exit operation, and none may be added: no
 builtin, prelude function, runtime entry point or `extern` binding may end the

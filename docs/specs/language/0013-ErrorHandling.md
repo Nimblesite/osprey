@@ -10,17 +10,9 @@ A failure is a value of `Result<T, E>` or an abort of a typed effect in the func
 type Result<T, E> = Success { value: T } | Failure { error: E }
 ```
 
-- **`E` is a declared error type** or a type variable. `Result<int, string>` and `Result<int, bool>` do not compile.
+- **`E` is any type**: a `string`, a record, a union, another `Result`.
 - **[ERR-PAYLOAD]** Matching `Failure { error }` binds the exact value the producer built, on every backend and memory mode.
 - A `Result` is never unwrapped implicitly and has no `unwrap`. It is consumed only by `match`, `?:`, `orDefault`, `discardError`, `andThen`, `mapError` or `orFail`.
-
-### Error types — [ERR-TYPE]
-
-```osprey
-error type LoadError = Arith { fault: ArithFault } | Parse { at: int }
-```
-
-An error type is a closed set of cases, marked by its declaration. There is no generic error type and no common supertype; code that fails two ways declares a sum and lifts into it with `mapError`. Each flavor spells the marker in its own syntax, and all lower to the same flag.
 
 ### Formatting — [ERR-RESULT-FORMAT]
 
@@ -28,9 +20,11 @@ A `Result` prints as `Success(<value>)` or `Failure(<error>)`, each side rendere
 
 ## Handling a failure — [ERR-MATCH]
 
-At each position where any arm names a `Result` constructor, every reachable failure must match `Failure` with an explicit `error` field. At a declared error type position where any arm names a case, every reachable case must be named. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure or case is a compile error.
+A `match` is exhaustive over the types it takes apart, `E` included. **A catch-all that can reach a `Failure` is a compile error**: an arm a `Failure` can reach must write `Failure { error }` or `Failure { error: _ }`, not `_`, a bare variable, a bare `Failure`, an omitted field, `..`, `...rest` or an or-pattern alternative of these.
 
 ```osprey
+type LoadError = Arith { fault: ArithFault } | Parse { at: int }
+
 match load(path) {
     Success { value } => value
     Failure { error: Arith { fault: _ } } => 0
@@ -38,7 +32,7 @@ match load(path) {
 }
 ```
 
-The check uses lowered patterns and skips type variables. A whole error can be passed through or explicitly dropped. Adding a case invalidates every match that inspects that error until the new case is covered.
+The check reads lowered patterns, so it holds in every flavor, and it does not fire where the checked type is a type variable.
 
 **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint (`allow`, `warn` or `error`, default `warn`) reports an unused `Failure` payload binding or an unused `Result` binding, parameter or statement.
 
@@ -54,7 +48,7 @@ These three are the only drops. TypeScript spells `?:` as `unwrapOr`, Python as 
 
 ## Sequencing — [BLOCK-USE-RESULT]
 
-`andThen(r, next)` passes a `Success` value on and returns a `Failure` unchanged. `use x <- andThen(step())` keeps a chain flat ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)). `mapError(r, f)` lifts one error type into another. For many steps, a user abort effect with `orFail(r)` gives flat `let a = orFail(stepA())` lines under one handler whose return clause builds the `Result`.
+`andThen(r, next)` passes a `Success` value on and returns a `Failure` unchanged. `use x <- andThen(step())` keeps a chain flat ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)). `mapError(r, f)` maps the error to another type. For many steps, a user abort effect with `orFail(r)` gives flat `let a = orFail(stepA())` lines under one handler whose return clause builds the `Result`.
 
 ## Arithmetic — [ARITH-CHECKED]
 

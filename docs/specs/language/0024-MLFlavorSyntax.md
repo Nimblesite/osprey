@@ -375,7 +375,7 @@ declare function type parameters.
 
 ## Type Declarations
 
-`[FLAVOR-ML-TYPE]` A type may be a record, a manifest alias, a union, or a nominal `error type` ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)).
+`[FLAVOR-ML-TYPE]` A type may be a record, a manifest alias or a union.
 
 ```osprey-ml
 type Point =
@@ -383,7 +383,6 @@ type Point =
     y : int
 
 type UserId = int
-error type LoadError = Fault ArithFault | Parse int
 ```
 
 Function-typed fields parenthesise the input list: `check : (int) -> bool`.
@@ -403,7 +402,7 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. Catch-alls cannot match a `Failure` or an inspected `error type` ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)).
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)).
 
 ```osprey-ml
 label result =
@@ -599,7 +598,7 @@ total (a, b) =
 | `{ x = e }` / `{ x, .. }` | `Expr::Record` / structural pattern |
 | `namespace`, `module`, `state`, `signature`, `import` | shared project AST nodes |
 | `extern f (x : T) -> U` | `Stmt::Extern` |
-| `type`, `error type`, inline unions | `Stmt::Type` (with error-type flag) and `TypeVariant` |
+| `type`, inline unions | `Stmt::Type` and `TypeVariant` |
 | `try e`, `r ?: d` | sealed `Arith` handler, lazy `Failure { error: _ }` match |
 | `match` and equational clauses | `Expr::Match` |
 | `if c => a else b`, `else if`, multi-way `if` | Boolean `Expr::Match` |

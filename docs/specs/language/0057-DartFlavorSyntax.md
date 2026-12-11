@@ -144,7 +144,7 @@ An unnamed generative constructor on a concrete non-generic class can combine po
 
 ### Abort effects and `throw` — [FLAVOR-DART-THROW]
 
-Nothing in Osprey throws or panics ([Error Handling](0013-ErrorHandling.md)). Dart `throw value` lowers only to a `control abort -> never` operation of a declared, row-tracked effect — never an untyped exception or hidden `any` catch-all. `try`/`catch` handles only a declared abort effect with a closed error type ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)); arithmetic faults are handled only by `attempt(() => e)` (`Result<T, ArithFault>`, [ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)). `finally` performs no control operation and no `div`.
+Nothing in Osprey throws or panics ([Error Handling](0013-ErrorHandling.md)). Dart `throw value` lowers only to a `control abort -> never` operation of a declared, row-tracked effect — never an untyped exception or hidden `any` catch-all. `try`/`catch` handles only a declared abort effect; arithmetic faults are handled only by `attempt(() => e)` (`Result<T, ArithFault>`, [ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)). `finally` performs no control operation and no `div`.
 
 ### Checked assertions — [FLAVOR-DART-ASSERT]
 
@@ -251,7 +251,7 @@ This lets ported `flutter_test` suites keep Flutter's `testWidgets('…', (Widge
 
 ## Nullable types — [FLAVOR-DART-NULLABLE]
 
-`T?` (including `void Function()?`) lowers to `Option<T>` (`Some { value }` / `None`), because `Result<T, E>` requires a declared `error type` `E` ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)):
+`T?` (including `void Function()?`) lowers to `Option<T>` (`Some { value }` / `None`):
 
 - Plain `T` lifts to `Some`; omitted nullable named parameters default to `None` (`null`).
 - `e ?? fallback`, `e == null`/`e != null`, `e?.m…`, and `c ? x : null` operate on `Option<T>`; optional chains flatten into a single `Option<T>` layer, never `Option<Option<T>>`.

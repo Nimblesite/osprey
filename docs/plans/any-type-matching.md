@@ -31,7 +31,7 @@ Tick an item only with a corpus regression that passes under GC and ARC.
 
 ## Semantics still open
 
-- [ ] Check exact and family arms for `Failure { error }`, including in union fields and list literals. Erasure preserves the declared error type and uses the usual rules for partly known type arguments ([ERR-TYPE](../specs/language/0013-ErrorHandling.md#error-types--err-type)).
+- [ ] Check exact and family arms for `Failure { error }`, including in union fields and list literals. Erasure preserves the error type and uses the usual rules for partly known type arguments.
 - [ ] Partly known values are recognised from the static type codegen can see: the call type, constructor fields, list-literal elements and map-literal values. A value whose partial type reaches the conversion by another route falls back to its family's owner descriptor. No test shows a wrong selection, but completeness is not proven. Check: a regression for each route a value reaches `any` by (a field read, a list element read, a fiber result, an effect operation result).
 - [ ] An arm that names a type parameter reads the type the call in force gave it; a generic function passed as a value is specialized and works (`apply(isA, 5)`). Codegen still has an error path, "names a type parameter no call has given a type here", for a site with no specialization. No program reaching it is known. Check: either find one and add a regression, or prove the path unreachable and remove it.
 - [ ] An arm over a partly known value tests every spelling its type fills, capped at 1024. A deeper arm type fails compilation with "has too many type arguments to test". Check: a `failscompilation` fixture pins that message.

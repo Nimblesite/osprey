@@ -6,12 +6,11 @@ The contract is the specs: [Error Handling](../specs/language/0013-ErrorHandling
 
 Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one can reach it ([PROOF-COVERAGE-IR]).
 
-## Results and error types
+## Results
 
 - [ ] `Result` constructors become `Success { value }` / `Failure { error }` in the compiler, prelude, every flavor, tests and examples; `Error { message }` is deleted.
-- [ ] `error type` declaration flag in every flavor; `E` of every `Result` must be an error type or a type variable.
-- [ ] Each fallible built-in family gets a declared error type in place of `string` ([BUILTIN] intro in 0012); `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
-- [ ] [ERR-MATCH]: value-based catch-all check (usefulness per taken-apart position, Maranget JFP 2007) for `Failure` and for error-type cases. TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
+- [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
+- [ ] [ERR-MATCH]: value-based check that no catch-all reaches a `Failure` (usefulness per taken-apart position, Maranget JFP 2007). TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
 - [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs:116-120`); add `orDefault`, `discardError`, `mapError`, `orFail`; delete `toOption`.
 - [ ] [ERR-LINT-UNUSED], default `warn`.
 

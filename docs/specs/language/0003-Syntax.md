@@ -129,13 +129,12 @@ Supported ABI types, callbacks, linking, and the memory-safety boundary are in
 
 ## Type Declarations
 
-A type declaration defines a record, a union, a type alias, or a nominal `error type` ([ERR-TYPE](0013-ErrorHandling.md#error-types--err-type)). Unions may have nullary variants, named-field payloads, or positional payloads.
+A type declaration defines a record, a union, or a type alias. Unions may have nullary variants, named-field payloads, or positional payloads.
 
 ```osprey
 type Point = { x: int, y: int }
 type Shape = Circle { radius: int } | Rectangle { width: int, height: int }
 type Color = Red | Green | Blue
-error type LoadError = Arith { fault: ArithFault } | Parse { at: int }
 ```
 
 Type parameters and variance are defined in
@@ -264,7 +263,7 @@ is [FLAVOR-ML-GENERICS](0024-MLFlavorSyntax.md#generics-flavor-ml-generics).
 
 ## Indexing
 
-Postfix indexing on lists, maps, and strings returns a `Result` whose error type is a declared `error type` ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists and strings ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)) and `Result<V, KeyNotFound>` for maps.
+Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists and strings ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)) and `Result<V, string>` for maps.
 
 ```osprey
 match values[0] {

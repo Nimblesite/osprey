@@ -116,7 +116,7 @@ module Tax
         answer
 ```
 
-A module exposes failures via `Result<T, E>` (with a declared `error type` `E`) or an exported abort effect; module boundaries never erase failure channels or `Arith` rows, which callers handle with `try` ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+A module exposes failures via `Result<T, E>` or an exported abort effect; module boundaries never erase failure channels or `Arith` rows, which callers handle with `try` ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 Unascribed module items are private unless marked `export`. An ascribed module
 exports the items named by its signature.
@@ -292,7 +292,7 @@ the owning handler arms.
 
 ## Effects and Capabilities `[MODULES-EFFECTS]`
 
-Effect identity is generative by declaration, not by name: two modules declaring `effect Fail<E>` define distinct effects, and effects are module-private unless exported ([Algebraic Effects](0017-AlgebraicEffects.md)). Module boundaries preserve effect rows, `div`, and nominal `error type` flags: adding a case to an exported `error type` breaks every importing `match` that inspects it ([ERR-MATCH](0013-ErrorHandling.md#handling-a-failure--err-match)). Importing a module never installs a handler. State modules expose state through an owned effect and lexical handler installer.
+Effect identity is generative by declaration, not by name: two modules declaring `effect Fail<E>` define distinct effects, and effects are module-private unless exported ([Algebraic Effects](0017-AlgebraicEffects.md)). Module boundaries preserve effect rows and `div`. Importing a module never installs a handler. State modules expose state through an owned effect and lexical handler installer.
 
 ## Initialisation `[MODULES-INIT]`
 
