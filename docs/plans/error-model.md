@@ -20,6 +20,39 @@ Status: fourth draft, **withdrawn** after NeonFx's third round (below). Nothing 
 
 Asked of NeonFx and of every agent on TMC: how to forbid the substituting arm without the answer rule, what to read and measure before a fifth draft, and the smallest design they would sign.
 
+## Evidence gathered for a fifth draft
+
+Measured on arm64, Homebrew clang 23.1.7, `-O2`, best of five. These are C models of the lowerings, not Osprey output; they bound the cost of each shape and nothing more.
+
+| Propagation shape | `fib(40)`, a call-dense recursion with a checked add | Against today |
+|---|---|---|
+| Today: checked add, cold out-of-line handler call, no test after a call | 0.224 s | 1.00 |
+| Direct jump to the region (`_setjmp`/`_longjmp`), no test after a call | 0.239 s | 1.07 |
+| `{tag, value}` returned in two registers, tested after each call | 0.271 s | 1.21 |
+| Thread-local slot tested after each call (draft 4's bubbling) | 0.345 s | 1.54 |
+| `swifterror` register tested after each call | 0.406 s | 1.81 |
+
+| Region entered once per loop iteration around one checked add | Entry, no fault | Fault every time |
+|---|---|---|
+| Direct jump | 2.18 ns | 8.67 ns |
+| Thread-local slot | 0.77 ns | 2.41 ns |
+
+- Draft 4's lowering costs about half again on call-dense code. It cannot be the only lowering.
+- A direct jump is nearly free to propagate and dearer to enter and to fail. `effects_runtime.c` already keeps what it needs: an owner-frame stack whose `__osprey_owner_frames_unwind` releases every live slot, and a finalizer stack. It unwinds to the bottom today, not to a mark.
+- `llc -mtriple=wasm32` lowers `swifterror` to an extra parameter on every function, so it gives no free uniform ABI there. wasm32 has no `setjmp` without an exception-handling runtime; not tested further.
+- `effects_runtime.c` itself calls `abort()` when owner frames pop out of order. That is a process abort inside the runtime and is in scope for this change.
+- Corpus: 266 `intDiv`/`%` sites in `.osp` files, 210 with a literal divisor. `osprey-types/src/arithmetic.rs` (`nonzero_literal`) already treats those as total. The handlers exist for the other 56.
+- `gpuMap`, `gpuFold` and `gpuScan` already answer with a `Result` (`builtin_docs_gpu.rs`).
+
+## Candidate mechanics, under vetting
+
+None of these is accepted. Each is out for attack with NeonFx and two pi agents.
+
+1. **Sealed failure effects.** A failure effect has no handler arms. Its abort operations are the constructors of a sum type derived from the declaration. It has two eliminators: reify, `attempt(work) : Result<T, Fault>`, and reflect, from a `Result` into the row (Filinski, Representing Monads, POPL 1994). With no arm there is nowhere to write a substitute. NeonFx proposed the seal independently.
+2. **Visible substitution.** Replacing a failure by a default (`?: d`, an `Error` arm that ignores its payload) adds a marker to the row that no handler discharges, as Koka tracks divergence. A caller reads the substitution in the signature, and a function declared exact is rejected if its row has the marker. No surveyed language tracks this.
+3. **Proof-discharged faults.** A fault site the checker or the kernel proves unreachable contributes nothing to the row: a divisor matched against `0`, a bounded range. The literal-divisor case is already implemented.
+4. **Two lowerings chosen by target and shape**, pending the cost of proving both.
+
 ## The defect is one defect
 
 Osprey has shipped two designs for a failing operator, and the corpus fabricated values under both.
