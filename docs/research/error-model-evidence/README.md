@@ -1,6 +1,6 @@
 # Error model evidence — [ERR-MODEL-SEVEN-EVIDENCE]
 
-The proofs, programs, measurements and sources behind the [error model plan](../../plans/error-model.md). The plan is a design: `try`, `error type` and fiber deadlines are not in the compiler yet. So the evidence is of three kinds, and each says so: theorems about **models** of the design, **runs of osprey 0.39.2** that show today's behaviour, and **prototypes in C and Metal** of the proposed lowering.
+The [error model plan](../../plans/error-model.md) specifies `try`, declared error types and fiber deadlines. The evidence includes formal models, release compiler runs, checked IR, and measurements of the proposed lowering.
 
 ## Run it
 
@@ -15,7 +15,7 @@ bash scripts/proof/safety-ir-lean.sh "$(command -v osprey)" # Osprey-emitted che
 
 Binaries go to a temporary folder and are removed. On 11 December 2026, on Apple M4 Max with Osprey 0.39.2 and Lean 4.25.0, `run_all.sh` checked all 201 theorems in the seven top-level Lean files. The [dossier](PROOF-DOSSIER.md) includes 93 more theorems in six files covered by the deadline and emitted-IR gates. The fiber gate completed 99 axiom-free replays across GC, ARC and WebAssembly. It rejected seven deadline mutants, three lifetime mutants, and one deadlock mutant. The emitted prototype gate uses the repository compiler by default or the compiler specified by `OSPREY_BIN`.
 
-The cross-rule replay checks 90 named theorems on each of the GC, ARC and WebAssembly kernels. All 43 theorems in the core module used no axioms. Five targeted mutants failed in their expected theorems. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
+The cross-rule replay checks 93 named theorems on each of the GC, ARC and WebAssembly kernels. All 43 theorems in the core module use no axioms. Five targeted mutants fail in their expected theorems. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
 
 ## Where to look
 
@@ -38,7 +38,7 @@ Every one of the plan's twelve rules has named kernel-checked theorems about a m
 | [Draft7AdversarialProofs.lean](Draft7AdversarialProofs.lean) | Second-class instances, cleanup exactly once under abort and multishot, the catch-all check | Lean + all 19 theorems in Osprey's proof kernel |
 | [ErrorModelProofs.lean](ErrorModelProofs.lean) | Counterexamples that refuted the earlier approaches, and declaration identity | Lean |
 | [LossyCounterProofs.lean](LossyCounterProofs.lean) | Why a lossy marker cannot work; multishot across `finally` releases twice | Lean + all 8 theorems in Osprey's proof kernel |
-| [EffectRowSoundness.lean](EffectRowSoundness.lean) | Type-and-row soundness across abort handlers, fiber boundaries, C calls, and multishot handlers, including a separate `Result` per branch | Lean (24 theorems) and the branch-result theorem in Osprey's proof kernel |
+| [EffectRowSoundness.lean](EffectRowSoundness.lean) | Type-and-row soundness across abort handlers, fiber boundaries, C calls, and multishot handlers, including a separate `Result` per branch | Lean (24 theorems) and four multishot theorems in Osprey's proof kernel |
 | [ErrorModelKernelProofs.lean](ErrorModelKernelProofs.lean) | Host/device fault agreement, unconditional guarded divisor-1 safety, deadline abort through `try`, spawn/daemon & `div`-arm gates, ownership, and nominal error classification | Osprey's proof kernel (all 43 theorems, `axioms: none`, 5 targeted mutants) |
 | [EmittedPriceChecks.lean](compare/EmittedPriceChecks.lean) | Emitted Clang LLVM IR of `compare/try_expr.c` translated via MLIR + `ir_lean` | Osprey's proof kernel (emitted IR + 2 guard mutants) |
 | [EmittedDeadlineChecks.lean](compare/EmittedDeadlineChecks.lean) | Expiry at a poll or at result commit, unsigned clock comparison, and effective expiry guards on loops and return paths in Clang's emitted prototype | Osprey's proof kernel (emitted IR + late expiry, unchecked commit, discarded clock read and hoisted clock mutants) |

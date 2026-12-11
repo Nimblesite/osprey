@@ -70,7 +70,7 @@ fi
 
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
-for probe in probe_handler_fakes_value kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_gpu_fault_overwrite kill_rule7_ast_patterns kill_rule7_new_case_missing kill_rule7_new_case_wildcard kill_rule7_new_case_named kill_handler_arm_runs_forever kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_control_many probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_inner probe_many_arith_outer probe_many_finally_twice probe_many_resume_escape; do
+for probe in probe_handler_fakes_value kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_gpu_fault_overwrite kill_rule7_ast_patterns kill_rule7_new_case_missing kill_rule7_new_case_wildcard kill_rule7_new_case_named kill_handler_arm_runs_forever kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_outer probe_many_resume_escape; do
   echo "--- Probe: $probe.osp ---"
   case "$probe" in
     probe_handler_fakes_value|kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|kill_arith_min_rem_neg1|kill_arith_float_rem_zero|kill_instance_site_collision|probe_lossy_bypass|kill_rule7_ast_patterns|kill_rule7_new_case_missing|kill_rule7_new_case_wildcard|kill_rule7_new_case_named)
@@ -176,6 +176,37 @@ fi
 
 echo "--- Cross-module exhaustiveness on the release compiler ---"
 bash "$here/probes/cross_module_exhaustiveness.sh"
+
+assert_probe_output() {
+  local file=$1 expected=$2 option=$3 actual
+  actual=$(osprey "$here/probes/$file.osp" --run "$option")
+  if [[ $actual != "$expected" ]]; then
+    printf '%s (%s): expected %s, got %s\n' "$file" "$option" "$expected" "$actual" >&2
+    return 1
+  fi
+  printf '  %s (%s) PASS: %s\n' "$file" "$option" "$actual"
+}
+
+echo "--- Multishot on the release compiler ---"
+multishot_modes=(--memory=gc --memory=arc)
+if command -v wasmtime >/dev/null 2>&1; then
+  multishot_modes+=(--target=wasm32)
+else
+  echo '  SKIP wasm32 execution: wasmtime not found'
+fi
+for mode in "${multishot_modes[@]}"; do
+  assert_probe_output probe_control_many '30' "$mode"
+  assert_probe_output probe_many_arith_inner 'inner=-95' "$mode"
+  assert_probe_output probe_many_finally_twice 'out=15 acquired=1 released=2' "$mode"
+done
+for probe in probe_control_many probe_many_arith_inner probe_many_finally_twice; do
+  if out=$(osprey "$here/probes/$probe.osp" --compile --memory=ownership -o "$build/multishot" 2>&1) ||
+      [[ $out != *'[MEM-OWNERSHIP-STATIC]'* ]]; then
+    printf '%s: expected ownership rejection, got %s\n' "$probe" "$out" >&2
+    exit 1
+  fi
+  printf '  %s (--memory=ownership) PASS: rejected\n' "$probe"
+done
 
 echo "--- Probe: verify_gpu_try_metal.metal ---"
 if command -v xcrun >/dev/null 2>&1; then

@@ -534,21 +534,31 @@ theorem abort_runs_the_arm (e h : Expr) (c : Option Bool) (n : Int)
 
 /-- The plan's `both()` example: `[try intDiv(10, divisor())]` under `Choose`, with the
     divisor `0` in one branch and `2` in the other. -/
-def both : Expr :=
-  .handleChoose (.try_ (.bin .div (.lit 10) (.pick (.lit 0) (.lit 2))))
+def branchShare : Expr := .try_ (.bin .div (.lit 10) (.pick (.lit 0) (.lit 2)))
+
+def both : Expr := .handleChoose branchShare
+
+-- Reduce a literal comparison rather than the Int decision procedure, which
+-- computes a subtraction at the 64-bit bound.
+private theorem checked_five : checked 5 = .val (.int 5) :=
+  if_pos ⟨Int.neg_ofNat_le_ofNat 9223372036854775808 5, Int.ofNat_le.mpr (Nat.le_of_ble_eq_true rfl)⟩
+
+private theorem ten_div_two : Int.tdiv 10 2 = 5 := rfl
 
 theorem both_is_accepted : typeOf both = some (.pair (.res .int), Row.none) := by decide
 
 theorem both_keeps_the_failure_and_the_value :
-    eval none both = .val (.pair (.err .divideByZero) (.ok (.int 5))) := by decide
+    eval none both = .val (.pair (.err .divideByZero) (.ok (.int 5))) := by
+  simp [both, branchShare, eval, binVal, ten_div_two, checked_five]
 
 /-- The same through a fiber, with the fault of one branch dropped by the caller. -/
 def sweep : Expr :=
-  .spawnAwait (.handleChoose (.elvis (.try_ (.bin .div (.lit 10) (.pick (.lit 0) (.lit 2)))) (.lit 0)))
+  .spawnAwait (.handleChoose (.elvis branchShare (.lit 0)))
 
 theorem sweep_is_accepted : typeOf sweep = some (.pair .int, Row.none) := by decide
 
-theorem sweep_value : eval none sweep = .val (.pair (.int 0) (.int 5)) := by decide
+theorem sweep_value : eval none sweep = .val (.pair (.int 0) (.int 5)) := by
+  simp [sweep, branchShare, eval, binVal, ten_div_two, checked_five]
 
 /-- A user abort raised in the first branch of a multishot handler and handled outside
     it ends the whole handled expression: the arm's answer is the result, and the

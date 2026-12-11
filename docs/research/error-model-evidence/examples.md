@@ -37,6 +37,20 @@ fn both() = handle Choose { pick => listConcat(resume(true), resume(false)) }
 
 `both()` preserves the failure of the first branch and the value `5` of the second. The outer handler combines ordinary values and each branch keeps its own arithmetic result.
 
+The [branch model](EffectRowSoundness.lean) also runs the two choices inside a fiber with a fallback, yielding `(0, 5)`. Moving an abort handler outside the multishot handler instead makes the first abort end the whole expression. The later branch never runs. The [cross-rule gate](verify_osprey_kernel.sh) replays all three results in Osprey's GC, ARC and WebAssembly kernels.
+
+The release compiler already runs multishot handlers. The live probes below exercise the same placement choices with the features 0.39.2 ships. [Evidence runner](run_all.sh)
+
+| Release probe | GC, ARC and Wasm | Ownership |
+| --- | --- | --- |
+| [Resume two ordinary branches](probes/probe_control_many.osp) | `30` from `10 + 20` | Compile error |
+| [Put a value-substituting arithmetic handler inside the captured region](probes/probe_many_arith_inner.osp) | `inner=-95` from `(-1 × 100) + 5` | Compile error |
+| [Acquire once, then capture across cleanup](probes/probe_many_finally_twice.osp) | `out=15 acquired=1 released=2` | Compile error |
+
+Draft 7 preserves both branch outcomes in the second example and rejects the capture itself in the third. When the handler sits wholly inside the cleanup region, both resumptions can finish before the surrounding resource is released once. Affect and control-flow linearity give formal accounts of the interaction between resumption and affine resources. [Cleanup model](LossyCounterProofs.lean) · [Affect, POPL 2025](https://iris-project.org/pdfs/2025-popl-affect.pdf) · [Soundly Handling Linearity, POPL 2024](https://arxiv.org/abs/2307.09383)
+
+### Fiber timeout boundaries
+
 | Work | Result or compiler decision |
 | --- | --- |
 | `await(spawn try intDiv(10, 0))` | `Result<int, ArithFault>` containing `DivideByZero` |
@@ -107,14 +121,14 @@ fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
 
 The calculation returns `18` for `price(5, 4, -5, 2)`. It returns the fallback on multiplication overflow, division by zero, division overflow, or addition overflow. Even if the final mathematical sum would fit, a failed intermediate operation still triggers the fallback. The Lean theorem proves that the expression and a single failure exit agree in the checked-integer model. A second theorem proves that, for an in-range numerator and nonzero divisor, checking the `INT64_MIN / -1` pair is sufficient. The C runner also checks the boundary cases before timing. [Model and boundary examples](TrySurfaceProofs.lean)
 
-Run `bash docs/research/error-model-evidence/compare/compare.sh` for the C prototype and the available Rust, Swift, and Go toolchains. These are the observed range across three Apple Silicon runs, each taking the best of five timed passes over 100 million generated inputs. All four checked implementations produced checksum `17537142575821851062` and `97661` zero outputs.
+Run `bash docs/research/error-model-evidence/compare/compare.sh` for the C prototype and the available Rust, Swift, and Go toolchains. On Apple M4 Max, a replay on 11 December 2026 took the best of five timed passes over 100 million generated inputs. All four checked implementations produced checksum `17537142575821851062` and `97661` zero outputs.
 
 | Implementation | ns per input |
 | --- | ---: |
-| C prototype failure exit | 1.54–2.62 |
-| Rust checked-operation chain | 1.50–2.95 |
-| Swift reporting-overflow operations | 1.54–2.70 |
-| Go explicit overflow checks | 5.20–10.66 |
+| C prototype failure exit | 1.19 |
+| Rust checked-operation chain | 1.18 |
+| Swift reporting-overflow operations | 1.20 |
+| Go explicit overflow checks | 4.90 |
 
 Clang's optimized prototype keeps the zero-divisor and minimum-divided-by-minus-one checks ahead of `sdiv`. The multiply and add use overflow intrinsics, and the return joins the scalar success and fallback paths. The quotient guard matters because LLVM leaves both signed division overflow and division by zero undefined. [Prototype source](compare/try_expr.c) · [LLVM signed division](https://llvm.org/docs/LangRef.html#sdiv-instruction)
 
@@ -122,11 +136,11 @@ Run `bash docs/research/error-model-evidence/compare/verify_emitted_price.sh` wi
 
 The current compiler can expose the failing stage with two nested checked operations and a small result sum. The runnable example produces `Exact { value: 18 }`, `ProductOverflow`, `TotalOverflow`, and `TotalOverflow` on GC, ARC, ownership, and WebAssembly. The product-overflow case deliberately subtracts one after a product of `2^63`. The mathematical sum fits. Checked evaluation stops at the multiplication and gives `ProductOverflow`. [Runnable Osprey example](probes/multiply_add.osp)
 
-The countdown exercises a semantic difference. At `n = 50000000`, the C prototype returns zero for the whole expression. The shipped Osprey handler substitutes zero for the division and still adds the product, so its checksum is larger by `150000000`. The script reports those times separately. The C prototype timings measure a proposed lowering, and the Lean theorem applies to the mathematical model. [Comparison source and runner](compare/compare.sh)
+The countdown exercises a semantic difference. At `n = 50000000`, the C prototype returns zero for the whole expression. The shipped Osprey handler substitutes zero for the division and still adds the product. The runner requires its checksum to be larger by exactly `150000000` and reports those times separately. [Comparison source and runner](compare/compare.sh)
 
 ### What each language makes you write for that line
 
-The four programs in [compare/](compare/) compute the same function and agree on every one of the 100 million inputs. This is the function body in each, copied from the files that were compiled and timed.
+The four programs in [compare/](compare/) take the same inputs and use the same overflow and zero-divisor checks. The timed comparison uses checksums. The separate [differential test](differential/run.sh) compares each of 20,736 boundary results. These are the bodies that were compiled and timed.
 
 ```osprey
 fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
@@ -218,7 +232,7 @@ The emitted-code check runs the every-iteration benchmark worker with clock read
 
 ---
 
-## Real-world elegance gallery across all 12 rules
+## Application examples for Draft 7
 
 ### 1. Financial ledger & layered recovery (Rules 1, 2, 3, 6)
 
@@ -316,7 +330,7 @@ fn withConnection<T>(pool: Pool, work: fn(Conn) -> T ! Arith) -> Result<T, Arith
 
 ### 5. Non-error early exit vs failure effects (Rule 4)
 
-Because `control abort -> never` keeps standard Plotkin–Pretnar return clauses (rather than forcing every abort into `Result`), non-error control flow stays clean and allocation-free:
+The handler returns an `Option`. The early exit uses the found item, while normal completion uses the handler's return clause.
 
 ```osprey
 effect Found<T> { control abort hit(item: T) -> never }
@@ -357,7 +371,7 @@ fn mixSample(left: int16, right: int16) -> int16 =
 
 ### 8. Four-flavor parity on the same computation (Default, ML, Python, TypeScript)
 
-All four flavors lower to the exact same handler and strict exhaustive error-matching pass with zero AST forks:
+The proposed desugaring gives all four flavors the same arithmetic handler. The expression uses a deliberate fallback when any arithmetic operation fails.
 
 ```osprey
 // Default Osprey

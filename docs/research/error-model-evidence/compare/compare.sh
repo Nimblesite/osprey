@@ -40,6 +40,8 @@ start=$(perl -MTime::HiRes=time -e 'print time')
 sum="$("$build/today")"
 end=$(perl -MTime::HiRes=time -e 'print time')
 perl -e 'printf "%-22s %.2f ns/iter  sum=%s\n", "osprey-0.39.2-handler", ($ARGV[1]-$ARGV[0])*10, $ARGV[2]' "$start" "$end" "$sum"
-if [[ $sum != "$countdown" ]]; then
-  printf 'Countdown outputs differ: checked fallback=%s, shipped handler=%s\n' "$countdown" "$sum"
+if [[ $sum != "$((countdown + 50000000 * 3))" ]]; then
+  printf 'Unexpected countdown checksum: checked fallback=%s, shipped handler=%s\n' "$countdown" "$sum" >&2
+  exit 1
 fi
+printf 'Countdown confirms operand substitution adds 150000000: checked fallback=%s, shipped handler=%s\n' "$countdown" "$sum"

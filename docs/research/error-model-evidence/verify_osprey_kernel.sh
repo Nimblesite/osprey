@@ -166,7 +166,12 @@ n, r = check_module(
     "EffectRowSoundness",
     here / "EffectRowSoundness.lean",
     require_zero_axioms=False,
-    only=["EffectRows.each_branch_gets_its_own_result"],
+    only=[
+        "EffectRows.each_branch_gets_its_own_result",
+        "EffectRows.both_keeps_the_failure_and_the_value",
+        "EffectRows.sweep_value",
+        "EffectRows.abort_in_branch_stops_the_later_branch",
+    ],
 )
 total_thms += n; total_replays += r
 
