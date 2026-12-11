@@ -94,7 +94,7 @@ after `--` to the program unchanged, including words that look like flags; under
 ```osprey
 match listGet(args(), 0) {
     Success { value } => print("first: ${value}")
-    Failure _ => print("usage: tool <name>")
+    Failure { error: _ } => print("usage: tool <name>")
 }
 ```
 
@@ -248,18 +248,13 @@ Each may be passed by name as a kernel, not only called directly.
 ```osprey
 toFloat(7)                        // 7.0
 toFloat32(0.1)                    // 0.1, the nearest binary32
-match gpuIota(1000) {
-    Success { value } => print(gpuLength(gpuMap(value, toFloat32)))
-    Failure { error } => print(error)
-}  // 1000
+fn widen(buf: GpuBuffer<int>) = gpuMap(buf, toFloat32)
 ```
 
 ```osprey-ml
 toFloat 7                         // 7.0
 toFloat32 0.1                     // 0.1, the nearest binary32
-match gpuIota 1000
-    Success value => print (gpuLength (gpuMap (value, toFloat32)))
-    Failure error => print error  // 1000
+widen (buf : GpuBuffer<int>) = gpuMap (buf, toFloat32)
 ```
 
 ### `sqrt` / `exp` / `ln` / `tanh` — [BUILTIN-MATH]

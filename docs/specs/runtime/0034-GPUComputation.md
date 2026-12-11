@@ -106,59 +106,47 @@ wte : GpuBuffer<float32> = gpuLoadTensor ("model.safetensors", "wte.weight") ?: 
 
 ## Kernels
 
-A *kernel* is the function value passed to a GPU combinator. Kernels are written as ordinary Osprey functions or lambdas — there is no separate kernel language, no annotation, and no restrictions beyond purity and the element restriction at the boundary.
+A kernel is an ordinary function or lambda over device scalars. Under [ERR-MODEL-SEVEN](../../plans/error-model.md), the five combinators below handle the kernel's `Arith` row on host and device ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)).
 
-### `gpuMap(buffer: GpuBuffer<T>, kernel: fn(T) -> U) -> GpuBuffer<U>` — [GPU-MAP]
+### `gpuMap` — [GPU-MAP]
 
-Applies `kernel` independently to every element. Because the checker proves `kernel` performs no effects, every application is independent by construction and the combinator is parallelizable without analysis. `U` must satisfy [GPU-BUFFER-ELEM].
+Maps each element independently and returns `Result<GpuBuffer<U>, ArithFault>`. `U` must satisfy [GPU-BUFFER-ELEM].
 
 ```osprey
-fn square(x) = x * x
-let squares = toGpu([1, 2, 3, 4]) |> gpuMap(square)
+fn squares(buf: GpuBuffer<int>) = gpuMap(buf, fn(x) => x * x)
 ```
 
 ```osprey-ml
-square x = x * x
-let squares = toGpu [1, 2, 3, 4] |> gpuMap square
+squares (buf : GpuBuffer<int>) = gpuMap (buf, \x => x * x)
 ```
 
-### `gpuFold(buffer: GpuBuffer<T>, initial: U, combine: fn(U, T) -> U) -> U` — [GPU-FOLD]
+### `gpuFold` — [GPU-FOLD]
 
-Reduces a buffer to one value. The accumulator must itself be a scalar ([GPU-BUFFER-ELEM]) so the reduction can execute on device hardware; a record accumulator is a compile error at the `gpuFold` call. `combine` is applied left-to-right, and that order is the contract, not a host detail: [GPU-BACKEND-HOST] is the reference semantics and [GPU-ROADMAP] holds every later backend to the host's bytes, so a device backend may reassociate a reduction only where it produces the host's exact result and must otherwise run it in the host's order. A non-associative combine therefore means the same thing on every backend — it is slower to offload, never different. On a device that order is one thread walking the buffer, so a reduction over a large buffer is written as a per-element kernel that folds each row with `fold` over a `range` and a `gpuFold` over the rows: the same two-level sum under every backend, computed in parallel. GPT-2's gradient checksums take this shape.
+Reduces a buffer into a scalar accumulator `U` and returns `Result<U, ArithFault>`. `combine` runs left to right. A device may reassociate only when it preserves the exact host outcome, including the first fault.
 
 ```osprey
-fn add(a, b) = a + b
-let total = toGpu([1, 2, 3, 4]) |> gpuFold(0, add)
+fn total(buf: GpuBuffer<int>) = gpuFold(buf, 0, fn(sum, x) => sum + x)
 ```
 
 ```osprey-ml
-add (a, b) = a + b
-total = toGpu [1, 2, 3, 4] |> gpuFold 0 add
+total (buf : GpuBuffer<int>) = gpuFold (buf, 0, \(sum, x) => sum + x)
 ```
 
-### `gpuZipWith(a: GpuBuffer<T>, b: GpuBuffer<U>, kernel: fn(T, U) -> V) -> GpuBuffer<V>` — [GPU-ZIPWITH]
+### `gpuZipWith` — [GPU-ZIPWITH]
 
-Elementwise binary combination — the primitive every vector, tensor, and particle workload builds on. The result takes the shorter operand's length, so a ragged pair truncates rather than reading past the end. The kernel is held to [GPU-KERNEL-PURE] exactly as `gpuMap`'s is.
+Combines corresponding elements through a binary kernel and returns `Result<GpuBuffer<V>, ArithFault>`. The output length is the shorter input length.
 
 ```osprey
-fn dot(xs, ys) = gpuZipWith(xs, ys, fn(x: float, y: float) => x * y)
-    |> gpuFold(0.0, fn(a: float, v: float) => a + v)
+fn dot(xs: GpuBuffer<float>, ys: GpuBuffer<float>) = {
+    use products <- andThen(gpuZipWith(xs, ys, fn(x, y) => x * y))
+    gpuFold(products, 0.0, fn(sum, x) => sum + x)
+}
 ```
 
 ```osprey-ml
-dot (xs, ys) =
-    gpuZipWith (xs, ys, \(x : float, y : float) => x * y)
-        |> gpuFold 0.0 (\(a : float, v : float) => a + v)
-```
-
-The float slots are named here only because `dot`'s own parameters are unconstrained — nothing in this definition says which element type the buffers hold. Over a buffer whose type is known, a kernel needs no annotation at all: its parameters come from the buffer ([GPU-KERNEL-ELEM-TYPING]).
-
-```osprey
-let total = toGpu([1.5, 2.5]) |> gpuFold(0.0, fn(a, v) => a + v)
-```
-
-```osprey-ml
-total = toGpu [1.5, 2.5] |> gpuFold 0.0 (\(a, v) => a + v)
+dot (xs : GpuBuffer<float>, ys : GpuBuffer<float>) =
+    use products <- andThen (gpuZipWith (xs, ys, \(x, y) => x * y))
+    gpuFold (products, 0.0, \(sum, x) => sum + x)
 ```
 
 ### `gpuIota(n: int) -> Result<GpuBuffer<int>, string>` — [GPU-IOTA]
@@ -179,11 +167,11 @@ at (m, i) = gpuGet (m, i) ?: 0.0
 rowSum (m, r) = at (m, r * 3) + at (m, r * 3 + 1)
 ```
 
-### `gpuScan(buffer: GpuBuffer<T>, initial: T, combine: fn(T, T) -> T) -> GpuBuffer<T>` — [GPU-SCAN]
+### `gpuScan(buffer: GpuBuffer<T>, initial: T, combine: fn(T, T) -> T) -> Result<GpuBuffer<T>, ArithFault>` — [GPU-SCAN]
 
 Inclusive prefix scan: element `i` of the result is `combine` folded over the source through element `i`, seeded with `initial` — so the first element is `combine(initial, src[0])`, not `src[0]`, and the result always has the source's length. Scan is *the* classic parallel primitive — segmented scans and flag vectors are how nested data parallelism flattens onto flat hardware ([Blelloch, CACM 1996](https://doi.org/10.1145/227234.227246); [NESL](https://www.cs.cmu.edu/~scandal/nesl.html)). The order contract is `gpuFold`'s: element `i` is the left-to-right fold through `i` on every backend. A device backend may substitute the work-efficient parallel scan only where it reproduces the host's exact bytes, and falls back to the sequential order where it cannot. No device form exists yet: a selected device declines `gpuScan`, and the run stops naming it ([GPU-BACKEND-DEVICE]).
 
-### `gpuFilter(buffer: GpuBuffer<T>, predicate: fn(T) -> bool) -> GpuBuffer<T>` — [GPU-FILTER]
+### `gpuFilter(buffer: GpuBuffer<T>, predicate: fn(T) -> bool) -> Result<GpuBuffer<T>, ArithFault>` — [GPU-FILTER]
 
 Stream compaction: keeps the elements the pure predicate accepts, preserving source order. The host backend fills a source-length scratch buffer and publishes the kept prefix; a device backend implements the same contract with a scan-based compaction. No device form exists yet: a selected device declines `gpuFilter`, and the run stops naming it ([GPU-BACKEND-DEVICE]).
 

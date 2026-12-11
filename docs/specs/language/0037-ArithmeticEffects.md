@@ -47,7 +47,7 @@ Constant integer expressions fold at compile time; a fold that overflows is a co
 
 ## GPU kernels — [ARITH-DEVICE-RECOVERY]
 
-A GPU combinator handles its kernel's `Arith`: `gpuMap(xs, f)` returns `Result<List<T>, ArithFault>` with no `Arith` in its row, identically on the device and the host. When several lanes fault, the `Failure` is the fault of the lowest failing index. `try` and `?:` inside a kernel mean what they mean on the host:
+A GPU combinator handles its kernel's `Arith`. For example, `gpuMap(xs, f)` returns `Result<GpuBuffer<U>, ArithFault>` on host and device. The lowest failing index determines the fault. Inside a kernel, `try` and `?:` have their usual meaning.
 
 - each `try` and each lane keeps a thread-private fault word that records only the first fault;
 - after a fault, every fallible operation returns at once with safe divisor `1`, and loops stop, so nothing runs on a made-up value;
