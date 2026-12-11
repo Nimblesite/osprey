@@ -334,6 +334,38 @@ test("reactive signals is in the Language section and its ML example is highligh
   expect(await paintedColours(code.locator(".token"))).toBeGreaterThan(1);
 });
 
+test("resumptions guide is in Language nav, renders diagram, keeps one-paragraph many section, and runs all examples", async ({ page }, testInfo) => {
+  const { executeExample } = require("./helpers");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/resumptions/");
+  const section = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Language" });
+  await expect(section.getByRole("link", { name: "Resumptions", exact: true })).toHaveClass(/active/);
+  await expect(page.locator("figure.diagram svg")).toHaveCount(1);
+  const mlCode = page.locator('pre[data-flavor="ml"] code').filter({ hasText: "chargeOrder orderId" });
+  await expect(mlCode).toHaveCount(1);
+  await expect(mlCode.locator(".token.keyword").first()).toBeAttached();
+  expect(await paintedColours(mlCode.locator(".token"))).toBeGreaterThan(1);
+  const manyParagraphs = await page.evaluate(() => {
+    const h = [...document.querySelectorAll("article h2")].find(el => el.textContent.includes("many"));
+    let count = 0;
+    for (let el = h?.nextElementSibling; el && el.tagName !== "H2"; el = el.nextElementSibling) {
+      if (el.tagName === "P") count += 1;
+    }
+    return count;
+  });
+  expect(manyParagraphs).toBe(1);
+  const txOsp = await page.locator("pre > code.language-osprey", { hasText: "fn chargeOrder" }).textContent();
+  const txMl = await page.locator("pre > code.language-osprey-ml", { hasText: "chargeOrder orderId" }).textContent();
+  const authOsp = await page.locator("pre > code.language-osprey", { hasText: "fn deleteAccount" }).textContent();
+  const authMl = await page.locator("pre > code.language-osprey-ml", { hasText: "deleteAccount target" }).textContent();
+  const txExpected = "open ord-7\ndebited ord-7\ncommit ord-7\ncharged ord-7 | blocked ord-8: maintenance mode\n";
+  const authExpected = "deleted acct-42 by ada | denied: requires admin\n";
+  expect(await executeExample(txOsp, testInfo.outputPath("resumptions/tx.osp"))).toBe(txExpected);
+  expect(await executeExample(txMl, testInfo.outputPath("resumptions/tx.ospml"))).toBe(txExpected);
+  expect(await executeExample(authOsp, testInfo.outputPath("resumptions/auth.osp"))).toBe(authExpected);
+  expect(await executeExample(authMl, testInfo.outputPath("resumptions/auth.ospml"))).toBe(authExpected);
+});
+
 for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }]) {
   test(`site menu keeps every link inside ${viewport.width}x${viewport.height}`, async ({ page }) => {
     await page.setViewportSize(viewport);

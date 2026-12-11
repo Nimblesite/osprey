@@ -304,7 +304,7 @@ let shown = {
 print(shown)
 ```
 
-A `control` operation also lets the handler stop the code that made the request, or act after it finishes; see [stopping or continuing the code that asked](#stopping-or-continuing-the-code-that-asked).
+A `control` operation also lets the handler stop the code that made the request, or act after it finishes; see [Resumptions](/docs/resumptions/) and [stopping or continuing the code that asked](#stopping-or-continuing-the-code-that-asked).
 
 `handle static` resolves a value handler at compile time, so no handler lookup happens at run time. GPT-2 uses this to choose its [CPU or GPU tensor backend](/docs/apps/#ai-and-machine-learning).
 
@@ -324,14 +324,11 @@ Integer arithmetic performs the built-in `Arith` effect on overflow and division
 
 ## Stopping or continuing the code that asked
 
-Most requests work like a function call: the handler returns an answer, and the code that asked carries on. `Files.read` is like that. Sometimes the handler needs more control. It may need to stop the work altogether, or to do something after the work has finished. Declaring the operation `control` gives its handler both choices:
-
-- **`resume(value)`** carries on with the code that asked, handing it `value`. `resume` returns only when that code has finished, so the handler can clean up afterwards.
-- **Not calling `resume`** stops the work at the request. The handler's own value becomes the result, as if the work had returned it.
+Value operations like `Files.read` return an answer and the caller carries on. Declaring an operation `control` gives the handler `resume`, letting it wrap cleanup around the caller or stop work early without exceptions; see the dedicated [Resumptions guide](/docs/resumptions/) for the full walkthrough and `control` reference.
 
 ### Example: locking the project during an install
 
-Two installs running at once on the same project would both write `osprey.lock`, so a package manager locks the project before it starts. Here `install` asks for the lock and never releases it itself:
+Here `install` asks for a project lock and never releases it itself:
 
 ```osprey
 effect ProjectLock { control acquire: fn(string) -> Unit }

@@ -88,6 +88,10 @@
           "url": "/docs/effects/"
         },
         {
+          "text": "Resumptions",
+          "url": "/docs/resumptions/"
+        },
+        {
           "text": "Reactive signals",
           "url": "/docs/reactive-signals/"
         },

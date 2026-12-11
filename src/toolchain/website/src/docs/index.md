@@ -30,6 +30,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 ## Core ideas
 
 - **[Algebraic effects](/docs/effects/)**: declare what code needs, and let the caller decide how it happens. Swap the handler in a test.
+- **[Resumptions](/docs/resumptions/)**: pause, wrap, or stop a function mid-flight with `control` and `resume`.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 
 ## Test, profile, ship
