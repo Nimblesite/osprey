@@ -39,7 +39,7 @@ task = spawn (work 41)
 answer = await task
 ```
 
-`await` returns the fiber's complete source type and never erases a `Result` channel. Host arithmetic in a spawned body reaches the enclosing `Arith` handler through the serialized `[EFFECTS-FIBER-PERFORM]` round trip, or the program is rejected ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)). Launching a selected-device kernel from a fiber retains the current [device-recovery limitation](0037-ArithmeticEffects.md#device-recovery-arith-device-recovery): a kernel fault aborts instead of reaching that handler. Each spawn site allocates a distinct capture cell. Pointer and floating-point values likewise return with their source type.
+`await` returns the fiber's complete source type and never erases a `Result`. A `spawn` body handles every abort, `once` and `many` effect it performs ([ERR-FIBER](0013-ErrorHandling.md#fibers-and-c-callbacks--err-fiber)), so a fiber that can fault is `spawn try work()`, of type `Fiber<Result<T, ArithFault>>`. Each spawn site allocates a distinct capture cell. Pointer and floating-point values likewise return with their source type.
 
 A `Fiber<T>` handle is reusable: awaiting the same completed fiber more than
 once MUST return the same `T` value on every call. For a managed `T`, every
@@ -47,6 +47,17 @@ once MUST return the same `T` value on every call. For a managed `T`, every
 value MUST NOT invalidate a later await. A fiber's result is released with the
 fiber, when nothing can await it again ([CONCURRENCY-FIBER-LIFETIME]); it MUST
 NOT be released while any handle to the fiber is still held.
+
+## Deadlines and divergence [ERR-DEADLINE]
+
+Code that can run for ever is not algebraic. Divergence is the effect `div`: a function has it when it loops or recurses without a decreasing argument the checker sees, calls a `div` function, or calls an `extern` not declared total. The check is conservative.
+
+- An algebraic body needs no deadline: `spawn e` is `Fiber<T>`.
+- A `div` body needs `spawn(deadline: d) e`, of type `Fiber<Result<T, DeadlineExceeded>>`, or the long-lived `spawnDaemon(token) e`. An undated `spawn` of a `div` body is a compile error.
+- `div` code polls a monotonic clock at every loop back-edge and call. At or after the deadline it raises the sealed deadline abort, which runs pending `finally` clauses and ends the fiber. Expiry wins a tie with return.
+- Osprey's blocking primitives (`recv`, `select`, `await`, `sleep`, runtime I/O) wake at the deadline. An opaque C call cannot be preempted once entered.
+- The deadline belongs to the fiber: cloning or resuming a continuation spends budget and is allowed only before the deadline.
+- Handler arms, `finally` clauses, C callbacks and GPU kernels reject `div`.
 
 ## How many fibers and channels [CONCURRENCY-HANDLES]
 

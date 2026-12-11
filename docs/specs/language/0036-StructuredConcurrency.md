@@ -146,25 +146,15 @@ Osprey handles every other expected condition, as a case the compiler checks.
 
 ### Deadlines and races — [CANCEL-DEADLINE]
 
-Timeouts and races are derived forms — sugar over a scope plus `cancel`,
-with no additional runtime authority:
+A deadline belongs to a fiber: `spawn(deadline: d) e` ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). `DeadlineExceeded` is ordinary data, so `?:` and `match` apply.
 
-```ebnf
-withinExpr ::= "within" "(" expr ")" blockExpr
-```
-
-- `within(ms) { ... } -> Result<T, TimedOut>` runs its block in a new scope
-  with a deadline. On expiry the runtime cancels the scope's children and the
-  block's pending suspension, waits for finalizers, and the expression
-  evaluates to the `TimedOut` error value. A timeout is expected failure —
-  ordinary data, so `?:` and `match` apply.
 - `race(a: Fiber<T>, b: Fiber<T>) -> T` waits for the first fiber to complete
   `Done` and cancels the other. It is specified over the channel-selection
   primitive of [CONCURRENCY-SELECT](0011-LightweightFibersAndConcurrency.md#choosing-among-channel-operations-concurrency-select) and MUST define
   deterministic-mode tie-breaking with it.
 
 ```osprey
-let page = within(500) { fetch(url) } ?: cachedPage
+let page = await(spawn(deadline: 500ms) fetch(url)) ?: cachedPage
 
 let nearest = scope {
     race(spawn probe(mirrorA), spawn probe(mirrorB))
@@ -172,8 +162,6 @@ let nearest = scope {
 ```
 
 ```osprey-ml
-page = (within 500 (fetch url)) ?: cachedPage
-
 nearest = scope
     race (spawn (probe mirrorA)) (spawn (probe mirrorB))
 ```
