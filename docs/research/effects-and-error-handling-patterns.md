@@ -46,7 +46,7 @@ Admission and completion are short, serialized value operations. Each change bet
 
 ### Reference algorithm [RESILIENCE-ALGORITHM]
 
-Target Osprey uses [#530 block branches](../plans/ml-conditional-syntax.md), typed failures, timed fibers and a budgeted HTTP adapter (`httpGetWithin`). The local finalizer abandons any still-live probe. Only `DeadlineExceeded` from the timed fiber becomes `TimedOut` at the await boundary.
+This example targets [structured concurrency](../specs/language/0036-StructuredConcurrency.md#scopes-own-fibers--cancel-scope) and a budgeted HTTP adapter. The worker scope is inside the breaker and client lifetimes, so it drains on return or cancellation before either closes. A worker's finalizer abandons any still-live probe. `awaitRemote` maps only a timed worker's `DeadlineExceeded`; ordinary cancellation still unwinds.
 
 **Library `@osprey/resilience`, written once:**
 
@@ -56,7 +56,7 @@ type Decision = Retryable | Terminal | Rejected
 type RemoteError<E> = TimedOut | CircuitOpen | CallFailed { error: E }
 type Circuit = Closed { gen: int, failures: int } | Open { gen: int, until: int }
     | HalfOpen { gen: int, owner: int } | Exhausted
-type Policy = { budgetMs: int, maxAttempts: int, baseDelayMs: int, maxDelayMs: int, threshold: int, cooldownMs: int }
+export type Policy = { budgetMs: int, maxAttempts: int, baseDelayMs: int, maxDelayMs: int, threshold: int, cooldownMs: int }
 type Permit = { gen: int, policy: Policy, end: int, probe: bool }
 type Admission = Admitted { permit: Permit } | Expired | Refused
 type Ticket = Issued { value: int } | NoTicket
@@ -69,6 +69,15 @@ effect Breaker {
 }
 
 effect CallScope { enter: fn() -> Unit }
+
+export fn withCleanup(release, work) = {
+    handle CallScope {
+        enter => {}
+        finally => release()
+    }
+    perform CallScope.enter()
+    work()
+}
 
 fn advance(gen, build) = {
     let next = satAdd(gen, 1)
@@ -188,11 +197,7 @@ fn retryOrStop(classify, request, permit, n, delay, error) = {
 }
 
 fn runAdmitted(started, ticket, classify, request) = {
-    handle CallScope {
-        enter => {}
-        finally => perform Breaker.complete(ticket, Abandoned)
-    }
-    perform CallScope.enter()
+    use <- withCleanup(fn() => perform Breaker.complete(ticket, Abandoned))
     match perform Breaker.admit(ticket, started) {
         Expired => Failure { error: TimedOut }
         Refused => Failure { error: CircuitOpen }
@@ -217,17 +222,18 @@ export fn awaitRemote(worker) = match await(worker) {
     Failure { error: DeadlineExceeded } => Failure { error: TimedOut }
 }
 
-type HttpError = TransientTransport { message: string }
-    | TerminalTransport { message: string } | Status { code: int }
+type TransportFault = TransientTransport { message: string } | TerminalTransport { message: string }
+type HttpError = Transport { cause: TransportFault } | Status { code: int }
 
+/// The adapter returns Result<int, TransportFault>; the int is an HTTP status.
 export fn getWithin(client, path, ms) = match httpGetWithin(client, path, "", ms) {
-    Failure { error } => Failure { error: error }
+    Failure { error } => Failure { error: Transport { cause: error } }
     Success { value } => if value >= 200 && value <= 299 { Success { value: value } } else { Failure { error: Status { code: value } } }
 }
 
 export fn classifyGet(error) = match error {
-    TransientTransport { message: _ } => Retryable
-    TerminalTransport { message: _ } => Terminal
+    Transport { cause: TransientTransport { message: _ } } => Retryable
+    Transport { cause: TerminalTransport { message: _ } } => Terminal
     Status { code } => if code == 429 || code == 502 || code == 503 || code == 504 { Retryable }
         else if code >= 500 { Terminal }
         else { Rejected }
@@ -240,24 +246,32 @@ export fn classifyGet(error) = match error {
 ```osprey
 import resilience::*
 
-let policy = { budgetMs: 2000, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 800, threshold: 5, cooldownMs: 30000 }
+let policy = Policy { budgetMs: 2000, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 800, threshold: 5, cooldownMs: 30000 }
+
+fn closeClient(client) = {
+    let _ = discardError(httpCloseClient(client))
+    {}
+}
 
 fn main() = match httpCreateClient("http://127.0.0.1:8080", 2000) {
     Failure { error } => print("no client: ${error}")
     Success { value } => {
+        use <- withCleanup(fn() => closeClient(value))
         use <- breaker(policy)
-        let flaky = spawn(deadline: policy.budgetMs) resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/503", ms))
-        let users = spawn(deadline: policy.budgetMs) resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/200", ms))
-        print("flaky: ${toString(awaitRemote(flaky))}\nusers: ${toString(awaitRemote(users))}")
+        scope {
+            let flaky = spawn(deadline: policy.budgetMs) resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/503", ms))
+            let users = spawn(deadline: policy.budgetMs) resilientCall(classifyGet, fn(ms) => getWithin(value, "/status/200", ms))
+            print("flaky: ${toString(awaitRemote(flaky))}\nusers: ${toString(awaitRemote(users))}")
+        }
     }
 }
 ```
 
-Validate a positive budget, attempt limit and breaker threshold, and nonnegative delays and cooldown when constructing the policy.
+Validate a positive budget, attempt limit and breaker threshold, and nonnegative delays and cooldown when constructing the policy. The app closes only the client ID returned by its successful open.
 
 ## Acceptance [EFFECT-WORKFLOW-ACCEPTANCE]
 
 - [ ] Check a resource-owning helper on normal return, arithmetic failure and a different abort. Prove release exactly once and that unrelated aborts keep unwinding.
 - [ ] Prove the state transitions in the Osprey kernel, including simultaneous admission at cooldown, stale completion, cancellation and successful recovery.
 - [ ] Prove the budget arithmetic and show via a controlled clock that expiry wins at equality, retries stay within the attempt limit and non-retryable failures issue a single request.
-- [ ] Exercise a local HTTP fixture for 503 then 200, a delayed response and a cancelled half-open probe. Verify outbound request counts, resource cleanup and which transport stages honor the deadline before publishing a hard timeout claim.
+- [ ] Exercise a local HTTP fixture for 503 then 200, a delayed response and a cancelled half-open probe. Verify outbound request counts and that cancellation drains workers before closing the client. Cover each transport stage before claiming a hard timeout.

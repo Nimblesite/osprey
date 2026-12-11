@@ -19,7 +19,7 @@ The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e-
 | 3 | [GPU](#gpu) | Abort lowering | C |
 | 4 | [Effects](#effects) | Abort lowering | B |
 | 5 | [Fibers, C callbacks and deadlines](#fibers-c-callbacks-and-deadlines) | Effects | C |
-| 6 | [Workflow examples](#workflow-examples) | Results, `try`, Effects, Fibers | A |
+| 6 | [Workflow examples](#workflow-examples) | Results, `try`, Effects, Fibers, structured concurrency | A |
 | 7 | [Docs and gate](#docs-and-gate) | all | A |
 
 ## Continuation surface
@@ -83,7 +83,7 @@ The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e-
 
 ## Workflow examples
 
-- [ ] Wire [EFFECTS-WORKFLOW](../specs/language/0017-AlgebraicEffects.md) examples into the corpus. Exercise scoped resources through `use`, explicit failures and value effects, and timed workers with a controlled clock and transport. Verify cleanup and retry behavior against [the workflow proofs](../research/error-model-evidence/WorkflowProofs.lean). Gate the HTTP example on the transport stages in its [worked design](../research/effects-and-error-handling-patterns.md#retry-and-time-resilience-retry).
+- [ ] Run [EFFECTS-WORKFLOW](../specs/language/0017-AlgebraicEffects.md) examples in the corpus. Exercise `use`, value effects and typed failures. For timed workers, use a controlled clock and transport to verify [the workflow proofs](../research/error-model-evidence/WorkflowProofs.lean) and the [structured concurrency plan](algebraic-effects-and-structured-concurrency.md#structured-concurrency): scope drains children before resource release, cancellation abandons an undelivered permit, and only deadline expiry returns typed timeout. Gate HTTP on the [transport checks](../research/effects-and-error-handling-patterns.md#retry-and-time-resilience-retry).
 
 ## Docs and gate
 
