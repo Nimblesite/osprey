@@ -1,7 +1,9 @@
-// REAL LIVE APPLE METAL EXECUTION HARNESS for Osprey [ERR-MODEL-SEVEN] Rule 10!
+// REAL LIVE APPLE METAL EXECUTION HARNESS for Osprey [ERR-MODEL-SEVEN] Rule 10.
 // Compiles and executes the Lean-proved GPU `try` / `?:` / `fold` / portable 32-bit
-// chunked `atomic_min` lowering ON REAL APPLE METAL GPU HARDWARE, asserting exact
-// bit-for-bit, fault-for-fault parity with sequential Host semantics!
+// chunked `atomic_min` lowering on Apple Metal hardware, checking selected fault-order
+// lanes, three concurrent multi-lane fault schedules, and an 8.39M-lane throughput
+// harness (general parity is proved in GpuTryProofs.lean; 262,144 chunk/order cases
+// are tested exhaustively in bench_gpu_u32_pack.c).
 //
 // Build & run (into $TMPDIR, never inside git):
 //   clang -O2 -fobjc-arc -framework Metal -framework Foundation \

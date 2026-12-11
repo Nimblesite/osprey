@@ -13,7 +13,7 @@ bash docs/research/error-model-evidence/compare/verify_emitted_price.sh # checke
 bash scripts/proof/safety-ir-lean.sh "$(command -v osprey)" # Osprey-emitted checked-arithmetic IR
 ```
 
-Binaries go to a temporary folder and are removed. On 11 December 2026, on Apple M4 Max with Osprey 0.39.2 and Lean 4.25.0, `run_all.sh` checked all 177 theorems in the six top-level Lean files. The fiber gate completed 99 axiom-free replays across the GC, ARC and WebAssembly kernels and rejected 11 broken models. The emitted prototype gate uses the repository compiler by default or the compiler specified by `OSPREY_BIN`.
+Binaries go to a temporary folder and are removed. On 11 December 2026, on Apple M4 Max with Osprey 0.39.2 and Lean 4.25.0, `run_all.sh` checked all 201 theorems in the seven top-level Lean files. The fiber gate completed 99 axiom-free replays across the GC, ARC and WebAssembly kernels and rejected 11 broken models. The emitted prototype gate uses the repository compiler by default or the compiler specified by `OSPREY_BIN`.
 
 The cross-rule replay checked 89 named theorems on each of the GC, ARC and WebAssembly kernels. All 43 theorems in the core module used no axioms. Five targeted mutants failed in their expected theorems. The nominal-classification proof takes the count of distinct covered cases as input. The separate `TrySurfaceProofs.lean` model checks case membership explicitly.
 

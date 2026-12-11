@@ -10,7 +10,7 @@ bash docs/research/error-model-evidence/compare/compare.sh
 bash docs/research/error-model-evidence/compare/verify_emitted_price.sh
 ```
 
-The runner checks the six top-level Lean models, builds the prototype benchmarks (including live Apple M4 Max Metal GPU throughput) and prints every release-probe outcome. The Osprey proof-kernel scripts replay headline and cross-rule theorems (including emitted Clang LLVM IR through `ir_lean`) on GC, ARC and WebAssembly and reject deliberately broken mutants.
+The runner checks the seven top-level Lean models, builds the prototype benchmarks (including live Apple M4 Max Metal GPU throughput) and prints every release-probe outcome. The Osprey proof-kernel scripts replay headline and cross-rule theorems (including emitted Clang LLVM IR through `ir_lean`) on GC, ARC and WebAssembly and reject deliberately broken mutants.
 
 ---
 
@@ -64,7 +64,7 @@ The runner checks the six top-level Lean models, builds the prototype benchmarks
 
 The Osprey checked-arithmetic gate verified 18 theorems in each kernel, including four `tryMulAdd` outcomes and a ledger theorem for every successful interpreter run of that function. Three optimized-IR mutations were rejected at nine named theorem sites. The coverage crosscheck includes `tryMulAdd` and records 743 of 26,271 emitted instructions across 17 proved functions. It checks a composition of existing checked operations. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Gate](../../../scripts/proof/safety-ir-lean.sh)
 
-The parser, type-and-row checker, GPU state machine, and fiber scheduler results apply to formal models. The checked-expression prototype also has seven boundary proofs over Clang-generated LLVM. Two arithmetic equivalence theorems justify the interpreter operations used by those checks. The implementation must connect each new rule to Osprey-generated code and update the proof-coverage floor.
+The parser, type-and-row checker, GPU state machine, and fiber scheduler results apply to formal models. The C prototypes also have fifteen proofs over Clang-generated LLVM: seven checked-expression boundary proofs and eight deadline poll/result-commit proofs. Two arithmetic equivalence theorems justify the interpreter operations used by those checks. The implementation must connect each new rule to Osprey-generated code and update the proof-coverage floor.
 
 ---
 
