@@ -1,0 +1,13 @@
+// [ERR-MODEL-SEVEN-EXAMPLES] What osprey 0.39.2 makes you write today for the same expression:
+// one handler arm per fault, each inventing the fallback, and no way to get the fault as a value.
+fn price(a, b, c, d) = {
+    handle Arith {
+        overflow _ _ _ _ => 0
+        remainderByZero _ => 0
+    }
+    a * b + intDiv(c, d)
+}
+
+fn go(n, acc) = if n <= 0 { acc } else { go(wrapSub(n, 1), wrapAdd(acc, price(n, 3, n, wrapSub(n, 50000000)))) }
+
+fn main() = print("${go(100000000, 0)}")
