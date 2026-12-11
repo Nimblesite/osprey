@@ -563,7 +563,7 @@ An abort is lowered by bubbling, as Koka's C backend lowers every yield (Xie and
 
 ## Device kernels — [ERR-MODEL-DEVICE]
 
-A device cannot run an arm or build a payload; it has a fault word. After a dispatch that set it, the GPU combinator call performs `Arith` on the host with `InKernel { kernel }`, replacing the abort in [ARITH-DEVICE-RECOVERY](../specs/language/0037-ArithmeticEffects.md#device-recovery-arith-device-recovery).
+A device cannot run an arm or build a payload; it has a fault word. After a dispatch that set it, the GPU combinator call performs `Arith` on the host with `InKernel { kernel }`, replacing the abort in [ARITH-DEVICE-RECOVERY](../specs/language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery).
 
 Every backend reports `InKernel`, the host backend included, so the answer is the same bytes everywhere. The kind is not reported because it is not well defined on a device: in `gpuFold` and `gpuScan` a faulted lane feeds the reduction, and the values computed from it can raise faults of other kinds that the host, stopping at the first, never sees. Whether *any* fault occurred is well defined, since a spurious fault needs a real one first. Device code after the first fault computes on a wrong value; nothing observes it, because a kernel is pure and bounded and its result is discarded.
 

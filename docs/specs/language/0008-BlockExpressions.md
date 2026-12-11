@@ -55,25 +55,13 @@ block without one yields `Unit`.
 
 ## Discarded values [BLOCK-DISCARD]
 
-A statement runs for its effects and its value is thrown away, so a statement's
-type must be `Unit`. Any other type is a compile error naming the type and
-pointing at the statement:
+A statement in a block, lambda or file scope must have type `Unit`. An unused
+`Result` follows [ERR-LINT-UNUSED](0013-ErrorHandling.md#handling-a-failure--err-match).
+For other known types, report a compile error at the statement:
 
 ```
 a `int` value cannot be discarded; bind it with `let _ =` if that is deliberate, or remove the statement
 ```
-
-A discarded `Result` keeps its own wording, because there the fix is to handle
-the error channel rather than to bind the value
-([ERROR-RESULT-DISCARD](0013-ErrorHandling.md#discarding-a-result--error-result-discard)):
-
-```
-an unhandled `Result` cannot be discarded; use `match` or `?:`
-```
-
-The rule reaches every statement position — inside a block, inside a lambda
-body, and at file scope — because the value is equally lost in all of them. The
-trailing expression is not a statement and is never subject to it.
 
 ### Discarding on purpose
 

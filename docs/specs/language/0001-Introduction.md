@@ -14,10 +14,8 @@ Osprey is a statically typed functional language built around algebraic effects.
 
 ## Failure safety — [FAILURE-EXPLICIT]
 
-Every operation that can fail MUST expose that possibility in its static type,
-either as `Result<T, E>` or as an algebraic effect that is discharged by a
-statically known handler. A language operation MUST NOT panic, silently wrap,
-substitute a zero value, or erase an error in order to produce a plain `T`.
+Every failure appears in the static type as `Result<T, E>` with a declared
+error type or as a typed abort in the effect row. See [Error Handling](0013-ErrorHandling.md).
 
 Osprey has no panic, abort or exit operation, and none may be added: no
 builtin, prelude function, runtime entry point or `extern` binding may end the
@@ -30,14 +28,8 @@ yields an `int`, that value is the process exit status, truncated by the
 operating system to its status width; any other `main` and a program without a
 `main` exit `0`. A failed test outranks `main`'s status ([TESTING-EXIT]).
 
-There is no implicit conversion from `Result<T, E>` to `T`. In particular,
-bindings and assignments, function arguments (including concurrency
-operations), comparisons, interpolation, function-value calls, and declared
-scalar returns preserve the `Result` wrapper or are rejected. A caller obtains
-a `T` only by exhaustively matching the `Result` or by supplying an explicit
-fallback with `?:`.
-
-Arithmetic uses plain numeric values and never traps or wraps silently: a fault is an abort of the sealed `Arith` effect, and `try` turns it into a `Result` ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+`try` turns a sealed `Arith` abort into a `Result`; `?:` supplies an explicit
+fallback ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked)).
 
 Raw foreign declarations may expose a C integer status as ABI data. Safe
 Osprey-facing APIs MUST translate a failing status into `Result` or a typed
