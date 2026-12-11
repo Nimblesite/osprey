@@ -26,7 +26,7 @@ The quotations for these are in the plan under [What the literature says, quoted
 
 ## Checked after the plan's section was written
 
-These twelve were first cited by NeonFx in paraphrase. Each PDF has now been opened directly and checked; every quotation below is copied word for word from that PDF.
+The entries below were checked against their primary PDFs. Direct quotations use the wording in those files.
 
 **Xie and Leijen, "Generalized Evidence Passing for Effect Handlers", ICFP 2021 ([doi:10.1145/3473576](https://doi.org/10.1145/3473576)).** "we present a sequence of refinements of algebraic effects, going via multi-prompt delimited control, generalized evidence passing, yield bubbling, and finally a monadic translation into plain lambda calculus which can be compiled efficiently to many target platforms." Supports passing an explicit context and bubbling an abort outward, which is the lowering measured in [examples.md](examples.md#measured-lowering-costs). It does not measure Osprey.
 
