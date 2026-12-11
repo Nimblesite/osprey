@@ -490,25 +490,16 @@ twice : int -> Result<int, ArithFault>
 twice n = checkedMul (n, 2)
 ```
 
-### `random() -> int` — [BUILTIN-RANDOM]
+### `random() -> Result<int, string>` — [BUILTIN-RANDOM]
 A cryptographically-secure uniform random non-negative integer in `[0, 2^63-1]`,
 drawn fresh from the operating system's CSPRNG (`arc4random_buf` on macOS/BSD,
 `getrandom(2)` on Linux, falling back to `/dev/urandom`, `rand_s` on Windows,
 `getentropy` on wasm). It carries no userspace seed or state, so calls are not
-reproducible.
-
-A draw either carries OS entropy or the process stops. `random()` answers `int`,
-not `Result<int, string>`, so a source that cannot supply the bytes has nowhere to
-report — and a predictable value returned from this call is undetectable by the
-caller and worst exactly where it matters, since the WebSocket handshake nonce
-draws from it too. When no source can fill the request the runtime prints
-`FATAL: the OS entropy source gave <n> of the <m> bytes random() needs` and
-aborts; it never substitutes zeros or leaves the caller's word unwritten. On the
-supported platforms no source fails, so this is unreachable in practice and is
-reached in the test suite only by taking the source away.
+reproducible. When no source can fill the request it returns `Failure` naming
+the shortfall; it never returns zeros or a predictable value.
 
 ```osprey
-let token = random()        // e.g. 7240982340198 (varies every call)
+let token = random() ?: 0   // e.g. 7240982340198 (varies every call)
 fn coinFlip() = randomBelow(2) ?: 0   // 0 or 1
 ```
 
@@ -1070,9 +1061,9 @@ let result = spawnProcess("echo 'Hello'", processEventHandler)
 
 The callback may be any function value, including a lambda that captures its surroundings. A named function is passed as its code pointer; any other function value is passed as its closure, and the runtime calls the closure with its environment. The closure stays alive until `cleanupProcess` releases the handle, because the monitor thread may still call it. Before this, a lambda passed here was called as if it were plain code and the program crashed.
 
-### `awaitProcess(processId: int) -> int`
-Waits for process completion and returns the exit code, or `-1` if the handle
-is outside the valid range or has no process.
+### `awaitProcess(processId: int) -> Result<int, string>`
+Waits for process completion and returns the exit code, or `Failure` if the
+handle is outside the valid range or has no process.
 
 ### `cleanupProcess(processId: int) -> Unit`
 Releases process resources.
@@ -1080,40 +1071,39 @@ Releases process resources.
 ### Failure and resource release — [BUILTIN-PROCESS-FAILURE]
 
 `spawnProcess` yields `Success` only for a handle a monitor is already
-watching; every other outcome is `Failure`. The runtime distinguishes them as
-`-1` a missing command or callback, `-2` the handle space is used up, `-3` the
-process record could not be allocated, `-4` a pipe could not be opened, `-5`
-the monitor thread could not be started, and `-6` the process could not be
-created. The argument check runs before the capacity check, so a call that is
-both malformed and unaffordable reports `-1`.
+watching; every other outcome is `Failure`. The `Failure` names the cause: a missing command or callback, the handle space
+used up, the process record not allocated, a pipe not opened, the monitor
+thread not started, or the process not created. The argument check runs before
+the capacity check, so a call that is both malformed and unaffordable reports
+the missing argument.
 
 Every failing path leaves the process as the call found it: no descriptor
 opened for the attempt stays open, no child stays unreaped, no table slot stays
 occupied, and a later `spawnProcess` succeeds once the condition clears. A
 failed spawn does consume a handle number — handle numbers only ever increase —
 but never a table slot. `awaitProcess` on a handle whose slot was released
-returns `-1`.
+returns `Failure`.
 
 ### Slot reuse — [BUILTIN-PROCESS-RECYCLE]
 
-The runtime holds at most 1000 unreleased processes at once, not 1000 over the program's life. Handle numbers keep increasing, and a handle lives in slot `handle mod 1000`, so `cleanupProcess` frees a slot that a later, larger handle reuses. A released handle stays dead: `awaitProcess` on it returns `-1` even after its slot holds another process. `-2` means every slot holds a process that was never released. A long-running program, such as a server that runs `git` for each request, can spawn for as long as it releases what it spawns. Before this, the 1000th spawn of the program's life failed with `-2` even when every slot was free.
+The runtime holds at most 1000 unreleased processes at once, not 1000 over the program's life. Handle numbers keep increasing, and a handle lives in slot `handle mod 1000`, so `cleanupProcess` frees a slot that a later, larger handle reuses. A released handle stays dead: `awaitProcess` on it returns `Failure` even after its slot holds another process. A full table means every slot holds a process that was never released. A long-running program, such as a server that runs `git` for each request, can spawn for as long as it releases what it spawns. Before this, the 1000th spawn of the program's life failed even when every slot was free.
 
 ### Shell-free argv execution — [BUILTIN-PROCESS-ARGV]
 
 ```osprey
 runArgv(program: string, args: List<string>, cwd: string) -> Result<int, string>
-runStatus(handle: int) -> int
-runStdout(handle: int) -> string
-runStderr(handle: int) -> string
+runStatus(handle: int) -> Result<int, string>
+runStdout(handle: int) -> Result<string, string>
+runStderr(handle: int) -> Result<string, string>
 runFree(handle: int) -> Result<int, string>
 ```
 
-`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Failure` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `-1` from `runStatus` and `runFree` (as `Failure`), and `""` from `runStdout` and `runStderr`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Failure` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `Failure` from all four. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
 
 ```osprey
 match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
     Success { value } => {
-        print("status=${toString(runStatus(value))} out=${trim(runStdout(value))}")
+        print("status=${runStatus(value) ?: -1} out=${trim(runStdout(value) ?: "")}")
         let _ = runFree(value)
     }
     Failure { error } => print(error)
@@ -1129,7 +1119,7 @@ A `.bat` or `.cmd` script only runs through `cmd.exe`, and `cmd.exe` re-parses i
 ```osprey
 jsonParse(text: string) -> Result<int, string>
 jsonGet(document: int, path: string) -> Result<string, string>
-jsonLength(document: int, path: string) -> int
+jsonLength(document: int, path: string) -> Result<int, string>
 jsonFree(document: int) -> Result<int, string>
 ```
 
@@ -1137,7 +1127,7 @@ jsonFree(document: int) -> Result<int, string>
 keys and bracketed array indices, such as `user.items[0].name`; `""` addresses
 the root. `jsonGet` converts a string, number, boolean, or null scalar to a
 string and returns `Failure` for an invalid path, handle, array, or object.
-`jsonLength` returns an array length or object member count and returns `-1`
+`jsonLength` returns an array length or object member count, or `Failure`
 for an invalid path, handle, or scalar. A successful handle must be released
 once with `jsonFree`; an invalid handle or double free returns `Failure`.
 
@@ -1272,8 +1262,8 @@ reported at its object's opening brace. A text that is absent entirely reports
 ```osprey
 termReadKey() -> Result<string, string>
 termRawMode(enabled: int) -> Unit
-termCols() -> int
-termRows() -> int
+termCols() -> Result<int, string>
+termRows() -> Result<int, string>
 termClear() -> int
 termMoveCursor(row: int, column: int) -> int
 termHideCursor() -> int
@@ -1284,11 +1274,11 @@ On POSIX terminals, `termRawMode(1)` disables canonical input and echo and
 enters the alternate screen; `termRawMode(0)` restores the saved mode and
 screen. Its native status is not exposed. `termReadKey` returns normalized key
 names such as `Enter`, `Up`, or `Ctrl-C`, or the literal input byte.
-`termCols` and `termRows` return `-1` when the terminal size is unavailable.
+`termCols` and `termRows` return `Failure` when the terminal size is unavailable.
 The remaining functions write ANSI control sequences and return `0`; cursor
 coordinates below `1` are clamped to `1`. Windows implementations return
-`Failure` from `termReadKey`, do nothing for raw mode, and return `-1` from the
-integer functions.
+`Failure` from `termReadKey`, `termCols` and `termRows` and do nothing for the
+rest.
 
 ## Collection Functions
 

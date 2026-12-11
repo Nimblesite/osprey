@@ -102,15 +102,15 @@ A named top-level function or capture-free lambda passed to `extern fn` lowers t
 The native HTTP archive holds a protocol-agnostic TLS client for libraries that speak their own wire format. It and the file server and render below are compiler builtins with C signatures the compiler fixes, so a package declares no raw `extern` and the registry can classify each one ([PACKAGE-CAPABILITY-CONFINEMENT]): the TLS session, `netLocalAddress` and the file server are network reach, refused by `--no-http`; the render spawns ffmpeg, so `--sandbox` refuses it; and `--no-fs` refuses the two that read a file, `fileServerStart` and `mediaRender`. Every native archive, desktop and mobile, carries them; wasm32 refuses all ten. Bytes cross the boundary as lowercase hex text, two characters per byte, because an Osprey string cannot hold a NUL byte.
 
 ```osprey
-fn tlsConnect(host: string, port: int, timeoutMs: int) -> int
-fn tlsSendHex(handle: int, hex: string) -> int
-fn tlsRecvHex(handle: int, count: int, timeoutMs: int) -> string
-fn tlsStatus(handle: int) -> int
-fn tlsClose(handle: int) -> int
-fn netLocalAddress(host: string, port: int) -> string
+fn tlsConnect(host: string, port: int, timeoutMs: int) -> Result<int, string>
+fn tlsSendHex(handle: int, hex: string) -> Result<int, string>
+fn tlsRecvHex(handle: int, count: int, timeoutMs: int) -> Result<string, string>
+fn tlsStatus(handle: int) -> Result<int, string>
+fn tlsClose(handle: int) -> Result<int, string>
+fn netLocalAddress(host: string, port: int) -> Result<string, string>
 ```
 
-`tlsConnect` requires a nonempty host, a port from 1 through 65535 and a timeout from 1 through 60000 milliseconds; invalid arguments return `-1` before resolution or connection, on desktop and mobile. It returns a handle of at least 1, or a negative reason: `-1` bad argument, `-2` the host does not resolve, `-3` no socket, `-4` refused or timed out, `-5` all 64 sessions in use, `-6` no TLS context, `-7` handshake failed. `tlsSendHex` returns `0`, `-1` for an unknown handle, `-2` for text that is not hex, or `-3` when the write failed. `tlsRecvHex` returns exactly `count` bytes, or `""` when they did not all arrive in time. `tlsStatus` then gives `0` ok, `1` timed out, `2` the peer closed, `3` failed, or `-1` for an unknown handle. A timed-out read keeps the bytes it has, so the next read of the same count resumes the frame. `netLocalAddress` names the local IPv4 interface that routes to a host, or `""`. A program that names any of these links the HTTP archive and OpenSSL. `src/toolchain/compiler/runtime/net_runtime_tests.c` tests each result code against a loopback OpenSSL server.
+`tlsConnect` requires a nonempty host, a port from 1 through 65535 and a timeout from 1 through 60000 milliseconds; invalid arguments fail before resolution or connection, on desktop and mobile. It returns a handle of at least 1, or `Failure` naming the reason: bad argument, the host does not resolve, no socket, refused or timed out, all 64 sessions in use, no TLS context, or handshake failed. `tlsSendHex` returns `0`, or `Failure` for an unknown handle, text that is not hex, or a failed write. `tlsRecvHex` returns exactly `count` bytes, or `Failure` when they did not all arrive in time. `tlsStatus` then gives `0` ok, `1` timed out, `2` the peer closed or `3` failed, and `Failure` for an unknown handle. A timed-out read keeps the bytes it has, so the next read of the same count resumes the frame. `netLocalAddress` names the local IPv4 interface that routes to a host, or returns `Failure`. A program that names any of these links the HTTP archive and OpenSSL. `src/toolchain/compiler/runtime/net_runtime_tests.c` tests each failure reason against a loopback OpenSSL server.
 
 `[FFI-TLS-UNVERIFIED]` The session does not verify the peer. It exists for local devices with self-signed certificates, such as a Cast device on port 8009. `httpCreateClient` keeps mandatory verification for `https://` ([HTTP-STATUS-CLIENT](../runtime/0014-HTTP.md#status-only-client-http-status-client)).
 
@@ -119,11 +119,11 @@ fn netLocalAddress(host: string, port: int) -> string
 `httpListen` returns the body as an Osprey string, which cannot carry a NUL byte, so it cannot serve media. The same archive serves one file instead:
 
 ```osprey
-fn fileServerStart(path: string, contentType: string, address: string) -> int
-fn fileServerStop(port: int) -> int
+fn fileServerStart(path: string, contentType: string, address: string) -> Result<int, string>
+fn fileServerStop(port: int) -> Result<int, string>
 ```
 
-`fileServerStart` binds a fresh port on `address` and returns it, or `-1` bad argument, `-2` the path is not a readable regular file, `-3` all 16 servers in use, `-4` the address cannot be bound, `-5` no accept thread. The file is served at `/media` only, one thread per connection. GET returns `200` with the whole file, or `206` with `Content-Range` for `Range: bytes=start-` or `bytes=start-end` (an end past the file is clamped). A start past the end gives `416`. HEAD sends headers only. Any other path gives `404`, any other method `405`, and a malformed request line `400`. `fileServerStop` returns `0`, or `-1` when no server runs on that port.
+`fileServerStart` binds a fresh port on `address` and returns it, or `Failure` naming the reason: bad argument, the path is not a readable regular file, all 16 servers in use, the address cannot be bound, or no accept thread. The file is served at `/media` only, one thread per connection. GET returns `200` with the whole file, or `206` with `Content-Range` for `Range: bytes=start-` or `bytes=start-end` (an end past the file is clamped). A start past the end gives `416`. HEAD sends headers only. Any other path gives `404`, any other method `405`, and a malformed request line `400`. `fileServerStop` returns `0`, or `Failure` when no server runs on that port.
 
 `[FFI-FILE-SERVER-FOLDER]` When `path` is a folder, the server serves the files in it by name: `/<name>` answers that file, typed by its extension (`.m3u8` as `application/vnd.apple.mpegurl`, `.ts` as `video/mp2t`, anything else as `application/octet-stream`). Ranges, HEAD and the status codes are the same as for one file. A name containing a slash, backslash or colon, or starting with a dot, gives `404` on every platform. A symbolic link found at lookup gives `404`; on Windows the lookup refuses any reparse point. A folder request must never read outside the served folder, even if an entry changes during the request. A name that does not exist yet is waited for, for up to 120 seconds, because a renderer may still be writing it. Stopping the server ends the wait.
 
@@ -134,11 +134,11 @@ fn fileServerStop(port: int) -> int
 A Cast receiver shows still artwork for audio. A sender that wants the TV to move with the music sends video instead, rendered by the same archive:
 
 ```osprey
-fn mediaRender(audio: string) -> string
-fn mediaUnrender(folder: string) -> int
+fn mediaRender(audio: string) -> Result<string, string>
+fn mediaUnrender(folder: string) -> Result<int, string>
 ```
 
-`mediaRender` makes a fresh `osprey-cast.*` folder under `TMPDIR` and at once writes `media.m3u8`: a complete VOD playlist of 4-second segments, computed from the duration `ffprobe` reports, so the receiver knows the whole length and can seek straight away. It then starts `ffmpeg` in the background. ffmpeg draws a constant-Q spectrum of the audio at 1280×720 and 30 fps and cuts `segNNNNN.ts` files on exactly those 4-second keyframes, each written under a temporary name and renamed when it is complete. A [FFI-FILE-SERVER-FOLDER] server on the folder waits for a segment that is not there yet. Rendering runs far faster than playback, so the wait happens only after a seek far ahead. Render returns the folder, or `""` when the file does not exist, ffmpeg or ffprobe is not on the `PATH`, or the platform has no `posix_spawn` (Windows). The sender then casts the audio as it is. `mediaUnrender` stops ffmpeg and deletes the folder, returning `0`, or `-1` for anything but a folder this process's render made and has not yet stopped. The runtime keeps its own record of each folder and child. It reads nothing from disk to decide what to stop, so a planted folder can't get a process killed or files deleted. At most 16 renders run at once, and render returns `""` past that. `src/toolchain/compiler/runtime/net_runtime_tests.c` serves a folder over loopback, and `@osprey/chromecast` reaches both functions through its `Wire` effect.
+`mediaRender` makes a fresh `osprey-cast.*` folder under `TMPDIR` and at once writes `media.m3u8`: a complete VOD playlist of 4-second segments, computed from the duration `ffprobe` reports, so the receiver knows the whole length and can seek straight away. It then starts `ffmpeg` in the background. ffmpeg draws a constant-Q spectrum of the audio at 1280×720 and 30 fps and cuts `segNNNNN.ts` files on exactly those 4-second keyframes, each written under a temporary name and renamed when it is complete. A [FFI-FILE-SERVER-FOLDER] server on the folder waits for a segment that is not there yet. Rendering runs far faster than playback, so the wait happens only after a seek far ahead. Render returns the folder, or `Failure` when the file does not exist, ffmpeg or ffprobe is not on the `PATH`, or the platform has no `posix_spawn` (Windows). The sender then casts the audio as it is. `mediaUnrender` stops ffmpeg and deletes the folder, returning `0`, or `Failure` for anything but a folder this process's render made and has not yet stopped. The runtime keeps its own record of each folder and child. It reads nothing from disk to decide what to stop, so a planted folder can't get a process killed or files deleted. At most 16 renders run at once, and render returns `Failure` past that. `src/toolchain/compiler/runtime/net_runtime_tests.c` serves a folder over loopback, and `@osprey/chromecast` reaches both functions through its `Wire` effect.
 
 ## Databases Are Libraries [FFI-NO-DB-BUILTINS]
 
