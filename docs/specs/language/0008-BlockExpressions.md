@@ -56,7 +56,7 @@ block without one yields `Unit`.
 ## Discarded values [BLOCK-DISCARD]
 
 A statement in a block, lambda or file scope must have type `Unit`. **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint
-(`allow`, `warn` or `error`, default `warn`) reports an unused `Result` binding,
+(`allow`, `warn` or `error`, default `warn` ([`discarded_result_warns`](../../research/error-model-evidence/SpecConsistencyProofs.lean))) reports an unused `Result` binding,
 parameter or statement, and an unused `Failure` payload binding.
 For other known types, report a compile error at the statement:
 

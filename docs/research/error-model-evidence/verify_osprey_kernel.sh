@@ -180,6 +180,10 @@ n, r = check_module(
 )
 total_thms += n; total_replays += r
 
+# 7. SpecConsistencyProofs: spec-audit rules, 100% axioms: none across gc, arc, wasm
+n, r = check_module("SpecConsistencyProofs", here / "SpecConsistencyProofs.lean", require_zero_axioms=True)
+total_thms += n; total_replays += r
+
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
 mutants = [
@@ -234,7 +238,57 @@ mutants = [
      "guarded_failure_does_not_discharge_catch_all",
      "guarded Failure discharges later catch-all"),
 ]
-for mname, old, new, theorem, why in mutants:
+spec_mutants = [
+    ("result-render-collides",
+     "  | .failure e => tokFailure :: (re e ++ [tokClose])",
+     "  | .failure e => tokSuccess :: (re e ++ [tokClose])",
+     "render_injective",
+     "Failure renders like Success"),
+    ("result-eq-accepted",
+     "  | .record | .list | .result => false",
+     "  | .record | .list => false\n  | .result => true",
+     "eq_rejects_result",
+     "== accepts a Result operand"),
+    ("fault-keeps-site",
+     "  | .some k :: _ => .failure { kind := k }",
+     "  | .some k :: rest => .failure { kind := if rest.isEmpty then k else .overflow }",
+     "try_fault_forgets_site",
+     "a fault depends on its site"),
+    ("closed-handle-live",
+     "  ({ s with live := fun k => if Nat.beq k h then false else s.live k }, .success 0)",
+     "  (s, .success 0)",
+     "use_after_close_fails",
+     "a closed handle still answers Success"),
+    ("input-none-midstream",
+     "  | l :: rest => (.some l, rest)",
+     "  | _ :: rest => (.none, rest)",
+     "input_lines_then_none",
+     "input() returns None before EOF"),
+    ("abort-resumes",
+     "  | .abort t p, _ => .error (t, p)\n  | .handle t body arm, k => bindD",
+     "  | .abort _ p, k => k p\n  | .handle t body arm, k => bindD",
+     "evalK_eq_bind",
+     "abort resumes its continuation"),
+    ("handler-catches-all",
+     "  | .error (u, p) => if Nat.beq u t then .ok (arm p) else .error (u, p)",
+     "  | .error (_, p) => .ok (arm p)",
+     "handler_passes_other_abort",
+     "a handler catches another effect's abort"),
+    ("dead-wait-no-deadline",
+     "        | .some 0 => .some (.failure .deadlineExceeded)",
+     "        | .some 0 => .none",
+     "dead_wait_reaches_deadline",
+     "the deadline never fires"),
+    ("cancel-stops-early",
+     "      let r := unwindChain up .cancelled\n      (fin :: r.1, r.2)",
+     "      ([fin], .cancelled)",
+     "cancel_reaches_main",
+     "cancellation stops before main"),
+]
+spec_txt = (here / "SpecConsistencyProofs.lean").read_text()
+for src_txt, mname, old, new, theorem, why in (
+    [(src_txt, *m) for m in mutants] + [(spec_txt, *m) for m in spec_mutants]
+):
     assert old in src_txt, f"mutant needle missing: {mname}"
     mf = build / f"mutant_{mname}.lean"
     mf.write_text(src_txt.replace(old, new, 1))
@@ -248,8 +302,8 @@ for mname, old, new, theorem, why in mutants:
     if result.returncode == 0 or rejection.returncode != 0:
         print(f"FAIL: mutant {mname} did not break {theorem}\n{log.read_text()}", file=sys.stderr)
         sys.exit(1)
-    print(f"REJECTED ErrorModelKernelProofs mutant {mname:22s} ({why})")
+    print(f"REJECTED mutant {mname:26s} ({why})")
 
 dt = time.perf_counter() - t0
-print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {len(mutants)} mutants rejected in {dt:.1f}s")
+print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {len(mutants) + len(spec_mutants)} mutants rejected in {dt:.1f}s")
 PY

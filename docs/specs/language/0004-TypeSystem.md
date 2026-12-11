@@ -518,7 +518,7 @@ A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, bindi
 
 ### Formatting — [ERR-RESULT-FORMAT]
 
-A `Result` prints as `Success(<value>)` or `Failure(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are.
+A `Result` prints as `Success(<value>)` or `Failure(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values ([`render_injective`](../../research/error-model-evidence/SpecConsistencyProofs.lean)).
 
 ## Function Types
 

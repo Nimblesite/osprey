@@ -9,6 +9,7 @@ Each item lands test first: a failing test, then the fix, then an Osprey-kernel 
 ## Results
 
 - [ ] `Result` constructors become `Success { value }` / `Failure { error }` in the compiler, prelude, every flavor, tests and examples; `Error { message }` is deleted.
+- [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) to Draft 7 when the compiler lands; their examples run against today's compiler.
 - [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [ ] [ERR-MATCH]: value-based check that no catch-all reaches a `Failure` (usefulness per taken-apart position, Maranget JFP 2007). TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
 - [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs:116-120`); add `orDefault`, `discardError`, `mapError`, `orFail`; delete `toOption`.

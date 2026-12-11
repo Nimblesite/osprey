@@ -40,7 +40,7 @@ and exhaustiveness rules.
 
 ## Comparison operands [BOOL-COMPARE-OPERANDS]
 
-The two operands of a comparison have one type. Two unrelated types are rejected: ``cannot compare `bool` with `int`: `<` needs two operands of one type``. A `Result` operand is rejected as well; handle it with `match` or `?:` first.
+The two operands of a comparison have one type. Two unrelated types are rejected: ``cannot compare `bool` with `int`: `<` needs two operands of one type``. A `Result` operand is rejected as well; handle it with `match` or `?:` first ([`eq_rejects_result`](../../research/error-model-evidence/SpecConsistencyProofs.lean)).
 
 ```osprey
 let valid = age >= 18 && isAuthorized

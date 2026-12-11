@@ -133,7 +133,7 @@ cannot produce a `T`, so cancellation **propagates along the await edge**: the
 awaiter itself unwinds as cancelled. Results flow up; cancellation flows down
 and across await edges. At program entry, `main` unwinds the same way: its finalizers
 run and the program ends as cancelled, with a one-line diagnostic naming the
-fiber's spawn site.
+fiber's spawn site. Each awaiter's finalizer runs once, in await order ([`cancel_reaches_main`, `done_reaches_main`](../../research/error-model-evidence/SpecConsistencyProofs.lean)).
 
 To observe instead of propagate, `join` is the firewall:
 

@@ -5,7 +5,7 @@
 The native runtime exposes a text-frame WebSocket transport. Handles and
 counts are `int` values on success. Every fallible builtin returns
 `Result<int, string>`, including for invalid URLs, invalid handles and
-transport failures ([FAILURE-EXPLICIT](../language/0004-TypeSystem.md#resultt-e--err-result)).
+transport failures ([FAILURE-EXPLICIT](../language/0004-TypeSystem.md#resultt-e--err-result)). No integer is a failure sentinel: a dead handle is a `Failure`, and closing twice stays `Success { value: 0 }` ([`use_after_close_fails`, `close_is_idempotent`, `failure_is_no_integer`](../../research/error-model-evidence/SpecConsistencyProofs.lean)).
 
 ## Client [BUILTIN-WEBSOCKET-CLIENT]
 

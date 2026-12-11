@@ -137,7 +137,7 @@ WASI accepts `extern fn perror(message: string) -> Unit` for diagnostics. The co
 
 ## Effect Support [WASM-TARGET-EFFECTS]
 
-Effect meaning is target-independent. WASM supports static discharge, value dispatch and multishot. A `once` continuation outside a `many` region is rejected before linking. The [target error model](../../plans/error-model.md) adds `try`, exact-once abort cleanup and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
+Effect meaning is target-independent. WASM supports static discharge, value dispatch and multishot. A `once` continuation outside a `many` region is rejected before linking. The [target error model](../../plans/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../research/error-model-evidence/SpecConsistencyProofs.lean)), and and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
 
 ### Multi-shot continuations [WASM-TARGET-EFFECTS-MANY]
 

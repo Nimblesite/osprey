@@ -59,7 +59,7 @@ print true
 Reads one line from standard input (without its trailing newline) and returns
 `Some { value: line }`. End-of-file ends a line just as a newline does; at
 end-of-file with nothing read, including when stdin is closed or not connected,
-the result is `None`, so an empty line and no input never look alike. Elapsed silence is not
+the result is `None`, so an empty line and no input never look alike. Each line arrives as `Some`, and `None` means end of input only ([`input_lines_then_none`, `input_none_only_at_eof`](../../research/error-model-evidence/SpecConsistencyProofs.lean)). Elapsed silence is not
 end-of-file: a producer that is connected but has not written yet is waited for,
 so a slow writer's line still arrives whole. A launcher that cannot supply input
 must close the child's standard input. Parse the line with
@@ -594,7 +594,7 @@ contains a function, a runtime handle (a fiber, a channel, an HTTP or file
 handle, a GPU buffer) or `any` is a compile error. A function's
 equality is not decided, and a handle names an external resource, so neither
 has contents to compare. As with `==`, a generic caller carries the
-requirement to each call site, which is checked at its own type.
+requirement to each call site, which is checked at its own type. On a `Result` it is true exactly when the two values are equal, and a `Success` never equals a `Failure` ([`seqRes_sound`, `seqRes_refl`, `seqRes_success_failure`](../../research/error-model-evidence/SpecConsistencyProofs.lean)).
 
 ```osprey
 type Route = { tab: string, depth: int }

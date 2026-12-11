@@ -1,0 +1,407 @@
+/- [ERR-MODEL-SEVEN] Proofs for the Draft 7 spec-consistency audit (`axioms: none`).
+
+   Each section proves the rule a spec now states, so specs that used to
+   disagree cite one theorem. Replayed by Osprey's proof kernel
+   (`check-batch.gc`, `check-batch.arc`, `check-batch.wasm`) through
+   `verify_osprey_kernel.sh`. No `simp`, no `decide` on propositions with
+   classical instances, no `native_decide`: every proof is `rfl`, `cases`,
+   `injection` or structural induction.
+
+   1. [ERR-RESULT-FORMAT] / [TESTING-EQUALITY] (0004, 0027): rendering a
+      `Result` is injective when its payload renderings are, so "equal
+      renderings" is exactly "equal values"; a bare `T` is its `Success`.
+   2. [BOOL-COMPARE-OPERANDS] / [BUILTIN-STRUCTURAL-EQUALS] (0009, 0012, 0037,
+      0003): `==` rejects a `Result` operand; `structuralEquals` on `Result` is
+      an equivalence that agrees with equality; two faults of one kind are equal.
+   3. [BUILTIN-WEBSOCKET] / [HTTP-SERVER] (0015, 0014): one handle-table model;
+      a dead handle is a `Failure`, close is idempotent, nothing is a sentinel.
+   4. [BUILTIN-INPUT] (0012): `input()` is `Some` for each line, `None` only at EOF.
+   5. [MULTI-COST] / [TARGET-CAPS] / [STAGE-WASM] (0017, Targets, iOS, Android,
+      0022): an abort-only handler evaluated with a captured continuation that is
+      never resumed equals direct early exit, so `control abort` and `try` need
+      no continuation capture on any target.
+   6. [FLAVOR-DART-THROW] (0057): a handler for one abort effect never
+      intercepts another effect's abort.
+   7. [ERR-DEADLINE] (0011): a wait no fiber can satisfy never completes for any
+      fuel; with a deadline it is `Failure DeadlineExceeded` once time reaches it.
+   8. [ERR-LINT-UNUSED] (0008, 0054): discarding a `Result` warns by default.
+   9. [CANCEL-JOIN] (0036): cancellation unwinds every awaiter up to `main`,
+      running each finalizer once.
+-/
+
+namespace SpecConsistency
+
+/-! ## Shared `Result` / `Option` model -/
+
+inductive Res (T E : Type) where
+  | success : T → Res T E
+  | failure : E → Res T E
+
+inductive Opt (T : Type) where
+  | some : T → Opt T
+  | none : Opt T
+
+/-! ## 1. Rendering is injective — [ERR-RESULT-FORMAT], [TESTING-EQUALITY] -/
+
+/-- Rendered text as tokens: `0` = `Success(`, `1` = `Failure(`, `2` = `)`. -/
+def tokSuccess : Nat := 0
+def tokFailure : Nat := 1
+def tokClose : Nat := 2
+
+/-- `Success(<value>)` / `Failure(<error>)`, each payload at its own type. -/
+def render {T E : Type} (rt : T → List Nat) (re : E → List Nat) : Res T E → List Nat
+  | .success v => tokSuccess :: (rt v ++ [tokClose])
+  | .failure e => tokFailure :: (re e ++ [tokClose])
+
+theorem append_single_cancel (c : Nat) :
+    ∀ (a b : List Nat), a ++ [c] = b ++ [c] → a = b
+  | [], [], _ => rfl
+  | [], _ :: [], h => by injection h with _ h2; injection h2
+  | [], _ :: _ :: _, h => by injection h with _ h2; injection h2
+  | _ :: [], [], h => by injection h with _ h2; injection h2
+  | _ :: _ :: _, [], h => by injection h with _ h2; injection h2
+  | x :: xs, y :: ys, h => by
+      injection h with hxy hrest
+      rw [hxy, append_single_cancel c xs ys hrest]
+
+/-- Two `Result`s render alike only when they are the same value, so an
+    assertion that compares renderings compares values ([TESTING-EQUALITY]). -/
+theorem render_injective {T E : Type} (rt : T → List Nat) (re : E → List Nat)
+    (hT : ∀ a b, rt a = rt b → a = b) (hE : ∀ a b, re a = re b → a = b) :
+    ∀ (x y : Res T E), render rt re x = render rt re y → x = y
+  | .success a, .success b, h => by
+      injection h with _ h2
+      rw [hT a b (append_single_cancel tokClose _ _ h2)]
+  | .failure a, .failure b, h => by
+      injection h with _ h2
+      rw [hE a b (append_single_cancel tokClose _ _ h2)]
+  | .success _, .failure _, h => by injection h with h1; injection h1
+  | .failure _, .success _, h => by injection h with h1; injection h1
+
+/-- [TESTING-BUILTIN-EXPECT]: beside a `Result<T, E>`, a bare `T` is its `Success`. -/
+def promote {T E : Type} (v : T) : Res T E := .success v
+
+theorem expect_bare_is_success {T E : Type} (rt : T → List Nat) (re : E → List Nat) (v : T) :
+    render rt re (promote (E := E) v) = render rt re (.success v) := rfl
+
+/-! ## 2. Comparing `Result`s — [BOOL-COMPARE-OPERANDS], [BUILTIN-STRUCTURAL-EQUALS] -/
+
+/-- Operand types the checker sees for `==` ([BOOL-EQUALITY]). -/
+inductive OperandTy where
+  | int | float | string | bool | payloadFreeUnion
+  | record | list | result
+  deriving DecidableEq
+
+def eqAccepted : OperandTy → Bool
+  | .int | .float | .string | .bool | .payloadFreeUnion => true
+  | .record | .list | .result => false
+
+/-- `try a + b == r` cannot compare two `Result`s with `==` (0009, 0003, 0037). -/
+theorem eq_rejects_result : eqAccepted .result = false := rfl
+
+/-- `structuralEquals` on `Result`: same variant and equal payloads. -/
+def seqRes {T E : Type} (eqT : T → T → Bool) (eqE : E → E → Bool) : Res T E → Res T E → Bool
+  | .success a, .success b => eqT a b
+  | .failure a, .failure b => eqE a b
+  | _, _ => false
+
+/-- Given sound and complete payload equalities, `structuralEquals` on a
+    `Result` is `true` exactly when the two values are equal. -/
+theorem seqRes_sound {T E : Type} (eqT : T → T → Bool) (eqE : E → E → Bool)
+    (sT : ∀ a b, eqT a b = true → a = b) (sE : ∀ a b, eqE a b = true → a = b) :
+    ∀ (x y : Res T E), seqRes eqT eqE x y = true → x = y
+  | .success a, .success b, h => by rw [sT a b h]
+  | .failure a, .failure b, h => by rw [sE a b h]
+  | .success _, .failure _, h => Bool.noConfusion h
+  | .failure _, .success _, h => Bool.noConfusion h
+
+theorem seqRes_refl {T E : Type} (eqT : T → T → Bool) (eqE : E → E → Bool)
+    (rT : ∀ a, eqT a a = true) (rE : ∀ a, eqE a a = true) :
+    ∀ (x : Res T E), seqRes eqT eqE x x = true
+  | .success a => rT a
+  | .failure e => rE e
+
+/-- A success never equals a failure, whatever the payloads. -/
+theorem seqRes_success_failure {T E : Type} (eqT : T → T → Bool) (eqE : E → E → Bool)
+    (a : T) (e : E) : seqRes eqT eqE (.success a) (.failure e) = false := rfl
+
+inductive ArithKind where
+  | overflow | divideByZero | remainderByZero
+  deriving DecidableEq
+
+/-- `type ArithFault = { kind: ArithKind }`: the fault carries no site. -/
+structure ArithFault where
+  kind : ArithKind
+
+/-- One `try` over a sequence of arithmetic sites: each site either succeeds
+    (`none`) or faults with a kind; the first fault ends the `try`. -/
+def tryFirst : List (Opt ArithKind) → Res Unit ArithFault
+  | [] => .success ()
+  | .none :: rest => tryFirst rest
+  | .some k :: _ => .failure { kind := k }
+
+def clean : Nat → List (Opt ArithKind)
+  | 0 => []
+  | n + 1 => .none :: clean n
+
+/-- The fault records its kind and nothing else: whichever site faults, the
+    `try` answers the same value, so two same-kind faults are equal (0037). -/
+theorem try_fault_forgets_site (k : ArithKind) (rest : List (Opt ArithKind)) :
+    ∀ n : Nat, tryFirst (clean n ++ .some k :: rest) = .failure { kind := k }
+  | 0 => rfl
+  | n + 1 => try_fault_forgets_site k rest n
+
+theorem same_kind_faults_equal (k : ArithKind) (m n : Nat) (r1 r2 : List (Opt ArithKind)) :
+    tryFirst (clean m ++ .some k :: r1) = tryFirst (clean n ++ .some k :: r2) := by
+  rw [try_fault_forgets_site k r1 m, try_fault_forgets_site k r2 n]
+
+/-! ## 3. Handles never use sentinels — [BUILTIN-WEBSOCKET], [HTTP-SERVER] -/
+
+/-- A handle table: `live h` says whether handle `h` names an open resource. -/
+structure Handles where
+  live : Nat → Bool
+  next : Nat
+
+inductive HandleFault where
+  | invalidHandle
+
+def openH (s : Handles) : Handles × Nat :=
+  ({ live := fun h => if Nat.beq h s.next then true else s.live h, next := s.next + 1 }, s.next)
+
+/-- `websocketSend` / `httpListen`: `Success 0` on a live handle, else `Failure`. -/
+def useH (s : Handles) (h : Nat) : Res Nat HandleFault :=
+  if s.live h then .success 0 else .failure .invalidHandle
+
+/-- `websocketClose`: releases the handle; closing a closed handle is `Success 0`. -/
+def closeH (s : Handles) (h : Nat) : Handles × Res Nat HandleFault :=
+  ({ s with live := fun k => if Nat.beq k h then false else s.live k }, .success 0)
+
+theorem nat_beq_refl : ∀ n : Nat, Nat.beq n n = true
+  | 0 => rfl
+  | n + 1 => nat_beq_refl n
+
+theorem open_then_use_succeeds (s : Handles) :
+    useH (openH s).1 (openH s).2 = .success 0 := by
+  show (if (if Nat.beq s.next s.next then true else s.live s.next) then _ else _) = _
+  rw [nat_beq_refl]
+  rfl
+
+theorem use_after_close_fails (s : Handles) (h : Nat) :
+    useH (closeH s h).1 h = .failure .invalidHandle := by
+  show (if (if Nat.beq h h then false else s.live h) then _ else _) = _
+  rw [nat_beq_refl]
+  rfl
+
+theorem close_is_idempotent (s : Handles) (h : Nat) :
+    (closeH (closeH s h).1 h).2 = .success 0 ∧
+    useH (closeH (closeH s h).1 h).1 h = .failure .invalidHandle :=
+  ⟨rfl, use_after_close_fails _ h⟩
+
+/-- No `Success` value can be confused with a failure: the old `-1` sentinel
+    is gone because a `Failure` is a different constructor, not an integer. -/
+theorem failure_is_no_integer (n : Nat) :
+    (Res.success n : Res Nat HandleFault) ≠ .failure .invalidHandle :=
+  fun h => Res.noConfusion h
+
+/-! ## 4. `input()` returns `Option<string>` — [BUILTIN-INPUT] -/
+
+/-- Standard input as its remaining lines. -/
+def input {L : Type} : List L → Opt L × List L
+  | [] => (.none, [])
+  | l :: rest => (.some l, rest)
+
+/-- Read `n` lines, collecting each answer. -/
+def readN {L : Type} : Nat → List L → List (Opt L)
+  | 0, _ => []
+  | n + 1, s => (input s).1 :: readN n (input s).2
+
+def allSome {L : Type} : List L → List (Opt L)
+  | [] => []
+  | l :: rest => .some l :: allSome rest
+
+/-- Reading one more line than the stream holds yields every line, then `None`. -/
+theorem input_lines_then_none {L : Type} :
+    ∀ (s : List L), readN (s.length + 1) s = allSome s ++ [.none]
+  | [] => rfl
+  | l :: rest => by
+      show (Opt.some l) :: readN (rest.length + 1) rest = (Opt.some l) :: (allSome rest ++ [.none])
+      rw [input_lines_then_none rest]
+
+/-- `None` means end of input, never a failure. -/
+theorem input_none_only_at_eof {L : Type} (s : List L) :
+    (input s).1 = .none → s = [] := by
+  cases s with
+  | nil => intro _; rfl
+  | cons l rest => intro h; exact Opt.noConfusion h
+
+/-! ## 5. Abort needs no continuation — [MULTI-COST], [TARGET-CAPS], [STAGE-WASM] -/
+
+/-- Expressions over `Nat` with tagged aborts and abort-only handlers. -/
+inductive Ex where
+  | lit : Nat → Ex
+  | add : Ex → Ex → Ex
+  | abort : Nat → Nat → Ex           -- effect tag, payload
+  | handle : Nat → Ex → (Nat → Nat) → Ex  -- tag, body, arm answering the payload
+
+def bindD (r : Except (Nat × Nat) Nat) (k : Nat → Except (Nat × Nat) Nat) :
+    Except (Nat × Nat) Nat :=
+  match r with
+  | .error x => .error x
+  | .ok v => k v
+
+/-- A handler for effect `t`: answers its own abort with `arm`, forwards others. -/
+def handleD (t : Nat) (arm : Nat → Nat) : Except (Nat × Nat) Nat → Except (Nat × Nat) Nat
+  | .ok v => .ok v
+  | .error (u, p) => if Nat.beq u t then .ok (arm p) else .error (u, p)
+
+/-- Direct early exit: an abort is an `Except` value carrying (tag, payload). -/
+def evalD : Ex → Except (Nat × Nat) Nat
+  | .lit n => .ok n
+  | .add a b => bindD (evalD a) (fun va => bindD (evalD b) (fun vb => .ok (va + vb)))
+  | .abort t p => .error (t, p)
+  | .handle t body arm => handleD t arm (evalD body)
+
+/-- Continuation-capturing semantics: `perform` receives the rest of the
+    computation `k` up to its handler, and an abort drops `k` unresumed. -/
+def evalK : Ex → (Nat → Except (Nat × Nat) Nat) → Except (Nat × Nat) Nat
+  | .lit n, k => k n
+  | .add a b, k => evalK a (fun va => evalK b (fun vb => k (va + vb)))
+  | .abort t p, _ => .error (t, p)
+  | .handle t body arm, k => bindD (handleD t arm (evalK body .ok)) k
+
+/-- The captured continuation is only ever applied to a normal answer: the
+    capturing semantics is direct evaluation followed by `k`. -/
+theorem evalK_eq_bind : ∀ (e : Ex) (k : Nat → Except (Nat × Nat) Nat),
+    evalK e k = bindD (evalD e) k
+  | .lit _, _ => rfl
+  | .abort _ _, _ => rfl
+  | .add a b, k => by
+      show evalK a (fun va => evalK b (fun vb => k (va + vb))) =
+        bindD (bindD (evalD a) (fun va => bindD (evalD b) (fun vb => .ok (va + vb)))) k
+      rw [evalK_eq_bind a]
+      cases evalD a with
+      | error x => rfl
+      | ok va =>
+        show evalK b (fun vb => k (va + vb)) =
+          bindD (bindD (evalD b) (fun vb => .ok (va + vb))) k
+        rw [evalK_eq_bind b]
+        cases evalD b <;> rfl
+  | .handle t body arm, k => by
+      show bindD (handleD t arm (evalK body .ok)) k = bindD (handleD t arm (evalD body)) k
+      rw [evalK_eq_bind body]
+      cases evalD body <;> rfl
+
+/-- Whole programs agree: lowering `control abort` and `try` as early exit
+    without capturing a continuation computes the same answer on every target. -/
+theorem abort_needs_no_continuation (e : Ex) : evalK e .ok = evalD e := by
+  rw [evalK_eq_bind]
+  cases evalD e <;> rfl
+
+/-! ## 6. Handlers catch only their own effect — [FLAVOR-DART-THROW] -/
+
+theorem nat_beq_false_of_ne : ∀ (u t : Nat), (u = t → False) → Nat.beq u t = false
+  | 0, 0, h => (h rfl).elim
+  | 0, _ + 1, _ => rfl
+  | _ + 1, 0, _ => rfl
+  | u + 1, t + 1, h => nat_beq_false_of_ne u t (fun e => h (congrArg (· + 1) e))
+
+/-- `try { throw x } on C catch` lowers to a handler for `C`'s abort effect; an
+    abort of another effect passes through it unchanged. -/
+theorem handler_passes_other_abort (t u p : Nat) (arm : Nat → Nat) (hne : u = t → False) :
+    evalD (.handle t (.abort u p) arm) = .error (u, p) := by
+  show handleD t arm (.error (u, p)) = _
+  show (if Nat.beq u t then Except.ok (arm p) else .error (u, p)) = _
+  rw [nat_beq_false_of_ne u t hne]
+  rfl
+
+theorem handler_catches_own_abort (t p : Nat) (arm : Nat → Nat) :
+    evalD (.handle t (.abort t p) arm) = .ok (arm p) := by
+  show handleD t arm (.error (t, p)) = _
+  show (if Nat.beq t t then Except.ok (arm p) else .error (t, p)) = _
+  rw [nat_beq_refl]
+  rfl
+
+/-! ## 7. Dead waits diverge; deadlines answer — [ERR-DEADLINE] -/
+
+inductive DeadlineFault where
+  | deadlineExceeded
+
+/-- One scheduler step per unit of fuel; `ready` says whether a queued fiber
+    satisfies the wait; `left` is the ticks remaining before the deadline
+    (`none` = no deadline). The outer `none` means "still waiting". -/
+def waitFor (ready : Nat → Bool) : Opt Nat → Nat → Nat → Opt (Res Unit DeadlineFault)
+  | _, 0, _ => .none
+  | left, fuel + 1, t =>
+      if ready t then .some (.success ())
+      else match left with
+        | .some 0 => .some (.failure .deadlineExceeded)
+        | .some (n + 1) => waitFor ready (.some n) fuel (t + 1)
+        | .none => waitFor ready .none fuel (t + 1)
+
+/-- With no fiber able to wake it and no deadline, the wait never completes,
+    however long the scheduler runs: it diverges like `div` code. -/
+theorem dead_wait_diverges : ∀ (fuel t : Nat), waitFor (fun _ => false) .none fuel t = .none
+  | 0, _ => rfl
+  | fuel + 1, t => dead_wait_diverges fuel (t + 1)
+
+/-- Under `spawn(deadline: d)` the same wait is
+    `Failure { error: DeadlineExceeded }` exactly when the deadline arrives. -/
+theorem dead_wait_reaches_deadline : ∀ (k t : Nat),
+    waitFor (fun _ => false) (.some k) (k + 1) t = .some (.failure .deadlineExceeded)
+  | 0, _ => rfl
+  | k + 1, t => dead_wait_reaches_deadline k (t + 1)
+
+/-- Before the deadline it is still waiting, never a premature failure. -/
+theorem dead_wait_not_early : ∀ (k t : Nat),
+    waitFor (fun _ => false) (.some k) k t = .none
+  | 0, _ => rfl
+  | k + 1, t => dead_wait_not_early k (t + 1)
+
+/-! ## 8. Discarded `Result` warns — [ERR-LINT-UNUSED] -/
+
+inductive Severity where
+  | off | warn | error
+  deriving DecidableEq
+
+inductive DiscardedTy where
+  | unit | result | other
+
+/-- The default lint level for a discarded value, shared by every flavor. -/
+def discardSeverity : DiscardedTy → Severity
+  | .result => .warn
+  | .unit | .other => .off
+
+theorem discarded_result_warns : discardSeverity .result = .warn := rfl
+
+/-! ## 9. Cancellation crosses await edges up to `main` — [CANCEL-JOIN] -/
+
+inductive Outcome (T : Type) where
+  | done : T → Outcome T
+  | cancelled : Outcome T
+
+/-- An await chain from the cancelled fiber up to `main`: each awaiter is the
+    finalizer it holds. Unwinding returns the finalizers run, in order, and
+    `main`'s outcome. -/
+def unwindChain {T : Type} : List Nat → Outcome T → List Nat × Outcome T
+  | [], o => ([], o)
+  | fin :: up, .cancelled =>
+      let r := unwindChain up .cancelled
+      (fin :: r.1, r.2)
+  | _ :: up, .done v => unwindChain up (.done v)
+
+/-- A cancelled fiber cancels every awaiter up to `main`: each finalizer runs
+    once, in await order, and the program ends as cancelled. -/
+theorem cancel_reaches_main {T : Type} :
+    ∀ (chain : List Nat), unwindChain chain (Outcome.cancelled : Outcome T) = (chain, .cancelled)
+  | [] => rfl
+  | fin :: up => by
+      show (fin :: (unwindChain up .cancelled).1, (unwindChain up (Outcome.cancelled : Outcome T)).2) = _
+      rw [cancel_reaches_main up]
+
+/-- A completed fiber runs no finalizer early and delivers its value to `main`. -/
+theorem done_reaches_main {T : Type} (v : T) :
+    ∀ (chain : List Nat), unwindChain chain (Outcome.done v) = ([], .done v)
+  | [] => rfl
+  | _ :: up => done_reaches_main v up
+
+end SpecConsistency
