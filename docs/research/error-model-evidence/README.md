@@ -1,6 +1,6 @@
 # Error model evidence — [ERR-MODEL-SEVEN-EVIDENCE]
 
-The [current specs](../../specs/language/0013-ErrorHandling.md) use ordinary Result payload types and explicit `Failure` arms. This evidence records formal models, release runs, checked IR and performance measurements, including earlier Draft 7 experiments.
+The [current specs](../../specs/language/0004-TypeSystem.md#resultt-e--err-result) use ordinary Result payload types and explicit `Failure` arms. This evidence records formal models, release runs, checked IR and performance measurements, including earlier Draft 7 experiments.
 
 ## Run it
 
