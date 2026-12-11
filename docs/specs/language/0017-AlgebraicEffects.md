@@ -151,17 +151,19 @@ finallyClause ::= "finally" "=>" expr
 type ParseError = BadSyntax { offset: int } | TooLarge
 effect ParseFail { control abort die: fn(ParseError) -> never }
 
-fn parsePair(a: string, b: string) -> Result<(int, int), ParseError> = {
+type IntPair = { first: int, second: int }
+
+fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
     handle ParseFail as cap {
         die err => Failure { error: err }
         return pair => Success { value: pair }
     }
-    (parseWith(cap, a), parseWith(cap, b))
+    IntPair { first: parseWith(cap, a), second: parseWith(cap, b) }
 }
 
-fn parseWith(cap: instance ParseFail, raw: string) -> int ! cap = match parseInt(raw) {
+fn parseWith(cap: instance ParseFail, raw: string) -> int ! ParseFail = match parseInt(raw) {
     Success { value } => value
-    Failure { error } => perform cap.die(error)
+    Failure { error: _ } => perform cap.die(BadSyntax { offset: 0 })
 }
 ```
 
@@ -537,7 +539,7 @@ fn firstMatch<T>(xs: List<T>, pred: fn(T) -> bool) -> Option<T> = {
         hit item => Some { value: item }
         return _ => None
     }
-    forEach(xs, fn(x) => if pred(x) { perform Found.hit(x) } else { () })
+    foldList(xs, (), fn(_, x) => if pred(x) { perform Found.hit(x) } else { () })
 }
 ```
 

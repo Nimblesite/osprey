@@ -69,8 +69,10 @@ A function carries `div` when the checker cannot establish termination of a loop
 - Handler arms, `finally`, C callbacks and GPU kernels reject `div`. The resumed body's `div` belongs to the `handle` expression.
 
 ```osprey
-fn spawnShare(pair: (int, int)) = spawn try intDiv(pair.0, pair.1)
-fn batchShares(pairs: List<(int, int)>) -> List<Result<int, ArithFault>> =
+type Share = { total: int, count: int }
+
+fn spawnShare(share: Share) = spawn try intDiv(share.total, share.count)
+fn batchShares(pairs: List<Share>) -> List<Result<int, ArithFault>> =
     mapList(mapList(pairs, spawnShare), fn(f) => await(f))
 
 fn boundedSearch(grid: Grid, deadline: int) -> Result<Result<int, ArithFault>, DeadlineExceeded> =

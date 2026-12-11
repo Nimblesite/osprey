@@ -83,7 +83,7 @@ def spread(a, b, c, d):
 ```
 
 ```typescript
-const spread = (a: number, b: number, c: number, d: number) =>
+const spread = (a: int, b: int, c: int, d: int) =>
   unwrapOr(attempt(() => intDiv(a * b + c, d - a) % (b + c)), 0);
 ```
 
@@ -145,11 +145,8 @@ A GPU combinator handles its kernel's `Arith`. For example, `gpuMap(xs, f)` retu
 A kernel's output buffer holds plain numbers; a `Result` is consumed inside the kernel. A user abort handled in a kernel carries a device scalar and has no `finally`. A kernel performs no `once` or `many` operation and no `div` code.
 
 ```osprey
-fn portfolioRisk(prices: GpuBuffer<int>, shares: GpuBuffer<int>, nav: GpuBuffer<int>) =
-    gpuMap(prices, fn(p, idx) => {
-        let notional = try (p * gpuGet(shares, idx)) ?: 0
-        try intDiv(notional * 10000, gpuGet(nav, idx)) ?: 0
-    })                                                    // Result<GpuBuffer<int>, ArithFault>
+fn notional(prices: GpuBuffer<int>, shares: GpuBuffer<int>) =
+    gpuZipWith(prices, shares, fn(p, s) => try (p * s) ?: 0)   // Result<GpuBuffer<int>, ArithFault>
 
 // A lane fault outside every `try` becomes the combinator's Failure; the lowest lane wins.
 fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
