@@ -73,8 +73,7 @@ Porting `go_router`, `provider` and Material with Flutter's public API verbatim 
 | `class MyApp extends StatelessWidget` in another file/package (open hierarchy, `build` override) | Subclasses lower to a sealed sum type only within one file | [FLAVOR-DART-CLASSES] |
 | `context.watch<T>()`, `Provider.of<T>` (type-indexed lookup) | Osprey matches an `any` on its exact type ([TYPE-ANY-REIFIED]) and on a generic family ([TYPE-ANY-FAMILY]): on an `Object`, `is List`, `is Map` and `is Function` lower to family arms, and `is List<int>` or `is Map<String, int>` (a collection of scalars) to an exact arm that promotes the local (`dart_erased_collection_is`). A collection of a type that has subtypes (`is List<num>`, `is List<Widget>`) and type-indexed lookup are still open ([plan](any-type-matching.md)) | spec 0004 |
 
-- [ ] Migrate Dart nullable values (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` (`Some`/`None`), keeping `null`, `??`, `== null`, single-layer `?.` chains, and `c ? x : null` green under GC and ARC ([ERR-RESULT]).
-- [ ] Migrate Dart `throw`, `e!` (`[FLAVOR-DART-NULL-CHECK]`), and `assert` (`[FLAVOR-DART-ASSERT]`) from erased `any` `DartThrow`/`DartError` to declared `control abort -> never` effects (`[FLAVOR-DART-THROW]`, [error-model plan](error-model.md)), and fix the ARC re-abort payload leak ([issue 470](https://github.com/Nimblesite/osprey/issues/470)).
+The [error-model plan](error-model.md) owns Dart nullability and abort migration under [FLAVOR-DART-NULLABLE], [FLAVOR-DART-THROW], [FLAVOR-DART-NULL-CHECK] and [FLAVOR-DART-ASSERT].
 
 Today's `@osprey/flutter` is Elm-style (`ElevatedButton(label, onPressed: A)` action values into a `FlutterApp<S, A>` reducer), so its API cannot match Flutter's callbacks. Each blocker is a language feature, decided once, then the core is rebuilt on Flutter's `Widget`/`Element`/`State` model.
 

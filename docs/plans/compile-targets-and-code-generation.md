@@ -156,7 +156,8 @@ Contract: [spec 0034](../specs/runtime/0034-GPUComputation.md). `gpuScan` and `g
 
 Device coverage gates:
 
-- [ ] Device kernels return the combinator's `Failure` on an arithmetic fault, as on the host [ARITH-DEVICE-RECOVERY]; tracked in the [error-model plan](error-model.md#gpu).
+Arithmetic fault recovery is in the [error-model plan](error-model.md#gpu).
+
 - [ ] Transcendental determinism [FLOAT-IEEE-RESULTS]: one shared host/device `exp`/`ln`/`tanh` (`gpu32_exp`/`gpu32_tanh` in `gpu_device_lib.metal` already agree bit for bit with the host), verified exact across vendors before it is claimed; `gpu_shader_tests.c` proves there is no universal correct rounding.
 - [ ] Kernel-to-kernel fusion and capability negotiation beyond the two adapters ([GPU-BACKEND-HOST], [GPU-BACKEND-PORTABILITY]; the [LLM-SPEED] lever, with [the local coding model plan](local-coding-model-and-agent.md)): the package model's token still spends about 2,000 small generated kernels per pass. Check: an `OSPREY_GPU_TIMING=2` profile shows fewer dispatches and less device time per token than the recorded 2,230-dispatch profile, with the numbers under `src/toolchain/benchmarks/`.
 - [ ] Device-index arithmetic without workarounds: let a kernel take a run-time non-zero divisor without a fault word (`may_fault` in `gpu_runtime.c`), prove host and device agree, then delete `Div`, `quot` and `rem` from `src/osprey/examples/llms/qwen/model/src/device.py`.

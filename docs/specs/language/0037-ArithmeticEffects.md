@@ -20,9 +20,10 @@ Arithmetic adds `Arith` to the effect row unless proved total. The row propagate
 ## `try` — [ARITH-CHECKED]
 
 ```osprey
-let q = try a / b ?: 0                  // (try (a / b)) ?: 0
-let ok = try n % d == 0 ?: false        // try covers the comparison
-let r = try { let x = a * b; x + c }    // block form
+let q = try a / b ?: 0                            // (try (a / b)) ?: 0
+let ok = try n % d == 0 ?: false                  // try covers the comparison
+let r = try { let x = a * b; x + c }              // block form
+let s = try { work(conn) } finally { close(conn) } // sealed Arith handler with finally
 ```
 
 ```osprey
@@ -67,7 +68,7 @@ fn cellRatio(total: int, width: int, row: int, col: int) =
         try (col % (try intDiv(width, row - col) ?: col)) ?: 1)
 ```
 
-`try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator, so `try a + b == c` parses as `try ((a + b) == c)`. Compare two `Result`s with `structuralEquals(try a + b, r)`, and parenthesize `try` as an operand (`x + (try y ?: 0)`). Python, TypeScript and Dart spell it `attempt(lambda: e)` / `attempt(() => e)`.
+`try e`, for `e : T ! Arith | E`, has type `Result<T, ArithFault> ! E`: it removes `Arith` and passes every other effect through. `try` is a keyword, desugared to the handler; it binds above `?:` and below every other binary operator, so `try a + b == c` parses as `try ((a + b) == c)`. Compare two `Result`s with `structuralEquals(try a + b, r)`, and parenthesize `try` as an operand (`x + (try y ?: 0)`). In Default, `try { body } finally { cleanup }` — and the equivalent indented `try` / `finally` blocks in ML — desugar to the sealed `Arith` handler with its `finally` clause ([EFFECTS-FINALIZATION](0017-AlgebraicEffects.md#finalization-effects-finalization); control-free and `div`-free cleanup running once and last on success, `Arith` fault or another abort, proved in [`TryFinallyProofs.lean`](../../research/error-model-evidence/TryFinallyProofs.lean) and [`GapResolutionProofs.lean`](../../research/error-model-evidence/GapResolutionProofs.lean) `default_and_ml_try_finally_lower_identically`). Python, TypeScript and Dart spell checked arithmetic `attempt(lambda: e)` / `attempt(() => e)`.
 
 ```osprey
 fn spread(a, b, c, d) = try intDiv(a * b + c, d - a) % (b + c) ?: 0
@@ -137,7 +138,7 @@ fn mixSample(left: int16, right: int16) -> int16 =
 
 ## GPU kernels — [ARITH-DEVICE-RECOVERY]
 
-A GPU combinator handles its kernel's `Arith` at the boundary defined by [GPU-KERNEL-FAILURE](../runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure). The lowest failing index determines the fault. Inside a kernel, `try` and `?:` have their usual meaning.
+A GPU combinator handles its kernel's `Arith` and returns `Result<_, ArithFault> ! GpuBackend` ([GPU-KERNEL-FAILURE](../runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure)); backend/allocation failures abort through `GpuBackend.fail` across `try` to the selecting handler. The lowest failing index determines the arithmetic fault. Inside a kernel, `try` and `?:` have their usual meaning.
 
 - each `try` and each lane keeps a thread-private fault word that records only the first fault;
 - after a fault, every fallible operation returns at once with safe divisor `1`, and loops stop, so nothing runs on a made-up value;
@@ -147,11 +148,11 @@ A kernel's output buffer holds plain numbers; a `Result` is consumed inside the 
 
 ```osprey
 fn notional(prices: GpuBuffer<int>, shares: GpuBuffer<int>) =
-    gpuZipWith(prices, shares, fn(p, s) => try (p * s) ?: 0)   // Result<GpuBuffer<int>, GpuKernelError>
+    gpuZipWith(prices, shares, fn(p, s) => try (p * s) ?: 0)   // Result<GpuBuffer<int>, ArithFault> ! GpuBackend
 
 // A lane fault outside every `try` becomes the combinator's Failure; the lowest lane wins.
 fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
-    gpuMap(xs, fn(x) => intDiv(x * factor, denom))        // Result<GpuBuffer<int>, GpuKernelError>
+    gpuMap(xs, fn(x) => intDiv(x * factor, denom))             // Result<GpuBuffer<int>, ArithFault> ! GpuBackend
 ```
 
 | Kernel workload | Result |
