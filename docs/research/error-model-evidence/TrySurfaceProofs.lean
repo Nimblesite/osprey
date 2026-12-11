@@ -446,6 +446,42 @@ theorem A_arith_parse :
       (.elvis (.try_ (.bin .add (.bin .mul (.v 0) (.v 1)) (.bin .div (.v 2) (.v 3)))) (.lit 0)) := by
   decide
 
+/-- A single failure exit for checked multiply, division and addition. All
+    operations here are mathematical integers. The lowering can pass its
+    intermediates directly and use the caller's zero fallback on any fault. -/
+def priceBranch (a b c d : Int) : Int :=
+  let product := a * b
+  if minI ≤ product ∧ product ≤ maxI then
+    if d = 0 then 0 else
+    let quotient := Int.tdiv c d
+    let total := product + quotient
+    if minI ≤ quotient ∧ quotient ≤ maxI then
+      if minI ≤ total ∧ total ≤ maxI then total else 0
+    else 0
+  else 0
+
+/-- The benchmark expression and the fused failure exit give the same value.
+    The separate quotient check preserves a division fault even when adding
+    the product would bring the mathematical sum back into range. -/
+theorem price_branch_equivalent (ρ : Nat → Val) (a b c d : Int) :
+    eval ρ (.elvis (.try_ (.bin .add (.bin .mul (.lit a) (.lit b))
+                                    (.bin .div (.lit c) (.lit d)))) (.lit 0)) =
+      .val (.int (priceBranch a b c d)) := by
+  by_cases product : minI ≤ a * b ∧ a * b ≤ maxI
+  · by_cases zero : d = 0
+    · simp only [priceBranch, eval, binVal, checked, if_pos product, if_pos zero]
+    · by_cases quotient : minI ≤ Int.tdiv c d ∧ Int.tdiv c d ≤ maxI
+      · by_cases total : minI ≤ a * b + Int.tdiv c d ∧ a * b + Int.tdiv c d ≤ maxI
+        · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero, if_pos quotient, if_pos total]
+        · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero, if_pos quotient, if_neg total]
+      · simp only [priceBranch, eval, binVal, checked, if_pos product, if_neg zero, if_neg quotient]
+  · simp only [priceBranch, eval, binVal, checked, if_neg product]
+
+example : priceBranch maxI 2 1 0 = 0 := by decide
+example : priceBranch (-1) 1 minI (-1) = 0 := by decide
+example : priceBranch maxI 1 1 1 = 0 := by decide
+example : priceBranch 5 4 (-5) 2 = 18 := by decide
+
 /-- Both placements agree on pure arithmetic: the dispute is only about comparisons. -/
 theorem A_B_agree_on_arithmetic : parse placementA tArith = parse placementB tArith := by decide
 
@@ -601,6 +637,8 @@ open TrySurface in
 #print axioms operand_needs_parens
 open TrySurface in
 #print axioms try_never_faults
+open TrySurface in
+#print axioms price_branch_equivalent
 open TrySurface in
 #print axioms try_elvis_literal_never_faults
 open TrySurface in

@@ -70,9 +70,9 @@ Measured by `run_all.sh` on `osprey 0.39.1` (`arm64 / Darwin 25.6.0`, `clang 23.
 
 ---
 
-## 3. Formal Kernel-Checked Proofs (132 Theorems Across 5 Lean 4 Files)
+## 3. Formal Kernel-Checked Proofs (133 Theorems Across 5 Lean 4 Files)
 
-All **132 `theorem` declarations** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterProofs.lean` + **19** in `Draft7AdversarialProofs.lean` + **38** in `GpuTryProofs.lean` + **42** in `TrySurfaceProofs.lean`) verified under `Lean 4.25.0` (`run_all.sh`, exit code 0) with **zero `sorry`** and **zero custom axioms** (built-in `propext`, `Classical.choice`, `Quot.sound` only, audited by `#print axioms`):
+All **133 `theorem` declarations** (**25** in `ErrorModelProofs.lean` + **8** in `LossyCounterProofs.lean` + **19** in `Draft7AdversarialProofs.lean` + **38** in `GpuTryProofs.lean` + **43** in `TrySurfaceProofs.lean`) verified under `Lean 4.25.0` (`run_all.sh`, exit code 0) with **zero `sorry`** and **zero custom axioms** (built-in `propext`, `Classical.choice`, `Quot.sound` only, audited by `#print axioms`):
 1. `checkedAdd_payload_breaks_tco` — refutes `CheckedAddTco` reassociation when `Overflow` carries `(lhs, rhs)`
 2. `proved_total_i8_unsound` — proves `arithmetic.rs:363,374` (`!= i64::MIN`) is unsound for `int8`
 3. `widening_i32_mul_total` — positive kernel-verified totality rule (`int32 * int32 -> int64`)
