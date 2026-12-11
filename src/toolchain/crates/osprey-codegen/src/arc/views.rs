@@ -126,7 +126,13 @@ fn non_escaping_in_scrutinee_arm(
         }
         Pattern::Wildcard => non_escaping_in_expr(&arm.body, name, table, &inner),
         Pattern::Binding(bound) => {
-            let bound_ok = bound == "_" || non_escaping_in_expr(&arm.body, bound, table, &inner);
+            let bound_ok = if bound == "_" {
+                true
+            } else {
+                let mut bound_shadowed = inner.clone();
+                let _ = bound_shadowed.remove(bound);
+                non_escaping_in_expr(&arm.body, bound, table, &bound_shadowed)
+            };
             let _ = inner.insert(bound.clone());
             bound_ok && non_escaping_in_expr(&arm.body, name, table, &inner)
         }
@@ -248,22 +254,39 @@ fn non_escaping_in_expr(
 pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
     let mut defs: Vec<(&str, &[Parameter], &Expr)> = Vec::new();
     let mut table: NonEscapingParams = BTreeMap::new();
+    let mut globals = BTreeSet::new();
     for stmt in &program.statements {
-        if let Stmt::Function {
-            name,
-            parameters,
-            body,
-            ..
-        } = stmt
-        {
-            defs.push((name.as_str(), parameters.as_slice(), body));
-            drop(table.insert(name.clone(), vec![true; parameters.len()]));
+        match stmt {
+            Stmt::Function {
+                name,
+                parameters,
+                body,
+                ..
+            } => {
+                defs.push((name.as_str(), parameters.as_slice(), body));
+                drop(table.insert(name.clone(), vec![true; parameters.len()]));
+            }
+            Stmt::Let { name, .. } => {
+                let _ = globals.insert(name.clone());
+            }
+            _ => {}
         }
     }
+    refine_non_escaping(&defs, &globals, &mut table);
+    cg.ownership.non_escaping_params = table;
+    cg.ownership.rodata_returns = infer_rodata_returns(&defs, &globals);
+}
+
+fn refine_non_escaping(
+    defs: &[(&str, &[Parameter], &Expr)],
+    globals: &BTreeSet<String>,
+    table: &mut NonEscapingParams,
+) {
     loop {
         let mut changed = false;
-        for &(name, params, body) in &defs {
-            let shadowed: BTreeSet<String> = params.iter().map(|p| p.name.clone()).collect();
+        for &(name, params, body) in defs {
+            let mut shadowed = globals.clone();
+            shadowed.extend(params.iter().map(|p| p.name.clone()));
             for (idx, param) in params.iter().enumerate() {
                 if !table
                     .get(name)
@@ -275,7 +298,7 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
                 }
                 let mut others = shadowed.clone();
                 let _ = others.remove(&param.name);
-                if !non_escaping_in_expr(body, &param.name, &table, &others)
+                if !non_escaping_in_expr(body, &param.name, table, &others)
                     && let Some(slot) = table.get_mut(name).and_then(|v| v.get_mut(idx))
                 {
                     *slot = false;
@@ -287,8 +310,6 @@ pub(crate) fn infer(cg: &mut Codegen, program: &Program) {
             break;
         }
     }
-    cg.ownership.non_escaping_params = table;
-    cg.ownership.rodata_returns = infer_rodata_returns(&defs);
 }
 
 fn stmt_free_mentions(stmt: &Stmt, name: &str) -> bool {
@@ -349,7 +370,10 @@ fn expr_returns_rodata(
     }
 }
 
-fn infer_rodata_returns(defs: &[(&str, &[Parameter], &Expr)]) -> BTreeSet<String> {
+fn infer_rodata_returns(
+    defs: &[(&str, &[Parameter], &Expr)],
+    globals: &BTreeSet<String>,
+) -> BTreeSet<String> {
     let arities: BTreeMap<String, usize> = defs
         .iter()
         .map(|&(name, params, _)| (name.to_owned(), params.len()))
@@ -362,8 +386,8 @@ fn infer_rodata_returns(defs: &[(&str, &[Parameter], &Expr)]) -> BTreeSet<String
                 defs.iter()
                     .find(|&&(def_name, _, _)| def_name == name.as_str())
                     .is_some_and(|&(_, params, body)| {
-                        let shadowed: BTreeSet<String> =
-                            params.iter().map(|p| p.name.clone()).collect();
+                        let mut shadowed = globals.clone();
+                        shadowed.extend(params.iter().map(|p| p.name.clone()));
                         expr_returns_rodata(body, &known, &arities, &shadowed)
                     })
             })
@@ -396,8 +420,10 @@ pub(crate) fn is_non_escaping_param(cg: &Codegen, function: &str, index: usize) 
 /// Whether `name` does not escape `expr` and `expr` performs no control effect
 /// or fiber spawn that could outlive a stack-allocated list view.
 pub(crate) fn expr_non_escaping(cg: &Codegen, expr: &Expr, name: &str) -> bool {
-    let mut shadowed: BTreeSet<String> = cg.fn_ptr_locals.keys().cloned().collect();
+    let mut shadowed: BTreeSet<String> = cg.local_names().map(str::to_owned).collect();
+    shadowed.extend(cg.fn_ptr_locals.keys().cloned());
     shadowed.extend(cg.lambdas.keys().cloned());
+    shadowed.extend(cg.file_lambdas.keys().cloned());
     shadowed.extend(cg.call_aliases.keys().cloned());
     let _ = shadowed.remove(name);
     !contains_effect_or_spawn(AstNode::Expression(expr))

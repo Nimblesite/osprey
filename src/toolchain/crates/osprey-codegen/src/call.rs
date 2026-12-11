@@ -6,9 +6,9 @@
 
 use crate::builder::Codegen;
 
-/// Pure read-only C runtime queries: marking them `readonly nounwind willreturn`
-/// lets LLVM DCE dead queries, CSE repeat loads, and avoid spilling across them.
-const PURE_RUNTIME_QUERIES: [&str; 17] = [
+/// Pure read-only C runtime struct queries (never touch ARC caches or locks):
+/// `readonly nounwind willreturn` lets LLVM DCE dead queries and CSE loads.
+const READONLY_RUNTIME_QUERIES: [&str; 9] = [
     "osprey_list_length",
     "osprey_list_elem_managed",
     "osprey_list_in_bounds",
@@ -18,6 +18,12 @@ const PURE_RUNTIME_QUERIES: [&str; 17] = [
     "osprey_map_value_managed",
     "osprey_map_contains",
     "osprey_map_get",
+];
+
+/// Non-throwing string queries that may probe `osp_mem_string_length` (updating
+/// ARC lookup caches or taking `g_arc_mutex` in MT mode): `nounwind willreturn`
+/// without `readonly`.
+const NOUNWIND_RUNTIME_QUERIES: [&str; 8] = [
     "osp_strlen",
     "osp_string_is_empty",
     "osp_string_starts_with",
@@ -37,8 +43,10 @@ fn declare_and_args(
     params: &str,
     args: &[&str],
 ) -> String {
-    let attrs = if PURE_RUNTIME_QUERIES.contains(&cname) {
+    let attrs = if READONLY_RUNTIME_QUERIES.contains(&cname) {
         " readonly nounwind willreturn"
+    } else if NOUNWIND_RUNTIME_QUERIES.contains(&cname) {
+        " nounwind willreturn"
     } else {
         ""
     };

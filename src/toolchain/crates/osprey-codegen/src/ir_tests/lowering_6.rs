@@ -414,8 +414,13 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
              [] => acc\n\
              [h, ...rest] => pairLen(rest, acc + h + listLength(xs))\n\
          }\n\
+         fn leakViaParamName(xs: List<int>, y: int) -> List<int> = match xs { y => y }\n\
+         fn callerLeak(xs: List<int>) -> List<int> = match xs {\n\
+             [] => []\n\
+             [_, ...rest] => leakViaParamName(rest, 0)\n\
+         }\n\
          let f = captureTail([1, 2, 3])\n\
-         print(toString(f(4) + useViaParam(7) + pairLen([10, 20, 30], 0)))\n",
+         print(toString(f(4) + useViaParam(7) + pairLen([10, 20, 30], 0) + listLength(callerLeak([1, 2, 3]))))\n",
     );
     let capture = function_body(&ir, "define internal i8* @captureTail(i8* %$p0)");
     testkit::contents(
@@ -427,4 +432,18 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
     testkit::contents(&use_via, &["@viaParam", "@osp_release("], &[]);
     let pair = function_body(&ir, "define internal i64 @pairLen(i8* %$p0, i64 %$p1)");
     testkit::contents(&pair, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
+    let caller_leak = function_body(&ir, "define internal i8* @callerLeak(i8* %$p0)");
+    testkit::contents(
+        &caller_leak,
+        &["@osprey_list_drop"],
+        &["@osprey_list_view_into"],
+    );
+    testkit::contents(
+        &ir,
+        &[
+            "declare i64 @osprey_list_length(i8*) readonly nounwind willreturn",
+            "declare i64 @osp_strlen(i8*) nounwind willreturn",
+        ],
+        &["declare i64 @osp_strlen(i8*) readonly"],
+    );
 }

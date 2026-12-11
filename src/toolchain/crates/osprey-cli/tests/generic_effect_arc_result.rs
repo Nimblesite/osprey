@@ -361,10 +361,19 @@ fn twoWay(xs: List<int>, step: bool, acc: int) -> int = match xs {
         false => twoWay(xs, true, wrapAdd(acc, 100))
     }
 }
+fn leakViaParamName(xs: List<int>, y: int) -> List<int> = match xs {
+    y => y
+}
+fn callerLeak(xs: List<int>) -> List<int> = match xs {
+    [] => []
+    [_, ...rest] => leakViaParamName(rest, 0)
+}
 fn main() = {
     let f = captureTail([10, 20, 30, 40])
     let s = viaParam(fn() => "dyn:${42}")
-    print("${f(5)}|${s}|${pairLen([10, 20, 30, 40], 0)}|${stopAt([1, 2, 3, 4], 2)}|${twoWay([1, 2, 3], true, 0)}")
+    let leaked = callerLeak([7, 8, 9])
+    let head = match leaked { [] => 0  [h, ..._] => h }
+    print("${f(5)}|${s}|${pairLen([10, 20, 30, 40], 0)}|${stopAt([1, 2, 3, 4], 2)}|${twoWay([1, 2, 3], true, 0)}|${head}:${listLength(leaked)}")
 }
 "#;
 
@@ -373,7 +382,7 @@ fn partial_app_views_shadowed_rodata_and_aliasing_tco_are_memory_safe() -> io::R
     for memory in ["gc", "arc"] {
         let output =
             effect_execution::execute("view_rodata_safety", "osp", VIEW_AND_RODATA_SAFETY, memory)?;
-        assert_stdout(&output, "8|dyn:42|110|201|206\n", memory);
+        assert_stdout(&output, "8|dyn:42|110|201|206|8:2\n", memory);
         assert_clean_arc(memory, &output);
     }
     Ok(())
