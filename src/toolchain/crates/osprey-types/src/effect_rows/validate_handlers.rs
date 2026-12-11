@@ -1,7 +1,7 @@
 //! Effect row validate handlers.
 use super::{
-    validate_gpu_kernel, validate_statement_handlers,
-    walk_children, Analyzer, CallableEnv, Expr, TypeError,
+    validate_gpu_kernel, validate_statement_handlers, walk_children, Analyzer, CallableEnv, Expr,
+    TypeError,
 };
 
 pub(super) fn validate_handler_arms(
