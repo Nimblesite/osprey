@@ -34,6 +34,7 @@ the same call semantics and ABI; no backend branch inspects the source flavor.
 | ML | offside layout | `f a b` | curried | `.ospml` |
 | Python | indentation | `f(a, b)` | flat multi-parameter | `.py` with `# osprey: flavor=python` |
 | TypeScript | braces | `f(a, b)` | flat multi-parameter | `.ts`, listed in `[project].typescript_sources` ([spec 0054](0054-TypeScriptFlavorSyntax.md)) |
+| Dart | braces | `f(a, b)` | flat multi-parameter | `.dart`, listed in `[project].dart_sources` ([spec 0057](0057-DartFlavorSyntax.md)) |
 
 Default remains the default API and source flavor. One file uses one flavor;
 a project may mix flavors.
@@ -48,7 +49,7 @@ Every frontend preserves declarations, handler arms and operations in the canoni
 points:
 
 ```rust
-pub enum Flavor { Default, Ml, Python, TypeScript }
+pub enum Flavor { Default, Ml, Python, TypeScript, Dart }
 
 pub struct Parsed {
     pub program: Program,
@@ -61,7 +62,7 @@ pub fn parse_program_with_flavor(source: &str, flavor: Flavor) -> Parsed;
 ```
 
 `parse_program` selects Default. `parse_program_with_flavor` dispatches to
-`default::parse`, `ml::parse_ml`, `python::parse` or `typescript::parse`.
+`default::parse`, `ml::parse_ml`, `python::parse`, `typescript::parse` or `dart::parse`.
 
 The physical split is:
 
@@ -71,8 +72,9 @@ src/toolchain/crates/osprey-syntax/src/
   strings.rs   shared interpolation and escape helpers
   default/     tree-sitter parsing and lowering
   ml/          layout lexing, parsing, CST, and lowering
-  src/toolchain/python/      tree-sitter-python CST validation and lowering
+  python/      tree-sitter-python CST validation and lowering
   typescript/  oxc_parser syntax tree validation and lowering
+  dart/        recursive-descent Dart 3 parser and lowering
 ```
 
 Each flavor supplies its own interpolation fragment parser to the shared text
@@ -83,11 +85,11 @@ helpers.
 `[FLAVOR-SELECT]` `osprey_syntax::resolve_flavor(flag, path, source)` applies
 this precedence:
 
-1. an explicit resolver override (`--flavor default|ml|python|typescript` for single-file CLI
+1. an explicit resolver override (`--flavor default|ml|python|typescript|dart` for single-file CLI
    use, or `[project].flavor` while loading a project);
-2. a leading `// osprey: flavor=default|ml|typescript` or
+2. a leading `// osprey: flavor=default|ml|typescript|dart` or
    `# osprey: flavor=python` marker, preceded only by comments and blank lines;
-3. `.osp`, `.ospml`, `.py` or `.ts` extension (never `.d.ts`);
+3. `.osp`, `.ospml`, `.py`, `.ts` or `.dart` extension (never `.d.ts`);
 4. Default.
 
 Without an explicit flag, a marker that disagrees with the extension is an
@@ -132,7 +134,7 @@ specified in [Currying Canonicalisation](#currying-canonicalisation).
 | effect | braced operations | layout operations | `Stmt::Effect` |
 | lexical handler | `handle E { ... }` for the rest of a block | layout `handle E` for the rest of a block | `Expr::Handler` |
 | callable handler | `handler E { ... }`, applied with `h(work)` | layout `handler E`, applied with `h work` | shared handler-value lowering |
-| checked arithmetic | `try e` | `try e` | desugars to sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)) |
+| checked arithmetic | `try e` | `try e` | desugars to sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`) |
 | fiber operations | `spawn`, `await`, `yield`, `send`, `recv` | same keywords with ML application | shared expression nodes |
 
 Positional union payloads use numeric internal field names that source cannot

@@ -77,7 +77,7 @@ handle to the entry fiber, so user code cannot cancel program entry.
 
 ```osprey
 let answer = scope {
-    let ticker = spawn forever(channel)
+    let ticker = spawn(deadline: tickerDeadline) forever(channel)
     let result = compute()
     cancel(ticker)
     result

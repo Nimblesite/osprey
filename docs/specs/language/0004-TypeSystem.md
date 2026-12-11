@@ -353,7 +353,7 @@ For `Feed<out T>` with a field containing `T`, `Feed<int>` can satisfy `Feed<any
 
 Variance markers therefore constrain both legal parameter positions and which erasure assignments are accepted. A pointer-sized ABI alone is not evidence that two payload representations agree. The [Default](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.osp) and [ML](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.ospml) regressions cover nominal conversion and preservation of the original values; the [pattern corpus](../../../src/osprey/tests/regressions/basics/pattern_matching/pattern_matching_complete.test.osp) and both [Default](../../../src/osprey/tests/effects/resume/answer_transform.test.osp) and [ML](../../../src/osprey/tests/effects/resume/answer_transform.test.ospml) resume regressions cover nested list and Result transport. Full acceptance still requires the combined compiler and provenance checks; a conversion's isolated backend result does not establish that wider acceptance.
 
-Built-in constructors' declared variance: `Result<out T, out E>`,
+Built-in constructors' declared variance: `Result<out T, out E>`, `Option<out T>` ([`option_covariant_keeps_variant`](../../research/error-model-evidence/SpecConsistencyProofs.lean)),
 `List<out T>`, `Fiber<out T>`, `Map<K, out V>` (keys invariant); `Channel<T>`
 and `Ptr` are invariant. Function types are structurally contravariant in
 parameters and covariant in returns.
@@ -514,7 +514,7 @@ type Option<T> = Some { value: T } | None
 
 `E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Failure { error }` binds the exact value the producer built, on every backend and memory mode.
 
-A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
+A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or a user-written `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
 ### Formatting — [ERR-RESULT-FORMAT]
 
@@ -568,8 +568,8 @@ fn makeAdder(n: int) -> (int) -> int = fn(x: int) => x + n
 
 let add5    = makeAdder(5)
 let add10   = makeAdder(10)
-print(add5(3))     // Success(8)
-print(add10(3))    // Success(13)
+print(add5(3))     // 8
+print(add10(3))    // 13
 
 let prefix  = "hello "
 let greet   = fn(name: string) => prefix + name              // captures prefix
@@ -1070,7 +1070,6 @@ and then compares the value.
 
 ```osprey
 type Shade = Light | Dark { depth: int }
-type Opt<T> = Some { value: T } | None
 type Point = { x: int, y: int }
 
 fn describe(v: any) = match v {
@@ -1084,7 +1083,7 @@ fn describe(v: any) = match v {
         Light          => "light"
         Dark { depth } => "dark ${depth}"
     }
-    o: Opt<int>          => match o {
+    o: Option<int>       => match o {
         Some { value } => "some ${value}"
         None           => "none"
     }
@@ -1271,7 +1270,7 @@ annotated `Int` is a type mismatch rather than a silent alias.
 
 ```osprey
 let xs: List<int> = []
-fn doubled(n) -> Result<int, string> = checkedAdd(n, n)
+fn doubled(n) -> Result<int, ArithFault> = checkedAdd(n, n)
 ```
 
 Writing `-> int` for `doubled` would be a type error; a return annotation cannot
@@ -1486,7 +1485,7 @@ Write each step as `use a <- andThen(step(1, n))` on its own line. Deeply nested
 
 ## Unused symbols `[TYPE-WARNINGS-UNUSED]`
 
-A program that passes type checking reports a Warning for each unread lexical binding below. Unused `Result` bindings, parameters, statements and `Failure` payload bindings are reported by [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard) (`allow`, `warn`, `error`, default `warn`). Ordinary warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
+A program that passes type checking reports a Warning for each unread lexical binding below. Unused `Result` bindings, parameters, statements and `Failure` payload bindings are reported by [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard) (`allow`, `warn`, `deny`, default `warn`). Ordinary warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
 
 | Rule | Binding | Message |
 | --- | --- | --- |

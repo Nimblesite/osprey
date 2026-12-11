@@ -48,7 +48,7 @@ Integer `&`, `^`, `|` and unary `~` lower to Osprey's corresponding bitwise buil
 
 ### Integer shifts — [FLAVOR-DART-SHIFTS]
 
-The Dart frontend lowers integer `<<`, `>>` and `>>>` to the existing word shifts. Adjacent angle tokens form a shift in expression position and retain their individual roles when closing nested type arguments. Shifts associate to the left and bind between addition and bitwise conjunction. The frontend evaluates each operand once, left to right, and raises a Dart error for a negative count. Counts of at least 64 use the saturated word result. Shift assignments and overloaded shifts remain open.
+The Dart frontend lowers integer `<<`, `>>` and `>>>` to the existing word shifts. Adjacent angle tokens form a shift in expression position and retain their individual roles when closing nested type arguments. Shifts associate to the left and bind between addition and bitwise conjunction. The frontend evaluates each operand once, left to right, and performs a declared `control abort -> never` range-error effect for a negative count ([FLAVOR-DART-THROW](#abort-effects-and-throw--flavor-dart-throw)). Counts of at least 64 use the saturated word result. Shift assignments and overloaded shifts remain open.
 
 ### Local declarator lists — [FLAVOR-DART-LOCAL-DECLARATORS]
 
@@ -100,7 +100,7 @@ The statement `a = b = v;` stores `v` in `b`, then in `a`. When `b` reads back w
 
 ### Indexed cascade reads — [FLAVOR-DART-INDEX-CASCADE]
 
-A cascade section may start with an index or follow a member with another selector, such as `rows..[row][column]`. Its postfix selectors use ordinary Dart expression lowering on the captured receiver. Where the list and its element type are known, the frontend unwraps the bounds-checked lookup, preserves the element's type, and raises a Dart error on an invalid index. Reading a cascade section discards the selected value and preserves the original receiver.
+A cascade section may start with an index or follow a member with another selector, such as `rows..[row][column]`. Its postfix selectors use ordinary Dart expression lowering on the captured receiver. Where the list and its element type are known, the frontend unwraps the bounds-checked lookup, preserves the element's type, and performs a declared `control abort -> never` range-error effect on an invalid index ([FLAVOR-DART-THROW](#abort-effects-and-throw--flavor-dart-throw)). Reading a cascade section discards the selected value and preserves the original receiver.
 
 ### Declared index operators — [FLAVOR-DART-INDEX-OPERATORS]
 

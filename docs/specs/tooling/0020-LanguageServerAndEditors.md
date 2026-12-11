@@ -210,7 +210,7 @@ Each action carries its exact diagnostic, a preferred-action marker and a versio
 
 The VS Code language client converts protocol edits to a `WorkspaceEdit` without retaining its version. The Osprey extension therefore guards the final apply command with the captured document version and source, together with the set, versions and sources of all open Osprey documents. If the target or an open sibling has changed, or that set has changed, the command returns without editing and asks the reader to request the action again. Before applying, the extension also requests a fresh compiler proof and requires the exact original edits and document version to remain available. This catches changes to closed project sources and the manifest. It checks the open-document snapshots again after that request; a failed request or any mismatch leaves the source untouched. Applying a valid action is one editor edit: it supports save, undo and redo, and normal document synchronization republishes diagnostics for the resulting source.
 
-Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../language/0004-TypeSystem.md#unused-symbols-type-warnings-unused). They have Warning severity, source `osprey`, an identifier range and the LSP `Unnecessary` tag. They have no removal action.
+Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../language/0004-TypeSystem.md#unused-symbols-type-warnings-unused) and `[ERR-LINT-UNUSED]` ([0008](../language/0008-BlockExpressions.md#discarded-values-block-discard), proved in [`SpecConsistencyProofs.lean`](../../research/error-model-evidence/SpecConsistencyProofs.lean) `discarded_result_warns` and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `unused_result_defaults_to_warn`). They have Warning severity, source `osprey`, an identifier range and the LSP `Unnecessary` tag. They have no removal action.
 
 ## Unused import quick fix `[LSP-CODE-ACTIONS-IMPORTS]`
 
@@ -358,9 +358,9 @@ rather than rendered: a wholly-unknown parameter stays bare, and a wholly
 unknown return type drops the arrow entirely. The arrow used to fall back to
 `-> Unit`, which is a positive claim rather than an absent one — and one the
 checker refutes, since annotating
-`fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: BadInput } }`
-with `-> Unit` fails as *cannot unify Unit with `Result<t5, t6>`*. That
-function now reports `-> Result<int, _>`.
+`fn onlySuccess() = Success { value: 1 }`
+with `-> Unit` fails as *cannot unify Unit with `Result<int, t6>`*. That
+function now reports `-> Result<int, _>` ([TYPE-RENDER-HOLES](../language/0004-TypeSystem.md#reporting-a-partly-inferred-type--type-render-holes)).
 
 Implemented by `render_with_holes` in
 [`src/toolchain/crates/osprey-types/src/ty.rs`](../../../src/toolchain/crates/osprey-types/src/ty.rs) and
@@ -491,11 +491,16 @@ arm can answer. For an arm of a `many` operation that set IS the replay set the
 author is responsible for, so the server surfaces it before the arm is written
 ([MULTI-TRACE](../language/0017-AlgebraicEffects.md#effect-trace--multi-trace)).
 
-On a handler region whose arms are all tail-resumptive over operations declared
-`once`, the server publishes an informational diagnostic:
+On a handler region for a dynamic value effect that meets static coverage and
+purity obligations ([STAGE-STATIC-TOTAL](../language/0017-AlgebraicEffects.md#static-handlers--stage-handle-static),
+[MULTI-STAGE](../language/0017-AlgebraicEffects.md#relation-to-stage--multi-stage);
+proved in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean)
+`static_hint_requires_value_mode`, `control_once_never_suggested_static`), the
+server publishes an informational diagnostic (never for `control once`, `abort`,
+or `many`, which cannot be `static`):
 
 ```text
-handler for Log is tail-resumptive on every arm; declaring Log static would
+handler for Log covers pure value operations on every arm; declaring Log static would
 remove it from the runtime
 ```
 

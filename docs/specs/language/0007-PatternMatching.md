@@ -211,7 +211,7 @@ Exhaustiveness and reachability ([TYPE-MATCH-EXHAUSTIVE](#exhaustiveness-and-unr
 
 ## Or-patterns — [PATTERN-OR]
 
-**Status: implemented** in all four flavors, in the checker and on every backend. [The or-patterns and min/max plan](../../plans/or-patterns-and-min-max.md) tracks the tooling still to come (formatter, editor, flavor conversion, symbolic execution). Inside an open row, the checker compares alternatives by field name. An earlier `{ kind: "s", .. }` makes the `"s"` alternative unreachable in `{ kind: "s" | "m", size, .. }`.
+**Status: implemented** across Default, ML, Python, TypeScript and Dart ([FLAVOR-DART-SWITCH-OR](0057-DartFlavorSyntax.md#logical-or-switch-patterns--flavor-dart-switch-or)), in the checker and on every backend. [The or-patterns and min/max plan](../../plans/or-patterns-and-min-max.md) tracks the tooling still to come (formatter, editor, flavor conversion, symbolic execution). Inside an open row, the checker compares alternatives by field name. An earlier `{ kind: "s", .. }` makes the `"s"` alternative unreachable in `{ kind: "s" | "m", size, .. }`.
 
 An or-pattern is two or more patterns separated by `|`. It matches a value when any of its alternatives does, so arms that share a body are written once.
 
@@ -259,6 +259,7 @@ Each flavor uses its own spelling for the same node:
 | ML | `Space \| Tab => body` |
 | Python | `case Space() \| Tab():` |
 | TypeScript | Adjacent `case` labels with no statements between them: `case "space": case "tab": return body;` |
+| Dart | `case Space() \|\| Tab():` ([FLAVOR-DART-SWITCH-OR](0057-DartFlavorSyntax.md#logical-or-switch-patterns--flavor-dart-switch-or)) |
 
 TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVOR-TS-UNIONS](0054-TypeScriptFlavorSyntax.md)); only labels with nothing between them join into one or-pattern.
 
@@ -332,7 +333,7 @@ When an exported `LoadError = NotFound | Parse` gains `Timeout`, an unchanged co
 | Uses a `_` inside `Failure { error: … }` | Ordinary exhaustiveness (see **Open** below) |
 | Names `NotFound`, `Parse` and `Timeout` | Accepted |
 
-[`cross_module_exhaustiveness.sh`](../../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor.
+[`cross_module_exhaustiveness.sh`](../../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor. Kernel-checked proofs: [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean) (`rule7_value_check_rejects_iff_unwritten_failure_reachable`), [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean) (`result_match_rejects_catch_all_reaching_failure`, `guarded_failure_does_not_discharge_catch_all`), [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) (`new_case_breaks_every_strict_match`), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) (`wildcard_reaching_failure_always_rejected`, `python_and_ts_short_failure_arms_accepted`).
 
 **Open:** inside `Failure { error: … }` a `_` arm may still cover cases of `E`, so a consumer can ignore one. We want an elegant way to remove that without a special error-type keyword.
 
@@ -401,7 +402,7 @@ implicit truthiness conversion.
 | `orDefault(r, d)` | same, `d` evaluated first |
 | `discardError(r)` | `Option<T>` |
 
-TypeScript spells `?:` as `unwrapOr` and Python spells it `unwrap_or`.
+TypeScript spells `?:` as `unwrapOr` and Python spells it `unwrap_or`. Proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) (`elvis_lazy`), [`PlannedChecks.lean`](../../research/error-model-evidence/compare/PlannedChecks.lean), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) (`orDefault_keeps_success`, `orDefault_uses_default_on_failure`, `discardError_none_iff_failure`, `all_five_flavors_lower_drop_identically`).
 
 ### Boolean ternary
 

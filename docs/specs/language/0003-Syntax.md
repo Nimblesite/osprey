@@ -223,7 +223,7 @@ cannot. `xs [0]` is rejected: [LEX-STATEMENT-BREAK](0002-LexicalStructure.md#the
 6. Comparison `==`, `!=`, `<`, `>`, `<=`, `>=`
 7. Logical AND `&&`
 8. Logical OR `||`
-9. Prefix `try` (`try e`, `try { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`)
+9. Prefix `try` (`try e`, `try { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`). Precedence and Result comparison are proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`) and [`SpecConsistencyProofs.lean`](../../research/error-model-evidence/SpecConsistencyProofs.lean) (`eq_rejects_result`, `seqRes_sound`)
 10. Ternary `? :` and Result default `?:`, both right-associative
 
 `?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Failure { error: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.
@@ -263,7 +263,7 @@ is [FLAVOR-ML-GENERICS](0024-MLFlavorSyntax.md#generics-flavor-ml-generics).
 
 ## Indexing
 
-Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists and strings ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)) and `Result<V, string>` for maps.
+Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)), `Result<V, string>` for maps, and `Result<string, string>` for strings (proved in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `list_index_is_structured_string_and_map_are_text`).
 
 ```osprey
 match values[0] {

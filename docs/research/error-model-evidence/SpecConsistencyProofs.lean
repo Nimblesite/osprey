@@ -27,6 +27,8 @@
    8. [ERR-LINT-UNUSED] (0008, 0054): discarding a `Result` warns by default.
    9. [CANCEL-JOIN] (0036): cancellation unwinds every awaiter up to `main`,
       running each finalizer once.
+  10. [ERR-RESULT] / [BUILTIN-STRING-REPEAT] (0004, 0012): `Option<out T>`
+      coerces payloads and keeps the variant; `repeat(s, 0)` is `Success ""`.
 -/
 
 namespace SpecConsistency
@@ -359,8 +361,9 @@ theorem dead_wait_not_early : ∀ (k t : Nat),
 
 /-! ## 8. Discarded `Result` warns — [ERR-LINT-UNUSED] -/
 
+/-- [LINT-LEVELS] (0026): the one level vocabulary every lint uses. -/
 inductive Severity where
-  | off | warn | error
+  | allow | info | warn | deny
   deriving DecidableEq
 
 inductive DiscardedTy where
@@ -369,7 +372,7 @@ inductive DiscardedTy where
 /-- The default lint level for a discarded value, shared by every flavor. -/
 def discardSeverity : DiscardedTy → Severity
   | .result => .warn
-  | .unit | .other => .off
+  | .unit | .other => .allow
 
 theorem discarded_result_warns : discardSeverity .result = .warn := rfl
 
@@ -403,5 +406,34 @@ theorem done_reaches_main {T : Type} (v : T) :
     ∀ (chain : List Nat), unwindChain chain (Outcome.done v) = ([], .done v)
   | [] => rfl
   | _ :: up => done_reaches_main v up
+
+/-! ## 10. `Option<out T>` and `repeat` — [ERR-RESULT], [BUILTIN-STRING-REPEAT] -/
+
+def optMap {A B : Type} (f : A → B) : Opt A → Opt B
+  | .some a => .some (f a)
+  | .none => .none
+
+/-- `Option<out T>`: the coercion from `Option<A>` to `Option<B>` keeps the
+    variant and coerces the payload, and the identity coercion changes nothing. -/
+theorem option_covariant_keeps_variant {A B : Type} (f : A → B) (a : A) :
+    optMap f (.some a) = .some (f a) ∧ optMap f (Opt.none : Opt A) = .none := ⟨rfl, rfl⟩
+
+theorem option_coerce_id {A : Type} : ∀ (o : Opt A), optMap (fun a => a) o = o
+  | .some _ => rfl
+  | .none => rfl
+
+/-- `repeat(s, n)`: `Failure` when `n < 0`, else `s` concatenated `n` times. -/
+def repeatPos {C : Type} (s : List C) : Nat → List C
+  | 0 => []
+  | n + 1 => s ++ repeatPos s n
+
+def repeatStr {C : Type} (s : List C) : Int → Res (List C) Unit
+  | .ofNat n => .success (repeatPos s n)
+  | .negSucc _ => .failure ()
+
+theorem repeat_zero_is_empty {C : Type} (s : List C) : repeatStr s 0 = .success [] := rfl
+
+theorem repeat_negative_fails {C : Type} (s : List C) (k : Nat) :
+    repeatStr s (.negSucc k) = .failure () := rfl
 
 end SpecConsistency

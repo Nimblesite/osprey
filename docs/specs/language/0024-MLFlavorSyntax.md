@@ -64,7 +64,7 @@ answer = 42
 
 mut requests = 0
 counter = handler Counter
-    tick => requests := requests + 1
+    tick => requests := wrapAdd (requests, 1)
 total = counter run
 ```
 
@@ -76,7 +76,7 @@ effect handler arm; the handled computation remains ordinary client code.
 
 ## Functions and Currying
 
-`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
+`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ```osprey-ml
 inc : int -> int
@@ -295,7 +295,7 @@ An operation modifier is a modifier only when an operation name follows it: `abo
 `[FLAVOR-ML-EFFECT-SCOPE]` The ML forms of [EFFECTS-FINALIZATION], [EFFECTS-MASK]
 and [EFFECTS-INSTANCE](0017-AlgebraicEffects.md#scope-composition-and-instances)
 use layout. A handler takes at most one `finally => cleanup` clause beside its
-arms, with no parameter, no control operations and no `div`; a `many` continuation cannot span `finally`. `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression).
+arms, with no parameter, no control operations and no `div`; a `many` continuation cannot span `finally` (proved in [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean), [`LossyCounterProofs.lean`](../../research/error-model-evidence/LossyCounterProofs.lean), and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`). `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression; proved in [`Draft7AdversarialProofs.lean`](../../research/error-model-evidence/Draft7AdversarialProofs.lean)).
 
 ```osprey-ml
 effect Log
@@ -402,7 +402,7 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)).
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../research/error-model-evidence/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
 
 ```osprey-ml
 label result =

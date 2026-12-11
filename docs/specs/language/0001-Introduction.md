@@ -1,10 +1,10 @@
 # Introduction
 
-Osprey is a statically typed functional language built around algebraic effects. Application code requests typed operations; handlers supply their implementation. Osprey compiles through LLVM to native code, WebAssembly, and C ABI libraries for iOS, macOS and Android. Default (`.osp`), ML (`.ospml`) and [Python flavor](0041-PythonFlavorSyntax.md) (`.py` with the Osprey marker) lower to `osprey_ast::Program` before type checking and code generation. Their shared language and flavor-specific boundaries are defined in [Language Flavors](0023-LanguageFlavors.md). Python flavor implements a documented subset of Python syntax; CPython libraries use the separate [interop boundary](../platforms/0042-PythonInterop.md).
+Osprey is a statically typed functional language built around algebraic effects. Application code requests typed operations; handlers supply their implementation. Osprey compiles through LLVM to native code, WebAssembly, and C ABI libraries for iOS, macOS and Android. Default (`.osp`), ML (`.ospml`), [Python flavor](0041-PythonFlavorSyntax.md), [TypeScript flavor](0054-TypeScriptFlavorSyntax.md) and [Dart flavor](0057-DartFlavorSyntax.md) lower to `osprey_ast::Program` before type checking and code generation. Their shared language and flavor-specific boundaries are defined in [Language Flavors](0023-LanguageFlavors.md). Python flavor implements a documented subset of Python syntax; CPython libraries use the separate [interop boundary](../platforms/0042-PythonInterop.md).
 
 ## Language shape
 
-- Callable algebraic-effect handlers: `handler E { ... }` creates a policy, and `h(work)` runs a callback under it. `handle E { ... }` handles the rest of its block.
+- Callable algebraic-effect handlers: `handler E { ... }` creates a reusable handler, and `h(work)` runs a callback under it. `handle E { ... }` handles the rest of its block.
 - Hindley-Milner inference with optional, constraining type annotations.
 - Immutable bindings and explicit mutable bindings.
 - Expression-oriented branching through `match`, ternaries, and the Default
@@ -28,7 +28,7 @@ operating system to its status width; any other `main` and a program without a
 `main` exit `0`. A failed test outranks `main`'s status ([TESTING-EXIT]).
 
 `try` turns a sealed `Arith` abort into a `Result`; `?:` supplies an explicit
-fallback ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
+fallback ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved across all five flavors in [`TrySurfaceProofs.lean`](../../research/error-model-evidence/TrySurfaceProofs.lean) and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean)).
 
 Raw foreign declarations may expose a C integer status as ABI data. Safe
 Osprey-facing APIs MUST translate a failing status into `Result` or a typed

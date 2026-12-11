@@ -80,7 +80,7 @@ n =
         Some value =>
             match parseInt value
                 Success value => value
-                Failure { error: _ } => 0
+                Failure _ => 0
         None => 0
 ```
 
@@ -614,7 +614,6 @@ rejected types.
 | `discardError` | `Result<T, E> -> Option<T>` | Converts `Success { value }` to `Some { value }` and `Failure` to `None` ([ERR-DROP](../language/0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)) |
 | `andThen` | `(Result<T, E>, (T) -> Result<U, E>) -> Result<U, E>` | Passes `Success` payload to `next`, returns `Failure` unchanged ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
 | `mapError` | `(Result<T, E>, (E) -> F) -> Result<T, F>` | Transforms a `Failure` payload with `f`, returns `Success` unchanged ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
-| `orFail` | `Result<T, E> -> T ! Fail<E>` | Returns `value` on `Success` or aborts through an enclosing user abort effect ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
 
 ## String Functions — [BUILTIN-STRING]
 
@@ -816,7 +815,7 @@ Splits `s` on every occurrence of `separator`. Returns `Failure` with
 ```osprey
 match split("a,b,c", ",") {
     Success { value }   => forEachList(value, print)   // "a" "b" "c"
-    Failure   { error } => print("split error")
+    Failure   { error } => print("split error: ${error}")
 }
 ```
 
@@ -852,7 +851,7 @@ Replaces every occurrence of `needle` with `replacement`. Returns `Failure` if
 
 #### `repeat(s: string, n: int) -> Result<string, string>` — [BUILTIN-STRING-REPEAT]
 Concatenates `s` with itself `n` times. Returns `Failure` if `n < 0`.
-`repeat(s, 0) == ""`.
+`repeat(s, 0)` is `Success { value: "" }` ([`repeat_zero_is_empty`, `repeat_negative_fails`](../../research/error-model-evidence/SpecConsistencyProofs.lean)).
 
 #### `reverse(s: string) -> string` — [BUILTIN-STRING-REVERSE]
 Reverses byte order.

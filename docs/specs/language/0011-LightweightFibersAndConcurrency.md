@@ -381,6 +381,5 @@ outcome = select
   in spawn order until an arm is ready. Once none is left, `_` or `timeout` runs without
   waiting for the clock, since nothing could change. Otherwise the `select` blocks, as a
   `recv` on an empty channel does.
-- **Targets.** Native only; wasm32 and the Python target reject it like every other fiber
-  operation.
+- **Targets.** Native, and wasm32 in spawn order ([CONCURRENCY-WASM](#fibers-on-wasm32-concurrency-wasm)).
 
