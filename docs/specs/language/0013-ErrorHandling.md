@@ -28,19 +28,19 @@ A `Result` prints as `Success(<value>)` or `Failure(<error>)`, each side rendere
 
 ## Handling a failure — [ERR-MATCH]
 
-A `match` that takes a `Result` apart names `Failure { error }` or `Failure { error: _ }`. **A catch-all that can reach a `Failure` is a compile error**: `_`, a bare variable, a bare `Failure`, an omitted field, `..`, `...rest`, or an or-pattern alternative of these. Once an error value is taken apart, every case is named; a catch-all over an error's cases is the same error. Adding a case to an error type therefore breaks every consumer until it handles it.
+At each position where any arm names a `Result` constructor, every reachable failure must match `Failure` with an explicit `error` field. At a declared error type position where any arm names a case, every reachable case must be named. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure or case is a compile error.
 
 ```osprey
 match load(path) {
     Success { value } => value
-    Failure { error: Arith { fault } } => 0
+    Failure { error: Arith { fault: _ } } => 0
     Failure { error: Parse { at } } => at
 }
 ```
 
-The rule reads the lowered pattern, so it holds in every flavor. It does not fire where the checked type is a type variable.
+The check uses lowered patterns and skips type variables. A whole error can be passed through or explicitly dropped. Adding a case invalidates every match that inspects that error until the new case is covered.
 
-**[ERR-LINT-UNUSED]** One lint, `allow`/`warn`/`error`, default `warn`: a `Failure` arm that binds `error` and never uses it, or a `Result` binding, parameter or statement whose value is never used.
+**[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint (`allow`, `warn` or `error`, default `warn`) reports an unused `Failure` payload binding or an unused `Result` binding, parameter or statement.
 
 ## Dropping a failure on purpose — [ERR-DROP]
 
@@ -51,10 +51,6 @@ The rule reads the lowered pattern, so it holds in every flavor. It does not fir
 | `discardError(r)` | `Option<T>` |
 
 These three are the only drops. TypeScript spells `?:` as `unwrapOr`, Python as `unwrap_or`. The boolean ternary `{ c } ? a : b` is unrelated.
-
-### Discarding a Result — [ERROR-RESULT-DISCARD]
-
-A `Result` in statement position, bound to `_`, or never used is reported by [ERR-LINT-UNUSED].
 
 ## Sequencing — [BLOCK-USE-RESULT]
 
