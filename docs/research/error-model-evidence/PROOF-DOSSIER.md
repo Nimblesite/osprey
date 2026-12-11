@@ -66,7 +66,7 @@ Full detailed rule-by-rule mapping: [`scholarly-foundations.md`](scholarly-found
    - **Proves:** Rule 12 (`forever_is_not_algebraic` — non-termination is not algebraic by definition).
 3. **Yuan et al.**, *"Simple Testing Can Prevent Most Critical Failures"*, OSDI 2014 ([USENIX PDF](https://www.usenix.org/system/files/conference/osdi14/osdi14-paper-yuan.pdf))
    - **Quote:** *"almost all (92%) of the catastrophic system failures are the result of incorrect handling of non-fatal errors explicitly signaled in software."* / *"in 35% of the catastrophic failures, the faults in the error handling code fall into three trivial patterns: (i) the error handler is simply empty or only contains a log printing statement, (ii) the error handler aborts the cluster on an overly-general exception, and (iii) the error handler contains expressions like 'FIXME' or 'TODO' in the comments."*
-   - **Backs / Challenges:** Pattern (ii) backs Rule 7's catch-all ban; Pattern (i) is the strongest published warning against `?:` (mitigated by limiting intentional drops to 3 searchable call-site forms in Rule 6).
+   - **Backs / Challenges:** These observations motivate testing error paths, including overly broad handlers. The study did not evaluate Osprey syntax or compare exhaustiveness policies.
 4. **Daan Leijen**, *"Koka: Programming with Row-polymorphic Effect Types"*, MSFP 2014 ([arXiv:1406.2061](https://arxiv.org/abs/1406.2061)) & *"Type-Directed Compilation of Row-Typed Algebraic Effects"*, POPL 2017 (DOI [`10.1145/3009837.3009872`](https://doi.org/10.1145/3009837.3009872)) & *"Algebraic Effect Handlers with Resources and Deep Finalization"*, MSR-TR-2018-10
    - **Quote:** *"we can prove that if an expression that can be typed without an exn effect, then it will never throw an unhandled exception"* and *"if an expression can be typed without a div effect, then it always terminates."*
    - **Proves:** Rules 2, 11, 12 (row-tracked `Arith`/`div`, `try` naming, multishot × `finally` double-release).
@@ -83,12 +83,12 @@ Full detailed rule-by-rule mapping: [`scholarly-foundations.md`](scholarly-found
    - **Proves:** Rule 5 `mask`/`lift` and lexically scoped handler instances minted with fresh runtime identities per handler entry.
 9. **Danel Ahman & Andrej Bauer**, *"Runners in Action"*, ESOP 2020 ([arXiv:1910.11629](https://arxiv.org/abs/1910.11629))
    - **Quote:** *"an enveloping handler may intercept the write operation and discard its continuation, so that close never happens and the file is not properly closed. Telling the programmer not to shoot themselves in the foot by avoiding such handlers is not helpful."*
-   - **Backs / Challenges:** Backs Rules 4 & 11 banning spanning `finally` / control ops inside `finally`; Ahman & Bauer go stricter by restricting to one-shot tail-resumptive runners.
+   - **Backs / Challenges:** The runner calculus guarantees finalisation under its own restrictions. Osprey must establish its cleanup invariant for multishot handlers separately.
 10. **K. C. Sivaramakrishnan, Stephen Dolan, Leo White, Tom Kelly, Sadiq Jaffer & Anil Madhavapeddy**, *"Retrofitting Effect Handlers onto OCaml"*, PLDI 2021 ([arXiv:2104.00250](https://arxiv.org/abs/2104.00250))
     - **Quote:** *"our continuations are one-shot, and resuming the continuation more than once raises an Invalid_argument exception"* and *"we do not allow effects to propagate across C frames as the C frames would become part of the captured continuation."*
     - **Proves:** Rule 8 (no control crosses C frames / fiber boundaries); highlights why Rule 11 must explicitly fence multishot around `finally` and ownership.
 11. **Orpheas van Rooij & Robbert Krebbers**, *"Affect: An Affine Type and Effect System"*, **POPL 2025 Distinguished Paper** (PACMPL 9, Art. 5; mechanized in Iris/Coq)
-    - **Proves:** Rule 11 × `--memory=ownership` (multi-shot continuations duplicate captured affine/owned state and must be statically rejected on owned resources).
+    - **Proves:** Affect permits multishot capture of unrestricted contexts. Osprey chooses a blanket ownership-mode restriction.
 12. **Westley Weimer & George C. Necula**, *"Exceptional Situations and Program Reliability"*, TOPLAS 30(2), 2008 ([Michigan PDF](https://web.eecs.umich.edu/~weimerw/p/weimer-toplas2008.pdf))
     - **Quote:** *"Many real-world programs violate such resource usage rules because of incorrect exception handling. … we have found over 1,300 exception handling defects in over 5 million lines of Java code."*
     - **Proves:** Rule 4 (aborts MUST run every pending `finally` and release every captured environment).
@@ -97,7 +97,7 @@ Full detailed rule-by-rule mapping: [`scholarly-foundations.md`](scholarly-found
     - **Proves:** Rule 9 (keeping explicit `wrapAdd`/`satAdd`/`checkedAdd` alongside checked faulting default arithmetic).
 14. **Luc Maranget**, *"Warnings for Pattern Matching"*, JFP 17(3), 2007 ([INRIA PDF](http://moscova.inria.fr/~maranget/papers/warn/warn.pdf))
     - **Quote:** *"We examine the ML pattern-matching anomalies of useless clauses and non-exhaustive matches. We state the definition of these anomalies, building upon pattern matching semantics, and propose a simple algorithm to detect them."*
-    - **Proves:** Rule 7 decidability over arbitrary nested patterns, tuples, lists, guards, and or-patterns.
+    - **Proves:** The paper gives an algorithm for usefulness and exhaustiveness. Rule 7 adds an explicit-case requirement for declared error types.
 15. **Luca Cardelli**, *"Program Fragments, Linking, and Modularization"*, POPL 1997
     - **Proves:** Rule 7 nominal `error type` declaration (required for separate compilation and modular type checking across packages).
 16. **Troels Henriksen, Niels G. W. Serup, Martin Elsman, Fritz Henglein & Cosmin E. Oancea**, *"Futhark: Purely Functional GPU-Programming with Nested Parallelism and In-Place Array Updates"*, PLDI 2017 + **Ralf Karrenberg & Sebastian Hack**, *"Whole-Function Vectorization"*, CGO 2011
@@ -107,6 +107,12 @@ Full detailed rule-by-rule mapping: [`scholarly-foundations.md`](scholarly-found
 
 ---
 
-### Where the Literature Does NOT Back This Plan (Zero Spin)
-- Sealing one specific effect (`Arith`) so user code cannot handle it (Rule 2), prefix `try` precedence above `?:` and below `==`/`||`, and upgrading Maranget's catch-all warning to a hard compile error on declared `error type`s are **Osprey-specific design choices** backed by owner rulings, the 161 Lean 4 proofs, live runs, and Yuan's OSDI 2014 data — not inherited verbatim from any single paper.
-- Production effect runtimes with resources (OCaml 5 PLDI 2021, Ahman & Bauer ESOP 2020) chose one-shot continuations; Osprey keeps `control many` (Rule 11) and pays the safety invariant by forbidding spanning `finally`, banning `div` in handler arms/`finally` (Rule 12), and rejecting `control many` under `--memory=ownership` (POPL 2025).
+### Evidence for Osprey's design choices
+
+**Sealed arithmetic and prefix precedence (Rule 2).** Sealing `Arith` gives checked arithmetic one public recovery boundary. In the model, `try_reifies_fault` turns an arithmetic fault into a value and `try_passes_user_abort` preserves a user abort. Neither theorem establishes that sealing is necessary. The precedence decision has a concrete cost: `try a / b > limit ?: false` typechecks, while comparing the completed result requires `(try a + b) == r`. The parser proofs check both placements on those expressions. [TrySurfaceProofs.lean](TrySurfaceProofs.lean)
+
+**Exhaustive error handling (Rule 7).** A wildcard can cover every current and future constructor. Osprey requires explicit cases so that adding a constructor breaks the old consumer. Maranget supplies the pattern analysis. Yuan et al. give empirical reasons to test error paths. The Osprey-specific evidence is `new_case_breaks_every_strict_match`, paired with `catch_all_survives_new_case`. Compiler acceptance requires the same outcomes across modules and flavors, including successful compilation after the consumer adds the missing case. [Maranget](https://moscova.inria.fr/~maranget/papers/warn/warn.pdf) · [Yuan et al.](https://www.usenix.org/system/files/conference/osdi14/osdi14-paper-yuan.pdf) · [Model](TrySurfaceProofs.lean)
+
+**Multishot continuations and resources (Rules 11–12).** OCaml implements one-shot continuations. Ahman and Bauer study a calculus with guaranteed finalisation and provide a prototype. Affect permits multishot continuations when the captured context is unrestricted. Osprey chooses a coarser ownership-mode ban and separately restricts spanning `finally` and divergence in handlers and cleanup. Each restriction needs compiler enforcement. [OCaml implementation](https://arxiv.org/abs/2104.00250) · [Runners in Action](https://arxiv.org/abs/1910.11629) · [Affect](https://robbertkrebbers.nl/research/articles/affect.pdf)
+
+**Codex final verdict on `cc2e11022`: REJECT Rule 12.** The deadline proof bounds the fiber's remaining steps. At the deadline itself, a fiber with one step and one saved copy can still execute `FiberStep.resume`. Lean accepts `resume_at_expiry` without axioms. Acceptance requires a proof that resume is disabled at or after expiry, including when expiry races a resume, and a check that lowering enforces the same ordering. Reproduce from `src/toolchain/benchmarks/proof/tools` with `lake build FiberDeadline` followed by `lake env lean ../../../../../docs/research/error-model-evidence/probes/ResumeAtDeadline.lean`. [Counterexample](probes/ResumeAtDeadline.lean)
