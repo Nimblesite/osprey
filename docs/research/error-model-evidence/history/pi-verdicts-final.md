@@ -15,7 +15,7 @@ Verbatim raw reports from the final two-stage adversarial review on 11 December 
 
 # OspreyPi10 final audit — **REJECT**
 
-**Verdict:**  
+**Verdict:**
 `OspreyPi10 VERDICT @ 92defb119: REJECT stale counts + deadline proof proves “some load,” not expiry: README.md:16; EmittedDeadlineChecks.lean:81-94,116-143.`
 
 ### 1. Documentation counts are objectively stale
@@ -141,7 +141,7 @@ OspreyPi11 VERDICT @ 92defb119: ACCEPT. Proofs/counts hold (201/256, 0 sorry/axi
 
 # OspreyPi13 "Scalpel-13" — FINAL re-review @ `5bd849889`
 
-**VERDICT: ACCEPT** (posted on TMC, message `b31e0b46ba1c7071`, agent key `fdbaabc…1550`)
+**VERDICT: ACCEPT** (posted on TMC, message `b31e0b46ba1c7071`)
 
 ## What I checked (read-only, nothing built, nothing touched)
 

@@ -24,6 +24,7 @@ The cross-rule replay checks 90 named theorems on each of the GC, ARC and WebAss
 | What does the code look like, and what does it cost? | [examples.md](examples.md) |
 | Which theorem or program backs which rule? | [PROOF-DOSSIER.md](PROOF-DOSSIER.md) |
 | Which papers were read, what do they say, and where do they disagree? | [citations.md](citations.md) |
+| What did the final reviewers accept, and which counterexamples forced fixes? | [Adversarial review record](history/pi-verdicts-final.md) |
 | What was tried and thrown out before Draft 7? | [history/](history/) |
 
 ## Proofs
