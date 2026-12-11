@@ -1,6 +1,6 @@
 //! Effect row validate handlers.
 use super::{
-    fibered_operation, operation_pairs, validate_gpu_kernel, validate_statement_handlers,
+    validate_gpu_kernel, validate_statement_handlers,
     walk_children, Analyzer, CallableEnv, Expr, TypeError,
 };
 
@@ -34,18 +34,8 @@ pub(super) fn validate_handler_arms(
         ..
     } = expression
     {
-        // The row [MULTI-REPLAY-COARSE] reads: every operation the handled
-        // expression requires, before this handler discharges any of them.
-        let handled_row = operation_pairs(&analyzer.expression(body, scope, env));
-        let fibered = fibered_operation(analyzer, effect, body, scope, env);
         for arm in arms {
-            errors.extend(crate::multiplicity::arm_errors(
-                axis,
-                effect,
-                arm,
-                &handled_row,
-                fibered.as_deref(),
-            ));
+            errors.extend(crate::multiplicity::arm_errors(axis, effect, arm));
             let local = analyzer.handler_arm_env(effect, arm, body, *stage, scope, env);
             let row = analyzer.expression(&arm.body, scope, &local);
             if stage.is_compile_time() && !row.runtime_builtins.is_empty() {
@@ -146,57 +136,6 @@ pub(super) struct StaticEscape {
 }
 
 impl Analyzer<'_> {
-    pub(super) fn record_replay_bounds(
-        &self,
-        mut row: super::Summary,
-        effect: &str,
-        arms: &[osprey_ast::HandlerArm],
-    ) -> super::Summary {
-        if row.parameter_uses.is_empty() {
-            return row;
-        }
-        for arm in arms {
-            if self
-                .index
-                .operations
-                .multiplicity_of(effect, &arm.operation)
-                == osprey_ast::Multiplicity::Many
-            {
-                let at = arm.position.map_or((0, 0), |p| (p.line, p.column));
-                row = row.under(&super::Scope::Replay {
-                    effect: effect.into(),
-                    operation: arm.operation.clone(),
-                    at,
-                });
-            }
-        }
-        row
-    }
-
-    pub(super) fn validate_callback_scopes(
-        &self,
-        row: super::Summary,
-        scopes: &[super::Scope],
-    ) -> super::Summary {
-        scopes.iter().fold(row, |row, scope| {
-            if let super::Scope::Replay {
-                effect,
-                operation,
-                at,
-            } = scope
-                && let Some(message) = crate::multiplicity::non_replayable_entry(
-                    &self.index.operations,
-                    effect,
-                    operation,
-                    &operation_pairs(&row),
-                )
-            {
-                self.record_deferred_error(*at, TypeError::new(message));
-            }
-            row.in_scope(scope)
-        })
-    }
-
     fn record_deferred_error(&self, (line, column): (u32, u32), error: TypeError) {
         let key = (line, column, error.message.clone());
         drop(

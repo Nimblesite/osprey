@@ -26,6 +26,18 @@ impl EffectOperation {
     #[must_use]
     pub fn modifier_error(&self, effect: &str, stage: Stage) -> Option<String> {
         let name = &self.name;
+        // Multishot is a non-goal: its two keywords are rejected in every
+        // flavor, and bare `control` means `once`. Implements [MULTI-DEFERRED].
+        if self.declared_multiplicity == Some(Multiplicity::Many) {
+            return Some(format!(
+                "Operation `{effect}.{name}` is declared `many`, but multishot continuations are not supported. Declare it `{CONTROL_KEYWORD}` instead."
+            ));
+        }
+        if self.replayable {
+            return Some(format!(
+                "Operation `{effect}.{name}` is marked `replayable`, but replay applies only to multishot continuations, which are not supported. Remove `replayable`."
+            ));
+        }
         if self.mode.is_control() && stage.is_compile_time() {
             return Some(format!(
                 "`{CONTROL_KEYWORD}` on operation `{effect}.{name}` of a `{STATIC_STAGE_KEYWORD} effect`; a static interpretation answers at compile time and has no continuation to give away, so neither `{CONTROL_KEYWORD}` nor a multiplicity applies"

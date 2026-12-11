@@ -41,9 +41,6 @@ impl Requirement {
 impl ParameterUse {
     /// Record one more enclosing layer, merging adjacent handlers.
     fn under(&mut self, scope: Scope) {
-        if matches!(scope, Scope::Replay { .. }) && self.scopes.contains(&scope) {
-            return;
-        }
         match (self.scopes.last_mut(), scope) {
             (Some(Scope::Handled(inner)), Scope::Handled(outer)) => {
                 for (requirement, count) in outer {
@@ -236,7 +233,6 @@ impl Summary {
 
     /// Apply a callback use's recorded layers, innermost first, to the
     /// callback's own summary.
-    #[cfg(test)]
     pub(super) fn within(self, scopes: &[Scope]) -> Self {
         scopes.iter().fold(self, Self::in_scope)
     }
@@ -245,7 +241,6 @@ impl Summary {
         match scope {
             Scope::Handled(excluded) => self.excluding(excluded),
             Scope::Masked { effect, arguments } => self.masked(effect, arguments),
-            Scope::Replay { .. } => self.under(scope),
         }
     }
 

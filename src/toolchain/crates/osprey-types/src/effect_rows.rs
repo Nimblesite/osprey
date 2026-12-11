@@ -21,7 +21,6 @@ mod handlers;
 #[cfg(test)]
 mod identity_tests;
 mod index;
-pub(crate) use index::Callables;
 #[cfg(test)]
 mod mask_tests;
 mod methods;
@@ -71,7 +70,7 @@ pub(crate) use data_shapes::data_types;
 mod recursion;
 mod scope_values;
 mod worklist;
-use reachability::{fibered_operation, operation_pairs, walk_children};
+use reachability::walk_children;
 
 use crate::error::TypeError;
 use osprey_ast::{
@@ -169,12 +168,6 @@ struct ParameterUse {
 /// One layer a callback invocation sits under.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Scope {
-    /// Check the substituted callback row before this many arm (or its parent) discharges it.
-    Replay {
-        effect: String,
-        operation: String,
-        at: (u32, u32),
-    },
     /// Handlers answering these requirements: how many answering activations
     /// each passes, saturating at [`MASK_LIMIT`].
     Handled(BTreeMap<Requirement, u32>),

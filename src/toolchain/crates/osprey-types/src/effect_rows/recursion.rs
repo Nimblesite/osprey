@@ -33,8 +33,7 @@ impl Callees {
     /// every cycle is a finite function of its callees' returns and settles once
     /// they do; only a function on a cycle can feed its own return back.
     ///
-    /// Conservative on purpose, like [`super::reachability::reachable_bodies`]:
-    /// any mention of a function's name counts as an edge, so a cycle is never
+    /// Conservative on purpose: any mention of a function's name counts as an edge, so a cycle is never
     /// missed.
     pub(super) fn recursive(&self) -> BTreeSet<usize> {
         let cycles = self.components.iter().filter(|c| is_cycle(&self.edges, c));

@@ -42,7 +42,6 @@ pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String>
         error: None,
         required: required_builtins(program),
         operations: OperationTable::collect(program),
-        captured: osprey_types::captured_effects(program),
     };
     walk_program(program, &mut visitor);
     visitor.error.map_or(Ok(()), Err)?;
@@ -73,9 +72,6 @@ struct Capabilities<'a> {
     error: Option<String>,
     required: BTreeSet<String>,
     operations: OperationTable,
-    /// Effects a `many` region runs as closures: they need no continuation
-    /// support from the target ([MULTI-WASM]).
-    captured: BTreeSet<String>,
 }
 
 impl Capabilities<'_> {
@@ -417,8 +413,7 @@ impl AstVisitor for Capabilities<'_> {
                 let base = osprey_ast::effect_name::base(effect);
                 for arm in arms {
                     let suspends = self.operations.mode_of(base, &arm.operation).is_control()
-                        && !self.target.has(capability::ONE_SHOT_CONTINUATIONS)
-                        && !self.captured.contains(base);
+                        && !self.target.has(capability::ONE_SHOT_CONTINUATIONS);
                     if !suspends {
                         continue;
                     }

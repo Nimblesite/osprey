@@ -55,9 +55,6 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
     if !structural.is_empty() {
         return Err(stage_errors(structural));
     }
-    if crate::many::applies(program) {
-        return lower_captured(program, unchanged_source);
-    }
     if !has_staging(program) {
         let lowered = osprey_ast::stage::lower(program).map_err(stage_errors)?;
         return Ok(LoweredProgram {
@@ -102,27 +99,6 @@ fn resolved_source(program: &Program) -> Result<(Program, SolvedSource), Vec<Typ
     let checked = solved.copy.as_ref().unwrap_or(program);
     let resolved = resolved_signals(checked, &solved);
     Ok((resolved, solved))
-}
-
-/// A program with a `many` operation: its source is proved as written, static
-/// handlers are discharged, and every region whose continuation a handler
-/// captures is rewritten into closures. The rewrite proves nothing new, so the
-/// source proof answers for it. Implements [MULTI-HANDLE-MANY],
-/// [TYPE-EFFECT-PROOF-COUNT].
-fn lower_captured(
-    program: &Program,
-    unchanged_source: bool,
-) -> Result<LoweredProgram, Vec<TypeError>> {
-    let (resolved, solved) = resolved_source(program)?;
-    let discharged = osprey_ast::stage::lower(&resolved).map_err(stage_errors)?;
-    let lowered = crate::many::lower(&discharged)?;
-    let source_types = (unchanged_source && solved.copy.is_none()).then_some(solved.types);
-    Ok(LoweredProgram {
-        lowered,
-        proof: Some(solved.exports),
-        source_types,
-        unchanged_source: false,
-    })
 }
 
 /// Whether discharge left a static operation behind: one reached only through
