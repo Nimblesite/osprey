@@ -25,6 +25,8 @@ lean "$here/GpuTryProofs.lean"
 lean "$here/TrySurfaceProofs.lean"
 lean "$here/ErrorModelKernelProofs.lean"
 lean "$here/EffectRowSoundness.lean"
+lean "$here/SpecConsistencyProofs.lean"
+lean "$here/DocAuditProofs.lean"
 echo "PASS: Lean checked the error model proof files."
 bash "$here/rule_coverage.sh"
 

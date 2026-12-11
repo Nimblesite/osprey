@@ -184,6 +184,10 @@ total_thms += n; total_replays += r
 n, r = check_module("SpecConsistencyProofs", here / "SpecConsistencyProofs.lean", require_zero_axioms=True)
 total_thms += n; total_replays += r
 
+# 8. DocAuditProofs: cross-spec doc-audit rules, 100% axioms: none across gc, arc, wasm
+n, r = check_module("DocAuditProofs", here / "DocAuditProofs.lean", require_zero_axioms=True)
+total_thms += n; total_replays += r
+
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
 mutants = [
@@ -290,9 +294,64 @@ spec_mutants = [
      "slash_never_overflows",
      "int / reports Overflow"),
 ]
+doc_audit_mutants = [
+    ("orfail-cross-tag",
+     "  | .error (t, e) => if Nat.beq t hTag then .ok (.failure e) else .error (t, e)",
+     "  | .error (_, e) => .ok (.failure e)",
+     "orFail_isolates_distinct_user_tags",
+     "orFail handler catches another user's abort tag"),
+    ("static-accepts-once",
+     "  | .controlAbort | .controlOnce | .controlMany => false",
+     "  | .controlOnce => true\n  | .controlAbort | .controlMany => false",
+     "static_only_admits_value",
+     "static stage admits control once"),
+    ("python-host-rejects-many",
+     "  | _, .controlMany => true",
+     "  | .pythonHost, .controlMany => false\n  | _, .controlMany => true",
+     "every_target_supports_many",
+     "python host rejects closure-lowered control many"),
+    ("flavor-wildcard-accepted",
+     "  | .wildcardReachesFailure | .bareFailureNoPayload => false",
+     "  | .wildcardReachesFailure => true\n  | .bareFailureNoPayload => false",
+     "wildcard_reaching_failure_always_rejected",
+     "wildcard arm reaching Failure is accepted"),
+    ("unused-result-allow",
+     "def unusedResultDefault : LintLevel := .warn",
+     "def unusedResultDefault : LintLevel := .allow",
+     "unused_result_defaults_to_warn",
+     "unused-result lint defaults to allow"),
+    ("gpu-alloc-oom-empty",
+     "      | true => .failure .outOfMemory",
+     "      | true => .success 0",
+     "gpu_alloc_refusal_never_fabricates_empty",
+     "GPU OOM returns an empty buffer"),
+    ("gpu-kernel-admits-div",
+     "  | .dynamicEffect | .controlOnce | .controlMany | .divOp | .finallyClause | .nonScalarAbort => false",
+     "  | .divOp => true\n  | .dynamicEffect | .controlOnce | .controlMany | .finallyClause | .nonScalarAbort => false",
+     "gpu_kernel_admits_only_safe_ops",
+     "GPU kernel admits diverging op"),
+    ("c-callback-admits-div",
+     "def cCallbackAdmissible : RowEntry → Bool\n  | .pureVal => true\n  | .abortOp | .onceOp | .manyOp | .divOp => false",
+     "def cCallbackAdmissible : RowEntry → Bool\n  | .pureVal | .divOp => true\n  | .abortOp | .onceOp | .manyOp => false",
+     "c_callback_rejects_control_and_div",
+     "C callback admits diverging op"),
+    ("strict-double-free-ok",
+     "def freeStrict (t : LiveTable) (h : Nat) : LiveTable × Res Nat FreeErr :=\n  match t.live h with\n  | true => (dropHandle t h, .success 0)\n  | false => (t, .failure .invalidOrFreed)",
+     "def freeStrict (t : LiveTable) (h : Nat) : LiveTable × Res Nat FreeErr :=\n  (dropHandle t h, .success 0)",
+     "strict_double_free_returns_failure",
+     "strict handle double-free returns Success"),
+    ("finally-admits-div",
+     "def finallyAdmissible : RowEntry → Bool\n  | .pureVal => true\n  | .abortOp | .onceOp | .manyOp | .divOp => false",
+     "def finallyAdmissible : RowEntry → Bool\n  | .pureVal | .divOp => true\n  | .abortOp | .onceOp | .manyOp => false",
+     "admissible_finalizer_is_total",
+     "finally admits diverging op"),
+]
 spec_txt = (here / "SpecConsistencyProofs.lean").read_text()
+doc_audit_txt = (here / "DocAuditProofs.lean").read_text()
 for src_txt, mname, old, new, theorem, why in (
-    [(src_txt, *m) for m in mutants] + [(spec_txt, *m) for m in spec_mutants]
+    [(src_txt, *m) for m in mutants]
+    + [(spec_txt, *m) for m in spec_mutants]
+    + [(doc_audit_txt, *m) for m in doc_audit_mutants]
 ):
     assert old in src_txt, f"mutant needle missing: {mname}"
     mf = build / f"mutant_{mname}.lean"
@@ -310,5 +369,6 @@ for src_txt, mname, old, new, theorem, why in (
     print(f"REJECTED mutant {mname:26s} ({why})")
 
 dt = time.perf_counter() - t0
-print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {len(mutants) + len(spec_mutants)} mutants rejected in {dt:.1f}s")
+total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants)
+print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {total_mutants} mutants rejected in {dt:.1f}s")
 PY

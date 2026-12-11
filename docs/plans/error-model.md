@@ -12,7 +12,7 @@ Each item lands test first: a failing test, then the fix, then an Osprey-kernel 
 - [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) to Draft 7 when the compiler lands; their examples run against today's compiler.
 - [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [ ] [ERR-MATCH]: value-based check that no catch-all reaches a `Failure` (usefulness per taken-apart position, Maranget JFP 2007). TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
-- [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs:116-120`); add `orDefault`, `discardError`, `mapError` (`orFail` is user code over the user's own abort effect, [BLOCK-USE-RESULT]); delete `toOption`.
+- [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs:116-120`); add `orDefault`, `discardError`, `mapError` (`orFail` is user code over the user's own abort effect, [BLOCK-USE-RESULT]); delete `toOption`; reconcile Python flavor's `None` (`Unit` today) with built-in `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]).
 - [ ] [ERR-LINT-UNUSED], default `warn`.
 - [ ] Accepted example `withConnection` (`try { work(conn) } finally { releaseConn(conn) }`, exact-once release on GC, ARC and ownership) has no grammar: `finally` is a handler clause. Pick its spelling, then add it to [EFFECTS-FINALLY-TOTAL].
 - [ ] Find an elegant way to stop a `_` arm covering cases of `E` inside `Failure`, with no error-type keyword ([ERR-MATCH] open note).
