@@ -297,35 +297,17 @@ function genericValueCase() {
   ]);
 }
 
-// The shape of each `{ name, work }` registration below.
-interface Case {
-  readonly name: string;
-  readonly work: () => Unit;
-}
-
 // Register the closure capture scenario.
 
-function checked(work) {
-  return () => {
-    const result = attempt(work);
-    switch (result.kind) {
-      case "success": return result.value;
-      case "failure": return expectTrue(false);
-    }
-  };
-}
-
-testCases([
-  { name: "closures retain independent captured state", work: checked(closuresCase) } satisfies Case,
-  // Register the partial-application scenario.
-  { name: "partial application retains every curried golden", work: checked(curryPartialCase) } satisfies Case,
-  // Register the higher-order function scenario.
-  { name: "higher-order functions retain every application golden", work: checked(higherOrderCase) } satisfies Case,
-  // Register the nested-call scenario.
-  { name: "nested calls retain evaluation structure", work: checked(nestedCallsCase) } satisfies Case,
-  // Register the recursive-sum scenario.
-  { name: "recursion retains base and recursive branches", work: checked(recursionCase) } satisfies Case,
-]);
+testTrying("closures retain independent captured state", closuresCase);
+// Register the partial-application scenario.
+testTrying("partial application retains every curried golden", curryPartialCase);
+// Register the higher-order function scenario.
+testTrying("higher-order functions retain every application golden", higherOrderCase);
+// Register the nested-call scenario.
+testTrying("nested calls retain evaluation structure", nestedCallsCase);
+// Register the recursive-sum scenario.
+testTrying("recursion retains base and recursive branches", recursionCase);
 
 // Register the file-scope generic function value scenario.
-test("file-scope generic function values resolve by name", checked(genericValueCase));
+testTrying("file-scope generic function values resolve by name", genericValueCase);

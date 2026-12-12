@@ -87,16 +87,6 @@ function stringsCase() {
   ]);
 }
 
-function checked(work) {
-  return () => {
-    const result = attempt(work);
-    switch (result.kind) {
-      case "success": return result.value;
-      case "failure": return expectTrue(false);
-    }
-  };
-}
-
-test("pipelines retain each stage and complete chain", checked(pipeChainCase));
+testTrying("pipelines retain each stage and complete chain", pipeChainCase);
 // Register the string composition scenario.
-test("string calls retain interpolation and concatenation", checked(stringsCase));
+testTrying("string calls retain interpolation and concatenation", stringsCase);

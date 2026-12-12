@@ -153,28 +153,10 @@ function resultsStateHigherOrderCase() {
   ]);
 }
 
-// The shape of each `{ name, work }` registration below.
-interface Case {
-  readonly name: string;
-  readonly work: () => Unit;
-}
-
 // Register the broad curry-tour interaction scenario.
 
-function checked(work) {
-  return () => {
-    const result = attempt(work);
-    switch (result.kind) {
-      case "success": return result.value;
-      case "failure": return expectTrue(false);
-    }
-  };
-}
-
-testCases([
-  { name: "curry tour retains all closure match and pipe outputs", work: checked(curryTourCase) } satisfies Case,
-  // Register the concise mixed-feature interaction scenario.
-  { name: "mixed workflow composes closure match pipe and interpolation", work: checked(mixedFeaturesCase) } satisfies Case,
-  // Register the Result and higher-order interaction scenario.
-  { name: "Result workflow covers success error HOF and partial application", work: checked(resultsStateHigherOrderCase) } satisfies Case,
-]);
+testTrying("curry tour retains all closure match and pipe outputs", curryTourCase);
+// Register the concise mixed-feature interaction scenario.
+testTrying("mixed workflow composes closure match pipe and interpolation", mixedFeaturesCase);
+// Register the Result and higher-order interaction scenario.
+testTrying("Result workflow covers success error HOF and partial application", resultsStateHigherOrderCase);

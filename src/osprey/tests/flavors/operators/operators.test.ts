@@ -64,19 +64,9 @@ function booleanOperatorsCase() {
   ]);
 }
 
-function checked(work) {
-  return () => {
-    const result = attempt(work);
-    switch (result.kind) {
-      case "success": return result.value;
-      case "failure": return expectTrue(false);
-    }
-  };
-}
-
-test("operator precedence retains every arithmetic golden", checked(arithmeticOperatorsCase));
+testTrying("operator precedence retains every arithmetic golden", arithmeticOperatorsCase);
 // Register the boolean documentation scenario.
-test("boolean composition retains every logical golden", checked(booleanOperatorsCase));
+testTrying("boolean composition retains every logical golden", booleanOperatorsCase);
 
 /** [FLOAT-OPERANDS] One constrained helper accepts int and float callers. */
 function numericScale(x) {
@@ -106,4 +96,4 @@ function numericPolymorphismCase() {
     toString(attempt(() => (4.0 / 0.0) * 1.5)) === "Failure({ kind: DivideByZero })",
   ]);
 }
-test("numeric constraints retain mixed arithmetic and policy substitution", checked(numericPolymorphismCase));
+testTrying("numeric constraints retain mixed arithmetic and policy substitution", numericPolymorphismCase);

@@ -106,10 +106,4 @@ function helloSmokeCase() {
 
 // Run the paired flavor and interpolation smoke test.
 
-test("top-level binding and interpolation retain both hello lines", () => {
-  const result = attempt(helloSmokeCase);
-  switch (result.kind) {
-    case "success": return result.value;
-    case "failure": return expectTrue(false);
-  }
-});
+testTrying("top-level binding and interpolation retain both hello lines", helloSmokeCase);

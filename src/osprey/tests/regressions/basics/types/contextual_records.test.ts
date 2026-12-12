@@ -43,10 +43,4 @@ function contextualCase() {
   ]);
 }
 
-test("object literals take the record type their context declares", () => {
-  const result = attempt(contextualCase);
-  switch (result.kind) {
-    case "success": return result.value;
-    case "failure": return expectTrue(false);
-  }
-});
+testTrying("object literals take the record type their context declares", contextualCase);
