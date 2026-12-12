@@ -61,7 +61,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Pattern checks and lints
 
 - [ ] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: Where a match names a Result constructor, require explicit coverage of every reachable failure. Within a Failure payload, require every reachable closed-union case where an arm names one. Keep the cross-module cases and add an accepted whole-Result forwarding case. Resolve the audit finding on a wildcard-only match that discards a known Result against the signed rule and proofs before changing either the checker or the spec.
-- [ ] [ERR-LINT-UNUSED] Apply `unused-result` at file scope as well as inside functions. Cover unused named Result bindings, statements and Failure payloads under `warn` and `deny`. Pin the signed exception for an explicit `_` discard under both levels (`DocAuditProofs.explicit_discard_has_no_unused_result_lint`). Check LSP severity and ranges. Split `unused.rs` below the repository's size limit.
+- [x] [ERR-LINT-UNUSED] Apply `unused-result` at file scope and inside functions. CLI tests cover named Result bindings, statements and Failure payloads under `warn` and `deny`, and preserve exports and explicit `_` discards. LSP tests check severity and ranges. Replayed six lint theorems on GC, ARC and Wasm.
 
 ## Effects
 

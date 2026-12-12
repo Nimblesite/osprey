@@ -40,8 +40,8 @@ pub(crate) fn collect(
             analysed(input.program(), &contract, &owned, checked)
         });
         let unused = checked.map_or_else(
-            || osprey_types::unused_symbols(input.program()),
-            osprey_types::CheckedProgram::unused_symbols,
+            || osprey_types::unused_symbols_for(input.program(), &contract),
+            |checked| checked.unused_symbols_for(&contract),
         );
         cached.extend(unused.into_iter().map(|symbol| symbol.warning));
         cached
@@ -95,8 +95,8 @@ fn of(
         Vec::new()
     };
     let unused = checked.map_or_else(
-        || osprey_types::unused_symbols(program),
-        osprey_types::CheckedProgram::unused_symbols,
+        || osprey_types::unused_symbols_for(program, contract),
+        |checked| checked.unused_symbols_for(contract),
     );
     warnings.extend(unused.into_iter().map(|symbol| symbol.warning));
     in_source_order(&mut warnings);

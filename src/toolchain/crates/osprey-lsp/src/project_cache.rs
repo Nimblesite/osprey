@@ -218,12 +218,11 @@ fn analyse(config: &ProjectConfig, sources: &[SourceFile], prove: bool) -> Check
     let (errors, warnings) = match &assembled {
         Ok(project) => match osprey_types::check_and_publish(&project.program, &[]) {
             Ok(checked) => {
+                let contract = |symbol: &str| project.exported_member(symbol);
                 let warnings = if prove {
-                    crate::warning_actions::Warnings::of_checked(&checked, &|symbol| {
-                        project.exported_member(symbol)
-                    })
+                    crate::warning_actions::Warnings::of_checked(&checked, &contract)
                 } else {
-                    crate::warning_actions::Warnings::unproved_checked(&checked)
+                    crate::warning_actions::Warnings::unproved_checked(&checked, &contract)
                 };
                 (Vec::new(), warnings)
             }

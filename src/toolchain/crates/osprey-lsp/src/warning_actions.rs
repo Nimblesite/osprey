@@ -65,7 +65,7 @@ impl Warnings {
     ) -> Self {
         Self {
             redundant: checked.redundant_annotation_sites(|_| true, contract),
-            unused: checked.unused_symbols(),
+            unused: checked.unused_symbols_for(contract),
             callbacks: checked.redundant_callbacks(),
             result_statements: checked.unused_result_statements().to_vec(),
         }
@@ -73,9 +73,12 @@ impl Warnings {
 
     /// The cheap advice alone, reusing `checked`'s source solve without
     /// running the redundancy proof ([LSP-MEMORY-RETENTION]).
-    pub(crate) fn unproved_checked(checked: &osprey_types::CheckedProgram) -> Self {
+    pub(crate) fn unproved_checked(
+        checked: &osprey_types::CheckedProgram,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Self {
         Self {
-            unused: checked.unused_symbols(),
+            unused: checked.unused_symbols_for(contract),
             result_statements: checked.unused_result_statements().to_vec(),
             ..Self::none()
         }

@@ -73,14 +73,20 @@ impl CheckedProgram {
     /// reusing the source solve directly when available ([ANALYZER-PERF-BASELINE]).
     #[must_use]
     pub fn unused_symbols(&self) -> Vec<crate::UnusedSymbol> {
+        self.unused_symbols_for(&|_| false)
+    }
+
+    /// Unused bindings, exempting exported file-scope names in an assembled project.
+    #[must_use]
+    pub fn unused_symbols_for(&self, contract: &dyn Fn(&str) -> bool) -> Vec<crate::UnusedSymbol> {
         if let Some(types) = self.source_types.as_ref() {
-            return crate::unused::unused_symbols_with_types(&self.source, types);
+            return crate::unused::unused_symbols_with_types(&self.source, types, contract);
         }
         match infer_annotation_trial(&self.source, None) {
             Ok(Some((types, false))) => {
-                crate::unused::unused_symbols_with_types(&self.source, &types)
+                crate::unused::unused_symbols_with_types(&self.source, &types, contract)
             }
-            _ => crate::unused_symbols(&self.source),
+            _ => crate::unused_symbols_for(&self.source, contract),
         }
     }
 

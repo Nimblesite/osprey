@@ -175,7 +175,9 @@ pub use ty::{
     HOLE,
 };
 pub use undocumented::{documentation_warnings, UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
-pub use unused::{checked_method_reads, unused_symbols, UnusedKind, UnusedSymbol};
+pub use unused::{
+    checked_method_reads, unused_symbols, unused_symbols_for, UnusedKind, UnusedSymbol,
+};
 pub use unused_private::{unused_privates, UNUSED_PRIVATE};
 #[cfg(test)]
 mod tests;

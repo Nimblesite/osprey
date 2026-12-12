@@ -1,63 +1,27 @@
 //! Read-based lexical diagnostics. Implements [TYPE-WARNINGS-UNUSED].
 //!
 //! Bindings carry identities, so a shadowing declaration cannot accidentally
-//! count as a read of its namesake. Only expression-local bindings are
-//! candidates: a top-level name can be an exported or native entry point.
+//! count as a read of its namesake. File-scope bindings only produce the
+//! Result-specific diagnostic, and exported bindings remain part of the API.
 
 use std::collections::{HashMap, HashSet};
 
-use osprey_ast::{AstNode, AstVisitor, Expr, Parameter, Position, Program, Stmt};
+use osprey_ast::{AstNode, Expr, Parameter, Position, Program, Stmt};
+
+mod method_reads;
+mod symbol;
+use method_reads::method_reads;
+use symbol::symbol;
+pub use symbol::{UnusedKind, UnusedSymbol};
 
 use crate::{
     check::infer_checked, lint_level::UNUSED_RESULT, methods, pattern::pattern_binders_where,
-    ty::names, ProgramTypes, Type, TypeWarning,
+    ty::names, ProgramTypes, Type,
 };
-
-/// The source binding form behind an unused-symbol diagnostic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnusedKind {
-    /// A lexical `let` or `mut` binding.
-    Variable,
-    /// A function or lambda parameter.
-    Parameter,
-    /// A match/select pattern binder.
-    PatternBinding,
-    /// An operation parameter in a handler arm.
-    HandlerParameter,
-}
-
-impl UnusedKind {
-    /// Stable diagnostic code used by compiler and editor clients.
-    #[must_use]
-    pub const fn rule(self) -> &'static str {
-        match self {
-            Self::Variable => "unused-variable",
-            Self::Parameter => "unused-parameter",
-            Self::PatternBinding => "unused-pattern-binding",
-            Self::HandlerParameter => "unused-handler-parameter",
-        }
-    }
-}
-
-/// An unused binding and the source identity needed to locate its name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnusedSymbol {
-    /// Compiler diagnostic, anchored to the owning source declaration.
-    pub warning: TypeWarning,
-    /// The source name, independent of the rendered message.
-    pub name: String,
-    /// The declaration form clients should locate.
-    pub kind: UnusedKind,
-    /// `let`, function/lambda, handler-arm, or top-level expression position;
-    /// patterns inherit the nearest owner because they carry no AST position.
-    pub owner_position: Option<Position>,
-    /// Earlier binders with this owner, kind, and name, including used ones.
-    /// This disambiguates repeated names in separate arms of the same owner.
-    pub occurrence: usize,
-}
 
 struct Binding {
     symbol: UnusedSymbol,
+    linkage: Option<String>,
     used: bool,
 }
 
@@ -70,10 +34,18 @@ struct Owner<'a> {
 
 struct Analysis<'a> {
     types: &'a ProgramTypes,
+    contract: &'a dyn Fn(&str) -> bool,
     bindings: Vec<Binding>,
     scope: Vec<usize>,
     method_reads: HashMap<usize, String>,
     constructors: HashSet<String>,
+}
+
+#[derive(Clone, Copy)]
+enum BindingScope {
+    File,
+    OtherDeclaration,
+    Local,
 }
 
 /// Inferred UFCS reads keyed by expression address in this exact source AST.
@@ -102,23 +74,31 @@ pub fn checked_method_reads(
 }
 
 /// Report unread lexical symbols in declaration order in a valid program.
-/// Names beginning with `_`, compiler-generated names, and declarations
-/// outside expression scopes are intentionally excluded. Assigning a mutable
+/// Names beginning with `_` and compiler-generated names are excluded.
+/// File-scope names only warn for discarded Results. Assigning a mutable
 /// local does not read it; closure, handler, and fiber captures do.
 #[must_use]
 pub fn unused_symbols(program: &Program) -> Vec<UnusedSymbol> {
+    unused_symbols_for(program, &|_| false)
+}
+
+/// Like [`unused_symbols`], with exported file-scope bindings exempt.
+#[must_use]
+pub fn unused_symbols_for(program: &Program, contract: &dyn Fn(&str) -> bool) -> Vec<UnusedSymbol> {
     let Ok(types) = infer_checked(program) else {
         return Vec::new();
     };
-    unused_symbols_with_types(program, &types)
+    unused_symbols_with_types(program, &types, contract)
 }
 
 pub(crate) fn unused_symbols_with_types(
     program: &Program,
     types: &ProgramTypes,
+    contract: &dyn Fn(&str) -> bool,
 ) -> Vec<UnusedSymbol> {
     let mut analysis = Analysis {
         types,
+        contract,
         bindings: Vec::new(),
         scope: Vec::new(),
         method_reads: method_reads(
@@ -134,7 +114,7 @@ pub(crate) fn unused_symbols_with_types(
         function: None,
     };
     for statement in &program.statements {
-        analysis.statement(statement, owner, false);
+        analysis.statement(statement, owner, BindingScope::File);
     }
     analysis.bindings.into_iter().filter_map(unused).collect()
 }
@@ -166,6 +146,11 @@ impl Analysis<'_> {
     }
 
     fn declare(&mut self, name: &str, kind: UnusedKind, owner: Owner<'_>) -> usize {
+        let qualified = osprey_ast::symbol::demangle(name);
+        let display = qualified
+            .as_deref()
+            .and_then(|path| path.rsplit("::").next())
+            .unwrap_or(name);
         let occurrence = self
             .bindings
             .iter()
@@ -173,12 +158,13 @@ impl Analysis<'_> {
                 let symbol = &binding.symbol;
                 symbol.owner_position == owner.position
                     && symbol.kind == kind
-                    && symbol.name == name
+                    && symbol.name == display
             })
             .count();
         let index = self.bindings.len();
         self.bindings.push(Binding {
-            symbol: symbol(name, kind, owner, occurrence),
+            symbol: symbol(display, kind, owner, occurrence),
+            linkage: qualified.map(|_| name.to_owned()),
             used: false,
         });
         index
@@ -187,7 +173,7 @@ impl Analysis<'_> {
     fn read(&mut self, name: &str) {
         for index in self.scope.iter().rev() {
             if let Some(binding) = self.bindings.get_mut(*index)
-                && binding.symbol.name == name
+                && binding.linkage.as_deref().unwrap_or(&binding.symbol.name) == name
             {
                 binding.used = true;
                 break;
@@ -195,7 +181,7 @@ impl Analysis<'_> {
         }
     }
 
-    fn statement(&mut self, statement: &Stmt, parent: Owner<'_>, local: bool) {
+    fn statement(&mut self, statement: &Stmt, parent: Owner<'_>, scope: BindingScope) {
         match statement {
             Stmt::Function {
                 name,
@@ -227,16 +213,16 @@ impl Analysis<'_> {
                     position: *position,
                     ..parent
                 };
-                let binding = local.then(|| {
-                    let index = self.declare(name, UnusedKind::Variable, owner);
-                    self.check_result_type(
-                        index,
-                        self.types.source_let_type(owner.function, *position),
-                    );
-                    index
-                });
+                let binding = self.let_binding(owner, scope);
                 self.expression(value, owner);
                 self.scope.extend(binding);
+            }
+            Stmt::Namespace { body, .. } => {
+                let depth = self.scope.len();
+                for statement in body {
+                    self.statement(statement, parent, scope);
+                }
+                self.scope.truncate(depth);
             }
             Stmt::Expr {
                 value, position, ..
@@ -254,9 +240,27 @@ impl Analysis<'_> {
         }
     }
 
+    fn let_binding(&mut self, owner: Owner<'_>, scope: BindingScope) -> Option<usize> {
+        let ty = self.types.source_let_type(owner.function, owner.position);
+        let candidate = match scope {
+            BindingScope::File => {
+                ty.is_some_and(|ty| ty.is_named(names::RESULT)) && !(self.contract)(owner.name)
+            }
+            BindingScope::Local => true,
+            BindingScope::OtherDeclaration => false,
+        };
+        candidate.then(|| {
+            let index = self.declare(owner.name, UnusedKind::Variable, owner);
+            self.check_result_type(index, ty);
+            index
+        })
+    }
+
     fn node(&mut self, node: AstNode<'_>, owner: Owner<'_>) {
         match node {
-            AstNode::Statement(statement) => self.statement(statement, owner, false),
+            AstNode::Statement(statement) => {
+                self.statement(statement, owner, BindingScope::OtherDeclaration);
+            }
             AstNode::Expression(expression) => self.expression(expression, owner),
         }
     }
@@ -369,7 +373,7 @@ impl Analysis<'_> {
     fn block(&mut self, statements: &[Stmt], value: Option<&Expr>, owner: Owner<'_>) {
         let depth = self.scope.len();
         for statement in statements {
-            self.statement(statement, owner, true);
+            self.statement(statement, owner, BindingScope::Local);
         }
         if let Some(value) = value {
             self.expression(value, owner);
@@ -454,73 +458,4 @@ fn source_body<'a>(parameters: &[Parameter], mut body: &'a Expr) -> &'a Expr {
         }
     }
     body
-}
-
-fn symbol(name: &str, kind: UnusedKind, owner: Owner<'_>, occurrence: usize) -> UnusedSymbol {
-    let message = match kind {
-        UnusedKind::Variable => format!("The variable `{name}` is never used. Remove it."),
-        UnusedKind::Parameter => {
-            format!("The parameter `{name}` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_{name}`.")
-        }
-        UnusedKind::PatternBinding => {
-            format!("The pattern binding `{name}` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.")
-        }
-        UnusedKind::HandlerParameter => format!(
-            "The parameter `{name}` of handler `{}` is never used. Remove it. Only if the operation's signature requires it, rename it `_{name}`.",
-            owner.name
-        ),
-    };
-    UnusedSymbol {
-        warning: TypeWarning {
-            message,
-            position: owner.position,
-            rule: kind.rule(),
-        },
-        name: name.to_owned(),
-        kind,
-        owner_position: owner.position,
-        occurrence,
-    }
-}
-
-/// Only a resolved UFCS fallback reads the method's value name. A same-named
-/// callable record field must not keep an unrelated local binding alive.
-fn method_reads(
-    program: &Program,
-    targets: &methods::Targets,
-    resolved_deferred: Option<&HashMap<usize, bool>>,
-) -> HashMap<usize, String> {
-    struct Collector<'a> {
-        targets: &'a methods::Targets,
-        resolved_deferred: Option<&'a HashMap<usize, bool>>,
-        index: usize,
-        reads: HashMap<usize, String>,
-    }
-    impl AstVisitor for Collector<'_> {
-        fn expression(&mut self, expression: &Expr) {
-            let is_ufcs_read = match self.targets.get(&self.index) {
-                Some(methods::Target::Function) => true,
-                Some(methods::Target::Deferred(_)) => self
-                    .resolved_deferred
-                    .and_then(|resolved| resolved.get(&self.index).copied())
-                    .unwrap_or(true),
-                _ => false,
-            };
-            if is_ufcs_read && let Some(parts) = methods::parts(expression) {
-                drop(self.reads.insert(
-                    std::ptr::from_ref(expression).addr(),
-                    parts.method.to_owned(),
-                ));
-            }
-            self.index += 1;
-        }
-    }
-    let mut collector = Collector {
-        targets,
-        resolved_deferred,
-        index: 0,
-        reads: HashMap::new(),
-    };
-    osprey_ast::walk_program(program, &mut collector);
-    collector.reads
 }

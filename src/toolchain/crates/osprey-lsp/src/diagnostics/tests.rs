@@ -23,6 +23,19 @@ fn unused_result_statement_warns_in_each_flavor() {
 }
 
 #[test]
+fn file_scope_result_warning_marks_the_binding_name() {
+    let source = "let dropped = parseInt(\"bad\")\nlet _ = parseInt(\"ignored\")\nprint(\"ok\")\n";
+    let diagnostics = compute(source, OSP, U16);
+    let warning = diagnostics
+        .iter()
+        .find(|diagnostic| diagnostic.code.as_deref() == Some("unused-result"))
+        .expect("file-scope Result should warn");
+    assert_eq!(warning.range, (0, 4, 0, 11));
+    assert_eq!(warning.severity, Severity::Warning);
+    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+}
+
+#[test]
 fn inferred_program_is_clean_and_redundant_return_is_a_warning() {
     assert!(compute("fn main() = print(\"hi\")\n", OSP, U16).is_empty());
     let diags = compute("fn main() -> Unit = print(\"hi\")\n", OSP, U16);
