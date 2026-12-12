@@ -27,6 +27,7 @@ tools = pathlib.Path(sys.argv[2])
 here = pathlib.Path(sys.argv[3])
 build = pathlib.Path(sys.argv[4])
 
+subprocess.run(["lake", "build", "lean4export"], cwd=tools, check=True, capture_output=True)
 exporter = subprocess.check_output(["lake", "env", "which", "lean4export"], cwd=tools, text=True).strip()
 base_lean_path = subprocess.check_output(["lake", "env", "printenv", "LEAN_PATH"], cwd=tools, text=True).strip()
 env = dict(os.environ, LEAN_PATH=f"{build}:{base_lean_path}")
@@ -49,7 +50,7 @@ ALLOWED_AXIOMS = {"none", "propext", "Quot.sound", "Classical.choice"}
 
 def check_module(mod: str, src: pathlib.Path, require_zero_axioms: bool, only=None, backends=("gc", "arc", "wasm")):
     olean = build / f"{mod}.olean"
-    compiled = subprocess.run(["lean", "-o", str(olean), str(src)], env=env, capture_output=True, text=True)
+    compiled = subprocess.run(["lean", "-DwarningAsError=true", "-o", str(olean), str(src)], env=env, capture_output=True, text=True)
     if compiled.returncode != 0:
         sys.exit(compiled.stdout + compiled.stderr)
     thms = list(only) if only is not None else public_theorems(src)
