@@ -8,6 +8,7 @@ pub(super) fn emit_drive_fn(
     return_fn: Option<&str>,
 ) -> Result<()> {
     let saved = cg.enter_nested_fn();
+    cg.abort.set_env(!super::abort_ctx::is_wasm(cg));
     let params = vec![
         (LType::Ptr, String::from("__env")),
         (LType::Ptr, String::from("__coro")),
@@ -15,9 +16,14 @@ pub(super) fn emit_drive_fn(
     let done = cg.call("i64", "__osprey_coro_done", "i8*", &["%__coro"]);
     let done_cond = cg.emit_reg(format!("icmp ne i64 {done}, 0"));
     let dispatch_lbl = cg.open_guard(&done_cond);
+    super::abort_ctx::check_after_call(cg);
     let result = cg.call("i64", "__osprey_coro_result", "i8*", &["%__coro"]);
     let result = match return_fn {
-        Some(function) => cg.emit_reg(format!("call i64 @{function}(i8* %__env, i64 {result})")),
+        Some(function) => {
+            let r = cg.emit_reg(format!("call i64 @{function}(i8* %__env, i64 {result})"));
+            super::abort_ctx::check_after_call(cg);
+            r
+        }
         None => result,
     };
     cg.emit(format!("ret i64 {result}"));
@@ -66,6 +72,7 @@ pub(super) fn emit_drive_fn(
         // +1 the performer handed over. Anything the arm kept — stored into
         // handler state, returned, or passed to `resume` — it retained itself.
         cg.call_void("__osprey_coro_mail_free", "i8*", &[&mail]);
+        emit_coro_abort_check(cg);
         if arm.sig.mode.is_control() {
             emit_abandon_or_answer(cg, &arm_result);
         } else {
@@ -81,6 +88,19 @@ pub(super) fn emit_drive_fn(
     cg.emit("ret i64 0");
     cg.exit_nested_fn(saved, "i64", name, &params);
     Ok(())
+}
+
+/// If a handler arm aborted via `OspAbortCtx`, tear down the suspended
+/// coroutine before returning `0` so the enclosing handler catches the abort.
+fn emit_coro_abort_check(cg: &mut Codegen) {
+    let raw = super::abort_ctx::ctx_ptr(cg);
+    let tgt_p = cg.emit_reg(format!("bitcast i8* {raw} to i64*"));
+    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let aborted = cg.emit_reg(format!("icmp ne i64 {tgt}, 0"));
+    let ok = cg.open_guard(&aborted);
+    cg.call_void("__osprey_coro_abort", "i8*", &["%__coro"]);
+    cg.emit("ret i64 0");
+    cg.start_block(&ok);
 }
 
 /// Dispatch tail for an arm that captures the continuation. Its `resume` calls

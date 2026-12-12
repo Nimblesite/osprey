@@ -1,9 +1,9 @@
 //! Continuation handler construction and answer transport.
 use super::{
-    bind_arm_params, box_codegen_value, build_env, capture_list_resuming, checked_arm_op,
-    coerce_to, declare_coro, declare_stack, emit_drive_fn, gen_expr, op_sig_for, promote_to_result,
-    reload_env, ret_and_exit, return_clause, unbox_coro_value, ArmCap, Codegen, CodegenError, Expr,
-    HandlerArm, LType, OpSig, Result, ResumeCodegenContext, Value,
+    bind_arm_params, box_codegen_value, build_resuming_env, capture_list_resuming, checked_arm_op,
+    coerce_to, declare_coro, declare_stack, emit_drive_fn, op_sig_for, promote_to_result,
+    reload_resuming_env, ret_and_exit, return_clause, unbox_coro_value, ArmCap, Codegen,
+    CodegenError, Expr, HandlerArm, LType, OpSig, Result, ResumeCodegenContext, Value,
 };
 use crate::builder::ParamSig;
 use crate::cast::coerce_semantic_param;
@@ -92,7 +92,7 @@ pub(super) fn gen_resuming_handler(
     let key = crate::effect_generics::runtime_effect_key(effect, &site_ops.effect_args)?;
 
     let caps = capture_list_resuming(cg, arms, body, return_clause);
-    let (env, env_ty) = build_env(cg, &caps, false);
+    let (env, env_ty) = build_resuming_env(cg, &caps);
     let id = cg.next_handler_id();
     let body_fn = format!("__resume_body_{effect}_{id}");
     let drive_fn = format!("__resume_drive_{effect}_{id}");
@@ -153,7 +153,7 @@ pub(super) fn gen_resuming_handler(
         let op_id = cg.operation_id(&key, &arm.operation)?.to_string();
         let fp = cg.emit_reg(format!(
             "bitcast {} @{suspend_fn} to i8*",
-            arm.sig.fn_ptr_ty()
+            arm.sig.fn_ptr_ty(cg)
         ));
         super::scope::push_handler(cg, &target.instance, [&op_id, &fp, &coro, &activation]);
     }
@@ -177,6 +177,7 @@ pub(super) fn gen_resuming_handler(
     );
     let boxed = cg.emit_reg(format!("call i64 @{drive_fn}(i8* {env}, i8* {coro})"));
     cg.call_void("__osprey_finalizer_finish", "", &[]);
+    super::abort_ctx::check_after_call(cg);
     let out = answer.restore(cg, &boxed);
     // The body fn escape-retained its answer at the boxing site: own it here.
     crate::arc::own(cg, &out);
@@ -192,7 +193,7 @@ pub(super) fn emit_resuming_body_fn(
     checked: Option<&osprey_types::Type>,
 ) -> Result<AnswerShape> {
     let saved = cg.enter_nested_body(body);
-    reload_env(cg, caps, env_ty);
+    reload_resuming_env(cg, caps, env_ty);
     let body = crate::expr::gen_body(cg, body)?;
     let body = crate::listlit::escaping(cg, body);
     // A body that only throws never produces a value. Its catch arm still
@@ -221,6 +222,7 @@ pub(super) fn emit_suspend_fn(
     resolved: &osprey_types::OpType,
 ) -> Result<()> {
     let saved = cg.enter_nested_fn();
+    cg.abort.set_param(!super::abort_ctx::is_wasm(cg));
     let mut params = vec![(LType::Ptr, String::from("__coro"))];
     for (i, param) in sig.params.iter().cloned().enumerate() {
         params.push((param.ty, format!("__arg{i}")));
@@ -269,7 +271,7 @@ pub(super) fn emit_resuming_arm_fn(
 ) -> Result<()> {
     let saved = cg.enter_nested_body(&arm.body);
     cg.begin_nested_debug(spec.name, arm.position);
-    reload_env(cg, spec.caps, spec.env_ty);
+    reload_resuming_env(cg, spec.caps, spec.env_ty);
     let mut params = vec![
         (LType::Ptr, String::from("__env")),
         (LType::Ptr, String::from("__coro")),
@@ -311,7 +313,7 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
         return Err(CodegenError::invalid("`resume` outside a handler arm"));
     };
     let raw_value = match value {
-        Some(expr) => gen_expr(cg, expr)?,
+        Some(expr) => crate::expr::gen_expr(cg, expr)?,
         None => Value::unit(),
     };
     let raw_value = coerce_semantic_param(cg, raw_value, &ctx.op_return)?;
@@ -326,6 +328,7 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
         "call i64 @{}(i8* {}, i8* {})",
         ctx.drive_fn, ctx.env, ctx.coro
     ));
+    super::abort_ctx::check_after_call(cg);
     let mut answer = unbox_coro_value(cg, &raw, ctx.answer_ty, ctx.answer_result_inner)
         .with_owner(ctx.answer_owner);
     answer.payload_owner = ctx.answer_payload_owner;

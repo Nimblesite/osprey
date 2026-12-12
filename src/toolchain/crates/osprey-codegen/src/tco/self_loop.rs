@@ -223,8 +223,12 @@ fn make_varying_slot(
     let ty_str = pty.ty.as_str();
     let slot = cg.hoist_slot(ty_str);
     let incoming = format!("%{reg}");
-    if managed && !borrowed_view && !crate::arc::take_parameter_entry(cg, &p.name) {
-        crate::arc::retain_operand(cg, &incoming);
+    if managed && !borrowed_view {
+        cg.emit(format!("store {ty_str} null, {ty_str}* {slot}"));
+        cg.abort.tco_owned_slots.push(slot.clone());
+        if !crate::arc::take_parameter_entry(cg, &p.name) {
+            crate::arc::retain_operand(cg, &incoming);
+        }
     }
     cg.emit(format!("store {ty_str} {incoming}, {ty_str}* {slot}"));
     let inferred_type = pty.inferred_type.clone().or_else(|| {
@@ -310,7 +314,6 @@ fn eval_next_varying<'a>(
     ordered: &[&Expr],
 ) -> Result<Option<Vec<(&'a VaryingParam, Value)>>> {
     let mut next_vals = Vec::with_capacity(state.varying.len());
-    let mut moved_slots = std::collections::HashSet::new();
     for vp in &state.varying {
         let Some(&arg_expr) = ordered.get(vp.index) else {
             return Ok(None);
@@ -320,15 +323,18 @@ fn eval_next_varying<'a>(
         let raw_op = escaped.operand.clone();
         let coerced = crate::cast::coerce_param(cg, escaped, &vp.sig)?;
         crate::arc::same_value(cg, &coerced.operand, &raw_op);
+        next_vals.push((vp, coerced));
+    }
+    let mut moved_slots = std::collections::HashSet::new();
+    for (vp, coerced) in &next_vals {
         if vp.managed && !vp.borrowed_view {
             crate::arc::transfer_loop_owner_or_retain(
                 cg,
-                &coerced,
+                coerced,
                 state.loop_frame_depth,
                 &mut moved_slots,
             );
         }
-        next_vals.push((vp, coerced));
     }
     Ok(Some(next_vals))
 }

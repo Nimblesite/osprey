@@ -2,6 +2,30 @@
 use super::{conditional_floor, Codegen};
 use crate::llty::Value;
 
+/// Transfer a locally owned managed value into an `OspAbortCtx` payload slot
+/// without retaining (single-move ownership), or retain a borrowed value.
+/// Returns `true` iff the payload is a managed pointer requiring `drop_fn`.
+pub(crate) fn move_to_abort(cg: &mut Codegen, value: &Value) -> bool {
+    if !super::managed(cg, value) {
+        return false;
+    }
+    let operand = super::aliases::root(cg, &value.operand).to_owned();
+    let slot = cg
+        .arc
+        .frames
+        .iter()
+        .rev()
+        .flat_map(|frame| frame.iter().rev())
+        .find(|e| e.operand == operand && !e.lent)
+        .map(|e| e.slot.clone());
+    if let Some(slot) = slot {
+        cg.emit(format!("store i8* null, i8** {slot}"));
+    } else {
+        super::escape_retain(cg, value);
+    }
+    true
+}
+
 /// Hand one reference to a container. Borrowed elements need their own hold;
 /// an unnamed owner in the current iteration can transfer its existing one.
 pub(crate) fn transfer_or_retain(cg: &mut Codegen, value: &Value) {

@@ -295,7 +295,7 @@ fn emit_base(cg: &mut Codegen, ctx: &LoopCtx<'_>, expr: &Expr) -> Result<()> {
         let base = gen_expr(cg, expr)?;
         crate::arithmetic::binary(cg, "add", acc, base)?
     };
-    cg.emit(format!("ret i64 {}", res.operand));
+    crate::effects::emit_fn_return(cg, "i64", &res.operand);
     Ok(())
 }
 
@@ -388,7 +388,11 @@ pub(crate) fn try_emit_checked_add_tco(
         param_slots,
     };
     emit_tco_expr(cg, &ctx, body)?;
-    cg.finish_function("i64", name, llvm_params);
+    let emit_name = crate::effects::callee_symbol(cg, name);
+    cg.finish_function("i64", &emit_name, llvm_params);
+    if emit_name != name {
+        crate::effects::emit_library_wrapper(cg, "i64", name, llvm_params);
+    }
     Ok(true)
 }
 
@@ -421,9 +425,9 @@ mod tests {
              }\n\
              fn main() = print(\"${steps(10)}\")\n",
         );
-        let body = function_body(&ir, "define internal i64 @steps(");
+        let body = function_body(&ir, "define internal { i64, i64 } @steps(");
         assert!(
-            !body.contains("call i64 @steps("),
+            !body.contains("call { i64, i64 } @steps("),
             "expected loop without recursive self-call:\n{body}"
         );
         assert!(
@@ -441,9 +445,9 @@ mod tests {
              }\n\
              fn main() = print(\"${down(5)}\")\n",
         );
-        let body = function_body(&ir, "define internal i64 @down(");
+        let body = function_body(&ir, "define internal { i64, i64 } @down(");
         assert!(
-            body.contains("call i64 @down("),
+            body.contains("call { i64, i64 } @down("),
             "negative summand must stay recursive to preserve overflow semantics:\n{body}"
         );
     }
@@ -460,9 +464,9 @@ mod tests {
              }\n\
              fn main() = print(\"${digsum(12345)}\")\n",
         );
-        let body = function_body(&ir, "define internal i64 @digsum(");
+        let body = function_body(&ir, "define internal { i64, i64 } @digsum(");
         assert!(
-            !body.contains("call i64 @digsum("),
+            !body.contains("call { i64, i64 } @digsum("),
             "expected guarded mod/div recursion to lower to loop:\n{body}"
         );
         assert!(
@@ -484,13 +488,9 @@ mod tests {
              }\n\
              fn main() = print(\"${badStep(15) + badBase(15, -5)}\")\n",
         );
-        assert!(
-            function_body(&ir, "define internal i64 @badStep(").contains("call i64 @badStep("),
-            "step that can turn negative must stay recursive"
-        );
-        assert!(
-            function_body(&ir, "define internal i64 @badBase(").contains("call i64 @badBase("),
-            "unguarded base parameter must stay recursive"
-        );
+        let step_ir = function_body(&ir, "define internal { i64, i64 } @badStep(");
+        assert!(step_ir.contains("call { i64, i64 } @badStep("), "negative step stays recursive");
+        let base_ir = function_body(&ir, "define internal { i64, i64 } @badBase(");
+        assert!(base_ir.contains("call { i64, i64 } @badBase("), "unguarded base stays recursive");
     }
 }

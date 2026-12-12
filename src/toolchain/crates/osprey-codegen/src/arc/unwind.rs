@@ -20,45 +20,36 @@ pub(crate) fn instrument(cg: &mut Codegen, count: usize, lines: Vec<String>) -> 
     }
 }
 
-/// Static program-wide check over checked effect declarations and function rows
-/// (never reading mutable emission state) so function emission order cannot
-/// affect owner-frame instrumentation ([MULTI-COST-ABORT]).
-fn program_has_control(cg: &Codegen) -> bool {
-    let has_user_control = cg.prog.effects.iter().any(|(effect, ops)| {
-        effect != osprey_ast::ARITH_EFFECT
-            && ops
-                .values()
-                .any(|op| op.mode == osprey_ast::OperationMode::Control)
-    });
-    let has_control_handler = cg.prog.handler_ops.values().any(|site| {
-        site.ops
-            .values()
-            .any(|op| op.mode == osprey_ast::OperationMode::Control)
-    });
-    has_user_control
-        || has_control_handler
-        || cg.prog.function_effects.values().any(|req| {
-            req.unresolved_callbacks
-                || req.unresolved_instances
-                || req.operations.iter().any(|op| is_control_op(cg, op))
+/// Static program-wide check over checked effect declarations: only suspending
+/// `control` (`once`) operations run on a separate coroutine stack and require
+/// owner frames. Sealed `Arith` and user `control abort -> never` unwind via
+/// structured `OspAbortCtx` returns through normal epilogues ([MULTI-COST-ABORT]).
+pub(crate) fn program_has_control(cg: &Codegen) -> bool {
+    let has_suspending_decl = cg.prog.effects.iter().any(|(effect, ops)| {
+        ops.iter().any(|(member, op)| {
+            op.mode == osprey_ast::OperationMode::Control
+                && cg.is_suspending_control_op(effect, member)
         })
+    });
+    let has_suspending_site = cg.prog.handler_ops.values().any(|site| {
+        site.ops.values().any(|op| {
+            op.mode == osprey_ast::OperationMode::Control
+                && !op.ret.is_named(osprey_types::names::NEVER)
+        })
+    });
+    has_suspending_decl || has_suspending_site
 }
 
-/// Whether `op` (`Effect.operation`) is a control operation (including sealed
-/// `Arith` while cross-call faults still unwind via coroutine/stack frames).
-fn is_control_op(cg: &Codegen, op: &str) -> bool {
-    if op.starts_with(osprey_ast::ARITH_EFFECT) {
-        return true;
-    }
-    let Some((effect, member)) = op.split_once('.') else {
-        return false;
-    };
-    let base = osprey_ast::effect_name::base(effect);
-    cg.prog
-        .effects
-        .get(base)
-        .and_then(|ops| ops.get(member))
-        .is_some_and(|sig| sig.mode == osprey_ast::OperationMode::Control)
+/// Direct symbols proven incapable of suspending or abandoning the caller's
+/// stack frame via a coroutine: strips `$monoN` / `$osp` suffixes and requires
+/// an empty effect row (a value-effect handler arm or `div` may still reach a
+/// suspending `once` operation when one exists in the program).
+fn is_non_unwinding_symbol(cg: &Codegen, symbol: &str) -> bool {
+    let base = crate::monofn::source_name(symbol.strip_suffix("$osp").unwrap_or(symbol));
+    is_non_unwinding_runtime(symbol)
+        || cg.prog.function_effects.get(base).is_some_and(|req| {
+            !req.unresolved_callbacks && !req.unresolved_instances && req.operations.is_empty()
+        })
 }
 
 /// Whether any call emitted in `lines` can trigger a nonlocal coroutine unwind
@@ -99,19 +90,11 @@ fn extract_callee(line: &str) -> Option<&str> {
 }
 
 /// Direct symbols proven incapable of abandoning the caller's stack frame.
-fn is_non_unwinding_symbol(cg: &Codegen, symbol: &str) -> bool {
-    is_non_unwinding_runtime(symbol)
-        || cg.prog.function_effects.get(symbol).is_some_and(|req| {
-            !req.unresolved_callbacks
-                && !req.unresolved_instances
-                && !req.operations.iter().any(|op| is_control_op(cg, op))
-        })
-}
-
 fn is_non_unwinding_runtime(symbol: &str) -> bool {
     const PREFIXES: &[&str] = &[
         "llvm.",
         "osp.any.str.",
+        "osp.arith.fault.",
         "osp_alloc",
         "osp_retain",
         "osp_release",
@@ -126,6 +109,7 @@ fn is_non_unwinding_runtime(symbol: &str) -> bool {
         "__osprey_finalizer_",
     ];
     const EXACT: &[&str] = &[
+        "__osprey_abort_lookup",
         "osp_strlen",
         "osp_mem_boot",
         "osp_prof_boot",
@@ -312,44 +296,60 @@ mod tests {
     }
 
     #[test]
-    fn total_and_local_try_functions_omit_owner_frames_regardless_of_declaration_order() {
-        let pure = "fn pureFmt(x: int) -> string = \"v=${x}\"\n";
-        let local = "fn localDiv(a: int, b: int) -> Result<int, ArithFault> = try intDiv(a, b)\n";
-        let risky = "fn risky(a: int, b: int) -> string !Arith {\n\
-                         let s = \"${a}\"\n\
-                         let _ = a + b\n\
-                         s\n\
-                     }\n";
-        let indirect = "fn callIndirect(f: fn(int) -> int, x: int) -> string {\n\
-                            let s = \"${x}\"\n\
-                            let _ = f(x)\n\
-                            s\n\
-                        }\n";
-        let main = "fn main() = print(\"${pureFmt(1)} ${localDiv(4, 2)} ${try risky(1, 2)} ${callIndirect(fn(n) => n, 3)}\")\n";
+    fn abort_only_programs_omit_owner_frames_and_suspending_control_keeps_them_on_effectful_calls() {
+        let abort_only = "effect Fail { control abort fail: fn(int) -> never }\n\
+                          fn risky(a: int, b: int) -> string ![Arith, Fail] = {\n\
+                              let s = \"${a}\"\n\
+                              let _ = a + b\n\
+                              match a < 0 { true => perform Fail.fail(a) false => s }\n\
+                          }\n\
+                          fn main() -> Unit = {\n\
+                              let out = {\n\
+                                  handle Fail { fail c => \"f=${c}\" }\n\
+                                  match try risky(1, 2) { Success { value } => value Failure { error: _ } => \"err\" }\n\
+                              }\n\
+                              print(out)\n\
+                          }\n";
+        let ir_abort = compile(abort_only);
+        assert!(
+            !ir_abort.contains("__osprey_owner_frame_push"),
+            "Arith and control abort programs must emit zero owner frames:\n{ir_abort}"
+        );
 
-        let fwd = compile(&format!("{pure}{local}{risky}{indirect}{main}"));
-        let rev = compile(&format!("{risky}{indirect}{local}{pure}{main}"));
-        for ir in [&fwd, &rev] {
-            assert!(
-                !fn_body(ir, "pureFmt").contains("__osprey_owner_frame_push"),
-                "pure function must omit owner frames:\n{}",
-                fn_body(ir, "pureFmt")
-            );
-            assert!(
-                !fn_body(ir, "localDiv").contains("__osprey_owner_frame_push"),
-                "local_try function must omit owner frames:\n{}",
-                fn_body(ir, "localDiv")
-            );
-            assert!(
-                fn_body(ir, "risky").contains("__osprey_owner_frame_push"),
-                "aborting function with live owned slot must keep owner frames:\n{}",
-                fn_body(ir, "risky")
-            );
-            assert!(
-                fn_body(ir, "callIndirect").contains("__osprey_owner_frame_push"),
-                "indirect call with live owned slot must keep owner frames:\n{}",
-                fn_body(ir, "callIndirect")
-            );
-        }
+        let with_once = "effect Ask { control ask: fn() -> int }\n\
+                         effect Log { log: fn(string) -> Unit }\n\
+                         fn pureFmt(x: int) -> string = \"v=${x}\"\n\
+                         fn logIt() -> Unit !Log = perform Log.log(\"hi\")\n\
+                         fn caller(x: int) -> string !Log = {\n\
+                             let s = \"${x}\"\n\
+                             logIt()\n\
+                             s\n\
+                         }\n\
+                         fn callIndirect(f: (int) -> int, x: int) -> string = {\n\
+                             let s = \"${x}\"\n\
+                             let _ = f(x)\n\
+                             s\n\
+                         }\n\
+                         fn main() -> Unit = {\n\
+                             let a = { handle Ask { ask => resume(1) }\n perform Ask.ask() }\n\
+                             let b = { handle Log { log m => print(m) }\n caller(a) }\n\
+                             print(\"${pureFmt(a)} ${b} ${callIndirect(fn(n) => n, 3)}\")\n\
+                         }\n";
+        let ir_once = compile(with_once);
+        assert!(
+            !fn_body(&ir_once, "pureFmt").contains("__osprey_owner_frame_push"),
+            "pure function must omit owner frames even when program has control once:\n{}",
+            fn_body(&ir_once, "pureFmt")
+        );
+        assert!(
+            fn_body(&ir_once, "caller").contains("__osprey_owner_frame_push"),
+            "value-effect caller must keep owner frames when program has control once:\n{}",
+            fn_body(&ir_once, "caller")
+        );
+        assert!(
+            fn_body(&ir_once, "callIndirect").contains("__osprey_owner_frame_push"),
+            "indirect call must keep owner frames when program has control once:\n{}",
+            fn_body(&ir_once, "callIndirect")
+        );
     }
 }

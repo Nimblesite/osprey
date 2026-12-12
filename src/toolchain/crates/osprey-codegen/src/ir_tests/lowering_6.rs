@@ -271,7 +271,7 @@ fn matching_a_list_lookup_allocates_no_result() {
          print(named([\"a\"], 4))\n",
     );
     for header in [
-        "define internal i64 @pick(i8* %$p0, i64 %$p1)",
+        "define internal { i64, i64 } @pick(i8* %$p0, i64 %$p1)",
         "define internal i8* @named(i8* %$p0, i64 %$p1)",
     ] {
         let body = function_body(&ir, header);
@@ -308,7 +308,7 @@ fn fold_moves_accumulator_after_earlier_borrow_and_keeps_same_stmt_alias_safe() 
          print(toString(listLength(conditional(3))))\n\
          print(toString(listLength(keepOld(3))))\n",
     );
-    let count = function_body(&ir, "define internal i8* @countWords(i64 %$p0)");
+    let count = function_body(&ir, "define internal { i8*, i64 } @countWords(i64 %$p0)");
     testkit::contents(&count, &["@osprey_map_set_take"], &["@osprey_map_set_of"]);
     let cond = function_body(&ir, "define internal i8* @conditional(i64 %$p0)");
     testkit::contents(
@@ -336,13 +336,13 @@ fn non_escaping_list_tails_use_stack_views_and_skip_wildcard_heads() {
          }\n\
          print(toString(skipOdd([1, 2, 3]) + listLength(tailOf([1, 2])) + listLength(below(2, [1, 2, 3]))))\n",
     );
-    let sum = function_body(&ir, "define internal i64 @sumL(i8* %$p0)");
+    let sum = function_body(&ir, "define internal { i64, i64 } @sumL(i8* %$p0)");
     testkit::contents(
         &sum,
         &["@osprey_list_view_into"],
         &["@osprey_list_drop", "@osp_release("],
     );
-    let skip = function_body(&ir, "define internal i64 @skipOdd(i8* %$p0)");
+    let skip = function_body(&ir, "define internal { i64, i64 } @skipOdd(i8* %$p0)");
     testkit::contents(
         &skip,
         &["@osprey_list_view_into"],
@@ -366,13 +366,13 @@ fn string_byte_literals_specialize_and_rodata_returns_skip_release() {
          fn run(k: int) -> int = score(pickWord(k))\n\
          print(toString(run(0)))\n",
     );
-    let score = function_body(&ir, "define internal i64 @score(i8* %$p0)");
+    let score = function_body(&ir, "define internal { i64, i64 } @score(i8* %$p0)");
     testkit::contents(
         &score,
         &["@osp_string_index_of_byte", "load i8, i8*"],
         &["@osp_string_index_of(", "@osp_string_starts_with"],
     );
-    let run = function_body(&ir, "define internal i64 @run(i64 %$p0)");
+    let run = function_body(&ir, "define internal { i64, i64 } @run(i64 %$p0)");
     testkit::contents(&run, &["@pickWord"], &["@osp_release(", "@osp_retain("]);
 }
 
@@ -430,7 +430,7 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
     );
     let use_via = function_body(&ir, "define internal i64 @useViaParam(i64 %$p0)");
     testkit::contents(&use_via, &["@viaParam", "@osp_release("], &[]);
-    let pair = function_body(&ir, "define internal i64 @pairLen(i8* %$p0, i64 %$p1)");
+    let pair = function_body(&ir, "define internal { i64, i64 } @pairLen(i8* %$p0, i64 %$p1)");
     testkit::contents(&pair, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
     let caller_leak = function_body(&ir, "define internal i8* @callerLeak(i8* %$p0)");
     testkit::contents(

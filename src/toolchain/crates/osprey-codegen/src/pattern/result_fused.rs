@@ -1,0 +1,159 @@
+//! Fused `match try (...)` / `try (...) ?: fallback` lowering without
+//! materializing a heap `Result` or `ArithFault` on the happy path
+//! [ARITH-CHECKED] [MULTI-COST-ABORT].
+
+use super::result::{fusible, payload_binder, reads_payload, result_arm};
+use super::{bind_value, finish_phi, match_mark, try_emit_arm};
+use crate::builder::Codegen;
+use crate::error::Result;
+use crate::llty::{LType, Value};
+use osprey_ast::{Expr, MatchArm, Pattern, Stage};
+
+/// Fuse `match try { body } { Success => ... Failure => ... }` when `body`
+/// lowers locally with direct arithmetic guards.
+pub(super) fn try_fuse_local_try(
+    cg: &mut Codegen,
+    value: &Expr,
+    arms: &[MatchArm],
+) -> Result<Option<Value>> {
+    let Expr::Handler {
+        stage: Stage::Dynamic,
+        effect,
+        return_clause,
+        finally: None,
+        body,
+        ..
+    } = value
+    else {
+        return Ok(None);
+    };
+    if !crate::effects::is_sealed_arith_try_expr(effect, return_clause.as_deref()) || !fusible(arms)
+    {
+        return Ok(None);
+    }
+    if crate::effects::can_fuse_local_try(cg, body) {
+        fused_local_try(cg, body, arms).map(Some)
+    } else {
+        fused_abort_try(cg, body, arms).map(Some)
+    }
+}
+
+fn fused_abort_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<Value> {
+    let ctx_p = crate::effects::ctx_struct_ptr(cg);
+    let id = crate::effects::alloc_activation_id(cg, &ctx_p);
+    let arith_p = crate::effects::field_ptr(cg, &ctx_p, 2);
+    let prev_arith = cg.emit_reg(format!("load i64, i64* {arith_p}"));
+    cg.emit(format!("store i64 {id}, i64* {arith_p}"));
+
+    let unwind_lbl = cg.fresh_label();
+    let end = cg.fresh_label();
+    let mark = match_mark(cg);
+    let mut phi_in = Vec::new();
+    crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
+    let slot_start = cg.arc_slot_count;
+    cg.abort.regions.push(crate::effects::AbortRegion {
+        unwind_label: unwind_lbl.clone(),
+    });
+    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let body_res = crate::expr::gen_body(cg, body);
+    cg.tail.arm_position = saved_tail;
+    drop(cg.abort.regions.pop());
+    let body_val = body_res?;
+    let slot_end = cg.arc_slot_count;
+
+    if body_val.is_never() {
+        crate::arc::pop_frame(cg);
+        cg.emit("unreachable");
+    } else {
+        cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
+        let val = crate::listlit::escaping(cg, body_val);
+        crate::arc::detach_entry(cg, &val.operand);
+        crate::arc::pop_frame(cg);
+        emit_fused_arm(cg, result_arm(arms, "Success"), &mut phi_in, |cg| {
+            crate::arc::own(cg, &val);
+            Ok(val)
+        })?;
+    }
+
+    cg.start_block(&unwind_lbl);
+    cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
+    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    let tgt_p = crate::effects::field_ptr(cg, &ctx_p, 0);
+    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {id}"));
+    let outer_lbl = cg.open_guard(&is_ours);
+    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    let error = result_arm(arms, "Failure");
+    let reads = error.is_some_and(reads_payload);
+    emit_fused_arm(cg, error, &mut phi_in, |cg| {
+        if reads {
+            let op_p = crate::effects::field_ptr(cg, &ctx_p, 3);
+            let tag = cg.emit_reg(format!("load i64, i64* {op_p}"));
+            let kind = crate::effects::arith_kind_from_tag(cg, &tag)?;
+            crate::aggregate::arith_fault_with_kind(cg, kind)
+        } else {
+            Ok(Value::new("null", LType::Ptr))
+        }
+    })?;
+    cg.start_block(&outer_lbl);
+    crate::effects::forward_outer_abort_none(cg, &ctx_p)?;
+    finish_phi(cg, &phi_in, &end, mark)
+}
+
+fn fused_local_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<Value> {
+    let end = cg.fresh_label();
+    let mark = match_mark(cg);
+    let mut phi_in = Vec::new();
+    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let run = crate::effects::run_local_try_body(cg, body);
+    cg.tail.arm_position = saved_tail;
+    let run = run?;
+    if run.value.is_never() {
+        crate::arc::pop_frame(cg);
+        cg.emit("unreachable");
+    } else {
+        let val = crate::listlit::escaping(cg, run.value);
+        crate::arc::detach_entry(cg, &val.operand);
+        crate::arc::pop_frame(cg);
+        emit_fused_arm(cg, result_arm(arms, "Success"), &mut phi_in, |cg| {
+            crate::arc::own(cg, &val);
+            Ok(val)
+        })?;
+    }
+    if !run.edges.is_empty() {
+        cg.start_block(&run.fault_label);
+        let kind = crate::effects::local_try_merge_fault_kind(cg, &run.edges)?;
+        crate::arc::release_slot_range(cg, run.slot_start, run.slot_end);
+        let error = result_arm(arms, "Failure");
+        let reads = error.is_some_and(reads_payload);
+        emit_fused_arm(cg, error, &mut phi_in, |cg| {
+            if reads {
+                crate::aggregate::arith_fault_with_kind(cg, kind)
+            } else {
+                Ok(Value::new("null", LType::Ptr))
+            }
+        })?;
+    }
+    finish_phi(cg, &phi_in, &end, mark)
+}
+
+fn emit_fused_arm(
+    cg: &mut Codegen,
+    arm: Option<&MatchArm>,
+    phi_in: &mut Vec<(Value, String)>,
+    make_bound: impl FnOnce(&mut Codegen) -> Result<Value>,
+) -> Result<()> {
+    let Some(arm) = arm else {
+        cg.emit("unreachable");
+        return Ok(());
+    };
+    try_emit_arm(cg, arm, phi_in, |cg| {
+        let bound = make_bound(cg)?;
+        if matches!(arm.pattern, Pattern::Constructor { .. })
+            && let Some(f) = payload_binder(arm)
+        {
+            bind_value(cg, f.clone(), bound);
+        }
+        Ok(())
+    })
+}

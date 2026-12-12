@@ -112,6 +112,25 @@ pub(crate) fn release_slot_range(cg: &mut Codegen, start: usize, end: usize) {
     release_exit_slots(cg, &slots);
 }
 
+/// Release a list of hoisted `i8**` slots (null-checked and re-nulled).
+pub(crate) fn release_named_slots(cg: &mut Codegen, slots: &[String]) {
+    release_exit_slots(cg, slots);
+}
+
+/// Runtime release hook symbol for `OspAbortCtx::drop_fn` (`None` under GC).
+pub(crate) fn drop_fn_symbol(cg: &mut Codegen) -> Option<&'static str> {
+    if super::is_gc_mode() {
+        return None;
+    }
+    if cg.ownership.on {
+        cg.add_extern(super::OWNERSHIP_FREE_DECL);
+        Some("@osp_ownership_free")
+    } else {
+        cg.add_extern(super::RELEASE_DECL);
+        Some("@osp_release")
+    }
+}
+
 fn release_exit_slots(cg: &mut Codegen, slots: &[String]) {
     for slot in slots {
         let live = cg.emit_reg(format!("load i8*, i8** {slot}"));

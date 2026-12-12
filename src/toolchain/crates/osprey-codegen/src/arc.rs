@@ -475,31 +475,31 @@ pub(crate) fn escape_retain(cg: &mut Codegen, v: &Value) {
 
 mod conditionals;
 mod constructors;
-use conditionals::conditional_floor;
-pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
 mod frames;
-pub(crate) use frames::{
-    drop_frame_inline, leave_scope_preserving, pop_frame, push_frame, release_frames_from,
-    release_slot_range, FrameKind,
-};
-use frames::{release_entries, release_exit_entries};
 mod last_use;
 mod lends;
+mod takes;
+mod unwind;
+pub(crate) mod versions;
+mod views;
+use conditionals::conditional_floor;
+pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
+pub(crate) use constructors::{
+    consume_into_store, give_binding, move_to_abort, store_owned, transfer_iteration_or_retain,
+    transfer_loop_owner_or_retain, transfer_or_retain,
+};
+pub(crate) use frames::{
+    drop_fn_symbol, drop_frame_inline, leave_scope_preserving, pop_frame, push_frame,
+    release_frames_from, release_named_slots, release_slot_range, FrameKind,
+};
+use frames::{release_entries, release_exit_entries};
+pub(crate) use last_use::release_dead_after;
 pub(crate) use lends::{
     allow_lent_captures, hold_capture, hold_field, hold_temporary, is_lent, lends, lends_list,
     mark_lent, reading, set_lending, take_lent_capture, take_reading, Held,
 };
-mod takes;
 pub(crate) use takes::note_field;
-mod unwind;
-pub(crate) mod versions;
-mod views;
-pub(crate) use constructors::{
-    consume_into_store, give_binding, store_owned, transfer_iteration_or_retain,
-    transfer_loop_owner_or_retain, transfer_or_retain,
-};
-pub(crate) use last_use::release_dead_after;
-pub(crate) use unwind::instrument as instrument_unwind;
+pub(crate) use unwind::{instrument as instrument_unwind, program_has_control};
 pub(crate) use views::{
     expr_non_escaping, infer as infer_non_escaping_params, is_non_escaping_param, returns_rodata,
     NonEscapingParams,

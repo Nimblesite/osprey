@@ -18,6 +18,19 @@ pub(super) fn guarded(
     position: Option<Position>,
     activation: impl FnOnce(&mut Codegen) -> Result<Value>,
 ) -> Result<Value> {
+    push_cleanup(cg, cleanup, position)?;
+    let answer = activation(cg)?;
+    finish_cleanup(cg);
+    Ok(answer)
+}
+
+/// Push `cleanup` onto the runtime finalizer stack so coroutine abandonment
+/// runs it exactly once and releases its captured environment.
+pub(super) fn push_cleanup(
+    cg: &mut Codegen,
+    cleanup: &Expr,
+    position: Option<Position>,
+) -> Result<()> {
     let mut names = BTreeSet::new();
     free_idents(cleanup, &mut names);
     let caps = caps_from_names(cg, names);
@@ -29,9 +42,12 @@ pub(super) fn guarded(
         "void (i8*)*, i8*",
         &[&format!("@{name}"), &env],
     );
-    let answer = activation(cg)?;
+    Ok(())
+}
+
+/// Pop and execute the innermost runtime finalizer once.
+pub(super) fn finish_cleanup(cg: &mut Codegen) {
     cg.call_void("__osprey_finalizer_finish", "", &[]);
-    Ok(answer)
 }
 
 /// `void @name(i8* %__env)`: evaluate the cleanup against its captures, then

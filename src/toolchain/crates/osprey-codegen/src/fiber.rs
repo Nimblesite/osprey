@@ -26,9 +26,6 @@ use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, MatchArm, Pattern, SelectOperation};
 
-/// The thunk's value-ABI signature: no parameters, returns the boxed `i64`
-/// fiber result.
-const THUNK_SIG: (LType, Option<LType>) = (LType::I64, None);
 /// The `Error` message of a `Channel(capacity)` the runtime refused.
 const CHANNEL_REFUSED: &str = "Channel capacity must be positive and fit in memory";
 
@@ -46,8 +43,8 @@ pub(crate) fn gen_spawn(cg: &mut Codegen, e: &Expr, deadline: Option<&Expr>) -> 
     let elem = thunk_body(cg, e, budget.is_some());
     cg.exit_nested_fn(saved, "i64", &thunk, &[(LType::Ptr, String::from("__env"))]);
     let elem = elem?;
-    let sig = (Vec::new(), THUNK_SIG.0, THUNK_SIG.1, None, None, None);
-    let cell = crate::closure::cell_value(cg, id, &thunk, &cell_ty, &caps, &sig);
+    let fnptr = format!("bitcast (i64 (i8*)* @{thunk} to i8*)");
+    let cell = crate::closure::cell_value_raw(cg, id, &fnptr, &cell_ty, &caps);
     let result_managed = i64::from(elem.ty.is_managed_ptr()).to_string();
     let args: [&str; 3] = [&format!("@{thunk}"), &cell.operand, &result_managed];
     let r = spawn_call(cg, id, &args, budget)?;
@@ -442,6 +439,9 @@ pub(crate) fn gen_builtin(cg: &mut Codegen, name: &str, args: &[Expr]) -> Result
             crate::arc::own(cg, &Value::new(r.clone(), LType::Ptr));
             let failed = format!("icmp eq i8* {r}, null");
             crate::result::result_unless(cg, &r, LType::Ptr, &failed, Some(CHANNEL_REFUSED), None)?
+        }
+        // `fiber_yield(v)` called as an ordinary function shares `yield`'s
+        // lowering — the same runtime hand-off, forwarding `v`.
         // The daemon grant a `spawnDaemon(token) body` worker opens with: the
         // token only authorises the worker, so nothing runs ([ERR-MODEL-GAPS-DAEMON]).
         osprey_ast::DAEMON_GRANT => {
@@ -450,9 +450,6 @@ pub(crate) fn gen_builtin(cg: &mut Codegen, name: &str, args: &[Expr]) -> Result
             }
             Value::unit()
         }
-        }
-        // `fiber_yield(v)` called as an ordinary function shares `yield`'s
-        // lowering — the same runtime hand-off, forwarding `v`.
         "fiber_yield" => gen_yield(cg, args.first())?,
         // `fiberDone(f)` — the C runtime's non-blocking completion probe
         // [CONCURRENCY-YIELD].

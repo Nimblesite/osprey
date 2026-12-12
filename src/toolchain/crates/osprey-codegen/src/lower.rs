@@ -203,6 +203,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     let elaborated = prog.elaborate_calls(program);
     let program = &elaborated;
     let mut cg = Codegen::with_options(prog, options);
+    cg.operations = osprey_ast::OperationTable::collect(program);
     // Seed the coverage denominator from the source, not from what lowering
     // happens to reach [TESTING-COVERAGE-CODEGEN].
     cg.cov_seed(original);
@@ -253,12 +254,12 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     if let Some((body, position)) = user_main {
         cg.cov_hit(position);
         cg.cell_vars = crate::effects::captured_mut_vars(body);
-        let result = cg.within_source_function("main", |cg| crate::expr::gen_body(cg, body))?;
         // The checker admits only `main(daemon: DaemonToken)`: the token is an
         // identity word no program can forge ([ERR-MODEL-GAPS-DAEMON]).
         for parameter in main_parameters {
             cg.bind(parameter.name.clone(), Value::new("0".to_owned(), LType::I64));
         }
+        let result = cg.within_source_function("main", |cg| crate::expr::gen_body(cg, body))?;
         exit_status = (!library && result.ty == LType::I64 && result.osp_ty.is_none())
             .then(|| cg.emit_reg(format!("trunc i64 {} to i32", result.operand)));
     }
@@ -422,6 +423,10 @@ fn emit_function_body(
     position: Option<Position>,
     param_sig: &[(ParamSig, Option<String>)],
 ) -> Result<()> {
+    let abort_abi = crate::effects::user_fn_abort_abi(cg, name);
+    let decl_ret = crate::effects::declared_user_ret_spelling(cg, name);
+    cg.abort.set_abi(abort_abi, Some(decl_ret));
+    let emit_name = crate::effects::callee_symbol(cg, name);
     // Record any function-typed parameters so a call through one lowers to an
     // indirect call (the higher-order `f(x)` in `fn apply(f, x) = f(x)`).
     let fn_ptr_params: Vec<(String, osprey_types::Type)> =
@@ -461,11 +466,12 @@ fn emit_function_body(
     if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
         return Ok(());
     }
-    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
+    let _self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
+    cg.tail.position = true;
     let body_val = gen_fn_body(cg, name, body)?;
     let jumped_all = cg.tail.jumped;
     cg.tail = crate::tco::TailState::default();
-    if self_tco.is_some() && jumped_all {
+    if jumped_all {
         cg.emit("unreachable");
         let ret_ty = cg.prog.return_type(name).map_or_else(
             || {
@@ -482,7 +488,10 @@ fn emit_function_body(
                 }
             },
         );
-        cg.finish_function(&ret_ty, name, &params);
+        cg.finish_function(&ret_ty, &emit_name, &params);
+        if emit_name != name {
+            crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
+        }
         return Ok(());
     }
     crate::iter::reject_escape(cg, &body_val)?;
@@ -490,8 +499,12 @@ fn emit_function_body(
     // Returns transfer +1; everything else the function owned drops here
     // [GC-ARC-PERCEUS].
     crate::arc::epilogue(cg, Some(&ret));
-    cg.emit(format!("ret {} {}", ret.llvm_ty(), ret.operand));
-    cg.finish_function(&ret.llvm_ty(), name, &params);
+    let ret_ty = ret.llvm_ty();
+    crate::effects::emit_fn_return(cg, &ret_ty, &ret.operand);
+    cg.finish_function(&ret_ty, &emit_name, &params);
+    if emit_name != name {
+        crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
+    }
     Ok(())
 }
 

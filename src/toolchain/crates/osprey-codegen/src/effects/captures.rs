@@ -257,6 +257,55 @@ pub(super) fn store_operand(cg: &mut Codegen, c: &ArmCap) -> String {
     }
 }
 
+/// Allocate a coroutine handler env with slot 0 holding the host's opaque
+/// `OspAbortCtx*` so body, drive, arm, and `return_clause` propagate aborts cleanly.
+pub(super) fn build_resuming_env(cg: &mut Codegen, caps: &[ArmCap]) -> (String, String) {
+    let mut tys = vec![String::from("i8*")];
+    tys.extend(caps.iter().map(ArmCap::slot_ty));
+    let env_ty = format!("{{ {} }}", tys.join(", "));
+    let mut mf = vec![crate::meta::MetaField::PtrOpaque];
+    mf.extend(
+        caps.iter()
+            .map(|c| crate::closure::capture_meta(&c.slot_ty(), false)),
+    );
+    let meta = cg.struct_meta(&mf);
+    let cell = cg.malloc_struct(&env_ty, meta);
+    let ctx = super::abort_ctx::ctx_ptr(cg);
+    let p0 = cg.emit_reg(format!(
+        "getelementptr {env_ty}, {env_ty}* {cell}, i32 0, i32 0"
+    ));
+    cg.emit(format!("store i8* {ctx}, i8** {p0}"));
+    for (i, c) in caps.iter().enumerate() {
+        let slot = i + 1;
+        let slot_ty = c.slot_ty();
+        let p = cg.emit_reg(format!(
+            "getelementptr {env_ty}, {env_ty}* {cell}, i32 0, i32 {slot}"
+        ));
+        let operand = store_operand(cg, c);
+        crate::arc::dup_store(cg, &slot_ty, &operand);
+        cg.emit(format!("store {slot_ty} {operand}, {slot_ty}* {p}"));
+    }
+    let env = cg.emit_reg(format!("bitcast {env_ty}* {cell} to i8*"));
+    (env, env_ty)
+}
+
+pub(super) fn reload_resuming_env(cg: &mut Codegen, caps: &[ArmCap], env_ty: &str) {
+    cg.abort.set_env(!super::abort_ctx::is_wasm(cg));
+    if caps.is_empty() {
+        return;
+    }
+    let env = cg.emit_reg(format!("bitcast i8* %__env to {env_ty}*"));
+    for (i, c) in caps.iter().enumerate() {
+        let slot = i + 1;
+        let slot_ty = c.slot_ty();
+        let p = cg.emit_reg(format!(
+            "getelementptr {env_ty}, {env_ty}* {env}, i32 0, i32 {slot}"
+        ));
+        let loaded = cg.emit_reg(format!("load {slot_ty}, {slot_ty}* {p}"));
+        bind_capture(cg, c, loaded);
+    }
+}
+
 /// Inside an arm function: cast `%__env` back to the region's struct and rebuild
 /// each capture — a [`ArmCap::Cell`] as a live cell slot (so reads `load` and
 /// reassignments `store` the shared heap location), a value by binding its

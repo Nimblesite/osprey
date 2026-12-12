@@ -89,9 +89,9 @@ fn emits_arithmetic_function() {
     shows(
         &ir,
         &[
-            "define internal i64 @add(i64 %$p0, i64 %$p1)",
+            "define internal { i64, i64 } @add(i64 %$p0, i64 %$p1)",
             "call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %$p0, i64 %$p1)",
-            "call i64 @add(i64 2, i64 3)",
+            "call { i64, i64 } @add(i64 2, i64 3)",
         ],
     );
 }
@@ -466,7 +466,7 @@ fn inline_lambda_argument_becomes_a_closure_cell() {
              let r = apply(value: 10, f: fn(x: int) => satAdd(x, 1))\n\
              print(\"r=${r}\")\n",
         &[
-            "define internal i64 @__closure_fn_0(i8* %__env, i64 %$p0)",
+            "define internal i64 @__closure_fn_0(i8* %__ctx, i8* %__env, i64 %$p0)",
             "@__closure_cell_0 = private unnamed_addr constant { i8* }",
             "call i64 %",
         ],

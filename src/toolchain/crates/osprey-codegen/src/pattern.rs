@@ -21,6 +21,7 @@ mod literal;
 mod nested;
 mod phi;
 mod result;
+mod result_fused;
 mod structural;
 #[cfg(test)]
 mod tests;

@@ -381,7 +381,18 @@ fn argument_value(
         {
             callback_pointer(cg, n, name, index)
         }
-        _ => gen_expr(cg, expr),
+        _ => {
+            let v = gen_expr(cg, expr)?;
+            if index == 1
+                && closure_bridge(name).is_some()
+                && closure_callback(cg, expr)
+                && !crate::effects::is_wasm(cg)
+            {
+                Ok(crate::effects::wrap_c_closure_cell(cg, &v, name))
+            } else {
+                Ok(v)
+            }
+        }
     }
 }
 
@@ -395,10 +406,26 @@ fn callback_pointer(cg: &mut Codegen, handler: &str, builtin: &str, index: usize
     let Some(declared) = osprey_types::builtin_callback_type(builtin, index) else {
         return Ok(crate::expr::fn_pointer(cg, handler));
     };
-    match crate::monofn::specialize_callback(cg, handler, &declared)? {
-        Some(symbol) => Ok(crate::expr::mono_fn_pointer(cg, &symbol, &declared)),
-        None => Ok(crate::expr::fn_pointer(cg, handler)),
+    if let Some(symbol) = crate::monofn::specialize_callback(cg, handler, &declared)? {
+        return Ok(crate::expr::mono_fn_pointer(cg, &symbol, &declared));
     }
+    let params: Vec<_> = declared
+        .0
+        .iter()
+        .map(|t| crate::builder::ParamSig::of(&cg.prog, t))
+        .collect();
+    let ret_ty = crate::types::ltype_of(&declared.1);
+    let res_inner = crate::types::result_inner(&declared.1);
+    let sig: crate::builder::FnSig = (
+        params,
+        ret_ty,
+        res_inner,
+        None,
+        crate::types::owner_name(&cg.prog, &declared.1),
+        Some(declared.1.clone()),
+    );
+    let (ret, plist) = crate::expr::fn_ptr_parts(cg, handler);
+    Ok(crate::closure::c_callback(cg, handler, (&ret, &plist), &sig))
 }
 
 /// Emit the C call and wrap its return per the builtin's discipline.

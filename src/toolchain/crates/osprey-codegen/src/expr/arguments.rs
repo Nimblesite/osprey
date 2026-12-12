@@ -12,9 +12,10 @@ pub(super) fn gen_user_call(
     name: &str,
     arguments: &[Expr],
     named: &[NamedArgument],
+    is_tail: bool,
 ) -> Result<Value> {
     let args = ordered_args(cg, name, arguments, named)?;
-    call_with_values(cg, name, args)
+    call_with_values_tail(cg, name, args, is_tail)
 }
 
 pub(super) fn is_binary_integer_builtin(name: &str) -> bool {
@@ -138,6 +139,15 @@ pub(super) fn call_builtin_with_values(
 /// inferred parameter type, declares unknown (runtime) callees, and tags a
 /// `Result`-returning callee's value.
 pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -> Result<Value> {
+    call_with_values_tail(cg, name, args, false)
+}
+
+fn call_with_values_tail(
+    cg: &mut Codegen,
+    name: &str,
+    args: Vec<Value>,
+    is_tail: bool,
+) -> Result<Value> {
     // An intrinsic builtin has no emitted `@name` symbol, so one reaching this
     // path as a first-class callback lowers to its value form here.
     if let Some(v) = call_builtin_with_values(cg, name, &args) {
@@ -159,11 +169,14 @@ pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -
         _ => args,
     };
     crate::arc::give_arguments(cg, name, &coerced);
+    let abi = crate::effects::user_fn_abort_abi(cg, name);
     let typed = crate::llty::comma_join(&coerced, Value::typed);
     // A function declared `-> Result<T, E>` hands back a Result block pointer.
     if let Some(inner) = cg.fn_ret_result_inner(name) {
         let rty = format!("{}*", crate::llty::RESULT_STRUCT);
-        let reg = emit_user_call(cg, name, &rty, &coerced, &typed);
+        let Some(reg) = emit_user_call(cg, name, &rty, &coerced, &typed, abi, is_tail) else {
+            return Ok(Value::never());
+        };
         // [MODULES-ABI]: unwrapping a returned record must retain its field layout.
         let owner = cg
             .prog
@@ -176,7 +189,9 @@ pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -
     }
     let ret = cg.fn_ret_ltype(name).unwrap_or(LType::I64);
     let spelling = cg.fn_ret_spelling(name);
-    let reg = emit_user_call(cg, name, &spelling, &coerced, &typed);
+    let Some(reg) = emit_user_call(cg, name, &spelling, &coerced, &typed, abi, is_tail) else {
+        return Ok(Value::never());
+    };
     let v = Value::new(reg, ret).with_owner(cg.fn_ret_owner(name));
     let v = match cg.fn_ret_fiber_sig(name) {
         Some(fiber) => fiber.restore(v),
@@ -198,24 +213,53 @@ fn emit_user_call(
     rty: &str,
     coerced: &[Value],
     typed: &str,
-) -> String {
-    let rty = if cg.extern_params.contains_key(name) {
+    abi: crate::effects::FnAbortAbi,
+    is_tail: bool,
+) -> Option<String> {
+    let is_extern = cg.extern_params.contains_key(name);
+    let rty = if is_extern {
         cg.foreign_return(name)
     } else {
         rty.to_owned()
-    };
-    let typed = if cg.extern_params.contains_key(name) {
-        crate::llty::comma_join(coerced, |value| {
-            format!("{} {}", cg.foreign_parameter(name, value), value.operand)
-        })
-    } else {
-        typed.to_owned()
     };
     if !cg.fn_params.contains_key(name) {
         let sig = crate::llty::comma_join(coerced, |value| cg.foreign_parameter(name, value));
         cg.add_extern(format!("declare {rty} @{name}({sig})"));
     }
-    cg.emit_call_result(&rty, name, &typed)
+    let callee = crate::effects::callee_symbol(cg, name);
+    if !is_extern && abi == crate::effects::FnAbortAbi::ArithTag {
+        return crate::effects::call_arith_tag_callee(cg, &callee, &rty, typed, is_tail);
+    }
+    let typed = if is_extern {
+        crate::llty::comma_join(coerced, |value| {
+            format!("{} {}", cg.foreign_parameter(name, value), value.operand)
+        })
+    } else if abi == crate::effects::FnAbortAbi::CtxParam {
+        let ctx = crate::effects::ctx_ptr(cg);
+        if typed.is_empty() {
+            format!("i8* {ctx}")
+        } else {
+            format!("i8* {ctx}, {typed}")
+        }
+    } else {
+        typed.to_owned()
+    };
+    if !is_extern
+        && abi == crate::effects::FnAbortAbi::CtxParam
+        && crate::effects::try_ctx_tail_call(cg, &callee, &rty, &typed, is_tail)
+    {
+        return None;
+    }
+    let reg = cg.emit_call_result(&rty, &callee, &typed);
+    if !is_extern
+        && matches!(
+            abi,
+            crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
+        )
+    {
+        crate::effects::check_after_call(cg);
+    }
+    Some(reg)
 }
 
 fn ordered_args(

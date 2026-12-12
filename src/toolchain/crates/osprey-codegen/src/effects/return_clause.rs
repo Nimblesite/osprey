@@ -1,7 +1,7 @@
 //! Normal completion transforms A into B outside its handler activation.
 //! Implements [EFFECTS-HANDLER-ARMS] and [EFFECTS-RESUME].
 
-use super::{box_codegen_value, reload_env, AnswerShape, ArmCap};
+use super::{box_codegen_value, reload_resuming_env, AnswerShape, ArmCap};
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
@@ -43,7 +43,7 @@ pub(super) fn emit(
     env_ty: &str,
 ) -> Result<AnswerShape> {
     let saved = cg.enter_nested_body(clause);
-    reload_env(cg, caps, env_ty);
+    reload_resuming_env(cg, caps, env_ty);
     let value = input.restore(cg, "%__value");
     crate::arc::own(cg, &value);
     let result = apply(cg, Some(clause), value)?;

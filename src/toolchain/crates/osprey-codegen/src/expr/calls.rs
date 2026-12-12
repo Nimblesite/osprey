@@ -265,7 +265,7 @@ pub(super) fn gen_call_tail(
         return apply_bound_lambda(cg, name, &params, &body, position, &slots);
     }
     if cg.extern_params.contains_key(name) {
-        return gen_user_call(cg, name, arguments, named);
+        return gen_user_call(cg, name, arguments, named, false);
     }
     match name {
         // Every intrinsic with a value form — print, toString, the float and
@@ -289,7 +289,7 @@ pub(super) fn gen_call_tail(
             if let Some(v) = crate::genfn::try_inline(cg, name, arguments, named, &[], is_tail)? {
                 return Ok(v);
             }
-            gen_user_call(cg, name, arguments, named)
+            gen_user_call(cg, name, arguments, named, is_tail)
         }
     }
 }

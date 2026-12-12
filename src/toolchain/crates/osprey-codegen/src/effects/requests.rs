@@ -36,11 +36,15 @@ pub(crate) fn gen_perform(
     // literal escapes here: the arm sees only `List<T>`, so its flat layout
     // becomes a runtime list ([`crate::listlit::escaping`]); an arm that stored
     // `[a, b]` and printed it read the flat header and segfaulted.
-    let mut typed = Vec::new();
+    let is_abort = cg.is_abort_op(effect, operation);
+    let mut values = Vec::with_capacity(args.len());
     for (i, a) in args.iter().enumerate() {
         let v = gen_expr(cg, a)?;
         let v = crate::listlit::escaping(cg, v);
         let v = if sig.param_is_erased(i)? {
+            if is_abort {
+                let _ = crate::arc::move_to_abort(cg, &v);
+            }
             crate::effect_generics::box_erased(
                 cg,
                 v,
@@ -52,9 +56,22 @@ pub(crate) fn gen_perform(
         } else {
             crate::cast::coerce_param(cg, v, &sig.param(i)?)?
         };
-        typed.push(v.typed());
+        values.push(v);
     }
 
+    if is_abort {
+        let op_id = cg.operation_id(&lookup_key, operation)?;
+        return Ok(super::abort_ctx::raise_user_abort(
+            cg,
+            op_id,
+            &target.instance,
+            &lookup_key,
+            operation,
+            &values,
+        ));
+    }
+
+    let typed: Vec<String> = values.iter().map(Value::typed).collect();
     let request = Request {
         lookup_key: &lookup_key,
         operation,
@@ -87,43 +104,10 @@ pub(super) struct Request<'a> {
     instance: &'a str,
 }
 
-/// [ARITH-EFFECT-OPS] An arithmetic fault abandons the current computation.
+/// [ARITH-EFFECT-OPS] An arithmetic fault abandons the current computation via
+/// `OspAbortCtx` evidence passing with no coroutine [MULTI-COST-ABORT].
 pub(crate) fn gen_arithmetic_request(cg: &mut Codegen, operation: &str) -> Result<()> {
-    let name = format!("osp.arith.fault.{operation}");
-    if cg.arithmetic_faults.insert(name.clone()) {
-        emit_arithmetic_fault(cg, &name, operation)?;
-    }
-    cg.emit(format!("notail call preserve_mostcc void @{name}()"));
-    cg.emit("unreachable");
-    Ok(())
-}
-
-fn emit_arithmetic_fault(cg: &mut Codegen, name: &str, operation: &str) -> Result<()> {
-    declare_stack(cg);
-    let sig = op_sig_for(cg, osprey_ast::ARITH_EFFECT, operation)?;
-    let request = Request {
-        lookup_key: osprey_ast::ARITH_EFFECT,
-        operation,
-        instance: super::scope::DEFAULT_INSTANCE,
-    };
-    let saved = cg.enter_nested_fn();
-    let payload = crate::aggregate::arith_fault(cg, arith_kind(operation)?)?;
-    let typed = crate::cast::coerce_param(cg, payload, &sig.param(0)?)?.typed();
-    let never = osprey_types::Type::con(osprey_types::names::NEVER, Vec::new());
-    drop(dispatch_request(cg, &request, &sig, &never, vec![typed])?);
-    cg.emit("unreachable");
-    cg.exit_nested_fn(saved, "void", name, &[]);
-    cg.mark_last_function_cold();
-    Ok(())
-}
-
-fn arith_kind(operation: &str) -> Result<&str> {
-    match operation {
-        "overflow" => Ok("Overflow"),
-        "divideByZero" => Ok("DivideByZero"),
-        "remainderByZero" => Ok("RemainderByZero"),
-        _ => Err(CodegenError::invalid("unknown arithmetic fault")),
-    }
+    super::abort_ctx::call_arith_fault(cg, operation)
 }
 
 pub(super) fn dispatch_request(
@@ -143,10 +127,15 @@ pub(super) fn dispatch_request(
     // design, [EFFECTS-GENERIC-RUNTIME]).
     emit_unhandled_guard(cg, &raw, request.lookup_key, request.operation);
     let env = lookup(cg, "lookup_env", "i8*", &op_id, instance);
-    let fp = cg.emit_reg(format!("bitcast i8* {raw} to {}", sig.fn_ptr_ty()));
+    let fp = cg.emit_reg(format!("bitcast i8* {raw} to {}", sig.fn_ptr_ty(cg)));
     let ret_ty = sig.ret_ty();
     let r = cg.fresh_reg();
-    let mut call_args = vec![format!("i8* {env}")];
+    let mut call_args = Vec::with_capacity(typed.len() + 2);
+    if !super::abort_ctx::is_wasm(cg) {
+        let ctx = super::abort_ctx::ctx_ptr(cg);
+        call_args.push(format!("i8* {ctx}"));
+    }
+    call_args.push(format!("i8* {env}"));
     call_args.extend(typed);
     let scope =
         (!sig.mode.is_control()).then(|| lookup(cg, "suspend_scope", "i8*", &op_id, instance));
@@ -157,6 +146,7 @@ pub(super) fn dispatch_request(
     if let Some(scope) = scope {
         cg.call_void("__osprey_handler_restore_scope", "i8*", &[&scope]);
     }
+    super::abort_ctx::check_after_call(cg);
     if sig.ret_erased {
         let v = crate::effect_generics::unbox_erased(cg, &r, ret);
         crate::arc::own(cg, &v);

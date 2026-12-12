@@ -51,33 +51,79 @@ pub(crate) fn gen_instance(cg: &mut Codegen) -> Value {
 }
 
 /// `mask E { body }`: hide the activation answering each of E's operations
-/// at the target identity while `body` runs, then restore it.
+/// at the target identity while `body` runs, then restore it on every exit.
 pub(crate) fn gen_mask(
     cg: &mut Codegen,
     effect: &str,
     body: &Expr,
     position: Option<Position>,
 ) -> Result<Value> {
-    declare_stack(cg);
     let target = target(cg, effect, position)?;
     let site = crate::effect_generics::site_handler_ops(cg, position)?;
     let key = crate::effect_generics::runtime_effect_key(&target.effect, &site.effect_args)?;
     let mut operations: Vec<String> = site.ops.keys().cloned().collect();
     operations.sort();
-    for operation in &operations {
-        let op_id = cg.operation_id(&key, operation)?.to_string();
-        drop(cg.call(
-            "i32",
-            "__osprey_handler_mask",
-            "i32, i64",
-            &[&op_id, &target.instance],
-        ));
+    let (abort_ops, runtime_ops): (Vec<_>, Vec<_>) = operations
+        .into_iter()
+        .partition(|op| cg.is_abort_op(&target.effect, op));
+    let saved_abort = if abort_ops.is_empty() {
+        None
+    } else {
+        let ctx_p = super::abort_ctx::ctx_struct_ptr(cg);
+        let handlers_p = super::abort_ctx::field_ptr(cg, &ctx_p, 6);
+        let prev = cg.emit_reg(format!("load i8*, i8** {handlers_p}"));
+        let mut head = prev.clone();
+        for op in &abort_ops {
+            let op_id = cg.operation_id(&key, op)?;
+            head = super::abort_handler::link_abort_node(cg, &head, op_id, 0, &target.instance, "0");
+        }
+        cg.emit(format!("store i8* {head}, i8** {handlers_p}"));
+        Some((handlers_p, prev))
+    };
+    if !runtime_ops.is_empty() {
+        declare_stack(cg);
+        for op in &runtime_ops {
+            let op_id = cg.operation_id(&key, op)?.to_string();
+            drop(cg.call(
+                "i32",
+                "__osprey_handler_mask",
+                "i32, i64",
+                &[&op_id, &target.instance],
+            ));
+        }
     }
-    let value = gen_expr(cg, body)?;
-    for _ in &operations {
+    let unwind_lbl = cg.fresh_label();
+    let slot_start = cg.arc_slot_count;
+    cg.abort.regions.push(super::abort_ctx::AbortRegion {
+        unwind_label: unwind_lbl.clone(),
+    });
+    let res = gen_expr(cg, body);
+    drop(cg.abort.regions.pop());
+    let value = res?;
+    let slot_end = cg.arc_slot_count;
+    restore_mask(cg, saved_abort.as_ref(), runtime_ops.len());
+    let done = cg.fresh_label();
+    cg.emit(format!("br label %{done}"));
+    cg.start_block(&unwind_lbl);
+    restore_mask(cg, saved_abort.as_ref(), runtime_ops.len());
+    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    let ctx_p = super::abort_ctx::ctx_struct_ptr(cg);
+    super::abort_try::branch_to_outer_abort(cg, &ctx_p);
+    cg.start_block(&done);
+    Ok(value)
+}
+
+fn restore_mask(
+    cg: &mut Codegen,
+    saved_abort: Option<&(String, String)>,
+    runtime_count: usize,
+) {
+    if let Some((handlers_p, prev)) = saved_abort {
+        cg.emit(format!("store i8* {prev}, i8** {handlers_p}"));
+    }
+    for _ in 0..runtime_count {
         drop(cg.emit_reg("call i32 @__osprey_handler_pop()"));
     }
-    Ok(value)
 }
 
 /// Push one handler entry at `instance`. The default identity keeps the

@@ -413,6 +413,8 @@ impl AstVisitor for Capabilities<'_> {
                 let base = osprey_ast::effect_name::base(effect);
                 for arm in arms {
                     let suspends = self.operations.mode_of(base, &arm.operation).is_control()
+                        && self.operations.multiplicity_of(base, &arm.operation)
+                            != osprey_ast::Multiplicity::Abort
                         && !self.target.has(capability::ONE_SHOT_CONTINUATIONS);
                     if !suspends {
                         continue;

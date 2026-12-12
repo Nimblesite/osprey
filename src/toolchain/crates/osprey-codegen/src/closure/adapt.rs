@@ -49,8 +49,9 @@ fn define(
     source: &FnSig,
     target: &FnSig,
 ) -> Result<()> {
-    let (ret, _) = spelling_with_env(target);
+    let (ret, _) = spelling_with_env(cg, target);
     let saved = cg.enter_nested_fn();
+    cg.abort.set_param(!crate::effects::is_wasm(cg));
     reload_captures(cg, cell_ty, caps);
     let (params, args) = parameters(cg, target);
     let emitted = body(cg, args, source, target);

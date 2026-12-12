@@ -105,7 +105,7 @@ fn split_state(
 }
 
 /// Select the first matching variant or catch-all, preserving source order.
-fn result_arm<'a>(arms: &'a [MatchArm], variant: &'a str) -> Option<&'a MatchArm> {
+pub(super) fn result_arm<'a>(arms: &'a [MatchArm], variant: &'a str) -> Option<&'a MatchArm> {
     side_arms(arms, variant).next()
 }
 
@@ -161,7 +161,7 @@ fn emit_result_side(
 
 /// Whether a Result match can fuse with its `listGet` scrutinee: every arm
 /// is a Result arm or `_`, and none tests its payload.
-fn fusible(arms: &[MatchArm]) -> bool {
+pub(super) fn fusible(arms: &[MatchArm]) -> bool {
     arms.iter().all(|arm| {
         (is_result_arm(&arm.pattern) || matches!(arm.pattern, Pattern::Wildcard))
             && refutable_payload(arm, false).is_none()
@@ -181,6 +181,9 @@ pub(super) fn gen_list_get_match(
     value: &Expr,
     arms: &[MatchArm],
 ) -> Result<Option<Value>> {
+    if let Some(fused) = super::result_fused::try_fuse_local_try(cg, value, arms)? {
+        return Ok(Some(fused));
+    }
     let Expr::Call {
         function,
         arguments,
@@ -421,7 +424,7 @@ fn emit_result_body(
 
 /// Whether the arm's body reads the payload it binds. `Error _message` binds a
 /// name the body never uses, exactly like `Error`.
-fn reads_payload(arm: &MatchArm) -> bool {
+pub(super) fn reads_payload(arm: &MatchArm) -> bool {
     payload_binder(arm).is_some_and(|name| {
         let mut free = std::collections::BTreeSet::new();
         osprey_ast::freevars::free_idents(&arm.body, &mut free);
@@ -431,7 +434,7 @@ fn reads_payload(arm: &MatchArm) -> bool {
 
 /// The name a variant arm binds its payload to: its first field, or its first
 /// sub-pattern when that is a plain binding.
-fn payload_binder(arm: &MatchArm) -> Option<&String> {
+pub(super) fn payload_binder(arm: &MatchArm) -> Option<&String> {
     let Pattern::Constructor {
         fields,
         sub_patterns,

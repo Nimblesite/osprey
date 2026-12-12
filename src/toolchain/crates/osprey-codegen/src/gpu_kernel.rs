@@ -84,6 +84,7 @@ pub(crate) struct Extracted {
     /// The kernel's device form, or why it has none [GPU-BACKEND-DEVICE].
     pub(crate) device:
         std::result::Result<crate::gpu_device::DeviceBody, crate::gpu_device::DeviceFailure>,
+    takes_ctx: bool,
 }
 
 /// The `LType` of the kernel's element parameter at `slot`, when a concrete
@@ -341,7 +342,7 @@ fn emit(cg: &mut Codegen, k: &Lifting<'_>, params: Vec<ParamSig>) -> Result<Call
     let symbol = format!("{KERNEL_PREFIX}{}", cg.next_kernel_id());
     let uniforms: Vec<Value> = k.caps.iter().map(|c| c.val.clone()).collect();
     let slots: Vec<LType> = params.iter().map(|p| p.ty).collect();
-    let value = define(cg, k, &symbol, &params)?;
+    let (value, takes_ctx) = define(cg, k, &symbol, &params)?;
     let device = crate::gpu_device::compile(cg, k.parameters, k.body, &slots, k.caps, value.ty);
     let sig = (
         params,
@@ -358,6 +359,7 @@ fn emit(cg: &mut Codegen, k: &Lifting<'_>, params: Vec<ParamSig>) -> Result<Call
         uniforms,
         sig,
         device,
+        takes_ctx,
     }))
 }
 
@@ -366,7 +368,12 @@ fn emit(cg: &mut Codegen, k: &Lifting<'_>, params: Vec<ParamSig>) -> Result<Call
 /// discipline, which emits the `ret`. The body is always in VALUE position —
 /// it is what the function returns — whatever the enclosing statement was
 /// doing with the loop.
-fn define(cg: &mut Codegen, k: &Lifting<'_>, symbol: &str, params: &[ParamSig]) -> Result<Value> {
+fn define(
+    cg: &mut Codegen,
+    k: &Lifting<'_>,
+    symbol: &str,
+    params: &[ParamSig],
+) -> Result<(Value, bool)> {
     let saved = cg.enter_nested_fn();
     crate::closure::begin_source(cg, symbol, k.position);
     let plist = declare(cg, k, params);
@@ -374,11 +381,16 @@ fn define(cg: &mut Codegen, k: &Lifting<'_>, symbol: &str, params: &[ParamSig]) 
     let ret = emitted
         .as_ref()
         .map_or_else(|_| LType::I64.to_string(), Value::llvm_ty);
+    let takes_ctx =
+        !crate::effects::is_wasm(cg) && cg.abort.source == crate::effects::AbortCtxSource::LocalAlloca;
+    if takes_ctx {
+        cg.abort.source = crate::effects::AbortCtxSource::Param;
+    }
     // Restore the enclosing function BEFORE propagating, so a failed body never
     // leaves the host's emission state clobbered ([`crate::closure`] does the
     // same).
     cg.exit_nested_fn(saved, &ret, symbol, &plist);
-    emitted
+    Ok((emitted?, takes_ctx))
 }
 
 /// The lifted function's parameter list — uniforms first, then the element
@@ -419,7 +431,14 @@ pub(crate) fn extracted_call(
     kernel: &Extracted,
     args: Vec<Value>,
 ) -> Result<Value> {
-    crate::closure::call_symbol(cg, &kernel.symbol, &kernel.sig, &kernel.uniforms, args)
+    crate::closure::call_symbol(
+        cg,
+        &kernel.symbol,
+        &kernel.sig,
+        &kernel.uniforms,
+        args,
+        kernel.takes_ctx,
+    )
 }
 
 #[cfg(test)]

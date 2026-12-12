@@ -65,3 +65,105 @@ fn narrow_float_literal_divisors_that_underflow_to_zero_emit_zero_guard() {
     assert!(bad32.contains("fcmp oeq"), "bad32 must guard zero:\n{bad32}");
     assert!(!ok32.contains("fcmp oeq"), "ok32 must elide zero guard:\n{ok32}");
 }
+
+#[test]
+fn arith_tag_mutual_tail_call_and_zero_owner_frames() {
+    let ir = module(
+        "fn isEven(n: int) -> int = if n == 0 { 1 } else { isOdd(n - 1) }\n\
+         fn isOdd(n: int) -> int = if n == 0 { 0 } else { isEven(n - 1) }\n\
+         fn main() = print(\"${isEven(10)}\")\n",
+    );
+    let even = function_body(&ir, "define internal { i64, i64 } @isEven(i64 %$p0)");
+    let odd = function_body(&ir, "define internal { i64, i64 } @isOdd(i64 %$p0)");
+    testkit::contents(
+        &even,
+        &["tail call { i64, i64 } @isOdd(", "ret { i64, i64 }"],
+        &["%__ctx", "@osp.arith.fault", "@__osprey_owner_frame_push"],
+    );
+    testkit::contents(
+        &odd,
+        &["tail call { i64, i64 } @isEven(", "ret { i64, i64 }"],
+        &["%__ctx", "@osp.arith.fault", "@__osprey_owner_frame_push"],
+    );
+}
+
+#[test]
+fn fused_match_try_and_elvis_allocate_no_result() {
+    let ir = module(
+        "fn incMatch(a: int) -> int = match try (a + 1) {\n\
+             Success { value } => value\n\
+             Failure { error: _ } => 0\n\
+         }\n\
+         fn incElvis(a: int) -> int = try (a + 1) ?: -1\n\
+         fn main() = print(\"${incMatch(4)} ${incElvis(4)}\")\n",
+    );
+    for hdr in [
+        "define internal i64 @incMatch(i64 %$p0)",
+        "define internal i64 @incElvis(i64 %$p0)",
+    ] {
+        let body = function_body(&ir, hdr);
+        testkit::contents(
+            &body,
+            &["@llvm.sadd.with.overflow.i64"],
+            &["@osp_alloc", "@osp_any_box", "__osprey_coro_", "__osprey_handler_"],
+        );
+    }
+}
+
+#[test]
+fn user_control_abort_and_wasm32_use_evidence_passing_with_no_coroutines() {
+    let src = "effect Fail { control abort fail: fn(int) -> never }\n\
+               effect Log { note: fn(int) -> Unit }\n\
+               fn boom(x: int) -> int !Fail = if x == 0 { perform Fail.fail(7) } else { x }\n\
+               fn run(x: int) -> int = {\n\
+                   handle Fail {\n\
+                       fail code => code\n\
+                       finally => print(\"done\")\n\
+                   }\n\
+                   handle Log {\n\
+                       note n => print(\"${n}\")\n\
+                       finally => print(\"log\")\n\
+                   }\n\
+                   boom(x)\n\
+               }\n\
+               fn main() = print(\"${run(0)}\")\n";
+    let native = module(src);
+    let run = function_body(&native, "define internal i64 @run(i64 %$p0)");
+    testkit::contents(
+        &run,
+        &["@boom(i8* %__ctx", "switch i64"],
+        &["__osprey_coro_", "__osprey_finalizer_push"],
+    );
+    let wasm = compile_wasm_program(&parsed(src, Flavor::Default)).expect("wasm codegen");
+    shows(&wasm, &["@__osprey_abort_ctx", "define internal i64 @boom(i64 %$p0)"]);
+    assert!(!wasm.contains("__osprey_coro_"), "wasm must not emit coroutines:\n{wasm}");
+}
+
+#[test]
+fn local_try_shadowing_through_match_and_pipe_stays_sound() {
+    let ir = module(
+        "fn helper(x: int) -> int = x + 1\n\
+         fn viaPipe(x: int) = try (x |> helper)\n\
+         fn shadowed(x: int) = try (match x { helper => helper + 1 })\n\
+         fn main() = print(\"${viaPipe(1)} ${shadowed(2)}\")\n",
+    );
+    let pipe = function_body(&ir, "define internal { i64, i8, i8* }* @viaPipe(");
+    shows(&pipe, &["@helper("]);
+    let shad = function_body(&ir, "define internal { i64, i8, i8* }* @shadowed(");
+    testkit::contents(&shad, &["@llvm.sadd.with.overflow.i64"], &["@osp.arith.fault"]);
+}
+
+#[test]
+fn fused_cross_call_try_allocates_no_result() {
+    let ir = module(
+        "fn bump(x: int) -> int = x + 1\n\
+         fn safeBump(x: int) -> int = try bump(x) ?: -1\n\
+         fn main() = print(\"${safeBump(4)}\")\n",
+    );
+    let body = function_body(&ir, "define internal i64 @safeBump(i64 %$p0)");
+    testkit::contents(
+        &body,
+        &["call { i64, i64 } @bump("],
+        &["@osp_alloc", "@osp_any_box", "__osprey_coro_"],
+    );
+}

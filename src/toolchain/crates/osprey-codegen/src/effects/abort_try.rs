@@ -1,0 +1,420 @@
+//! Inline evidence-passing lowering for cross-call `try { body } finally { cleanup }`
+//! and shared inline finalizer helpers [ERR-MODEL-SEVEN] [MULTI-COST-ABORT].
+
+use super::abort_ctx::{
+    abort_exit_label, alloc_activation_id, ctx_struct_ptr, field_ptr, AbortRegion,
+};
+use super::captures::{build_env, capture_list};
+use super::local_try::{attach_answer_type, resolved_inner};
+use super::scope::{push_handler, Target};
+use super::{checked_arm_op, declare_stack, emit_handler_fn, op_sig_for, return_clause};
+use crate::arc::FrameKind;
+use crate::builder::Codegen;
+use crate::error::Result;
+use crate::llty::{LType, Value, RESULT_STRUCT};
+use osprey_ast::{Expr, HandlerArm, Position};
+use osprey_types::HandlerSite;
+
+/// How a handler's `finally` cleanup executes: inline (zero runtime stack
+/// overhead when the program has no suspending `control once`), or via the
+/// runtime finalizer stack so coroutine abandonment also runs it once.
+#[derive(Clone, Copy)]
+pub(super) enum Cleanup<'a> {
+    None,
+    Inline(&'a Expr),
+    Runtime,
+}
+
+impl Cleanup<'_> {
+    pub(super) fn is_some(self) -> bool {
+        !matches!(self, Self::None)
+    }
+}
+
+pub(super) fn prepare_cleanup<'a>(
+    cg: &mut Codegen,
+    cleanup: Option<&'a Expr>,
+    position: Option<Position>,
+) -> Result<Cleanup<'a>> {
+    let Some(expr) = cleanup else {
+        return Ok(Cleanup::None);
+    };
+    if crate::arc::program_has_control(cg) {
+        super::finally::push_cleanup(cg, expr, position)?;
+        Ok(Cleanup::Runtime)
+    } else {
+        Ok(Cleanup::Inline(expr))
+    }
+}
+
+/// Lower cross-call `try { body }` (with optional `finally { cleanup }`) inline
+/// via `ctx->arith_target`, with no coroutine and no runtime handler lookup.
+pub(super) fn gen_abort_try(
+    cg: &mut Codegen,
+    body: &Expr,
+    cleanup: Option<&Expr>,
+    position: Option<Position>,
+    site_ops: &HandlerSite,
+) -> Result<Value> {
+    let cleanup = prepare_cleanup(cg, cleanup, position)?;
+    let ctx_p = ctx_struct_ptr(cg);
+    let id = alloc_activation_id(cg, &ctx_p);
+    let arith_p = field_ptr(cg, &ctx_p, 2);
+    let prev_arith = cg.emit_reg(format!("load i64, i64* {arith_p}"));
+    cg.emit(format!("store i64 {id}, i64* {arith_p}"));
+
+    let unwind_lbl = cg.fresh_label();
+    let outer_mark = crate::arc::frame_mark(cg);
+    crate::arc::open_conditional(cg, outer_mark);
+    crate::arc::push_frame(cg, FrameKind::Scope);
+    let slot_start = cg.arc_slot_count;
+    cg.abort.regions.push(AbortRegion {
+        unwind_label: unwind_lbl.clone(),
+    });
+    let body_res = crate::expr::gen_body(cg, body);
+    drop(cg.abort.regions.pop());
+    let body_val = body_res?;
+    let slot_end = cg.arc_slot_count;
+    let inner = resolved_inner(&body_val, site_ops);
+
+    let done = cg.fresh_label();
+    let ok_edge = finish_try_normal(cg, body_val, inner, &arith_p, &prev_arith, cleanup, &done)?;
+
+    cg.start_block(&unwind_lbl);
+    cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
+    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    let err = finish_try_unwind(cg, &ctx_p, &id, inner, cleanup, &done)?;
+
+    cg.start_block(&done);
+    crate::arc::close_conditional(cg);
+    Ok(join_try_result(cg, ok_edge, err, inner, site_ops))
+}
+
+fn finish_try_normal(
+    cg: &mut Codegen,
+    body_val: Value,
+    inner: LType,
+    arith_p: &str,
+    prev_arith: &str,
+    cleanup: Cleanup<'_>,
+    done: &str,
+) -> Result<Option<(Value, String)>> {
+    if body_val.is_never() {
+        crate::arc::pop_frame(cg);
+        cg.emit("unreachable");
+        return Ok(None);
+    }
+    cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
+    let escaped = crate::listlit::escaping(cg, body_val);
+    let ok = crate::result::make_ok(cg, escaped, inner)?;
+    crate::arc::detach_entry(cg, &ok.operand);
+    crate::arc::pop_frame(cg);
+    run_cleanup_guarding(cg, cleanup, &ok)?;
+    let from = cg.snapshot_to(done);
+    Ok(Some((ok, from)))
+}
+
+fn finish_try_unwind(
+    cg: &mut Codegen,
+    ctx_p: &str,
+    id: &str,
+    inner: LType,
+    cleanup: Cleanup<'_>,
+    done: &str,
+) -> Result<(Value, String)> {
+    let tgt_p = field_ptr(cg, ctx_p, 0);
+    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {id}"));
+    let outer_lbl = cg.open_guard(&is_ours);
+    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    let err = build_arith_failure(cg, ctx_p, inner, cleanup)?;
+    let from_err = cg.snapshot_to(done);
+
+    cg.start_block(&outer_lbl);
+    forward_outer_abort(cg, ctx_p, cleanup)?;
+    Ok((err, from_err))
+}
+
+fn build_arith_failure(
+    cg: &mut Codegen,
+    ctx_p: &str,
+    inner: LType,
+    cleanup: Cleanup<'_>,
+) -> Result<Value> {
+    let op_p = field_ptr(cg, ctx_p, 3);
+    let tag = cg.emit_reg(format!("load i64, i64* {op_p}"));
+    let kind_ptr = arith_kind_from_tag(cg, &tag)?;
+    crate::arc::push_frame(cg, FrameKind::Statement);
+    let fault = crate::aggregate::arith_fault_with_kind(cg, kind_ptr)?;
+    let err = crate::result::make_error(cg, fault)?;
+    let out = Value::result(err.operand, inner);
+    crate::arc::detach_entry(cg, &out.operand);
+    crate::arc::pop_frame(cg);
+    run_cleanup_guarding(cg, cleanup, &out)?;
+    Ok(out)
+}
+
+pub(crate) fn arith_kind_from_tag(cg: &mut Codegen, tag: &str) -> Result<String> {
+    let ovf = crate::aggregate::arith_kind_singleton(cg, osprey_types::names::ARITH_OVERFLOW)?;
+    let div =
+        crate::aggregate::arith_kind_singleton(cg, osprey_types::names::ARITH_DIVIDE_BY_ZERO)?;
+    let rem =
+        crate::aggregate::arith_kind_singleton(cg, osprey_types::names::ARITH_REMAINDER_BY_ZERO)?;
+    let is_ovf = cg.emit_reg(format!("icmp eq i64 {tag}, 0"));
+    let is_div = cg.emit_reg(format!("icmp eq i64 {tag}, 1"));
+    let div_or_rem = cg.emit_reg(format!("select i1 {is_div}, i8* {div}, i8* {rem}"));
+    let kind = cg.emit_reg(format!(
+        "select i1 {is_ovf}, i8* {ovf}, i8* {div_or_rem}"
+    ));
+    cg.mark_rodata(&kind);
+    Ok(kind)
+}
+
+fn join_try_result(
+    cg: &mut Codegen,
+    ok_edge: Option<(Value, String)>,
+    (mut err, from_err): (Value, String),
+    inner: LType,
+    site_ops: &HandlerSite,
+) -> Value {
+    let Some((ok, from_ok)) = ok_edge else {
+        attach_answer_type(&mut err, site_ops);
+        crate::arc::own(cg, &err);
+        return err;
+    };
+    let joined = cg.emit_reg(format!(
+        "phi {RESULT_STRUCT}* [ {}, %{from_ok} ], [ {}, %{from_err} ]",
+        ok.operand, err.operand
+    ));
+    let mut out = Value::result(joined, inner).with_payload_owner(ok.payload_owner);
+    out.result_payload_type = ok.result_payload_type;
+    attach_answer_type(&mut out, site_ops);
+    crate::arc::own(cg, &out);
+    out
+}
+
+/// Run `cleanup` inline while protecting an already-detached `keep` value in a
+/// temporary frame so `keep` releases if `cleanup` itself ever aborts.
+pub(super) fn run_cleanup_guarding(
+    cg: &mut Codegen,
+    cleanup: Cleanup<'_>,
+    keep: &Value,
+) -> Result<()> {
+    if !cleanup.is_some() {
+        return Ok(());
+    }
+    crate::arc::push_frame(cg, FrameKind::Statement);
+    crate::arc::own(cg, keep);
+    match cleanup {
+        Cleanup::Inline(expr) => drop(crate::expr::gen_body(cg, expr)?),
+        Cleanup::Runtime => super::finally::finish_cleanup(cg),
+        Cleanup::None => {}
+    }
+    crate::arc::detach_entry(cg, &keep.operand);
+    crate::arc::pop_frame(cg);
+    Ok(())
+}
+
+pub(crate) fn forward_outer_abort_none(cg: &mut Codegen, ctx_p: &str) -> Result<()> {
+    forward_outer_abort(cg, ctx_p, Cleanup::None)
+}
+
+/// Run `cleanup` while an outer abort is in flight: save `(target, op, payload,
+/// drop_fn)`, clear `target`, execute `cleanup`, then restore and forward (or
+/// drop the superseded outer payload if `cleanup` raises a new abort).
+pub(crate) fn forward_outer_abort(
+    cg: &mut Codegen,
+    ctx_p: &str,
+    cleanup: Cleanup<'_>,
+) -> Result<()> {
+    if cleanup.is_some() {
+        run_cleanup_preserving_abort(cg, ctx_p, cleanup)?;
+    }
+    branch_to_outer_abort(cg, ctx_p);
+    Ok(())
+}
+
+pub(super) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
+    if cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && cg.abort.regions.is_empty() {
+        let tgt_p = field_ptr(cg, ctx_p, 0);
+        let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+        let is_arith = cg.emit_reg(format!("icmp eq i64 {tgt}, 2"));
+        let non_arith = cg.open_guard(&is_arith);
+        let op_p = field_ptr(cg, ctx_p, 3);
+        let op = cg.emit_reg(format!("load i64, i64* {op_p}"));
+        let tag = cg.emit_reg(format!("add i64 {op}, 1"));
+        let pred = cg.cur_block().to_owned();
+        cg.abort.arith_exit_edges.push((pred, tag));
+        cg.abort.used_abort_exit = true;
+        cg.emit("br label %__abort.exit");
+        cg.start_block(&non_arith);
+        super::abort_ctx::emit_unhandled_die(cg, "Abort", "unhandled");
+        return;
+    }
+    let outer = abort_exit_label(cg);
+    cg.emit(format!("br label %{outer}"));
+}
+
+fn run_cleanup_preserving_abort(
+    cg: &mut Codegen,
+    ctx_p: &str,
+    cleanup: Cleanup<'_>,
+) -> Result<()> {
+    let tgt_p = field_ptr(cg, ctx_p, 0);
+    let op_p = field_ptr(cg, ctx_p, 3);
+    let pay_p = field_ptr(cg, ctx_p, 4);
+    let drop_p = field_ptr(cg, ctx_p, 5);
+    let s_tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let s_op = cg.emit_reg(format!("load i64, i64* {op_p}"));
+    let s_pay = cg.emit_reg(format!("load i64, i64* {pay_p}"));
+    let s_drop = cg.emit_reg(format!("load void (i8*)*, void (i8*)** {drop_p}"));
+    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    cg.emit(format!("store void (i8*)* null, void (i8*)** {drop_p}"));
+
+    let fin_abort = cg.fresh_label();
+    let fin_done = cg.fresh_label();
+    let slot_start = cg.arc_slot_count;
+    crate::arc::push_frame(cg, FrameKind::Scope);
+    cg.abort.regions.push(AbortRegion {
+        unwind_label: fin_abort.clone(),
+    });
+    let res = match cleanup {
+        Cleanup::Inline(expr) => crate::expr::gen_body(cg, expr).map(|_| ()),
+        Cleanup::Runtime => {
+            super::finally::finish_cleanup(cg);
+            Ok(())
+        }
+        Cleanup::None => Ok(()),
+    };
+    drop(cg.abort.regions.pop());
+    res?;
+    let slot_end = cg.arc_slot_count;
+    crate::arc::pop_frame(cg);
+    cg.emit(format!("store i64 {s_tgt}, i64* {tgt_p}"));
+    cg.emit(format!("store i64 {s_op}, i64* {op_p}"));
+    cg.emit(format!("store i64 {s_pay}, i64* {pay_p}"));
+    cg.emit(format!("store void (i8*)* {s_drop}, void (i8*)** {drop_p}"));
+    cg.emit(format!("br label %{fin_done}"));
+
+    cg.start_block(&fin_abort);
+    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    drop_saved_payload(cg, &s_drop, &s_pay);
+    branch_to_outer_abort(cg, ctx_p);
+    cg.start_block(&fin_done);
+    Ok(())
+}
+
+fn drop_saved_payload(cg: &mut Codegen, drop_fn: &str, payload: &str) {
+    let has_drop = cg.emit_reg(format!("icmp ne void (i8*)* {drop_fn}, null"));
+    let skip = cg.open_guard(&has_drop);
+    let ptr = cg.emit_reg(format!("inttoptr i64 {payload} to i8*"));
+    cg.emit(format!("call void {drop_fn}(i8* {ptr})"));
+    cg.emit(format!("br label %{skip}"));
+    cg.start_block(&skip);
+}
+
+pub(super) fn run_with_finally_guard(
+    cg: &mut Codegen,
+    cleanup: Cleanup<'_>,
+    ctx_p: &str,
+    work: impl FnOnce(&mut Codegen) -> Result<Value>,
+) -> Result<Value> {
+    if !cleanup.is_some() {
+        return work(cg);
+    }
+    let fin_unwind = cg.fresh_label();
+    let slot_start = cg.arc_slot_count;
+    cg.abort.regions.push(AbortRegion {
+        unwind_label: fin_unwind.clone(),
+    });
+    let res = work(cg);
+    drop(cg.abort.regions.pop());
+    let val = res?;
+    let slot_end = cg.arc_slot_count;
+    let cont = cg.fresh_label();
+    cg.emit(format!("br label %{cont}"));
+    cg.start_block(&fin_unwind);
+    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    forward_outer_abort(cg, ctx_p, cleanup)?;
+    cg.start_block(&cont);
+    Ok(val)
+}
+
+/// Guard a value-only handler region so an abort inside `body` pops the runtime
+/// value handlers, releases the captured env, runs `finally`, and forwards.
+pub(super) fn gen_value_handler_guarded(
+    cg: &mut Codegen,
+    target: &Target,
+    arms: &[HandlerArm],
+    body: &Expr,
+    clauses: [Option<&Expr>; 2],
+    position: Option<Position>,
+    site_ops: &HandlerSite,
+) -> Result<Value> {
+    declare_stack(cg);
+    let [return_clause, cleanup_expr] = clauses;
+    let cleanup = prepare_cleanup(cg, cleanup_expr, position)?;
+    let effect = target.effect.as_str();
+    let key = crate::effect_generics::runtime_effect_key(effect, &site_ops.effect_args)?;
+    let caps = capture_list(cg, arms);
+    let (env, env_ty) = build_env(cg, &caps, cg.ownership.on);
+    let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);
+    for arm in arms {
+        let sig = op_sig_for(cg, effect, &arm.operation)?;
+        let resolved = checked_arm_op(site_ops, arm)?;
+        let id = cg.next_handler_id();
+        let fn_name = format!("__handler_{effect}_{}_{id}", arm.operation);
+        emit_handler_fn(cg, &fn_name, arm, &sig, resolved, &caps, &env_ty)?;
+        let op_id = cg.operation_id(&key, &arm.operation)?.to_string();
+        let fp = cg.emit_reg(format!("bitcast {} @{fn_name} to i8*", sig.fn_ptr_ty(cg)));
+        push_handler(cg, &target.instance, [&op_id, &fp, &env, &activation]);
+    }
+
+    let unwind_lbl = cg.fresh_label();
+    let slot_start = cg.arc_slot_count;
+    cg.abort.regions.push(AbortRegion {
+        unwind_label: unwind_lbl.clone(),
+    });
+    let res = crate::expr::gen_expr(cg, body);
+    drop(cg.abort.regions.pop());
+    let val = res?;
+    let slot_end = cg.arc_slot_count;
+
+    let done = cg.fresh_label();
+    let out = if val.is_never() {
+        cg.emit("unreachable");
+        Value::never()
+    } else {
+        pop_value_env(cg, arms.len(), &env);
+        let applied = if cleanup.is_some() {
+            let cp = ctx_struct_ptr(cg);
+            let res_val = run_with_finally_guard(cg, cleanup, &cp, |cg| {
+                return_clause::apply(cg, return_clause, val)
+            })?;
+            run_cleanup_guarding(cg, cleanup, &res_val)?;
+            res_val
+        } else {
+            return_clause::apply(cg, return_clause, val)?
+        };
+        cg.emit(format!("br label %{done}"));
+        applied
+    };
+
+    cg.start_block(&unwind_lbl);
+    pop_value_env(cg, arms.len(), &env);
+    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    let unwind_cp = ctx_struct_ptr(cg);
+    forward_outer_abort(cg, &unwind_cp, cleanup)?;
+
+    cg.start_block(&done);
+    Ok(out)
+}
+
+fn pop_value_env(cg: &mut Codegen, count: usize, env: &str) {
+    for _ in 0..count {
+        drop(cg.emit_reg("call i32 @__osprey_handler_pop()"));
+    }
+    if env != "null" {
+        crate::arc::release_operand(cg, env);
+    }
+}

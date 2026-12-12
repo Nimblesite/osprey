@@ -101,6 +101,12 @@ pub(crate) struct Codegen {
     nullary_singletons: HashMap<String, String>,
     /// Resolved signatures, constructor layouts and union tags from inference.
     pub(crate) prog: ProgramTypes,
+    /// Declared effect operation modes and multiplicities (`abort` vs `once`).
+    pub(crate) operations: osprey_ast::OperationTable,
+    /// Per-function `OspAbortCtx` evidence-passing state [MULTI-COST-ABORT].
+    pub(crate) abort: crate::effects::AbortFnState,
+    /// Module-level `OspAbortCtx` definitions already emitted.
+    pub(crate) abort_mod: crate::effects::AbortModuleState,
     /// The top-level source function being lowered, which selects that
     /// function's copy of every position-keyed inferred type
     /// ([`osprey_types::SiteTable`]).
@@ -323,6 +329,7 @@ pub(crate) struct SavedFn {
     handler_value_captures: HashSet<String>,
     resume_ctx: Option<ResumeCodegenContext>,
     local_try: Option<crate::effects::LocalTryTarget>,
+    abort: crate::effects::AbortFnState,
     /// Ownership is per-function: a nested function drops its own owners at
     /// its own epilogue, never the suspended function's [GC-ARC-PERCEUS].
     arc: crate::arc::ArcLedger,
@@ -368,6 +375,9 @@ impl Codegen {
             extern_ret_types: BTreeSet::new(),
             nullary_singletons: HashMap::new(),
             prog,
+            operations: osprey_ast::OperationTable::default(),
+            abort: crate::effects::AbortFnState::default(),
+            abort_mod: crate::effects::AbortModuleState::default(),
             source_function: None,
             iter_stages: HashMap::new(),
             lambdas: HashMap::new(),
