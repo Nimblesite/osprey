@@ -345,20 +345,29 @@ fn nonzero_literal(expr: &Expr) -> bool {
     matches!(expr, Expr::Integer(n) if *n != 0) || matches!(expr, Expr::Float(n) if *n != 0.0)
 }
 
-/// Discharge proven-total direct numeric builtin calls, retaining alias requirements.
-pub(crate) fn total_builtin_operations(name: &str, arguments: ExprArgs<'_>) -> Vec<&'static str> {
+/// Discharge proven-total direct numeric builtin calls, retaining alias
+/// requirements. `width` is the first argument's numeric type: a literal is
+/// total only against that width's own minimum (`abs(-128 : int8)` overflows),
+/// so an unknown width proves nothing about overflow. [ARITH-EFFECT-DISCHARGE]
+pub(crate) fn total_builtin_operations(
+    name: &str,
+    arguments: ExprArgs<'_>,
+    width: Option<Numeric>,
+) -> Vec<&'static str> {
     let integer = |index| {
         arguments
             .get(index)
             .and_then(|expr| match fold_arithmetic(expr) {
-                Ok(Some(Expr::Integer(n))) => Some(n),
+                Ok(Some(Expr::Integer(n))) => Some(i128::from(n)),
                 _ => None,
             })
     };
+    let minimum = width.and_then(Numeric::range).map(|(low, _)| low);
+    let above_minimum = |index| integer(index).zip(minimum).is_some_and(|(n, low)| n != low);
     match name {
-        "abs" if integer(0).is_some_and(|n| n != i64::MIN) => vec!["overflow"],
+        "abs" if above_minimum(0) => vec!["overflow"],
         _ if Numeric::conversion_target(name)
-            .is_some_and(|to| integer(0).is_some_and(|n| to.fits(i128::from(n)))) =>
+            .is_some_and(|to| integer(0).is_some_and(|n| to.fits(n))) =>
         {
             vec!["overflow"]
         }
@@ -367,7 +376,7 @@ pub(crate) fn total_builtin_operations(name: &str, arguments: ExprArgs<'_>) -> V
             if integer(1).is_some_and(|n| n != 0) {
                 total.push("divideByZero");
             }
-            if integer(1).is_some_and(|n| n != -1) || integer(0).is_some_and(|n| n != i64::MIN) {
+            if integer(1).is_some_and(|n| n != -1) || above_minimum(0) {
                 total.push("overflow");
             }
             total

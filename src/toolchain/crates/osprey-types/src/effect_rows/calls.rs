@@ -244,7 +244,14 @@ impl Analyzer<'_> {
                     super::reports::report(self.instances, query),
                 ));
             }
-            for operation in crate::arithmetic::total_builtin_operations(name, arguments) {
+            let width = arguments.first().and_then(|argument| {
+                self.instances
+                    .expression_types
+                    .borrow()
+                    .get(&expression_site(argument))
+                    .and_then(crate::numeric::Numeric::of_type)
+            });
+            for operation in crate::arithmetic::total_builtin_operations(name, arguments, width) {
                 let _ = out.required.remove(&Requirement::new(
                     osprey_ast::ARITH_EFFECT,
                     operation,
