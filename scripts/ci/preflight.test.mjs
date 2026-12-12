@@ -128,9 +128,9 @@ test('runner plumbing is left out and runner-only checks are named as skipped', 
 })
 
 test('the coverage gates run last, after every test that feeds them', () => {
-  const gates = ['make _coverage_check_rust', 'make _coverage_check_vscode_extension', 'make _coverage_check_packages', 'make _coverage_check_c_runtime']
+  const gates = ['make _coverage_check_rust', 'make _coverage_check_vscode_extension', 'make _coverage_check_packages', 'make _coverage_check_c_runtime', 'make _coverage_check_ferroui']
   assert.deepEqual(commands.slice(-gates.length), gates)
-  for (const feeder of ['make _test_rust', 'make _test_vscode_extension', 'make _test_packages', 'make -j2 _test_c_runtime']) {
+  for (const feeder of ['make _test_rust', 'make _test_vscode_extension', 'make _test_packages', 'make -j2 _test_c_runtime', 'make _test_ferroui']) {
     const at = commands.indexOf(feeder)
     assert.ok(at >= 0 && at < commands.length - gates.length, feeder)
   }
