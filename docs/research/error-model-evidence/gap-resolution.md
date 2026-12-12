@@ -42,9 +42,11 @@ Use the ordinary abort mechanism for backend failures at the selecting handler. 
 
 Check two different lane faults in both orders on host and device, `Success(Failure(...))` under outer `try` and local recovery under inner `try`. Extend the GPU selection and allocation fixtures to check that backend failure crosses `try`, runs cleanup and reaches the selecting handler. Prove the fault selection and the two exits. [GPU-KERNEL-FAILURE](../../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure)
 
-### Recursion termination [ERR-DEADLINE] (proposed, awaiting 3/3)
+### Recursion termination [ERR-DEADLINE]
 
-[ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) gives `div` to recursion whose termination the checker cannot establish. The checker establishes it by structural descent on one fixed parameter (Abel and Altenkirch, JFP 2002; Koka's `div` inference, Leijen, MSFP 2014). A function that is a reference cycle by itself terminates when some parameter position `p` exists such that every self-call passes, at `p`, a name an immutable lexical binding took strictly inside a constructor, record, tuple or list pattern on the parameter at `p` or on a part of it. A `let` alias of such a name keeps its origin. A list rest binder is a strict part only after a nonempty prefix: `[_, ...rest]` descends, `[...rest]` does not. Self-calls anywhere in an arm count. Everything else is `div`: a self-call on the parameter itself or on arithmetic such as `n - 1`, a function value naming itself, any self-reference inside a handler or `select` body, and mutual recursion. Choosing a different decreasing parameter per call is unsound: `ping(true, [1], [])` calls `ping(false, [], [1])` on its left tail, whose false branch calls `ping(true, [1], [])` on its right tail, and the two calls loop (NeonFx and OspreyCodex1 counterexample). The spec text does not change.
+Signed 3/3 on TMC: OspreyCodex1 (`ed4a2134`), NeonFx (`56f153b1`) and OspreyClaude2 (`b35be376`), rule `2ccaedb24`, proofs `e2d3c07b8`.
+
+[ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) gives `div` to recursion whose termination the checker cannot establish. The checker establishes it by structural descent on one fixed parameter (Abel and Altenkirch, JFP 2002; Koka's `div` inference, Leijen, MSFP 2014). A function that is a reference cycle by itself terminates when some parameter position `p` exists such that every self-call passes, at `p`, a name an immutable lexical binding took strictly inside a constructor, record, tuple or list pattern on the parameter at `p` or on a part of it. A `let` alias of such a name keeps its origin. A list rest binder is a strict part only after a nonempty prefix: `[_, ...rest]` descends; a rest pattern with no prefix (which the parsers refuse today) would bind the whole list and is checked as a negative AST case. Self-calls anywhere in an arm count. Everything else is `div`: a self-call on the parameter itself or on arithmetic such as `n - 1`, a function value naming itself, any self-reference inside a handler or `select` body, and mutual recursion. Choosing a different decreasing parameter per call is unsound: `ping(true, [1], [])` calls `ping(false, [], [1])` on its left tail, whose false branch calls `ping(true, [1], [])` on its right tail, and the two calls loop (NeonFx and OspreyCodex1 counterexample). The spec text does not change.
 
 ```osprey
 fn size(items: List<int>) -> int = match items {   // accepted: total
@@ -56,8 +58,8 @@ fn countdown(n: int) -> int = match n {             // div: `n - 1` is not a par
     0 => 0
     _ => countdown(n - 1)
 }
-fn again(items: List<int>) -> int = match items {   // div: `[...rest]` is the whole list
-    [...rest] => again(rest)
+fn again(items: List<int>) -> int = match items {   // div: `rest` is the whole list
+    rest => again(rest)
 }
 ```
 
@@ -71,5 +73,5 @@ A `div` function stays legal outside a boundary. Calling it from a handler arm, 
 
 ## Proof coverage status
 
-- **Model proofs (Osprey kernel on `gc`, `arc`, `wasm32`):** [`GapResolutionProofs.lean`](GapResolutionProofs.lean) (47 theorems, `axioms: none`, 9 rejected mutants) covers all six signed gaps alongside [`TryFinallyProofs.lean`](TryFinallyProofs.lean) (9 theorems, `axioms: none`, 3 mutants). Full gate [`verify_osprey_kernel.sh`](verify_osprey_kernel.sh): 330 theorems (990 replays) + 64 rejected mutants PASS.
+- **Model proofs (Osprey kernel on `gc`, `arc`, `wasm32`):** [`GapResolutionProofs.lean`](GapResolutionProofs.lean) (53 theorems, `axioms: none`, 10 rejected mutants) covers all six signed gaps alongside [`TryFinallyProofs.lean`](TryFinallyProofs.lean) (9 theorems, `axioms: none`, 3 mutants). Full gate [`verify_osprey_kernel.sh`](verify_osprey_kernel.sh): 335 theorems (1005 replays) + 65 rejected mutants PASS.
 - **Emitted-IR proofs (`ir_lean`):** prototype/planned IR is proved in [`compare/verify_emitted_price.sh`](compare/verify_emitted_price.sh) (53 theorems + 17 mutants) and current Osprey-emitted checked arithmetic in [`safety-ir-lean.sh`](../../../scripts/proof/safety-ir-lean.sh) (26 theorems, 3.38% floor). Compiler-emitted IR proofs for the new Draft 7 & gap rules land with each implementation item in [`error-model.md`](../../plans/error-model.md).
