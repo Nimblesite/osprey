@@ -31,3 +31,7 @@ fn divideResult(a, b) = mapError(try a / b, fn(_) => "division by zero")
 /// Assert that `try work()` aborts with exactly the `ArithFault` kind `kind`:
 /// the one fault-kind check the arithmetic suites share ([ARITH-CHECKED]).
 fn expectFault(work, kind) = expectError(try work(), ArithFault { kind: kind })
+
+/// Registers `work` as test `name`, run under `try`: an arithmetic fault fails
+/// the test instead of aborting the suite ([TESTING-ARITH-POLICY]).
+fn testTrying(name, work) = test(name, fn() => try work() ?: expectTrue(false))
