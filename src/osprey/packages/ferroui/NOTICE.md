@@ -24,4 +24,4 @@ License covers FerroUI's material. Upstream project names provide acknowledgemen
 ## Distribution
 
 The publisher carries `LICENSE`, this acknowledgement and `LICENSES/FerroUI-MIT.txt` in the digest-pinned release.
-The `ferroui-capi` archives the Osprey release ships on Homebrew and Scoop carry FerroUI's own `LICENSE`.
+Osprey does not redistribute FerroUI's C ABI: consumers build `libferroui_capi` from FerroUI's own source.
