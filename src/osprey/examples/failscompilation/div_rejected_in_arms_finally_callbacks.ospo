@@ -262,3 +262,25 @@ fn boxedSpin(b) = match b {
 }
 
 fn boxedWorker() = await(spawn boxedSpin(SpinBox { boxedSpin: 0 }))
+
+// A helper whose untimed `spawn` or `finally` runs the function it is handed
+// passes `div` through its parameter: each call that hands `spin` over is
+// rejected, while handing it to a timed `spawn` is accepted.
+effect Note { note: fn(string) -> Unit }
+
+fn untimedRun(work) = await(spawn work())
+
+fn timedRun(work) = await(spawn(deadline: 10) work()) ?: 0
+
+fn closedWith(work) = {
+    handle Note {
+        note line => print(line)
+        finally => print("closed ${toString(work())}")
+    }
+    perform Note.note("forwarded")
+}
+
+fn forwardedDiv() = {
+    closedWith(fn() => spin(1))
+    wrapAdd(untimedRun(fn() => spin(1)), timedRun(fn() => spin(1)))
+}

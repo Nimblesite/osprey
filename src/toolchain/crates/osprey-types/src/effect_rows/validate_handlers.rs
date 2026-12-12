@@ -130,6 +130,18 @@ pub(super) fn validate_handler_arms(
             errors.extend(at.crossing_errors(&row, pos, place));
         }
     }
+    let finally_div = div_message(FINALLY.0);
+    for (boundary, message) in [
+        (Boundary::UntimedSpawn, UNTIMED_DIV_SPAWN),
+        (Boundary::Finally, finally_div.as_str()),
+    ] {
+        let rows = context.forwarded_rows(boundary, expression, scope, env);
+        errors.extend(
+            rows.into_iter()
+                .filter(|(row, _)| row.diverges && !row.unresolved_dynamic_call)
+                .map(|(_, pos)| TypeError::new(message).with_pos(pos)),
+        );
+    }
     walk_children(expression, |child| {
         validate_handler_arms(context, child, scope, env, errors);
     });

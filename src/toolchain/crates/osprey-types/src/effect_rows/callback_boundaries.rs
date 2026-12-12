@@ -15,6 +15,8 @@ use super::super::{
 pub(super) enum Boundary {
     Callback,
     Spawn,
+    /// A `spawn` with no deadline that is no daemon worker: it may not `div`.
+    UntimedSpawn,
     Finally,
 }
 
@@ -28,6 +30,7 @@ pub(in crate::effect_rows) struct BoundaryContext<'a> {
     pub(super) axis: &'a crate::multiplicity::OperationAxis,
     forwarded: Forwarded,
     spawned: Forwarded,
+    untimed: Forwarded,
     finally: Forwarded,
 }
 
@@ -50,6 +53,7 @@ impl<'a> BoundaryContext<'a> {
             axis,
             forwarded: forwarded_summaries(analyzer, Boundary::Callback),
             spawned: forwarded_summaries(analyzer, Boundary::Spawn),
+            untimed: forwarded_summaries(analyzer, Boundary::UntimedSpawn),
             finally: forwarded_summaries(analyzer, Boundary::Finally),
         }
     }
@@ -65,6 +69,7 @@ impl<'a> BoundaryContext<'a> {
     ) -> Vec<(Summary, Option<Position>)> {
         let forwarded = match boundary {
             Boundary::Spawn => &self.spawned,
+            Boundary::UntimedSpawn => &self.untimed,
             Boundary::Finally => &self.finally,
             Boundary::Callback => &self.forwarded,
         };
@@ -190,6 +195,13 @@ fn boundary_rows(
             return collect_expression_callbacks(crossing, expression, scope, env);
         }
         (Boundary::Spawn, Expr::Spawn { body, .. }) => Some(body.as_ref()),
+        (
+            Boundary::UntimedSpawn,
+            Expr::Spawn {
+                body,
+                deadline: None,
+            },
+        ) if !super::daemon_worker(body) => Some(body.as_ref()),
         (Boundary::Finally, Expr::Handler { finally, .. }) => finally.as_deref(),
         _ => None,
     };
