@@ -36,6 +36,7 @@ const fixtures = {
   'pyflavor/slash.py': '// osprey: flavor=ml\nfn bad() { missing }\n',
   'pyflavor/plain.py': '# a plain python file\ndef add(a, b):\n    return a + b\n',
   'x/failscompilation/red.osp': red, 'x/sample-registry/red.osp': red,
+  'x/osprey-types/src/prelude/arith_fault.osp': red,
   // A type-discipline package names its checker project and has no [project] of its own ([TYPES-DISCIPLINE-REGISTRY]).
   'discipline/osprey.toml': '[package]\nname = "@fixture/discipline"\n\n[discipline]\nname = "fixture"\nchecker = "checker"\n',
   'discipline/checker/osprey.toml': project, 'discipline/checker/src/main.osp': good,
@@ -61,7 +62,7 @@ function check(failGraph, expected, total) {
   for (const call of ['app --source-graph', 'discipline/checker --source-graph', 'loose/good.osp --llvm', 'loose/bad.osp --llvm']) assert(calls.includes(call), call);
   assert(!calls.includes("discipline --source-graph") && !calls.includes("discipline --llvm"), 'a manifest with no [project] is a package, never a program');
   assert.equal(calls.includes('app --llvm'), !failGraph, 'lower only after source discovery succeeds');
-  for (const excluded of ['pyflavor/plain.py', 'x/failscompilation/red.osp', 'x/sample-registry/red.osp']) {
+  for (const excluded of ['pyflavor/plain.py', 'x/failscompilation/red.osp', 'x/sample-registry/red.osp', 'x/osprey-types/src/prelude/arith_fault.osp']) {
     assert(!calls.includes(excluded) && !stdout.includes(excluded), excluded);
   }
   const logs = path.join(root, 'target/check-programs');

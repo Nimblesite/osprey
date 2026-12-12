@@ -16,9 +16,9 @@ Left out, each checked elsewhere: failscompilation/ (must be rejected: the
 book's .expectederror goldens and osprey-cli's examples_compile), and the
 registry data (sample-registry/, e2e/consumer/, fixtures/manifests/), which
 resolves only through a registry and is built by osprey-packages' _test_registry, and the
-errors prelude unit, which declares the built-in IndexOutOfBounds no program may
-redeclare and is checked attached to every program that reads a list
-([BUILTIN-LIST-GET]). Only tracked files are programs: the split repositories run this over their own
+prelude error/fault units (errors.osp, arith_fault.osp), which declare the built-in
+IndexOutOfBounds, ArithKind, and ArithFault types no program may redeclare and are checked
+attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]). Only tracked files are programs: the split repositories run this over their own
 files in their CI ([REPO-SPLIT]). The editor hides the same set: keep `osprey.diagnostics.exclude`
 in .vscode/settings.json in step with EXCLUDED.
 Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
@@ -27,7 +27,14 @@ Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
 WORK = "target/check-programs"
 COMPILER = "\"${OSPREY_BIN:-target/release/osprey}\""
 NEWLINE = "\n"
-EXCLUDED = ["/failscompilation/", "/sample-registry/", "/e2e/consumer/", "/fixtures/manifests/", "/osprey-types/src/prelude/errors.osp"]
+EXCLUDED = [
+    "/failscompilation/",
+    "/sample-registry/",
+    "/e2e/consumer/",
+    "/fixtures/manifests/",
+    "/osprey-types/src/prelude/errors.osp",
+    "/osprey-types/src/prelude/arith_fault.osp",
+]
 # The Flutter port is outside this gate until it is finished (issue #504).
 FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",
                 "/packages/url_launcher_platform_interface/", "/packages/window_size/", "/packages/collection/",
