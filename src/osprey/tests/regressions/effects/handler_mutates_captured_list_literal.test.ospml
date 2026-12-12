@@ -91,4 +91,18 @@ heldAfterReset () =
             "${text}|${spent}"
         Empty => "empty"
 
-print "${tailAfterReset true} ${tailAfterReset false} ${headAfterReset ()} ${heldAfterReset ()}"
+viewThenReset ys = match ys
+    [_, ...tail] =>
+        resetThrough ()
+        spent = poisoned ()
+        "${listGet tail 20 ?: "miss"}|${listGet tail 38 ?: "miss"}|${spent}"
+    _ => "empty"
+
+passedThenReset () =
+    mut xs = churn (40, "PASSED_")
+    handle Reset
+        reset =>
+            xs := churn (2, "NEW_")
+    viewThenReset xs
+
+print "${tailAfterReset true} ${tailAfterReset false} ${headAfterReset ()} ${heldAfterReset ()} ${passedThenReset ()}"

@@ -494,7 +494,7 @@ pub(crate) mod versions;
 mod views;
 use conditionals::conditional_floor;
 pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
-pub(crate) use scrutinee::hold_cell_scrutinee;
+pub(crate) use scrutinee::{hold_cell_scrutinee, share_cell_argument};
 pub(crate) use constructors::{
     consume_into_store, give_binding, move_to_abort, store_owned, transfer_iteration_or_retain,
     transfer_loop_owner_or_retain, transfer_or_retain,

@@ -227,8 +227,13 @@ fn emit_user_call(
         cg.add_extern(format!("declare {rty} @{name}({sig})"));
     }
     let callee = crate::effects::callee_symbol(cg, name);
-    if !is_extern && abi == crate::effects::FnAbortAbi::ArithTag {
-        return crate::effects::call_arith_tag_callee(cg, &callee, &rty, typed, is_tail);
+    if !is_extern
+        && matches!(
+            abi,
+            crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
+        )
+    {
+        return crate::effects::call_arith_abi_callee(cg, abi, &callee, &rty, typed, is_tail);
     }
     let typed = if is_extern {
         crate::llty::comma_join(coerced, |value| {
@@ -414,6 +419,7 @@ pub(super) fn eval_arg(
         }
         _ => {
             let v = gen_expr(cg, expr)?;
+            crate::arc::share_cell_argument(cg, expr, &v);
             value_arg(cg, v, sig, ffi)
         }
     }

@@ -102,4 +102,19 @@ fn heldAfterReset() = {
     }
 }
 
-print("${tailAfterReset(true)} ${tailAfterReset(false)} ${headAfterReset()} ${heldAfterReset()}")
+fn viewThenReset(ys) = match ys {
+    [_, ...tail] => {
+        resetThrough()
+        let spent = poisoned()
+        "${listGet(tail, 20) ?: "miss"}|${listGet(tail, 38) ?: "miss"}|${spent}"
+    }
+    _ => "empty"
+}
+
+fn passedThenReset() = {
+    mut xs = churn(40, "PASSED_")
+    handle Reset { reset => { xs = churn(2, "NEW_") } }
+    viewThenReset(xs)
+}
+
+print("${tailAfterReset(true)} ${tailAfterReset(false)} ${headAfterReset()} ${heldAfterReset()} ${passedThenReset()}")

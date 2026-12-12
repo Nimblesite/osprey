@@ -20,3 +20,15 @@ pub(crate) fn hold_cell_scrutinee(cg: &mut Codegen, scrutinee: &Expr, disc: &Val
     super::retain_val(cg, disc);
     super::own(cg, disc);
 }
+
+/// A cell read passed as an argument is borrowed by the callee, which can reach
+/// the handler that frees it. ARC keeps the argument alive; ownership needs a
+/// second owner there, so it refuses the call by name.
+pub(crate) fn share_cell_argument(cg: &mut Codegen, argument: &Expr, value: &Value) {
+    if let Expr::Identifier(name) = argument
+        && cg.cell_slots.contains_key(name)
+        && super::managed(cg, value)
+    {
+        super::second_owner_of(cg, value, Some(name), Need::Shared);
+    }
+}
