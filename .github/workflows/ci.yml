@@ -1656,10 +1656,7 @@ jobs:
         if: runner.os == 'macOS'
         run: make _runtime
       - name: FerroUI's C library at the pinned revision
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/osprey/ferroui-capi
-          key: ${{ runner.os }}-${{ runner.arch }}-ferroui-capi-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/fetch-ferroui-capi.sh') }}
+        uses: ./.github/actions/ferroui-capi
       - name: "@osprey/ferroui suite"
         run: make _test_ferroui
       # Always: a run on a new system or after a FerroUI bump carries the window PNG to commit as its golden.

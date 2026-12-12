@@ -259,15 +259,8 @@ jobs:
         with:
           toolchain: 1.100.1
 
-      - name: FerroUI's C library at the pinned revision
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/osprey/ferroui-capi
-          key: ${{ runner.os }}-${{ runner.arch }}-ferroui-capi-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/fetch-ferroui-capi.sh') }}
-
-      - name: Build FerroUI's C library (MSVC)
-        shell: bash
-        run: echo "FERROUI_CAPI_PREFIX=$(cygpath -m "$(bash scripts/fetch-ferroui-capi.sh)")" >> "$GITHUB_ENV"
+      - name: FerroUI's C library at the pinned revision (MSVC)
+        uses: ./.github/actions/ferroui-capi
 
       - name: "@osprey/ferroui suite"
         shell: msys2 {0}

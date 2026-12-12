@@ -1,0 +1,27 @@
+name: FerroUI C library
+description: >
+  [FERROUI-RAW] libferroui_capi at scripts/ferroui-capi-version, cached per OS and architecture, exported as
+  FERROUI_CAPI_PREFIX. A miss builds it from FerroUI's sources (Rust must be installed) and saves the cache
+  straight away, before anything that can fail: a combined cache step saves only when the whole job passes,
+  so every red run rebuilt FerroUI from source (11-14 minutes on macOS).
+runs:
+  using: composite
+  steps:
+    - name: Restore
+      id: restore
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/osprey/ferroui-capi
+        key: ${{ runner.os }}-${{ runner.arch }}-ferroui-capi-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/fetch-ferroui-capi.sh') }}
+    - name: Build on a miss and export FERROUI_CAPI_PREFIX
+      shell: bash
+      run: |
+        prefix=$(bash scripts/fetch-ferroui-capi.sh)
+        if [ "$RUNNER_OS" = Windows ]; then prefix=$(cygpath -m "$prefix"); fi
+        echo "FERROUI_CAPI_PREFIX=$prefix" >> "$GITHUB_ENV"
+    - name: Save
+      if: steps.restore.outputs.cache-hit != 'true'
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/osprey/ferroui-capi
+        key: ${{ steps.restore.outputs.cache-primary-key }}
