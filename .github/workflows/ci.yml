@@ -1724,9 +1724,9 @@ jobs:
       - uses: actions/download-artifact@v8
         if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
         with:
+          # One directory per OS: both runs write headless-gc.json, so merging them would clobber one.
           pattern: coverage-ferroui-*
           path: target/coverage/ferroui/
-          merge-multiple: true
 
       - name: Rust per-crate thresholds
         if: ${{ !cancelled() && steps.merge-rust.outcome == 'success' }}

@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """[FERROUI-RAW] Gates @osprey/ferroui's own sources (src/*.osp) at projects.ferroui.ferroui.threshold.
 
-A line counts once, hit by any of the suite's runs (headless and windowed, GC and ARC).
+A line counts once, hit by any of the suite's runs (headless and windowed, GC and ARC, on every OS: CI downloads
+each OS's reports into its own subdirectory).
 
     python3 scripts/tests/ferroui_coverage.py <coverage dir> <coverage-thresholds.json>
 """
@@ -26,7 +27,7 @@ def merged(reports: list[pathlib.Path]) -> dict[tuple[str, str], bool]:
 
 
 def main() -> int:
-    reports = sorted(pathlib.Path(sys.argv[1]).glob("*.json"))
+    reports = sorted(pathlib.Path(sys.argv[1]).rglob("*.json"))
     threshold = json.loads(pathlib.Path(sys.argv[2]).read_text())["projects"]["ferroui"]["ferroui"]["threshold"]
     lines = merged(reports)
     if not lines:
