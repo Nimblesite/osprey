@@ -598,25 +598,83 @@ def satAdd (x y : Int) : Int :=
 /-- `checkedAdd`: the sum as a `Result`. -/
 def checkedAdd (x y : Int) : Out := eval none (.try_ (.bin .add (.lit x) (.lit y)))
 
-theorem wrapAdd_in_range (x y : Int) : minI ≤ wrapAdd x y ∧ wrapAdd x y ≤ maxI := by
-  unfold wrapAdd minI maxI; omega
+private theorem wrap_in_range_aux (x y : Int) (h' h m : Nat) (hh : h' + 1 = h) (hm : h * 2 = m) :
+    -((h : Nat) : Int) ≤ (x + y + (h : Int)) % (m : Int) - (h : Int) ∧
+      (x + y + (h : Int)) % (m : Int) - (h : Int) ≤ (h' : Int) := by
+  have hm' : h + h = m := by rw [← Nat.mul_two h]; exact hm
+  subst hm'; subst hh
+  have hm_nat : 0 < (h' + 1) + (h' + 1) := Nat.add_pos_left (Nat.succ_pos h') (h' + 1)
+  have hm_pos : (0 : Int) < (((h' + 1) + (h' + 1) : Nat) : Int) := Int.natCast_pos.mpr hm_nat
+  have hm_ne : (((h' + 1) + (h' + 1) : Nat) : Int) ≠ 0 :=
+    Int.ofNat_ne_zero.mpr (Nat.ne_of_gt hm_nat)
+  have hlo : 0 ≤ (x + y + ((h' + 1 : Nat) : Int)) % (((h' + 1) + (h' + 1) : Nat) : Int) :=
+    Int.emod_nonneg _ hm_ne
+  have hhi : (x + y + ((h' + 1 : Nat) : Int)) % (((h' + 1) + (h' + 1) : Nat) : Int) < (((h' + 1) + (h' + 1) : Nat) : Int) :=
+    Int.emod_lt_of_pos _ hm_pos
+  constructor
+  · have h1 := Int.sub_le_sub_right hlo ((h' + 1 : Nat) : Int)
+    rw [Int.zero_sub] at h1
+    exact h1
+  · have hstep : (((h' + 1) + (h' + 1) : Nat) : Int) = ((h' : Int) + ((h' + 1 : Nat) : Int)) + 1 := by
+      rw [← Int.natCast_add h' (h' + 1), ← Int.natCast_succ (h' + (h' + 1))]
+      exact congrArg Int.ofNat (Nat.add_right_comm h' 1 (h' + 1))
+    have hhi' : (x + y + ((h' + 1 : Nat) : Int)) % (((h' + 1) + (h' + 1) : Nat) : Int) <
+        ((h' : Int) + ((h' + 1 : Nat) : Int)) + 1 :=
+      Eq.mp (congrArg (fun b => (x + y + ((h' + 1 : Nat) : Int)) % (((h' + 1) + (h' + 1) : Nat) : Int) < b) hstep) hhi
+    have hle := Int.le_of_lt_add_one hhi'
+    have hsub := Int.sub_le_sub_right hle ((h' + 1 : Nat) : Int)
+    rw [Int.add_sub_cancel] at hsub
+    exact hsub
+
+private theorem wrap_exact_aux (x y : Int) (h' h m : Nat) (hh : h' + 1 = h) (hm : h * 2 = m)
+    (lo : -((h : Nat) : Int) ≤ x + y) (hi : x + y ≤ (h' : Int)) :
+    (x + y + (h : Int)) % (m : Int) - (h : Int) = x + y := by
+  have hm' : h + h = m := by rw [← Nat.mul_two h]; exact hm
+  subst hm'; subst hh
+  have hlo : 0 ≤ x + y + ((h' + 1 : Nat) : Int) := by
+    have h1 := Int.add_le_add_right lo ((h' + 1 : Nat) : Int)
+    rw [Int.add_left_neg] at h1
+    exact h1
+  have hhi : x + y + ((h' + 1 : Nat) : Int) < (((h' + 1) + (h' + 1) : Nat) : Int) := by
+    have h1 := Int.add_le_add_right hi ((h' + 1 : Nat) : Int)
+    have h2 : x + y + ((h' + 1 : Nat) : Int) < ((h' : Int) + ((h' + 1 : Nat) : Int)) + 1 :=
+      Int.lt_add_one_of_le h1
+    have hstep : ((h' : Int) + ((h' + 1 : Nat) : Int)) + 1 = (((h' + 1) + (h' + 1) : Nat) : Int) := by
+      rw [← Int.natCast_add h' (h' + 1), ← Int.natCast_succ (h' + (h' + 1))]
+      exact congrArg Int.ofNat (Nat.add_right_comm h' 1 (h' + 1)).symm
+    exact Eq.mp (congrArg (fun b => x + y + ((h' + 1 : Nat) : Int) < b) hstep) h2
+  rw [Int.emod_eq_of_lt hlo hhi]
+  exact Int.add_sub_cancel (x + y) ((h' + 1 : Nat) : Int)
+
+private theorem sat_in_range_aux (lo hi z : Int) (h : lo ≤ hi) :
+    lo ≤ (if z < lo then lo else if hi < z then hi else z) ∧
+      (if z < lo then lo else if hi < z then hi else z) ≤ hi := by
+  by_cases h1 : z < lo
+  · rw [if_pos h1]; exact ⟨Int.le_refl lo, h⟩
+  · rw [if_neg h1]
+    by_cases h2 : hi < z
+    · rw [if_pos h2]; exact ⟨h, Int.le_refl hi⟩
+    · rw [if_neg h2]; exact ⟨Int.not_lt.mp h1, Int.not_lt.mp h2⟩
+
+private theorem sat_exact_aux (lo hi z : Int) (hlo : lo ≤ z) (hhi : z ≤ hi) :
+    (if z < lo then lo else if hi < z then hi else z) = z := by
+  rw [if_neg (Int.not_lt.mpr hlo), if_neg (Int.not_lt.mpr hhi)]
+
+theorem wrapAdd_in_range (x y : Int) : minI ≤ wrapAdd x y ∧ wrapAdd x y ≤ maxI :=
+  wrap_in_range_aux x y 9223372036854775807 9223372036854775808 18446744073709551616 rfl rfl
 
 theorem wrapAdd_exact_when_it_fits (x y : Int) (lo : minI ≤ x + y) (hi : x + y ≤ maxI) :
-    wrapAdd x y = x + y := by
-  unfold wrapAdd; unfold minI at lo; unfold maxI at hi; omega
+    wrapAdd x y = x + y :=
+  wrap_exact_aux x y 9223372036854775807 9223372036854775808 18446744073709551616 rfl rfl lo hi
 
-theorem satAdd_in_range (x y : Int) : minI ≤ satAdd x y ∧ satAdd x y ≤ maxI := by
-  unfold satAdd minI maxI
-  split
-  · omega
-  · split <;> omega
+theorem satAdd_in_range (x y : Int) : minI ≤ satAdd x y ∧ satAdd x y ≤ maxI :=
+  sat_in_range_aux minI maxI (x + y)
+    (Int.le_trans (Int.neg_ofNat_le_ofNat 9223372036854775808 0)
+      (Int.ofNat_zero_le 9223372036854775807))
 
 theorem satAdd_exact_when_it_fits (x y : Int) (lo : minI ≤ x + y) (hi : x + y ≤ maxI) :
-    satAdd x y = x + y := by
-  unfold satAdd; unfold minI at *; unfold maxI at *
-  split
-  · omega
-  · split <;> omega
+    satAdd x y = x + y :=
+  sat_exact_aux minI maxI (x + y) lo hi
 
 /-- The three explicit forms never fault: none of them needs a `try`. -/
 theorem checkedAdd_never_faults (x y : Int) (k : Kind) : checkedAdd x y ≠ .fault k := by

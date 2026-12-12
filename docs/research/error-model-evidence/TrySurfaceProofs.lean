@@ -253,14 +253,54 @@ theorem rem_zero_is_remainderByZero (a : Int) :
     binVal .rem (.int a) (.int 0) = .fault .remainderByZero := by
   simp [binVal]
 
+private theorem neg_one_ne_zero : (-1 : Int) ≠ 0 := by decide
+
+private theorem not_succ_ofNat_le (n : Nat) : ¬ (((n + 1 : Nat) : Int) ≤ (n : Int)) := by
+  intro h
+  exact Nat.not_succ_le_self n (Int.ofNat_le.mp h)
+
+private theorem not_add_one_le (z : Int) : ¬ (z + 1 ≤ z) := by
+  intro h
+  have h1 : z + 1 ≤ z + 0 := by rw [Int.add_zero]; exact h
+  have h2 : (1 : Int) ≤ 0 := (Int.add_le_add_iff_left z).mp h1
+  exact absurd h2 (by decide)
+
+private theorem checked_overflow_of_gt (z : Int) (h : ¬ (z ≤ maxI)) :
+    checked z = .fault .overflow := by
+  unfold checked
+  exact if_neg (fun hm => h hm.2)
+
+private theorem binVal_add_eq (a b : Int) :
+    binVal .add (.int a) (.int b) = checked (a + b) := rfl
+
+private theorem div_neg_one_aux (z : Int) :
+    binVal .div (.int (-z)) (.int (-1)) = checked z := by
+  change (if (-1 : Int) = 0 then Out.fault Kind.divideByZero else checked (Int.tdiv (-z) (-1))) = _
+  rw [if_neg neg_one_ne_zero, Int.tdiv_neg, Int.tdiv_one, Int.neg_neg]
+
 theorem min_div_neg_one_is_overflow :
-    binVal .div (.int minI) (.int (-1)) = .fault .overflow := by decide
+    binVal .div (.int minI) (.int (-1)) = .fault .overflow := by
+  rw [show minI = -((9223372036854775807 + 1 : Nat) : Int) from rfl]
+  rw [div_neg_one_aux ((9223372036854775807 + 1 : Nat) : Int)]
+  exact checked_overflow_of_gt ((9223372036854775807 + 1 : Nat) : Int)
+    (not_succ_ofNat_le 9223372036854775807)
+
+private theorem rem_neg_one_aux (z : Int) :
+    binVal .rem (.int z) (.int (-1)) =
+      if minI ≤ (0 : Int) ∧ (0 : Int) ≤ maxI then .val (.int 0) else .fault .overflow := by
+  change (if (-1 : Int) = 0 then Out.fault Kind.remainderByZero else checked (Int.tmod z (-1))) = _
+  rw [if_neg neg_one_ne_zero, Int.tmod_neg, Int.tmod_one]
+  rfl
 
 theorem min_rem_neg_one_is_zero :
-    binVal .rem (.int minI) (.int (-1)) = .val (.int 0) := by decide
+    binVal .rem (.int minI) (.int (-1)) = .val (.int 0) := by
+  rw [rem_neg_one_aux minI]
+  exact if_pos ⟨Int.neg_ofNat_le_ofNat 9223372036854775808 0, Int.ofNat_zero_le 9223372036854775807⟩
 
 theorem max_plus_one_is_overflow :
-    binVal .add (.int maxI) (.int 1) = .fault .overflow := by decide
+    binVal .add (.int maxI) (.int 1) = .fault .overflow := by
+  rw [binVal_add_eq]
+  exact checked_overflow_of_gt (maxI + 1) (not_add_one_le maxI)
 
 /-- Left to right, first fault wins: `(a / 0) + (MAX + 1)` reports the division. -/
 theorem first_fault_wins (ρ : Nat → Val) (a : Int) :
@@ -446,34 +486,94 @@ theorem A_arith_parse :
       (.elvis (.try_ (.bin .add (.bin .mul (.v 0) (.v 1)) (.bin .div (.v 2) (.v 3)))) (.lit 0)) := by
   decide
 
-/-- The signed-64 division overflow test used by the C prototype. -/
-theorem price_division_guard {c d : Int} (hc : minI ≤ c ∧ c ≤ maxI) (nz : d ≠ 0) :
-    (minI ≤ c.tdiv d ∧ c.tdiv d ≤ maxI) ↔ ¬ (c = minI ∧ d = -1) := by
+private theorem natAbs_gt_one {d : Int} (nz : d ≠ 0) (p1 : d ≠ 1) (n1 : d ≠ -1) :
+    1 < d.natAbs := by
+  cases d with
+  | ofNat n =>
+    cases n with
+    | zero => exact absurd rfl nz
+    | succ m =>
+      cases m with
+      | zero => exact absurd rfl p1
+      | succ r => exact Nat.succ_lt_succ (Nat.succ_pos r)
+  | negSucc n =>
+    cases n with
+    | zero => exact absurd rfl n1
+    | succ r => exact Nat.succ_lt_succ (Nat.succ_pos r)
+
+private theorem natAbs_le_of_bounds {k : Nat} {c : Int}
+    (hc : -((k + 1 : Nat) : Int) ≤ c ∧ c ≤ (k : Int)) : c.natAbs ≤ k + 1 := by
+  cases c with
+  | ofNat n => exact Nat.le_trans (Int.ofNat_le.mp hc.2) (Nat.le_succ k)
+  | negSucc n =>
+    have h1 := hc.1
+    rw [Int.negSucc_eq, Int.neg_le_neg_iff] at h1
+    exact Int.ofNat_le.mp h1
+
+private theorem bounds_of_natAbs_lt {k : Nat} {q : Int} (hq : q.natAbs < k + 1) :
+    -((k + 1 : Nat) : Int) ≤ q ∧ q ≤ (k : Int) := by
+  cases q with
+  | ofNat n =>
+    exact ⟨Int.neg_ofNat_le_ofNat (k + 1) n, Int.ofNat_le.mpr (Nat.le_of_lt_succ hq)⟩
+  | negSucc n =>
+    have hle : n + 1 ≤ k + 1 := Nat.le_of_lt hq
+    constructor
+    · rw [Int.negSucc_eq, Int.neg_le_neg_iff]
+      exact Int.ofNat_le.mpr hle
+    · exact Int.le_trans (Int.negSucc_le_zero n) (Int.ofNat_zero_le k)
+
+private theorem neg_in_bounds_iff {k : Nat} {c : Int}
+    (hc : -((k + 1 : Nat) : Int) ≤ c ∧ c ≤ (k : Int)) :
+    (-((k + 1 : Nat) : Int) ≤ -c ∧ -c ≤ (k : Int)) ↔ c ≠ -((k + 1 : Nat) : Int) := by
+  constructor
+  · intro h heq
+    rw [heq, Int.neg_neg] at h
+    exact not_succ_ofNat_le k h.2
+  · intro hne
+    have hlo : -((k + 1 : Nat) : Int) ≤ -c :=
+      Int.le_trans (Int.neg_le_neg (Int.ofNat_le.mpr (Nat.le_succ k))) (Int.neg_le_neg hc.2)
+    have hlt : -((k + 1 : Nat) : Int) < c :=
+      Int.not_le.mp (fun hle => hne (Int.le_antisymm hle hc.1))
+    have hhi1 : -c < ((k + 1 : Nat) : Int) := by
+      have := Int.neg_lt_neg hlt
+      rw [Int.neg_neg] at this
+      exact this
+    have hhi : -c ≤ (k : Int) :=
+      Int.le_of_lt_add_one (by rw [← Int.natCast_succ k]; exact hhi1)
+    exact ⟨hlo, hhi⟩
+
+private theorem division_guard_aux (k : Nat) {c d : Int}
+    (hc : -((k + 1 : Nat) : Int) ≤ c ∧ c ≤ (k : Int)) (nz : d ≠ 0) :
+    (-((k + 1 : Nat) : Int) ≤ c.tdiv d ∧ c.tdiv d ≤ (k : Int)) ↔
+      ¬ (c = -((k + 1 : Nat) : Int) ∧ d = -1) := by
   by_cases posOne : d = 1
   · subst d
-    simpa using hc
+    rw [Int.tdiv_one]
+    exact ⟨fun _ pair => absurd pair.2 (by decide), fun _ => hc⟩
   by_cases negOne : d = -1
   · subst d
-    simp only [Int.tdiv_neg, Int.tdiv_one, and_true]
-    unfold minI maxI at hc ⊢
-    omega
-  have denom : 1 < d.natAbs := by omega
-  have num : c.natAbs ≤ 9223372036854775808 := by
-    unfold minI maxI at hc
-    omega
-  have quot : (c.tdiv d).natAbs < 9223372036854775808 := by
+    rw [Int.tdiv_neg, Int.tdiv_one]
+    constructor
+    · intro h pair
+      exact ((neg_in_bounds_iff hc).mp h) pair.1
+    · intro h
+      exact (neg_in_bounds_iff hc).mpr (fun heq => h ⟨heq, rfl⟩)
+  have denom : 1 < d.natAbs := natAbs_gt_one nz posOne negOne
+  have num : c.natAbs ≤ k + 1 := natAbs_le_of_bounds hc
+  have quot : (c.tdiv d).natAbs < k + 1 := by
     rw [Int.natAbs_tdiv]
     by_cases zero : c.natAbs = 0
     · rw [zero]
-      change 0 / d.natAbs < 9223372036854775808
+      change 0 / d.natAbs < k + 1
       rw [Nat.zero_div]
-      decide
+      exact Nat.succ_pos k
     exact Nat.lt_of_lt_of_le (Nat.div_lt_self (Nat.pos_of_ne_zero zero) denom) num
-  constructor
-  · exact fun _ pair => negOne pair.2
-  · intro _
-    unfold minI maxI
-    omega
+  exact ⟨fun _ pair => negOne pair.2, fun _ => bounds_of_natAbs_lt quot⟩
+
+/-- The signed-64 division overflow test used by the C prototype. -/
+theorem price_division_guard {c d : Int} (hc : minI ≤ c ∧ c ≤ maxI) (nz : d ≠ 0) :
+    (minI ≤ c.tdiv d ∧ c.tdiv d ≤ maxI) ↔ ¬ (c = minI ∧ d = -1) :=
+  division_guard_aux 9223372036854775807 hc nz
 
 /-- A single failure exit for checked multiply, division and addition. All
     operations here are mathematical integers. The lowering can pass its
