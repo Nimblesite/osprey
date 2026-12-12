@@ -324,9 +324,10 @@ def c11_bools(name: str, text: str) -> str:
     return text
 
 
-# The one call of the C ABI that runs until the application quits: every other returns once its work is done, or
-# calls back only into a named Osprey function that Osprey checks itself ([FFI-CALLBACKS]).
-RUNS_FOREVER = {"ferro_app_run"}
+# The calls of the C ABI that may never return: the main loop runs until the application quits, and pumping or
+# running the queue drains it again whenever a callback reposts. Every other returns once its work is done, or calls
+# back only into a named Osprey function that Osprey checks itself ([FFI-CALLBACKS]).
+RUNS_FOREVER = {"ferro_app_run", "ferro_app_pump", "ferro_run_jobs"}
 
 
 def terminating(text: str) -> str:

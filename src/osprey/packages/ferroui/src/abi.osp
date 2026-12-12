@@ -1889,7 +1889,7 @@ extern fn ferro_app_init_hosted(flags: int) -> int32 ![]
 // loop of the framework's own ([`FERRO_LOOP_PUMPED`]), waits at most `timeout_ms` milliseconds
 // for one when nothing is ready (`0`: no wait); under a loop of the system nothing is waited
 // for. Not from inside a callback of a pump ([`FERRO_INVALID_STATE`]). UI thread only.
-extern fn ferro_app_pump(timeoutMs: int) -> int32 ![]
+extern fn ferro_app_pump(timeoutMs: int) -> int32
 // The milliseconds until the UI thread needs [`ferro_app_pump`]: `0` when work is ready, the
 // time until the next timer, or [`FERRO_WAKE_NONE`] when nothing is scheduled (the wake
 // callback tells when that changes). A negative status on a failure. UI thread only.
@@ -2303,7 +2303,7 @@ extern fn ferro_post(function: fn(int) -> int, token: int) -> int32 ![]
 // Runs the work queued on the UI thread (posted work, timers that are due, layout and the
 // other jobs of the dispatcher) and returns once the queue is empty: for a host that drives
 // the UI thread itself instead of [`ferro_app_run`](crate::ferro_app_run). UI thread only.
-extern fn ferro_run_jobs() -> int32 ![]
+extern fn ferro_run_jobs() -> int32
 // Stops the timer `timer` ([`ferro_timer_start`]): its function is not called again.
 // [`FERRO_NOT_FOUND`] for an ID that is not a running timer (one that stopped itself is gone
 // after its last tick). It may be called from the function of the timer itself. UI thread
