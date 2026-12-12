@@ -38,7 +38,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [x] `Option<T>` is the prelude type. Python flavor's `None` becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]), and `input()` returns `Option<string>`.
 - [x] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [x] Migrate Dart nullability (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` and Dart `throw`/`e!`/`assert` (`[FLAVOR-DART-THROW]`, `[FLAVOR-DART-NULL-CHECK]`, `[FLAVOR-DART-ASSERT]`) to declared `control abort -> never` effects (fixing ARC re-abort payload leak #470). Done: 9650c7e5d (throw), 1f93a02aa2 (Option).
-- [ ] Repair Dart callable-row resolution for `stateless_widget_subclass_builds_under_gc_and_arc` and keep its output assertions (OspreyClaude2).
+- Dart is a non-goal for this branch (user decision): no new Dart work lands here, and the existing Dart failure `stateless_widget_subclass_builds_under_gc_and_arc` is tracked outside this plan.
 
 ## Abort lowering
 
@@ -51,7 +51,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## `try` and the sealed `Arith`
 
-- [ ] `try` keyword: precedence above `?:`, below every other binary operator; block form; desugared to the handler with no AST node. Diagnostic for `try a + b == Success { … }`. `attempt(…)` in Python, TypeScript and Dart.
+- [ ] `try` keyword: precedence above `?:`, below every other binary operator; block form; desugared to the handler with no AST node. Diagnostic for `try a + b == Success { … }`. `attempt(…)` in Python and TypeScript.
 - [ ] `try { body } finally { cleanup }` (Default) and indented `try` / `finally` blocks (ML) desugar to the sealed `Arith` handler with its `finally` clause ([ERR-MODEL-GAPS-FINALLY], [`TryFinallyProofs.lean`](../research/error-model-evidence/TryFinallyProofs.lean), [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)): verify parse against neighboring forms, run `withConnection` exact-once release on return, `Arith` fault and another abort across GC, ARC and ownership, and prove emitted cleanup on each applicable backend.
 - [ ] `Arith` becomes a sealed abort with `ArithFault { kind }`; delete value-mode `Arith`, `handle Arith`, policies, `exactArithmetic`, `wrappingArithmetic` and every policy in examples and tests.
 - [ ] Verify zero divisors produce `DivideByZero` for `intDiv` and `RemainderByZero` for floating-point `%`. In `EmittedSafetyChecks.lean`, prove the exact kind for each case, including overflow.
@@ -61,7 +61,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Pattern checks and lints
 
 - [ ] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: Where a match names a Result constructor, require explicit coverage of every reachable failure. Within a Failure payload, require every reachable closed-union case where an arm names one. Keep the cross-module cases and add an accepted whole-Result forwarding case. Resolve the audit finding on a wildcard-only match that discards a known Result against the signed rule and proofs before changing either the checker or the spec.
-- [ ] [ERR-LINT-UNUSED] Apply `unused-result` at file scope as well as inside functions. Cover unused named Result bindings, statements and Failure payloads under `warn` and `deny`. Pin the signed exception for an explicit `_` discard under both levels (`DocAuditProofs.explicit_discard_has_no_unused_result_lint`). Check LSP severity and ranges, including Dart. Split `unused.rs` below the repository's size limit.
+- [ ] [ERR-LINT-UNUSED] Apply `unused-result` at file scope as well as inside functions. Cover unused named Result bindings, statements and Failure payloads under `warn` and `deny`. Pin the signed exception for an explicit `_` discard under both levels (`DocAuditProofs.explicit_discard_has_no_unused_result_lint`). Check LSP severity and ranges. Split `unused.rs` below the repository's size limit.
 
 ## Effects
 
