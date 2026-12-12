@@ -136,3 +136,22 @@ strictShown (\() => toUint8 i8Low)
 strictShown (\() => toUint32 i32Low)
 strictShown (\() => toInt8 u8High)
 strictShown (\() => u32High * 2)
+
+(** A `uint8` fault counter: every faulting step adds `u8Step` through
+    `wrapAdd`, so counting from 250 wraps past 255 to 4, while a checked
+    `+ 10` on that count reports the overflow instead. *)
+u8Step : uint8
+u8Step = 10
+
+counted (seen, work) = match try work ()
+    Success value => seen
+    Failure error => wrapAdd seen u8Step
+
+counting () =
+    start : uint8
+    start = 250
+    steps = [\() => u8High + 2, \() => wrapAdd u8High 2, \() => u8Zero - 1]
+    seen = foldList (steps, start, counted)
+    print "${seen} ${try (start + 10)} ${try (seen + 10)}"
+
+counting ()

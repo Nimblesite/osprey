@@ -128,3 +128,22 @@ strictShown(fn() => toUint8(i8Low))
 strictShown(fn() => toUint32(i32Low))
 strictShown(fn() => toInt8(u8High))
 strictShown(fn() => u32High * 2)
+
+/// A `uint8` fault counter: every faulting step adds `u8Step` through
+/// `wrapAdd`, so counting from 250 wraps past 255 to 4, while a checked
+/// `+ 10` on that count reports the overflow instead.
+let u8Step: uint8 = 10
+
+fn counted(seen, work) = match try work() {
+    Success { value } => seen
+    Failure { error } => wrapAdd(seen, u8Step)
+}
+
+fn counting() = {
+    let start: uint8 = 250
+    let steps = [fn() => u8High + 2, fn() => wrapAdd(u8High, 2), fn() => u8Zero - 1]
+    let seen = foldList(steps, start, counted)
+    print("${seen} ${try (start + 10)} ${try (seen + 10)}")
+}
+
+counting()
