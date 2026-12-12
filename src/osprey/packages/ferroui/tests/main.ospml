@@ -6,10 +6,10 @@ namespace ferrouitests
 
 // appkit.c, built by scripts/tests/ferroui.sh.
 // @link: ferrouitest
-extern ferroui_appkit_menu_titles -> string
-extern ferroui_appkit_process_name -> string
-extern ferroui_appkit_present -> int
-extern ferroui_shot_path -> string
+extern ferroui_appkit_menu_titles -> string ![]
+extern ferroui_appkit_process_name -> string ![]
+extern ferroui_appkit_present -> int ![]
+extern ferroui_shot_path -> string ![]
 
 effect Log
     record : string => Unit
