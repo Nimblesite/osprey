@@ -489,8 +489,14 @@ mod tests {
              fn main() = print(\"${badStep(15) + badBase(15, -5)}\")\n",
         );
         let step_ir = function_body(&ir, "define internal { i64, i64 } @badStep(");
-        assert!(step_ir.contains("call { i64, i64 } @badStep("), "negative step stays recursive");
+        assert!(
+            step_ir.contains("call { i64, i64 } @badStep("),
+            "negative step stays recursive"
+        );
         let base_ir = function_body(&ir, "define internal { i64, i64 } @badBase(");
-        assert!(base_ir.contains("call { i64, i64 } @badBase("), "unguarded base stays recursive");
+        assert!(
+            base_ir.contains("call { i64, i64 } @badBase("),
+            "unguarded base stays recursive"
+        );
     }
 }

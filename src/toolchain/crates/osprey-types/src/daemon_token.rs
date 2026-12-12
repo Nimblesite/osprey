@@ -8,7 +8,8 @@ use osprey_ast::{Program, Stmt, TypeExpr};
 
 const MAIN_SIGNATURE: &str = "`main` takes no parameters, or exactly one `daemon: DaemonToken`. Remove the other parameters.";
 const FORGED_BY_EXTERN: &str = "An `extern` cannot take or return a `DaemonToken`: only `main(daemon: DaemonToken)` receives one. Pass the token down from `main` instead.";
-const FORGED_BY_TYPE: &str = "`DaemonToken` is a built-in type only `main` receives. Rename this type.";
+const FORGED_BY_TYPE: &str =
+    "`DaemonToken` is a built-in type only `main` receives. Rename this type.";
 
 /// Every way a program could forge or mis-declare the daemon token.
 pub(crate) fn check(program: &Program) -> Vec<TypeError> {
@@ -17,7 +18,12 @@ pub(crate) fn check(program: &Program) -> Vec<TypeError> {
 
 fn misuse(statement: &Stmt) -> Option<TypeError> {
     match statement {
-        Stmt::Function { name, parameters, position, .. } if name == "main" => {
+        Stmt::Function {
+            name,
+            parameters,
+            position,
+            ..
+        } if name == "main" => {
             let admitted = match parameters.as_slice() {
                 [] => true,
                 [only] => only.ty.as_ref().is_some_and(is_token),
@@ -25,7 +31,12 @@ fn misuse(statement: &Stmt) -> Option<TypeError> {
             };
             (!admitted).then(|| TypeError::new(MAIN_SIGNATURE).with_pos(*position))
         }
-        Stmt::Extern { parameters, return_type, position, .. } => {
+        Stmt::Extern {
+            parameters,
+            return_type,
+            position,
+            ..
+        } => {
             let forged = parameters.iter().any(|parameter| mentions(&parameter.ty))
                 || return_type.as_ref().is_some_and(mentions);
             forged.then(|| TypeError::new(FORGED_BY_EXTERN).with_pos(*position))

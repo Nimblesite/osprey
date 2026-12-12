@@ -381,8 +381,8 @@ fn define(
     let ret = emitted
         .as_ref()
         .map_or_else(|_| LType::I64.to_string(), Value::llvm_ty);
-    let takes_ctx =
-        !crate::effects::is_wasm(cg) && cg.abort.source == crate::effects::AbortCtxSource::LocalAlloca;
+    let takes_ctx = !crate::effects::is_wasm(cg)
+        && cg.abort.source == crate::effects::AbortCtxSource::LocalAlloca;
     if takes_ctx {
         cg.abort.source = crate::effects::AbortCtxSource::Param;
     }

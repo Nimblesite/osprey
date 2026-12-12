@@ -75,7 +75,8 @@ pub(crate) fn gen_mask(
         let mut head = prev.clone();
         for op in &abort_ops {
             let op_id = cg.operation_id(&key, op)?;
-            head = super::abort_handler::link_abort_node(cg, &head, op_id, 0, &target.instance, "0");
+            head =
+                super::abort_handler::link_abort_node(cg, &head, op_id, 0, &target.instance, "0");
         }
         cg.emit(format!("store i8* {head}, i8** {handlers_p}"));
         Some((handlers_p, prev))
@@ -113,11 +114,7 @@ pub(crate) fn gen_mask(
     Ok(value)
 }
 
-fn restore_mask(
-    cg: &mut Codegen,
-    saved_abort: Option<&(String, String)>,
-    runtime_count: usize,
-) {
+fn restore_mask(cg: &mut Codegen, saved_abort: Option<&(String, String)>, runtime_count: usize) {
     if let Some((handlers_p, prev)) = saved_abort {
         cg.emit(format!("store i8* {prev}, i8** {handlers_p}"));
     }

@@ -34,12 +34,12 @@ pub(crate) use moves::{
     begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
     sealed as sealed_moves,
 };
-#[cfg(test)]
-pub(crate) use ownership::{with_thread_gc_mode, with_thread_ownership};
 pub(crate) use ownership::{
     is_gc_mode, second_owner, second_owner_of, verdict as ownership_verdict, OwnershipCheck,
 };
 pub use ownership::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwner};
+#[cfg(test)]
+pub(crate) use ownership::{with_thread_gc_mode, with_thread_ownership};
 pub(crate) use phi::{borrowed_phi_arms, move_phi_owners, promote_phi_arm};
 
 const RETAIN_DECL: &str = "declare void @osp_retain(i8*)";

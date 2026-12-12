@@ -10,9 +10,9 @@
 //! handler or `select` and any other self-reference stay `div`. A second
 //! check accepts strictly guarded integer steps toward a fixed bound ([`super::bounded`]).
 use super::bounded::{self, Bound, Guard};
+use super::{recursion::Callees, solver::curried_body, BTreeSet, Expr, Index, Instances, Stmt};
 use crate::numeric::Numeric;
 use crate::ty::Type;
-use super::{recursion::Callees, solver::curried_body, BTreeSet, Expr, Index, Instances, Stmt};
 use osprey_ast::{MatchArm, Pattern};
 use std::cell::RefCell;
 use std::collections::{BTreeMap, HashMap, HashSet};
@@ -51,7 +51,11 @@ fn descends(index: &Index<'_>, id: usize, instances: &Instances) -> bool {
     };
     let env = Env {
         locals: parameters.iter().cloned().collect(),
-        names: parameters.into_iter().enumerate().map(|(at, name)| (name, Origin::Whole(at))).collect(),
+        names: parameters
+            .into_iter()
+            .enumerate()
+            .map(|(at, name)| (name, Origin::Whole(at)))
+            .collect(),
         guards: Vec::new(),
     };
     walk.expression(body, &env, true) && !walk.slots.borrow().is_empty()
@@ -237,7 +241,9 @@ impl Walk<'_> {
             if let Some(Origin::Whole(at) | Origin::Part(at)) = origin {
                 taken_apart(&arm.pattern, at, &mut local.names);
             }
-            local.guards.extend(truth.and_then(|holds| self.guard(value, holds, env)));
+            local
+                .guards
+                .extend(truth.and_then(|holds| self.guard(value, holds, env)));
             self.expression(&arm.body, &local, visible)
         })
     }
@@ -269,11 +275,15 @@ impl Walk<'_> {
     /// descends while one position remains.
     fn descending(&self, call: &Expr, env: &Env) -> bool {
         let given = arguments(call, &self.parameters);
-        let builtin = |name: &str| !env.locals.contains(name) && self.index.resolve(self.scope, name).is_none();
+        let builtin = |name: &str| {
+            !env.locals.contains(name) && self.index.resolve(self.scope, name).is_none()
+        };
         let mut slots = self.slots.borrow_mut();
         slots.retain(|at, agreed| {
             let witnesses = witnesses(&given, *at, env, &builtin);
-            let kept = witnesses.into_iter().find(|w| agreed.is_none_or(|a| a == *w));
+            let kept = witnesses
+                .into_iter()
+                .find(|w| agreed.is_none_or(|a| a == *w));
             *agreed = kept.or(*agreed);
             kept.is_some()
         });
@@ -321,19 +331,39 @@ fn structural(given: &[&Expr], at: usize, env: &Env) -> bool {
 /// Every reason the argument at `at` shrinks on this call: a strict part, or
 /// a step by one under a guard that holds here with its bound passed back
 /// unchanged. `builtin` says a step name still means the builtin.
-fn witnesses(given: &[&Expr], at: usize, env: &Env, builtin: &impl Fn(&str) -> bool) -> Vec<Witness> {
+fn witnesses(
+    given: &[&Expr],
+    at: usize,
+    env: &Env,
+    builtin: &impl Fn(&str) -> bool,
+) -> Vec<Witness> {
     let parameter = |name: &str| whole(env, name);
     let unchanged = |bound: Bound| match bound {
         Bound::Literal(_) => true,
-        Bound::Parameter(j) => given.get(j).copied().and_then(identifier).and_then(parameter) == Some(j),
+        Bound::Parameter(j) => {
+            given
+                .get(j)
+                .copied()
+                .and_then(identifier)
+                .and_then(parameter)
+                == Some(j)
+        }
     };
     let stepped = |guard: &&Guard| {
-        given.get(at).is_some_and(|argument| bounded::steps(argument, guard, &parameter, builtin))
+        given
+            .get(at)
+            .is_some_and(|argument| bounded::steps(argument, guard, &parameter, builtin))
             && unchanged(guard.bound)
     };
     let part = structural(given, at, env).then_some(Witness::Part);
-    let steps = env.guards.iter().filter(|guard| guard.at == at).filter(stepped);
-    part.into_iter().chain(steps.map(|g| Witness::Step(g.direction, g.bound))).collect()
+    let steps = env
+        .guards
+        .iter()
+        .filter(|guard| guard.at == at)
+        .filter(stepped);
+    part.into_iter()
+        .chain(steps.map(|g| Witness::Step(g.direction, g.bound)))
+        .collect()
 }
 
 /// `let alias = tracked` keeps the tracked origin; any other binding forgets it.
@@ -347,7 +377,6 @@ fn rebind(env: &mut Env, name: &str, origin: Option<Origin>) {
         }
     }
 }
-
 
 /// The callee at the bottom of a curried application `f a b`.
 fn head(call: &Expr) -> &Expr {
@@ -376,7 +405,11 @@ fn arguments<'e>(call: &'e Expr, parameters: &[String]) -> Vec<&'e Expr> {
 
 fn positional(call: &Expr) -> Vec<&Expr> {
     match call {
-        Expr::Call { function, arguments: own, .. } => {
+        Expr::Call {
+            function,
+            arguments: own,
+            ..
+        } => {
             let mut all = positional(function);
             all.extend(own);
             all
@@ -387,7 +420,11 @@ fn positional(call: &Expr) -> Vec<&Expr> {
 
 fn named(call: &Expr) -> Vec<&osprey_ast::NamedArgument> {
     match call {
-        Expr::Call { function, named_arguments, .. } => {
+        Expr::Call {
+            function,
+            named_arguments,
+            ..
+        } => {
             let mut all = named(function);
             all.extend(named_arguments);
             all

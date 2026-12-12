@@ -477,7 +477,9 @@ pub(super) fn clear_value_verdicts(value: &mut Value) {
     if let Some(Callable::Parameter { projection, .. }) = &mut value.callable {
         map_projection_values(projection, clear_value_verdicts);
     }
-    value.container_children_mut().for_each(clear_value_verdicts);
+    value
+        .container_children_mut()
+        .for_each(clear_value_verdicts);
 }
 
 #[cfg(test)]

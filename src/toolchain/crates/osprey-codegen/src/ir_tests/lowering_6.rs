@@ -430,7 +430,10 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
     );
     let use_via = function_body(&ir, "define internal i64 @useViaParam(i64 %$p0)");
     testkit::contents(&use_via, &["@viaParam", "@osp_release("], &[]);
-    let pair = function_body(&ir, "define internal { i64, i64 } @pairLen(i8* %$p0, i64 %$p1)");
+    let pair = function_body(
+        &ir,
+        "define internal { i64, i64 } @pairLen(i8* %$p0, i64 %$p1)",
+    );
     testkit::contents(&pair, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
     let caller_leak = function_body(&ir, "define internal i8* @callerLeak(i8* %$p0)");
     testkit::contents(

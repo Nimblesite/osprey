@@ -67,11 +67,11 @@ use validate_handlers::{anchor_since, validate_handler_arms};
 mod data_shapes;
 mod reachability;
 pub(crate) use data_shapes::data_types;
-mod recursion;
 mod bounded;
 mod invocation_depth;
-mod termination;
+mod recursion;
 mod scope_values;
+mod termination;
 mod worklist;
 use reachability::walk_children;
 

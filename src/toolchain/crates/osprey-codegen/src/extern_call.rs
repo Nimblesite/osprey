@@ -425,7 +425,12 @@ fn callback_pointer(cg: &mut Codegen, handler: &str, builtin: &str, index: usize
         Some(declared.1.clone()),
     );
     let (ret, plist) = crate::expr::fn_ptr_parts(cg, handler);
-    Ok(crate::closure::c_callback(cg, handler, (&ret, &plist), &sig))
+    Ok(crate::closure::c_callback(
+        cg,
+        handler,
+        (&ret, &plist),
+        &sig,
+    ))
 }
 
 /// Emit the C call and wrap its return per the builtin's discipline.

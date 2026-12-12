@@ -72,11 +72,19 @@ pub(super) fn guard(
     let oriented = |p: &Expr, b: &Expr, direction| {
         let at = name(p).and_then(parameter).filter(|at| integer(*at))?;
         let bound = bound(b, parameter, integer).filter(|b| *b != Bound::Parameter(at))?;
-        Some(Guard { at, direction, bound })
+        Some(Guard {
+            at,
+            direction,
+            bound,
+        })
     };
     match relation {
-        "<" => oriented(left, right, Direction::Up).or_else(|| oriented(right, left, Direction::Down)),
-        ">" => oriented(left, right, Direction::Down).or_else(|| oriented(right, left, Direction::Up)),
+        "<" => {
+            oriented(left, right, Direction::Up).or_else(|| oriented(right, left, Direction::Down))
+        }
+        ">" => {
+            oriented(left, right, Direction::Down).or_else(|| oriented(right, left, Direction::Up))
+        }
         _ => None,
     }
 }
@@ -124,13 +132,26 @@ pub(super) fn steps(
     let is_p = |e: &Expr| name(e).and_then(parameter) == Some(guard.at);
     let one = |e: &Expr| matches!(e, Expr::Integer(1));
     match (argument, guard.direction) {
-        (Expr::Binary { op, left, right, .. }, Direction::Up) if op == "+" => {
-            is_p(left) && one(right) || one(left) && is_p(right)
-        }
-        (Expr::Binary { op, left, right, .. }, Direction::Down) if op == "-" => {
-            is_p(left) && one(right)
-        }
-        (Expr::Call { function, arguments, .. }, direction) => {
+        (
+            Expr::Binary {
+                op, left, right, ..
+            },
+            Direction::Up,
+        ) if op == "+" => is_p(left) && one(right) || one(left) && is_p(right),
+        (
+            Expr::Binary {
+                op, left, right, ..
+            },
+            Direction::Down,
+        ) if op == "-" => is_p(left) && one(right),
+        (
+            Expr::Call {
+                function,
+                arguments,
+                ..
+            },
+            direction,
+        ) => {
             let wanted: &[&str] = match direction {
                 Direction::Up => &["wrapAdd", "satAdd"],
                 Direction::Down => &["wrapSub", "satSub"],

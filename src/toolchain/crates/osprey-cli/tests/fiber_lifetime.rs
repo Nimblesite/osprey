@@ -78,7 +78,13 @@ fn reclaimed_in_every_backend(stem: &str, mixed: Answered, ints: Answered) -> io
     ];
     let mut wrong = Vec::new();
     for (memory, target, (source, answer)) in cases {
-        let run = compiled_run(&format!("{stem}_{memory}_{target}"), source, memory, target, PROGRAM_ONLY)?;
+        let run = compiled_run(
+            &format!("{stem}_{memory}_{target}"),
+            source,
+            memory,
+            target,
+            PROGRAM_ONLY,
+        )?;
         let answered = run.code == Some(0) && run.stdout == answer;
         if !answered || run.peak_mb > FINISHED_FIBERS_PEAK_MB {
             wrong.push(failure(&format!("{memory}/{target}"), &run));
@@ -266,8 +272,11 @@ fn a_wasm_wait_nothing_can_wake_reports_once_and_diverges() -> io::Result<()> {
             .stderr
             .matches("osprey: every fiber is blocked: this wait can never be woken")
             .count();
-        if run.stopped.is_none() || run.code.is_some() || run.elapsed < OBSERVATION.deadline
-            || run.stdout != "started\n" || reports != 1
+        if run.stopped.is_none()
+            || run.code.is_some()
+            || run.elapsed < OBSERVATION.deadline
+            || run.stdout != "started\n"
+            || reports != 1
         {
             wrong.push(failure(memory, &run));
         }

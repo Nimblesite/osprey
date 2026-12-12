@@ -169,7 +169,15 @@ fn emit(
     let ret = return_slot(cg, name)?;
     let params: Vec<ParamSig> = values.iter().map(param_of).collect();
     let owners: Vec<Option<String>> = values.iter().map(|v| v.osp_ty.clone()).collect();
-    emit_at(cg, name, key, parameters, body, (&params, ret, &owners), false)
+    emit_at(
+        cg,
+        name,
+        key,
+        parameters,
+        body,
+        (&params, ret, &owners),
+        false,
+    )
 }
 
 /// One instantiation's lowered ABI: the parameter slots, the return slot paired
@@ -289,7 +297,15 @@ pub(crate) fn specialize_callback(
         return_owner(cg, ret_type),
         ret_type.clone(),
     );
-    let target = emit_at(cg, name, key, &parameters, &body, (&params, ret, &owners), true)?;
+    let target = emit_at(
+        cg,
+        name,
+        key,
+        &parameters,
+        &body,
+        (&params, ret, &owners),
+        true,
+    )?;
     Ok(Some(target.symbol))
 }
 

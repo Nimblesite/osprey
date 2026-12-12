@@ -48,7 +48,8 @@ pub(super) fn gen_abort_handler(
     let ctx_p = ctx_struct_ptr(cg);
     let id = alloc_activation_id(cg, &ctx_p);
     let handlers_p = field_ptr(cg, &ctx_p, 6);
-    let prev_handlers = push_abort_nodes(cg, &handlers_p, &key, &target.instance, &id, &abort_arms)?;
+    let prev_handlers =
+        push_abort_nodes(cg, &handlers_p, &key, &target.instance, &id, &abort_arms)?;
     let val_state = push_value_siblings(cg, target, &key, &value_arms)?;
 
     let unwind_lbl = cg.fresh_label();
@@ -73,7 +74,13 @@ pub(super) fn gen_abort_handler(
     } else {
         restore_handlers(cg, &handlers_p, &prev_handlers, val_state.as_ref());
         let normal = finish_abort_normal(
-            cg, body_val, return_clause, cleanup, &ctx_p, &mut answer, site_ops,
+            cg,
+            body_val,
+            return_clause,
+            cleanup,
+            &ctx_p,
+            &mut answer,
+            site_ops,
         )?;
         let from = cg.snapshot_to(&done);
         edges.push((normal, from));

@@ -40,6 +40,7 @@ mod check;
 mod comparison;
 mod convert;
 mod ctx;
+mod daemon_token;
 #[cfg(test)]
 mod deferred_arith_tests;
 mod effect_rows;
@@ -83,7 +84,6 @@ mod generics_variance_shape_tests;
 mod generics_variance_tests;
 mod handler_scope;
 mod info;
-mod daemon_token;
 mod init_order;
 mod lint_level;
 #[cfg(test)]
