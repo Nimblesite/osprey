@@ -56,22 +56,27 @@ pub(super) fn coerce_to_answer(
     value: Value,
     answer: &AnswerShape,
 ) -> Result<Value> {
-    match answer.result_inner {
-        Some(inner) => promote_to_result(cg, value, inner),
-        // An arm that does not `resume` abandons the continuation, so ITS value
-        // becomes the whole `handle` block's result. Whether it CAN be that
-        // result is settled in inference, where the semantic types still exist
-        // (`check_abandoning_arm` in `src/toolchain/crates/osprey-types/src/expr.rs`).
-        //
-        // A codegen-side guard cannot decide it: whether an arm's answer may
-        // BE the region's result is a question about the SOURCE types, which
-        // only inference still has. When the region's answer type is `any`,
-        // `coerce_to` erases the arm's value into its shape-carrying box
-        // ([`crate::anybox`], [TYPE-ANY]) — that boxing is also where the
-        // answer's ownership transfer happens; the plain-scalar directions
-        // carry no ownership, exactly as `coerce_return` in `lower.rs`.
-        None => coerce_to(cg, value, answer.ty),
+    if let Some(inner) = answer.result_inner {
+        return promote_to_result(cg, value, inner);
     }
+    // An arm that does not `resume` abandons the continuation, so ITS value
+    // becomes the whole `handle` block's result. Whether it CAN be that
+    // result is settled in inference, where the semantic types still exist
+    // (`check_abandoning_arm` in `src/toolchain/crates/osprey-types/src/expr.rs`).
+    //
+    // A codegen-side guard cannot decide it: whether an arm's answer may
+    // BE the region's result is a question about the SOURCE types, which
+    // only inference still has. When the region's answer type is `any`,
+    // `coerce_to` erases the arm's value into its shape-carrying box
+    // ([`crate::anybox`], [TYPE-ANY]) — that boxing is also where the
+    // answer's ownership transfer happens; the plain-scalar directions
+    // carry no ownership, exactly as `coerce_return` in `lower.rs`.
+    if value.ty == LType::Any && answer.ty != LType::Any {
+        return Err(CodegenError::invalid(
+            "cannot read through an erased `any`: match its structure instead",
+        ));
+    }
+    coerce_to(cg, value, answer.ty)
 }
 
 /// A region implementing declared control operations: the handled body runs
@@ -97,8 +102,17 @@ pub(super) fn gen_resuming_handler(
     let body_fn = format!("__resume_body_{effect}_{id}");
     let drive_fn = format!("__resume_drive_{effect}_{id}");
 
-    let body_answer =
-        emit_resuming_body_fn(cg, &body_fn, body, &caps, &env_ty, site_ops.body.as_ref())?;
+    let body_target = if return_clause.is_none()
+        && site_ops
+            .answer
+            .as_ref()
+            .is_some_and(|ty| ty.is_named(osprey_types::names::ANY))
+    {
+        site_ops.answer.as_ref()
+    } else {
+        site_ops.body.as_ref()
+    };
+    let body_answer = emit_resuming_body_fn(cg, &body_fn, body, &caps, &env_ty, body_target)?;
     let return_fn = return_clause.map(|_| format!("__handler_return_{effect}_{id}"));
     let mut answer = match (return_clause, return_fn.as_deref()) {
         (Some(clause), Some(name)) => {
@@ -203,6 +217,8 @@ pub(super) fn emit_resuming_body_fn(
         let mut value = coerce_semantic_param(cg, body, &sig)?;
         value.inferred_type = Some(ty.clone());
         value
+    } else if checked.is_some_and(|ty| ty.is_named(osprey_types::names::ANY)) {
+        coerce_to(cg, body, LType::Any)?
     } else {
         body
     };

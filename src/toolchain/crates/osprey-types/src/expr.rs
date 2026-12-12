@@ -94,16 +94,8 @@ impl Checker {
             Expr::Path(path) => self.lookup_ident_at(&path.to_string(), env, Some(e)),
             Expr::List(items, position) => {
                 let elem = self.ctx.fresh();
-                for it in items {
-                    let t = self.infer_expr(it, env);
-                    // A `never` element fits the list without deciding its
-                    // element type [TYPE-NEVER-BOTTOM].
-                    if self.ctx.prune(&t).is_named(names::NEVER) {
-                        self.push_assign(&elem, &t);
-                    } else {
-                        self.push_unify(&elem, &t);
-                    }
-                }
+                let item_tys = items.iter().map(|it| self.infer_expr(it, env)).collect();
+                let elem = self.join_elements(elem, item_tys);
                 let list = Type::list(elem);
                 // Publish the literal's resolved type for the backend. An empty
                 // literal has no element to lower, so this is the only channel
@@ -311,12 +303,14 @@ impl Checker {
     /// [TYPE-MAP-LITERAL], so every key must be a string.
     fn infer_map(&mut self, entries: &[osprey_ast::MapEntry], env: &TypeEnv) -> Type {
         let v = self.ctx.fresh();
+        let mut vals = Vec::with_capacity(entries.len());
         for entry in entries {
             let kt = self.infer_expr(&entry.key, env);
             let vt = self.infer_expr(&entry.value, env);
             self.push_unify(&Type::string(), &kt);
-            self.push_unify(&v, &vt);
+            vals.push(vt);
         }
+        let v = self.join_elements(v, vals);
         Type::map(Type::string(), v)
     }
 

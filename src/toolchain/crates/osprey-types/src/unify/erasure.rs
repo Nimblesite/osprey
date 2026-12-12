@@ -18,6 +18,11 @@ pub(super) fn check(ctx: &mut InferCtx, expected: &Type, actual: &Type) -> Resul
 fn resolved(ctx: &mut InferCtx, expected: &Type, actual: &Type) -> Result<(), TypeError> {
     let expected = ctx.prune(expected);
     let actual = ctx.prune(actual);
+    if let Type::Var(id) = expected
+        && let Some(default) = ctx.literal_default(id)
+    {
+        return check(ctx, &Type::prim(default.name()), &actual);
+    }
     if matches!(expected, Type::Var(_)) || matches!(actual, Type::Var(_)) {
         return Ok(());
     }

@@ -135,6 +135,8 @@ pub(crate) fn gen_list(
     position: Option<osprey_ast::Position>,
 ) -> Result<Value> {
     let sized = sized_elem(cg, position);
+    let any_inferred =
+        inferred_elem(cg, position).as_deref() == Some(crate::llty::ANY_TAG_SPELLING);
     if elements.is_empty() {
         let elem = inferred_elem(cg, position);
         let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
@@ -157,6 +159,7 @@ pub(crate) fn gen_list(
     }
     if vals.len() == 1
         && sized.is_none()
+        && !any_inferred
         && vals.first().is_some_and(|v| {
             v.result_inner.is_none() && matches!(v.ty, LType::I64 | LType::F64 | LType::I1)
         })
@@ -164,29 +167,35 @@ pub(crate) fn gen_list(
     {
         return Ok(gen_singleton_scalar(cg, only));
     }
-    // The first element fixes the slot type; non-empty is guaranteed above.
+    // Any erased element (or inferred `List<any>`) boxes the entire list to
+    // `LType::Any`; otherwise the first element fixes the slot type [TYPE-ANY].
     let Some(first) = vals.first() else {
         return Err(CodegenError::unsupported("empty list literal"));
     };
-    let elem = match sized {
-        // The published sized element also fixes the slot type, so the
-        // literal's block and its runtime conversion agree on the width.
-        Some(n) => LType::Num(n),
-        None => match first.ty {
-            LType::F64 => LType::F64,
-            LType::I1 => LType::I1,
-            LType::Str | LType::Ptr => LType::Str,
-            // An erased box keeps its own slot type: folding it into `I64` here
-            // turned the box POINTER into an integer word, tagged the block an
-            // integer list and marked its slots unmanaged, so the element neither
-            // rendered through its descriptor nor was ever released.
-            LType::Any => LType::Any,
-            LType::Num(_) => LType::I64,
-        },
+    let any_elem = any_inferred || vals.iter().any(|v| v.ty == LType::Any);
+    let elem = if any_elem {
+        LType::Any
+    } else {
+        match sized {
+            // The published sized element also fixes the slot type, so the
+            // literal's block and its runtime conversion agree on the width.
+            Some(n) => LType::Num(n),
+            None => match first.ty {
+                LType::F64 => LType::F64,
+                LType::I1 => LType::I1,
+                LType::Str | LType::Ptr => LType::Str,
+                // An erased box keeps its own slot type: folding it into `I64` here
+                // turned the box POINTER into an integer word, tagged the block an
+                // integer list and marked its slots unmanaged, so the element neither
+                // rendered through its descriptor nor was ever released.
+                LType::Any => LType::Any,
+                LType::Num(_) => LType::I64,
+            },
+        }
     };
     // A handle element (nested list / record) carries its own owner so access can
-    // recover it; scalars carry none.
-    let elem_owner = first.osp_ty.clone();
+    // recover it; scalars and erased `any` boxes carry none.
+    let elem_owner = if any_elem { None } else { first.osp_ty.clone() };
     // A list of half-known elements is half-known itself ([TYPE-ANY-REIFIED]).
     let half_known = vals.iter().find_map(|v| v.half_known().cloned());
     let n = elements.len();
@@ -197,7 +206,11 @@ pub(crate) fn gen_list(
     // Only pointers have owners to borrow from.
     let lent = elem.is_managed_ptr() && crate::arc::lends_list(cg, position);
     for (i, v) in vals.into_iter().enumerate() {
-        let v = crate::cast::erase_result(cg, v);
+        let v = if elem == LType::Any {
+            v
+        } else {
+            crate::cast::erase_result(cg, v)
+        };
         // [TYPE-NUMERIC-WORD] coerce to the published element BEFORE boxing: a
         // float literal arrives as its `double` default spelling and would
         // otherwise box as double bits, to be read back as `float32` bits.

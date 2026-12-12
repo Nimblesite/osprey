@@ -201,6 +201,20 @@ impl Checker {
                 },
             ));
         }
+        // When the body cannot finish (`never`) and there is no `return` clause,
+        // only the control arms decide the handler's answer; if any arm is
+        // erased (`any`), keep the joined answer erased regardless of arm order
+        // ([TYPE-ANY], [MULTI-DECL-ABORT-RESULT], OF-09).
+        let body_is_never = self.ctx.prune(&body_ty).is_named(names::NEVER);
+        if return_clause.is_none()
+            && body_is_never
+            && answering.iter().any(|(_, ty)| {
+                !self.ctx.prune(ty).is_named(names::NEVER)
+                    && self.ctx.apply(ty).is_named(names::ANY)
+            })
+        {
+            self.push_unify(&answer, &Type::con(names::ANY, Vec::new()));
+        }
         if let Some(clause) = return_clause {
             let outer_resume = std::mem::take(&mut self.resume_ctx);
             let transform = self.infer_expr(clause, env);
@@ -286,7 +300,7 @@ impl Checker {
         if crate::unify::unify_assignable(&mut self.ctx, answer, arm_ty).is_ok() {
             return;
         }
-        let (want, got) = (self.ctx.prune(answer), self.ctx.prune(arm_ty));
+        let (want, got) = (self.ctx.displayed(answer), self.ctx.displayed(arm_ty));
         self.errors.push(TypeError::new(format!(
             "handler arm `{effect}.{op}` is a control arm, so its value becomes the whole \
              `handle` expression's result — but it is `{got}` and that result is `{want}`. \
