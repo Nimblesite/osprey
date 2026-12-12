@@ -15,7 +15,11 @@ pub(crate) trait Diagnostics {
     /// source and unlocated otherwise [MODULES-DIAG].
     fn error(&mut self, source: usize, position: Option<Position>, message: impl Into<String>) {
         let (sources, errors) = self.sink();
-        errors.push(source_error(sources, source, position, message));
+        let error = source_error(sources, source, position, message);
+        // A name visited by two rewrite passes is reported once [MODULES-DIAG].
+        if !errors.contains(&error) {
+            errors.push(error);
+        }
     }
 
     /// Where the errors of `statement` belong: how many errors precede it, and

@@ -113,8 +113,8 @@ impl TypeError {
 }
 
 /// `wanted` when `result` is a `Result` whose success type is exactly it.
-fn payload_of<'t>(wrapped: &Type, wanted: &'t Type) -> Option<(&'static str, &'t Type)> {
-    let Type::Con { name, args } = wrapped else {
+fn payload_of<'t>(found: &Type, wanted: &'t Type) -> Option<(&'static str, &'t Type)> {
+    let Type::Con { name, args } = found else {
         return None;
     };
     let wrapper = [names::RESULT, names::OPTION]

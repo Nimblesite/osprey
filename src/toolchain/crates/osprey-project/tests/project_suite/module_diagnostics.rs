@@ -186,17 +186,38 @@ fn duplicate_module_items_are_rejected_on_both_surfaces() {
 fn private_module_item_cannot_be_read_from_outside() {
     // Implements [MODULES-EXPORTS]: unmarked items are private.
     both_reject(
-        "declaration `app::M::secret` is private",
+        "`app::M::secret` is private to its module. Mark it `export` there",
         "namespace app;\nmodule M { let secret = 1 }\nprint(\"${M::secret}\")\n",
         "namespace app\n\nmodule M\n    secret = 1\n\nprint \"${M::secret}\"\n",
     );
 }
 
 #[test]
+fn private_effect_cannot_be_handled_outside_its_module_and_reports_once() {
+    // Implements [EFFECTS-IDENTITY], [MODULES-EXPORTS]: an effect is private
+    // unless exported, and the refusal is the only diagnostic for that path.
+    let expected = "`app::A::Fail` is private to its module. Mark it `export` there";
+    for (flavor, source) in [
+        (
+            Flavor::Default,
+            "namespace app;\nmodule A {\n    effect Fail { control abort fail: fn(string) -> never }\n    export fn boom() -> string !Fail = perform Fail.fail(\"a\")\n}\nlet out = {\n    handle A::Fail {\n        fail why => why\n    }\n    A::boom()\n}\n",
+        ),
+        (
+            Flavor::Ml,
+            "namespace app\n\nmodule A\n    effect Fail\n        control abort fail : string => never\n    export boom : Unit -> string ! Fail\n    boom () = perform Fail.fail \"a\"\n\nout =\n    handle A::Fail\n        fail why => why\n    A::boom ()\n",
+        ),
+    ] {
+        let messages = diagnose(flavor, source);
+        assert!(contains(&messages, expected), "{flavor:?}: {messages:?}");
+        assert_eq!(messages.len(), 1, "{flavor:?}: {messages:?}");
+    }
+}
+
+#[test]
 fn private_nested_module_cannot_be_imported() {
     // Implements [MODULES-EXPORTS], [MODULES-IMPORT]: no private traversal.
     both_reject(
-        "module `app::Outer::Priv` is private",
+        "Module `app::Outer::Priv` is private, so code outside its parent module cannot reach into it",
         "namespace app;\nmodule Outer { module Priv { export let v = 1 } }\nimport app::Outer::Priv\n",
         "namespace app\n\nmodule Outer\n    module Priv\n        export v = 1\n\nimport app::Outer::Priv\n",
     );

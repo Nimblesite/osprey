@@ -55,7 +55,10 @@ impl Resolver<'_> {
                 self.error(
                     context.source,
                     position,
-                    format!("module `{}` is private", hidden.source_name()),
+                    format!(
+                    "Module `{}` is private, so code outside its parent module cannot reach into it. Use its items from inside that parent module.",
+                    hidden.source_name()
+                ),
                 );
                 return None;
             }
@@ -68,14 +71,20 @@ impl Resolver<'_> {
             self.error(
                 context.source,
                 position,
-                format!("declaration `{}` is private", key.source_name()),
+                format!(
+                    "`{}` is private to its module. Mark it `export` there, or use it only inside that module.",
+                    key.source_name()
+                ),
             );
             return None;
         }
         self.error(
             context.source,
             position,
-            format!("unknown symbol path `{}`", segments.join("::")),
+            format!(
+                "`{}` is not defined. Check its spelling, or declare or import it.",
+                segments.join("::")
+            ),
         );
         None
     }
@@ -89,31 +98,16 @@ impl Resolver<'_> {
         }
     }
 
-    pub(crate) fn rewrite_value_name(
-        &mut self,
-        name: &mut String,
-        context: &Context,
-        required: bool,
-    ) {
+    /// Rewrite `name` to its link name. A path that fails to resolve was
+    /// already reported by [`Self::resolve_path`], so it stays as written.
+    pub(crate) fn rewrite_value_name(&mut self, name: &mut String, context: &Context) {
         let key = self.resolve_value_key(name, context);
-        self.link_resolved(name, key.as_ref(), context, required);
+        self.link_resolved(name, key.as_ref());
     }
 
-    pub(crate) fn link_resolved(
-        &mut self,
-        name: &mut String,
-        key: Option<&SymbolKey>,
-        context: &Context,
-        required: bool,
-    ) {
+    pub(crate) fn link_resolved(&mut self, name: &mut String, key: Option<&SymbolKey>) {
         if let Some(key) = key {
             *name = self.link_name(key, false);
-        } else if required && name.contains("::") {
-            self.error(
-                context.source,
-                None,
-                format!("unknown constructor `{name}`"),
-            );
         }
     }
 
@@ -131,8 +125,7 @@ impl Resolver<'_> {
         }
         let arguments = osprey_ast::effect_name::instantiation(name).map(str::to_owned);
         let mut head = osprey_ast::effect_name::base(name).to_owned();
-        let qualified = head.contains("::");
-        self.rewrite_value_name(&mut head, context, qualified);
+        self.rewrite_value_name(&mut head, context);
         *name = match arguments {
             Some(arguments) => {
                 let arguments = self.rewrite_type_text(&arguments, context, locals);

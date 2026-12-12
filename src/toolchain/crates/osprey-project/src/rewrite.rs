@@ -125,7 +125,7 @@ impl Resolver<'_> {
                     locals.values = saved;
                 }
                 if let Some(validation) = validation_func {
-                    self.rewrite_value_name(validation, context, false);
+                    self.rewrite_value_name(validation, context);
                 }
                 *name = type_link;
             }
