@@ -125,6 +125,8 @@ MODULES = [
     ("DocAuditProofs", True),
     ("TryFinallyProofs", True),
     ("GapResolutionProofs", True),
+    ("FailurePatternProofs", True),
+    ("RecursionDescentProofs", True),
     ("WorkflowProofs", False),
     ("MultiDeferredAndUseProofs", True),
     ("Positivity", True),
@@ -354,6 +356,23 @@ gap_mutants = [
      "  | .forged => true\n  | .omitted => false",
      "forged_daemon_token_rejected",
      "forged DaemonToken accepted"),
+    ("gap6-try-swallows-gpu",
+     "  | .backendAbort f => .backendAbort f",
+     "  | .backendAbort _ => .successOfArithFail .overflow",
+     "backend_abort_crosses_try_untouched",
+     "try swallows GpuBackend abort"),
+    ("gap6-forced-device-retry",
+     "        if declined then (0, .backendAbort .kernelDeclined)",
+     "        if declined then (1, .ok 0)",
+     "forced_device_decline_never_retries_host",
+     "forced-device decline silently retries on host"),
+    ("gap6-oom-returns-empty",
+     "  if oom then (0, .backendAbort .outOfMemory)",
+     "  if oom then (0, .ok 0)",
+     "gpu_oom_never_fabricates_empty_or_arith",
+     "GPU allocation OOM fabricates empty buffer"),
+]
+pattern_mutants = [
     ("gap5-partial-failure-wild",
      "      if inspected then",
      "      if false then",
@@ -369,11 +388,8 @@ gap_mutants = [
      "  checkGap5Match arms",
      "whole_result_forwarding_accepted",
      "forwarding a whole Result is rejected"),
-    ("gap6-try-swallows-gpu",
-     "  | .backendAbort f => .backendAbort f",
-     "  | .backendAbort _ => .successOfArithFail .overflow",
-     "backend_abort_crosses_try_untouched",
-     "try swallows GpuBackend abort"),
+]
+recursion_mutants = [
     ("gap7-whole-call-descends",
      "  | .onWhole => false",
      "  | .onWhole => true",
@@ -394,16 +410,6 @@ gap_mutants = [
      "      | true => descend b z k (q + 1)\n",
      "strict_bounded_descent_terminates",
      "descent that does not step down accepted"),
-    ("gap6-forced-device-retry",
-     "        if declined then (0, .backendAbort .kernelDeclined)",
-     "        if declined then (1, .ok 0)",
-     "forced_device_decline_never_retries_host",
-     "forced-device decline silently retries on host"),
-    ("gap6-oom-returns-empty",
-     "  if oom then (0, .backendAbort .outOfMemory)",
-     "  if oom then (0, .ok 0)",
-     "gpu_oom_never_fabricates_empty_or_arith",
-     "GPU allocation OOM fabricates empty buffer"),
 ]
 workflow_mutants = [
     ("workflow-foreign-settles",
@@ -503,6 +509,8 @@ spec_txt = (here / "SpecConsistencyProofs.lean").read_text()
 try_finally_txt = (here / "TryFinallyProofs.lean").read_text()
 doc_audit_txt = (here / "DocAuditProofs.lean").read_text()
 gap_txt = (here / "GapResolutionProofs.lean").read_text()
+pattern_txt = (here / "FailurePatternProofs.lean").read_text()
+recursion_txt = (here / "RecursionDescentProofs.lean").read_text()
 workflow_txt = (here / "WorkflowProofs.lean").read_text()
 multi_use_txt = (here / "MultiDeferredAndUseProofs.lean").read_text()
 for src_txt, mname, old, new, theorem, why in (
@@ -511,6 +519,8 @@ for src_txt, mname, old, new, theorem, why in (
     + [(doc_audit_txt, *m) for m in doc_audit_mutants]
     + [(try_finally_txt, *m) for m in try_finally_mutants]
     + [(gap_txt, *m) for m in gap_mutants]
+    + [(pattern_txt, *m) for m in pattern_mutants]
+    + [(recursion_txt, *m) for m in recursion_mutants]
     + [(workflow_txt, *m) for m in workflow_mutants]
     + [(multi_use_txt, *m) for m in multi_use_mutants]
 ):
