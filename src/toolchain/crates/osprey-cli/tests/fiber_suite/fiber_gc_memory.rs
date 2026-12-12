@@ -311,7 +311,12 @@ fn case_fault(
         ));
     };
     signal_runner(signal, runner)?;
-    drop(child.wait());
+    if !poll(|| matches!(child.try_wait(), Ok(Some(_))), REAP_BUDGET) {
+        return Ok((
+            Some(pid),
+            Some("the runner did not exit after receiving the signal".to_string()),
+        ));
+    }
     let gone = || match Command::new("kill").arg("-0").arg(pid.to_string()).output() {
         Ok(run) => !run.status.success(),
         Err(_) => false, // cannot probe: treat the program as alive and keep waiting
@@ -359,9 +364,9 @@ fn program_pid(runner: u32) -> Option<u32> {
         .filter_map(|line| {
             let mut cols = line.split_whitespace();
             let pid = cols.next()?.parse::<u32>().ok()?;
-            let ppid = cols.next()?.parse::<u32>().ok()?;
+            let parent = cols.next()?.parse::<u32>().ok()?;
             let stat = cols.next()?;
-            (ppid == runner && !stat.starts_with('Z')).then_some(pid)
+            (parent == runner && !stat.starts_with('Z')).then_some(pid)
         })
         .collect();
     match pids.as_slice() {
@@ -383,7 +388,7 @@ fn signal_runner(signal: &str, runner: u32) -> io::Result<()> {
 }
 
 /// Whether `just` turns true within `budget`, polled every `POLL`.
-fn poll(just: impl Fn() -> bool, budget: Duration) -> bool {
+fn poll(mut just: impl FnMut() -> bool, budget: Duration) -> bool {
     let deadline = Instant::now() + budget;
     while Instant::now() < deadline {
         if just() {
