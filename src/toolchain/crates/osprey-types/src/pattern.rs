@@ -48,20 +48,11 @@ fn starts_uppercase(name: &str) -> bool {
 }
 
 impl Checker {
-    /// Which parts of the discriminant are erased: the whole value, or a
-    /// `Result`'s `Success` or `Error` payload.
+    /// Whether the top-level match scrutinee is erased `any`. Nested erased
+    /// slots at any depth are tracked per pattern node in `erased_patterns`.
     fn erasure(&mut self, disc: &Type) -> usefulness::Erasure {
-        let exposed = self.ctx.expose(disc);
-        let args = match &exposed {
-            Type::Con { name, args } if name == names::RESULT => args.clone(),
-            _ => Vec::new(),
-        };
-        let mut erased =
-            |ty: Option<&Type>| ty.is_some_and(|ty| self.ctx.expose(ty).is_named(names::ANY));
         usefulness::Erasure {
-            whole: exposed.is_named(names::ANY),
-            success: erased(args.first()),
-            error: erased(args.get(1)),
+            whole: self.ctx.expose(disc).is_named(names::ANY),
         }
     }
 
@@ -71,6 +62,7 @@ impl Checker {
             .value_carries_capability(value, env)
             .map(|(cap, _)| cap);
         let previous_patterns = std::mem::take(&mut self.result_patterns);
+        let previous_erased = std::mem::take(&mut self.erased_patterns);
         let result = self.ctx.fresh();
         let bodies = arms
             .iter()
@@ -81,14 +73,15 @@ impl Checker {
         self.check_failure_coverage(arms, erasure);
         if arms
             .iter()
-            .any(|arm| usefulness::nested(&arm.pattern, erasure))
+            .any(|arm| usefulness::nested(&arm.pattern, &self.erased_patterns))
         {
-            self.check_nested_match(arms, erasure);
+            self.check_nested_match(&disc, arms, erasure);
         } else {
             self.check_exhaustive(&disc, arms);
             self.check_redundant_arms(arms, &disc);
         }
         self.result_patterns = previous_patterns;
+        self.erased_patterns = previous_erased;
         result
     }
 
@@ -159,6 +152,11 @@ impl Checker {
     }
 
     fn bind_pattern(&mut self, pattern: &Pattern, disc: &Type, local: &mut TypeEnv) {
+        if self.ctx.expose(disc).is_named(names::ANY) {
+            let _ = self
+                .erased_patterns
+                .insert(std::ptr::from_ref(pattern).addr());
+        }
         if self.reject_reading_erased(pattern, disc, local) {
             return;
         }

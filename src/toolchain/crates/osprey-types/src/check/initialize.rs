@@ -42,6 +42,7 @@ impl Checker {
             pattern_arm: None,
             failure_binders: Vec::new(),
             result_patterns: HashSet::new(),
+            erased_patterns: HashSet::new(),
             builtins: HashSet::new(),
             source_contracts_validated: false,
             resume_ctx: Vec::new(),

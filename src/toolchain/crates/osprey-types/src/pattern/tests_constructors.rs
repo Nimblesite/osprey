@@ -345,3 +345,91 @@ fn duplicate_variant_arm_is_unreachable() {
         "expected a duplicate-variant unreachable error: {errs:?}"
     );
 }
+
+#[test]
+fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
+    // OF-16 (#553): top-level List matches, nested Result/bool/any elements,
+    // literal or-patterns, and refutable open rows must reject missing arms.
+    for (source, expected) in [
+        (
+            "fn badStrList(xs: List<string>) -> string = match xs {\n  [] => \"empty\"\n  [a, b, ..._] => a + \":\" + b\n}\n",
+            "`[_]`",
+        ),
+        (
+            "fn badSingleEmpty(xs: List<string>) -> string = match xs {\n  [] => \"empty\"\n}\n",
+            "`[_, ..._]`",
+        ),
+        (
+            "fn badSingleCons(xs: List<int>) -> int = match xs {\n  [a, ..._] => a\n}\n",
+            "`[]`",
+        ),
+        (
+            "fn badTwo(xs: List<int>) -> int = match xs {\n  [] => 0\n  [a] => a\n}\n",
+            "`[_, _, ..._]`",
+        ),
+        (
+            "fn badNestedBool(xs: List<bool>) -> int = match xs {\n  [] => 0\n  [true, ..._] => 1\n  [_, true, ..._] => 2\n}\n",
+            "`[false]`",
+        ),
+        (
+            "fn badResList(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n}\n",
+            "Failure",
+        ),
+        (
+            "fn badResListWild(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  _ => 0\n}\n",
+            "without explicitly handling it",
+        ),
+        (
+            "fn badAnyList(xs: List<any>) -> string = match xs {\n  [] => \"empty\"\n  [n: int, ..._] => toString(n)\n}\n",
+            "`[_, ..._]`",
+        ),
+        (
+            "fn badAnyListBool(xs: List<any>) -> int = match xs {\n  [] => 0\n  [true, ..._] => 1\n  [false, ..._] => 2\n}\n",
+            "`[_, ..._]`",
+        ),
+        (
+            "fn badAnyOpt(x: Option<any>) -> string = match x {\n  None => \"none\"\n  Some { value: n: int } => toString(n)\n}\n",
+            "Some",
+        ),
+        (
+            "fn badAnyOptBool(x: Option<any>) -> int = match x {\n  None => 0\n  Some { value: true } => 1\n  Some { value: false } => 2\n}\n",
+            "Some",
+        ),
+        (
+            "type Box<T> = Box { v: T }\nfn badAnyBox(b: Box<any>) -> int = match b {\n  Box { v: n: int } => n\n}\n",
+            "Box",
+        ),
+        (
+            "fn badResAnyBool(r: Result<any, string>) -> int = match r {\n  Success { value: true } => 1\n  Success { value: false } => 2\n  Failure { error: _ } => 3\n}\n",
+            "Success { value: _ }",
+        ),
+        (
+            "fn badOrInt(n: int) -> string = match n {\n  1 | 2 => \"small\"\n}\n",
+            "does not cover every value",
+        ),
+        (
+            "fn badOrStr(s: string) -> int = match s {\n  \"a\" | \"b\" => 1\n}\n",
+            "does not cover every value",
+        ),
+        (
+            "type Rec = { a: int, b: int }\nfn badOpenRow(r: Rec) -> int = match r {\n  { a: 1, .. } => 1\n}\n",
+            "no arm",
+        ),
+        (
+            "fn redundantList(xs: List<int>) -> int = match xs {\n  [] => 0\n  [a, ..._] => a\n  [x] => x\n}\n",
+            "can never run",
+        ),
+    ] {
+        bad_with(source, expected);
+    }
+    // Exhaustive controls stay accepted across every form.
+    ok("type Rec = { a: int, b: int }\n\
+        fn listBoth(xs: List<string>) -> string = match xs {\n  [] => \"empty\"\n  [h, ..._] => h\n}\n\
+        fn listReversed(xs: List<int>) -> int = match xs {\n  [h, ..._] => h\n  [] => 0\n}\n\
+        fn listLengths(xs: List<int>) -> int = match xs {\n  [] => 0\n  [a] => a\n  [a, b, ..._] => wrapAdd(a, b)\n}\n\
+        fn listBool(xs: List<bool>) -> int = match xs {\n  [] => 0\n  [true, ..._] => 1\n  [false, ..._] => 2\n}\n\
+        fn listRes(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  [Failure { error: _ }, ..._] => -1\n}\n\
+        fn listAny(xs: List<any>) -> string = match xs {\n  [] => \"empty\"\n  [n: int, ..._] => toString(n)\n  [_, ..._] => \"other\"\n}\n\
+        fn orInt(n: int) -> string = match n {\n  1 | 2 => \"small\"\n  _ => \"other\"\n}\n\
+        fn openRow(r: Rec) -> int = match r {\n  { a: 1, .. } => 1\n  { a, .. } => a\n}\n");
+}

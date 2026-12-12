@@ -235,6 +235,8 @@ pub(crate) struct Checker {
     pub(crate) pattern_arm: Option<Position>,
     pub(crate) failure_binders: Vec<(Position, String, Type)>,
     pub(crate) result_patterns: HashSet<usize>,
+    /// Pattern nodes bound against an erased `any` scrutinee at any nesting depth.
+    pub(crate) erased_patterns: HashSet<usize>,
     /// The built-in function names — user code may not redefine these.
     builtins: HashSet<String>,
     /// Source mutation boundaries were already checked before static discharge.

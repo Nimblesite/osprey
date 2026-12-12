@@ -11,15 +11,16 @@ use matrix::{
     alternative_checks, column_heads, default_rows, expand, prepend, rebuild, specialize,
 };
 
+use super::exhaustive::open_scalar;
 use super::is_result_variant;
 use crate::check::Checker;
 use crate::error::TypeError;
-use crate::ty::names;
+use crate::ty::{names, Type};
 use osprey_ast::{Expr, MatchArm, Pattern};
+use std::collections::HashSet;
 
-/// The value space a pattern covers: everything, one constructor applied to
-/// the spaces of its slots, or one value of an unbounded domain (a number,
-/// string or list) that no finite set of arms covers, keyed and spelled.
+/// Value space covered by a pattern: wildcard, constructor with slot spaces,
+/// or an opaque value of an unbounded domain, keyed and spelled.
 #[derive(Clone)]
 enum Space {
     Any,
@@ -45,56 +46,43 @@ impl Space {
 /// A matrix row: one space per column.
 type Row = Vec<Space>;
 
-/// The constructor name a closed row pattern is analysed under: its fields,
-/// sorted, so `{ x, y }` and `{ y, x }` are one shape.
+/// Sorted-field row constructor prefixes (`{` closed, `..{` open).
 const ROW: &str = "{";
 const OPEN_ROW: &str = "..{";
 
-/// The two list constructors the analysis reads `[…]` patterns as.
+/// List constructors (`[]` and `::`).
 const LIST_NIL: &str = "[]";
 const LIST_CONS: &str = "::";
 
-/// Which parts of a scrutinee are erased `any`: the whole value, or the
-/// payload of its `Success` or `Error` side. A checked arm over an
-/// erased part tests the value's type tag, so it covers only that type
-/// ([TYPE-ANY-REIFIED], [PATTERN-NESTED]).
+/// Whether the top-level match scrutinee is erased `any`.
 #[derive(Clone, Copy, Default)]
 pub(super) struct Erasure {
     pub(super) whole: bool,
-    pub(super) success: bool,
-    pub(super) error: bool,
 }
 
-impl Erasure {
-    /// The erasure of a `Result` variant's payload slot.
-    fn payload(self, variant: &str) -> Self {
-        let erased = if variant == "Success" {
-            self.success
-        } else {
-            self.error
-        };
-        Self {
-            whole: erased,
-            ..Self::default()
-        }
-    }
+/// Whether a slot tests a value: non-irrefutable syntax or an erased `any` check.
+fn refutable_slot(slot: &Pattern, erased: &HashSet<usize>) -> bool {
+    let checked = matches!(
+        slot,
+        Pattern::TypeAnnotated { .. } | Pattern::Structural { .. } | Pattern::Literal(_)
+    );
+    !slot.is_irrefutable()
+        || (checked
+            && erased.contains(&std::ptr::from_ref(slot).addr())
+            && !Checker::selects_every_erased(slot))
 }
 
-/// Whether a pattern tests a value below its top: a constructor slot or a row
-/// field that is not a binding or `_`, or a checked scalar slot over an
-/// erased `Result` payload.
-pub(super) fn nested(pattern: &Pattern, erasure: Erasure) -> bool {
+/// Whether a pattern requires Maranget matrix analysis: or-patterns, list
+/// patterns (`[]`/`::`), or a constructor/row with any refutable slot.
+pub(super) fn nested(pattern: &Pattern, erased: &HashSet<usize>) -> bool {
     match pattern {
-        Pattern::Or(_) => true,
-        Pattern::Constructor {
-            name, sub_patterns, ..
-        } if is_result_variant(name) && erasure.payload(name).whole => sub_patterns
-            .iter()
-            .any(|slot| !slot.is_irrefutable() || super::erased_type::checked_type(slot).is_some()),
+        Pattern::Or(_) | Pattern::List { .. } => true,
         Pattern::Constructor { sub_patterns, .. } => {
-            sub_patterns.iter().any(|slot| !slot.is_irrefutable())
+            sub_patterns.iter().any(|slot| refutable_slot(slot, erased))
         }
-        Pattern::Structural { fields, .. } => fields.iter().any(|(_, slot)| !slot.is_irrefutable()),
+        Pattern::Structural { fields, .. } => {
+            fields.iter().any(|(_, slot)| refutable_slot(slot, erased))
+        }
         _ => false,
     }
 }
@@ -102,7 +90,7 @@ pub(super) fn nested(pattern: &Pattern, erasure: Erasure) -> bool {
 impl Checker {
     /// Reject each arm earlier arms already cover, then a match some value
     /// escapes, naming one such value.
-    pub(super) fn check_nested_match(&mut self, arms: &[MatchArm], erasure: Erasure) {
+    pub(super) fn check_nested_match(&mut self, disc: &Type, arms: &[MatchArm], erasure: Erasure) {
         let erased = erasure.whole;
         let rows: Vec<Row> = arms
             .iter()
@@ -119,21 +107,42 @@ impl Checker {
                 self.check_alternatives(earlier, row, erased);
             }
         }
-        // A closed-domain witness names its missing constructor. Erased values always need a catch-all.
-        let witness = self
-            .useful_in(&rows, &[Space::Any], erased)
-            .filter(|witness| erased || !matches!(witness.first(), Some(Space::Any)));
-        if let Some(witness) = witness {
-            let message = if erased {
-                super::ERASED_CATCH_ALL.to_owned()
-            } else {
-                format!(
-                    "This match has no arm for `{}`. Add an arm for it, or a `_` arm.",
-                    self.render_row(&witness)
-                )
-            };
+        if let Some(witness) = self.useful_in(&rows, &[Space::Any], erased)
+            && let Some(message) = self.missing_arm_message(disc, arms, &witness, erased)
+        {
             self.errors.push(TypeError::new(message));
         }
+    }
+
+    fn missing_arm_message(
+        &mut self,
+        disc: &Type,
+        arms: &[MatchArm],
+        witness: &[Space],
+        erased: bool,
+    ) -> Option<String> {
+        if erased {
+            return Some(super::ERASED_CATCH_ALL.to_owned());
+        }
+        if !matches!(witness.first(), Some(Space::Any)) {
+            return Some(format!(
+                "This match has no arm for `{}`. Add an arm for it, or a `_` arm.",
+                self.render_row(witness)
+            ));
+        }
+        let dp = self.scrutinee(disc, arms);
+        if open_scalar(&dp) {
+            return Some(format!(
+                "This match on `{dp}` {}",
+                super::exhaustive::OPEN_SCALAR
+            ));
+        }
+        (self.is_row_scrutinee(&dp)
+            || dp.is_named(names::LIST)
+            || arms
+                .iter()
+                .any(|arm| matches!(arm.pattern, Pattern::Structural { open: true, .. })))
+        .then(|| "This match has no arm for `_`. Add a `_` arm for the rest.".to_owned())
     }
 
     /// Reject each alternative of a reachable arm that the earlier arms, or
@@ -166,10 +175,9 @@ impl Checker {
     }
 
     fn pattern_space(&self, pattern: &Pattern, erasure: Erasure) -> Space {
-        let erased = erasure.whole;
-        let result = self
-            .result_patterns
-            .contains(&std::ptr::from_ref(pattern).addr());
+        let addr = std::ptr::from_ref(pattern).addr();
+        let erased = erasure.whole || self.erased_patterns.contains(&addr);
+        let result = self.result_patterns.contains(&addr);
         match pattern {
             Pattern::Binding(name) if is_result_variant(name) => {
                 let slot = if result {
@@ -182,24 +190,23 @@ impl Checker {
             Pattern::Binding(name) if self.names_variant(name) => {
                 Space::ctor(name.clone(), vec![Space::Any; self.arity(name)])
             }
-            Pattern::TypeAnnotated { name, ty } if erased => {
-                // An invalid annotation provides no coverage of an erased domain.
+            Pattern::TypeAnnotated { name, ty }
+                if erased && !Self::selects_every_erased(pattern) =>
+            {
                 Space::Opaque(format!("{pattern:p}"), format!("{name}: {}", ty.name))
             }
             Pattern::Wildcard | Pattern::TypeAnnotated { .. } | Pattern::Binding(_) => Space::Any,
-            Pattern::Literal(literal) => literal_space(literal),
+            Pattern::Literal(literal) => literal_space(literal, erased),
             Pattern::List { elements, rest } => self.list_space(elements, rest.is_some()),
             Pattern::Constructor {
                 name,
                 fields,
                 sub_patterns,
-            } => self.constructor_space(name, fields, sub_patterns, erasure, result),
+            } => self.constructor_space(name, fields, sub_patterns, result),
             Pattern::Structural { .. } if erased => {
                 Space::Opaque(format!("{pattern:p}"), "{ .. }".to_owned())
             }
             Pattern::Structural { fields, open } => self.row_space(fields, *open),
-            // An or-pattern directly inside another is spliced in, so every
-            // alternative is checked in its own context ([PATTERN-OR-EXHAUSTIVE]).
             Pattern::Or(alternatives) => Space::Or(
                 alternatives
                     .iter()
@@ -234,13 +241,10 @@ impl Checker {
         name: &str,
         fields: &[String],
         slots: &[Pattern],
-        erasure: Erasure,
         observed_result: bool,
     ) -> Space {
         if is_result_variant(name) {
-            let payload = slots.first().map_or(Space::Any, |slot| {
-                self.pattern_space(slot, erasure.payload(name))
-            });
+            let payload = slots.first().map_or(Space::Any, |slot| self.space(slot));
             let slot = if !observed_result {
                 ResultSlot::Other
             } else if fields.is_empty() && slots.is_empty() {
@@ -276,12 +280,15 @@ impl Checker {
     fn row_space(&self, fields: &[(String, Pattern)], open: bool) -> Space {
         let mut sorted: Vec<&(String, Pattern)> = fields.iter().collect();
         sorted.sort_by(|a, b| a.0.cmp(&b.0));
+        let args: Vec<Space> = sorted.iter().map(|(_, slot)| self.space(slot)).collect();
+        if open && args.iter().all(|arg| matches!(arg, Space::Any)) {
+            return Space::Any;
+        }
         let name = sorted
             .iter()
             .map(|(field, _)| field.as_str())
             .collect::<Vec<_>>()
             .join(",");
-        let args = sorted.iter().map(|(_, slot)| self.space(slot)).collect();
         let prefix = if open { OPEN_ROW } else { ROW };
         Space::ctor(format!("{prefix}{name}"), args)
     }
@@ -442,21 +449,16 @@ impl Checker {
     }
 }
 
-/// A chain of list cells spelled as the list pattern it is: `[a, b]` when it
-/// ends in `[]`, `[a, ..._]` when its tail is open.
 fn render_list(space: &Space, render: &dyn Fn(&Space) -> String) -> String {
-    let mut shown = Vec::new();
-    let mut cell = space;
+    let (mut shown, mut cell) = (Vec::new(), space);
     loop {
         match cell {
             Space::Ctor(name, args, _) if name == LIST_CONS => {
                 if let Some(head) = args.first() {
                     shown.push(render(head));
                 }
-                match args.get(1) {
-                    Some(tail) => cell = tail,
-                    None => break,
-                }
+                let Some(tail) = args.get(1) else { break };
+                cell = tail;
             }
             Space::Ctor(name, ..) if name == LIST_NIL => break,
             _ => {
@@ -483,9 +485,10 @@ fn labelled(
     format!("{prefix}{{ {} }}", slots.join(", "))
 }
 
-fn literal_space(literal: &Expr) -> Space {
+fn literal_space(literal: &Expr, erased: bool) -> Space {
     let shown = match literal {
-        Expr::Bool(value) => return Space::ctor(value.to_string(), Vec::new()),
+        Expr::Bool(value) if !erased => return Space::ctor(value.to_string(), Vec::new()),
+        Expr::Bool(value) => value.to_string(),
         Expr::Integer(value) => value.to_string(),
         Expr::Float(value) => value.to_string(),
         Expr::Str(text) => format!("{text:?}"),
