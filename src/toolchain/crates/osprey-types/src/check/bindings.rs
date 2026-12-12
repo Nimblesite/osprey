@@ -37,8 +37,9 @@ impl Checker {
                 .push(((self.current_fn.clone(), p), binding_ty.clone()));
         }
         if self.current_fn.is_none() {
+            let key = pos.map(|p| (p.line, p.column));
             self.top_level_let_tys
-                .push((name.to_owned(), binding_ty.clone()));
+                .push(((name.to_owned(), key), binding_ty.clone()));
         }
         // A let-bound value carries obligations exactly as a named function
         // does: quantifying a variable that still holds a pending arithmetic

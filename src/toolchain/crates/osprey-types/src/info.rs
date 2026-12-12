@@ -84,6 +84,10 @@ pub struct OpType {
     pub mode: osprey_ast::OperationMode,
 }
 
+/// Key for a file-scope `let` binding: linkage name paired with its source
+/// `(line, column)` when known.
+pub(crate) type TopLevelLetKey = (String, Option<(u32, u32)>);
+
 /// Everything the code generator needs from inference: per-function signatures
 /// (fully resolved against the final substitution), constructor layouts and
 /// union memberships.
@@ -108,8 +112,10 @@ pub struct ProgramTypes {
     pub(crate) lambdas: SiteTable,
     /// `let` binding source position → its resolved runtime representation.
     pub(crate) lets: SiteTable,
-    /// File-scope `let` binding name → its resolved runtime representation (#509).
-    pub(crate) top_level_lets: Arc<HashMap<String, Type>>,
+    /// File-scope `let` binding `(name, position)` → its resolved runtime
+    /// representation (#509), distinguishing both cross-file constants sharing
+    /// a line/column and sibling file-scope lambdas sharing a local name.
+    pub(crate) top_level_lets: Arc<HashMap<TopLevelLetKey, Type>>,
     /// Original binding types, shared unchanged by backend specialization and layout conversion.
     pub(crate) source_lets: Arc<SiteTable>,
     /// Pattern binder and lambda parameter types. Implements [LSP-HOVER-BINDERS].
@@ -335,9 +341,10 @@ impl ProgramTypes {
         self.lets.get(function, position)
     }
 
-    /// Like [`Self::let_type`], preferring the binding's unique linkage name at
-    /// file scope (`function.is_none()`) so hoisted module constants from
-    /// different files sharing a `(line, column)` never collide (#509).
+    /// Like [`Self::let_type`], preferring `(name, position)` at file scope
+    /// (`function.is_none()`) so hoisted module constants from different files
+    /// sharing a `(line, column)` (#509) AND sibling file-scope lambdas reusing
+    /// a local variable name never collide.
     #[must_use]
     pub fn let_type_named(
         &self,
@@ -345,10 +352,15 @@ impl ProgramTypes {
         name: &str,
         position: Option<osprey_ast::Position>,
     ) -> Option<&Type> {
-        if function.is_none()
-            && let Some(ty) = self.top_level_lets.get(name)
-        {
-            return Some(ty);
+        if function.is_none() {
+            let pos_key = position.map(|p| (p.line, p.column));
+            if let Some(ty) = self
+                .top_level_lets
+                .get(&(name.to_owned(), pos_key))
+                .or_else(|| self.top_level_lets.get(&(name.to_owned(), None)))
+            {
+                return Some(ty);
+            }
         }
         self.lets.get(function, position)
     }
@@ -525,5 +537,36 @@ mod site_table_tests {
         assert_eq!(table.get(None, Some(at(SHARED))), Some(&Type::float()));
         assert_eq!(table.values().count(), 1);
         assert!(!table.is_empty());
+    }
+
+    /// `let_type_named` disambiguates both cross-file hoisted constants sharing
+    /// a position (#509) and sibling file-scope bindings sharing a short name.
+    #[test]
+    fn top_level_let_lookup_distinguishes_name_and_position() {
+        let mut map = super::HashMap::new();
+        drop(map.insert(("M1::c".to_owned(), Some((1, 0))), Type::int()));
+        drop(map.insert(("M2::c".to_owned(), Some((1, 0))), Type::string()));
+        drop(map.insert(("a".to_owned(), Some((10, 4))), Type::list(Type::int())));
+        drop(map.insert(("a".to_owned(), Some((20, 4))), Type::prim("any")));
+        let info = super::ProgramTypes {
+            top_level_lets: map.into(),
+            ..super::ProgramTypes::default()
+        };
+        assert_eq!(
+            info.let_type_named(None, "M1::c", Some(at((1, 0)))),
+            Some(&Type::int())
+        );
+        assert_eq!(
+            info.let_type_named(None, "M2::c", Some(at((1, 0)))),
+            Some(&Type::string())
+        );
+        assert_eq!(
+            info.let_type_named(None, "a", Some(at((10, 4)))),
+            Some(&Type::list(Type::int()))
+        );
+        assert_eq!(
+            info.let_type_named(None, "a", Some(at((20, 4)))),
+            Some(&Type::prim("any"))
+        );
     }
 }

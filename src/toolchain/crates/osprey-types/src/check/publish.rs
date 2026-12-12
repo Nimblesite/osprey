@@ -78,13 +78,13 @@ fn published_capabilities(checker: &Checker) -> HashMap<(u32, u32), String> {
 }
 
 /// Runtime layouts for file-level bindings shared across functions.
-fn published_top_level_lets(checker: &Checker) -> HashMap<String, Type> {
+fn published_top_level_lets(checker: &Checker) -> HashMap<crate::info::TopLevelLetKey, Type> {
     checker
         .top_level_let_tys
         .iter()
-        .map(|(name, ty)| {
+        .map(|(key, ty)| {
             let resolved = checker.ctx.apply(ty);
-            (name.clone(), runtime_site_type(&checker.ctx, &resolved))
+            (key.clone(), runtime_site_type(&checker.ctx, &resolved))
         })
         .collect()
 }
