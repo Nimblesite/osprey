@@ -1,0 +1,3 @@
+16:8: The handler arm `Ask.ask` may run forever: Osprey cannot prove that the code it calls terminates. Move that work out of it, or call only code that terminates (an `extern` declared `![]`).
+14:0: The C callback may run forever: Osprey cannot prove that the code it calls terminates. Move that work out of it, or call only code that terminates (an `extern` declared `![]`).
+15:4: The `finally` clause may run forever: Osprey cannot prove that the code it calls terminates. Move that work out of it, or call only code that terminates (an `extern` declared `![]`).
