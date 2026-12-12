@@ -131,7 +131,7 @@ fn endApp() ![Out, Term] = {
     perform Out.line("\e[?25h" + green("  goodbye!"))
 }
 
-fn loop() ![Out, Term, Net, Model] = {
+fn loop() ![Out, Term, Net, Model, div] = {
     draw()
     match perform Term.readKey() {
         Success { value } => dispatch(value)
@@ -139,7 +139,7 @@ fn loop() ![Out, Term, Net, Model] = {
     }
 }
 
-fn dispatch(key) ![Out, Term, Net, Model] = match key {
+fn dispatch(key) ![Out, Term, Net, Model, div] = match key {
     "q" | "Esc"   => endApp()
     "j" | "Down"  => step(1)
     "k" | "Up"    => step(dec(0))
@@ -148,14 +148,14 @@ fn dispatch(key) ![Out, Term, Net, Model] = match key {
     _       => loop()
 }
 
-fn step(delta) ![Out, Term, Net, Model] = {
+fn step(delta) ![Out, Term, Net, Model, div] = {
     perform Model.moveSel(delta)
     loop()
 }
 
 // Run an effectful action, then re-enter the loop (sequences a Unit action
 // before the recursive call without a statement-level side effect in `match`).
-fn continueAfter(_done) ![Out, Term, Net, Model] = loop()
+fn continueAfter(_done) ![Out, Term, Net, Model, div] = loop()
 
 // ---- INTERPRETATION: the only place real I/O and client state live ---------
 fn diagFile() = "/tmp/osprey_tui.log"

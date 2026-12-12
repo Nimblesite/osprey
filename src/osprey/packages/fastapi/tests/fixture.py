@@ -332,7 +332,7 @@ def sum_second(first, second):
                 case Success(value=total):
                     return E.json_response(200, JsonObject([JsonMember("sum", JsonInt(total))]), "")
                 case Failure(error=error):
-                    return failed(500, error)
+                    return failed(500, toString(error))
         case _:
             return failed(500, "Expected second number")
 

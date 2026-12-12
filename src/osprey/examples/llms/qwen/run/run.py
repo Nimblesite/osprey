@@ -144,8 +144,7 @@ def read_line():
 
 
 def run():
-    with Qwen3_5Device.wrapping:
-        return andThen(job(read_line(), read_line(), read_line()), lambda j: answered(j))
+    return Qwen3_5Device.guarded(lambda: andThen(job(read_line(), read_line(), read_line()), lambda j: answered(j)))
 
 
 def main():
