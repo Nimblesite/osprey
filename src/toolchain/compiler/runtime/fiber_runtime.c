@@ -17,13 +17,11 @@
 
 #include "effects_runtime.h"
 #include "fiber_api.h"
+#include "fiber_deadline.h"
 #include "memory_hooks.h"
 #include "memory_parked_wait.h"
 #include "osprey_thread.h"
 #include "profiler_runtime.h"
-
-// Fiber runtime implementation in C for linking with LLVM-generated code
-
 #include "handle_lifetime.h"
 
 typedef struct Fiber {
@@ -45,7 +43,7 @@ typedef struct Fiber {
   bool timed;
   bool committed;
   bool expired;
-  int64_t cutoff_ms;
+  FiberDeadline cutoff;
   int64_t (*deadline_failure)(void);
   bool running; // sequential only: on some stack below this one, not finished
   pthread_mutex_t mutex;
@@ -94,23 +92,19 @@ static Fiber *queue_tail;
 // The fiber whose thread this is; NULL on a thread no fiber owns.
 static _Thread_local Fiber *thread_fiber;
 
-#if defined(OSPREY_FIBER_TEST_CLOCK)
-extern int64_t fiber_test_monotonic_millis(void);
-#define fiber_clock_millis fiber_test_monotonic_millis
-#else
-extern int64_t osprey_monotonic_millis(void);
-#define fiber_clock_millis osprey_monotonic_millis
-#endif
+static inline bool fiber_deadline_expired_fast(void) {
+  Fiber *f = thread_fiber;
+  return f && f->timed && !f->committed && f->expired;
+}
 
 static int64_t deadline_remaining(void) {
-  Fiber *fiber = thread_fiber;
-  if (!fiber || !fiber->timed || fiber->committed) return -1;
-  if (fiber->expired) return 0;
-  return fiber_ms_left(fiber_clock_millis(), fiber->cutoff_ms);
+  Fiber *f = thread_fiber;
+  return f ? fiber_state_remaining_ms(f->timed, f->committed, &f->expired, f->cutoff) : -1;
 }
 
 int64_t fiber_deadline_reached(void) {
-  return deadline_remaining() == 0;
+  Fiber *f = thread_fiber;
+  return f ? fiber_state_reached(f->timed, f->committed, &f->expired, f->cutoff) : 0;
 }
 
 // [ERR-DEADLINE] The commit poll decides once. Cleanup after a commit cannot
@@ -331,7 +325,7 @@ static void schedule(Fiber *fiber) {
 // program spawning in a loop keeps only the fibers it can still await.
 // [CONCURRENCY-SPAWN-AWAIT] [CONCURRENCY-FIBER-LIFETIME]
 static Fiber *fiber_start(int64_t (*env_fn)(void *), void *env, bool result_managed,
-                          const int64_t *deadline, int64_t (*deadline_failure)(void),
+                          const FiberDeadline *deadline, int64_t (*deadline_failure)(void),
                           size_t *refused) {
   *refused = 0;
   held_reclaim();
@@ -340,7 +334,7 @@ static Fiber *fiber_start(int64_t (*env_fn)(void *), void *env, bool result_mana
   if (fiber) {
     if (deadline) {
       fiber->timed = true;
-      fiber->cutoff_ms = *deadline;
+      fiber->cutoff = *deadline;
       fiber->deadline_failure = deadline_failure;
     }
     schedule(fiber);
@@ -363,7 +357,7 @@ Fiber *fiber_spawn_env(int64_t (*fn)(void *), void *env) {
 // of handing back a handle the program would carry on with (#359)
 // [MEM-REFUSED-STOP]. NULL for a NULL body, which compiled code never passes.
 static void *spawn_managed(int64_t (*fn)(void *), void *env, int64_t result_managed,
-                           const int64_t *deadline, int64_t (*deadline_failure)(void)) {
+                           const FiberDeadline *deadline, int64_t (*deadline_failure)(void)) {
   HeldHandle *handle = held_handle_new(OSP_MEM_FIBER_HANDLE, "spawn");
   size_t refused = 0;
   handle->held = (Held *)fiber_start(fn, env, result_managed != 0, deadline, deadline_failure,
@@ -385,7 +379,7 @@ void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_man
 void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed,
                             int64_t budget_ms, int64_t (*deadline_failure)(void)) {
   if (!deadline_failure) return NULL;
-  int64_t deadline = fiber_cutoff_ms(fiber_clock_millis(), budget_ms);
+  FiberDeadline deadline = fiber_deadline_from_budget(budget_ms);
   return spawn_managed(fn, env, result_managed, &deadline, deadline_failure);
 }
 

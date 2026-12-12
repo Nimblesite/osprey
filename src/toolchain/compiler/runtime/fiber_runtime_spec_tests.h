@@ -1,6 +1,60 @@
 // Spec-driven permutations for fibers, included by fiber_runtime_tests.c
 // [ERR-DEADLINE] Keep the clock fixed until the body enters, so starting a
 // thread late cannot make a test pass without reaching the blocking operation.
+static int64_t commit_timed_value(void *env) {
+  (void)env;
+  atomic_store(&deadline_test_tick, 29);
+  assert(!fiber_deadline_reached());
+  assert(fiber_commit_result() == 1);
+  atomic_store(&deadline_test_tick, 30);
+  assert(fiber_commit_result() == 1 && !fiber_deadline_reached());
+  return -1;
+}
+
+static int64_t commit_at_deadline(void *env) {
+  (void)env;
+  atomic_store(&deadline_test_tick, 30);
+  assert(fiber_commit_result() == 0);
+  assert(fiber_deadline_reached());
+  return -1;
+}
+
+static int64_t deadline_failure_value(void) { return INT64_MIN; }
+
+static void assert_expired_before_entry(int64_t budget) {
+  atomic_store(&ran_unawaited, false);
+  void *handle = fiber_spawn_env_timed(sets_a_flag, NULL, 0, budget, deadline_failure_value);
+  assert(handle != NULL);
+  assert(fiber_await(handle) == INT64_MIN);
+  assert(fiber_await(handle) == INT64_MIN && !atomic_load(&ran_unawaited));
+}
+
+static void test_timed_fiber_commit_and_expiry(void) {
+  assert(fiber_cutoff_ms(20, INT64_MIN) == 20);
+  assert(fiber_cutoff_ms(20, 15) == 35);
+  assert(fiber_cutoff_ms(INT64_MAX - 1, 2) == INT64_MAX);
+  assert(fiber_ms_left(INT64_MAX - 1, INT64_MAX) == 1);
+  assert(fiber_ms_left(INT64_MAX, INT64_MAX) == 0);
+  assert(fiber_ms_left(-1, 35) == 0);
+  for (unsigned deterministic = 0; deterministic < 2; deterministic++) {
+    assert(fiber_set_deterministic_mode(deterministic != 0) == 0);
+    assert_expired_before_entry(INT64_MIN);
+    assert_expired_before_entry(-1);
+    assert_expired_before_entry(0);
+    atomic_store(&deadline_test_tick, 20);
+    void *handle = fiber_spawn_env_timed(commit_timed_value, NULL, 0, 10, deadline_failure_value);
+    assert(handle != NULL);
+    assert(fiber_await(handle) == -1);
+    assert(fiber_await(handle) == -1);
+    atomic_store(&deadline_test_tick, 20);
+    void *tied = fiber_spawn_env_timed(commit_at_deadline, NULL, 0, 10, deadline_failure_value);
+    assert(tied != NULL && fiber_await(tied) == INT64_MIN);
+    assert(fiber_await(tied) == INT64_MIN);
+    atomic_store(&deadline_test_tick, -1);
+  }
+  assert(fiber_set_deterministic_mode(false) == 0);
+}
+
 enum { DEADLINE_RECV, DEADLINE_SEND, DEADLINE_SELECT, DEADLINE_SELECT_BOUNDED };
 
 typedef struct {
@@ -26,7 +80,95 @@ static int64_t block_on_channel(void *raw) {
   return 17;
 }
 
+typedef struct {
+  void *channel;
+  int64_t kind;
+  int64_t word;
+  int64_t timeout_ms;
+  int64_t chosen;
+  int64_t received;
+  _Atomic bool holder_locked;
+  _Atomic bool victim_entered;
+  _Atomic bool armed;
+  pthread_t holder_thread;
+} SelectCutoffRace;
+
+static SelectCutoffRace *active_select_race = NULL;
+
+static void select_race_clock_hook(void) {
+  SelectCutoffRace *race = active_select_race;
+  if (!race || !atomic_load(&race->armed) || !pthread_equal(pthread_self(), race->holder_thread)) {
+    return;
+  }
+  atomic_store(&race->armed, false);
+  atomic_store(&race->holder_locked, true);
+  while (!atomic_load(&race->victim_entered)) {
+    sched_yield();
+  }
+  struct timespec pause = {0, 5000000}; // 5 ms so victim blocks on channel->mutex
+  nanosleep(&pause, NULL);
+  atomic_store(&deadline_test_tick, 30);
+}
+
+static int64_t select_race_holder(void *raw) {
+  SelectCutoffRace *race = raw;
+  race->holder_thread = pthread_self();
+  atomic_store(&race->armed, true);
+  assert(channel_send(race->channel, 88, 0) == 1);
+  return 0;
+}
+
+static int64_t select_race_victim(void *raw) {
+  SelectCutoffRace *race = raw;
+  race->received = 42;
+  atomic_store(&race->victim_entered, true);
+  race->chosen =
+      channel_select(1, &race->kind, &race->channel, &race->word, &race->received, race->timeout_ms);
+  return 17;
+}
+
+// [ERR-DEADLINE] A ready select arm must recheck the cutoff under the channel
+// lock before mutating the channel when the cutoff passes while waiting on the lock.
+static void test_select_rechecks_cutoff_under_channel_lock(void) {
+  for (int pass = 0; pass < 4; pass++) {
+    void *ch = channel_create(3);
+    assert(ch != NULL && channel_send(ch, 77, 0) == 1);
+    void *managed_box = pass == 3 ? osp_alloc_tagged(sizeof(int64_t), 0) : NULL;
+    SelectCutoffRace race = {
+        .channel = ch,
+        .kind = pass == 1 ? 1 : (pass == 3 ? 2 : 0), // 0=RECV, 1=SEND, 2=SEND_MANAGED
+        .word = pass == 3 ? (int64_t)(uintptr_t)managed_box : 99,
+        .timeout_ms = pass == 2 ? 10 : -1,
+    };
+    active_select_race = &race;
+    atomic_store(&deadline_test_tick, 20);
+    atomic_store(&deadline_test_hook, (void *)select_race_clock_hook);
+    void *holder = fiber_spawn_env_timed(select_race_holder, &race, 0, 1000, deadline_failure_value);
+    assert(holder != NULL);
+    while (!atomic_load(&race.holder_locked)) {
+      sched_yield();
+    }
+    void *victim = pass == 2
+        ? spawn_fiber(select_race_victim, &race)
+        : fiber_spawn_env_timed(select_race_victim, &race, 0, 10, deadline_failure_value);
+    assert(victim != NULL);
+    int64_t awaited = fiber_await(victim);
+    assert(fiber_await(holder) == 0);
+    atomic_store(&deadline_test_hook, NULL);
+    atomic_store(&deadline_test_tick, -1);
+    active_select_race = NULL;
+    assert(race.chosen == 1 && "expired select arm must not mutate channel");
+    assert(race.received == 42);
+    assert(awaited == (pass == 2 ? 17 : INT64_MIN));
+    assert(channel_recv(ch) == 77 && channel_recv(ch) == 88);
+    const int64_t recv_kind = 0, zero = 0;
+    int64_t extra = 0;
+    assert(channel_select(1, &recv_kind, &ch, &zero, &extra, 0) == 1 && "no extra send buffered");
+  }
+}
+
 static void test_timed_channel_waits(void) {
+  test_select_rechecks_cutoff_under_channel_lock();
   for (unsigned sequential = 0; sequential < 2; sequential++) {
     assert(fiber_set_deterministic_mode(sequential != 0) == 0);
     for (int operation = DEADLINE_RECV; operation <= DEADLINE_SELECT_BOUNDED; operation++) {
