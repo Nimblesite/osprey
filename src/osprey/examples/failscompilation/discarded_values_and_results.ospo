@@ -1,10 +1,10 @@
-// Implements [BLOCK-DISCARD] and [ERROR-RESULT-DISCARD] negative test.
+// Exercises [BLOCK-DISCARD] and [ERR-LINT-UNUSED].
 //
-// A statement is evaluated for its effects and its value is thrown away, so
-// only `Unit` may stand in statement position. `let _ =` declares the discard
-// deliberate and answers the first rule — but it cannot answer the second:
-// `_` has no way to consent to losing a `Result`'s error channel, so an
-// unhandled `Result` must still be discharged with `match` or `?:`.
+// A statement discards its value. A non-Unit value such as `twice(21)`
+// is a compilation error. An ignored `Result` raises the `unused-result`
+// diagnostic at the level configured for the project.
+// `let _ =` marks an explicit discard and suppresses `unused-result`
+// for that binding.
 
 fn twice(n) = wrapMul(n, 2)
 fn risky(a, b) = checkedAdd(a, b)
