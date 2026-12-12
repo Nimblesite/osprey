@@ -45,7 +45,8 @@ static void finalize_external(void *body) {
 #define ARC_DUP(h) ((h)->rc = ((h)->rc == INT32_MAX) ? -1 : ((h)->rc + 1))
 
 // dup — probe first: only live ARC objects with a non-negative rc count.
-const bool osp_mem_counts_shared_environments = true;
+void osp_mem_snapshot_hold(void *env) { osp_retain(env); }
+void osp_mem_snapshot_drop(void *env) { osp_release(env); }
 
 void osp_retain(void *o) {
   if (!o) {

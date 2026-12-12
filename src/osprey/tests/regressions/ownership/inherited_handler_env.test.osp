@@ -1,0 +1,66 @@
+// #536 [MEM-OWNERSHIP-STATIC] A spawned fiber performs through a handler it inherited, so the
+// handler's captured environment must live until the last of its installer and its fibers is
+// done. 0.40.2 freed it when the installer returned: ARC and ownership printed `(null)`.
+effect Log {
+    note: fn(int) -> int
+}
+
+/// The fiber performs after `late` has returned.
+fn late(daemon: DaemonToken, ch, suffix) = {
+    let msg = "LATE_" + suffix
+    handle Log {
+        note n => {
+            print("late msg=${msg}")
+            wrapAdd(776, n)
+        }
+    }
+    spawnDaemon(daemon) {
+        let _ = recv(ch)
+        perform Log.note(1)
+    }
+}
+
+/// The fiber finishes before `early` returns.
+fn early(daemon: DaemonToken, suffix) = {
+    let msg = "EARLY_" + suffix
+    handle Log {
+        note n => {
+            print("early msg=${msg}")
+            n
+        }
+    }
+    await(spawnDaemon(daemon) perform Log.note(1))
+}
+
+/// Two fibers share one handler environment with their installer.
+fn twice(daemon: DaemonToken, ch, suffix) = {
+    let msg = "TWICE_" + suffix
+    handle Log {
+        note n => {
+            print("twice msg=${msg}")
+            n
+        }
+    }
+    let a = spawnDaemon(daemon) {
+        let _ = recv(ch)
+        perform Log.note(2)
+    }
+    let b = spawnDaemon(daemon) {
+        let _ = recv(ch)
+        perform Log.note(3)
+    }
+    wrapAdd(await(a), await(b))
+}
+
+fn main(daemon: DaemonToken) = match Channel(3) {
+    Success { value: ch } => {
+        let f = late(daemon, ch, "X")
+        send(ch, 1)
+        let late_result = await(f)
+        print("late result=${late_result}\nearly result=${early(daemon, "Y")}")
+        send(ch, 1)
+        send(ch, 1)
+        print("twice total=${twice(daemon, ch, "Z")}")
+    }
+    Failure { error } => print(error)
+}

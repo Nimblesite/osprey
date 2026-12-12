@@ -1,0 +1,7 @@
+late msg=LATE_X
+early msg=EARLY_Y
+late result=777
+early result=1
+twice msg=TWICE_Z
+twice msg=TWICE_Z
+twice total=5

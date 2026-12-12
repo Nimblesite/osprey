@@ -153,6 +153,7 @@ regressions/issues/self_tail_recursion_constant_stack.test.osp
 regressions/issues/self_tail_recursion_constant_stack.test.ospml
 regressions/issues/string_interpolation_concat_parts.test.osp
 regressions/issues/unannotated_record_string_payload.test.ts
+regressions/ownership/inherited_handler_env.test.osp
 regressions/ownership/list_prepend_chunks.test.osp
 regressions/ownership/param_shadows_generic_fn.test.osp
 regressions/ownership/single_owner.test.osp

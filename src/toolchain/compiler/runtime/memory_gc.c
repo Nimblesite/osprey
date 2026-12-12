@@ -408,7 +408,8 @@ void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
 
 // Reference-count hooks are no-ops under tracing (Bacon/Cheng/Rajan duality):
 // the collector reclaims, so dup/drop carry no work.
-const bool osp_mem_counts_shared_environments = false;
+void osp_mem_snapshot_hold(void *env) { (void)env; }
+void osp_mem_snapshot_drop(void *env) { (void)env; }
 
 void osp_retain(void *o) { (void)o; }
 void osp_retain_body(void *o) { (void)o; }

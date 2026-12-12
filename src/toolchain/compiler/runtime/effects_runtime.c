@@ -481,10 +481,8 @@ struct HandlerSnapshot {
 
 void __osprey_handler_snapshot_free(HandlerSnapshot *snap) {
     if (!snap) return;
-    if (osp_mem_counts_shared_environments) {
-        for (int i = 0; i < snap->count; i++) {
-            osp_release(snap->entries[i].env);
-        }
+    for (int i = 0; i < snap->count; i++) {
+        osp_mem_snapshot_drop(snap->entries[i].env);
     }
     free(snap);
 }
@@ -503,10 +501,8 @@ size_t __osprey_handler_try_snapshot(HandlerSnapshot **out) {
     if (snap == NULL) return bytes;
     snap->count = depth;
     memcpy(snap->entries, g_handler_stack->stack, (size_t)depth * sizeof(HandlerEntry));
-    if (osp_mem_counts_shared_environments) {
-        for (int i = 0; i < depth; i++) {
-            osp_retain(snap->entries[i].env);
-        }
+    for (int i = 0; i < depth; i++) {
+        osp_mem_snapshot_hold(snap->entries[i].env);
     }
     *out = snap;
     return 0;
