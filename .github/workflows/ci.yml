@@ -1651,6 +1651,10 @@ jobs:
           path: ${{ matrix.path }}
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
+      # osprey-macos carries only the binary; the runtime archives it links come from this checkout.
+      - name: C runtime archives
+        if: runner.os == 'macOS'
+        run: make _runtime
       - name: FerroUI's C library at the pinned revision
         uses: actions/cache@v6
         with:
