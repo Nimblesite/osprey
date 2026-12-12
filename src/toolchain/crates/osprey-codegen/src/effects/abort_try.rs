@@ -163,9 +163,7 @@ pub(crate) fn arith_kind_from_tag(cg: &mut Codegen, tag: &str) -> Result<String>
     let is_ovf = cg.emit_reg(format!("icmp eq i64 {tag}, 0"));
     let is_div = cg.emit_reg(format!("icmp eq i64 {tag}, 1"));
     let div_or_rem = cg.emit_reg(format!("select i1 {is_div}, i8* {div}, i8* {rem}"));
-    let kind = cg.emit_reg(format!(
-        "select i1 {is_ovf}, i8* {ovf}, i8* {div_or_rem}"
-    ));
+    let kind = cg.emit_reg(format!("select i1 {is_ovf}, i8* {ovf}, i8* {div_or_rem}"));
     cg.mark_rodata(&kind);
     Ok(kind)
 }
@@ -248,6 +246,13 @@ pub(super) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
         cg.abort.used_abort_exit = true;
         cg.emit("br label %__abort.exit");
         cg.start_block(&non_arith);
+        let is_deadline = cg.emit_reg(format!("icmp eq i64 {tgt}, 1"));
+        let bad_lbl = cg.open_guard(&is_deadline);
+        let dl_pred = cg.cur_block().to_owned();
+        cg.abort.arith_exit_edges.push((dl_pred, String::from("4")));
+        cg.abort.used_abort_exit = true;
+        cg.emit("br label %__abort.exit");
+        cg.start_block(&bad_lbl);
         super::abort_ctx::emit_unhandled_die(cg, "Abort", "unhandled");
         return;
     }
@@ -255,11 +260,7 @@ pub(super) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
     cg.emit(format!("br label %{outer}"));
 }
 
-fn run_cleanup_preserving_abort(
-    cg: &mut Codegen,
-    ctx_p: &str,
-    cleanup: Cleanup<'_>,
-) -> Result<()> {
+fn run_cleanup_preserving_abort(cg: &mut Codegen, ctx_p: &str, cleanup: Cleanup<'_>) -> Result<()> {
     let tgt_p = field_ptr(cg, ctx_p, 0);
     let op_p = field_ptr(cg, ctx_p, 3);
     let pay_p = field_ptr(cg, ctx_p, 4);

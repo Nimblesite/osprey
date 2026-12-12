@@ -12,8 +12,9 @@ mod entrypoints;
 #[cfg(test)]
 mod reuse_tests;
 pub use entrypoints::{
-    compile_host_program, compile_library, compile_program, compile_program_coverage,
-    compile_program_debug, compile_program_symbolic, compile_wasm_library, compile_wasm_program,
+    compile_host_program, compile_library, compile_program, compile_program_arith_trace,
+    compile_program_coverage, compile_program_debug, compile_program_symbolic,
+    compile_wasm_library, compile_wasm_program, compile_wasm_program_arith_trace,
 };
 
 /// `options` with the GPU kernel lowering resolved from the environment. The
@@ -144,7 +145,11 @@ fn solve_fresh(
     Ok((lowered, prog))
 }
 
-type ModuleEntry<'a> = (Vec<&'a Stmt>, Option<(&'a Expr, Option<Position>)>, &'a [Parameter]);
+type ModuleEntry<'a> = (
+    Vec<&'a Stmt>,
+    Option<(&'a Expr, Option<Position>)>,
+    &'a [Parameter],
+);
 
 fn collect_module_entry(program: &Program) -> ModuleEntry<'_> {
     let mut top_level: Vec<&Stmt> = Vec::new();
@@ -257,7 +262,10 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
         // The checker admits only `main(daemon: DaemonToken)`: the token is an
         // identity word no program can forge ([ERR-MODEL-GAPS-DAEMON]).
         for parameter in main_parameters {
-            cg.bind(parameter.name.clone(), Value::new("0".to_owned(), LType::I64));
+            cg.bind(
+                parameter.name.clone(),
+                Value::new("0".to_owned(), LType::I64),
+            );
         }
         let result = cg.within_source_function("main", |cg| crate::expr::gen_body(cg, body))?;
         exit_status = (!library && result.ty == LType::I64 && result.osp_ty.is_none())
@@ -471,7 +479,7 @@ fn emit_function_body(
     let body_val = gen_fn_body(cg, name, body)?;
     let jumped_all = cg.tail.jumped;
     cg.tail = crate::tco::TailState::default();
-    if jumped_all {
+    if jumped_all || body_val.is_never() {
         cg.emit("unreachable");
         let ret_ty = cg.prog.return_type(name).map_or_else(
             || {

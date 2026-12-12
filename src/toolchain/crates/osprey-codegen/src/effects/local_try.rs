@@ -33,26 +33,38 @@ pub(crate) fn arith_kind_name(operation: &str) -> Result<&'static str> {
 }
 
 /// Branch directly to the active local `try` fault block when inside one.
-pub(crate) fn try_branch_local_fault(
-    cg: &mut Codegen,
-    bad: &str,
-    operation: &str,
-) -> Result<bool> {
+pub(crate) fn try_branch_local_fault(cg: &mut Codegen, bad: &str, operation: &str) -> Result<bool> {
     if cg.local_try.is_none() {
         return Ok(false);
     }
     let kind = arith_kind_name(operation)?;
     let pred = cg.cur_block().to_owned();
-    let Some(local) = cg.local_try.as_mut() else {
+    let Some(fault_label) = cg.local_try.as_ref().map(|l| l.fault_label.clone()) else {
         return Ok(false);
     };
-    let fault_label = local.fault_label.clone();
-    local.edges.push((pred, kind));
+    let tracing = cg.abort_mod.arith_trace_file.is_some();
     let healthy = cg.fresh_label();
     let prof = cg.cold_branch_suffix();
-    cg.emit(format!(
-        "br i1 {bad}, label %{fault_label}, label %{healthy}{prof}"
-    ));
+    if tracing {
+        let trace_bb = cg.fresh_label();
+        cg.emit(format!(
+            "br i1 {bad}, label %{trace_bb}, label %{healthy}{prof}"
+        ));
+        cg.start_block(&trace_bb);
+        super::record_arith_trace_site(cg, operation);
+        let trace_pred = cg.cur_block().to_owned();
+        if let Some(local) = cg.local_try.as_mut() {
+            local.edges.push((trace_pred, kind));
+        }
+        cg.emit(format!("br label %{fault_label}"));
+    } else {
+        if let Some(local) = cg.local_try.as_mut() {
+            local.edges.push((pred, kind));
+        }
+        cg.emit(format!(
+            "br i1 {bad}, label %{fault_label}, label %{healthy}{prof}"
+        ));
+    }
     cg.start_block(&healthy);
     Ok(true)
 }
@@ -221,7 +233,10 @@ fn emit_fault_result(cg: &mut Codegen, exit: &FaultExit<'_>, inner: LType) -> Re
     Ok(Value::result(err.operand, inner))
 }
 
-pub(super) fn merge_fault_kind(cg: &mut Codegen, edges: &[(String, &'static str)]) -> Result<String> {
+pub(super) fn merge_fault_kind(
+    cg: &mut Codegen,
+    edges: &[(String, &'static str)],
+) -> Result<String> {
     let Some((_, first)) = edges.first() else {
         return crate::aggregate::arith_kind_singleton(cg, osprey_types::names::ARITH_OVERFLOW);
     };
@@ -284,9 +299,9 @@ fn expr_reaches(
                 .as_deref()
                 .is_some_and(|v| expr_reaches(cg, v, local_arith_mode, &mut inner, needs_effect))
         }
-        Expr::Spawn { deadline, .. } => deadline
-            .as_deref()
-            .is_some_and(|budget| expr_reaches(cg, budget, local_arith_mode, shadowed, needs_effect)),
+        Expr::Spawn { deadline, .. } => deadline.as_deref().is_some_and(|budget| {
+            expr_reaches(cg, budget, local_arith_mode, shadowed, needs_effect)
+        }),
         Expr::Handler {
             effect,
             return_clause,
@@ -437,15 +452,65 @@ fn stmt_matches(stmt: &Stmt, check: &mut impl FnMut(&Expr) -> bool) -> bool {
 fn is_inline_or_pure_builtin(name: &str) -> bool {
     matches!(
         name,
-        "intDiv" | "abs" | "wrapAdd" | "wrapSub" | "wrapMul" | "satAdd" | "satSub" | "satMul"
-            | "checkedAdd" | "checkedSub" | "checkedMul" | "toInt" | "toInt8" | "toInt16"
-            | "toInt32" | "toUint8" | "toUint16" | "toUint32" | "toFloat" | "toFloat32"
-            | "toFloat16" | "floatToInt" | "floatBits" | "floatFromBits" | "float32Bits"
-            | "float32FromBits" | "float16Bits" | "float16FromBits" | "bitAnd" | "bitOr"
-            | "bitXor" | "bitNot" | "shiftLeft" | "shiftRight" | "shiftRightLogical" | "min"
-            | "max" | "sqrt" | "pow" | "floor" | "ceil" | "round" | "sin" | "cos" | "tan"
-            | "exp" | "ln" | "tanh" | "print" | "toString" | "length" | "listLength" | "listGet"
-            | "mapGet" | "structuralEquals" | "expect" | "expectTrue" | "expectError" | "check"
+        "intDiv"
+            | "abs"
+            | "wrapAdd"
+            | "wrapSub"
+            | "wrapMul"
+            | "satAdd"
+            | "satSub"
+            | "satMul"
+            | "checkedAdd"
+            | "checkedSub"
+            | "checkedMul"
+            | "toInt"
+            | "toInt8"
+            | "toInt16"
+            | "toInt32"
+            | "toUint8"
+            | "toUint16"
+            | "toUint32"
+            | "toFloat"
+            | "toFloat32"
+            | "toFloat16"
+            | "floatToInt"
+            | "floatBits"
+            | "floatFromBits"
+            | "float32Bits"
+            | "float32FromBits"
+            | "float16Bits"
+            | "float16FromBits"
+            | "bitAnd"
+            | "bitOr"
+            | "bitXor"
+            | "bitNot"
+            | "shiftLeft"
+            | "shiftRight"
+            | "shiftRightLogical"
+            | "min"
+            | "max"
+            | "sqrt"
+            | "pow"
+            | "floor"
+            | "ceil"
+            | "round"
+            | "sin"
+            | "cos"
+            | "tan"
+            | "exp"
+            | "ln"
+            | "tanh"
+            | "print"
+            | "toString"
+            | "length"
+            | "listLength"
+            | "listGet"
+            | "mapGet"
+            | "structuralEquals"
+            | "expect"
+            | "expectTrue"
+            | "expectError"
+            | "check"
             | "checkAll"
     )
 }

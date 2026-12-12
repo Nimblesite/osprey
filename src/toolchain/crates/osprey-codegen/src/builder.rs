@@ -377,7 +377,6 @@ impl Codegen {
             prog,
             operations: osprey_ast::OperationTable::default(),
             abort: crate::effects::AbortFnState::default(),
-            abort_mod: crate::effects::AbortModuleState::default(),
             source_function: None,
             iter_stages: HashMap::new(),
             lambdas: HashMap::new(),
@@ -419,7 +418,14 @@ impl Codegen {
             resume_ctx: None,
             local_try: None,
             lowered: Lowered::default(),
-            debug: options.debug_source.map(DebugState::new),
+            debug: options.debug_source.clone().map(DebugState::new),
+            abort_mod: crate::effects::AbortModuleState::with_arith_trace(
+                options.arith_trace_file.or_else(|| {
+                    (!options.symbolic)
+                        .then(|| options.debug_source.as_ref().map(|d| d.filename.clone()))
+                        .flatten()
+                }),
+            ),
             coverage: options
                 .coverage
                 .then(crate::coverage::CoverageState::default),

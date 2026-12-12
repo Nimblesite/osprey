@@ -293,3 +293,99 @@ fn a_juxtaposed_argument_never_becomes_the_blocks_value() {
         );
     }
 }
+
+/// [ARITH-CHECKED] [ERR-MODEL-GAPS-FINALLY] `try` binds above `?:` and below
+/// every other binary operator, desugars to the sealed `Arith` handler with no
+/// AST node, and `try { body } finally { cleanup }` in Default matches ML
+/// indented `try` / `finally` while keeping neighboring forms distinct.
+#[test]
+fn try_precedence_finally_and_attempt_diagnostics() {
+    use crate::{parse_program_with_flavor, Flavor};
+    let strip_pos = |expr: &Expr| -> (bool, bool) {
+        match expr {
+            Expr::Handler {
+                stage,
+                effect,
+                arms,
+                return_clause,
+                finally,
+                ..
+            } => (
+                osprey_ast::is_sealed_arith_try(*stage, effect, arms, return_clause.as_deref()),
+                finally.is_some(),
+            ),
+            _ => (false, false),
+        }
+    };
+    let fn_body = |src: &str, flavor: Flavor| -> Expr {
+        let parsed = parse_program_with_flavor(src, flavor);
+        assert!(parsed.errors.is_empty(), "{src}: {:?}", parsed.errors);
+        match parsed.program.statements.into_iter().next() {
+            Some(Stmt::Function { body, .. }) => body,
+            other => panic!("expected function in {src}, got {other:?}"),
+        }
+    };
+    // Precedence: `try a + b == c ?: false` parses as `(try ((a + b) == c)) ?: false`.
+    for (flavor, src) in [
+        (Flavor::Default, "fn f(a, b, c) = try a + b == c ?: false\n"),
+        (Flavor::Ml, "f (a, b, c) = try a + b == c ?: false\n"),
+    ] {
+        let Expr::Match { value, .. } = fn_body(src, flavor) else {
+            panic!("expected ?: match around try in {src}");
+        };
+        assert_eq!(strip_pos(&value), (true, false), "{src}");
+        if let Expr::Handler { body, .. } = *value {
+            assert!(
+                matches!(*body, Expr::Binary { ref op, .. } if op == "=="),
+                "{src}: {body:?}"
+            );
+        }
+    }
+    // `try { body } finally { cleanup }` (Default) and indented `try` / `finally` (ML)
+    // plus neighboring forms (`?:`, `match`, plain `try` followed by next stmt).
+    let def_tf = fn_body(
+        "fn f(a, b) = try { a + b } finally { print(\"c\") }\n",
+        Flavor::Default,
+    );
+    let ml_tf = fn_body(
+        "f (a, b) =\n  try\n    a + b\n  finally\n    print \"c\"\n",
+        Flavor::Ml,
+    );
+    assert_eq!(strip_pos(&def_tf), (true, true));
+    assert_eq!(strip_pos(&ml_tf), (true, true));
+    for (flavor, src) in [
+        (Flavor::Default, "fn f(a) = try { a + 1 } finally { print(\"c\") } ?: 0\n"),
+        (Flavor::Default, "fn f(a) = match try { a + 1 } finally { print(\"c\") } { Success { value } => value  Failure { error: _ } => 0 }\n"),
+        (Flavor::Default, "fn f(a) = {\n  let r = try { a + 1 }\n  let y = 2\n  r\n}\n"),
+        (Flavor::Ml, "f a =\n  r = try a + 1\n  finally = 2\n  r\n"),
+    ] {
+        let parsed = parse_program_with_flavor(src, flavor);
+        assert!(parsed.errors.is_empty(), "{src}: {:?}", parsed.errors);
+    }
+    // Python & TypeScript `attempt(...)` uniform issue+remedy diagnostics.
+    for (flavor, bad_src) in [
+        (Flavor::Python, "def main():\n    return attempt()\n"),
+        (
+            Flavor::Python,
+            "def main():\n    return attempt(lambda: 1, lambda: 2)\n",
+        ),
+        (
+            Flavor::TypeScript,
+            "function main() { return attempt(); }\n",
+        ),
+        (
+            Flavor::TypeScript,
+            "function main() { return attempt(() => 1, () => 2); }\n",
+        ),
+    ] {
+        let parsed = parse_program_with_flavor(bad_src, flavor);
+        assert!(
+            parsed
+                .errors
+                .iter()
+                .any(|e| e.message == crate::desugar::ATTEMPT_ARITY_MESSAGE),
+            "{bad_src}: {:?}",
+            parsed.errors
+        );
+    }
+}

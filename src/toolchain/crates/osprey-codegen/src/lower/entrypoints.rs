@@ -54,6 +54,39 @@ fn wasm_options() -> CodegenOptions {
     }
 }
 
+/// Compile a whole program with out-of-band arithmetic raise-site tracing
+/// (`--arith-trace`) [ARITH-EFFECT-OPS].
+///
+/// # Errors
+///
+/// Returns `Err` under the same conditions as [`compile_program`].
+pub fn compile_program_arith_trace(program: &Program, source_file: String) -> Result<String> {
+    compile_program_with_options(
+        program,
+        CodegenOptions {
+            arith_trace_file: Some(source_file),
+            ..CodegenOptions::default()
+        },
+    )
+}
+
+/// Compile a wasm32 program with out-of-band arithmetic raise-site tracing
+/// (`--arith-trace`) [ARITH-EFFECT-OPS].
+///
+/// # Errors
+///
+/// Returns `Err` under the same conditions as [`compile_program`].
+pub fn compile_wasm_program_arith_trace(program: &Program, source_file: String) -> Result<String> {
+    compile_program_with_options(
+        program,
+        CodegenOptions {
+            wasm32: true,
+            arith_trace_file: Some(source_file),
+            ..CodegenOptions::default()
+        },
+    )
+}
+
 /// Compile a whole program with LLVM/DWARF debug metadata rooted at `source`.
 ///
 /// # Errors

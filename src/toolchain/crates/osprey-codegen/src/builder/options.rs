@@ -15,6 +15,9 @@ pub(crate) enum ImportAbi {
 pub(crate) struct CodegenOptions {
     /// Source file identity used for LLVM/DWARF debug metadata.
     pub debug_source: Option<DebugSource>,
+    /// Record the last arithmetic fault raise site out-of-band in
+    /// `@__osprey_last_arith_site` [ARITH-EFFECT-OPS].
+    pub arith_trace_file: Option<String>,
     /// Instrument coverable lines with hit counters [TESTING-COVERAGE-CODEGEN].
     pub coverage: bool,
     /// Which lowering the GPU combinators use for their kernels

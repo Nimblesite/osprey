@@ -228,13 +228,15 @@ fn compile_ir_and_debug_helpers_switch_on_the_build_kind() {
     assert!(compile_ir(
         || osprey_codegen::DebugSource::from_path("p.osp"),
         &program,
-        BuildKind::Debug
+        BuildKind::Debug,
+        true,
     )
     .is_ok());
     assert!(compile_ir(
         || osprey_codegen::DebugSource::from_path("p.osp"),
         &program,
-        BuildKind::Profile
+        BuildKind::Profile,
+        false,
     )
     .is_ok());
     assert_eq!(opt_flag(BuildKind::Debug), "-O0");
@@ -256,6 +258,7 @@ fn optimised_ir(src: &str) -> String {
         || osprey_codegen::DebugSource::from_path("oracle.osp"),
         &program,
         osprey_debug::BuildKind::Release,
+        false,
     )
     .expect("codegen");
     let mut child = std::process::Command::new(c_compiler())
@@ -497,5 +500,76 @@ fn debug_build_rejects_an_unwritable_artifact_path() -> Result<(), String> {
         !dir.exists(),
         "a failed write cannot silently select another output"
     );
+    Ok(())
+}
+
+/// [ARITH-EFFECT-OPS] Debug builds and release `--arith-trace` record the last
+/// arithmetic raise site out-of-band without altering `ArithFault` equality.
+#[test]
+fn arith_trace_and_debug_builds_record_raise_site_at_runtime() -> Result<(), String> {
+    let source = "\
+extern fn __osprey_arith_last_site() -> string ![]
+fn divFail(a: int, b: int) = try intDiv(a, b)
+fn divFail2(a: int, b: int) = try intDiv(a, b)
+fn addFail(a: int, b: int) = try (a + b)
+fn faultOf(r: Result<int, ArithFault>) -> ArithFault = match r {
+    Success { value: _ } => ArithFault { kind: Overflow }
+    Failure { error } => error
+}
+fn main() = {
+    let f1 = faultOf(divFail(10, 0))
+    let site1 = __osprey_arith_last_site()
+    let f2 = faultOf(divFail2(20, 0))
+    let site2 = __osprey_arith_last_site()
+    let same = structuralEquals(f1, f2)
+    let _third = faultOf(addFail(9223372036854775807, 1))
+    let site3 = __osprey_arith_last_site()
+    print(\"${same}|${site1}|${site2}|${site3}\")
+}
+";
+    let dir = testkit::scratch_path("arith_trace_e2e");
+    drop(std::fs::remove_dir_all(&dir));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let src_path = dir.join("trace_case.osp");
+    std::fs::write(&src_path, source).map_err(|e| e.to_string())?;
+    let program = osprey_syntax::parse_program(source).program;
+    let src_str = src_path.to_str().unwrap_or("trace_case.osp");
+    let release_ir = compile_ir(
+        || osprey_codegen::DebugSource::from_path(src_str),
+        &program,
+        osprey_debug::BuildKind::Release,
+        false,
+    )
+    .map_err(|e| e.to_string())?;
+    assert!(!release_ir.contains("@__osprey_last_arith_site"));
+    for (tag, flags) in [
+        ("trace", &["--compile", "--arith-trace", "--memory=arc"][..]),
+        ("debug", &["--compile", "--debug", "--memory=arc"][..]),
+    ] {
+        let out = dir.join(format!("bin_{tag}"));
+        let input = CompilationInput::script(
+            src_path.to_str().unwrap_or("trace_case.osp"),
+            source.into(),
+            program.clone(),
+        );
+        let mut argv = vec![src_path.to_str().unwrap_or("trace_case.osp")];
+        argv.extend_from_slice(flags);
+        let cli = parse_args(&args(&argv))?;
+        build_input(&input, &out, NativeOptions::from_cli(&cli))
+            .map_err(|code| format!("build failed for {tag}: {code:?}"))?;
+        let run = std::process::Command::new(&out)
+            .output()
+            .map_err(|e| e.to_string())?;
+        assert!(run.status.success(), "{tag} failed: {run:?}");
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            stdout.contains("true|")
+                && stdout.contains("trace_case.osp:")
+                && stdout.contains("divideByZero")
+                && stdout.contains("overflow"),
+            "{tag} unexpected stdout: {stdout}"
+        );
+    }
+    drop(std::fs::remove_dir_all(&dir));
     Ok(())
 }

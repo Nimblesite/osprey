@@ -8,6 +8,7 @@ pub(crate) struct NativeOptions<'a> {
     pub(crate) memory: &'a str,
     pub(crate) kind: BuildKind,
     pub(crate) debug: DebugOptions,
+    pub(crate) arith_trace: bool,
 }
 
 impl<'a> NativeOptions<'a> {
@@ -16,6 +17,7 @@ impl<'a> NativeOptions<'a> {
             memory,
             kind,
             debug: DebugOptions::default(),
+            arith_trace: false,
         }
     }
 
@@ -24,6 +26,7 @@ impl<'a> NativeOptions<'a> {
             memory: &cli.memory,
             kind: crate::pipeline::build_kind(cli),
             debug: cli.debug_options,
+            arith_trace: cli.arith_trace.enabled() || cli.debug,
         }
     }
 
@@ -37,6 +40,7 @@ impl<'a> NativeOptions<'a> {
 
     pub(crate) fn cacheable(self) -> bool {
         matches!(self.kind, BuildKind::Release | BuildKind::Coverage)
+            && !self.arith_trace
             && !self.debug.keeps_artifacts()
             && self.debug.optimization == DebugOptimization::Environment
     }

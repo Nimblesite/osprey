@@ -392,11 +392,23 @@ fn comparison_over_results_requires_explicit_handling() {
     ok("fn cmp(a: int, b: int) -> bool = (checkedAdd(a, b) ?: 0) == (checkedAdd(b, a) ?: 0)\n");
     // [ARITH-CHECKED]: `try` binds below `==`/`!=`, so comparing directly with
     // `Success`/`Failure` emits the targeted precedence diagnostic.
-    for source in [
-        "fn main() = try 1 + 2 == Success { value: 3 }\n",
-        "fn main() = try 1 + 2 != Failure { error: ArithFault { kind: Overflow } }\n",
+    for (flavor, source) in [
+        (
+            osprey_syntax::Flavor::Default,
+            "fn main() = try 1 + 2 == Success { value: 3 }\n",
+        ),
+        (
+            osprey_syntax::Flavor::Default,
+            "fn main() = try 1 + 2 != Failure { error: ArithFault { kind: Overflow } }\n",
+        ),
+        (
+            osprey_syntax::Flavor::Ml,
+            "main () = try 1 + 2 == Success(value = 3)\n",
+        ),
     ] {
-        let errs = bad(source);
+        let parsed = osprey_syntax::parse_program_with_flavor(source, flavor);
+        assert!(parsed.errors.is_empty(), "{source}: {:?}", parsed.errors);
+        let errs = check_program(&parsed.program);
         assert!(
             errs.iter().any(|e| {
                 e.message.contains("`try` binds below")

@@ -504,6 +504,10 @@ fn closure_return(cg: &mut Codegen, body: &Expr, sig: &FnSig) -> Result<()> {
 
 /// All callback returns use their semantic target, including container erasure.
 fn ret_as_sig(cg: &mut Codegen, value: Value, sig: &FnSig) -> Result<()> {
+    if value.is_never() {
+        cg.emit("unreachable");
+        return Ok(());
+    }
     let fitted = crate::expr::fit_lambda_return(cg, value, Some(sig))?;
     emit_return(cg, &fitted);
     Ok(())
@@ -513,6 +517,10 @@ fn ret_as_sig(cg: &mut Codegen, value: Value, sig: &FnSig) -> Result<()> {
 /// locals drop [GC-ARC-PERCEUS]. A scalar return makes the retain a no-op. The
 /// one definition of the nested-body return discipline.
 pub(crate) fn emit_return(cg: &mut Codegen, value: &Value) {
+    if value.is_never() {
+        cg.emit("unreachable");
+        return;
+    }
     crate::arc::epilogue(cg, Some(value));
     crate::effects::emit_fn_return(cg, &value.llvm_ty(), &value.operand);
 }

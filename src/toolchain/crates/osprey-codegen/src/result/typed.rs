@@ -138,6 +138,7 @@ pub(crate) fn make_checked_arith(
     let mark = crate::arc::frame_mark(cg);
     let (bad_bb, ok_bb, end) = cg.diamond(bad);
     cg.start_block(&bad_bb);
+    crate::effects::record_arith_trace_site(cg, "overflow");
     let (boxed, carried) = box_conditional_error(cg, mark, |cg| {
         crate::aggregate::arith_fault(cg, osprey_types::names::ARITH_OVERFLOW)
     })?;

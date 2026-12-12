@@ -156,12 +156,16 @@ pub(super) fn compile_ir(
     source: impl FnOnce() -> osprey_codegen::DebugSource,
     program: &osprey_ast::Program,
     kind: osprey_debug::BuildKind,
+    arith_trace: bool,
 ) -> osprey_codegen::Result<String> {
     if kind.wants_debug_info() {
         return osprey_codegen::compile_program_debug(program, source());
     }
     if kind == osprey_debug::BuildKind::Coverage {
         return osprey_codegen::compile_program_coverage(program);
+    }
+    if arith_trace || kind == osprey_debug::BuildKind::DebugWithoutInfo {
+        return osprey_codegen::compile_program_arith_trace(program, source().filename);
     }
     osprey_codegen::compile_program(program)
 }

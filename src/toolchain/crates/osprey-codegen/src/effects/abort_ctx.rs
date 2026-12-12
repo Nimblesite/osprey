@@ -21,14 +21,24 @@ pub(super) const MOD_WASM_CTX: u8 = 1 << 0;
 pub(super) const MOD_LOOKUP_FN: u8 = 1 << 1;
 pub(super) const MOD_ARITH_DIE: u8 = 1 << 2;
 pub(super) const MOD_FAULT_TAG: u8 = 1 << 3;
+pub(super) const MOD_ARITH_TRACE: u8 = 1 << 4;
 
 #[derive(Default)]
 pub(crate) struct AbortModuleState {
     emitted: u8,
     pub(crate) cold_prof_id: Option<usize>,
+    pub(crate) arith_trace_file: Option<String>,
+    pub(crate) trace_pos: Option<osprey_ast::Position>,
 }
 
 impl AbortModuleState {
+    pub(crate) fn with_arith_trace(arith_trace_file: Option<String>) -> Self {
+        Self {
+            arith_trace_file,
+            ..Self::default()
+        }
+    }
+
     pub(super) fn take_once(&mut self, bit: u8) -> bool {
         if self.emitted & bit != 0 {
             return false;
@@ -160,13 +170,17 @@ pub(crate) fn check_after_call(cg: &mut Codegen) {
     let prof = cg.cold_branch_suffix();
     if cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && cg.abort.regions.is_empty() {
         let bridge = cg.fresh_label();
-        cg.emit(format!("br i1 {aborted}, label %{bridge}, label %{cont}{prof}"));
+        cg.emit(format!(
+            "br i1 {aborted}, label %{bridge}, label %{cont}{prof}"
+        ));
         cg.start_block(&bridge);
         let ctx_p = cg.emit_reg(format!("bitcast i8* {raw} to {ABORT_CTX_TY}*"));
         super::abort_try::branch_to_outer_abort(cg, &ctx_p);
     } else {
         let exit = abort_exit_label(cg);
-        cg.emit(format!("br i1 {aborted}, label %{exit}, label %{cont}{prof}"));
+        cg.emit(format!(
+            "br i1 {aborted}, label %{exit}, label %{cont}{prof}"
+        ));
     }
     cg.start_block(&cont);
 }
@@ -335,7 +349,9 @@ fn store_abort_payload(cg: &mut Codegen, raw_ctx: &str, args: &[Value]) {
     let pay_p = field_ptr(cg, &ctx_p, 4);
     let drop_p = field_ptr(cg, &ctx_p, 5);
     cg.emit(format!("store i64 {word}, i64* {pay_p}"));
-    cg.emit(format!("store void (i8*)* {drop_fn}, void (i8*)** {drop_p}"));
+    cg.emit(format!(
+        "store void (i8*)* {drop_fn}, void (i8*)** {drop_p}"
+    ));
 }
 
 fn pack_abort_args(cg: &mut Codegen, args: &[Value]) -> (String, String) {
@@ -360,7 +376,10 @@ fn pack_single_arg(cg: &mut Codegen, value: &Value) -> (String, String) {
 fn pack_multi_args(cg: &mut Codegen, args: &[Value]) -> (String, String) {
     let sty = format!(
         "{{ {} }}",
-        args.iter().map(Value::llvm_ty).collect::<Vec<_>>().join(", ")
+        args.iter()
+            .map(Value::llvm_ty)
+            .collect::<Vec<_>>()
+            .join(", ")
     );
     let mf: Vec<_> = args
         .iter()
@@ -385,7 +404,8 @@ pub(crate) fn finish_function_abort(
     ret: &str,
     c_boundary: bool,
 ) -> (Vec<String>, bool, String) {
-    let is_arith_tag = cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && !c_boundary && !is_wasm(cg);
+    let is_arith_tag =
+        cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && !c_boundary && !is_wasm(cg);
     if cg.abort.used_abort_exit {
         if is_arith_tag {
             super::arith_tag::emit_arith_tag_exit_block(cg, ret);

@@ -60,10 +60,22 @@ fn narrow_float_literal_divisors_that_underflow_to_zero_emit_zero_guard() {
     let ok16 = function_body(&ir, "define internal i16 @ok16(");
     let bad32 = function_body(&ir, "define internal { i64, i8, i8* }* @bad32(");
     let ok32 = function_body(&ir, "define internal float @ok32(");
-    assert!(bad16.contains("fcmp oeq"), "bad16 must guard zero:\n{bad16}");
-    assert!(!ok16.contains("fcmp oeq"), "ok16 must elide zero guard:\n{ok16}");
-    assert!(bad32.contains("fcmp oeq"), "bad32 must guard zero:\n{bad32}");
-    assert!(!ok32.contains("fcmp oeq"), "ok32 must elide zero guard:\n{ok32}");
+    assert!(
+        bad16.contains("fcmp oeq"),
+        "bad16 must guard zero:\n{bad16}"
+    );
+    assert!(
+        !ok16.contains("fcmp oeq"),
+        "ok16 must elide zero guard:\n{ok16}"
+    );
+    assert!(
+        bad32.contains("fcmp oeq"),
+        "bad32 must guard zero:\n{bad32}"
+    );
+    assert!(
+        !ok32.contains("fcmp oeq"),
+        "ok32 must elide zero guard:\n{ok32}"
+    );
 }
 
 #[test]
@@ -105,7 +117,12 @@ fn fused_match_try_and_elvis_allocate_no_result() {
         testkit::contents(
             &body,
             &["@llvm.sadd.with.overflow.i64"],
-            &["@osp_alloc", "@osp_any_box", "__osprey_coro_", "__osprey_handler_"],
+            &[
+                "@osp_alloc",
+                "@osp_any_box",
+                "__osprey_coro_",
+                "__osprey_handler_",
+            ],
         );
     }
 }
@@ -135,8 +152,14 @@ fn user_control_abort_and_wasm32_use_evidence_passing_with_no_coroutines() {
         &["__osprey_coro_", "__osprey_finalizer_push"],
     );
     let wasm = compile_wasm_program(&parsed(src, Flavor::Default)).expect("wasm codegen");
-    shows(&wasm, &["@__osprey_abort_ctx", "define internal i64 @boom(i64 %$p0)"]);
-    assert!(!wasm.contains("__osprey_coro_"), "wasm must not emit coroutines:\n{wasm}");
+    shows(
+        &wasm,
+        &["@__osprey_abort_ctx", "define internal i64 @boom(i64 %$p0)"],
+    );
+    assert!(
+        !wasm.contains("__osprey_coro_"),
+        "wasm must not emit coroutines:\n{wasm}"
+    );
 }
 
 #[test]
@@ -150,7 +173,11 @@ fn local_try_shadowing_through_match_and_pipe_stays_sound() {
     let pipe = function_body(&ir, "define internal { i64, i8, i8* }* @viaPipe(");
     shows(&pipe, &["@helper("]);
     let shad = function_body(&ir, "define internal { i64, i8, i8* }* @shadowed(");
-    testkit::contents(&shad, &["@llvm.sadd.with.overflow.i64"], &["@osp.arith.fault"]);
+    testkit::contents(
+        &shad,
+        &["@llvm.sadd.with.overflow.i64"],
+        &["@osp.arith.fault"],
+    );
 }
 
 #[test]
@@ -166,4 +193,52 @@ fn fused_cross_call_try_allocates_no_result() {
         &["call { i64, i64 } @bump("],
         &["@osp_alloc", "@osp_any_box", "__osprey_coro_"],
     );
+}
+
+#[test]
+fn arith_trace_and_debug_record_raise_site_out_of_band_without_changing_release() {
+    let src = "fn divFail(a: int, b: int) = try intDiv(a, b)\n\
+               fn addFail(a: int, b: int) = try (a + b)\n\
+               fn chk(a: int, b: int) = checkedAdd(a, b)\n\
+               fn main() = print(\"${divFail(1, 0)} ${addFail(1, 2)} ${chk(1, 2)}\")\n";
+    let prog = parsed(src, Flavor::Default);
+    let release = compile_program(&prog).expect("release");
+    assert!(!release.contains("@__osprey_last_arith_site"));
+    assert!(!release.contains("@__osprey_arith_last_site"));
+
+    let traced = compile_program_arith_trace(&prog, "trace.osp".to_owned()).expect("arith-trace");
+    testkit::contents(
+        &traced,
+        &[
+            "@__osprey_last_arith_site = linkonce_odr thread_local global i8* null",
+            "define linkonce_odr i8* @__osprey_arith_last_site()",
+            "store i8* ",
+            "i8** @__osprey_last_arith_site",
+            "trace.osp:",
+            "divideByZero",
+            "overflow",
+        ],
+        &["!DICompileUnit"],
+    );
+
+    let debug = compile_program_debug(&prog, tmp_source("debug.osp")).expect("debug");
+    shows(
+        &debug,
+        &[
+            "@__osprey_last_arith_site = linkonce_odr thread_local global i8* null",
+            "define linkonce_odr i8* @__osprey_arith_last_site()",
+            "debug.osp:",
+        ],
+    );
+
+    let wasm = compile_wasm_program_arith_trace(&prog, "wasm.osp".to_owned()).expect("wasm trace");
+    shows(
+        &wasm,
+        &[
+            "@__osprey_last_arith_site = linkonce_odr global i8* null",
+            "define linkonce_odr i8* @__osprey_arith_last_site()",
+            "wasm.osp:",
+        ],
+    );
+    assert!(!wasm.contains("thread_local global"));
 }

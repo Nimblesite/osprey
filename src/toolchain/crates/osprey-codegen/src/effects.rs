@@ -39,7 +39,7 @@ pub(crate) use abort_ctx::{
 pub(crate) use abort_try::{arith_kind_from_tag, forward_outer_abort_none};
 pub(crate) use arith_tag::{
     call_arith_tag_callee, declared_user_ret_spelling, emit_fn_return, monofn_abort_abi,
-    try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
+    record_arith_trace_site, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
 };
 pub(crate) use c_bridge::{emit_c_entry_thunk, emit_library_wrapper, wrap_c_closure_cell};
 use captures::{
@@ -338,7 +338,10 @@ pub(crate) fn is_sealed_arith_try_expr(effect: &str, return_clause: Option<&Expr
         && matches!(
             return_clause,
             Some(Expr::Lambda { parameters, .. })
-                if matches!(parameters.as_slice(), [p] if p.name == osprey_ast::TRY_VALUE_BINDER)
+                if matches!(parameters.as_slice(), [p] if p.name == osprey_ast::TRY_VALUE_BINDER
+                    || p.name
+                        .strip_prefix(osprey_ast::TRY_VALUE_BINDER)
+                        .is_some_and(|s| s.starts_with("$stage")))
         )
 }
 

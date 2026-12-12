@@ -5,10 +5,10 @@ use crate::target::Target;
 use osprey_syntax::Flavor;
 
 const USAGE_TEMPLATE: &str = "usage: osprey <file-or-project> [--check | --ast | --llvm | --compile | --run | \
---symbols | --signature | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--profile] [--flavor default|ml|python|typescript] \
+--symbols | --signature | --source-graph | --list-tests | --doctests | --deps] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--profile] [--flavor default|ml|python|typescript] \
 [--memory=gc|arc|ownership] {target} [--entry-only] [-o <out>] \
 [--sandbox | --no-http | --no-websocket | --no-fs | --no-ffi] [-- <program args>]\n\
-       osprey build [project] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--memory=gc|arc|ownership] \
+       osprey build [project] [--quiet] [--no-warnings | --analyse | --warnings-as-errors] [--debug] [--arith-trace] [--memory=gc|arc|ownership] \
 {target} [-o <out>]\n\
        osprey test [path] [--filter <name>] [--quiet] [--coverage] \
 [--coverage-json <path>] [--memory=gc|arc|ownership]\n\
@@ -37,6 +37,18 @@ impl std::fmt::Display for Usage {
 pub(crate) const TEST_COVERAGE_BUILD_ENV: &str = "OSPREY_TEST_COVERAGE_BUILD";
 /// Internal content-addressed executable cache used by the test runner.
 pub(crate) const TEST_CACHE_DIR_ENV: &str = "OSPREY_TEST_CACHE_DIR";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum ArithTrace {
+    Off,
+    On,
+}
+
+impl ArithTrace {
+    pub(super) fn enabled(self) -> bool {
+        self == Self::On
+    }
+}
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum MobileExports {
@@ -111,6 +123,9 @@ pub(crate) struct Cli {
     pub(super) output: Option<String>,
     /// Emit source-level debug metadata and link a debugger-friendly binary.
     pub(super) debug: bool,
+    /// Record the last arithmetic fault raise site beside the value in release
+    /// builds [ARITH-EFFECT-OPS]. Debug builds enable this automatically.
+    pub(super) arith_trace: ArithTrace,
     pub(super) debug_options: crate::debug_options::DebugOptions,
     /// Profile the run [PROF-CLI-RUN]: build with line tables + frame pointers
     /// at full optimization, sample via the in-runtime profiler, then export
@@ -204,6 +219,7 @@ fn default_invocation(project_build: bool) -> Cli {
         exports: MobileExports::All,
         output: None,
         debug: false,
+        arith_trace: ArithTrace::Off,
         debug_options: crate::debug_options::DebugOptions::default(),
         profile: false,
         flavor: None,
@@ -263,6 +279,7 @@ fn parse_option(
         "--analyse" => cli.warnings = cli.warnings.analysed(),
         "--warnings-as-errors" => cli.warnings = Warnings::Deny,
         "--debug" => cli.debug = true,
+        "--arith-trace" => cli.arith_trace = ArithTrace::On,
         "--profile" => cli.profile = true,
         "--entry-only" => cli.exports = MobileExports::EntryOnly,
         "--sandbox" => cli.policy = Policy::sandbox(),

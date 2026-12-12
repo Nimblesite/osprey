@@ -97,6 +97,42 @@ fn spawned(cg: &mut Codegen, body: &Expr, deadline: Option<&Expr>) -> Result<Val
     Ok(fiber)
 }
 
+fn with_position<T>(
+    cg: &mut Codegen,
+    position: Option<Position>,
+    emit: impl FnOnce(&mut Codegen) -> T,
+) -> T {
+    let prev = cg.set_debug_position(position);
+    let res = emit(cg);
+    cg.restore_debug_position(prev);
+    res
+}
+
+fn gen_handler_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
+    let Expr::Handler {
+        effect,
+        arms,
+        return_clause,
+        finally,
+        body,
+        position,
+        ..
+    } = expr
+    else {
+        return Err(CodegenError::invalid("expected handler expression"));
+    };
+    with_position(cg, *position, |cg| {
+        crate::effects::gen_handler(
+            cg,
+            effect,
+            arms,
+            body,
+            [return_clause.as_deref(), finally.as_deref()],
+            *position,
+        )
+    })
+}
+
 fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
     let is_tail = std::mem::replace(&mut cg.tail.position, false);
     match expr {
@@ -116,8 +152,11 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             }),
         },
         Expr::Binary {
-            op, left, right, ..
-        } => gen_binary(cg, op, left, right),
+            op,
+            left,
+            right,
+            position,
+        } => with_position(cg, *position, |cg| gen_binary(cg, op, left, right)),
         Expr::Unary { op, operand } => gen_unary(cg, op, operand),
         Expr::Call {
             function,
@@ -167,22 +206,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             position,
             ..
         } => crate::effects::gen_perform(cg, effect, operation, arguments, *position),
-        Expr::Handler {
-            stage: _,
-            effect,
-            arms,
-            return_clause,
-            finally,
-            body,
-            position,
-        } => crate::effects::gen_handler(
-            cg,
-            effect,
-            arms,
-            body,
-            [return_clause.as_deref(), finally.as_deref()],
-            *position,
-        ),
+        Expr::Handler { .. } => gen_handler_expr(cg, expr),
         Expr::Resume(value) => crate::effects::gen_resume(cg, value.as_deref()),
         Expr::Mask {
             effect,

@@ -313,6 +313,7 @@ fn build_and_run_drive_the_full_driver_with_stub_tools() {
         &program,
         "arc",
         &[],
+        None,
     );
 
     if let Some(a) = &archive {

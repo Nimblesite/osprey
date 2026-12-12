@@ -104,7 +104,16 @@ impl Codegen {
     }
 
     pub(crate) fn add_extern(&mut self, decl: impl Into<String>) {
-        let _ = self.externs.insert(decl.into());
+        let decl = decl.into();
+        if decl.contains("@__osprey_arith_last_site(") && self.abort_mod.arith_trace_file.is_some()
+        {
+            return;
+        }
+        let _ = self.externs.insert(decl);
+    }
+
+    pub(crate) fn remove_extern(&mut self, decl: &str) {
+        let _ = self.externs.remove(decl);
     }
 
     /// Append a module-level global definition: closure cells, counter

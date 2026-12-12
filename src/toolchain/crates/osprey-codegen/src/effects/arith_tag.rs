@@ -34,10 +34,7 @@ pub(crate) enum FnAbortAbi {
 }
 
 pub(crate) fn user_fn_abort_abi(cg: &Codegen, name: &str) -> FnAbortAbi {
-    if name == "main"
-        || !cg.fn_params.contains_key(name)
-        || cg.extern_params.contains_key(name)
-    {
+    if name == "main" || !cg.fn_params.contains_key(name) || cg.extern_params.contains_key(name) {
         return FnAbortAbi::None;
     }
     let abi = effects_abort_abi(cg.prog.function_effects.get(name));
@@ -264,8 +261,9 @@ pub(crate) fn ensure_arith_die_fn(cg: &mut Codegen) -> &'static str {
     let ovf = cg.fresh_label();
     let div = cg.fresh_label();
     let rem = cg.fresh_label();
+    let deadline = cg.fresh_label();
     cg.emit(format!(
-        "switch i64 %tag, label %{rem} [ i64 1, label %{ovf} i64 2, label %{div} ]"
+        "switch i64 %tag, label %{rem} [ i64 1, label %{ovf} i64 2, label %{div} i64 4, label %{deadline} ]"
     ));
     cg.start_block(&ovf);
     emit_unhandled_die(cg, osprey_ast::ARITH_EFFECT, "overflow");
@@ -273,7 +271,14 @@ pub(crate) fn ensure_arith_die_fn(cg: &mut Codegen) -> &'static str {
     emit_unhandled_die(cg, osprey_ast::ARITH_EFFECT, "divideByZero");
     cg.start_block(&rem);
     emit_unhandled_die(cg, osprey_ast::ARITH_EFFECT, "remainderByZero");
-    cg.exit_nested_fn(saved, "void", ARITH_DIE_FN, &[(LType::I64, String::from("tag"))]);
+    cg.start_block(&deadline);
+    emit_unhandled_die(cg, "Fiber", "deadlineExceeded");
+    cg.exit_nested_fn(
+        saved,
+        "void",
+        ARITH_DIE_FN,
+        &[(LType::I64, String::from("tag"))],
+    );
     cg.mark_last_function_cold();
     ARITH_DIE_FN
 }
@@ -286,6 +291,12 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     let saved = cg.enter_nested_fn();
     cg.abort.set_param(true);
     let ctx_p = cg.emit_reg(format!("bitcast i8* %__ctx to {ABORT_CTX_TY}*"));
+    let is_dl = cg.emit_reg("icmp eq i64 %tag, 4");
+    let arith_lbl = cg.open_guard(&is_dl);
+    let dl_tgt_p = field_ptr(cg, &ctx_p, 0);
+    cg.emit(format!("store i64 1, i64* {dl_tgt_p}"));
+    cg.emit("ret void");
+    cg.start_block(&arith_lbl);
     let arith_p = field_ptr(cg, &ctx_p, 2);
     let arith_tgt = cg.emit_reg(format!("load i64, i64* {arith_p}"));
     let unhandled = cg.emit_reg(format!("icmp eq i64 {arith_tgt}, 0"));
@@ -314,4 +325,57 @@ pub(crate) fn declared_user_ret_spelling(cg: &Codegen, name: &str) -> String {
         return Value::result(String::new(), inner).llvm_ty();
     }
     cg.fn_ret_spelling(name)
+}
+
+const ARITH_TRACE_GLOBAL: &str = "@__osprey_last_arith_site";
+
+/// Record the current source site in `@__osprey_last_arith_site` on the cold
+/// fault path when debug or `--arith-trace` is active [ARITH-EFFECT-OPS].
+/// Leaves `ArithFault = { kind }` unchanged (`arith_trace_preserves_fault_equality`).
+pub(crate) fn record_arith_trace_site(cg: &mut Codegen, operation: &str) {
+    let Some(file) = cg.abort_mod.arith_trace_file.clone() else {
+        return;
+    };
+    ensure_arith_trace_slot(cg);
+    let label = format_arith_site(&file, cg.abort_mod.trace_pos, operation);
+    let site = cg.string_constant(&label);
+    cg.emit(format!(
+        "store i8* {}, i8** {ARITH_TRACE_GLOBAL}",
+        site.operand
+    ));
+}
+
+fn ensure_arith_trace_slot(cg: &mut Codegen) {
+    if !cg.abort_mod.take_once(super::abort_ctx::MOD_ARITH_TRACE) {
+        return;
+    }
+    let linkage = if is_wasm(cg) {
+        "linkonce_odr global"
+    } else {
+        "linkonce_odr thread_local global"
+    };
+    cg.remove_extern("declare i8* @__osprey_arith_last_site()");
+    cg.add_global(format!("{ARITH_TRACE_GLOBAL} = {linkage} i8* null"));
+    cg.add_global(
+        "@__osprey_arith_empty = private unnamed_addr constant [1 x i8] c\"\\00\"".to_owned(),
+    );
+    cg.add_global(format!(
+        "define linkonce_odr i8* @__osprey_arith_last_site() #0 {{\n\
+entry:\n\
+  %p = load i8*, i8** {ARITH_TRACE_GLOBAL}\n\
+  %z = icmp eq i8* %p, null\n\
+  %e = getelementptr [1 x i8], [1 x i8]* @__osprey_arith_empty, i64 0, i64 0\n\
+  %out = select i1 %z, i8* %e, i8* %p\n\
+  ret i8* %out\n\
+}}"
+    ));
+}
+
+fn format_arith_site(file: &str, pos: Option<osprey_ast::Position>, operation: &str) -> String {
+    match (file.is_empty(), pos) {
+        (false, Some(p)) => format!("{file}:{}:{}: {operation}", p.line, p.column + 1),
+        (true, Some(p)) => format!("{}:{}: {operation}", p.line, p.column + 1),
+        (false, None) => format!("{file}: {operation}"),
+        (true, None) => operation.to_owned(),
+    }
 }

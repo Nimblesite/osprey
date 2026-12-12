@@ -22,6 +22,8 @@ effects/injection/logging_injection.test.ospml
 effects/install/install.test.osp
 effects/install/install.test.ospml
 effects/install/install.test.py
+effects/scope/try_finally.test.osp
+effects/scope/try_finally.test.ospml
 effects/staged/open_row_static.test.osp
 effects/staged/open_row_static.test.ospml
 effects/staged/open_row_static.test.ts

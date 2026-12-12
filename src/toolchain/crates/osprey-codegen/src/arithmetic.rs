@@ -91,6 +91,7 @@ fn guard(cg: &mut Codegen, bad: &str, operation: &str) -> Result<()> {
         return Ok(());
     }
     let healthy = cg.open_guard(bad);
+    crate::effects::record_arith_trace_site(cg, operation);
     crate::effects::gen_arithmetic_request(cg, operation)?;
     cg.start_block(&healthy);
     Ok(())

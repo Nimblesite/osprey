@@ -388,6 +388,7 @@ fn fused_checked_arith(
             Ok(typed_element(Value::new(reg, LType::Num(numeric)), payload))
         },
         |cg, error| {
+            crate::effects::record_arith_trace_site(cg, "overflow");
             if error.is_some_and(reads_payload) {
                 crate::aggregate::arith_fault(cg, osprey_types::names::ARITH_OVERFLOW)
             } else {
