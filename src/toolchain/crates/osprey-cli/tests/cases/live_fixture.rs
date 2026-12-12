@@ -56,8 +56,9 @@ impl Flavor {
     }
 }
 
-/// The fixture binary for `flavor`, compiled once for every test in this
-/// file. Under target/, so a run leaves nothing in the system temp directory.
+/// The fixture binary for `flavor`, compiled once per process for every test in
+/// this binary. Keyed by PID under target/tmp so concurrent test binaries
+/// (`live_profiler` and `live_profiler_lsp`) never race on the same executable.
 pub(crate) fn fixture_exe(flavor: Flavor) -> &'static Path {
     static DEFAULT: OnceLock<PathBuf> = OnceLock::new();
     static ML: OnceLock<PathBuf> = OnceLock::new();
@@ -66,7 +67,10 @@ pub(crate) fn fixture_exe(flavor: Flavor) -> &'static Path {
         Flavor::Ml => &ML,
     };
     compiled.get_or_init(|| {
-        let exe = Path::new(env!("CARGO_TARGET_TMPDIR")).join(flavor.exe());
+        let dir = Path::new(env!("CARGO_TARGET_TMPDIR"))
+            .join(format!("live_fixture_{}", std::process::id()));
+        std::fs::create_dir_all(&dir).expect("per-process fixture directory");
+        let exe = dir.join(flavor.exe());
         let source = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("tests/fixtures")
             .join(flavor.source());

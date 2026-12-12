@@ -14,7 +14,59 @@
 //! published as a dev-dependency, so it stays one file with one set of
 //! wordings.
 
+use std::net::{Ipv4Addr, TcpListener};
 use std::path::PathBuf;
+use std::sync::OnceLock;
+
+/// [CI-TEST-PORTS]: environment variable holding this process's loopback block base.
+const TEST_PORT_ENV: &str = "OSP_TEST_PORT_BASE";
+const TEST_PORT_FIRST: u16 = 20_000;
+const TEST_PORT_BLOCK: u16 = 24;
+const TEST_PORT_BLOCKS: u16 = 500;
+
+fn test_port_block_free(base: u16) -> bool {
+    (0..TEST_PORT_BLOCK)
+        .all(|offset| TcpListener::bind((Ipv4Addr::LOCALHOST, base + offset)).is_ok())
+}
+
+fn choose_test_port_base() -> std::io::Result<u16> {
+    if let Ok(raw) = std::env::var(TEST_PORT_ENV)
+        && let Ok(port) = raw.trim().parse::<u16>()
+    {
+        return Ok(port);
+    }
+    let start = u16::try_from(std::process::id() % u32::from(TEST_PORT_BLOCKS)).unwrap_or(0);
+    for step in 0..TEST_PORT_BLOCKS {
+        let block = (start + step) % TEST_PORT_BLOCKS;
+        let base = TEST_PORT_FIRST + block * TEST_PORT_BLOCK;
+        if test_port_block_free(base) {
+            return Ok(base);
+        }
+    }
+    Err(std::io::Error::other("no free loopback port block"))
+}
+
+/// First port of this process's `[CI-TEST-PORTS]` block, chosen once and cached
+/// process-wide so concurrent test binaries never collide on loopback sockets.
+pub(crate) fn test_port_base() -> std::io::Result<u16> {
+    static BASE: OnceLock<u16> = OnceLock::new();
+    if let Some(port) = BASE.get() {
+        return Ok(*port);
+    }
+    let chosen = choose_test_port_base()?;
+    Ok(*BASE.get_or_init(|| chosen))
+}
+
+/// Port `offset` (`0..24`) of this process's `[CI-TEST-PORTS]` loopback block.
+pub(crate) fn test_port(offset: u16) -> std::io::Result<u16> {
+    if offset >= TEST_PORT_BLOCK {
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidInput,
+            format!("test port offset {offset} outside 0..{TEST_PORT_BLOCK}"),
+        ));
+    }
+    Ok(test_port_base()? + offset)
+}
 
 /// Assert `text` holds every needle, naming the one that is missing and
 /// printing the whole rendering.
@@ -83,4 +135,13 @@ fn a_scratch_dir_is_this_process_own_and_starts_empty() -> std::io::Result<()> {
         "an earlier run's output survived into this one"
     );
     std::fs::remove_dir_all(&dir)
+}
+
+#[test]
+fn a_test_port_block_is_bindable_and_process_wide() -> std::io::Result<()> {
+    let base = test_port_base()?;
+    assert_eq!(test_port(0)?, base);
+    assert_eq!(test_port(TEST_PORT_BLOCK - 1)?, base + TEST_PORT_BLOCK - 1);
+    assert!(test_port(TEST_PORT_BLOCK).is_err());
+    Ok(())
 }

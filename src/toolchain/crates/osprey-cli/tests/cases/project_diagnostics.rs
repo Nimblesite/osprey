@@ -15,12 +15,13 @@ use super::{checked, finish, osprey};
 /// position is the declaring module's physical line, never a flattened one.
 #[test]
 fn project_type_diagnostics_map_back_to_physical_source_lines() {
-    let (project, _, _) = rewritten_fixture(
+    let (project, original, broken) = rewritten_fixture(
         "diagnostic_names",
         "main.ospml",
-        "serve : Ptr -> int -> int ! [Ledger::Store, Metrics::MetricsFx, Api::Audit]",
-        "serve : Ptr -> int -> int ! [Ledger::Store, Metrics::MetricsFx]",
+        "serve : Ledger::Session -> int -> int ! [Ledger::Store, Metrics::MetricsFx, Api::Audit, div]",
+        "serve : Ledger::Session -> int -> int ! [Ledger::Store, Metrics::MetricsFx, div]",
     );
+    assert_ne!(broken, original, "fixture mutation must change main.ospml");
     let output = run(&[arg(&project), "--check".to_string()]);
     assert_ne!(output.code, Some(0), "stdout={}", output.stdout);
     let rendered = format!("{}{}", output.stdout, output.stderr);
@@ -35,6 +36,7 @@ fn project_type_diagnostics_map_back_to_physical_source_lines() {
         "show : Amount -> string",
         "show : Amount -> int",
     );
+    let project = osprey_project::paths::canonical_or_given(&project);
     assert_ne!(
         broken, original,
         "fixture mutation must change the ML source"
@@ -95,7 +97,7 @@ fn link_directives_from_a_non_entry_source_reach_the_native_driver() {
 
 #[test]
 fn numeric_operator_errors_map_back_to_the_declaring_module() {
-    let project = copy_fixture("numeric_positions");
+    let project = osprey_project::paths::canonical_or_given(&copy_fixture("numeric_positions"));
     for (extension, source, column) in [
         (
             "osp",
@@ -170,7 +172,7 @@ const RECURSIVE_OPEN_PAYLOAD_PROJECT: &str = concat!(
     "\n",
     "render (outcome) = match outcome\n",
     "    Success xs => print \"ok\"\n",
-    "    Error message => print message\n",
+    "    Failure message => print message\n",
     "\n",
     "main () = render (collect Zero)\n",
 );

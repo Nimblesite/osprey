@@ -225,12 +225,12 @@ fn no_ffi_rejects_foreign_declarations() {
 fn websocket_language_surface_links_to_runtime() {
     // [BUILTIN-WEBSOCKET] This crosses the language/codegen/archive boundary;
     // an accidental camel-case external symbol fails at link time.
-    let o = run_source(
-        "websocket_runtime",
-        "let server = websocketCreateServer(19093, \"127.0.0.1\", \"/chat\")\n\
-         print(server > 0)\n",
-        &["--run"],
+    let port = super::testkit::test_port(0).expect("loopback test port");
+    let source = format!(
+        "let server = websocketCreateServer({port}, \"127.0.0.1\", \"/chat\")\n\
+         print(server > 0)\n"
     );
+    let o = run_source("websocket_runtime", &source, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(o.stdout, "true\n");
 }

@@ -10,163 +10,24 @@
 )]
 
 use std::fmt::Write as _;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
-use std::time::{Duration, Instant};
+use std::io::Write as _;
+use std::path::Path;
+use std::time::Duration;
 
 use serde_json::{json, Value};
 
 #[path = "cases/live_fixture.rs"]
 mod live_fixture;
+#[path = "cases/live_lsp_server.rs"]
+mod live_lsp_server;
 #[path = "cases/nesting.rs"]
 mod nesting;
+#[path = "../../testkit.rs"]
+mod testkit;
 
-use live_fixture::{
-    listed_samples, listed_session, Fixture, Flavor, HOT_FUNCTION, POLL, RATE_HZ,
-    RECORDING_DEADLINE,
-};
+use live_fixture::{Fixture, Flavor, HOT_FUNCTION, RATE_HZ};
+use live_lsp_server::{timely_shutdown, with_server_deadline, Scratch, Server};
 use nesting::{nested_source, DEPTH_BOUNDARIES};
-
-/// `osprey lsp` with its stdio, killed on drop.
-struct Server {
-    child: Child,
-    stdin: ChildStdin,
-    stdout: BufReader<ChildStdout>,
-}
-
-impl Server {
-    /// The server sees the fixture's `TMPDIR`, so it finds its endpoint where
-    /// every program's endpoint lives: `$TMPDIR/osprey-diagnostics-<uid>`.
-    fn start(fixture: &Fixture) -> Self {
-        Self::start_in(&fixture.tmp)
-    }
-
-    fn start_in(directory: &std::path::Path) -> Self {
-        let mut child = Command::new(env!("CARGO_BIN_EXE_osprey"))
-            .arg("lsp")
-            .env("TMPDIR", directory)
-            .stdin(Stdio::piped())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
-            .expect("osprey lsp starts");
-        let stdin = child.stdin.take().expect("stdin");
-        let stdout = BufReader::new(child.stdout.take().expect("stdout"));
-        Self {
-            child,
-            stdin,
-            stdout,
-        }
-    }
-
-    fn send(&mut self, message: &Value) {
-        let body = message.to_string();
-        write!(self.stdin, "Content-Length: {}\r\n\r\n{body}", body.len()).expect("write");
-        self.stdin.flush().expect("flush");
-    }
-
-    fn read(&mut self) -> Value {
-        let mut length = 0;
-        loop {
-            let mut header = String::new();
-            assert!(
-                self.stdout.read_line(&mut header).expect("header") > 0,
-                "the server closed its stdout"
-            );
-            match header.trim_end().strip_prefix("Content-Length: ") {
-                Some(n) => length = n.parse().expect("length"),
-                None if header.trim_end().is_empty() => break,
-                None => {}
-            }
-        }
-        let mut body = vec![0; length];
-        self.stdout.read_exact(&mut body).expect("body");
-        serde_json::from_slice(&body).expect("json")
-    }
-
-    /// Send a request and return its response, skipping notifications.
-    fn request(&mut self, id: i64, method: &str, params: &Value) -> Value {
-        self.send(&json!({ "jsonrpc": "2.0", "id": id, "method": method, "params": params }));
-        loop {
-            let message = self.read();
-            if message.get("id") == Some(&json!(id)) {
-                return message;
-            }
-        }
-    }
-
-    fn command(&mut self, id: i64, name: &str, params: &Value) -> Value {
-        let command =
-            json!({ "command": format!("osprey.lspProfiler.{name}"), "arguments": [params] });
-        let reply = self.request(id, "workspace/executeCommand", &command);
-        reply
-            .get("result")
-            .cloned()
-            .unwrap_or_else(|| panic!("{name} failed: {reply}"))
-    }
-
-    /// Poll `cpu.list` until `session` has recorded `enough` samples.
-    fn await_samples(&mut self, session: &Value, enough: i64) {
-        let deadline = Instant::now() + RECORDING_DEADLINE;
-        for id in 1_000.. {
-            let list = self.command(id, "cpu.list", &json!({}));
-            if listed_samples(listed_session(&list, session)) >= enough {
-                return;
-            }
-            assert!(
-                Instant::now() < deadline,
-                "{enough} samples not recorded in {RECORDING_DEADLINE:?}: {list}"
-            );
-            std::thread::sleep(POLL);
-        }
-    }
-}
-
-impl Drop for Server {
-    fn drop(&mut self) {
-        drop(self.child.kill());
-        drop(self.child.wait());
-    }
-}
-
-fn terminate_server(pid: u32) {
-    assert!(Command::new("kill")
-        .args(["-TERM", &pid.to_string()])
-        .status()
-        .expect("terminate unresponsive test server")
-        .success());
-}
-
-fn with_server_deadline(
-    mut server: Server,
-    deadline: Duration,
-    run: impl FnOnce(&mut Server) -> Value + Send + 'static,
-) -> Result<Value, std::sync::mpsc::RecvTimeoutError> {
-    let pid = server.child.id();
-    let (sender, receiver) = std::sync::mpsc::channel();
-    let worker = std::thread::spawn(move || {
-        let reply = run(&mut server);
-        drop(sender.send(reply));
-    });
-    let reply = receiver.recv_timeout(deadline);
-    if matches!(reply, Err(std::sync::mpsc::RecvTimeoutError::Timeout)) {
-        terminate_server(pid);
-    }
-    drop(worker.join());
-    reply
-}
-
-/// `shutdown` then `exit`, and the server leaves by itself, cleanly and on
-/// time. Killing it instead can land while it writes its coverage profile, and
-/// one truncated profile fails the whole CI coverage merge.
-fn timely_shutdown(server: Server, id: i64) -> Result<Value, std::sync::mpsc::RecvTimeoutError> {
-    with_server_deadline(server, Duration::from_secs(3), move |server| {
-        let reply = server.request(id, "shutdown", &Value::Null);
-        server.send(&json!({ "jsonrpc": "2.0", "method": "exit" }));
-        assert!(server.child.wait().expect("server exits").success());
-        reply
-    })
-}
 
 fn busy_document_source(functions: usize) -> String {
     (0..functions).fold(String::new(), |mut text, i| {
@@ -183,10 +44,10 @@ const FLOOD: std::ops::Range<i64> = 1000..1400;
 
 /// More analysis requests than the queue holds, written at once. Edits no
 /// longer wait behind analysis, so only requests can outrun it.
-fn request_flood() -> String {
+fn request_flood(uri: &str) -> String {
     FLOOD.fold(String::new(), |mut frames, id| {
         let body = json!({ "jsonrpc": "2.0", "id": id, "method": "textDocument/documentSymbol",
-            "params": { "textDocument": { "uri": "file:///tmp/osprey-overload.osp" } } })
+            "params": { "textDocument": { "uri": uri } } })
         .to_string();
         write!(frames, "Content-Length: {}\r\n\r\n{body}", body.len()).expect("frame requests");
         frames
@@ -196,18 +57,20 @@ fn request_flood() -> String {
 /// Floods requests at a busy server, then cancels them as an editor does when
 /// the user moves on. Every request gets one reply: a result, the `-32800`
 /// cancellation, or the `-32802` refusal a client retries.
-fn flooded_session(server: &mut Server) -> Value {
+fn flooded_session(server: &mut Server, uri: &str) -> Value {
     let source = format!(
         "{}\n//{}\n",
         busy_document_source(FLOODED_FUNCTIONS),
         "x".repeat(512 * 1024)
     );
-    server.send(&json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
-        "textDocument": { "uri": "file:///tmp/osprey-overload.osp", "languageId": "osprey", "version": 1, "text": source }
-    }}));
+    server.send(
+        &json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
+            "textDocument": { "uri": uri, "languageId": "osprey", "version": 1, "text": source }
+        }}),
+    );
     server
         .stdin
-        .write_all(request_flood().as_bytes())
+        .write_all(request_flood(uri).as_bytes())
         .expect("the server keeps reading");
     server.stdin.flush().expect("flush the flood");
     for id in FLOOD {
@@ -235,14 +98,17 @@ fn flooded_session(server: &mut Server) -> Value {
 
 /// A full analysis queue refuses what does not fit with `ServerCancelled`, so
 /// the editor retries; cancelled queued requests stop costing analysis; and the
-/// session never ends (VS Code gives up on a
-/// server that keeps restarting).
+/// session never ends (VS Code gives up on a server that keeps restarting).
 #[test]
 fn analysis_backlog_overload_refuses_requests_and_keeps_the_session() {
-    let mut server = Server::start_in(&std::env::temp_dir());
+    let scratch = Scratch::new("overload");
+    let uri = scratch.uri("osprey-overload.osp");
+    let mut server = Server::start_in(scratch.path());
     drop(server.request(1, "initialize", &json!({ "capabilities": {} })));
-    let result = with_server_deadline(server, Duration::from_secs(10), flooded_session)
-        .expect("a flooded server answers every request promptly");
+    let result = with_server_deadline(server, Duration::from_secs(10), move |server| {
+        flooded_session(server, &uri)
+    })
+    .expect("a flooded server answers every request promptly");
     assert_eq!(
         result.get("ids"),
         Some(&json!(FLOOD.collect::<Vec<_>>())),
@@ -265,13 +131,14 @@ fn analysis_backlog_overload_refuses_requests_and_keeps_the_session() {
 
 #[test]
 fn shutdown_remains_responsive_while_an_open_document_is_analyzed() {
-    let mut server = Server::start_in(&std::env::temp_dir());
+    let scratch = Scratch::new("busy_shutdown");
+    let uri = scratch.uri("osprey-busy-shutdown.osp");
+    let mut server = Server::start_in(scratch.path());
     drop(server.request(1, "initialize", &json!({ "capabilities": {} })));
     let source = busy_document_source(1500);
     server.send(
         &json!({ "jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {
-            "textDocument": { "uri": "file:///tmp/osprey-busy-shutdown.osp", "languageId": "osprey",
-                "version": 1, "text": source }
+            "textDocument": { "uri": uri, "languageId": "osprey", "version": 1, "text": source }
         }}),
     );
     std::thread::sleep(Duration::from_millis(50));
@@ -401,12 +268,13 @@ fn refused_for_nesting(diagnostics: &[Value]) -> bool {
 /// editor's analysis worker, and one level deeper is a positioned diagnostic.
 #[test]
 fn editor_handles_depth_boundaries_without_aborting() {
-    let mut server = Server::start_in(&std::env::temp_dir());
+    let scratch = Scratch::new("depth_boundaries");
+    let mut server = Server::start_in(scratch.path());
     let initialized = server.request(1, "initialize", &json!({}));
     assert!(initialized.get("result").is_some(), "{initialized}");
     for (shape, (extension, binding, open, close, deepest)) in DEPTH_BOUNDARIES.iter().enumerate() {
         for depth in [*deepest, deepest + 1] {
-            let uri = format!("file:///depth_boundary_{shape}_{depth}.{extension}");
+            let uri = scratch.uri(&format!("depth_boundary_{shape}_{depth}.{extension}"));
             let text = nested_source(binding, open, close, depth);
             let diagnostics = published_diagnostics(&mut server, &uri, &text);
             let refused = depth > *deepest;
@@ -459,9 +327,10 @@ fn has_code(diagnostics: &[Value], code: &str) -> bool {
 /// statements, and a broken proof is still an error the editor shows.
 #[test]
 fn editor_erases_disciplined_modules_like_the_cli() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../..");
     let disciplines = root.join("src/osprey/examples/disciplines");
-    let mut server = Server::start_in(&std::env::temp_dir());
+    let scratch = Scratch::new("disciplines");
+    let mut server = Server::start_in(scratch.path());
     let initialized = server.request(1, "initialize", &json!({}));
     assert!(initialized.get("result").is_some(), "{initialized}");
     let files = [
