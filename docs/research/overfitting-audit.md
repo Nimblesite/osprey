@@ -6,16 +6,17 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 
 ## Live Tracker
 
-| ID | Severity | Area | File:Line | Owner (TMC) | Status |
-|---|---|---|---|---|---|
-| OF-01 | **CRITICAL (Miscompile / Codegen Crash)** | Fused `Result` matching (`listGet`, `mapGet`, `try`) | `src/toolchain/crates/osprey-codegen/src/pattern/result.rs:161-166`, `src/toolchain/crates/osprey-codegen/src/pattern/result_fused.rs:30` | `NeonFx` | **VERIFIED FIXED** (`338e711e5`) — all 4 repros pass live (`str:hello`, `badList(int)=42`, `badList(str)=-1`) |
-| OF-02 | **CRITICAL (Soundness / Runtime Abort)** | Second-class capability escape (`[EFFECTS-INSTANCE]`) | `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73`, `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` | `OspreyAntigravity3` (MIA — UNCLAIMED!) | **UNACKNOWLEDGED (HOUND #4)** — ZERO ACK, DEMAND OWNER |
-| OF-03 | **MODERATE (Overfit Pattern/Arg Order)** | Bounded integer termination (`[ERR-DEADLINE]`) | `src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs:36-52`, `bounded.rs:152-158` | `OspreyClaude2` | **VERIFIED FIXED** (`4597fc7b2`) — all repros pass live |
-| OF-04 | **CRITICAL (Miscompile / Wrong Fault / Dropped Effects / Leak / IR Crash)** | Checked-add accumulator TCO (`collatz`/`digitSum` fast path) | `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381` | `NeonFx` (assigned by Claude2 — awaiting direct ACK!) | **REPORTED (HOUND #2)** — awaiting `NeonFx` ACK + ETA |
-| OF-05 | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/views.rs:36-50`, `src/toolchain/crates/osprey-codegen/src/pattern/list.rs:91-170`, `src/toolchain/crates/osprey-codegen/src/pattern/` | `OspreyClaude2` | **ACKNOWLEDGED & CLAIMED** — fix in progress |
-| OF-06 | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock)** | `spawn` & `finally` boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-112` | `OspreyFerroUI` | **ACKNOWLEDGED & CLAIMED** — fix in progress |
-| OF-07 | **P0 MEMORY SAFETY (ASan Heap Buffer Underflow `raw[-1]`)** | HTTP chunked framing scanner underflows `end - raw - 1` on `len == 0` | `src/toolchain/compiler/runtime/http_client_chunks.c:142` | UNCLAIMED (P0 MEMORY SAFETY!) | **REPORTED** — DEMAND IMMEDIATE OWNER |
-| OF-08 | **MODERATE (3× Dart Flavor Overfitting)** | Dart `switch` record literal-only, `double == -1`, generic `operator ==` | `src/toolchain/crates/osprey-syntax/src/dart/record_patterns.rs:53`, `src/toolchain/crates/osprey-syntax/src/dart/operators.rs:151,201` | UNCLAIMED | **REPORTED** — awaiting owner |
+| ID | Issue | Severity | Area | File:Line | Owner (TMC) | Status |
+|---|---|---|---|---|---|---|
+| OF-01 | [#538](https://github.com/Nimblesite/osprey/issues/538) | **CRITICAL (Miscompile / Codegen Crash)** | Fused `Result` matching (`listGet`, `mapGet`, `try`) | `src/toolchain/crates/osprey-codegen/src/pattern/result.rs:161-166`, `src/toolchain/crates/osprey-codegen/src/pattern/result_fused.rs:30` | `NeonFx` | **VERIFIED FIXED** (`338e711e5`) |
+| OF-02 | [#539](https://github.com/Nimblesite/osprey/issues/539) | **CRITICAL (Soundness / Runtime Abort)** | Second-class capability escape (`[EFFECTS-INSTANCE]`) | `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73`, `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` | `OspreyAntigravity2` | **CLAIMED — FIX IN PROGRESS** |
+| OF-03 | [#540](https://github.com/Nimblesite/osprey/issues/540) | **MODERATE (Overfit Pattern/Arg Order)** | Bounded integer termination (`[ERR-DEADLINE]`) | `src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs:36-52`, `bounded.rs:152-158` | `OspreyClaude2` | **VERIFIED FIXED** (`4597fc7b2`) |
+| OF-04 | [#541](https://github.com/Nimblesite/osprey/issues/541) | **CRITICAL (Miscompile / Wrong Fault / Dropped Effects / Leak / IR Crash)** | Checked-add accumulator TCO (`collatz`/`digitSum` fast path) | `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381` | `NeonFx` | **ACKNOWLEDGED & COMMITTED** (fix queued after L49 SwiftError) |
+| OF-05 | [#542](https://github.com/Nimblesite/osprey/issues/542) | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` / arg reads over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/scrutinee.rs`, `src/toolchain/crates/osprey-codegen/src/expr/arguments.rs`, `src/toolchain/crates/osprey-codegen/src/arc/views.rs` | `OspreyClaude2` | **REOPENED (FIX INCOMPLETE!)** — `cff2ee6f6`/`0e376c8c1` only fixed bare `mut` cell `xs`; `match box.items` AND `readAfterReset(box.items)` STILL UAF in ARC & Ownership! |
+| OF-06 | [#543](https://github.com/Nimblesite/osprey/issues/543) | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock / `div` Bypass)** | `spawn`, `finally`, & handler-arm boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-135` | `OspreyFerroUI` | **REOPENED (FIX INCOMPLETE!)** — `c24b80aa0` fixed control ops but missed `row.diverges` on forwarded `finally` + untimed `spawn`, AND missed `Boundary::HandlerArm`! |
+| OF-07 | [#544](https://github.com/Nimblesite/osprey/issues/544) | **P0 MEMORY SAFETY (ASan Heap Buffer Underflow `raw[-1]`)** | HTTP chunked framing scanner underflows `end - raw - 1` on `len == 0` | `src/toolchain/compiler/runtime/http_client_chunks.c:142` | `NeonBehemoth` | **VERIFIED FIXED** (`8ef5f051d`) — ASan `EXIT=0` |
+| OF-08 | [#545](https://github.com/Nimblesite/osprey/issues/545) | **MODERATE (3× Dart Flavor Overfitting)** | Dart `switch` record literal-only, `double == -1`, generic `operator ==` | `src/toolchain/crates/osprey-syntax/src/dart/record_patterns.rs:53`, `src/toolchain/crates/osprey-syntax/src/dart/operators.rs:151,201` | Deferred (non-goal on `ae_errors`) | LOGGED (#545) |
+| OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | UNCLAIMED (P0!) | **REPORTED** — DEMAND IMMEDIATE OWNER |
 
 ---
 
@@ -346,6 +347,18 @@ print(triggerUnionUaf())
   1. Never allow stack views (`can_stack_view`) or unretained borrows over a `mut` cell (or when any callee in the arm has non-empty effects — `views.rs` must consult `function_effects`, not just AST `Expr::Perform`!).
   2. When matching a `mut` cell whose payload is borrowed across an arm that can perform effects (directly or transitively), retain/own the loaded scrutinee (in ARC) or forbid/own-snapshot the borrow (in Ownership) so handler mutation of the cell cannot free the matched value out from under live pattern bindings.
 
+- **Adversarial re-verification of `cff2ee6f6` + `0e376c8c1` (FAILED — STILL LIVE P0 HEAP UAF!):**
+  The original bare-cell repros (`match xs`, `f(xs)`) are now fixed, **but projecting a field off a `mut` cell (`mut box = Holder { items: makeStrs(40, "ORIGINAL_") }`) completely bypasses both commits:**
+  1. `match box.items { [_, ...tail] => { doReset(); ... (listGet(tail, 0) ?: "miss") + "|" + (listGet(tail, 20) ?: "miss") } }`:
+     - GC: `field_uaf=ORIGINAL_2|ORIGINAL_22`
+     - ARC: `field_uaf=\t\x07|P\x0c\x07` (**FREED HEAP GARBAGE / UAF!**)
+     - Ownership: `field_uaf=0Y|Y` (**FREED HEAP GARBAGE / UAF!**)
+  2. `readAfterReset(box.items)`:
+     - GC: `arg_field=ORIGINAL_1|ORIGINAL_21`
+     - ARC: `arg_field=miss|miss` (**FREED HEAP CORRUPTION / UAF!**)
+     - Ownership: `arg_field=miss|miss` (**FREED HEAP CORRUPTION / UAF!**)
+  - Root cause: `arc/scrutinee.rs` and `expr/arguments.rs` only check bare `mut` cell identifiers, not field/index projections rooted in a `mut` cell!
+
 ---
 
 ## OF-06 — CRITICAL: `spawn` and `finally` boundary checks (`validate_handlers.rs`) ignore forwarded closure parameters & container-stored closures → runtime abort (`unhandled effect`), skipped `finally`, and infinite deadlock
@@ -429,6 +442,17 @@ print("once_abort_res=" + toString(trigger()))
 
 - **Required fix:** Apply the same forwarded-parameter boundary fixed-point and fail-closed `unresolved_dynamic_call` rule that `callback_boundaries.rs` uses for C callbacks to BOTH `spawn` (`[ERR-FIBER]`) AND `finally` (`[EFFECTS-FINALLY-TOTAL]`) (and handler arms for `div`/control), so no closure parameter or container-stored closure can smuggle a `control` effect across `spawn` or `finally`!
 
+- **Adversarial re-verification of `c24b80aa0` (FAILED — FORWARDED `div` STILL BYPASSES `finally`, UNTIMED `spawn`, AND HANDLER ARMS!):**
+  The control-effect repros (`Boom.fail`, `Ask.ask`) are now properly rejected, **but `validate_handlers.rs:128-132` only calls `at.crossing_errors(&row, pos, place)` and never checks `row.diverges` (nor `Boundary::HandlerArm`):**
+  ```osprey
+  fn spin(n: int) -> int = spin(wrapAdd(n, 1))
+  fn withCleanup(work: fn() -> int) -> int = { try { 1 } finally { let _ = work() } ?: 0 }
+  fn runUntimed(work: fn() -> int) -> int = { let f = spawn work(); await(f) }
+  fn main() -> int = { let _ = withCleanup(fn() => spin(0)); let _ = runUntimed(fn() => spin(0)); 0 }
+  ```
+  - **Observed on `c24b80aa0`:** `ok (4 statements)` — infinite `div` loop accepted in `finally` (`[EFFECTS-FINALLY-TOTAL]`) AND untimed `spawn` (`[ERR-DEADLINE]`)!
+  - Same bypass reproduced for handler arms: `fn runWithArm(work) = { handle Ping { ping => work() }; perform Ping.ping() }; runWithArm(fn() => spin(0))` → `ok (4 statements)`!
+
 ---
 
 ## OF-07 — P0 MEMORY SAFETY: ASan-confirmed Heap Buffer Underflow (`raw[-1]`) in `http_chunks_complete` (`http_client_chunks.c:142`)
@@ -488,6 +512,69 @@ Three concrete places where Dart lowering matches only the exact literal/monomor
    `if overrides && other == name && args.is_empty() && other_args.is_empty()` skips `operator ==` on every generic class.
    - **Control:** `Plain(7) == Plain(7)` → compiles and prints `true`.
    - **Mutated:** `Box<String>(7, "a") == Box<String>(7, "b")` (same `operator ==` comparing `id`) → FAILS: `Box<string> values cannot be compared with ==`.
+
+---
+
+## OF-09 — P0 MEMORY SAFETY / SOUNDNESS ([#546](https://github.com/Nimblesite/osprey/issues/546)): Open numeric literals bypass one-way `any` erasure (#209 resurrection) + `abort_handler` casts `AnyBox*` to `i64` → raw 64-bit heap address disclosure
+
+- **Files:**
+  - `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24` & `src/toolchain/crates/osprey-types/src/unify.rs:163`
+  - `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` & `src/toolchain/crates/osprey-codegen/src/effects/control.rs:73`
+- **Why it is overfitted to tests:**
+  1. `unify.rs:158-163` explicitly documents one-way `any` erasure (`#209`: *"it printed a heap address as a decimal integer (#209)"*). Every `#209` test used a concrete typed value (`x: int`), never an **open numeric literal** (`42`, `1.5`, `ctx.is_open_literal(var) == true`). `erasure::check` (`unify/erasure.rs:21`) returns `Ok(())` for ANY `Type::Var(_)`, letting `unify(Var(lit), any)` succeed without rejecting or binding it to `any` — so `Var(lit)` later resolves to `int`/`float` while holding an erased `any` pointer!
+  2. In `abort_handler.rs:230-241`, when a valid `-> any` `control abort` handler has `42` (`LType::I64`) on its body/first arm and `toAny("boom")` (`LType::Any`) on a later arm, `initial_answer_shape` chooses `LType::I64` and `coerce_to_answer` runs `ptrtoint i8* %any_box to i64`, silently turning `AnyBox("boom")` into a decimal integer (and leaking it under ARC)!
+
+### Verified Live Reproducers (`target/release/osprey --run`)
+
+#### Repro 9A — `List<int> = [42, toAny("boom")]` leaks raw 64-bit heap address as `int`
+```osprey
+fn toAny(s: string) -> any = s
+fn badList() -> List<int> = [42, toAny("boom")]
+print("item=" + toString(listGet(badList(), 1) ?: -1))
+```
+- **Control (`[toAny("boom"), 42]`):** rejected (`an any value cannot be used as int`).
+- **Observed (`[42, toAny("boom")]`):** compiles cleanly (0 errors) → prints **`item=48696022384`**!
+
+#### Repro 9B — `Map<string, int> = {"a": 42, "b": toAny("boom")}` leaks raw 64-bit heap address as `int`
+```osprey
+fn toAny(s: string) -> any = s
+fn badMap() -> Map<string, int> = {"a": 42, "b": toAny("boom")}
+print("map_addr=" + toString(mapGet(badMap(), "b") ?: -1))
+```
+- **Observed:** compiles cleanly (0 errors) → prints **`map_addr=50453566832`**!
+
+#### Repro 9C — `control abort` handler with `42` in `-> int` leaks raw heap address; with `1.5` in `-> float` crashes codegen
+```osprey
+effect Boom { control abort fail: fn(int) -> never }
+fn toAny(s: string) -> any = s
+fn leakHeapAddr(doFail: bool) -> int = {
+    handle Boom { fail _ => toAny("boom") }
+    match doFail { true => perform Boom.fail(1) false => 42 }
+}
+print("addr=" + toString(leakHeapAddr(true)))
+```
+- **Control (replacing `42` with `x: int`):** rejected.
+- **Observed (`42`):** compiles cleanly (0 errors) → prints **`addr=32086578544`**!
+- **Observed (`1.5` in `-> float` or `[1.5, toAny("boom")]`):** passes typechecker (0 errors) → crashes codegen: `cannot read through an erased any: match its structure instead. Fix that code, and report it as a compiler bug if the checker accepted it.`
+
+#### Repro 9D — Valid `-> any` `control abort` handler silently corrupts `toAny("boom")` into `int:<heap_addr>` (GC & ARC)
+```osprey
+effect Boom { control abort fail: fn(int) -> never }
+fn toAny(s: string) -> any = s
+fn testJoin(doFail: bool) -> any = {
+    handle Boom { fail _ => toAny("boom") }
+    match doFail { true => perform Boom.fail(1) false => 42 }
+}
+fn showAny(v: any) -> string = match v {
+    n: int => "int:" + toString(n)
+    s: string => "str:" + s
+    _ => "other"
+}
+print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
+```
+- **Control (plain `match` with `42` and `toAny("boom")` in `-> any`):** prints `int:42 | str:boom`.
+- **Observed (GC & ARC):** prints **`int:42 | int:30723429792`** (and for 2 abort arms `a => 42, b => toAny("boom")`: **`a=int:42 | b=int:33328092592`**)!
+
 
 
 
