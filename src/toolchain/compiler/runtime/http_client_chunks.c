@@ -136,10 +136,12 @@ char *http_decode_chunked(const char *body, size_t len, size_t *decoded_len,
 // Finds the end of the line at w->pos, picking up where the last look stopped, so a
 // line that arrives a little at a time costs one pass over it.
 static const char *next_line(ChunkWalk *w, const char *raw, const char *end) {
-  size_t from = w->searched > w->pos ? w->searched : w->pos;
+  size_t len = (size_t)(end - raw);
+  size_t bound = w->searched > w->pos ? w->searched : w->pos;
+  size_t from = bound > len ? len : bound;
   const char *eol = http_find_crlf(raw + from, end);
   if (!eol) {
-    w->searched = (size_t)(end - raw) - 1; // a CR at the end may yet start a CRLF
+    w->searched = len > 0 ? len - 1 : 0; // a CR at the end may yet start a CRLF
   }
   return eol;
 }
@@ -174,7 +176,7 @@ bool http_chunks_complete(ChunkWalk *w, const char *raw, size_t len, size_t *fra
   const char *end = raw + len;
   for (;;) {
     if (w->size > 0) {
-      size_t have = len - w->pos;
+      size_t have = len > w->pos ? len - w->pos : 0;
       if (have < 2 || w->size > have - 2) {
         return false;
       }
