@@ -473,6 +473,15 @@ pub(crate) fn escape_retain(cg: &mut Codegen, v: &Value) {
     retain_val(cg, v);
 }
 
+/// [`escape_retain`] for a value leaving its function: when this function owns
+/// it, MOVE that owner across the boundary instead of adding a second one
+/// (the Perceus return transfer [`epilogue`] makes). [GC-ARC-PERCEUS]
+pub(crate) fn escape_transfer(cg: &mut Codegen, v: &Value) {
+    if !take_owner_anywhere(cg, v) {
+        escape_retain(cg, v);
+    }
+}
+
 mod conditionals;
 mod constructors;
 mod frames;

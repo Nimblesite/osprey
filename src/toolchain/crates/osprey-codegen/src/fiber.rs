@@ -113,8 +113,9 @@ fn thunk_body(cg: &mut Codegen, e: &Expr, timed: bool) -> Result<Value> {
 fn return_fiber_value(cg: &mut Codegen, v: Value) {
     // The result escapes boxed across the fiber boundary: dup it before the
     // thunk's owners drop, so the runtime's completed-result slot holds +1
-    // until main's fiber cleanup [GC-ARC-PERCEUS].
-    crate::arc::escape_retain(cg, &v);
+    // until main's fiber cleanup [GC-ARC-PERCEUS]. A value the thunk owns,
+    // such as a timed worker's fresh `Success`, moves there instead.
+    crate::arc::escape_transfer(cg, &v);
     let b = box_to_i64(cg, v);
     crate::arc::epilogue(cg, None);
     cg.emit(format!("ret i64 {}", b.operand));
