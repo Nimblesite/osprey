@@ -1,7 +1,7 @@
 ---
 name: ci-prep
 description: Prepares the current branch for CI by running the exact same steps locally and fixing issues. If CI is already failing, fetches the GH Actions logs first to diagnose. Use before pushing, when CI is red, or when the user says "fix ci".
-argument-hint: "[--failing] [optional job name to focus on]"
+argument-hint: "[optional job name to focus on]"
 ---
 <!-- agent-pmo:74cf183 -->
 
@@ -9,12 +9,7 @@ argument-hint: "[--failing] [optional job name to focus on]"
 
 🎯 Get the branch PR-ready: every CI check green locally, and 🔍 no regressions slipped in on the way.
 
-## Arguments
-
-- `--failing`: a GitHub Actions run is already red. Do **Step 1** first.
-- Anything else: a job name to prioritise (still report every failure).
-
-Without `--failing`, start at **Step 2**.
+An argument names a job to prioritise (still report every failure).
 
 ## Step 0 — 🤝 Coordinate on TMC
 
@@ -25,23 +20,9 @@ If other agents work in this repo (check Too Many Cooks `status`):
 - 🚦 Only the `PUSH-<branch>` lock holder runs the final `make ci` and pushes. Everyone else commits locally (explicit paths) and sends the holder the SHA.
 - 🧠 Strategise together: share failure lists early, split the work so the slowest checks start first, and report each fix with its SHA.
 
-## Step 1 — 📥 Fetch failed CI logs (only with `--failing`)
+## Step 1 — 📥 Is the PR red?
 
-```bash
-BRANCH=$(git branch --show-current)
-PR_JSON=$(gh pr list --head "$BRANCH" --state open --json number,title,url --limit 1)
-```
-
-Empty array → 🛑 stop: "No open PR found for branch `$BRANCH`. Create a PR first."
-
-```bash
-PR_NUMBER=$(echo "$PR_JSON" | jq -r '.[0].number')
-gh pr checks "$PR_NUMBER"
-RUN_ID=$(gh run list --branch "$BRANCH" --limit 1 --json databaseId --jq '.[0].databaseId')
-gh run view "$RUN_ID" --log-failed
-```
-
-Read **every line**. Note each failure's file, line and message.
+On a PR (`gh pr view`) whose checks are failing (`gh pr checks`)? Grab the logs (`gh run view <id> --log-failed`) and start from those failures. Otherwise go on.
 
 ## Step 2 — 📖 Read the CI workflows
 
@@ -99,19 +80,9 @@ All things being equal, and only where it costs no detour from green CI, nudge e
 - Run **every** check CI runs, heavy ones included (Docker, Playwright, coverage, format). Skip only CI plumbing with no check semantics: checkout, toolchain setup, cache restore/save, artifact upload/download.
 - Stuck on one failure after 5 attempts → iMessage the user, then keep working on the rest.
 
-## Step 5 — 📋 Report
+## Step 5 — 🚀 Commit/Push
 
-- Every step run and its result (pass / fail / fixed), plus regressions found.
-- Anything unfixed and why.
-- Whether the branch is ready to push.
-
-## Step 6 — 🚀 Commit/Push (only with `--failing`)
-
-Once everything passes locally:
-
-1. Commit. ❌ marking yourself as an author: only the user authors commits.
-2. Push (as the `PUSH-<branch>` lock holder).
-3. Monitor until it finishes; on failure, back to Step 1.
+Once everything passes locally: commit (❌ yourself as author). The `PUSH-<branch>` holder pushes and watches CI; red → back to Step 1.
 
 ## ✅ Success criteria
 
@@ -121,4 +92,4 @@ Once everything passes locally:
 
 ## 🗣️ Final answer: is it CI-ready?
 
-End with your own words, not a checklist: **are you confident this branch gets through every CI check?** Say yes or no, why, and what risk is left (flake, a platform you could not run, an unverified job). If the answer is no, you are not done: fix it, then ask again.
+Report each step's result (pass / fail / fixed), regressions found and anything unfixed. Then, in your own words: **are you confident this branch gets through every CI check?** Say yes or no, why, and what risk is left (flake, a platform you could not run, an unverified job). If the answer is no, you are not done: fix it, then ask again.
