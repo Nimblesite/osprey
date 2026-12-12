@@ -503,7 +503,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## Multiplicity — [MULTI-AXIS]
 
-`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. A compile error names the operation and says to use `control`. Bare `control` is valid and means `once`. See the [modifier model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) and `modifier_error_matches_the_kernel_model`. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One suggests `control` in place of `control many`, and the other says to remove `replayable`. Bare `control` is valid and means `once`. See the [modifier model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) and `modifier_error_matches_the_kernel_model`. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 
