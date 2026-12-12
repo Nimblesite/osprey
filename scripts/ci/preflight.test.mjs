@@ -88,7 +88,7 @@ test('the preflight reads ci.yml and every workflow it calls', () => {
 test('the compiler composite builds the current runtime and release binary before consumers', () => {
   const runtime = checks.findIndex(({ job, command }) => job === 'ci.yml:build' && command === 'make _runtime')
   const compiler = checks.findIndex(({ job, command }) => job === 'ci.yml:build' && /cargo build .* --release -p osprey-cli/.test(command))
-  const fallback = checks.findIndex(({ job, command }) => job === 'ci.yml:build' && command === 'make _runtime_wasm')
+  const fallback = checks.findIndex(({ job, command }) => job === 'ci.yml:build-extension' && command === 'make _runtime_wasm')
   assert.ok(runtime >= 0 && runtime < compiler && compiler < fallback, 'fresh compiler artifacts precede the other builds and tests')
   assert.equal(checks[compiler].env.OSPREY_VERSION, '')
   assert.ok(checks[compiler].command.includes('target/release/osprey --version'))

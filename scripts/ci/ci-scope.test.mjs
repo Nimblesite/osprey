@@ -89,7 +89,7 @@ test('build and check-programs gate on the programs output too', () => {
 
 test('extension tests receive and reuse the build job\'s complete bundle', () => {
   for (const payload of ['target/osprey-pkg', 'target/package-workspace.wasm']) {
-    assert.match(buildJob, new RegExp(`^ +${payload.replaceAll('.', '\\.')}\\s*$`, 'm'), payload)
+    assert.match(ciJob('build-extension'), new RegExp(`^ +${payload.replaceAll('.', '\\.')}\\s*$`, 'm'), payload)
   }
   const prerequisites = testsMk.match(/^_test_vscode_extension:(.*)$/m)?.[1] ?? ''
   assert.match(prerequisites, /\b_vsix_verify\b/)

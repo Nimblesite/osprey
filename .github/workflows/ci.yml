@@ -125,20 +125,79 @@ jobs:
         uses: ./.github/actions/downstream
         with:
           name: osprey-native
-      - uses: actions/setup-node@v7
-        with:
-          node-version: ${{ env.NODE_VERSION }}
-          cache: 'npm'
-          cache-dependency-path: |
-            src/toolchain/vscode-extension/package-lock.json
-            src/toolchain/webcompiler/package-lock.json
-            src/toolchain/website/package-lock.json
-            src/toolchain/hosts/web/package-lock.json
-
       # Rust toolchain + clang/LLVM + lldb-dap + the C runtime archives + the
       # release binary.
       - name: Setup Osprey Compiler
         uses: ./.github/actions/setup-osprey-compiler
+
+      # [PROOF-COVERAGE] The measuring tools ship with the build, so the proof job
+      # gates on coverage without compiling them again.
+      - name: Build the proof coverage tools
+        run: make _proof_coverage_tools
+
+      - name: Build instrumented C runtime suites
+        run: |
+          make -j"$(getconf _NPROCESSORS_ONLN)" _build_c_runtime_tests
+          tar -cf target/c-runtime-tests.tar -C src/toolchain/compiler/bin cov
+
+      - name: Upload instrumented C runtime suites
+        uses: actions/upload-artifact@v7
+        with:
+          name: c-runtime-tests
+          path: target/c-runtime-tests.tar
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload compiler artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: osprey-build
+          # `_vsix_bundle` reads the archives from src/toolchain/compiler/bin ($(RTB)); the
+          # compiler itself resolves them via src/toolchain/compiler/lib.
+          path: |
+            target/release/osprey
+            target/release/proof-coverage
+            target/release/proof-coverage-sum
+            src/toolchain/compiler/lib/
+            src/toolchain/compiler/bin/*.a
+          retention-days: 7
+          if-no-files-found: error
+
+  # The VS Code and Zed extensions, on the compiler `build` uploads: only test-extension and the canaries
+  # read them, so no other suite waits the ~4 minutes they take to bundle and package.
+  build-extension:
+    name: Build extensions
+    needs: [changes, build]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 14
+    env:
+      OSPREY_PREBUILT: 1
+    steps:
+      - uses: actions/checkout@v7
+        # Packaging requires the README GIFs and icon, which are Git LFS files.
+        with:
+          lfs: true
+
+      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
+      - name: Lay Osprey Native (Nimblesite/osprey-native)
+        uses: ./.github/actions/downstream
+        with:
+          name: osprey-native
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+          cache-dependency-path: src/toolchain/vscode-extension/package-lock.json
+      - name: Setup Osprey toolchain (no rebuild)
+        uses: ./.github/actions/setup-osprey-compiler
+        with:
+          build: "false"
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
 
       - name: Install VS Code extension dependencies
         run: npm ci
@@ -179,43 +238,6 @@ jobs:
       - name: Package the CI test VSIX
         run: make _vsix_package VSIX_PACKAGES=1
 
-      # [PROOF-COVERAGE] The measuring tools ship with the build, so the proof job
-      # gates on coverage without compiling them again.
-      - name: Build the proof coverage tools
-        run: make _proof_coverage_tools
-
-      - name: Build instrumented C runtime suites
-        run: |
-          make -j"$(getconf _NPROCESSORS_ONLN)" _build_c_runtime_tests
-          tar -cf target/c-runtime-tests.tar -C src/toolchain/compiler/bin cov
-
-      - name: Upload instrumented C runtime suites
-        uses: actions/upload-artifact@v7
-        with:
-          name: c-runtime-tests
-          path: target/c-runtime-tests.tar
-          retention-days: 7
-          if-no-files-found: error
-
-      - name: Upload compiler artifacts
-        uses: actions/upload-artifact@v7
-        with:
-          name: osprey-build
-          # `_vsix_bundle` reads the archives from src/toolchain/compiler/bin ($(RTB)); the
-          # compiler itself resolves them via src/toolchain/compiler/lib.
-          path: |
-            target/release/osprey
-            target/release/proof-coverage
-            target/release/proof-coverage-sum
-            target/osprey-pkg
-            target/osprey-registry
-            target/package-workspace.wasm
-            src/toolchain/compiler/lib/
-            src/toolchain/compiler/bin/*.a
-            target/wasm32-wasip2/debug/osprey_zed.wasm
-          retention-days: 7
-          if-no-files-found: error
-
       - name: Upload extension artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -223,6 +245,18 @@ jobs:
           path: |
             src/toolchain/vscode-extension/out/
             src/toolchain/vscode-extension/*.vsix
+          retention-days: 7
+          if-no-files-found: error
+
+      - name: Upload package and Zed tools
+        uses: actions/upload-artifact@v7
+        with:
+          name: osprey-extension-tools
+          path: |
+            target/osprey-pkg
+            target/osprey-registry
+            target/package-workspace.wasm
+            target/wasm32-wasip2/debug/osprey_zed.wasm
           retention-days: 7
           if-no-files-found: error
 
@@ -489,7 +523,7 @@ jobs:
   # is fixed on that repository's main first.
   test-canary:
     name: "Tests: app smoke canaries"
-    needs: [changes, build]
+    needs: [changes, build, build-extension]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -507,6 +541,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-extension-tools
+          path: target
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey target/osprey-pkg
       - name: Lay the package manager (Nimblesite/osprey-packages)
@@ -1026,7 +1064,7 @@ jobs:
   # It is slow because it is real; it is not sampled and it is not split.
   test-extension:
     name: "Tests: VS Code extension (coverage)"
-    needs: [changes, build]
+    needs: [changes, build, build-extension]
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     # It drives a real VS Code and spawns lldb-dap per debug-adapter case, which
@@ -1093,6 +1131,10 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-extension-tools
+          path: target
       # Stage 1 already compiled the extension; restoring out/ lets `tsc -b`
       # no-op instead of rebuilding what has been built once.
       - uses: actions/download-artifact@v8
@@ -1780,6 +1822,7 @@ jobs:
     needs:
       - changes
       - build
+      - build-extension
       - build-macos
       - deslop
       - analyse
