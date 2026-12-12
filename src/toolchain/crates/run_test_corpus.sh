@@ -246,11 +246,9 @@ fi
 # Programs that contend for an OS resource are run one at a time. Two kinds do:
 #
 #   * Socket binders (a server created OR listened on). A Default/ML pair is ONE program written on two surfaces,
-#     so both hard-code the SAME port (18280, 18107, 18095, 18080, 18099 — each
-#     unique per program, each shared by its pair). Run concurrently, one twin
-#     loses the bind and prints a connection failure instead of its transcript.
-#     The port is printed, so the twins cannot just be given different ones
-#     without breaking their shared golden.
+#     so both share the same `testPort(offset)` within a run to keep LLVM IR
+#     identical; concurrent corpus runs (`make -j`) each take their own
+#     bindable `OSP_TEST_PORT_BASE` block [CI-TEST-PORTS].
 #   * Subprocess spawners. These interleave a child's stdout with their own via
 #     a callback, so the ORDER of the merged transcript shifts with machine load.
 #
@@ -258,6 +256,28 @@ fi
 # which is precisely why an exit-status-only corpus stayed green on a wrong
 # transcript, and why the goldens are what surfaced it. Serializing costs a few
 # seconds and removes the race rather than hiding it behind a skip list.
+if [[ $TARGET == native && -z ${OSP_TEST_PORT_BASE:-} ]]; then
+  OSP_TEST_PORT_BASE=$("$NODE" -e '
+    const net = require("node:net");
+    const FIRST = 20000, BLOCK = 24, BLOCKS = 500;
+    const free = (port) => new Promise((ok) => {
+      const s = net.createServer();
+      s.once("error", () => ok(false));
+      s.listen(port, "127.0.0.1", () => s.close(() => ok(true)));
+    });
+    (async () => {
+      const start = process.ppid % BLOCKS;
+      for (let step = 0; step < BLOCKS; step++) {
+        const base = FIRST + ((start + step) % BLOCKS) * BLOCK;
+        let all = true;
+        for (let i = 0; i < BLOCK && all; i++) all = await free(base + i);
+        if (all) { console.log(base); return; }
+      }
+      process.exit(1);
+    })();
+  ') || { echo "no free loopback port block" >&2; exit 1; }
+  export OSP_TEST_PORT_BASE
+fi
 serialized=()
 concurrent=()
 for (( index = 1; index <= ${#FILES}; index++ )); do

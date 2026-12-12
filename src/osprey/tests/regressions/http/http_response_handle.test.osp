@@ -46,9 +46,10 @@ fn freeLine(h) = {
 }
 
 fn run() = {
-    let serverId = (httpCreateServer(18095, "127.0.0.1") ?: -1)
+    let port = testPort(2)
+    let serverId = (httpCreateServer(port, "127.0.0.1") ?: -1)
     let _listenResult = (httpListen(serverId, handleRequest) ?: -1)
-    let clientId = (httpCreateClient("http://127.0.0.1:18095", 5000) ?: -1)
+    let clientId = (httpCreateClient("http://127.0.0.1:${port}", 5000) ?: -1)
     let resp = httpGetResponse(clientId, "/", "")
     let summary = match resp {
         Success { value } => {

@@ -10,9 +10,10 @@ fn localResponse(_method: string, _path: string, _headers: string, _body: string
 }
 
 fn localHttpRoundTrip() = {
-    let server = (httpCreateServer(18107, "127.0.0.1") ?: -1)
+    let port = testPort(1)
+    let server = (httpCreateServer(port, "127.0.0.1") ?: -1)
     let listening = (httpListen(server, localResponse) ?: -1)
-    let client = (httpCreateClient("http://127.0.0.1:18107", 1000) ?: -1)
+    let client = (httpCreateClient("http://127.0.0.1:${port}", 1000) ?: -1)
     let status = (httpGet(client, "/health", "") ?: -1)
     let closed = (httpCloseClient(client) ?: -1)
     let stopped = (httpStopServer(server) ?: -1)

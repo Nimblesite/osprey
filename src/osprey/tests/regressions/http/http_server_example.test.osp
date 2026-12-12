@@ -40,7 +40,8 @@ fn slowRoute() = {
     match goneAfter {
         Success { value } => {
             let waits = waitGone(500)
-            check("gone report sent", "sent", select { send(value, waits) => "sent" timeout(1000) => "full" })
+            let report = select { send(value, waits) => "sent" timeout(1000) => "full" }
+            check("gone report sent", "sent", report)
         }
         Failure { error: message } => check("setup refused", "none", message)
     }
@@ -48,8 +49,9 @@ fn slowRoute() = {
 }
 
 // Test HTTP server creation
-print("Creating HTTP server on port 18080...")
-let serverId = (httpCreateServer(18080, "127.0.0.1") ?: -1)
+let port = testPort(0)
+print("Creating HTTP server on loopback...")
+let serverId = (httpCreateServer(port, "127.0.0.1") ?: -1)
 print("Server created with ID: ${serverId}")
 
 fn notFoundBody() = "{\"error\": \"Not found\"}"
@@ -83,7 +85,7 @@ fn handleHttpRequest(method, path, _headers: string, _body: string) = match meth
 // Start the server listening with our comprehensive handler
 print("Starting server listener with callback handler...")
 let listenResult = (httpListen(serverId, handleHttpRequest) ?: -1)
-print("Server listening on http://127.0.0.1:18080")
+print("Server listening on loopback")
 
 /// Issues one `method` request for `path`, printing the request line and its
 /// status line in the order the golden records them.
@@ -102,7 +104,7 @@ fn request(client, method, path, payload) = {
 
 // Create HTTP client to connect to OUR Osprey server
 print("Creating HTTP client...")
-let clientId = (httpCreateClient("http://127.0.0.1:18080", 5000) ?: -1)
+let clientId = (httpCreateClient("http://127.0.0.1:${port}", 5000) ?: -1)
 // Test HTTP methods against our REAL Osprey server
 print("Client created with ID: ${clientId}\n=== Testing HTTP Methods ===")
 
@@ -117,7 +119,7 @@ let deleteResult = request(clientId, "DELETE", "/api/users/1", "")
 // A client that gives up after 300 ms: the handler notices it left, and the
 // listener serves the next request.
 print("=== Testing Client Gone ===")
-let impatient = (httpCreateClient("http://127.0.0.1:18080", 300) ?: -1)
+let impatient = (httpCreateClient("http://127.0.0.1:${port}", 300) ?: -1)
 let slowResult = match httpGet(impatient, "/slow", "") {
     Success { value } => value
     Failure { error: _ } => -2

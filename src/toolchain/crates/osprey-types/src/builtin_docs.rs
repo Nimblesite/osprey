@@ -210,6 +210,28 @@ mod tests {
     }
 
     #[test]
+    fn network_builtin_examples_use_allocated_test_ports() {
+        for doc in builtin_docs() {
+            for fixed in ["18896", "18898", "18899"] {
+                assert!(
+                    !doc.example.contains(fixed),
+                    "{} still hardcodes loopback port {fixed}",
+                    doc.name
+                );
+            }
+            if doc.example.contains("httpCreateServer(")
+                || doc.example.contains("websocketCreateServer(")
+            {
+                assert!(
+                    doc.example.contains("testPort("),
+                    "{} must read its loopback port via testPort [CI-TEST-PORTS]",
+                    doc.name
+                );
+            }
+        }
+    }
+
+    #[test]
     fn every_builtin_is_documented_with_matching_arity() {
         // The drift guard: the documented set and the registered scheme set must
         // be identical, and each doc's parameter count must equal its real arity.

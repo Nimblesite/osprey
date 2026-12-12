@@ -1,0 +1,7 @@
+//! Process-scoped loopback test ports [CI-TEST-PORTS]. Its own unit: it
+//! attaches only to a program that names `testPort`, so programs that do not
+//! bind loopback sockets never pull in environment parsing.
+
+/// Port `offset` of this process's loopback test block (`OSP_TEST_PORT_BASE`),
+/// falling back to `18080 + offset` when run standalone outside a test harness.
+fn testPort(offset) = wrapAdd(parseInt(env("OSP_TEST_PORT_BASE") ?: "18080") ?: 18080, offset)

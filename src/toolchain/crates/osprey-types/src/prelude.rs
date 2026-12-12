@@ -33,6 +33,7 @@ const SIGNALS: &str = include_str!("prelude/signals.osp");
 const TESTING: &str = include_str!("prelude/testing.osp");
 const TESTING_GPU: &str = include_str!("prelude/testing_gpu.osp");
 const TESTING_RESULT: &str = include_str!("prelude/testing_result.osp");
+const TESTING_PORTS: &str = include_str!("prelude/testing_ports.osp");
 const TESTING_SETUP: &str = include_str!("prelude/testing_setup.osp");
 
 /// Prelude positions start here, past any assembled project, so no prelude
@@ -73,6 +74,7 @@ struct Units {
     signals: Loaded,
     testing: Loaded,
     testing_gpu: Loaded,
+    testing_ports: Loaded,
     testing_result: Loaded,
     testing_setup: Loaded,
     errors: Loaded,
@@ -99,6 +101,7 @@ fn units() -> &'static Units {
         deadline: at(DEADLINE, 9),
         arith_fault: at(ARITH_FAULT, 10),
         gpu_backend: at(GPU_BACKEND, 11),
+        testing_ports: at(TESTING_PORTS, 12),
     })
 }
 
@@ -150,6 +153,7 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
         (testing_result_wanted, &all.testing_result),
         (discard_wanted, &all.result_option),
         (want(&all.testing_setup), &all.testing_setup),
+        (want(&all.testing_ports), &all.testing_ports),
         (want(&all.deadline), &all.deadline),
         (want(&all.gpu_backend), &all.gpu_backend),
     ]

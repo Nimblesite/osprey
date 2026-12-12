@@ -288,6 +288,11 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                 "test(\"div\", fn() => checkAll(\"division\", [(divideResult(1.0, 4.0) ?: 0.0) == 0.25, (divideResult(1.0, 0.0) ?: -1.0) == -1.0]))\n",
             ),
         ),
+        (
+            &["let p = testPort(0)\nprint(toString(p))\n"][..],
+            "testPort",
+            Some("let p = testPort(4)\nprint(toString(p))\n"),
+        ),
     ] {
         assert_offers_attach_once(sources, offered);
         if let Some(body) = body {

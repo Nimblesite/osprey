@@ -16,13 +16,13 @@ const JSON_DOCUMENT_EXAMPLE: &str = "fn inspect(document) = {\n    let summary =
 
 const PROCESS_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: ${trim(data)}\")\nmatch spawnProcess(\"echo hello\", onEvent) {\n    Success { value } => {\n        let exitCode = awaitProcess(value)\n        cleanupProcess(value)\n        print(\"exit: ${exitCode}\")\n    }\n    Failure { error } => print(\"Process failed: ${error}\")\n}";
 
-const HTTP_CLIENT_EXAMPLE: &str = "print(match httpCreateClient(\"http://127.0.0.1:18898\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Failure { error } => \"client error: ${error}\"\n})";
+const HTTP_CLIENT_EXAMPLE: &str = "let port = testPort(2)\nprint(match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Failure { error } => \"client error: ${error}\"\n})";
 
 const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\ntermRawMode(1)\nlet key = termReadKey()\ntermRawMode(0)\nprint(key)";
 
 const CURSOR_EXAMPLE: &str = "let hidden = termHideCursor()\nlet moved = termMoveCursor(1, 1)\nlet shown = termShowCursor()\nprint(\"hide=${hidden}; move=${moved}; show=${shown}\")";
 
-const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let sent = websocketSend(connection, \"Hello\")\n    let broadcast = websocketServerBroadcast(server, \"Welcome\")\n    let closed = websocketClose(connection)\n    \"sent=${sent}; broadcast=${broadcast}; closed=${closed}\"\n}\nfn exchange(server) = {\n    let connection = websocketConnect(\"ws://127.0.0.1:18899/chat\")\n    if connection > 0 { communicate(server, connection) } else { \"connection error: ${connection}\" }\n}\nlet server = websocketCreateServer(18899, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(if listening == 0 { exchange(server) } else { \"server error: ${listening}\" })";
+const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let sent = websocketSend(connection, \"Hello\")\n    let broadcast = websocketServerBroadcast(server, \"Welcome\")\n    let closed = websocketClose(connection)\n    \"sent=${sent}; broadcast=${broadcast}; closed=${closed}\"\n}\nfn exchange(server, port) = {\n    let connection = websocketConnect(\"ws://127.0.0.1:${port}/chat\")\n    if connection > 0 { communicate(server, connection) } else { \"connection error: ${connection}\" }\n}\nlet port = testPort(3)\nlet server = websocketCreateServer(port, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(if listening == 0 { exchange(server, port) } else { \"server error: ${listening}\" })";
 
 const FIBER_EXAMPLE: &str = "fn work() = \"done\"\nlet worker = spawn work()\nlet result = await(worker)\nprint(\"${result}; finished=${fiberDone(worker)}\")";
 
@@ -32,7 +32,7 @@ const CHANNEL_EXAMPLE: &str = "fn receive(channel) = recv(channel)\nfn deliver(c
 macro_rules! http_example {
     ($action:literal) => { http_example!("", $action) };
     ($helpers:literal, $action:literal) => {
-        concat!($helpers, "fn reply(_method, _path, _headers, _body) = HttpResponse {\n    status: 200, headers: \"X-Demo: hi\\r\\n\", contentType: \"text/plain\",\n    streamFd: -1, isComplete: true, partialBody: \"hello\"\n}\nfn runRequest(client) = {\n    let result = ", $action, "\n    let closed = httpCloseClient(client) ?: -1\n    \"${result}; client close=${closed}\"\n}\nfn request() = match httpCreateClient(\"http://127.0.0.1:18898\", 1000) {\n    Success { value } => runRequest(value)\n    Failure { error } => \"client error: ${error}\"\n}\nfn serve(server) = {\n    let result = match httpListen(server, reply) {\n        Success => request()\n        Failure { error } => \"listen error: ${error}\"\n    }\n    let stopped = httpStopServer(server) ?: -1\n    \"${result}; server stop=${stopped}\"\n}\nprint(match httpCreateServer(18898, \"127.0.0.1\") {\n    Success { value } => serve(value)\n    Failure { error } => \"server error: ${error}\"\n})")
+        concat!($helpers, "fn reply(_method, _path, _headers, _body) = HttpResponse {\n    status: 200, headers: \"X-Demo: hi\\r\\n\", contentType: \"text/plain\",\n    streamFd: -1, isComplete: true, partialBody: \"hello\"\n}\nfn runRequest(client) = {\n    let result = ", $action, "\n    let closed = httpCloseClient(client) ?: -1\n    \"${result}; client close=${closed}\"\n}\nfn request(port) = match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => runRequest(value)\n    Failure { error } => \"client error: ${error}\"\n}\nfn serve(server, port) = {\n    let result = match httpListen(server, reply) {\n        Success => request(port)\n        Failure { error } => \"listen error: ${error}\"\n    }\n    let stopped = httpStopServer(server) ?: -1\n    \"${result}; server stop=${stopped}\"\n}\nlet port = testPort(2)\nprint(match httpCreateServer(port, \"127.0.0.1\") {\n    Success { value } => serve(value, port)\n    Failure { error } => \"server error: ${error}\"\n})")
     };
 }
 macro_rules! http_response_example {
@@ -285,7 +285,7 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
         "httpKeepAlive",
         "Makes the server hold the process open after the program's entry returns, until the server stops; answers 0, or an Error for an unknown server.",
         ["serverID" => "Server identifier from httpCreateServer"],
-        "fn held(server) = {\n    let kept = httpKeepAlive(server) ?: -1\n    let stopped = httpStopServer(server) ?: -1\n    \"kept=${kept}; server stop=${stopped}\"\n}\nprint(match httpCreateServer(18896, \"127.0.0.1\") {\n    Success { value } => held(value)\n    Failure { error } => \"server error: ${error}\"\n})",
+        "fn held(server) = {\n    let kept = httpKeepAlive(server) ?: -1\n    let stopped = httpStopServer(server) ?: -1\n    \"kept=${kept}; server stop=${stopped}\"\n}\nlet port = testPort(0)\nprint(match httpCreateServer(port, \"127.0.0.1\") {\n    Success { value } => held(value)\n    Failure { error } => \"server error: ${error}\"\n})",
     ),
 ];
 
@@ -492,7 +492,7 @@ pub(crate) static WEBSOCKET: &[BuiltinDoc] = &[
         "websocketKeepAlive",
         "Blocks until SIGINT or SIGTERM so server threads remain alive.",
         [],
-        "// A long-running server; Ctrl+C stops the keep-alive loop.\nlet server = websocketCreateServer(18899, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(\"listen status: ${listening}\")\nif listening == 0 { websocketKeepAlive() } else { print(\"server could not start\") }",
+        "// A long-running server; Ctrl+C stops the keep-alive loop.\nlet port = testPort(3)\nlet server = websocketCreateServer(port, \"127.0.0.1\", \"/chat\")\nlet listening = if server > 0 { websocketServerListen(server) } else { server }\nprint(\"listen status: ${listening}\")\nif listening == 0 { websocketKeepAlive() } else { print(\"server could not start\") }",
     ),
     builtin_doc!(
         "websocketConnect",

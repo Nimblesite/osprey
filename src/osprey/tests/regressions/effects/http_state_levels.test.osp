@@ -107,12 +107,13 @@ fn seedTask(text) = perform Db.add(text)
 
 /// ---- the demo driver: a tiny scripted client over the live server ----------
 fn runDemo() = {
-    let serverId = (httpCreateServer(18280, "127.0.0.1") ?: -1)
+    let port = testPort(4)
+    let serverId = (httpCreateServer(port, "127.0.0.1") ?: -1)
     let listening = match httpListen(serverId, handleReq) {
-        Success => "server up on :18280"
-        Failure { error: message } => "cannot listen on :18280: ${message}"
+        Success => "server up on loopback"
+        Failure { error: message } => "cannot listen on loopback: ${message}"
     }
-    let clientId = (httpCreateClient("http://127.0.0.1:18280", 5000) ?: -1)
+    let clientId = (httpCreateClient("http://127.0.0.1:${port}", 5000) ?: -1)
     print(listening)
     let seeded = await(spawn seedTask("welcome to osprey"))
     print("seeded task #${toString(seeded)} from a background fiber")

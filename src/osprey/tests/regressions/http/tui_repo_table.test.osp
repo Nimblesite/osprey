@@ -85,9 +85,10 @@ fn renderResponse(h) = {
 }
 
 fn run() = {
-    let serverId = (httpCreateServer(18099, "127.0.0.1") ?: -1)
+    let port = testPort(3)
+    let serverId = (httpCreateServer(port, "127.0.0.1") ?: -1)
     let _listenResult = (httpListen(serverId, handleRequest) ?: -1)
-    let clientId = (httpCreateClient("http://127.0.0.1:18099", 5000) ?: -1)
+    let clientId = (httpCreateClient("http://127.0.0.1:${port}", 5000) ?: -1)
     let resp = httpGetResponse(clientId, "/repos", "")
     let bodyText = match resp {
         Success { value } => {
