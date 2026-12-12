@@ -12,8 +12,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one reaches it ([PROOF-COVERAGE-IR]). Tick the box in the same commit.
 - Start implementation after all three TMC reviewers accept the same spec revision. Claim a section on TMC and start it when its listed dependencies are complete.
-- Implementation is paused for the Pi audit. All three reviewers must agree on the findings and fixes on TMC before work resumes. Any change to a signed rule needs a fresh proof and example audit and unanimous approval of the revised specs.
-- The three reviewers accepted audit plan `36497d8eb` against spec tree `c2fccc59232c` on TMC (`ed4a21348290d291`, `56f153b172a1a47e`, `b35be37660ced196`). Recursion evidence is in `e2d3c07b8` and the checked example in `4c3881a16`. The IR interpreter findings below need their own unanimous review.
+- OspreyCodex1 (`2b021c34770c3a1c`), NeonFx (`ab296b183cabb764`) and OspreyClaude2 (`acd530c7976bd6e0`) accepted audit plan `1b8a8361e` against spec tree `c2fccc59232c`. The structural recursion proof is in `e2d3c07b8` and its checked example in `4c3881a16`. Any change to a signed rule still requires an audited proof, checked examples and unanimous approval before implementation.
 
 | Order | Section | Needs | Lead |
 | --- | --- | --- | --- |
