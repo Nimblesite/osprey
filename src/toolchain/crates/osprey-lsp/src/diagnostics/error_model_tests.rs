@@ -223,6 +223,55 @@ fn spawn_and_c_callback_control_rejected_with_exact_spans_in_all_effect_flavors(
     }
 }
 
+#[test]
+fn spawn_callback_and_arm_div_rejected_with_exact_spans_in_all_effect_flavors() {
+    let spawn_cases = [
+        (DEF, "fn spin(n: int) -> int = spin(n)\nfn run() -> int = {\n    let f = spawn { spin(1) }\n    await(f)\n}\n", 2),
+        (ML, "spin n = spin n\nrun () =\n    f = spawn (spin 1)\n    await f\n", 2),
+        (PY, "# osprey: flavor=python\ndef spin(n: int) -> int:\n    return spin(n)\ndef run():\n    return await_fiber(spawn(lambda: spin(1)))\n", 4),
+        (TS, "// osprey: flavor=typescript\nfunction spin(n: int): int { return spin(n); }\nfunction run(): int {\n  return awaitFiber(spawn(() => spin(1)));\n}\n", 3),
+    ];
+    for (uri, source, line) in spawn_cases {
+        assert_error_at(
+            uri,
+            source,
+            "type-error",
+            line,
+            &["spawn", "may run forever", "spawn(deadline: ms)"],
+        );
+    }
+    let cb_cases = [
+        (DEF, "fn spin(n: int) -> int = spin(n)\nfn onReq(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {\n    let _ = spin(1)\n    HttpResponse { status: 200, headers: \"\", body: \"ok\" }\n}\nfn main() -> Unit = {\n    let _ = httpListen(0, onReq)\n}\n", 6),
+        (ML, "spin n = spin n\nonReq (_m: string, _p: string, _h: string, _b: string) =\n    _ = spin 1\n    HttpResponse(status = 200, headers = \"\", body = \"ok\")\nmain () =\n    _ = httpListen 0 onReq\n", 5),
+        (PY, "# osprey: flavor=python\nfrom typing import Callable\n@extern\ndef reg(cb: Callable[[int], int]) -> int: ...\ndef spin(n: int) -> int:\n    return spin(n)\ndef main() -> int:\n    return reg(spin)\n", 7),
+        (TS, "// osprey: flavor=typescript\nfunction spin(n: int): int { return spin(n); }\nfunction main(): Unit {\n  const _ = httpListen(0, (_m: string, _p: string, _h: string, _b: string) => {\n    const _ = spin(1);\n    return HttpResponse({ status: 200, headers: \"\", body: \"ok\" });\n  });\n}\n", 3),
+    ];
+    for (uri, source, line) in cb_cases {
+        assert_error_at(
+            uri,
+            source,
+            "type-error",
+            line,
+            &["callback", "may run forever", "Move that work"],
+        );
+    }
+    let arm_cases = [
+        (DEF, "effect Ping { ping: fn() -> int }\nfn spin(n: int) -> int = spin(n)\nfn run() -> int = {\n    handle Ping {\n        ping => spin(1)\n    }\n    perform Ping.ping()\n}\n", 4),
+        (ML, "effect Ping\n    ping : Unit => int\nspin n = spin n\nrun () =\n    handle Ping\n        ping => spin 1\n    perform Ping.ping ()\n", 5),
+        (PY, "# osprey: flavor=python\n@effect\nclass Ping:\n    def ping() -> int: ...\ndef spin(n: int) -> int:\n    return spin(n)\n@handler(Ping)\nclass bad:\n    def ping():\n        return spin(1)\n", 8),
+        (TS, "// osprey: flavor=typescript\ninterface Ping extends Effect { ping(): int; }\nfunction spin(n: int): int { return spin(n); }\nfunction run(): int {\n  return handle<Ping>({\n    ping: () => spin(1),\n  }, () => perform<Ping>().ping());\n}\n", 5),
+    ];
+    for (uri, source, line) in arm_cases {
+        assert_error_at(
+            uri,
+            source,
+            "type-error",
+            line,
+            &["handler arm", "may run forever", "Move that work"],
+        );
+    }
+}
+
 // 5. Sealed Arith ([ARITH-EFFECT], [ARITH-CHECKED])
 
 #[test]

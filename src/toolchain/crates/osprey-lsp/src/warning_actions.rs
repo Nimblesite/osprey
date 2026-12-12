@@ -178,7 +178,8 @@ impl Analysis {
                     .is_some_and(|rest| rest.trim_start().starts_with(['=', ':']))
             {
                 // TypeScript variable positions already start at the binding identifier.
-                diagnostic.range.3 = diagnostic.range.1 + crate::text::measure(&symbol.name, encoding);
+                diagnostic.range.3 =
+                    diagnostic.range.1 + crate::text::measure(&symbol.name, encoding);
             }
             self.diagnostics.push(diagnostic);
         }
