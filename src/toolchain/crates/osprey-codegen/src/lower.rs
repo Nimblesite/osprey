@@ -221,6 +221,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     crate::arc::infer_owned_parameters(&mut cg, program);
     crate::arc::infer_non_escaping_params(&mut cg, program);
     crate::gpu_device::record(&mut cg, program);
+    crate::effects::record_mutual_recursion(&mut cg, program);
 
     let (top_level, user_main, main_parameters) = collect_module_entry(program);
     // File-scope bindings the functions read need module storage, declared

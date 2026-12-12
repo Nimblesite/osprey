@@ -404,15 +404,11 @@ mod tests {
         crate::compile_program(&parsed.program).expect("codegen")
     }
 
-    /// The text of the function `header` opens, up to its closing brace.
     fn function_body<'a>(ir: &'a str, header: &str) -> &'a str {
-        let from = ir
-            .split_once(header)
-            .map(|(_, rest)| rest)
-            .expect("function present");
-        from.split_once("\n}\n")
+        ir.split_once(header)
+            .and_then(|(_, rest)| rest.split_once("\n}\n"))
             .map(|(body, _)| body)
-            .expect("function closes")
+            .expect("function present and closes")
     }
 
     #[test]
@@ -425,9 +421,9 @@ mod tests {
              }\n\
              fn main() = print(\"${steps(10)}\")\n",
         );
-        let body = function_body(&ir, "define internal { i64, i64 } @steps(");
+        let body = function_body(&ir, "define internal i64 @steps(");
         assert!(
-            !body.contains("call { i64, i64 } @steps("),
+            !body.contains("call i64 @steps("),
             "expected loop without recursive self-call:\n{body}"
         );
         assert!(
@@ -445,9 +441,9 @@ mod tests {
              }\n\
              fn main() = print(\"${down(5)}\")\n",
         );
-        let body = function_body(&ir, "define internal { i64, i64 } @down(");
+        let body = function_body(&ir, "define internal i64 @down(");
         assert!(
-            body.contains("call { i64, i64 } @down("),
+            body.contains("call i64 @down("),
             "negative summand must stay recursive to preserve overflow semantics:\n{body}"
         );
     }
@@ -464,9 +460,9 @@ mod tests {
              }\n\
              fn main() = print(\"${digsum(12345)}\")\n",
         );
-        let body = function_body(&ir, "define internal { i64, i64 } @digsum(");
+        let body = function_body(&ir, "define internal i64 @digsum(");
         assert!(
-            !body.contains("call { i64, i64 } @digsum("),
+            !body.contains("call i64 @digsum("),
             "expected guarded mod/div recursion to lower to loop:\n{body}"
         );
         assert!(
@@ -488,14 +484,14 @@ mod tests {
              }\n\
              fn main() = print(\"${badStep(15) + badBase(15, -5)}\")\n",
         );
-        let step_ir = function_body(&ir, "define internal { i64, i64 } @badStep(");
+        let step_ir = function_body(&ir, "define internal i64 @badStep(");
         assert!(
-            step_ir.contains("call { i64, i64 } @badStep("),
+            step_ir.contains("call i64 @badStep("),
             "negative step stays recursive"
         );
-        let base_ir = function_body(&ir, "define internal { i64, i64 } @badBase(");
+        let base_ir = function_body(&ir, "define internal i64 @badBase(");
         assert!(
-            base_ir.contains("call { i64, i64 } @badBase("),
+            base_ir.contains("call i64 @badBase("),
             "unguarded base stays recursive"
         );
     }

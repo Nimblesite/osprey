@@ -82,6 +82,17 @@ impl Codegen {
         other
     }
 
+    /// Like [`Self::open_guard`], marking the taken branch cold (`!prof !0`).
+    pub(crate) fn open_cold_guard(&mut self, cond: &str) -> String {
+        let (taken, other) = (self.fresh_label(), self.fresh_label());
+        let prof = self.cold_branch_suffix();
+        self.emit(format!(
+            "br i1 {cond}, label %{taken}, label %{other}{prof}"
+        ));
+        self.start_block(&taken);
+        other
+    }
+
     pub(crate) fn emit_reg(&mut self, rhs: impl std::fmt::Display) -> String {
         let r = self.fresh_reg();
         self.emit(format!("{r} = {rhs}"));
@@ -170,7 +181,7 @@ impl Codegen {
     }
 
     /// Emit a `, !prof !N` cold-branch metadata suffix biasing the true edge
-    /// (`abort` / `fault`) away from the hot path (`1 : 2000`).
+    /// (`abort` / `fault`) away from the hot path (`1 : 1048575`).
     pub(crate) fn cold_branch_suffix(&mut self) -> String {
         let id = if let Some(id) = self.abort_mod.cold_prof_id {
             id
@@ -179,7 +190,7 @@ impl Codegen {
                 let id = debug.alloc_id();
                 debug.dynamic.push((
                     id,
-                    format!("!{id} = !{{!\"branch_weights\", i32 1, i32 2000}}"),
+                    format!("!{id} = !{{!\"branch_weights\", i32 1, i32 1048575}}"),
                 ));
                 id
             } else {
@@ -231,7 +242,8 @@ impl Codegen {
             }
         } else if let Some(id) = self.abort_mod.cold_prof_id {
             out.push('\n');
-            writeln!(out, "!{id} = !{{!\"branch_weights\", i32 1, i32 2000}}").unwrap_or_default();
+            writeln!(out, "!{id} = !{{!\"branch_weights\", i32 1, i32 1048575}}")
+                .unwrap_or_default();
         }
         out
     }

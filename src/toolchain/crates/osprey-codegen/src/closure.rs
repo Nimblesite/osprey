@@ -427,8 +427,11 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
         abi,
         crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
     );
-    let r = if abi == crate::effects::FnAbortAbi::ArithTag {
-        crate::effects::call_arith_tag_callee(cg, &callee, &real_ret, &typed.join(", "), false)
+    let r = if matches!(
+        abi,
+        crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
+    ) {
+        crate::effects::call_arith_abi_callee(cg, abi, &callee, &real_ret, &typed.join(", "), false)
             .unwrap_or_default()
     } else {
         let r = cg.emit_call_result(&real_ret, &callee, &typed.join(", "));
@@ -567,8 +570,12 @@ pub(crate) fn call_symbol_abi(
     parts.extend(leading.iter().map(Value::typed));
     parts.extend(typed);
     let operands = parts.join(", ");
-    let reg = if abi == crate::effects::FnAbortAbi::ArithTag {
-        let Some(reg) = crate::effects::call_arith_tag_callee(cg, symbol, &ret, &operands, false)
+    let reg = if matches!(
+        abi,
+        crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
+    ) {
+        let Some(reg) =
+            crate::effects::call_arith_abi_callee(cg, abi, symbol, &ret, &operands, false)
         else {
             return Ok(Value::never());
         };

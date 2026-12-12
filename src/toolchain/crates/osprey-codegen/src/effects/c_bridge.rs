@@ -58,7 +58,8 @@ pub(crate) fn emit_library_wrapper(
         .map(|(ty, n)| format!("{ty} %{n}"))
         .collect::<Vec<_>>()
         .join(", ");
-    if user_fn_abort_abi(cg, name) == FnAbortAbi::ArithTag {
+    let abi = user_fn_abort_abi(cg, name);
+    if abi == FnAbortAbi::ArithTag {
         let die = ensure_arith_die_fn(cg);
         let pair_ty = wrapped_ret_ty(ret);
         let body = arith_tag_wrapper_body(
@@ -69,6 +70,12 @@ pub(crate) fn emit_library_wrapper(
             die,
             ret == "void",
         );
+        cg.add_global(format!("define {ret} @{name}({plist}) #0 {{\n{body}\n}}"));
+        return;
+    }
+    if abi == FnAbortAbi::SwiftError {
+        let die = ensure_arith_die_fn(cg);
+        let body = swift_err_wrapper_body(&format!("{name}$osp"), ret, &plist, die, ret == "void");
         cg.add_global(format!("define {ret} @{name}({plist}) #0 {{\n{body}\n}}"));
         return;
     }
@@ -119,6 +126,29 @@ fn arith_tag_wrapper_body(
     )
 }
 
+fn swift_err_wrapper_body(
+    callee: &str,
+    ret: &str,
+    call_str: &str,
+    die: &str,
+    returns_void: bool,
+) -> String {
+    let args = if call_str.is_empty() {
+        String::from("i8** swifterror %__arith_err")
+    } else {
+        format!("{call_str}, i8** swifterror %__arith_err")
+    };
+    let call_instr = call_instr_for(ret, &format!("@{callee}"), &args);
+    let ret_ok = if returns_void || ret == "void" {
+        String::from("  ret void")
+    } else {
+        format!("  ret {ret} %r")
+    };
+    format!(
+        "entry:\n  %__arith_err = alloca swifterror i8*\n  store i8* null, i8** %__arith_err\n{call_instr}\n  %e = load i8*, i8** %__arith_err\n  %bad = icmp ne i8* %e, null\n  br i1 %bad, label %die, label %ok\ndie:\n  %tag = ptrtoint i8* %e to i64\n  notail call preserve_mostcc void @{die}(i64 %tag)\n  unreachable\nok:\n{ret_ok}"
+    )
+}
+
 pub(crate) fn emit_c_entry_thunk(
     cg: &mut Codegen,
     symbol: &str,
@@ -150,6 +180,16 @@ pub(crate) fn emit_c_entry_thunk(
                 die,
                 returns_unit,
             );
+            cg.add_global(format!(
+                "define internal {out_ret} @{name}({}) #0 {{\n{body}\n}}",
+                c_params.join(", ")
+            ));
+            return name;
+        }
+        if abi == FnAbortAbi::SwiftError {
+            let die = ensure_arith_die_fn(cg);
+            let body =
+                swift_err_wrapper_body(&callee, ret, &c_params.join(", "), die, returns_unit);
             cg.add_global(format!(
                 "define internal {out_ret} @{name}({}) #0 {{\n{body}\n}}",
                 c_params.join(", ")
@@ -233,10 +273,13 @@ entry:\n\
 }}"
         ));
     }
-    let meta = cg.struct_meta(&[
-        crate::meta::MetaField::PtrOpaque,
-        crate::meta::MetaField::PtrManaged,
-    ]);
+    let ownership = crate::arc::is_ownership_mode();
+    let slot1 = if ownership {
+        crate::meta::MetaField::PtrOpaque
+    } else {
+        crate::meta::MetaField::PtrManaged
+    };
+    let meta = cg.struct_meta(&[crate::meta::MetaField::PtrOpaque, slot1]);
     let cell = cg.malloc_struct("{ i8*, i8* }", meta);
     let fp_ty = match builtin {
         "httpListen" => "i8* (i8*, i8*, i8*, i8*, i8*)*",
@@ -251,7 +294,9 @@ entry:\n\
     let s1 = cg.emit_reg(format!(
         "getelementptr {{ i8*, i8* }}, {{ i8*, i8* }}* {cell}, i32 0, i32 1"
     ));
-    crate::arc::store_owned(cg, "i8*", &inner.operand);
+    if !ownership {
+        crate::arc::store_owned(cg, "i8*", &inner.operand);
+    }
     cg.emit(format!("store i8* {}, i8** {s1}", inner.operand));
     let raw = cg.emit_reg(format!("bitcast {{ i8*, i8* }}* {cell} to i8*"));
     let out = Value::new(raw, LType::Ptr);

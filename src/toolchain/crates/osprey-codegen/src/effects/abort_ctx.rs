@@ -9,7 +9,6 @@ use crate::llty::Value;
 
 pub(crate) const ABORT_CTX_TY: &str = "{ i64, i64, i64, i64, i64, void (i8*)*, i8* }";
 pub(crate) const ABORT_HANDLER_TY: &str = "{ i8*, i32, i32, i64, i64 }";
-const LOOKUP_FN: &str = "__osprey_abort_lookup";
 const WASM_GLOBAL: &str = "@__osprey_abort_ctx";
 
 #[derive(Clone)]
@@ -29,6 +28,7 @@ pub(crate) struct AbortModuleState {
     pub(crate) cold_prof_id: Option<usize>,
     pub(crate) arith_trace_file: Option<String>,
     pub(crate) trace_pos: Option<osprey_ast::Position>,
+    pub(crate) mutually_recursive: std::collections::HashSet<String>,
 }
 
 impl AbortModuleState {
@@ -63,6 +63,7 @@ pub(crate) struct AbortFnState {
     pub(crate) abi: super::arith_tag::FnAbortAbi,
     pub(crate) ret_ty: Option<String>,
     pub(crate) used_abort_exit: bool,
+    pub(crate) has_local_swift_err: bool,
     pub(crate) regions: Vec<AbortRegion>,
     pub(crate) tco_owned_slots: Vec<String>,
     pub(crate) arith_exit_edges: Vec<(String, String)>,
@@ -87,6 +88,7 @@ impl AbortFnState {
             super::arith_tag::FnAbortAbi::CtxParam => AbortCtxSource::Param,
             super::arith_tag::FnAbortAbi::None
             | super::arith_tag::FnAbortAbi::ArithTag
+            | super::arith_tag::FnAbortAbi::SwiftError
             | super::arith_tag::FnAbortAbi::WasmGlobal => AbortCtxSource::None,
         };
     }
@@ -108,7 +110,9 @@ pub(crate) fn callee_symbol(cg: &Codegen, name: &str) -> String {
     if !cg.only_entry_is_external()
         && matches!(
             super::arith_tag::user_fn_abort_abi(cg, name),
-            super::arith_tag::FnAbortAbi::ArithTag | super::arith_tag::FnAbortAbi::CtxParam
+            super::arith_tag::FnAbortAbi::ArithTag
+                | super::arith_tag::FnAbortAbi::SwiftError
+                | super::arith_tag::FnAbortAbi::CtxParam
         )
     {
         format!("{name}$osp")
@@ -168,7 +172,11 @@ pub(crate) fn check_after_call(cg: &mut Codegen) {
     let aborted = cg.emit_reg(format!("icmp ne i64 {tgt}, 0"));
     let cont = cg.fresh_label();
     let prof = cg.cold_branch_suffix();
-    if cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && cg.abort.regions.is_empty() {
+    if matches!(
+        cg.abort.abi,
+        super::arith_tag::FnAbortAbi::ArithTag | super::arith_tag::FnAbortAbi::SwiftError
+    ) && cg.abort.regions.is_empty()
+    {
         let bridge = cg.fresh_label();
         cg.emit(format!(
             "br i1 {aborted}, label %{bridge}, label %{cont}{prof}"
@@ -186,13 +194,24 @@ pub(crate) fn check_after_call(cg: &mut Codegen) {
 }
 
 pub(crate) fn call_arith_fault(cg: &mut Codegen, operation: &str) -> Result<()> {
-    if cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && cg.abort.regions.is_empty() {
-        let tag = super::arith_tag::arith_tag_code(operation)?;
-        let pred = cg.cur_block().to_owned();
-        cg.abort.arith_exit_edges.push((pred, tag.to_string()));
-        cg.abort.used_abort_exit = true;
-        cg.emit("br label %__abort.exit");
-        return Ok(());
+    if cg.abort.regions.is_empty() {
+        if cg.abort.abi == super::arith_tag::FnAbortAbi::SwiftError {
+            let tag = super::arith_tag::arith_tag_code(operation)?;
+            cg.emit(format!(
+                "store i8* inttoptr (i64 {tag} to i8*), i8** %__arith_err"
+            ));
+            cg.abort.used_abort_exit = true;
+            cg.emit("br label %__abort.exit");
+            return Ok(());
+        }
+        if cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag {
+            let tag = super::arith_tag::arith_tag_code(operation)?;
+            let pred = cg.cur_block().to_owned();
+            cg.abort.arith_exit_edges.push((pred, tag.to_string()));
+            cg.abort.used_abort_exit = true;
+            cg.emit("br label %__abort.exit");
+            return Ok(());
+        }
     }
     let name = format!("osp.arith.fault.{operation}");
     if cg.arithmetic_faults.insert(name.clone()) {
@@ -256,68 +275,6 @@ pub(super) fn emit_unhandled_die(cg: &mut Codegen, effect: &str, operation: &str
     cg.emit("unreachable");
 }
 
-pub(crate) fn ensure_lookup_fn(cg: &mut Codegen) {
-    if !cg.abort_mod.take_once(MOD_LOOKUP_FN) {
-        return;
-    }
-    cg.add_global(format!(
-        "define internal i64 @{LOOKUP_FN}(i8* %ctx_raw, i32 %op_id, i64 %inst) #0 {{\n\
-entry:\n\
-  %ctx = bitcast i8* %ctx_raw to {ABORT_CTX_TY}*\n\
-  %hp = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %ctx, i32 0, i32 6\n\
-  %head = load i8*, i8** %hp\n\
-  br label %loop\n\
-loop:\n\
-  %cur = phi i8* [ %head, %entry ], [ %prev, %next ]\n\
-  %skip = phi i64 [ 0, %entry ], [ %skip_next, %next ]\n\
-  %is_null = icmp eq i8* %cur, null\n\
-  br i1 %is_null, label %miss, label %check\n\
-check:\n\
-  %node = bitcast i8* %cur to {ABORT_HANDLER_TY}*\n\
-  %prev_p = getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* %node, i32 0, i32 0\n\
-  %prev = load i8*, i8** %prev_p\n\
-  %op_p = getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* %node, i32 0, i32 1\n\
-  %nop = load i32, i32* %op_p\n\
-  %inst_p = getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* %node, i32 0, i32 3\n\
-  %ninst = load i64, i64* %inst_p\n\
-  %m_op = icmp eq i32 %nop, %op_id\n\
-  %m_inst = icmp eq i64 %ninst, %inst\n\
-  %matched = and i1 %m_op, %m_inst\n\
-  br i1 %matched, label %on_match, label %no_match\n\
-on_match:\n\
-  %act_p = getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* %node, i32 0, i32 4\n\
-  %act = load i64, i64* %act_p\n\
-  %is_mask = icmp eq i64 %act, 0\n\
-  br i1 %is_mask, label %bump_skip, label %check_skip\n\
-bump_skip:\n\
-  %skip_inc = add i64 %skip, 1\n\
-  br label %next\n\
-check_skip:\n\
-  %has_skip = icmp sgt i64 %skip, 0\n\
-  br i1 %has_skip, label %dec_skip, label %found\n\
-dec_skip:\n\
-  %skip_dec = sub i64 %skip, 1\n\
-  br label %next\n\
-no_match:\n\
-  br label %next\n\
-next:\n\
-  %skip_next = phi i64 [ %skip_inc, %bump_skip ], [ %skip_dec, %dec_skip ], [ %skip, %no_match ]\n\
-  br label %loop\n\
-found:\n\
-  %arm_p = getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* %node, i32 0, i32 2\n\
-  %arm32 = load i32, i32* %arm_p\n\
-  %arm64 = sext i32 %arm32 to i64\n\
-  %tgt_p = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %ctx, i32 0, i32 0\n\
-  store i64 %act, i64* %tgt_p\n\
-  %cop_p = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %ctx, i32 0, i32 3\n\
-  store i64 %arm64, i64* %cop_p\n\
-  ret i64 %act\n\
-miss:\n\
-  ret i64 0\n\
-}}"
-    ));
-}
-
 pub(crate) fn raise_user_abort(
     cg: &mut Codegen,
     op_id: u32,
@@ -326,10 +283,11 @@ pub(crate) fn raise_user_abort(
     operation: &str,
     args: &[Value],
 ) -> Value {
-    ensure_lookup_fn(cg);
+    super::abort_lookup::ensure_lookup_fn(cg);
     let raw_ctx = ctx_ptr(cg);
     let act = cg.emit_reg(format!(
-        "call i64 @{LOOKUP_FN}(i8* {raw_ctx}, i32 {op_id}, i64 {instance})"
+        "call i64 @{}(i8* {raw_ctx}, i32 {op_id}, i64 {instance})",
+        super::abort_lookup::LOOKUP_FN
     ));
     let missed = cg.emit_reg(format!("icmp eq i64 {act}, 0"));
     let ok_lbl = cg.open_guard(&missed);
@@ -403,9 +361,11 @@ pub(crate) fn finish_function_abort(
     cg: &mut Codegen,
     ret: &str,
     c_boundary: bool,
-) -> (Vec<String>, bool, String) {
+) -> (Vec<String>, bool, bool, String) {
     let is_arith_tag =
         cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && !c_boundary && !is_wasm(cg);
+    let is_swift_err =
+        cg.abort.abi == super::arith_tag::FnAbortAbi::SwiftError && !c_boundary && !is_wasm(cg);
     if cg.abort.used_abort_exit {
         if is_arith_tag {
             super::arith_tag::emit_arith_tag_exit_block(cg, ret);
@@ -415,31 +375,7 @@ pub(crate) fn finish_function_abort(
     }
     let mut lines = cg.take_cur_lines();
     if !is_wasm(cg) {
-        match cg.abort.source {
-            AbortCtxSource::EnvSlot => hoist_entry_lines(
-                &mut lines,
-                &[
-                    "  %__ctx.envp = bitcast i8* %__env to i8**".to_owned(),
-                    "  %__ctx = load i8*, i8** %__ctx.envp".to_owned(),
-                ],
-            ),
-            AbortCtxSource::LocalAlloca => {
-                let init = if is_arith_tag {
-                    "{ i64 0, i64 3, i64 2, i64 0, i64 0, void (i8*)* null, i8* null }"
-                } else {
-                    "zeroinitializer"
-                };
-                hoist_entry_lines(
-                    &mut lines,
-                    &[
-                        format!("  %__ctx.mem = alloca {ABORT_CTX_TY}"),
-                        format!("  store {ABORT_CTX_TY} {init}, {ABORT_CTX_TY}* %__ctx.mem"),
-                        format!("  %__ctx = bitcast {ABORT_CTX_TY}* %__ctx.mem to i8*"),
-                    ],
-                );
-            }
-            AbortCtxSource::None | AbortCtxSource::Param => {}
-        }
+        hoist_abort_entry(cg, &mut lines, is_arith_tag, is_swift_err);
     }
     let prepend = cg.abort.source == AbortCtxSource::Param && !c_boundary && !is_wasm(cg);
     let actual_ret = if is_arith_tag {
@@ -447,7 +383,60 @@ pub(crate) fn finish_function_abort(
     } else {
         ret.to_owned()
     };
-    (lines, prepend, actual_ret)
+    (lines, prepend, is_swift_err, actual_ret)
+}
+
+fn hoist_abort_entry(
+    cg: &mut Codegen,
+    lines: &mut Vec<String>,
+    is_arith_tag: bool,
+    is_swift_err: bool,
+) {
+    if is_swift_err {
+        cg.add_extern("declare void @llvm.assume(i1)");
+        hoist_entry_lines(
+            lines,
+            &[
+                "  %__se.z0 = load i8*, i8** %__arith_err".to_owned(),
+                "  %__se.z1 = icmp eq i8* %__se.z0, null".to_owned(),
+                "  call void @llvm.assume(i1 %__se.z1)".to_owned(),
+            ],
+        );
+    }
+    if cg.abort.has_local_swift_err {
+        hoist_entry_lines(
+            lines,
+            &[
+                "  %__local_arith_err = alloca swifterror i8*".to_owned(),
+                "  store i8* null, i8** %__local_arith_err".to_owned(),
+            ],
+        );
+    }
+    match cg.abort.source {
+        AbortCtxSource::EnvSlot => hoist_entry_lines(
+            lines,
+            &[
+                "  %__ctx.envp = bitcast i8* %__env to i8**".to_owned(),
+                "  %__ctx = load i8*, i8** %__ctx.envp".to_owned(),
+            ],
+        ),
+        AbortCtxSource::LocalAlloca => {
+            let init = if is_arith_tag || is_swift_err {
+                "{ i64 0, i64 3, i64 2, i64 0, i64 0, void (i8*)* null, i8* null }"
+            } else {
+                "zeroinitializer"
+            };
+            hoist_entry_lines(
+                lines,
+                &[
+                    format!("  %__ctx.mem = alloca {ABORT_CTX_TY}"),
+                    format!("  store {ABORT_CTX_TY} {init}, {ABORT_CTX_TY}* %__ctx.mem"),
+                    format!("  %__ctx = bitcast {ABORT_CTX_TY}* %__ctx.mem to i8*"),
+                ],
+            );
+        }
+        AbortCtxSource::None | AbortCtxSource::Param => {}
+    }
 }
 
 fn emit_abort_exit_block(cg: &mut Codegen, ret: &str) {

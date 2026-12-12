@@ -20,8 +20,9 @@ pub(super) fn try_fuse_local_try(
         stage: Stage::Dynamic,
         effect,
         return_clause,
-        finally: None,
+        finally,
         body,
+        position,
         ..
     } = value
     else {
@@ -31,14 +32,22 @@ pub(super) fn try_fuse_local_try(
     {
         return Ok(None);
     }
-    if crate::effects::can_fuse_local_try(cg, body) {
-        fused_local_try(cg, body, arms).map(Some)
+    let cleanup = finally.as_deref();
+    if crate::effects::can_fuse_local_try(cg, body, cleanup) {
+        fused_local_try(cg, body, cleanup, arms).map(Some)
     } else {
-        fused_abort_try(cg, body, arms).map(Some)
+        fused_abort_try(cg, body, cleanup, *position, arms).map(Some)
     }
 }
 
-fn fused_abort_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<Value> {
+fn fused_abort_try(
+    cg: &mut Codegen,
+    body: &Expr,
+    cleanup: Option<&Expr>,
+    position: Option<osprey_ast::Position>,
+    arms: &[MatchArm],
+) -> Result<Value> {
+    let cleanup = crate::effects::prepare_cleanup(cg, cleanup, position)?;
     let ctx_p = crate::effects::ctx_struct_ptr(cg);
     let id = crate::effects::alloc_activation_id(cg, &ctx_p);
     let arith_p = crate::effects::field_ptr(cg, &ctx_p, 2);
@@ -69,6 +78,7 @@ fn fused_abort_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<V
         let val = crate::listlit::escaping(cg, body_val);
         crate::arc::detach_entry(cg, &val.operand);
         crate::arc::pop_frame(cg);
+        crate::effects::run_cleanup_guarding(cg, cleanup, &val)?;
         emit_fused_arm(cg, result_arm(arms, "Success"), &mut phi_in, |cg| {
             crate::arc::own(cg, &val);
             Ok(val)
@@ -85,22 +95,33 @@ fn fused_abort_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<V
     cg.emit(format!("store i64 0, i64* {tgt_p}"));
     let error = result_arm(arms, "Failure");
     let reads = error.is_some_and(reads_payload);
-    emit_fused_arm(cg, error, &mut phi_in, |cg| {
-        if reads {
-            let op_p = crate::effects::field_ptr(cg, &ctx_p, 3);
-            let tag = cg.emit_reg(format!("load i64, i64* {op_p}"));
-            let kind = crate::effects::arith_kind_from_tag(cg, &tag)?;
+    let saved_tag = reads.then(|| {
+        let op_p = crate::effects::field_ptr(cg, &ctx_p, 3);
+        cg.emit_reg(format!("load i64, i64* {op_p}"))
+    });
+    crate::effects::run_cleanup_guarding(cg, cleanup, &Value::new("0", LType::I64))?;
+    emit_fused_arm(cg, error, &mut phi_in, |cg| match &saved_tag {
+        Some(tag) => {
+            let kind = crate::effects::arith_kind_from_tag(cg, tag)?;
             crate::aggregate::arith_fault_with_kind(cg, kind)
-        } else {
-            Ok(Value::new("null", LType::Ptr))
         }
+        None => Ok(Value::new("null", LType::Ptr)),
     })?;
     cg.start_block(&outer_lbl);
-    crate::effects::forward_outer_abort_none(cg, &ctx_p)?;
+    crate::effects::forward_outer_abort(cg, &ctx_p, cleanup)?;
     finish_phi(cg, &phi_in, &end, mark)
 }
 
-fn fused_local_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<Value> {
+fn fused_local_try(
+    cg: &mut Codegen,
+    body: &Expr,
+    cleanup: Option<&Expr>,
+    arms: &[MatchArm],
+) -> Result<Value> {
+    let cleanup = cleanup.map_or(
+        crate::effects::Cleanup::None,
+        crate::effects::Cleanup::Inline,
+    );
     let end = cg.fresh_label();
     let mark = match_mark(cg);
     let mut phi_in = Vec::new();
@@ -115,6 +136,7 @@ fn fused_local_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<V
         let val = crate::listlit::escaping(cg, run.value);
         crate::arc::detach_entry(cg, &val.operand);
         crate::arc::pop_frame(cg);
+        crate::effects::run_cleanup_guarding(cg, cleanup, &val)?;
         emit_fused_arm(cg, result_arm(arms, "Success"), &mut phi_in, |cg| {
             crate::arc::own(cg, &val);
             Ok(val)
@@ -124,6 +146,7 @@ fn fused_local_try(cg: &mut Codegen, body: &Expr, arms: &[MatchArm]) -> Result<V
         cg.start_block(&run.fault_label);
         let kind = crate::effects::local_try_merge_fault_kind(cg, &run.edges)?;
         crate::arc::release_slot_range(cg, run.slot_start, run.slot_end);
+        crate::effects::run_cleanup_guarding(cg, cleanup, &Value::new("0", LType::I64))?;
         let error = result_arm(arms, "Failure");
         let reads = error.is_some_and(reads_payload);
         emit_fused_arm(cg, error, &mut phi_in, |cg| {

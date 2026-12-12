@@ -393,7 +393,7 @@ fn matching_checked_arithmetic_allocates_no_result() {
         ),
         ("i8 @addByte(i8 %$p0, i8 %$p1)", "uadd.with.overflow.i8"),
         (
-            "{ i64, i64 } @sumLoop(i64 %$p0, i64 %$p1)",
+            "i64 @sumLoop(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
             "sadd.with.overflow.i64",
         ),
     ] {
@@ -406,7 +406,7 @@ fn matching_checked_arithmetic_allocates_no_result() {
     }
     let loop_body = function_body(
         &ir,
-        "define internal { i64, i64 } @sumLoop(i64 %$p0, i64 %$p1)",
+        "define internal i64 @sumLoop(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
     );
     testkit::contents(&loop_body, &["br label %L0"], &["@sumLoop"]);
     let bound = function_body(&ir, "define internal i8* @mulBound(i64 %$p0, i64 %$p1)");

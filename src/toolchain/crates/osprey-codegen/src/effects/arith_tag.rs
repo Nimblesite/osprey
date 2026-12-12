@@ -22,9 +22,14 @@ pub(crate) enum FnAbortAbi {
     /// Pure function (`![]`), `main`, extern, or pure wasm32: plain `<ret> @f(args)`.
     #[default]
     None,
-    /// Only sealed `Arith` operations: returns `{ <ret>, i64 }` with tag `0=OK`,
-    /// `1=Overflow`, `2=DivideByZero`, `3=RemainderByZero` and NO `%__ctx` param.
+    /// Mutually-recursive sealed-`Arith` function: returns `{ <ret>, i64 }` so
+    /// LLVM preserves sibling tail-call elimination (`b _odd` / `jmp odd`).
     ArithTag,
+    /// Non-mutually-recursive sealed-`Arith` function: returns plain `<ret>`
+    /// with a trailing `i8** swifterror %__arith_err` register slot (`x21` on
+    /// ARM64, `%r12` on `x86_64`) — zero struct packing, full shrink-wrapping,
+    /// and clean scalar inlining into loops.
+    SwiftError,
     /// User `control abort`, value effects, or unresolved callbacks/instances:
     /// prepends `i8* %__ctx` and returns plain `<ret>`.
     CtxParam,
@@ -33,11 +38,63 @@ pub(crate) enum FnAbortAbi {
     WasmGlobal,
 }
 
+/// Record every top-level function belonging to a mutual-recursion cycle
+/// (`f -> g -> ... -> f` with `g != f`), so mutually-recursive `Arith` functions
+/// keep [`FnAbortAbi::ArithTag`] sibling tail calls while all other `Arith`
+/// functions use [`FnAbortAbi::SwiftError`].
+pub(crate) fn record_mutual_recursion(cg: &mut Codegen, program: &osprey_ast::Program) {
+    let mut edges: std::collections::HashMap<&str, std::collections::BTreeSet<String>> =
+        std::collections::HashMap::new();
+    for stmt in &program.statements {
+        if let osprey_ast::Stmt::Function { name, body, .. } = stmt {
+            let mut refs = std::collections::BTreeSet::new();
+            osprey_ast::freevars::free_idents(body, &mut refs);
+            drop(edges.insert(name.as_str(), refs));
+        }
+    }
+    for &start in edges.keys() {
+        if in_mutual_cycle(start, &edges) {
+            let _ = cg.abort_mod.mutually_recursive.insert(start.to_owned());
+        }
+    }
+}
+
+fn in_mutual_cycle(
+    start: &str,
+    edges: &std::collections::HashMap<&str, std::collections::BTreeSet<String>>,
+) -> bool {
+    let Some(direct) = edges.get(start) else {
+        return false;
+    };
+    let mut visited = std::collections::HashSet::new();
+    let mut stack: Vec<&str> = direct
+        .iter()
+        .map(String::as_str)
+        .filter(|&n| n != start && edges.contains_key(n))
+        .collect();
+    while let Some(node) = stack.pop() {
+        if !visited.insert(node) {
+            continue;
+        }
+        if let Some(nexts) = edges.get(node) {
+            if nexts.contains(start) {
+                return true;
+            }
+            for next in nexts {
+                if edges.contains_key(next.as_str()) {
+                    stack.push(next.as_str());
+                }
+            }
+        }
+    }
+    false
+}
+
 pub(crate) fn user_fn_abort_abi(cg: &Codegen, name: &str) -> FnAbortAbi {
     if name == "main" || !cg.fn_params.contains_key(name) || cg.extern_params.contains_key(name) {
         return FnAbortAbi::None;
     }
-    let abi = effects_abort_abi(cg.prog.function_effects.get(name));
+    let abi = effects_abort_abi(cg, name, cg.prog.function_effects.get(name));
     if is_wasm(cg) {
         return if abi == FnAbortAbi::None {
             FnAbortAbi::None
@@ -52,7 +109,7 @@ pub(crate) fn monofn_abort_abi(cg: &Codegen, source_name: &str, is_callback: boo
     if is_callback {
         return FnAbortAbi::None;
     }
-    let abi = effects_abort_abi(cg.prog.function_effects.get(source_name));
+    let abi = effects_abort_abi(cg, source_name, cg.prog.function_effects.get(source_name));
     if is_wasm(cg) {
         return if abi == FnAbortAbi::None {
             FnAbortAbi::None
@@ -63,7 +120,11 @@ pub(crate) fn monofn_abort_abi(cg: &Codegen, source_name: &str, is_callback: boo
     abi
 }
 
-fn effects_abort_abi(req: Option<&osprey_types::EffectRequirements>) -> FnAbortAbi {
+fn effects_abort_abi(
+    cg: &Codegen,
+    name: &str,
+    req: Option<&osprey_types::EffectRequirements>,
+) -> FnAbortAbi {
     let Some(r) = req else {
         return FnAbortAbi::CtxParam;
     };
@@ -82,7 +143,11 @@ fn effects_abort_abi(req: Option<&osprey_types::EffectRequirements>) -> FnAbortA
         }
     }
     if has_arith {
-        FnAbortAbi::ArithTag
+        if cg.abort_mod.mutually_recursive.contains(name) {
+            FnAbortAbi::ArithTag
+        } else {
+            FnAbortAbi::SwiftError
+        }
     } else {
         FnAbortAbi::None
     }
@@ -194,10 +259,86 @@ pub(crate) fn try_ctx_tail_call(
     true
 }
 
+/// Call an [`FnAbortAbi::ArithTag`] or [`FnAbortAbi::SwiftError`] callee.
+/// Returns `None` when a direct tail return was emitted.
+pub(crate) fn call_arith_abi_callee(
+    cg: &mut Codegen,
+    abi: FnAbortAbi,
+    callee: &str,
+    ret_ty: &str,
+    typed_args: &str,
+    is_tail: bool,
+) -> Option<String> {
+    if abi == FnAbortAbi::SwiftError {
+        Some(call_swift_err_callee(cg, callee, ret_ty, typed_args))
+    } else {
+        call_arith_tag_callee(cg, callee, ret_ty, typed_args, is_tail)
+    }
+}
+
+fn call_swift_err_callee(
+    cg: &mut Codegen,
+    callee: &str,
+    ret_ty: &str,
+    typed_args: &str,
+) -> String {
+    let use_param = cg.abort.abi == FnAbortAbi::SwiftError
+        && cg.abort.regions.is_empty()
+        && cg.local_try.is_none();
+    let err_ptr = if use_param {
+        "%__arith_err"
+    } else {
+        cg.abort.has_local_swift_err = true;
+        "%__local_arith_err"
+    };
+    let full_args = if typed_args.is_empty() {
+        format!("i8** swifterror {err_ptr}")
+    } else {
+        format!("{typed_args}, i8** swifterror {err_ptr}")
+    };
+    let result = if ret_ty == "void" {
+        cg.emit(format!("call void @{callee}({full_args})"));
+        String::new()
+    } else {
+        cg.emit_reg(format!("call {ret_ty} @{callee}({full_args})"))
+    };
+    let loaded = cg.emit_reg(format!("load i8*, i8** {err_ptr}"));
+    let bad = cg.emit_reg(format!("icmp ne i8* {loaded}, null"));
+    let prof = cg.cold_branch_suffix();
+    let ok = cg.fresh_label();
+    if use_param {
+        cg.abort.used_abort_exit = true;
+        cg.emit(format!(
+            "br i1 {bad}, label %__abort.exit, label %{ok}{prof}"
+        ));
+    } else {
+        let fault = cg.fresh_label();
+        cg.emit(format!("br i1 {bad}, label %{fault}, label %{ok}{prof}"));
+        cg.start_block(&fault);
+        cg.emit("store i8* null, i8** %__local_arith_err");
+        let tag = cg.emit_reg(format!("ptrtoint i8* {loaded} to i64"));
+        dispatch_arith_fault_tag(cg, &tag);
+    }
+    cg.start_block(&ok);
+    result
+}
+
+fn dispatch_arith_fault_tag(cg: &mut Codegen, tag: &str) {
+    if cg.abort.abi == FnAbortAbi::ArithTag && cg.abort.regions.is_empty() && cg.local_try.is_none()
+    {
+        let pred = cg.cur_block().to_owned();
+        cg.abort.arith_exit_edges.push((pred, tag.to_owned()));
+        cg.abort.used_abort_exit = true;
+        cg.emit("br label %__abort.exit");
+    } else {
+        emit_arith_fault_by_tag(cg, tag);
+    }
+}
+
 /// Call an [`FnAbortAbi::ArithTag`] callee, forwarding faults by register tag or
 /// bridging into `%__ctx` when called from a `CtxParam`/handler/`main` caller.
 /// Returns `None` when a direct sibling tail return was emitted.
-pub(crate) fn call_arith_tag_callee(
+fn call_arith_tag_callee(
     cg: &mut Codegen,
     callee: &str,
     ret_ty: &str,
@@ -219,7 +360,8 @@ pub(crate) fn call_arith_tag_callee(
     };
     let bad = cg.emit_reg(format!("icmp ne i64 {tag}, 0"));
     let prof = cg.cold_branch_suffix();
-    if cg.abort.abi == FnAbortAbi::ArithTag && cg.abort.regions.is_empty() {
+    if cg.abort.abi == FnAbortAbi::ArithTag && cg.abort.regions.is_empty() && cg.local_try.is_none()
+    {
         let pred = cg.cur_block().to_owned();
         cg.abort.arith_exit_edges.push((pred, tag));
         cg.abort.used_abort_exit = true;
@@ -233,7 +375,17 @@ pub(crate) fn call_arith_tag_callee(
         let ok = cg.fresh_label();
         cg.emit(format!("br i1 {bad}, label %{fault}, label %{ok}{prof}"));
         cg.start_block(&fault);
-        emit_arith_fault_by_tag(cg, &tag);
+        if cg.abort.abi == FnAbortAbi::SwiftError
+            && cg.abort.regions.is_empty()
+            && cg.local_try.is_none()
+        {
+            let err_p = cg.emit_reg(format!("inttoptr i64 {tag} to i8*"));
+            cg.emit(format!("store i8* {err_p}, i8** %__arith_err"));
+            cg.abort.used_abort_exit = true;
+            cg.emit("br label %__abort.exit");
+        } else {
+            emit_arith_fault_by_tag(cg, &tag);
+        }
         cg.start_block(&ok);
     }
     if ret_ty == "void" {
@@ -325,57 +477,4 @@ pub(crate) fn declared_user_ret_spelling(cg: &Codegen, name: &str) -> String {
         return Value::result(String::new(), inner).llvm_ty();
     }
     cg.fn_ret_spelling(name)
-}
-
-const ARITH_TRACE_GLOBAL: &str = "@__osprey_last_arith_site";
-
-/// Record the current source site in `@__osprey_last_arith_site` on the cold
-/// fault path when debug or `--arith-trace` is active [ARITH-EFFECT-OPS].
-/// Leaves `ArithFault = { kind }` unchanged (`arith_trace_preserves_fault_equality`).
-pub(crate) fn record_arith_trace_site(cg: &mut Codegen, operation: &str) {
-    let Some(file) = cg.abort_mod.arith_trace_file.clone() else {
-        return;
-    };
-    ensure_arith_trace_slot(cg);
-    let label = format_arith_site(&file, cg.abort_mod.trace_pos, operation);
-    let site = cg.string_constant(&label);
-    cg.emit(format!(
-        "store i8* {}, i8** {ARITH_TRACE_GLOBAL}",
-        site.operand
-    ));
-}
-
-fn ensure_arith_trace_slot(cg: &mut Codegen) {
-    if !cg.abort_mod.take_once(super::abort_ctx::MOD_ARITH_TRACE) {
-        return;
-    }
-    let linkage = if is_wasm(cg) {
-        "linkonce_odr global"
-    } else {
-        "linkonce_odr thread_local global"
-    };
-    cg.remove_extern("declare i8* @__osprey_arith_last_site()");
-    cg.add_global(format!("{ARITH_TRACE_GLOBAL} = {linkage} i8* null"));
-    cg.add_global(
-        "@__osprey_arith_empty = private unnamed_addr constant [1 x i8] c\"\\00\"".to_owned(),
-    );
-    cg.add_global(format!(
-        "define linkonce_odr i8* @__osprey_arith_last_site() #0 {{\n\
-entry:\n\
-  %p = load i8*, i8** {ARITH_TRACE_GLOBAL}\n\
-  %z = icmp eq i8* %p, null\n\
-  %e = getelementptr [1 x i8], [1 x i8]* @__osprey_arith_empty, i64 0, i64 0\n\
-  %out = select i1 %z, i8* %e, i8* %p\n\
-  ret i8* %out\n\
-}}"
-    ));
-}
-
-fn format_arith_site(file: &str, pos: Option<osprey_ast::Position>, operation: &str) -> String {
-    match (file.is_empty(), pos) {
-        (false, Some(p)) => format!("{file}:{}:{}: {operation}", p.line, p.column + 1),
-        (true, Some(p)) => format!("{}:{}: {operation}", p.line, p.column + 1),
-        (false, None) => format!("{file}: {operation}"),
-        (true, None) => operation.to_owned(),
-    }
 }

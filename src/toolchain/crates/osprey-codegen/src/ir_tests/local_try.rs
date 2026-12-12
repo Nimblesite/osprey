@@ -190,9 +190,37 @@ fn fused_cross_call_try_allocates_no_result() {
     let body = function_body(&ir, "define internal i64 @safeBump(i64 %$p0)");
     testkit::contents(
         &body,
-        &["call { i64, i64 } @bump("],
+        &["call i64 @bump(i64 %$p0, i8** swifterror %__local_arith_err)"],
         &["@osp_alloc", "@osp_any_box", "__osprey_coro_"],
     );
+}
+
+#[test]
+fn fused_match_try_finally_allocates_no_result() {
+    let ir = module(
+        "fn noop(x: int) -> int = wrapAdd(x, 1)\n\
+         fn localFused(a: int, b: int) -> int = match (try { a + b } finally { let _ = noop(a) }) {\n\
+             Success { value } => value\n\
+             Failure { error: _ } => -1\n\
+         }\n\
+         fn bump(x: int) -> int = x + 1\n\
+         fn crossFused(x: int) -> int = match (try { bump(x) } finally { let _ = noop(x) }) {\n\
+             Success { value } => value\n\
+             Failure { error: _ } => -1\n\
+         }\n\
+         fn main() = print(\"${localFused(1, 2)} ${crossFused(3)}\")\n",
+    );
+    for header in [
+        "define internal i64 @localFused(i64 %$p0, i64 %$p1)",
+        "define internal i64 @crossFused(i64 %$p0)",
+    ] {
+        let body = function_body(&ir, header);
+        testkit::contents(
+            &body,
+            &["@noop("],
+            &["@osp_alloc", "@osp_any_box", "__osprey_coro_"],
+        );
+    }
 }
 
 #[test]

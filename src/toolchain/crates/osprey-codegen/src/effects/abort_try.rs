@@ -19,19 +19,19 @@ use osprey_types::HandlerSite;
 /// overhead when the program has no suspending `control once`), or via the
 /// runtime finalizer stack so coroutine abandonment also runs it once.
 #[derive(Clone, Copy)]
-pub(super) enum Cleanup<'a> {
+pub(crate) enum Cleanup<'a> {
     None,
     Inline(&'a Expr),
     Runtime,
 }
 
 impl Cleanup<'_> {
-    pub(super) fn is_some(self) -> bool {
+    pub(crate) fn is_some(self) -> bool {
         !matches!(self, Self::None)
     }
 }
 
-pub(super) fn prepare_cleanup<'a>(
+pub(crate) fn prepare_cleanup<'a>(
     cg: &mut Codegen,
     cleanup: Option<&'a Expr>,
     position: Option<Position>,
@@ -193,7 +193,7 @@ fn join_try_result(
 
 /// Run `cleanup` inline while protecting an already-detached `keep` value in a
 /// temporary frame so `keep` releases if `cleanup` itself ever aborts.
-pub(super) fn run_cleanup_guarding(
+pub(crate) fn run_cleanup_guarding(
     cg: &mut Codegen,
     cleanup: Cleanup<'_>,
     keep: &Value,
@@ -213,10 +213,6 @@ pub(super) fn run_cleanup_guarding(
     Ok(())
 }
 
-pub(crate) fn forward_outer_abort_none(cg: &mut Codegen, ctx_p: &str) -> Result<()> {
-    forward_outer_abort(cg, ctx_p, Cleanup::None)
-}
-
 /// Run `cleanup` while an outer abort is in flight: save `(target, op, payload,
 /// drop_fn)`, clear `target`, execute `cleanup`, then restore and forward (or
 /// drop the superseded outer payload if `cleanup` raises a new abort).
@@ -233,7 +229,11 @@ pub(crate) fn forward_outer_abort(
 }
 
 pub(super) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
-    if cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && cg.abort.regions.is_empty() {
+    if matches!(
+        cg.abort.abi,
+        super::arith_tag::FnAbortAbi::ArithTag | super::arith_tag::FnAbortAbi::SwiftError
+    ) && cg.abort.regions.is_empty()
+    {
         let tgt_p = field_ptr(cg, ctx_p, 0);
         let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
         let is_arith = cg.emit_reg(format!("icmp eq i64 {tgt}, 2"));
@@ -241,23 +241,29 @@ pub(super) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
         let op_p = field_ptr(cg, ctx_p, 3);
         let op = cg.emit_reg(format!("load i64, i64* {op_p}"));
         let tag = cg.emit_reg(format!("add i64 {op}, 1"));
-        let pred = cg.cur_block().to_owned();
-        cg.abort.arith_exit_edges.push((pred, tag));
-        cg.abort.used_abort_exit = true;
-        cg.emit("br label %__abort.exit");
+        exit_to_arith_abi(cg, &tag);
         cg.start_block(&non_arith);
         let is_deadline = cg.emit_reg(format!("icmp eq i64 {tgt}, 1"));
         let bad_lbl = cg.open_guard(&is_deadline);
-        let dl_pred = cg.cur_block().to_owned();
-        cg.abort.arith_exit_edges.push((dl_pred, String::from("4")));
-        cg.abort.used_abort_exit = true;
-        cg.emit("br label %__abort.exit");
+        exit_to_arith_abi(cg, "4");
         cg.start_block(&bad_lbl);
         super::abort_ctx::emit_unhandled_die(cg, "Abort", "unhandled");
         return;
     }
     let outer = abort_exit_label(cg);
     cg.emit(format!("br label %{outer}"));
+}
+
+fn exit_to_arith_abi(cg: &mut Codegen, tag: &str) {
+    if cg.abort.abi == super::arith_tag::FnAbortAbi::SwiftError {
+        let err_p = cg.emit_reg(format!("inttoptr i64 {tag} to i8*"));
+        cg.emit(format!("store i8* {err_p}, i8** %__arith_err"));
+    } else {
+        let pred = cg.cur_block().to_owned();
+        cg.abort.arith_exit_edges.push((pred, tag.to_owned()));
+    }
+    cg.abort.used_abort_exit = true;
+    cg.emit("br label %__abort.exit");
 }
 
 fn run_cleanup_preserving_abort(cg: &mut Codegen, ctx_p: &str, cleanup: Cleanup<'_>) -> Result<()> {

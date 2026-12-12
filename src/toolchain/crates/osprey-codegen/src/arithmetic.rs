@@ -90,7 +90,7 @@ fn guard(cg: &mut Codegen, bad: &str, operation: &str) -> Result<()> {
     if crate::effects::try_branch_local_fault(cg, bad, operation)? {
         return Ok(());
     }
-    let healthy = cg.open_guard(bad);
+    let healthy = cg.open_cold_guard(bad);
     crate::effects::record_arith_trace_site(cg, operation);
     crate::effects::gen_arithmetic_request(cg, operation)?;
     cg.start_block(&healthy);

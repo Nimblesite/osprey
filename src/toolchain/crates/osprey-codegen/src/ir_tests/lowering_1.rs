@@ -89,9 +89,9 @@ fn emits_arithmetic_function() {
     shows(
         &ir,
         &[
-            "define internal { i64, i64 } @add(i64 %$p0, i64 %$p1)",
+            "define internal i64 @add(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
             "call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %$p0, i64 %$p1)",
-            "call { i64, i64 } @add(i64 2, i64 3)",
+            "call i64 @add(i64 2, i64 3, i8** swifterror %__local_arith_err)",
         ],
     );
 }

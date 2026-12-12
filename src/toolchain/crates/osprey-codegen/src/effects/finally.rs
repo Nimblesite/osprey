@@ -19,9 +19,46 @@ pub(super) fn guarded(
     activation: impl FnOnce(&mut Codegen) -> Result<Value>,
 ) -> Result<Value> {
     push_cleanup(cg, cleanup, position)?;
-    let answer = activation(cg)?;
-    finish_cleanup(cg);
-    Ok(answer)
+    let unwind = cg.fresh_label();
+    let slot_start = cg.arc_slot_count;
+    crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
+    cg.abort.regions.push(super::AbortRegion {
+        unwind_label: unwind.clone(),
+    });
+    let answer = activation(cg);
+    drop(cg.abort.regions.pop());
+    let answer = answer?;
+    let slot_end = cg.arc_slot_count;
+    if answer.is_never() {
+        crate::arc::pop_frame(cg);
+        cg.emit("unreachable");
+        unwind_guarded(cg, &unwind, slot_start, slot_end)?;
+        let dead = cg.fresh_label();
+        cg.start_block(&dead);
+        return Ok(Value::never());
+    }
+    let escaped = crate::listlit::escaping(cg, answer);
+    crate::arc::detach_entry(cg, &escaped.operand);
+    crate::arc::pop_frame(cg);
+    super::run_cleanup_guarding(cg, super::Cleanup::Runtime, &escaped)?;
+    let done = cg.fresh_label();
+    cg.emit(format!("br label %{done}"));
+    unwind_guarded(cg, &unwind, slot_start, slot_end)?;
+    cg.start_block(&done);
+    crate::arc::own(cg, &escaped);
+    Ok(escaped)
+}
+
+fn unwind_guarded(
+    cg: &mut Codegen,
+    unwind: &str,
+    slot_start: usize,
+    slot_end: usize,
+) -> Result<()> {
+    cg.start_block(unwind);
+    crate::arc::release_slot_range(cg, slot_start, slot_end);
+    let ctx_p = super::ctx_struct_ptr(cg);
+    super::forward_outer_abort(cg, &ctx_p, super::Cleanup::Runtime)
 }
 
 /// Push `cleanup` onto the runtime finalizer stack so coroutine abandonment

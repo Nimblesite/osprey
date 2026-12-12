@@ -21,8 +21,10 @@ use std::collections::{BTreeSet, HashSet};
 
 mod abort_ctx;
 mod abort_handler;
+mod abort_lookup;
 mod abort_try;
 mod arith_tag;
+mod arith_trace;
 mod c_bridge;
 mod captures;
 mod control;
@@ -36,11 +38,14 @@ pub(crate) use abort_ctx::{
     alloc_activation_id, callee_symbol, check_after_call, ctx_ptr, ctx_struct_ptr, field_ptr,
     finish_function_abort, is_wasm, AbortCtxSource, AbortFnState, AbortModuleState, AbortRegion,
 };
-pub(crate) use abort_try::{arith_kind_from_tag, forward_outer_abort_none};
-pub(crate) use arith_tag::{
-    call_arith_tag_callee, declared_user_ret_spelling, emit_fn_return, monofn_abort_abi,
-    record_arith_trace_site, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
+pub(crate) use abort_try::{
+    arith_kind_from_tag, forward_outer_abort, prepare_cleanup, run_cleanup_guarding, Cleanup,
 };
+pub(crate) use arith_tag::{
+    call_arith_abi_callee, declared_user_ret_spelling, emit_fn_return, monofn_abort_abi,
+    record_mutual_recursion, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
+};
+pub(crate) use arith_trace::record_arith_trace_site;
 pub(crate) use c_bridge::{emit_c_entry_thunk, emit_library_wrapper, wrap_c_closure_cell};
 use captures::{
     build_env, build_resuming_env, caps_from_names, capture_list_resuming, reload_env,
@@ -345,8 +350,11 @@ pub(crate) fn is_sealed_arith_try_expr(effect: &str, return_clause: Option<&Expr
         )
 }
 
-pub(crate) fn can_fuse_local_try(cg: &Codegen, body: &Expr) -> bool {
+pub(crate) fn can_fuse_local_try(cg: &Codegen, body: &Expr, cleanup: Option<&Expr>) -> bool {
     local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, scope::DEFAULT_INSTANCE)
+        && (cleanup.is_none()
+            || (!local_try::body_has_outer_control(cg, body)
+                && !crate::arc::program_has_control(cg)))
 }
 
 pub(crate) fn local_try_merge_fault_kind(

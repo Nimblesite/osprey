@@ -336,10 +336,12 @@ impl Codegen {
         params: &[(LType, String)],
         c_boundary: bool,
     ) {
-        let (lines, prepend_ctx, actual_ret) =
+        let (lines, prepend_ctx, append_swift_err, actual_ret) =
             crate::effects::finish_function_abort(self, ret, c_boundary);
         self.cur_lines = crate::arc::instrument_unwind(self, self.arc_slot_count, lines);
-        let mut rendered: Vec<String> = Vec::with_capacity(params.len() + usize::from(prepend_ctx));
+        let mut rendered: Vec<String> = Vec::with_capacity(
+            params.len() + usize::from(prepend_ctx) + usize::from(append_swift_err),
+        );
         if prepend_ctx {
             rendered.push(String::from("i8* %__ctx"));
         }
@@ -351,6 +353,9 @@ impl Codegen {
             };
             format!("{ty} {extension}%{n}")
         }));
+        if append_swift_err {
+            rendered.push(String::from("i8** swifterror %__arith_err"));
+        }
         let param_list = rendered.join(", ");
         let body = std::mem::take(&mut self.cur_lines).join("\n");
         let dbg = self

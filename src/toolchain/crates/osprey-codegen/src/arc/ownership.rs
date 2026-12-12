@@ -54,7 +54,7 @@ pub fn set_gc_mode(on: bool) {
     GC_MODE.store(on, Ordering::Relaxed);
 }
 
-fn is_requested() -> bool {
+pub(crate) fn is_requested() -> bool {
     #[cfg(test)]
     if THREAD_REQUESTED.with(std::cell::Cell::get) {
         return true;

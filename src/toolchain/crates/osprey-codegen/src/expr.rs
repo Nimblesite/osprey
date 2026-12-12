@@ -102,9 +102,12 @@ fn with_position<T>(
     position: Option<Position>,
     emit: impl FnOnce(&mut Codegen) -> T,
 ) -> T {
-    let prev = cg.set_debug_position(position);
+    let prev = cg.abort_mod.trace_pos;
+    if position.is_some() {
+        cg.abort_mod.trace_pos = position;
+    }
     let res = emit(cg);
-    cg.restore_debug_position(prev);
+    cg.abort_mod.trace_pos = prev;
     res
 }
 

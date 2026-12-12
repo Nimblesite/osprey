@@ -35,7 +35,8 @@ pub(crate) use moves::{
     sealed as sealed_moves,
 };
 pub(crate) use ownership::{
-    is_gc_mode, second_owner, second_owner_of, verdict as ownership_verdict, OwnershipCheck,
+    is_gc_mode, is_requested as is_ownership_mode, second_owner, second_owner_of,
+    verdict as ownership_verdict, OwnershipCheck,
 };
 pub use ownership::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwner};
 #[cfg(test)]
@@ -494,7 +495,6 @@ pub(crate) mod versions;
 mod views;
 use conditionals::conditional_floor;
 pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
-pub(crate) use scrutinee::{hold_cell_scrutinee, share_cell_argument};
 pub(crate) use constructors::{
     consume_into_store, give_binding, move_to_abort, store_owned, transfer_iteration_or_retain,
     transfer_loop_owner_or_retain, transfer_or_retain,
@@ -509,6 +509,7 @@ pub(crate) use lends::{
     allow_lent_captures, hold_capture, hold_field, hold_temporary, is_lent, lends, lends_list,
     mark_lent, reading, set_lending, take_lent_capture, take_reading, Held,
 };
+pub(crate) use scrutinee::{hold_cell_scrutinee, share_cell_argument};
 pub(crate) use takes::note_field;
 pub(crate) use unwind::{instrument as instrument_unwind, program_has_control};
 pub(crate) use views::{
