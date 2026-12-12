@@ -39,9 +39,7 @@ module Doc
     true false
     ```
     *)
-    export has (doc, key) = match jsonField doc key
-        Success _ => true
-        Failure _ => false
+    export has (doc, key) = andThen (jsonField doc key) (\_ => Success(value = true)) ?: false
 
     (** The string member `key`, or an empty string when it is absent or not a string.
     # Examples
