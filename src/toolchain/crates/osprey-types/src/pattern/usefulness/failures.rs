@@ -295,7 +295,7 @@ mod tests {
         let field = "error";
         let prefix = "type LoadError = NotFound | Corrupt\n";
         for arms in [
-            format!("Success {{ value }} => value\n_ => 0"),
+            "Success { value } => value\n_ => 0".to_string(),
             format!("Success {{ value }} => value\n{error} => 0"),
             format!("Success {{ value }} => value\n{error} {{ {field}: NotFound }} => 1\n{error} {{ {field}: _ }} => 0"),
         ] {

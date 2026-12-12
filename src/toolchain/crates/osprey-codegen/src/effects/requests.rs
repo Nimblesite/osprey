@@ -87,65 +87,43 @@ pub(super) struct Request<'a> {
     instance: &'a str,
 }
 
-/// Implicit arithmetic requests use the same value-operation ABI as `perform`.
-/// Implements [ARITH-EFFECT-OPS] on native, wasm and inherited fiber handlers.
-pub(crate) fn gen_arithmetic_request(
-    cg: &mut Codegen,
-    operation: &str,
-    args: &[Value],
-) -> Result<Value> {
-    let name = ensure_arithmetic_fault(cg, operation, args)?;
-    let sig = op_sig_for(cg, osprey_ast::ARITH_EFFECT, operation)?;
-    let typed = args.iter().map(Value::typed).collect::<Vec<_>>();
-    let r = cg.emit_reg(format!(
-        "call {} @{name}({})",
-        sig.ret_ty(),
-        typed.join(", ")
-    ));
-    Ok(Value::new(r, sig.ret))
+/// [ARITH-EFFECT-OPS] An arithmetic fault abandons the current computation.
+pub(crate) fn gen_arithmetic_request(cg: &mut Codegen, operation: &str) -> Result<()> {
+    let name = format!("osp.arith.fault.{operation}");
+    if cg.arithmetic_faults.insert(name.clone()) {
+        emit_arithmetic_fault(cg, &name, operation)?;
+    }
+    cg.emit(format!("call void @{name}()"));
+    cg.emit("unreachable");
+    Ok(())
 }
 
-/// A checked operation's slow path lives in one `cold` function per operation and
-/// operand shape, so the hot function stays small enough to inline and unroll.
-fn ensure_arithmetic_fault(cg: &mut Codegen, operation: &str, args: &[Value]) -> Result<String> {
-    let shape = args
-        .iter()
-        .map(|arg| arg.ty.as_str().replace('*', "p"))
-        .collect::<Vec<_>>()
-        .join(".");
-    let name = format!("osp.arith.fault.{operation}.{shape}");
-    if !cg.arithmetic_faults.insert(name.clone()) {
-        return Ok(name);
-    }
+fn emit_arithmetic_fault(cg: &mut Codegen, name: &str, operation: &str) -> Result<()> {
     declare_stack(cg);
     let sig = op_sig_for(cg, osprey_ast::ARITH_EFFECT, operation)?;
-    let ret = cg
-        .prog
-        .effects
-        .get(osprey_ast::ARITH_EFFECT)
-        .and_then(|ops| ops.get(operation))
-        .map(|op| op.ret.clone())
-        .ok_or_else(|| CodegenError::invalid("missing Arith signature"))?;
     let request = Request {
         lookup_key: osprey_ast::ARITH_EFFECT,
         operation,
         instance: super::scope::DEFAULT_INSTANCE,
     };
-    let params = args
-        .iter()
-        .enumerate()
-        .map(|(index, arg)| (arg.ty, format!("a{index}")))
-        .collect::<Vec<_>>();
     let saved = cg.enter_nested_fn();
-    let typed = params
-        .iter()
-        .map(|(ty, param)| format!("{ty} %{param}"))
-        .collect();
-    let out = dispatch_request(cg, &request, &sig, &ret, typed)?;
-    cg.emit(format!("ret {} {}", sig.ret_ty(), out.operand));
-    cg.exit_nested_fn(saved, &sig.ret_ty(), &name, &params);
+    let payload = crate::aggregate::arith_fault(cg, arith_kind(operation)?)?;
+    let typed = crate::cast::coerce_param(cg, payload, &sig.param(0)?)?.typed();
+    let never = osprey_types::Type::con(osprey_types::names::NEVER, Vec::new());
+    drop(dispatch_request(cg, &request, &sig, &never, vec![typed])?);
+    cg.emit("unreachable");
+    cg.exit_nested_fn(saved, "void", name, &[]);
     cg.mark_last_function_cold();
-    Ok(name)
+    Ok(())
+}
+
+fn arith_kind(operation: &str) -> Result<&str> {
+    match operation {
+        "overflow" => Ok("Overflow"),
+        "divideByZero" => Ok("DivideByZero"),
+        "remainderByZero" => Ok("RemainderByZero"),
+        _ => Err(CodegenError::invalid("unknown arithmetic fault")),
+    }
 }
 
 pub(super) fn dispatch_request(

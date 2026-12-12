@@ -88,7 +88,7 @@ pub(super) fn call_builtin_with_values(
         // the target's width.
         name if crate::arithmetic::integer_conversion_target(name).is_some() => {
             match crate::arithmetic::integer_conversion_target(name) {
-                Some(to) => crate::arithmetic::integer_conversion(cg, name, to, arg()),
+                Some(to) => crate::arithmetic::integer_conversion(cg, to, arg()),
                 None => Err(CodegenError::invalid("not a conversion")),
             }
         }

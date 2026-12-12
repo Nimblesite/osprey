@@ -12,13 +12,23 @@ use osprey_syntax::{parse_program_with_flavor, Flavor};
 #[test]
 fn checks_arithmetic_and_let() {
     // A constant initializer folds at file scope; a fallible call runs
-    // inside the region that installs its policy ([ARITH-EFFECT-CONST]).
+    // inside `try` ([ARITH-EFFECT-CONST]).
     ok("fn inc(x) = x + 1\n\
         let base = 40 + 1\n\
         fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          let y = inc(base)\n\
+          let y = try inc(base) ?: 0\n\
         }\n");
+    // [ARITH-EFFECT-OPS]: `Arith` is sealed — direct handle, handler, perform,
+    // mask and instance forms are rejected.
+    for source in [
+        "fn main() = {\n  handle Arith { overflow f => 0 }\n  1 + 2\n}\n",
+        "let h = handler Arith { overflow f => 0 }\n",
+        "fn main() = perform Arith.overflow(ArithFault { kind: Overflow })\n",
+        "fn main() = mask Arith { 1 + 2 }\n",
+        "fn main() = {\n  let cap = instance Arith\n  0\n}\n",
+    ] {
+        bad_with(source, "`Arith` is a sealed effect");
+    }
 }
 
 #[test]
@@ -136,9 +146,8 @@ fn float_helpers_accept_both_numeric_types() {
     }
     ok("fn divide(a, b) = a / b\n\
         fn main() = {\n\
-          handle Arith { divideByZero _ lhs => lhs }\n\
-          let a = divide(3, 1.5)\n\
-          let b = divide(2.5, 3)\n\
+          let a = try divide(3, 1.5) ?: 0.0\n\
+          let b = try divide(2.5, 3) ?: 0.0\n\
         }\n");
     ok("let value = (4.0 / 2.0) * 1.5\n");
 }
@@ -356,8 +365,7 @@ fn higher_order_function_application() {
         "fn applyFn(value: int, func: (int) -> int) -> int = func(value)\n\
         fn double(x: int) -> int = x * 2\n\
         fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          let r = applyFn(value: 10, func: double)\n\
+          let r = try applyFn(value: 10, func: double) ?: 0\n\
         }\n",
     );
 }

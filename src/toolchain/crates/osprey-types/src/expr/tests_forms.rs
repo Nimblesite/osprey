@@ -8,17 +8,15 @@ fn pipe_into_call_and_bare_function() {
     ok("fn add(a, b) = a + b\n\
         fn inc(n) = n + 1\n\
         fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          let r = 10 |> add(5)\n\
-          let s = 10 |> inc\n\
+          let r = try (10 |> add(5)) ?: 0\n\
+          let s = try (10 |> inc) ?: 0\n\
         }\n");
 }
 
 #[test]
 fn fused_iterator_functions_reject_materialized_lists() {
     ok("fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          range(0, 3) |> map(fn(x) => x + 1) |> forEach(print)\n\
+          let _ = try { range(0, 3) |> map(fn(x) => x + 1) |> forEach(print) }\n\
         }\n");
     let errs = bad("[1, 2, 3] |> map(fn(x) => x + 1) |> forEach(print)\n");
     assert!(errs
@@ -34,7 +32,7 @@ fn covers_every_simple_expression_form() {
     ok("type Box = { v: int }\n\
         effect Logger { log: fn(string) -> Unit }\n\
         fn other() -> int = 7\n\
-        fn demo() -> Unit !Logger = {\n\
+        fn demo() -> Unit ![Logger, div] = {\n\
           let f = 3.14\n\
           let s = \"hi\"\n\
           let b = true\n\

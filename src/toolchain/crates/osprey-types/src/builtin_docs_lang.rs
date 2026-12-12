@@ -60,9 +60,9 @@ pub(crate) static TESTING: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "expectError",
-        "Asserts that a Result is an Error with the given message. The Success payload is never rendered, so any Result is accepted.",
-        ["result" => "The Result expected to have failed", "message" => "The Error message it must carry"],
-        "test(\"overflow\", fn() => expectError(checkedMul(4294967296, 4294967296), \"integer overflow\"))",
+        "Asserts that a Result is a Failure with the given error payload. The Success payload is never rendered, so any Result is accepted.",
+        ["result" => "The Result expected to have failed", "error" => "The Failure payload it must carry"],
+        "test(\"overflow\", fn() => expectError(checkedMul(4294967296, 4294967296), ArithFault { kind: Overflow }))",
     ),
     builtin_doc!(
         "check",

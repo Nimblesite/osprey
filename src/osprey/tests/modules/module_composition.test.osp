@@ -76,7 +76,7 @@ fn concurrencyAndIterationCase() = checkAll("modules compose with fibers and ite
 
 /// Module boundaries do not erase a `Result`'s error channel.
 fn resultChannelCase() = checkAll("module Results keep both branches", [
-    rendered(compute::Runner::checkedSum(9223372036854775807, 1)) == "err integer overflow",
+    rendered(compute::Runner::checkedSum(9223372036854775807, 1)) == "err { kind: Overflow }",
     rendered(compute::Runner::checkedSum(compute::Runner::halve(10), 0)) == "ok 5",
     rendered(compute::Runner::checkedSum(compute::Runner::halve(0), 0)) == "ok 0",
     rendered(compute::Runner::checkedSum(compute::Runner::halve(9), 0)) == "ok 4",

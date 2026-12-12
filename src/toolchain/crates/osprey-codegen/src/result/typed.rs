@@ -1,8 +1,9 @@
 //! A `Result` block and its typed `Error` payload read at a checked type.
 //! Implements [ERR-PAYLOAD].
 
-use super::{load_disc, load_errmsg, TYPED_ERROR};
+use super::{load_disc, load_errmsg, make_result, TYPED_ERROR};
 use crate::builder::Codegen;
+use crate::error::Result;
 use crate::llty::{LType, Value};
 
 /// The payload word of a typed Error read back as `ty`; zero on every other
@@ -56,4 +57,105 @@ pub(crate) fn typed_result(cg: &Codegen, block: String, ty: &osprey_types::Type)
     whole.payload_owner = crate::types::result_payload_owner(&cg.prog, ty);
     whole.inferred_type = Some(ty.clone());
     whole
+}
+
+/// Build and box a typed failure payload inside a conditional branch; returns
+/// `(boxed_operand, carried)` for [`join_error_slot`] to phi against `null`.
+fn box_conditional_error(
+    cg: &mut Codegen,
+    mark: usize,
+    build_error: impl FnOnce(&mut Codegen) -> Result<Value>,
+) -> Result<(String, bool)> {
+    crate::arc::open_conditional(cg, mark);
+    let record = build_error(cg)?;
+    let boxed = crate::anybox::box_typed(cg, record)?;
+    // The box exists on this path alone: the join carries it, or null, into
+    // the Result, which then owns it [GC-ARC-PERCEUS].
+    let carried = crate::arc::consume_into_store(cg, &boxed.operand);
+    crate::arc::close_conditional(cg);
+    Ok((boxed.operand, carried))
+}
+
+/// Join `null` from `from_ok` with a conditionally boxed error from `from_err`.
+fn join_error_slot(
+    cg: &mut Codegen,
+    from_ok: &str,
+    boxed: &str,
+    from_err: &str,
+    carried: bool,
+) -> String {
+    let slot = cg.emit_reg(format!(
+        "phi i8* [ null, %{from_ok} ], [ {boxed}, %{from_err} ]"
+    ));
+    if carried {
+        crate::arc::own(cg, &Value::new(slot.clone(), LType::Ptr));
+    }
+    slot
+}
+
+/// A list read's `Result`: `Success(value)` when `in_bounds` (an `i1`) holds,
+/// else `Failure(IndexOutOfBounds { index, length })`, the record built on the
+/// failing path alone. Both list layouts land here. Implements
+/// [BUILTIN-LIST-GET].
+pub(crate) fn make_list_read(
+    cg: &mut Codegen,
+    in_bounds: &str,
+    value: Value,
+    index: &str,
+    length: impl FnOnce(&mut Codegen) -> String,
+) -> Result<Value> {
+    let inner = value.ty;
+    let mark = crate::arc::frame_mark(cg);
+    let (ok, oob, end) = cg.diamond(in_bounds);
+    cg.start_block(&oob);
+    let (boxed, carried) = box_conditional_error(cg, mark, |cg| {
+        let length = length(cg);
+        crate::aggregate::index_out_of_bounds(cg, index, &length)
+    })?;
+    let from_oob = cg.snapshot_to(&end);
+    cg.start_block(&ok);
+    let from_ok = cg.snapshot_to(&end);
+    cg.start_block(&end);
+    let slot = join_error_slot(cg, &from_ok, &boxed, &from_oob, carried);
+    let disc = cg.emit_reg(format!("select i1 {in_bounds}, i8 0, i8 {TYPED_ERROR}"));
+    let elem = value.inferred_type.clone();
+    let read = osprey_types::list_read(elem.unwrap_or(osprey_types::Type::Var(0)));
+    let mut out = make_result(cg, value, inner, &disc, &slot)?;
+    out.inferred_type = Some(read);
+    Ok(out)
+}
+
+/// A checked integer arithmetic `Result`: `Success(wrapped)` when `!bad`, else
+/// `Failure(ArithFault { kind: Overflow })` built on the failing path alone.
+/// Implements [ARITH-EFFECT-OPS].
+pub(crate) fn make_checked_arith(
+    cg: &mut Codegen,
+    bad: &str,
+    numeric: osprey_types::numeric::Numeric,
+    wrapped: String,
+) -> Result<Value> {
+    let inner = LType::Num(numeric);
+    let mark = crate::arc::frame_mark(cg);
+    let (bad_bb, ok_bb, end) = cg.diamond(bad);
+    cg.start_block(&bad_bb);
+    let (boxed, carried) = box_conditional_error(cg, mark, |cg| {
+        crate::aggregate::arith_fault(cg, osprey_types::names::ARITH_OVERFLOW)
+    })?;
+    let from_bad = cg.snapshot_to(&end);
+    cg.start_block(&ok_bb);
+    let value = cg.emit_reg(wrapped);
+    let from_ok = cg.snapshot_to(&end);
+    cg.start_block(&end);
+    let payload = cg.emit_reg(format!(
+        "phi {} [ {value}, %{from_ok} ], [ 0, %{from_bad} ]",
+        inner.as_str()
+    ));
+    let slot = join_error_slot(cg, &from_ok, &boxed, &from_bad, carried);
+    let disc = cg.emit_reg(format!("select i1 {bad}, i8 {TYPED_ERROR}, i8 0"));
+    let mut out = make_result(cg, Value::new(payload, inner), inner, &disc, &slot)?;
+    out.inferred_type = Some(osprey_types::arith_checked(osprey_types::Type::con(
+        numeric.name(),
+        vec![],
+    )));
+    Ok(out)
 }

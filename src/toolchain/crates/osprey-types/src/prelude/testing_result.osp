@@ -24,18 +24,6 @@ fn mapError(result, transform) = match result {
     Failure { error } => Failure { error: transform(error) }
 }
 
-/// A Result API over `/` that deliberately converts a recorded zero-divisor
-/// fault at its boundary into `Failure { error: "division by zero" }`.
-fn divideResult(a, b) = {
-    mut failed = false
-    handle Arith { divideByZero op _ => {
-        expect(op, "/")
-        failed = true
-        0.0
-    } }
-    let value = a / b
-    match failed {
-        true => Failure { error: "division by zero" }
-        false => Success { value: value }
-    }
-}
+/// A Result API over `/` that converts any arithmetic fault into
+/// `Failure { error: "division by zero" }`.
+fn divideResult(a, b) = mapError(try a / b, fn(_) => "division by zero")

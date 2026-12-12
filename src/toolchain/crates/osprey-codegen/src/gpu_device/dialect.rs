@@ -118,13 +118,13 @@ pub(super) fn int_binary(
 ) -> Emitted {
     let suffix = super::numeric::suffix(n);
     Ok(match op {
-        "+" => emitter.checked(Ty::Num(n), format!("osprey_add{suffix}({l}, {r}, fault)")),
-        "-" => emitter.checked(Ty::Num(n), format!("osprey_sub{suffix}({l}, {r}, fault)")),
-        "*" => emitter.checked(Ty::Num(n), format!("osprey_mul{suffix}({l}, {r}, fault)")),
-        "%" => emitter.checked(Ty::Num(n), format!("osprey_rem{suffix}({l}, {r}, fault)")),
+        "+" => emitter.checked(Ty::Num(n), &format!("osprey_add{suffix}({l}, {r}, fault)")),
+        "-" => emitter.checked(Ty::Num(n), &format!("osprey_sub{suffix}({l}, {r}, fault)")),
+        "*" => emitter.checked(Ty::Num(n), &format!("osprey_mul{suffix}({l}, {r}, fault)")),
+        "%" => emitter.checked(Ty::Num(n), &format!("osprey_rem{suffix}({l}, {r}, fault)")),
         "/" => emitter.checked(
             Ty::FLOAT,
-            format!("osprey_fdiv(from_long((long)({l})), from_long((long)({r})), fault)"),
+            &format!("osprey_fdiv(from_long((long)({l})), from_long((long)({r})), fault)"),
         ),
         "==" | "!=" | "<" | "<=" | ">" | ">=" => (Ty::Bool, format!("({l} {op} {r})")),
         _ => return Err(format!("`{op}` over {} has no device form", n.name())),
@@ -144,8 +144,8 @@ pub(super) fn float_binary(
             "+" => (Ty::FLOAT, format!("add64({l}, {r})")),
             "-" => (Ty::FLOAT, format!("sub64({l}, {r})")),
             "*" => (Ty::FLOAT, format!("multiply64({l}, {r})")),
-            "/" => emitter.checked(Ty::FLOAT, format!("osprey_fdiv({l}, {r}, fault)")),
-            "%" => emitter.checked(Ty::FLOAT, format!("osprey_frem({l}, {r}, fault)")),
+            "/" => emitter.checked(Ty::FLOAT, &format!("osprey_fdiv({l}, {r}, fault)")),
+            "%" => emitter.checked(Ty::FLOAT, &format!("osprey_frem({l}, {r}, fault)")),
             "==" => (Ty::Bool, format!("eq64({l}, {r})")),
             "!=" => (Ty::Bool, format!("(!eq64({l}, {r}))")),
             "<" => (Ty::Bool, format!("lt64({l}, {r})")),
@@ -156,8 +156,8 @@ pub(super) fn float_binary(
         },
         _ => match op {
             "+" | "-" | "*" => (Ty::Num(compute), format!("((float)(({l}) {op} ({r})))")),
-            "/" => emitter.checked(Ty::Num(compute), format!("osprey_fdiv32({l}, {r}, fault)")),
-            "%" => emitter.checked(Ty::Num(compute), format!("osprey_frem32({l}, {r}, fault)")),
+            "/" => emitter.checked(Ty::Num(compute), &format!("osprey_fdiv32({l}, {r}, fault)")),
+            "%" => emitter.checked(Ty::Num(compute), &format!("osprey_frem32({l}, {r}, fault)")),
             "==" | "!=" | "<" | "<=" | ">" | ">=" => (Ty::Bool, format!("(({l}) {op} ({r}))")),
             _ => return Err(format!("`{op}` over floats has no device form")),
         },

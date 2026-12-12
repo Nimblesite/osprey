@@ -26,7 +26,12 @@ fn an_empty_function_row_cannot_hide_foreign_divergence() {
     assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
     let errors = check_program(&parsed.program);
     assert_eq!(errors.len(), 1, "{errors:?}");
-    assert!(errors[0].message.contains("`bad` terminates"), "{errors:?}");
+    assert!(
+        errors
+            .first()
+            .is_some_and(|e| e.message.contains("`bad` terminates")),
+        "{errors:?}"
+    );
 }
 
 #[test]
@@ -34,9 +39,19 @@ fn a_timed_worker_owns_the_divergence_of_its_blocking_body() -> Result<(), Strin
     let source = "fn receive(ch: Channel<int>) = recv(ch)\nfn transmit(ch: Channel<int>) = send(ch, 41)\nfn schedule(ch: Channel<int>) = spawn(deadline: 10) receive(ch)\nfn joinWorker(fiber: Fiber<int>) = await(fiber)\n";
     let types = inferred_types(source, osprey_syntax::Flavor::Default);
     for name in ["receive", "transmit", "joinWorker"] {
-        assert_eq!(types.function_effects.get(name).ok_or(name)?.operations, ["div"]);
+        assert_eq!(
+            types.function_effects.get(name).ok_or(name)?.operations,
+            ["div"]
+        );
     }
-    assert!(types.function_effects.get("schedule").ok_or("schedule")?.operations.is_empty());
+    assert_eq!(
+        types
+            .function_effects
+            .get("schedule")
+            .ok_or("schedule")?
+            .operations,
+        Vec::<String>::new()
+    );
     Ok(())
 }
 
@@ -88,10 +103,7 @@ fn forwarded() = {
 fn apply(f) = f()
 fn known() = apply(leaf)
 fn arithmetic(x) = x + 1
-fn safeArithmetic(x) = {
-    handle Arith { overflow op left right wrapped => wrapped }
-    arithmetic(x)
-}
+fn safeArithmetic(x) = try arithmetic(x) ?: 0
 fn printed() = print("hello")
 fn annotated() -> int ![Read<int>] = 42
 fn recursive(n) = if n == 0 { leaf() } else { recursive(wrapSub(n, 1)) }
@@ -116,10 +128,7 @@ forwarded () =
 apply f = f ()
 known () = apply leaf
 arithmetic x = x + 1
-safeArithmetic x =
-    handle Arith
-        overflow op left right wrapped => wrapped
-    arithmetic x
+safeArithmetic x = try (arithmetic x) ?: 0
 printed () = print "hello"
 annotated : Unit -> int ![Read<int>]
 annotated () = 42

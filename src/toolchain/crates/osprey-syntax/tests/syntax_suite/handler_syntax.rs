@@ -206,6 +206,7 @@ fn try_finally_uses_one_shared_handler_in_default_and_ml() {
 #[test]
 fn attempt_reuses_the_try_handler_in_each_thunk_surface() {
     let expected = checked_body("let outcome = try 7", Flavor::Default);
+    assert!(expected.is_some(), "default try should bind outcome");
     for (flavor, source) in [
         (Flavor::Python, "outcome = attempt(lambda: 7)"),
         (Flavor::TypeScript, "const outcome = attempt(() => 7);"),
@@ -215,7 +216,7 @@ fn attempt_reuses_the_try_handler_in_each_thunk_surface() {
     }
 }
 
-fn checked_body(source: &str, flavor: Flavor) -> String {
+fn checked_body(source: &str, flavor: Flavor) -> Option<String> {
     use osprey_ast::{Program, Stmt};
     let parsed = parse_program_with_flavor(source, flavor);
     assert!(parsed.errors.is_empty(), "{flavor:?}: {:?}", parsed.errors);
@@ -229,14 +230,13 @@ fn checked_body(source: &str, flavor: Flavor) -> String {
                 name, body: value, ..
             } if name == "outcome" => Some(value),
             _ => None,
-        })
-        .expect("outcome body");
-    osprey_ast::canonical::without_positions(&Program {
+        })?;
+    Some(osprey_ast::canonical::without_positions(&Program {
         statements: vec![Stmt::Expr {
             value,
             doc: None,
             position: None,
         }],
         doc: None,
-    })
+    }))
 }

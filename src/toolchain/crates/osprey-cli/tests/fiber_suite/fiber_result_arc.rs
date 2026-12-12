@@ -135,7 +135,7 @@ const AWAITED: [(&str, &str); 3] = [
         "fn checked(value) = checkedAdd(value, 1)\n\
          let observed = await(spawn checked(9223372036854775807))\n\
          print(toString(observed))\n",
-        "Failure(integer overflow)\n",
+        "Failure({ kind: Overflow })\n",
     ),
     (
         "fn checked(value) = checkedAdd(value, 1)\n\

@@ -390,6 +390,22 @@ fn comparison_over_results_requires_explicit_handling() {
             && e.message.contains("?:")
     }));
     ok("fn cmp(a: int, b: int) -> bool = (checkedAdd(a, b) ?: 0) == (checkedAdd(b, a) ?: 0)\n");
+    // [ARITH-CHECKED]: `try` binds below `==`/`!=`, so comparing directly with
+    // `Success`/`Failure` emits the targeted precedence diagnostic.
+    for source in [
+        "fn main() = try 1 + 2 == Success { value: 3 }\n",
+        "fn main() = try 1 + 2 != Failure { error: ArithFault { kind: Overflow } }\n",
+    ] {
+        let errs = bad(source);
+        assert!(
+            errs.iter().any(|e| {
+                e.message.contains("`try` binds below")
+                    && e.message.contains("cannot compare a `Result` directly")
+                    && e.message.contains("match")
+            }),
+            "{source}: {errs:?}"
+        );
+    }
 }
 
 #[test]
@@ -397,8 +413,7 @@ fn calling_a_non_identifier_and_a_non_function() {
     // Calling the result of a lambda expression directly: the callee is not a
     // bare identifier, so `infer_call` takes the `other` branch.
     ok("fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          let r = (fn(x) => x + 1)(41)\n\
+          let r = try (fn(x) => x + 1)(41) ?: 0\n\
         }\n");
     // Calling a non-function value is an error (`apply_fn` non-function arm).
     bad_with(
@@ -411,8 +426,7 @@ fn calling_a_non_identifier_and_a_non_function() {
 fn lambda_with_param_and_return_annotations() {
     ok("let f = fn(x: int) -> int => x + 1\n\
         fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          let r = f(10)\n\
+          let r = try f(10) ?: 0\n\
         }\n");
 }
 

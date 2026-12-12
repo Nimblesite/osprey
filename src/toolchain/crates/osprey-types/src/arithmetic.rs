@@ -77,10 +77,6 @@ fn is_integer(ty: &Type) -> bool {
     Numeric::of_type(ty).is_some_and(Numeric::is_integer)
 }
 
-fn is_float(ty: &Type) -> bool {
-    Numeric::of_type(ty).is_some_and(Numeric::is_float)
-}
-
 /// Open overloads resolve at the end of inference; known invalid types are
 /// reported once by the numeric operand obligation.
 pub(crate) fn absolute_operand(ty: &Type) -> bool {
@@ -331,7 +327,7 @@ pub(crate) fn operation(expr: &Expr, ty: Option<&Type>) -> Option<&'static str> 
             if nonzero_literal(right) {
                 return None;
             }
-            Some(if op == "/" || ty.is_some_and(is_float) {
+            Some(if op == "/" {
                 "divideByZero"
             } else {
                 "remainderByZero"
@@ -369,7 +365,7 @@ pub(crate) fn total_builtin_operations(name: &str, arguments: ExprArgs<'_>) -> V
         "intDiv" => {
             let mut total = Vec::new();
             if integer(1).is_some_and(|n| n != 0) {
-                total.push("remainderByZero");
+                total.push("divideByZero");
             }
             if integer(1).is_some_and(|n| n != -1) || integer(0).is_some_and(|n| n != i64::MIN) {
                 total.push("overflow");

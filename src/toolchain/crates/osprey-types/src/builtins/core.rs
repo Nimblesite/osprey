@@ -116,10 +116,13 @@ fn numbers(e: &mut TypeEnv) {
     // magnitudes outside the i64 range are Error, so it is a Result and not a
     // kernel (is_gpu_scalar rejects the Error return).
     e.insert("floatToInt", open_float_scheme("floatToInt", 1, res(i())));
-    // Named equivalents of the overflow-checked integer operators, carrying the
-    // runtime builtins' generic Error channel.
+    // Named equivalents of the overflow-checked integer operators, returning
+    // `Result<T, ArithFault>` ([ARITH-EFFECT-OPS]).
     for checked in ["checkedAdd", "checkedSub", "checkedMul"] {
-        e.insert(checked, open_integer_scheme(checked, 2, res(Type::Var(0))));
+        e.insert(
+            checked,
+            open_integer_scheme(checked, 2, super::arith_checked(Type::Var(0))),
+        );
     }
 }
 

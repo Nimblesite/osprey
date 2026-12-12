@@ -35,7 +35,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [x] `Result` constructors are `Success { value }` and `Failure { error }` across the compiler, prelude, flavors, tests and examples.
 - [x] `?:` matches `Failure { error: _ }`; the prelude supplies `orDefault`, `discardError` and `mapError` ([BLOCK-USE-RESULT]).
 - [x] `Option<T>` is the prelude type. Python flavor's `None` becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]), and `input()` returns `Option<string>`.
-- [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
+- [x] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [ ] Migrate Dart nullability (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` and Dart `throw`/`e!`/`assert` (`[FLAVOR-DART-THROW]`, `[FLAVOR-DART-NULL-CHECK]`, `[FLAVOR-DART-ASSERT]`) to declared `control abort -> never` effects (fixing ARC re-abort payload leak #470).
 
 ## Abort lowering
@@ -54,7 +54,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [ ] `Arith` becomes a sealed abort with `ArithFault { kind }`; delete value-mode `Arith`, `handle Arith`, policies, `exactArithmetic`, `wrappingArithmetic` and every policy in examples and tests.
 - [ ] Verify zero divisors produce `DivideByZero` for `intDiv` and `RemainderByZero` for floating-point `%`.
 - [ ] Debug builds and `--arith-trace` record the last raise site beside the value.
-- [ ] Dart integer `+ - *` desugar to `wrap*`, double `/` to `floatDiv` ([FLAVOR-DART-ARITH]).
+- [x] Dart integer `+ - *` desugar to `wrap*`, double `/` to `floatDiv` ([FLAVOR-DART-ARITH]).
 
 ## Pattern checks and lints
 
@@ -63,7 +63,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## Effects
 
-- [ ] User abort arms (`unimplemented_abort` in `osprey-types/src/multiplicity.rs` rejects them).
+- [x] User abort arms (`unimplemented_abort` in `osprey-types/src/multiplicity.rs` rejects them).
 - [ ] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`.
 - [ ] `finally` performs no control operation and has no `div`; stop swallowing aborts in `abandon_body` (`effects_coro.c`).
 - [ ] Generative effect identity; effects private unless exported; no prelude failure effect or `reflect`.

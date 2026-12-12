@@ -136,9 +136,9 @@ impl Emitter<'_> {
     }
 
     /// Emit each checked operation where it is evaluated, in source order.
-    pub(super) fn checked(&mut self, ty: Ty, call: String) -> (Ty, String) {
+    pub(super) fn checked(&mut self, ty: Ty, call: &str) -> (Ty, String) {
         self.may_fault = true;
-        let value = self.declare(ty, &call);
+        let value = self.declare(ty, call);
         self.line(
             "if (lane_fault) { osprey_publish_fault(device_fault, lane, lane_fault); return; }"
                 .to_owned(),
@@ -275,7 +275,7 @@ impl Emitter<'_> {
         match (op, ty) {
             ("-", Ty::Num(n)) if n.is_integer() => Ok(self.checked(
                 ty,
-                format!("osprey_neg{}({value}, fault)", super::numeric::suffix(n)),
+                &format!("osprey_neg{}({value}, fault)", super::numeric::suffix(n)),
             )),
             ("-", Ty::Num(n)) if n.is_float() => match n.float_compute() {
                 Numeric::FLOAT => Ok((Ty::FLOAT, format!("neg64({value})"))),

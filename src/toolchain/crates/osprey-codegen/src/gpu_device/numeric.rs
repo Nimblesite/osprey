@@ -96,7 +96,7 @@ pub(super) fn convert(
             (_, _) if t.is_integer() && s.is_integer() => {
                 return Some(emitter.checked(
                     compute,
-                    format!("osprey_convert{}((long)({value}), fault)", suffix(t)),
+                    &format!("osprey_convert{}((long)({value}), fault)", suffix(t)),
                 ));
             }
             _ => return None,
@@ -150,7 +150,7 @@ impl Emitter<'_> {
             ("intDiv", [(Ty::Num(n), a), (Ty::Num(m), b)]) if n == m && n.is_integer() => Ok(self
                 .checked(
                     Ty::Num(*n),
-                    format!("osprey_div{}({a}, {b}, fault)", suffix(*n)),
+                    &format!("osprey_div{}({a}, {b}, fault)", suffix(*n)),
                 )),
             ("sqrt" | "exp" | "ln" | "tanh", [(Ty::FLOAT, a)]) => {
                 unary(Ty::FLOAT, format!("{name}64({a})"))
@@ -202,9 +202,10 @@ impl Emitter<'_> {
             ("float16FromBits", [(Ty::Num(Numeric::INT16), a)]) => {
                 unary(Ty::FLOAT32, format!("gpu_f16_to_f32((ushort)({a}))"))
             }
-            ("abs", [(Ty::Num(n), a)]) if n.is_integer() => {
-                Ok(self.checked(Ty::Num(*n), format!("osprey_abs{}({a}, fault)", suffix(*n))))
-            }
+            ("abs", [(Ty::Num(n), a)]) if n.is_integer() => Ok(self.checked(
+                Ty::Num(*n),
+                &format!("osprey_abs{}({a}, fault)", suffix(*n)),
+            )),
             ("abs", [(Ty::FLOAT, a)]) => unary(Ty::FLOAT, format!("abs64({a})")),
             // [BUILTIN-BITWISE] the word operations; the shifts are total on
             // the device exactly as on the host.

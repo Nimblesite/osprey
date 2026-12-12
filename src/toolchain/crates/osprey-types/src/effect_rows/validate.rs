@@ -20,7 +20,7 @@ pub(super) fn validate_arithmetic_initializers(
                 .iter()
                 .any(|request| request.effect == osprey_ast::ARITH_EFFECT)
             {
-                errors.push(TypeError::new("This file-level value uses arithmetic that can fail, and nothing handles the failure here. Compute it inside a function or block that runs under an `Arith` handler.").with_pos(*position));
+                errors.push(TypeError::new("This file-level value uses arithmetic that can fail, and nothing handles the failure here. Wrap it in `try` (or `attempt(() => ...)`) and handle the `Result`.").with_pos(*position));
             }
         }
         drop(analyzer.statements(std::slice::from_ref(statement), &[], &mut env));
@@ -110,23 +110,30 @@ pub(super) fn validate_statement_handlers(
     }
 }
 
-/// What is unhandled where, then exactly which handlers and arms fix it.
+/// What is unhandled where, then how to handle it.
 fn unhandled(operations: &[String], context: &str) -> String {
     let named = operations
         .iter()
         .map(|operation| format!("`{operation}`"))
         .collect::<Vec<_>>();
-    let mut message = format!(
-        "Nothing handles {} at {context}. Put the code that performs {} inside {}.",
-        named.join(", "),
-        if operations.len() == 1 { "it" } else { "them" },
-        handlers(operations).join(" and ")
-    );
-    if operations
+    let has_arith = operations.iter().any(|op| op.starts_with("Arith."));
+    let other: Vec<String> = operations
         .iter()
-        .any(|operation| operation.starts_with("Arith."))
-    {
-        message.push_str(" Each `Arith` arm returns the number to use when the arithmetic fails.");
+        .filter(|op| !op.starts_with("Arith."))
+        .cloned()
+        .collect();
+    let mut message = format!("Nothing handles {} at {context}.", named.join(", "));
+    if !other.is_empty() {
+        message.push_str(" Put the code that performs ");
+        message.push_str(if other.len() == 1 { "it" } else { "them" });
+        message.push_str(" inside ");
+        message.push_str(&handlers(&other).join(" and "));
+        message.push('.');
+    }
+    if has_arith {
+        message.push_str(
+            " Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.",
+        );
     }
     message
 }

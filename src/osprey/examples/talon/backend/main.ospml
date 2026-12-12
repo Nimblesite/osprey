@@ -87,7 +87,7 @@ listenFailed db server message =
     _report = print "Talon server could not listen: ${message}"
     1
 
-serve : Ptr -> int -> int ! [Ledger::Store, Metrics::MetricsFx, Api::Audit]
+serve : Ptr -> int -> int ! [Ledger::Store, Metrics::MetricsFx, Api::Audit, div]
 serve db port = match httpCreateServer port "127.0.0.1"
     Failure message =>
         _closed = Sqlite::shutdown db
@@ -98,7 +98,7 @@ serve db port = match httpCreateServer port "127.0.0.1"
         Success _ => serveListening db port server
 
 // SQLite and audit handlers compose around the same serving callback.
-boot : int -> int ! Metrics::MetricsFx
+boot : int -> int ! [Metrics::MetricsFx, div]
 boot port =
     database = databasePath ()
     db = Sqlite::openAt database

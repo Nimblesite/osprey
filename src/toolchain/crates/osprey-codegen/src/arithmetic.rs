@@ -1,4 +1,4 @@
-//! Plain arithmetic values with cold value-operation recovery. [ARITH-EFFECT]
+//! Plain arithmetic values with cold fault exits. [ARITH-EFFECT]
 
 use crate::builder::Codegen;
 use crate::conv::{as_i64, as_num};
@@ -76,65 +76,21 @@ pub(crate) fn float_op(
     as_num(cg, Value::new(reg, LType::Num(compute)), n)
 }
 
-pub(crate) fn binary(
-    cg: &mut Codegen,
-    op: &str,
-    stem: &str,
-    left: Value,
-    right: Value,
-) -> Result<Value> {
+pub(crate) fn binary(cg: &mut Codegen, stem: &str, left: Value, right: Value) -> Result<Value> {
     let numeric = operand_numeric(&left, &right);
-    let (wrapped, bad) =
-        crate::expr::emit_overflow_arith(cg, stem, numeric, left.clone(), right.clone())?;
-    let wrapped = Value::new(cg.emit_reg(wrapped), LType::Num(numeric));
-    overflow(cg, &bad, op, left, right, wrapped)
+    let (wrapped, bad) = crate::expr::emit_overflow_arith(cg, stem, numeric, left, right)?;
+    guard(cg, &bad, "overflow")?;
+    Ok(Value::new(cg.emit_reg(wrapped), LType::Num(numeric)))
 }
 
-/// `Arith.overflow` carries `int` words whatever the operand's width: every
-/// sized integer fits one exactly ([TYPE-NUMERIC-ARITH-WIDTH]).
-fn overflow(
-    cg: &mut Codegen,
-    bad: &str,
-    op: &str,
-    left: Value,
-    right: Value,
-    wrapped: Value,
-) -> Result<Value> {
-    let spelling = cg.string_constant(op);
-    let (fault_left, fault_right) = (as_i64(cg, left)?, as_i64(cg, right)?);
-    let fault_wrapped = as_i64(cg, wrapped.clone())?;
-    let args = [spelling, fault_left, fault_right, fault_wrapped];
-    recover(cg, bad, "overflow", &args, |_: &mut Codegen| Ok(wrapped))
-}
-
-fn recover(
-    cg: &mut Codegen,
-    bad: &str,
-    operation: &str,
-    args: &[Value],
-    good: impl FnOnce(&mut Codegen) -> Result<Value>,
-) -> Result<Value> {
-    let mark = crate::arc::frame_mark(cg);
-    let (fault, healthy, join) = cg.diamond(bad);
-    crate::arc::open_conditional(cg, mark);
+fn guard(cg: &mut Codegen, bad: &str, operation: &str) -> Result<()> {
+    if bad == "false" {
+        return Ok(());
+    }
+    let healthy = cg.open_guard(bad);
+    crate::effects::gen_arithmetic_request(cg, operation)?;
     cg.start_block(&healthy);
-    let value = good(cg)?;
-    let from_good = cg.snapshot_to(&join);
-    cg.start_block(&fault);
-    let replacement = crate::effects::gen_arithmetic_request(cg, operation, args)?;
-    // A handler answers with a word; at a sized type it is taken modulo the
-    // width, which is the type's own wrap ([TYPE-NUMERIC-ARITH-WIDTH]).
-    let replacement = crate::cast::coerce_to(cg, replacement, value.ty)?;
-    let from_fault = cg.snapshot_to(&join);
-    cg.start_block(&join);
-    crate::arc::close_conditional(cg);
-    let result = cg.emit_reg(format!(
-        "phi {} [ {}, %{from_good} ], [ {}, %{from_fault} ]",
-        value.ty.as_str(),
-        value.operand,
-        replacement.operand
-    ));
-    Ok(Value::new(result, value.ty))
+    Ok(())
 }
 
 /// Implements [FLOAT-IEEE-RESULTS]: ordered zero guard, then strict IEEE IR.
@@ -154,14 +110,13 @@ pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) ->
     let r = as_num(cg, right, compute)?;
     let bad = cg.emit_reg(format!("fcmp oeq {} {}, 0.0", compute.llvm(), r.operand));
     let l = as_num(cg, left, compute)?;
-    // The Arith operation's signature is `(string, float) -> float`, so the
-    // fault's operand travels as a double whatever width the divide runs at.
-    let fault = as_num(cg, l.clone(), Numeric::FLOAT)?;
-    let spelling = cg.string_constant(op);
-    let inst = if op == "/" { "fdiv" } else { "frem" };
-    recover(cg, &bad, "divideByZero", &[spelling, fault], |cg| {
-        float_op(cg, inst, n, l, r)
-    })
+    let (inst, fault) = if op == "/" {
+        ("fdiv", "divideByZero")
+    } else {
+        ("frem", "remainderByZero")
+    };
+    guard(cg, &bad, fault)?;
+    float_op(cg, inst, n, l, r)
 }
 
 /// The zero test and, for a signed type, the minimum-over-minus-one test: the
@@ -193,13 +148,11 @@ pub(crate) fn remainder(cg: &mut Codegen, left: Value, right: Value) -> Result<V
         right.operand
     ));
     let instruction = if n.is_signed() { "srem" } else { "urem" };
-    let fault = as_i64(cg, left.clone())?;
-    recover(cg, &zero, "remainderByZero", &[fault], |cg| {
-        Ok(Value::new(
-            cg.emit_reg(format!("{instruction} {ty} {}, {divisor}", left.operand)),
-            LType::Num(n),
-        ))
-    })
+    guard(cg, &zero, "remainderByZero")?;
+    Ok(Value::new(
+        cg.emit_reg(format!("{instruction} {ty} {}, {divisor}", left.operand)),
+        LType::Num(n),
+    ))
 }
 
 pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Result<Value> {
@@ -207,34 +160,15 @@ pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Resul
     let left = as_num(cg, left, n)?;
     let right = as_num(cg, right, n)?;
     let (zero, bad) = division_guards(cg, n, &left, &right);
-    let (fault_left, fault_right) = (as_i64(cg, left.clone())?, as_i64(cg, right.clone())?);
-    let wrapped = n.range().map_or(0, |(low, _)| low).to_string();
     let instruction = if n.is_signed() { "sdiv" } else { "udiv" };
     let ty = n.llvm();
-    recover(
-        cg,
-        &zero,
-        "remainderByZero",
-        std::slice::from_ref(&fault_left),
-        |cg| {
-            let spelling = cg.string_constant("intDiv");
-            let args = [
-                spelling,
-                fault_left.clone(),
-                fault_right,
-                Value::new(wrapped, LType::I64),
-            ];
-            recover(cg, &bad, "overflow", &args, |cg| {
-                Ok(Value::new(
-                    cg.emit_reg(format!(
-                        "{instruction} {ty} {}, {}",
-                        left.operand, right.operand
-                    )),
-                    LType::Num(n),
-                ))
-            })
-        },
-    )
+    guard(cg, &zero, "divideByZero")?;
+    guard(cg, &bad, "overflow")?;
+    let quotient = cg.emit_reg(format!(
+        "{instruction} {ty} {}, {}",
+        left.operand, right.operand
+    ));
+    Ok(Value::new(quotient, LType::Num(n)))
 }
 
 /// The integer type of a one-operand operation.
@@ -242,12 +176,9 @@ fn single_numeric(value: &Value) -> Numeric {
     operand_numeric(value, value)
 }
 
-/// `0 - value` at `n`'s width: the wrapped bits, the overflow flag an
-/// `Arith` handler answers, and the zero operand the caller reports with.
-fn negate_checked(cg: &mut Codegen, n: Numeric, value: Value) -> Result<(String, String, Value)> {
-    let zero = Value::new("0", LType::Num(n));
-    let (wrapped, bad) = crate::expr::emit_overflow_arith(cg, "sub", n, zero.clone(), value)?;
-    Ok((wrapped, bad, zero))
+/// The wrapped bits and overflow flag for `0 - value` at `n`'s width.
+fn negate_checked(cg: &mut Codegen, n: Numeric, value: Value) -> Result<(String, String)> {
+    crate::expr::emit_overflow_arith(cg, "sub", n, Value::new("0", LType::Num(n)), value)
 }
 
 pub(crate) fn negation(cg: &mut Codegen, value: Value) -> Result<Value> {
@@ -263,9 +194,9 @@ pub(crate) fn negation(cg: &mut Codegen, value: Value) -> Result<Value> {
         };
         return Ok(Value::new(reg, LType::Num(n)));
     }
-    let (wrapped, bad, zero) = negate_checked(cg, n, value.clone())?;
-    let wrapped = Value::new(cg.emit_reg(wrapped), LType::Num(n));
-    overflow(cg, &bad, "neg", value, zero, wrapped)
+    let (wrapped, bad) = negate_checked(cg, n, value)?;
+    guard(cg, &bad, "overflow")?;
+    Ok(Value::new(cg.emit_reg(wrapped), LType::Num(n)))
 }
 
 pub(crate) fn absolute(cg: &mut Codegen, value: Value) -> Result<Value> {
@@ -301,21 +232,15 @@ fn integer_absolute(cg: &mut Codegen, value: Value) -> Result<Value> {
     }
     let value = as_num(cg, value, n)?;
     let ty = n.llvm();
-    let (negated, bad, zero) = negate_checked(cg, n, value.clone())?;
+    let (negated, bad) = negate_checked(cg, n, value.clone())?;
+    guard(cg, &bad, "overflow")?;
     let negated = cg.emit_reg(negated);
     let negative = cg.emit_reg(format!("icmp slt {ty} {}, 0", value.operand));
     let wrapped = cg.emit_reg(format!(
         "select i1 {negative}, {ty} {negated}, {ty} {}",
         value.operand
     ));
-    overflow(
-        cg,
-        &bad,
-        "abs",
-        value,
-        zero,
-        Value::new(wrapped, LType::Num(n)),
-    )
+    Ok(Value::new(wrapped, LType::Num(n)))
 }
 
 /// Total modular or saturating arithmetic at the operands' width.
@@ -359,27 +284,20 @@ pub(crate) fn integer_conversion_target(name: &str) -> Option<Numeric> {
 }
 
 /// Convert an integer to `to`. Every source fits an `int` word exactly, so the
-/// range test runs there; a value outside the target performs `Arith.overflow`
-/// with the source as its operand and the target's wrap as `wrapped`.
+/// range test runs there; a value outside the target aborts with `Overflow`.
 /// Implements [BUILTIN-CONVERT-INT].
-pub(crate) fn integer_conversion(
-    cg: &mut Codegen,
-    name: &str,
-    to: Numeric,
-    value: Value,
-) -> Result<Value> {
+pub(crate) fn integer_conversion(cg: &mut Codegen, to: Numeric, value: Value) -> Result<Value> {
     let from = single_numeric(&value);
     if from == to {
         return as_num(cg, value, to);
     }
     let word = as_i64(cg, value)?;
-    let narrowed = crate::conv::reinterpret_int(cg, &word, to);
     let (minimum, maximum) = to.range().unwrap_or((0, 0));
     let low = cg.emit_reg(format!("icmp slt i64 {}, {minimum}", word.operand));
     let high = cg.emit_reg(format!("icmp sgt i64 {}, {maximum}", word.operand));
     let bad = cg.emit_reg(format!("or i1 {low}, {high}"));
-    let zero = Value::new("0", LType::I64);
-    overflow(cg, &bad, name, word, zero, narrowed)
+    guard(cg, &bad, "overflow")?;
+    Ok(crate::conv::reinterpret_int(cg, &word, to))
 }
 
 /// [BUILTIN-MIN-MAX] `min` or `max` of two values of one numeric type: an

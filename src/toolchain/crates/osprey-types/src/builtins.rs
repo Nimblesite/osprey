@@ -10,8 +10,8 @@
 //! runtime actually returns. Arithmetic returns no `Result`: `abs` preserves its numeric type and `intDiv`
 //! returns plain `int`, performing `Arith` operations
 //! on their faults ([ARITH-TOTAL]); `wrap*`/`sat*` are total. Only
-//! `checkedAdd`/`checkedSub`/`checkedMul` return overflow as data, through the
-//! generic `Error` channel.
+//! `checkedAdd`/`checkedSub`/`checkedMul` return overflow as data through
+//! `Result<T, ArithFault>` ([ARITH-EFFECT-OPS]).
 
 mod concurrency;
 mod core;
@@ -46,6 +46,13 @@ fn res(ok: Type) -> Type {
 #[must_use]
 pub fn list_read(elem: Type) -> Type {
     Type::result(elem, Type::con(crate::names::INDEX_OUT_OF_BOUNDS, vec![]))
+}
+
+/// What `checkedAdd`/`checkedSub`/`checkedMul` return: the integer value or
+/// `ArithFault`. Implements [ARITH-EFFECT-OPS].
+#[must_use]
+pub fn arith_checked(num: Type) -> Type {
+    Type::result(num, Type::con(crate::names::ARITH_FAULT, vec![]))
 }
 
 /// How many low variable ids the builtin schemes below use as hand-written
@@ -492,22 +499,17 @@ pub fn builtin_signature(name: &str) -> Option<String> {
 
 /// The compiler's only built-in effect. Implements [ARITH-EFFECT-OPS].
 pub(crate) fn builtin_effects() -> std::collections::HashMap<String, crate::check::EffectInfo> {
-    let signatures = [
-        ("overflow", "fn(string, int, int, int) -> int"),
-        ("divideByZero", "fn(string, float) -> float"),
-        ("remainderByZero", "fn(int) -> int"),
-    ];
     std::collections::HashMap::from([(
         osprey_ast::ARITH_EFFECT.to_owned(),
         crate::check::EffectInfo {
             type_params: Vec::new(),
-            ops: signatures
+            ops: osprey_ast::ARITH_FAULT_OPERATIONS
                 .into_iter()
-                .map(|(name, ty)| {
+                .map(|name| {
                     (
                         name.to_owned(),
-                        ty.to_owned(),
-                        osprey_ast::OperationMode::Value,
+                        "fn(ArithFault) -> never".to_owned(),
+                        osprey_ast::OperationMode::Control,
                     )
                 })
                 .collect(),

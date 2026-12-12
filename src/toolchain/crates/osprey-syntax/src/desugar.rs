@@ -148,7 +148,7 @@ pub(crate) fn arithmetic_try(body: Expr, cleanup: Option<Expr>, position: Positi
         .into_iter()
         .map(try_arm)
         .collect();
-    let value = "$arithValue";
+    let value = osprey_ast::TRY_VALUE_BINDER;
     let complete = Expr::Lambda {
         parameters: vec![Parameter {
             name: value.to_owned(),

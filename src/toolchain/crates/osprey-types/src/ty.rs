@@ -50,6 +50,18 @@ pub mod names {
     /// The record a failed list read holds: `{ index, length }`
     /// ([BUILTIN-LIST-GET]).
     pub const INDEX_OUT_OF_BOUNDS: &str = "IndexOutOfBounds";
+    /// Which arithmetic operation faulted (`Overflow | DivideByZero | RemainderByZero`)
+    /// ([ARITH-EFFECT-OPS]).
+    pub const ARITH_KIND: &str = "ArithKind";
+    /// The record a checked arithmetic or `try` failure holds: `{ kind: ArithKind }`
+    /// ([ARITH-EFFECT-OPS]).
+    pub const ARITH_FAULT: &str = "ArithFault";
+    /// The `Overflow` case of [`ARITH_KIND`] ([ARITH-EFFECT-OPS]).
+    pub const ARITH_OVERFLOW: &str = "Overflow";
+    /// The `DivideByZero` case of [`ARITH_KIND`] ([ARITH-EFFECT-OPS]).
+    pub const ARITH_DIVIDE_BY_ZERO: &str = "DivideByZero";
+    /// The `RemainderByZero` case of [`ARITH_KIND`] ([ARITH-EFFECT-OPS]).
+    pub const ARITH_REMAINDER_BY_ZERO: &str = "RemainderByZero";
     /// The `List<elem>` collection type.
     pub const LIST: &str = "List";
     /// The `Map<key, value>` collection type.

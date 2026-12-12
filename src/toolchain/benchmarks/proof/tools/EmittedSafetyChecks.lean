@@ -15,27 +15,46 @@ import EmittedSafetyMod
 namespace EmittedSafetyChecks
 open LlvmSubset
 
-/-- Observable `Result<int, string>` struct `{ value : i64 @ 0, tag : i8 @ 8, msg : ptr @ 16 }`. -/
+/-- Observable `Result<int, ArithFault>` struct `{ value : i64 @ 0, tag : i8 @ 8, err : ptr @ 16 }`.
+    `hasFault` is `true` only when `err` points to a live `AnyBox` whose payload points to a live
+    `ArithFault` record (`tag = 0`) holding a non-null `ArithKind` singleton pointer. -/
 structure ResultSeen where
   tag : Option Val
   value : Option Val
-  hasMsg : Bool
+  hasFault : Bool
   liveHeap : Nat
   deriving DecidableEq, Repr
 
-def observeArgs (fnIdx : Nat) (args : List Val) : Option ResultSeen :=
-  match runFn EmittedSafetyMod.module 8 fnIdx args St.empty with
+def hasArithFault (mem : List Blk) (slot : Option Val) : Bool :=
+  match slot with
+  | some (.ptr boxIdx 0) =>
+    match mem[boxIdx]? with
+    | some boxBlk =>
+      match boxBlk.cells.lookup 8 with
+      | some (.ptr faultIdx 0) =>
+        match mem[faultIdx]? with
+        | some faultBlk =>
+          match faultBlk.cells.lookup 0, faultBlk.cells.lookup 8 with
+          | some (.int 0), some (.int k) => k ≠ 0
+          | _, _ => false
+        | none => false
+      | _ => false
+    | none => false
+  | _ => false
+
+def observeResultAt (fuel fnIdx : Nat) (args : List Val) : Option ResultSeen :=
+  match runFn EmittedSafetyMod.module fuel fnIdx args St.empty with
   | .ok (.ptr blkIdx 0, after) => do
     let blk ← after.mem[blkIdx]?
     let tag := blk.cells.lookup 8
     let value := blk.cells.lookup 0
-    let hasMsg := match blk.cells.lookup 16 with
-      | some (.int 0) => false
-      | some _ => true
-      | none => false
+    let hasFault := hasArithFault after.mem (blk.cells.lookup 16)
     let liveHeap := (after.mem.filter fun b => b.heap && b.live).length
-    return ⟨tag, value, hasMsg, liveHeap⟩
+    return ⟨tag, value, hasFault, liveHeap⟩
   | _ => none
+
+def observeArgs (fnIdx : Nat) (args : List Val) : Option ResultSeen :=
+  observeResultAt 8 fnIdx args
 
 def observeResult (fnIdx : Nat) (a b : Int) : Option ResultSeen :=
   observeArgs fnIdx [.int a, .int b]
@@ -48,11 +67,11 @@ theorem safeAdd_in_range :
 
 theorem safeAdd_overflow_pos :
     observeResult EmittedSafetyMod.«safeAdd(i64,i64)» 9223372036854775807 1
-      = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by kernel_rfl
+      = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by kernel_rfl
 
 theorem safeAdd_overflow_neg :
     observeResult EmittedSafetyMod.«safeAdd(i64,i64)» (-9223372036854775808) (-1)
-      = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by kernel_rfl
+      = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by kernel_rfl
 
 theorem safeAdd_ledger (a b : Int) (r : St) (v : Val)
     (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeAdd(i64,i64)»
@@ -69,7 +88,7 @@ theorem safeSub_in_range :
 
 theorem safeSub_overflow :
     observeResult EmittedSafetyMod.«safeSub(i64,i64)» (-9223372036854775808) 1
-      = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by kernel_rfl
+      = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by kernel_rfl
 
 theorem safeSub_ledger (a b : Int) (r : St) (v : Val)
     (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSub(i64,i64)»
@@ -86,7 +105,7 @@ theorem safeMul_in_range :
 
 theorem safeMul_overflow :
     observeResult EmittedSafetyMod.«safeMul(i64,i64)» 4294967296 4294967296
-      = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by kernel_rfl
+      = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by kernel_rfl
 
 theorem safeMul_ledger (a b : Int) (r : St) (v : Val)
     (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeMul(i64,i64)»
@@ -103,7 +122,7 @@ theorem safeSquare_in_range :
 
 theorem safeSquare_overflow :
     observeArgs EmittedSafetyMod.«safeSquare(i64)» [.int 3037000500]
-      = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by kernel_rfl
+      = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by kernel_rfl
 
 theorem safeSquare_ledger (a : Int) (r : St) (v : Val)
     (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«safeSquare(i64)»
@@ -119,32 +138,22 @@ ends the expression even when the mathematical `a * b + c` would fit, so no
 operand is invented for the operator that failed. -/
 
 def observeTry (a b c : Int) : Option ResultSeen :=
-  match runFn EmittedSafetyMod.module 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)»
-      [.int a, .int b, .int c] St.empty with
-  | .ok (.ptr blkIdx 0, after) => do
-    let blk ← after.mem[blkIdx]?
-    let hasMsg := match blk.cells.lookup 16 with
-      | some (.int 0) => false
-      | some _ => true
-      | none => false
-    return ⟨blk.cells.lookup 8, blk.cells.lookup 0, hasMsg,
-      (after.mem.filter fun b => b.heap && b.live).length⟩
-  | _ => none
+  observeResultAt 9 EmittedSafetyMod.«tryMulAdd(i64,i64,i64)» [.int a, .int b, .int c]
 
 theorem tryMulAdd_in_range :
     observeTry 5 4 (-2) = some ⟨some (.int 0), some (.int 18), false, 1⟩ := by kernel_rfl
 
 /-- `2^32 * 2^31 = 2^63` overflows; adding `-1` would bring the sum back to `INT64_MAX`. -/
 theorem tryMulAdd_first_fault_wins :
-    observeTry 4294967296 2147483648 (-1) = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by
+    observeTry 4294967296 2147483648 (-1) = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by
   kernel_rfl
 
 theorem tryMulAdd_add_overflow :
-    observeTry 1 9223372036854775807 1 = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by
+    observeTry 1 9223372036854775807 1 = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by
   kernel_rfl
 
 theorem tryMulAdd_add_underflow :
-    observeTry (-9223372036854775808) 1 (-1) = some ⟨some (.int 1), some (.int 0), true, 1⟩ := by
+    observeTry (-9223372036854775808) 1 (-1) = some ⟨some (.int 2), some (.int 0), true, 3⟩ := by
   kernel_rfl
 
 theorem tryMulAdd_ledger (a b c : Int) (r : St) (v : Val)

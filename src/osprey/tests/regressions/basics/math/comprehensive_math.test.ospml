@@ -148,7 +148,10 @@ print "random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGua
 comprehensiveMathCase () =
     overflowRejected = match checkedAdd (9223372036854775807, 1)
         Success => false
-        Failure message => message != ""
+        Failure error => match error.kind
+            Overflow => true
+            DivideByZero => false
+            RemainderByZero => false
     zero = observed (\() => intDiv 5 0)
     zeroDivisionRejected = zero.fault == "division by zero" && zero.value == 0
     boundedRandom = match randomBelow 100

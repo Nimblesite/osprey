@@ -70,8 +70,8 @@ equalityCase () =
     expect (checkedAdd 2 3) 5
     expect (toString (checkedAdd 2 3)) "Success(5)"
     check "a Success is decoded with ?:" 42 (checkedMul 6 7 ?: 0)
-    check "an Error renders its payload" "Failure(integer overflow)" (toString (checkedMul 4294967296 4294967296))
-    check "subtraction overflow is an Error too" "Failure(integer overflow)" (toString (checkedSub (-9223372036854775808) 1))
+    check "an Error renders its payload" "Failure({ kind: Overflow })" (toString (checkedMul 4294967296 4294967296))
+    check "subtraction overflow is an Error too" "Failure({ kind: Overflow })" (toString (checkedSub (-9223372036854775808) 1))
     check "an interpolated Success keeps its constructor" "Success(5)" "${checkedAdd 2 3}"
     check "strings compare by content" "osprey" (toLowerCase "OSPREY")
     check "a float renders like its literal" "0.25" (toString 0.25)
@@ -97,8 +97,8 @@ expectErrorCase () =
     expectError (parsed []) "usage"
     expectError (parsed ["a", "b"]) "too many: 2"
     expectError (parsed ["a", "b", "c"]) "too many: ${1 + 2}"
-    expectError (checkedMul 4294967296 4294967296) "integer overflow"
-    expectError (checkedSub (-9223372036854775808) 1) "integer overflow"
+    expectError (checkedMul 4294967296 4294967296) (ArithFault(kind = Overflow))
+    expectError (checkedSub (-9223372036854775808) 1) (ArithFault(kind = Overflow))
     forEachList [["a", "b"], ["c", "d"]] (\argv => expectError (parsed argv) "too many: 2")
 
 (** A refusal that carries several values, so its `E` is a record. [ERR-RESULT] *)
@@ -107,7 +107,7 @@ type ParseError =
     why : string
 
 (** A failure with several cases, so its `E` is a union. *)
-type MathError = DivZero | Overflow(by : int)
+type MathError = DivZero | OverLimit(by : int)
 
 parseLen s = match s == ""
     true => Failure(error = ParseError(code = 1, why = "empty"))
@@ -120,7 +120,7 @@ code n = match n < 0
 ratio n = match n == 0
     true => Failure(error = DivZero)
     false => match n > 99
-        true => Failure(error = Overflow(by = n))
+        true => Failure(error = OverLimit(by = n))
         false => Success(value = n)
 
 flag n = match n > 9
@@ -137,7 +137,7 @@ nested n = match n > 9
 
 describe e = match e
     DivZero => "div by zero"
-    Overflow by => "overflow by ${by}"
+    OverLimit by => "overflow by ${by}"
 
 rated n = match ratio n
     Success value => "ok ${value}"
@@ -163,7 +163,7 @@ typedErrorCase () =
     expectError (nested 12) (code (-3))
     expectError (parseLen "") (ParseError(code = 1, why = "empty"))
     expectError (ratio 0) DivZero
-    expectError (ratio 500) (Overflow(by = 500))
+    expectError (ratio 500) (OverLimit(by = 500))
     expect (code 7) 7
     expect (code (-1) ?: 44) 44
     expect (parsedLen "") "parse 1: empty"
@@ -176,14 +176,14 @@ typedErrorCase () =
     expect (range (-2) 3 |> fold 0 (\(sum, n) => satAdd sum (code n ?: 100))) 203
     expectError (listGet tens 7) (IndexOutOfBounds(index = 7, length = 3))
     expectError ((listAppend tens 40)[-2]) (IndexOutOfBounds(index = -2, length = 4))
-    expect "${parseLen ""} ${ratio 500} ${ratio 0} ${toString (ParseError(code = 2, why = "odd"))}" "Failure({ code: 1, why: \"empty\" }) Failure(Overflow { by: 500 }) Failure(DivZero) { code: 2, why: \"odd\" }"
-    expect "${[Overflow(by = 1), DivZero]} ${[["a"], []]} ${[parseLen "", parseLen "ab"]}" "[Overflow { by: 1 }, DivZero] [[\"a\"], []] [Failure({ code: 1, why: \"empty\" }), Success(2)]"
+    expect "${parseLen ""} ${ratio 500} ${ratio 0} ${toString (ParseError(code = 2, why = "odd"))}" "Failure({ code: 1, why: \"empty\" }) Failure(OverLimit { by: 500 }) Failure(DivZero) { code: 2, why: \"odd\" }"
+    expect "${[OverLimit(by = 1), DivZero]} ${[["a"], []]} ${[parseLen "", parseLen "ab"]}" "[OverLimit { by: 1 }, DivZero] [[\"a\"], []] [Failure({ code: 1, why: \"empty\" }), Success(2)]"
     inline = match listLength [1] > 0
         true => Failure(error = DivZero)
         false => Success(value = 1)
     expectError inline DivZero
     expect (ParseError(code = 1, why = "x")) (ParseError(code = 1, why = "x"))
-    check "lists and unions compare by rendering" [Overflow(by = 2), DivZero] [Overflow(by = 2), DivZero]
+    check "lists and unions compare by rendering" [OverLimit(by = 2), DivZero] [OverLimit(by = 2), DivZero]
     check "a record payload compares whole" (parseLen "") (parseLen "")
     expect "${readAt (tens, 1)} ${readAt (tens, 3)} ${readAt ((listAppend (List ()) 5), 9)} ${[1, 2][4] ?: -1}" "got 20 3 of 3 9 of 1 -1"
     expect "${["a\"b", "c\\d", "e\nf\tg"]} ${ParseError(code = 3, why = "say \"hi\"")} ${[["\\"]]} ${toString "a\"b"}" "[\"a\\\"b\", \"c\\\\d\", \"e\\nf\\tg\"] { code: 3, why: \"say \\\"hi\\\"\" } [[\"\\\\\"]] a\"b"
@@ -200,7 +200,7 @@ leftDepth tree = match tree
 explain result = match result
     Success(value = 0) => "zero"
     Success value => "got ${value}"
-    Failure(error = Overflow by) => "over by ${by}"
+    Failure(error = OverLimit by) => "over by ${by}"
     Failure(error = DivZero) => "divided by zero"
 
 (** A Result inside a Result, three levels down, every arm a different test. *)
@@ -213,12 +213,12 @@ layered r = match r
 
 (** List elements, variants and Results nest into each other. *)
 firstTwo results = match results
-    [Failure(error = DivZero), Failure(error = Overflow by)] => "div then over ${by}"
-    [Success(value = 1), Success _ | Failure(error = DivZero | Overflow _), ...rest] => "one then ${satAdd 1 (listLength rest)}"
+    [Failure(error = DivZero), Failure(error = OverLimit by)] => "div then over ${by}"
+    [Success(value = 1), Success _ | Failure(error = DivZero | OverLimit _), ...rest] => "one then ${satAdd 1 (listLength rest)}"
     [Success(value = 1)] => "one then 0"
-    [Success value, Success _ | Failure(error = DivZero | Overflow _)] => "ok ${value} then any"
-    [Success _ | Failure(error = DivZero | Overflow _), Success _ | Failure(error = DivZero | Overflow _), ..._] => "other"
-    [Success _ | Failure(error = DivZero | Overflow _)] => "other"
+    [Success value, Success _ | Failure(error = DivZero | OverLimit _)] => "ok ${value} then any"
+    [Success _ | Failure(error = DivZero | OverLimit _), Success _ | Failure(error = DivZero | OverLimit _), ..._] => "other"
+    [Success _ | Failure(error = DivZero | OverLimit _)] => "other"
     [] => "other"
 
 wrap n = match n > 0

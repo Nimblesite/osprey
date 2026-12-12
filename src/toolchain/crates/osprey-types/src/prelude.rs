@@ -10,8 +10,17 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
+const ARITH_FAULT: &str = include_str!("prelude/arith_fault.osp");
 const ERRORS: &str = include_str!("prelude/errors.osp");
 const DEADLINE: &str = include_str!("prelude/deadline.osp");
+/// The built-ins that produce `Result<T, ArithFault>` ([ARITH-EFFECT-OPS]).
+const CHECKED_ARITH: &[&str] = &["checkedAdd", "checkedSub", "checkedMul"];
+/// Built-ins whose runtime fault path constructs `ArithFault` ([ARITH-EFFECT-OPS]).
+const FALLIBLE_ARITH_BUILTINS: &[&str] = &[
+    "abs", "intDiv", "toInt8", "toInt16", "toInt32", "toUint8", "toUint16", "toUint32",
+];
+/// The sealed arithmetic effect whose handler (`try`/`attempt`) produces `ArithFault`.
+const ARITH_EFFECT: &str = "Arith";
 /// The built-in a list read is; `xs[i]` is its other spelling.
 const LIST_GET: &str = "listGet";
 /// The built-in stdin line reader; returns `Option<string>` ([BUILTIN-INPUT]).
@@ -66,6 +75,7 @@ struct Units {
     testing_result: Loaded,
     testing_setup: Loaded,
     errors: Loaded,
+    arith_fault: Loaded,
     option: Loaded,
     result_option: Loaded,
     deadline: Loaded,
@@ -85,6 +95,7 @@ fn units() -> &'static Units {
         option: at(OPTION, 7),
         result_option: at(RESULT_OPTION, 8),
         deadline: at(DEADLINE, 9),
+        arith_fault: at(ARITH_FAULT, 10),
     })
 }
 
@@ -118,8 +129,14 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
     let gpu_wanted = wanted(&all.testing_gpu.names, &own, &uses);
     let reads_list = json_wanted || gpu_wanted || uses.names.contains(LIST_GET);
     let want = |unit: &Loaded| wanted(&unit.names, &own, &uses);
+    let checked_arith = CHECKED_ARITH.iter().any(|name| uses.names.contains(*name))
+        || uses.names.contains(ARITH_EFFECT);
+    let arith_fault_wanted = checked_arith
+        || want(&all.arith_fault)
+        || (own.data.is_disjoint(&all.arith_fault.names.data) && uses.fallible_arith);
     let units: Vec<&Loaded> = [
         (reads_list || want(&all.errors), &all.errors),
+        (arith_fault_wanted, &all.arith_fault),
         (option_wanted, &all.option),
         (json_wanted, json),
         (signals_wanted, signals),
@@ -240,6 +257,7 @@ impl AstVisitor for Names {
 #[derive(Default)]
 struct Uses {
     names: BTreeSet<String>,
+    fallible_arith: bool,
 }
 
 impl Uses {
@@ -285,12 +303,17 @@ impl Uses {
             }
             Pattern::TypeAnnotated { ty, .. } => return self.record_type(ty),
             Pattern::Structural { fields, .. } => {
-                return fields.iter().for_each(|(_, p)| self.record_pattern(p));
+                for (_, pattern) in fields {
+                    self.record_pattern(pattern);
+                }
+                return;
             }
             Pattern::List { elements, .. } | Pattern::Or(elements) => elements,
             Pattern::Wildcard | Pattern::Literal(_) | Pattern::Binding(_) => return,
         };
-        sub.iter().for_each(|p| self.record_pattern(p));
+        for pattern in sub {
+            self.record_pattern(pattern);
+        }
     }
 }
 
@@ -312,11 +335,14 @@ impl AstVisitor for Uses {
             Stmt::Type {
                 variants, alias, ..
             } => {
-                alias.iter().for_each(|ty| self.record_type(ty));
-                variants
-                    .iter()
-                    .flat_map(|v| &v.fields)
-                    .for_each(|f| self.record_type_text(&f.ty));
+                if let Some(ty) = alias {
+                    self.record_type(ty);
+                }
+                for variant in variants {
+                    for field in &variant.fields {
+                        self.record_type_text(&field.ty);
+                    }
+                }
             }
             _ => {}
         }
@@ -325,7 +351,16 @@ impl AstVisitor for Uses {
     fn expression(&mut self, expression: &Expr) {
         match expression {
             Expr::Identifier(name) | Expr::TypeConstructor { name, .. } => {
+                if FALLIBLE_ARITH_BUILTINS.contains(&name.as_str()) {
+                    self.fallible_arith = true;
+                }
                 let _ = self.names.insert(name.clone());
+            }
+            Expr::Binary { op, .. } if matches!(op.as_str(), "+" | "-" | "*" | "/" | "%") => {
+                self.fallible_arith = true;
+            }
+            Expr::Unary { op, .. } if op == "-" => {
+                self.fallible_arith = true;
             }
             Expr::MethodCall { method, .. } if method == LIST_GET => {
                 let _ = self.names.insert(method.clone());
@@ -352,9 +387,11 @@ impl AstVisitor for Uses {
                     }
                 }
             }
-            // A perform or handler names the effect declaration it uses,
+            // A perform, handler or mask names the effect declaration it uses,
             // whatever instantiation the mention carries.
-            Expr::Perform { effect, .. } | Expr::Handler { effect, .. } => {
+            Expr::Perform { effect, .. }
+            | Expr::Handler { effect, .. }
+            | Expr::Mask { effect, .. } => {
                 let _ = self
                     .names
                     .insert(osprey_ast::effect_name::base(effect).to_owned());

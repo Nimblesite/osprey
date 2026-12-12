@@ -146,17 +146,17 @@ fn a_redundant_generic_signature_reports_only_what_can_go_together() {
 fn a_result_returning_annotation_that_matches_inference_is_still_redundant() {
     reports(
         Flavor::Default,
-        "fn twice(n: int) -> Result<int, string> = checkedMul(n, 2)\n",
+        "fn twice(n: int) -> Result<int, ArithFault> = checkedMul(n, 2)\n",
         &[
             "The type `int` on parameter `n` of `twice` is not needed because Osprey already infers it. Remove it.",
-            "The return type `Result<int, string>` on `twice` is not needed because Osprey already infers it. Remove it.",
+            "The return type `Result<int, ArithFault>` on `twice` is not needed because Osprey already infers it. Remove it.",
         ],
     );
 }
 
 #[test]
 fn a_return_annotation_naming_the_wrong_error_type_is_a_type_error_not_a_warning() {
-    // `checkedMul` yields `Result<int, string>`. Naming `int` instead is a
+    // `checkedMul` yields `Result<int, ArithFault>`. Naming `int` instead is a
     // mismatch the checker rejects, and a rejected program raises no warnings.
     silent(
         Flavor::Default,

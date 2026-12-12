@@ -227,14 +227,28 @@ def rmw (op : RmwOp) (bits : Nat) (found operand : Val) : Except Fault Val :=
   | .add => binary .add bits found operand
   | .sub => binary .sub bits found operand
 
-/-- Collect set bit positions of `mask` starting at `word`, stopping as soon as `mask = 0`. -/
+/-- Collect set bit positions of `mask` starting at `word`, stopping as soon as `mask = 0`.
+    Uses `quotientAt` and `Nat.beq` so bit decoding stays on Osprey's kernel
+    fast-paths rather than unary `Nat.div`/`Nat.mod` ([IR-LEAN-FORCE]). -/
 def maskWords (fuel : Nat) (mask word : Nat) : List Nat :=
   match fuel, mask with
   | 0, _ => []
   | _, 0 => []
   | fuel + 1, m =>
-    let rest := maskWords fuel (m / 2) (word + 1)
-    if m % 2 = 1 then word :: rest else rest
+    forceNat (if Nat.ble m 64 then m / 2 else quotientAt 56 m 2) fun half =>
+      let rest := maskWords fuel half (word + 1)
+      if Nat.beq m (half * 2 + 1) then word :: rest else rest
+
+/-- High-byte layout mask `layout / 256` computed via `quotientAt` so tagged
+    allocations (`KIND_MASK = 1`, `KIND_MASK_DIRECT = 5`) reduce quickly in
+    Osprey's proof kernel ([IR-LEAN-FORCE]). -/
+def layoutMask (layout : Nat) : Nat :=
+  if Nat.ble layout 65535 then quotientAt 8 layout 256
+  else quotientAt 56 layout 256
+
+theorem layoutMask_eq_div (layout : Nat) : layoutMask layout = layout / 256 := by
+  unfold layoutMask
+  split <;> exact quotientAt_eq_div _ _ _ (by decide)
 
 /-- The values a dying allocation owns: the words its layout mask marks
     ([GC-ARC-PERCEUS]: bit `8 + i` of the layout word is the word at byte
@@ -243,12 +257,16 @@ def children (blk : Blk) : Except Fault (List Val) :=
   match blk.obj with
   | .list elems managed handedOver => .ok (if managed && !handedOver then elems else [])
   | .raw =>
-    if blk.layout % 256 = 1 ∨ blk.layout % 256 = 5 then
-      (maskWords 56 (blk.layout / 256) 0).mapM
-        (fun word => match blk.cells.lookup (8 * word) with
-          | some v => .ok v
-          | none => .error .uninitialised)
-    else .ok []
+    if Nat.beq blk.layout 0 then .ok []
+    else
+      forceNat (layoutMask blk.layout) fun mask =>
+        forceNat (mask * 256) fun base =>
+          if Nat.beq blk.layout (base + 1) || Nat.beq blk.layout (base + 5) then
+            (maskWords 56 mask 0).mapM
+              (fun word => match lookupReg (8 * word) blk.cells with
+                | some v => .ok v
+                | none => .error .uninitialised)
+          else .ok []
 
 def freeEach (free : Val → M Unit) : List Val → M Unit
   | [] => pure ()
@@ -304,7 +322,7 @@ def zeroed (size : Nat) : List (Nat × Val) :=
   (List.range (size / 8)).map (fun word => (8 * word, .int 0))
 
 def allocated (size layout : Int) (cells : List (Nat × Val)) : M Val :=
-  if size < 0 ∨ layout < 0 then fault .badArguments else do
+  if intLt size 0 || intLt layout 0 then fault .badArguments else do
     let b ← allocBlk true size.toNat layout.toNat cells .raw
     pure (.ptr b 0)
 

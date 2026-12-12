@@ -34,10 +34,15 @@ floatDefault work =
             -1.0
     work ()
 
-(** checkedAdd is overflow-checked: MAX_INT + 1 => Failure(integer overflow). *)
+(** checkedAdd is overflow-checked: MAX_INT + 1 => Failure({ kind: Overflow }). *)
 addRescue (a, b) = match checkedAdd a b
     Success value => value
-    Failure message => perform Rescue.onErr message
+    Failure error =>
+        why = match error.kind
+            Overflow => "integer overflow"
+            DivideByZero => "division by zero"
+            RemainderByZero => "remainder by zero"
+        perform Rescue.onErr why
 
 (** The cell at `index` of the list stored under `key`, or the 99 fallback. *)
 cellAt (listsBy, key, index) = listGet (mapGet listsBy key ?: [99]) index ?: 99
@@ -118,7 +123,7 @@ resultAndEffectsCase () =
         answersHold (\(work) => integerDefault (-1, work), [\() => intDiv (20, 4), \() => intDiv (20, 0), \() => 17 % 5, \() => 17 % 0], [5, ((0 - 1) ), 2, ((0 - 1) )]),
         (checkedAdd 100 23 ?: 0) == 123,
         (checkedAdd 9223372036854775807 1 ?: 77) == 77,
-        answersHold (\(shown) => shown, [toString (intDiv 20 4), toString (integerDefault (-1, \() => intDiv 20 0)), toString (checkedAdd 9223372036854775807 1)], ["5", "-1", "Failure(integer overflow)"]),
+        answersHold (\(shown) => shown, [toString (intDiv 20 4), toString (integerDefault (-1, \() => intDiv 20 0)), toString (checkedAdd 9223372036854775807 1)], ["5", "-1", "Failure({ kind: Overflow })"]),
     ]
 
     checkAll "each Rescue policy replaces only failing collection elements" [

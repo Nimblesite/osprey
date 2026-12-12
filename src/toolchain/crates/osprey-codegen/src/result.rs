@@ -18,7 +18,7 @@ use crate::cast::coerce_to;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use holds::{message_hold, own_result, payload_hold, result_meta, store_payload, store_status};
-pub(crate) use typed::typed_result;
+pub(crate) use typed::{make_checked_arith, make_list_read, typed_result};
 use typed::{typed_branch, typed_error_payload};
 
 /// A literal `null` `i8*` — the errmsg slot of a Success (or message-less Error).
@@ -177,50 +177,6 @@ pub(crate) fn make_result_if_err(
     msg: Option<&str>,
 ) -> Result<Value> {
     make_result_if_err_because(cg, value, inner, is_err, msg, None)
-}
-
-/// A list read's `Result`: `Success(value)` when `in_bounds` (an `i1`) holds,
-/// else `Error(IndexOutOfBounds { index, length })`, the record built on the
-/// failing path alone. Both list layouts land here. Implements
-/// [BUILTIN-LIST-GET].
-pub(crate) fn make_list_read(
-    cg: &mut Codegen,
-    in_bounds: &str,
-    value: Value,
-    index: &str,
-    length: impl FnOnce(&mut Codegen) -> String,
-) -> Result<Value> {
-    let inner = value.ty;
-    let mark = crate::arc::frame_mark(cg);
-    let (ok, oob, end) = cg.diamond(in_bounds);
-    cg.start_block(&oob);
-    crate::arc::open_conditional(cg, mark);
-    let length = length(cg);
-    let record = crate::aggregate::index_out_of_bounds(cg, index, &length)?;
-    let boxed = crate::anybox::box_typed(cg, record)?;
-    // The box exists on this path alone: the join below carries it, or null,
-    // into the Result, which then owns it [GC-ARC-PERCEUS].
-    let carried = crate::arc::consume_into_store(cg, &boxed.operand);
-    crate::arc::close_conditional(cg);
-    let from_oob = cg.snapshot_to(&end);
-    cg.start_block(&ok);
-    let from_ok = cg.snapshot_to(&end);
-    cg.start_block(&end);
-    let slot = cg.emit_reg(format!(
-        "phi i8* [ null, %{from_ok} ], [ {}, %{from_oob} ]",
-        boxed.operand
-    ));
-    if carried {
-        crate::arc::own(cg, &Value::new(slot.clone(), LType::Ptr));
-    }
-    let disc = cg.emit_reg(format!("select i1 {in_bounds}, i8 0, i8 {TYPED_ERROR}"));
-    // An element type the backend cannot see stays open; the error side is
-    // what every reader of the payload decides on.
-    let elem = value.inferred_type.clone();
-    let read = osprey_types::list_read(elem.unwrap_or(osprey_types::Type::Var(0)));
-    let mut out = make_result(cg, value, inner, &disc, &slot)?;
-    out.inferred_type = Some(read);
-    Ok(out)
 }
 
 /// [`make_result_if_err`] with a RUNTIME reason: `reason` is an `i8*` operand

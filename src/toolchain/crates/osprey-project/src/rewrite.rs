@@ -275,7 +275,7 @@ impl Resolver<'_> {
                 }
             }
             Expr::Unary { operand, .. } | Expr::Await(operand) | Expr::Recv(operand) => {
-                self.rewrite_expr(operand, context, locals)
+                self.rewrite_expr(operand, context, locals);
             }
             Expr::Spawn { body, deadline } => {
                 if let Some(budget) = deadline {

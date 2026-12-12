@@ -26,7 +26,7 @@ const NARROW_INTEGER_TARGETS: [(&str, &str); 6] = [
 
 fn conversion_program(source: &str, builtin: &str, values: &str) -> String {
     format!(
-        "let policy = handler Arith {{ overflow _ _ _ wrapped => wrapped }}\nfn main() = policy(fn() => {{\nlet values: List<{source}> = [{values}]\nmatch toGpu(values) {{\nSuccess {{ value }} => match gpuMap(value, {builtin}) {{\nSuccess {{ value }} => print(gpuLength(value))\nFailure {{ error: message }} => print(message)\n}}\nFailure {{ error: message }} => print(message)\n}}\n}})\n"
+        "fn main() = match try {{\nlet values: List<{source}> = [{values}]\nmatch toGpu(values) {{\nSuccess {{ value }} => match gpuMap(value, {builtin}) {{\nSuccess {{ value }} => print(gpuLength(value))\nFailure {{ error: message }} => print(message)\n}}\nFailure {{ error: message }} => print(message)\n}}\n}} {{ Success {{ value: _ }} => 0 Failure {{ error: _ }} => 1 }}\n"
     )
 }
 

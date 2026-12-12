@@ -213,6 +213,32 @@ pub const ARITH_EFFECT: &str = "Arith";
 pub const ARITH_FAULT_OPERATIONS: [&str; 3] = ["overflow", "divideByZero", "remainderByZero"];
 /// The generated arm parameter of `try` ([ARITH-CHECKED]).
 pub const TRY_FAULT_BINDER: &str = "$arithFault";
+/// The generated return-clause parameter of `try` ([ARITH-CHECKED]).
+pub const TRY_VALUE_BINDER: &str = "$arithValue";
+
+/// Whether a handler node is the compiler's own desugaring of `try` /
+/// `attempt` ([ARITH-CHECKED], [ARITH-EFFECT]). Source syntax cannot spell
+/// `$arithFault` or `$arithValue`, so a user-written `handle Arith` never matches.
+#[must_use]
+pub fn is_sealed_arith_try(
+    stage: Stage,
+    effect: &str,
+    arms: &[HandlerArm],
+    return_clause: Option<&Expr>,
+) -> bool {
+    stage == Stage::Dynamic
+        && effect == ARITH_EFFECT
+        && arms.len() == ARITH_FAULT_OPERATIONS.len()
+        && arms
+            .iter()
+            .zip(ARITH_FAULT_OPERATIONS)
+            .all(|(arm, op)| arm.operation == op && arm.params.as_slice() == [TRY_FAULT_BINDER])
+        && matches!(
+            return_clause,
+            Some(Expr::Lambda { parameters, .. })
+                if matches!(parameters.as_slice(), [param] if param.name == TRY_VALUE_BINDER)
+        )
+}
 
 /// The generated payload binder of the `Success` arm that `result ?: fallback`
 /// desugars to ([PATTERN-RESULT-DEFAULT]). It is named here, rather than inside

@@ -2,8 +2,8 @@
 // Ordinary operators dispatch their faults to a region's Arith policy.
 
 effect ArithmeticFailure
-    (** Decide what a failed calculation yields, preserving the original `Error`. *)
-    decide : string => Result<int, string>
+    (** Decide what a failed calculation yields, preserving the original `ArithFault`. *)
+    decide : ArithFault => Result<int, ArithFault>
 
 (** Convert a successful sum to text while preserving the exact error branch. *)
 renderSum (a, b) = match checkedAdd a b
@@ -24,18 +24,19 @@ preserveFailure (a, b) =
 (** This handler deliberately recovers, but still receives the exact reason. *)
 recoverWith (a, b, fallback) =
     handle ArithmeticFailure
-        decide message => match message == "integer overflow"
-            true => Success(value = fallback)
-            false => Failure(error = message)
+        decide fault => match fault.kind
+            Overflow => Success(value = fallback)
+            DivideByZero => Failure(error = fault)
+            RemainderByZero => Failure(error = fault)
     addThroughPolicy (a, b)
 
 (** Renders `work` through `toString` and asserts the exact Result text. *)
 assertRendered (label, work, expected) = test label (\() => expect (toString (work ())) expected)
 
 assertRendered ("success can be rendered without contextual coercion", (\() => renderSum (1, 1)), "Success(2)")
-assertRendered ("rendering preserves the overflow error Result", (\() => renderSum (9223372036854775807, 1)), "Failure(integer overflow)")
+assertRendered ("rendering preserves the overflow error Result", (\() => renderSum (9223372036854775807, 1)), "Failure({ kind: Overflow })")
 assertRendered ("effect policy bypasses its handler on success", (\() => preserveFailure (20, 22)), "Success(42)")
-assertRendered ("effect policy can preserve the exact overflow Result", (\() => preserveFailure (9223372036854775807, 1)), "Failure(integer overflow)")
+assertRendered ("effect policy can preserve the exact overflow Result", (\() => preserveFailure (9223372036854775807, 1)), "Failure({ kind: Overflow })")
 assertRendered ("effect policy may deliberately recover from known overflow", (\() => recoverWith (9223372036854775807, 1, 7)), "Success(7)")
 assertRendered ("healthy arithmetic never invokes the recovery decision", (\() => recoverWith (19, 23, 7)), "Success(42)")
 

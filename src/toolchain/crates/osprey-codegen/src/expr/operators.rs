@@ -128,23 +128,17 @@ fn gen_arith(cg: &mut Codegen, op: &str, l: Value, r: Value) -> Result<Value> {
         "-" => "sub",
         _ => "mul",
     };
-    crate::arithmetic::binary(cg, op, stem, l, r)
+    crate::arithmetic::binary(cg, stem, l, r)
 }
 
 /// Explicit Result-producing `checkedAdd`, `checkedSub` and `checkedMul`.
 /// The overflow intrinsic returns the wrapped value paired with an overflow
-/// bit; the bit selects `Error`.
+/// bit; the bit selects `Failure { error: ArithFault { kind: Overflow } }`.
+/// Implements [ARITH-EFFECT-OPS].
 pub(super) fn gen_checked_arith(cg: &mut Codegen, stem: &str, l: Value, r: Value) -> Result<Value> {
     let numeric = crate::arithmetic::operand_numeric(&l, &r);
     let (wrapped, bad) = emit_overflow_arith(cg, stem, numeric, l, r)?;
-    gen_guarded(
-        cg,
-        &bad,
-        LType::Num(numeric),
-        "0",
-        "integer overflow",
-        |cg| cg.emit_reg(wrapped),
-    )
+    crate::result::make_checked_arith(cg, &bad, numeric, wrapped)
 }
 
 /// Emit one LLVM overflow intrinsic at `numeric`'s width and kind, and return
@@ -181,101 +175,6 @@ pub(super) fn checked_intrinsic(name: &str) -> &'static str {
         "checkedMul" => "mul",
         _ => "add",
     }
-}
-
-/// The Success/Error join every guarded arithmetic builtin shares: `bad`
-/// selects the error path carrying `message`, otherwise `ok_value` runs and its
-/// register becomes the `Success` payload. `zero` is the typed zero the error
-/// block stores in the unread payload slot.
-fn gen_guarded(
-    cg: &mut Codegen,
-    bad: &str,
-    inner: LType,
-    zero: &str,
-    message: &str,
-    ok_value: impl FnOnce(&mut Codegen) -> String,
-) -> Result<Value> {
-    let msg = cg.string_constant(message);
-    gen_guarded_with_message(cg, bad, inner, zero, &msg.operand, ok_value)
-}
-
-/// [`gen_guarded`] with a precomputed error-message operand. This lets a
-/// guarded operation select a precise reason before branching (notably
-/// [BUILTIN-INTDIV]'s zero-divisor and signed-overflow cases).
-fn gen_guarded_with_message(
-    cg: &mut Codegen,
-    bad: &str,
-    inner: LType,
-    zero: &str,
-    message: &str,
-    ok_value: impl FnOnce(&mut Codegen) -> String,
-) -> Result<Value> {
-    use crate::result::{make_result, NO_MSG};
-    let guard = open_result_guard(cg, bad);
-    let value = ok_value(cg);
-    let ok = make_result(cg, Value::new(value, inner), inner, "0", NO_MSG)?;
-    finish_result_guard(cg, &guard, &ok, Value::new(zero, inner), message)
-}
-
-struct ResultGuard {
-    bad: String,
-    end: String,
-    /// Ownership-ledger depth before either arm allocated its `Result` block,
-    /// so the join can tell the two arm-produced owners from values that
-    /// already existed. [GC-ARC-PERCEUS]
-    mark: usize,
-}
-
-fn open_result_guard(cg: &mut Codegen, bad: &str) -> ResultGuard {
-    let mark = crate::arc::frame_mark(cg);
-    let (bad_block, good_block, end) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());
-    cg.emit(format!(
-        "br i1 {bad}, label %{bad_block}, label %{good_block}"
-    ));
-    cg.start_block(&good_block);
-    // Everything emitted until the join runs on one path only, so owners that
-    // existed before the branch must not be retired at a use inside it.
-    crate::arc::open_conditional(cg, mark);
-    ResultGuard {
-        bad: bad_block,
-        end,
-        mark,
-    }
-}
-
-fn finish_result_guard(
-    cg: &mut Codegen,
-    guard: &ResultGuard,
-    ok: &Value,
-    zero: Value,
-    message: &str,
-) -> Result<Value> {
-    let inner = zero.ty;
-    let ok_block = cg.snapshot_to(&guard.end);
-    cg.start_block(&guard.bad);
-    let err = crate::result::make_result(cg, zero, inner, "1", message)?;
-    let err_block = cg.snapshot_to(&guard.end);
-    cg.start_block(&guard.end);
-    crate::arc::close_conditional(cg);
-    let reg = cg.emit_reg(format!(
-        "phi {0}* [ {1}, %{ok_block} ], [ {2}, %{err_block} ]",
-        crate::llty::RESULT_STRUCT,
-        ok.operand,
-        err.operand
-    ));
-    let out = Value::result(reg, inner);
-    // Exactly one arm allocates on any path, so the join owns one block rather
-    // than two. Merging them here is what lets an immediate unwrap retire the
-    // block at its use (`consume_fresh`) instead of at region end — the latter
-    // sinks the drop past any call in the same expression and would cost a
-    // self-call its tail position. [GC-ARC-PERCEUS]
-    crate::arc::move_phi_owners(
-        cg,
-        &[ok.operand.clone(), err.operand.clone()],
-        &out,
-        guard.mark,
-    );
-    Ok(out)
 }
 
 /// Concatenate complete String extents after promoting the other operand.

@@ -80,11 +80,8 @@ fn emits_arithmetic_function() {
     // A monomorphic (annotated) function is emitted as a real definition and
     // called directly; a generic one would instead inline at its call sites.
     let ir = module(
-        "fn add(a: int, b: int) -> int = {\n\
-               handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-               a + b\n\
-             }\n\
-             let r = add(2, 3)\n",
+        "fn add(a: int, b: int) -> int = a + b\n\
+             fn main() -> Unit = print(\"${try add(2, 3) ?: 0}\")\n",
     );
     // Parameters are named positionally, not after their source
     // identifier, so an ML/Default twin pair stays byte-identical

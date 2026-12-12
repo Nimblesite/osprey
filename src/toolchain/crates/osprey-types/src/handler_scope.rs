@@ -24,17 +24,22 @@ impl Checker {
                 arguments,
                 named_arguments,
                 position,
-            } => match self.effect_target(effect, *position, env) {
-                Some(target) => self.infer_perform(
-                    target,
-                    operation,
-                    arguments,
-                    named_arguments,
-                    *position,
-                    env,
-                ),
-                None => self.ctx.fresh(),
-            },
+            } => {
+                if self.reject_sealed_arith(effect, "performed", *position) {
+                    return self.ctx.fresh();
+                }
+                match self.effect_target(effect, *position, env) {
+                    Some(target) => self.infer_perform(
+                        target,
+                        operation,
+                        arguments,
+                        named_arguments,
+                        *position,
+                        env,
+                    ),
+                    None => self.ctx.fresh(),
+                }
+            }
             Expr::Mask {
                 effect,
                 body,
@@ -50,6 +55,7 @@ impl Checker {
     /// validator rejects it first, since it names no effect declaration.
     fn infer_handler_form(&mut self, e: &Expr, env: &TypeEnv) -> Type {
         let Expr::Handler {
+            stage,
             effect,
             arms,
             return_clause,
@@ -61,6 +67,11 @@ impl Checker {
         else {
             return self.ctx.fresh();
         };
+        if !osprey_ast::is_sealed_arith_try(*stage, effect, arms, return_clause.as_deref())
+            && self.reject_sealed_arith(effect, "handled", *position)
+        {
+            return self.ctx.fresh();
+        }
         let Some(target) = self.effect_target(effect, *position, env) else {
             return self.ctx.fresh();
         };
@@ -110,10 +121,33 @@ pub(crate) struct Target<'a> {
 }
 
 impl Checker {
+    /// Reject user-written `handle`/`perform`/`mask`/`instance` on the sealed
+    /// `Arith` effect ([ARITH-EFFECT]).
+    fn reject_sealed_arith(
+        &mut self,
+        effect: &str,
+        verb: &str,
+        position: Option<Position>,
+    ) -> bool {
+        if osprey_ast::effect_name::base(effect) != osprey_ast::ARITH_EFFECT {
+            return false;
+        }
+        self.errors.push(
+            TypeError::new(format!(
+                "`Arith` is a sealed effect and cannot be {verb} directly. Write `try <expr>` (or `attempt(() => <expr>)`) to handle arithmetic faults as `Result<T, ArithFault>`."
+            ))
+            .with_pos(position),
+        );
+        true
+    }
+
     /// `instance E` is a fresh capability identity typed
     /// `Capability<E, #line:col>`: the site makes two unrelated instances
     /// distinct types, so they never unify. Implements [EFFECTS-INSTANCE].
     pub(crate) fn infer_instance(&mut self, effect: &str, position: Option<Position>) -> Type {
+        if self.reject_sealed_arith(effect, "instantiated", position) {
+            return self.ctx.fresh();
+        }
         let Some((args, _)) = self.effect_instance_ops(effect) else {
             self.errors
                 .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")).with_pos(position));
@@ -187,6 +221,9 @@ names an effect or a value created by `instance`"
         position: Option<Position>,
         env: &TypeEnv,
     ) -> Type {
+        if self.reject_sealed_arith(effect, "masked", position) {
+            return self.infer_expr(body, env);
+        }
         if let Some(target) = self.effect_target(effect, position, env) {
             match target.instance.or_else(|| self.scoped_instance(effect)) {
                 Some((args, ops)) => {

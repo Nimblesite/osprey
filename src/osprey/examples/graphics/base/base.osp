@@ -22,11 +22,6 @@
 namespace graphics;
 
 module SceneBase {
-    /// Asked once per frame: has arithmetic faulted since the scene opened?
-    effect Fault {
-        stopped: fn() -> bool
-    }
-
     extern fn osp_gfx_open(width: int, height: int, scale: int, title: string,
         shader: string, fragment: string) -> Ptr
     extern fn osp_gfx_set(win: Ptr, slot: int, value: int) -> int
@@ -214,7 +209,7 @@ module SceneBase {
     /// closes.
     fn animate(win, motion, frame) = {
         let pushed = pushMotion(win, motion, osp_gfx_ticks(win), 0)
-        match (pushed == motionCount()) && (perform Fault.stopped() == false) && (osp_gfx_draw(win) == 1) {
+        match (pushed == motionCount()) && (osp_gfx_draw(win) == 1) {
             true => animate(win, motion, (frame + 1) )
             false => frame
         }
@@ -225,31 +220,12 @@ module SceneBase {
         print("${title}: ${frames} frames in ${ms} ms — ${fps} fps at ${designWidth()}x${designHeight()}")
     }
 
-    /// Answer an arithmetic fault with 0, remember it, and stop the scene at the
-    /// end of that frame. A value policy: on an Apple slice the scene runs
-    /// beneath a C call that no continuation may cross [IOS-TARGET-CAPABILITIES].
-    fn withArithmeticPolicy(title, work) = {
-        mut fault = ""
-        handle Fault {
-            stopped => fault != ""
-        }
-        handle Arith {
-            overflow op lhs rhs _ => {
-                fault = "integer overflow: ${lhs} ${op} ${rhs}"
-                0
-            }
-            remainderByZero lhs => {
-                fault = "integer division or remainder by zero: ${lhs}"
-                0
-            }
-        }
-        work()
-        match fault == "" {
-            true => 0
-            false => {
-                print("${title}: ${fault}")
-                1
-            }
+    /// Run the scene under `try`, reporting any arithmetic fault cleanly.
+    fn withArithmeticPolicy(title, work) = match try work() {
+        Success { value: _ } => 0
+        Failure { error } => {
+            print("${title}: arithmetic fault (${error.kind})")
+            1
         }
     }
 

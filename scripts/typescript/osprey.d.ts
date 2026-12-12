@@ -39,7 +39,7 @@ interface String {}
 
 // `int` and the sized numeric types are aliases of `number` for `tsc`. Osprey
 // keeps each distinct: an `int` is a 64-bit integer whose arithmetic follows
-// the `Arith` policy, not binary64.
+// the sealed `Arith` effect, not binary64.
 type int = number;
 type int8 = number;
 type int16 = number;
@@ -177,12 +177,6 @@ declare function resume(value?: unknown): any;
 declare function attempt<T>(work: () => T): Result<T, ArithFault>;
 type ArithKind = { readonly kind: "overflow" | "divideByZero" | "remainderByZero" };
 interface ArithFault { readonly kind: ArithKind; }
-/** The integer and float arithmetic policy every program has. */
-interface Arith extends Effect {
-  overflow(op: string, lhs: int, rhs: int, wrapped: int): int;
-  divideByZero(op: string, lhs: number): number;
-  remainderByZero(lhs: int): int;
-}
 /** Fibers are Osprey fibers, not promises. */
 declare function spawn<T>(work: () => T): Fiber<T>;
 declare function spawn<T>(work: () => T, options: { deadline: int }): Fiber<Result<T, DeadlineExceeded>>;

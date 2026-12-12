@@ -81,10 +81,10 @@ fn effectMediatedCase() = checkAll("all access is effect-mediated", [
     Tally::withTally(fn() => "${perform Tally::Counter.add(2)}") == "2"
 ])
 
-exactArithmetic(fn() => print("${Tally::withTally(threeAdds)} ${Tally::withTally(addThenCount)} ${Tally::withTally(addThenReset)}"))
+let _ = try print("${Tally::withTally(threeAdds)} ${Tally::withTally(addThenCount)} ${Tally::withTally(addThenReset)}")
 
-exactTests([
-    { name: "owned cells accumulate inside one installer scope", work: accumulationCase },
-    { name: "installer calls do not share cells", work: freshCellsCase },
-    { name: "owned state is reachable only through the effect", work: effectMediatedCase }
+testCases([
+    { name: "owned cells accumulate inside one installer scope", work: fn() => match try accumulationCase() { Success { value: _ } => {} Failure { error: _ } => expect(false, true) } },
+    { name: "installer calls do not share cells", work: fn() => match try freshCellsCase() { Success { value: _ } => {} Failure { error: _ } => expect(false, true) } },
+    { name: "owned state is reachable only through the effect", work: fn() => match try effectMediatedCase() { Success { value: _ } => {} Failure { error: _ } => expect(false, true) } }
 ])

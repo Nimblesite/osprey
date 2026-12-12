@@ -371,11 +371,11 @@ fn satisfied_numeric_obligations_do_not_hide_redundant_annotations() {
     for (flavor, source) in [
         (
             Flavor::Default,
-            "fn softWeight(d: float) = 1.0 / (1.0 + d + d * d)\nfn report() = {\n    handle Arith { divideByZero _ l => l }\n    print(softWeight(2.0))\n}\nreport()\n",
+            "fn softWeight(d: float) = 1.0 / (1.0 + d + d * d)\nfn report() = print(try softWeight(2.0) ?: 0.0)\nreport()\n",
         ),
         (
             Flavor::Ml,
-            "softWeight : float -> float\nsoftWeight d = 1.0 / (1.0 + d + d * d)\nreport () =\n    handle Arith\n        divideByZero _ l => l\n    print (softWeight 2.0)\nreport ()\n",
+            "softWeight : float -> float\nsoftWeight d = 1.0 / (1.0 + d + d * d)\nreport () = print (try (softWeight 2.0) ?: 0.0)\nreport ()\n",
         ),
         (
             Flavor::Ml,

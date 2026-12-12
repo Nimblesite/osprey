@@ -282,20 +282,20 @@ fn scalar_builtin_kernels_cannot_invent_an_arithmetic_policy() {
             Flavor::Default,
             &["[1]", "[0]"][..],
             "gpuZipWith(b0, b1, intDiv)",
-            "Arith.remainderByZero",
+            "Arith.divideByZero",
         ),
         (
             Flavor::Ml,
             &["[1]", "[0]"][..],
             "gpuZipWith (b0, b1, intDiv)",
-            "Arith.remainderByZero",
+            "Arith.divideByZero",
         ),
     ] {
         let source = scalar_kernel_program(flavor, sources, call);
         rejects_with(
             flavor,
             &source,
-            "at program entry. Put the code that performs",
+            "at program entry. Wrap the arithmetic in `try`",
         );
         rejects_with(flavor, &source, operation);
     }
@@ -316,39 +316,30 @@ fn scalar_kernel_program(flavor: Flavor, sources: &[&str], call: &str) -> String
 fn every_gpu_combinator_propagates_arithmetic_and_outer_recovery_requirements() {
     for combinator in &ARITHMETIC_KERNELS {
         for flavor in [Flavor::Default, Flavor::Ml, Flavor::Python] {
-            let unhandled = arithmetic_program(flavor, combinator, "");
+            let unhandled = arithmetic_program(flavor, combinator, false, "");
             rejects_with(
                 flavor,
                 unhandled,
                 "Nothing handles `Arith.overflow` at program entry",
             );
-            accepts(flavor, arithmetic_program(flavor, combinator, "wrapped"));
+            accepts(flavor, arithmetic_program(flavor, combinator, true, "0"));
             rejects_with(
                 flavor,
-                arithmetic_program(flavor, combinator, "wrapped + 1"),
+                arithmetic_program(flavor, combinator, true, "bump(1)"),
                 "Arith.overflow",
             );
         }
     }
 }
 
-fn arithmetic_program(flavor: Flavor, combinator: &Combinator, recovery: &str) -> String {
-    let handler = match (flavor, recovery.is_empty()) {
-        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
-        (_, true) => String::new(),
-        (Flavor::Default, false) => {
-            format!("handle Arith {{ overflow _ _ _ wrapped => {recovery} }}\n")
-        }
-        (Flavor::Ml, false) => {
-            format!("    handle Arith\n        overflow _ _ _ wrapped => {recovery}\n")
-        }
-        (Flavor::Python, false) => format!(
-            "@handler(Arith)\nclass Policy:\n    def overflow(_op, _left, _right, wrapped):\n        return {recovery}\n"
-        ),
-    };
-    // Python's handled case nests one suite deeper than its unhandled twin.
-    let indent = match (flavor, recovery.is_empty()) {
-        (Flavor::Python, false) => 8,
+fn arithmetic_program(
+    flavor: Flavor,
+    combinator: &Combinator,
+    wrapped: bool,
+    fallback: &str,
+) -> String {
+    let indent = match (flavor, wrapped) {
+        (Flavor::Ml, true) => 8,
         _ => 4,
     };
     let chain = sources_chain(
@@ -358,12 +349,20 @@ fn arithmetic_program(flavor: Flavor, combinator: &Combinator, recovery: &str) -
         unit_tail(flavor),
         indent,
     );
-    match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
-        Flavor::Default => format!("fn main() = {{ {handler}\n{chain}}}\n"),
-        Flavor::Ml => format!("main () =\n{handler}{chain}"),
-        Flavor::Python if recovery.is_empty() => format!("def main():\n{chain}"),
-        Flavor::Python => format!("{handler}def main():\n    with Policy:\n{chain}"),
+    match (flavor, wrapped) {
+        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
+        (Flavor::Default, false) => format!("fn main() = {{\n{chain}}}\n"),
+        (Flavor::Default, true) => format!(
+            "fn bump(n) = n + 1\nfn main() = {{\n    let _ = match try {{\n{chain}    }} {{\n        Success {{ value: _ }} => 0\n        Failure {{ error: _ }} => {fallback}\n    }}\n}}\n"
+        ),
+        (Flavor::Ml, false) => format!("main () =\n{chain}"),
+        (Flavor::Ml, true) => format!(
+            "bump n = n + 1\nmain () =\n    res = try\n{chain}    match res\n        Success _ => 0\n        Failure _ => {fallback}\n"
+        ),
+        (Flavor::Python, false) => format!("def main():\n{chain}"),
+        (Flavor::Python, true) => format!(
+            "def bump(n):\n    return n + 1\ndef work():\n{chain}def main():\n    match attempt(work):\n        case Success(_):\n            return 0\n        case Failure(_):\n            return {fallback}\n"
+        ),
     }
 }
 

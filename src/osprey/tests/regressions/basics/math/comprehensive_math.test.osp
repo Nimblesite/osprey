@@ -129,7 +129,11 @@ print("random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGua
 fn comprehensiveMathCase() = {
     let overflowRejected = match checkedAdd(9223372036854775807, 1) {
         Success => false
-        Failure { error: message } => message != ""
+        Failure { error } => match error.kind {
+            Overflow => true
+            DivideByZero => false
+            RemainderByZero => false
+        }
     }
     let zero = observed(fn() => intDiv(5, 0))
     let zeroDivisionRejected = zero.fault == "division by zero" && zero.value == 0

@@ -17,7 +17,7 @@
 15 3 240 255 -128
 254 127 -64 64
 0 0 -1 -32768
-Failure(integer overflow) Success(1) Failure(integer overflow) Failure(integer overflow)
+Failure({ kind: Overflow }) Success(1) Failure({ kind: Overflow }) Failure({ kind: Overflow })
 true true true true
 true false true true
 top least

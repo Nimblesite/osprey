@@ -86,11 +86,15 @@ impl OperationTable {
     /// `Choice`, so every lookup keys on the base name
     /// [EFFECTS-GENERIC-INSTANTIATION].
     fn declared(&self, effect: &str, operation: &str) -> Option<Declared> {
+        let effect = crate::effect_name::base(effect);
+        if effect == crate::ARITH_EFFECT && crate::ARITH_FAULT_OPERATIONS.contains(&operation) {
+            return Some(Declared {
+                mode: OperationMode::Control,
+                multiplicity: Multiplicity::Abort,
+            });
+        }
         self.declared
-            .get(&(
-                crate::effect_name::base(effect).to_owned(),
-                operation.to_owned(),
-            ))
+            .get(&(effect.to_owned(), operation.to_owned()))
             .copied()
     }
 

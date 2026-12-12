@@ -301,7 +301,7 @@ fn error_result_assertions_render_the_error() {
     o.expect_stdout(
         1,
         &[
-            "# expect failed: expected 2, got Failure(integer overflow)",
+            "# expect failed: expected 2, got Failure({ kind: Overflow })",
             "not ok 1 - overflow",
         ],
         &[],

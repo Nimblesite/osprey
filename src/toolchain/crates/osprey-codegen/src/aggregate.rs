@@ -22,7 +22,9 @@ use crate::llty::{LType, Value};
 use osprey_ast::{Expr, FieldAssignment};
 
 mod construct;
-pub(crate) use construct::{gen_constructor, index_out_of_bounds, option_from_nullable_str};
+pub(crate) use construct::{
+    arith_fault, gen_constructor, index_out_of_bounds, option_from_nullable_str,
+};
 pub(crate) mod erasure;
 
 /// A field's value as a record stores it: a list literal takes the runtime

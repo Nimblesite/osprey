@@ -219,7 +219,7 @@ fn emit_step(
             cg.emit_reg(format!("load i64, i64* {}", ctx.acc_slot)),
             LType::I64,
         );
-        let next = crate::arithmetic::binary(cg, "+", "add", acc, k_val)?;
+        let next = crate::arithmetic::binary(cg, "add", acc, k_val)?;
         cg.emit(format!("store i64 {}, i64* {}", next.operand, ctx.acc_slot));
     }
     for (slot, v) in ctx.param_slots.iter().zip(vals) {
@@ -238,7 +238,7 @@ fn emit_base(cg: &mut Codegen, ctx: &LoopCtx<'_>, expr: &Expr) -> Result<()> {
         acc
     } else {
         let base = gen_expr(cg, expr)?;
-        crate::arithmetic::binary(cg, "+", "add", acc, base)?
+        crate::arithmetic::binary(cg, "add", acc, base)?
     };
     cg.emit(format!("ret i64 {}", res.operand));
     Ok(())

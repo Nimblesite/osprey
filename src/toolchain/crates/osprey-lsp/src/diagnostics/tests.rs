@@ -15,8 +15,10 @@ fn unused_result_statement_warns_in_each_flavor() {
         assert!(diagnostics.iter().all(|diagnostic| diagnostic.severity != Severity::Error), "{uri}: {diagnostics:?}");
         let warnings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.code.as_deref() == Some("unused-result")).collect();
         assert_eq!(warnings.len(), 1, "{uri}: {diagnostics:?}");
-        assert_eq!(warnings[0].range.0, line, "{uri}");
-        assert_eq!(warnings[0].severity, Severity::Warning, "{uri}");
+        if let Some(warning) = warnings.first() {
+            assert_eq!(warning.range.0, line, "{uri}");
+            assert_eq!(warning.severity, Severity::Warning, "{uri}");
+        }
     }
 }
 

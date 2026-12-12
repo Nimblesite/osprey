@@ -293,7 +293,7 @@ pub(super) fn arithmetic_builtin_operations(
     match name {
         "abs" if !crate::arithmetic::absolute_overflow_possible(ty) => &[],
         "abs" => &["overflow"],
-        "intDiv" => &["overflow", "remainderByZero"],
+        "intDiv" => &["overflow", "divideByZero"],
         _ if crate::arithmetic::conversion_overflow_possible(name, ty) => &["overflow"],
         _ => &[],
     }

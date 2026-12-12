@@ -95,3 +95,7 @@ reject wrong-sub 's/call \{ i64, i1 \} @llvm\.ssub\.with\.overflow\.i64/call { i
 reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow safeSquare_in_range safeSquare_overflow tryMulAdd_in_range tryMulAdd_first_fault_wins price_priced quoteCode_priced
 # 4. Collapsed error case (the out-of-stock case is stored with the overflow tag).
 reject collapsed-error 's/store i64 2, (i64\* %r[0-9]+)$/store i64 1, \1/' price_out_of_stock quoteCode_out_of_stock
+# 5. Wrong Result discriminant (tags overflow as string Error=1 instead of typed ArithFault=2).
+reject wrong-fault-disc 's/select i1 (%r[0-9]+), i8 2, i8 0/select i1 \1, i8 1, i8 0/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow
+# 6. Wrong ArithFault record tag (stores tag 9 instead of 0 on ArithFault).
+reject wrong-fault-tag 's/store i64 0, (i64\* %r6)$/store i64 9, \1/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow

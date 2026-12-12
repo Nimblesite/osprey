@@ -82,10 +82,10 @@ mod generics_variance_shape_tests;
 mod generics_variance_tests;
 mod handler_scope;
 mod info;
+mod init_order;
 mod lint_level;
 #[cfg(test)]
 mod located_error_tests;
-mod init_order;
 mod methods;
 mod multiplicity;
 pub mod numeric;
@@ -142,7 +142,9 @@ pub use builtin_constraints::is_gpu_scalar;
 pub use builtin_docs::{
     builtin_doc_view, builtin_hover_markdown, builtin_names, BuiltinDocView, BuiltinParam,
 };
-pub use builtins::{builtin_callback_type, builtin_function_type, builtin_signature, list_read};
+pub use builtins::{
+    arith_checked, builtin_callback_type, builtin_function_type, builtin_signature, list_read,
+};
 pub use callback::{redundant_callbacks, REDUNDANT_CALLBACK};
 pub use check::{
     check_and_publish, check_program, check_program_exports, effect_check_count, erased_var,

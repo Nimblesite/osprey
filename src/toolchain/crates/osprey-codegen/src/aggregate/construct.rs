@@ -146,6 +146,24 @@ pub(crate) fn index_out_of_bounds(cg: &mut Codegen, index: &str, length: &str) -
     Ok(record)
 }
 
+/// The built-in record an arithmetic fault holds: `ArithFault { kind }` for
+/// one of `ArithKind`'s nullary variants (`Overflow`, `DivideByZero`,
+/// `RemainderByZero`). Implements [ARITH-EFFECT-OPS].
+pub(crate) fn arith_fault(cg: &mut Codegen, kind: &str) -> Result<Value> {
+    let kind_view = cg
+        .ctor_layout(kind)
+        .ok_or_else(|| CodegenError::unknown(kind))?;
+    let kind_val = Value::handle(cg.nullary_singleton(kind, kind_view.tag), kind_view.owner);
+    let name = osprey_types::names::ARITH_FAULT;
+    let view = cg
+        .ctor_layout(name)
+        .ok_or_else(|| CodegenError::unknown(name))?;
+    let fields = [(kind_val, MetaField::PtrDirect)];
+    let mut record = materialize(cg, name, view, &fields, &[false])?;
+    record.inferred_type = Some(Type::con(name, vec![]));
+    Ok(record)
+}
+
 /// Build `Option<string>` from a nullable C string: `None` when `raw == null`,
 /// else `Some { value: raw }`. Implements [BUILTIN-INPUT].
 pub(crate) fn option_from_nullable_str(cg: &mut Codegen, raw: &str) -> Result<Value> {

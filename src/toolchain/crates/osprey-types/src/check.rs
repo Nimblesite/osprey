@@ -308,9 +308,6 @@ impl ResumeSite {
     /// an arm at all). Implements [EFFECTS-RESUME].
     pub(crate) fn refusal(site: Option<&Self>) -> String {
         match site {
-            Some(Self::Value { effect, operation }) if effect == osprey_ast::ARITH_EFFECT => format!(
-                "handler arm `Arith.{operation}` cannot `resume`: Arith operations use value mode; return the recovery value from the arm"
-            ),
             Some(Self::Value { effect, operation }) => format!(
                 "handler arm `{effect}.{operation}` cannot `resume`: `{operation}` is a value operation, so its arm supplies the operation's result and owns no continuation; `resume` requires the continuation of a control operation arm, so declare `{operation}` `control` to take it"
             ),

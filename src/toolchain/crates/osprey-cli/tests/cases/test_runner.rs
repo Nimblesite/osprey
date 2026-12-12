@@ -15,17 +15,17 @@ test(\"labeled\", fn() => check(\"sum\", 4, 2 + 2))\n";
 
 pub(super) const FAILING_TESTS: &str = "test(\"bad math\", fn() => expect(1 + 1, 3))\n\
 test(\"good math\", fn() => expect(2 + 2, 4))\n\
-test(\"wrong error\", fn() => expectError(checkedMul(4294967296, 4294967296), \"nope\"))\n\
-test(\"not an error\", fn() => expectError(checkedAdd(1, 2), \"overflow\"))\n\
-type MathError = DivZero | Overflow { by: int }\n\
+test(\"wrong error\", fn() => expectError(checkedMul(4294967296, 4294967296), ArithFault { kind: DivideByZero }))\n\
+test(\"not an error\", fn() => expectError(checkedAdd(1, 2), ArithFault { kind: Overflow }))\n\
+type MathError = DivZero | OverLimit { by: int }\n\
 type Point = { x: int, tag: string }\n\
-fn ratio(n) = if n > 9 { Failure { error: Overflow { by: n } } } else { Success { value: n } }\n\
+fn ratio(n) = if n > 9 { Failure { error: OverLimit { by: n } } } else { Success { value: n } }\n\
 test(\"typed payloads\", fn() => {\n\
     expectError(ratio(12), DivZero)\n\
     expectError(ratio(1), DivZero)\n\
-    expectError(if 1 > 0 { Failure { error: Overflow { by: 3 } } } else { Success { value: 1 } }, Overflow { by: 4 })\n\
+    expectError(if 1 > 0 { Failure { error: OverLimit { by: 3 } } } else { Success { value: 1 } }, OverLimit { by: 4 })\n\
     expect(Point { x: 1, tag: \"a\" }, Point { x: 2, tag: \"a\" })\n\
-    expect([DivZero, Overflow { by: 1 }], [DivZero])\n\
+    expect([DivZero, OverLimit { by: 1 }], [DivZero])\n\
     check(\"nested\", [ratio(12)], [ratio(3)])\n\
 })\n";
 
@@ -171,18 +171,18 @@ fn test_builtins_emit_tap_and_exit_status() {
             "not ok 1 - bad math",
             "ok 2 - good math",
             // [TESTING-BUILTIN-EXPECT-ERROR] a different message and a Success both fail.
-            "# expect failed: expected Failure(nope), got Failure(integer overflow)",
+            "# expect failed: expected Failure({ kind: DivideByZero }), got Failure({ kind: Overflow })",
             "not ok 3 - wrong error",
-            "# expect failed: expected Failure(overflow), got Success",
+            "# expect failed: expected Failure({ kind: Overflow }), got Success",
             "not ok 4 - not an error",
             // [TESTING-EQUALITY] records, unions, lists and typed payloads
             // show both rendered values.
-            "# expect failed: expected Failure(DivZero), got Failure(Overflow { by: 12 })",
+            "# expect failed: expected Failure(DivZero), got Failure(OverLimit { by: 12 })",
             "# expect failed: expected Failure(DivZero), got Success",
-            "# expect failed: expected Failure(Overflow { by: 4 }), got Failure(Overflow { by: 3 })",
+            "# expect failed: expected Failure(OverLimit { by: 4 }), got Failure(OverLimit { by: 3 })",
             "# expect failed: expected { x: 2, tag: \"a\" }, got { x: 1, tag: \"a\" }",
-            "# expect failed: expected [DivZero], got [DivZero, Overflow { by: 1 }]",
-            "nested' failed: expected [Failure(Overflow { by: 12 })], got [Success(3)]",
+            "# expect failed: expected [DivZero], got [DivZero, OverLimit { by: 1 }]",
+            "nested' failed: expected [Failure(OverLimit { by: 12 })], got [Success(3)]",
             "not ok 5 - typed payloads",
             "# tests=5 passed=1 failed=4",
         ],

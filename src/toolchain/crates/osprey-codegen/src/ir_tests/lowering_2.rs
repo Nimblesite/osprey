@@ -373,10 +373,7 @@ fn union_match_binds_variant_fields_and_catch_all() {
                Square { s } => s * s\n\
                _ => 0\n\
              }\n\
-             fn main() -> Unit = {\n\
-               handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-               print(\"a=${area(Circle { r: 3 })}\")\n\
-             }\n",
+             fn main() -> Unit = print(\"a=${try area(Circle { r: 3 }) ?: 0}\")\n",
     );
     shows(&ir, &["load i64, i64*", "icmp eq i64"]);
     assert_eq!(

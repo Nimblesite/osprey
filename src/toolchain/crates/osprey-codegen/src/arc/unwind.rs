@@ -7,19 +7,39 @@ const PUSH: &str = "declare void @__osprey_owner_frame_push(i8*, i8***, i64)";
 const POP: &str = "declare void @__osprey_owner_frame_pop(i8*)";
 
 pub(crate) fn instrument(cg: &mut Codegen, count: usize, lines: Vec<String>) -> Vec<String> {
-    let control = cg
-        .prog
-        .effects
-        .values()
-        .flat_map(|ops| ops.values())
-        .any(|op| op.mode == osprey_ast::OperationMode::Control);
-    if count > 0 && control {
+    if count > 0 && program_has_control(cg) {
         cg.add_extern(PUSH);
         cg.add_extern(POP);
         attach(lines, &prologue(count))
     } else {
         lines
     }
+}
+
+/// Only instrument ARC unwind frames when a control effect is actually in use:
+/// built-in `Arith` is always registered in `prog.effects`, so a pure program
+/// that never installs `try` or another control effect must not pay for
+/// `__osprey_owner_frame_push`/`pop` ([MULTI-COST-ABORT]).
+fn program_has_control(cg: &Codegen) -> bool {
+    let has_user_control = cg.prog.effects.iter().any(|(effect, ops)| {
+        effect != osprey_ast::ARITH_EFFECT
+            && ops
+                .values()
+                .any(|op| op.mode == osprey_ast::OperationMode::Control)
+    });
+    let has_control_handler = cg.prog.handler_ops.values().any(|site| {
+        site.ops
+            .values()
+            .any(|op| op.mode == osprey_ast::OperationMode::Control)
+    });
+    has_user_control
+        || has_control_handler
+        || !cg.arithmetic_faults.is_empty()
+        || cg.prog.function_effects.values().any(|req| {
+            req.operations
+                .iter()
+                .any(|op| op.starts_with(osprey_ast::ARITH_EFFECT))
+        })
 }
 
 /// The `, !dbg !N` a line ends with. LLVM refuses a call without one to a
