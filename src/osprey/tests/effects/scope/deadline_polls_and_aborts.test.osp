@@ -7,21 +7,21 @@ effect Note {
     log: fn(string) -> Unit
 }
 
-fn spinManaged(n: int, acc: string) -> string = {
+fn spinManaged(n, acc) -> string = {
     let next = if n % 16 == 0 { "tick_${n}" } else { acc }
     spinManaged(wrapAdd(n, 1), next)
 }
 
-fn workStep(n: int) -> int = fold(range(0, 4000), n, fn(a, k) => wrapAdd(a, k))
-fn ping(n: int) -> int = pong(workStep(n))
-fn pong(n: int) -> int = ping(workStep(n))
+fn workStep(n) = fold(range(0, 4000), n, fn(a, k) => wrapAdd(a, k))
+fn ping(n) = pong(workStep(n))
+fn pong(n) -> int = ping(workStep(n))
 
-fn checkedSpin(n: int) -> int = match n == -1 {
+fn checkedSpin(n) = match n == -1 {
     true => 0
     _ => 1 + checkedSpin(n + 1)
 }
 
-fn expiredTag(res: Result<Result<string, ArithFault>, DeadlineExceeded>, label: string) -> string = match res {
+fn expiredTag(res: Result<Result<string, ArithFault>, DeadlineExceeded>, label: string) = match res {
     Success { value: _ } => "UNEXPECTED_${label}"
     Failure { error: DeadlineExceeded } => "${label}_ok"
 }
@@ -56,7 +56,7 @@ test("timed div self-TCO, mutual recursion, and checked-add TCO run finally and 
     expect("${a}:${b}:${c}|${trace}", "tco_ok:mut_ok:chk_ok|tco;mut;chk;")
 })
 
-fn runBlockingChecks(chEmpty: Channel<string>, chFull: Channel<string>) -> string = {
+fn runBlockingChecks(chEmpty, chFull) = {
     let _ = send(chFull, "occupied")
     mut trace = ""
     handle Note {
@@ -64,7 +64,7 @@ fn runBlockingChecks(chEmpty: Channel<string>, chFull: Channel<string>) -> strin
     }
     let s1 = expiredTag(await(spawn(deadline: 15) {
         try {
-            let s: string = recv(chEmpty)
+            let s = recv(chEmpty)
             "got:${s}"
         } finally {
             perform Note.log("recv")
@@ -104,7 +104,7 @@ fn runBlockingChecks(chEmpty: Channel<string>, chFull: Channel<string>) -> strin
         Failure { error: DeadlineExceeded } => "sel2_ok"
     }
     let slow = spawn(deadline: 500) {
-        let s: string = recv(chEmpty)
+        let s = recv(chEmpty)
         s
     }
     let r5 = await(spawn(deadline: 15) {

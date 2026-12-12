@@ -3,7 +3,7 @@
 /// interpolation, and `structuralEquals` ([PORT-STRING-NUL-CODEGEN],
 /// [PORT-STRING-NUL-KEYS], OF-15, #552).
 
-fn decodeStr(raw: string) -> string = match jsonDecodePython(raw) {
+fn decodeStr(raw) = match jsonDecodePython(raw) {
     Success { value } => match value {
         JsonString { text } => text
         _ => "not-str"
@@ -11,9 +11,9 @@ fn decodeStr(raw: string) -> string = match jsonDecodePython(raw) {
     Failure { error: _ } => "decode-err"
 }
 
-fn nulLit() -> string = "a\0b"
+fn nulLit() = "a\0b"
 
-fn classify(s: string) -> string = match s {
+fn classify(s) = match s {
     "a\0b" => "ab"
     "a\0c" => "ac"
     "a" => "a"

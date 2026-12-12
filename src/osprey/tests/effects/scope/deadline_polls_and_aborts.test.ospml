@@ -12,7 +12,6 @@ spinManaged (n, acc) =
     spinManaged (wrapAdd (n, 1), next)
 
 workStep n = fold (range (0, 4000), n, \(a, k) => wrapAdd (a, k))
-ping : int -> int
 ping n = pong (workStep n)
 pong : int -> int
 pong n = ping (workStep n)

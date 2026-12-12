@@ -397,7 +397,6 @@ breakerProofTransitionsTest () =
         exhaustedTicket == "open"
     ])
 
-remoteStatus : int -> Result<int, RemoteError>
 remoteStatus code =
     match code >= 200 && code <= 299
         true => Success (value = code)

@@ -23,11 +23,11 @@ type BagInts = { items: List<int> }
 type BagStrs = { items: List<string> }
 
 fn erase(v) -> any = v
-fn otherLabel() -> string = "other"
-fn openOther() -> string = "open-other"
-fn nestedOther() -> string = "nested-other"
+fn otherLabel() = "other"
+fn openOther() = "open-other"
+fn nestedOther() = "nested-other"
 
-fn classifySingle(v: any) -> string = match v {
+fn classifySingle(v: any) = match v {
     { x: n: int } => "int:${wrapAdd(n, 1)}"
     { x: s: string } => "str:${s}:${length(s)}"
     { x: b: bool } => "bool:${b}"
@@ -35,40 +35,40 @@ fn classifySingle(v: any) -> string = match v {
     _ => otherLabel()
 }
 
-fn classifyWithFallback(v: any) -> string = match v {
+fn classifyWithFallback(v: any) = match v {
     { x: n: int } => "typed-int:${n}"
     { x: s: string } => "typed-str:${s}"
     { x } => "any-x:${toString(x)}"
     _ => otherLabel()
 }
 
-fn classifyPair(v: any) -> string = match v {
+fn classifyPair(v: any) = match v {
     { x: n: int, y: s: string } => "is:${n}:${s}"
     { x: s: string, y: n: int } => "si:${s}:${n}"
     { x: a: int, y: b: int } => "ii:${wrapAdd(a, b)}"
     _ => otherLabel()
 }
 
-fn classifyOpen(v: any) -> string = match v {
+fn classifyOpen(v: any) = match v {
     { x: n: int, .. } => "open-int:${wrapAdd(n, 5)}"
     { x: s: string, .. } => "open-str:${s}:${length(s)}"
     _ => openOther()
 }
 
-fn classifyNested(v: any) -> string = match v {
+fn classifyNested(v: any) = match v {
     { inner: p: PtInt } => "nested-int:${wrapAdd(p.x, 10)}"
     { inner: p: PtStr } => "nested-str:${p.x}:${length(p.x)}"
     { inner: n: int } => "flat-int:${n}"
     _ => nestedOther()
 }
 
-fn classifyBag(v: any) -> string = match v {
+fn classifyBag(v: any) = match v {
     { items: xs: List<int> } => "ints:${length(xs)}:${xs[0] ?: -1}"
     { items: ws: List<string> } => "strs:${length(ws)}:${ws[0] ?: ""}"
     _ => otherLabel()
 }
 
-fn classifyResult(v: Result<any, string>) -> string = match v {
+fn classifyResult(v: Result<any, string>) = match v {
     Success { value: { x: n: int } } => "ok-int:${wrapAdd(n, 2)}"
     Success { value: { x: s: string } } => "ok-str:${s}:${length(s)}"
     Success { value: { inner: p: PtStr } } => "ok-deep:${p.x}"
@@ -78,13 +78,13 @@ fn classifyResult(v: Result<any, string>) -> string = match v {
 
 fn okErase(v) -> Result<any, string> = Success { value: v }
 
-fn dynHello() -> string = "hel" + "lo"
-fn dynWorld() -> string = "wo" + "rld"
-fn dynAbc() -> string = "ab" + "c"
-fn dynDef() -> string = "de" + "f"
-fn dynNope() -> string = "no" + "pe"
+fn dynHello() = "hel" + "lo"
+fn dynWorld() = "wo" + "rld"
+fn dynAbc() = "ab" + "c"
+fn dynDef() = "de" + "f"
+fn dynNope() = "no" + "pe"
 
-fn checkOne(classify: (any) -> string, v, want: string) = expect(classify(erase(v)), want)
+fn checkOne(classify: (any) -> string, v, want) = expect(classify(erase(v)), want)
 
 fn singleCase() = {
     checkOne(classifySingle, PtInt { x: 41 }, "int:42")

@@ -252,7 +252,7 @@ fn directCallablePatternCase() = {
         Success { value } => value(2)
         Failure { error: message } => length(message)
     }
-    let listed = match [fn(n) => wrapAdd(n, 2)] { [] => 0 [value] => value(2) }
+    let listed = match [fn(n) => wrapAdd(n, 2)] { [] => 0 [value] => value(2) [_, _, ..._] => 0 }
     let called = match (fn(n) => wrapAdd(n, 3)) { call => call(2) }
     checkAll("direct scrutinees keep their callable payloads", [result == 3, listed == 4, called == 5])
 }

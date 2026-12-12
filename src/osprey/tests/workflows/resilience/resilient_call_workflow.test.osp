@@ -257,7 +257,7 @@ fn awaitRemote(worker) = match await(worker) {
     Failure { error: DeadlineExceeded } => Failure { error: TimedOut }
 }
 
-fn showRemote(res: Result<int, RemoteError>) -> string = match res {
+fn showRemote(res: Result<int, RemoteError>) = match res {
     Success { value } => "ok:${value}"
     Failure { error: TimedOut } => "timeout"
     Failure { error: CircuitOpen } => "open"
@@ -419,7 +419,7 @@ fn breakerProofTransitionsTest() = {
     ])
 }
 
-fn remoteStatus(code: int) -> Result<int, RemoteError> =
+fn remoteStatus(code) =
     if code >= 200 && code <= 299 { Success { value: code } } else { Failure { error: CallFailed { code: code } } }
 
 fn withNoteCleanup(tag, work) = withCleanup(fn() => perform Audit.note(tag), work)

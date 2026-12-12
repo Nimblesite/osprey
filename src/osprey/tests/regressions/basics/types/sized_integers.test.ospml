@@ -144,8 +144,8 @@ u8Step : uint8
 u8Step = 10
 
 counted (seen, work) = match try work ()
-    Success value => seen
-    Failure error => wrapAdd seen u8Step
+    Success _ => seen
+    Failure _ => wrapAdd seen u8Step
 
 counting () =
     start : uint8

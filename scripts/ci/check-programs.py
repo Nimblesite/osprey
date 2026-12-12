@@ -18,7 +18,10 @@ registry data (sample-registry/, e2e/consumer/, fixtures/manifests/), which
 resolves only through a registry and is built by osprey-packages' _test_registry, and the
 prelude error/fault units (errors.osp, arith_fault.osp), which declare the built-in
 IndexOutOfBounds, ArithKind, and ArithFault types no program may redeclare and are checked
-attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]). Only tracked files are programs: the split repositories run this over their own
+attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]), and the error-model
+evidence (docs/research/error-model-evidence/): its probes must build or be rejected as each one's
+[PROBE-EXPECT] line says (run_probes.sh, make _check_error_model_probes), and compare/ and
+differential/ are the released-compiler baseline their own scripts build ([ERR-MODEL-SEVEN]). Only tracked files are programs: the split repositories run this over their own
 files in their CI ([REPO-SPLIT]). The editor hides the same set: keep `osprey.diagnostics.exclude`
 in .vscode/settings.json in step with EXCLUDED.
 Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
@@ -34,6 +37,7 @@ EXCLUDED = [
     "/fixtures/manifests/",
     "/osprey-types/src/prelude/errors.osp",
     "/osprey-types/src/prelude/arith_fault.osp",
+    "/docs/research/error-model-evidence/",
 ]
 # The Flutter port is outside this gate until it is finished (issue #504).
 FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",

@@ -6,7 +6,7 @@ effect Log {
 }
 
 /// The fiber performs after `late` has returned.
-fn late(daemon: DaemonToken, ch, suffix) = {
+fn late(daemon, ch, suffix) = {
     let msg = "LATE_" + suffix
     handle Log {
         note n => {
@@ -21,7 +21,7 @@ fn late(daemon: DaemonToken, ch, suffix) = {
 }
 
 /// The fiber finishes before `early` returns.
-fn early(daemon: DaemonToken, suffix) = {
+fn early(daemon, suffix) = {
     let msg = "EARLY_" + suffix
     handle Log {
         note n => {
@@ -33,7 +33,7 @@ fn early(daemon: DaemonToken, suffix) = {
 }
 
 /// Two fibers share one handler environment with their installer.
-fn twice(daemon: DaemonToken, ch, suffix) = {
+fn twice(daemon, ch, suffix) = {
     let msg = "TWICE_" + suffix
     handle Log {
         note n => {

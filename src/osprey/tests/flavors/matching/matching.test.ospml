@@ -240,6 +240,7 @@ directCallablePatternCase () =
     listed = match [(\n => wrapAdd (n, 2))]
         [] => 0
         [value] => value 2
+        [_, _, ..._] => 0
     called = match (\n => wrapAdd (n, 3))
         call => call 2
     checkAll ("direct scrutinees keep their callable payloads", [result == 3, listed == 4, called == 5])

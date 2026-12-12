@@ -135,8 +135,8 @@ strictShown(fn() => u32High * 2)
 let u8Step: uint8 = 10
 
 fn counted(seen, work) = match try work() {
-    Success { value } => seen
-    Failure { error } => wrapAdd(seen, u8Step)
+    Success { value: _ } => seen
+    Failure { error: _ } => wrapAdd(seen, u8Step)
 }
 
 fn counting() = {
