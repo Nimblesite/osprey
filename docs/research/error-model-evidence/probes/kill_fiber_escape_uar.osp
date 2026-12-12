@@ -12,7 +12,7 @@ fn work(ch) = {
     perform Log.note(1)
 }
 
-fn make(daemon: DaemonToken, ch, suffix) = {
+fn make(daemon, ch, suffix) = {
     let msg = "LIVE_" + suffix
     handle Log {
         note n => {

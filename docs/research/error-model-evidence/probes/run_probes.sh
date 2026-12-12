@@ -36,6 +36,8 @@ check() {
   local probe=$1 backend=$2 gpu=$3 kind=$4 want=$5 out err rc=0
   local -a target=(--memory="$backend")
   [[ $backend == wasm32 ]] && target=(--target=wasm32)
+  # A probe that must build is held to check-programs' bar: no warning either ([CI-PROGRAMS-COMPILE]).
+  [[ $kind == run ]] && target+=(--warnings-as-errors)
   err=$(mktemp)
   if [[ $gpu == default ]]; then
     out=$(timeout "$limit" "$compiler" "$probe" --run "${target[@]}" 2>"$err") || rc=$?

@@ -3,7 +3,7 @@
 // with `unhandled effect: Arith.overflow`. The width-aware check keeps `Arith.overflow`, so `try`
 // reports it.
 // [PROBE-EXPECT] run: intDiv(-128:int8, -1) = Failure({ kind: Overflow })
-fn divMin(y: int8) -> int8 = intDiv(-128, y)
+fn divMin(y) -> int8 = intDiv(-128, y)
 
 fn main() = {
     let y: int8 = -1

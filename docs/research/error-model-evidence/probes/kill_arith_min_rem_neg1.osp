@@ -9,6 +9,6 @@ fn main() = {
     let d: int16 = -1
     let e: int32 = -2147483648
     let f: int32 = -1
-    let g: int = -9223372036854775807 - 1
+    let g = -9223372036854775807 - 1
     print("i8=${try a % b} i16=${try c % d} i32=${try e % f} i64=${try g % -1}")
 }
