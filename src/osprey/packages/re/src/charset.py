@@ -13,7 +13,7 @@ their literal). Error messages and positions match CPython.
 
 from re import Flags, Program, Tables, Unicode
 
-__all__ = ["parse_class", "escape_cp", "parse_hex", "single_cp", "cat_code"]
+__all__ = ["parse_class", "escape_cp", "parse_hex", "single_cp", "cat_code", "is_octal"]
 
 
 class ClassItem:
@@ -57,7 +57,22 @@ def hex_val(cp):
 
 
 def is_octal(cp):
-    """Whether a code point is an ASCII octal digit."""
+    """Whether a code point is an ASCII octal digit.
+
+    # Examples
+    ```osprey
+    def show():
+        print(f"{is_octal(48)} {is_octal(55)} {is_octal(56)} {is_octal(47)}")
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    true true false false
+    ```
+    """
     return cp >= 48 and cp <= 55
 
 

@@ -116,7 +116,7 @@ def assertion_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastind
     elif op == "wb":
         return guarded_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex, wb_hit(ins, cps, n, pos), 0)
     elif op == "backref":
-        return backref_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins.a, lastindex)
+        return backref_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex)
     elif op == "lookahead":
         return lookahead_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex)
     elif op == "lookbehind" or op == "lookbehind_not":
@@ -229,28 +229,35 @@ def wb_hit(ins, cps, n, pos):
     return boundary if ins.a == 1 else not boundary
 
 
-def backref_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, gid, lastindex):
-    """A `\\1`-style backreference."""
-    start = Unicode.at(saves, 2 * gid)
-    end = Unicode.at(saves, 2 * gid + 1)
-    if start < 0:
-        return step(prog, cps, n, acc_op, endpos, pc + 1, pos, saves, frames, lastindex)
-    elif compare_span(cps, n, pos, start, end - start):
+def backref_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex):
+    """A `\\1`-style backreference. A group that has not matched fails it, as
+    CPython's `GROUPREF` does."""
+    start = Unicode.at(saves, 2 * ins.a)
+    end = Unicode.at(saves, 2 * ins.a + 1)
+    if start < 0 or end < 0:
+        return backtrack(prog, cps, n, acc_op, endpos, frames)
+    elif compare_span(cps, n, pos, start, end - start, ins.b):
         return step(prog, cps, n, acc_op, endpos, pc + 1, pos + end - start, saves, frames, lastindex)
     else:
         return backtrack(prog, cps, n, acc_op, endpos, frames)
 
 
-def compare_span(cps, n, pos, start, left):
-    """Whether cps[pos:pos+left] equals cps[start:start+left]."""
+def compare_span(cps, n, pos, start, left, icase):
+    """Whether cps[pos:pos+left] equals cps[start:start+left], case-folded when
+    `icase` is 1."""
     if left == 0:
         return True
     elif pos >= n or start >= n:
         return False
-    elif Unicode.at(cps, pos) == Unicode.at(cps, start):
-        return compare_span(cps, n, pos + 1, start + 1, left - 1)
+    elif same_cp(Unicode.at(cps, pos), Unicode.at(cps, start), icase):
+        return compare_span(cps, n, pos + 1, start + 1, left - 1, icase)
     else:
         return False
+
+
+def same_cp(a, b, icase):
+    """Whether two code points are equal, or equal once lowercased under IGNORECASE."""
+    return a == b or (icase == 1 and Unicode.fold_lower(a) == Unicode.fold_lower(b))
 
 
 def fail_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex):
@@ -262,12 +269,12 @@ def fail_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, la
             return step(prog, cps, n, acc_op, endpos, pc + 1, pos, saves, frames, lastindex)
 
 
-def pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex, keep):
+def pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, frames):
     """A positive assertion: continue past it on a match, else backtrack.
-    `keep` propagates the sub-pattern's captures (lookahead), dropped otherwise."""
+    The sub-pattern's captures carry on past it, as CPython keeps them."""
     match sub:
         case Success(value=value):
-            return step(prog, cps, n, acc_op, endpos, pc + 1, pos, value.saves if keep == 1 else saves, frames, value.lastindex if keep == 1 else lastindex)
+            return step(prog, cps, n, acc_op, endpos, pc + 1, pos, value.saves, frames, value.lastindex)
         case Failure:
             return backtrack(prog, cps, n, acc_op, endpos, frames)
 
@@ -278,11 +285,11 @@ def lookahead_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, la
     if ins.b == 1:
         return fail_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex)
     else:
-        return pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex, 1)
+        return pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, frames)
 
 
 def lookbehind_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, lastindex):
-    """A `(?<=...)` / `(?<!...)` fixed-width assertion (captures dropped)."""
+    """A `(?<=...)` / `(?<!...)` fixed-width assertion; a positive one keeps its captures."""
     negate = 1 if ins.op == "lookbehind_not" else 0
     if pos < ins.b:
         if negate == 1:
@@ -299,4 +306,4 @@ def lookbehind_run(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, ins, ne
     if negate == 1:
         return fail_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex)
     else:
-        return pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex, 0)
+        return pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, frames)

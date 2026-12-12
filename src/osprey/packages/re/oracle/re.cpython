@@ -230,6 +230,18 @@ def main():
                 case = mcase(op, pattern, flags, text)
                 if case is not None:
                     match_cases.append(case)
+    # OF-20 (#557): unset groups, IGNORECASE and two-digit backreferences, octal
+    # escapes and lookbehind captures.
+    match_cases.extend(case for case in (mcase(*args) for args in [
+        ("fullmatch", r"(a)?\1", 0, ""), ("fullmatch", r"(a)?\1", 0, "aa"),
+        ("search", r"(a)?b\1", 0, "b"), ("fullmatch", r"(a)\1", re.IGNORECASE, "aA"),
+        ("fullmatch", r"(a)\1", 0, "aA"), ("fullmatch", r"(é)\1", re.IGNORECASE, "éÉ"),
+        ("fullmatch", r"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10", 0, "abcdefghijj"),
+        ("fullmatch", r"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10", 0, "abcdefghija0"),
+        ("fullmatch", r"(a)\101", 0, "aA"), ("fullmatch", r"(a)\18", 0, "aa8"),
+        ("search", r"(?<=(a))b", 0, "ab"), ("search", r"(?<=(a)(b))c", 0, "abc"),
+        ("search", r"(?<!(a))b", 0, "cb"),
+    ]) if case is not None)
 
     findall_cases = [fcase(p, f, t) for p, f, t in [
         ("a", 0, "banana"), ("(a)", 0, "banana"), ("(a)(b)?", 0, "ab a"),
