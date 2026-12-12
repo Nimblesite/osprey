@@ -363,3 +363,35 @@ fn try_comparison_precedence_and_attempt_arity_diagnostics() {
         );
     }
 }
+
+// [EFFECTS-DIV-POSITIVITY]: a union variant spelled like a declared type
+// (`Other = Spare | Knot`) must not hide that type's non-positivity, in either
+// declaration order, whether the stored function takes or returns a `Knot`.
+#[test]
+fn a_variant_named_like_a_non_positive_type_keeps_div() {
+    let knot = "type Knot = MakeKnot { step: fn(Knot) -> int ![] }\n";
+    let other = "type Other = Spare | Knot\n";
+    let takes = "type Holder<X> = { u: fn(X) -> int ![] }\nfn testField(h: Holder<Knot>, k: Knot) = await(spawn h.u(k))\n";
+    let returns = "type Maker = { make: fn(int) -> Knot ![] }\nfn testField(h: Maker) = await(spawn h.make(1))\n";
+    for (first, second) in [(knot, other), (other, knot)] {
+        for call in [takes, returns] {
+            let source = format!("{first}{second}{call}");
+            let line = u32::try_from(source.lines().count() - 1).unwrap_or(u32::MAX);
+            assert_error_at(
+                DEF,
+                &source,
+                "type-error",
+                line,
+                &["spawn", "may run forever"],
+            );
+        }
+    }
+    let positive = "type Knot = MakeKnot { step: fn(int) -> int ![] }\ntype Other = Spare | Knot\n";
+    for call in [takes, returns] {
+        let diags = compute(&format!("{positive}{call}"), DEF, U16);
+        assert!(
+            diags.iter().all(|d| d.severity != Severity::Error),
+            "positive control rejected: {diags:?}"
+        );
+    }
+}

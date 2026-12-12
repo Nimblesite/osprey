@@ -141,7 +141,12 @@ impl Positivity {
         }
     }
 
+    /// The declared type `name` stands for: a declared type is itself, even
+    /// when another union reuses its name as a variant (`Other = Spare | Knot`).
     fn owner<'s>(&'s self, name: &'s str) -> &'s str {
+        if self.written.contains_key(name) {
+            return name;
+        }
         self.owners.get(name).map_or(name, String::as_str)
     }
 
