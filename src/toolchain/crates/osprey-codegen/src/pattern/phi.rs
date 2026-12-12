@@ -80,11 +80,11 @@ pub(super) fn finish_phi(
     cg.start_block(end);
     crate::arc::close_conditional(cg);
 
+    // Every arm returned directly (a self-tail jump or a sibling tail call), so
+    // nothing reaches the join and the whole match has already returned.
     let Some((first_val, _)) = incoming_values.first() else {
-        if cg.tail.active.is_some() && phi_in.is_empty() {
-            cg.emit("unreachable");
-            cg.tail.jumped = true;
-        }
+        cg.emit("unreachable");
+        cg.tail.jumped = true;
         return Ok(Value::unit());
     };
     let ty = first_val.ty;

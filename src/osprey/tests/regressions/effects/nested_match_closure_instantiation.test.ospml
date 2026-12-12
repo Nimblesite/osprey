@@ -43,6 +43,32 @@ runCase () =
         Success value => value.evidenceId
         Failure message => message
 
+// Both arms of a nested match end in a sibling call that performs an effect,
+// so each becomes a direct tail return and nothing reaches the inner join.
+// The inner match must then count as already returned, not as a Unit arm
+// that the outer join rejects as `double` against `i64`.
+effect Scale
+    factor : Unit => float
+
+below () = perform Scale.factor () - 1.0
+above () = perform Scale.factor () + 1.0
+pick x = match x > 0.0
+    true => 0.5
+    false => match x == 0.0
+        true => below ()
+        false => above ()
+
+scaled (by, x) =
+    handle Scale
+        factor => by
+    pick x
+
+test "nested match arms that all tail-return still join" (\() => checkAll "pick" [
+    scaled (2.0, 2.0) == 0.5, scaled (2.0, 0.0) == 1.0, scaled (2.0, 0.0 - 1.0) == 3.0,
+    scaled (10.0, 7.0) == 0.5, scaled (10.0, 0.0) == 9.0, scaled (10.0, 0.0 - 4.0) == 11.0,
+    scaled (0.0, 0.0) == 0.0 - 1.0, scaled (0.0, 0.0 - 0.5) == 1.0
+])
+
 test "closure in a nested match arm keeps its concrete instantiation" (\() => checkAll "detail" [
     runCase () == "b"
 ])
