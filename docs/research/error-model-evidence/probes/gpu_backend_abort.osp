@@ -1,0 +1,19 @@
+// [GPU-KERNEL-FAILURE] A backend abort crosses try and runs its cleanup.
+// [PROBE-EXPECT] run: cleanup\nvalue=7\ncleanup\ngpuMap: selected device refused
+fn selectBackend(work) = {
+    handle GpuBackend { fail fault => Failure { error: fault } }
+    let result = try { work() } finally { print("cleanup") }
+    Success { value: result ?: 0 }
+}
+
+fn report(result) = match result {
+    Success { value } => "value=${value}"
+    Failure { error: GpuBackendFault { operation, message } } => "${operation}: ${message}"
+}
+
+fn main() = {
+    let okay = selectBackend(fn() => 7)
+    print(report(okay))
+    let refused = selectBackend(fn() => perform GpuBackend.fail(GpuBackendFault { operation: "gpuMap", message: "selected device refused" }))
+    print(report(refused))
+}

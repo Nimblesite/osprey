@@ -13,6 +13,7 @@ use std::sync::OnceLock;
 const ARITH_FAULT: &str = include_str!("prelude/arith_fault.osp");
 const ERRORS: &str = include_str!("prelude/errors.osp");
 const DEADLINE: &str = include_str!("prelude/deadline.osp");
+const GPU_BACKEND: &str = include_str!("prelude/gpu_backend.osp");
 /// The built-ins that produce `Result<T, ArithFault>` ([ARITH-EFFECT-OPS]).
 const CHECKED_ARITH: &[&str] = &["checkedAdd", "checkedSub", "checkedMul"];
 /// Built-ins whose runtime fault path constructs `ArithFault` ([ARITH-EFFECT-OPS]).
@@ -79,6 +80,7 @@ struct Units {
     option: Loaded,
     result_option: Loaded,
     deadline: Loaded,
+    gpu_backend: Loaded,
 }
 
 fn units() -> &'static Units {
@@ -96,6 +98,7 @@ fn units() -> &'static Units {
         result_option: at(RESULT_OPTION, 8),
         deadline: at(DEADLINE, 9),
         arith_fault: at(ARITH_FAULT, 10),
+        gpu_backend: at(GPU_BACKEND, 11),
     })
 }
 
@@ -148,6 +151,7 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
         (discard_wanted, &all.result_option),
         (want(&all.testing_setup), &all.testing_setup),
         (want(&all.deadline), &all.deadline),
+        (want(&all.gpu_backend), &all.gpu_backend),
     ]
     .into_iter()
     .filter_map(|(want, unit)| want.then_some(unit))
