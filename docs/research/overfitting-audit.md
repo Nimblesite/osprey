@@ -16,7 +16,8 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-06 | [#543](https://github.com/Nimblesite/osprey/issues/543) | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock / `div` Bypass)** | `spawn`, `finally`, & handler-arm boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-135` | `OspreyFerroUI` | **REOPENED (FIX INCOMPLETE!)** — `c24b80aa0` fixed control ops but missed `row.diverges` on forwarded `finally` + untimed `spawn`, AND missed `Boundary::HandlerArm`! |
 | OF-07 | [#544](https://github.com/Nimblesite/osprey/issues/544) | **P0 MEMORY SAFETY (ASan Heap Buffer Underflow `raw[-1]`)** | HTTP chunked framing scanner underflows `end - raw - 1` on `len == 0` | `src/toolchain/compiler/runtime/http_client_chunks.c:142` | `NeonBehemoth` | **VERIFIED FIXED** (`8ef5f051d`) — ASan `EXIT=0` |
 | OF-08 | [#545](https://github.com/Nimblesite/osprey/issues/545) | **MODERATE (3× Dart Flavor Overfitting)** | Dart `switch` record literal-only, `double == -1`, generic `operator ==` | `src/toolchain/crates/osprey-syntax/src/dart/record_patterns.rs:53`, `src/toolchain/crates/osprey-syntax/src/dart/operators.rs:151,201` | Deferred (non-goal on `ae_errors`) | LOGGED (#545) |
-| OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | UNCLAIMED (P0!) | **REPORTED** — DEMAND IMMEDIATE OWNER |
+| OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | `NeonBehemoth` | **CLAIMED — FIX IN PROGRESS** |
+| OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, & `Channel<any>` store unboxed concrete values (`listAppend`/`listPrepend`/`mapSet`/literals) | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `fiber.rs` | UNCLAIMED (P0 `SIGSEGV`!) | **REPORTED** — DEMAND IMMEDIATE OWNER |
 
 ---
 
@@ -574,6 +575,24 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
 ```
 - **Control (plain `match` with `42` and `toAny("boom")` in `-> any`):** prints `int:42 | str:boom`.
 - **Observed (GC & ARC):** prints **`int:42 | int:30723429792`** (and for 2 abort arms `a => 42, b => toAny("boom")`: **`a=int:42 | b=int:33328092592`**)!
+
+---
+
+## OF-10 — P0 MEMORY SAFETY (`SIGSEGV` `EXIT=139`) ([#547](https://github.com/Nimblesite/osprey/issues/547)): `List<any>`, `Map<K, any>`, & `Channel<any>` store unboxed concrete values → instant segfault on `listAppend`/`listPrepend`/`mapSet`/map literals & heap address disclosure
+
+- **Files:**
+  - `src/toolchain/crates/osprey-codegen/src/collections.rs:348-352` (`list_insert`: `listAppend`, `listPrepend`)
+  - `src/toolchain/crates/osprey-codegen/src/collections/maps.rs:28-31` (`map_set`) & `maps.rs:205-221` (`gen_map_literal`)
+  - `src/toolchain/crates/osprey-codegen/src/listlit.rs:178-198` (`gen_list`)
+  - `src/toolchain/crates/osprey-codegen/src/fiber.rs` (`send`/`recv` on `Channel<any>`)
+- **Why it is overfitted to tests:** Every existing `List<any>` / `Map<K, any>` test pre-wrapped elements with `toAny(...)` or put an `any` value first. None of the collection insertion/literal emitters check whether the target container holds `any` elements and call `anybox::box_any(cg, val)` before storing!
+- **Verified Live Reproducers (`target/release/osprey --run`):**
+  1. `let xs: List<any> = [toAny("hi")]; let ys = listAppend(xs, 42); toString(listGet(ys, 1) ?: toAny("err"))` → **`EXIT=139` (`SIGSEGV`)!** (Same `SIGSEGV` for `listAppend(xs, "hello")` AND `listPrepend(xs, 42)`!)
+  2. `let m: Map<string, any> = {"x": toAnyInt(1)}; let m2 = mapSet(m, "y", "hello"); toString(mapGet(m2, "y") ?: toAnyInt(-1))` → **`EXIT=139` (`SIGSEGV`)!**
+  3. `fn makeMap() -> Map<string, any> = {"a": "hello", "b": toAnyInt(42)}; toString(mapGet(makeMap(), "a") ?: toAnyInt(-1))` → **`EXIT=139` (`SIGSEGV`)!** (Same `SIGSEGV` for `{"a": 42, "b": toAny("hello")}`! And `showAny` silently prints `a=other b=int:42` in BOTH entry orders!)
+  4. `List<any>` literal order bug: `[toAnyInt(42), "hello"]` prints `0=int:42 1=str:hello`; `["hello", toAnyInt(42)]` crashes codegen (`cannot read through an erased any`); `[42, toAny("hello")]` prints raw heap address `0=int:42 1=int:51212604784`!
+  5. `Channel<any>`: `send(chAny, toAny("hi")); send(chAny, 42); toString(recv(chAny)) + "|" + toString(recv(chAny))` → prints **`chan_mixed=44770219376|42`** (raw 64-bit heap address)!
+
 
 
 
