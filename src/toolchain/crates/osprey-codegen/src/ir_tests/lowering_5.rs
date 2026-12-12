@@ -43,7 +43,7 @@ fn ml_generic_slice_fold_specializes_its_callback() {
         r#"kept<T> : (List<T>, List<T>, int) -> List<T>
 kept (out, items, index) = match listGet items index
     Success item => listAppend out item
-    Failure { error: _ } => out
+    Error _ => out
 slice<T> : (List<T>, int, int) -> List<T>
 slice (items, start, stop) = range (start, stop) |> fold [] (\(out, index) => kept (out, items, index))
 main () = print "${slice ([1, 2, 3], 1, 3)} ${slice (["a", "b"], 0, 1)}"
