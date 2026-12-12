@@ -37,7 +37,8 @@ function assertProofCommands(proof) {
   const exportCheck = 'bash scripts/proof/proof-export.sh --check'
   const required = [exportCheck, `${exportCheck} --theorem and_swap`, `${exportCheck} --theorem Nat.add_comm`,
     'node --test scripts/proof/test-proof-export.mjs', 'python3 scripts/proof/test-proof-openai.py',
-    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make ${{ matrix.gates }}']
+    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make ${{ matrix.gates }}',
+    'make _check_error_model_proofs']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
