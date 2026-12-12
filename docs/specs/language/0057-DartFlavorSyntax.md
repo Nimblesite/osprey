@@ -144,7 +144,7 @@ An unnamed generative constructor on a concrete non-generic class can combine po
 
 ### Abort effects and `throw` — [FLAVOR-DART-THROW]
 
-Nothing in Osprey throws or panics ([`Result`](0004-TypeSystem.md#resultt-e--err-result)). Dart `throw value` lowers only to a `control abort -> never` operation of a declared, row-tracked effect — never an untyped exception or hidden `any` catch-all. `try`/`catch` handles only a declared abort effect, and never another effect's abort ([`handler_catches_own_abort`, `handler_passes_other_abort`](../../research/error-model-evidence/SpecConsistencyProofs.lean)); arithmetic faults are handled only by `attempt(() => e)` (`Result<T, ArithFault>`, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)). `finally` performs no control operation and no `div`.
+Nothing in Osprey throws or panics ([`Result`](0004-TypeSystem.md#resultt-e--err-result)). Dart `throw value` lowers only to a `control abort -> never` operation of a declared, row-tracked effect — never an untyped exception or hidden `any` catch-all. `try`/`catch` handles only a declared abort effect, and never another effect's abort ([`handler_catches_own_abort`, `handler_passes_other_abort`](../../research/error-model-evidence/SpecConsistencyProofs.lean)); arithmetic faults are handled only by `attempt(() => e)` (`Result<T, ArithFault>`, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)). `finally` uses the [shared totality rules](0017-AlgebraicEffects.md#finalization-effects-finalization).
 
 ### Checked assertions — [FLAVOR-DART-ASSERT]
 
