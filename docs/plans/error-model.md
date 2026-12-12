@@ -14,18 +14,18 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - Start implementation after all three TMC reviewers accept the same spec revision. Claim a section on TMC and start it when its listed dependencies are complete.
 - Implementation is paused for the Pi audit. All three reviewers must agree on the findings and fixes on TMC before work resumes. Any change to a signed rule needs a fresh proof and example audit and unanimous approval of the revised specs.
 
-| Order | Section | Needs | Lane |
+| Order | Section | Needs | Lead |
 | --- | --- | --- | --- |
-| 1 | [Continuation surface](#continuation-surface) | — | B |
-| 1 | [Results](#results) | — | A |
-| 2 | [Abort lowering](#abort-lowering) | Results | B |
-| 3 | [`try` and the sealed `Arith`](#try-and-the-sealed-arith) | Abort lowering | B |
-| 3 | [Pattern checks and lints](#pattern-checks-and-lints) | Results | A |
-| 3 | [GPU](#gpu) | Abort lowering | C |
-| 4 | [Effects](#effects) | Abort lowering | B |
-| 5 | [Fibers, C callbacks and deadlines](#fibers-c-callbacks-and-deadlines) | Effects | C |
-| 6 | [Workflow examples](#workflow-examples) | Results, `try`, Effects, Fibers, structured concurrency | A |
-| 7 | [Docs and gate](#docs-and-gate) | all | A |
+| 1 | [Continuation surface](#continuation-surface) | — | OspreyCodex1 |
+| 1 | [Results](#results) | — | NeonFx |
+| 2 | [Abort lowering](#abort-lowering) | Results | NeonFx |
+| 3 | [`try` and the sealed `Arith`](#try-and-the-sealed-arith) | Abort lowering | NeonFx |
+| 3 | [Pattern checks and lints](#pattern-checks-and-lints) | Results | OspreyCodex1 |
+| 3 | [GPU](#gpu) | Abort lowering | OspreyCodex1 |
+| 4 | [Effects](#effects) | Abort lowering | OspreyClaude2 |
+| 5 | [Fibers, C callbacks and deadlines](#fibers-c-callbacks-and-deadlines) | Effects | OspreyClaude2 (rows and daemon), OspreyCodex1 (runtime and proofs) |
+| 6 | [Workflow examples](#workflow-examples) | Results, `try`, Effects, Fibers, structured concurrency | OspreyCodex1 |
+| 7 | [Docs and gate](#docs-and-gate) | all | OspreyCodex1 |
 
 ## Continuation surface
 
@@ -53,7 +53,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [ ] `try` keyword: precedence above `?:`, below every other binary operator; block form; desugared to the handler with no AST node. Diagnostic for `try a + b == Success { … }`. `attempt(…)` in Python, TypeScript and Dart.
 - [ ] `try { body } finally { cleanup }` (Default) and indented `try` / `finally` blocks (ML) desugar to the sealed `Arith` handler with its `finally` clause ([ERR-MODEL-GAPS-FINALLY], [`TryFinallyProofs.lean`](../research/error-model-evidence/TryFinallyProofs.lean), [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)): verify parse against neighboring forms, run `withConnection` exact-once release on return, `Arith` fault and another abort across GC, ARC and ownership, and prove emitted cleanup on each applicable backend.
 - [ ] `Arith` becomes a sealed abort with `ArithFault { kind }`; delete value-mode `Arith`, `handle Arith`, policies, `exactArithmetic`, `wrappingArithmetic` and every policy in examples and tests.
-- [ ] Verify zero divisors produce `DivideByZero` for `intDiv` and `RemainderByZero` for floating-point `%`.
+- [ ] Verify zero divisors produce `DivideByZero` for `intDiv` and `RemainderByZero` for floating-point `%`. In `EmittedSafetyChecks.lean`, prove the exact kind for each case, including overflow.
 - [ ] Debug builds and `--arith-trace` record the last raise site beside the value.
 - [x] Dart integer `+ - *` desugar to `wrap*`, double `/` to `floatDiv` ([FLAVOR-DART-ARITH]).
 
@@ -68,13 +68,13 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [x] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`. Done: a control-free `finally` always reaches its env release; 6320f3a16 fixed the double free when an outer arm drops a resumed continuation (`dropping_a_continuation_an_inner_arm_resumed_unwinds_every_activation_once`, GC and ARC, 0 live).
 - [ ] [EFFECTS-FINALLY-TOTAL] Verify that `finally` rejects unhandled control and `div`, including through calls. Preserve an abort through `abandon_body` in `effects_coro.c`.
 - [x] Generative effect identity; effects private unless exported; no prelude failure effect or `reflect`. Done: `effect_identity_is_its_declaration.ospo`, `private_effect_cannot_be_handled_outside_its_module_and_reports_once` (46489dde9); the prelude declares only the value effect `Signal` and the sealed `Arith`.
-- [ ] [EFFECTS-INSTANCE] Keep the `handle E as cap` desugaring and rejection of standalone `instance E`. Scope capability carriers to their lexical bindings and verify mutation cannot store them. Diagnose a returned capturing closure at the escape site, using the source name of the capability. Check shadowing, mutation and returned closures in both flavors.
+- [ ] [EFFECTS-INSTANCE] Keep the `handle E as cap` desugaring and rejection of standalone `instance E`. Scope carriers to lexical bindings and reject storing them by declaration or assignment, including in handler arms. Check shadowing, returns, spawn, channel send and C callbacks. Report the escape site and the source name of the capability.
 - [x] Capability parameters `cap: instance E`, keyed by the declaration, so the spec's `parseWith(cap, raw)` compiles [EFFECTS-INSTANCE]. Done: both flavors (`passedDown`, `passedPastDefault` in `finalizers_masks_instances.test`); parameters are second-class too (`capability_is_second_class.ospo`).
 - [x] `resume` second-class. Done: no value form (parse error), lambda capture and `spawn resume(x)` rejected (5b8c7d5db, `resume_in_arm_lambda.ospo`).
 
 ## Fibers, C callbacks and deadlines
 
-- [ ] [ERR-FIBER] Reject unhandled control in `spawn` bodies and C callbacks. Check the inferred row for each callback form the C ABI accepts. Verify direct callbacks, indirect-argument rejection and source ranges on spawn and callback diagnostics in the CLI and LSP. The C-entry thunk for foreign threads ships with evidence passing.
+- [ ] [ERR-FIBER] Reject unhandled control in `spawn` bodies and C callbacks. Check every form lowered to a C pointer, including resolved aliases, local lambdas and forwarded extern parameters. Cover declared externs and builtin callback slots such as `spawnProcess` and `httpListen`. Verify source ranges in the CLI and LSP. The C-entry thunk for foreign threads ships with evidence passing.
 - [x] Fix the fiber use-after-free (`kill_fiber_escape_uar.osp`), including captured handler environments. Done: spawn snapshots retain inherited handler environments (693d82c6e); end to end, `a spawned fiber outlives the handler it inherited` in `finalizers_masks_instances.test` (both flavors, GC and ARC, fails without the retain).
 - [ ] [ERR-DEADLINE] Infer `div` for potentially nonterminating recursion and reject it in arms, `finally`, C callbacks and GPU kernels. Use the same callback boundary and diagnostic ranges as the control check. Preserve accepted terminating calls and the rejection goldens in both flavors.
 - [x] [ERR-MODEL-GAPS-EXTERN]: Default and ML `extern … ![]` and Python `@extern` with `@requires()` declare termination. Omission propagates `div` through callers. Verified the C ABI against the same declaration without the row ([`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
@@ -101,7 +101,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) and delete their scope notes.
 - [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as specified on `gc`, `arc` and `wasm32`. Audit checked items against kernel proofs of actual compiler-emitted IR wherever `ir_lean` reaches the change. Replay the proofs and ratchet `proof-coverage-floor.json` from the gate's counts and exact proof set. Record any translator limitations with the affected item.
-- [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions in arithmetic recovery, fault order and sized-integer counting. Keep unchanged goldens and require the exact typed GPU result. Share the fault-checking setup through the test prelude.
+- [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions in `outerRecovery`, `policySweep` and sized-integer `counting`. Keep unchanged goldens, require exact GPU fault kinds and share one fault-checking helper in the test prelude. Bring changed files within repository limits, including `effects_runtime.c` and `gpu_device_lib.metal`.
 - [ ] Exercise multishot rejection, explicit Failure matching, capability escape, forbidden boundary effects and sealed Arith through the LSP in each flavor that supports the corresponding surface. Check diagnostic severity, span and remedy.
 - [ ] Build the VSIX with migrated registry releases for the workbench and its dependencies and the migrated Native launcher. Verify the refreshed lock and release digests, build with the shipped compiler, and run the existing installed-VSIX workbench tests ([EDITOR-VSIX-WORKBENCH]).
 - [ ] Run the full `/ci-prep` gate after every implementation item is in. All tests must pass.
