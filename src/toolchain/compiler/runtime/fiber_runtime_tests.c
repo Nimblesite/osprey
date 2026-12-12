@@ -52,29 +52,41 @@ void test_invalid_fiber_await(void) {
 // [CONCURRENCY-HANDLES] "A fiber's thread ends when the fiber does, whether or
 // not it is awaited": the body runs to completion with nothing driving it.
 static atomic_bool ran_unawaited;
+static pthread_mutex_t unawaited_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t unawaited_cond = PTHREAD_COND_INITIALIZER;
 
 static int64_t sets_a_flag(void *env) {
   (void)env;
+  pthread_mutex_lock(&unawaited_mutex);
   atomic_store(&ran_unawaited, true);
+  pthread_cond_signal(&unawaited_cond);
+  pthread_mutex_unlock(&unawaited_mutex);
   return 1;
 }
 
-enum { UNAWAITED_POLLS = 10000, UNAWAITED_POLL_US = 1000 };
+static void wait_fiber_done(void *fiber) {
+  uint64_t deadline = fiber_test_monotonic_ns() + UINT64_C(10000000000);
+  while (fiber_done(fiber) != 1 && fiber_test_monotonic_ns() < deadline) {
+    sched_yield();
+  }
+  assert(fiber_done(fiber) == 1 && "the fiber finished");
+}
 
 // The thread ran and ended with no await, and the handle still answers after.
 void test_unawaited_fiber_finishes_its_thread(void) {
   assert(fiber_set_deterministic_mode(false) == 0);
+  pthread_mutex_lock(&unawaited_mutex);
   atomic_store(&ran_unawaited, false);
+  pthread_mutex_unlock(&unawaited_mutex);
   void *fiber = spawn_fiber(sets_a_flag, NULL);
   assert(fiber != NULL);
-  for (int i = 0; i < UNAWAITED_POLLS && !atomic_load(&ran_unawaited); i++) {
-    usleep(UNAWAITED_POLL_US);
+  pthread_mutex_lock(&unawaited_mutex);
+  while (!atomic_load(&ran_unawaited)) {
+    pthread_cond_wait(&unawaited_cond, &unawaited_mutex);
   }
+  pthread_mutex_unlock(&unawaited_mutex);
   assert(atomic_load(&ran_unawaited) && "the body ran with no await");
-  for (int i = 0; i < UNAWAITED_POLLS && fiber_done(fiber) != 1; i++) {
-    usleep(UNAWAITED_POLL_US);
-  }
-  assert(fiber_done(fiber) == 1 && "the fiber finished unawaited");
+  wait_fiber_done(fiber);
   assert(fiber_await(fiber) == 1 && "and its value is still there");
 }
 
@@ -89,16 +101,17 @@ typedef struct {
 
 static int64_t returns_managed(void *env) { return (int64_t)(uintptr_t)((ManagedEnv *)env)->value; }
 
-enum { COLLECT_POLLS = 10000, COLLECT_POLL_US = 1000, MANAGED_BYTES = 24 };
+enum { MANAGED_BYTES = 24 };
 static const char MANAGED_TEXT[] = "managed result";
 
 // Collects once a collection can run: a fiber thread leaving its baton is
 // not parked for an instant, and the collector waits for none.
 static void collect_once(void) {
   size_t collections = osp_gc_collections();
-  for (int i = 0; i < COLLECT_POLLS && osp_gc_collections() == collections; i++) {
+  uint64_t deadline = fiber_test_monotonic_ns() + UINT64_C(10000000000);
+  while (osp_gc_collections() == collections && fiber_test_monotonic_ns() < deadline) {
     osp_collect();
-    usleep(COLLECT_POLL_US);
+    if (osp_gc_collections() == collections) sched_yield();
   }
   assert(osp_gc_collections() == collections + 1 && "the collection ran");
 }
@@ -114,10 +127,7 @@ void test_managed_result_is_a_runtime_root(void) {
   assert(fiber != NULL);
   // The body reads the env on its own thread: clear it only once the result
   // is in the fiber, so the result really is the block's one owner.
-  for (int i = 0; i < COLLECT_POLLS && fiber_done(fiber) != 1; i++) {
-    usleep(COLLECT_POLL_US);
-  }
-  assert(fiber_done(fiber) == 1);
+  wait_fiber_done(fiber);
   env.value = NULL; // the fiber's result is now the block's only owner
   collect_once();
   int64_t first = fiber_await(fiber);
@@ -183,10 +193,11 @@ void test_fiber_sleep(void) {
   assert(fiber_sleep(0) == 0);
   assert(fiber_sleep(-1) == 0);
   assert(fiber_sleep(INT64_MIN) == 0 && "the smallest duration is still non-positive");
-  uint64_t started = osp_monotonic_ms();
+  uint64_t started_ns = fiber_test_monotonic_ns();
   int64_t result = fiber_sleep(SLEEP_MS);
   assert(result == 0 && "fiber_sleep should return 0 on success");
-  assert(osp_monotonic_ms() - started >= SLEEP_MS && "the thread blocked for the whole duration");
+  assert(fiber_test_monotonic_ns() - started_ns >= (uint64_t)SLEEP_MS * UINT64_C(1000000) &&
+         "the thread blocked for the whole duration");
   void *sleeper = spawn_fiber(sleeps_inside_the_fiber, NULL);
   assert(sleeper != NULL && fiber_await(sleeper) == 0 && "a fiber sleeps its own thread");
   assert(osp_death_signal_within(sleep_past_microsecond_word, 1) ==
@@ -358,6 +369,28 @@ int64_t fiber_test_monotonic_millis(void) {
   int64_t since = atomic_load(&deadline_test_live_since);
   return since < 0 ? tick : tick + osprey_monotonic_millis() - since;
 }
+
+uint64_t fiber_test_monotonic_ns(void) {
+#ifdef _WIN32
+  LARGE_INTEGER freq, count;
+  QueryPerformanceFrequency(&freq);
+  QueryPerformanceCounter(&count);
+  uint64_t f = freq.QuadPart > 0 ? (uint64_t)freq.QuadPart : 1000ULL, c = (uint64_t)count.QuadPart;
+  return (c / f) * UINT64_C(1000000000) + ((c % f) * UINT64_C(1000000000)) / f;
+#else
+  struct timespec now;
+  return clock_gettime(CLOCK_MONOTONIC, &now) == 0
+             ? (uint64_t)now.tv_sec * UINT64_C(1000000000) + (uint64_t)now.tv_nsec
+             : 0;
+#endif
+}
+int64_t fiber_test_clock_now(void) { return fiber_test_monotonic_millis(); }
+void fiber_test_clock_freeze(int64_t tick) {
+  atomic_store(&deadline_test_hook, NULL);
+  atomic_store(&deadline_test_live_since, -1);
+  atomic_store(&deadline_test_tick, tick);
+}
+void fiber_test_clock_unfreeze(void) { fiber_test_clock_freeze(-1); }
 
 // fiber_cleanup_results reclaims the fibers whose handles died without
 // touching a fiber a handle still holds: the runtime stays fully usable.

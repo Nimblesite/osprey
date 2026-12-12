@@ -22,9 +22,23 @@ static struct timespec span_of(int64_t milliseconds) {
 static void sleep_for(int64_t milliseconds) {
 #if OSP_ONE_THREAD
   osp_one_thread_sleep(milliseconds > INT64_MAX / 1000000 ? INT64_MAX : milliseconds * 1000000);
+#elif defined(_WIN32)
+  LARGE_INTEGER freq, start, now;
+  QueryPerformanceFrequency(&freq);
+  QueryPerformanceCounter(&start);
+  uint64_t qpc_freq = freq.QuadPart > 0 ? (uint64_t)freq.QuadPart : 1000ULL;
+  uint64_t wait_ticks = fiber_qpc_ms_to_ticks(milliseconds, qpc_freq);
+  uint64_t target = wait_ticks > UINT64_MAX - (uint64_t)start.QuadPart
+                        ? UINT64_MAX
+                        : (uint64_t)start.QuadPart + wait_ticks;
+  for (;;) {
+    QueryPerformanceCounter(&now);
+    if ((uint64_t)now.QuadPart >= target) return;
+    int64_t left_ms = fiber_qpc_ticks_to_ms_ceil(target - (uint64_t)now.QuadPart, qpc_freq);
+    Sleep((DWORD)(left_ms > (int64_t)UINT32_MAX ? UINT32_MAX : left_ms));
+  }
 #else
   struct timespec span = span_of(milliseconds);
-#if defined(__linux__)
   struct timespec until;
   if (clock_gettime(CLOCK_MONOTONIC, &until) == 0) {
     until.tv_sec += span.tv_sec;
@@ -33,11 +47,29 @@ static void sleep_for(int64_t milliseconds) {
       until.tv_sec += 1;
       until.tv_nsec -= 1000000000L;
     }
+#if defined(__linux__)
     while (clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &until, NULL) == EINTR) {
     }
     return;
-  }
+#else
+    for (;;) {
+      struct timespec now;
+      if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) break;
+      if (now.tv_sec > until.tv_sec ||
+          (now.tv_sec == until.tv_sec && now.tv_nsec >= until.tv_nsec)) {
+        return;
+      }
+      struct timespec rem;
+      rem.tv_sec = until.tv_sec - now.tv_sec;
+      rem.tv_nsec = until.tv_nsec - now.tv_nsec;
+      if (rem.tv_nsec < 0) {
+        rem.tv_sec -= 1;
+        rem.tv_nsec += 1000000000L;
+      }
+      (void)nanosleep(&rem, NULL);
+    }
 #endif
+  }
   while (nanosleep(&span, &span) == -1 && errno == EINTR) {
   }
 #endif

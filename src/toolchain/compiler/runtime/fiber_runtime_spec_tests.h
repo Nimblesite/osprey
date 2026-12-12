@@ -292,10 +292,35 @@ static const struct {
                    {1, true}, {2, true}, {5, true}, {10, true}};
 
 static void check_sleep(int64_t ms, bool blocks) {
-  uint64_t started = osp_monotonic_ms();
+  uint64_t started_ns = fiber_test_monotonic_ns();
   assert(fiber_sleep(ms) == 0 && "the runtime's status is 0");
-  uint64_t elapsed = osp_monotonic_ms() - started;
-  assert(blocks ? elapsed >= (uint64_t)ms : elapsed < SLEEP_SLACK_MS);
+  uint64_t elapsed_ns = fiber_test_monotonic_ns() - started_ns;
+  assert(blocks ? elapsed_ns >= (uint64_t)ms * UINT64_C(1000000)
+                : elapsed_ns < (uint64_t)SLEEP_SLACK_MS * UINT64_C(1000000));
+}
+
+// Verify portable 64-bit QPC tick conversion (no __int128) across frequencies and saturation.
+#include "fiber_deadline.h"
+static void check_qpc_portable_scaling(void) {
+  const uint64_t freqs[] = {1000ULL, 3579545ULL, 10000000ULL, 1000000000ULL};
+  const int64_t budgets[] = {1, 5, 20, 500, 1000, 60000, INT64_MAX};
+  for (size_t i = 0; i < sizeof freqs / sizeof freqs[0]; i++) {
+    uint64_t f = freqs[i];
+    assert(fiber_qpc_ms_to_ticks(0, f) == 0 && fiber_qpc_ms_to_ticks(-5, f) == 0);
+    assert(fiber_qpc_ticks_to_ms_ceil(0, f) == 0 && fiber_qpc_ticks_to_ms_ceil(1, f) == 1);
+    assert(fiber_qpc_ticks_to_ms_ceil(fiber_qpc_ms_to_ticks(1000, f), f) == 1000);
+    for (size_t j = 0; j < sizeof budgets / sizeof budgets[0]; j++) {
+      uint64_t ticks = fiber_qpc_ms_to_ticks(budgets[j], f);
+#ifdef __SIZEOF_INT128__
+      __uint128_t ref = ((__uint128_t)(uint64_t)budgets[j] * f + 999ULL) / 1000ULL;
+      assert(ticks == (ref > UINT64_MAX ? UINT64_MAX : (uint64_t)ref));
+      __uint128_t ref_ms = ((__uint128_t)ticks * 1000ULL + f - 1ULL) / f;
+      assert(fiber_qpc_ticks_to_ms_ceil(ticks, f) ==
+             (ref_ms > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)ref_ms));
+#endif
+    }
+    assert(fiber_qpc_ticks_to_ms_ceil(UINT64_MAX, f) >= (int64_t)(UINT64_MAX / f));
+  }
 }
 
 // --- [MEM-FIBER-ISOLATION] ---------------------------------------------------
@@ -312,10 +337,7 @@ static void check_every_await_retains(int64_t awaits) {
   value = NULL;
   void *fiber = fiber_spawn_env_owned(returns_managed, &env, 1);
   assert(fiber != NULL);
-  for (int i = 0; i < COLLECT_POLLS && fiber_done(fiber) != 1; i++) {
-    usleep(COLLECT_POLL_US);
-  }
-  assert(fiber_done(fiber) == 1);
+  wait_fiber_done(fiber);
   env.value = NULL; // the fiber's result is now the block's only owner
   for (int64_t i = 0; i < awaits; i++) {
     int64_t got = fiber_await(fiber);
@@ -349,6 +371,7 @@ void test_fiber_spec_permutations(void) {
   check_yield_forwards_every_word(false);
   check_yield_forwards_every_word(true);
   assert(fiber_set_deterministic_mode(false) == 0);
+  check_qpc_portable_scaling();
   for (size_t i = 0; i < sizeof SLEEP_CASES / sizeof SLEEP_CASES[0]; i++) {
     check_sleep(SLEEP_CASES[i].ms, SLEEP_CASES[i].blocks);
   }

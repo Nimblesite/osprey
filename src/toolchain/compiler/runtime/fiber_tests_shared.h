@@ -43,6 +43,14 @@ long test_alloc_live(void);
 void test_alloc_fail_after(long successes);
 void test_alloc_fail_off(void);
 
+// Cross-TU test clock helpers (fiber_runtime_tests.c): high-resolution
+// monotonic ns for sleep lower bounds and deterministic frozen clock for
+// zero-wait checks.
+uint64_t fiber_test_monotonic_ns(void);
+int64_t fiber_test_clock_now(void);
+void fiber_test_clock_freeze(int64_t tick);
+void fiber_test_clock_unfreeze(void);
+
 // fiber_channel_tests.c
 void test_channel_spec_permutations(void); // fiber_channel_spec_tests.h
 void test_channel_fifo_and_wraparound(void);

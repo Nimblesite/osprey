@@ -6,6 +6,37 @@
 #ifndef OSPREY_FIBER_DEADLINE_H
 #define OSPREY_FIBER_DEADLINE_H
 
+// Overflow-safe portable 64-bit ceil(ms * freq / 1000) for QPC ticks (no __int128).
+static inline uint64_t fiber_qpc_ms_to_ticks(int64_t ms, uint64_t freq) {
+  if (ms <= 0 || freq == 0) return 0;
+  uint64_t u = (uint64_t)ms;
+  uint64_t q = u / 1000ULL, r = u % 1000ULL;
+  if (q > UINT64_MAX / freq) return UINT64_MAX;
+  uint64_t whole = q * freq;
+  uint64_t fq = freq / 1000ULL, fr = freq % 1000ULL;
+  uint64_t rem_q = r * fq;
+  uint64_t rem_r = (r * fr + 999ULL) / 1000ULL;
+  uint64_t rem = rem_r > UINT64_MAX - rem_q ? UINT64_MAX : rem_q + rem_r;
+  return rem > UINT64_MAX - whole ? UINT64_MAX : whole + rem;
+}
+
+// Overflow-safe portable 64-bit ceil(ticks * 1000 / freq) (no __int128).
+static inline int64_t fiber_qpc_ticks_to_ms_ceil(uint64_t ticks, uint64_t freq) {
+  if (ticks == 0 || freq == 0) return 0;
+  uint64_t q = ticks / freq, r = ticks % freq;
+  if (q > (uint64_t)INT64_MAX / 1000ULL) return INT64_MAX;
+  uint64_t whole = q * 1000ULL;
+  uint64_t rem;
+  if (freq <= UINT64_MAX / 1001ULL) {
+    rem = (r * 1000ULL + (freq - 1ULL)) / freq;
+  } else {
+    uint64_t d = freq / 1000ULL;
+    rem = (r + d - 1ULL) / d;
+  }
+  uint64_t total = rem > UINT64_MAX - whole ? UINT64_MAX : whole + rem;
+  return total > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)total;
+}
+
 #if defined(__APPLE__) && !defined(OSPREY_FIBER_TEST_CLOCK)
 #include <mach/mach_time.h>
 
@@ -86,22 +117,20 @@ static inline uint64_t fiber_qpc_now(void) {
 }
 
 static inline uint64_t fiber_qpc_freq(void) {
-  static uint64_t cached = 0;
-  if (cached == 0) {
-    LARGE_INTEGER freq;
-    QueryPerformanceFrequency(&freq);
-    cached = freq.QuadPart > 0 ? (uint64_t)freq.QuadPart : 1000ULL;
-  }
-  return cached;
+  static volatile LONG64 cached = 0;
+  LONG64 freq = InterlockedCompareExchange64(&cached, 0, 0);
+  if (freq > 0) return (uint64_t)freq;
+  LARGE_INTEGER li;
+  QueryPerformanceFrequency(&li);
+  LONG64 measured = li.QuadPart > 0 ? (LONG64)li.QuadPart : 1000LL;
+  InterlockedCompareExchange64(&cached, measured, 0);
+  return (uint64_t)measured;
 }
 
 static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
   uint64_t now = fiber_qpc_now();
   if (budget_ms <= 0) return now;
-  uint64_t freq = fiber_qpc_freq();
-  unsigned __int128 num = (unsigned __int128)(uint64_t)budget_ms * freq;
-  unsigned __int128 ticks = (num + 999ULL) / 1000ULL;
-  uint64_t add = ticks > UINT64_MAX ? UINT64_MAX : (uint64_t)ticks;
+  uint64_t add = fiber_qpc_ms_to_ticks(budget_ms, fiber_qpc_freq());
   return add > UINT64_MAX - now ? UINT64_MAX : now + add;
 }
 
@@ -112,9 +141,7 @@ static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
 static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
   uint64_t now = fiber_qpc_now();
   if (now >= cutoff) return 0;
-  uint64_t freq = fiber_qpc_freq();
-  unsigned __int128 ms = ((unsigned __int128)(cutoff - now) * 1000ULL + freq - 1ULL) / freq;
-  return ms > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)ms;
+  return fiber_qpc_ticks_to_ms_ceil(cutoff - now, fiber_qpc_freq());
 }
 #else
 #if defined(OSPREY_FIBER_TEST_CLOCK)

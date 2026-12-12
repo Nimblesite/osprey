@@ -115,7 +115,7 @@ fn failure(label: &str, run: &bounded::Bounded) -> String {
 /// room for every value, as wasm32 runs a fiber to completion), one
 /// at file scope shared with a fiber that outlives the statement, and 2000
 /// more made, shared and dropped in a loop.
-const SHARED_CHANNELS: &str = "fn produce(box, n) = range(0, n) |> fold(0, fn(sum, i) => {\n  send(box, i)\n  wrapAdd(sum, 1)\n})\nfn consume(box, n) = range(0, n) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(box)))\nfn relay(n) = match Channel(64) {\n  Success { value: box } => {\n    let maker = spawn produce(box, n)\n    let taker = spawn consume(box, n)\n    wrapAdd(await(maker), await(taker))\n  }\n  Failure { error: message } => 0\n}\nfn share(shared) = {\n  let late = spawn recv(shared)\n  send(shared, 7)\n  print(\"${relay(50)} ${relay(3)} ${await(late)} ${range(0, 2000) |> fold(0, fn(sum, _) => wrapAdd(sum, relay(2)))}\")\n}\nmatch Channel(2) {\n  Success { value } => share(value)\n  Failure { error: message } => print(message)\n}\n";
+const SHARED_CHANNELS: &str = "fn produce(box, n) = range(0, n) |> fold(0, fn(sum, i) => {\n  send(box, i)\n  wrapAdd(sum, 1)\n})\nfn consume(box, n) = range(0, n) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(box)))\nfn relay(daemon: DaemonToken, n) = match Channel(64) {\n  Success { value: box } => {\n    let maker = spawnDaemon(daemon) produce(box, n)\n    let taker = spawnDaemon(daemon) consume(box, n)\n    wrapAdd(await(maker), await(taker))\n  }\n  Failure { error: message } => 0\n}\nfn share(daemon: DaemonToken, shared) = {\n  let late = spawnDaemon(daemon) recv(shared)\n  send(shared, 7)\n  print(\"${relay(daemon, 50)} ${relay(daemon, 3)} ${await(late)} ${range(0, 2000) |> fold(0, fn(sum, _) => wrapAdd(sum, relay(daemon, 2)))}\")\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(2) {\n    Success { value } => share(daemon, value)\n    Failure { error: message } => print(message)\n  }\n  0\n}\n";
 const SHARED_CHANNELS_ANSWER: &str = "1275 6 7 6000\n";
 
 /// [CONCURRENCY-CHANNEL-LIFETIME] [MEM-OWNERSHIP-STATIC-HANDLES] A channel is
@@ -218,9 +218,10 @@ fn compiled_run(
     run
 }
 
-/// Twenty fibers each left waiting on a channel only it can name, then enough
-/// time for every one to block before `main` ends.
-const STRANDED_FIBERS: &str = "fn strand() = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawn wrapAdd(recv(box), 1)\n    1\n  }\n  Failure { error: message } => 0\n}\nlet stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand()))\nsleep(300)\nprint(\"${stranded}\")\n";
+/// Twenty fibers each signal readiness on `ready` immediately before parking on
+/// a channel only it can name; `main` observes all 20 signals before exiting so
+/// every fiber is started and blocked regardless of scheduler load.
+const STRANDED_FIBERS: &str = "fn strand(daemon: DaemonToken, ready) = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawnDaemon(daemon) {\n      send(ready, 1)\n      wrapAdd(recv(box), 1)\n    }\n    1\n  }\n  Failure { error: message } => 0\n}\nfn main(daemon: DaemonToken) = match Channel(20) {\n  Success { value: ready } => {\n    let stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand(daemon, ready)))\n    let _ = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(ready)))\n    sleep(100)\n    print(\"${stranded}\")\n    0\n  }\n  Failure { error: message } => {\n    print(message)\n    1\n  }\n}\n";
 const STRANDED_REPORT: &str = "fiber(s) blocked for ever: only blocked fibers can reach the channel each waits on [CONCURRENCY-DEADLOCK]";
 
 /// [CONCURRENCY-DEADLOCK] A fiber waiting on a channel that only waiting fibers
