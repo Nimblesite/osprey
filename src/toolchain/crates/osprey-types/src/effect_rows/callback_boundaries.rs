@@ -18,6 +18,8 @@ pub(super) enum Boundary {
     /// A `spawn` with no deadline that is no daemon worker: it may not `div`.
     UntimedSpawn,
     Finally,
+    /// A handler arm: it may not `div`.
+    Arm,
 }
 
 /// Per-function parameter-dependent summaries of what crosses one boundary.
@@ -32,6 +34,7 @@ pub(in crate::effect_rows) struct BoundaryContext<'a> {
     spawned: Forwarded,
     untimed: Forwarded,
     finally: Forwarded,
+    arms: Forwarded,
 }
 
 struct CallSite<'a> {
@@ -55,6 +58,7 @@ impl<'a> BoundaryContext<'a> {
             spawned: forwarded_summaries(analyzer, Boundary::Spawn),
             untimed: forwarded_summaries(analyzer, Boundary::UntimedSpawn),
             finally: forwarded_summaries(analyzer, Boundary::Finally),
+            arms: forwarded_summaries(analyzer, Boundary::Arm),
         }
     }
 
@@ -71,6 +75,7 @@ impl<'a> BoundaryContext<'a> {
             Boundary::Spawn => &self.spawned,
             Boundary::UntimedSpawn => &self.untimed,
             Boundary::Finally => &self.finally,
+            Boundary::Arm => &self.arms,
             Boundary::Callback => &self.forwarded,
         };
         let crossing = Crossing {
@@ -194,18 +199,23 @@ fn boundary_rows(
         (Boundary::Callback, _) => {
             return collect_expression_callbacks(crossing, expression, scope, env);
         }
-        (Boundary::Spawn, Expr::Spawn { body, .. }) => Some(body.as_ref()),
+        (Boundary::Spawn, Expr::Spawn { body, .. }) => vec![body.as_ref()],
         (
             Boundary::UntimedSpawn,
             Expr::Spawn {
                 body,
                 deadline: None,
             },
-        ) if !super::daemon_worker(body) => Some(body.as_ref()),
-        (Boundary::Finally, Expr::Handler { finally, .. }) => finally.as_deref(),
-        _ => None,
+        ) if !super::daemon_worker(body) => vec![body.as_ref()],
+        (Boundary::Finally, Expr::Handler { finally, .. }) => {
+            finally.iter().map(Box::as_ref).collect()
+        }
+        (Boundary::Arm, Expr::Handler { arms, .. }) => arms.iter().map(|arm| &arm.body).collect(),
+        _ => Vec::new(),
     };
-    let direct = crossed.map(|body| (crossing.analyzer.expression(body, scope, env), None));
+    let direct = crossed
+        .into_iter()
+        .map(|body| (crossing.analyzer.expression(body, scope, env), None));
     let forwarded = call_site(expression, scope, env)
         .map_or_else(Vec::new, |site| forwarded_call_rows(crossing, &site));
     direct.into_iter().chain(forwarded).collect()

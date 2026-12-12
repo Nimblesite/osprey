@@ -16,7 +16,7 @@ pub(super) fn validate_handler_arms(
     env: &CallableEnv,
     errors: &mut Vec<TypeError>,
 ) {
-    let (analyzer, axis) = (context.analyzer, context.axis);
+    let analyzer = context.analyzer;
     validate_gpu_kernel(analyzer, expression, scope, env, errors);
     if let Expr::Block {
         statements,
@@ -33,6 +33,33 @@ pub(super) fn validate_handler_arms(
         }
         return;
     }
+    if matches!(expression, Expr::Handler { .. }) {
+        validate_handler_site(context, expression, scope, env, errors);
+        return;
+    }
+    if let Expr::Match { value, arms } = expression {
+        validate_handler_arms(context, value, scope, env, errors);
+        for (arm, local) in analyzer.arm_environments(value, arms, scope, env) {
+            validate_handler_arms(context, &arm.body, scope, &local, errors);
+        }
+        return;
+    }
+    validate_crossings(context, expression, scope, env, errors);
+    walk_children(expression, |child| {
+        validate_handler_arms(context, child, scope, env, errors);
+    });
+}
+
+/// A `handle` expression: its arms must finish and keep their multiplicity,
+/// a static handler stays static, and its `finally` crosses nothing.
+fn validate_handler_site(
+    context: &BoundaryContext<'_>,
+    expression: &Expr,
+    scope: &[String],
+    env: &CallableEnv,
+    errors: &mut Vec<TypeError>,
+) {
+    let (analyzer, axis) = (context.analyzer, context.axis);
     if let Expr::Handler {
         effect,
         arms,
@@ -97,15 +124,18 @@ pub(super) fn validate_handler_arms(
             }
             errors.extend(at.crossing_errors(&row, cleanup_pos, FINALLY));
         }
-        return;
     }
-    if let Expr::Match { value, arms } = expression {
-        validate_handler_arms(context, value, scope, env, errors);
-        for (arm, local) in analyzer.arm_environments(value, arms, scope, env) {
-            validate_handler_arms(context, &arm.body, scope, &local, errors);
-        }
-        return;
-    }
+}
+
+/// A `spawn`, a C callback, or a call handing a function across one of them
+/// or into a `finally` clause or handler arm ([ERR-FIBER], [ERR-DEADLINE]).
+fn validate_crossings(
+    context: &BoundaryContext<'_>,
+    expression: &Expr,
+    scope: &[String],
+    env: &CallableEnv,
+    errors: &mut Vec<TypeError>,
+) {
     let at = Crossing {
         context,
         scope,
@@ -131,9 +161,11 @@ pub(super) fn validate_handler_arms(
         }
     }
     let finally_div = div_message(FINALLY.0);
+    let arm_div = div_message("A handler arm");
     for (boundary, message) in [
         (Boundary::UntimedSpawn, UNTIMED_DIV_SPAWN),
         (Boundary::Finally, finally_div.as_str()),
+        (Boundary::Arm, arm_div.as_str()),
     ] {
         let rows = context.forwarded_rows(boundary, expression, scope, env);
         errors.extend(
@@ -142,9 +174,6 @@ pub(super) fn validate_handler_arms(
                 .map(|(_, pos)| TypeError::new(message).with_pos(pos)),
         );
     }
-    walk_children(expression, |child| {
-        validate_handler_arms(context, child, scope, env, errors);
-    });
 }
 
 /// What a boundary check reads the crossing expression's row with.

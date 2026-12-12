@@ -145,7 +145,7 @@ boxedSpin b = match b
 
 boxedWorker () = await (spawn (boxedSpin (SpinBox(boxedSpin = 0))))
 
-(** A helper whose untimed `spawn` or `finally` runs the function it is handed
+(** A helper whose untimed `spawn`, `finally` or handler arm runs the function it is handed
     passes `div` through its parameter: each call that hands `spin` over is
     rejected, while handing it to a timed `spawn` is accepted. *)
 effect Note
@@ -161,6 +161,12 @@ closedWith work =
         finally => print "closed ${toString (work ())}"
     perform Note.note "forwarded"
 
+armWith work =
+    handle Note
+        note line => print "${line} ${toString (work ())}"
+    perform Note.note "arm"
+
 forwardedDiv () =
     closedWith (\() => spin 1)
+    armWith (\() => spin 1)
     wrapAdd (untimedRun (\() => spin 1)) (timedRun (\() => spin 1))
