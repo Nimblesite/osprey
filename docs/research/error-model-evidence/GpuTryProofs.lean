@@ -348,7 +348,21 @@ theorem gpu_8edccd8f6_nonsticky_overwrites_first_fault :
     (evalNaiveTry (fun _ => .int 0) exprOverwriteKill).1 = .resErr .divideByZero ∧
     evalHost emptyBufs defaultFStep (fun _ => .int 0) (.tryExpr exprOverwriteKill) ≠
       .ok (evalNaiveTry (fun _ => .int 0) exprOverwriteKill).1 := by
-  decide
+  have bound : i64Max < i64Max + 1 := Int.lt_add_of_pos_right i64Max (Int.ofNat_lt.mpr (Nat.zero_lt_succ 0))
+  have noFit : inI64 (i64Max + 1) = false := by
+    unfold inI64
+    exact decide_eq_false (fun h => Int.not_le.mpr bound h.2)
+  have addFault : checkedAdd i64Max 1 = .fault .overflow := by
+    simp only [checkedAdd, noFit, Bool.false_eq_true, if_false]
+  have host : evalHost emptyBufs defaultFStep (fun _ => .int 0) (.tryExpr exprOverwriteKill) = .ok (.resErr .overflow) := by
+    simp only [exprOverwriteKill, evalHost, KVal.asInt, evalBinArith, addFault]
+  have device : (evalNaiveTry (fun _ => .int 0) exprOverwriteKill).1 = .resErr .divideByZero := by
+    simp only [exprOverwriteKill, evalNaiveTry, evalNaiveArith, naiveOp, evalBinArith, addFault]
+    rfl
+  refine ⟨host, device, ?_⟩
+  rw [host, device]
+  intro h
+  cases h
 
 -- KILL THEOREM 2: 8edccd8f6's non-short-circuiting GPU enters `fold(range(...))`
 -- on a fake `0` bound after `i64Min - 1` overflows, executing 50 iterations
