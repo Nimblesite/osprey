@@ -408,3 +408,17 @@ fn named(named: int) -> int = match named {
 
 fn dottedWorker() = await(spawn dotted(1))
 fn namedWorker() = await(spawn named(1))
+
+// Recursion inside a `select` arm is unresolved, so `polled` stays `div` and
+// its untimed `spawn` is rejected. `drained` only waits, so its spawn is accepted.
+fn polled(c) = select {
+    recv(c) => polled(c)
+    _ => 0
+}
+
+fn drained(c) = select {
+    recv(c) => 1
+    timeout(5) => 0
+}
+
+fn selectWorkers(c) = "${await(spawn polled(c))} ${await(spawn drained(c))}"
