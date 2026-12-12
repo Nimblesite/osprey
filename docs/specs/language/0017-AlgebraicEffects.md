@@ -361,13 +361,8 @@ arm also excludes `div`; the resumed body's `div` belongs to the handler
 expression. See [`finallyAdmissible`](../../research/error-model-evidence/DocAuditProofs.lean)
 and `finally_rule_matches_the_kernel_model`.
 
-Nested finalizers execute inner to outer, once each.
-
-Runtime handlers register their cleanup on a per-thread finalizer stack before
-the activation starts. Normal completion runs the top entry after the return
-clause. A dropped continuation unwinds the stack inner to outer as its body
-thread exits. Each entry runs once either way. A compile-time handler's cleanup
-is discharged into the program as `let answer = body; cleanup; answer`.
+Nested finalizers execute inner to outer. A compile-time handler discharges its
+cleanup into the program as `let answer = body; cleanup; answer`.
 
 ## Runtime transport obligations
 
@@ -508,7 +503,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## Multiplicity — [MULTI-AXIS]
 
-`[MULTI-DEFERRED]` **Multishot is a non-goal.** The `many` and `replayable` keywords are removed in every flavor: `control many` is a compile error that names the operation and says to use `control`, and `replayable`, which only governs replay, is rejected the same way. Bare `control` is valid and means `once` (proved in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) `control_many_rejected_every_flavor`, `replayable_rejected_every_flavor`, `bare_control_equals_control_once`; the shipped `modifier_error` is modelled row for row by `shipped_many_rejected_first`, `shipped_replayable_rejected`, `shipped_accepted_never_many`, `shipped_bare_control_is_control_once` and `shipped_existing_rules_unchanged`, and pinned to that model by the 48-input test `modifier_error_matches_the_kernel_model`; and [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `every_target_rejects_many`). Every rule below about `many`, reusable continuations and replay describes a possible future design. Do not implement, extend or test it; delete `many` support where it exists. Only `abort` and `once` are in force.
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. A compile error names the operation and says to use `control`. Bare `control` is valid and means `once`. See the [modifier model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) and `modifier_error_matches_the_kernel_model`. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
 
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 
@@ -666,8 +661,8 @@ The [archived examples](../../research/error-model-evidence/probes/probe_many_ac
 
 ## References — [STAGE-RESEARCH]
 
-- [Plotkin and Pretnar, *Handling Algebraic Effects*, LMCS 2013](https://arxiv.org/abs/1312.1399). Exception operations discard the continuation, and a handler's return clause answers normal completion.
-- [Xie and Leijen, *Generalized Evidence Passing for Effect Handlers*, ICFP 2021](https://doi.org/10.1145/3473576). Evidence passing for dispatch to the active handler.
+- Exception operations discard the continuation, and a handler's return clause answers normal completion. [Plotkin and Pretnar, *Handling Algebraic Effects*, LMCS 2013](https://arxiv.org/abs/1312.1399).
+- Evidence passing for dispatch to the active handler. [Xie and Leijen, *Generalized Evidence Passing for Effect Handlers*, ICFP 2021](https://doi.org/10.1145/3473576).
 - [Koka handbook: effect handlers](https://koka-lang.github.io/koka/doc/book.html#sec-handlers): operation modes, handler abstraction, masking, reusable resumptions and finalization.
 - [OCaml Effect.Deep](https://ocaml.org/manual/5.3/api/Effect.Deep.html): typed handlers and affine continuations.
 - [Effekt handlers](https://effekt-lang.org/docs/concepts/effect-handlers): scoped capability interpretation.
