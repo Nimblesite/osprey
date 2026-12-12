@@ -1,0 +1,15 @@
+// osprey: flavor=ml
+// [ERR-FIBER] [FFI-CALLBACKS] No control operation crosses a C callback,
+// exactly as in Default: the unhandled `Ask.ask` in `asking` is rejected.
+effect Ask
+    control ask : Unit => int
+
+extern register_callback (callback : int -> int) (token : int) -> int
+
+asking : int -> int
+asking n = wrapAdd n (perform Ask.ask ())
+
+main () =
+    handle Ask
+        ask => resume 3
+    print "${register_callback asking 1}"

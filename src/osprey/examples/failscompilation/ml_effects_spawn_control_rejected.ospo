@@ -1,0 +1,12 @@
+// osprey: flavor=ml
+// [ERR-FIBER] No control operation crosses `spawn`, exactly as in Default:
+// the unhandled `Ask.ask` in the worker is rejected.
+effect Ask
+    control ask : Unit => int
+
+asked () = await (spawn perform Ask.ask ())
+
+main () =
+    handle Ask
+        ask => resume 3
+    print "${asked ()}"

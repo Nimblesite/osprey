@@ -1,8 +1,8 @@
 //! Effect row check.
 use super::reports::{CheckedEffects, LibraryExports};
 use super::{
-    clear_verdicts, converge, entry_errors, file_scope_env, full_application, requirement_name,
-    specialize_argument, validate_arithmetic_initializers, validate_handler_arms,
+    anchor_since, clear_verdicts, converge, entry_errors, file_scope_env, full_application,
+    requirement_name, specialize_argument, validate_arithmetic_initializers, validate_handler_arms,
     validate_statement_handlers, Analyzer, BTreeSet, CallableEnv, Expr, Function, Index, Instances,
     Position, Program, Summary, TypeError,
 };
@@ -204,6 +204,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
                 );
             }
         }
+        let reported = errors.len();
         validate_handler_arms(
             &analyzer,
             &axis,
@@ -212,6 +213,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
             &analyzer.scoped_env(&function.parameters),
             &mut errors,
         );
+        anchor_since(&mut errors, reported, function.position);
     }
     let mut top_level_env = CallableEnv::default();
     validate_statement_handlers(

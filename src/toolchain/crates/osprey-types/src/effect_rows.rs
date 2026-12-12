@@ -63,7 +63,7 @@ use validate::{entry_errors, validate_arithmetic_initializers, validate_statemen
 mod gpu;
 use gpu::{gpu_kernel_slot, validate_gpu_kernel};
 mod validate_handlers;
-use validate_handlers::validate_handler_arms;
+use validate_handlers::{anchor_since, validate_handler_arms};
 mod data_shapes;
 mod reachability;
 pub(crate) use data_shapes::data_types;

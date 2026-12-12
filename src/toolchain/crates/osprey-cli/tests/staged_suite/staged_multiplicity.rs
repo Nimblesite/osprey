@@ -433,3 +433,50 @@ fn never_bottom_rule_matches_the_kernel_model() {
     }
     assert_eq!(checked, 18);
 }
+
+#[test]
+fn boundary_rules_match_the_kernel_model() {
+    // [ERR-FIBER] `spawnAdmissible` and `cCallbackAdmissible` in
+    // docs/research/error-model-evidence/DocAuditProofs.lean: a `spawn` body or
+    // a C callback may still need a value operation, but an unhandled `abort`
+    // or `once` (bare `control` is `once`) is rejected even under a handler
+    // around it, and the same operation handled inside is not.
+    let mut checked = 0;
+    for (modifier, result, admissible) in [
+        ("", "int", true),
+        ("control", "int", false),
+        ("control once", "int", false),
+        ("control abort", "never", false),
+    ] {
+        for inside in [false, true] {
+            let body = if inside {
+                "{ handle Op { go => 0 } perform Op.go() }"
+            } else {
+                "perform Op.go()"
+            };
+            for (crossing, rejection) in [
+                (
+                    format!("await(spawn {body})"),
+                    "The `spawn` body performs `Op.go`",
+                ),
+                (
+                    format!("register(fn(n: int) -> int => {body}, 1)"),
+                    "The C callback performs `Op.go`",
+                ),
+            ] {
+                let source = format!(
+                    "effect Op {{ {modifier} go: fn() -> {result} }}\nextern fn register(cb: fn(int) -> int, token: int) -> int\nfn main() = {{\nhandle Op {{ go => 1 }}\nprint(\"${{{crossing}}}\")\n}}\n"
+                );
+                let found = staging::diagnostics(&source, Flavor::Default);
+                let case = format!("`{modifier}` inside={inside} {crossing}");
+                assert_eq!(
+                    found.contains(rejection),
+                    !(admissible || inside),
+                    "{case}: {found}"
+                );
+                checked += 1;
+            }
+        }
+    }
+    assert_eq!(checked, 16);
+}

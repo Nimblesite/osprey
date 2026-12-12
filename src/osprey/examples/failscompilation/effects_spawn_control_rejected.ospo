@@ -1,0 +1,11 @@
+// [ERR-FIBER] No control operation crosses `spawn`: the worker runs on its
+// own fiber, so the `Ask` handler around the `spawn` cannot answer it.
+// Handling `Ask` inside the spawned body would be accepted.
+effect Ask { control ask: fn() -> int }
+
+fn asked() = await(spawn perform Ask.ask())
+
+fn main() = {
+    handle Ask { ask => resume(3) }
+    print("${asked()}")
+}

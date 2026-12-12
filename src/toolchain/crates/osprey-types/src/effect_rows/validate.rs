@@ -80,13 +80,21 @@ pub(super) fn validate_statement_handlers(
 ) {
     for statement in statements {
         let value = match statement {
-            Stmt::Let { value, .. } | Stmt::Assignment { value, .. } | Stmt::Expr { value, .. } => {
-                Some(value)
+            Stmt::Let {
+                value, position, ..
             }
+            | Stmt::Assignment {
+                value, position, ..
+            }
+            | Stmt::Expr {
+                value, position, ..
+            } => Some((value, *position)),
             _ => None,
         };
-        if let Some(value) = value {
+        if let Some((value, position)) = value {
+            let reported = errors.len();
             validate_handler_arms(analyzer, axis, value, scope, env, errors);
+            super::validate_handlers::anchor_since(errors, reported, position);
         }
         match statement {
             Stmt::Let { name, value, .. } | Stmt::Assignment { name, value, .. } => {

@@ -157,7 +157,7 @@ fn nested_pattern_bindings_have_independent_arm_scopes() {
 fn handlers_and_fibers_preserve_outer_captures() {
     reports(
         Flavor::Default,
-        "effect Pick { control choose: fn(int, int) -> int }\nfn work(seed) = {\n    handle Pick {\n        choose first second => resume(first)\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = work(7)\n",
+        "effect Pick { choose: fn(int, int) -> int }\nfn work(seed) = {\n    handle Pick {\n        choose first second => first\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = work(7)\n",
         &[(
             "unused-handler-parameter",
             "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",

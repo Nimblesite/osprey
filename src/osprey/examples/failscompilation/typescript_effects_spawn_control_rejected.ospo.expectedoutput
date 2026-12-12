@@ -1,0 +1,1 @@
+8:0: The `spawn` body performs `Ask.ask`, a control operation, but no handler crosses into the new fiber. Handle `Ask` inside the `spawn` body, or make `ask` a value operation.

@@ -10,7 +10,7 @@ static effect Scale {
 
 effect Audit {
     /// Runtime note, dispatched through the handler stack as it always has been.
-    control note: fn(string) -> Unit
+    note: fn(string) -> Unit
 }
 
 /// The shared definition. No annotation names a stage, a row or a type.
@@ -39,7 +39,6 @@ let dynamicTotal = exactArithmetic(fn() => {
     handle Audit {
         note message => {
             trail = "${trail}[${message}]"
-            resume()
         }
     }
     twice(counted, 0)
@@ -60,9 +59,7 @@ fn fiberLabel() = await(spawn liveLabel())
 fn reactiveFibersAndContinuations() = {
     mut log = ""
     handle Audit {
-        note message => { log = "${log}${message}"
-            resume()
-        }
+        note message => { log = "${log}${message}" }
     }
     let first = {
         handle static Live<int> { read => 3 }

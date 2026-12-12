@@ -9,7 +9,7 @@ static effect Scale
 
 effect Audit
     (** Runtime note, dispatched through the handler stack as it always has been. *)
-    control note : string => Unit
+    note : string => Unit
 
 (** The shared definition. No annotation names a stage, a row or a type. *)
 twice f x = f (f x)
@@ -36,7 +36,6 @@ dynamicTotal =
         handle Audit
             note message =>
                 trail := "${trail}[${message}]"
-                resume ()
         twice counted 0)
 
 test "one unannotated function serves both stages in one program" (\() => exactArithmetic ((\() => checkAll "stage polymorphism" [
@@ -56,7 +55,6 @@ reactiveFibersAndContinuations () =
     handle Audit
         note message =>
             log := "${log}${message}"
-            resume ()
     first =
         handle static Live<int>
             read => 3

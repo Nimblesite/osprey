@@ -1,7 +1,7 @@
 //! Effect row validate handlers.
 use super::{
     validate_gpu_kernel, validate_statement_handlers, walk_children, Analyzer, CallableEnv, Expr,
-    TypeError,
+    Summary, TypeError,
 };
 
 pub(super) fn validate_handler_arms(
@@ -69,39 +69,134 @@ pub(super) fn validate_handler_arms(
             validate_handler_arms(analyzer, axis, clause, scope, env, errors);
         }
         if let Some(cleanup) = finally {
-            errors.extend(finally_control_errors(
-                analyzer, axis, cleanup, scope, env, *position,
-            ));
+            let at = Crossing {
+                analyzer,
+                axis,
+                scope,
+                env,
+            };
+            errors.extend(at.control_errors(&at.row(cleanup), *position, finally_message));
         }
         return;
+    }
+    let at = Crossing {
+        analyzer,
+        axis,
+        scope,
+        env,
+    };
+    if let Expr::Spawn { body, .. } = expression {
+        errors.extend(at.control_errors(&at.row(body), None, spawn_message));
+    }
+    for row in callback_rows(&at, expression) {
+        errors.extend(at.control_errors(&row, None, callback_message));
     }
     walk_children(expression, |child| {
         validate_handler_arms(analyzer, axis, child, scope, env, errors);
     });
 }
 
-/// A `finally` whose row still needs a control operation could stop early or
-/// suspend while it cleans up. Implements [EFFECTS-FINALLY-TOTAL].
-fn finally_control_errors(
-    analyzer: &Analyzer<'_>,
-    axis: &crate::multiplicity::OperationAxis,
-    cleanup: &Expr,
-    scope: &[String],
-    env: &CallableEnv,
-    position: Option<osprey_ast::Position>,
-) -> Vec<TypeError> {
-    let row = analyzer.expression(cleanup, scope, env);
-    row.required
+/// What a boundary check reads the crossing expression's row with.
+struct Crossing<'a, 'b> {
+    analyzer: &'a Analyzer<'b>,
+    axis: &'a crate::multiplicity::OperationAxis,
+    scope: &'a [String],
+    env: &'a CallableEnv,
+}
+
+impl Crossing<'_, '_> {
+    fn row(&self, expression: &Expr) -> Summary {
+        self.analyzer.expression(expression, self.scope, self.env)
+    }
+
+    /// A control operation still needed where no handler can follow: one in
+    /// `finally` could stop cleanup early or suspend it
+    /// ([EFFECTS-FINALLY-TOTAL]); one in a `spawn` body or a C callback would
+    /// reach for a handler on another fiber or through a C frame ([ERR-FIBER]).
+    fn control_errors(
+        &self,
+        row: &Summary,
+        position: Option<osprey_ast::Position>,
+        message: fn(&str, &str) -> String,
+    ) -> Vec<TypeError> {
+        row.required
+            .iter()
+            .filter(|need| self.axis.is_control(&need.effect, &need.operation))
+            .map(|need| TypeError::new(message(&need.effect, &need.operation)).with_pos(position))
+            .collect()
+    }
+}
+
+/// The rows of invoking each named function or capture-free lambda an
+/// `extern` call hands to C ([FFI-CALLBACKS]).
+fn callback_rows(at: &Crossing<'_, '_>, expression: &Expr) -> Vec<Summary> {
+    let Expr::Call {
+        function,
+        arguments,
+        ..
+    } = expression
+    else {
+        return Vec::new();
+    };
+    let Expr::Identifier(name) = function.as_ref() else {
+        return Vec::new();
+    };
+    if at.analyzer.index.extern_totality(at.scope, name).is_none() {
+        return Vec::new();
+    }
+    arguments
         .iter()
-        .filter(|need| axis.is_control(&need.effect, &need.operation))
-        .map(|need| {
-            let (effect, operation) = (&need.effect, &need.operation);
-            TypeError::new(format!(
-                "The `finally` clause performs `{effect}.{operation}`, a control operation, so cleanup could stop early or suspend. Handle `{effect}` inside the clause, or make `{operation}` a value operation."
-            ))
-            .with_pos(position)
-        })
+        .filter_map(|callback| invoked(at, callback))
+        .map(|call| at.row(&call))
         .collect()
+}
+
+/// `callback(0, …)`: a call of the callback with one placeholder per
+/// parameter, whose row is what C may run.
+fn invoked(at: &Crossing<'_, '_>, callback: &Expr) -> Option<Expr> {
+    let arity = match callback {
+        Expr::Lambda { parameters, .. } => parameters.len(),
+        Expr::Identifier(name) => {
+            let id = at.analyzer.index.resolve(at.scope, name)?;
+            at.analyzer.index.functions.get(id)?.parameters.len()
+        }
+        _ => return None,
+    };
+    Some(Expr::Call {
+        function: Box::new(callback.clone()),
+        arguments: vec![Expr::Integer(0); arity],
+        named_arguments: Vec::new(),
+    })
+}
+
+fn finally_message(effect: &str, operation: &str) -> String {
+    format!(
+        "The `finally` clause performs `{effect}.{operation}`, a control operation, so cleanup could stop early or suspend. Handle `{effect}` inside the clause, or make `{operation}` a value operation."
+    )
+}
+
+fn callback_message(effect: &str, operation: &str) -> String {
+    format!(
+        "The C callback performs `{effect}.{operation}`, a control operation, but no handler crosses a C frame. Handle `{effect}` inside the callback, or make `{operation}` a value operation."
+    )
+}
+
+fn spawn_message(effect: &str, operation: &str) -> String {
+    format!(
+        "The `spawn` body performs `{effect}.{operation}`, a control operation, but no handler crosses into the new fiber. Handle `{effect}` inside the `spawn` body, or make `{operation}` a value operation."
+    )
+}
+
+/// Anchor each error reported since `from` that has no position of its own at
+/// the statement or function that holds it ([TYPE-ERROR-LOCATED]).
+pub(super) fn anchor_since(
+    errors: &mut [TypeError],
+    from: usize,
+    position: Option<osprey_ast::Position>,
+) {
+    for error in errors.iter_mut().skip(from) {
+        error.position = error.position.or(position);
+    }
 }
 
 // Fail closed rather than bind future operations to the construction handler.

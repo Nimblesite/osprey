@@ -176,12 +176,13 @@ silentR =
         0)
 print ("regions prod=" + toString prodR + " silent=" + toString silentR)
 
-(** (3) Two fibers perform concurrently into ONE resuming handler: each perform
-    claims the op channel exclusively, so the answers stay deterministic — this
-    locks the fiber-perform race fix ([EFFECTS-FIBER-PERFORM]). *)
+(** (3) Two fibers perform concurrently into ONE handler: each perform claims
+    the op channel exclusively, so the answers stay deterministic — this locks
+    the fiber-perform race fix ([EFFECTS-FIBER-PERFORM]). `get` is a value
+    operation: no control operation crosses `spawn` ([ERR-FIBER]). *)
 effect Gift
     (** Request the value awarded for `seed`. *)
-    control get : int => int
+    get : int => int
 
 ask tag = perform Gift.get tag
 
@@ -201,7 +202,7 @@ giftTally work =
             turns := turns + 1
             tagSum := tagSum + tag
             tagProduct := tagProduct * tag
-            resume ((tag * 10))
+            tag * 10
     GiftTally(answer = work (), turns = turns, tagSum = tagSum, tagProduct = tagProduct)
 
 (** The two-fiber resuming interaction under a Gift region answering `tag * 10`. *)
