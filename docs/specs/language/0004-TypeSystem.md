@@ -673,8 +673,9 @@ otherwise it is a type mismatch rather than a field read from the wrong slot
 (#503). Both are rejected by
 `src/osprey/examples/failscompilation/anonymous_record_where_declared_expected.ospo`.
 Field keys are **bare identifiers**;
-that is what separates a record from a map literal, whose keys are string or
-expression values (`{ "Dave": 28 }`). A brace literal with no fields is the
+that is what separates a record from a map literal, whose keys are strings,
+written literally or computed (`{ "Dave": 28 }`); any other key is rejected
+with its type (`src/osprey/examples/failscompilation/map_non_string_key.ospo`). A brace literal with no fields is the
 empty map, not the empty record.
 
 ML writes the same nonempty anonymous row with `=` separators: `origin = { x = 0, y = 0 }`. Nested fields and captures retain the actual record layout through projection; an unnamed inferred row must not erase the concrete layout identity needed for a later field access. Both-flavor `record_update_basic` assertions pin this behavior.
