@@ -13,6 +13,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one reaches it ([PROOF-COVERAGE-IR]). Tick the box in the same commit.
 - Start implementation after all three TMC reviewers accept the same spec revision. Claim a section on TMC and start it when its listed dependencies are complete.
 - Implementation is paused for the Pi audit. All three reviewers must agree on the findings and fixes on TMC before work resumes. Any change to a signed rule needs a fresh proof and example audit and unanimous approval of the revised specs.
+- The three reviewers accepted audit plan `36497d8eb` against spec tree `c2fccc59232c` on TMC (`ed4a21348290d291`, `56f153b172a1a47e`, `b35be37660ced196`). Recursion evidence is in `e2d3c07b8` and the checked example in `4c3881a16`. The IR interpreter findings below need their own unanimous review.
 
 | Order | Section | Needs | Lead |
 | --- | --- | --- | --- |
@@ -101,6 +102,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Docs and gate
 
 - [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) and delete their scope notes.
+- [ ] Validate new `ir_lean` instruction and runtime semantics before counting their proofs. Treat raw `srem MIN, -1` as undefined and invalid shift counts as poison. Interpret signed intrinsic operands at the declared bit width. Track ownership frame identity, live slots and push/pop order, or leave those calls unsupported. Check normal inputs and mutations that remove guards or omit a frame pop. [LLVM Language Reference](https://llvm.org/docs/LangRef.html)
 - [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as specified on `gc`, `arc` and `wasm32`. Prove at least 10.00% of actual compiler-emitted IR with `ir_lean` and the Osprey kernel before release. Ratchet `proof-coverage-floor.json` from the gate's counts and exact proof set. Record translator limitations with the affected item.
 - [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions in `outerRecovery`, `policySweep` and sized-integer `counting`. Keep unchanged goldens, require exact GPU fault kinds and share one fault-checking helper in the test prelude. Bring `effects_runtime.c` and `gpu_device_lib.metal` within the file limit and verify the repository's deslop headroom.
 - [ ] Exercise multishot rejection, explicit Failure matching, capability escape, forbidden boundary effects and sealed Arith through the LSP in each flavor that supports the corresponding surface. Check diagnostic severity, span and remedy.
