@@ -1,1 +1,3 @@
-9:32: The `spawn` body performs `Ask.ask`, a control operation, but no handler crosses into the new fiber. Handle `Ask` inside the `spawn` body, or make `ask` a value operation.
+10:32: The `spawn` body performs `Ask.ask`, a control operation, but no handler crosses into the new fiber. Handle `Ask` inside the `spawn` body, or make `ask` a value operation.
+22:30: The `spawn` body performs `Ask.ask`, a control operation, but no handler crosses into the new fiber. Handle `Ask` inside the `spawn` body, or make `ask` a value operation.
+22:71: The `spawn` body performs `Ask.ask`, a control operation, but no handler crosses into the new fiber. Handle `Ask` inside the `spawn` body, or make `ask` a value operation.

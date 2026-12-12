@@ -1,6 +1,7 @@
 # osprey: flavor=python
 # [ERR-FIBER] No control operation crosses `spawn`, exactly as in Default:
-# the unhandled `Ask.ask` in the worker is rejected.
+# the unhandled `Ask.ask` in the worker is rejected, also when a helper's
+# parameter carries it into the worker, directly or through a second helper.
 @effect
 class Ask:
     @control
@@ -17,5 +18,13 @@ def asked():
     return await_fiber(spawn(lambda: perform(Ask.ask())))
 
 
+def on_fiber(work):
+    return await_fiber(spawn(lambda: work()))
+
+
+def via_helper(work):
+    return on_fiber(work)
+
+
 with answer:
-    print(f"{asked()}")
+    print(f"{asked()} {on_fiber(lambda: perform(Ask.ask()))} {via_helper(lambda: perform(Ask.ask()))}")

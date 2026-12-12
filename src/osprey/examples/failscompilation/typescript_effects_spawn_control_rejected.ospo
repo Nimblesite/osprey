@@ -1,6 +1,7 @@
 // osprey: flavor=typescript
 // [ERR-FIBER] No control operation crosses `spawn`, exactly as in Default:
-// the unhandled `Ask.ask` in the worker is rejected.
+// the unhandled `Ask.ask` in the worker is rejected, also when a helper's
+// parameter carries it into the worker, directly or through a second helper.
 interface Ask extends Effect {
   ask(): Control<int>;
 }
@@ -9,4 +10,13 @@ function asked(): int {
   return awaitFiber(spawn(() => perform<Ask>().ask()));
 }
 
-handle<Ask>({ ask: () => resume(3) }, () => print(`${asked()}`));
+function onFiber(work: () => int): int {
+  return awaitFiber(spawn(() => work()));
+}
+
+function viaHelper(work: () => int): int {
+  return onFiber(work);
+}
+
+handle<Ask>({ ask: () => resume(3) }, () =>
+  print(`${asked()} ${onFiber(() => perform<Ask>().ask())} ${viaHelper(() => perform<Ask>().ask())}`));

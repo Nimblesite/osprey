@@ -1,6 +1,7 @@
 // osprey: flavor=typescript
 // [EFFECTS-FINALLY-TOTAL] A `finally` clause performs no control operation,
-// exactly as in Default: the unhandled `Ask.ask` is rejected.
+// exactly as in Default: the unhandled `Ask.ask` is rejected, also when a
+// helper's `finally` calls the function handed to it.
 interface Ask extends Effect {
   ask(): Control<int>;
 }
@@ -15,4 +16,14 @@ function guarded(): void {
   }, () => perform<Log>().note("working"));
 }
 
-handle<Ask>({ ask: () => resume(3) }, () => guarded());
+function cleanedUp(work: () => int): void {
+  return handle<Log>({
+    note: (line) => { print(line); },
+    finally: () => { print(`closed ${toString(work())}`); },
+  }, () => perform<Log>().note("forwarded"));
+}
+
+handle<Ask>({ ask: () => resume(3) }, () => {
+  guarded();
+  cleanedUp(() => perform<Ask>().ask());
+});
