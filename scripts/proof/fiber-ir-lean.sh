@@ -49,8 +49,10 @@ export_and_replay() {
   LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedFiberLifetime -- "EmittedFiberLifetime.$name" > "$out/emitted/$name.ndjson"
   replay "$name.ndjson" "EmittedFiberLifetime.$name" "$axioms" "$out/emitted"
 }
-for name in hold release_last release_more release_null release_last_is_step hold_is_step; do spawn export_and_replay "$name" "none"; done
-spawn export_and_replay release_more_is_step "propext"
+for name in hold release_last release_null release_last_is_step hold_is_step; do spawn export_and_replay "$name" "none"; done
+# The other-holder release holds only for counts the 64-bit word represents, so
+# its proof rewrites through the bound instead of computing.
+for name in release_more release_more_is_step; do spawn export_and_replay "$name" "propext, Quot.sound, Classical.choice"; done
 await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach its
 # theorem and be refused there by Lean's kernel.
@@ -69,7 +71,13 @@ reject() {
   fi
   local theorem
   for theorem in "$@"; do
-    kernel_rejected_at EmittedFiberLifetime.lean "$theorem" "$dir/proof.log" || return 1
+    # A kernel_rfl theorem fails in the kernel; release_more's rewriting proof
+    # fails while elaborating, still inside its own theorem.
+    if [[ $theorem == release_more ]]; then
+      rejected_at EmittedFiberLifetime.lean "$theorem" "$dir/proof.log" || return 1
+    else
+      kernel_rejected_at EmittedFiberLifetime.lean "$theorem" "$dir/proof.log" || return 1
+    fi
     echo "REJECT $fault at $theorem"
   done
 }

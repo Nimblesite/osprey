@@ -70,17 +70,6 @@ theorem release_last :
     seen (run EmittedRuntime.«held_release» [.ptr 0 0] (held 1))
       = .ok ⟨false, some (.int 0)⟩ := by kernel_rfl
 
-/-- `held_release` by any other holder: the word goes down by one, the object
-    stays and nothing is called. -/
-theorem release_more (others : Nat) :
-    seen (run EmittedRuntime.«held_release» [.ptr 0 0] (held ((others + 2 : Nat) : Int)))
-      = .ok ⟨true, some (.int (wrap 64 (((others + 2 : Nat) : Int) - 1)))⟩ := by kernel_rfl
-
-/-- `held_release` of no object touches nothing. -/
-theorem release_null (word : Int) :
-    seen (run EmittedRuntime.«held_release» [.int 0] (held word))
-      = .ok ⟨true, some (.int word)⟩ := by kernel_rfl
-
 /-- A count that fits the word is the word: `wrap`'s in-range branch, decided by
     `Nat.ble` against `2 ^ 63`, which the kernel computes, never `Int.bmod`'s
     division of a 64-bit literal, which it would unfold one successor at a time. -/
@@ -96,6 +85,36 @@ theorem wrap_count (count : Nat) (fits : count < 2 ^ 63) : wrap 64 (count : Int)
     rfl
   rw [wrap, if_neg (by decide), forceNat_eq]
   exact if_pos inRange
+
+/-- `held_release` by any other holder: the word goes down by one, the object
+    stays and nothing is called. The compiled `icmp eq i64` compares the 64-bit
+    word, so a count of `2 ^ 64 + 1` reads as the last holder: the claim holds
+    for every count the word represents (`fits`). -/
+theorem release_more (others : Nat) (fits : others + 2 < 2 ^ 63) :
+    seen (run EmittedRuntime.«held_release» [.ptr 0 0] (held ((others + 2 : Nat) : Int)))
+      = .ok ⟨true, some (.int ((others + 1 : Nat) : Int))⟩ := by
+  have inside : wrap 64 ((others : Int) + 2) = (others : Int) + 2 := wrap_count _ fits
+  have less : wrap 64 ((others : Int) + 2 - 1) = (others : Int) + 1 := by
+    have := wrap_count (others + 1) (Nat.lt_of_succ_lt fits)
+    rw [show (others : Int) + 2 - 1 = ((others + 1 : Nat) : Int) from
+      Int.add_sub_cancel ((others + 1 : Nat) : Int) 1, this]
+    rfl
+  have one : wrap 64 1 = 1 := rfl
+  have notLast : intEq ((others : Int) + 2) 1 = false := rfl
+  simp (config := { decide := true }) [
+    seen, run, held, EmittedRuntime.module, EmittedRuntime.fn0, EmittedRuntime.«held_release»,
+    runBlocks, forcePrefix, execBody, execInstr, settledWhen, execPure, leave, enter, evalOp,
+    evalAll, rmwAt, rmw, binary, LlvmSubset.compare, asSigned, forceNat_eq, forceVal_eq, liftM,
+    isZeroVal, bound, ofTwo, lookupReg, monadLift, MonadLift.monadLift, Ty.bits, loadAt, storeAt,
+    St.allocated, Except.bind, Except.map, bind, pure, inside, one, notLast, Functor.map, Nat.beq,
+    settled, liveBlk, getBlk, setBlk, touch, touchWithWidths, loadRawCell, pruneOverlapK,
+    forceCellSpine, forceWidths, St.empty, Ty.size, signedSubFast_eq_sub, lookupWidth, less,
+    forceSt_eq]
+
+/-- `held_release` of no object touches nothing. -/
+theorem release_null (word : Int) :
+    seen (run EmittedRuntime.«held_release» [.int 0] (held word))
+      = .ok ⟨true, some (.int word)⟩ := by kernel_rfl
 
 /-- The model state a result stands for. -/
 def model : Seen → Option Fiber
@@ -122,9 +141,7 @@ theorem release_last_is_step :
 theorem release_more_is_step (others : Nat) (fits : others + 2 < 2 ^ 63) :
     (seen (run EmittedRuntime.«held_release» [.ptr 0 0] (held ((others + 2 : Nat) : Int)))).map model
       = .ok (step (ofHolders (others + 2)) .release) := by
-  rw [release_more, show ((others + 2 : Nat) : Int) - 1 = ((others + 1 : Nat) : Int) from
-      Int.add_sub_cancel ((others + 1 : Nat) : Int) 1,
-    wrap_count (others + 1) (Nat.lt_of_succ_lt fits)]
+  rw [release_more others fits]
   exact congrArg Except.ok (FiberLifetime.release_one (others + 1)).symm
 
 end EmittedFiberLifetime
