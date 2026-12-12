@@ -42,12 +42,6 @@ jobs:
       # No duplication gate here. Deslop measures source text, so its verdict is
       # platform-independent, so running it on a second OS would only duplicate
       # ci.yml's required `ci` job. The gate lives there.
-
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Install Rust
         id: rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc

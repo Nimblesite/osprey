@@ -40,11 +40,22 @@ jobs:
       - name: Seed instrumented Rust test build cache
         run: |
           bash scripts/ci/install-cargo-llvm-cov.sh
-          cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --no-run
+          # `--no-report` compiles the instrumented test binaries into target/llvm-cov-target without
+          # merging profraw files (`--no-run` in cargo-llvm-cov means report-only and fails with 0 profraw).
+          cargo llvm-cov --no-report --manifest-path src/toolchain/Cargo.toml --workspace --profile ci -- --list >/dev/null
+
+      - name: FerroUI's Linux system libraries
+        run: |
+          bash scripts/ci/apt-update.sh
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
+
+      - name: Seed FerroUI C library cache (Linux)
+        uses: ./.github/actions/ferroui-capi
 
   macos:
     name: Seed macOS caches
-    runs-on: macos-latest
+    runs-on: macos-15
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
@@ -60,3 +71,19 @@ jobs:
 
       - name: Mac app-library runtime
         run: make _runtime_macos
+
+      - name: Seed FerroUI C library cache (macOS)
+        uses: ./.github/actions/ferroui-capi
+
+  windows:
+    name: Seed Windows FerroUI cache
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Rust
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+      - name: Seed FerroUI C library cache (Windows)
+        uses: ./.github/actions/ferroui-capi

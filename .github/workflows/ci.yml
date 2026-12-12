@@ -116,16 +116,8 @@ jobs:
     timeout-minutes: 14
     steps:
       - uses: actions/checkout@v7
-        # The site's images and videos are Git LFS files.
-        with:
-          lfs: true
 
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
-      # Rust toolchain + clang/LLVM + lldb-dap + the C runtime archives + the
+      # Rust toolchain + clang/LLVM + the C runtime archives + the
       # release binary.
       - name: Setup Osprey Compiler
         uses: ./.github/actions/setup-osprey-compiler
@@ -175,15 +167,14 @@ jobs:
       OSPREY_PREBUILT: 1
     steps:
       - uses: actions/checkout@v7
-        # Packaging requires the README GIFs and icon, which are Git LFS files.
-        with:
-          lfs: true
 
       # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
       - name: Lay Osprey Native (Nimblesite/osprey-native)
         uses: ./.github/actions/downstream
         with:
           name: osprey-native
+      - name: Fetch extension icon and README media
+        run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -227,8 +218,24 @@ jobs:
         with:
           name: osprey-packages
 
+      # Cache the SHA256-verified workbench tools and locked packages (~20 MB); workbench-bundle.sh
+      # always recompiles workbench.wasm fresh with this PR's compiler, saving ~2 min of fetches.
+      - name: Restore workbench packages cache
+        id: workbench-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: target/workbench
+          key: ${{ runner.os }}-${{ runner.arch }}-workbench-${{ hashFiles('scripts/ci/workbench-release', 'scripts/ci/workbench/osprey.lock') }}
+
       - name: Build the extension bundle and its package test fixtures
         run: make _vsix_bundle_packages
+
+      - name: Save workbench packages cache
+        if: steps.workbench-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: target/workbench
+          key: ${{ steps.workbench-cache.outputs.cache-primary-key }}
 
       - name: Build the Zed WASM extension
         run: |
@@ -396,6 +403,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -538,6 +546,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -581,6 +590,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -609,6 +619,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -683,6 +694,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -742,6 +754,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -777,6 +790,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -797,6 +811,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - uses: actions/download-artifact@v8
         with:
           name: osprey-build
@@ -861,6 +876,8 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
+          llvm-apt: "true"
 
       # clang-21 comes from the apt.llvm.org channel the setup action adds; the
       # ownership lowering proof reads LLVM 21 IR, not the distro clang 18's.
@@ -995,6 +1012,8 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
+          llvm-apt: "true"
 
       - name: Install mlir-21-tools
         run: |
@@ -1031,6 +1050,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
 
       - uses: actions/download-artifact@v8
         with:
@@ -1104,15 +1124,17 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
+          lldb: "true"
 
       - name: Install jq and Xvfb
         run: sudo apt-get install -y jq xvfb
 
       # The package-workspace SDK host E2E tests compile fresh wasm32 fixtures
       # with the bundled compiler (compileSdkWasm), so this job needs the same
-      # linker and sysroot the wasm job installs. The wasm runtime archive
-      # itself arrives in the osprey-build artifact. Without this step eight
-      # suites fail with "no WASI sysroot found".
+      # linker, sysroot and wasm runtime archive the wasm job builds. Without
+      # these steps eight suites fail with "no WASI sysroot found" or missing
+      # libosprey_runtime_wasm_arc.a.
       - name: Install the wasm toolchain
         run: |
           set -euo pipefail
@@ -1123,6 +1145,9 @@ jobs:
           sudo tar -xzf /tmp/wasi-sysroot.tar.gz -C /opt/wasi-sdk/share/wasi-sysroot --strip-components=1
           test -d /opt/wasi-sdk/share/wasi-sysroot/lib/wasm32-wasip1
           echo "OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot" >> "$GITHUB_ENV"
+
+      - name: Build the wasm runtime archive
+        run: make _runtime_wasm
 
       - name: Install VS Code extension dependencies
         run: npm ci
@@ -1463,6 +1488,7 @@ jobs:
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
 
       - uses: actions/download-artifact@v8
         with:
@@ -1533,12 +1559,6 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Install Rust
         id: rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
@@ -1650,53 +1670,74 @@ jobs:
 
   # @osprey/ferroui, FerroUI's own Osprey bindings, against libferroui_capi at scripts/ferroui-capi-version
   # [FERROUI-RAW]: the package must be what scripts/ferroui-bindings.py makes of upstream, and its suite runs
-  # headless (FERROUI_HEADLESS=1) under GC and ARC, plus in a real window on macOS. The library is built
-  # once per pinned revision and cached.
-  test-ferroui:
-    name: "Tests: @osprey/ferroui (${{ matrix.os }})"
-    needs: [changes, build, build-macos]
+  # headless (FERROUI_HEADLESS=1) under GC and ARC, plus in a real window on macOS. Split by OS so macOS
+  # starts as soon as `build-macos` finishes instead of waiting ~4 minutes for the Linux compiler build.
+  test-ferroui-linux:
+    name: "Tests: @osprey/ferroui (ubuntu-latest)"
+    needs: [changes, build]
     if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ${{ matrix.os }}
+    runs-on: ubuntu-latest
     timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - os: ubuntu-latest
-            compiler: osprey-build
-            path: .
-          - os: macos-15
-            compiler: osprey-macos
-            path: target/release
     steps:
       - uses: actions/checkout@v7
         with:
           lfs: true
       - name: Setup Osprey toolchain (no rebuild)
-        if: runner.os == 'Linux'
         uses: ./.github/actions/setup-osprey-compiler
         with:
           build: "false"
+          rust: "false"
       - name: Install Rust (FerroUI's C library on a cache miss)
-        if: runner.os == 'macOS'
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
         with:
           toolchain: 1.100.1
       - name: FerroUI's Linux system libraries
-        if: runner.os == 'Linux'
         run: |
-          sudo apt-get update
-          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+          sudo apt-get -o Dir::Cache::Archives="$HOME/.cache/osprey-apt" -o APT::Keep-Downloaded-Packages=true install -y \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
             libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
+          sudo chown -R "$(id -u):$(id -g)" "$HOME/.cache/osprey-apt"
       - uses: actions/download-artifact@v8
         with:
-          name: ${{ matrix.compiler }}
-          path: ${{ matrix.path }}
+          name: osprey-build
+      - name: Restore artifact permissions
+        run: chmod +x target/release/osprey
+      - name: FerroUI's C library at the pinned revision
+        uses: ./.github/actions/ferroui-capi
+      - name: "@osprey/ferroui suite"
+        run: make _test_ferroui
+      # Always: a run on a new system or after a FerroUI bump carries the window PNG to commit as its golden.
+      - name: Upload @osprey/ferroui coverage and window shots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-ferroui-Linux
+          path: target/coverage/ferroui/
+          retention-days: 7
+          if-no-files-found: error
+
+  test-ferroui-macos:
+    name: "Tests: @osprey/ferroui (macos-15)"
+    needs: [changes, build-macos]
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          lfs: true
+      - name: Install Rust (FerroUI's C library on a cache miss)
+        uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+      - uses: actions/download-artifact@v8
+        with:
+          name: osprey-macos
+          path: target/release
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
       # osprey-macos carries only the binary; the runtime archives it links come from this checkout.
       - name: C runtime archives
-        if: runner.os == 'macOS'
         run: make _runtime
       - name: FerroUI's C library at the pinned revision
         uses: ./.github/actions/ferroui-capi
@@ -1707,7 +1748,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: coverage-ferroui-${{ runner.os }}
+          name: coverage-ferroui-macOS
           path: target/coverage/ferroui/
           retention-days: 7
           if-no-files-found: error
@@ -1717,7 +1758,7 @@ jobs:
   # job builds nothing and runs nothing: it reads reports and compares numbers.
   coverage:
     name: Coverage thresholds
-    needs: [changes, test-rust, test-extension, test-packages, test-c-runtime, test-ferroui]
+    needs: [changes, test-rust, test-extension, test-packages, test-c-runtime, test-ferroui-linux, test-ferroui-macos]
     if: ${{ always() && needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1847,7 +1888,8 @@ jobs:
       - test-website
       - test-integration
       - test-apple
-      - test-ferroui
+      - test-ferroui-linux
+      - test-ferroui-macos
       - coverage
       - windows
       - audit
