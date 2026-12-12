@@ -1192,10 +1192,11 @@ impl Lowerer<'_> {
         let (owner_expr, field_name, owner_class) = self.resolve_mutable_field_target(target)?;
         let setter = accessor(&owner_class, SET, &field_name);
         self.record_mutable_import(&owner_class, &setter);
+        let field_hint = self.expression_type_hint(target);
         Some(Expr::MethodCall {
             target: Box::new(owner_expr),
             method: setter,
-            arguments: vec![self.lower_expr(value)],
+            arguments: vec![self.lower_typed_value(value, field_hint.as_ref())],
             named_arguments: Vec::new(),
         })
     }

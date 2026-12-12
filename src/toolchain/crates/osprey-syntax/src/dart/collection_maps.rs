@@ -320,7 +320,7 @@ impl Lowerer<'_> {
             Some(DartType::Nullable(inner)) if self.project.is_some() => {
                 let inner_expr =
                     self.coerce_map_key(Expr::Identifier("__dart#mk".to_owned()), Some(inner));
-                super::lower_forms::match_success(
+                super::nullable::match_present(
                     expr,
                     Some(osprey_ast::Pattern::Binding("__dart#mk".to_owned())),
                     inner_expr,
@@ -353,27 +353,14 @@ fn upcast_map_value(raw: Expr, source: &DartExpr, hint: Option<&DartType>, any_n
         return raw;
     }
     if matches!(hint, Some(DartType::Nullable(_))) {
-        return Expr::Match {
-            value: Box::new(raw),
-            arms: vec![
-                osprey_ast::MatchArm {
-                    pattern: osprey_ast::Pattern::Constructor {
-                        name: "Success".to_owned(),
-                        fields: vec!["value".to_owned()],
-                        sub_patterns: vec![osprey_ast::Pattern::Binding("__dart#mvn".to_owned())],
-                    },
-                    body: super::imperative::returned(as_any(Expr::Identifier(
-                        "__dart#mvn".to_owned(),
-                    ))),
-                },
-                osprey_ast::MatchArm {
-                    pattern: super::lower_forms::failure_wildcard(),
-                    body: super::nullable::null_expr(),
-                },
-            ],
-        };
+        return super::nullable::match_some(
+            raw,
+            "__dart#mvn",
+            super::nullable::some_expr(as_any(Expr::Identifier("__dart#mvn".to_owned()))),
+            super::nullable::null_expr(),
+        );
     }
-    super::imperative::returned(as_any(raw))
+    super::nullable::some_expr(as_any(raw))
 }
 
 fn parameter(name: &str) -> Parameter {

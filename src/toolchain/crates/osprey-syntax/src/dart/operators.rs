@@ -133,7 +133,7 @@ impl Lowerer<'_> {
 
     /// `a == b` / `a != b` where both operands are the same class and it
     /// declares a [`receiver_typed_equality`] override, or where operands are
-    /// nullable (`Result<T, Unit>`) or non-primitive comparable types.
+    /// nullable (`Option<T>`) or non-primitive comparable types.
     pub(super) fn lower_equality_operator(
         &mut self,
         operator: &str,
@@ -273,7 +273,7 @@ impl Lowerer<'_> {
         };
         let eq = match (left_null, right_null) {
             (true, true) => {
-                let inner = super::lower_forms::match_success(
+                let inner = super::nullable::match_present(
                     r_expr.clone(),
                     Some(osprey_ast::Pattern::Binding("__dart#eqR".to_owned())),
                     cmp(
@@ -282,26 +282,26 @@ impl Lowerer<'_> {
                     ),
                     Expr::Bool(false),
                 );
-                let both_null = super::lower_forms::match_success(
+                let both_null = super::nullable::match_present(
                     r_expr,
                     Some(osprey_ast::Pattern::Wildcard),
                     Expr::Bool(false),
                     Expr::Bool(true),
                 );
-                super::lower_forms::match_success(
+                super::nullable::match_present(
                     l_expr,
                     Some(osprey_ast::Pattern::Binding("__dart#eqL".to_owned())),
                     inner,
                     both_null,
                 )
             }
-            (true, false) => super::lower_forms::match_success(
+            (true, false) => super::nullable::match_present(
                 l_expr,
                 Some(osprey_ast::Pattern::Binding("__dart#eqL".to_owned())),
                 cmp(Expr::Identifier("__dart#eqL".to_owned()), r_expr),
                 Expr::Bool(false),
             ),
-            (false, true) => super::lower_forms::match_success(
+            (false, true) => super::nullable::match_present(
                 r_expr,
                 Some(osprey_ast::Pattern::Binding("__dart#eqR".to_owned())),
                 cmp(l_expr, Expr::Identifier("__dart#eqR".to_owned())),

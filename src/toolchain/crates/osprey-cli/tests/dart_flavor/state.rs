@@ -141,10 +141,7 @@ VoidCallback? hitTest(Node node) {
   final VoidCallback? own = tapOf(node.widget);
   return foldList(node.children, own, (found, child) {
     final VoidCallback? hit = hitTest(child);
-    return switch (hit) {
-      Success(value: _) => hit,
-      Failure(error: _) => found,
-    };
+    return hit ?? found;
   });
 }
 

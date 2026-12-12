@@ -15,7 +15,7 @@ use super::ast::{DartArg, DartExpr, DartField, DartFn, DartType};
 use super::generic_hierarchy::declared_instance;
 use super::hierarchy::ProjectIndex;
 use super::lower::Lowerer;
-use osprey_ast::{Expr, FieldAssignment, MatchArm, Pattern, TypeField};
+use osprey_ast::{Expr, FieldAssignment, TypeField};
 use std::collections::BTreeMap;
 
 /// The binder a filled slot's value is matched into.
@@ -84,7 +84,7 @@ impl MemberSlot {
             }
             SlotMember::Field(_) if self.holds_nullable() => self.field_type_string(index, root),
             SlotMember::Field(_) => {
-                format!("Result<{}, Unit>", self.field_type_string(index, root))
+                format!("Option<{}>", self.field_type_string(index, root))
             }
         };
         TypeField {
@@ -144,7 +144,7 @@ impl MemberSlot {
                 if self.holds_nullable() {
                     own
                 } else {
-                    super::imperative::returned(own)
+                    super::nullable::some_expr(own)
                 }
             }
         }
@@ -539,27 +539,12 @@ fn filled(read: Expr, call: Option<Vec<Expr>>) -> Expr {
         },
         None => value,
     };
-    Expr::Match {
-        value: Box::new(read),
-        arms: vec![
-            MatchArm {
-                pattern: Pattern::Constructor {
-                    name: "Success".to_owned(),
-                    fields: vec!["value".to_owned()],
-                    sub_patterns: vec![Pattern::Binding(SLOT_VALUE.to_owned())],
-                },
-                body,
-            },
-            MatchArm {
-                pattern: super::lower_forms::failure_wildcard(),
-                body: Expr::Call {
-                    function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
-                        super::nullable::UNFILLED_PATH,
-                    ))),
-                    arguments: Vec::new(),
-                    named_arguments: Vec::new(),
-                },
-            },
-        ],
-    }
+    let unfilled = Expr::Call {
+        function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
+            super::nullable::UNFILLED_PATH,
+        ))),
+        arguments: Vec::new(),
+        named_arguments: Vec::new(),
+    };
+    super::nullable::match_some(read, SLOT_VALUE, body, unfilled)
 }

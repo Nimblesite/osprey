@@ -406,8 +406,11 @@ impl Lowerer<'_> {
                 )
             }),
             "fold" => {
+                let init_hint = args.first().and_then(|a| self.expression_type_hint(&a.value));
                 let init = args.first().map(|a| self.lower_expr(&a.value))?;
-                let combine = args.get(1).map(|a| self.lower_expr(&a.value))?;
+                let combine = args.get(1).map(|a| {
+                    self.lower_fold_combine(&a.value, init_hint, elem_ty.cloned())
+                })?;
                 Some(positional_call(
                     "foldList",
                     vec![self.lower_expr(target), init, combine],
@@ -799,7 +802,7 @@ impl Lowerer<'_> {
                     self.expression_type_hint(target),
                     Some(DartType::Nullable(_))
                 ) {
-                    return Some(super::lower_forms::match_success(
+                    return Some(nullable::match_present(
                         lowered,
                         None,
                         positional_call("Uri_toString", vec![Expr::Identifier("value".to_owned())]),
@@ -985,7 +988,7 @@ fn nullable_from_result(call: Expr) -> Expr {
     super::lower_forms::match_success(
         call,
         None,
-        super::imperative::returned(Expr::Identifier("value".to_owned())),
+        nullable::some_expr(Expr::Identifier("value".to_owned())),
         nullable::null_expr(),
     )
 }

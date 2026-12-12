@@ -98,36 +98,7 @@ impl Lowerer<'_> {
             return Some(ty.clone());
         }
         match expression {
-            DartExpr::Ident(name) => {
-                if self.class_scope.is_none()
-                    && matches!(name.as_str(), "first" | "last" | "single")
-                    && let Some(Some(DartType::Named {
-                        name: on_name,
-                        args,
-                        ..
-                    })) = self.bindings.get("this")
-                    && matches!(on_name.as_str(), "List" | "Iterable" | "Set")
-                {
-                    return args.first().cloned();
-                }
-                let cls = self.class_scope?;
-                let field = cls.fields.iter().find(|f| f.is_static && f.name == *name)?;
-                if let Some(ty) = &field.ty {
-                    return Some(ty.clone());
-                }
-                if let Some(DartExpr::List(_, pos, _)) = &field.init {
-                    return Some(DartType::Named {
-                        name: "List".to_owned(),
-                        args: vec![DartType::Named {
-                            name: cls.name.clone(),
-                            args: Vec::new(),
-                            pos: *pos,
-                        }],
-                        pos: *pos,
-                    });
-                }
-                None
-            }
+            DartExpr::Ident(name) => self.ident_type_hint(name),
             DartExpr::Cast { ty, .. } => Some(ty.clone()),
             DartExpr::Index { .. } | DartExpr::Map(_) | DartExpr::MapElements(..) => {
                 self.map_type_hint(expression)
@@ -163,26 +134,10 @@ impl Lowerer<'_> {
                         pos: *pos,
                     }),
             }),
-            DartExpr::Int(_) => Some(DartType::Named {
-                name: "int".to_owned(),
-                args: Vec::new(),
-                pos: Position { line: 1, column: 1 },
-            }),
-            DartExpr::Float(_) => Some(DartType::Named {
-                name: "double".to_owned(),
-                args: Vec::new(),
-                pos: Position { line: 1, column: 1 },
-            }),
-            DartExpr::Bool(_) => Some(DartType::Named {
-                name: "bool".to_owned(),
-                args: Vec::new(),
-                pos: Position { line: 1, column: 1 },
-            }),
-            DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(DartType::Named {
-                name: "String".to_owned(),
-                args: Vec::new(),
-                pos: Position { line: 1, column: 1 },
-            }),
+            DartExpr::Int(_) => Some(literal_type("int")),
+            DartExpr::Float(_) => Some(literal_type("double")),
+            DartExpr::Bool(_) => Some(literal_type("bool")),
+            DartExpr::Str(_) | DartExpr::Interpolated(_) => Some(literal_type("String")),
             DartExpr::Cascade { target, .. } => self.expression_type_hint(target),
             // Unary minus and `~` keep their numeric operand's type.
             DartExpr::Unary { op, operand } if op == "-" || op == "~" => {
@@ -191,8 +146,90 @@ impl Lowerer<'_> {
             DartExpr::Binary {
                 op, left, right, ..
             } => self.binary_type_hint(op, left, right),
+            DartExpr::Ternary {
+                then_expr,
+                else_expr,
+                ..
+            } => self.ternary_type_hint(then_expr, else_expr),
+            DartExpr::SwitchExpr { arms, .. }
+                if arms.iter().any(|arm| matches!(arm.body, DartExpr::Null)) =>
+            {
+                Some(self.nullable_switch_type(arms))
+            }
             _ => self.constructor_type(expression),
         }
+    }
+
+    /// A switch with a `null` arm is a `T?` of its first typed arm.
+    fn nullable_switch_type(&self, arms: &[super::ast::DartSwitchArm]) -> DartType {
+        let plain = arms.iter().find_map(|arm| self.expression_type_hint(&arm.body));
+        match plain {
+            Some(nullable @ DartType::Nullable(_)) => nullable,
+            plain => DartType::Nullable(Box::new(
+                plain.unwrap_or_else(|| named_dart_type("dynamic", Position::default())),
+            )),
+        }
+    }
+
+    /// An identifier's type: an extension's `first`/`last`/`single` element,
+    /// else a static field of the enclosing class.
+    fn ident_type_hint(&self, name: &str) -> Option<DartType> {
+        if self.class_scope.is_none()
+            && matches!(name, "first" | "last" | "single")
+            && let Some(Some(DartType::Named {
+                name: on_name,
+                args,
+                ..
+            })) = self.bindings.get("this")
+            && matches!(on_name.as_str(), "List" | "Iterable" | "Set")
+        {
+            return args.first().cloned();
+        }
+        let cls = self.class_scope?;
+        let field = cls.fields.iter().find(|f| f.is_static && f.name == name)?;
+        if let Some(ty) = &field.ty {
+            return Some(ty.clone());
+        }
+        if let Some(DartExpr::List(_, pos, _)) = &field.init {
+            return Some(DartType::Named {
+                name: "List".to_owned(),
+                args: vec![DartType::Named {
+                    name: cls.name.clone(),
+                    args: Vec::new(),
+                    pos: *pos,
+                }],
+                pos: *pos,
+            });
+        }
+        None
+    }
+
+    /// `c ? a : b` is a `T?` when either branch is `null` or a `T?`
+    /// ([FLAVOR-DART-NULLABLE]); otherwise the branches' shared type.
+    fn ternary_type_hint(&self, then_expr: &DartExpr, else_expr: &DartExpr) -> Option<DartType> {
+        let hints = [then_expr, else_expr].map(|branch| self.expression_type_hint(branch));
+        let has_null = matches!(then_expr, DartExpr::Null) || matches!(else_expr, DartExpr::Null);
+        let nullable = hints.iter().flatten().find(|ty| matches!(ty, DartType::Nullable(_)));
+        let plain = hints.iter().flatten().next().cloned();
+        match (nullable, has_null) {
+            (Some(ty), _) => Some(ty.clone()),
+            (None, true) => Some(DartType::Nullable(Box::new(plain.unwrap_or_else(|| {
+                named_dart_type("dynamic", Position::default())
+            })))),
+            (None, false) => plain,
+        }
+    }
+
+    /// Which branches of a `T?` conditional are plain and lift into `Some`.
+    pub(super) fn ternary_lifts(&self, then_expr: &DartExpr, else_expr: &DartExpr) -> (bool, bool) {
+        if !matches!(self.ternary_type_hint(then_expr, else_expr), Some(DartType::Nullable(_))) {
+            return (false, false);
+        }
+        let plain = |branch: &DartExpr| {
+            !matches!(branch, DartExpr::Null)
+                && !matches!(self.expression_type_hint(branch), Some(DartType::Nullable(_)))
+        };
+        (plain(then_expr), plain(else_expr))
     }
 
     fn binary_type_hint(&self, op: &str, left: &DartExpr, right: &DartExpr) -> Option<DartType> {
@@ -302,6 +339,9 @@ impl Lowerer<'_> {
         pos: Position,
         expression: &DartExpr,
     ) -> Option<DartType> {
+        if let Some(init) = fold_initial(callee, expression) {
+            return self.expression_type_hint(init);
+        }
         if let DartExpr::Ident(name) = callee {
             if let Some(cls) = self.class_scope
                 && let Some(ret) = cls
@@ -522,7 +562,10 @@ impl Lowerer<'_> {
         if let (DartExpr::Lambda { params, body, pos }, Some(expected)) = (value, ty)
             && let Some(expr) = self.lower_typed_lambda(params, body, *pos, expected)
         {
-            return expr;
+            return match expected {
+                DartType::Nullable(_) => super::nullable::some_expr(expr),
+                _ => expr,
+            };
         }
         let expected_nullable = matches!(ty, Some(DartType::Nullable(_)));
         let expected_inner = ty.map(DartType::non_nullable);
@@ -576,24 +619,17 @@ impl Lowerer<'_> {
                 name: "__dart#dyn".to_owned(),
                 ty: target_te,
             };
-            let pat = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
-            return Expr::Match {
-                value: Box::new(lowered),
-                arms: vec![
-                    osprey_ast::MatchArm {
-                        pattern: pat,
-                        body: Expr::Identifier("__dart#dyn".to_owned()),
-                    },
-                    osprey_ast::MatchArm {
-                        pattern: osprey_ast::Pattern::Wildcard,
-                        body: fallback,
-                    },
-                ],
-            };
+            return super::nullable::match_maybe_some(
+                src_nullable,
+                lowered,
+                typed_pat,
+                Expr::Identifier("__dart#dyn".to_owned()),
+                fallback,
+            );
         }
         let expected_erased = expected_inner.is_some_and(is_erased_type);
         if expected_nullable && !matches!(value, DartExpr::Null) {
-            return coerce_nullable_typed(value, lowered, value_hint.as_ref(), expected_erased);
+            return coerce_nullable_typed(lowered, value_hint.as_ref(), expected_erased);
         }
         lowered
     }
@@ -745,7 +781,7 @@ fn color_value_from_nullable(lowered: Expr, expected_nullable: bool) -> Expr {
         field: "value".to_owned(),
     };
     let on_some = if expected_nullable {
-        super::imperative::returned(inner)
+        super::nullable::some_expr(inner)
     } else {
         inner
     };
@@ -754,7 +790,7 @@ fn color_value_from_nullable(lowered: Expr, expected_nullable: bool) -> Expr {
     } else {
         Expr::Integer(0)
     };
-    super::lower_forms::match_success(
+    super::nullable::match_present(
         lowered,
         Some(osprey_ast::Pattern::Binding("__dart#c".to_owned())),
         on_some,
@@ -770,25 +806,7 @@ fn is_erased_type(ty: &DartType) -> bool {
     )
 }
 
-fn wrap_erased_success(value: Expr) -> Expr {
-    Expr::Block {
-        statements: vec![osprey_ast::Stmt::Let {
-            name: "__dart#ea".to_owned(),
-            mutable: false,
-            ty: Some(osprey_ast::TypeExpr::named("any")),
-            value,
-            doc: None,
-            position: None,
-        }],
-        value: Some(Box::new(super::imperative::returned(Expr::Identifier(
-            "__dart#ea".to_owned(),
-        )))),
-        position: None,
-    }
-}
-
 fn coerce_nullable_typed(
-    value: &DartExpr,
     lowered: Expr,
     value_hint: Option<&DartType>,
     expected_erased: bool,
@@ -797,22 +815,20 @@ fn coerce_nullable_typed(
         && let Some(DartType::Nullable(inner_actual)) = value_hint
         && !is_erased_type(inner_actual)
     {
-        return super::lower_forms::match_success(
+        return super::nullable::match_present(
             lowered,
             Some(osprey_ast::Pattern::Binding("__dart#ev".to_owned())),
-            wrap_erased_success(Expr::Identifier("__dart#ev".to_owned())),
+            super::nullable::erased_some(Expr::Identifier("__dart#ev".to_owned())),
             super::nullable::null_expr(),
         );
     }
-    if matches!(value, DartExpr::Int(_) | DartExpr::Float(_))
-        || value_hint.is_some_and(|actual| !matches!(actual, DartType::Nullable(_)))
-    {
-        if expected_erased && value_hint.is_none_or(|actual| !is_erased_type(actual)) {
-            return wrap_erased_success(lowered);
-        }
-        return super::imperative::returned(lowered);
+    if matches!(value_hint, Some(DartType::Nullable(_))) {
+        return lowered;
     }
-    lowered
+    if expected_erased && value_hint.is_none_or(|actual| !is_erased_type(actual)) {
+        return super::nullable::erased_some(lowered);
+    }
+    super::nullable::lift(lowered, value_hint)
 }
 
 fn core_method_return_type(owner: &DartType, method: &str) -> Option<DartType> {
@@ -867,4 +883,23 @@ fn mentions_any_type_param(ty: &DartType, scope: &[String]) -> bool {
                 || mentions_any_type_param(ret, scope)
         }
     }
+}
+
+/// The initial value of a fold, whose type the fold returns: `foldList(xs,
+/// init, f)` or `xs.fold(init, f)`.
+fn fold_initial<'e>(callee: &DartExpr, call: &'e DartExpr) -> Option<&'e DartExpr> {
+    let DartExpr::Call { args, .. } = call else {
+        return None;
+    };
+    let index = match callee {
+        DartExpr::Ident(name) if name == "foldList" => 1,
+        DartExpr::Field { field, .. } if field == "fold" => 0,
+        _ => return None,
+    };
+    args.get(index).map(|arg| &arg.value)
+}
+
+/// The static type of a literal of the Dart type `name`.
+fn literal_type(name: &str) -> DartType {
+    named_dart_type(name, Position { line: 1, column: 1 })
 }

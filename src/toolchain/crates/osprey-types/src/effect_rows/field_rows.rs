@@ -74,11 +74,22 @@ impl<'a> FieldRows<'a> {
     }
 
     fn of(&self, constructor: &str, field: &str) -> Option<&'a [EffectRef]> {
+        self.declared(constructor, field)
+            .and_then(|declared| declared.effects.as_deref())
+    }
+
+    /// Whether the row bounds a function that may be absent (`Option<fn …>`).
+    fn optional(&self, constructor: &str, field: &str) -> bool {
+        self.declared(constructor, field)
+            .is_some_and(|declared| declared.ty.trim_start().starts_with("Option<"))
+    }
+
+    fn declared(&self, constructor: &str, field: &str) -> Option<&'a TypeField> {
         self.written
             .get(field)?
             .iter()
             .find(|(owner, _)| *owner == constructor)
-            .and_then(|(_, declared)| declared.effects.as_deref())
+            .map(|(_, declared)| *declared)
     }
 }
 
@@ -107,6 +118,9 @@ impl Index<'_> {
             .of(&owner.name, field)
             .and_then(|row| self.row_summary(row, owner).map(Self::known_value))
         {
+            Some(trusted) if self.field_rows.optional(&owner.name, field) => {
+                Some(optional_row_value(trusted, projected))
+            }
             Some(trusted) => Some(trusted_row_value(trusted, projected)),
             None => projected,
         }
@@ -212,6 +226,20 @@ fn trusted_row_value(trusted: Value, projected: Option<Value>) -> Value {
     projected
 }
 
+/// An `Option<fn …>` row field read back: the row stands for the function in
+/// its `Some` payload ([EFFECTS-FIELD-ROWS]).
+fn optional_row_value(trusted: Value, projected: Option<Value>) -> Value {
+    let stored = projected.and_then(|value| value.fields.get(OPTION_PAYLOAD).cloned());
+    Value {
+        fields: [(OPTION_PAYLOAD.to_owned(), trusted_row_value(trusted, stored))].into(),
+        field_names: Some([OPTION_PAYLOAD.to_owned()].into()),
+        ..Value::default()
+    }
+}
+
+/// The field `Some` holds its payload in.
+const OPTION_PAYLOAD: &str = "value";
+
 /// The concrete closures a value still holds, joined where the value itself
 /// was a join. `None` when nothing is a stored closure: a lost callable and a
 /// symbolic parameter are both what the written row stands in for, so keeping
@@ -241,22 +269,42 @@ fn collect_stored(callable: &Callable, kept: &mut Vec<Callable>) {
 }
 
 /// Whether a field of this type holds a function its row can bound: a
-/// function, or a `Result` whose `Success` payload is one (a function that
-/// may be absent, as a Dart `void Function()?` field is).
+/// function, or an `Option` of one (a function that may be absent, as a Dart
+/// `void Function()?` field is).
 fn holds_function(ty: &crate::ty::Type) -> bool {
     match ty {
         crate::ty::Type::Fun { .. } => true,
-        crate::ty::Type::Con { name, args } if name == crate::ty::names::RESULT => {
+        crate::ty::Type::Con { name, args } if name == crate::ty::names::OPTION => {
             matches!(args.first(), Some(crate::ty::Type::Fun { .. }))
         }
         _ => false,
     }
 }
 
-/// Whether `value` is the `Error` case written out: it holds no function, so
-/// it fits any row.
+/// The function a field holds: the value itself, or the payload of the
+/// `Some` an `Option<fn>` field stores.
+fn present_callable(value: Value) -> Option<Callable> {
+    if value.callable.is_some() || !value.performed.is_empty() {
+        return Analyzer::callable_from_value(value);
+    }
+    let payload = value.fields.get(OPTION_PAYLOAD).cloned()?;
+    Analyzer::callable_from_value(payload)
+}
+
+/// `Some { value: e }` written out is `e`; anything else is itself.
+fn present_expression(value: &Expr) -> &Expr {
+    match value {
+        Expr::TypeConstructor { name, fields, .. } if name == crate::ty::names::SOME => {
+            fields.first().map_or(value, |field| &field.value)
+        }
+        _ => value,
+    }
+}
+
+/// Whether `value` is `None` written out: it holds no function, so it fits
+/// any row.
 fn stores_no_function(value: &Expr) -> bool {
-    matches!(value, Expr::TypeConstructor { name, .. } if name == crate::ty::names::FAILURE)
+    matches!(value, Expr::Identifier(name) if name == crate::ty::names::NONE)
 }
 
 fn declaration_error(
@@ -448,7 +496,8 @@ impl Analyzer<'_> {
             return None;
         }
         let stored = self
-            .callable(&field.value, scope, env)
+            .value(&field.value, scope, env)
+            .and_then(present_callable)
             .map(|callee| self.invoke_with_values(callee, &[]));
         let reason = match stored {
             None => Some("the stored function's effects cannot be proven".to_owned()),
@@ -458,7 +507,7 @@ impl Analyzer<'_> {
             },
         }?;
         // A stored lambda carries its own position; anything else has none.
-        let position = match &field.value {
+        let position = match present_expression(&field.value) {
             Expr::Lambda { position, .. } => *position,
             _ => None,
         };

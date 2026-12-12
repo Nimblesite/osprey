@@ -34,7 +34,7 @@ impl Lowerer<'_> {
             } => {
                 let value = self.lower_expr(value);
                 Some(if *null_aware {
-                    crate::desugar::result_default(value, Expr::List(Vec::new(), Some(pos)))
+                    super::nullable::or_default(value, Expr::List(Vec::new(), Some(pos)), false)
                 } else {
                     value
                 })

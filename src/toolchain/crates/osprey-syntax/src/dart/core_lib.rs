@@ -121,7 +121,7 @@ module Core {
         }
     }
 
-    export fn Uri_tryParse(raw: string) -> Result<Uri, Unit> = Success { value: Uri_parse(raw) }
+    export fn Uri_tryParse(raw: string) -> Option<Uri> = Some { value: Uri_parse(raw) }
     export fn Uri_decodeComponent(raw: string) -> string = raw
     export fn Uri_encodeComponent(raw: string) -> string = raw
     export fn Uri_decodeFull(raw: string) -> string = raw
@@ -229,7 +229,7 @@ module Core {
     export type UnsupportedError = UnsupportedError { message: string }
     export type FormatException = FormatException { message: string }
     export type Exception = Exception { message: string }
-    export type AssertionError = AssertionError { message: Result<string, Unit> }
+    export type AssertionError = AssertionError { message: Option<string> }
     export type FlutterError = FlutterError { message: string }
     export type ByteData = ByteData { lengthInBytes: int }
     export type Expando<T> = Expando { name: string }
@@ -243,8 +243,8 @@ module Core {
     export let StackTrace_empty: string = ""
     export let StackTrace_current: string = ""
     export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
-    export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Result<R, Unit> =
-        Success { value: body() }
+    export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Option<R> =
+        Some { value: body() }
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {
@@ -261,7 +261,7 @@ module Core {
     export type Stream<T> = Stream { items: List<T> }
     export type StreamController<T> = StreamController { stream: Stream<T>, isClosed: bool }
     export type StreamSubscription<T> = StreamSubscription { active: bool }
-    export type RegExpMatch = RegExpMatch { input: string, start: int, end: int, groups: List<Result<string, Unit>> }
+    export type RegExpMatch = RegExpMatch { input: string, start: int, end: int, groups: List<Option<string>> }
     export type RegExp = RegExp { pattern: string, caseSensitive: bool }
     export type DateTime = DateTime { millisecondsSinceEpoch: int, microsecondsSinceEpoch: int }
     export type Comparable<T> = Comparable { value: T }
@@ -272,10 +272,10 @@ module Core {
     export type Converter<S, T> = Converter { id: int }
 
     export let Zone_current: Zone = Zone { id: 0 }
-    export fn RangeError_checkValidRange(_start: int, end: Result<int, Unit>, len: int) -> int = {
+    export fn RangeError_checkValidRange(_start: int, end: Option<int>, len: int) -> int = {
         match end {
-            Success { value: e } => e
-            Failure { error: _ } => len
+            Some { value: e } => e
+            None => len
         }
     }
 
@@ -314,19 +314,16 @@ module Core {
         listLength(filterList(items, pred)) == listLength(items)
     export fn dartListExpand<T, U>(items: List<T>, f: fn(T) -> List<U>) -> List<U> =
         foldList(items, [], fn(acc, item) => listConcat(acc, f(item)))
-    fn dartUnit() -> Unit = {
-        let _u = 0
-    }
-    export fn dartListFirstOrNull<T>(items: List<T>) -> Result<T, Unit> = {
+    export fn dartListFirstOrNull<T>(items: List<T>) -> Option<T> = {
         match listGet(items, 0) {
-            Success { value: v } => Success { value: v }
-            Failure { error: _ } => Failure { error: dartUnit() }
+            Success { value: v } => Some { value: v }
+            Failure { error: _ } => None
         }
     }
-    export fn dartListLastOrNull<T>(items: List<T>) -> Result<T, Unit> = {
+    export fn dartListLastOrNull<T>(items: List<T>) -> Option<T> = {
         match listGet(items, wrapSub(listLength(items), 1)) {
-            Success { value: v } => Success { value: v }
-            Failure { error: _ } => Failure { error: dartUnit() }
+            Success { value: v } => Some { value: v }
+            Failure { error: _ } => None
         }
     }
     export fn dartListTake<T>(items: List<T>, n: int) -> List<T> = {
@@ -361,10 +358,12 @@ module Core {
             false => listReverse(dartListTake(listReverse(items), wrapSub(total, n)))
         }
     }
-    export fn dartListNonNulls<T>(items: List<Result<T, Unit>>) -> List<T> = {
+    // `Some(value)` with the payload erased at the parameter ([TYPE-ANY-REIFIED]).
+    export fn dartSomeAny(value: any) -> Option<any> = Some { value: value }
+    export fn dartListNonNulls<T>(items: List<Option<T>>) -> List<T> = {
         foldList(items, [], fn(acc, item) => match item {
-            Success { value: v } => listAppend(acc, v)
-            Failure { error: _ } => acc
+            Some { value: v } => listAppend(acc, v)
+            None => acc
         })
     }
     fn dartListSetStep<T>(xs: List<T>, idx: int, next: T, i: int, acc: List<T>) -> List<T> = {
@@ -480,7 +479,7 @@ impl Lowerer<'_> {
             "Uri" => Some(self.lower_uri_ctor(args)),
             "AssertionError" => {
                 let msg = args.first().map_or_else(nullable::null_expr, |a| {
-                    super::lower_forms::success_expr(self.lower_expr(&a.value))
+                    nullable::some_expr(self.lower_expr(&a.value))
                 });
                 Some(super::lower_forms::single_field_ctor(
                     "AssertionError",

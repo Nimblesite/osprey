@@ -73,30 +73,7 @@ impl Lowerer<'_> {
             let map_expr = self.lower_expr(target);
             let key_expr = self.lower_map_key(index);
             let get = positional_call("mapGet", vec![map_expr, key_expr]);
-            return Expr::Match {
-                value: Box::new(get),
-                arms: vec![
-                    MatchArm {
-                        pattern: Pattern::Constructor {
-                            name: "Success".to_owned(),
-                            fields: vec!["value".to_owned()],
-                            sub_patterns: Vec::new(),
-                        },
-                        body: Expr::TypeConstructor {
-                            name: "Success".to_owned(),
-                            type_args: Vec::new(),
-                            fields: vec![FieldAssignment {
-                                name: "value".to_owned(),
-                                value: Expr::Identifier("value".to_owned()),
-                            }],
-                        },
-                    },
-                    MatchArm {
-                        pattern: failure_wildcard(),
-                        body: nullable::null_expr(),
-                    },
-                ],
-            };
+            return nullable::result_as_nullable(get);
         }
         let target = self.lower_expr(target);
         let index = self.lower_expr(index);
@@ -106,7 +83,7 @@ impl Lowerer<'_> {
             arguments: vec![target, index],
             named_arguments: Vec::new(),
         };
-        nullable::checked_value(
+        nullable::checked_result(
             lookup,
             "List index out of range",
             item_type.map(|ty| (ty, pos)),
@@ -129,7 +106,6 @@ impl Lowerer<'_> {
             name: "__dart#em".to_owned(),
             ty: map_ty,
         };
-        let pat = maybe_wrap_success(src_nullable, typed);
         let lookup = positional_call(
             "mapGet",
             vec![Expr::Identifier("__dart#em".to_owned()), key_expr],
@@ -137,23 +113,10 @@ impl Lowerer<'_> {
         let wrapped = match_success(
             lookup,
             None,
-            super::imperative::returned(Expr::Identifier("value".to_owned())),
+            nullable::some_expr(Expr::Identifier("value".to_owned())),
             nullable::null_expr(),
         );
-        let fallback = fallback_pattern(&pat);
-        Expr::Match {
-            value: Box::new(map_expr),
-            arms: vec![
-                MatchArm {
-                    pattern: pat,
-                    body: wrapped,
-                },
-                MatchArm {
-                    pattern: fallback,
-                    body: nullable::null_expr(),
-                },
-            ],
-        }
+        nullable::match_maybe_some(src_nullable, map_expr, typed, wrapped, nullable::null_expr())
     }
 
     pub(super) fn lower_shift(
@@ -374,23 +337,18 @@ impl Lowerer<'_> {
                 } else {
                     Pattern::Binding(binder.to_owned())
                 };
-                let pattern = maybe_wrap_success(src_nullable, inner_pat);
                 let body = super::lower_runtime_type::matches_runtime_type(
                     Expr::Identifier(binder.to_owned()),
                     members,
                     negated,
                 );
-                let fallback = fallback_pattern(&pattern);
-                return Expr::Match {
-                    value: Box::new(value),
-                    arms: vec![
-                        MatchArm { pattern, body },
-                        MatchArm {
-                            pattern: fallback,
-                            body: Expr::Bool(negated),
-                        },
-                    ],
-                };
+                return nullable::match_maybe_some(
+                    src_nullable,
+                    value,
+                    inner_pat,
+                    body,
+                    Expr::Bool(negated),
+                );
             }
             return super::lower_runtime_type::matches_runtime_type(value, members, negated);
         }
@@ -661,7 +619,7 @@ impl Lowerer<'_> {
         } else {
             self.raises_null_check = true;
             let val_hint = val_ty.as_ref().map(dart_hint_from_type_expr);
-            let current = nullable::checked_value(
+            let current = nullable::checked_result(
                 positional_call("mapGet", vec![map_ident.clone(), key_ident.clone()]),
                 "Map key not found",
                 val_ty.map(|ty| (ty, pos)),
@@ -693,7 +651,7 @@ impl Lowerer<'_> {
             None => val,
             Some(bin_op) => {
                 self.raises_null_check = true;
-                let current = nullable::checked_value(
+                let current = nullable::checked_result(
                     positional_call("listGet", vec![list_ident.clone(), idx_ident.clone()]),
                     "List index out of range",
                     elem_ty.clone().map(|ty| (ty, pos)),
@@ -951,7 +909,7 @@ pub(super) fn apply_compound_op(
         return expr;
     }
     match op {
-        "??" => crate::desugar::result_default(current, rhs),
+        "??" => nullable::assign_if_null(current, rhs, right_hint),
         "<<" => positional_call("shiftLeft", vec![current, rhs]),
         ">>" => positional_call("shiftRight", vec![current, rhs]),
         ">>>" => positional_call("shiftRightLogical", vec![current, rhs]),
@@ -1347,12 +1305,12 @@ impl Lowerer<'_> {
         if arms.iter().any(|arm| arm.guard.is_some()) || record_switch {
             return self.lower_guarded_switch(value, arms, scrutinee, pos);
         }
+        let nullable = self.switch_is_nullable(arms);
         let mut arms: Vec<MatchArm> = arms
             .iter()
             .map(|arm| MatchArm {
                 pattern: self.lower_value_pattern(&arm.pattern, scrutinee),
-                body: self
-                    .with_pattern_bindings(&arm.pattern, |lowerer| lowerer.lower_expr(&arm.body)),
+                body: self.switch_arm_body(arm, nullable),
             })
             .collect();
         rewrite_switch_wildcard_arm(&mut arms);
@@ -1381,14 +1339,15 @@ impl Lowerer<'_> {
         // `#` cannot appear inside a Dart identifier, so no source binder can shadow this name.
         let name = format!("__dart#switch{}:{}", pos.line, pos.column);
         let scrutinee = Expr::Identifier(name.clone());
+        let nullable = self.switch_is_nullable(arms);
         let mut tail = match_one(
             scrutinee.clone(),
             self.lower_value_pattern(&last.pattern, source),
-            self.with_pattern_bindings(&last.pattern, |lowerer| lowerer.lower_expr(&last.body)),
+            self.switch_arm_body(last, nullable),
         );
         for arm in prefix.iter().rev() {
-            let attempt = self.lower_guarded_arm(&scrutinee, arm, source);
-            tail = crate::desugar::result_default(attempt, tail);
+            let attempt = self.lower_guarded_arm(&scrutinee, arm, source, nullable);
+            tail = nullable::or_default(attempt, tail, false);
         }
         Expr::Block {
             statements: vec![Stmt::Let {
@@ -1404,15 +1363,41 @@ impl Lowerer<'_> {
         }
     }
 
+    /// A switch expression is a `T?` when an arm yields `null` or a `T?`
+    /// ([FLAVOR-DART-NULLABLE]).
+    fn switch_is_nullable(&mut self, arms: &[DartSwitchArm]) -> bool {
+        arms.iter().any(|arm| {
+            matches!(arm.body, DartExpr::Null)
+                || self.with_pattern_bindings(&arm.pattern, |lowerer| {
+                    matches!(lowerer.expression_type_hint(&arm.body), Some(DartType::Nullable(_)))
+                })
+        })
+    }
+
+    /// An arm's value, lifted into `Some` when the switch is a `T?`.
+    fn switch_arm_body(&mut self, arm: &DartSwitchArm, nullable: bool) -> Expr {
+        self.with_pattern_bindings(&arm.pattern, |lowerer| {
+            let hint = lowerer.expression_type_hint(&arm.body);
+            let body = lowerer.lower_expr(&arm.body);
+            if nullable && !matches!(arm.body, DartExpr::Null) {
+                nullable::lift(body, hint.as_ref())
+            } else {
+                body
+            }
+        })
+    }
+
     fn lower_guarded_arm(
         &mut self,
         scrutinee: &Expr,
         arm: &DartSwitchArm,
         source: &DartExpr,
+        nullable: bool,
     ) -> Expr {
         let pattern = self.lower_value_pattern(&arm.pattern, source);
+        let body = self.switch_arm_body(arm, nullable);
         let value = self.with_pattern_bindings(&arm.pattern, |lowerer| {
-            let value = success_expr(lowerer.lower_expr(&arm.body));
+            let value = nullable::some_expr(body);
             if let Some(guard) = &arm.guard {
                 crate::desugar::bool_match(lowerer.lower_expr(guard), value, nullable::null_expr())
             } else {
@@ -1463,10 +1448,6 @@ pub(super) fn single_field_ctor(name: &str, field: &str, value: Expr) -> Expr {
     }
 }
 
-pub(super) fn success_expr(value: Expr) -> Expr {
-    single_field_ctor("Success", "value", value)
-}
-
 pub(super) fn success_value_pat() -> Pattern {
     Pattern::Constructor {
         name: "Success".to_owned(),
@@ -1480,14 +1461,6 @@ pub(super) fn success_pat(sub: Pattern) -> Pattern {
         name: "Success".to_owned(),
         fields: vec!["value".to_owned()],
         sub_patterns: vec![sub],
-    }
-}
-
-pub(super) fn maybe_wrap_success(nullable: bool, inner: Pattern) -> Pattern {
-    if nullable {
-        success_pat(inner)
-    } else {
-        inner
     }
 }
 
@@ -1589,7 +1562,7 @@ fn success_wildcard() -> Pattern {
     }
 }
 
-fn pattern_is_irrefutable(pattern: &Pattern) -> bool {
+pub(super) fn pattern_is_irrefutable(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Wildcard | Pattern::Binding(_) => true,
         Pattern::Or(alts) => alts.iter().any(pattern_is_irrefutable),
@@ -1597,15 +1570,43 @@ fn pattern_is_irrefutable(pattern: &Pattern) -> bool {
     }
 }
 
+/// The two cases of `Result` and of `Option` (Dart's `T?`): a fallback
+/// covers the other case of whichever a pattern names.
+const CASE_PAIRS: [(&str, &str); 2] = [("Success", "Failure"), ("Some", "None")];
+
+fn other_case(name: &str) -> Option<&'static str> {
+    CASE_PAIRS.iter().find_map(|(a, b)| {
+        if name == *a {
+            Some(*b)
+        } else if name == *b {
+            Some(*a)
+        } else {
+            None
+        }
+    })
+}
+
+fn case_wildcard(name: &str) -> Pattern {
+    match name {
+        "Success" => success_wildcard(),
+        "Failure" => failure_wildcard(),
+        "Some" => nullable::some_pat(Pattern::Wildcard),
+        _ => nullable::none_pat(),
+    }
+}
+
+fn either_case_wildcard(name: &str) -> Pattern {
+    match other_case(name) {
+        Some(other) => Pattern::Or(vec![case_wildcard(name), case_wildcard(other)]),
+        None => Pattern::Wildcard,
+    }
+}
+
 fn pattern_mentions_result(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Constructor {
             name, sub_patterns, ..
-        } => {
-            name == "Success"
-                || name == "Failure"
-                || sub_patterns.iter().any(pattern_mentions_result)
-        }
+        } => other_case(name).is_some() || sub_patterns.iter().any(pattern_mentions_result),
         Pattern::Structural { fields, .. } => {
             fields.iter().any(|(_, sub)| pattern_mentions_result(sub))
         }
@@ -1615,37 +1616,51 @@ fn pattern_mentions_result(pattern: &Pattern) -> bool {
     }
 }
 
-fn either_result_wildcard() -> Pattern {
-    Pattern::Or(vec![success_wildcard(), failure_wildcard()])
+/// The first `Result` or `Option` case a pattern names, at any depth.
+fn first_case(pattern: &Pattern) -> Option<&str> {
+    match pattern {
+        Pattern::Constructor {
+            name, sub_patterns, ..
+        } => other_case(name)
+            .map(|_| name.as_str())
+            .or_else(|| sub_patterns.iter().find_map(first_case)),
+        Pattern::Structural { fields, .. } => fields.iter().find_map(|(_, sub)| first_case(sub)),
+        Pattern::Or(alts) => alts.iter().find_map(first_case),
+        Pattern::List { elements, .. } => elements.iter().find_map(first_case),
+        _ => None,
+    }
 }
 
-fn is_irrefutable_result(pattern: &Pattern, variant: &str) -> bool {
-    matches!(
-        pattern,
-        Pattern::Constructor { name, sub_patterns, .. }
-            if name == variant
-                && (sub_patterns.is_empty() || sub_patterns.iter().all(pattern_is_irrefutable))
-    )
+/// Both cases of the family `pattern` names.
+fn either_wildcard(pattern: &Pattern) -> Pattern {
+    first_case(pattern).map_or(Pattern::Wildcard, either_case_wildcard)
+}
+
+fn is_irrefutable_case(pattern: &Pattern) -> Option<&str> {
+    match pattern {
+        Pattern::Constructor {
+            name, sub_patterns, ..
+        } if other_case(name).is_some() && sub_patterns.iter().all(pattern_is_irrefutable) => {
+            Some(name.as_str())
+        }
+        _ => None,
+    }
 }
 
 fn rewrite_switch_wildcard_arm(arms: &mut [MatchArm]) {
     let Some((last, earlier)) = arms.split_last_mut() else {
         return;
     };
-    if !matches!(last.pattern, Pattern::Wildcard)
-        || !earlier
-            .iter()
-            .any(|arm| pattern_mentions_result(&arm.pattern))
-    {
+    let Some(mentioned) = earlier.iter().find(|arm| pattern_mentions_result(&arm.pattern)) else {
+        return;
+    };
+    if !matches!(last.pattern, Pattern::Wildcard) {
         return;
     }
-    last.pattern = if earlier
-        .iter()
-        .any(|arm| is_irrefutable_result(&arm.pattern, "Failure"))
-    {
-        success_wildcard()
-    } else {
-        either_result_wildcard()
+    let covered = earlier.iter().find_map(|arm| is_irrefutable_case(&arm.pattern));
+    last.pattern = match covered.and_then(other_case) {
+        Some(other) => case_wildcard(other),
+        None => either_wildcard(&mentioned.pattern),
     };
 }
 
@@ -1662,7 +1677,7 @@ fn fallback_structural(fields: &[(String, Pattern)], open: bool) -> Pattern {
             } else if refutable_count == 1 {
                 fallback_pattern(sub)
             } else {
-                either_result_wildcard()
+                either_wildcard(sub)
             };
             (name.clone(), next)
         })
@@ -1670,37 +1685,22 @@ fn fallback_structural(fields: &[(String, Pattern)], open: bool) -> Pattern {
     Pattern::Structural { fields, open }
 }
 
+/// The arm that covers what `pattern` leaves: the other case when `pattern`
+/// matches a whole `Result`/`Option` case, else both cases or `_`.
 pub(super) fn fallback_pattern(pattern: &Pattern) -> Pattern {
     match pattern {
-        Pattern::Constructor { name, .. } if name == "Success" => {
-            if is_irrefutable_result(pattern, "Success") {
-                failure_wildcard()
-            } else {
-                either_result_wildcard()
-            }
-        }
-        Pattern::Constructor { name, .. } if name == "Failure" => {
-            if is_irrefutable_result(pattern, "Failure") {
-                success_wildcard()
-            } else {
-                either_result_wildcard()
+        Pattern::Constructor { name, .. } if other_case(name).is_some() => {
+            match is_irrefutable_case(pattern).and_then(other_case) {
+                Some(other) => case_wildcard(other),
+                None => either_case_wildcard(name),
             }
         }
         Pattern::Structural { fields, open } if pattern_mentions_result(pattern) => {
             fallback_structural(fields, *open)
         }
-        Pattern::Or(alts) if alts.iter().any(pattern_mentions_result) => either_result_wildcard(),
+        Pattern::Or(alts) if alts.iter().any(pattern_mentions_result) => either_wildcard(pattern),
         _ => Pattern::Wildcard,
     }
-}
-
-pub(super) fn match_success_as(value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> Expr {
-    let pattern = Pattern::Constructor {
-        name: "Success".to_owned(),
-        fields: vec![binder.to_owned()],
-        sub_patterns: Vec::new(),
-    };
-    match_or_default(value, pattern, matched, otherwise)
 }
 
 pub(super) fn match_success(

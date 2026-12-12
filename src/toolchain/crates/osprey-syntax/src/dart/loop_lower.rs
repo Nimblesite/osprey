@@ -203,27 +203,16 @@ impl Lowerer<'_> {
             let inner_region = self.with_promoted(var, &inner, |this| {
                 this.lower_region(&lp.body, body, lp.pos)
             });
-            Expr::Match {
-                value: Box::new(Expr::Identifier(var.to_owned())),
-                arms: vec![
-                    MatchArm {
-                        pattern: Pattern::Constructor {
-                            name: "Success".to_owned(),
-                            fields: vec![binder.to_owned()],
-                            sub_patterns: Vec::new(),
-                        },
-                        body: Expr::Block {
-                            statements: vec![let_stmt(var, Expr::Identifier(binder.to_owned()))],
-                            value: Some(Box::new(inner_region)),
-                            position: Some(lp.pos),
-                        },
-                    },
-                    MatchArm {
-                        pattern: super::lower_forms::failure_wildcard(),
-                        body: self.outcome(body, Flow::Break.code(), None),
-                    },
-                ],
-            }
+            super::nullable::match_some(
+                Expr::Identifier(var.to_owned()),
+                binder,
+                Expr::Block {
+                    statements: vec![let_stmt(var, Expr::Identifier(binder.to_owned()))],
+                    value: Some(Box::new(inner_region)),
+                    position: Some(lp.pos),
+                },
+                self.outcome(body, Flow::Break.code(), None),
+            )
         } else {
             self.lower_region(&lp.body, body, lp.pos)
         };

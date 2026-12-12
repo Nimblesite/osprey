@@ -138,7 +138,7 @@ impl Lowerer<'_> {
 }
 
 /// `match value { { __dart#typeName: t, .. } => match t { "C" => yes, … }, _ => no }`,
-/// reaching a nullable value's `Success` payload first.
+/// reaching a nullable value's `Some` payload first.
 fn tag_match(value: Expr, nullable: bool, members: Vec<String>, negated: bool) -> Expr {
     let row = Pattern::Structural {
         fields: vec![(
@@ -147,11 +147,11 @@ fn tag_match(value: Expr, nullable: bool, members: Vec<String>, negated: bool) -
         )],
         open: true,
     };
-    let pattern = super::lower_forms::maybe_wrap_success(nullable, row);
     let tag = Expr::Identifier(TAG_BINDER.to_owned());
-    two_arm_match(
+    super::nullable::match_maybe_some(
+        nullable,
         value,
-        pattern,
+        row,
         super::lower_runtime_type::match_tag(tag, members, negated),
         Expr::Bool(negated),
     )
@@ -201,10 +201,10 @@ impl Lowerer<'_> {
 }
 
 impl TaggedRecovery {
-    /// `match <recovered> { Success { value: binder } => matched, _ => otherwise }`.
+    /// `match <recovered> { Some { value: binder } => matched, _ => otherwise }`.
     pub(super) fn build(self, value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> Expr {
         let recovered = self.recovered(value);
-        super::lower_forms::match_success(
+        super::nullable::match_present(
             recovered,
             Some(Pattern::Binding(binder.to_owned())),
             matched,
@@ -225,7 +225,7 @@ impl TaggedRecovery {
                 .enumerate()
                 .map(|(index, (name, _))| (name.clone(), Pattern::Binding(slot(index)))),
         );
-        let mut built = super::imperative::returned(Expr::TypeConstructor {
+        let mut built = super::nullable::some_expr(Expr::TypeConstructor {
             name: self.class.clone(),
             type_args: Vec::new(),
             fields: self
@@ -247,20 +247,21 @@ impl TaggedRecovery {
                 ty: osprey_ast::TypeExpr::named(*scalar),
             };
             let read = Expr::Identifier(slot(index));
-            built = two_arm_match(read, typed, built, super::nullable::null_expr());
+            built = super::lower_forms::match_or_default(read, typed, built, super::nullable::null_expr());
         }
         let tag = Expr::Identifier(TAG_BINDER.to_owned());
         let named = Pattern::Literal(Box::new(Expr::Str(self.class)));
-        let checked = two_arm_match(tag, named, built, super::nullable::null_expr());
+        let checked = super::lower_forms::match_or_default(tag, named, built, super::nullable::null_expr());
         let row = Pattern::Structural {
             fields: row,
             open: false,
         };
-        let pattern = super::lower_forms::maybe_wrap_success(self.nullable, row);
-        two_arm_match(value, pattern, checked, super::nullable::null_expr())
+        super::nullable::match_maybe_some(
+            self.nullable,
+            value,
+            row,
+            checked,
+            super::nullable::null_expr(),
+        )
     }
-}
-
-fn two_arm_match(value: Expr, pattern: Pattern, matched: Expr, otherwise: Expr) -> Expr {
-    super::lower_forms::match_or_default(value, pattern, matched, otherwise)
 }

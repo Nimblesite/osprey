@@ -90,8 +90,6 @@ pub(super) struct Lowerer<'a> {
     /// Exception binders of the enclosing `catch` clauses, innermost last,
     /// for `rethrow` ([FLAVOR-DART-THROW]).
     pub(super) catching: Vec<String>,
-    /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
-    pub(super) lifts_nullable: bool,
     /// Return-type flags of the function currently being lowered.
     pub(super) fn_ret: FnReturnFlags,
     /// Name of the function currently being lowered (for extension sibling lookup).
@@ -135,7 +133,6 @@ impl<'a> Lowerer<'a> {
             hoisted: Vec::new(),
             pending_stmts: None,
             catching: Vec::new(),
-            lifts_nullable: false,
             fn_ret: FnReturnFlags::default(),
             current_fn_name: None,
             raises_null_check: false,
@@ -230,9 +227,6 @@ impl<'a> Lowerer<'a> {
         }
 
         statements.append(&mut self.hoisted);
-        if self.lifts_nullable {
-            drop(statements.splice(0..0, super::nullable::lift_declaration()));
-        }
         drop(statements.splice(0..0, self.mutable_import_decls()));
         drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
         if self.project.is_some() {
@@ -1083,14 +1077,7 @@ impl<'a> Lowerer<'a> {
         if !self.fn_ret.nullable || matches!(expr, DartExpr::Null) {
             return value;
         }
-        match hint {
-            Some(DartType::Nullable(_)) => value,
-            Some(_) => super::imperative::returned(value),
-            None => {
-                self.lifts_nullable = true;
-                super::nullable::lift(value)
-            }
-        }
+        super::nullable::lift(value, hint.as_ref())
     }
 
     fn lower_plain_named_ctor_body(
@@ -1363,7 +1350,7 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
             let rendered: Vec<String> = params.iter().map(dart_type_string).collect();
             format!("fn({}) -> {}", rendered.join(", "), dart_type_string(ret))
         }
-        DartType::Nullable(inner) => format!("Result<{}, Unit>", dart_type_string(inner)),
+        DartType::Nullable(inner) => format!("Option<{}>", dart_type_string(inner)),
     }
 }
 
@@ -1412,8 +1399,8 @@ pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
             te
         }
         DartType::Nullable(inner) => {
-            let mut te = TypeExpr::named("Result");
-            te.generic_params = vec![dart_lower_type(inner), TypeExpr::named("Unit")];
+            let mut te = TypeExpr::named("Option");
+            te.generic_params = vec![dart_lower_type(inner)];
             te
         }
     }

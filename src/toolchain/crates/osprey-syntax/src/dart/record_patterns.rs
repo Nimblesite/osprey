@@ -2,7 +2,7 @@
 use super::ast::{DartExpr, DartPattern, DartType};
 use super::lower::Lowerer;
 use super::receiver_witness::witness_key;
-use osprey_ast::{positional_field_name, tuple_pattern, Expr, FieldAssignment, Pattern};
+use osprey_ast::{positional_field_name, tuple_pattern, Expr, FieldAssignment, Pattern, Position};
 use std::collections::BTreeMap;
 
 impl Lowerer<'_> {
@@ -95,6 +95,7 @@ impl Lowerer<'_> {
     ) -> T {
         let mut bindings = BTreeMap::new();
         pattern_bindings(pattern, &mut bindings);
+        self.type_variant_bindings(pattern, &mut bindings);
         if bindings.is_empty() {
             return work(self);
         }
@@ -103,6 +104,36 @@ impl Lowerer<'_> {
         let lowered = work(self);
         self.bindings = previous;
         lowered
+    }
+}
+
+impl Lowerer<'_> {
+    /// A class pattern's field binders take the declared field types, so a
+    /// bound `T?` stays a `T?` ([FLAVOR-DART-NULLABLE]).
+    fn type_variant_bindings(
+        &self,
+        pattern: &DartPattern,
+        bindings: &mut BTreeMap<String, Option<DartType>>,
+    ) {
+        match pattern {
+            DartPattern::Record(slots) | DartPattern::Or(slots) => {
+                for slot in slots {
+                    self.type_variant_bindings(slot, bindings);
+                }
+            }
+            DartPattern::Variant { name, fields } => {
+                let owner = super::lower_context::named_dart_type(name, Position::default());
+                for (field, binder) in fields {
+                    let declared = self
+                        .project
+                        .and_then(|project| project.instance_member_type(&owner, field));
+                    if let (Some(slot), Some(ty)) = (bindings.get_mut(binder), declared) {
+                        *slot = Some(ty);
+                    }
+                }
+            }
+            _ => {}
+        }
     }
 }
 
