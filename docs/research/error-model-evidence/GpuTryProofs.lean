@@ -1136,74 +1136,105 @@ def u32UnpackKind (packed : UInt32) : Option ArithKind :=
 
 def u32AtomicMin (a b : UInt32) : UInt32 := if a ≤ b then a else b
 
--- Reproduces OspreyPi5's exact counterexample without the chunk bound:
--- lane 2^30 wraps to 3 < 5 (lane 1 Overflow), AND lane 2^30 - 1 hits 0xFFFFFFFF!
+/-- Separate the low bit of an OR whose left operand is even. -/
+private theorem or_even_low_bit (n c : Nat) : (n * 2) ||| c = (n ||| (c / 2)) * 2 + c % 2 := by
+  by_cases hn : n = 0
+  · subst n
+    simp only [Nat.zero_mul, Nat.zero_or]
+    exact (Nat.div_add_mod' c 2).symm
+  by_cases hc : c = 0
+  · subst c
+    simp only [Nat.or_zero, Nat.zero_div, Nat.zero_mod, Nat.add_zero]
+  have hd : n * 2 / 2 = n := Nat.mul_div_cancel n (Nat.succ_pos 1)
+  have hm : n * 2 % 2 = 0 := Nat.mul_mod_left n 2
+  have hp : n * 2 ≠ 0 := Nat.mul_ne_zero hn (Nat.succ_ne_zero 1)
+  change Nat.bitwise Bool.or (n * 2) c = (Nat.bitwise Bool.or n (c / 2)) * 2 + c % 2
+  rw [Nat.bitwise]
+  simp only [if_neg hp, if_neg hc, hd, hm, Nat.zero_ne_one, decide_false, Bool.false_or]
+  cases Nat.mod_two_eq_zero_or_one c with
+  | inl h => simp [h, Nat.mul_two]
+  | inr h => simp [h, Nat.mul_two]
+
+theorem nat_mul4_lor_lt4 (n c : Nat) (hc : c < 4) : (n * 4) ||| c = n * 4 + c := by
+  rw [show n * 4 = n * 2 * 2 by rw [Nat.mul_assoc]]
+  rcases c with _ | _ | _ | _ | c
+  · simp only [Nat.or_zero, Nat.add_zero]
+  · rw [or_even_low_bit, or_even_low_bit]
+    change ((n ||| 0) * 2 + 0) * 2 + 1 = n * 2 * 2 + 1
+    simp only [Nat.or_zero, Nat.add_zero]
+  · rw [or_even_low_bit, or_even_low_bit]
+    change ((n ||| 0) * 2 + 1) * 2 + 0 = n * 2 * 2 + 2
+    rw [Nat.or_zero, Nat.add_mul, Nat.one_mul, Nat.add_zero]
+  · rw [or_even_low_bit, or_even_low_bit]
+    change ((n ||| 0) * 2 + 1) * 2 + 1 = n * 2 * 2 + 3
+    rw [Nat.or_zero, Nat.add_mul, Nat.one_mul, Nat.add_assoc]
+  · exact (Nat.not_lt_of_ge (Nat.le_add_left 4 c) hc).elim
+
+private theorem u32_pack_as_nat (lane code : Nat) (hl : lane < 4294967296) (hc : code < 4294967296) :
+    ((UInt32.ofNat lane <<< 2) ||| UInt32.ofNat code).toNat = (lane * 4 % 4294967296) ||| code := by
+  simp only [UInt32.toNat_or, UInt32.toNat_shiftLeft, UInt32.toNat_ofNat']
+  have count : (2 : UInt32).toNat % 32 = 2 := rfl
+  rw [Nat.mod_eq_of_lt hl, Nat.mod_eq_of_lt hc, count, Nat.shiftLeft_eq]
+
+-- Without the bound, lane 2^30 wraps below lane 1 and lane 2^30 - 1 hits the sentinel.
 theorem u32_pack_wraps_without_bound :
     u32Pack (1 <<< 30) .remainderByZero < u32Pack 1 .overflow ∧
     u32Pack ((1 <<< 30) - 1) .remainderByZero = u32Sentinel := by
-  decide
-
--- Helper: for any `n` and `c < 4`, `(n * 4) ||| c = n * 4 + c`.
-theorem nat_mul4_lor_lt4 (n c : Nat) (hc : c < 4) : (n * 4) ||| c = n * 4 + c := by
-  apply Nat.eq_of_testBit_eq
-  intro i
-  rw [Nat.testBit_or]
-  cases i with
-  | zero =>
-      simp only [Nat.testBit_zero]
-      have h1 : (n * 4) % 2 = 0 := by omega
-      have h2 : (n * 4 + c) % 2 = c % 2 := by omega
-      simp [h1, h2]
-  | succ i' =>
-      cases i' with
-      | zero =>
-          simp only [Nat.testBit_succ, Nat.testBit_zero]
-          have h1 : n * 4 / 2 % 2 = 0 := by omega
-          have h2 : (n * 4 + c) / 2 % 2 = c / 2 % 2 := by omega
-          simp [h1, h2]
-      | succ i'' =>
-          simp only [Nat.testBit_succ]
-          have h1 : n * 4 / 2 / 2 = n := by omega
-          have h2 : c / 2 / 2 = 0 := by omega
-          have h3 : (n * 4 + c) / 2 / 2 = n := by omega
-          rw [h1, h2, h3, Nat.zero_testBit, Bool.or_false]
+  have boundLarge : 1073741824 < 4294967296 := Nat.le_of_ble_eq_true rfl
+  have boundBelow : 1073741823 < 4294967296 := Nat.le_of_ble_eq_true rfl
+  have boundOne : 1 < 4294967296 := Nat.le_of_ble_eq_true rfl
+  have boundKind : 3 < 4294967296 := Nat.le_of_ble_eq_true rfl
+  have lastWord : 4294967292 < 4294967296 := Nat.le_of_ble_eq_true rfl
+  have fourFits : 4 < 4294967296 := Nat.le_of_ble_eq_true rfl
+  constructor
+  · apply UInt32.lt_iff_toNat_lt.mpr
+    change ((UInt32.ofNat 1073741824 <<< 2) ||| UInt32.ofNat 3).toNat <
+      ((UInt32.ofNat 1 <<< 2) ||| UInt32.ofNat 1).toNat
+    rw [u32_pack_as_nat 1073741824 3 boundLarge boundKind, u32_pack_as_nat 1 1 boundOne boundOne]
+    change (4294967296 % 4294967296 ||| 3) < (4 % 4294967296 ||| 1)
+    rw [Nat.mod_self, Nat.zero_or, Nat.mod_eq_of_lt fourFits, nat_mul4_lor_lt4 1 1 (Nat.le_of_ble_eq_true rfl)]
+    exact Nat.le_of_ble_eq_true rfl
+  · apply UInt32.toNat_inj.mp
+    change ((UInt32.ofNat 1073741823 <<< 2) ||| UInt32.ofNat 3).toNat = 4294967295
+    rw [u32_pack_as_nat 1073741823 3 boundBelow boundKind]
+    change (4294967292 % 4294967296 ||| 3) = 4294967295
+    rw [Nat.mod_eq_of_lt lastWord, nat_mul4_lor_lt4 1073741823 3 (Nat.le_of_ble_eq_true rfl)]
 
 -- Exact arithmetic identity on real `UInt32` when `lane < u32ChunkMax`:
 -- ZERO 32-bit wrap AND strictly below `u32Sentinel` (`0xFFFFFFFF`)!
 theorem u32_pack_toNat_eq (lane : Nat) (k : ArithKind) (h : lane < u32ChunkMax) :
     (u32Pack lane k).toNat = lane * 4 + k.code := by
-  have hk := k.code_bounds
-  have hBound : lane < 1073741823 := h
+  have bound : lane < 1073741823 := h
+  have kindFits : k.code < 4 := Nat.lt_succ_of_le k.code_bounds.2
+  have laneFits : lane < 4294967296 :=
+    Nat.lt_trans bound (Nat.le_of_ble_eq_true rfl)
+  have wordFits : lane * 4 < 4294967296 :=
+    Nat.lt_trans (Nat.mul_lt_mul_of_pos_right bound (Nat.succ_pos 3)) (Nat.le_of_ble_eq_true rfl)
   unfold u32Pack
-  rw [UInt32.toNat_or, UInt32.toNat_shiftLeft]
-  have hLaneMod : (UInt32.ofNat lane).toNat = lane := by
-    rw [UInt32.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
-  have hCodeMod : (UInt32.ofNat k.code).toNat = k.code := by
-    rw [UInt32.toNat_ofNat']; exact Nat.mod_eq_of_lt (by omega)
-  have hShift : (2 : UInt32).toNat % 32 = 2 := rfl
-  rw [hLaneMod, hCodeMod, hShift, Nat.shiftLeft_eq]
-  have hMulMod : lane * 2 ^ 2 % 2 ^ 32 = lane * 4 := by
-    have : lane * 2 ^ 2 = lane * 4 := by omega
-    rw [this]
-    exact Nat.mod_eq_of_lt (by omega)
-  rw [hMulMod]
-  exact nat_mul4_lor_lt4 lane k.code (by omega)
+  rw [u32_pack_as_nat lane k.code laneFits (Nat.lt_trans kindFits (Nat.le_of_ble_eq_true rfl)),
+    Nat.mod_eq_of_lt wordFits, nat_mul4_lor_lt4 lane k.code kindFits]
 
 theorem u32_pack_lt_sentinel (lane : Nat) (k : ArithKind) (h : lane < u32ChunkMax) :
     (u32Pack lane k).toNat < u32Sentinel.toNat := by
   rw [u32_pack_toNat_eq lane k h]
-  have hk := k.code_bounds
-  have hBound : lane < 1073741823 := h
-  have hSent : u32Sentinel.toNat = 4294967295 := rfl
-  omega
+  have lastLane : lane ≤ 1073741822 :=
+    Nat.le_of_lt_succ (show lane < 1073741823 from h)
+  have word : lane * 4 + k.code ≤ 4294967291 :=
+    Nat.add_le_add (Nat.mul_le_mul_right 4 lastLane) k.code_bounds.2
+  exact Nat.lt_of_le_of_lt word (Nat.le_of_ble_eq_true rfl)
 
 theorem u32_pack_strictly_monotone {l1 l2 : Nat} (k1 k2 : ArithKind)
     (h12 : l1 < l2) (h2 : l2 < u32ChunkMax) :
     (u32Pack l1 k1).toNat < (u32Pack l2 k2).toNat := by
   rw [u32_pack_toNat_eq l1 k1 (Nat.lt_trans h12 h2), u32_pack_toNat_eq l2 k2 h2]
-  have hk1 := k1.code_bounds
-  have hk2 := k2.code_bounds
-  omega
+  have lastWord : l1 * 4 + k1.code ≤ l1 * 4 + 3 :=
+    Nat.add_le_add_left k1.code_bounds.2 _
+  have beforeNext : l1 * 4 + 3 < (l1 + 1) * 4 := by
+    rw [Nat.add_mul, Nat.one_mul]
+    exact Nat.add_lt_add_left (Nat.succ_le_succ (Nat.le_refl 3)) _
+  have nextLane : (l1 + 1) * 4 ≤ l2 * 4 := Nat.mul_le_mul_right 4 h12
+  exact Nat.lt_of_lt_of_le (Nat.lt_of_le_of_lt lastWord beforeNext)
+    (Nat.le_trans nextLane (Nat.le_add_right _ _))
 
 theorem u32_unpack_pack_roundtrip (lane : Nat) (k : ArithKind) (h : lane < u32ChunkMax) :
     u32UnpackKind (u32Pack lane k) = some k := by
