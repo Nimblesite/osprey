@@ -352,10 +352,20 @@ fn a_checked_operation_keeps_its_slow_path_out_of_line() {
             "fault entry @{name} is not cold and out of line: {attributes}\n{module}"
         );
     }
+    let calls = hot
+        .iter()
+        .flat_map(|(_, _, body)| fault_entry_calls(body))
+        .collect::<Vec<_>>();
     assert!(
-        hot.iter().any(|(_, _, body)| calls_fault_entry(body)),
+        !calls.is_empty(),
         "no hot function calls an outlined fault entry:\n{module}"
     );
+    for target in calls {
+        assert!(
+            faults.iter().any(|(name, _, _)| name == target),
+            "@{target} is called but not defined as a cold, out-of-line fault entry:\n{module}"
+        );
+    }
     for (name, _, body) in &hot {
         assert!(
             !body.contains("@__osprey_handler_lookup") && !body.contains("@osp.arith.die("),
@@ -385,11 +395,17 @@ fn defined_functions(module: &str) -> Vec<(String, String, String)> {
         .collect()
 }
 
-/// Whether `body` calls an outlined fault entry (`@osp.arith.*`), not merely mentions one.
-fn calls_fault_entry(body: &str) -> bool {
-    body.lines()
-        .skip(1)
-        .any(|line| line.contains("call ") && line.contains("@osp.arith."))
+/// Every outlined fault entry (`@osp.arith.*`) that `body` calls or invokes, not merely mentions.
+fn fault_entry_calls(body: &str) -> impl Iterator<Item = &str> {
+    body.lines().skip(1).filter_map(|line| {
+        let (operation, callee) = line.split_once(" @")?;
+        let (name, _) = callee.split_once('(')?;
+        (name.starts_with("osp.arith.")
+            && operation
+                .split_whitespace()
+                .any(|token| matches!(token, "call" | "invoke")))
+        .then_some(name)
+    })
 }
 
 // [PROF-CLI-RUN] end-to-end: `--profile` compiles with the profile
