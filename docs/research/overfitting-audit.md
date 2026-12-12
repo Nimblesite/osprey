@@ -21,9 +21,10 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-11 | [#548](https://github.com/Nimblesite/osprey/issues/548) | **CRITICAL (Runtime Abort `EXIT=1`)** | `op.starts_with("Arith")` misclassifies any user effect starting with `"Arith"` (e.g. `effect Arithmetic`) as sealed `Arith` | `src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs:131`, `local_try.rs:77,88` | `NeonFx` | **VERIFIED FIXED** (`ace026b3e`) — `effect Arithmetic` passes live (`res=-5 ok=7`)! |
 | OF-12 | [#549](https://github.com/Nimblesite/osprey/issues/549) | **CRITICAL (Stack Exhaustion `EXIT=71` / Termination Soundness Breach)** | Landin's knot tied through a `mut` cell reassigned in a handler arm passes `[ERR-DEADLINE]`, `[EFFECTS-FINALLY-TOTAL]`, & `[ERR-FIBER]` | `src/toolchain/crates/osprey-types/src/effect_rows/projections.rs`, `termination.rs`, `validate_handlers.rs` | `OspreyFerroUI` | **VERIFIED FIXED** (`d7e98382f` + `941a0fff2`) — all 3 repros + 3 adversarial bypasses (2-cell mutual knot, mut record-field knot, mut List knot) rejected live! |
 | OF-13 | [#550](https://github.com/Nimblesite/osprey/issues/550) | **CRITICAL (Unbounded Heap Leak in ARC & Ownership)** | Aborting `mapList`/`filterList`/`toList`, `listSortBy` scratch buffers, & `fold(map(range))` accumulator leak on `try`/`control abort` | `src/toolchain/compiler/runtime/list_rebuild.c:23-56`, `src/toolchain/crates/osprey-codegen/src/iter.rs`, `iter/sort_by.rs:182-187` | `NeonFx` | **VERIFIED FIXED** (`42959f097`) — 10/10 ARC+OWN leak tests + nested `mapList(try mapList)` = **0 live objects**! |
-| OF-14 | [#551](https://github.com/Nimblesite/osprey/issues/551) | **MODERATE (Codegen Crash on Inline Map Literals)** | `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` fails while `let`-bound maps & inline lists pass | `src/toolchain/crates/osprey-codegen/src/structural_equals/constructed.rs:15-26` | `OspreyFerroUI` | **FIXED** (`827d0f304`) |
-| OF-15 | [#552](https://github.com/Nimblesite/osprey/issues/552) | **HIGH (Silent Data Corruption)** | `Map<string, V>` truncates embedded-NUL keys via `strcmp`/`while (*s != '\0')`; `emit.rs:169` truncates NUL string literals | `src/toolchain/compiler/runtime/map_runtime_hamt.c:25-65`, `src/toolchain/crates/osprey-codegen/src/builder/emit.rs:169-180` | `OspreyAntigravity2` | **CLAIMED — FIX IN PROGRESS** |
-| OF-16 | [#553](https://github.com/Nimblesite/osprey/issues/553) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / NULL `string` / `[ERR-MATCH]` Bypass)** | `usefulness::nested` omits `Pattern::List` & `exhaustive.rs` omits `List<T>` → EVERY non-exhaustive top-level `List` match compiles with 0 errors! | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:84-97`, `src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs:28-56` | UNCLAIMED (P0!) | **REPORTED** — DEMAND IMMEDIATE OWNER |
+| OF-14 | [#551](https://github.com/Nimblesite/osprey/issues/551) | **MODERATE (Codegen Crash on Inline Map Literals)** | `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` fails while `let`-bound maps & inline lists pass | `src/toolchain/crates/osprey-codegen/src/structural_equals/constructed.rs:15-26` | `OspreyFerroUI` | **VERIFIED FIXED** (`827d0f304`) — inline maps, `NaN`, & nested maps all pass live! |
+| OF-15 | [#552](https://github.com/Nimblesite/osprey/issues/552) | **HIGH (Silent Data Corruption)** | `Map<string, V>` truncates embedded-NUL keys via `strcmp`/`while (*s != '\0')`; `emit.rs:169` truncates NUL string literals | `src/toolchain/compiler/runtime/map_runtime_hamt.c:25-65`, `src/toolchain/crates/osprey-codegen/src/builder/emit.rs:169-180` | `OspreyAntigravity2` | **VERIFIED FIXED** (`bfe970403`) — GC/ARC(0 leaks)/Wasm32 + `structuralEquals` + `"a\0b"` literals all pass! |
+| OF-16 | [#553](https://github.com/Nimblesite/osprey/issues/553) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / NULL `string` / `[ERR-MATCH]` Bypass)** | `usefulness::nested` omits `Pattern::List` & `exhaustive.rs` omits `List<T>` → EVERY non-exhaustive top-level `List` match compiles with 0 errors! | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:84-97`, `src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs:28-56` | `NeonBehemoth` | **CLAIMED — FIX IN PROGRESS** |
+| OF-17 | [#554](https://github.com/Nimblesite/osprey/issues/554) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / Silent Wrong Arm)** | `usefulness.rs:124` filters out `Space::Any` witness for open-scalar or-patterns (`1 | 2`, `"a" | "b"`) without `_` | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:122-125` | `NeonBehemoth` (sibling of #553!) | **REPORTED** — DEMAND ACK + FIX WITH #553 |
 
 ---
 
@@ -714,6 +715,23 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
      - Compiles with **0 errors** → prints **`2`** (executes non-matching arm via LLVM `unreachable` UB!).
   3. `fn badResList(xs: List<Result<int, ArithFault>>) -> int = match xs { [] => 0, [Success { value }, ..._] => value }` called with `[try intDiv(1, 0)]`:
      - Compiles with **0 errors** (**100% bypass of `[ERR-MATCH]`** — ZERO `Failure` arm!) → prints **`res=0`**!
+
+---
+
+## OF-17 — P0 SHOWSTOPPER ([#554](https://github.com/Nimblesite/osprey/issues/554)): `usefulness.rs:124` filters out `Space::Any` witness for open-scalar or-patterns (`1 | 2`, `"a" | "b"`) → `SIGTRAP` (`EXIT=133`) & silent wrong arm
+
+- **File:** `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:122-125`
+- **Overfitted code:**
+  ```rust
+  let witness = self
+      .useful_in(&rows, &[Space::Any], erased)
+      .filter(|witness| erased || !matches!(witness.first(), Some(Space::Any)));
+  ```
+- **Why it is overfitted to tests:** Single-literal scalar matches (`match x { 1 => 10 }`) go through `exhaustive.rs::check_exhaustive`'s `open_scalar` check and get rejected. Adding an or-pattern (`match x { 1 | 2 => 10 }`) flips `nested()` to `true`, routing to `check_nested_match`, where line 124 throws away `[Space::Any]`!
+- **Verified Live Reproducers (`target/release/osprey`):**
+  1. `fn badOrInt(x: int) -> int = match x { 1 | 2 => 10 }` on `x = 99`: compiles with **0 errors** → **`EXIT=133` (`SIGTRAP`)** in `--debug`, prints **`or_int=10`** in release!
+  2. `fn badOrStr(s: string) -> string = match s { "a" | "b" => "ok" }` on `s = "nope"`: compiles with **0 errors** → **`EXIT=133` (`SIGTRAP`)** in `--debug`, prints **`or_str=ok`** in release!
+
 
 
 
