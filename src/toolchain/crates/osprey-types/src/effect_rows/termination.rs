@@ -278,9 +278,8 @@ impl Walk<'_> {
     /// descends while one position remains.
     fn descending(&self, call: &Expr, env: &Env) -> bool {
         let given = arguments(call, &self.parameters);
-        let builtin = |name: &str| {
-            !env.locals.contains(name) && self.index.resolve(self.scope, name).is_none()
-        };
+        let builtin =
+            |name: &str| !env.locals.contains(name) && !self.index.has_shadow(self.scope, name);
         let mut slots = self.slots.borrow_mut();
         slots.retain(|at, agreed| {
             let witnesses = witnesses(&given, *at, env, &builtin);

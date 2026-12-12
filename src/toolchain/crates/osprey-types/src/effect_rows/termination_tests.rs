@@ -39,3 +39,32 @@ fn only_names_strict_in_every_alternative_are_parts() {
     );
     assert!(strict_parts(&Pattern::Binding("whole".to_owned())).is_empty());
 }
+
+#[test]
+fn top_level_let_and_extern_shadowing_step_builtins_retain_div() {
+    use crate::testutil::{bad_with, ok};
+    bad_with(
+        "let wrapAdd = fn(a, _b) => a\n\
+         fn fakeWalk(i: int, n: int) -> int = if i < n { fakeWalk(wrapAdd(i, 1), n) } else { i }\n\
+         let f = spawn fakeWalk(0, 10)\n",
+        "may run forever",
+    );
+    bad_with(
+        "let satSub = fn(a, _b) => a\n\
+         fn fakeDown(i: int) -> int = if i > 0 { fakeDown(satSub(i, 1)) } else { i }\n\
+         let f = spawn fakeDown(10)\n",
+        "may run forever",
+    );
+    bad_with(
+        "extern fn wrapAdd(a: int, b: int) -> int ![]\n\
+         fn fakeExtern(i: int, n: int) -> int = if i < n { fakeExtern(wrapAdd(i, 1), n) } else { i }\n\
+         let f = spawn fakeExtern(0, 10)\n",
+        "may run forever",
+    );
+    ok(
+        "fn realWalk(i: int, n: int) -> int = if i < n { realWalk(wrapAdd(i, 1), n) } else { i }\n\
+        fn realDown(i: int) -> int = if i > 0 { realDown(satSub(i, 1)) } else { i }\n\
+        let a = spawn realWalk(0, 10)\n\
+        let b = spawn realDown(10)\n",
+    );
+}

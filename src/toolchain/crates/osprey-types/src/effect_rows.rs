@@ -292,6 +292,9 @@ struct Index<'a> {
     diverging: BTreeSet<usize>,
     /// `mut` cells some assignment gives a lambda: Landin's knot ([`knots`]).
     knot_cells: BTreeSet<String>,
+    /// File- and module-scope `let` bindings (qualified), so top-level bindings
+    /// shadowing step builtins (`let wrapAdd = ...`) are never mistaken for builtins.
+    bindings: BTreeSet<String>,
 }
 
 #[derive(Clone)]

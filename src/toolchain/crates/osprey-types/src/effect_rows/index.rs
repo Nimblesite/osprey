@@ -74,6 +74,9 @@ impl<'a> Index<'a> {
                     let names = operations.iter().map(|op| op.name.clone()).collect();
                     drop(self.effect_operations.insert(name.clone(), names));
                 }
+                Stmt::Let { name, .. } => {
+                    let _ = self.bindings.insert(qualify(scope, name));
+                }
                 Stmt::Extern {
                     name,
                     parameters,
@@ -135,6 +138,17 @@ impl<'a> Index<'a> {
         for item in items {
             self.collect_stmts(std::slice::from_ref(item.declaration.as_ref()), scope);
         }
+    }
+
+    pub(super) fn has_shadow(&self, scope: &[String], name: &str) -> bool {
+        if resolve_named(&self.qualified, &self.bare, scope, name).is_some() {
+            return true;
+        }
+        (0..=scope.len()).rev().any(|depth| {
+            scope
+                .get(..depth)
+                .is_some_and(|prefix| self.bindings.contains(&qualify(prefix, name)))
+        })
     }
 
     pub(super) fn resolve(&self, scope: &[String], name: &str) -> Option<usize> {
