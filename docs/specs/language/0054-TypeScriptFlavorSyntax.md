@@ -111,6 +111,7 @@ A rebinding that nothing reads afterwards binds no name, so the shared checker a
 | `number` | `float` (binary64) |
 | `int`, `int32`, `float32` and the other sized aliases from [FLAVOR-TS-LINT] | the matching [sized numeric type](0004-TypeSystem.md#sized-numeric-types--type-numeric-sized) |
 | `string`, `boolean`, `void` | `string`, `bool`, `Unit` |
+| `never` | `never` ([TYPE-NEVER-BOTTOM](0004-TypeSystem.md#the-never-type--type-never-bottom)) |
 | `readonly T[]`, `T[]`, `List<T>` | `List<T>` |
 | `Map<string, T>` from [FLAVOR-TS-LINT] | `Map<string, T>` |
 | `(a: A, b: B) => R` | flat function type |
