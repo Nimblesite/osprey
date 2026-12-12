@@ -26,7 +26,8 @@ const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let
 
 const FIBER_EXAMPLE: &str = "fn work() = \"done\"\nlet worker = spawn work()\nlet result = await(worker)\nprint(\"${result}; finished=${fiberDone(worker)}\")";
 
-const CHANNEL_EXAMPLE: &str = "fn receive(channel) = recv(channel)\nfn deliver(channel) = {\n    let worker = spawn receive(channel)\n    send(channel, 42)\n    print(await(worker))\n}\nmatch Channel(1) {\n    Success { value } => deliver(value)\n    Failure { error } => print(\"no channel: ${error}\")\n}";
+const DAEMON_EXAMPLE: &str = "fn serve(n) = serve(wrapAdd(n, 1))\nfn main(daemon: DaemonToken) = {\n    let server = spawnDaemon(daemon) serve(0)\n    print(\"serving: ${fiberDone(server)}\")\n}";
+const CHANNEL_EXAMPLE: &str = "fn receive(channel) = recv(channel)\nfn deliver(channel) = {\n    let worker = spawn(deadline: 1000) receive(channel)\n    send(channel, 42)\n    print(\"${await(worker) ?: 0}\")\n}\nmatch Channel(1) {\n    Success { value } => deliver(value)\n    Failure { error } => print(\"no channel: ${error}\")\n}";
 
 macro_rules! http_example {
     ($action:literal) => { http_example!("", $action) };
@@ -439,6 +440,12 @@ pub(crate) static CONCURRENCY: &[BuiltinDoc] = &[
         "Yields control to the fiber scheduler and returns its integer value.",
         ["value" => "The value to yield"],
         "let result = fiber_yield(42)",
+    ),
+    builtin_doc!(
+        "spawnDaemon",
+        "Starts a worker that may run forever: `spawnDaemon(daemon) body` takes the `DaemonToken` only `main(daemon: DaemonToken)` receives.",
+        ["daemon" => "The token `main` received"],
+        DAEMON_EXAMPLE,
     ),
     builtin_doc!(
         "Channel",

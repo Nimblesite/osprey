@@ -160,7 +160,9 @@ impl Walk<'_> {
             Expr::Block {
                 statements, value, ..
             } => self.block(statements, value.as_deref(), env, visible),
-            Expr::Handler { .. } | Expr::Select { .. } => !(visible && self.mentions(expression)),
+            // A path reaches the function even past a shadowing local, so the
+            // check never trusts `visible` here.
+            Expr::Handler { .. } | Expr::Select { .. } => !self.mentions(expression),
             Expr::MethodCall { method, .. } if self.self_name() == Some(method.as_str()) => false,
             _ => self.children(expression, env, visible),
         }
@@ -216,7 +218,7 @@ impl Walk<'_> {
                 self.expression(value, env, *visible)
             }
             Stmt::Expr { value, .. } => self.expression(value, env, *visible),
-            _ => !*visible || !self.statement_mentions(statement),
+            _ => !self.statement_mentions(statement),
         }
     }
 

@@ -209,3 +209,37 @@ fn main() = {
     }
     print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Loop.tying(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)} ${perform Measure.naming(1)}")
 }
+
+// A local `spin` hides only the bare name: `try`, a lambda and a handler arm
+// still reach the module function by path, so each untimed spawn below is `div`.
+module KnotTry {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        try KnotTry::spin(x) ?: spin
+    }
+}
+
+module KnotLocal {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        let go = fn() => KnotLocal::spin(x)
+        go()
+    }
+}
+
+module KnotHandler {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        handle Ask {
+            ask => KnotHandler::spin(x)
+        }
+        match spin {
+            0 => perform Ask.ask()
+            _ => spin
+        }
+    }
+}
+
+fn knotTry() = await(spawn KnotTry::spin(1))
+fn knotHandler() = await(spawn KnotHandler::spin(1))
+fn knotLocal() = await(spawn KnotLocal::spin(1))

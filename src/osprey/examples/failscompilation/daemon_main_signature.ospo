@@ -3,3 +3,20 @@
 type DaemonToken = Forged
 
 fn main(port: int) = print("${port}")
+
+// `type Alias = DaemonToken` declares a new type, never a token, and no record or
+// union holding a token can come from an extern.
+type Alias = DaemonToken
+type Holder = Holder { token: DaemonToken }
+type Nested = Nested { inner: Holder }
+extern fn viaAlias() -> Alias
+extern fn viaRecord() -> Nested
+
+// No program redefines `spawnDaemon`, so no shadow can grant a worker.
+fn spawnDaemon(x) = x
+fn spin(n) = spin(n)
+fn shadowed() = await(spawn {
+    spawnDaemon(0)
+    spin(0)
+})
+fn viaAliasWorker() = await(spawnDaemon(viaAlias()) spin(0))
