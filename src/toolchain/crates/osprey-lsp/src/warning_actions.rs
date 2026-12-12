@@ -168,10 +168,12 @@ impl Analysis {
                 diagnostic.range = span;
             } else if flavor == osprey_syntax::Flavor::TypeScript
                 && symbol.kind == osprey_types::UnusedKind::Variable
+                && let Ok(line) = usize::try_from(diagnostic.range.0)
+                && let Ok(column) = usize::try_from(position.column)
                 && source
                     .lines()
-                    .nth(diagnostic.range.0 as usize)
-                    .and_then(|line| line.get(position.column as usize..))
+                    .nth(line)
+                    .and_then(|text| text.get(column..))
                     .and_then(|binding| binding.strip_prefix(&symbol.name))
                     .is_some_and(|rest| rest.trim_start().starts_with(['=', ':']))
             {
