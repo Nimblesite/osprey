@@ -245,8 +245,7 @@ export const PROFILE_FIXTURE = `fn spin(n, acc) = match n <= 0 {
 
 /// Burns enough CPU for the sampling profiler to collect frames.
 test("profiled work", fn() => {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    expect(spin(1500000000, 0) > 0, true)
+    expect((try spin(1500000000, 0) ?: 0) > 0, true)
 })
 `;
 

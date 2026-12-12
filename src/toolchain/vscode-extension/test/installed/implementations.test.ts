@@ -107,11 +107,10 @@ const tensorEffectCases = (): Case[] =>
     ),
   ].map((from) => ({ from, expect: TENSOR_HEADS }));
 
-// --- gpt2: the `Fault` control effect and the builtin `Arith` ---------------
+// --- gpt2: the `Fault` control effect ---------------------------------------
 
 const FAULT_HEAD = site(BACKENDS, "handle Fault {", "Fault");
 const HALT_ARM = site(BACKENDS, "halt fault =>", "halt");
-const ARITH_HEAD = site(BACKENDS, "handle Arith {", "Arith");
 
 const faultCases = (): Case[] => [
   { from: site(BACKENDS, "effect Fault {", "Fault"), expect: [FAULT_HEAD] },
@@ -127,7 +126,6 @@ const faultCases = (): Case[] => [
       expect: [HALT_ARM],
     },
   ]),
-  { from: ARITH_HEAD, expect: [ARITH_HEAD] },
 ];
 
 // --- talon (ML): `Store`, `Audit` and the signature-promised `MetricsFx` --

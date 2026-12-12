@@ -1166,7 +1166,7 @@ suite("Osprey Language Features Tests", () => {
     // 2) Editing the buffer into a valid program retracts the diagnostic...
     await rewrite(
       doc,
-      'fn ok(x) = x * 2\nfn main() = {\n    handle Arith { overflow _ _ _ w => w }\n    print("${ok(2)}")\n}\n',
+      'fn ok(x) = x * 2\nfn main() = {\n    let v = try ok(2) ?: 0\n    print("${v}")\n}\n',
     );
     await assertClean(doc.uri, "no diagnostics once the code is valid");
     // ...and the now-valid buffer answers hover, proving the server reparsed it.
