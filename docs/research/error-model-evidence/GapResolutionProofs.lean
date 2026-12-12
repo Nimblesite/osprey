@@ -633,6 +633,62 @@ theorem strict_bounded_descent_terminates (b z : Nat) :
 theorem strict_step_fits_width (p b max : Nat) (hp : p < b) (hb : b ≤ max) : p + 1 ≤ max :=
   Nat.le_trans hp hb
 
+/-- A signed `w`-bit integer in two's complement, held biased by `2^(w-1)`:
+    `biased = value + 2^(w-1)`, so the minimum is `0`, order is `Nat` order and
+    `+ 1` is `Nat` successor. Negative values and the minimum are covered. -/
+structure Signed (w : Nat) where
+  biased : Nat
+
+def Signed.lt {w : Nat} (a b : Signed w) : Bool := Nat.blt a.biased b.biased
+
+def Signed.succ {w : Nat} (a : Signed w) : Signed w := ⟨a.biased + 1⟩
+
+def ascendSigned {w : Nat} (b : Signed w) (z : Nat) : Nat → Signed w → Option Nat
+  | 0, _ => none
+  | k + 1, p => match p.lt b with
+    | true => ascendSigned b z k p.succ
+    | false => some z
+
+theorem signed_bounded_ascent_terminates {w : Nat} (b : Signed w) (z : Nat) :
+    ∀ k (p : Signed w) d, b.biased = p.biased + d → d < k → Done (ascendSigned b z k p)
+  | 0, _, _, _, h => absurd h (Nat.not_lt_zero _)
+  | k + 1, p, d, hb, h => by
+    show Done (match Nat.blt p.biased b.biased with
+      | true => ascendSigned b z k p.succ | false => some z)
+    cases hl : Nat.blt p.biased b.biased with
+    | false => exact ⟨z, rfl⟩
+    | true =>
+      cases d with
+      | zero =>
+        have hle : p.biased + 1 ≤ b.biased := Nat.le_of_ble_eq_true hl
+        rw [hb] at hle
+        exact absurd hle (Nat.not_succ_le_self p.biased)
+      | succ d =>
+        exact signed_bounded_ascent_terminates b z k p.succ d
+          (hb.trans (Nat.succ_add p.biased d).symm) (Nat.lt_of_succ_lt_succ h)
+
+/-- `p < b` and `b ≤ max` keep `p + 1` within the width, from the minimum up. -/
+theorem signed_step_fits_width {w : Nat} (p b : Signed w) (hp : p.biased < b.biased)
+    (hb : b.biased ≤ 2 ^ w - 1) : p.succ.biased ≤ 2 ^ w - 1 :=
+  Nat.le_trans hp hb
+
+/-- Floats are excluded: past `2^53`, `x + 1.0` rounds back to `x`, so a
+    walk under `x < 1e20` stops moving. `roundedWalk` takes that rounded step. -/
+def roundedWalk (b z : Nat) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | k + 1, x => match Nat.blt x b with
+    | true => roundedWalk b z k x
+    | false => some z
+
+theorem rounded_float_step_never_returns (b z x : Nat) (hx : x < b) :
+    ∀ k, roundedWalk b z k x = none
+  | 0 => rfl
+  | k + 1 => by
+    show (match Nat.blt x b with | true => roundedWalk b z k x | false => some z) = none
+    have hl : Nat.blt x b = true := Nat.ble_eq_true_of_le hx
+    rw [hl]
+    exact rounded_float_step_never_returns b z x hx k
+
 def equalityWalk (b z : Nat) : Nat → Nat → Option Nat
   | 0, _ => none
   | k + 1, p => match Nat.beq p b with
