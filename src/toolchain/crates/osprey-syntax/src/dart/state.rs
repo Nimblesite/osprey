@@ -450,13 +450,17 @@ impl Lowerer<'_> {
         if !self.current_fields.contains(name) {
             return None;
         }
+        let field_hint = self.field_types.get(name).cloned();
+        let value_hint = self.expression_type_hint(value);
         let rhs = self.lower_expr(value);
         let new_val = match op {
-            Some(bin_op) => super::lower_forms::bin_op(
+            Some(bin_op) => super::lower_forms::apply_compound_op(
                 bin_op,
+                field_hint.as_ref(),
+                value_hint.as_ref(),
                 super::lower_forms::field_access_ident("__st", name),
                 rhs,
-                Some(pos),
+                pos,
             ),
             None => rhs,
         };

@@ -188,7 +188,41 @@ impl Lowerer<'_> {
             DartExpr::Unary { op, operand } if op == "-" || op == "~" => {
                 self.expression_type_hint(operand)
             }
+            DartExpr::Binary {
+                op, left, right, ..
+            } => self.binary_type_hint(op, left, right),
             _ => self.constructor_type(expression),
+        }
+    }
+
+    fn binary_type_hint(&self, op: &str, left: &DartExpr, right: &DartExpr) -> Option<DartType> {
+        let named = |name: &str| DartType::Named {
+            name: name.to_owned(),
+            args: Vec::new(),
+            pos: Position { line: 1, column: 1 },
+        };
+        match op {
+            "/" => Some(named("double")),
+            "~/" | "&" | "|" | "^" | "<<" | ">>" | ">>>" => Some(named("int")),
+            "==" | "!=" | "<" | "<=" | ">" | ">=" | "&&" | "||" => Some(named("bool")),
+            "??" => self.expression_type_hint(right),
+            "+" | "-" | "*" | "%" => {
+                let lh = self.expression_type_hint(left);
+                let rh = self.expression_type_hint(right);
+                let is = |h: &Option<DartType>, want: &str| matches!(h.as_ref().map(DartType::non_nullable), Some(DartType::Named { name, .. }) if name == want);
+                if is(&lh, "double") || is(&rh, "double") {
+                    Some(named("double"))
+                } else if op == "+" && (is(&lh, "String") || is(&rh, "String")) {
+                    Some(named("String"))
+                } else if op == "+" && is(&lh, "List") {
+                    lh
+                } else if is(&lh, "int") || is(&rh, "int") {
+                    Some(named("int"))
+                } else {
+                    None
+                }
+            }
+            _ => None,
         }
     }
 
@@ -196,10 +230,11 @@ impl Lowerer<'_> {
         // `Enum.case` is a value of `Enum`, so `Enum.case.field` reads the enum's field getter.
         if let DartExpr::Ident(owner) = target
             && !self.bindings.contains_key(owner)
-            && self
+            && (self
                 .project
                 .and_then(|p| p.enum_members.get(owner))
                 .is_some_and(|cases| cases.contains(field))
+                || self.enum_names.contains(owner))
         {
             return Some(DartType::Named {
                 name: owner.clone(),
@@ -245,7 +280,19 @@ impl Lowerer<'_> {
         if let Some(core_ty) = core_member_type(&owner, field) {
             return Some(core_ty);
         }
-        self.project?.instance_member_type(&owner, field)
+        if let Some(ty) = self
+            .project
+            .and_then(|p| p.instance_member_type(&owner, field))
+        {
+            return Some(ty);
+        }
+        match DartType::non_nullable(&owner) {
+            DartType::Named { name, .. } => self
+                .local_member_types
+                .get(&(name.clone(), field.to_owned()))
+                .cloned(),
+            _ => None,
+        }
     }
 
     fn call_type_hint(

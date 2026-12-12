@@ -61,6 +61,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
     pub(super) class_scope: Option<&'a DartClass>,
     pub(super) enum_names: BTreeSet<String>,
+    pub(super) local_member_types: BTreeMap<(String, String), DartType>,
     pub(super) enum_scope: Option<(&'a str, &'a [String], &'a [DartFn])>,
     pub(super) static_modules: BTreeSet<String>,
     pub(super) local_top_getters: BTreeSet<String>,
@@ -113,6 +114,7 @@ impl<'a> Lowerer<'a> {
             sealed_bases: BTreeMap::new(),
             class_scope: None,
             enum_names: BTreeSet::new(),
+            local_member_types: BTreeMap::new(),
             enum_scope: None,
             static_modules: BTreeSet::new(),
             local_top_getters: BTreeSet::new(),
@@ -239,7 +241,6 @@ impl<'a> Lowerer<'a> {
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
         }
-        super::dart_arith::install(&mut statements);
         let in_module = header.module.is_some();
         let mut statements = header.module_contribution(
             statements,
@@ -318,6 +319,37 @@ impl<'a> Lowerer<'a> {
         header
     }
 
+    fn index_local_getters(&mut self, owner: &str, methods: &[DartFn]) {
+        for method in methods {
+            if let Some(ret) = &method.return_type {
+                drop(
+                    self.local_member_types
+                        .insert((owner.to_owned(), method.name.clone()), ret.clone()),
+                );
+            }
+        }
+    }
+
+    fn index_local_class_members(&mut self, class: &DartClass) {
+        for field in &class.fields {
+            if let Some(ty) = &field.ty {
+                drop(
+                    self.local_member_types
+                        .insert((class.name.clone(), field.name.clone()), ty.clone()),
+                );
+            }
+        }
+        let getters: Vec<&DartFn> = class.methods.iter().filter(|m| m.is_getter).collect();
+        for method in getters {
+            if let Some(ret) = &method.return_type {
+                drop(
+                    self.local_member_types
+                        .insert((class.name.clone(), method.name.clone()), ret.clone()),
+                );
+            }
+        }
+    }
+
     fn index_declarations(&mut self, file: &DartFile) {
         let state_count = file
             .decls
@@ -331,8 +363,9 @@ impl<'a> Lowerer<'a> {
             }
         }
         for decl in &file.decls {
-            if let DartDecl::Enum { name, .. } = decl {
+            if let DartDecl::Enum { name, methods, .. } = decl {
                 let _ = self.enum_names.insert(name.clone());
+                self.index_local_getters(name, methods);
             }
             if let DartDecl::Function(func) = decl
                 && func.is_getter
@@ -345,6 +378,7 @@ impl<'a> Lowerer<'a> {
                 let _ = self.local_top_getters.insert(var.name.clone());
             }
             if let DartDecl::Class(class) = decl {
+                self.index_local_class_members(class);
                 if (class.is_sealed || class.is_abstract)
                     && !matches!(
                         class.name.as_str(),
@@ -371,6 +405,7 @@ impl<'a> Lowerer<'a> {
         }
         for (idx, decl) in file.decls.iter().enumerate() {
             if let DartDecl::Class(class) = decl {
+                self.index_local_class_members(class);
                 if class.is_abstract {
                     continue;
                 }

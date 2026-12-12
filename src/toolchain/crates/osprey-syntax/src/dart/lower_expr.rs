@@ -312,9 +312,13 @@ impl Lowerer<'_> {
         if let DartExpr::Ident(name) = target {
             if self.bindings.contains_key(name) && self.pending_stmts.is_some() {
                 let rhs = self.lower_expr(value);
+                let target_hint = self.expression_type_hint(target);
+                let value_hint = self.expression_type_hint(value);
                 let bound = match op {
                     Some(bin_op) => super::lower_forms::apply_compound_op(
                         bin_op,
+                        target_hint.as_ref(),
+                        value_hint.as_ref(),
                         Expr::Identifier(name.clone()),
                         rhs,
                         pos,
@@ -461,15 +465,7 @@ impl Lowerer<'_> {
             DartExpr::MapElements(items, pos) => self.lower_map_elements(items, *pos),
             DartExpr::MapEntry { key, value } => self.lower_map_entry(key, value),
             DartExpr::Map(entries) => self.lower_map(entries),
-            DartExpr::Unary { op, operand } if op == "~" => Expr::Call {
-                function: Box::new(Expr::Identifier("bitNot".to_owned())),
-                arguments: vec![self.lower_expr(operand)],
-                named_arguments: Vec::new(),
-            },
-            DartExpr::Unary { op, operand } => Expr::Unary {
-                op: op.clone(),
-                operand: Box::new(self.lower_expr(operand)),
-            },
+            DartExpr::Unary { op, operand } => self.lower_unary(op, operand),
             DartExpr::Binary {
                 op,
                 left,
@@ -823,6 +819,28 @@ impl Lowerer<'_> {
         })
     }
 
+    fn lower_unary(&mut self, op: &str, operand: &DartExpr) -> Expr {
+        let lowered = self.lower_expr(operand);
+        if op == "~" {
+            return super::lower_forms::positional_call("bitNot", vec![lowered]);
+        }
+        if op == "-"
+            && !matches!(operand, DartExpr::Int(_) | DartExpr::Float(_))
+            && matches!(
+                self.expression_type_hint(operand)
+                    .as_ref()
+                    .map(super::ast::DartType::non_nullable),
+                Some(super::ast::DartType::Named { name, .. }) if name == "int"
+            )
+        {
+            return super::lower_forms::positional_call("wrapSub", vec![Expr::Integer(0), lowered]);
+        }
+        Expr::Unary {
+            op: op.to_owned(),
+            operand: Box::new(lowered),
+        }
+    }
+
     /// Lower custom comparisons, integer bit masks and nullable operations.
     fn lower_binary(&mut self, op: &str, left: &DartExpr, right: &DartExpr, pos: Position) -> Expr {
         if op == "&&"
@@ -856,12 +874,25 @@ impl Lowerer<'_> {
             None if op == "??" => {
                 crate::desugar::result_default(self.lower_expr(left), self.lower_expr(right))
             }
-            None => Expr::Binary {
-                op: op.to_owned(),
-                left: Box::new(self.lower_expr(left)),
-                right: Box::new(self.lower_expr(right)),
-                position: Some(pos),
-            },
+            None => {
+                let lh = self.expression_type_hint(left);
+                let rh = self.expression_type_hint(right);
+                let l_expr = self.lower_expr(left);
+                let r_expr = self.lower_expr(right);
+                super::lower_forms::lower_arith_binary(
+                    op,
+                    lh.as_ref(),
+                    rh.as_ref(),
+                    l_expr.clone(),
+                    r_expr.clone(),
+                )
+                .unwrap_or(Expr::Binary {
+                    op: op.to_owned(),
+                    left: Box::new(l_expr),
+                    right: Box::new(r_expr),
+                    position: Some(pos),
+                })
+            }
         }
     }
 
@@ -895,14 +926,17 @@ impl Lowerer<'_> {
             } else {
                 self.lower_expr(value)
             };
+        let target_hint = self.expression_type_hint(&DartExpr::Ident(name.to_owned()));
         let bound = match op {
             Some("??") => crate::desugar::result_default(Expr::Identifier(name.to_owned()), rhs),
-            Some(bin_op) => Expr::Binary {
-                op: bin_op.to_owned(),
-                left: Box::new(Expr::Identifier(name.to_owned())),
-                right: Box::new(rhs),
-                position: Some(apos),
-            },
+            Some(bin_op) => super::lower_forms::apply_compound_op(
+                bin_op,
+                target_hint.as_ref(),
+                rhs_hint.as_ref(),
+                Expr::Identifier(name.to_owned()),
+                rhs,
+                apos,
+            ),
             None => rhs,
         };
         if let Some(Some(super::ast::DartType::Nullable(inner))) = self.bindings.get(name).cloned()

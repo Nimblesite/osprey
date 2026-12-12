@@ -426,7 +426,7 @@ pub(super) fn unwrap_result(expr: Expr, message: &str) -> Expr {
 fn last_list_element(list: Expr) -> Expr {
     let binder = "__dart#last";
     let len = positional_call("listLength", vec![Expr::Identifier(binder.to_owned())]);
-    let index = super::lower_forms::bin_op("-", len, Expr::Integer(1), None);
+    let index = positional_call("wrapSub", vec![len, Expr::Integer(1)]);
     let get = positional_call("listGet", vec![Expr::Identifier(binder.to_owned()), index]);
     Expr::Block {
         statements: vec![Stmt::Let {

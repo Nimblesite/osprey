@@ -491,7 +491,16 @@ impl Lowerer<'_> {
                 field: field.clone(),
             }
         };
-        let next = apply_compound_op(op, current, self.lower_expr(value), pos);
+        let target_hint = self.expression_type_hint(target);
+        let value_hint = self.expression_type_hint(value);
+        let next = apply_compound_op(
+            op,
+            target_hint.as_ref(),
+            value_hint.as_ref(),
+            current,
+            self.lower_expr(value),
+            pos,
+        );
         let setter = self.receiver_member(receiver, &format!("set_{field}"));
         let write = setter_call(Expr::Identifier(recv_name.to_owned()), setter, next);
         Some(self.let_block(recv_name, recv_expr, write, pos))
@@ -529,7 +538,16 @@ impl Lowerer<'_> {
         };
         let recv_expr = self.lower_expr(receiver);
         let idx_expr = self.lower_expr(index);
-        let next = apply_compound_op(op, current, self.lower_expr(value), pos);
+        let target_hint = self.expression_type_hint(target);
+        let value_hint = self.expression_type_hint(value);
+        let next = apply_compound_op(
+            op,
+            target_hint.as_ref(),
+            value_hint.as_ref(),
+            current,
+            self.lower_expr(value),
+            pos,
+        );
         let write = Expr::MethodCall {
             target: Box::new(Expr::Identifier(recv_name.to_owned())),
             method,
@@ -642,12 +660,13 @@ impl Lowerer<'_> {
             )
         } else {
             self.raises_null_check = true;
+            let val_hint = val_ty.as_ref().map(dart_hint_from_type_expr);
             let current = nullable::checked_value(
                 positional_call("mapGet", vec![map_ident.clone(), key_ident.clone()]),
                 "Map key not found",
                 val_ty.map(|ty| (ty, pos)),
             );
-            let next = apply_compound_op(bin_op, current, val, pos);
+            let next = apply_compound_op(bin_op, val_hint.as_ref(), None, current, val, pos);
             positional_call("mapSet", vec![map_ident, key_ident, next])
         };
         self.let_block(key_binder, key, body, pos)
@@ -679,7 +698,8 @@ impl Lowerer<'_> {
                     "List index out of range",
                     elem_ty.clone().map(|ty| (ty, pos)),
                 );
-                apply_compound_op(bin_op, current, val, pos)
+                let elem_hint = elem_ty.as_ref().map(dart_hint_from_type_expr);
+                apply_compound_op(bin_op, elem_hint.as_ref(), None, current, val, pos)
             }
         };
         if self.project.is_some() {
@@ -843,7 +863,93 @@ pub(super) enum LocalIndexKind {
     Map,
 }
 
-pub(super) fn apply_compound_op(op: &str, current: Expr, rhs: Expr, pos: Position) -> Expr {
+pub(super) fn dart_hint_from_type_expr(ty: &osprey_ast::TypeExpr) -> DartType {
+    let name = match ty.name.as_str() {
+        "float" => "double",
+        "string" => "String",
+        other => other,
+    };
+    DartType::Named {
+        name: name.to_owned(),
+        args: Vec::new(),
+        pos: Position { line: 1, column: 1 },
+    }
+}
+
+fn is_dart_named(hint: Option<&DartType>, want: &str) -> bool {
+    matches!(
+        hint.map(DartType::non_nullable),
+        Some(DartType::Named { name, .. }) if name == want
+    )
+}
+
+fn is_dart_non_int(hint: Option<&DartType>) -> bool {
+    matches!(
+        hint.map(DartType::non_nullable),
+        Some(DartType::Named { name, .. }) if name != "int"
+    )
+}
+
+fn coerce_dart_float(hint: Option<&DartType>, expr: Expr) -> Expr {
+    match expr {
+        Expr::Integer(n) => i32::try_from(n).map_or(
+            positional_call("toFloat", vec![Expr::Integer(n)]),
+            |exact| Expr::Float(f64::from(exact)),
+        ),
+        other if is_dart_named(hint, "int") => positional_call("toFloat", vec![other]),
+        other => other,
+    }
+}
+
+/// Lower Dart integer `+ - *` to `wrap*`, `/` to `floatDiv`, and `~/` to
+/// `intDiv` ([FLAVOR-DART-ARITH]).
+pub(super) fn lower_arith_binary(
+    op: &str,
+    left_hint: Option<&DartType>,
+    right_hint: Option<&DartType>,
+    left: Expr,
+    right: Expr,
+) -> Option<Expr> {
+    match op {
+        "~/" => Some(positional_call("intDiv", vec![left, right])),
+        "/" => Some(positional_call(
+            "floatDiv",
+            vec![
+                coerce_dart_float(left_hint, left),
+                coerce_dart_float(right_hint, right),
+            ],
+        )),
+        "+" | "-" | "*"
+            if !is_dart_non_int(left_hint)
+                && !is_dart_non_int(right_hint)
+                && (is_dart_named(left_hint, "int")
+                    || is_dart_named(right_hint, "int")
+                    || matches!(left, Expr::Integer(_))
+                    || matches!(right, Expr::Integer(_))) =>
+        {
+            let name = match op {
+                "+" => "wrapAdd",
+                "-" => "wrapSub",
+                _ => "wrapMul",
+            };
+            Some(positional_call(name, vec![left, right]))
+        }
+        _ => None,
+    }
+}
+
+pub(super) fn apply_compound_op(
+    op: &str,
+    left_hint: Option<&DartType>,
+    right_hint: Option<&DartType>,
+    current: Expr,
+    rhs: Expr,
+    pos: Position,
+) -> Expr {
+    if let Some(expr) = lower_arith_binary(op, left_hint, right_hint, current.clone(), rhs.clone())
+    {
+        return expr;
+    }
     match op {
         "??" => crate::desugar::result_default(current, rhs),
         "<<" => positional_call("shiftLeft", vec![current, rhs]),
@@ -1862,7 +1968,7 @@ fn build_list_set_helper_fn(
     let next_param = Expr::Identifier("__dart#next".to_owned());
     let i_ident = Expr::Identifier("__dart#i".to_owned());
     let acc_ident = Expr::Identifier("__dart#acc".to_owned());
-    let i_plus_one = bin_op("+", i_ident.clone(), Expr::Integer(1), Some(pos));
+    let i_plus_one = positional_call("wrapAdd", vec![i_ident.clone(), Expr::Integer(1)]);
     let keep_item = Expr::Match {
         value: Box::new(positional_call(
             "listGet",

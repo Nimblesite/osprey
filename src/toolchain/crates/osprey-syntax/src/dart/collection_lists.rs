@@ -2,7 +2,7 @@
 use super::ast::{DartExpr, DartForParts, DartParam, DartStmt, DartVar, ParamFormal};
 use super::lower::Lowerer;
 use super::lower_forms::positional_call;
-use osprey_ast::{Expr, HandlerArm, Parameter, Position, Stage, Stmt};
+use osprey_ast::{Expr, Parameter, Position, Stmt};
 
 const ACCUMULATOR: &str = "__dart#collection_accumulator";
 const ELEMENT: &str = "__dart#collection_element";
@@ -244,19 +244,19 @@ fn build_counting_fold(
         let cmp = if spec.inclusive { "<" } else { "<=" };
         (
             bin(cmp, end_id.clone(), start_id.clone(), pos),
-            bin("-", end_id, start_id.clone(), pos),
+            positional_call("wrapSub", vec![end_id, start_id.clone()]),
         )
     } else {
         let cmp = if spec.inclusive { "<" } else { "<=" };
         (
             bin(cmp, start_id.clone(), end_id.clone(), pos),
-            bin("-", start_id.clone(), end_id, pos),
+            positional_call("wrapSub", vec![start_id.clone(), end_id]),
         )
     };
 
     let count = if spec.unit_step {
         let total = if spec.inclusive {
-            bin("+", span, Expr::Integer(1), pos)
+            positional_call("wrapAdd", vec![span, Expr::Integer(1)])
         } else {
             span
         };
@@ -265,36 +265,33 @@ fn build_counting_fold(
         let num = if spec.inclusive {
             span
         } else {
-            bin("-", span, Expr::Integer(1), pos)
+            positional_call("wrapSub", vec![span, Expr::Integer(1)])
         };
         let quotient = if matches!(step_val, Expr::Integer(k) if k != 0 && k != -1) {
             positional_call("intDiv", vec![num, step_val.clone()])
         } else {
-            Expr::Handler {
-                stage: Stage::Dynamic,
-                effect: "Arith".to_owned(),
-                arms: vec![HandlerArm {
-                    operation: "remainderByZero".to_owned(),
-                    params: vec!["_".to_owned()],
-                    body: Expr::Integer(0),
-                    position: None,
-                }],
-                return_clause: None,
-                finally: None,
-                body: Box::new(positional_call("intDiv", vec![num, step_id.clone()])),
-                position: Some(pos),
-            }
+            crate::desugar::result_default(
+                crate::desugar::arithmetic_try(
+                    positional_call("intDiv", vec![num, step_id.clone()]),
+                    None,
+                    pos,
+                ),
+                Expr::Integer(0),
+            )
         };
-        let total = bin("+", quotient, Expr::Integer(1), pos);
+        let total = positional_call("wrapAdd", vec![quotient, Expr::Integer(1)]);
         crate::desugar::bool_match(empty_cond, Expr::Integer(0), total)
     };
 
     let delta = if spec.unit_step {
         k_id
     } else {
-        bin("*", k_id, step_id, pos)
+        positional_call("wrapMul", vec![k_id, step_id])
     };
-    let current = bin(if spec.ascending { "+" } else { "-" }, start_id, delta, pos);
+    let current = positional_call(
+        if spec.ascending { "wrapAdd" } else { "wrapSub" },
+        vec![start_id, delta],
+    );
     let bound_part = Expr::Block {
         statements: vec![synth_let(&var_param.name, current)],
         value: Some(Box::new(elem_part)),

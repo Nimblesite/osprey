@@ -1220,7 +1220,16 @@ impl Lowerer<'_> {
             arguments: Vec::new(),
             named_arguments: Vec::new(),
         };
-        let next = super::lower_forms::apply_compound_op(op, current, self.lower_expr(value), pos);
+        let value_hint = self.expression_type_hint(value);
+        let field_hint = self.expression_type_hint(target);
+        let next = super::lower_forms::apply_compound_op(
+            op,
+            field_hint.as_ref(),
+            value_hint.as_ref(),
+            current,
+            self.lower_expr(value),
+            pos,
+        );
         let write = Expr::MethodCall {
             target: Box::new(Expr::Identifier(recv_name.to_owned())),
             method: setter,
@@ -1362,7 +1371,7 @@ fn wrap_main_with_runners(
 }
 
 fn unwrap_entry_handlers(expr: &mut Expr) -> &mut Expr {
-    if matches!(expr, Expr::Handler { effect, .. } if effect == "Arith" || effect.contains("DartError"))
+    if matches!(expr, Expr::Handler { effect, .. } if effect.contains("DartError"))
         && let Expr::Handler { body, .. } = expr
     {
         return unwrap_entry_handlers(body.as_mut());

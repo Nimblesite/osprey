@@ -37,7 +37,7 @@ module Core {
         match indexOf(s, sep) {
             Success { value: i } => {
                 let left = substring(s, 0, i) ?: ""
-                let right = substring(s, i + length(sep), length(s)) ?: ""
+                let right = substring(s, wrapAdd(i, length(sep)), length(s)) ?: ""
                 [left, right]
             }
             Failure { error: _ } => [s]
@@ -285,7 +285,7 @@ module Core {
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
     fn generatedFrom<T>(index: int, count: int, gen: fn(int) -> T, built: List<T>) -> List<T> = match index >= count {
         true => built
-        false => generatedFrom(index + 1, count, gen, listAppend(built, gen(index)))
+        false => generatedFrom(wrapAdd(index, 1), count, gen, listAppend(built, gen(index)))
     }
     export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
     export fn identical(_a: any, _b: any) -> bool = false
@@ -296,10 +296,10 @@ module Core {
             let idx = listGet(acc, 0) ?: 0
             let found = listGet(acc, 1) ?: -1
             match found >= 0 {
-                true => [idx + 1, found]
+                true => [wrapAdd(idx, 1), found]
                 false => match pred(item) {
-                    true => [idx + 1, idx]
-                    false => [idx + 1, -1]
+                    true => [wrapAdd(idx, 1), idx]
+                    false => [wrapAdd(idx, 1), -1]
                 }
             }
         })
@@ -324,7 +324,7 @@ module Core {
         }
     }
     export fn dartListLastOrNull<T>(items: List<T>) -> Result<T, Unit> = {
-        match listGet(items, listLength(items) - 1) {
+        match listGet(items, wrapSub(listLength(items), 1)) {
             Success { value: v } => Success { value: v }
             Failure { error: _ } => Failure { error: dartUnit() }
         }
@@ -358,7 +358,7 @@ module Core {
         let total = listLength(items)
         match n >= total {
             true => []
-            false => listReverse(dartListTake(listReverse(items), total - n))
+            false => listReverse(dartListTake(listReverse(items), wrapSub(total, n)))
         }
     }
     export fn dartListNonNulls<T>(items: List<Result<T, Unit>>) -> List<T> = {
@@ -371,9 +371,9 @@ module Core {
         match i == listLength(xs) {
             true => acc
             false => match i == idx {
-                true => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, next))
+                true => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, next))
                 false => match listGet(xs, i) {
-                    Success { value: v } => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, v))
+                    Success { value: v } => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, v))
                     Failure { error: _ } => acc
                 }
             }
@@ -738,7 +738,14 @@ impl Lowerer<'_> {
             }
             ("List", "generate") => {
                 let count = self.first_arg_or(args, || Expr::Integer(0));
-                let generator = args.get(1).map(|a| self.lower_expr(&a.value))?;
+                let int_ty = DartType::Named {
+                    name: "int".to_owned(),
+                    args: Vec::new(),
+                    pos,
+                };
+                let generator = args
+                    .get(1)
+                    .map(|a| self.lower_list_callback(&a.value, Some(&int_ty)))?;
                 Some(positional_call("List_generate", vec![count, generator]))
             }
             ("List" | "Set" | "Iterable", "from" | "of" | "unmodifiable") => {

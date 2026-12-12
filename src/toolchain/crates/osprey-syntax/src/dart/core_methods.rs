@@ -418,7 +418,7 @@ impl Lowerer<'_> {
                 self.raises_null_check = true;
                 let list = self.lower_expr(target);
                 let len = positional_call("listLength", vec![list.clone()]);
-                let last_idx = super::lower_forms::bin_op("-", len, Expr::Integer(1), Some(pos));
+                let last_idx = positional_call("wrapSub", vec![len, Expr::Integer(1)]);
                 Some(unwrap_list_item(
                     positional_call("listGet", vec![list, last_idx]),
                     "RangeError: list is empty",
@@ -637,11 +637,12 @@ impl Lowerer<'_> {
                 let found = super::lower_forms::match_success(
                     positional_call("indexOf", vec![tail, p]),
                     None,
-                    super::lower_forms::bin_op(
-                        "+",
-                        Expr::Identifier("value".to_owned()),
-                        Expr::Identifier(start_var.to_owned()),
-                        Some(pos),
+                    positional_call(
+                        "wrapAdd",
+                        vec![
+                            Expr::Identifier("value".to_owned()),
+                            Expr::Identifier(start_var.to_owned()),
+                        ],
                     ),
                     Expr::Integer(-1),
                 );
