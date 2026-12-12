@@ -40,7 +40,12 @@ impl Lowerer<'_> {
     pub(super) fn lower_handler_finally(&self, node: Node<'_>) -> Option<Box<Expr>> {
         self.named_of_kind(node, "handler_finally")
             .first()
-            .map(|clause| Box::new(self.lower_expr_field(*clause, "body")))
+            .map(|clause| {
+                Box::new(crate::desugar::positioned(
+                    self.lower_expr_field(*clause, "body"),
+                    Some(self.pos(*clause)),
+                ))
+            })
     }
 
     pub(super) fn lower_handler_return(&self, node: Node<'_>) -> Option<Box<Expr>> {

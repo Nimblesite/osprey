@@ -158,7 +158,12 @@ fn lower_scope_form(expr: MlExpr) -> Expr {
         },
         MlExpr::Try { body, cleanup, pos } => crate::desugar::arithmetic_try(
             lower_expr(*body),
-            cleanup.map(|expr| lower_expr(*expr)),
+            cleanup.map(|(expr, cleanup_pos)| {
+                crate::desugar::positioned(
+                    crate::desugar::normalize_block(lower_expr(*expr)),
+                    Some(cleanup_pos),
+                )
+            }),
             pos,
         ),
         MlExpr::Handle {
@@ -193,7 +198,12 @@ pub(in crate::ml) fn lower_handler(
     let lower_clause = |clause: Box<MlExpr>| Box::new(lower_expr(*clause));
     let clauses = osprey_ast::Clauses {
         return_clause: clauses.return_clause.map(lower_clause),
-        finally: clauses.finally.map(lower_clause),
+        finally: clauses.finally.map(|clause| {
+            Box::new(crate::desugar::positioned(
+                lower_expr(*clause),
+                clauses.finally_pos,
+            ))
+        }),
     };
     match body {
         Some(body) => Expr::Handler {

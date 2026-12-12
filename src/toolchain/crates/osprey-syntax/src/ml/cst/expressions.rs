@@ -164,7 +164,7 @@ pub(crate) enum MlExpr {
     },
     Try {
         body: Box<MlExpr>,
-        cleanup: Option<Box<MlExpr>>,
+        cleanup: Option<(Box<MlExpr>, Position)>,
         pos: Position,
     },
     /// `perform Effect.op arg…` — perform an effect operation with
@@ -254,6 +254,8 @@ pub(crate) struct MlClauses {
     pub return_clause: Option<Box<MlExpr>>,
     /// Cleanup run once when the activation ends.
     pub finally: Option<Box<MlExpr>>,
+    /// Source position of the `finally` clause keyword.
+    pub finally_pos: Option<Position>,
 }
 
 /// One `op param* => body` arm of a `handle` expression ([FLAVOR-ML-EFFECT]).

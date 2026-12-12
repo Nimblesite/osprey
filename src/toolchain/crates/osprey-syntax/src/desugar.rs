@@ -164,7 +164,7 @@ pub(crate) fn arithmetic_try(body: Expr, cleanup: Option<Expr>, position: Positi
         effect: osprey_ast::ARITH_EFFECT.to_owned(),
         arms,
         return_clause: Some(Box::new(complete)),
-        finally: cleanup.map(|expr| Box::new(normalize_block(expr))),
+        finally: cleanup.map(Box::new),
         body: Box::new(normalize_block(body)),
         position: Some(position),
     }

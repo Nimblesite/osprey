@@ -179,7 +179,12 @@ impl Lowerer<'_> {
             };
             match name.as_str() {
                 "return" => lowered.clauses.return_clause = Some(Box::new(self.arrow(arrow)?)),
-                "finally" => lowered.clauses.finally = Some(Box::new(self.arm(arrow)?.1)),
+                "finally" => {
+                    lowered.clauses.finally = Some(Box::new(crate::desugar::positioned(
+                        self.arm(arrow)?.1,
+                        Some(self.at(property.key.span())),
+                    )));
+                }
                 _ => {
                     let (params, body) = self.arm(arrow)?;
                     lowered.arms.push(HandlerArm {

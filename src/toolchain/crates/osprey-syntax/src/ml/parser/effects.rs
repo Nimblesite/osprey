@@ -24,18 +24,19 @@ impl Parser<'_> {
         }
     }
 
-    fn try_finally(&mut self) -> Option<Box<MlExpr>> {
+    fn try_finally(&mut self) -> Option<(Box<MlExpr>, super::Position)> {
         let end = self.i;
         self.skip_separators();
         if !matches!(self.peek(), TokKind::Ident(word) if word == "finally") {
             self.i = end;
             return None;
         }
+        let pos = self.pos();
         self.advance();
         if !matches!(self.peek(), TokKind::Indent) {
             self.error("Indent the cleanup on the lines following `finally`.");
         }
-        Some(Box::new(self.body_after_eq()))
+        Some((Box::new(self.body_after_eq()), pos))
     }
 
     /// Whether the cursor stands on `()` and, if so, consumes it — the unit
@@ -235,6 +236,7 @@ impl Parser<'_> {
                     );
                 }
                 clauses.finally = Some(Box::new(arm.body));
+                clauses.finally_pos = Some(arm.pos);
                 None
             }
             _ => Some(arm),

@@ -92,8 +92,12 @@ impl Lowerer<'_> {
             },
             "try_expression" => crate::desugar::arithmetic_try(
                 self.lower_expr_field(node, "body"),
-                node.child_by_field_name("cleanup")
-                    .map(|cleanup| self.lower_expr(cleanup)),
+                node.child_by_field_name("cleanup").map(|cleanup| {
+                    crate::desugar::positioned(
+                        crate::desugar::normalize_block(self.lower_expr(cleanup)),
+                        Some(self.pos(cleanup)),
+                    )
+                }),
                 self.pos(node),
             ),
             "yield_expression" => {

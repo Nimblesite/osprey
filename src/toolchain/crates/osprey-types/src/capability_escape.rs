@@ -431,11 +431,19 @@ fn handler_body(handler: &Expr) -> Option<&Expr> {
 
 pub(crate) fn first_position(expression: &Expr) -> Option<Position> {
     match expression {
+        Expr::Block {
+            statements,
+            value,
+            position,
+        } => statements
+            .first()
+            .and_then(osprey_ast::stmt_meta::statement_position)
+            .or(*position)
+            .or_else(|| value.as_deref().and_then(first_position)),
         Expr::List(_, position)
         | Expr::Binary { position, .. }
         | Expr::TypeApply { position, .. }
         | Expr::Lambda { position, .. }
-        | Expr::Block { position, .. }
         | Expr::Perform { position, .. }
         | Expr::Handler { position, .. }
         | Expr::Mask { position, .. }

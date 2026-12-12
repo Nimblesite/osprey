@@ -88,11 +88,13 @@ pub(super) fn validate_handler_arms(
                 env,
             };
             let row = at.row(cleanup);
+            let cleanup_pos = crate::capability_escape::first_position(cleanup).or(*position);
             if row.diverges {
-                errors
-                    .push(TypeError::new(div_message("The `finally` clause")).with_pos(*position));
+                errors.push(
+                    TypeError::new(div_message("The `finally` clause")).with_pos(cleanup_pos),
+                );
             }
-            errors.extend(at.control_errors(&row, *position, finally_message));
+            errors.extend(at.control_errors(&row, cleanup_pos, finally_message));
         }
         return;
     }
