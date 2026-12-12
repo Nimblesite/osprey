@@ -58,10 +58,11 @@ def seen (ran : Except Fault (Val × St)) : Except Fault Seen :=
     | some blk => ⟨blk.live, blk.cells.lookup 0⟩
     | none => ⟨false, none⟩
 
-/-- `held_hold`: the word goes up by one and the object stays. -/
-theorem hold (word : Int) :
-    seen (run EmittedRuntime.«held_hold» [.ptr 0 0] (held word))
-      = .ok ⟨true, some (.int (wrap 64 (word + 1)))⟩ := by kernel_rfl
+/-- `held_hold`: the count goes up by one, wrapped to the 64-bit word, and the
+    object stays. -/
+theorem hold (count : Nat) :
+    seen (run EmittedRuntime.«held_hold» [.ptr 0 0] (held count))
+      = .ok ⟨true, some (.int (wrap 64 ((count : Int) + 1)))⟩ := by kernel_rfl
 
 /-- `held_release` by the last holder: the object is freed, through its own
     `free`, handed the object itself. -/
@@ -84,11 +85,16 @@ theorem release_null (word : Int) :
     `Nat.ble` against `2 ^ 63`, which the kernel computes, never `Int.bmod`'s
     division of a 64-bit literal, which it would unfold one successor at a time. -/
 theorem wrap_count (count : Nat) (fits : count < 2 ^ 63) : wrap 64 (count : Int) = count := by
-  have inRange : (intLe (Int.negOfNat (2 ^ (64 - 1))) (count : Int) && intLt (count : Int) (Int.ofNat (2 ^ (64 - 1)))) = true := by
-    rw [show intLe (Int.negOfNat (2 ^ (64 - 1))) (count : Int) = true from rfl,
-      show intLt (count : Int) (Int.ofNat (2 ^ (64 - 1))) = Nat.blt count (2 ^ 63) from rfl]
-    exact Nat.ble_eq_true_of_le fits
-  rw [wrap, if_neg (by decide)]
+  have below : Nat.ble (2 ^ 63) count = false := by
+    cases h : Nat.ble (2 ^ 63) count
+    · rfl
+    · exact absurd (Nat.le_of_ble_eq_true h) (Nat.not_le_of_gt fits)
+  have inRange : (intLe (Int.negOfNat (2 ^ (64 - 1))) (count : Int)
+      && intLt (count : Int) (Int.ofNat (2 ^ (64 - 1)))) = true := by
+    change (true && !(Nat.ble (2 ^ 63) count)) = true
+    rw [below]
+    rfl
+  rw [wrap, if_neg (by decide), forceNat_eq]
   exact if_pos inRange
 
 /-- The model state a result stands for. -/
@@ -101,7 +107,7 @@ def model : Seen → Option Fiber
 theorem hold_is_step (others : Nat) (fits : others + 2 < 2 ^ 63) :
     (seen (run EmittedRuntime.«held_hold» [.ptr 0 0] (held ((others + 1 : Nat) : Int)))).map model
       = .ok (step (ofHolders (others + 1)) .acquire) := by
-  rw [hold, show ((others + 1 : Nat) : Int) + 1 = ((others + 2 : Nat) : Int) from rfl,
+  rw [hold (others + 1), show ((others + 1 : Nat) : Int) + 1 = ((others + 2 : Nat) : Int) from rfl,
     wrap_count (others + 2) fits]
   exact congrArg Except.ok (FiberLifetime.acquire_one others).symm
 
