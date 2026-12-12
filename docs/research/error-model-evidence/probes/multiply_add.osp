@@ -1,4 +1,5 @@
 // [ERR-MODEL-SEVEN-EXAMPLES] Checked composition with a stage-specific error.
+// [PROBE-EXPECT] run: Exact { value: 18 }\nProductOverflow\nTotalOverflow\nTotalOverflow
 type Price = Exact { value: int } | ProductOverflow | TotalOverflow
 
 fn price(a, b, c) = match checkedMul(a, b) {

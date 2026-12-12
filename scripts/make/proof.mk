@@ -366,6 +366,11 @@ _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
 	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash docs/research/error-model-evidence/compare/verify_emitted_price.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash docs/research/error-model-evidence/probes/cross_module_exhaustiveness.sh
 
+# [ERR-MODEL-SEVEN] Every error-model probe behaves as its [PROBE-EXPECT] line says on gc, arc and wasm32.
+.PHONY: _check_error_model_probes
+_check_error_model_probes:
+	OSPREY_BIN="$(abspath $(BIN))" bash docs/research/error-model-evidence/probes/run_probes.sh
+
 .PHONY: _check_fiber_proofs
 _check_fiber_proofs:
 	$(call kernel_check_theorems,FiberLifetime,$(FIBER_LIFETIME_THEOREMS))

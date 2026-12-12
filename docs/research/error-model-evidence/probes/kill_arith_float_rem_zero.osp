@@ -1,10 +1,7 @@
-// Live probe for Rule 3 (float % 0.0 fault-kind bug found by OspreyPi5, arithmetic.rs:161-164):
-// Float `%` delegates to `division`, which hardcodes `"divideByZero"` instead of `"remainderByZero"`.
-// Installing only `divideByZero => 100.0` catches `1.0 % 0.0` and prints `100.0` instead of
-// requesting `RemainderByZero` as Rule 3 requires.
-fn main() = {
-    handle Arith {
-        divideByZero _ _ => 100.0
-    }
-    print("frem=${1.0 % 0.0}")
-}
+// Live probe for Rule 3 (float % 0.0 fault kind, found by OspreyPi5 in 0.39.1): float `%` once
+// delegated to `division` and reported `divideByZero`. Rule 3 requires `RemainderByZero` for `%`
+// and `DivideByZero` for `/`, so a caller can tell the two apart.
+// [PROBE-EXPECT] run: frem=Failure({ kind: RemainderByZero }) fdiv=Failure({ kind: DivideByZero })
+fn rem(x: float, y: float) = x % y
+
+fn main() = print("frem=${try rem(1.0, 0.0)} fdiv=${try 1.0 / 0.0}")

@@ -1,6 +1,7 @@
 // Multishot x finally: one acquire before the choice point, one handler region,
 // and the cleanup runs once per resumption. On osprey 0.39.1 this prints
 // `acquired=1 released=2`: the resource is released twice.
+// [PROBE-EXPECT] reject: is declared `many`, but multishot continuations are not supported
 effect Choose { control many pick: fn() -> bool }
 effect Res {
     replayable acquire: fn() -> int

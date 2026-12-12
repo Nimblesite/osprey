@@ -1,28 +1,26 @@
-// Reproducible live memory-safety bug in shipped osprey 0.39.1:
-// Charging a fiber's effect row at `spawn` (`make`) lets `make` install `handle Arith`
-// capturing a heap string `msg`, return `Fiber<int>`, and FREE `msg` on return.
-// When the child fiber later faults after `send(ch, 1)`, `--memory=gc` prints
-// `msg=LIVE_HEAP_UAF`, while `--memory=arc` and `--memory=ownership` dereference
-// freed/nulled memory and print `(null)`!
-fn work(ch, x) = {
+// Reproducible memory-safety bug in shipped osprey 0.39.1: `make` installs a handler whose arm
+// captures the heap string `msg`, spawns a fiber that performs through it after `make` returns,
+// and 0.39.1 freed `msg` on return: `--memory=arc` printed `(null)`. Spawn snapshots now retain
+// inherited handler environments (693d82c6e), so every backend reads the live string.
+// [PROBE-EXPECT] run: msg=LIVE_HEAP_UAF\nresult=777
+effect Log {
+    note: fn(int) -> int
+}
+
+fn work(ch) = {
     let _ = recv(ch)
-    intDiv(1, x)
+    perform Log.note(1)
 }
 
 fn make(daemon: DaemonToken, ch, suffix) = {
     let msg = "LIVE_" + suffix
-    handle Arith {
-        divideByZero _ _ => 99.0
-        overflow _ _ _ _ => {
+    handle Log {
+        note n => {
             print("msg=${msg}")
-            777
-        }
-        remainderByZero _ => {
-            print("msg=${msg}")
-            777
+            wrapAdd(776, n)
         }
     }
-    spawnDaemon(daemon) work(ch, 0)
+    spawnDaemon(daemon) work(ch)
 }
 
 fn main(daemon: DaemonToken) = {
@@ -32,6 +30,6 @@ fn main(daemon: DaemonToken) = {
             send(ch, 1)
             print("result=${await(f)}")
         }
-        Error { message } => print(message)
+        Failure { error } => print(error)
     }
 }

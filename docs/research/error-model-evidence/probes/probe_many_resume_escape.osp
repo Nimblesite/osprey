@@ -1,5 +1,6 @@
 // Multishot x escape: the arm returns a closure over `resume`, and main calls
 // it after the handler region has ended, twice.
+// [PROBE-EXPECT] reject: is declared `many`, but multishot continuations are not supported
 effect Choose { control many pick: fn() -> bool }
 effect Outer { control replayable tag: fn() -> int }
 

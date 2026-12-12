@@ -1,3 +1,5 @@
+// [MULTI-DEFERRED] Multishot money arithmetic: `control many` is rejected, not run.
+// [PROBE-EXPECT] reject: is declared `many`, but multishot continuations are not supported
 effect Choose { control many pick: fn() -> bool }
 
 fn amounts() = {

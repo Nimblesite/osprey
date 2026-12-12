@@ -1,6 +1,7 @@
 // Live probe for [lossy-marker] syntactic bypass:
 // Reads `message` via length(message) >= 0 (so `message` is NOT ignored/unused),
 // yet ALWAYS returns 0 for every Failure — indistinguishable from Success(0).
+// [PROBE-EXPECT] run: ok0=0 bad=0 equal=true
 fn sneak(r) = match r {
     Success { value } => value
     Failure { error: message } => if length(message) >= 0 { 0 } else { 1 }

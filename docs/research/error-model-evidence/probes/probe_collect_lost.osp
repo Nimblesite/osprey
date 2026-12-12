@@ -1,6 +1,7 @@
 // Live probe testing Draft 5 [ERR-MODEL-FIVE-COLLECT]:
 // Does `collectLost` (a value-mode handler capturing `mut lost: List<string> = []`)
 // compile and run under --memory=gc, --memory=arc, AND --memory=ownership?
+// [PROBE-EXPECT] run: value=40 lost=1
 effect LossyStr {
     lost: fn(string) -> Unit
 }

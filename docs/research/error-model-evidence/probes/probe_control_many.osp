@@ -1,5 +1,6 @@
 // Live memory-mode & target matrix probe: `control many` effect.
 // Works on native gc/arc AND --target=wasm32 (via Many__Jump CPS); REJECTED under --memory=ownership!
+// [PROBE-EXPECT] reject: is declared `many`, but multishot continuations are not supported
 effect Choose {
     control many pick: fn() -> bool
 }

@@ -1,6 +1,7 @@
 // Multishot x Arith: one branch of the choice divides by zero. The Arith
 // handler sits inside the captured region (per branch) in `inner`, and outside
 // the many handler in `outer`.
+// [PROBE-EXPECT] reject: is declared `many`, but multishot continuations are not supported
 effect Choose { control many pick: fn() -> bool }
 
 fn divisor() = if perform Choose.pick() { 0 } else { 2 }

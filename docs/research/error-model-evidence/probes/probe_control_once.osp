@@ -1,5 +1,8 @@
-// Live memory-mode & target matrix probe: `control` (once) effect.
-// Works under native gc/arc; REJECTED on --target=wasm32; REJECTED under --memory=ownership!
+// Live memory-mode and target matrix probe: a `control` (once) operation whose arm answers
+// instead of resuming. Native gc and arc run it; wasm32 refuses one-shot continuations until the
+// stack-switching proposal lands, and says so.
+// [PROBE-EXPECT] run: Failure(zero)
+// [PROBE-EXPECT-WASM32] reject: target `wasm32` does not support a continuation for `Fatal.halt`
 effect Fatal {
     control halt: fn(string) -> int
 }
@@ -9,7 +12,7 @@ fn work(x) = if x == 0 { perform Fatal.halt("zero") } else { x }
 fn main() = {
     let r = {
         handle Fatal {
-            halt msg => Error { message: msg }
+            halt msg => Failure { error: msg }
         }
         Success { value: work(0) }
     }

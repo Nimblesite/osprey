@@ -1,4 +1,5 @@
 // [ERR-MATCH] An exhaustive match names the added Timeout case.
+// [PROBE-EXPECT] run: timeout
 type LoadError = NotFound | Parse | Timeout
 
 fn describe(e) = match e {

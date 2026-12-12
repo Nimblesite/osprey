@@ -1,13 +1,7 @@
-// The flaw this plan starts from, run live. A handler arm answers a failed
-// remainder with a made-up number, so the caller sees the same `0` for
-// "10 divides evenly by 5" and for "the divisor was zero".
-fn leftover(total, parts) = {
-    handle Arith { remainderByZero _ => 0 }
-    total % parts
-}
+// The flaw this plan starts from: a 0.39 handler arm answered a failed remainder with a made-up
+// `0`, so "10 divides evenly by 5" and "the divisor was zero" looked the same. `try` keeps them
+// apart: one is `Success(0)`, the other `Failure` naming `RemainderByZero`.
+// [PROBE-EXPECT] run: evenly=Success(0) by_zero=Failure({ kind: RemainderByZero }) same=false
+fn leftover(total, parts) = try total % parts
 
-fn main() = {
-    print("evenly=${leftover(10, 5)}")
-    print("by_zero=${leftover(10, 0)}")
-    print("same=${leftover(10, 5) == leftover(10, 0)}")
-}
+fn main() = print("evenly=${leftover(10, 5)} by_zero=${leftover(10, 0)} same=${toString(leftover(10, 5)) == toString(leftover(10, 0))}")
