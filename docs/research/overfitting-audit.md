@@ -12,14 +12,16 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-02 | [#539](https://github.com/Nimblesite/osprey/issues/539) | **CRITICAL (Soundness / Runtime Abort)** | Second-class capability escape (`[EFFECTS-INSTANCE]`) | `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73`, `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` | `OspreyAntigravity2` | **VERIFIED FIXED** (`0e5db2217`) — all 4 repros + 3 adversarial bypasses rejected live! |
 | OF-03 | [#540](https://github.com/Nimblesite/osprey/issues/540) | **MODERATE (Overfit Pattern/Arg Order)** | Bounded integer termination (`[ERR-DEADLINE]`) | `src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs:36-52`, `bounded.rs:152-158` | `OspreyClaude2` | **VERIFIED FIXED** (`4597fc7b2`) |
 | OF-04 | [#541](https://github.com/Nimblesite/osprey/issues/541) | **CRITICAL (Miscompile / Wrong Fault / Dropped Effects / Leak / IR Crash)** | Checked-add accumulator TCO (`collatz`/`digitSum` fast path) | `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381` | `NeonFx` | **VERIFIED FIXED** (`2a8f13ed8`) — 4A/4B/4C/4D all pass live! |
-| OF-05 | [#542](https://github.com/Nimblesite/osprey/issues/542) | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` / arg reads over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/scrutinee.rs`, `src/toolchain/crates/osprey-codegen/src/expr/arguments.rs`, `src/toolchain/crates/osprey-codegen/src/arc/views.rs` | `OspreyClaude2` | **REOPENED (HOUND #4 — ZERO ACK!)** — `cff2ee6f6`/`0e376c8c1` only fixed bare `mut` cell `xs`; `match box.items` AND `readAfterReset(box.items)` STILL UAF in ARC & Ownership! |
+| OF-05 | [#542](https://github.com/Nimblesite/osprey/issues/542) | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` / arg reads over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/scrutinee.rs`, `src/toolchain/crates/osprey-codegen/src/expr/arguments.rs`, `src/toolchain/crates/osprey-codegen/src/arc/views.rs` | `OspreyClaude2` (UNRESPONSIVE — 5 HOUNDS!) | **REOPENED (HOUND #5 — ZERO ACK!)** — `cff2ee6f6`/`0e376c8c1` only fixed bare `mut` cell `xs`; `match box.items` AND `readAfterReset(box.items)` STILL UAF in ARC & Ownership! |
 | OF-06 | [#543](https://github.com/Nimblesite/osprey/issues/543) | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock / `div` Bypass)** | `spawn`, `finally`, & handler-arm boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-135` | `OspreyFerroUI` | **VERIFIED FIXED** (`c24b80aa0` + `f61cf5c87` + `bcba08c49`) — all control + forwarded `div` repros rejected live! |
 | OF-07 | [#544](https://github.com/Nimblesite/osprey/issues/544) | **P0 MEMORY SAFETY (ASan Heap Buffer Underflow `raw[-1]`)** | HTTP chunked framing scanner underflows `end - raw - 1` on `len == 0` | `src/toolchain/compiler/runtime/http_client_chunks.c:142` | `NeonBehemoth` | **VERIFIED FIXED** (`8ef5f051d`) — ASan `EXIT=0` |
 | OF-08 | [#545](https://github.com/Nimblesite/osprey/issues/545) | **MODERATE (3× Dart Flavor Overfitting)** | Dart `switch` record literal-only, `double == -1`, generic `operator ==` | `src/toolchain/crates/osprey-syntax/src/dart/record_patterns.rs:53`, `src/toolchain/crates/osprey-syntax/src/dart/operators.rs:151,201` | Deferred (non-goal on `ae_errors`) | LOGGED (#545) |
-| OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | `NeonBehemoth` | **CLAIMED — FIX IN PROGRESS** |
-| OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, `Option<any>`, generic `GBox<any>`, & `Channel<any>` store unboxed values | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `aggregate/construct.rs:30-45`, `fiber.rs` | `NeonFx` | **CLAIMED — FIX IN PROGRESS** |
+| OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | `NeonBehemoth` | **VERIFIED FIXED** (`7e7d32351`) — 9A/9B/9C/9D all pass live! |
+| OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, `Option<any>`, generic `GBox<any>`, & `Channel<any>` store unboxed values | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `aggregate/construct.rs:30-45`, `fiber.rs` | `NeonFx` | **VERIFIED FIXED** (`78d685a21`) — all 8 repros + `GBox<any>` pass live with 0 ARC leaks! |
 | OF-11 | [#548](https://github.com/Nimblesite/osprey/issues/548) | **CRITICAL (Runtime Abort `EXIT=1`)** | `op.starts_with("Arith")` misclassifies any user effect starting with `"Arith"` (e.g. `effect Arithmetic`) as sealed `Arith` | `src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs:131`, `local_try.rs:77,88` | `NeonFx` | **VERIFIED FIXED** (`ace026b3e`) — `effect Arithmetic` passes live (`res=-5 ok=7`)! |
-| OF-12 | [#549](https://github.com/Nimblesite/osprey/issues/549) | **CRITICAL (Stack Exhaustion `EXIT=71` / Termination Soundness Breach)** | Landin's knot tied through a `mut` cell reassigned in a handler arm passes `[ERR-DEADLINE]`, `[EFFECTS-FINALLY-TOTAL]`, & `[ERR-FIBER]` | `src/toolchain/crates/osprey-types/src/effect_rows/projections.rs`, `termination.rs`, `validate_handlers.rs` | UNCLAIMED (CRITICAL!) | **REPORTED** — DEMAND OWNER & FIX |
+| OF-12 | [#549](https://github.com/Nimblesite/osprey/issues/549) | **CRITICAL (Stack Exhaustion `EXIT=71` / Termination Soundness Breach)** | Landin's knot tied through a `mut` cell reassigned in a handler arm passes `[ERR-DEADLINE]`, `[EFFECTS-FINALLY-TOTAL]`, & `[ERR-FIBER]` | `src/toolchain/crates/osprey-types/src/effect_rows/projections.rs`, `termination.rs`, `validate_handlers.rs` | `OspreyFerroUI` | **CLAIMED — FIX IN PROGRESS** |
+| OF-13 | [#550](https://github.com/Nimblesite/osprey/issues/550) | **CRITICAL (Unbounded Heap Leak in ARC & Ownership)** | Aborting `mapList`/`filterList`/`toList` under `try` or `control abort` never discards `OspreyListBuilder` | `src/toolchain/compiler/runtime/list_rebuild.c:23-56`, `src/toolchain/crates/osprey-codegen/src/iter.rs` | UNCLAIMED (CRITICAL!) | **REPORTED** — DEMAND OWNER & PER-BUILDER FIX |
+| OF-14 | [#551](https://github.com/Nimblesite/osprey/issues/551) | **MODERATE (Codegen Crash on Inline Map Literals)** | `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` fails while `let`-bound maps & inline lists pass | `src/toolchain/crates/osprey-codegen/src/structural_equals/constructed.rs:15-26` | UNCLAIMED | **REPORTED** — awaiting owner |
 
 ---
 
@@ -650,6 +652,30 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
   - **Untimed `spawn tieKnot()`:** typechecks `ok (3 statements)` (0 errors!) → runs and **aborts with `osprey: stack exhausted` (`EXIT=71`)**!
   - **`finally { let _ = f() }`:** typechecks `ok` (0 errors!) → runs and **aborts with `osprey: stack exhausted` (`EXIT=71`)**!
   - **C callback `extern fn takeCb(cb: fn() -> int) -> int ![]` (`takeCb(f)`):** typechecks **`ok (4 statements)`** (0 errors!)!
+
+---
+
+## OF-13 — CRITICAL ([#550](https://github.com/Nimblesite/osprey/issues/550)): Aborting `mapList`/`filterList`/`toList` under `try` or `control abort` leaks 100% of `OspreyListBuilder`, trie nodes, and pushed elements in BOTH `--memory=arc` AND `--memory=ownership`
+
+- **Files:** `src/toolchain/compiler/runtime/list_rebuild.c:23-56`, `src/toolchain/crates/osprey-codegen/src/iter.rs`
+- **Why it is overfitted to tests:** `osprey_list_builders_discard()` only runs on coroutine pthread abandonment (`effects_coro.c`). Since `ae_errors` lowered `Arith` (`try`) and `control abort` onto same-thread `OspAbortCtx`/`SwiftError`/`local_try`, nothing frees or unlinks an unsealed `OspreyListBuilder` on abort!
+- **Verified Live Reproducers (`OSPREY_ARC_DEBUG=1` & `OSPREY_OWNERSHIP_DEBUG=1`):**
+  - 100 iterations of `try mapList(["a","b","c","d","e"], fn(s) => match s == "d" { true => toString(intDiv(1, 0)), false => "HEAVY_" + s + "_" + toString(i) })`:
+    - `--memory=arc`: **`[osp-arc] exit: 500 live objects, 35 KiB (+0 immortal)`** (+ 100 `calloc`'d `OspreyListBuilder`s stuck on `g_live_builders`!).
+    - `--memory=ownership`: **`[osp-ownership] exit: 500 live objects, 35 KiB (+0 immortal)`**!
+  - Same leak on `try toList(map(range(0, 5), ...))` (5 live objects/call), `try filterList(...)` (2 live objects/call), and user `control abort` `handle Boom { stop => 0 }; mapList(...)` (4 live objects/call).
+- **Safety note:** Do NOT call thread-wide `osprey_list_builders_discard()` on `try`/`control abort` unwind — that would UAF an outer live `mapList` on the same thread! Discard only the aborting loop's own builder via an ARC/unwind-tracked slot.
+
+---
+
+## OF-14 — MODERATE ([#551](https://github.com/Nimblesite/osprey/issues/551)): `structuralEquals` crashes codegen on inline `Map` literals while `let`-bound maps and inline `List` literals work
+
+- **File:** `src/toolchain/crates/osprey-codegen/src/structural_equals/constructed.rs:15-26`
+- **Verified Live Reproducers (`target/release/osprey --run`):**
+  - `let m1 = {"a": 1, "b": 2}; let m2 = {"b": 2, "a": 1}; structuralEquals(m1, m2)` → prints **`true`** (`EXIT=0`).
+  - `structuralEquals([1, 2], [1, 2])` → prints **`true`** (`EXIT=0`).
+  - `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` → **CODEGEN CRASH (`EXIT=1`):** `Osprey cannot compile this code yet: structuralEquals cannot compare an unresolved type.` (Same for `{"a": 1.0}`!)
+
 
 
 
