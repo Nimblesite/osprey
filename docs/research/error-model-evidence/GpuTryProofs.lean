@@ -902,12 +902,25 @@ theorem unpack_pack_roundtrip (lane : Nat) (k : ArithKind) :
     unpackKind (packFault lane k) = some k := by
   cases k <;> simp [packFault, unpackKind, ArithKind.code] <;> omega
 
+private theorem pack_before_next_lane (lane : Nat) (kind : ArithKind) :
+    packFault lane kind < (lane + 1) * 4 := by
+  unfold packFault
+  rw [Nat.add_mul, Nat.one_mul]
+  exact Nat.add_lt_add_left (Nat.lt_succ_of_le kind.code_bounds.2) _
+
+private theorem first_word_le_pack (lane : Nat) (kind : ArithKind) :
+    lane * 4 + 1 ≤ packFault lane kind :=
+  Nat.add_le_add_left kind.code_bounds.1 _
+
+private theorem first_word_increases (lane : Nat) :
+    lane * 4 + 1 ≤ (lane + 1) * 4 + 1 :=
+  Nat.add_le_add_right (Nat.mul_le_mul_right 4 (Nat.le_succ lane)) 1
+
 theorem pack_strictly_monotone_in_lane {l1 l2 : Nat} (k1 k2 : ArithKind) (h : l1 < l2) :
     packFault l1 k1 < packFault l2 k2 := by
-  have h1 := k1.code_bounds
-  have h2 := k2.code_bounds
-  simp only [packFault]
-  omega
+  have nextLane : (l1 + 1) * 4 ≤ l2 * 4 := Nat.mul_le_mul_right 4 h
+  exact Nat.lt_of_lt_of_le (pack_before_next_lane l1 k1)
+    (Nat.le_trans nextLane (Nat.le_add_right _ _))
 
 /-- Single-word atomic_min lattice: `none` = sentinel `UINT_MAX`, `some w` = packed word. -/
 def atomicMin (a b : Option Nat) : Option Nat :=
@@ -1035,8 +1048,7 @@ theorem gpuMapDispatchAux_bound (bufs : BufEnv) (fStep : Int → Int → Int) (k
       cases hlane : runLaneGpu bufs fStep k x with
       | ok v =>
           rw [hlane] at h
-          have hb := ih (startLane + 1) w h
-          omega
+          exact Nat.le_trans (first_word_increases startLane) (ih (startLane + 1) w h)
       | fault err =>
           rw [hlane] at h
           cases hrest : (gpuMapDispatchAux bufs fStep k (startLane + 1) xs).2 with
@@ -1044,20 +1056,19 @@ theorem gpuMapDispatchAux_bound (bufs : BufEnv) (fStep : Int → Int → Int) (k
               rw [hrest] at h
               simp [atomicMin] at h
               subst h
-              have hc := err.code_bounds
-              simp only [packFault]; omega
+              exact first_word_le_pack startLane err
           | some w' =>
               rw [hrest] at h
               simp [atomicMin] at h
               subst h
               have hb := ih (startLane + 1) w' hrest
-              have hc := err.code_bounds
-              have hlt : packFault startLane err ≤ w' := by
-                simp only [packFault]; omega
+              have hlt : packFault startLane err ≤ w' :=
+                Nat.le_trans (Nat.le_of_lt (pack_before_next_lane startLane err))
+                  (Nat.le_trans (Nat.le_succ _) hb)
               have hmin : (packFault startLane err).min w' = packFault startLane err :=
                 Nat.min_eq_left hlt
               rw [hmin]
-              simp only [packFault]; omega
+              exact first_word_le_pack startLane err
 
 -- Helper: exact equivalence for any starting lane index `startLane`.
 theorem gpuMapDispatchAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
@@ -1227,14 +1238,7 @@ theorem u32_pack_strictly_monotone {l1 l2 : Nat} (k1 k2 : ArithKind)
     (h12 : l1 < l2) (h2 : l2 < u32ChunkMax) :
     (u32Pack l1 k1).toNat < (u32Pack l2 k2).toNat := by
   rw [u32_pack_toNat_eq l1 k1 (Nat.lt_trans h12 h2), u32_pack_toNat_eq l2 k2 h2]
-  have lastWord : l1 * 4 + k1.code ≤ l1 * 4 + 3 :=
-    Nat.add_le_add_left k1.code_bounds.2 _
-  have beforeNext : l1 * 4 + 3 < (l1 + 1) * 4 := by
-    rw [Nat.add_mul, Nat.one_mul]
-    exact Nat.add_lt_add_left (Nat.succ_le_succ (Nat.le_refl 3)) _
-  have nextLane : (l1 + 1) * 4 ≤ l2 * 4 := Nat.mul_le_mul_right 4 h12
-  exact Nat.lt_of_lt_of_le (Nat.lt_of_le_of_lt lastWord beforeNext)
-    (Nat.le_trans nextLane (Nat.le_add_right _ _))
+  exact pack_strictly_monotone_in_lane k1 k2 h12
 
 theorem u32_unpack_pack_roundtrip (lane : Nat) (k : ArithKind) (h : lane < u32ChunkMax) :
     u32UnpackKind (u32Pack lane k) = some k := by
