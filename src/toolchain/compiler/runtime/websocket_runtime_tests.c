@@ -455,6 +455,7 @@ static void test_keep_alive_until_signal(void) {
 int main(void) {
   signal(SIGPIPE, SIG_IGN); // a closed peer must surface as a send error
   test_closed_peer_preserves_process();
+  test_send_racing_close();
   test_handle_validation();
   test_listen_bind_conflict();
   test_live_loopback_exchange();
