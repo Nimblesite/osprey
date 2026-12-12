@@ -215,6 +215,52 @@ makeClosure () =
             .any(|e| e.message.contains("`h`") && e.message.contains("escapes")),
         "{errors:?}"
     );
+
+    let ml_curried_ok = r#"effect Store
+    get : string => int
+fetch : instance Store -> string -> int
+fetch cap key = perform cap.get key
+both : instance Store -> instance Store -> int
+both first second = wrapAdd (perform first.get "a") (perform second.get "b")
+passed () =
+    handle Store as left
+        get _ => 1
+    handle Store as right
+        get _ => 2
+    wrapAdd (fetch left "a") (both left right)
+"#;
+    let ok_errors = crate::testutil::typecheck(osprey_syntax::Flavor::Ml, ml_curried_ok);
+    assert!(ok_errors.is_empty(), "unexpected ML errors: {ok_errors:?}");
+
+    let ml_partial_escape = r"effect Store
+    get : string => int
+fetch : instance Store -> string -> int
+fetch cap key = perform cap.get key
+escaped () =
+    handle Store as left
+        get _ => 1
+    fetch left
+";
+    let partial_errors = crate::testutil::typecheck(osprey_syntax::Flavor::Ml, ml_partial_escape);
+    assert!(
+        partial_errors
+            .iter()
+            .any(|e| e.message.contains("`left`") && e.message.contains("escapes")),
+        "expected partial-application escape error, got: {partial_errors:?}"
+    );
+
+    let ml_curried_leak = r#"effect Store
+    get : string => int
+bothLeak : instance Store -> instance Store -> (Unit -> int)
+bothLeak first second = \() => wrapAdd (perform first.get "a") (perform second.get "b")
+"#;
+    let leak_errors = crate::testutil::typecheck(osprey_syntax::Flavor::Ml, ml_curried_leak);
+    assert!(
+        leak_errors
+            .iter()
+            .any(|e| e.message.contains("returns") && e.message.contains("capability")),
+        "expected curried leak error, got: {leak_errors:?}"
+    );
 }
 
 #[test]

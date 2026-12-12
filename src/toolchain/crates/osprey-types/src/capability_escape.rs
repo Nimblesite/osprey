@@ -221,6 +221,49 @@ impl Checker {
         }
     }
 
+    /// Unwrap synthetic ML currying lambdas (`curry_position(fn_pos, i)`) when
+    /// checking whether a function's final result returns a capability or a
+    /// closure capturing one. Partial application at a call site is still
+    /// checked by `Expr::Call`, and any real user lambda or returned capability
+    /// after the curried parameter spine is still rejected.
+    pub(crate) fn function_return_capability(
+        &self,
+        body: &Expr,
+        ret: &Type,
+        env: &TypeEnv,
+        fn_pos: Option<Position>,
+    ) -> (Type, Option<(String, Option<Position>)>) {
+        let mut current = strip_inline_param_block(body);
+        let mut current_ret = self.ctx.apply(ret);
+        let mut local = env.child();
+        let mut index: u32 = 0;
+        while let Some(pos) = fn_pos
+            && let Expr::Lambda {
+                parameters,
+                body: inner,
+                position: Some(lam_pos),
+                ..
+            } = current
+            && parameters.len() == 1
+            && lam_pos.line == pos.line
+            && lam_pos.column == pos.column.saturating_add(index).saturating_add(1)
+        {
+            let Type::Fun { params, ret: next } = self.ctx.apply(&current_ret) else {
+                break;
+            };
+            let Some(param) = parameters.first() else {
+                break;
+            };
+            let param_ty = params.first().cloned().unwrap_or(Type::Var(0));
+            local.insert(param.name.clone(), crate::ty::Scheme::mono(param_ty));
+            current = strip_inline_param_block(inner);
+            current_ret = *next;
+            index = index.saturating_add(1);
+        }
+        let carried = self.value_carries_capability(current, &local);
+        (current_ret, carried)
+    }
+
     /// Bank a function's return type and returned capability carrier: no
     /// function returns a capability or a closure carrying one.
     pub(crate) fn note_function_return(
@@ -318,6 +361,25 @@ fn capability_identities(ty: &Type, out: &mut Vec<String>) {
         Type::Union { variants, .. } => all(variants),
         Type::Var(_) => {}
     }
+}
+
+fn strip_inline_param_block(expr: &Expr) -> &Expr {
+    if let Expr::Block {
+        position: None,
+        statements,
+        value: Some(tail),
+    } = expr
+        && let [Stmt::Let {
+            name,
+            mutable: false,
+            value: Expr::Identifier(ident),
+            ..
+        }] = statements.as_slice()
+        && name == ident
+    {
+        return tail;
+    }
+    expr
 }
 
 fn handler_position(handler: &Expr) -> Option<Position> {
