@@ -3,6 +3,7 @@
 // stack-switching proposal lands, and says so.
 // [PROBE-EXPECT] run: Failure(zero)
 // [PROBE-EXPECT-WASM32] reject: target `wasm32` does not support a continuation for `Fatal.halt`
+// [PROBE-EXPECT-OWNERSHIP] reject: `msg` needs a second owner in `main`
 effect Fatal {
     control halt: fn(string) -> int
 }

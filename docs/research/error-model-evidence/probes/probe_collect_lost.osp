@@ -2,6 +2,7 @@
 // Does `collectLost` (a value-mode handler capturing `mut lost: List<string> = []`)
 // compile and run under --memory=gc, --memory=arc, AND --memory=ownership?
 // [PROBE-EXPECT] run: value=40 lost=1
+// [PROBE-EXPECT-OWNERSHIP] reject: `msg` needs a second owner in `collectLost`
 effect LossyStr {
     lost: fn(string) -> Unit
 }

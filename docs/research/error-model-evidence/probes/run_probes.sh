@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# [ERR-MODEL-SEVEN] Every probe behaves as its `[PROBE-EXPECT]` line specifies on gc, arc and wasm32.
+# [ERR-MODEL-SEVEN] Every probe behaves as its `[PROBE-EXPECT]` line specifies on gc, arc, ownership and wasm32.
 #   [PROBE-EXPECT] run: <exact stdout, `\n` between lines>   the program builds and prints this
 #   [PROBE-EXPECT] reject: <diagnostic text>                  the compiler refuses it with this text
 #   [PROBE-EXPECT-WASM32] run|reject: ...                     overrides the line above on wasm32
+#   [PROBE-EXPECT-OWNERSHIP] run|reject: ...                  overrides it under --memory=ownership
 #   [PROBE-GPU] host metal                                    native runs repeat per GPU backend;
 #                                                             metal only where the host has it (macOS)
 set -euo pipefail
@@ -12,6 +13,13 @@ limit=${PROBE_TIMEOUT:-120}
 failed=0 checked=0
 
 expectation() { grep -m1 -oE "\\[$2\\] (run|reject): .*" "$1" | sed "s/^\\[$2\\] //"; }
+
+# The backend's own override, else the shared expectation.
+spec_for() {
+  local tag
+  case $2 in wasm32) tag=PROBE-EXPECT-WASM32 ;; ownership) tag=PROBE-EXPECT-OWNERSHIP ;; *) tag=PROBE-EXPECT ;; esac
+  expectation "$1" "$tag" || expectation "$1" PROBE-EXPECT
+}
 
 gpus() {
   local listed
@@ -51,11 +59,14 @@ check() {
 
 for probe in "$here"/*.osp "$here"/*.ospml "$here"/*.py "$here"/*.ts; do
   [[ -e $probe ]] || continue
-  spec=$(expectation "$probe" PROBE-EXPECT) || { echo "FAIL ${probe##*/}: no [PROBE-EXPECT] line" >&2; failed=$((failed + 1)); continue; }
+  expectation "$probe" PROBE-EXPECT >/dev/null || { echo "FAIL ${probe##*/}: no [PROBE-EXPECT] line" >&2; failed=$((failed + 1)); continue; }
   for gpu in $(gpus "$probe"); do
-    for backend in gc arc; do check "$probe" "$backend" "$gpu" "${spec%%: *}" "${spec#*: }"; done
+    for backend in gc arc ownership; do
+      spec=$(spec_for "$probe" "$backend")
+      check "$probe" "$backend" "$gpu" "${spec%%: *}" "${spec#*: }"
+    done
   done
-  spec=$(expectation "$probe" PROBE-EXPECT-WASM32) || spec=$(expectation "$probe" PROBE-EXPECT)
+  spec=$(spec_for "$probe" wasm32)
   check "$probe" wasm32 default "${spec%%: *}" "${spec#*: }"
 done
 
