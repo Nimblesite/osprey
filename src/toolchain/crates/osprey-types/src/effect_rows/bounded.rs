@@ -119,6 +119,7 @@ pub(super) fn steps(
     argument: &Expr,
     guard: &Guard,
     parameter: &impl Fn(&str) -> Option<usize>,
+    builtin: &impl Fn(&str) -> bool,
 ) -> bool {
     let is_p = |e: &Expr| name(e).and_then(parameter) == Some(guard.at);
     let one = |e: &Expr| matches!(e, Expr::Integer(1));
@@ -134,7 +135,7 @@ pub(super) fn steps(
                 Direction::Up => &["wrapAdd", "satAdd"],
                 Direction::Down => &["wrapSub", "satSub"],
             };
-            name(function).is_some_and(|called| wanted.contains(&called))
+            name(function).is_some_and(|called| wanted.contains(&called) && builtin(called))
                 && matches!(arguments.as_slice(), [p, step] if is_p(p) && one(step))
         }
         _ => false,

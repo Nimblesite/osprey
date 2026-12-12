@@ -8,9 +8,13 @@
 // parameter on each call and `hidden` calls itself under a handler. An
 // integer may step by one toward a fixed bound only under a strict guard:
 // `walk` stops on equality, `chase` moves its bound, `loosen` guards with
-// `<=` and `drift` steps a float. `size` and `pairs` shrink the same list, and
+// `<=` and `drift` steps a float. `bounce` steps up and down under two
+// guards, so no single bound holds. `shadowed` and `shadowing` call a local
+// named `wrapAdd`, not the builtin. `Knot::spin` calls itself by path past a
+// local that shadows its name. `size` and `pairs` shrink the same list, and
 // `climb`, `fall` and `flipped` step toward a fixed bound under `<`, `0 < n`
-// and the false arm of `>=`, so `Measure` is accepted.
+// and the false arm of `>=`, and `Wrap::total` calls a different `total`, so
+// `Measure` is accepted.
 extern fn slowC() -> int
 
 extern fn register_callback(callback: fn(int) -> int, token: int) -> int ![]
@@ -26,6 +30,10 @@ effect Loop {
     chasing: fn(int) -> int
     loosening: fn(int) -> int
     drifting: fn(float) -> float
+    bouncing: fn(int) -> int
+    shadowing: fn(int) -> int
+    hiding_step: fn(int) -> int
+    knotting: fn(int) -> int
 }
 effect Measure {
     measure: fn(List<int>) -> int
@@ -33,6 +41,7 @@ effect Measure {
     climbing: fn(int) -> int
     falling: fn(int) -> int
     flipping: fn(int) -> int
+    wrapping: fn(int) -> int
 }
 
 fn slowly(n: int) -> int = wrapAdd(n, slowC())
@@ -89,6 +98,42 @@ fn drift(x: float) -> float = match x < 10.0 {
     false => x
 }
 
+fn bounce(p: int) -> int = match p < 10 {
+    true => match p > 5 {
+        true => bounce(wrapSub(p, 1))
+        false => bounce(wrapAdd(p, 1))
+    }
+    false => p
+}
+
+fn shadowed(n: int, wrapAdd: fn(int, int) -> int) -> int = match n < 10 {
+    true => shadowed(wrapAdd(n, 1), wrapAdd)
+    false => n
+}
+
+fn shadowing(n: int) -> int = {
+    let wrapAdd = |a: int, b: int| => a
+    match n < 10 {
+        true => shadowing(wrapAdd(n, 1))
+        false => n
+    }
+}
+
+module Knot {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        Knot::spin(x)
+    }
+}
+
+module Other {
+    export fn total(n: int) -> int = n
+}
+
+module Wrap {
+    export fn total(n: int) -> int = Other::total(n)
+}
+
 fn climb(n: int, limit: int) -> int = match n < limit {
     true => wrapAdd(1, climb(wrapAdd(n, 1), limit))
     false => 0
@@ -130,6 +175,10 @@ fn main() = {
         chasing n => chase(n, 3)
         loosening n => loosen(n, 3)
         drifting x => drift(x)
+        bouncing n => bounce(n)
+        shadowing n => shadowed(n, |a: int, b: int| => a)
+        hiding_step n => shadowing(n)
+        knotting n => Knot::spin(n)
     }
     handle Measure {
         measure items => size(items)
@@ -137,6 +186,7 @@ fn main() = {
         climbing n => climb(n, 3)
         falling n => fall(n)
         flipping n => flipped(n, 3)
+        wrapping n => Wrap::total(n)
     }
-    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)}")
+    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)}")
 }

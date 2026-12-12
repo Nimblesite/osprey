@@ -15,7 +15,7 @@ use crate::ty::Type;
 use super::{recursion::Callees, solver::curried_body, BTreeSet, Expr, Index, Instances, Stmt};
 use osprey_ast::{MatchArm, Pattern};
 use std::cell::RefCell;
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
 
 /// What a tracked name holds: a parameter itself, or a strict part of one.
 #[derive(Clone, Copy, PartialEq)]
@@ -45,12 +45,12 @@ fn descends(index: &Index<'_>, id: usize, instances: &Instances) -> bool {
         index,
         id,
         scope: &function.scope,
-        slots: RefCell::new((0..parameters.len()).collect()),
+        slots: RefCell::new((0..parameters.len()).map(|at| (at, None)).collect()),
         integer: integer_parameters(instances, &function.name, parameters.len()),
     };
-    let names = parameters.into_iter().enumerate();
     let env = Env {
-        names: names.map(|(at, name)| (name, Origin::Whole(at))).collect(),
+        locals: parameters.iter().cloned().collect(),
+        names: parameters.into_iter().enumerate().map(|(at, name)| (name, Origin::Whole(at))).collect(),
         guards: Vec::new(),
     };
     walk.expression(body, &env, true) && !walk.slots.borrow().is_empty()
@@ -101,14 +101,26 @@ fn spine<'a>(body: &'a Expr, parameters: &mut Vec<String>) -> &'a Expr {
 struct Env {
     names: HashMap<String, Origin>,
     guards: Vec<Guard>,
+    /// Every name a parameter, `let`, pattern or lambda binds here: such a
+    /// name never means a builtin step such as `wrapAdd`.
+    locals: HashSet<String>,
+}
+
+/// Why a slot shrinks: one witness must hold on every self-call, so a call
+/// stepping up and another stepping down never share a slot.
+#[derive(Clone, Copy, PartialEq)]
+enum Witness {
+    Part,
+    Step(bounded::Direction, Bound),
 }
 
 struct Walk<'a> {
     index: &'a Index<'a>,
     id: usize,
     scope: &'a [String],
-    /// The parameter positions that have shrunk on every self-call so far.
-    slots: RefCell<BTreeSet<usize>>,
+    /// The parameter positions that have shrunk on every self-call so far,
+    /// with the one witness every call so far agreed on.
+    slots: RefCell<BTreeMap<usize, Option<Witness>>>,
     /// Which parameter positions have an integer type.
     integer: Vec<bool>,
 }
@@ -118,8 +130,8 @@ impl Walk<'_> {
     /// `visible` is false once a local binding shadows the function's name.
     fn expression(&self, expression: &Expr, env: &Env, visible: bool) -> bool {
         match expression {
-            Expr::Identifier(_) | Expr::Path(_) => !(visible && self.names_self(expression)),
-            Expr::Call { .. } if visible && self.names_self(head(expression)) => {
+            Expr::Identifier(_) | Expr::Path(_) => !self.names_self(expression, visible),
+            Expr::Call { .. } if self.names_self(head(expression), visible) => {
                 self.descending(expression, env)
                     && arguments(expression)
                         .iter()
@@ -188,6 +200,7 @@ impl Walk<'_> {
                 let aliased = identifier(value).filter(|_| !*mutable);
                 let origin = aliased.and_then(|source| env.names.get(source).copied());
                 rebind(env, name, origin);
+                let _ = env.locals.insert(name.clone());
                 *visible &= !self.is_own_name(name);
                 fine
             }
@@ -242,6 +255,7 @@ impl Walk<'_> {
         let mut visible = visible;
         for name in names {
             let _ = env.names.remove(name);
+            let _ = env.locals.insert(name.to_owned());
             visible &= !self.is_own_name(name);
         }
         (env, visible)
@@ -252,15 +266,27 @@ impl Walk<'_> {
     /// descends while one position remains.
     fn descending(&self, call: &Expr, env: &Env) -> bool {
         let given = arguments(call);
-        let shrunk = |at: &usize| structural(&given, *at, env) || guarded(&given, *at, env);
+        let builtin = |name: &str| !env.locals.contains(name) && self.index.resolve(self.scope, name).is_none();
         let mut slots = self.slots.borrow_mut();
-        slots.retain(shrunk);
+        slots.retain(|at, agreed| {
+            let witnesses = witnesses(&given, *at, env, &builtin);
+            let kept = witnesses.into_iter().find(|w| agreed.is_none_or(|a| a == *w));
+            *agreed = kept.or(*agreed);
+            kept.is_some()
+        });
         !slots.is_empty()
     }
 
-    fn names_self(&self, expression: &Expr) -> bool {
-        super::names::expression_name(expression)
-            .is_some_and(|name| self.index.resolve(self.scope, name) == Some(self.id))
+    /// A bare name means the function unless a local shadows it; a qualified
+    /// path always resolves by its full path, which no local can shadow.
+    fn names_self(&self, expression: &Expr, visible: bool) -> bool {
+        let resolves = |name: &str| self.index.resolve(self.scope, name) == Some(self.id);
+        match expression {
+            Expr::TypeApply { function, .. } => self.names_self(function, visible),
+            Expr::Identifier(name) => visible && resolves(name),
+            Expr::Path(path) => resolves(&path.to_string()),
+            _ => false,
+        }
     }
 
     fn is_own_name(&self, name: &str) -> bool {
@@ -289,18 +315,22 @@ fn structural(given: &[&Expr], at: usize, env: &Env) -> bool {
     argument.and_then(|name| env.names.get(name)) == Some(&Origin::Part(at))
 }
 
-/// The argument at `at` steps that parameter by one under a guard that holds
-/// here, and a parameter bound is passed back unchanged.
-fn guarded(given: &[&Expr], at: usize, env: &Env) -> bool {
+/// Every reason the argument at `at` shrinks on this call: a strict part, or
+/// a step by one under a guard that holds here with its bound passed back
+/// unchanged. `builtin` says a step name still means the builtin.
+fn witnesses(given: &[&Expr], at: usize, env: &Env, builtin: &impl Fn(&str) -> bool) -> Vec<Witness> {
     let parameter = |name: &str| whole(env, name);
     let unchanged = |bound: Bound| match bound {
         Bound::Literal(_) => true,
         Bound::Parameter(j) => given.get(j).copied().and_then(identifier).and_then(parameter) == Some(j),
     };
-    env.guards.iter().filter(|guard| guard.at == at).any(|guard| {
-        given.get(at).is_some_and(|argument| bounded::steps(argument, guard, &parameter))
+    let stepped = |guard: &&Guard| {
+        given.get(at).is_some_and(|argument| bounded::steps(argument, guard, &parameter, builtin))
             && unchanged(guard.bound)
-    })
+    };
+    let part = structural(given, at, env).then_some(Witness::Part);
+    let steps = env.guards.iter().filter(|guard| guard.at == at).filter(stepped);
+    part.into_iter().chain(steps.map(|g| Witness::Step(g.direction, g.bound))).collect()
 }
 
 /// `let alias = tracked` keeps the tracked origin; any other binding forgets it.
