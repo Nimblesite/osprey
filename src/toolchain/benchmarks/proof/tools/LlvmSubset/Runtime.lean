@@ -69,16 +69,46 @@ def lookupWords (cells : List (Nat × Val)) : List Nat → Except Fault (List Va
       | .error e => .error e
     | none => .error .uninitialised
 
-/-- The values a dying allocation owns: the words its layout mask marks
-    ([GC-ARC-PERCEUS]: bit `8 + i` of the layout word is the word at byte
-    `8 * i`), or a list's managed elements unless a newer version took them. -/
-def children (blk : Blk) : Except Fault (List Val) :=
+/-- Read `count` consecutive 8-byte words starting at byte offset `off`. -/
+def readPtrSlots (cells : List (Nat × Val)) (off : Nat) : Nat → List Val
+  | 0 => []
+  | n + 1 =>
+    match lookupReg off cells with
+    | some v => v :: readPtrSlots cells (off + 8) n
+    | none => readPtrSlots cells (off + 8) n
+
+/-- Children of `{ i64 len, ptr data }` list headers (`OSP_MEM_LIST_HDR_PTR` = 2,
+    `OSP_MEM_LIST_HDR_SCALAR` = 3, `OSP_MEM_LIST_HDR_EXTERN` = 6; `memory_arc_drop.h:161`). -/
+def listHdrChildren (mem : Mem) (blk : Blk) (dropElems : Bool) : Except Fault (List Val) :=
+  if !(Nat.ble 16 blk.size) then .ok []
+  else match lookupReg 8 blk.cells with
+  | none | some (.int 0) => .ok []
+  | some (data@(.ptr db 0)) =>
+    if dropElems then
+      match lookupReg 0 blk.cells with
+      | some (.int len) =>
+        if intLe len 0 then .ok [data]
+        else match getBlk mem db with
+        | some dblk => .ok (readPtrSlots dblk.cells 0 len.toNat ++ [data])
+        | none => .error .badPointer
+      | _ => .ok [data]
+    else .ok [data]
+  | some _ => .error .badPointer
+
+/-- The values a dying allocation owns (`memory_arc_drop.h:194`): masked word
+    offsets (`OSP_MEM_MASK`/`OSP_MEM_MASK_DIRECT`), list headers (`2`/`3`/`6`),
+    pointer arrays (`4`), or a persistent list's managed elements. -/
+def childrenOf (mem : Mem) (blk : Blk) : Except Fault (List Val) :=
   match blk.obj with
   | .list elems managed handedOver => .ok (if managed && !handedOver then elems else [])
   | .builder elems managed => .ok (if managed then elems else [])
   | .listView _ _ => .ok []
+  | .str _ => .ok []
   | .raw =>
     if Nat.beq blk.layout 0 then .ok []
+    else if Nat.beq blk.layout 2 then listHdrChildren mem blk true
+    else if Nat.beq blk.layout 3 then listHdrChildren mem blk false
+    else if Nat.beq blk.layout 4 then .ok (readPtrSlots blk.cells 0 (quotientAt 16 blk.size 8))
     else
       forceNat (layoutMask blk.layout) fun mask =>
         forceNat (mask * 256) fun base =>
@@ -92,8 +122,8 @@ def freeEach (free : Val → M Unit) : List Val → M Unit
     settled (free v)
     freeEach free rest
 
-/-- `osp_ownership_free`: free the allocation, then everything it owns. A
-    null, foreign, or immortal singleton value has no owner to release. -/
+/-- `osp_ownership_free`: drops one owner (`OSP_OWN_MOVING` 2 → 1, or `1` →
+    free and recursively drop children, matching `memory_ownership.c:173`). -/
 def freeVal : Nat → Val → M Unit
   | 0, _ => fault .fuel
   | _ + 1, .int _ => pure ()
@@ -102,10 +132,13 @@ def freeVal : Nat → Val → M Unit
     if !(Nat.beq off 0) then fault .freeInside else do
       let blk ← liveBlk .doubleFree b
       if blk.immortal then pure ()
-      else if blk.heap then do
-        let owned ← liftM (children blk)
-        killBlk b
-        freeEach (freeVal fuel) owned
+      else if blk.heap then
+        if Nat.ble blk.rc 1 then do
+          let mem ← currentMem
+          let owned ← liftM (childrenOf mem blk)
+          killBlk b
+          freeEach (freeVal fuel) owned
+        else forceNat (blk.rc - 1) fun nextRc => setRc b nextRc
       else fault .freeOfStack
 
 /-- `osp_retain`: increment the reference count of a live heap allocation.
@@ -132,7 +165,8 @@ def releaseVal : Nat → Val → M Unit
       if blk.immortal then pure ()
       else if blk.heap then
         if Nat.ble blk.rc 1 then do
-          let owned ← liftM (children blk)
+          let mem ← currentMem
+          let owned ← liftM (childrenOf mem blk)
           killBlk b
           freeEach (releaseVal fuel) owned
         else forceNat (blk.rc - 1) fun nextRc => setRc b nextRc
@@ -453,35 +487,5 @@ def extListDrop : List Val → M Val
 def extListView : List Val → M Val
   | [.ptr source 0, .int count] => viewList source count
   | _ => fault .badArguments
-
-/-- The runtime entry points, dispatched through flat per-entry helpers so
-    opening `callExt` never copies unrelated match arms ([IR-LEAN-FORCE]). -/
-def callExt (fuel : Nat) (name : Ext) (args : List Val) : M Val :=
-  match name with
-  | .osp_alloc => extAlloc args
-  | .osp_alloc_tagged => extAllocTagged args
-  | .osp_alloc_tagged_noinit => extAllocTaggedNoinit args
-  | .osp_ownership_free => extFree fuel args
-  | .osp_retain => extRetain args
-  | .osp_release => extRelease fuel args
-  | .osp_release_unique => extRelease fuel args
-  | .osprey_list_append_of => extListAppendOf args
-  | .osprey_list_append_take => extListAppendTake fuel args
-  | .osprey_list_length => extListLength args
-  | .osprey_list_in_bounds => extListInBounds args
-  | .osprey_list_get => extListGet args
-  | .__osprey_owner_frame_push => extOwnerFramePush args
-  | .__osprey_owner_frame_pop => extOwnerFramePop args
-  | .osp_prof_boot => extNullaryOk args
-  | .osp_mem_boot => extNullaryOk args
-  | .osprey_list_empty => extListEmpty args
-  | .osprey_list_elem_managed => extListElemManaged args
-  | .osprey_list_builder_new_of => extBuilderNewOf args
-  | .osprey_list_builder_push_borrowed => extBuilderPushBorrowed args
-  | .osprey_list_builder_push_of => extBuilderPushOf args
-  | .osprey_list_builder_seal => extBuilderSeal args
-  | .osprey_list_drop => extListDrop args
-  | .osprey_list_view => extListView args
-  | .osprey_list_try_get => extListTryGet args
 
 end LlvmSubset

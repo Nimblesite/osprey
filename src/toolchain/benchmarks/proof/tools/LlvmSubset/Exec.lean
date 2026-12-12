@@ -2,7 +2,7 @@
    block by block against tracked memory. It is total (fuel bounds calls and
    block transitions), so Lean can evaluate it inside a proof and compile it
    for the differential check against the real binary. -/
-import LlvmSubset.Runtime
+import LlvmSubset.StringRuntime
 import LlvmSubset.Float64
 namespace LlvmSubset
 
@@ -52,22 +52,32 @@ def lookupWidth (off : Nat) : List (Nat × Nat) → Option Nat
   | [] => none
   | (k, w) :: rest => if Nat.beq off k then some w else lookupWidth off rest
 
+def loadRawCell (ty : Ty) (b off : Nat) (blk : Blk) : M Val :=
+  if Nat.ble (off + ty.size) blk.size then
+    match lookupReg off blk.cells with
+    | some v =>
+      let widthOk := match lookupWidth off blk.widths with
+        | some w => Nat.beq w ty.size
+        | none => true
+      if widthOk then do
+        touch b blk.cells blk.obj
+        pure v
+      else fault .uninitialised
+    | none => fault .uninitialised
+  else fault .outOfBounds
+
 def loadAt (ty : Ty) : Val → M Val
   | .int _ | .pair _ _ => fault .badPointer
   | .ptr b off => do
     let blk ← liveBlk .useAfterFree b
-    if Nat.ble (off + ty.size) blk.size then
-      match lookupReg off blk.cells with
-      | some v =>
-        let widthOk := match lookupWidth off blk.widths with
-          | some w => Nat.beq w ty.size
-          | none => true
-        if widthOk then do
-          touch b blk.cells blk.obj
-          pure v
-        else fault .uninitialised
-      | none => fault .uninitialised
-    else fault .outOfBounds
+    match blk.obj, off, ty with
+    | .list elems _ _, 0, .int 64 => do
+      touch b blk.cells blk.obj
+      pure (.int elems.length)
+    | .listView _ _, 0, .int 64 => do
+      let (_, elems, _, _) ← resolveList b
+      pure (.int elems.length)
+    | _, _, _ => loadRawCell ty b off blk
 
 /-- Offset the indices after the first add, walking into `ty`. -/
 def gepOffset : Ty → List Val → Option Nat
@@ -134,6 +144,12 @@ def bitwise (op : Nat → Nat → Nat) (a b : Int) : Except Fault Int :=
 /-- Interpret `v` as a signed `bits`-bit two's-complement integer. -/
 def asSigned (bits : Nat) (v : Int) : Int :=
   if Nat.beq bits 1 then -(wrap bits v) else wrap bits v
+
+/-- Any negative `i32` (`-2^31 ≤ Int.negSucc k ≤ -1`) is unchanged by `asSigned 32`. -/
+theorem asSigned_32_negSucc (k : Nat) (hk : Nat.ble k 2147483647 = true) :
+    asSigned (Ty.int 32).bits (Int.negSucc k) = Int.negSucc k := by
+  change (if Nat.ble k 2147483647 && true then Int.negSucc k else fastBmod 32 (Int.negSucc k)) = Int.negSucc k
+  rw [hk]; rfl
 
 /-- A plain signed division faults if LLVM leaves the operation undefined. -/
 def signedDivide (bits : Nat) (lhs rhs : Int) : Except Fault Int :=

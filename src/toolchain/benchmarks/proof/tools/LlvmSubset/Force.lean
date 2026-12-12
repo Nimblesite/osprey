@@ -59,6 +59,7 @@ def forceObj (obj : Obj) (k : Obj → β) : β :=
     forceBool managed fun managed => k (.builder elems managed)
   | .listView source skip =>
     forceNat source fun source => forceNat skip fun skip => k (.listView source skip)
+  | .str bytes => k (.str bytes)
 
 def forceCellSpine : List (Nat × Val) → (List (Nat × Val) → β) → β
   | [], k => k []
@@ -126,10 +127,10 @@ def forceMemLight : Mem → (Mem → β) → β
 
 def forceSt (s : St) (k : St → β) : β :=
   match s with
-  | ⟨mem, log, frames, emptyList⟩ =>
+  | ⟨mem, log, frames, emptyList, rodata⟩ =>
     forceMemLight mem fun mem => forceLogHead log fun log =>
       forceFrames frames fun frames => forceOptNat emptyList fun emptyList =>
-        k ⟨mem, log, frames, emptyList⟩
+        k ⟨mem, log, frames, emptyList, rodata⟩
 
 theorem forceNat_eq (n : Nat) (k : Nat → β) : forceNat n k = k n := by
   cases n <;> rfl

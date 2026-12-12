@@ -79,7 +79,13 @@ inductive Ext where
   | osprey_list_builder_seal
   | osprey_list_drop
   | osprey_list_view
+  | osprey_list_view_into
   | osprey_list_try_get
+  | osp_strlen
+  | osp_string_compare
+  | osp_string_concat
+  | osp_string_concat_parts
+  | sprintf_i64
   deriving DecidableEq, Repr
 
 inductive Callee where

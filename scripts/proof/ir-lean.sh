@@ -24,7 +24,7 @@ translate() {
   mkdir -p "$dir"
   clang -Wno-override-module -c -x ir "$ir" -o /dev/null
   "$mlir_bin/mlir-translate" --import-llvm "$ir" | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foeName > "$dir/Emitted.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" Emitted 'grow$mono' 'growWhen$mono' 'keep$mono' relabel foe pairUp span elements lastUses paths pick wrapped literals errors find divide borrows takes detailed told verdict updates wide stores linkText heldText missing > "$dir/Emitted.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/Emitted.lean" >&2
     return 1
@@ -35,6 +35,8 @@ prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated' "$out/emitted/Emitted.lean"
 prove_module "$out/emitted" EmittedOwnership
+prove_module "$out/emitted" OwnershipRecord
+prove_module "$out/emitted" EmittedOwnershipStrings
 # Osprey's kernel replays each theorem; the axioms are pinned.
 export_and_replay() {
   local module=$1 theorem=$2 name=${2##*.} axioms=${3:-none}
@@ -76,7 +78,10 @@ for name in srem_i8_min_neg1_is_ub srem_i64_zero_is_ub srem_i8_normal \
   frem_pos_exact frem_neg_preserves_sign frem_by_zero_is_nan frem_exact_multiple_neg_zero \
   frem_inf_divisor_keeps_dividend frem_neg_inf_divisor_keeps_neg_dividend frem_inf_dividend_is_nan \
   frem_subnormal_exact frem_normal_to_subnormal_exact frem_huge_over_min_subnormal_zero \
-  umax_i8_unsigned_wraps umin_i8_unsigned_wraps; do
+  umax_i8_unsigned_wraps umin_i8_unsigned_wraps \
+  sprintf_i64_min_and_concat sprintf_i64_small_buf_faults_oob sprintf_bad_format_faults \
+  concat_parts_freed_part_faults_uaf view_into_alias_and_release_succeeds \
+  view_into_small_dst_faults_oob str_compare_and_len_sound; do
   spawn export_and_replay LlvmSubset.Soundness "LlvmSubset.$name" "none"
 done
 for name in quotientPrefix_eq_div quotientAt_eq_div truncatedQuotient_eq_tdiv \
@@ -89,17 +94,37 @@ for name in intLe_iff intLt_iff; do
   spawn export_and_replay LlvmSubset.Arithmetic "LlvmSubset.$name" "propext"
 done
 for name in growScalar growManaged growWhen; do spawn export_and_replay EmittedOwnership "EmittedOwnership.$name"; done
+for name in compiledSpans compiledSpanDot compiledElements compiledLastUses \
+  compiledPickZero compiledPickNonZero compiledWrappedZero compiledWrappedNonZero \
+  compiledPaths compiledLiterals compiledFindZero compiledDivideZero compiledErrors \
+  compiledBorrows compiledFoe compiledFoeBox compiledVerdictZero compiledToldZero \
+  compiledDetailedZero compiledTakes compiledWide compiledUpdates compiledStoresZero \
+  compiledLinkTextSolo compiledHeldText compiledMissingZero compiledMissingKeptZero \
+  compiledMissingKeptPos compiledPairUpOwned; do
+  spawn export_and_replay EmittedOwnershipStrings "EmittedOwnershipStrings.$name" "none"
+done
+for name in compiledSpansLedger compiledElementsLedger compiledLastUsesLedger \
+  compiledPathsLedger compiledLiteralsLedger compiledErrorsLedger compiledBorrowsLedger \
+  compiledTakesLedger compiledUpdatesLedger compiledStoresLedger compiledMissingKeptLedger; do
+  spawn export_and_replay EmittedOwnershipStrings "EmittedOwnershipStrings.$name" "propext, Quot.sound"
+done
 await_all
 # Semantics mutants [IR-LEAN-SOUNDNESS]: breaking a guard, frame pop check,
-# builder seal consumption or view source liveness check must fail Soundness.lean.
+# builder seal consumption, view source liveness, sprintf size check or string
+# part liveness check must fail Soundness.lean.
 reject_semantics() {
   local fault=$1 file=$2 edit=$3 theorem=$4 dir="$out/mutations/sem-$1"
   rm -rf "$dir" && mkdir -p "$dir/LlvmSubset"
   ln -sf "$tools/.lake/build/lib/lean/LlvmSubset/"*.olean "$dir/LlvmSubset/"
   mutate_lean "LlvmSubset/$file" "$edit" "$dir/LlvmSubset/$file"
   if [[ $file == Runtime.lean ]]; then
-    rm -f "$dir/LlvmSubset/Runtime.olean" "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
+    rm -f "$dir/LlvmSubset/Runtime.olean" "$dir/LlvmSubset/StringRuntime.olean" "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
     LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$dir" -o "$dir/LlvmSubset/Runtime.olean" "$dir/LlvmSubset/Runtime.lean"
+    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/StringRuntime.olean" LlvmSubset/StringRuntime.lean
+    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/Exec.olean" LlvmSubset/Exec.lean
+  elif [[ $file == StringRuntime.lean ]]; then
+    rm -f "$dir/LlvmSubset/StringRuntime.olean" "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
+    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$dir" -o "$dir/LlvmSubset/StringRuntime.olean" "$dir/LlvmSubset/StringRuntime.lean"
     LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/Exec.olean" LlvmSubset/Exec.lean
   else
     rm -f "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
@@ -116,6 +141,8 @@ spawn reject_semantics drop-srem-min-guard Exec.lean 's/if intEq b 0 || (intEq a
 spawn reject_semantics drop-frame-pop-check Exec.lean 's/requireFrames entryFrames/let _ := entryFrames; pure ()/' omitted_owner_frame_pop_faults
 spawn reject_semantics drop-builder-seal-kill Runtime.lean 's/killBlk builder/pure ()/' reuse_sealed_builder_faults
 spawn reject_semantics drop-view-source-live Runtime.lean 's/let srcBlk ← liveBlk .useAfterFree backing/let srcBlk ← (fun s => match getBlk s.mem backing with | some b => .ok (b, s) | none => .error .badPointer)/; s/touch backing srcBlk.cells srcBlk.obj/pure ()/' view_read_after_source_release_faults_uaf
+spawn reject_semantics drop-sprintf-size-guard StringRuntime.lean 's/if Nat.ble need blk.size then/if let _ := need; true then/' sprintf_i64_small_buf_faults_oob
+spawn reject_semantics drop-view-into-size-guard StringRuntime.lean 's/!(Nat.ble 56 dstBlk.size)/!(Nat.ble 0 dstBlk.size)/' view_into_small_dst_faults_oob
 await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach the
 # theorem and be refused there by Lean's kernel.
@@ -125,4 +152,11 @@ for fault in leak double-free early-free stale-phi; do
   if [[ $fault == stale-phi ]]; then theorem=growWhen; fi
   reject_module "$fault" EmittedOwnership "$theorem"
 done
+awk '
+  /^define / {in_fn = /@spans\(/}
+  in_fn && !changed && /call void @osp_ownership_free\(/ {changed=1; next}
+  {print}
+  END {exit changed != 1}
+' "$out/emitted.ll" > "$out/mutations/spans-leak.ll"
+reject_module spans-leak EmittedOwnershipStrings compiledSpans
 

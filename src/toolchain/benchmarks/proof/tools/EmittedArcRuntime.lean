@@ -138,10 +138,12 @@ theorem retain_near_max :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 2147483646))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 2147483647)⟩ := by kernel_rfl
 
-/-- `osp_retain` on ANY immortal block (`rc < 0`, i.e. `Int.negSucc k`) leaves `rc` unchanged. -/
-theorem retain_immortal_any (k : Nat) :
+/-- `osp_retain` on ANY negative `i32` immortal block (`rc ∈ [-2^31, -1]`) leaves `rc` unchanged. -/
+theorem retain_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-! ### `osp_retain_body`: the dup of a block the caller allocated, with no
     registry probe. The body is the address 16 bytes past its header. -/
@@ -156,10 +158,12 @@ theorem retain_body_parked :
     seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 0))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
-/-- ANY immortal block (`rc < 0`) keeps its count. -/
-theorem retain_body_immortal_any (k : Nat) :
+/-- ANY negative `i32` immortal block (`rc ∈ [-2^31, -1]`) keeps its count. -/
+theorem retain_body_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- At `INT32_MAX` the count saturates to immortal: no signed overflow. -/
 theorem retain_body_saturates :
@@ -194,9 +198,11 @@ theorem sole_owner_shared : soleOwner 2 0 = .ok (.int 0, some (.int 0)) := by ke
 /-- A parked block is nobody's. -/
 theorem sole_owner_parked : soleOwner 0 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
-/-- NO immortal block is ever written in place. -/
-theorem sole_owner_immortal_any (k : Nat) :
-    soleOwner (Int.negSucc k) 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
+/-- NO negative `i32` immortal block is ever written in place. -/
+theorem sole_owner_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
+    soleOwner (Int.negSucc k) 0 = .ok (.int 0, some (.int 0)) := by
+  conv => lhs; unfold soleOwner; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- A block of another layout (a lent view's header) is refused even with one owner. -/
 theorem sole_owner_other_layout : soleOwner 1 513 = .ok (.int 0, some (.int 0)) := by kernel_rfl
@@ -229,10 +235,12 @@ theorem drop_last :
     seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 1))
       = .ok ⟨some (.int 0), some (.int 1), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
-/-- `tracked_drop` on ANY immortal block (`rc < 0`, i.e. `Int.negSucc k`) leaves `rc` unchanged and never reclaims. -/
-theorem drop_immortal_any (k : Nat) :
+/-- `tracked_drop` on ANY negative `i32` immortal block (`rc ∈ [-2^31, -1]`) leaves `rc` unchanged and never reclaims. -/
+theorem drop_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- `tracked_drop` on `rc = 2` decrements to `1` without reclaiming. -/
 theorem drop_two :
@@ -266,10 +274,12 @@ theorem drop_hdr_last :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState 1))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 1), some (.int 0)⟩ := by kernel_rfl
 
-/-- `arc_drop_hdr` on ANY immortal child (`rc < 0`) leaves `rc` unchanged and does NOT push. -/
-theorem drop_hdr_immortal_any (k : Nat) :
+/-- `arc_drop_hdr` on ANY negative `i32` immortal child (`rc ∈ [-2^31, -1]`) leaves `rc` unchanged and does NOT push. -/
+theorem drop_hdr_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- `arc_drop_hdr` on a shared child (`rc = 2`) decrements to `1` and does NOT push. -/
 theorem drop_hdr_two :
@@ -297,11 +307,11 @@ theorem retain_saturates_is_step :
   rw [retain_saturates]
   rfl
 
-/-- Compiled `osp_retain` on any immortal object refines `ArcLifetime.step .immortal .retain`. -/
-theorem retain_immortal_is_step (k : Nat) :
+/-- Compiled `osp_retain` on any negative `i32` immortal object refines `ArcLifetime.step .immortal .retain`. -/
+theorem retain_immortal_is_step (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     (seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))).map model
       = .ok (some (step .immortal .retain, reclaims .immortal .retain)) := by
-  rw [retain_immortal_any]
+  rw [retain_immortal_any k hk]
   rfl
 
 /-- Compiled `tracked_drop` on the last owner refines `ArcLifetime.step (.live 0) .release`. -/
@@ -325,11 +335,11 @@ theorem drop_parked_is_step :
   rw [drop_parked]
   rfl
 
-/-- Compiled `tracked_drop` on any immortal block refines `ArcLifetime.step .immortal .release`. -/
-theorem drop_immortal_is_step (k : Nat) :
+/-- Compiled `tracked_drop` on any negative `i32` immortal block refines `ArcLifetime.step .immortal .release`. -/
+theorem drop_immortal_is_step (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     (seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (Int.negSucc k)))).map model
       = .ok (some (step .immortal .release, reclaims .immortal .release)) := by
-  rw [drop_immortal_any]
+  rw [drop_immortal_any k hk]
   rfl
 
 end EmittedArcRuntime

@@ -351,4 +351,125 @@ theorem umax_i8_unsigned_wraps :
 theorem umin_i8_unsigned_wraps :
     binary .umin 8 (.int (-1)) (.int 1) = .ok (.int 1) := rfl
 
+/-! ### 6. String runtime, `osprey_list_view_into`, and validated `sprintf("%lld", i64)` -/
+
+private def roFmt : List (Int × List Nat) :=
+  [(65536, [37, 108, 108, 100]), (131072, [104, 105, 32]), (196608, [37, 115])]
+
+private def sprintfOkFn (n : Int) : Func := ⟨[
+  ⟨[], [
+    .const 0 21,
+    .const 1 65536,
+    .const 2 n,
+    .call (some 3) (.ext .osp_alloc) [0],
+    .call (some 4) (.ext .sprintf_i64) [3, 1, 2],
+    .const 5 131072,
+    .call (some 6) (.ext .osp_string_concat) [5, 3],
+    .call none (.ext .osp_release) [3]
+  ], .ret (some 6)⟩
+]⟩
+
+private def strBytesAt (s : St) : Val → Option (List Nat)
+  | .ptr b 0 =>
+    match getBlk s.mem b with
+    | some blk => (match blk.obj with | .str bs => some bs | _ => none)
+    | none => none
+  | _ => none
+
+theorem sprintf_i64_min_and_concat :
+    (match runFn ⟨[sprintfOkFn (-9223372036854775808)]⟩ 6 0 [] (St.withRodata roFmt) with
+     | .ok (v, after) => some (strBytesAt after v, (after.mem.filter fun b => b.heap && b.live).length)
+     | .error _ => none)
+      = some (some [104, 105, 32, 45, 57, 50, 50, 51, 51, 55, 50, 48, 51, 54, 56, 53, 52, 55, 55, 53, 56, 48, 56], 1) := rfl
+
+private def sprintfSmallBufFn : Func := ⟨[
+  ⟨[], [
+    .const 0 20,
+    .const 1 65536,
+    .const 2 (-9223372036854775808),
+    .call (some 3) (.ext .osp_alloc) [0],
+    .call (some 4) (.ext .sprintf_i64) [3, 1, 2]
+  ], .ret (some 4)⟩
+]⟩
+
+theorem sprintf_i64_small_buf_faults_oob :
+    (match runFn ⟨[sprintfSmallBufFn]⟩ 6 0 [] (St.withRodata roFmt) with | .error e => some e | .ok _ => none)
+      = some .outOfBounds := rfl
+
+private def sprintfBadFmtFn : Func := ⟨[
+  ⟨[], [
+    .const 0 21,
+    .const 1 196608,
+    .const 2 42,
+    .call (some 3) (.ext .osp_alloc) [0],
+    .call (some 4) (.ext .sprintf_i64) [3, 1, 2]
+  ], .ret (some 4)⟩
+]⟩
+
+theorem sprintf_bad_format_faults :
+    (match runFn ⟨[sprintfBadFmtFn]⟩ 6 0 [] (St.withRodata roFmt) with | .error e => some e | .ok _ => none)
+      = some .badArguments := rfl
+
+private def concatPartsUafFn : Func := ⟨[
+  ⟨[], [
+    .const 0 21,
+    .const 1 65536,
+    .const 2 7,
+    .call (some 3) (.ext .osp_alloc) [0],
+    .call (some 4) (.ext .sprintf_i64) [3, 1, 2],
+    .alloca 5 (.array 2 .ptr),
+    .const 6 131072,
+    .store .ptr 6 5,
+    .gep 7 .ptr 5 [.const 1],
+    .store .ptr 3 7,
+    .call none (.ext .osp_release) [3],
+    .const 8 2,
+    .call (some 9) (.ext .osp_string_concat_parts) [8, 5]
+  ], .ret (some 9)⟩
+]⟩
+
+theorem concat_parts_freed_part_faults_uaf :
+    (match runFn ⟨[concatPartsUafFn]⟩ 6 0 [] (St.withRodata roFmt) with | .error e => some e | .ok _ => none)
+      = some .useAfterFree := rfl
+
+private def viewIntoAliasFn : Func := ⟨[
+  ⟨[], [
+    .const 0 0,
+    .const 1 10,
+    .const 2 20,
+    .const 3 30,
+    .const 4 1,
+    .call (some 5) (.ext .osprey_list_append_of) [0, 1, 0],
+    .call (some 6) (.ext .osprey_list_append_take) [5, 2, 0],
+    .call (some 7) (.ext .osprey_list_append_take) [6, 3, 0],
+    .alloca 8 (.array 7 (.int 64)),
+    .call (some 9) (.ext .osprey_list_view_into) [8, 7, 4],
+    .call (some 10) (.ext .osprey_list_view_into) [9, 9, 4],
+    .call (some 11) (.ext .osprey_list_get) [10, 0],
+    .call none (.ext .osp_release) [7]
+  ], .ret (some 11)⟩
+]⟩
+
+theorem view_into_alias_and_release_succeeds :
+    (match runFn ⟨[viewIntoAliasFn]⟩ 6 0 [] St.empty with
+     | .ok (v, after) => some (v, (after.mem.filter fun b => b.heap && b.live).length)
+     | .error _ => none) = some (.int 30, 0) := rfl
+
+private def viewIntoSmallDstFn : Func := ⟨[
+  ⟨[], [
+    .const 0 0,
+    .const 1 1,
+    .alloca 2 (.int 64),
+    .call (some 3) (.ext .osprey_list_view_into) [2, 0, 1]
+  ], .ret (some 3)⟩
+]⟩
+
+theorem view_into_small_dst_faults_oob :
+    (match runFn ⟨[viewIntoSmallDstFn]⟩ 6 0 [] St.empty with | .error e => some e | .ok _ => none)
+      = some .outOfBounds := rfl
+
+theorem str_compare_and_len_sound :
+    (match strCompareCall (.int 131072) (.int 65536) (St.withRodata roFmt) with
+     | .ok (v, _) => some v | .error _ => none) = some (.int 67) := rfl
+
 end LlvmSubset

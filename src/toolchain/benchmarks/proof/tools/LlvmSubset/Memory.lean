@@ -23,6 +23,8 @@ inductive Obj where
   /-- A lent view into `source` starting at `skip` elements (owns no elements;
       depends on `source` remaining live). -/
   | listView (source : Nat) (skip : Nat)
+  /-- A heap-allocated byte string (NUL-terminated in C, exact byte span here). -/
+  | str (bytes : List Nat)
   deriving DecidableEq, Repr
 
 structure Blk where
@@ -93,12 +95,14 @@ theorem view_set (m : Mem) (b : Nat) (old next : Blk) (found : m[b]? = some old)
   · simp [same, List.getElem?_set_ne (Ne.symm same)]
 
 /-- The interpreter's state: memory, ledger log, active ownership-frame stack
-    (newest first), and lazy immortal empty-list singleton index. -/
+    (newest first), lazy immortal empty-list singleton index, and constant rodata
+    byte strings keyed by their module global address. -/
 structure St where
   mem : Mem
   log : Log
   frames : List (Nat × Option Nat) := []
   emptyList : Option Nat := none
+  rodata : List (Int × List Nat) := []
 
 /-- A state reached only through steps the ownership ledger accepts. -/
 def Good (s : St) : Prop := Run (fun _ => dead) s.log (view s.mem)
@@ -138,7 +142,7 @@ def emptyListSingleton : M Nat := fun s =>
   | some b => .ok (b, s)
   | none =>
     let b := s.mem.length
-    let next := s.allocated false 0 0 [] (.list [] false false) true
+    let next := s.allocated false 56 0 [(0, .int 0)] (.list [] false false) true
     .ok (b, { next with emptyList := some b })
 
 /-- Equality on `Option Nat` via `Nat.beq` (no `DecidableEq` proof terms). -/
@@ -213,49 +217,55 @@ def liveBlk (dead : Fault) (b : Nat) : M Blk := fun s =>
   | none => .error .badPointer
   | some blk => if blk.live then .ok (blk, s) else .error dead
 
+/-- Read the immutable rodata table carried by the state. -/
+def currentRodata : M (List (Int × List Nat)) := fun s => .ok (s.rodata, s)
+
+/-- Read the current memory snapshot without mutating the ledger. -/
+def currentMem : M Mem := fun s => .ok (s.mem, s)
+
 /-- Read or write through a live allocation: the ledger's `read` by its owner. -/
 def touch (b : Nat) (cells : List (Nat × Val)) (obj : Obj) : M Unit :=
-  fun ⟨mem, log, frames, emptyList⟩ =>
+  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, _, _, rc, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList⟩)
+          (b, .read b) :: log, frames, emptyList, rodata⟩)
       else .error .useAfterFree
 
 /-- Write cells and their byte widths through a live allocation. -/
 def touchWithWidths (b : Nat) (cells : List (Nat × Val)) (widths : List (Nat × Nat))
     (obj : Obj) : M Unit :=
-  fun ⟨mem, log, frames, emptyList⟩ =>
+  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, _, _, rc, immortal, _⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList⟩)
+          (b, .read b) :: log, frames, emptyList, rodata⟩)
       else .error .useAfterFree
 
 /-- Update the ARC reference count of a live allocation: records a ledger read. -/
 def setRc (b : Nat) (rc : Nat) : M Unit :=
-  fun ⟨mem, log, frames, emptyList⟩ =>
+  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, cells, obj, _, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .read b) :: log, frames, emptyList⟩)
+          (b, .read b) :: log, frames, emptyList, rodata⟩)
       else .error .useAfterFree
 
 /-- Free a live allocation: the ledger's `free` by its owner. -/
 def killBlk (b : Nat) : M Unit :=
-  fun ⟨mem, log, frames, emptyList⟩ =>
+  fun ⟨mem, log, frames, emptyList, rodata⟩ =>
     match getBlk mem b with
     | none => .error .badPointer
     | some ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩ =>
       if live then
         .ok ((), ⟨setBlk mem b ⟨false, heap, size, layout, cells, obj, rc, immortal, widths⟩,
-          (b, .free b) :: log, frames, emptyList⟩)
+          (b, .free b) :: log, frames, emptyList, rodata⟩)
       else .error .doubleFree
 
 /-- Whatever `m` answers, it answers from a good state with a good state. -/
@@ -358,9 +368,17 @@ theorem liveBlk_preserves (dead : Fault) (b : Nat) : Preserves (liveBlk dead b) 
     · cases h; exact good
     · cases h
 
+theorem currentRodata_preserves : Preserves currentRodata := by
+  intro s a next h good
+  cases h; exact good
+
+theorem currentMem_preserves : Preserves currentMem := by
+  intro s a next h good
+  cases h; exact good
+
 theorem touch_preserves (b : Nat) (cells : List (Nat × Val)) (obj : Obj) :
     Preserves (touch b cells obj) := by
-  intro ⟨mem, log, frames, emptyList⟩ a next h good
+  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
   unfold touch at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -379,7 +397,7 @@ theorem touch_preserves (b : Nat) (cells : List (Nat × Val)) (obj : Obj) :
 
 theorem touchWithWidths_preserves (b : Nat) (cells : List (Nat × Val)) (widths : List (Nat × Nat))
     (obj : Obj) : Preserves (touchWithWidths b cells widths obj) := by
-  intro ⟨mem, log, frames, emptyList⟩ a next h good
+  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
   unfold touchWithWidths at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -397,7 +415,7 @@ theorem touchWithWidths_preserves (b : Nat) (cells : List (Nat × Val)) (widths 
     · cases h
 
 theorem setRc_preserves (b : Nat) (rc : Nat) : Preserves (setRc b rc) := by
-  intro ⟨mem, log, frames, emptyList⟩ a next h good
+  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
   unfold setRc at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -415,7 +433,7 @@ theorem setRc_preserves (b : Nat) (rc : Nat) : Preserves (setRc b rc) := by
     · cases h
 
 theorem killBlk_preserves (b : Nat) : Preserves (killBlk b) := by
-  intro ⟨mem, log, frames, emptyList⟩ a next h good
+  intro ⟨mem, log, frames, emptyList, rodata⟩ a next h good
   unfold killBlk at h; dsimp only at h
   rw [getBlk_eq] at h
   split at h
@@ -433,9 +451,14 @@ theorem killBlk_preserves (b : Nat) : Preserves (killBlk b) := by
     · cases h
 
 /-- Memory before anything is allocated. -/
-def St.empty : St := ⟨[], [], [], none⟩
+def St.empty : St := ⟨[], [], [], none, []⟩
+
+/-- Memory before anything is allocated, loaded with constant module rodata. -/
+def St.withRodata (ro : List (Int × List Nat)) : St := ⟨[], [], [], none, ro⟩
 
 theorem St.empty_good : Good St.empty := .here _
+
+theorem St.withRodata_good (ro : List (Int × List Nat)) : Good (St.withRodata ro) := .here _
 
 /-- A good state is a ledger path from the empty heap, so every allocation in
     it is in a valid ledger state: live with exactly one owner, or dead. -/

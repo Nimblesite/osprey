@@ -70,7 +70,7 @@ def direct_cases():
     expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): }) : () -> () }) : () -> ()', [], False, False), "-- @f: REFUSED: block ^bb0 is empty | def fn0 : Func := ⟨[]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0")
     expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "ext"}> : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], True, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | def «ext» : Nat := 1")
     expect(listContains(Ops.EXTERNS, "osprey_list_try_get"), True)
-    return expect(len(Ops.EXTERNS), 25)
+    return expect(len(Ops.EXTERNS), 30)
 
 
 RET = '"llvm.return"(%0) : (i64) -> ()'
@@ -174,6 +174,9 @@ def icmp_cases():
     expect(compare(10), refused("an icmp whose predicate 10 is outside the subset", PAIR))
     fpair = ["f64 (f64, f64)", "%a: f64, %b: f64", "other,other"]
     expect(lean('%0 = "llvm.fcmp"(%a, %b) <{predicate = 1 : i64}> : (f64, f64) -> i1 %1 = "llvm.frem"(%a, %b) : (f64, f64) -> f64 "llvm.return"(%1) : (f64) -> ()', fpair), accepted("0, 1", [".fcmp 2 .oeq .f64 0 1", ".frem 3 .f64 0 1"], ret(3), fpair))
+    f32pair = ["f32 (f32, f32)", "%a: f32, %b: f32", "other,other"]
+    expect(lean('%0 = "llvm.fcmp"(%a, %b) <{predicate = 1 : i64}> : (f32, f32) -> i1 "llvm.return"(%a) : (f32) -> ()', f32pair), refused("fcmp is only supported on f64", f32pair))
+    expect(lean('%0 = "llvm.frem"(%a, %b) : (f32, f32) -> f32 "llvm.return"(%a) : (f32) -> ()', f32pair), refused("frem is only supported on f64", f32pair))
     return expect(lean('%0 = "llvm.icmp"(%a, %b) : (i64, i64) -> i1 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("an icmp without a predicate", PAIR))
 
 
@@ -182,9 +185,15 @@ def constant_cases():
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 7 : i64}> : () -> i64 %1 = "llvm.mlir.constant"() <{value = -3 : i64}> : () -> i64 %2 = "llvm.mlir.constant"() <{value = 0 : i32}> : () -> i32 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 7", ".const 3 (-3)", ".const 4 0"], ret(3), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 0.000000e+00 : f64}> : () -> f64 %1 = "llvm.mlir.constant"() <{value = -0.000000e+00 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 (-9223372036854775808)"], ret(0), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 1.5 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
-    expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.ptr %1 = "llvm.mlir.zero"() : () -> i64 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 0"], ret(3), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 0.0 : f32}> : () -> f32 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = "x"}> : () -> i64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = "x"}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
+    expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.ptr %1 = "llvm.mlir.zero"() : () -> i64 %2 = "llvm.mlir.zero"() : () -> f64 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 0", ".const 4 0"], ret(3), PAIR))
     expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.struct<(i64, i64)> "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a zero of an aggregate type", PAIR))
     expect(lean('%0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), refused("symbol @g is not declared in this module", PAIR))
+    expect(lean('%0 = "llvm.mlir.addressof"() : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), refused("an addressof without global_name", PAIR))
+    expect(lean('%0 = "llvm.mlir.addressof"() <{global_name = @f}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0"], ret(0), PAIR))
     return expect(translated('"builtin.module"() ({ "llvm.mlir.global"() <{sym_name = "g", global_type = i64}> ({}) : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): %0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], False, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [.const 1 65536], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | abbrev «global:g» : Int := 65536")
 
 
@@ -237,7 +246,18 @@ def call_cases():
     expect(lean('%0 = "llvm.call"(%t, %a) <{' + CALL + ', operandSegmentSizes = array<i32: 2, 0>}> : (!llvm.ptr, i64) -> i64 ' + RET, pointer), accepted("0, 1", [".call (some 2) (.reg 0) [1]"], ret(2), pointer))
     declared = module([declare("ext"), declare("osp_alloc"), func("f", part(PAIR, 0), part(PAIR, 1), call("ext", "%a", "%0") + RET)])
     expect(translated(declared, [], False, False), refused("extern @ext has no model in LlvmSubset.Ext", PAIR))
-    return expect(translated(declared, [], True, False), accepted("0, 1", [".call (some 2) (.fn 1) [0]"], ret(2), PAIR) + " | def «ext» : Nat := 1")
+    expect(translated(declared, [], True, False), accepted("0, 1", [".call (some 2) (.fn 1) [0]"], ret(2), PAIR) + " | def «ext» : Nat := 1")
+    sp_sig = ["i32 (ptr, ptr, i64)", "%buf: !llvm.ptr, %fmt: !llvm.ptr, %n: i64", "ptr,ptr,i64"]
+    ret_i32 = '"llvm.return"(%0) : (i32) -> ()'
+    expect(lean('%0 = "llvm.call"(%buf, %fmt, %n) <{' + CALL + ', callee = @sprintf, operandSegmentSizes = array<i32: 3, 0>}> : (!llvm.ptr, !llvm.ptr, i64) -> i32 ' + ret_i32, sp_sig), accepted("0, 1, 2", [".call (some 3) (.ext .sprintf_i64) [0, 1, 2]"], ret(3), sp_sig))
+    expect(lean('%0 = "llvm.call"(%buf, %fmt) <{' + CALL + ', callee = @sprintf, operandSegmentSizes = array<i32: 2, 0>}> : (!llvm.ptr, !llvm.ptr) -> i32 ' + ret_i32, sp_sig), refused("sprintf is only supported as (ptr, ptr, i64)", sp_sig))
+    expect(lean('%0 = "llvm.call"(%n, %fmt, %n) <{' + CALL + ', callee = @sprintf, operandSegmentSizes = array<i32: 3, 0>}> : (i64, !llvm.ptr, i64) -> i32 ' + ret_i32, sp_sig), refused("sprintf is only supported as (ptr, ptr, i64)", sp_sig))
+    sp_bad = ["i32 (ptr, ptr, i32)", "%buf: !llvm.ptr, %fmt: !llvm.ptr, %n: i32", "ptr,ptr,i32"]
+    expect(lean('%0 = "llvm.call"(%buf, %fmt, %n) <{' + CALL + ', callee = @sprintf, operandSegmentSizes = array<i32: 3, 0>}> : (!llvm.ptr, !llvm.ptr, i32) -> i32 ' + ret_i32, sp_bad), refused("sprintf is only supported as (ptr, ptr, i64)", sp_bad))
+    ro_mod = module(['"llvm.mlir.global"() <{constant, global_type = !llvm.array<5 x i8>, sym_name = ".str.0", value = "%lld\\00"}> ({ }) : () -> ()', '"llvm.mlir.global"() <{constant, global_type = !llvm.array<1 x i8>, sym_name = ".str.empty", value = dense<0> : tensor<1xi8>}> ({ }) : () -> ()', '"llvm.mlir.global"() <{constant, global_type = i64, sym_name = ".num.0", value = 7 : i64}> ({ }) : () -> ()', '"llvm.mlir.global"() <{constant, global_type = !llvm.array<3 x i8>, sym_name = ".str.unused", value = "hi\\00"}> ({ }) : () -> ()', func("f", "ptr ()", "", '%0 = "llvm.mlir.addressof"() <{global_name = @".str.0"}> : () -> !llvm.ptr %1 = "llvm.mlir.addressof"() <{global_name = @".str.empty"}> : () -> !llvm.ptr %2 = "llvm.mlir.addressof"() <{global_name = @".num.0"}> : () -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()')])
+    expect(translated(ro_mod, [], False, False), '/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[], [.const 0 65536, |     .const 1 131072, |     .const 2 196608], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def rodata : List (Int × List Nat) := [(65536, [37, 108, 108, 100]), (131072, [])] | def «f» : Nat := 0 | def «f()» : Nat := 0 | abbrev «global:.str.0» : Int := 65536 | abbrev «global:.str.empty» : Int := 131072 | abbrev «global:.num.0» : Int := 196608 | abbrev «global:.str.unused» : Int := 262144')
+    six_adds = '%0 = "llvm.add"(%a, %b) : (i64, i64) -> i64 %1 = "llvm.add"(%0, %b) : (i64, i64) -> i64 %2 = "llvm.add"(%1, %b) : (i64, i64) -> i64 %3 = "llvm.add"(%2, %b) : (i64, i64) -> i64 %4 = "llvm.add"(%3, %b) : (i64, i64) -> i64 %5 = "llvm.add"(%4, %b) : (i64, i64) -> i64 "llvm.return"(%5) : (i64) -> ()'
+    return expect(lean(six_adds, PAIR), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0, 1], (List.append [.bin 2 .add (.int 64) 0 1, |     .bin 3 .add (.int 64) 2 1, |     .bin 4 .add (.int 64) 3 1] [.bin 5 .add (.int 64) 4 1, |     .bin 6 .add (.int 64) 5 1, |     .bin 7 .add (.int 64) 6 1]), |     .ret (some 7)⟩]⟩ | " + names("i64,i64"))
 
 
 def terminator_cases():

@@ -151,10 +151,12 @@ theorem drop_parked :
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
              some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
-theorem drop_immortal_any (k : Nat) :
+theorem drop_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedOwnRt.«tracked_drop» [.ptr 1 0] (ownState 0 (Int.negSucc k)))
       = .ok ⟨.int 0, some (.int 0), some (.int 0), some (.int 0),
-             some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+             some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-! ### 2. `osp_retain` & `own_share_handle` -/
 

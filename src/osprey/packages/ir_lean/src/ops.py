@@ -15,7 +15,7 @@ from xdsl import Ir
 
 __all__ = ["instr", "term", "is_term", "EXTERNS"]
 
-EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "__osprey_owner_frame_push", "__osprey_owner_frame_pop", "osp_prof_boot", "osp_mem_boot", "osprey_list_empty", "osprey_list_elem_managed", "osprey_list_builder_new_of", "osprey_list_builder_push_borrowed", "osprey_list_builder_push_of", "osprey_list_builder_seal", "osprey_list_drop", "osprey_list_view", "osprey_list_try_get"]
+EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "__osprey_owner_frame_push", "__osprey_owner_frame_pop", "osp_prof_boot", "osp_mem_boot", "osprey_list_empty", "osprey_list_elem_managed", "osprey_list_builder_new_of", "osprey_list_builder_push_borrowed", "osprey_list_builder_push_of", "osprey_list_builder_seal", "osprey_list_drop", "osprey_list_view", "osprey_list_view_into", "osprey_list_try_get", "osp_strlen", "osp_string_compare", "osp_string_concat", "osp_string_concat_parts"]
 """The runtime entry points `LlvmSubset.Ext` models. The two lists change together.
 
 # Examples
@@ -25,7 +25,7 @@ from ir_lean import Ops
 print(f"{len(Ops.EXTERNS)} {unwrap_or(listGet(Ops.EXTERNS, 0), \"?\")}")
 ```
 ```output
-25 osp_alloc
+30 osp_alloc
 ```
 """
 
@@ -269,12 +269,44 @@ def callee(scope, name):
             return Success(value=f"(.ext .{name})") if listContains(EXTERNS, name) else Failure(error=f"extern @{name} has no model in LlvmSubset.Ext")
 
 
+def is_ptr_type(attr):
+    """Whether `attr` is `!llvm.ptr`."""
+    match attr:
+        case Ir.LLVMPointerType():
+            return True
+        case _:
+            return False
+
+
+def is_i64_type(attr):
+    """Whether `attr` is `i64`."""
+    match attr:
+        case Ir.IntegerType(width=64):
+            return True
+        case _:
+            return False
+
+
+def is_sprintf_i64(op: Ir.Operation):
+    """Whether `op` is a 3-argument `(ptr, ptr, i64)` call to `@sprintf`."""
+    if len(op.operands) != 3 or len(op.operand_types) != 3:
+        return False
+    else:
+        return is_ptr_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())) and is_ptr_type(unwrap_or(listGet(op.operand_types, 1), Ir.UnitAttr())) and is_i64_type(unwrap_or(listGet(op.operand_types, 2), Ir.UnitAttr()))
+
+
 def call(scope: Types.Scope, op: Ir.Operation):
     """`llvm.call` of a named callee, or through the function pointer in operand 0."""
     dst = "none" if isEmpty(op.results) else "(some " + unwrap_or(result(scope, op), "0") + ")"
     match Ir.symbol_attr(op.properties, "callee"):
         case Success(value=name):
-            return andThen(callee(scope, name), lambda target: andThen(Types.regs(scope, op.operands), lambda args: Success(value=f".call {dst} {target} {args}")))
+            if name == "sprintf":
+                if is_sprintf_i64(op):
+                    return andThen(Types.regs(scope, op.operands), lambda args: Success(value=f".call {dst} (.ext .sprintf_i64) {args}"))
+                else:
+                    return Failure(error="sprintf is only supported as (ptr, ptr, i64)")
+            else:
+                return andThen(callee(scope, name), lambda target: andThen(Types.regs(scope, op.operands), lambda args: Success(value=f".call {dst} {target} {args}")))
         case Failure:
             return andThen(operand(scope, op, 0), lambda target: andThen(Types.regs(scope, segment(op.operands, 1, wrapSub(len(op.operands), 1))), lambda args: Success(value=f".call {dst} (.reg {target}) {args}")))
 
