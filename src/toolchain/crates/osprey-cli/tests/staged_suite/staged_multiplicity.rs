@@ -405,3 +405,31 @@ fn finally_rule_matches_the_kernel_model() {
     }
     assert_eq!(checked, 8);
 }
+
+#[test]
+fn never_bottom_rule_matches_the_kernel_model() {
+    // [TYPE-NEVER-BOTTOM] `assignAll` in
+    // docs/research/error-model-evidence/MultiDeferredAndUseProofs.lean: two
+    // elements drawn from `never`, `int` and `string`, written as a list and
+    // passed through a generic call, are accepted exactly when no two values
+    // disagree; a `never` decides nothing.
+    let value = |kind| match kind {
+        0 => "perform Refuse.refuse(\"x\")",
+        1 => "1",
+        _ => "\"s\"",
+    };
+    let mut checked = 0;
+    for (left, right) in (0..3).flat_map(|l| (0..3).map(move |r| (l, r))) {
+        let accepted = left == 0 || right == 0 || left == right;
+        let (l, r) = (value(left), value(right));
+        for expr in [format!("[{l}, {r}]"), format!("pair({l}, {r})")] {
+            let source = format!(
+                "effect Refuse {{ control abort refuse: fn(string) -> never }}\nfn pair(a, b) = [a, b]\nfn probe() = {{\n    handle Refuse {{\n        refuse why => why\n    }}\n    toString({expr})\n}}\nprint(probe())\n"
+            );
+            let found = staging::diagnostics(&source, Flavor::Default);
+            assert_eq!(found.is_empty(), accepted, "{expr}: {found}");
+            checked += 1;
+        }
+    }
+    assert_eq!(checked, 18);
+}

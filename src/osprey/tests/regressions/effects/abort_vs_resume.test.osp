@@ -209,6 +209,33 @@ fn halting(code) = {
 
 print("discarded abort: ${halting(7)}")
 
+/// `never` fits every slot without deciding it: an abort in one argument
+/// leaves the others to choose the type, so `satAdd`, `max`, a generic call,
+/// a match and a list element all still take `int` or `string`.
+/// [TYPE-NEVER-BOTTOM] [MULTI-DECL-ABORT-RESULT]
+effect Refuse {
+    control abort refuse: fn(string) -> never
+}
+
+fn firstSum(n) = satAdd(perform Refuse.refuse("sum ${n}"), n)
+fn lastMax(n) = max(n, perform Refuse.refuse("max ${n}"))
+fn keepSecond(_dropped, kept) = kept
+fn named(n) = keepSecond(perform Refuse.refuse("name ${n}"), "kept ${n}")
+fn guarded(n) = match n > 0 {
+    true => "positive ${n}"
+    false => perform Refuse.refuse("negative ${n}")
+}
+fn listed(n) = [n, perform Refuse.refuse("list ${n}")]
+fn refused(work) = {
+    handle Refuse {
+        refuse why => "refused ${why}"
+    }
+    "value ${work()}"
+}
+
+let bottoms = [refused(fn() => firstSum(3)), refused(fn() => lastMax(4)), refused(fn() => named(5)), refused(fn() => guarded(6)), refused(fn() => guarded(-1)), refused(fn() => toString(listed(7)))]
+print("bottoms: ${toString(bottoms)}")
+
 // Verifies both continuation policies and their exact operation counts.
 
 test("resuming completes while returning aborts the pipeline", fn() => exactArithmetic(fn() => checkAll("abort versus resume state", [
@@ -216,5 +243,6 @@ test("resuming completes while returning aborts the pipeline", fn() => exactArit
     aborted == sentinel,
     recovered != aborted,
     stoppedAnswer == "stopped",
-    halting(7) == "halted 7"
+    halting(7) == "halted 7",
+    structuralEquals(bottoms, ["refused sum 3", "refused max 4", "refused name 5", "value positive 6", "refused negative -1", "refused list 7"])
 ])))

@@ -223,6 +223,107 @@ theorem modifier_errors_take_precedence (d : OpDecl) (r : Bool) (e : ModifierErr
   unfold declError
   rw [h]
 
+/-! ## 1d. `never` fits every slot without deciding it ([TYPE-NEVER-BOTTOM]):
+    `unify_assignable` (`src/toolchain/crates/osprey-types/src/unify.rs`) and a
+    list literal's elements (`expr.rs`) record `never` reaching an open
+    variable as a lower bound (`ctx/bottom.rs`); the next value decides it.
+    Generalization settles a variable nothing decided to `never` only when the
+    function returns it and no parameter mentions it. The Rust test
+    `never_bottom_rule_matches_the_kernel_model` enumerates `assignAll`. -/
+
+inductive Ty where | never | int | str
+
+def sameTy : Ty → Ty → Bool
+  | .never, .never | .int, .int | .str, .str => true
+  | _, _ => false
+
+structure Slot where
+  decided : Option Ty
+  bottom : Bool
+
+def assign (s : Slot) : Ty → Option Slot
+  | .never => some ⟨s.decided, true⟩
+  | t => match s.decided with
+    | none => some ⟨some t, s.bottom⟩
+    | some d => if sameTy d t then some s else none
+
+def assignAll (s : Slot) : List Ty → Option Slot
+  | [] => some s
+  | t :: ts => match assign s t with
+    | none => none
+    | some s' => assignAll s' ts
+
+def dropNever : List Ty → List Ty
+  | [] => []
+  | .never :: ts => dropNever ts
+  | t :: ts => t :: dropNever ts
+
+/-- What generalization leaves: the decided type, `never` for a bottom only
+    the result mentions, otherwise nothing, so the variable generalizes. -/
+def settle (s : Slot) (onlyReturned : Bool) : Option Ty :=
+  match s.decided, s.bottom, onlyReturned with
+  | some t, _, _ => some t
+  | none, true, true => some .never
+  | none, _, _ => none
+
+theorem never_fits_every_slot (s : Slot) : (assign s .never).isSome = true := rfl
+
+theorem never_decides_nothing (s : Slot) :
+    (assign s .never).map Slot.decided = some s.decided := rfl
+
+theorem decision_ignores_bottom (d : Option Ty) (b c : Bool) (ts : List Ty) :
+    (assignAll ⟨d, b⟩ ts).map Slot.decided = (assignAll ⟨d, c⟩ ts).map Slot.decided := by
+  induction ts generalizing d b c with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | never => exact ih d true true
+    | int => cases d with
+      | none => exact ih (some .int) b c
+      | some e => cases e with
+        | int => exact ih (some .int) b c
+        | never => rfl
+        | str => rfl
+    | str => cases d with
+      | none => exact ih (some .str) b c
+      | some e => cases e with
+        | str => exact ih (some .str) b c
+        | never => rfl
+        | int => rfl
+
+theorem never_elements_change_nothing (s : Slot) (ts : List Ty) :
+    (assignAll s ts).map Slot.decided = (assignAll s (dropNever ts)).map Slot.decided := by
+  obtain ⟨d, b⟩ := s
+  induction ts generalizing d b with
+  | nil => rfl
+  | cons t ts ih =>
+    cases t with
+    | never => exact (ih d true).trans (decision_ignores_bottom d true b (dropNever ts))
+    | int => cases d with
+      | none => exact ih (some .int) b
+      | some e => cases e with
+        | int => exact ih (some .int) b
+        | never => rfl
+        | str => rfl
+    | str => cases d with
+      | none => exact ih (some .str) b
+      | some e => cases e with
+        | str => exact ih (some .str) b
+        | never => rfl
+        | int => rfl
+
+theorem never_beside_a_value_takes_the_value :
+    (assignAll ⟨none, false⟩ [.never, .int]).map Slot.decided = some (some .int) ∧
+    (assignAll ⟨none, false⟩ [.str, .never]).map Slot.decided = some (some .str) := ⟨rfl, rfl⟩
+
+theorem mismatch_still_rejected : assignAll ⟨none, false⟩ [.int, .never, .str] = none := rfl
+
+theorem bottom_only_returned_is_never : settle ⟨none, true⟩ true = some .never := rfl
+
+theorem bottom_in_a_parameter_generalizes : settle ⟨none, true⟩ false = none := rfl
+
+theorem decided_wins_over_bottom (t : Ty) (b r : Bool) : settle ⟨some t, b⟩ r = some t := rfl
+
 inductive IdentPos where
   | ordinaryBinding | operationName | controlModifier
 

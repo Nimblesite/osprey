@@ -10,6 +10,7 @@ use osprey_ast::{TypeExpr, Variance};
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap};
 
+mod bottom;
 #[cfg(test)]
 mod tests;
 
@@ -44,6 +45,9 @@ pub(crate) struct InferCtx {
     /// Numeric literal defaults indexed by variable ID, through the last literal.
     /// Implements [TYPE-NUMERIC-LITERAL].
     literals: Vec<Option<Numeric>>,
+    /// Variables a `never` value was assigned into that nothing has decided
+    /// yet. Implements [TYPE-NEVER-BOTTOM].
+    bottoms: BTreeSet<VarId>,
 }
 
 /// A process-unique context identity.
@@ -338,6 +342,7 @@ impl InferCtx {
                 false
             });
         }
+        self.settle_bottoms_in(t, &mut free);
         free
     }
 
@@ -368,6 +373,7 @@ impl InferCtx {
 
     /// Fix to its default every literal nothing has decided.
     pub(crate) fn settle_all_literals(&mut self) {
+        self.settle_all_bottoms();
         for (slot, default) in self.subst.iter_mut().zip(&self.literals) {
             if let (None, Some(default)) = (&*slot, default) {
                 *slot = Some(Type::prim(default.name()));
@@ -441,6 +447,7 @@ impl InferCtx {
 
     /// Bind a variable to a type. The caller guarantees the occurs-check passed.
     pub(crate) fn bind(&mut self, id: VarId, t: Type) {
+        self.carry_bottom(id, &t);
         let idx = usize::try_from(id).unwrap_or(usize::MAX);
         if let Some(slot) = self.subst.get_mut(idx) {
             if slot.is_none() {

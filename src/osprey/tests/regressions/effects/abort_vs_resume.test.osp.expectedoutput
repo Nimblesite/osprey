@@ -15,6 +15,7 @@ mixed answer: stopped
 halted: ["halted at 2"] finished: ["label 0", "label 1"] first: ["halted at 2"]
 rethrow: caught rethrown too big: 5, ok 1, dropped, kept 2
 discarded abort: halted 7
+bottoms: ["refused sum 3", "refused max 4", "refused name 5", "value positive 6", "refused negative -1", "refused list 7"]
 ok 1 - resuming completes while returning aborts the pipeline
 1..1
 # tests=1 passed=1 failed=0 skipped=0

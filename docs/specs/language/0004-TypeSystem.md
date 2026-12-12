@@ -404,7 +404,7 @@ Primitive spellings are case-sensitive.
 | `string`         | UTF-8 encoded                                                      |
 | `bool`           | `true` \| `false`                                                  |
 | `Unit`           | The single value `()`; the return type of a function with no result|
-| `never`          | Bottom type with no values, returned by `control abort -> never` ([MULTI-DECL-ABORT-RESULT](0017-AlgebraicEffects.md#declaring-multiplicity--multi-decl)) |
+| `never`          | Bottom type with no values, returned by `control abort -> never` ([MULTI-DECL-ABORT-RESULT](0017-AlgebraicEffects.md#declaring-multiplicity--multi-decl)). `[TYPE-NEVER-BOTTOM]` It fits every slot without deciding it: in `max(n, perform Fail.fail("no"))` the other argument makes the type `int`; a type variable only `never` reaches is `never` when the function returns it, and stays generic when a parameter mentions it (model `assignAll` in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean): `never_elements_change_nothing`, `bottom_in_a_parameter_generalizes`) |
 | `any`            | A value of any type, read by matching on its type or its fields ([TYPE-ANY](#the-any-type--type-any)) |
 | `Result<T, E>`   | Error-handling sum type ([ERR-RESULT](#resultt-e--err-result)) |
 | `Option<T>`      | Optional value `Some { value: T } \| None` ([ERR-RESULT](#resultt-e--err-result)) |

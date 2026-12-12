@@ -178,6 +178,29 @@ halting (code) =
 
 print "discarded abort: ${halting 7}"
 
+(** `never` fits every slot without deciding it: an abort in one argument
+    leaves the others to choose the type, so `satAdd`, `max`, a generic call,
+    a match and a list element all still take `int` or `string`.
+    [TYPE-NEVER-BOTTOM] [MULTI-DECL-ABORT-RESULT] *)
+effect Refuse
+    control abort refuse : string => never
+
+firstSum n = satAdd (perform Refuse.refuse "sum ${n}") n
+lastMax n = max n (perform Refuse.refuse "max ${n}")
+keepSecond _dropped kept = kept
+named n = keepSecond (perform Refuse.refuse "name ${n}") "kept ${n}"
+guarded n = match n > 0
+    true => "positive ${n}"
+    false => perform Refuse.refuse "negative ${n}"
+listed n = [n, perform Refuse.refuse "list ${n}"]
+refused work =
+    handle Refuse
+        refuse why => "refused ${why}"
+    "value ${work ()}"
+
+bottoms = [refused (\() => firstSum 3), refused (\() => lastMax 4), refused (\() => named 5), refused (\() => guarded 6), refused (\() => guarded (0 - 1)), refused (\() => toString (listed 7))]
+print "bottoms: ${toString bottoms}"
+
 // Verify both continuation policies and their exact operation counts.
 
 test "resuming completes while returning aborts the pipeline" (\() => exactArithmetic ((\() => checkAll "abort versus resume state" [
@@ -185,5 +208,6 @@ test "resuming completes while returning aborts the pipeline" (\() => exactArith
     aborted == sentinel,
     recovered != aborted,
     stoppedAnswer == "stopped",
-    halting 7 == "halted 7"
+    halting 7 == "halted 7",
+    structuralEquals bottoms ["refused sum 3", "refused max 4", "refused name 5", "value positive 6", "refused negative -1", "refused list 7"]
 ])))

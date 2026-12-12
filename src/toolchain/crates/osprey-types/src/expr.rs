@@ -96,7 +96,13 @@ impl Checker {
                 let elem = self.ctx.fresh();
                 for it in items {
                     let t = self.infer_expr(it, env);
-                    self.push_unify(&elem, &t);
+                    // A `never` element fits the list without deciding its
+                    // element type [TYPE-NEVER-BOTTOM].
+                    if self.ctx.prune(&t).is_named(names::NEVER) {
+                        self.push_assign(&elem, &t);
+                    } else {
+                        self.push_unify(&elem, &t);
+                    }
                 }
                 let list = Type::list(elem);
                 // Publish the literal's resolved type for the backend. An empty
