@@ -20,6 +20,9 @@ PROJECT_KEYS = {PACKAGES_DIR: "packages", APPS_DIR: "apps"}
 GATED_KINDS = tuple(PROJECT_KEYS)
 FLUTTER_PORT = frozenset({"flutter", "flutter_test", "go_router", "url_launcher", "window_size"})
 """The Flutter port's packages: outside the gate until the port is finished (issue #504)."""
+OWN_GATE = frozenset({"ferroui"})
+"""Packages gated by their own `projects.<name>.<name>` entry, from a CI job that has their native library
+(@osprey/ferroui: test-ferroui with libferroui_capi, scripts/tests/ferroui_coverage.py) [FERROUI-RAW]."""
 SOURCE_SUFFIXES = frozenset({".py", ".osp", ".ospml", ".lean", ".ts"})
 MATH_STORE = (".osprey", "math")
 """Where a project keeps the modules generated from its `.lean` math sources [MATH-CODE-UNTRACKED]."""
@@ -91,8 +94,8 @@ def project_dirs(root: Path, kind: str) -> set[str]:
             ["git", "ls-files", "--cached", "--others", "--exclude-standard", "--", f"{kind}/*/osprey.toml"],
             cwd=root, check=True, capture_output=True, text=True,
         ).stdout.splitlines()
-        return {Path(p).parent.name for p in listed if Path(p).parent.parent == Path(kind) and (root / p).is_file()} - FLUTTER_PORT
-    return {path.name for path in base.iterdir() if path.is_dir() and (path / "osprey.toml").is_file()} - FLUTTER_PORT
+        return {Path(p).parent.name for p in listed if Path(p).parent.parent == Path(kind) and (root / p).is_file()} - FLUTTER_PORT - OWN_GATE
+    return {path.name for path in base.iterdir() if path.is_dir() and (path / "osprey.toml").is_file()} - FLUTTER_PORT - OWN_GATE
 
 
 def declared_roots(suite, project):

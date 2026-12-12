@@ -1,0 +1,233 @@
+// The hand-written core of the Osprey bindings of FerroUI (adapted from FerroUI's
+// bindings/osprey/runtime/core.osp, lint-clean for Osprey 0.38+), beside the generated abi.osp:
+// errors as Result values, the check of the fingerprint, signals, controls, and application startup.
+// Status codes stay inside the bindings: a write records its failure in the library, and `failure()`
+// reports it.
+
+namespace ferroui;
+
+// The value of an arm that does nothing.
+fn nothing() = {
+    let _ = 0
+}
+
+// Osprey FFI pointer helpers for capi.osp out-parameters and nullable C strings (abi.osp declares osprey_ffi_null).
+extern fn osprey_ffi_cell() -> Ptr
+extern fn osprey_ffi_deref(cell: Ptr) -> Ptr
+extern fn osprey_ffi_free(cell: Ptr) -> int
+extern fn osprey_ffi_is_null(ptr: Ptr) -> int
+
+// The failure the library recorded since the last call of `failure()` (a write that failed in a
+// chain of setters), cleared: `Error` with its message, or `Success`.
+fn failure() = match toInt(ferro_last_error_code()) == 0 {
+    true => Success { value: "ok" }
+    false => {
+        let message = "${ferro_last_error()}"
+        ferro_clear_error()
+        Error { message: message }
+    }
+}
+
+// The result of a read after `ferro_clear_error`: the value, or the failure the read recorded.
+fn readResult<T>(value: T) =
+    if toInt(ferro_last_error_code()) == 0 { Success { value: value } } else { Error { message: "${ferro_last_error()}" } }
+
+// Compares the library with the bindings: the ABI version, the fingerprint of the API model
+// whose IDs the bindings call it with, and the selection a library built for one application has.
+fn checkApi() =
+    if toInt(ferro_abi_version()) != abiVersion() {
+        Error { message: "the library implements ABI version ${ferro_abi_version()}; the bindings need ${abiVersion()}" }
+    } else {
+        if ferro_api_fingerprint() != apiFingerprint() {
+            Error { message: "the library was built from another API model (fingerprint ${ferro_api_fingerprint()}, the bindings ${apiFingerprint()}): generate the bindings again" }
+        } else {
+            checkSelection(ferro_selection_fingerprint())
+        }
+    }
+
+// A library built for one application (scripts/capi/app_library.py) has the classes and calls of
+// its manifest: it serves the bindings of the same manifest. A library of every class returns 0.
+fn checkSelection(library) =
+    if library == 0 {
+        Success { value: "ok" }
+    } else {
+        if library != selectionFingerprint() {
+            Error { message: "the library was built for another selection (fingerprint ${library}, the bindings ${selectionFingerprint()}): build it from the manifest of these bindings" }
+        } else {
+            Success { value: "ok" }
+        }
+    }
+
+// Prints a failure, if there is one, with what was being done.
+fn report(what, result) = match result {
+    Success { value: _ } => nothing()
+    Error { message } => print("${what}: ${message}")
+}
+
+// Adds `child` to the children of `parent` (the children of a panel, the content of a window or a
+// button, the child of a border) and returns `parent`, so that children chain with the pipe.
+fn add(parent, child) = {
+    let _ = ferro_add_child(parent: parent, child: child)
+    parent
+}
+
+// Adds every handle of `children` to `parent` in order and returns `parent`.
+fn children(parent, items) = match items {
+    [] => parent
+    [first, ...rest] => children(parent: add(parent: parent, child: first), items: rest)
+}
+
+// Shows a window: the library holds it while it is open.
+fn showWindow(window) = {
+    let _ = ferro_show(window: window)
+    window
+}
+
+// ---- the dispatcher and the start ----------------------------------------------------------
+
+// The one trampoline of the bindings: every event subscribed by a helper of layer 1 calls the
+// dispatcher of the application with the tag of the subscription.
+fn dispatchEvent(token, sender, arg) = ferro_frame_dispatch(tag: token, sender: sender, arg: arg)
+
+// The start of the main loop: the dispatcher is called with the tag 0.
+fn dispatchStart(_token: int) = {
+    let _ = ferro_frame_dispatch(tag: 0, sender: 0, arg: 0)
+    0
+}
+
+// Runs the application whose dispatcher `registered` is the status of setting
+// (`ferro_frame_dispatcher(function: dispatch)`): checks the library, registers the classes of the
+// selection (`registerTypes`), runs the main loop until the last window closes, and returns the
+// status of `ferro_app_run`.
+fn run(registered) = match checkApi() {
+    Error { message } => {
+        print(message)
+        1
+    }
+    Success { value: _ } => match toInt(registered) == 0 {
+        false => {
+            print("the dispatcher was not set: ${registered}")
+            1
+        }
+        true => {
+            let _ = registerTypes()
+            toInt(ferro_app_run(options: osprey_ffi_null(), onStart: dispatchStart, token: 0))
+        }
+    }
+}
+
+// ---- signals (docs/osprey.md, section 7) ------------------------------------------------------
+
+// Creates the signal table (once per process; later calls keep the first capacity).
+fn signalsInit(capacity) = toInt(ferro_signals_init(capacity: capacity))
+
+fn signalText(text) = {
+    let signal = ferro_signal_new(kind: toInt32(5))
+    let _ = ferro_signal_set_str(slot: signal, text: text, length: -1)
+    signal
+}
+
+fn signalNumber(value) = {
+    let signal = ferro_signal_new(kind: toInt32(2))
+    let _ = ferro_signal_set_f64(slot: signal, value: value)
+    signal
+}
+
+fn signalInteger(value) = {
+    let signal = ferro_signal_new(kind: toInt32(1))
+    let _ = ferro_signal_set_i64(slot: signal, value: value)
+    signal
+}
+
+fn signalBool(value) = {
+    let signal = ferro_signal_new(kind: toInt32(3))
+    let _ = ferro_signal_set_bool(slot: signal, value: value)
+    signal
+}
+
+fn signalHandle(value) = {
+    let signal = ferro_signal_new(kind: toInt32(4))
+    let _ = ferro_signal_set_handle(slot: signal, value: value)
+    signal
+}
+
+// Writes a signal; the bound properties follow at the next apply.
+fn signalSetText(signal, text) = {
+    let _ = ferro_signal_set_str(slot: signal, text: text, length: -1)
+}
+
+fn signalSetNumber(signal, value) = {
+    let _ = ferro_signal_set_f64(slot: signal, value: value)
+}
+
+fn signalSetInteger(signal, value) = {
+    let _ = ferro_signal_set_i64(slot: signal, value: value)
+}
+
+fn signalSetBool(signal, value) = {
+    let _ = ferro_signal_set_bool(slot: signal, value: value)
+}
+
+fn signalSetHandle(signal, value) = {
+    let _ = ferro_signal_set_handle(slot: signal, value: value)
+}
+
+// Reads a signal: what the language wrote, or what the library wrote into a watched one.
+fn signalReadText(signal) = "${ferro_signal_get_cstr(slot: signal)}"
+
+fn signalReadNumber(signal) = ferro_signal_get_f64(slot: signal)
+
+fn signalReadInteger(signal) = ferro_signal_get_i64(slot: signal)
+
+fn signalReadBool(signal) = ferro_signal_get_bool(slot: signal)
+
+// The version of a signal: it moves every time the value changes.
+fn signalVersion(signal) = ferro_signal_version(slot: signal)
+
+// Binds `property` of `object` to `signal` and returns `object`, for the pipe.
+fn signalBind(object, property, signal) = {
+    let _ = ferro_signal_bind(slot: signal, object: object, property: property)
+    object
+}
+
+// Watches `property` of `object` into `signal` and returns `object`, for the pipe.
+fn signalWatch(object, property, signal) = {
+    let _ = ferro_signal_watch(slot: signal, object: object, property: property)
+    object
+}
+
+// Applies the written signals now (outside a dispatch: a timer of the application).
+fn signalsApply() = ferro_signals_apply()
+
+// ---- controls (docs/osprey.md, section 8) -------------------------------------------------------
+
+fn baseControl() = 1
+
+fn basePanel() = 2
+
+fn baseDecorator() = 3
+
+fn baseContentControl() = 4
+
+fn affectsMeasure() = 1
+
+fn affectsArrange() = 2
+
+fn affectsRender() = 4
+
+// Registers a control class on `base` (`baseControl()`, ...): its type ID, for `ferro_create`
+// and for frames.
+fn controlClass(name, base) = ferro_class_register(name: name, length: -1, base: toInt32(base))
+
+// Registers a number property of a control class (`flags`: `affectsRender()`, ...): its ID.
+fn numberProperty(classId, name, defaultValue, flags) =
+    ferro_property_register(owner: classId, name: name, length: -1, kind: toInt32(2), defaultNumber: defaultValue,
+        defaultText: "", flags: flags)
+
+// Registers a text property of a control class: its ID.
+fn textProperty(classId, name, defaultValue, flags) =
+    ferro_property_register(owner: classId, name: name, length: -1, kind: toInt32(5), defaultNumber: 0.0,
+        defaultText: defaultValue, flags: flags)
+
+// The size a measure or arrange callback gives back.
+fn layoutResult(width, height) = ferro_layout_result(width: width, height: height)

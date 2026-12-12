@@ -45,6 +45,11 @@ const PACKAGES = {
     authors: "Sebastián Ramírez and the FastAPI contributors",
     relationship: "port",
   },
+  ferroui: {
+    project: "FerroUI",
+    authors: "Wiesław Šoltés and the FerroUI contributors",
+    relationship: "port",
+  },
   gguf: {
     project: "GGUF",
     authors: "Georgi Gerganov and the ggml contributors",

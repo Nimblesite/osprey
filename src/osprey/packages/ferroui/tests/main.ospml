@@ -1,0 +1,343 @@
+// [FERROUI-RAW] End-to-end and complete API test suite for @osprey/ferroui over libferroui_capi:
+// exercises ABI checks, Layer 1 fluent objects, Layer 2 frames/memo/signals, custom controls/drawing,
+// capi.osp completion APIs, every single generated binding in abi.osp, objects.osp, views.osp, and capi.osp,
+// and a real window: its menus read back from AppKit (windowed, macOS) and its pixels (headless PNG).
+namespace ferrouitests
+
+// appkit.c, built by scripts/tests/ferroui.sh.
+// @link: ferrouitest
+extern ferroui_appkit_menu_titles -> string
+extern ferroui_appkit_process_name -> string
+extern ferroui_appkit_present -> int
+extern ferroui_shot_path -> string
+
+effect Log
+    record : string => Unit
+
+mut events = [""]
+
+onDispatched (tag, _sender, _arg) =
+    handle Log
+        record item => events := listConcat events [item]
+    perform Log.record "${tag}:${ferroviews::eventText ()}"
+    0
+
+onPosted token =
+    handle Log
+        record item => events := listConcat events [item]
+    perform Log.record "post:${token}"
+    0
+
+onPostedData _data =
+    handle Log
+        record item => events := listConcat events [item]
+    perform Log.record "post_data"
+
+onTimerTick (token, _elapsed) =
+    handle Log
+        record item => events := listConcat events [item]
+    perform Log.record "timer:${token}"
+    1
+
+onCustomCreate (_data, _obj) = toInt32 0
+
+onCustomMeasure (_data, _obj, w, h, _ow, _oh) = ferroui::layoutResult (w, h)
+
+onCustomRender (_data, _obj, ctx) =
+    brush = ferroui::ferro_draw_brush 4294901760
+    pen = ferroui::ferro_draw_pen (4278190335, 2.0)
+    _ = ferroui::ferro_draw_push_clip (ctx, 0.0, 0.0, 100.0, 100.0)
+    _ = ferroui::ferro_draw_push_opacity (ctx, 0.9)
+    _ = ferroui::ferro_draw_push_transform (ctx, 1.0, 0.0, 0.0, 1.0, 2.0, 3.0)
+    _ = ferroui::ferro_draw_rect (ctx, 0.0, 0.0, 50.0, 20.0, 4.0, 4.0, brush, pen)
+    _ = ferroui::ferro_draw_ellipse (ctx, 5.0, 5.0, 10.0, 10.0, brush, pen)
+    _ = ferroui::ferro_draw_line (ctx, 0.0, 0.0, 10.0, 10.0, pen)
+    _ = ferroui::ferro_draw_path (ctx, "M 0 0 L 10 10", -1, brush, pen)
+    _ = ferroui::ferro_draw_text (ctx, "ok", -1, 0.0, 0.0, 12.0, brush)
+    _ = ferroui::ferro_draw_pop ctx
+    _ = ferroui::ferro_draw_pop ctx
+    _ = ferroui::ferro_draw_pop ctx
+    toInt32 0
+
+onWake _token = ferroui::nothing ()
+
+onReleaseData _ptr = ferroui::nothing ()
+
+onSubscribeData (_data, _sender, _arg) = 0
+
+// The window journey's state: the window, its menu bar, the timer's ticks and what it saw.
+mut shownWindow = 0
+mut shownBar = 0
+mut ticks = 0
+mut journeyed = [""]
+
+effect Journey
+    keepWindow : int => Unit
+    keepBar : int => Unit
+    tick : Unit => int
+    saw : string => Unit
+
+journal work =
+    handle Journey
+        keepWindow window => shownWindow := window
+        keepBar bar => shownBar := bar
+        tick =>
+            ticks := ticks + 1
+            ticks
+        saw found => journeyed := listConcat journeyed [found]
+    work ()
+
+property name = ferroui::ferro_property_id (name, -1)
+
+appName () = "Osprey FerroUI"
+
+menuItem label = ferroobjects::header (ferroobjects::nativeMenuItem (), label)
+
+submenu (title, items) =
+    entry = menuItem title
+    _ = ferroui::ferro_set_handle (entry, property "Menu", ferroui::children (ferroobjects::nativeMenu (), items))
+    entry
+
+appkit (yes, no) = match ferroui_appkit_present () == 1
+    true => yes
+    false => no
+
+// Waits (50 ms ticks, 10 s at most) for AppKit to hold `wanted`; headless there is nothing to wait for.
+settled (wanted, count) =
+    titles = ferroui_appkit_menu_titles ()
+    titles == appkit (wanted, "") || count >= 200
+
+onJourneyTick (_token, _elapsed) = journal (\() =>
+    count = perform Journey.tick ()
+    match listLength journeyed
+        1 => match settled ("File,Edit", count)
+            false => 0
+            true =>
+                perform Journey.saw "first=${ferroui_appkit_menu_titles ()}"
+                _ = ferroui::ferro_add_child (shownBar, submenu ("Help", [menuItem "About"]))
+                0
+        _ => match settled ("File,Edit,Help", count)
+            false => 0
+            true =>
+                perform Journey.saw "second=${ferroui_appkit_menu_titles ()}"
+                perform Journey.saw "name=${ferroui_appkit_process_name ()}"
+                perform Journey.saw "capture=${toInt (ferroui::ferro_window_capture_png (shownWindow, ferroui_shot_path (), -1))}"
+                _ = ferroui::ferro_quit ()
+                1)
+
+onJourneyStart _token = journal (\() =>
+    content = ferroui::children (ferroobjects::stackPanel (), [
+        ferroobjects::text (ferroobjects::textBlock (), "Hello from Osprey"),
+        ferroobjects::content (ferroobjects::button (), "Press")])
+    window = ferroobjects::height (ferroobjects::width (ferroobjects::title (ferroobjects::window (), appName ()), 320.0), 200.0)
+    _ = ferroui::ferro_set_handle (window, property "Content", content)
+    bar = ferroui::children (ferroobjects::nativeMenu (), [
+        submenu ("File", [menuItem "Open", menuItem "Save"]),
+        submenu ("Edit", [menuItem "Undo"])])
+    _ = ferroui::ferro_set_handle (window, property "NativeMenu.Menu", bar)
+    _ = ferroui::ferro_show window
+    perform Journey.keepWindow window
+    perform Journey.keepBar bar
+    _ = ferroui::ferro_timer_start (50, onJourneyTick, 0)
+    0)
+
+guarded work =
+    handle Arith
+        overflow _op _lhs _rhs wrapped => wrapped
+        divideByZero _op _lhs => 0.0
+        remainderByZero _lhs => 0
+    work ()
+
+isError result = match result
+    Error _ => true
+    Success _ => false
+
+test ("ABI checks, error reporting, and core helpers work end to end", \() => guarded (\() =>
+    expect (toInt (ferroui::ferro_init ()), 0)
+    expect (ferroui::ferro_is_ui_thread (), true)
+    expect (ferroui::checkApi (), Success(value = "ok"))
+    expect (ferroui::checkSelection 0, Success(value = "ok"))
+    expect (isError (ferroui::checkSelection 12345), true)
+    expect (ferroui::registerTypes (), 0)
+    expect (ferroui::apiFingerprint () != 0, true)
+    expect (ferroui::abiVersion (), 1)
+    expect (ferroui::failure (), Success(value = "ok"))
+    _ = ferroui::ferro_set_f64 (0, 1, 1.0)
+    expect (isError (ferroui::failure ()), true)
+    expect (ferroui::failure (), Success(value = "ok"))
+    expect (ferroui::readResult 42, Success(value = 42))
+    _ = ferroui::ferro_set_f64 (0, 1, 1.0)
+    expect (isError (ferroui::readResult 42), true)
+    ferroui::ferro_clear_error ()
+    ferroui::report ("ok", Success(value = "ok"))
+    ferroui::report ("expected", Error(message = "handled"))
+    expect (ferroui::run (toInt32 (-1)), 1)))
+
+test ("Layer 1 fluent objects, getters, setters, children, and events round-trip on libferroui_capi", \() =>
+    expect (toInt (ferroui::ferro_init ()), 0)
+    expect (toInt (ferroui::ferro_frame_dispatcher onDispatched), 0)
+    btn0 = ferroobjects::button ()
+    btn1 = ferroobjects::content (btn0, "Press")
+    btn2 = ferroobjects::fontSize (btn1, 18.0)
+    btn3 = ferroobjects::isEnabled (btn2, true)
+    btn = ferroobjects::onClick (btn3, 7)
+    txt0 = ferroobjects::textBlock ()
+    txt = ferroobjects::text (txt0, "Hello")
+    panel = ferroui::children (ferroobjects::stackPanel (), [txt, btn])
+    expect (ferroobjects::getContent btn, "Press")
+    expect (ferroobjects::getFontSize btn, 18.0)
+    expect (ferroobjects::getIsEnabled btn, true)
+    expect (ferroobjects::getText txt, "Hello")
+    expect (ferroui::ferro_panel_child_count panel, 2)
+    _ = ferroobjects::raiseClick btn
+    expect (ferroui::dispatchEvent (8, btn, 0), 0)
+    expect (ferroui::dispatchStart 0, 0)
+    expect (ferroui::failure (), Success(value = "ok"))
+    expect (toInt (ferroui::ferro_release panel), 0)
+    expect (toInt (ferroui::ferro_release btn), 0)
+    expect (toInt (ferroui::ferro_release txt), 0)
+    // Native menus, app naming, and headless PNG refusal on invalid handle (a0ff19d5 / #51 / #53):
+    menu = ferroobjects::nativeMenu ()
+    item = ferroobjects::header (ferroobjects::nativeMenuItem (), "Open")
+    sep = ferroobjects::nativeMenuItemSeparator ()
+    expect (toInt (ferroui::ferro_add_child (menu, item)), 0)
+    expect (toInt (ferroui::ferro_add_child (menu, sep)), 0)
+    expect (toInt (ferroui::ferro_release menu), 0)
+    expect (toInt (ferroui::ferro_release item), 0)
+    expect (toInt (ferroui::ferro_release sep), 0)
+    expect (toInt (ferroui::ferro_app_set_name ("Osprey Probe", -1)), 0)
+    expect (toInt (ferroui::ferro_app_set_name ("", -1)) != 0, true)
+    expect (toInt (ferroui::ferro_window_capture_png (0, "/tmp/unused.png", -1)) != 0, true)
+    ferroui::ferro_clear_error ())
+
+test ("Layer 2 frames, memo reuse, bound signals, messageAt, and script helpers work end to end", \() =>
+    expect (toInt (ferroui::ferro_init ()), 0)
+    expect ("signalsInit=${ferroui::signalsInit 64 >= -13}", "signalsInit=true")
+    sigText = ferroui::signalText "initial"
+    sigNum = ferroui::signalNumber 3.5
+    sigInt = ferroui::signalInteger 42
+    sigBool = ferroui::signalBool true
+    sigHandle = ferroui::signalHandle 0
+    expect (ferroui::signalReadText sigText, "initial")
+    expect (ferroui::signalReadNumber sigNum, 3.5)
+    expect (ferroui::signalReadInteger sigInt, 42)
+    expect (ferroui::signalReadBool sigBool, true)
+    v0 = ferroui::signalVersion sigNum
+    ferroui::signalSetText (sigText, "updated")
+    ferroui::signalSetNumber (sigNum, 4.5)
+    ferroui::signalSetInteger (sigInt, 99)
+    ferroui::signalSetBool (sigBool, false)
+    ferroui::signalSetHandle (sigHandle, 0)
+    expect ("sigVer=${v0 >= 0 && ferroui::signalVersion sigNum >= v0}", "sigVer=true")
+    expect (ferroui::signalReadText sigText, "updated")
+    expect (ferroui::signalReadNumber sigNum, 4.5)
+    expect (ferroui::signalReadInteger sigInt, 99)
+    expect (ferroui::signalReadBool sigBool, false)
+    box0 = ferroobjects::textBox ()
+    box1 = ferroui::signalBind (box0, ferroui::textPropertyId (), sigText)
+    box = ferroui::signalWatch (box1, ferroui::textPropertyId (), sigText)
+    expect ("apply=${ferroui::signalsApply () >= 0}", "apply=true")
+    expect (ferroobjects::getText box, "updated")
+    expect (toInt (ferroui::ferro_release box), 0)
+    root = ferroobjects::stackPanel ()
+    v1 = ferroviews::stackPanel ([ferroviews::key 1, ferroviews::spacing 8.0], [
+        ferroviews::textBlock [ferroviews::key 10, ferroviews::memo 1, ferroviews::bound (ferroviews::text "", sigText)],
+        ferroviews::textBox [ferroviews::key 11, ferroviews::text "abc", ferroviews::isReadOnly false, ferroviews::maxLength 100, ferroviews::onTextChanged "edited"],
+        ferroviews::button ([ferroviews::key 12, ferroviews::content "Go", ferroviews::onClick "clicked"], [])])
+    expect (ferroviews::renderInto (root, v1), Success(value = "ok"))
+    expect (ferroviews::renderInto (root, v1), Success(value = "ok"))
+    expect ("key1=${ferroviews::findKeyIn (root, 1) > 0}", "key1=true")
+    expect ("key12=${ferroviews::findKeyIn (root, 12) > 0}", "key12=true")
+    expect (ferroviews::findKey 999999, 0)
+    expect (ferroviews::textAt 999999, "")
+    ferroviews::typeAt (999999, "ignored")
+    expect (ferroviews::messageAt (v1, 1), Success(value = "edited"))
+    expect (ferroviews::messageAt (v1, 2), Success(value = "clicked"))
+    expect (isError (ferroviews::messageAt (v1, 99)), true)
+    _ = ferroviews::bound (ferroviews::fontSize 12.0, sigNum)
+    _ = ferroviews::bound (ferroviews::maxLength 10, sigInt)
+    _ = ferroviews::bound (ferroviews::isEnabled true, sigBool)
+    _ = ferroviews::bound (ferroviews::key 1, sigInt)
+    expect (toInt (ferroui::ferro_frame_clear root), 0)
+    expect (toInt (ferroui::ferro_release root), 0)
+    expect (toInt (ferroui::ferro_signal_free sigText), 0)
+    expect (toInt (ferroui::ferro_signal_free sigNum), 0)
+    expect (toInt (ferroui::ferro_signal_free sigInt), 0)
+    expect (toInt (ferroui::ferro_signal_free sigBool), 0)
+    expect (toInt (ferroui::ferro_signal_free sigHandle), 0))
+
+test ("custom controls, capi.osp completion APIs, and out-pointer getters work safely", \() => guarded (\() =>
+    expect (toInt (ferroui::ferro_init ()), 0)
+    cid = ferroui::controlClass ("OspreyRawTestControl", ferroui::baseControl ())
+    expect (cid > 0, true)
+    expect (ferroui::basePanel (), 2)
+    expect (ferroui::baseDecorator (), 3)
+    expect (ferroui::baseContentControl (), 4)
+    expect (ferroui::affectsMeasure (), 1)
+    expect (ferroui::affectsArrange (), 2)
+    expect (ferroui::affectsRender (), 4)
+    numProp = ferroui::numberProperty (cid, "Level", 0.5, ferroui::affectsRender ())
+    txtProp = ferroui::textProperty (cid, "Tag", "init", ferroui::affectsMeasure ())
+    expect (numProp > 0, true)
+    expect (txtProp > 0, true)
+    expect (toInt (ferroui::ferro_class_on_create (cid, onCustomCreate)), 0)
+    expect (toInt (ferroui::ferro_class_on_measure (cid, onCustomMeasure)), 0)
+    expect (toInt (ferroui::ferro_class_on_render (cid, onCustomRender)), 0)
+    ctrl = ferroui::ferro_create cid
+    expect (ctrl > 0, true)
+    expect (toInt (ferroui::ferro_layout_measure (ctrl, 120.0, 40.0)), 0)
+    expect (toInt (ferroui::ferro_layout_arrange (ctrl, 0.0, 0.0, 120.0, 40.0)), 0)
+    expect (ferroui::ferro_layout_desired_width ctrl >= 0.0, true)
+    expect (ferroui::ferro_layout_desired_height ctrl >= 0.0, true)
+    cell = ferroui::osprey_ffi_cell ()
+    expect (ferroui::osprey_ffi_is_null cell, 0)
+    expect (toInt (ferroui::ferro_get_f64 (ctrl, numProp, cell)), 0)
+    cstr = ferroui::ferro_get_cstr (ctrl, txtProp)
+    expect (ferroui::osprey_ffi_is_null cstr, 0)
+    nullPtr = ferroui::osprey_ffi_null ()
+    expect (toInt (ferroui::ferro_object_set_data (ctrl, cell, onReleaseData)), 0)
+    expect (ferroui::osprey_ffi_is_null (ferroui::ferro_object_data ctrl), 0)
+    expect (toInt (ferroui::ferro_object_set_data (ctrl, nullPtr, onReleaseData)), 0)
+    expect (toInt (ferroui::ferro_post (onPosted, 1)), 0)
+    expect (toInt (ferroui::ferro_post_data (onPostedData, nullPtr)), 0)
+    expect (toInt (ferroui::ferro_run_jobs ()), 0)
+    timer = ferroui::ferro_timer_start (1000, onTimerTick, 5)
+    expect (timer > 0, true)
+    expect (toInt (ferroui::ferro_timer_stop timer), 0)
+    expect (toInt (ferroui::ferro_app_set_wake (onWake, 0)), -13)
+    btn = ferroobjects::button ()
+    sub = ferroui::ferro_subscribe_data (btn, ferroui::clickEventId (), onSubscribeData, nullPtr, onReleaseData)
+    expect (sub > 0, true)
+    expect (toInt (ferroui::ferro_unsubscribe sub), 0)
+    expect (toInt (ferroui::ferro_release btn), 0)
+    tbl = ferroui::ferro_signal_table 64
+    expect (ferroui::osprey_ffi_is_null tbl, 0)
+    _ = ferroui::ferro_get_bool (ctrl, ferroui::isEnabledPropertyId (), cell)
+    _ = ferroui::ferro_get_i64 (ctrl, ferroui::zIndexPropertyId (), cell)
+    _ = ferroui::ferro_get_handle (ctrl, ferroui::parentPropertyId (), cell)
+    _ = ferroui::ferro_get_str (ctrl, txtProp, cell, 0, cell)
+    _ = ferroui::ferro_set_str16 (ctrl, txtProp, nullPtr, 0)
+    _ = ferroui::ferro_frame_str16 (txtProp, nullPtr, 0)
+    _ = ferroui::ferro_frame_commit_bytes (0, nullPtr, 0)
+    _ = ferroui::ferro_view_native_handle (0, cell)
+    ferroui::ferro_clear_error ()
+    _ = ferroui::osprey_ffi_free cell
+    expect (toInt (ferroui::ferro_release ctrl), 0)))
+
+test ("every generated ABI ID, enum, type entry, Layer 1 object, and Layer 2 view executes cleanly", \() =>
+    expect (toInt (ferroui::ferro_init ()), 0)
+    expect (allbindings::exerciseAbi () > 2000, true)
+    expect (allbindings::exerciseViews () > 1000, true)
+    expect (allbindings::exerciseObjects () > 2000, true)
+    ferroui::ferro_clear_error ())
+
+test ("a real window: app name, menus read back from AppKit, a menu added live, and its headless pixels", \() => guarded (\() =>
+    expect (toInt (ferroui::ferro_app_set_name (appName (), -1)), 0)
+    expect (toInt (ferroui::ferro_app_run (ferroui::osprey_ffi_null (), onJourneyStart, 0)), 0)
+    expect (ticks > 0, true)
+    expect (journeyed, [
+        "",
+        "first=${appkit ("File,Edit", "")}",
+        "second=${appkit ("File,Edit,Help", "")}",
+        "name=${appkit (appName (), "")}",
+        "capture=${appkit ("-12", "0")}"])))

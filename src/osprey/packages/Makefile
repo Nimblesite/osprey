@@ -31,6 +31,22 @@ package-checks: build
 package-coverage-record:
 	python3 scripts/packages/package_coverage.py --record-measurements
 
+## ferroui-test: @osprey/ferroui, FerroUI's own Osprey bindings at scripts/ferroui-capi-version, against
+##               libferroui_capi: the package is exactly what scripts/ferroui-bindings.py makes of upstream
+##               and declares all 633 ferroui.h functions once, each matching Clang's C11 ABI, with no warning;
+##               its suite passes under GC and ARC headless (window PNG == tests/goldens/<os>/window.png;
+##               FERROUI_UPDATE_GOLDENS=1 rewrites it) and, on a Mac, windowed with its menus read back from
+##               AppKit, at the projects.ferroui coverage floor. Expect "@osprey/ferroui: 99.xx%". [FERROUI-RAW]
+.PHONY: ferroui-test ferroui-capi-dist
+ferroui-test: build
+	$(MAKE) _test_ferroui
+	$(MAKE) _coverage_check_ferroui
+
+## ferroui-capi-dist: Pack libferroui_capi, ferroui.h and FerroUI's licence for this system into
+##                    dist/ferroui-capi-$(VERSION)-<platform>.tar.gz (+ .sha256), as the release ships to brew/scoop.
+ferroui-capi-dist:
+	bash scripts/ci/ferroui-capi-dist.sh "$(VERSION)" dist
+
 ## fastapi-e2e: Compile the Python flavor FastAPI port under GC and ARC in
 ##              parallel; verify real HTTP routing, errors, bodies and headers.
 .PHONY: fastapi-e2e

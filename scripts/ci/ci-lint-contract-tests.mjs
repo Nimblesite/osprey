@@ -19,14 +19,18 @@ const LINT_COMMANDS = ['node scripts/ci/verify-no-dead-code.mjs',
   'node scripts/packages/verify-package-licenses.mjs', 'node --test scripts/packages/test-package-licenses.mjs']
 
 test('Zed builds in phase one and tests the cached compiler once in phase two', () => {
-  const build = job('build', ciFile)
+  // Phase one's build-extension job builds it beside the extension bundle, off the compiler's critical path.
+  const build = job('build-extension', ciFile)
   const extension = job('test-extension', ciFile)
+  assert.match(build, /needs: \[changes, build\]/)
+  assert.doesNotMatch(job('build', ciFile), /zed-extension build|make _vsix_/)
   assert.match(build, /rustup target add wasm32-wasip2/)
   assert.match(build, /make -C src\/toolchain\/zed-extension build/)
   assert.match(build, /target\/wasm32-wasip2\/debug\/osprey_zed\.wasm/)
   assert.doesNotMatch(build, /zed-extension (?:test|stdio-test)/)
   assert.equal(workflow.match(/make -C src\/toolchain\/zed-extension stdio-test/g)?.length, 1)
   assert.match(extension, /name: osprey-build/)
+  assert.match(extension, /name: osprey-extension-tools\n +path: target/)
   assert.match(extension, /make -C src\/toolchain\/zed-extension stdio-test/)
   assert.doesNotMatch(extension, /zed-extension (?:build|test)\b/)
 })

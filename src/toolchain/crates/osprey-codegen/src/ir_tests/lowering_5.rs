@@ -275,3 +275,89 @@ fn one_generic_function_at_one_abi_is_emitted_exactly_once() {
         "one body per (function, ABI) pair:\n{ir}"
     );
 }
+
+/// [FFI-CALLBACKS] C spells a callback that returns nothing `void (*)(...)`; an
+/// Osprey `Unit` function returns the unit `i64`. Every way a function reaches
+/// such a slot (named, inline lambda, bound lambda, generic) must hand C a
+/// `void` thunk — once per function — while a value-returning slot keeps the
+/// function's own address.
+#[test]
+fn unit_ffi_callbacks_reach_c_as_void_functions() {
+    let osp = module(
+        "extern fn post(release: fn(Ptr) -> Unit, data: Ptr) -> int32\n\
+         extern fn keep(function: fn(Ptr) -> int, data: Ptr) -> int32\n\
+         extern fn osprey_ffi_null() -> Ptr\n\
+         fn release(_data: Ptr) = print(\"released\")\n\
+         fn ignore(_value) = print(\"ignored\")\n\
+         fn count(_data: Ptr) = 1\n\
+         let bound = fn(_data) => print(\"bound\")\n\
+         let a = post(release: release, data: osprey_ffi_null())\n\
+         let b = post(release: release, data: osprey_ffi_null())\n\
+         let c = post(release: fn(_d) => print(\"inline\"), data: osprey_ffi_null())\n\
+         let d = post(release: bound, data: osprey_ffi_null())\n\
+         let e = post(release: ignore, data: osprey_ffi_null())\n\
+         let f = keep(function: count, data: osprey_ffi_null())\n",
+    );
+    let ml = ml_module(
+        "extern post (release : Ptr -> Unit) (data : Ptr) -> int32\n\
+         extern osprey_ffi_null -> Ptr\n\
+         release _data = print \"released\"\n\
+         a = post (release, osprey_ffi_null ())\n",
+    );
+    shows(
+        &osp,
+        &[
+            "define internal void @release$void(i8* %a0)",
+            "call i64 @release(i8* %a0)",
+        ],
+    );
+    shows(&osp, &["bitcast void (i8*)* @release$void to i8*"]);
+    assert!(!osp.contains("bitcast i64 (i8*)* @release to i8*"), "{osp}");
+    // ML lifts its named function like a lambda: same thunk, same C type.
+    shows(&ml, &["bitcast void (i8*)* @__callback_0$void to i8*"]);
+    assert!(!ml.contains("bitcast i64 (i8*)*"), "{ml}");
+    assert_eq!(osp.matches("define internal void @release$void").count(), 1);
+    assert_eq!(
+        osp.matches("bitcast void (i8*)* @__callback_").count(),
+        3,
+        "{osp}"
+    );
+    assert!(!osp.contains("bitcast i64 (i8*)* @__callback_"), "{osp}");
+    shows(&osp, &["bitcast i64 (i8*)* @count to i8*"]);
+    assert!(!osp.contains("@count$void"));
+}
+
+/// [FFI-CALLBACKS] The `void` thunk C calls must keep the callback's C scalar
+/// extensions (`signext`/`zeroext` on sub-word integers, per host ABI): a thunk
+/// that drops them hands the callee, which assumes an extended register, its
+/// garbage upper bits.
+#[test]
+fn unit_ffi_callback_thunks_keep_the_c_scalar_extensions() {
+    let ir = module(
+        "extern fn onByte(callback: fn(int8, uint8, int) -> Unit) -> int32\n\
+         let a = onByte(callback: fn(_s, _u, _n) => print(\"byte\"))\n",
+    );
+    // The attributes of each parameter of the first line starting with `prefix`.
+    let attrs = |prefix: &str| -> Vec<String> {
+        let line = ir
+            .lines()
+            .find(|line| line.trim_start().starts_with(prefix));
+        let params = line
+            .and_then(|line| line.split_once('('))
+            .and_then(|(_, rest)| rest.split_once(')'));
+        params.map_or_else(Vec::new, |(params, _)| {
+            params
+                .split(", ")
+                .map(|p| p.split('%').next().unwrap_or_default().trim().to_owned())
+                .collect()
+        })
+    };
+    let callee = attrs("define internal i64 @__callback_0(");
+    assert_eq!(callee.len(), 3, "{ir}");
+    assert_eq!(
+        attrs("define internal void @__callback_0$void("),
+        callee,
+        "{ir}"
+    );
+    assert_eq!(attrs("%r = call i64 @__callback_0("), callee, "{ir}");
+}

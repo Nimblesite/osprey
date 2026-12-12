@@ -48,10 +48,18 @@ fn packages() -> Vec<PathBuf> {
 /// outside the backend matrix until they pass ([FLAVOR-DART-FLUTTER-PORT-MATRIX], plan 0063).
 const IN_PROGRESS: [&str; 4] = ["flutter_test", "go_router", "url_launcher", "window_size"];
 
+/// Packages whose suite needs a native library this matrix does not install: `@osprey/ferroui`
+/// links `libferroui_capi` and runs in its own `test-ferroui` gate ([FERROUI-RAW]), as
+/// `scripts/packages/package_coverage_projects.py` `OWN_GATE` keeps it out of the coverage matrix.
+const OWN_GATE: [&str; 1] = ["ferroui"];
+
 fn in_progress(package: &Path) -> bool {
-    package
-        .file_name()
-        .is_some_and(|name| IN_PROGRESS.iter().any(|port| name == *port))
+    package.file_name().is_some_and(|name| {
+        IN_PROGRESS
+            .iter()
+            .chain(&OWN_GATE)
+            .any(|port| name == *port)
+    })
 }
 
 fn suites() -> Vec<PathBuf> {

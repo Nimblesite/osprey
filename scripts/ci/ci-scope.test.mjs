@@ -89,7 +89,7 @@ test('build and check-programs gate on the programs output too', () => {
 
 test('extension tests receive and reuse the build job\'s complete bundle', () => {
   for (const payload of ['target/osprey-pkg', 'target/package-workspace.wasm']) {
-    assert.match(buildJob, new RegExp(`^ +${payload.replaceAll('.', '\\.')}\\s*$`, 'm'), payload)
+    assert.match(ciJob('build-extension'), new RegExp(`^ +${payload.replaceAll('.', '\\.')}\\s*$`, 'm'), payload)
   }
   const prerequisites = testsMk.match(/^_test_vscode_extension:(.*)$/m)?.[1] ?? ''
   assert.match(prerequisites, /\b_vsix_verify\b/)
@@ -112,12 +112,13 @@ test('extension tests receive and reuse the build job\'s complete bundle', () =>
     /chmod \+x[^\n]*src\/toolchain\/vscode-extension\/bin\/linux-x64\/osprey-pkg/]) assert.match(extensionJob, required)
 })
 
-test('extension source fixtures have the WASI linker and sysroot before coverage', () => {
+test('extension source fixtures have the WASI linker, sysroot and runtime archive before coverage', () => {
   const beforeCoverage = extensionJob.split('- name: Extension suite with V8 coverage')[0]
   assert.match(beforeCoverage, /apt-get install[^\n]*\blld\b/)
   assert.match(beforeCoverage, /wasi-sysroot-\$\{WASI_SDK_VERSION\}/)
   assert.match(beforeCoverage, /test -d .*lib\/wasm32-wasip1/)
   assert.match(beforeCoverage, /OSPREY_WASI_SYSROOT=.*>> "\$GITHUB_ENV"/)
+  assert.match(beforeCoverage, /run: make _runtime_wasm/)
   assert.match(buildJob, /compiler\/bin\/\*\.a/)
 })
 
@@ -126,9 +127,21 @@ test('extension source fixtures have the WASI linker and sysroot before coverage
 // each job fetches exactly the paths its bundle stages, and no workbench asset.
 test('LFS fetches cover exactly the assets the bundle stages', () => {
   const required = ['src/toolchain/website/src/assets/images/logo.png', 'src/toolchain/vscode-extension/media/**']
-  for (const [name, file] of [['test-extension', CI], ['vsix', '.github/workflows/release.yml']]) {
+  for (const [name, file] of [['build-extension', CI], ['test-extension', CI], ['vsix', '.github/workflows/release.yml']]) {
     const include = job(name, file).match(/git lfs pull --include="([^"]+)"/)?.[1] ?? ''
     assert.deepEqual(include.split(','), required, name)
+  }
+})
+
+test('FerroUI macOS and Linux suites wait only on their own OS compiler build and never run raw apt-get update', () => {
+  const linux = ciJob('test-ferroui-linux')
+  const macos = ciJob('test-ferroui-macos')
+  assert.match(linux, /^    needs: \[changes, build\]$/m)
+  assert.match(macos, /^    needs: \[changes, build-macos\]$/m)
+  assert.match(coverageJob, /needs:.*\btest-ferroui-linux\b.*\btest-ferroui-macos\b/)
+  for (const name of readdirSync('.github/workflows').filter((f) => /\.ya?ml$/.test(f))) {
+    assert.doesNotMatch(readFileSync(`.github/workflows/${name}`, 'utf8'), /\bapt-get update\b/,
+      `${name}: use scripts/ci/apt-update.sh instead of raw apt-get update`)
   }
 })
 
@@ -171,17 +184,18 @@ test('unfinished mobile casting stays out of every CI path', () => {
 test('the coverage gate only compares collected reports and never builds or tests', () => {
   const runs = [...coverageJob.matchAll(/^ {8}run: (.+)$/gm)].map((m) => m[1]).filter((r) => r !== '|')
   assert.deepEqual(runs.filter((r) => r.startsWith('make ')),
-    ['make _coverage_check_rust', 'make _coverage_check_vscode_extension', 'make _coverage_check_packages', 'make _coverage_check_c_runtime'])
+    ['make _coverage_check_rust', 'make _coverage_check_vscode_extension', 'make _coverage_check_packages', 'make _coverage_check_c_runtime',
+      'make _coverage_check_ferroui'])
   assert.doesNotMatch(coverageJob, /cargo |swift |xcodebuild|rust-toolchain|typediagram|ios-test|run\.sh/)
   assert.match(coverageJob, /^    runs-on: ubuntu-latest$/m)
 })
 
 test('failed coverage producers stop report retrieval and comparison', () => {
   assert.match(coverageJob, /name: Require successful coverage producers[^\n]*\n\s+id: producers/)
-  for (const gate of ['VS Code extension thresholds', 'Package thresholds', 'C runtime thresholds']) {
+  for (const gate of ['VS Code extension thresholds', 'Package thresholds', 'C runtime thresholds', '"@osprey/ferroui threshold"']) {
     assert.ok(coverageJob.includes(`- name: ${gate}\n        if: \${{ !cancelled() && steps.producers.outcome == 'success' }}`))
   }
-  assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 3)
+  assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 4)
 })
 
 // [REPO-SPLIT-CANARY] Each split repository's app gets two smoke journeys on each platform; its full suite runs in its CI.
@@ -415,20 +429,33 @@ test('the Rust shards run every test: each name the rest skips, another shard se
   assert.match(testsMk, /cargo llvm-cov --manifest-path src\/toolchain\/Cargo\.toml --workspace --profile ci --lcov/)
   assert.doesNotMatch(testsMk, /cargo llvm-cov[^\n]*(?:--exclude|--skip)/)
   assert.match(testsMk, /^RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- \$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\)$/m)
-  assert.match(testsMk, /^RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene -- \$\(RUST_SHARD_CORPUS\)$/m)
+  assert.match(testsMk, /^RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test dart --test corpus --test annotations_suite -- \$\(RUST_SHARD_CORPUS\)$/m)
   assert.match(testsMk, /^RUST_SHARD_ARGS_rest := -- \$\(addprefix --skip ,\$\(RUST_SHARD_PACKAGES\) \$\(RUST_SHARD_FIBERS\) \$\(RUST_SHARD_CORPUS\)\)$/m)
   const fibers = readFileSync('src/toolchain/crates/osprey-cli/tests/fiber_lifetime.rs', 'utf8')
   const tests = [...fibers.matchAll(/#\[test\]\nfn (\w+)\(/g)].map(m => m[1]).sort()
   assert.deepEqual(testsMk.match(/^RUST_SHARD_FIBERS := (.*)$/m)[1].split(' ').sort(), tests, 'packages runs every fiber_lifetime test')
   const binaries = testsMk.match(/^RUST_SHARD_ARGS_corpus := (.*) -- /m)[1].split(' --test ').map(b => b.replace('--test ', ''))
   const corpus = testsMk.match(/^RUST_SHARD_CORPUS := (.*)$/m)[1].split(' ')
-  const sources = binaries.map(b => readFileSync(`src/toolchain/crates/osprey-cli/tests/${b}.rs`, 'utf8')).join('\n')
+  const testRoots = ['osprey-cli', 'osprey-syntax', 'osprey-fmt']
+  const readTestBinary = (name) => {
+    const file = testRoots.map((crate) => `src/toolchain/crates/${crate}/tests/${name}.rs`).find(existsSync)
+    assert.ok(file, `corpus shard binary ${name} must exist in a workspace crate`)
+    const body = readFileSync(file, 'utf8')
+    const submods = [...body.matchAll(/#\[path = "([^"]+)"\]/g)]
+      .map(([, rel]) => join(file.slice(0, file.lastIndexOf('/')), rel)).filter(existsSync)
+      .map((sub) => readFileSync(sub, 'utf8'))
+    return [body, ...submods].join('\n')
+  }
+  const sources = binaries.map(readTestBinary).join('\n')
   for (const name of corpus) assert.match(sources, new RegExp(`fn ${name}\\(\\)`), `${name} must be a test in a corpus binary`)
 })
 
-test('the Rust shard that renders a WAV installs its native tools before it runs', () => {
+test('the Rust shard that renders a WAV lays Perception and installs its native tools before it runs', () => {
+  const perception = rustJob.match(/- name: Lay Perception \(Nimblesite\/perception\)\n\s+if: \$\{\{ matrix\.shard == 'rest' \}\}\n\s+uses: \.\/\.github\/actions\/downstream/)
   const dependency = rustJob.match(/- name: Install DAW render tools\n\s+if: \$\{\{ matrix\.shard == 'rest' \}\}\n\s+run: sudo apt-get install -y ffmpeg xxd/)
+  assert.ok(perception)
   assert.ok(dependency)
+  assert.ok(perception.index < rustJob.indexOf('run: make _test_rust_shard'))
   assert.ok(dependency.index < rustJob.indexOf('run: make _test_rust_shard'))
 })
 

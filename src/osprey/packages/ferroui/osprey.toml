@@ -1,0 +1,19 @@
+# [FERROUI-RAW] Complete raw Osprey bindings for FerroUI's C ABI (ferroui.h, libferroui_capi):
+# upstream FerroUI Osprey bindings (abi, objects, views, core, runtime) plus every remaining ferroui.h
+# C ABI function (capi.osp) so all 633 functions of ferroui.h are declared exactly once.
+[project]
+name = "ferroui"
+source_roots = ["src"]
+default_namespace = "ferroui"
+
+[package]
+name = "@osprey/ferroui"
+license = "MIT"
+summary = "Complete raw Osprey bindings for FerroUI's C ABI: every class, property, event, enum, frame API, and C ABI entry point"
+keywords = ["ui"]
+
+[lints]
+unexampled-export = "deny"
+
+[modules]
+allow_wildcard_imports = false

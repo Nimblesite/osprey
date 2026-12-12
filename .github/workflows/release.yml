@@ -310,9 +310,48 @@ jobs:
           if-no-files-found: error
 
   # --------------------------------------------------------------------------
+  # --------------------------------------------------------------------------
+  # ferroui-capi [FERROUI-RAW]: FerroUI's C ABI library (libferroui_capi + ferroui.h + FerroUI's MIT
+  # licence) at scripts/ferroui-capi-version, which @osprey/ferroui binds. FerroUI publishes GitHub release
+  # archives only, so Osprey ships it on its GitHub Release, Homebrew and Scoop for Osprey Native and every
+  # other @osprey/ferroui consumer. Built once per pinned revision and cached.
+  ferroui-capi:
+    name: Build ferroui-capi ${{ matrix.os }}
+    needs: [version, scope]
+    if: ${{ needs.scope.outputs.full == 'true' }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, ubuntu-latest, windows-latest]
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
+        with:
+          toolchain: 1.100.1
+      - name: FerroUI's Linux system libraries
+        if: runner.os == 'Linux'
+        run: |
+          bash scripts/ci/apt-update.sh
+          sudo apt-get install -y libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libvulkan-dev \
+            libx11-dev libx11-xcb-dev libxcb1-dev libfontconfig-dev libfreetype-dev libasound2-dev libzstd-dev
+      - name: FerroUI's C library at the pinned revision
+        uses: ./.github/actions/ferroui-capi
+      - name: Package
+        run: bash scripts/ci/ferroui-capi-dist.sh "${{ needs.version.outputs.version }}" dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ferroui-capi-${{ matrix.os }}
+          path: dist/*
+          if-no-files-found: error
+
   github-release:
     name: Publish GitHub Release
-    needs: [version, build, scope, audit]
+    needs: [version, build, ferroui-capi, scope, audit]
     # The standalone binary GitHub Release (and the brew/scoop jobs that depend on
     # it) only ship on a full release.
     if: ${{ needs.scope.outputs.full == 'true' }}
@@ -419,13 +458,53 @@ jobs:
             end
           end
           RUBY
+      - name: Write ferroui-capi formula
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          base="https://github.com/${PRODUCT_REPO}/releases/download/v${VERSION}"
+          sha() { cut -d' ' -f1 "dist/ferroui-capi-${VERSION}-$1.tar.gz.sha256"; }
+          arm=$(sha darwin-arm64); linux=$(sha linux-x64)
+          cat > tap/Formula/ferroui-capi.rb <<RUBY
+          # typed: false
+          # frozen_string_literal: true
+          class FerrouiCapi < Formula
+            desc "FerroUI's universal C ABI (libferroui_capi + ferroui.h), as @osprey/ferroui binds it"
+            homepage "https://github.com/wieslawsoltes/FerroUI"
+            version "${VERSION}"
+            license "MIT"
+
+            on_macos do
+              on_arm do
+                url "${base}/ferroui-capi-${VERSION}-darwin-arm64.tar.gz"
+                sha256 "${arm}"
+              end
+            end
+
+            on_linux do
+              url "${base}/ferroui-capi-${VERSION}-linux-x64.tar.gz"
+              sha256 "${linux}"
+            end
+
+            def install
+              lib.install Dir["lib/*"]
+              include.install "include/ferroui.h"
+              prefix.install "LICENSE", "FERROUI_REVISION"
+            end
+
+            test do
+              assert_predicate include/"ferroui.h", :exist?
+            end
+          end
+          RUBY
       - name: Commit + push
         working-directory: tap
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add Formula/osprey.rb
+          git add Formula/osprey.rb Formula/ferroui-capi.rb
           # `git commit || exit 0` swallowed real failures along with the
           # nothing-to-commit case, and skipped the push with them. Ask
           # directly whether anything is staged.
@@ -486,13 +565,50 @@ jobs:
           fs.mkdirSync("bucket/bucket", { recursive: true });
           fs.writeFileSync("bucket/bucket/osprey.json", JSON.stringify(manifest, null, 2) + "\n");
           NODE
+      - name: Write ferroui-capi manifest
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          HASH=$(cut -d' ' -f1 "dist/ferroui-capi-${VERSION}-win32-x64.tar.gz.sha256")
+          node - "$HASH" <<'NODE'
+          const fs = require("node:fs");
+          const [, , hash] = process.argv;
+          const v = process.env.VERSION;
+          const release = `https://github.com/${process.env.PRODUCT_REPO}/releases/download`;
+          const manifest = {
+            version: v,
+            description: "FerroUI's universal C ABI (ferroui_capi.dll + ferroui.h), as @osprey/ferroui binds it",
+            homepage: "https://github.com/wieslawsoltes/FerroUI",
+            license: "MIT",
+            architecture: {
+              "64bit": {
+                url: `${release}/v${v}/ferroui-capi-${v}-win32-x64.tar.gz`,
+                hash,
+                extract_dir: `ferroui-capi-${v}-win32-x64`,
+              },
+            },
+            env_add_path: "lib",
+            env_set: { FERROUI_CAPI_PREFIX: "$dir" },
+            checkver: { github: `https://github.com/${process.env.PRODUCT_REPO}` },
+            autoupdate: {
+              architecture: {
+                "64bit": {
+                  url: `${release}/v$version/ferroui-capi-$version-win32-x64.tar.gz`,
+                  extract_dir: "ferroui-capi-$version-win32-x64",
+                },
+              },
+            },
+          };
+          fs.writeFileSync("bucket/bucket/ferroui-capi.json", JSON.stringify(manifest, null, 2) + "\n");
+          NODE
       - name: Commit + push
         working-directory: bucket
         run: |
           set -euo pipefail
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
-          git add bucket/osprey.json
+          git add bucket/osprey.json bucket/ferroui-capi.json
           # `git commit || exit 0` swallowed real failures along with the
           # nothing-to-commit case, and skipped the push with them. Ask
           # directly whether anything is staged.
@@ -761,6 +877,7 @@ jobs:
       - scope
       - version
       - build
+      - ferroui-capi
       - github-release
       - preflight
       - brew
@@ -802,7 +919,7 @@ jobs:
           required="scope version preflight audit"
           [ "$WANT_BUILD" != "true" ] || required="$required build"
           [ "$WANT_VSIX" != "true" ] || required="$required vsix publish-marketplace publish-openvsx"
-          [ "$WANT_FULL" != "true" ] || required="$required github-release brew scoop deploy-webcompiler"
+          [ "$WANT_FULL" != "true" ] || required="$required ferroui-capi github-release brew scoop deploy-webcompiler"
           if [ "$WANT_SITE" = "true" ] && [ "$IS_PRERELEASE" != "true" ]; then
             required="$required deploy-site"
           fi

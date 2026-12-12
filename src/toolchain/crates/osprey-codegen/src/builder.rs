@@ -155,6 +155,9 @@ pub(crate) struct Codegen {
     /// Top-level functions already wrapped as closure cells (name → the cell's
     /// constant global), so the forwarder is emitted once per module.
     pub(crate) fnval_cells: HashMap<String, String>,
+    /// Functions already given a `void` thunk for a C callback slot that returns
+    /// nothing ([`crate::closure::c_callback`]), so each thunk is emitted once.
+    pub(crate) void_callbacks: HashSet<String>,
     /// Whether the fiber-result global table has been emitted yet.
     /// Parsed `effect` operation signatures, keyed `"Effect.operation"`.
     /// Monotonic id giving each emitted handler function a unique name.
@@ -376,6 +379,7 @@ impl Codegen {
             env_count: 0,
             expected_lambda: None,
             fnval_cells: HashMap::new(),
+            void_callbacks: HashSet::new(),
             handler_count: 0,
             operation_ids: HashMap::new(),
             lambda_count: 0,

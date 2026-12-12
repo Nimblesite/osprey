@@ -14,7 +14,6 @@
 /target/downstream/
 /src/osprey/packages/manager/
 /src/osprey/packages/native/
-/src/osprey/packages/ferroui/
 /src/osprey/packages/ferroui_native/
 /src/toolchain/osprey-native-website/
 /src/toolchain/hosts/gpui/

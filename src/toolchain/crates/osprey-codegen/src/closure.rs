@@ -187,8 +187,50 @@ pub(crate) fn raw_callback_lambda(
     let boundary_type = if sig.2.is_some() { LType::Ptr } else { sig.1 };
     cg.exit_c_callback(saved, (&ret_spelling, boundary_type), &name, &params);
     emitted?;
-    let reg = cg.emit_reg(format!("bitcast {ret_spelling} ({plist})* @{name} to i8*"));
-    Ok(Value::new(reg, LType::Ptr))
+    Ok(c_callback(cg, &name, (&ret_spelling, &plist), sig))
+}
+
+/// The raw C code pointer of `symbol` for a callback slot of signature `sig`.
+/// C spells a callback that returns nothing `void (*)(...)`, while an Osprey
+/// `Unit` function returns the canonical unit `i64`: a call through the C type
+/// would mismatch the definition (a trap under wasm32's typed `call_indirect`),
+/// so C gets a thunk that calls `symbol` and drops the unit. Implements
+/// [FFI-CALLBACKS].
+pub(crate) fn c_callback(
+    cg: &mut Codegen,
+    symbol: &str,
+    (ret, plist): (&str, &str),
+    sig: &FnSig,
+) -> Value {
+    let returns_unit = sig.5.as_ref() == Some(&osprey_types::Type::unit());
+    let target = if returns_unit {
+        void_thunk(cg, symbol, (ret, plist), sig)
+    } else {
+        symbol.to_owned()
+    };
+    let returns = if returns_unit { "void" } else { ret };
+    let reg = cg.emit_reg(format!("bitcast {returns} ({plist})* @{target} to i8*"));
+    Value::new(reg, LType::Ptr)
+}
+
+/// The thunk keeps each parameter's C scalar extension (`signext`/`zeroext` on a
+/// sub-word integer): C extends the register, and the callee may rely on it.
+fn void_thunk(cg: &mut Codegen, symbol: &str, (ret, plist): (&str, &str), sig: &FnSig) -> String {
+    let name = format!("{symbol}$void");
+    if cg.void_callbacks.insert(name.clone()) {
+        let params: Vec<String> = plist
+            .split(", ")
+            .filter(|p| !p.is_empty())
+            .zip(&sig.0)
+            .enumerate()
+            .map(|(i, (ty, param))| format!("{ty} {}%a{i}", cg.c_scalar_extension(param.ty)))
+            .collect();
+        let params = params.join(", ");
+        cg.add_global(format!(
+            "define internal void @{name}({params}) {{\nentry:\n  %r = call {ret} @{symbol}({params})\n  ret void\n}}"
+        ));
+    }
+    name
 }
 
 /// The constant-expression spelling of a closure function's address as `i8*`.
