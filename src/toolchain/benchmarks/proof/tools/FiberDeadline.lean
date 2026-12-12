@@ -51,8 +51,10 @@
    (`cancellation_delivered`); an unfinished fiber can always step
    (`not_done_can_step`); `done` takes no step (`done_is_final`).
 
-   The model covers the rule, not emitted code: 0.39.2 emits no poll, tracks
-   no `div` and has no fiber deadline, so there is no IR to tie this to yet. -/
+   The active runtime implements single-resume continuations only
+   (`[MULTI-DEFERRED]`: `ActiveTransition` excludes `.clone` and preserves
+   `copies ≤ 1`). The general `copies : Nat` and `.clone` proofs are kept
+   alongside it as future design for multishot continuations. -/
 namespace FiberDeadline
 
 /-! Part one: algebraic means well-founded. -/
@@ -434,5 +436,60 @@ theorem cancellation_delivered {w w' : World} {n left : Nat}
       (still_running_spent run expired start stillPhase))) (Nat.lt_irrefl _)
   | .cleaning _ _ => trivial
   | .done _ => trivial
+
+/-! Part three: active single-resume path ([MULTI-DEFERRED], [ERR-DEADLINE]).
+    Multishot `.clone` and unbounded `copies` above remain as future design. -/
+
+/-- Active single-resume transitions: `FiberStep` without multishot `.clone`. -/
+inductive ActiveStep (K C d : Nat) : World → World → Prop
+  | work {t left m : Nat} {div : Bool} :
+      ActiveStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m⟩
+  | resume {t left m : Nat} {div : Bool} : (div = false ∨ t < d) →
+      ActiveStep K C d ⟨t, .running div (left + 1), m + 1⟩ ⟨t, .running div left, m⟩
+  | pollPass {t left m : Nat} : t < d →
+      ActiveStep K C d ⟨t, .running true left, m⟩ ⟨t, .running true K, m⟩
+  | cancel {t left m c : Nat} : d ≤ t → c ≤ C →
+      ActiveStep K C d ⟨t, .running true left, m⟩ ⟨t, .cleaning .deadlineExceeded c, m⟩
+  | ret {t left m c : Nat} {div : Bool} : (div = false ∨ t < d) → c ≤ C →
+      ActiveStep K C d ⟨t, .running div left, m⟩ ⟨t, .cleaning .returned c, m⟩
+  | clean {exit : Exit} {t c m : Nat} : ActiveStep K C d ⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit c, m⟩
+  | drop {exit : Exit} {t c m : Nat} : ActiveStep K C d ⟨t, .cleaning exit c, m + 1⟩ ⟨t, .cleaning exit c, m⟩
+  | finish {exit : Exit} {t : Nat} : ActiveStep K C d ⟨t, .cleaning exit 0, 0⟩ ⟨t, .done exit, 0⟩
+
+def ActiveStep.toFiberStep {w w' : World} : ActiveStep K C d w w' → FiberStep K C d w w'
+  | .work => .work
+  | .resume h => .resume h
+  | .pollPass h => .pollPass h
+  | .cancel h c => .cancel h c
+  | .ret h c => .ret h c
+  | .clean => .clean
+  | .drop => .drop
+  | .finish => .finish
+
+/-- Every active single-resume step preserves `copies ≤ 1` (no cloning). -/
+theorem active_step_preserves_single_copy {w w' : World}
+    (step : ActiveStep K C d w w') (single : w.copies ≤ 1) : w'.copies ≤ 1 := by
+  cases step with
+  | resume _ | drop => exact Nat.le_trans (Nat.le_succ _) single
+  | work | pollPass _ | cancel _ _ | ret _ _ | clean | finish => exact single
+
+/-- A run whose fiber steps stay on the active single-resume surface. -/
+inductive ActiveRun (K C d : Nat) : World → Nat → World → Prop
+  | stop {w : World} : ActiveRun K C d w 0 w
+  | tick {w mid w' : World} {n : Nat} : Tick w mid → ActiveRun K C d mid n w' → ActiveRun K C d w n w'
+  | fiber {w mid w' : World} {n : Nat} : ActiveStep K C d w mid → ActiveRun K C d mid n w' → ActiveRun K C d w (n + 1) w'
+
+theorem active_run_to_run {w w' : World} {n : Nat} (run : ActiveRun K C d w n w') : Run K C d w n w' := by
+  induction run with
+  | stop => exact .stop
+  | tick t _ ih => exact .tick t ih
+  | fiber s _ ih => exact .fiber s.toFiberStep ih
+
+theorem active_run_preserves_single_copy {w w' : World} {n : Nat}
+    (run : ActiveRun K C d w n w') (single : w.copies ≤ 1) : w'.copies ≤ 1 := by
+  induction run with
+  | stop => exact single
+  | tick t _ ih => cases t; exact ih single
+  | fiber s _ ih => exact ih (active_step_preserves_single_copy s single)
 
 end FiberDeadline

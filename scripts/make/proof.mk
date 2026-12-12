@@ -306,7 +306,10 @@ FIBER_WAKE_MARK := : Runs w g → w.waits f c →
 FIBER_DEADLINE_THEOREMS := forever_is_not_algebraic fiber_step_burns_fuel steps_bounded fuel_at_most terminal_within_bound
 FIBER_DEADLINE_THEOREMS += algebraic_needs_no_deadline diverging_unbounded_before_deadline done_is_final done_holds_no_copies
 FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered expired_copies_frozen expired_can_cancel expired_return_rejected untimed_cannot_expire
+FIBER_DEADLINE_THEOREMS += active_step_preserves_single_copy active_run_preserves_single_copy
 FIBER_DEADLINE_SERVICE_THEOREMS := expired_finishes_within_service_bound single_resume_deadline_service_bound expired_can_starve
+FIBER_DEADLINE_SERVICE_THEOREMS += active_service_preserves_single_copy expired_wait_is_zero clamped_wait_within_remaining clamped_wake_bounded_by_deadline
+FIBER_DEADLINE_SERVICE_THEOREMS += unclamped_wait_exceeds_bound runtime_single_resume_service_bound committed_return_service_bound
 # The mutants: the poll loses its deadline check, cleanup loops, and cloning a continuation is free.
 FIBER_NOCHECK_EDIT := s/| pollPass {t left m : Nat} : t < d →/| pollPass {t left m : Nat} :/
 FIBER_NOCHECK_MARK := | pollPass {t left m : Nat} :
@@ -324,6 +327,10 @@ FIBER_UNTIMEDEXPIRY_EDIT := /| cancel {t left m c : Nat} :/{s/{t left m c : Nat}
 FIBER_UNTIMEDEXPIRY_MARK := | cancel {t left m c : Nat} {div : Bool} :
 FIBER_UNBOUNDED_SERVICE_EDIT := s/ready.clock ≤ w.clock + quantum/ready.clock ≤ ready.clock/
 FIBER_UNBOUNDED_SERVICE_MARK := ready.clock ≤ ready.clock
+FIBER_ACTIVECLONE_EDIT := s/ActiveStep K C d ⟨t, .running div (left + 1), m + 1⟩ ⟨t, .running div left, m⟩/ActiveStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩/
+FIBER_ACTIVECLONE_MARK := ActiveStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩
+FIBER_UNCLAMPED_WAIT_EDIT := s/(minNat (msLeft now d) cap)/cap/
+FIBER_UNCLAMPED_WAIT_MARK := minNat requested cap
 
 _test_fiber_proofs: $(PROOF_BATCH_TARGETS)
 	$(MAKE) _check_fiber_proofs
@@ -386,5 +393,7 @@ _check_fiber_proofs:
 	$(call kernel_rejects_mutant,FiberDeadline,lateresume,$(FIBER_LATERESUME_EDIT),$(FIBER_LATERESUME_MARK),a resume at the deadline itself is let through)
 	$(call kernel_rejects_mutant,FiberDeadline,latereturn,$(FIBER_LATERETURN_EDIT),$(FIBER_LATERETURN_MARK),a normal return at the deadline itself is let through)
 	$(call kernel_rejects_mutant,FiberDeadline,untimedexpiry,$(FIBER_UNTIMEDEXPIRY_EDIT),$(FIBER_UNTIMEDEXPIRY_MARK),an untimed fiber receives a deadline abort)
+	$(call kernel_rejects_mutant,FiberDeadline,activeclone,$(FIBER_ACTIVECLONE_EDIT),$(FIBER_ACTIVECLONE_MARK),an active single-resume step creates a continuation copy)
 	$(call kernel_check_theorems,FiberDeadlineService,$(FIBER_DEADLINE_SERVICE_THEOREMS))
 	$(call kernel_rejects_mutant,FiberDeadlineService,unbounded,$(FIBER_UNBOUNDED_SERVICE_EDIT),$(FIBER_UNBOUNDED_SERVICE_MARK),a service interval can take arbitrarily long)
+	$(call kernel_rejects_mutant,FiberDeadlineService,unclampedwait,$(FIBER_UNCLAMPED_WAIT_EDIT),$(FIBER_UNCLAMPED_WAIT_MARK),a parked wait is no longer clamped to the remaining deadline)
