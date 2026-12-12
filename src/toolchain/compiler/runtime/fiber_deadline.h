@@ -46,6 +46,76 @@ static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
   uint64_t now = mach_continuous_time();
   return now >= cutoff ? 0 : fiber_ticks_to_ms_ceil(cutoff - now);
 }
+#elif defined(__linux__) && !defined(OSPREY_FIBER_TEST_CLOCK)
+typedef uint64_t FiberDeadline;
+
+static inline uint64_t fiber_monotonic_ns(void) {
+  struct timespec now;
+  return clock_gettime(CLOCK_MONOTONIC, &now) == 0
+             ? (uint64_t)now.tv_sec * 1000000000ULL + (uint64_t)now.tv_nsec
+             : 0;
+}
+
+static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
+  uint64_t now = fiber_monotonic_ns();
+  if (budget_ms <= 0) return now;
+  uint64_t add = (uint64_t)budget_ms > UINT64_MAX / 1000000ULL
+                     ? UINT64_MAX
+                     : (uint64_t)budget_ms * 1000000ULL;
+  return add > UINT64_MAX - now ? UINT64_MAX : now + add;
+}
+
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+  return fiber_monotonic_ns() >= cutoff;
+}
+
+static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
+  uint64_t now = fiber_monotonic_ns();
+  if (now >= cutoff) return 0;
+  uint64_t left = cutoff - now;
+  uint64_t ms = left / 1000000ULL + (left % 1000000ULL != 0 ? 1ULL : 0ULL);
+  return ms > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)ms;
+}
+#elif defined(_WIN32) && !defined(OSPREY_FIBER_TEST_CLOCK)
+typedef uint64_t FiberDeadline;
+
+static inline uint64_t fiber_qpc_now(void) {
+  LARGE_INTEGER count;
+  QueryPerformanceCounter(&count);
+  return (uint64_t)count.QuadPart;
+}
+
+static inline uint64_t fiber_qpc_freq(void) {
+  static uint64_t cached = 0;
+  if (cached == 0) {
+    LARGE_INTEGER freq;
+    QueryPerformanceFrequency(&freq);
+    cached = freq.QuadPart > 0 ? (uint64_t)freq.QuadPart : 1000ULL;
+  }
+  return cached;
+}
+
+static inline FiberDeadline fiber_deadline_from_budget(int64_t budget_ms) {
+  uint64_t now = fiber_qpc_now();
+  if (budget_ms <= 0) return now;
+  uint64_t freq = fiber_qpc_freq();
+  unsigned __int128 num = (unsigned __int128)(uint64_t)budget_ms * freq;
+  unsigned __int128 ticks = (num + 999ULL) / 1000ULL;
+  uint64_t add = ticks > UINT64_MAX ? UINT64_MAX : (uint64_t)ticks;
+  return add > UINT64_MAX - now ? UINT64_MAX : now + add;
+}
+
+static inline bool fiber_cutoff_reached(FiberDeadline cutoff) {
+  return fiber_qpc_now() >= cutoff;
+}
+
+static inline int64_t fiber_cutoff_remaining_ms(FiberDeadline cutoff) {
+  uint64_t now = fiber_qpc_now();
+  if (now >= cutoff) return 0;
+  uint64_t freq = fiber_qpc_freq();
+  unsigned __int128 ms = ((unsigned __int128)(cutoff - now) * 1000ULL + freq - 1ULL) / freq;
+  return ms > (uint64_t)INT64_MAX ? INT64_MAX : (int64_t)ms;
+}
 #else
 #if defined(OSPREY_FIBER_TEST_CLOCK)
 extern int64_t fiber_test_monotonic_millis(void);

@@ -134,8 +134,16 @@ int64_t channel_send(void *handle, int64_t value, int64_t managed) {
   Channel *channel = (Channel *)held_of_handle(handle);
   if (!channel)
     return channel_send_rejected(value, managed);
+  if (fiber_deadline_reached()) {
+    held_release(&channel->held);
+    return channel_send_rejected(value, managed);
+  }
 
-  pthread_mutex_lock(&channel->mutex);
+  bool waited = false;
+  if (pthread_mutex_trylock(&channel->mutex) != 0) {
+    pthread_mutex_lock(&channel->mutex);
+    waited = true;
+  }
   while (channel->count == channel->capacity) {
     int64_t remaining = deadline_remaining();
     if (remaining == 0) {
@@ -143,9 +151,10 @@ int64_t channel_send(void *handle, int64_t value, int64_t managed) {
       held_release(&channel->held);
       return channel_send_rejected(value, managed);
     }
+    waited = true;
     channel_wait(channel, &channel->not_full, handle, remaining);
   }
-  if (fiber_deadline_reached()) {
+  if (waited && fiber_deadline_reached()) {
     pthread_mutex_unlock(&channel->mutex);
     held_release(&channel->held);
     return channel_send_rejected(value, managed);
@@ -172,8 +181,16 @@ int64_t channel_recv(void *handle) {
   Channel *channel = (Channel *)held_of_handle(handle);
   if (!channel)
     return -1;
+  if (fiber_deadline_reached()) {
+    held_release(&channel->held);
+    return 0;
+  }
 
-  pthread_mutex_lock(&channel->mutex);
+  bool waited = false;
+  if (pthread_mutex_trylock(&channel->mutex) != 0) {
+    pthread_mutex_lock(&channel->mutex);
+    waited = true;
+  }
 
   // Wait while channel is empty
   while (channel->count == 0) {
@@ -183,9 +200,10 @@ int64_t channel_recv(void *handle) {
       held_release(&channel->held);
       return 0;
     }
+    waited = true;
     channel_wait(channel, &channel->not_empty, handle, remaining);
   }
-  if (fiber_deadline_reached()) {
+  if (waited && fiber_deadline_reached()) {
     pthread_mutex_unlock(&channel->mutex);
     held_release(&channel->held);
     return 0;
@@ -254,6 +272,17 @@ static int select_try(int64_t kind, void *handle, int64_t word, int64_t *receive
   }
   return status;
 }
+
+#ifdef OSPREY_FIBER_TEST_CLOCK
+void fiber_test_hold_channel_mutex(void *handle, void (*while_locked)(void *), void *ctx) {
+  Channel *channel = (Channel *)held_of_handle(handle);
+  if (!channel) return;
+  pthread_mutex_lock(&channel->mutex);
+  while_locked(ctx);
+  pthread_mutex_unlock(&channel->mutex);
+  held_release(&channel->held);
+}
+#endif
 
 // The first ready arm in source order, or `count` when none is.
 static int64_t select_scan(int64_t count, const int64_t *kinds, void *const *channels,

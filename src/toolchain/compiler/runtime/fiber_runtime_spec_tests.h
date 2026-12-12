@@ -82,6 +82,7 @@ static int64_t block_on_channel(void *raw) {
 
 typedef struct {
   void *channel;
+  int mode; // 0..3 = select passes, 4 = contended channel_send, 5 = contended channel_recv
   int64_t kind;
   int64_t word;
   int64_t timeout_ms;
@@ -89,18 +90,12 @@ typedef struct {
   int64_t received;
   _Atomic bool holder_locked;
   _Atomic bool victim_entered;
-  _Atomic bool armed;
-  pthread_t holder_thread;
 } SelectCutoffRace;
 
-static SelectCutoffRace *active_select_race = NULL;
+extern void fiber_test_hold_channel_mutex(void *handle, void (*while_locked)(void *), void *ctx);
 
-static void select_race_clock_hook(void) {
-  SelectCutoffRace *race = active_select_race;
-  if (!race || !atomic_load(&race->armed) || !pthread_equal(pthread_self(), race->holder_thread)) {
-    return;
-  }
-  atomic_store(&race->armed, false);
+static void select_race_while_locked(void *raw) {
+  SelectCutoffRace *race = raw;
   atomic_store(&race->holder_locked, true);
   while (!atomic_load(&race->victim_entered)) {
     sched_yield();
@@ -112,9 +107,7 @@ static void select_race_clock_hook(void) {
 
 static int64_t select_race_holder(void *raw) {
   SelectCutoffRace *race = raw;
-  race->holder_thread = pthread_self();
-  atomic_store(&race->armed, true);
-  assert(channel_send(race->channel, 88, 0) == 1);
+  fiber_test_hold_channel_mutex(race->channel, select_race_while_locked, race);
   return 0;
 }
 
@@ -122,28 +115,35 @@ static int64_t select_race_victim(void *raw) {
   SelectCutoffRace *race = raw;
   race->received = 42;
   atomic_store(&race->victim_entered, true);
-  race->chosen =
-      channel_select(1, &race->kind, &race->channel, &race->word, &race->received, race->timeout_ms);
+  if (race->mode == 4) {
+    race->chosen = channel_send(race->channel, race->word, 0);
+  } else if (race->mode == 5) {
+    race->received = channel_recv(race->channel);
+    race->chosen = 1;
+  } else {
+    race->chosen =
+        channel_select(1, &race->kind, &race->channel, &race->word, &race->received, race->timeout_ms);
+  }
   return 17;
 }
 
-// [ERR-DEADLINE] A ready select arm must recheck the cutoff under the channel
-// lock before mutating the channel when the cutoff passes while waiting on the lock.
+// [ERR-DEADLINE] Ready select arms and contended channel send/recv must recheck
+// the cutoff under the channel lock before mutating the channel when the cutoff
+// passes while waiting on the lock.
 static void test_select_rechecks_cutoff_under_channel_lock(void) {
-  for (int pass = 0; pass < 4; pass++) {
+  for (int pass = 0; pass < 6; pass++) {
     void *ch = channel_create(3);
     assert(ch != NULL && channel_send(ch, 77, 0) == 1);
     void *managed_box = pass == 3 ? osp_alloc_tagged(sizeof(int64_t), 0) : NULL;
     SelectCutoffRace race = {
         .channel = ch,
+        .mode = pass,
         .kind = pass == 1 ? 1 : (pass == 3 ? 2 : 0), // 0=RECV, 1=SEND, 2=SEND_MANAGED
         .word = pass == 3 ? (int64_t)(uintptr_t)managed_box : 99,
         .timeout_ms = pass == 2 ? 10 : -1,
     };
-    active_select_race = &race;
     atomic_store(&deadline_test_tick, 20);
-    atomic_store(&deadline_test_hook, (void *)select_race_clock_hook);
-    void *holder = fiber_spawn_env_timed(select_race_holder, &race, 0, 1000, deadline_failure_value);
+    void *holder = spawn_fiber(select_race_holder, &race);
     assert(holder != NULL);
     while (!atomic_load(&race.holder_locked)) {
       sched_yield();
@@ -154,13 +154,11 @@ static void test_select_rechecks_cutoff_under_channel_lock(void) {
     assert(victim != NULL);
     int64_t awaited = fiber_await(victim);
     assert(fiber_await(holder) == 0);
-    atomic_store(&deadline_test_hook, NULL);
     atomic_store(&deadline_test_tick, -1);
-    active_select_race = NULL;
-    assert(race.chosen == 1 && "expired select arm must not mutate channel");
-    assert(race.received == 42);
+    assert(race.chosen == (pass == 4 ? 0 : 1) && "expired op must not mutate channel");
+    assert(race.received == (pass == 5 ? 0 : 42));
     assert(awaited == (pass == 2 ? 17 : INT64_MIN));
-    assert(channel_recv(ch) == 77 && channel_recv(ch) == 88);
+    assert(channel_recv(ch) == 77);
     const int64_t recv_kind = 0, zero = 0;
     int64_t extra = 0;
     assert(channel_select(1, &recv_kind, &ch, &zero, &extra, 0) == 1 && "no extra send buffered");
