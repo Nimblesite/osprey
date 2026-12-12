@@ -4,7 +4,7 @@ static effect Close {
   mark: fn(int) -> Unit
 }
 
-fn tryWithCleanup(a: int, b: int) -> int = {
+fn tryWithCleanup(a, b) = {
   mut closed = 0
   handle static Close {
     mark code => { closed = wrapAdd(wrapMul(closed, 10), code) }
@@ -20,7 +20,7 @@ fn tryWithCleanup(a: int, b: int) -> int = {
   }
 }
 
-fn tryNestedCleanup(a: int, b: int) -> int = {
+fn tryNestedCleanup(a, b) = {
   mut trail = 0
   handle static Close {
     mark code => { trail = wrapAdd(wrapMul(trail, 10), code) }

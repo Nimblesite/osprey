@@ -160,11 +160,12 @@ fn emit_result_side(
 }
 
 /// Whether a Result match can fuse with its `listGet` scrutinee: every arm
-/// is a Result arm or `_`, and none tests its payload.
+/// is a Result arm or `_`, and none tests its payload (including type-annotated
+/// arms over erased `any` payloads [TYPE-ANY-REIFIED]).
 pub(super) fn fusible(arms: &[MatchArm]) -> bool {
     arms.iter().all(|arm| {
         (is_result_arm(&arm.pattern) || matches!(arm.pattern, Pattern::Wildcard))
-            && refutable_payload(arm, false).is_none()
+            && refutable_payload(arm, true).is_none()
     })
 }
 

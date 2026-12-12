@@ -242,3 +242,52 @@ fn arith_trace_and_debug_record_raise_site_out_of_band_without_changing_release(
     );
     assert!(!wasm.contains("thread_local global"));
 }
+
+#[test]
+fn type_annotated_any_payloads_do_not_bypass_descriptor_checks_in_fused_or_flat_matches() {
+    // OF-01: `match listGet/mapGet/try` and flat union/record matches over
+    // erased `any` must check the runtime descriptor and unbox `n: int` / `s: string`.
+    let src = "fn toAny(x: string) -> any = x\n\
+               fn toAnyInt(x: int) -> any = x\n\
+               fn checkList(xs: List<any>, idx: int) -> int = match listGet(xs, idx) {\n\
+                   Success { value: n: int } => wrapAdd(n, 1)\n\
+                   Success { value: s: string } => length(s)\n\
+                   Success { value: _ } => -1\n\
+                   Failure { error: _ } => -2\n\
+               }\n\
+               fn checkMap(m: Map<string, any>, k: string) -> int = match mapGet(m, k) {\n\
+                   Success { value: n: int } => wrapAdd(n, 1)\n\
+                   Success { value: s: string } => length(s)\n\
+                   Success { value: _ } => -1\n\
+                   Failure { error: _ } => -2\n\
+               }\n\
+               fn checkTry(flag: bool) -> int = match try {\n\
+                   if flag { toAnyInt(41) } else { toAny(\"hello\") }\n\
+               } {\n\
+                   Success { value: n: int } => wrapAdd(n, 1)\n\
+                   Success { value: s: string } => length(s)\n\
+                   Success { value: _ } => -1\n\
+                   Failure { error: _ } => -2\n\
+               }\n\
+               fn checkOption(opt: Option<any>) -> int = match opt {\n\
+                   Some { value: n: int } => wrapAdd(n, 1)\n\
+                   Some { value: s: string } => length(s)\n\
+                   Some { value: _ } => -1\n\
+                   None => -2\n\
+               }\n\
+               fn main() = {\n\
+                   let xs: List<any> = [toAny(\"hello\"), toAnyInt(41)]\n\
+                   let m: Map<string, any> = mapSet(Map(), \"a\", toAny(\"hello\"))\n\
+                   print(\"${checkList(xs, 0)} ${checkList(xs, 1)} ${checkMap(m, \"a\")} ${checkTry(false)} ${checkOption(Some { value: toAny(\"hello\") })}\")\n\
+               }\n";
+    let ir = module(src);
+    for fn_sig in [
+        "define internal i64 @checkList(",
+        "define internal i64 @checkMap(",
+        "define internal i64 @checkTry(",
+        "define internal i64 @checkOption(",
+    ] {
+        let body = function_body(&ir, fn_sig);
+        shows(&body, &["@osp.any.desc.int", "@osp.any.desc.string"]);
+    }
+}

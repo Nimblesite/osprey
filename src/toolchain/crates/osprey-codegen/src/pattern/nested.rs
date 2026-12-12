@@ -36,15 +36,17 @@ pub(super) fn bind(cg: &mut Codegen, captured: Vec<Capture>) -> Result<()> {
     Ok(())
 }
 
+fn is_flat_slot(slot: &Pattern) -> bool {
+    slot.is_irrefutable() && !matches!(slot, Pattern::TypeAnnotated { .. })
+}
+
 /// Whether every slot below the top of `pattern` matches any value, so the
 /// arm is decided by its outermost test alone.
 pub(super) fn is_flat(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Or(_) => false,
-        Pattern::Constructor { sub_patterns, .. } => {
-            sub_patterns.iter().all(Pattern::is_irrefutable)
-        }
-        Pattern::Structural { fields, .. } => fields.iter().all(|(_, slot)| slot.is_irrefutable()),
+        Pattern::Constructor { sub_patterns, .. } => sub_patterns.iter().all(is_flat_slot),
+        Pattern::Structural { fields, .. } => fields.iter().all(|(_, slot)| is_flat_slot(slot)),
         _ => true,
     }
 }

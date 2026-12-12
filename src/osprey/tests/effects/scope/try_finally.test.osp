@@ -14,14 +14,14 @@ effect Bail {
 
 type Conn = { name: string }
 
-fn openConn(name: string) -> Conn !Log = {
+fn openConn(name) -> Conn !Log = {
     perform Log.note("open:${name}")
     Conn { name: name }
 }
 
-fn closeConn(conn: Conn) -> Unit !Log = perform Log.note("close:${conn.name}")
+fn closeConn(conn: Conn) !Log = perform Log.note("close:${conn.name}")
 
-fn withConnection(name: string, work) = {
+fn withConnection(name, work) = {
     let conn = openConn(name)
     try {
         work(conn)
@@ -30,13 +30,13 @@ fn withConnection(name: string, work) = {
     }
 }
 
-fn formatKind(kind: ArithKind) -> string = match kind {
+fn formatKind(kind) = match kind {
     Overflow => "Overflow"
     DivideByZero => "DivideByZero"
     RemainderByZero => "RemainderByZero"
 }
 
-fn formatResult(res: Result<string, ArithFault>) -> string = match res {
+fn formatResult(res: Result<string, ArithFault>) = match res {
     Success { value } => "ok:${value}"
     Failure { error } => "err:${formatKind(error.kind)}"
 }

@@ -3,8 +3,8 @@ fn safeAdd(a, b) = checkedAdd(a, b)
 fn safeSub(a, b) = checkedSub(a, b)
 fn safeMul(a, b) = checkedMul(a, b)
 fn safeSquare(a) = checkedMul(a, a)
-fn tryIntDiv(a: int, b: int) = try intDiv(a, b)
-fn tryIntRem(a: int, b: int) = try (a % b)
+fn tryIntDiv(a, b: int) = try intDiv(a, b)
+fn tryIntRem(a, b) = try (a % b)
 fn tryFloatRem(a: float, b: float) = try (a % b)
 
 // [ERR-MODEL-SEVEN] Two checked operators as one expression: the first fault ends the
