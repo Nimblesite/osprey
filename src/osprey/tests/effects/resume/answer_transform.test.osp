@@ -175,6 +175,21 @@ fn nestedResumeChecks() = checkAll("nested lists preserve erased resume payloads
     errorNestedResume(nestedResultResumeWork) == "nested error"
 ])
 
+type DenialKind = Missing | Refused
+type Denial = { kind: DenialKind }
+
+/// A control arm can supply the checked error type of the handler's answer.
+fn denialAnswer(accepted, kind) = match {
+    handle ControlAsk {
+        value => Failure { error: Denial { kind: kind } }
+        return n => Success { value: n }
+    }
+    if accepted { 5 } else { perform ControlAsk.value() }
+} {
+    Success { value } => toString(value)
+    Failure { error } => toString(error.kind)
+}
+
 /// A resumed branch answer is already transformed; an abandoned one never is.
 fn controlAnswerCase() = {
     let opened = gate(true)
@@ -188,7 +203,10 @@ fn controlAnswerCase() = {
         plainBoxResume(resumeBoxWork) == "boxed",
         promotedBoxResume(resumeResultBoxWork) == "boxed",
         wrappedBoxResume(resumeResultBoxWork) == "boxed",
-        errorBoxResume(resumeResultBoxWork) == "resume error"
+        errorBoxResume(resumeResultBoxWork) == "resume error",
+        denialAnswer(true, Refused) == "5",
+        denialAnswer(false, Refused) == "Refused",
+        denialAnswer(false, Missing) == "Missing"
     ])
     nestedResumeChecks()
 }

@@ -194,6 +194,7 @@ impl Checker {
                 pos,
                 crate::info::HandlerSite {
                     body: Some(body_ty.clone()),
+                    answer: Some(answer.clone()),
                     effect_args: eff_args,
                     ops: inst_ops,
                 },

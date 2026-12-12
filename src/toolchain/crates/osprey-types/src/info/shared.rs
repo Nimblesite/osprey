@@ -62,7 +62,11 @@ impl Typed for super::PerformSite {
 impl Typed for super::HandlerSite {
     fn types(&self) -> impl Iterator<Item = &Type> {
         let operations = self.ops.values().flat_map(Typed::types);
-        self.effect_args.iter().chain(&self.body).chain(operations)
+        self.effect_args
+            .iter()
+            .chain(&self.body)
+            .chain(&self.answer)
+            .chain(operations)
     }
 
     fn types_mut(&mut self) -> impl Iterator<Item = &mut Type> {
@@ -70,6 +74,7 @@ impl Typed for super::HandlerSite {
         self.effect_args
             .iter_mut()
             .chain(&mut self.body)
+            .chain(&mut self.answer)
             .chain(operations)
     }
 }

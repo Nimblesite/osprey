@@ -100,12 +100,20 @@ pub(super) fn gen_resuming_handler(
     let body_answer =
         emit_resuming_body_fn(cg, &body_fn, body, &caps, &env_ty, site_ops.body.as_ref())?;
     let return_fn = return_clause.map(|_| format!("__handler_return_{effect}_{id}"));
-    let answer = match (return_clause, return_fn.as_deref()) {
+    let mut answer = match (return_clause, return_fn.as_deref()) {
         (Some(clause), Some(name)) => {
             return_clause::emit(cg, name, clause, &body_answer, &caps, &env_ty)?
         }
         _ => body_answer,
     };
+    // A normal Success alone cannot describe the error carried by an arm.
+    if let Some(checked) = site_ops
+        .answer
+        .as_ref()
+        .filter(|ty| ty.is_named(osprey_types::names::RESULT))
+    {
+        answer.inferred_type = Some(checked.clone());
+    }
     let mut drive_arms = Vec::new();
     for (op_id, arm) in arms.iter().enumerate() {
         let sig = op_sig_for(cg, effect, &arm.operation)?;
