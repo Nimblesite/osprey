@@ -4,6 +4,7 @@ import proof::Environment
 import proof::Naturals
 import proof::Checked
 import proof::Numeric
+import proof::NumericCanonical
 import proof::Infer
 import proof::Reduce
 import proof
@@ -32,6 +33,7 @@ module NumericTests
         differentials env
         shortCircuit ()
         powers ()
+        independentClosures env
 
     (** The empty environment exported from fixture `text`. *)
     exportedEmpty (text) = Checked::exported (Environment::empty (), text)
@@ -262,3 +264,53 @@ module NumericTests
         Success forged => verdict forged
     forgedEquality () = forgedOutcome (Fixtures::natEqualityForged (), \forged => outcome (forged, beq (small 7, small 7)))
     forgedPower () = forgedOutcome (Fixtures::natPowerForged (), \forged => outcome (forged, literalPower (2, 64)))
+
+    without (env, names) =
+        kept = filterList (env.order, \name => !(listContains (names, name)))
+        decls = foldList (kept, Map(), \(acc, name) => copyDecl (env, acc, name))
+        Environment::withPins (decls, kept)
+
+    copyDecl (env, acc, name) = match Environment::find (env, name)
+        Success decl => mapSet (acc, name, decl)
+        Failure _ => acc
+
+    bigA () = limbs [854775809, 223372036, 9]
+    bigB () = limbs [854775810, 223372036, 9]
+
+    (** Each numeric rule requires only its own minimal sound Lean 4.25 closure:
+        `Nat.add`, `Nat.mul`, `Nat.pow` and `Nat.beq` must still fire when
+        unrelated declarations such as `Nat.ble` or `Bool` are absent. *)
+    independentClosures (env) =
+        addOnly = without (env, ["Nat.ble", "Bool", "Unit", "Nat.mul", "OfNat"])
+        mulOnly = without (env, ["Nat.ble", "Bool", "Unit"])
+        test ("Nat.add fires without Nat.ble, Bool, Unit, Nat.mul or OfNat", \() => expectAll [Numeric::pinned addOnly == false, outcome (addOnly, added (small 1, bigA ())) == "reduced:9223372036854775810"])
+        forged (mutated (addOnly, "Nat.add.match_1", Definition (zeroFunction ())), "forged Nat.add.match_1 disables independent Nat.add", added (small 1, bigA ()))
+        test ("Nat.mul fires without Nat.ble, Bool or Unit", \() => expectAll [Numeric::pinned mulOnly == false, outcome (mulOnly, multiplied (word (), word ())) == "reduced:18446744073709551616"])
+        checkedOr (exportedEmpty (Fixtures::natLiterals ()), "independent power/beq closure loads", independentPowerBeq)
+
+    independentPowerBeq (env) =
+        beqOnly = without (env, ["Nat.ble"])
+        powOnly = without (env, ["Nat.ble", "Bool"])
+        test ("Nat.beq fires without Nat.ble while Nat.ble stays disabled", \() => expectAll [Numeric::pinned beqOnly == false, outcome (beqOnly, ble (small 1, small 2)) == "disabled", outcome (beqOnly, beq (bigB (), bigB ())) == reducedTrue])
+        forged (mutated (beqOnly, "Bool.true", ctor ("Bool", 0, 0, 0)), "forged Bool.true disables independent Nat.beq", beq (small 1, small 1))
+        test ("Nat.pow fires without Nat.ble or Bool", \() => expectAll [Numeric::pinned powOnly == false, outcome (powOnly, literalPower (2, 64)) == "reduced:18446744073709551616"])
+        forged (mutated (powOnly, "Unit.unit", Definition (Const "Nat.zero" [])), "forged Unit.unit disables independent Nat.pow", literalPower (2, 64))
+        independentSubtraction env
+
+    subtracted (left, right) = applyTwoAt ("Nat.sub", [], left, right)
+
+    addAll (env, decls) = foldList (decls, Success(value = env), \(acc, decl) => Terms::upon (acc, \cur => Environment::add (cur, decl)))
+
+    independentSubtraction (env) =
+        base = without (env, ["Nat.ble", "Bool", "Nat.add", "Nat.mul", "Nat.pow"])
+        checkedOr (addAll (base, NumericCanonical::subtraction ()), "independent Nat.sub closure loads", subCases)
+
+    subCases (env) =
+        test ("Nat.sub fires without Nat.ble, Bool, Nat.add, Nat.mul or Nat.pow", \() => expectAll [Numeric::pinned env == false, outcome (env, subtracted (bigB (), bigA ())) == "reduced:1", outcome (env, subtracted (small 2, small 5)) == "reduced:0", outcome (env, subtracted (small 5, small 5)) == "reduced:0"])
+        refused (env, "symbolic subtraction stays on ordinary reduction", subtracted (BVar 0, small 1))
+        forged (mutated (env, "Nat.pred", Definition (Terms::lam ("n", Const "Nat" [], Const "Nat.zero" []))), "forged Nat.pred disables Nat.sub", subtracted (bigB (), bigA ()))
+        forged (mutated (env, "Nat.sub", Definition (zeroFunction ())), "forged Nat.sub disables Nat.sub", subtracted (bigB (), bigA ()))
+        forged (betaEnvironment (env, "Nat.mul.match_1"), "changed Nat.mul.match_1 disables Nat.sub", subtracted (bigB (), bigA ()))
+        forged (betaEnvironment (env, "Nat.pow.match_1"), "changed Nat.pow.match_1 disables Nat.sub", subtracted (bigB (), bigA ()))
+        differential (env, "Nat.sub", [small 5, small 2])
+        differential (env, "Nat.sub", [small 2, small 5])
