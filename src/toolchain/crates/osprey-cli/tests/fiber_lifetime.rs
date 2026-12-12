@@ -219,9 +219,10 @@ fn compiled_run(
 }
 
 /// Twenty fibers each signal readiness on `ready` immediately before parking on
-/// a channel only it can name; `main` observes all 20 signals before exiting so
-/// every fiber is started and blocked regardless of scheduler load.
-const STRANDED_FIBERS: &str = "fn strand(daemon: DaemonToken, ready) = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawnDaemon(daemon) {\n      send(ready, 1)\n      wrapAdd(recv(box), 1)\n    }\n    1\n  }\n  Failure { error: message } => 0\n}\nfn main(daemon: DaemonToken) = match Channel(20) {\n  Success { value: ready } => {\n    let stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand(daemon, ready)))\n    let _ = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(ready)))\n    sleep(100)\n    print(\"${stranded}\")\n    0\n  }\n  Failure { error: message } => {\n    print(message)\n    1\n  }\n}\n";
+/// a channel only it can name. `main` observes all 20 signals, then waits until
+/// the runtime has registered all 20 waits (`fiber_channel_waits`), so every
+/// fiber is blocked before exit regardless of scheduler load, with no timer.
+const STRANDED_FIBERS: &str = "extern fn fiber_channel_waits() -> int32 ![]\nfn strand(daemon: DaemonToken, ready) = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawnDaemon(daemon) {\n      send(ready, 1)\n      wrapAdd(recv(box), 1)\n    }\n    1\n  }\n  Failure { error: message } => 0\n}\nfn parked(attempt) = match attempt < 60000 {\n  true => match fiber_channel_waits() >= 20 {\n    true => true\n    false => {\n      sleep(1)\n      parked(wrapAdd(attempt, 1))\n    }\n  }\n  false => false\n}\nfn main(daemon: DaemonToken) = match Channel(20) {\n  Success { value: ready } => {\n    let stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand(daemon, ready)))\n    let _ = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(ready)))\n    print(match parked(0) {\n      true => \"${stranded}\"\n      false => \"the fibers never parked\"\n    })\n    0\n  }\n  Failure { error: message } => {\n    print(message)\n    1\n  }\n}\n";
 const STRANDED_REPORT: &str = "fiber(s) blocked for ever: only blocked fibers can reach the channel each waits on [CONCURRENCY-DEADLOCK]";
 
 /// [CONCURRENCY-DEADLOCK] A fiber waiting on a channel that only waiting fibers
