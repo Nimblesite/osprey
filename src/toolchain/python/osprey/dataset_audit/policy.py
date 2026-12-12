@@ -45,25 +45,16 @@ def policy_version():
 
 
 @extern
-@requires()
 def osprey_python_object(operation: str, object_id: int, name: str, args: str) -> str:
     ...
 
 
-@effect
-class Audit:
-    def inspect(session: int, row: int) -> None: ...
-
-
-@handler(Audit)
-class PythonServices:
-    def inspect(session, row):
-        # The worker verifies every row completed before committing; a failed
-        # callback cannot become a successful, partially audited output.
-        _ = osprey_python_object("call_value", session, "inspect", '{"args":[{"value":' + toString(row) + '}]}')
-        return None
+def inspect(session, row):
+    # The worker verifies every row completed before committing; a failed
+    # callback cannot become a successful, partially audited output. Python may
+    # block here, so this call stays outside any handler arm ([ERR-DEADLINE]).
+    _ = osprey_python_object("call_value", session, "inspect", '{"args":[{"value":' + toString(row) + '}]}')
 
 
 def audit_batch(session, start, count):
-    with PythonServices:
-        return forEach(range(count), lambda offset: perform(Audit.inspect(session, satAdd(start, offset))))
+    return forEach(range(count), lambda offset: inspect(session, satAdd(start, offset)))
