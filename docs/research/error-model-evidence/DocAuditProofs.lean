@@ -490,4 +490,41 @@ theorem admissible_finalizer_is_total (e : RowEntry) :
   | manyOp => intro h; exact Bool.noConfusion h
   | divOp => intro h; exact Bool.noConfusion h
 
+/-! ## 9. No control operation crosses `spawn` — [ERR-FIBER]. `validate_handler_arms`
+    (`src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs`)
+    rejects a `spawn` body whose row still needs an `abort` or `once`
+    operation; `div` belongs to the deadline ([ERR-DEADLINE]). The Rust test
+    `boundary_rules_match_the_kernel_model` enumerates this table. -/
+
+def spawnAdmissible : RowEntry → Bool
+  | .pureVal | .divOp => true
+  | .abortOp | .onceOp | .manyOp => false
+
+theorem spawn_rejects_every_control_op (e : RowEntry) :
+    spawnAdmissible e = true → e = .pureVal ∨ e = .divOp := by
+  cases e with
+  | pureVal => intro _; exact Or.inl rfl
+  | divOp => intro _; exact Or.inr rfl
+  | abortOp => intro h; exact Bool.noConfusion h
+  | onceOp => intro h; exact Bool.noConfusion h
+  | manyOp => intro h; exact Bool.noConfusion h
+
+theorem admissible_c_callback_may_be_spawned (e : RowEntry) :
+    cCallbackAdmissible e = true → spawnAdmissible e = true := by
+  cases e with
+  | pureVal => intro _; rfl
+  | divOp => intro _; rfl
+  | abortOp => intro h; exact Bool.noConfusion h
+  | onceOp => intro h; exact Bool.noConfusion h
+  | manyOp => intro h; exact Bool.noConfusion h
+
+theorem admissible_finalizer_may_be_spawned (e : RowEntry) :
+    finallyAdmissible e = true → spawnAdmissible e = true := by
+  cases e with
+  | pureVal => intro _; rfl
+  | divOp => intro _; rfl
+  | abortOp => intro h; exact Bool.noConfusion h
+  | onceOp => intro h; exact Bool.noConfusion h
+  | manyOp => intro h; exact Bool.noConfusion h
+
 end DocAudit
