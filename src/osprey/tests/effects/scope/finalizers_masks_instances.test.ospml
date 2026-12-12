@@ -1,8 +1,10 @@
 // Handler lifetime and scope selection: a finalizer runs exactly once when its
 // activation ends, after the return clause and inner to outer; `mask` skips
 // one enclosing activation; a capability bound by `handle E as cap` is answered only by its own
-// handlers. [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK]
-// [EFFECTS-INSTANCE]
+// handlers; a spawned fiber keeps the handlers it inherited, and what they
+// capture, after the code that installed them has returned.
+// [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK] [EFFECTS-INSTANCE]
+// [CONCURRENCY-EFFECTS]
 
 (** Look up one integer by key. *)
 effect Store
@@ -180,8 +182,39 @@ instanceCase () = checkAll "an instance is a capability only its own handlers an
     passedPastDefault () == 51
 ]
 
+(** Wait for the go signal, then ask the inherited `Store` handler. *)
+waitThenGet ch =
+    _ = recv ch
+    perform Store.get "key"
+
+(** Return a fiber that performs only after this function, its handler and its
+    heap string `msg` have gone out of scope: the fiber keeps all three alive. *)
+detachedReader ch suffix =
+    msg = "LIVE_${suffix}"
+    handle Store
+        get k => length "${msg}:${k}"
+    spawn (waitThenGet ch)
+
+(** The name of the fiber-lifetime case. *)
+fiberCaseName () = "a spawned fiber outlives the handler it inherited"
+
+(** Fibers outlive the handler that answers them, with heap churn in between. *)
+fiberCase () = match Channel 4
+    Success(value = ch) =>
+        short = detachedReader ch "A"
+        long = detachedReader ch "HEAP_STRING_THAT_OUTLIVES_ITS_MAKER"
+        churn = range (0, 500) |> fold "" (\(acc, i) => "${i}${substring (acc, 0, 40) ?: acc}")
+        _ = send ch 1
+        _ = send ch 2
+        checkAll (fiberCaseName ()) [
+            structuralEquals [await short, await long] [10, 44],
+            length churn == 43
+        ]
+    Failure(error = _) => checkAll (fiberCaseName ()) [false]
+
 testCases [
     { name = "a finalizer runs exactly once when its activation ends", work = finalizerCase },
     { name = "mask skips exactly one enclosing activation", work = maskCase },
-    { name = "an instance is a capability only its own handlers answer", work = instanceCase }
+    { name = "an instance is a capability only its own handlers answer", work = instanceCase },
+    { name = fiberCaseName (), work = fiberCase }
 ]

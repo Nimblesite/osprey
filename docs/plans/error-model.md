@@ -74,7 +74,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Fibers, C callbacks and deadlines
 
 - [ ] Reject `spawn` bodies and C callbacks with an unhandled control operation. Add the C-entry thunk for foreign threads.
-- [ ] Fix the fiber use-after-free (`kill_fiber_escape_uar.osp`), including captured handler environments.
+- [x] Fix the fiber use-after-free (`kill_fiber_escape_uar.osp`), including captured handler environments. Done: spawn snapshots retain inherited handler environments (693d82c6e); end to end, `a spawned fiber outlives the handler it inherited` in `finalizers_masks_instances.test` (both flavors, GC and ARC, fails without the retain).
 - [ ] `div` effect and termination check; `div` rejected in arms, `finally`, C callbacks and GPU kernels (`kill_handler_arm_runs_forever.osp`).
 - [x] [ERR-MODEL-GAPS-EXTERN]: Default and ML `extern … ![]` and Python `@extern` with `@requires()` declare termination. Omission propagates `div` through callers. Verified the C ABI against the same declaration without the row ([`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)).
 - [x] [ERR-MODEL-GAPS-CLOCK]: evaluate the timed-spawn budget once in the caller, store a saturated monotonic cutoff and return `Result<T, DeadlineExceeded>` through ordinary `await`.
