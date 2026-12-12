@@ -179,6 +179,12 @@ fn later_prelude_units_rebase_cleanly_into_ranges_past_every_earlier_unit() {
             (&units().arith_fault),
             &[(&units().deadline)][..],
         ),
+        (
+            13,
+            TESTING_ARITH,
+            (&units().testing_arith),
+            &[(&units().testing_ports)][..],
+        ),
     ] {
         let base = PRELUDE_LINE_BASE + index * PRELUDE_UNIT_STRIDE;
         assert_in_range(source, unit, base, |line| line >= base, earlier);
@@ -447,12 +453,18 @@ fn naming_and_then_attaches_the_result_unit_once() {
 fn only_naming_settled_work_attaches_the_test_setup_unit() {
     for source in [
         "fn main() = print(toString(andThen(Success { value: 1 }, fn(v) => Success { value: v + 1 })))\n",
+        "fn main() = print(toString(orDefault(Success { value: 1 }, 0)))\n",
         "fn main() = print(toString(divideResult(1.0, 2.0)))\n",
         "fn main() = {\n    let settled = 3\n    print(toString(settled))\n}\n",
     ] {
         let names = attached_names(source);
-        assert!(!names.contains(&"settledWork".to_string()), "{names:?}");
+        assert_none_attached(&names, &["settledWork", "testTrying", "expectFault"]);
     }
+    let arith = attached_names("fn main() = testTrying(\"ok\", fn() => expect(1 + 1, 2))\n");
+    assert!(
+        arith.contains(&"testTrying".to_string()) && arith.contains(&"expectFault".to_string()),
+        "{arith:?}"
+    );
     let named = attached_names(
         "fn main() = test(\"t\", fn() => settledWork(fn() => Success { value: expect(1, 1) }))\n",
     );

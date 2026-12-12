@@ -31,6 +31,7 @@ const OPTION: &str = include_str!("prelude/option.osp");
 const RESULT_OPTION: &str = include_str!("prelude/result_option.osp");
 const SIGNALS: &str = include_str!("prelude/signals.osp");
 const TESTING: &str = include_str!("prelude/testing.osp");
+const TESTING_ARITH: &str = include_str!("prelude/testing_arith.osp");
 const TESTING_GPU: &str = include_str!("prelude/testing_gpu.osp");
 const TESTING_RESULT: &str = include_str!("prelude/testing_result.osp");
 const TESTING_PORTS: &str = include_str!("prelude/testing_ports.osp");
@@ -73,6 +74,7 @@ struct Units {
     json: Loaded,
     signals: Loaded,
     testing: Loaded,
+    testing_arith: Loaded,
     testing_gpu: Loaded,
     testing_ports: Loaded,
     testing_result: Loaded,
@@ -102,6 +104,7 @@ fn units() -> &'static Units {
         arith_fault: at(ARITH_FAULT, 10),
         gpu_backend: at(GPU_BACKEND, 11),
         testing_ports: at(TESTING_PORTS, 12),
+        testing_arith: at(TESTING_ARITH, 13),
     })
 }
 
@@ -136,12 +139,16 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
     let reads_list = json_wanted || gpu_wanted || uses.names.contains(LIST_GET);
     let want = |unit: &Loaded| wanted(&unit.names, &own, &uses);
     let testing_result_wanted = want(&all.testing_result);
+    let testing_arith_wanted = want(&all.testing_arith);
     let checked_arith = CHECKED_ARITH.iter().any(|name| uses.names.contains(*name))
         || uses.names.contains(ARITH_EFFECT);
     let arith_fault_wanted = checked_arith
         || want(&all.arith_fault)
         || (own.data.is_disjoint(&all.arith_fault.names.data)
-            && (uses.fallible_arith || gpu_wanted || testing_result_wanted));
+            && (uses.fallible_arith
+                || gpu_wanted
+                || testing_result_wanted
+                || testing_arith_wanted));
     let units: Vec<&Loaded> = [
         (reads_list || want(&all.errors), &all.errors),
         (arith_fault_wanted, &all.arith_fault),
@@ -149,6 +156,7 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
         (json_wanted, json),
         (signals_wanted, signals),
         (want(&all.testing), &all.testing),
+        (testing_arith_wanted, &all.testing_arith),
         (gpu_wanted, &all.testing_gpu),
         (testing_result_wanted, &all.testing_result),
         (discard_wanted, &all.result_option),
