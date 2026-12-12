@@ -62,7 +62,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Pattern checks and lints
 
 - [ ] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: Require explicit coverage of each reachable failure where an arm names a Result constructor. Apply the same rule to named cases of a closed union inside a Failure payload. A wildcard-only match leaves this requirement inactive. Commit the activation proofs and whole-Result forwarding example, then wire `cross_module_exhaustiveness.sh` into CI with nested sibling-wildcard coverage in the four in-scope flavors, including TypeScript.
-- [ ] [ERR-LINT-UNUSED] `762111597` covers file and function scope, exports, explicit `_` discards, lint levels and LSP ranges. Six lint theorems replayed on GC, ARC and Wasm. Verify and fix unflattened private module bindings through the single-file CLI and editor, and refresh the stale discarded-values fixture comment. The focused LSP cases passed. OspreyClaude2 resolves the `bank::table` effect-row failure in the full diagnostics subset.
+- [x] [ERR-LINT-UNUSED] `762111597` covers file and function scope, exports, explicit `_` discards, lint levels and LSP ranges. Six lint theorems replayed on GC, ARC and Wasm. The single-file CLI and editor report the same private-module binding warning and span. `78f22ef45` updates the discarded-values fixture, and all 22 LSP diagnostics tests passed.
 
 ## Effects
 
