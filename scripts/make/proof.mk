@@ -354,6 +354,14 @@ define kernel_rejects_mutant
 	@echo "REJECTED $(1) $(2) mutant ($(5))"
 endef
 
+# [ERR-MODEL-SEVEN] Replay every error-model Lean proof in the GC, ARC and wasm32
+# kernels, require each to reject its mutants, and require named theorems for all
+# twelve rules (docs/research/error-model-evidence/README.md).
+.PHONY: _check_error_model_proofs
+_check_error_model_proofs: $(PROOF_BATCH_TARGETS)
+	bash docs/research/error-model-evidence/verify_osprey_kernel.sh
+	bash docs/research/error-model-evidence/rule_coverage.sh
+
 .PHONY: _check_fiber_proofs
 _check_fiber_proofs:
 	$(call kernel_check_theorems,FiberLifetime,$(FIBER_LIFETIME_THEOREMS))

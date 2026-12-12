@@ -925,6 +925,10 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _check_fiber_proofs
 
+      - name: Verify the error-model proofs and mutants in every kernel
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: make _check_error_model_proofs
+
       - name: Verify compiler ARC borrow, phi-join and effect-row proofs
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_compiler_proofs
