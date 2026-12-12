@@ -292,8 +292,9 @@ that fits the row or a `Failure` value, which holds no function. A row on a fiel
 that holds no function is rejected. `[EFFECTS-DIV-POSITIVITY]` A row never vouches
 for termination when a parameter of the field's function type leads back to the
 record itself, through declared fields and aliases, or to `any`, which can hold
-it, or when the function type mentions a non-positive type: one that occurs left
-of an arrow in a field of a type in its own strongly connected component. A
+it, or when the function type names a non-positive type directly: one that occurs
+left of an arrow in a field of a type in its own strongly connected component (a
+positive `Bag` that holds a `Knot` is not one). A
 generic field is judged at its instance, so `Holder<Knot>` with
 `hold: fn(X) -> int ![]` takes a `Knot`. `type Coil = { u: fn(Coil) -> int ![] }`
 with `fn unroll(f) = f.u(f)` hands the stored function itself, so a call through

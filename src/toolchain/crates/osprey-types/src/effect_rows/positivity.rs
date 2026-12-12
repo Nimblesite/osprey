@@ -57,8 +57,9 @@ impl Positivity {
 
     /// Whether a call through the field typed `ty` on `constructor` can knot:
     /// it takes, left of an arrow, a type leading back to the constructor's
-    /// own type or to `any`, or its type mentions a non-positive type. A type
-    /// parameter stands for its argument at this instance (`bindings`).
+    /// own type or to `any`, or its type names a non-positive type directly
+    /// (a positive `Bag` holding a `Knot` is not one). A type parameter stands
+    /// for its argument at this instance (`bindings`).
     pub(super) fn negative(
         &self,
         constructor: &str,
@@ -73,8 +74,7 @@ impl Positivity {
         let reached = self.closure(bound(taken, bindings));
         reached.contains(self.owner(constructor))
             || reached.contains(ANY)
-            || self
-                .closure(bound(mentioned, bindings))
+            || bound(mentioned, bindings)
                 .iter()
                 .any(|name| self.non_positive(name))
     }
