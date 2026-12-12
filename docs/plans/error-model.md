@@ -67,7 +67,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [x] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`. Done: a control-free `finally` always reaches its env release; 6320f3a16 fixed the double free when an outer arm drops a resumed continuation (`dropping_a_continuation_an_inner_arm_resumed_unwinds_every_activation_once`, GC and ARC, 0 live).
 - [ ] `finally` performs no control operation and has no `div`; stop swallowing aborts in `abandon_body` (`effects_coro.c`). Control half done (compile error, `kill_finally_abort_env.osp`); `div` waits on the `div` effect below.
 - [x] Generative effect identity; effects private unless exported; no prelude failure effect or `reflect`. Done: `effect_identity_is_its_declaration.ospo`, `private_effect_cannot_be_handled_outside_its_module_and_reports_once` (46489dde9); the prelude declares only the value effect `Signal` and the sealed `Arith`.
-- [ ] `handle E as cap` instances; delete the `instance` expression (`infer_instance` in `handler_scope.rs`); second-class instances and capturing closures. `kill_instance_site_collision.osp` becomes a compile error.
+- [x] `handle E as cap` instances; delete the `instance` expression (`infer_instance` in `handler_scope.rs`); second-class instances and capturing closures. `kill_instance_site_collision.osp` becomes a compile error. Done: `handle E as cap` desugar (c376b6603); escape, `mut`, re-handle and spawn checks in `capability_escape.rs`, `capability_is_second_class.ospo` (both flavors).
+- [ ] Capability parameters `cap: instance E`, keyed by the declaration, so the spec's `parseWith(cap, raw)` compiles [EFFECTS-INSTANCE].
 - [x] `resume` second-class. Done: no value form (parse error), lambda capture and `spawn resume(x)` rejected (5b8c7d5db, `resume_in_arm_lambda.ospo`).
 
 ## Fibers, C callbacks and deadlines

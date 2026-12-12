@@ -231,7 +231,11 @@ fn trusted_row_value(trusted: Value, projected: Option<Value>) -> Value {
 fn optional_row_value(trusted: Value, projected: Option<Value>) -> Value {
     let stored = projected.and_then(|value| value.fields.get(OPTION_PAYLOAD).cloned());
     Value {
-        fields: [(OPTION_PAYLOAD.to_owned(), trusted_row_value(trusted, stored))].into(),
+        fields: [(
+            OPTION_PAYLOAD.to_owned(),
+            trusted_row_value(trusted, stored),
+        )]
+        .into(),
         field_names: Some([OPTION_PAYLOAD.to_owned()].into()),
         ..Value::default()
     }

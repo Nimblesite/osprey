@@ -1,4 +1,3 @@
 16:4: opaque type `opq::Ids::Id` cannot be constructed outside module `opq::Ids`
 17:4: opaque type `opq::Ids::Id` cannot be destructured outside module `opq::Ids`
 20:4: opaque type `opq::Ids::Id` cannot be destructured outside module `opq::Ids`
-20:4: opaque type `opq::Ids::Id` cannot be destructured outside module `opq::Ids`

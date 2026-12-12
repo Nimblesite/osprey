@@ -15,6 +15,7 @@ impl Checker {
         pos: Option<Position>,
     ) {
         let value_ty = self.infer_expr(value, env);
+        self.note_binding(name, value, mutable, env, pos);
         let binding_ty = if let Some(te) = ty {
             let binder = self.current_fn_typarams.clone();
             let annotated = self.annotation_type(te, &binder, te.position.or(pos));

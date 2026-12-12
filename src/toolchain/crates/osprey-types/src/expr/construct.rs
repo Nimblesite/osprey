@@ -106,6 +106,11 @@ impl Checker {
         value: Option<&Expr>,
         env: &TypeEnv,
     ) -> Type {
+        if let Some((capability, handler)) =
+            crate::capability_escape::region_capability(statements, value)
+        {
+            return self.infer_region(capability, statements, handler, env);
+        }
         let mut local = env.child();
         for s in statements {
             self.infer_block_stmt(s, &mut local);

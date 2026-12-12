@@ -1,0 +1,183 @@
+//! Capabilities are second-class ([EFFECTS-INSTANCE],
+//! docs/specs/language/0017-AlgebraicEffects.md). A capability lives only
+//! inside the `handle E as cap` that binds it: it is never returned out of that
+//! handle, held in a `mut`, handled a second time or carried into a spawned
+//! task. Without this, two activations of one `handle` site share one static
+//! identity, so a handler of one would wrongly discharge a perform on the other.
+
+use crate::check::Checker;
+use crate::env::TypeEnv;
+use crate::error::TypeError;
+use crate::ty::{names, Type};
+use osprey_ast::{Expr, Position, Stmt};
+
+/// One region answer, checked once resolved: it must not hold the capability
+/// the region binds (`capability`, of static `identity`).
+pub(crate) struct EscapeSite {
+    ty: Type,
+    capability: String,
+    identity: String,
+    position: Option<Position>,
+}
+
+/// The capability a `handle E as cap` desugar binds, when `statements` and
+/// `value` are exactly that shape (`crate::desugar::capability_region` in
+/// `osprey-syntax`): one `let cap = <instance>` over a handler of `cap`.
+pub(crate) fn region_capability<'a>(
+    statements: &'a [Stmt],
+    value: Option<&'a Expr>,
+) -> Option<(&'a str, &'a Expr)> {
+    let [Stmt::Let {
+        name,
+        mutable: false,
+        value: Expr::Instance { .. },
+        ..
+    }] = statements
+    else {
+        return None;
+    };
+    match value {
+        Some(handler @ Expr::Handler { effect, .. }) if effect == name => Some((name, handler)),
+        _ => None,
+    }
+}
+
+impl Checker {
+    /// Type a `handle E as cap` region and bank its answer: it must not hold
+    /// the capability it binds.
+    pub(crate) fn infer_region(
+        &mut self,
+        capability: &str,
+        statements: &[Stmt],
+        handler: &Expr,
+        env: &TypeEnv,
+    ) -> Type {
+        let mut local = env.child();
+        for s in statements {
+            self.infer_block_stmt(s, &mut local);
+        }
+        self.sanctioned_region = Some(capability.to_owned());
+        let answer = self.infer_expr(handler, &local);
+        if let Some(identity) = self.capability_identity(capability, &local) {
+            self.escapes.push(EscapeSite {
+                ty: answer.clone(),
+                capability: capability.to_owned(),
+                identity,
+                position: handler_position(handler),
+            });
+        }
+        answer
+    }
+
+    /// Track a `let`: a value whose code names a capability (directly or
+    /// through another carrier) carries it, and a `mut` must hold neither.
+    pub(crate) fn note_binding(
+        &mut self,
+        name: &str,
+        value: &Expr,
+        mutable: bool,
+        env: &TypeEnv,
+        position: Option<Position>,
+    ) {
+        let carried = self.carried_capability(value, env);
+        if mutable && let Some(capability) = &carried {
+            self.errors.push(TypeError::new(format!(
+                "The `mut` binding `{name}` holds `{capability}`, which carries a capability that must not outlive its `handle`. Use the capability directly instead of storing it."
+            )).with_pos(position));
+        }
+        if carried.is_some() {
+            let _ = self.capability_carriers.insert(name.to_owned());
+        } else {
+            let _ = self.capability_carriers.remove(name);
+        }
+    }
+
+    /// The first capability (or capability-carrying binding) `value` names.
+    fn carried_capability(&mut self, value: &Expr, env: &TypeEnv) -> Option<String> {
+        let mut free = std::collections::BTreeSet::new();
+        osprey_ast::freevars::free_idents(value, &mut free);
+        free.into_iter().find(|name| {
+            self.capability_carriers.contains(name) || self.capability_identity(name, env).is_some()
+        })
+    }
+
+    /// Reject a `handle` of a capability other than the one `handle E as cap`
+    /// installs: that handle alone answers it.
+    pub(crate) fn reject_rehandle(
+        &mut self,
+        capability: &str,
+        sanctioned: Option<&str>,
+        position: Option<Position>,
+    ) -> bool {
+        if sanctioned == Some(capability) {
+            return false;
+        }
+        self.errors.push(
+            TypeError::new(format!(
+                "`{capability}` is a capability, so only the `handle E as {capability}` that binds it can handle it. Handle the effect itself instead."
+            ))
+            .with_pos(position),
+        );
+        true
+    }
+
+    /// Reject a `spawn` body that names a capability, or a closure carrying
+    /// one: the task runs outside the handle that binds it.
+    pub(crate) fn reject_spawned_capabilities(&mut self, body: &Expr, env: &TypeEnv) {
+        if let Some(name) = self.carried_capability(body, env) {
+            self.errors.push(
+                TypeError::new(format!(
+                    "The `spawn` uses `{name}`, which carries a capability, but a spawned task runs outside the `handle` that binds it. Use the capability before spawning, or handle the effect inside the task."
+                ))
+                .with_pos(self.expr_position),
+            );
+        }
+    }
+
+    /// Report every region whose resolved answer holds its own capability.
+    pub(crate) fn validate_escapes(&mut self) {
+        for site in std::mem::take(&mut self.escapes) {
+            if holds_capability(&self.ctx.apply(&site.ty), &site.identity) {
+                let capability = site.capability;
+                self.errors.push(TypeError::new(format!(
+                    "The capability `{capability}` escapes the `handle` that binds it in that handle's value. Return a plain value, and use `{capability}` only inside its `handle`."
+                )).with_pos(site.position));
+            }
+        }
+    }
+
+    /// The static identity of the capability `name` is bound to, if any. A
+    /// capability's type is closed, so the scheme body is read as is: no
+    /// instantiation, no fresh variables.
+    fn capability_identity(&self, name: &str, env: &TypeEnv) -> Option<String> {
+        match self.ctx.apply(&env.get(name)?.ty) {
+            Type::Con { name, args } if name == names::CAPABILITY => match args.as_slice() {
+                [_, Type::Con { name: identity, .. }] => Some(identity.clone()),
+                _ => None,
+            },
+            _ => None,
+        }
+    }
+}
+
+/// Whether `ty` holds the capability of static `identity`.
+fn holds_capability(ty: &Type, identity: &str) -> bool {
+    let any = |types: &[Type]| types.iter().any(|t| holds_capability(t, identity));
+    match ty {
+        Type::Con { name, args } if name == names::CAPABILITY => {
+            matches!(args.as_slice(), [_, Type::Con { name: found, .. }] if found == identity)
+        }
+        Type::Con { args, .. } => any(args),
+        Type::Fun { params, ret } => any(params) || holds_capability(ret, identity),
+        Type::Record { fields, .. } => fields.values().any(|t| holds_capability(t, identity)),
+        Type::Union { variants, .. } => any(variants),
+        Type::Var(_) => false,
+    }
+}
+
+fn handler_position(handler: &Expr) -> Option<Position> {
+    match handler {
+        Expr::Handler { position, .. } => *position,
+        _ => None,
+    }
+}

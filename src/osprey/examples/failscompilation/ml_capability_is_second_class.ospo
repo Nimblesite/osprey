@@ -1,0 +1,40 @@
+// osprey: flavor=ml
+// [EFFECTS-INSTANCE]: the ML twin of `capability_is_second_class.ospo`.
+effect Fail
+    die : string => int
+
+make () =
+    handle Fail as h
+        die _m => 1
+    h
+
+stash () =
+    handle Fail as h
+        die _m => 2
+    mut slot = h
+    perform slot.die "x"
+
+rehandle () =
+    handle Fail as h
+        die _m => 3
+    handle h
+        die _m => 4
+    perform h.die "x"
+
+detach () =
+    handle Fail as h
+        die _m => 5
+    await (spawn (perform h.die "x"))
+
+detachClosure () =
+    handle Fail as h
+        die _m => 6
+    boom = \() => perform h.die "x"
+    await (spawn (boom ()))
+
+answer =
+    h1 = make ()
+    h2 = make ()
+    handle h1
+        die _m => 111
+    print "${perform h2.die "x"} ${stash ()} ${rehandle ()} ${detach ()} ${detachClosure ()}"

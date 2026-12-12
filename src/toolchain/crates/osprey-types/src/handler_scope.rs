@@ -67,6 +67,7 @@ impl Checker {
         else {
             return self.ctx.fresh();
         };
+        let sanctioned = self.sanctioned_region.take();
         if !osprey_ast::is_sealed_arith_try(*stage, effect, arms, return_clause.as_deref())
             && self.reject_sealed_arith(effect, "handled", *position)
         {
@@ -76,6 +77,11 @@ impl Checker {
             // The target was reported; the region's own errors still surface.
             return self.infer_expr(body, env);
         };
+        if target.instance.is_some()
+            && self.reject_rehandle(effect, sanctioned.as_deref(), *position)
+        {
+            return self.infer_expr(body, env);
+        }
         let answer =
             self.infer_handler(target, arms, body, return_clause.as_deref(), *position, env);
         if let Some(cleanup) = finally {
@@ -149,7 +155,10 @@ impl Checker {
         let undeclared = || {
             Type::con(
                 names::CAPABILITY,
-                vec![Type::con(effect, Vec::new()), Type::con(UNDECLARED, Vec::new())],
+                vec![
+                    Type::con(effect, Vec::new()),
+                    Type::con(UNDECLARED, Vec::new()),
+                ],
             )
         };
         if self.reject_sealed_arith(effect, "instantiated", position) {

@@ -350,6 +350,7 @@ impl Checker {
         let outer_resume = std::mem::take(&mut self.resume_ctx);
         let answer = self.infer_expr(body, env);
         self.resume_ctx = outer_resume;
+        self.reject_spawned_capabilities(body, env);
         Type::fiber(answer, deadline.is_some())
     }
 }

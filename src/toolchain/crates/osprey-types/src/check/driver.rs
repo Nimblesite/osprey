@@ -382,6 +382,7 @@ fn check_data_contracts(
     checker.ctx.settle_all_literals();
     checker.resolve_deferred_arithmetic();
     checker.validate_constants();
+    checker.validate_escapes();
     checker.default_untracked_receivers();
     ControlFlow::Continue(())
 }
