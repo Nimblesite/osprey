@@ -306,7 +306,7 @@ FIBER_WAKE_MARK := : Runs w g → w.waits f c →
 FIBER_DEADLINE_THEOREMS := forever_is_not_algebraic fiber_step_burns_fuel steps_bounded fuel_at_most terminal_within_bound
 FIBER_DEADLINE_THEOREMS += algebraic_needs_no_deadline diverging_unbounded_before_deadline done_is_final done_holds_no_copies
 FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered expired_copies_frozen expired_can_cancel expired_return_rejected untimed_cannot_expire
-FIBER_DEADLINE_SERVICE_THEOREMS := expired_finishes_within_service_bound expired_can_starve
+FIBER_DEADLINE_SERVICE_THEOREMS := expired_finishes_within_service_bound single_resume_deadline_service_bound expired_can_starve
 # The mutants: the poll loses its deadline check, cleanup loops, and cloning a continuation is free.
 FIBER_NOCHECK_EDIT := s/| pollPass {t left m : Nat} : t < d →/| pollPass {t left m : Nat} :/
 FIBER_NOCHECK_MARK := | pollPass {t left m : Nat} :

@@ -57,6 +57,17 @@ theorem expired_finishes_within_service_bound {left copies n : Nat} {last : Worl
     last.phase = .done .deadlineExceeded ∧ last.clock ≤ d + n * quantum :=
   ⟨service_finishes run (Nat.le_refl _) rfl enough, service_elapsed run⟩
 
+/-- [ERR-DEADLINE] A pending single-resume continuation adds at most one
+    release step to the service bound. `quantum` still bounds each step. -/
+theorem single_resume_deadline_service_bound {left copies : Nat} {last : World}
+    (single : copies ≤ 1)
+    (run : ServiceRun K C d quantum ⟨d, .running true left, copies⟩
+      ((C + 2) + 1 + left + left) last) :
+    last.phase = .done .deadlineExceeded ∧
+      last.clock ≤ d + ((C + 2) + 1 + left + left) * quantum :=
+  expired_finishes_within_service_bound run
+    (Nat.add_le_add_right (Nat.add_le_add_right (Nat.add_le_add_left single (C + 2)) left) left)
+
 /-- Without a service assumption the clock can pass any proposed bound
     while an expired worker has taken zero steps. -/
 theorem expired_can_starve (delay left copies : Nat) :
