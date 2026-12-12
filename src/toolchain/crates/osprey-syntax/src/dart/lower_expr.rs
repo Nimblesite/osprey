@@ -1341,6 +1341,10 @@ impl Lowerer<'_> {
         args: &[DartArg],
         pos: Position,
     ) -> Expr {
+        if matches!(callee, DartExpr::Ident(name) if name == "attempt" && !self.bindings.contains_key(name))
+        {
+            return self.lower_attempt(args, pos);
+        }
         if let Some(call) = self.lower_witness_factory_call(callee, type_args, args, pos) {
             return call;
         }
@@ -1369,6 +1373,15 @@ impl Lowerer<'_> {
             function: Box::new(func),
             arguments: pos_args,
             named_arguments: named_args,
+        }
+    }
+
+    fn lower_attempt(&mut self, args: &[DartArg], pos: Position) -> Expr {
+        match args {
+            [DartArg { name: None, value }] => {
+                crate::desugar::arithmetic_attempt(self.lower_expr(value), pos)
+            }
+            _ => self.unlowered("attempt without one zero-argument function", pos),
         }
     }
 

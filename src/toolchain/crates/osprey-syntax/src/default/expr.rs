@@ -94,6 +94,12 @@ impl Lowerer<'_> {
                     .child_by_field_name("deadline")
                     .map(|value| Box::new(self.lower_expr(value))),
             },
+            "try_expression" => crate::desugar::arithmetic_try(
+                self.lower_expr_field(node, "body"),
+                node.child_by_field_name("cleanup")
+                    .map(|cleanup| self.lower_expr(cleanup)),
+                self.pos(node),
+            ),
             "yield_expression" => {
                 Expr::Yield(self.first_named(node).map(|n| Box::new(self.lower_expr(n))))
             }

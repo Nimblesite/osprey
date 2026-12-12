@@ -162,6 +162,11 @@ pub(crate) enum MlExpr {
         body: Box<MlExpr>,
         deadline: Option<Box<MlExpr>>,
     },
+    Try {
+        body: Box<MlExpr>,
+        cleanup: Option<Box<MlExpr>>,
+        pos: Position,
+    },
     /// `perform Effect.op arg…` — perform an effect operation with
     /// whitespace-applied arguments ([FLAVOR-ML-EFFECT]).
     Perform {

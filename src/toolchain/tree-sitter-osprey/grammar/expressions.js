@@ -16,6 +16,7 @@ module.exports = {
       $.handler_value_expression,
       $.kernel_expression,
       $.select_expression,
+      $.try_expression,
       $.ternary_expression,
       $.binary_expression,
       $.unary_expression,
@@ -28,6 +29,12 @@ module.exports = {
     prec.dynamic(2, seq('match', field('value', $.expression), '{', repeat($.match_arm), '}')),
 
   match_arm: ($) => seq(field('pattern', $.pattern), '=>', field('body', $.expression)),
+
+  // [ARITH-CHECKED] Capture arithmetic under comparisons but leave `?:` outside.
+  try_expression: ($) => prec.right(PREC.try, seq('try', choice(
+    field('body', $.expression),
+    seq(field('body', $.block), 'finally', field('cleanup', $.block)),
+  ))),
 
   // Populist Default-flavor conditional [GRAMMAR-IF-ELSE]
   // (Kotlin/Swift/Rust shape). Osprey is

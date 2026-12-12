@@ -63,14 +63,7 @@ impl Lowerer<'_> {
     /// `mask E { body }`. A lone value in the braces is the body itself, as
     /// in ML layout.
     pub(super) fn lower_mask(&self, node: Node<'_>) -> Expr {
-        let body = match self.lower_expr_field(node, "body") {
-            Expr::Block {
-                statements,
-                value,
-                position,
-            } => crate::desugar::block(statements, value, position),
-            body => body,
-        };
+        let body = crate::desugar::normalize_block(self.lower_expr_field(node, "body"));
         Expr::Mask {
             effect: self.mentioned_effect(node),
             body: Box::new(body),

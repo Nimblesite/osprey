@@ -173,6 +173,10 @@ declare function handle<E, T = any>(arms: Arms<E>, body: () => T): T;
 declare function handleStatic<E, T = any>(arms: Arms<E>, body: () => T): T;
 /** Resume the performer of a control operation with `value`. */
 declare function resume(value?: unknown): any;
+/** Run a thunk and turn its first arithmetic fault into a typed failure. */
+declare function attempt<T>(work: () => T): Result<T, ArithFault>;
+type ArithKind = { readonly kind: "overflow" | "divideByZero" | "remainderByZero" };
+interface ArithFault { readonly kind: ArithKind; }
 /** The integer and float arithmetic policy every program has. */
 interface Arith extends Effect {
   overflow(op: string, lhs: int, rhs: int, wrapped: int): int;

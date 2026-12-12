@@ -6,6 +6,38 @@ use super::{
 use crate::ml::cst::{MlSelectArm, MlSelectOperation};
 
 impl Parser<'_> {
+    /// [ARITH-CHECKED] A prefix over every binary operator except `?:`.
+    pub(in crate::ml) fn try_expr(&mut self) -> MlExpr {
+        let pos = self.pos();
+        self.advance();
+        let layout = matches!(self.peek(), TokKind::Indent);
+        let (body, cleanup) = if layout {
+            let body = self.body_after_eq();
+            (body, self.try_finally())
+        } else {
+            (self.expr(super::ELVIS_BP + 1), None)
+        };
+        MlExpr::Try {
+            body: Box::new(body),
+            cleanup,
+            pos,
+        }
+    }
+
+    fn try_finally(&mut self) -> Option<Box<MlExpr>> {
+        let end = self.i;
+        self.skip_separators();
+        if !matches!(self.peek(), TokKind::Ident(word) if word == "finally") {
+            self.i = end;
+            return None;
+        }
+        self.advance();
+        if !matches!(self.peek(), TokKind::Indent) {
+            self.error("Indent the cleanup on the lines following `finally`.");
+        }
+        Some(Box::new(self.body_after_eq()))
+    }
+
     /// Whether the cursor stands on `()` and, if so, consumes it — the unit
     /// argument (`op ()`, `resume ()`), never application to unit.
     fn eat_unit_args(&mut self) -> bool {

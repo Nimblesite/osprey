@@ -223,6 +223,9 @@ impl Lowerer<'_> {
         if name == "perform" {
             return self.perform(node).map(Some);
         }
+        if name == "attempt" && self.lookup(name).is_none() {
+            return self.attempt(node).map(Some);
+        }
         if name != "resume" {
             return self.fiber_intrinsic(node, name);
         }
@@ -231,6 +234,17 @@ impl Lowerer<'_> {
             return self.unsupported(node);
         }
         Ok(Some(Expr::Resume(args.into_iter().next().map(Box::new))))
+    }
+
+    fn attempt(&mut self, node: Node<'_>) -> Result<Expr> {
+        let (args, named) = self.arguments(Self::field(node, "arguments")?)?;
+        match (<[Expr; 1]>::try_from(args), named.is_empty()) {
+            (Ok([work]), true) => Ok(crate::desugar::arithmetic_attempt(work, position(node))),
+            _ => Err(Self::error(
+                node,
+                "Pass one zero-argument function to `attempt`.",
+            )),
+        }
     }
 
     fn perform(&mut self, node: Node<'_>) -> Result<Expr> {

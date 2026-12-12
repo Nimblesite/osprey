@@ -26,7 +26,7 @@
 ] @keyword
 
 [
-  "spawn" "yield" "await" "send" "recv"
+  "spawn" "yield" "await" "send" "recv" "try"
 ] @keyword.control
 
 ; --- Operators ---

@@ -132,6 +132,7 @@ const MINUS_OP: &str = "-";
 /// ([PATTERN-RESULT-DEFAULT]). Right-associative and binding below everything
 /// else, so `1 + 2 ?: 0` groups as `(1 + 2) ?: 0`.
 pub(super) const ELVIS_OP: &str = "?:";
+const ELVIS_BP: u8 = 1;
 
 /// Binding powers, mirroring the Default grammar's precedence table so equal
 /// programs in either flavor produce the same canonical AST (higher binds
@@ -140,7 +141,7 @@ pub(super) const ELVIS_OP: &str = "?:";
 /// structurally.
 fn infix_bp(op: &str) -> Option<u8> {
     let bp = match op {
-        ELVIS_OP => 1,
+        ELVIS_OP => ELVIS_BP,
         "||" => 2,
         "&&" => 3,
         "==" | "!=" | "<" | ">" | "<=" | ">=" => 4,

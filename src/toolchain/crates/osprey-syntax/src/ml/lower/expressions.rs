@@ -87,6 +87,11 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             body: Box::new(lower_expr(*body)),
             deadline: deadline.map(|budget| Box::new(lower_expr(*budget))),
         },
+        MlExpr::Try { body, cleanup, pos } => crate::desugar::arithmetic_try(
+            lower_expr(*body),
+            cleanup.map(|expr| lower_expr(*expr)),
+            pos,
+        ),
         MlExpr::Perform {
             effect,
             operation,

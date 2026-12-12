@@ -6,10 +6,13 @@
 //! Stating the shape once here is what makes that true by construction rather
 //! than by review.
 
-use osprey_ast::{Expr, MatchArm, Pattern, Stmt, TypeExpr};
+use osprey_ast::{
+    Expr, FieldAssignment, HandlerArm, MatchArm, Parameter, Pattern, Position, Stage, Stmt,
+    TypeExpr,
+};
 
 /// The built-in `Result` constructors. Their payload binds by ROLE — `value`
-/// carries the success payload, `message` the error text — rather than by
+/// carries the success payload, `error` the failure payload — rather than by
 /// column, so they are the one constructor pattern whose binders stay in
 /// `fields` in both flavors.
 const RESULT_OK: &str = "Success";
@@ -139,6 +142,80 @@ fn bool_arm(matches: bool, body: Expr) -> MatchArm {
     }
 }
 
+/// [ARITH-CHECKED] One sealed handler for every surface of checked arithmetic.
+pub(crate) fn arithmetic_try(body: Expr, cleanup: Option<Expr>, position: Position) -> Expr {
+    let arms = osprey_ast::ARITH_FAULT_OPERATIONS
+        .into_iter()
+        .map(try_arm)
+        .collect();
+    let value = "$arithValue";
+    let complete = Expr::Lambda {
+        parameters: vec![Parameter {
+            name: value.to_owned(),
+            ty: None,
+            inline_constraint: false,
+        }],
+        return_type: None,
+        body: Box::new(result_variant(RESULT_OK, "value", value)),
+        position: None,
+    };
+    Expr::Handler {
+        stage: Stage::Dynamic,
+        effect: osprey_ast::ARITH_EFFECT.to_owned(),
+        arms,
+        return_clause: Some(Box::new(complete)),
+        finally: cleanup.map(|expr| Box::new(normalize_block(expr))),
+        body: Box::new(normalize_block(body)),
+        position: Some(position),
+    }
+}
+
+/// `attempt(work)` runs the thunk under the same sealed handler as `try`.
+pub(crate) fn arithmetic_attempt(work: Expr, position: Position) -> Expr {
+    let body = match work {
+        Expr::Lambda {
+            parameters,
+            return_type: None,
+            body,
+            ..
+        } if parameters.is_empty() => *body,
+        work => Expr::call(work, Vec::new()),
+    };
+    arithmetic_try(body, None, position)
+}
+
+fn try_arm(operation: &str) -> HandlerArm {
+    let fault = osprey_ast::TRY_FAULT_BINDER;
+    HandlerArm {
+        operation: operation.to_owned(),
+        params: vec![fault.to_owned()],
+        body: result_variant(RESULT_ERR, "error", fault),
+        position: None,
+    }
+}
+
+fn result_variant(variant: &str, field: &str, binder: &str) -> Expr {
+    Expr::TypeConstructor {
+        name: variant.to_owned(),
+        type_args: Vec::new(),
+        fields: vec![FieldAssignment {
+            name: field.to_owned(),
+            value: Expr::Identifier(binder.to_owned()),
+        }],
+    }
+}
+
+pub(crate) fn normalize_block(expr: Expr) -> Expr {
+    match expr {
+        Expr::Block {
+            statements,
+            value,
+            position,
+        } => block(statements, value, position),
+        expr => expr,
+    }
+}
+
 /// A layout block: its statements and trailing value. A block with no
 /// statements IS its value — an ML layout body and a Default `handle` region
 /// lower to one node ([FLAVOR-IR-EQUIV]). Braces the user wrote are not layout
@@ -146,7 +223,7 @@ fn bool_arm(matches: bool, body: Expr) -> MatchArm {
 pub(crate) fn block(
     statements: Vec<Stmt>,
     value: Option<Box<Expr>>,
-    position: Option<osprey_ast::Position>,
+    position: Option<Position>,
 ) -> Expr {
     match (statements.is_empty(), value) {
         (true, Some(value)) => *value,
@@ -160,7 +237,7 @@ pub(crate) fn block(
 
 /// Preserve an executable expression's source anchor without adding work.
 /// Implements [TESTING-COVERAGE-CODEGEN]; position-blind rendering erases this scope.
-pub(crate) fn positioned(value: Expr, position: Option<osprey_ast::Position>) -> Expr {
+pub(crate) fn positioned(value: Expr, position: Option<Position>) -> Expr {
     Expr::Block {
         statements: Vec::new(),
         value: Some(Box::new(value)),

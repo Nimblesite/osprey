@@ -45,6 +45,7 @@ impl Lowerer<'_> {
                 "`perform<E>()` must call one of the effect's operations. Write it as `perform<E>().op(…)`.",
             )),
             callee if self.ambient(callee, "resume") => self.resume(call).map(Some),
+            callee if self.ambient(callee, "attempt") => self.attempt(call).map(Some),
             callee if self.ambient(callee, "handler") => {
                 self.handler(call, Stage::Dynamic).map(Some)
             }
@@ -62,6 +63,13 @@ impl Lowerer<'_> {
     /// Whether `callee` is the ambient name `name`, not a local.
     fn ambient(&self, callee: &Expression<'_>, name: &str) -> bool {
         matches!(callee, Expression::Identifier(id) if id.name.as_str() == name && !self.bound_in_function(name))
+    }
+
+    fn attempt(&mut self, call: &CallExpression<'_>) -> Result<Expr> {
+        let Ok([work]) = <[Expr; 1]>::try_from(self.arguments(&call.arguments)?) else {
+            return Err(self.error(call.span, "Pass one zero-argument function to `attempt`."));
+        };
+        Ok(crate::desugar::arithmetic_attempt(work, self.at(call.span)))
     }
 
     /// The effect `E` of `perform<E>`, `handler<E>` or `handle<E>`.

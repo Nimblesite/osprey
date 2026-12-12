@@ -209,6 +209,10 @@ pub fn generated_name(role: &str, index: usize) -> String {
 /// The compiler-declared arithmetic effect, in scope in every program and
 /// never redeclarable. Implements [ARITH-EFFECT-OPS].
 pub const ARITH_EFFECT: &str = "Arith";
+/// The internal operation for each arithmetic fault kind ([ARITH-EFFECT-OPS]).
+pub const ARITH_FAULT_OPERATIONS: [&str; 3] = ["overflow", "divideByZero", "remainderByZero"];
+/// The generated arm parameter of `try` ([ARITH-CHECKED]).
+pub const TRY_FAULT_BINDER: &str = "$arithFault";
 
 /// The generated payload binder of the `Success` arm that `result ?: fallback`
 /// desugars to ([PATTERN-RESULT-DEFAULT]). It is named here, rather than inside
