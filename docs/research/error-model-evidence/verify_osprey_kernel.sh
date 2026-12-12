@@ -20,7 +20,6 @@ done
 
 python3 -u - "$root" "$tools" "$here" "$build" <<'PY'
 import os, re, subprocess, sys, pathlib, time
-from concurrent.futures import ThreadPoolExecutor
 
 root = pathlib.Path(sys.argv[1])
 tools = pathlib.Path(sys.argv[2])
@@ -56,53 +55,39 @@ def check_module(mod: str, src: pathlib.Path, require_zero_axioms: bool, backend
     thms = public_theorems(src)
     assert thms, f"No public theorems in {src}"
 
-    def export_one(thm):
-        nd = build / f"{thm}.ndjson"
-        p = subprocess.run([exporter, mod, "--", thm], env=env, capture_output=True, text=True, check=True)
-        nd.write_text(p.stdout)
-        return thm, nd
+    certificate = build / f"{mod}.ndjson"
+    with certificate.open("w") as output:
+        subprocess.run([exporter, mod, "--", *thms], env=env, stdout=output, check=True, timeout=300)
 
-    with ThreadPoolExecutor(max_workers=8) as ex:
-        exported = list(ex.map(export_one, thms))
-
-    total_replays = 0
     axioms_seen = set()
     for backend in backends:
-        def replay_one(item):
-            thm, nd = item
-            if backend == "wasm":
-                c = subprocess.run(
-                    ["node", "--stack-size=4096", str(root / "scripts/proof/proof-batch-wasm.mjs"),
-                     str(root / "target/proof/openai/check-batch.wasm"), str(build)],
-                    input=f"{thm}.ndjson\t{thm}\n", capture_output=True, text=True
-                )
-            else:
-                c = subprocess.run(
-                    [str(root / f"target/proof/openai/check-batch.{backend}")],
-                    input=f"{nd}\t{thm}\n", capture_output=True, text=True
-                )
-            out = c.stdout.strip()
+        if backend == "wasm":
+            command = ["node", "--stack-size=4096", str(root / "scripts/proof/proof-batch-wasm.mjs"),
+                       str(root / "target/proof/openai/check-batch.wasm"), str(build)]
+            path = certificate.name
+        else:
+            command = [str(root / f"target/proof/openai/check-batch.{backend}")]
+            path = certificate
+        request = f"batch\t{path}\t{','.join(thms)}\n"
+        try:
+            completed = subprocess.run(command, input=request, capture_output=True, text=True, timeout=300)
+        except subprocess.TimeoutExpired:
+            sys.exit(f"FAIL [{backend}] {mod}: proof replay exceeded 300 seconds")
+        lines = completed.stdout.splitlines()
+        if completed.returncode != 0 or len(lines) != len(thms):
+            sys.exit(f"FAIL [{backend}] {mod}: expected {len(thms)} theorem results, got {len(lines)}\n"
+                     f"{completed.stdout}{completed.stderr}")
+        for thm, line in zip(thms, lines, strict=True):
             prefix = f"PASS {thm} | axioms: "
-            if c.returncode != 0 or not out.startswith(prefix):
-                return thm, False, out or c.stderr.strip()
-            ax = out[len(prefix):].strip()
-            ax_set = {x.strip() for x in ax.split(",") if x.strip()}
-            if require_zero_axioms and ax != "none":
-                return thm, False, f"expected axioms: none, got: {ax}"
-            if not ax_set.issubset(ALLOWED_AXIOMS):
-                return thm, False, f"disallowed axiom: {ax}"
-            return thm, True, ax
-
-        with ThreadPoolExecutor(max_workers=8) as ex:
-            results = list(ex.map(replay_one, exported))
-        bad = [r for r in results if not r[1]]
-        if bad:
-            for thm, _, msg in bad:
-                print(f"FAIL [{backend}] {thm}: {msg}", file=sys.stderr)
-            sys.exit(1)
-        for _, _, ax in results:
-            axioms_seen.add(ax)
-        total_replays += len(results)
+            if not line.startswith(prefix):
+                sys.exit(f"FAIL [{backend}] {thm}: {line}")
+            axioms = line[len(prefix):]
+            if require_zero_axioms and axioms != "none":
+                sys.exit(f"FAIL [{backend}] {thm}: expected axioms: none, got: {axioms}")
+            if not set(axioms.split(", ")).issubset(ALLOWED_AXIOMS):
+                sys.exit(f"FAIL [{backend}] {thm}: disallowed axiom: {axioms}")
+            axioms_seen.add(axioms)
+    total_replays = len(thms) * len(backends)
     print(f"PASS {mod:28s}: {len(thms):2d}/{len(thms):2d} theorems x {len(backends)} Osprey kernels ({total_replays:3d} replays) | axioms={sorted(axioms_seen)}")
     return len(thms), total_replays
 
