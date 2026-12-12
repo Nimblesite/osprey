@@ -354,13 +354,12 @@ an abort from the body or a `once` arm before it resumes. Every
 abort releases every captured environment on its way out. On normal completion
 the return clause runs first.
 
-`[EFFECTS-FINALLY-TOTAL]` A `finally` clause performs no control operation (no
-unhandled abort or `once` in its row) and has no `div`, so cleanup never
-raises a second failure or blocks forever. Cleanup that can fault handles it
-inside the clause with `try`. A handler arm has no `div` either; `resume` is not
-charged to the arm. An unhandled control operation in the clause is a compile error naming it
-(model `finallyAdmissible` in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean);
-pinned by `finally_rule_matches_the_kernel_model`).
+`[EFFECTS-FINALLY-TOTAL]` The row of a `finally` clause excludes `div`
+and unhandled control operations. A compile error names any unhandled control
+operation. Cleanup can handle arithmetic faults locally with `try`. A handler
+arm also excludes `div`; the resumed body's `div` belongs to the handler
+expression. See [`finallyAdmissible`](../../research/error-model-evidence/DocAuditProofs.lean)
+and `finally_rule_matches_the_kernel_model`.
 
 Nested finalizers execute inner to outer, once each.
 
@@ -519,9 +518,9 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 ## Declaring multiplicity — [MULTI-DECL]
 
-`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations. Independently, `replayable` may decorate either a value or control operation: the promise concerns repeating that operation when some enclosing continuation is replayed, not whether this operation captures a continuation itself. Control operations default to `once`. A value operation cannot claim `abort` or `many`; its normal return supplies one answer.
+`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
 
-`[MULTI-DECL-ABORT-RESULT]` An `abort` operation returns `never`, the bottom type with no values: it fits any expected type and nothing after it runs. Declaring any other result is a compile error naming the operation and the type written. The call lowers with no returning edge. Users may declare abort effects, with any payload type (model `declError` in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean): `abort_result_not_never_rejected`, `accepted_abort_returns_never`, `result_rule_only_for_abort`, `modifier_errors_take_precedence`; pinned by `abort_result_rule_matches_the_kernel_model`).
+`[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. See the [`declError` kernel model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) and `abort_result_rule_matches_the_kernel_model`.
 
 ## Handler obligations — [MULTI-HANDLE]
 
@@ -660,6 +659,8 @@ The [archived examples](../../research/error-model-evidence/probes/probe_many_ac
 
 ## References — [STAGE-RESEARCH]
 
+- [Plotkin and Pretnar, *Handling Algebraic Effects*, LMCS 2013](https://arxiv.org/abs/1312.1399). Exception operations discard the continuation, and a handler's return clause answers normal completion.
+- [Xie and Leijen, *Generalized Evidence Passing for Effect Handlers*, ICFP 2021](https://doi.org/10.1145/3473576). Evidence passing for dispatch to the active handler.
 - [Koka handbook: effect handlers](https://koka-lang.github.io/koka/doc/book.html#sec-handlers): operation modes, handler abstraction, masking, reusable resumptions and finalization.
 - [OCaml Effect.Deep](https://ocaml.org/manual/5.3/api/Effect.Deep.html): typed handlers and affine continuations.
 - [Effekt handlers](https://effekt-lang.org/docs/concepts/effect-handlers): scoped capability interpretation.

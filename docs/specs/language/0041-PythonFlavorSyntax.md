@@ -121,7 +121,7 @@ def product(a, b, rows, inner, cols):
 
 `@effect` and `@static_effect` make the class an Osprey dynamic/static `Stmt::Effect`, not a record. Operation signatures have complete types and an exact `...` body; no receiver is added. Empty field lists and generic binders retain their existing meaning. `perform(E.op(args))` lowers directly to `Expr::Perform`: its argument is an operation reference with argument syntax, not an ordinary function call evaluated first.
 
-Operations are value-mode by default. `@control` declares control mode; `@abort` (`-> NoReturn` or `-> Never`) and `@once` record multiplicity, and `@many` and `@replayable` are rejected ([MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)). Handler arms and `finally` clauses must be total (no `div`); `finally` performs no control operation ([`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean) `admissible_finalizer_never_suspends`, `admissible_finalizer_is_total`).
+Operations are value-mode by default. `@control` declares control mode, and `@abort` and `@once` record multiplicity. An `@abort` result is spelled `-> NoReturn` or `-> Never` ([Python typing specification](https://typing.python.org/en/latest/spec/special-types.html#never), [MULTI-DECL-ABORT-RESULT](0017-AlgebraicEffects.md#declaring-multiplicity--multi-decl)). `@many` and `@replayable` are rejected ([MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)). Handler arms and `finally` use the [shared totality rules](0017-AlgebraicEffects.md#finalization-effects-finalization).
 
 ## Handlers — [FLAVOR-PYTHON-HANDLER]
 

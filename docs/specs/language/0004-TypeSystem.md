@@ -404,7 +404,7 @@ Primitive spellings are case-sensitive.
 | `string`         | UTF-8 encoded                                                      |
 | `bool`           | `true` \| `false`                                                  |
 | `Unit`           | The single value `()`; the return type of a function with no result|
-| `never`          | Bottom type with no values, returned by `control abort -> never` ([MULTI-DECL-ABORT-RESULT](0017-AlgebraicEffects.md#declaring-multiplicity--multi-decl)). `[TYPE-NEVER-BOTTOM]` It fits every slot without deciding it: in `max(n, perform Fail.fail("no"))` the other argument makes the type `int`; a type variable only `never` reaches is `never` when the function returns it, and stays generic when a parameter mentions it (model `assignAll` in [`MultiDeferredAndUseProofs.lean`](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean): `never_elements_change_nothing`, `bottom_in_a_parameter_generalizes`) |
+| `never`          | [Bottom type](#the-never-type--type-never-bottom) with no values |
 | `any`            | A value of any type, read by matching on its type or its fields ([TYPE-ANY](#the-any-type--type-any)) |
 | `Result<T, E>`   | Error-handling sum type ([ERR-RESULT](#resultt-e--err-result)) |
 | `Option<T>`      | Optional value `Some { value: T } \| None` ([ERR-RESULT](#resultt-e--err-result)) |
@@ -413,6 +413,24 @@ Primitive spellings are case-sensitive.
 | `Iterator<T>`    | Opaque range pipeline (see [Iterators](0010-LoopConstructsAndFunctionalIterators.md)) |
 
 Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is checked: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+
+### The `never` type — [TYPE-NEVER-BOTTOM]
+
+A `never` expression fits any expected type and leaves an open type variable undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. The [kernel model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) checks this with `never_elements_change_nothing`, `bottom_only_returned_is_never` and `bottom_in_a_parameter_generalizes`. For the bottom type and algorithmic typing, see [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
+
+Here `7` fixes `choose`'s shared argument type to `int`. Evaluating the abort argument leaves the call and the handler supplies `-1`.
+
+```osprey
+effect Refuse { control abort refuse: fn(string) -> never }
+
+fn choose(flag, left, right) = if flag { left } else { right }
+fn recover(fail) = {
+    handle Refuse { refuse _ => -1 }
+    if fail { choose(true, 7, perform Refuse.refuse("missing")) } else { 7 }
+}
+
+print("${recover(false)}, ${recover(true)}") // 7, -1
+```
 
 ### Sized numeric types — [TYPE-NUMERIC-SIZED]
 
