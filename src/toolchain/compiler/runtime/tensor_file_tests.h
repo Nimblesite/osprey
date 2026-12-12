@@ -207,6 +207,22 @@ static void t_tensor_malformed_files(const TensorLoader *t) {
   expect_errno(prefix, ENOENT);
 }
 
+// Untrusted safetensors data_offsets near INT64_MAX must fail cleanly rather
+// than overflowing `data_start + begin` or `data_start + end` (OF-19, #556).
+static void t_tensor_offset_overflow(const TensorLoader *t) {
+  static const char *const headers[2] = {
+      "{\"a\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[9223372036854775800,9223372036854775804]}}",
+      "{\"a\":{\"dtype\":\"F32\",\"shape\":[1],\"data_offsets\":[0,9223372036854775804]}}",
+  };
+  for (size_t i = 0; i < 2; i++) {
+    unsigned char image[256] = {0};
+    size_t n = strlen(headers[i]);
+    put_u64(image, (uint64_t)n);
+    memcpy(image + 8, headers[i], n);
+    refuses_file(t, image, 8 + n, "data_offsets overflow the file offset range");
+  }
+}
+
 // The whole contract, over one loader.
 static void t_tensor_loader(const TensorLoader *t) {
   t_whitespace_header(t);
@@ -216,6 +232,7 @@ static void t_tensor_loader(const TensorLoader *t) {
   t_tensor_entry_errors(t, path);
   (void)unlink(path);
   t_tensor_malformed_files(t);
+  t_tensor_offset_overflow(t);
 }
 
 #endif
