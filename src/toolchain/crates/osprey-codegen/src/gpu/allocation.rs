@@ -80,7 +80,26 @@ impl Operation {
         self.reject(cg, &failed);
     }
 
-    pub(super) fn status(&self, cg: &mut Codegen, status: &str) {
+    pub(super) fn launch_status(&self, cg: &mut Codegen, status: &str) -> Result<()> {
+        let other = cg.fresh_label();
+        // osprey_gpu_launch reports -1 minus the first failing lane's kind.
+        let faults = [-2, -3, -4].map(|code| (code, cg.fresh_label()));
+        let cases = faults
+            .iter()
+            .map(|(code, label)| format!("i32 {code}, label %{label}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        cg.emit(format!("switch i32 {status}, label %{other} [ {cases} ]"));
+        for ((_, label), operation) in faults.into_iter().zip(osprey_ast::ARITH_FAULT_OPERATIONS) {
+            cg.start_block(&label);
+            crate::effects::gen_arithmetic_request(cg, operation)?;
+        }
+        cg.start_block(&other);
+        self.status(cg, status);
+        Ok(())
+    }
+
+    fn status(&self, cg: &mut Codegen, status: &str) {
         let failed = cg.emit_reg(format!("icmp slt i32 {status}, 0"));
         self.reject(cg, &failed);
     }

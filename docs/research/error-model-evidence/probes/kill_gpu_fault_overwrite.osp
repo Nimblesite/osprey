@@ -1,10 +1,10 @@
 // Live Apple Metal vs host probe for 8edccd8f6's non-sticky GPU fault lowering: on 0.39.1
 // `x + MAX` overflowed to a fake `0` on the device, then the divide overwrote `FAULT_OVERFLOW`
 // with a zero-divisor fault (`gpu_device_lib.metal:12-15, 59-60`). Rules 2 and 10 keep the first
-// fault, so every backend reports `Overflow` and never divides. [ERR-MODEL-GAPS-GPU] also makes
-// it the same typed `ArithFault` on host and device; Metal still reports a backend string.
+// fault, so every backend reports `Overflow` and never divides. The final two
+// cases check the device dispatch's other arithmetic kinds [ERR-MODEL-GAPS-GPU].
 // [PROBE-GPU] host metal
-// [PROBE-EXPECT] run: GPU_INTDIV_FAULT: Overflow\nGPU_FDIV_FAULT: Overflow
+// [PROBE-EXPECT] run: GPU_INTDIV_FAULT: Overflow\nGPU_FDIV_FAULT: Overflow\nGPU_DIV_ZERO_FAULT: DivideByZero\nGPU_REM_ZERO_FAULT: RemainderByZero
 fn report(label, outcome) = match outcome {
     Success { value: Success { value: _ } } => print("${label}_OK")
     Success { value: Failure { error } } => print("${label}_BACKEND: ${error}")
@@ -15,6 +15,8 @@ fn main() = match toGpu([1]) {
     Success { value: buf } => {
         report("GPU_INTDIV", try gpuMap(buf, fn(x) => intDiv(10, x + 9223372036854775807)))
         report("GPU_FDIV", try gpuMap(buf, fn(x) => 10 / (x + 9223372036854775807)))
+        report("GPU_DIV_ZERO", try gpuMap(buf, fn(x) => intDiv(4, wrapSub(x, 1))))
+        report("GPU_REM_ZERO", try gpuMap(buf, fn(x) => 4 % wrapSub(x, 1)))
     }
     Failure { error } => print("ALLOC_ERR: ${error}")
 }

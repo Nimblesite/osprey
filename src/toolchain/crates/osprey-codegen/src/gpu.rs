@@ -243,7 +243,7 @@ fn map_into(
         operation.allocated(cg, source);
     }
     let done = launch(cg, out)?;
-    operation.status(cg, &done);
+    operation.launch_status(cg, &done)?;
     let join = host_fallback(cg, &done);
     for source in sources {
         operation.readable(cg, source);
@@ -397,7 +397,7 @@ fn gpu_fold(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
         &r.acc,
         &r.len,
     )?;
-    operation.status(cg, &done);
+    operation.launch_status(cg, &done)?;
     let join = host_fallback(cg, &done);
     operation.readable(cg, &r.src);
     kernel_loop(cg, &r.src, &r.len, r.elem, |cg, arg, _| step(cg, &r, arg))?;
@@ -445,7 +445,7 @@ fn gpu_scan(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
         &r.len,
         Shape::Scan,
     )?;
-    operation.status(cg, &done);
+    operation.launch_status(cg, &done)?;
     let join = host_fallback(cg, &done);
     operation.readable(cg, &r.src);
     kernel_loop(cg, &r.src, &r.len, r.elem, |cg, arg, i| {
@@ -480,7 +480,7 @@ fn gpu_filter(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
         &len,
         Shape::Filter,
     )?;
-    operation.status(cg, &done);
+    operation.launch_status(cg, &done)?;
     let join = host_fallback(cg, &done);
     operation.readable(cg, &src);
     kernel_loop(cg, &src, &len, elem, |cg, arg, _i| {
