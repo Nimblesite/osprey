@@ -83,12 +83,12 @@ void test_keys_equal_strings(void) {
   CHECK(osprey_map_keys_equal(KS, skey(k1), skey("a")) == 0);
   CHECK(osprey_map_keys_equal(KS, skey(k_nul1), skey(k_nul2)) == 0);
   CHECK(osprey_map_keys_equal(KS, skey(k_nul1), skey("")) == 0);
-  OspreyMap *m0 = osprey_map_new(KS);
-  OspreyMap *m1 = osprey_map_set(m0, skey(k1), 11);
-  OspreyMap *m2 = osprey_map_set(m1, skey(k2), 22);
-  OspreyMap *m3 = osprey_map_set(m2, skey(k_short), 33);
-  OspreyMap *m4 = osprey_map_set(m3, skey(k_nul1), 44);
-  OspreyMap *m5 = osprey_map_set(m4, skey(k_nul2), 55);
+  OspreyMap *m0 = osprey_map_empty(KS);
+  OspreyMap *m1 = osprey_map_set_of(m0, skey(k1), 11, 0);
+  OspreyMap *m2 = osprey_map_set_of(m1, skey(k2), 22, 0);
+  OspreyMap *m3 = osprey_map_set_of(m2, skey(k_short), 33, 0);
+  OspreyMap *m4 = osprey_map_set_of(m3, skey(k_nul1), 44, 0);
+  OspreyMap *m5 = osprey_map_set_of(m4, skey(k_nul2), 55, 0);
   CHECK(osprey_map_length(m5) == 5);
   int64_t out = 0;
   CHECK(osprey_map_try_get(m5, skey(k1_dup), &out) == 1 && out == 11);
