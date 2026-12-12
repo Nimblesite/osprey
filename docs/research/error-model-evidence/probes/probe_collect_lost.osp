@@ -16,12 +16,12 @@ fn collectLost(work) = {
     print("value=${value} lost=${listLength(items)}")
 }
 
-fn risky(r: Result<int, string>) = match r {
+fn risky(r) = match r {
     Success { value } => value
-    Error { message } => {
+    Failure { error: message } => {
         perform LossyStr.lost(message)
         0
     }
 }
 
-fn main() = collectLost(fn() => wrapAdd(risky(Success { value: 40 }), risky(Error { message: "bad" })))
+fn main() = collectLost(fn() => wrapAdd(risky(Success { value: 40 }), risky(Failure { error: "bad" })))
