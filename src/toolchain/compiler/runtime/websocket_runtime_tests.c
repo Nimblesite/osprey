@@ -458,6 +458,7 @@ int main(void) {
   test_closed_peer_preserves_process();
   test_send_racing_close();
   test_broadcast_racing_stop();
+  test_listen_racing_stop();
   test_handle_validation();
   test_listen_bind_conflict();
   test_live_loopback_exchange();

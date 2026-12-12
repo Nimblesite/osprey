@@ -10,6 +10,7 @@
 
 #define WS_RACE_ROUNDS 2000
 #define WS_RACE_SLOT 2
+#define WS_RACE_LISTENS 200
 
 static void *ws_race_sender(void *arg) {
   atomic_int *started = arg;
@@ -86,6 +87,30 @@ static void test_broadcast_racing_stop(void) {
     assert(pthread_join(broadcaster, NULL) == 0);
     assert(websocket_servers[WS_RACE_SLOT] == NULL);
     assert(websocket_server_broadcast(WS_RACE_SLOT, "after stop") == -2);
+  }
+}
+
+// A listen racing a stop: the stop must see either no listener or a whole one,
+// so it never leaks the accept thread or frees the record under the listen.
+static void *ws_race_listener(void *arg) {
+  atomic_int *started = arg;
+  atomic_store(started, 1);
+  (void)websocket_server_listen(WS_RACE_SLOT);
+  return NULL;
+}
+
+static void test_listen_racing_stop(void) {
+  for (int round = 0; round < WS_RACE_LISTENS; round++) {
+    ws_race_publish_server();
+    websocket_servers[WS_RACE_SLOT]->port = test_port(12);
+    atomic_int started = 0;
+    pthread_t listener;
+    assert(pthread_create(&listener, NULL, ws_race_listener, &started) == 0);
+    while (!atomic_load(&started)) {
+    }
+    assert(websocket_stop_server(WS_RACE_SLOT) == 0);
+    assert(pthread_join(listener, NULL) == 0);
+    assert(websocket_server_listen(WS_RACE_SLOT) == -1);
   }
 }
 

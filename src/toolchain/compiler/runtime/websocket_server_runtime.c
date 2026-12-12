@@ -360,25 +360,25 @@ int64_t websocket_create_server(int64_t port, char *address, char *path) {
   return id;
 }
 
-// The server registered under `server_id`, or NULL for an id out of range or
-// a slot that holds none.
-static WebSocketServer *registered_server(int64_t server_id) {
+// The server registered under `server_id` with its mutex held, or NULL for an
+// id out of range or an empty slot. Lock order runtime_mutex -> server->mutex:
+// the record is pinned before the slot lock drops, so a racing stop waits for
+// the caller to unlock it (OF-22, #559).
+static WebSocketServer *pinned_server(int64_t server_id) {
   if (!valid_websocket_server_id(server_id)) {
     return NULL;
   }
   pthread_mutex_lock(&runtime_mutex);
   WebSocketServer *server = websocket_servers[server_id];
+  if (server) {
+    pthread_mutex_lock(&server->mutex);
+  }
   pthread_mutex_unlock(&runtime_mutex);
   return server;
 }
 
-// Start WebSocket server listening - returns 0 on success
-int64_t websocket_server_listen(int64_t server_id) {
-  WebSocketServer *server = registered_server(server_id);
-  if (!server) {
-    return -1;
-  }
-
+// Binds and starts the accept thread for a server whose mutex the caller holds.
+static int64_t listen_pinned(WebSocketServer *server) {
   // Create socket
   server->socket_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server->socket_fd < 0) {
@@ -428,22 +428,23 @@ int64_t websocket_server_listen(int64_t server_id) {
   return 0;
 }
 
+// Start WebSocket server listening - returns 0 on success
+int64_t websocket_server_listen(int64_t server_id) {
+  WebSocketServer *server = pinned_server(server_id);
+  if (!server) {
+    return -1;
+  }
+  int64_t result = listen_pinned(server);
+  pthread_mutex_unlock(&server->mutex);
+  return result;
+}
+
 // Broadcast message to all connections - returns number of connections sent to
 int64_t websocket_server_broadcast(int64_t server_id, char *message) {
   if (!message) {
     return -1;
   }
-  if (!valid_websocket_server_id(server_id)) {
-    return -2;
-  }
-  // Lock order runtime_mutex -> server->mutex: the record is pinned before the
-  // slot lock drops, so a racing stop waits for this broadcast (OF-22, #559).
-  pthread_mutex_lock(&runtime_mutex);
-  WebSocketServer *server = websocket_servers[server_id];
-  if (server) {
-    pthread_mutex_lock(&server->mutex);
-  }
-  pthread_mutex_unlock(&runtime_mutex);
+  WebSocketServer *server = pinned_server(server_id);
   if (!server) {
     return -2;
   }
@@ -495,7 +496,11 @@ int64_t websocket_stop_server(int64_t server_id) {
   if (!server) {
     return 0;
   }
+  // Wait out a listen or broadcast still holding the record, then read the
+  // state it left (OF-22, #559).
+  pthread_mutex_lock(&server->mutex);
   atomic_store(&server->is_listening, false);
+  pthread_mutex_unlock(&server->mutex);
   // SHUT DOWN before closing, or the join below never returns. A `close()`
   // does NOT interrupt a thread already blocked in `accept()` on Linux — the
   // descriptor goes away and the thread stays parked on it forever. macOS
