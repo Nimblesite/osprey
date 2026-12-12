@@ -5,8 +5,6 @@ title: "any (Type)"
 description: "An erased value whose fields are accessed through structural pattern matching."
 ---
 
-> Examples run on Osprey `0.39.2` (`Error { message }`). See [Error handling](/docs/error-handling/) for the upcoming `Failure` / `try` model.
-
 An `any` annotation erases a value's static type. Match its structure before accessing fields; direct arithmetic, calls and field access are rejected. Primitive runtime type tests and unchecked casts are not supported.
 
 ## Example
@@ -36,21 +34,21 @@ Erasing a record keeps its fields, including complete `Result` values. A record 
 
 ```osprey
 type Outcome = { answer: Result<int, string>, note: string }
-let original = Outcome { answer: Error { message: "saved" }, note: "first" }
+let original = Outcome { answer: Failure { error: "saved" }, note: "first" }
 let copied = original { note: "copy" }
 let erased: any = copied
 print(toString(erased))
-// { answer: Error(saved), note: copy }
+// { answer: Failure(saved), note: "copy" }
 ```
 
 ```osprey-ml
 type Outcome =
     answer: Result<int, string>
     note: string
-original = Outcome(answer = Error(message = "saved"), note = "first")
+original = Outcome(answer = Failure(error = "saved"), note = "first")
 copied = original(note = "copy")
 erased : any
 erased = copied
 print (toString erased)
-// { answer: Error(saved), note: copy }
+// { answer: Failure(saved), note: "copy" }
 ```
