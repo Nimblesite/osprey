@@ -130,26 +130,34 @@ pub(super) fn row_field(cg: &mut Codegen, record: Record<'_>, fname: &str) -> Op
     ))
 }
 
-/// Bind each named field of a matched candidate row: slot index comes from
-/// THAT row's layout order, and the loaded child box is bound as `any`,
-/// borrowing the scrutinee's storage exactly as a variant bind does.
-pub(super) fn bind_row_children(
+/// Capture each named field of a matched candidate row: slot index comes from
+/// THAT row's layout order, and each loaded `any` child box is matched against
+/// its field sub-pattern — testing type annotations, literals, nested rows, or
+/// alternatives and jumping to `failed` on mismatch (OF-18, #555).
+pub(super) fn capture_row_children(
     cg: &mut Codegen,
     payload: &str,
     row: &[String],
     fields: &[(String, Pattern)],
-) {
+    failed: &str,
+) -> Result<Vec<nested::Capture>> {
     let row_ty = crate::anybox::row_block_ty(row.len());
     let block = cg.emit_reg(format!("inttoptr i64 {payload} to {row_ty}*"));
+    let mut captured = Vec::new();
     for (fname, slot) in fields {
-        let binder = slot.slot_binder();
-        if binder.is_empty() {
+        if matches!(slot, Pattern::Wildcard) {
             continue;
         }
         let Some(idx) = row.iter().position(|n| n == fname) else {
             continue;
         };
         let child = crate::aggregate::load_field(cg, &row_ty, &block, idx, LType::Any);
-        bind_value(cg, binder.to_owned(), Value::new(child, LType::Any));
+        captured.extend(nested::capture(
+            cg,
+            Value::new(child, LType::Any),
+            slot,
+            failed,
+        )?);
     }
+    Ok(captured)
 }

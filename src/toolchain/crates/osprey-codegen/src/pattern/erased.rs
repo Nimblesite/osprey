@@ -5,7 +5,7 @@
 //! descriptor of that arm's type, and only then reads the payload word at
 //! that type. No arm ever reads a payload its descriptor has not proved.
 use super::nested::{guard, Capture};
-use super::{close_chain, emit_arm, finish_phi, literal::gen_eq, match_state};
+use super::{close_chain, finish_checked_arm, finish_phi, literal::gen_eq, match_state};
 use crate::anybox::{candidate_rows, desc_operand, descriptor, open_box, DescKey, Family, Open};
 use crate::builder::Codegen;
 use crate::error::CodegenError;
@@ -26,10 +26,11 @@ pub(super) fn gen_erased_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
                 for row in candidate_rows(cg, &names, *open) {
                     let cond = desc_is(cg, &desc_ptr, &DescKey::Row(row.clone()))?;
                     let next = cg.open_guard(&cond);
-                    emit_arm(cg, arm, &mut phi_in, |cg| {
-                        super::structural::bind_row_children(cg, &payload, &row, fields);
+                    let captured =
+                        super::structural::capture_row_children(cg, &payload, &row, fields, &next)?;
+                    finish_checked_arm(cg, arm, &mut phi_in, &next, false, |cg| {
+                        super::nested::bind(cg, captured)
                     })?;
-                    cg.start_block(&next);
                 }
             }
             pattern if is_checked(pattern) => {

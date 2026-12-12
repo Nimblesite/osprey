@@ -1,0 +1,7 @@
+ok 1 - single typed erased row fields narrow by runtime descriptor
+ok 2 - multi-field typed erased rows check every field descriptor
+ok 3 - open erased rows narrow typed fields and ignore extra fields
+ok 4 - nested record and list typed fields narrow inside erased rows
+ok 5 - erased row typed fields narrow inside Result payloads
+1..5
+# tests=5 passed=5 failed=0 skipped=0

@@ -388,8 +388,8 @@ fn row(
     Ok(captures)
 }
 
-/// A row over an erased box binds `any` children; the checker rejects a slot
-/// that would test one, so every slot here binds or ignores.
+/// A nested structural row over an erased box: verify the row and all nested
+/// field sub-patterns, then extract each bound name through the matched row.
 fn erased_row(
     cg: &mut Codegen,
     value: &Value,
@@ -416,10 +416,8 @@ fn erased_row(
         ],
     )?;
     guard(cg, &matches.operand, failed);
-    Ok(fields
-        .iter()
-        .map(|(_, slot)| slot.slot_binder())
-        .filter(|name| !name.is_empty())
-        .map(|name| Capture::Row(name.to_owned(), value.clone(), pattern.clone()))
+    Ok(osprey_ast::freevars::pattern_bindings(&pattern)
+        .into_iter()
+        .map(|name| Capture::Row(name, value.clone(), pattern.clone()))
         .collect())
 }
