@@ -667,6 +667,41 @@ theorem signed_bounded_ascent_terminates {w : Nat} (b : Signed w) (z : Nat) :
         exact signed_bounded_ascent_terminates b z k p.succ d
           (hb.trans (Nat.succ_add p.biased d).symm) (Nat.lt_of_succ_lt_succ h)
 
+def Signed.pred {w : Nat} (a : Signed w) : Signed w := ⟨a.biased - 1⟩
+
+def descendSigned {w : Nat} (b : Signed w) (z : Nat) : Nat → Signed w → Option Nat
+  | 0, _ => none
+  | k + 1, p => match b.lt p with
+    | true => descendSigned b z k p.pred
+    | false => some z
+
+theorem signed_bounded_descent_terminates {w : Nat} (b : Signed w) (z : Nat) :
+    ∀ k (p : Signed w), p.biased < k → Done (descendSigned b z k p)
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | k + 1, p, h => by
+    show Done (match Nat.blt b.biased p.biased with
+      | true => descendSigned b z k p.pred | false => some z)
+    cases hl : Nat.blt b.biased p.biased with
+    | false => exact ⟨z, rfl⟩
+    | true =>
+      cases hp : p.biased with
+      | zero =>
+        have hle : b.biased + 1 ≤ p.biased := Nat.le_of_ble_eq_true hl
+        rw [hp] at hle
+        exact absurd hle (Nat.not_succ_le_zero _)
+      | succ q =>
+        have hq : p.pred.biased = q := by show p.biased - 1 = q; rw [hp]; rfl
+        apply signed_bounded_descent_terminates b z k p.pred
+        rw [hq]
+        rw [hp] at h
+        exact Nat.lt_of_succ_lt_succ h
+
+/-- `b < p` keeps `p - 1` at or above the minimum: the biased value stays a
+    natural number, so the step never leaves the width from below. -/
+theorem signed_descent_step_fits_width {w : Nat} (p b : Signed w)
+    (hp : b.biased < p.biased) : p.pred.biased + 1 = p.biased :=
+  Nat.succ_pred_eq_of_pos (Nat.lt_of_le_of_lt (Nat.zero_le _) hp)
+
 /-- `p < b` and `b ≤ max` keep `p + 1` within the width, from the minimum up. -/
 theorem signed_step_fits_width {w : Nat} (p b : Signed w) (hp : p.biased < b.biased)
     (hb : b.biased ≤ 2 ^ w - 1) : p.succ.biased ≤ 2 ^ w - 1 :=
