@@ -333,8 +333,9 @@ fn an_executable_drops_a_helper_once_it_is_inlined() {
     );
 }
 
-/// The targets plan (generated-code performance): only the outlined cold fault functions reach the handler
-/// stack, so a checked operation adds one rarely taken branch to a hot function.
+/// The targets plan (generated-code performance): only the outlined cold fault functions reach the fault
+/// machinery (the handler stack or the fault exit), so a checked operation adds one rarely taken branch
+/// to a hot function.
 #[test]
 fn a_checked_operation_keeps_its_slow_path_out_of_line() {
     let module = optimised_ir(
@@ -344,13 +345,17 @@ fn a_checked_operation_keeps_its_slow_path_out_of_line() {
     assert!(functions.len() > 1, "{module}");
     let reaching = functions
         .iter()
-        .filter(|body| body.contains("@__osprey_handler_lookup"))
+        .filter(|body| {
+            ["@__osprey_handler_lookup", "@osp.arith.die("]
+                .iter()
+                .any(|fault| body.contains(fault))
+        })
         .collect::<Vec<_>>();
     assert!(!reaching.is_empty(), "{module}");
     for body in reaching {
         assert!(
-            body.contains("osp.arith.fault."),
-            "hot function reaches handlers:\n{body}"
+            body.lines().next().is_some_and(|signature| signature.contains("@osp.arith.")),
+            "hot function reaches the fault machinery:\n{body}"
         );
     }
     assert!(module.contains("cold"), "{module}");
