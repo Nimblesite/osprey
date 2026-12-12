@@ -37,5 +37,7 @@
 444:3: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
 445:3: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
 446:3: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
+456:3: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
+457:3: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
 186:3: At program entry, a function value is called whose effects cannot be tracked. Call the named function directly, or keep it in a binding Osprey can follow.
 23:0: An `extern` cannot take or return a `DaemonToken`: only `main(daemon: DaemonToken)` receives one. Pass the token down from `main` instead.

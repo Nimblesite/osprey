@@ -445,3 +445,13 @@ fn coiled() = await(spawn unroll(Coil { u: unroll }))
 fn ringed() = await(spawn turn(Ring { next: Link { step: turn } }))
 fn crated() = await(spawn unpack(Crate { payload: Holder { hold: unpack } }))
 fn tooled() = await(spawn useTool(Tool { apply: bump }))
+
+// The same knot through a `let` copy of the field and through a generic helper.
+fn hand(h, x) = h(x)
+fn letCoil(f: Coil) -> int = {
+    let g = f.u
+    g(f)
+}
+fn handCoil(f: Coil) -> int = hand(f.u, f)
+fn lettered() = await(spawn letCoil(Coil { u: letCoil }))
+fn handed() = await(spawn handCoil(Coil { u: handCoil }))
