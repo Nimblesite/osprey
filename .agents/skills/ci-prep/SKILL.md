@@ -71,6 +71,12 @@ While checks run, review the diff (`git diff origin/main...HEAD`) yourself:
 - 🚫 Test weakening is a regression: deleted or skipped tests, dropped assertions, loosened goldens, lowered thresholds, relaxed gates.
 - 📢 Post confirmed regressions on TMC with file:line and owner; fix yours with a red test first.
 
+## 🎲 CRITICAL: kill flake, cut runtime
+
+🛑 **Flake causes the most delays.** Every intermittent failure is a bug: find the nondeterminism (timing, ordering, shared ports or temp files, wall clocks, unsynchronised threads) and remove it. ❌ reruns, ❌ "unrelated flake", ❌ longer timeouts as the fix.
+
+⚡ Cut runtime wherever it weakens no test: parallelise, cache, drop duplicate runs, shrink sleeps into readiness waits. ❌ fewer cases, assertions or permutations.
+
 ## 📈 Leave it better (no detours)
 
 All things being equal, and only where it costs no detour from green CI, nudge each fix toward:
@@ -112,3 +118,7 @@ Once everything passes locally:
 - Every CI command ran locally and passed.
 - No regressions or weakened tests in the diff.
 - All fixes committed (and CI green, if correcting a failure).
+
+## 🗣️ Final answer: is it CI-ready?
+
+End with your own words, not a checklist: **are you confident this branch gets through every CI check?** Say yes or no, why, and what risk is left (flake, a platform you could not run, an unverified job). If the answer is no, you are not done: fix it, then ask again.
