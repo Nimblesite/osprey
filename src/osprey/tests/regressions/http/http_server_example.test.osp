@@ -20,22 +20,28 @@ fn jsonResponse(status, body) = HttpResponse {
 /// or -1 if the client never did. A refused slot stays an `Error` each reader reports.
 let goneAfter = Channel(1)
 
-/// Waits in 10 ms steps until the client of this request hangs up, for 5 s at most.
-fn waitGone(waits) = match httpClientGone() {
-    1 => waits
-    _ => match waits {
-        500 => -1
-        _ => {
+/// Waits in 10 ms steps until the client of this request hangs up, for 5 s at most,
+/// and answers how many waits passed. It counts down from 500, so the C callback
+/// provably ends.
+fn waitGone(left) = match httpClientGone() {
+    1 => wrapSub(500, left)
+    _ => match left > 0 {
+        true => {
             sleep(10)
-            waitGone(satAdd(waits, 1))
+            waitGone(wrapSub(left, 1))
         }
+        false => -1
     }
 }
 
-/// The slow route: reports through `goneAfter` when its client left.
+/// The slow route: reports through `goneAfter` when its client left. The send
+/// gives up after 1 s, so the callback cannot block on a full channel.
 fn slowRoute() = {
     match goneAfter {
-        Success { value } => send(value, waitGone(0))
+        Success { value } => {
+            let waits = waitGone(500)
+            check("gone report sent", "sent", select { send(value, waits) => "sent" timeout(1000) => "full" })
+        }
         Failure { error: message } => check("setup refused", "none", message)
     }
     jsonResponse(200, "{\"late\": true}")

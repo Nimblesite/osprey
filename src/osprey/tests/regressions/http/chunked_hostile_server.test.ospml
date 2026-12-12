@@ -44,9 +44,11 @@ statusFor path = match path
     "/404-plain" => 404
     _ => 200
 
-doubled (text, times) = match times
-    0 => text
-    _ => doubled ("${text}${text}", wrapSub times 1)
+(** Doubles `text` `times` times. The guard makes the descent provable, so the C
+    callback that builds the big bodies terminates. *)
+doubled (text, times) = match times > 0
+    true => doubled ("${text}${text}", wrapSub times 1)
+    false => text
 
 sixteenKib () = doubled ("x", 14)
 

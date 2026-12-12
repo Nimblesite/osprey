@@ -46,9 +46,11 @@ fn statusFor(path) = match path {
     _ => 200
 }
 
-fn doubled(text, times) = match times {
-    0 => text
-    _ => doubled("${text}${text}", wrapSub(times, 1))
+/// Doubles `text` `times` times. The guard makes the descent provable, so the C
+/// callback that builds the big bodies terminates.
+fn doubled(text, times) = match times > 0 {
+    true => doubled("${text}${text}", wrapSub(times, 1))
+    false => text
 }
 
 fn sixteenKib() = doubled("x", 14)
