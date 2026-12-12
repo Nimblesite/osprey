@@ -653,7 +653,7 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
   - **Untimed `spawn tieKnot()`:** typechecks `ok (3 statements)` (0 errors!) → runs and **aborts with `osprey: stack exhausted` (`EXIT=71`)**!
   - **`finally { let _ = f() }`:** typechecks `ok` (0 errors!) → runs and **aborts with `osprey: stack exhausted` (`EXIT=71`)**!
   - **C callback `extern fn takeCb(cb: fn() -> int) -> int ![]` (`takeCb(f)`):** typechecks **`ok (4 statements)`** (0 errors!)!
-- **Fix:** a lambda that captures a `mut` cell some assignment gives a lambda now carries `div` (`effect_rows/knots.rs`), so every cycle through a reassigned cell is `div`. The boundary validator also builds a handler body's environment from its arms' writes, as the row analysis does, so a cell an arm sets to divergent code is rejected when handed to C. `div_rejected_in_arms_finally_callbacks` (Default and ML) pins the untimed `spawn`, `finally`, relayed and C callback knots and an accepted `steady` control.
+- **Fix:** a lambda that captures a `mut` cell some assignment gives a lambda now carries `div` (`effect_rows/knots.rs`), so every cycle through a reassigned cell is `div`. The boundary validator also builds a handler body's environment from its arms' writes, as the row analysis does, so a cell an arm sets to divergent code is rejected when handed to C. `div_rejected_in_arms_finally_callbacks` (Default and ML) pins the untimed `spawn`, `finally`, relayed and C callback knots and an accepted `steady` control. `KnotProofs.lean` (`6ee4322aa`) proves the rule in the Osprey kernels.
 
 ---
 
