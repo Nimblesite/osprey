@@ -258,3 +258,17 @@ builtinSlots () =
     _ = spawnProcess "echo slot" spinningEvent
     server = httpCreateServer 8089 "127.0.0.1" ?: -1
     httpListen server spinningRequest ?: -1
+
+(** A piped call `n |> piped` is a self-call too, so its untimed `spawn` is
+    rejected. A parameter named like its function hides it from the body, so
+    `named` never calls itself and its `spawn` is accepted. *)
+piped : int -> int
+piped n = n |> piped
+
+named : int -> int
+named named = match named
+    0 => 0
+    _ => named
+
+pipedWorker () = await (spawn (piped 1))
+namedWorker () = await (spawn (named 1))

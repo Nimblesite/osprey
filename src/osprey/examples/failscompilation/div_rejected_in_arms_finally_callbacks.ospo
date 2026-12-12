@@ -395,3 +395,16 @@ fn builtinSlots() = {
     let server = httpCreateServer(8089, "127.0.0.1") ?: -1
     httpListen(server, spinningRequest) ?: -1
 }
+
+// A dotted call `n.dotted()` is a self-call too, so its untimed `spawn` is
+// rejected. A parameter named like its function hides it from the body, so
+// `named` never calls itself and its `spawn` is accepted.
+fn dotted(n: int) -> int = n.dotted()
+
+fn named(named: int) -> int = match named {
+    0 => 0
+    _ => named
+}
+
+fn dottedWorker() = await(spawn dotted(1))
+fn namedWorker() = await(spawn named(1))
