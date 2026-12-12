@@ -234,12 +234,12 @@ def cmp_op(scope: Types.Scope, op: Ir.Operation, kind: str, table: List[str]):
             return Failure(error=f"an {kind} without a predicate")
 
 
-def icmp(scope: Types.Scope, op: Ir.Operation):
+def icmp(scope, op):
     """`llvm.icmp` with the dialect's predicate number."""
     return cmp_op(scope, op, "icmp", PREDICATES)
 
 
-def fcmp(scope: Types.Scope, op: Ir.Operation):
+def fcmp(scope, op):
     """`llvm.fcmp` on `f64` operands with the dialect's predicate number."""
     if not is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
         return Failure(error="fcmp is only supported on f64")
@@ -295,7 +295,7 @@ def is_sprintf_i64(op: Ir.Operation):
         return is_ptr_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())) and is_ptr_type(unwrap_or(listGet(op.operand_types, 1), Ir.UnitAttr())) and is_i64_type(unwrap_or(listGet(op.operand_types, 2), Ir.UnitAttr()))
 
 
-def call(scope: Types.Scope, op: Ir.Operation):
+def call(scope, op):
     """`llvm.call` of a named callee, or through the function pointer in operand 0."""
     dst = "none" if isEmpty(op.results) else "(some " + unwrap_or(result(scope, op), "0") + ")"
     match Ir.symbol_attr(op.properties, "callee"):
