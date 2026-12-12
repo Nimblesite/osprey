@@ -1,0 +1,53 @@
+// osprey: flavor=typescript
+// [ERR-DEADLINE] The TypeScript twin of `div_rejected_in_arms_finally_callbacks.ospo`
+// for Landin's knot through mutation (OF-12): a handler arm reassigns a `let`
+// cell to a lambda that calls the cell, so no named function recurses.
+// `tieKnot` runs it under an untimed `spawn`, `knotFinally` in a `finally`
+// clause and `knotRelay` through a second lambda `relay` that reads the cell.
+// `steady` gives its cell a lambda that captures nothing, so it is accepted.
+interface Step extends Effect { step(): int; }
+interface Note extends Effect { note(line: string): void; }
+
+function tieKnot(): int {
+  let f = (): int => 0;
+  return handle<Step>({ step: () => { f = (): int => f(); return 0; } }, () => {
+    const _ = perform<Step>().step();
+    return f();
+  });
+}
+
+function knotRelay(): int {
+  let f = (): int => 0;
+  const relay = (): int => f();
+  return handle<Step>({ step: () => { f = (): int => relay(); return 0; } }, () => {
+    const _ = perform<Step>().step();
+    return f();
+  });
+}
+
+function steady(): int {
+  let f = (): int => 0;
+  return handle<Step>({ step: () => { f = (): int => 1; return 0; } }, () => {
+    const _ = perform<Step>().step();
+    return f();
+  });
+}
+
+function knotFinally(): void {
+  return handle<Note>({
+    note: (line) => { print(line); },
+    finally: () => { print(toString(tieKnot())); },
+  }, () => perform<Note>().note("knot"));
+}
+
+function knotted(): int {
+  return awaitFiber(spawn(() => tieKnot()));
+}
+
+function relayed(): int {
+  return awaitFiber(spawn(() => knotRelay()));
+}
+
+function settled(): int {
+  return awaitFiber(spawn(() => steady()));
+}
