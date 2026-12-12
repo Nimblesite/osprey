@@ -50,7 +50,7 @@ NOT be released while any handle to the fiber is still held.
 
 ## Fibers and C callbacks [ERR-FIBER]
 
-No abort or `once` operation crosses `spawn` or a C callback. A fiber can reify a fault as a `Result` and return it to its awaiter.
+No abort or `once` operation crosses `spawn` or a C callback. Each fiber has its own handlers, so a handler around the `spawn` or the `extern` call cannot answer one: a `spawn` body or a callback that still needs such an operation is a compile error, and handling it inside the body is accepted. A `spawn` body may still perform value operations, answered by the handlers it inherits; a callback C runs on a foreign thread starts with a fresh effect context ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)). A fiber can reify a fault as a `Result` and return it to its awaiter (model `spawnAdmissible` and `cCallbackAdmissible` in [`DocAuditProofs.lean`](../../research/error-model-evidence/DocAuditProofs.lean): `spawn_rejects_every_control_op`, `c_callback_rejects_control_and_div`; sources: Sivaramakrishnan et al., PLDI 2021, and Brachthäuser, Schuster and Ostermann, OOPSLA 2020, in [citations](../../research/error-model-evidence/citations.md)).
 
 ```osprey
 let share = spawn try intDiv(total, count)

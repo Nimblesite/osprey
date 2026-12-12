@@ -324,6 +324,27 @@ theorem bottom_in_a_parameter_generalizes : settle ⟨none, true⟩ false = none
 
 theorem decided_wins_over_bottom (t : Ty) (b r : Bool) : settle ⟨some t, b⟩ r = some t := rfl
 
+/-- The rule is one-way: a value is not a `never`. A slot already decided
+    `never` (a `-> never` result) refuses an `int` or a `string`, so
+    `fn f() -> never = 42` is rejected. -/
+theorem value_into_never_rejected (b : Bool) :
+    assign ⟨some .never, b⟩ .int = none ∧ assign ⟨some .never, b⟩ .str = none := ⟨rfl, rfl⟩
+
+/-- Binding one open variable to another (`carry_bottom` in `ctx/bottom.rs`)
+    keeps the lower bound and takes the decision of the target. -/
+def link (x y : Slot) : Slot := ⟨y.decided, x.bottom || y.bottom⟩
+
+theorem link_keeps_the_bottom (x y : Slot) (h : x.bottom = true) : (link x y).bottom = true := by
+  unfold link
+  rw [h]
+  rfl
+
+theorem linked_bottom_only_returned_is_never (x : Slot) (h : x.bottom = true) :
+    settle (link x ⟨none, false⟩) true = some .never := by
+  unfold link settle
+  rw [h]
+  rfl
+
 inductive IdentPos where
   | ordinaryBinding | operationName | controlModifier
 
