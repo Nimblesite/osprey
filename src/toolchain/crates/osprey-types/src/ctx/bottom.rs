@@ -52,6 +52,18 @@ impl InferCtx {
         }
     }
 
+    /// A declared binder is rigid ([TYPE-GENERICS-FN]): a `never` that flowed
+    /// into it decides nothing, so it generalizes as the binder instead of
+    /// settling to `never` (`fn fail<T>(m) -> T = perform E.abort(m)` stays
+    /// `forall T`, so `fail<string>(m)` holds).
+    pub(crate) fn keep_binders_open(&mut self, declared: &[Type]) {
+        for param in declared {
+            if let Type::Var(id) = self.apply(param) {
+                let _ = self.bottoms.remove(&id);
+            }
+        }
+    }
+
     /// Settle every bottom variable nothing decided.
     pub(super) fn settle_all_bottoms(&mut self) {
         for id in std::mem::take(&mut self.bottoms) {

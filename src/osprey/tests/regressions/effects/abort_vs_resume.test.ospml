@@ -193,12 +193,19 @@ guarded n = match n > 0
     true => "positive ${n}"
     false => perform Refuse.refuse "negative ${n}"
 listed n = [n, perform Refuse.refuse "list ${n}"]
+refuseAs<T> : string -> T ! Refuse
+refuseAs why = perform Refuse.refuse why
+pinned n = refuseAs<string> "pinned ${n}"
+inferred : int -> int ! Refuse
+inferred n = match n > 0
+    true => n
+    false => refuseAs "inferred ${n}"
 refused work =
     handle Refuse
         refuse why => "refused ${why}"
     "value ${work ()}"
 
-bottoms = [refused (\() => firstSum 3), refused (\() => lastMax 4), refused (\() => named 5), refused (\() => guarded 6), refused (\() => guarded (0 - 1)), refused (\() => toString (listed 7))]
+bottoms = [refused (\() => firstSum 3), refused (\() => lastMax 4), refused (\() => named 5), refused (\() => guarded 6), refused (\() => guarded (0 - 1)), refused (\() => toString (listed 7)), refused (\() => pinned 8), refused (\() => toString (inferred 9)), refused (\() => toString (inferred (0 - 2)))]
 print "bottoms: ${toString bottoms}"
 
 // Verify both continuation policies and their exact operation counts.
@@ -209,5 +216,5 @@ test "resuming completes while returning aborts the pipeline" (\() => exactArith
     recovered != aborted,
     stoppedAnswer == "stopped",
     halting 7 == "halted 7",
-    structuralEquals bottoms ["refused sum 3", "refused max 4", "refused name 5", "value positive 6", "refused negative -1", "refused list 7"]
+    structuralEquals bottoms ["refused sum 3", "refused max 4", "refused name 5", "value positive 6", "refused negative -1", "refused list 7", "refused pinned 8", "value 9", "refused inferred -2"]
 ])))

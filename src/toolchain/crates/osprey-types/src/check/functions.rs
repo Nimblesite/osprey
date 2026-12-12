@@ -246,6 +246,7 @@ impl Checker {
         let declared = env.declared_params(name);
         env.remove(name);
         self.reject_less_general(name, &declared, pos);
+        self.ctx.keep_binders_open(&declared);
         let mut scheme = self.generalize_with_obligations(env, &fun_ty);
         self.quantify_declared(env, &declared, &mut scheme);
         drop(

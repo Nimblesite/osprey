@@ -74,6 +74,9 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         cg.expression_type = enclosing;
         let mut value = value?;
         match inferred {
+            // A diverging value keeps its marker so every join drops it,
+            // whatever type the checker gave the call ([TYPE-NEVER-BOTTOM]).
+            _ if value.is_never() => {}
             Some(ty) if !osprey_types::has_type_var(&ty) => value.inferred_type = Some(ty),
             // A half-known type matters only where the value becomes an `any`
             // ([TYPE-ANY-REIFIED]).
