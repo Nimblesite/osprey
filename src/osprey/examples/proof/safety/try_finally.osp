@@ -1,0 +1,47 @@
+// [ERR-MODEL-GAPS-FINALLY] [IR-LEAN-SAFETY] Emitted `try { body } finally { cleanup }`
+// verified via ir_lean and Osprey's proof kernel across ARC, ownership, GC and wasm32.
+static effect Close {
+  mark: fn(int) -> Unit
+}
+
+fn tryWithCleanup(a: int, b: int) -> int = {
+  mut closed = 0
+  handle static Close {
+    mark code => { closed = wrapAdd(wrapMul(closed, 10), code) }
+  }
+  let res = try {
+    intDiv(a, b)
+  } finally {
+    perform Close.mark(1)
+  }
+  match res {
+    Success { value } => wrapAdd(wrapMul(value, 100), closed)
+    Failure { error: _ } => wrapAdd(-100, closed)
+  }
+}
+
+fn tryNestedCleanup(a: int, b: int) -> int = {
+  mut trail = 0
+  handle static Close {
+    mark code => { trail = wrapAdd(wrapMul(trail, 10), code) }
+  }
+  let outer = try {
+    let inner = try {
+      intDiv(a, b)
+    } finally {
+      perform Close.mark(1)
+    }
+    match inner {
+      Success { value } => value + 1
+      Failure { error: _ } => intDiv(a, b)
+    }
+  } finally {
+    perform Close.mark(2)
+  }
+  match outer {
+    Success { value } => wrapAdd(wrapMul(value, 100), trail)
+    Failure { error: _ } => wrapAdd(-100, trail)
+  }
+}
+
+fn main() = print("${tryWithCleanup(10, 2)} ${tryNestedCleanup(10, 2)}")

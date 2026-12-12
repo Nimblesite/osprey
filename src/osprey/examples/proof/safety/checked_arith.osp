@@ -3,6 +3,9 @@ fn safeAdd(a, b) = checkedAdd(a, b)
 fn safeSub(a, b) = checkedSub(a, b)
 fn safeMul(a, b) = checkedMul(a, b)
 fn safeSquare(a) = checkedMul(a, a)
+fn tryIntDiv(a: int, b: int) = try intDiv(a, b)
+fn tryIntRem(a: int, b: int) = try (a % b)
+fn tryFloatRem(a: float, b: float) = try (a % b)
 
 // [ERR-MODEL-SEVEN] Two checked operators as one expression: the first fault ends the
 // whole expression, and no operand is invented for the operator that failed.
@@ -33,8 +36,17 @@ fn main() = match safeAdd(1, 2) {
   Success { value } => match safeSub(value, 1) {
     Success { value: v2 } => match safeMul(v2, 3) {
       Success { value: v3 } => match safeSquare(v3) {
-        Success { value: v4 } => match tryMulAdd(v4, 1, 0) {
-          Success { value: v5 } => quoteCode(v5, 1, 1)
+        Success { value: v4 } => match tryIntDiv(v4, 2) {
+          Success { value: v4d } => match tryIntRem(v4d, 5) {
+            Success { value: v4r } => match tryFloatRem(5.0, 2.0) {
+              Success { value: _ } => match tryMulAdd(v4r, 1, 0) {
+                Success { value: v5 } => quoteCode(v5, 1, 1)
+                Failure { error: _ } => 0
+              }
+              Failure { error: _ } => 0
+            }
+            Failure { error: _ } => 0
+          }
           Failure { error: _ } => 0
         }
         Failure { error: _ } => 0
