@@ -1,4 +1,4 @@
-import FiberDeadline
+import FiberDeadlineService
 
 /-! [ERR-FIBER-SERVER-DEADLINE] Each `httpListen` request runs its callback as a
    timed worker, exactly as `spawn(deadline: ms)`, and the server answers the
@@ -19,6 +19,11 @@ import FiberDeadline
    * `total_handler_never_unavailable`: a handler with no `div` in its row never
      reaches the deadline exit, so a total handler needs no budget and never
      answers 503 (`algebraic_needs_no_deadline` bounds it);
+   * `awaited_timed_worker_bounded`: `await(spawn(deadline: e) body)` waits a
+     bounded time, so a direct await of a timed spawn carries no `div`: once
+     the deadline has passed, the worker is done by the deadline exit within
+     `(C + 2 + copies + 2K) * quantum` under the scheduler's service bound
+     (`FiberDeadlineService`); before it, the wait is the time left to `e`;
    * `response_follows_exit`: the response names the worker's exit, the
      handler's own answer on return and 503 on the deadline abort.
 
@@ -26,7 +31,7 @@ import FiberDeadline
    cancellation) and Erlang/OTP `gen_server:call/3` timeouts. -/
 namespace ServerDeadline
 
-open FiberDeadline
+open FiberDeadline FiberDeadlineService
 
 /-- What the server sends: the callback's own response, or 503. -/
 inductive Response where
@@ -158,6 +163,15 @@ theorem total_handler_never_unavailable {w w' : World} {n left : Nat}
     rw [finished] at path
     cases path
     exact ⟨finished, rfl⟩
+
+/-- An awaited timed worker that has reached its deadline is done by the
+    deadline exit within one poll budget and its cleanup, each step served
+    within `quantum`: the waiter's remaining wait is bounded. -/
+theorem awaited_timed_worker_bounded {quantum t left m : Nat} {last : World}
+    (inBudget : left ≤ K) (expired : d ≤ t)
+    (run : ServiceRun K C d quantum ⟨t, .running true left, m⟩ ((C + 2) + m + K + K) last) :
+    last.phase = .done .deadlineExceeded ∧ last.clock ≤ t + ((C + 2) + m + K + K) * quantum :=
+  ⟨service_finishes run expired rfl (fuel_at_most inBudget), service_elapsed run⟩
 
 /-- The two responses differ: a 503 is never mistaken for the handler's answer. -/
 theorem unavailable_is_not_handler : answer .deadlineExceeded ≠ answer .returned :=
