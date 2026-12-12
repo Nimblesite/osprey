@@ -93,6 +93,19 @@ fn narrow_minimums_are_not_proved_total() {
         (Flavor::Default, "let r: int16 = intDiv(-128, -1)"),
         (Flavor::Ml, "r : int8\nr = abs (-127)"),
         (Flavor::Ml, "r : int16\nr = intDiv (-128) (-1)"),
+        // An unsigned value has no negative minimum: `abs` is the identity and
+        // `intDiv` has no `-1` divisor, so neither can overflow.
+        (Flavor::Default, "let r: uint8 = abs(0)"),
+        (Flavor::Default, "let r: uint8 = abs(255)"),
+        (Flavor::Default, "let n: uint8 = 7\nlet r: uint8 = abs(n)"),
+        (Flavor::Default, "let r: uint8 = intDiv(0, 3)"),
+        (
+            Flavor::Default,
+            "let n: uint16 = 9\nlet r: uint16 = intDiv(n, 3)",
+        ),
+        (Flavor::Ml, "r : uint8\nr = abs 0"),
+        (Flavor::Ml, "n : uint8\nn = 7\nr : uint8\nr = abs n"),
+        (Flavor::Ml, "r : uint8\nr = intDiv 0 3"),
     ] {
         accepts(flavor, source);
     }

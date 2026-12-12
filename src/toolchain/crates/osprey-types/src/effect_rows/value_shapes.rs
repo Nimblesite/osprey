@@ -291,8 +291,9 @@ pub(super) fn arithmetic_builtin_operations(
     ty: Option<&crate::ty::Type>,
 ) -> &'static [&'static str] {
     match name {
-        "abs" if !crate::arithmetic::absolute_overflow_possible(ty) => &[],
+        "abs" if !crate::arithmetic::signed_overflow_possible(ty) => &[],
         "abs" => &["overflow"],
+        "intDiv" if !crate::arithmetic::signed_overflow_possible(ty) => &["divideByZero"],
         "intDiv" => &["overflow", "divideByZero"],
         _ if crate::arithmetic::conversion_overflow_possible(name, ty) => &["overflow"],
         _ => &[],

@@ -83,13 +83,15 @@ pub(crate) fn absolute_operand(ty: &Type) -> bool {
     crate::builtin_constraints::is_numeric_scalar(ty) || matches!(ty, Type::Var(_))
 }
 
-/// Only the integer overload can request overflow; unknown types fail closed.
-pub(crate) fn absolute_overflow_possible(ty: Option<&Type>) -> bool {
+/// Only a signed integer operand can overflow `abs` or `intDiv`: its minimum
+/// has no positive counterpart. An unsigned `abs` is the identity and an
+/// unsigned divisor is never `-1`. Unknown types fail closed.
+pub(crate) fn signed_overflow_possible(ty: Option<&Type>) -> bool {
     match ty {
-        Some(Type::Fun { params, .. }) => match params.as_slice() {
-            [operand] => is_integer(operand) || matches!(operand, Type::Var(_)),
-            _ => true,
-        },
+        Some(Type::Fun { params, .. }) => params.first().is_none_or(|operand| {
+            Numeric::of_type(operand).is_some_and(Numeric::is_signed)
+                || matches!(operand, Type::Var(_))
+        }),
         _ => true,
     }
 }
@@ -363,9 +365,10 @@ pub(crate) fn total_builtin_operations(
             })
     };
     let minimum = width.and_then(Numeric::range).map(|(low, _)| low);
+    let unsigned = width.is_some_and(|n| n.is_integer() && !n.is_signed());
     let above_minimum = |index| integer(index).zip(minimum).is_some_and(|(n, low)| n != low);
     match name {
-        "abs" if above_minimum(0) => vec!["overflow"],
+        "abs" if unsigned || above_minimum(0) => vec!["overflow"],
         _ if Numeric::conversion_target(name)
             .is_some_and(|to| integer(0).is_some_and(|n| to.fits(n))) =>
         {
@@ -376,7 +379,7 @@ pub(crate) fn total_builtin_operations(
             if integer(1).is_some_and(|n| n != 0) {
                 total.push("divideByZero");
             }
-            if integer(1).is_some_and(|n| n != -1) || above_minimum(0) {
+            if unsigned || integer(1).is_some_and(|n| n != -1) || above_minimum(0) {
                 total.push("overflow");
             }
             total
