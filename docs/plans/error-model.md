@@ -64,8 +64,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Effects
 
 - [x] User abort arms (`unimplemented_abort` in `osprey-types/src/multiplicity.rs` rejects them).
-- [ ] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`.
-- [ ] `finally` performs no control operation and has no `div`; stop swallowing aborts in `abandon_body` (`effects_coro.c`).
+- [x] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`. Done: a control-free `finally` always reaches its env release; 6320f3a16 fixed the double free when an outer arm drops a resumed continuation (`dropping_a_continuation_an_inner_arm_resumed_unwinds_every_activation_once`, GC and ARC, 0 live).
+- [ ] `finally` performs no control operation and has no `div`; stop swallowing aborts in `abandon_body` (`effects_coro.c`). Control half done (compile error, `kill_finally_abort_env.osp`); `div` waits on the `div` effect below.
 - [ ] Generative effect identity; effects private unless exported; no prelude failure effect or `reflect`.
 - [ ] `handle E as cap` instances; delete the `instance` expression (`infer_instance` in `handler_scope.rs`); second-class instances and capturing closures. `kill_instance_site_collision.osp` becomes a compile error.
 - [ ] `resume` second-class.
