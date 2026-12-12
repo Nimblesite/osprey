@@ -29,6 +29,7 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-19 | [#556](https://github.com/Nimblesite/osprey/issues/556) | **HIGH (C UB / Memory Safety)** | UBSan-confirmed signed `int64_t` overflow in `tensor_file.c:283` (`data_start + begin`) on untrusted safetensors input (`EXIT=134`) | `src/toolchain/compiler/runtime/tensor_file.c:283` | `OspreyAntigravity2` | **VERIFIED FIXED** (`6c64deb18`) — UBSan `EXIT=0` clean refusal! |
 | OF-20 | [#557](https://github.com/Nimblesite/osprey/issues/557) | **HIGH (Ported Library vs CPython Oracle — 5/5 Failures)** | `@osprey/re`: optional backref `(a)?\1` false-matches, `IGNORECASE` backref false-misses, 2-digit `\10` misparsed as `\1`+`'0'`, positive lookbehind `(?<=(a))b` drops capture | `src/osprey/packages/re/src/engine.py:231,239,282`, `re/src/escapes.py:132` | `OspreyFerroUI` | **VERIFIED FIXED** (`8c6c26a05`) — all 5 original + 6 adversarial extras (`\12`, `\0` octal, inline `(?i)`, `(x)?\1`, alternation-in-lookbehind cap, `(a)*\1`) byte-identical to CPython 3.12 `re`! |
 | OF-21 | [#558](https://github.com/Nimblesite/osprey/issues/558) | **MODERATE (Ported Library vs CPython Oracle)** | `@osprey/jinja2`: `default('fallback', boolean=true)` & `map('default', ..., boolean=true)` silently ignore `boolean=true` kwarg (renders `""` instead of `"fallback"`) | `src/osprey/packages/jinja2/src/filters.py:124,251,296` | `OspreyFerroUI` | **VERIFIED FIXED** (`1fe9a5a9d`) — `default` binds `default_value`/`boolean` by keyword, `map` forwards keywords; the CPython oracle case `default keywords` (`e:z:m:|x,a`) passes, 359/359. 5/5 adversarial templates (`map('default', 'D', boolean=true)`, `n | default('fb', boolean=true)`, etc.) byte-identical to CPython jinja2 3.1.6 oracle! |
+| OF-23 | [#560](https://github.com/Nimblesite/osprey/issues/560) | **CRITICAL (Codegen Crash on Checker-Accepted Code)** | `select { v = recv(ch) => ... }` crashes codegen when nothing else fixes the channel element type (consumer-only channel); plain `recv(ch)` infers fine | `src/toolchain/crates/osprey-codegen/src/fiber.rs:277`, select typing in `osprey-types` | UNCLAIMED | **LOGGED** (user order: finish mode, no hounding) |
 | OF-22 | [#559](https://github.com/Nimblesite/osprey/issues/559) | **HIGH (TSan Data Race / Heap UAF)** | `websocket_send` reads `ws->is_connected` & locks `ws->mutex` after dropping `runtime_mutex` while `websocket_close` frees `ws` | `src/toolchain/compiler/runtime/websocket_client_runtime.c:130-178` | OspreyFerroUI | **VERIFIED FIXED** (`e00ddbe8d` + `2004f97a1` + `5a639cb67`) — TSan + ASan clean on client send/close AND server listen/broadcast/stop races! |
 
 ---
@@ -793,3 +794,12 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
   SUMMARY: ThreadSanitizer: data race websocket_client_runtime.c:160 in websocket_close
   EXIT=134
   ```
+
+---
+
+## OF-23 — CRITICAL ([#560](https://github.com/Nimblesite/osprey/issues/560)): `select { v = recv(ch) }` crashes codegen when nothing else fixes the channel element type
+
+- **File:** `src/toolchain/crates/osprey-codegen/src/fiber.rs:277` (error site); root cause in `select`-arm typing.
+- **Why it is overfitted to tests:** every `select` test calls `send(ch, v)` before `select { a = recv(ch) }`, which fixes `T` from the sent value. A pure-consumer channel (the canonical producer/consumer shape) never works in `select`, while a bare `recv(ch)` on the same channel infers `T` fine and the spec says `T` is inferred from use.
+- **Verified Live:** `match Channel(4) { Success { value: ch } => select { v = recv(ch) => ..., timeout(10) => ... } }` typechecks `ok`, then fails with *"this channel's element type did not reach `recv` … report it as a compiler bug if the checker accepted it."* (EXIT=1). Controls: bare `recv(ch)` compiles; `send` first compiles; `let ch: Channel<int>` annotation compiles.
+- **Status:** logged only, per the user order to stop opening non-P0 findings during finish mode.
