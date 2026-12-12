@@ -298,8 +298,7 @@ int64_t channel_select(int64_t count, const int64_t *kinds, void *const *channel
   int64_t chosen = deterministic_mode
                        ? select_deterministic(count, kinds, channels, words, received)
                        : count;
-  bool can_wait = timeout_ms < 0 || (timeout_ms > 0 && deadline_remaining() >= 0);
-  if (!deterministic_mode || (chosen == count && can_wait)) {
+  if (!deterministic_mode || (chosen == count && timeout_ms < 0)) {
     chosen = select_until_ready(count, kinds, channels, words, received, timeout_ms);
   }
   for (int64_t arm = 0; arm < count; arm++) {
