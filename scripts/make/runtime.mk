@@ -39,7 +39,7 @@ _runtime:
 	  done
 	@$(MAKE) --no-print-directory -s $(NATIVE_RUNTIME_STAMP)
 
-GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_device_lib.metal
+GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_device_lib.metal src/toolchain/compiler/runtime/gpu_quant_lib.metal
 src/toolchain/compiler/bin/gpu_shader_source.h: $(GPU_SHADER_SRC) scripts/make/embed_gpu_shader.awk
 	@$(MKDIR) src/toolchain/compiler/bin
 	awk -f scripts/make/embed_gpu_shader.awk $(GPU_SHADER_SRC) > $@

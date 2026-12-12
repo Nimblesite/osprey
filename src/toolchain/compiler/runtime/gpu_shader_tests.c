@@ -21,6 +21,7 @@
 #include "gpu_math64.metal"
 #include "gpu_math_ext.metal"
 #include "gpu_device_lib.metal"
+#include "gpu_quant_lib.metal"
 #include "gpu_test_words.h"
 
 #define TRIALS 400000
