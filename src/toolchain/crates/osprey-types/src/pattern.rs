@@ -67,11 +67,14 @@ impl Checker {
 
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
         let disc = self.infer_expr(value, env);
+        let carrier = self
+            .value_carries_capability(value, env)
+            .map(|(cap, _)| cap);
         let previous_patterns = std::mem::take(&mut self.result_patterns);
         let result = self.ctx.fresh();
         let bodies = arms
             .iter()
-            .map(|arm| self.infer_arm(arm, &disc, env))
+            .map(|arm| self.infer_arm_with_carrier(arm, &disc, carrier.as_deref(), env))
             .collect::<Vec<_>>();
         let result = self.match_result(result, bodies);
         let erasure = self.erasure(&disc);
@@ -92,6 +95,16 @@ impl Checker {
     /// Infer one arm's body type after binding its pattern against the exact
     /// discriminant type.
     pub(crate) fn infer_arm(&mut self, arm: &MatchArm, disc: &Type, env: &TypeEnv) -> Type {
+        self.infer_arm_with_carrier(arm, disc, None, env)
+    }
+
+    fn infer_arm_with_carrier(
+        &mut self,
+        arm: &MatchArm,
+        disc: &Type,
+        carrier: Option<&str>,
+        env: &TypeEnv,
+    ) -> Type {
         let mut local = env.child();
         self.reject_rebound_names(&arm.pattern);
         let position = match &arm.body {
@@ -101,6 +114,7 @@ impl Checker {
         let previous_arm = std::mem::replace(&mut self.pattern_arm, position);
         self.bind_pattern(&arm.pattern, disc, &mut local);
         self.pattern_arm = previous_arm;
+        self.propagate_pattern_carriers(&arm.pattern, carrier, &mut local);
         self.record_arm_binders(arm, &local);
         self.infer_expr(&arm.body, &local)
     }

@@ -125,7 +125,7 @@ impl Checker {
 
     /// The source capability name a binding refers to (either directly or
     /// through a lexical carrier).
-    fn capability_source(&self, name: &str, env: &TypeEnv) -> Option<String> {
+    pub(crate) fn capability_source(&self, name: &str, env: &TypeEnv) -> Option<String> {
         if self.capability_identity(name, env).is_some() {
             return Some(name.to_owned());
         }
@@ -133,110 +133,11 @@ impl Checker {
     }
 
     /// The source capability name any free variable of `expression` refers to.
-    fn free_capability(&self, expression: &Expr, env: &TypeEnv) -> Option<String> {
+    pub(crate) fn free_capability(&self, expression: &Expr, env: &TypeEnv) -> Option<String> {
         let mut free = std::collections::BTreeSet::new();
         osprey_ast::freevars::free_idents(expression, &mut free);
         free.into_iter()
             .find_map(|name| self.capability_source(&name, env))
-    }
-
-    /// Whether evaluating `expression` produces a value holding a capability
-    /// (directly, in a captured closure, or inside a container/record/carrier),
-    /// returning `(source_capability_name, escape_position)`.
-    pub(crate) fn value_carries_capability(
-        &self,
-        expression: &Expr,
-        env: &TypeEnv,
-    ) -> Option<(String, Option<Position>)> {
-        match expression {
-            Expr::Identifier(name) => self.capability_source(name, env).map(|cap| (cap, None)),
-            Expr::Lambda { position, .. } => self
-                .free_capability(expression, env)
-                .map(|cap| (cap, *position)),
-            Expr::List(items, pos) => items
-                .iter()
-                .find_map(|item| self.value_carries_capability(item, env))
-                .map(|(cap, p)| (cap, p.or(*pos))),
-            Expr::Map(entries) => entries.iter().find_map(|entry| {
-                self.value_carries_capability(&entry.key, env)
-                    .or_else(|| self.value_carries_capability(&entry.value, env))
-            }),
-            Expr::Object(fields) | Expr::TypeConstructor { fields, .. } => fields
-                .iter()
-                .find_map(|field| self.value_carries_capability(&field.value, env)),
-            Expr::Update { record, fields } => self
-                .capability_source(record, env)
-                .map(|cap| (cap, None))
-                .or_else(|| {
-                    fields
-                        .iter()
-                        .find_map(|field| self.value_carries_capability(&field.value, env))
-                }),
-            Expr::TypeApply {
-                function, position, ..
-            } => self
-                .value_carries_capability(function, env)
-                .map(|(cap, p)| (cap, p.or(*position))),
-            Expr::FieldAccess { target, .. } => self.value_carries_capability(target, env),
-            Expr::Block {
-                statements,
-                value,
-                position,
-            } => self.block_carries_capability(statements, value.as_deref(), *position, env),
-            Expr::Match { arms, .. } => arms.iter().find_map(|arm| {
-                let mut local = env.child();
-                for name in osprey_ast::freevars::pattern_bindings(&arm.pattern) {
-                    local.remove(&name);
-                }
-                self.value_carries_capability(&arm.body, &local)
-            }),
-            Expr::Handler {
-                body,
-                arms,
-                position,
-                ..
-            } => self
-                .value_carries_capability(body, env)
-                .or_else(|| {
-                    arms.iter().find_map(|arm| {
-                        let mut local = env.child();
-                        for param in &arm.params {
-                            local.remove(param);
-                        }
-                        self.value_carries_capability(&arm.body, &local)
-                    })
-                })
-                .map(|(cap, p)| (cap, p.or(*position))),
-            _ => None,
-        }
-    }
-
-    fn block_carries_capability(
-        &self,
-        statements: &[Stmt],
-        value: Option<&Expr>,
-        position: Option<Position>,
-        env: &TypeEnv,
-    ) -> Option<(String, Option<Position>)> {
-        let mut local = env.child();
-        if let Some((capability, handler)) = region_capability(statements, value) {
-            local.remove(capability);
-            return handler_body(handler)
-                .and_then(|body| self.value_carries_capability(body, &local))
-                .map(|(cap, p)| (cap, p.or(position)));
-        }
-        for statement in statements {
-            if let Stmt::Let { name, value, .. } = statement {
-                let carried = self.value_carries_capability(value, &local);
-                local.remove(name);
-                if let Some((cap, _)) = carried {
-                    local.set_carrier(name, cap);
-                }
-            }
-        }
-        value
-            .and_then(|tail| self.value_carries_capability(tail, &local))
-            .map(|(cap, p)| (cap, p.or(position)))
     }
 
     /// Reject a `handle` of a capability other than the one `handle E as cap`
@@ -343,13 +244,17 @@ impl Checker {
     pub(crate) fn validate_escapes(&mut self) {
         let mut reported = Vec::new();
         for site in std::mem::take(&mut self.escapes) {
+            let resolved = self.ctx.apply(&site.ty);
             let mut held = Vec::new();
-            capability_identities(&self.ctx.apply(&site.ty), &mut held);
+            capability_identities(&resolved, &mut held);
+            let carries_by_type = site.carried.is_some()
+                && self
+                    .type_can_carry_capability(&resolved, &mut std::collections::BTreeSet::new());
             let (message, position) = match site.owner {
                 Owner::Region {
                     capability,
                     identity,
-                } if held.contains(&identity) || site.carried.is_some() => {
+                } if held.contains(&identity) || carries_by_type => {
                     reported.push(identity);
                     let pos = site.carried.and_then(|(_, pos)| pos).or(site.position);
                     (
@@ -360,7 +265,7 @@ impl Checker {
                     )
                 }
                 Owner::Function(name)
-                    if held.iter().any(|id| !reported.contains(id)) || site.carried.is_some() =>
+                    if held.iter().any(|id| !reported.contains(id)) || carries_by_type =>
                 {
                     let (detail, pos) = match site.carried {
                         Some((capability, escape_pos)) => (
@@ -422,7 +327,7 @@ fn handler_position(handler: &Expr) -> Option<Position> {
     }
 }
 
-fn handler_body(handler: &Expr) -> Option<&Expr> {
+pub(crate) fn handler_body(handler: &Expr) -> Option<&Expr> {
     match handler {
         Expr::Handler { body, .. } => Some(body),
         _ => None,
@@ -469,6 +374,9 @@ pub(crate) fn first_position(expression: &Expr) -> Option<Position> {
         }
     }
 }
+
+#[path = "capability_escape_flow.rs"]
+mod flow;
 
 #[cfg(test)]
 #[path = "capability_escape_tests.rs"]

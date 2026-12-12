@@ -216,3 +216,150 @@ makeClosure () =
         "{errors:?}"
     );
 }
+
+#[test]
+fn generic_calls_constructors_matches_and_local_fns_cannot_smuggle_capabilities() {
+    let via_id = format!(
+        "{FAIL_EFFECT}\
+         fn id<T>(x: T) -> T = x\n\
+         fn escapeId() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             id(fn() => perform h.die(\"x\"))\n\
+         }}\n"
+    );
+    assert_escape(&via_id, "h", 5, "escapes");
+
+    let via_positional_ctor = format!(
+        "{FAIL_EFFECT}\
+         type Box = Box {{ run: fn() -> int !Fail }}\n\
+         fn escapeBox() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             Box(fn() => perform h.die(\"x\"))\n\
+         }}\n"
+    );
+    assert_escape(&via_positional_ctor, "h", 5, "escapes");
+
+    let via_id_to_mut_and_cb = format!(
+        "{FAIL_EFFECT}\
+         extern fn run_cb(cb: fn(int) -> int) -> int\n\
+         fn id<T>(x: T) -> T = x\n\
+         fn escapeMut() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             mut slot = id(fn() => perform h.die(\"x\"))\n\
+             slot()\n\
+         }}\n\
+         fn escapeCb() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             run_cb(id(fn(_n) => perform h.die(\"x\")))\n\
+         }}\n"
+    );
+    assert_escape(&via_id_to_mut_and_cb, "h", 6, "`mut`");
+    assert_escape(&via_id_to_mut_and_cb, "h", 11, "C callback");
+
+    let via_match_return = format!(
+        "{FAIL_EFFECT}\
+         fn escapeMatch() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             match (fn() => perform h.die(\"x\")) {{\n\
+                 f => f\n\
+             }}\n\
+         }}\n"
+    );
+    assert_escape(&via_match_return, "h", 5, "escapes");
+}
+
+#[test]
+fn matches_local_fns_pipes_and_masks_cannot_smuggle_capabilities() {
+    let via_match_spawn_and_send = format!(
+        "{FAIL_EFFECT}\
+         fn escapeMatchSpawn() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             match (fn() => perform h.die(\"x\")) {{\n\
+                 f => await(spawn f())\n\
+             }}\n\
+         }}\n"
+    );
+    assert_escape(&via_match_spawn_and_send, "h", 5, "`spawn`");
+
+    let via_local_fn = format!(
+        "{FAIL_EFFECT}\
+         fn escapeLocalFn() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             fn leak() = perform h.die(\"x\")\n\
+             leak\n\
+         }}\n"
+    );
+    assert_escape(&via_local_fn, "h", 5, "escapes");
+
+    let via_box_send = format!(
+        "{FAIL_EFFECT}\
+         type Box = Box {{ run: fn() -> int !Fail }}\n\
+         fn escapeBoxSend() = match Channel(1) {{\n\
+             Success {{ value: ch }} => {{\n\
+                 handle Fail as h {{ die _m => 1 }}\n\
+                 send(ch, Box(fn() => perform h.die(\"x\")))\n\
+             }}\n\
+             Failure {{ error: _ }} => {{}}\n\
+         }}\n"
+    );
+    assert_escape(&via_box_send, "h", 6, "`send`");
+
+    let via_match_mut_and_cb = format!(
+        "{FAIL_EFFECT}\
+         extern fn run_cb(cb: fn(int) -> int) -> int\n\
+         fn escapeMatchMut() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             match (fn() => perform h.die(\"x\")) {{\n\
+                 f => {{\n\
+                     mut slot = f\n\
+                     slot()\n\
+                 }}\n\
+             }}\n\
+         }}\n\
+         fn escapeMatchCb() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             match (fn(_n) => perform h.die(\"x\")) {{\n\
+                 f => run_cb(f)\n\
+             }}\n\
+         }}\n"
+    );
+    assert_escape(&via_match_mut_and_cb, "h", 7, "`mut`");
+    assert_escape(&via_match_mut_and_cb, "h", 15, "C callback");
+
+    let via_pipe = format!(
+        "{FAIL_EFFECT}\
+         fn id<T>(x: T) -> T = x\n\
+         fn escapePipe() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             (fn() => perform h.die(\"x\")) |> id\n\
+         }}\n"
+    );
+    assert_escape(&via_pipe, "h", 5, "escapes");
+
+    let via_mask = format!(
+        "{FAIL_EFFECT}\
+         effect Other {{ ping: fn() -> int }}\n\
+         fn escapeMask() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             mask Other {{ fn() => perform h.die(\"x\") }}\n\
+         }}\n"
+    );
+    assert_escape(&via_mask, "h", 5, "escapes");
+
+    let plain_apply_allowed = format!(
+        "{FAIL_EFFECT}\
+         fn apply(f) = f()\n\
+         fn safeApply() = {{\n\
+             handle Fail as h {{ die _m => 9 }}\n\
+             let n = apply(fn() => perform h.die(\"x\"))\n\
+             await(spawn wrapAdd(n, 1))\n\
+         }}\n\
+         fn safeMatchPlain() = {{\n\
+             handle Fail as h {{ die _m => 9 }}\n\
+             match perform h.die(\"x\") {{\n\
+                 n => await(spawn wrapAdd(n, 1))\n\
+             }}\n\
+         }}\n"
+    );
+    ok(&plain_apply_allowed);
+}
