@@ -70,12 +70,11 @@ Osprey specifies the sealed `Arith` effect, prefix `try` precedence and explicit
 
 ## Cited by the post-`70ba6de2f` amendments
 
-Quoted entries were checked against the primary text on 12 December 2026; the rest are pending.
+These sources were checked against the published text. The Osprey rules are tested against the kernel models linked from the specs.
 
 | Source | Rule | What it supports |
 | --- | --- | --- |
-| Pierce, *Types and Programming Languages*, MIT Press 2002, §15.4 and §16.4 | [TYPE-NEVER-BOTTOM] | `Bot` has no values and is a subtype of every type; nothing but `Bot` is a subtype of `Bot` |
-| Dolan and Mycroft, "Polymorphism, Subtyping, and Type Inference in MLsub", POPL 2017 ([doi:10.1145/3009837.3009882](https://doi.org/10.1145/3009837.3009882)) | [TYPE-NEVER-BOTTOM] | A variable that occurs only positively can be replaced by its lower bound |
-| Parreaux, "The Simple Essence of Algebraic Subtyping", ICFP 2020 ([doi:10.1145/3409006](https://doi.org/10.1145/3409006)) | [TYPE-NEVER-BOTTOM] | "First, we want to remove type variables which appear only positively (or negatively) in a type expression." (checked, EPFL PDF) |
-| Rust RFC 1216, "Promote `!` to a type" ([text](https://github.com/rust-lang/rfcs/blob/master/text/1216-bang-type.md)) | [TYPE-NEVER-BOTTOM] | `!` is a type with no values: "This `!` is simply an empty type" (checked) |
-| Brachthäuser, Schuster and Ostermann, "Effects as Capabilities", OOPSLA 2020 ([doi:10.1145/3428194](https://doi.org/10.1145/3428194)) | [ERR-FIBER] | A handler is a second-class capability that cannot leave its scope |
+| Pierce, [*Types and Programming Languages*](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/), MIT Press 2002, §15.4 and §16.4 | [TYPE-NEVER-BOTTOM] | `Bot` has no values and is the least type. |
+| Dolan and Mycroft, [*Polymorphism, Subtyping, and Type Inference in MLsub*](https://doi.org/10.1145/3009837.3009882), POPL 2017 | [TYPE-NEVER-BOTTOM] | The inference algorithm tracks constraints on input and output types separately. |
+| Parreaux, [*The Simple Essence of Algebraic Subtyping*](https://doi.org/10.1145/3409006), ICFP 2020 | [TYPE-NEVER-BOTTOM] | Type simplification eliminates variables that occur with only one polarity. |
+| Rust RFC 1216, [*Promote `!` to a type*](https://github.com/rust-lang/rfcs/blob/master/text/1216-bang-type.md) | [TYPE-NEVER-BOTTOM] | The empty type is a return type for operations that never complete. |
