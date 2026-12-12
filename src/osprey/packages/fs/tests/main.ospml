@@ -51,7 +51,7 @@ test ("tree reports an unreadable directory as an Error, never an empty walk", \
     // A nested directory nobody may read: the walk fails at it, and every
     // entry after it keeps the Error instead of reading as more files.
     // Each invocation owns its directory: parallel GC/ARC cannot change its permissions.
-    locked = "target/fs-tests/locked-${random ()}"
+    locked = "target/fs-tests/locked-${random () ?: 0}"
     expect (walked "src/osprey/packages/fs/no-such-dir", "error")
     expect (walked "src/osprey/packages/fs/osprey.toml", "error")
     expect (shell "mkdir -p target/fs-tests && mkdir ${locked} && mkdir ${locked}/a ${locked}/c && touch ${locked}/b.txt ${locked}/c/d.txt && chmod 000 ${locked}/a", 0)

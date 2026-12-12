@@ -195,7 +195,7 @@ fn linkCountMissing(path) = match linkCount(path) {
 /// and removing names lowers it back to 1, so osprey-pkg can refuse hard-linked
 /// package files (osprey-packages#200).
 fn hardLinkCountCase() = {
-    let root = "${tempDir()}/osprey_hardlinks_${random()}_${random()}"
+    let root = "${tempDir()}/osprey_hardlinks_${random() ?: 0}_${random() ?: 0}"
     let leaf = "${root}/leaf.txt"
     let twin = "${root}/twin.txt"
     let third = "${root}/third.txt"

@@ -66,7 +66,7 @@ def discover(seconds: int) -> list[Discovery.Device]:
             print(e)
     ```
 """
-    out = f"{SCRATCH}/googlecast-{random()}.txt"
+    out = f"{SCRATCH}/googlecast-{unwrap_or(random(), 0)}.txt"
     _browsed = run(f"mkdir -p {SCRATCH} && perl -e 'alarm {seconds}; exec @ARGV' dns-sd -Z _googlecast._tcp local > {out} 2>/dev/null")
     text = unwrap_or(readFile(out), "")
     _removed = run(f"rm -f {out}")

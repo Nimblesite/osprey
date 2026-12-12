@@ -11,8 +11,8 @@
 //
 // A draw either carries OS entropy or reports that it could not: there is no
 // degraded mode that answers zero or a stale stack word and calls it random.
-// `randomBelow`, `secureRandomBytes` and the WebSocket nonce answer a typed
-// failure; only `random()`, whose type is still `int`, stops [FAILURE-EXPLICIT].
+// `random`, `randomBelow`, `secureRandomBytes` and the WebSocket nonce answer a
+// typed failure instead of stopping the process [FAILURE-EXPLICIT].
 
 #ifdef _WIN32
 // Must precede <stdlib.h>: msvcrt only DECLARES rand_s when this is defined,
@@ -61,30 +61,6 @@ int getentropy(void *, size_t);
 // [BUILTIN-RANDOM]
 #define OSP_HAVE_RAND_S 1
 #endif
-
-// No entropy source could fill the request. There is nowhere to report it:
-// `random()` answers `int` in the language, not `Result<int, string>`, and the
-// WebSocket handshake nonce in http_shared.c draws from this same call.
-//
-// The two previous answers were both silently wrong. `getentropy` failing
-// memset the buffer to ZERO and returned, and a `/dev/urandom` that would not
-// open left the caller's word UNWRITTEN -- an uninitialised stack `uint64_t`
-// read back as a draw -- while the comment above claimed the tail was zeroed.
-// Neither is entropy. A predictable "cryptographically-secure" value is a
-// security defect no caller can detect, and a nonce is exactly where it does
-// the most damage. Stopping is the only truthful answer [BUILTIN-RANDOM].
-static void osp_entropy_exhausted(size_t got, size_t len) {
-  fprintf(stderr,
-          "FATAL: the OS entropy source gave %zu of the %zu bytes random() "
-          "needs; there is no unpredictable value to return\n",
-          got, len);
-  // abort() does not flush stdio. stderr is unbuffered by default, but an
-  // embedder that redirected it -- which is how CI captures a crash -- gets a
-  // fully-buffered stream, and the one line explaining the death would die
-  // with it.
-  (void)fflush(stderr);
-  abort();
-}
 
 // Drain the OS entropy source into `buf` — the runtime-wide source of
 // unpredictable bytes, also used for the WebSocket handshake nonce in
@@ -147,12 +123,13 @@ size_t osp_random_bytes(void *buf, size_t len) {
 // Clears the sign bit so a drawn word is a non-negative int63.
 #define OSP_SIGN_MASK 0x7FFFFFFFFFFFFFFFLL
 
-// Implements [BUILTIN-RANDOM]: a uniform non-negative random int (0 .. 2^63-1).
+// Implements [BUILTIN-RANDOM]: a uniform non-negative random int (0 .. 2^63-1),
+// or -1 when the entropy source fails, which the codegen wraps as Error. A
+// draw is never negative, so the sentinel is unambiguous.
 int64_t osp_random(void) {
   uint64_t v;
-  size_t got = osp_random_bytes(&v, sizeof(v));
-  if (got < sizeof(v)) {
-    osp_entropy_exhausted(got, sizeof(v));
+  if (osp_random_bytes(&v, sizeof(v)) < sizeof(v)) {
+    return -1;
   }
   return (int64_t)(v & (uint64_t)OSP_SIGN_MASK);
 }

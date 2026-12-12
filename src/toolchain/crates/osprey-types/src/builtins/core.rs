@@ -130,7 +130,7 @@ fn randomness(e: &mut TypeEnv) {
     // Cryptographically-secure randomness (random_runtime.c). `random` yields a
     // uniform non-negative int; `randomBelow(n)` an unbiased int in [0, n),
     // Error when n <= 0. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW].
-    mono(e, "random", vec![], i());
+    mono(e, "random", vec![], res(i()));
     mono(e, "randomBelow", vec![i()], res(i()));
     // [BUILTIN-RANDOM-BYTES] `n` CSPRNG bytes as 0..=255, for keys and nonces.
     mono(e, "secureRandomBytes", vec![i()], res(Type::list(i())));

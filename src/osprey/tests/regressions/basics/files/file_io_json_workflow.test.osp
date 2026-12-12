@@ -4,7 +4,7 @@ print("=== File I/O Workflow Test ===")
 let content = "Hello, Osprey file I/O!"
 /// Named per run: the twins share one working directory, and a twin that
 /// truncates the file while this one reads it back would read "" instead.
-let filename = "test_output_${random()}.txt"
+let filename = "test_output_${random() ?: 0}.txt"
 
 print("-- Step 1: Writing to file --")
 let writeResult = writeFile(filename, content)

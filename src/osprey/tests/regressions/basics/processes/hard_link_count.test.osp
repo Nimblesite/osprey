@@ -3,7 +3,7 @@
 // osprey-pkg refuses a hard-linked package file by this count
 // (osprey-packages#200). `ln` makes links on POSIX, `mklink /H` on Windows.
 
-let root = "osprey_hard_link_${random()}_${random()}"
+let root = "osprey_hard_link_${random() ?: 0}_${random() ?: 0}"
 let leafPath = "${root}/leaf.txt"
 let twinPath = "${root}/twin.txt"
 let thirdPath = "${root}/third.txt"

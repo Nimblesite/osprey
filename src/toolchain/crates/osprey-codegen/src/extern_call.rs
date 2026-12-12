@@ -71,7 +71,7 @@ fn lookup(name: &str) -> Option<Sig> {
         // [BUILTIN-RANDOM] uniform non-negative int; [BUILTIN-RANDOM-BELOW]
         // unbiased [0, n) (negative ⇒ Error per ResultInt); [BUILTIN-INPUT]
         // one stdin line as a string.
-        "random" => sig("osp_random", &[], Ret::Int),
+        "random" => sig("osp_random", &[], Ret::ResultInt),
         "randomBelow" => sig("osp_random_below", &[I64], Ret::ResultInt),
         "input" => sig("osp_input", &[], Ret::OptionStr),
         // [BUILTIN-PROCESS-ARGS] [BUILTIN-PROCESS-ENV] (string_runtime_list.c)

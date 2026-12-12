@@ -74,7 +74,7 @@ EPHEMERAL_FIRST = 32768
 
 def lab():
     """A fresh lab with a self-signed device certificate."""
-    n = random()
+    n = unwrap_or(random(), 0)
     dir = f".osprey/scratch/chromecast-tests-{n}"
     made = sh(f".chromecast-lab-{n}.sh", f"mkdir -p {dir} && openssl req -x509 -newkey rsa:2048 -nodes -keyout {dir}/k.pem -out {dir}/c.pem -days 1 -subj /CN=device >/dev/null 2>&1; made=$?; rm -f \"$0\"; exit $made")
     span = EPHEMERAL_FIRST - LAB_PORTS_USED - LAB_PORTS_FIRST

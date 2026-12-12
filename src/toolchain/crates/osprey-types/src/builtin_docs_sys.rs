@@ -142,7 +142,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         "makeDirExclusive",
         "Creates one owner-only directory (mode 700 on POSIX) and fails if anything already exists there, so it works as a lock or a private scratch claim.",
         ["path" => "Path of the directory to claim"],
-        "match makeDirExclusive(\"${tempDir()}/login-${random()}\") {
+        "match makeDirExclusive(\"${tempDir()}/login-${random() ?: 0}\") {
     Success { value } => print(\"claimed\")
     Failure { error } => print(error)
 }"

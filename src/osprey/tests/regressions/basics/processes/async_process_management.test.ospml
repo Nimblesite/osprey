@@ -167,7 +167,7 @@ linkCountMissing path = match linkCount path
     and removing names lowers it back to 1, so osprey-pkg can refuse hard-linked
     package files (osprey-packages#200). *)
 hardLinkCountCase () =
-    root = "${tempDir ()}/osprey_hardlinks_${random ()}_${random ()}"
+    root = "${tempDir ()}/osprey_hardlinks_${random () ?: 0}_${random () ?: 0}"
     leaf = "${root}/leaf.txt"
     twin = "${root}/twin.txt"
     third = "${root}/third.txt"

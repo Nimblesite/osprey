@@ -27,7 +27,7 @@ geluScale = toFloat32 0.7978845608028654
 geluCubic = toFloat32 0.044715
 tolerance = toFloat32 0.000000001
 (** Scratch files are named per run so the twins never race on one path. *)
-scratch = "osprey_transformer_${random ()}_${random ()}"
+scratch = "osprey_transformer_${random () ?: 0}_${random () ?: 0}"
 at (m, i) = gpuGet (m, i) ?: toFloat32 0.0
 subF (a, x) = a - x
 maxF (a, x) = match x > a

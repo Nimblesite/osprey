@@ -41,13 +41,11 @@ static void a_draw_writes_exactly_what_was_asked_for(void) {
 #ifdef __linux__
 #include <dlfcn.h>
 #include <errno.h>
-#include <signal.h>
 #include <stdlib.h>
 #include <sys/random.h>
 #include <sys/types.h>
 #include <unistd.h>
 
-#include "test_death.h"
 
 // How the interposed `getrandom` answers. REAL forwards to libc; the rest are
 // the states a healthy kernel will not produce on demand.
@@ -69,10 +67,7 @@ static ssize_t (*gr_real)(void *, size_t, unsigned int);
 // object is linked in, so they are live from before `main` -- libc and libgcov
 // reach them too. Each therefore resolves its real implementation on first use
 // rather than waiting to be armed. `resolve_real_symbols` then forces both
-// BEFORE the first fork, so `dlsym` can never be reached from the SIGABRT
-// handler: it takes the loader's lock, and a handler that takes a lock the
-// interrupted thread may already hold deadlocks the child instead of killing
-// it (test_death.h).
+// before any test arms them, so a missing symbol fails setup, not a draw.
 static void resolve_real_symbols(void);
 
 ssize_t getrandom(void *buffer, size_t length, unsigned int flags) {
@@ -117,8 +112,7 @@ static int urandom_denied;
 static FILE *(*fopen_real)(const char *, const char *);
 
 // Only `/dev/urandom` is refused. Everything else must still open, because
-// libgcov writes this suite's own .gcda files through `fopen` -- from inside
-// the SIGABRT handler of the death test below.
+// libgcov writes this suite's own .gcda files through `fopen`.
 FILE *fopen(const char *pathname, const char *mode) {
   if (urandom_denied && pathname != NULL &&
       strcmp(pathname, "/dev/urandom") == 0) {
@@ -227,66 +221,11 @@ static void d_a_partial_draw_is_discarded_not_patched(void) {
   CHECK(!prefix_survived_every_round);
 }
 
-// Redirecting stderr to a file makes it FULLY BUFFERED, and abort() does not
-// flush stdio -- so this also pins the guard's own fflush. Deleting that line
-// leaves this file empty and the assertion below red. Written next to the
-// suite binary and removed once read.
-#define DIAG_PATH "osp_entropy_diag.tmp"
-
-static void body_with_no_entropy_source(void) {
-  if (freopen(DIAG_PATH, "w", stderr) == NULL) {
-    // Not an assert: a failed assert raises SIGABRT, which is exactly what
-    // this test is looking for, so a broken setup would read as a pass. A
-    // distinct signal cannot be mistaken for the guard.
-    raise(SIGUSR1);
-  }
-  arm(GR_DENY);
-  urandom_denied = 1;
-  (void)osp_random();
-}
-
-static void body_with_the_fallback_available(void) {
-  arm(GR_DENY);
-  (void)osp_random();
-}
-
-enum { DIAG_CAP = 256 };
-
-// The exact text, not "it said something": the byte counts in it are the
-// guard's own account of what it could not get, and a guard that reports the
-// wrong shortfall is a guard nobody can act on.
-static void diagnostic_names_the_shortfall(void) {
-  char text[DIAG_CAP];
-  memset(text, 0, sizeof(text));
-  FILE *f = fopen_real(DIAG_PATH, "rb");
-  CHECK(f != NULL);
-  size_t n = fread(text, 1, sizeof(text) - 1, f);
-  fclose(f);
-  CHECK(n > 0);
-  CHECK(strcmp(text, "FATAL: the OS entropy source gave 0 of the 8 bytes "
-                     "random() needs; there is no unpredictable value to "
-                     "return\n") == 0);
-  CHECK(remove(DIAG_PATH) == 0);
-}
-
-// [BUILTIN-RANDOM]: `random()` still answers `int`, not `Result<int, string>`,
-// so a draw that cannot be made has nowhere to report. Returning zeros or an
-// unwritten stack word would be a predictable "cryptographically-secure"
-// value -- undetectable by the caller, and worst exactly where it is used as a
-// handshake nonce. The process stops instead.
-static void e_no_entropy_source_is_fatal(void) {
-  CHECK(osp_death_signal(body_with_no_entropy_source) == SIGABRT);
-  diagnostic_names_the_shortfall();
-  // The pair that stops this from passing vacuously: the same body with the
-  // fallback left alone must run to completion. A guard that fires on every
-  // draw would satisfy the assertion above and fail this one.
-  CHECK(osp_death_signal(body_with_the_fallback_available) == 0);
-}
-
-// [FAILURE-EXPLICIT]: a draw whose type can say so answers a dry source instead
-// of stopping. `osp_random_bytes` reports the shortfall and `randomBelow`
-// answers its Error sentinel. Once the source is back, both draw again.
-static void f_typed_draws_report_a_dry_source(void) {
+// [FAILURE-EXPLICIT]: a dry source is answered, never a stop and never a
+// predictable value. `osp_random_bytes` reports the shortfall, and `random` and
+// `randomBelow` answer their Error sentinel. Once the source is back, each of
+// them draws again, so the check cannot pass by failing every draw.
+static void e_typed_draws_report_a_dry_source(void) {
   unsigned char got[PROBE_LEN];
   arm(GR_DENY);
   urandom_denied = 1;
@@ -294,7 +233,9 @@ static void f_typed_draws_report_a_dry_source(void) {
   CHECK(osp_random_bytes(got, 1) == 0);
   CHECK(osp_random_below((int64_t)PROBE_LEN) == -1);
   CHECK(osp_random_below(1) == -1);
+  CHECK(osp_random() == -1);
   disarm();
+  CHECK(osp_random() >= 0);
   CHECK(osp_random_bytes(got, sizeof(got)) == sizeof(got));
   int64_t below = osp_random_below((int64_t)PROBE_LEN);
   CHECK(below >= 0 && below < (int64_t)PROBE_LEN);
@@ -304,16 +245,12 @@ static void f_typed_draws_report_a_dry_source(void) {
 void t_entropy_source(void) {
   a_draw_writes_exactly_what_was_asked_for();
 #ifdef __linux__
-  // Forces both interposers to find their real implementation while ordinary
-  // code is running. Everything after this may fork, and the death test's
-  // SIGABRT handler must never be the first caller: `dlsym` takes the loader's
-  // lock, and a handler that takes a lock the interrupted thread already holds
-  // wedges the child instead of killing it.
+  // Forces both interposers to find their real implementation before any
+  // test arms them.
   resolve_real_symbols();
   b_a_short_source_is_drained_in_order();
   c_the_fallback_supplies_real_entropy();
   d_a_partial_draw_is_discarded_not_patched();
-  e_no_entropy_source_is_fatal();
-  f_typed_draws_report_a_dry_source();
+  e_typed_draws_report_a_dry_source();
 #endif
 }

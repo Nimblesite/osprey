@@ -463,9 +463,9 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "random",
-        "A cryptographically-secure uniform random non-negative integer (0 .. 2^63-1), drawn fresh from the OS entropy source. Unseeded and unpredictable.",
+        "A cryptographically-secure uniform random non-negative integer (0 .. 2^63-1), drawn fresh from the OS entropy source. Unseeded and unpredictable. Returns Result<int, string>: Error when the entropy source fails, never a predictable value.",
         [],
-        "let big = random()  // e.g. 7240982340198",
+        "let big = random() ?: 0  // e.g. 7240982340198",
     ),
     builtin_doc!(
         "randomBelow",

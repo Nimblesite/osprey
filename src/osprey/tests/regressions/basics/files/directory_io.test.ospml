@@ -9,7 +9,7 @@
     and 0xFF included, replaces a longer file, and refuses an out-of-range byte
     before touching the disk. *)
 
-root = "osprey_directory_io_${random ()}_${random ()}"
+root = "osprey_directory_io_${random () ?: 0}_${random () ?: 0}"
 
 shown path = replace (path, root, "<root>") ?: path
 

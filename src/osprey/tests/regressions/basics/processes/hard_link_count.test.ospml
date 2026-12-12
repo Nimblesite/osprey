@@ -3,7 +3,7 @@
    osprey-pkg refuses a hard-linked package file by this count
    (osprey-packages#200). `ln` makes links on POSIX, `mklink /H` on Windows. *)
 
-root = "osprey_hard_link_${random ()}_${random ()}"
+root = "osprey_hard_link_${random () ?: 0}_${random () ?: 0}"
 leafPath = "${root}/leaf.txt"
 twinPath = "${root}/twin.txt"
 thirdPath = "${root}/third.txt"

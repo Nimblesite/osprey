@@ -118,7 +118,10 @@ print("classify ${classify(0)} / ${classify(1)} / ${classify(n)}")
 /// Cryptographic RNG + stdin reader. The drawn values vary every run, so only
 /// the invariants are deterministic — assert those. stdin is empty under the
 /// harness. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW], [BUILTIN-INPUT].
-let rNonNeg = match random() >= 0 { true => "yes"  false => "no" }
+let rNonNeg = match random() {
+    Success { value } => match value >= 0 { true => "yes"  false => "no" }
+    Failure { error: _ } => "err"
+}
 let rBounded = match randomBelow(100) {
     Success { value } => match (value >= 0) && (value < 100) { true => "in-range"  false => "OOB" }
     Failure { error: _ } => "err"
@@ -187,12 +190,12 @@ fn comprehensiveMathCase() = {
         minimumDivision.fault == overflowFault, minimumDivision.value == 0,
         boundedRandom,
         invalidRandomBound,
-        random() >= 0,
+        (random() ?: -1) >= 0,
         // [BUILTIN-RANDOM]: "calls are not reproducible". Two draws that match
         // mean the source is not one -- an uninitialised stack word reused from
         // the same frame slot satisfies `>= 0` above and this catches it. A
         // genuine collision is one in 2^63.
-        random() != random(),
+        (random() ?: 0) != (random() ?: 0),
         eofInput
     ])
 }

@@ -51,7 +51,7 @@ archiveNotes (book, archive) =
         false => 0
 
 (** A fresh 126-bit random suffix isolates concurrent executions of either flavor. *)
-diskBook = "osprey_storage_injection_${random ()}_${random ()}.txt"
+diskBook = "osprey_storage_injection_${random () ?: 0}_${random () ?: 0}.txt"
 diskArchive = "${diskBook}.archive.txt"
 
 (** The production implementation, passed in as a handler: every operation
