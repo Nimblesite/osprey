@@ -38,7 +38,7 @@ pub(crate) fn is_arith_only_effects(cg: &Codegen, name: &str, allow_div: bool) -
     }
     req.operations
         .iter()
-        .all(|op| op.starts_with(osprey_ast::ARITH_EFFECT) || (allow_div && op == "div"))
+        .all(|op| crate::effects::is_arith_operation(op) || (allow_div && op == "div"))
 }
 
 pub(crate) fn unwrap_block(mut expr: &Expr) -> &Expr {

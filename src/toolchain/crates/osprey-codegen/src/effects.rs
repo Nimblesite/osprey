@@ -42,8 +42,8 @@ pub(crate) use abort_try::{
     arith_kind_from_tag, forward_outer_abort, prepare_cleanup, run_cleanup_guarding, Cleanup,
 };
 pub(crate) use arith_tag::{
-    call_arith_abi_callee, declared_user_ret_spelling, emit_fn_return, monofn_abort_abi,
-    record_mutual_recursion, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
+    call_arith_abi_callee, declared_user_ret_spelling, emit_fn_return, is_arith_operation,
+    monofn_abort_abi, record_mutual_recursion, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
 };
 pub(crate) use arith_trace::record_arith_trace_site;
 pub(crate) use c_bridge::{emit_c_entry_thunk, emit_library_wrapper, wrap_c_closure_cell};

@@ -76,7 +76,7 @@ pub(super) fn body_has_outer_control(cg: &Codegen, body: &Expr) -> bool {
     expr_reaches(cg, body, false, &mut shadowed, |req| {
         req.operations
             .iter()
-            .any(|op| !op.starts_with(osprey_ast::ARITH_EFFECT))
+            .any(|op| !super::arith_tag::is_arith_operation(op))
     })
 }
 
@@ -88,7 +88,7 @@ pub(super) fn can_lower_locally(cg: &Codegen, effect: &str, body: &Expr, instanc
         && !expr_reaches(cg, body, true, &mut shadowed, |req| {
             req.operations
                 .iter()
-                .any(|op| op.starts_with(osprey_ast::ARITH_EFFECT))
+                .any(|op| super::arith_tag::is_arith_operation(op))
         })
 }
 

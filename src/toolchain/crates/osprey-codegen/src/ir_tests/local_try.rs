@@ -319,3 +319,31 @@ fn type_annotated_any_payloads_do_not_bypass_descriptor_checks_in_fused_or_flat_
         shows(&body, &["@osp.any.desc.int", "@osp.any.desc.string"]);
     }
 }
+
+#[test]
+fn user_effect_named_arithmetic_uses_ctx_param_and_never_collides_with_arith() {
+    // OF-11 (#548): `effect Arithmetic` shares the "Arith" prefix with the sealed
+    // `Arith` effect and must still receive `OspAbortCtx` (`i8* %__ctx`) and count
+    // as outer control across `try`, never `SwiftError` or local `Arith`.
+    let src = "effect Arithmetic { control abort fail: fn(int) -> never }\n\
+               fn trigger(code: int) -> int ![Arithmetic] = perform Arithmetic.fail(code)\n\
+               fn wrapped(code: int) -> int ![Arithmetic] = match try trigger(code) {\n\
+                   Success { value } => value\n\
+                   Failure { error: _ } => -1\n\
+               }\n\
+               fn main() = {\n\
+                   handle Arithmetic {\n\
+                       fail code => code\n\
+                   }\n\
+                   print(\"${wrapped(42)}\")\n\
+               }\n";
+    let ir = module(src);
+    assert!(
+        ir.contains("define internal i64 @trigger(i8* %__ctx, i64"),
+        "user effect `Arithmetic` must use CtxParam ABI, not SwiftError:\n{ir}"
+    );
+    assert!(
+        ir.contains("define internal i64 @wrapped(i8* %__ctx, i64"),
+        "`try` wrapping `Arithmetic` must propagate outer control via CtxParam:\n{ir}"
+    );
+}

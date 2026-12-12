@@ -120,6 +120,16 @@ pub(crate) fn monofn_abort_abi(cg: &Codegen, source_name: &str, is_callback: boo
     abi
 }
 
+/// True when a recorded effect-row operation belongs to the sealed `Arith`
+/// effect (`"Arith"` or `"Arith.<op>"`), never a distinct user effect whose
+/// name merely shares the `"Arith"` prefix (e.g. `effect Arithmetic`).
+pub(crate) fn is_arith_operation(op: &str) -> bool {
+    op == osprey_ast::ARITH_EFFECT
+        || op
+            .strip_prefix(osprey_ast::ARITH_EFFECT)
+            .is_some_and(|rest| rest.starts_with('.'))
+}
+
 fn effects_abort_abi(
     cg: &Codegen,
     name: &str,
@@ -136,7 +146,7 @@ fn effects_abort_abi(
         if op == "div" {
             continue;
         }
-        if op.starts_with(osprey_ast::ARITH_EFFECT) {
+        if is_arith_operation(op) {
             has_arith = true;
         } else {
             return FnAbortAbi::CtxParam;
@@ -276,12 +286,7 @@ pub(crate) fn call_arith_abi_callee(
     }
 }
 
-fn call_swift_err_callee(
-    cg: &mut Codegen,
-    callee: &str,
-    ret_ty: &str,
-    typed_args: &str,
-) -> String {
+fn call_swift_err_callee(cg: &mut Codegen, callee: &str, ret_ty: &str, typed_args: &str) -> String {
     let use_param = cg.abort.abi == FnAbortAbi::SwiftError
         && cg.abort.regions.is_empty()
         && cg.local_try.is_none();
