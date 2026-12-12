@@ -7,4 +7,4 @@ main () =
         overflow _ _ _ wrapped => wrapped
     match gpuIota 3
         Success value => gpuMap (value, \i => spin i)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)

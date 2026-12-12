@@ -13,7 +13,7 @@ fn find(items, matches) = listGet(filterList(items, matches), 0)
 
 fn held(writes, key) = match find(writes, fn(write) => write.sliceKey == key) {
     Success { value } => value.sliceText
-    Error(_) => "host:${key}"
+    Failure(_) => "host:${key}"
 }
 
 print("${held([], "b")}\n${held([SliceWrite { sliceKey: "b", sliceText: "pending" }], "b")}\n${Other { label: "unrelated" }.label}")

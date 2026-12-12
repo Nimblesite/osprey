@@ -34,7 +34,7 @@ fn nested_patterns_report_witnesses_in_source_syntax() {
          }
          fn result(r: Result<int, string>) = match r {
            Success { value: 0 } => 2
-           Error => 0
+           Failure { error: _ } => 0
          }
          type Measure = Bare | Measured(float, string)
          fn literal(m: Measure) = match m {
@@ -239,4 +239,11 @@ fn only_tested_patterns_read_an_erased_scrutinee() {
     // An `any` arm selects every erased value, so it closes the match.
     let closed = check("fn f(v: any) -> int = match v {\n  n: int => n\n  rest: any => 0\n}\n");
     assert!(closed.is_empty(), "an `any` arm is a catch-all: {closed:?}");
+    // A structural row arm inside `Result<any, Unit>` does not cover every `any`
+    // payload: a fallback `Success { value: _ }` stays reachable and required.
+    ok("fn f(r: Result<any, Unit>) -> int = match r {\n  Success { value: { a } } => 1\n  Success { value: _ } | Failure { error: _ } => 0\n}\n");
+    bad_with(
+        "fn f(r: Result<any, Unit>) -> int = match r {\n  Success { value: { a } } => 1\n  Failure { error: _ } => 0\n}\n",
+        "no arm",
+    );
 }

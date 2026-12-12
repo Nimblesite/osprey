@@ -18,6 +18,6 @@ fn main() = {
     }
     match toGpu([1, 2]) {
         Success { value } => gpuMap(value, loud)
-        Error { message } => Error { message: message }
+        Failure { error: message } => Failure { error: message }
     }
 }

@@ -101,13 +101,13 @@ def dialed(device, served, path, now):
             match Session.write(session, "receiver-0", "receiver", Protocol.launch(1)):
                 case Success():
                     return Success(value=launched(session, served, path, now))
-                case Error(message=failure):
+                case Failure(error=failure):
                     _closed = Session.close(session)
                     _stopped = Media.unserve(served)
-                    return Error(message=failure)
-        case Error(message=failure):
+                    return Failure(error=failure)
+        case Failure(error=failure):
             _stopped = Media.unserve(served)
-            return Error(message=failure)
+            return Failure(error=failure)
 
 
 def begin(device, path, now) -> Result[Player, str]:
@@ -122,7 +122,7 @@ def begin(device, path, now) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -200,8 +200,8 @@ def begin(device, path, now) -> Result[Player, str]:
     match Media.media_url(path, device.host):
         case Success(value=served):
             return dialed(device, served, path, now)
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
 
 
 def loading(player, transport) -> Result[Player, str]:
@@ -211,10 +211,10 @@ def loading(player, transport) -> Result[Player, str]:
             match Session.write(player.session, transport, "media", Protocol.load(player.served.url, player.served.content_type, player.title, 2)):
                 case Success():
                     return Success(value=update(player, phase="loading", transport=transport))
-                case Error(message=failure):
-                    return Error(message=failure)
-        case Error(message=failure):
-            return Error(message=failure)
+                case Failure(error=failure):
+                    return Failure(error=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
 
 
 def ended(player, ending):
@@ -263,9 +263,9 @@ def folded(player, messages, i, now):
             match heard(player, message, now):
                 case Success(value=next):
                     return folded(next, messages, i + 1, now)
-                case Error(message=failure):
-                    return Error(message=failure)
-        case Error():
+                case Failure(error=failure):
+                    return Failure(error=failure)
+        case Failure:
             return Success(value=player)
 
 
@@ -277,8 +277,8 @@ def beat(player, now) -> Result[Player, str]:
         match Session.write(player.session, "receiver-0", "tp.heartbeat", Protocol.ping()):
             case Success():
                 return Success(value=update(player, beat_at=now))
-            case Error(message=failure):
-                return Error(message=failure)
+            case Failure(error=failure):
+                return Failure(error=failure)
 
 
 def poll(player, now, wait_ms) -> Result[Player, str]:
@@ -292,7 +292,7 @@ def poll(player, now, wait_ms) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -332,10 +332,10 @@ def poll(player, now, wait_ms) -> Result[Player, str]:
             match folded(update(player, lines=[]), messages, 0, now):
                 case Success(value=next):
                     return beat(next, now)
-                case Error(message=failure):
-                    return Error(message=failure)
-        case Error(message=failure):
-            return Error(message=failure)
+                case Failure(error=failure):
+                    return Failure(error=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
 
 
 def elapsed(player, now):
@@ -366,14 +366,14 @@ def attempt(player, written) -> Result[Player, str]:
     match written:
         case Success():
             return Success(value=update(player, request=player.request + 1))
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
 
 
 def commanded(player, payload):
     """Sends one media command for the loaded media."""
     if player.media_session == "":
-        return Error(message="nothing is playing yet")
+        return Failure(error="nothing is playing yet")
     else:
         return attempt(player, Session.write(player.session, player.transport, "media", payload))
 
@@ -394,7 +394,7 @@ def pause(player) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -430,7 +430,7 @@ def play(player) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -466,7 +466,7 @@ def seek(player, seconds) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -503,7 +503,7 @@ def rate(player, speed) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -539,7 +539,7 @@ def stop(player) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -575,7 +575,7 @@ def volume(player, level) -> Result[Player, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -610,7 +610,7 @@ def end(player):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():

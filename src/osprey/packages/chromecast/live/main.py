@@ -32,15 +32,15 @@ def until(player, now, want, budget):
                 return Success(value=update(next, heard_at=now))
             else:
                 return until(next, now + 200, want, budget - 1)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def state_of(result):
     match result:
         case Success(value=p):
             return p.player_state + (" " + p.ending if p.ending != "" else "")
-        case Error(message=message):
+        case Failure(error=message):
             return "error " + message
 
 
@@ -51,24 +51,24 @@ def stepped(result, act):
             match act(p):
                 case Success(value=sent):
                     return until(sent, p.heard_at + 200, "", 15)
-                case Error(message=message):
-                    return Error(message=message)
-        case Error(message=message):
-            return Error(message=message)
+                case Failure(error=message):
+                    return Failure(error=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def waited(result, want):
     match result:
         case Success(value=p):
             return until(p, p.heard_at + 200, want, 150)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def journey(tv):
     """Casts the tone to `tv` and checks each state the TV reports."""
     match Player.begin(tv, TONE, 0):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("live.begin", message)]
         case Success(value=player):
             playing = until(player, 200, "PLAYING", 100)
@@ -80,7 +80,7 @@ def journey(tv):
             match ended:
                 case Success(value=last):
                     _ended = Player.end(last)
-                case Error():
+                case Failure:
                     _ended = Player.end(player)
             return [
                 Check.equal("live.playing", state_of(playing), "PLAYING"),
@@ -98,7 +98,7 @@ def live(name):
     match Discovery.named(Dns.discover(4), name):
         case Success(value=tv):
             return [made] + journey(tv)
-        case Error(message=message):
+        case Failure(error=message):
             return [made, Check.failed("live.discover", message)]
 
 

@@ -52,11 +52,11 @@ test "thousands of record fibers" (\() => check "sum and last" "4498500 w2999" (
 test "thousands of channels" (\() =>
     match sumOfChannels (0, 0)
         Success value => check "sum" "4498500" "${value}"
-        Error message => check "setup refused" "none" message)
+        Failure message => check "setup refused" "none" message)
 test "strings through fibers and channels" (\() =>
     match wordsThroughChannels (0, "")
         Success value => check "last" "w2999" value
-        Error message => check "setup refused" "none" message)
+        Failure message => check "setup refused" "none" message)
 test "an old handle survives thousands more" reusableHandles
 
 (** #340: a recursive wait loop with no annotations awaits the fiber it was passed,

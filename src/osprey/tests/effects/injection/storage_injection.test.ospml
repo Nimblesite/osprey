@@ -63,7 +63,7 @@ withDiskStorage action =
         exists key =>
             match readFile key
                 Success value => !(isEmpty value)
-                Error _message => false
+                Failure _message => false
         keys => [diskBook, diskArchive]
     action ()
 
@@ -194,11 +194,11 @@ mockStorageCase () =
     notesAbsent =
         match readFile "notes.txt"
             Success _value => false
-            Error message => contains message "No such file or directory"
+            Failure message => contains message "No such file or directory"
     archiveAbsent =
         match readFile "archive.txt"
             Success _value => false
-            Error message => contains message "readFile"
+            Failure message => contains message "readFile"
     checkAll "mock touched no file system" [
         notesAbsent,
         archiveAbsent

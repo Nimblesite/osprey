@@ -79,7 +79,7 @@ fn journeys() = {
     let succeeded: Result<float32, string> = Success { value: 0.5 }
     let unpacked = match succeeded {
         Success { value } => value + 0.25
-        _ => toFloat32(0.0)
+        Failure { error: _ } => toFloat32(0.0)
     }
     let inMap: Map<string, float32> = Map() |> mapSet("k", 0.25)
     let reading = Reading { level: 0.75, ratio: 0.5, wide: 0.25 }

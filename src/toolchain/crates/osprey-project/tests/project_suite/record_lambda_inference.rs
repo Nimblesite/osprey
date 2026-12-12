@@ -23,7 +23,7 @@ type Level =
 levels () = [Level(mark = 1, build = \(a, b) => Add a b), Level(mark = 2, build = \(a, b) => Mul a b)]
 
 climb (xs, at, depth) = match listGet (levels ()) depth
-    Error _ => atom (xs, at)
+    Failure _ => atom (xs, at)
     Success level => match climb (xs, at, satAdd depth 1)
         Failed m => Failed m
         Parsed left next => further (xs, depth, level, left, next)

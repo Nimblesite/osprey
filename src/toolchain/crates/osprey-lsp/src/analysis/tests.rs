@@ -184,8 +184,8 @@ fn a_partially_resolved_return_type_reports_its_proven_part_never_unit() {
     let json = symbols_json(&crate::test_support::parsed(src));
     crate::testkit::contents(&json, &["\"returnType\":\"Result<int, _>\""], &["Unit"]);
     // An `Error` arm decides `E` from its payload, so both sides are proven.
-    let both = "fn bothArms(f) = if f { Success { value: 1 } } else { Error { message: \"e\" } }\n\
-                fn coded(f) = if f { Success { value: 1 } } else { Error { message: 7 } }\n";
+    let both = "fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: \"e\" } }\n\
+                fn coded(f) = if f { Success { value: 1 } } else { Failure { error: 7 } }\n";
     crate::testkit::contents(
         &symbols_json(&crate::test_support::parsed(both)),
         &[

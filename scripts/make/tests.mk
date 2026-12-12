@@ -20,7 +20,7 @@ _test_rust: _runtime_wasm_direct
 # The coverage job merges their reports; scripts/ci/ci-scope.test.mjs holds the shards to one another.
 RUST_SHARD_PACKAGES := every_ported_package_matches_its_cpython_oracle_under_every_memory_backend
 # fiber_lifetime's 96 s of whole-program runs left rest the longest shard; packages had the slack.
-RUST_SHARD_FIBERS := finished_fibers_are_reclaimed_in_every_backend finished_channels_are_reclaimed_in_every_backend shared_channels_end_with_their_last_sharer fibers_blocked_for_ever_are_named_by_the_collector a_wasm_wait_nothing_can_wake_stops_by_name
+RUST_SHARD_FIBERS := finished_fibers_are_reclaimed_in_every_backend finished_channels_are_reclaimed_in_every_backend shared_channels_end_with_their_last_sharer fibers_blocked_for_ever_are_named_by_the_collector a_wasm_wait_nothing_can_wake_reports_once_and_diverges
 RUST_SHARD_CORPUS := no_corpus_program_emits_a_reference_to_an_undefined_symbol every_language_test_and_benchmark_source_compiles_to_ir failscompilation_corpus_drives_rejection_paths failscompilation_corpus_matches_its_expected_diagnostics ml_and_default_twins_emit_identical_ir shipped_sources_have_no_unused_bindings
 RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS)
 RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene -- $(RUST_SHARD_CORPUS)

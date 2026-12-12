@@ -67,14 +67,14 @@ def decode(type_name, data):
     wrappingArithmetic(show)
     ```
     ```output
-    Success([1.0, 2.0]) Error(gguf: no block decoder for tensor type Q2_K)
+    Success([1.0, 2.0]) Failure(gguf: no block decoder for tensor type Q2_K)
     ```
     """
     match layout(type_name):
         case Success(value=block):
             return values_of(block, decoder(type_name), data)
-        case Error(message=problem):
-            return Error(message=problem)
+        case Failure(error=problem):
+            return Failure(error=problem)
 
 
 def layout(type_name):
@@ -82,12 +82,12 @@ def layout(type_name):
     if listContains(SUPPORTED, type_name):
         return declared(type_name)
     else:
-        return Error(message="gguf: no block decoder for tensor type " + type_name)
+        return Failure(error="gguf: no block decoder for tensor type " + type_name)
 
 
 def declared(type_name):
     """The quant type record `type_name` names, from the package's own table."""
-    return foldList(Constants.QUANT_TYPES, Error(message="gguf: no tensor type named " + type_name), lambda found, quant: Success(value=quant) if quant.name == type_name else found)
+    return foldList(Constants.QUANT_TYPES, Failure(error="gguf: no tensor type named " + type_name), lambda found, quant: Success(value=quant) if quant.name == type_name else found)
 
 
 def decoder(type_name):
@@ -115,7 +115,7 @@ def decoder(type_name):
 def values_of(block, element_at, data):
     """Every element of `data`'s whole blocks, as binary32 widened exactly to `float`."""
     if len(data) % block.size != 0:
-        return Error(message=size_problem(block, data))
+        return Failure(error=size_problem(block, data))
     else:
         total = intDiv(len(data), block.size) * block.block
         return Success(value=toList(map(range(total), lambda i: toFloat(element_at(data, intDiv(i, block.block) * block.size, i % block.block)))))

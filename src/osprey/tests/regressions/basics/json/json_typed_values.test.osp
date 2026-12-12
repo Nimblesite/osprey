@@ -6,19 +6,19 @@
 /// The reason a fallible step failed, or "ok".
 fn reason(result) = match result {
     Success => "ok"
-    Error { message } => message
+    Failure { error: message } => message
 }
 
 /// Encoded text, or the refusal.
 fn encoded(json) = match jsonEncode(json) {
     Success { value } => value
-    Error { message } => "refused: ${message}"
+    Failure { error: message } => "refused: ${message}"
 }
 
 /// Decode and encode again: the canonical spelling of any accepted text.
 fn canonical(text) = match jsonDecode(text) {
     Success { value } => encoded(value)
-    Error { message } => "rejected: ${message}"
+    Failure { error: message } => "rejected: ${message}"
 }
 
 /// `depth` nested empty arrays.

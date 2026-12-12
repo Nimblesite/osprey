@@ -111,7 +111,7 @@ fn generic_helper_in_a_later_file_instantiates_per_call_site_ml() {
     run_project("ml", ORDER_OUTPUT, |root| {
         write_project(
             root,
-            "namespace demo\n\nmodule Later\n    step<T, U> : (List<U>, List<T>, (T) -> U, int) -> List<U>\n    step (out, items, f, index) = match listGet items index\n        Success value => listAppend out (f value)\n        Error _ => out\n\n    export apply<T, U> : (List<T>, (T) -> U) -> List<U>\n    apply (items, f) = range (0, length items) |> fold [] (\\(out, index) => step (out, items, f, index))\n",
+            "namespace demo\n\nmodule Later\n    step<T, U> : (List<U>, List<T>, (T) -> U, int) -> List<U>\n    step (out, items, f, index) = match listGet items index\n        Success value => listAppend out (f value)\n        Failure _ => out\n\n    export apply<T, U> : (List<T>, (T) -> U) -> List<U>\n    apply (items, f) = range (0, length items) |> fold [] (\\(out, index) => step (out, items, f, index))\n",
             "namespace demo\n\nmodule Early\n    export labels values = Later::apply (values, \\value => toString value)\n\n    export sizes texts = Later::apply (texts, \\text => length text)\n",
             "namespace demo\nprint \"${join (Early::labels [1, 2]) \",\"} ${length (Early::sizes [\"a\", \"bb\"])}\"\n",
             "src/main.ospml",
@@ -125,7 +125,7 @@ fn generic_helper_in_a_later_file_instantiates_per_call_site_default() {
     run_project("default", ORDER_OUTPUT, |root| {
         write_project(
             root,
-            "module Later {\n    fn step<T, U>(out: List<U>, items: List<T>, f: fn(T) -> U, index: int) -> List<U> = match listGet(items, index) {\n        Success { value } => listAppend(out, f(value))\n        Error => out\n    }\n\n    export fn apply<T, U>(items: List<T>, f: fn(T) -> U) -> List<U> = range(0, length(items)) |> fold([], fn(out, index) => step(out, items, f, index))\n}\n",
+            "module Later {\n    fn step<T, U>(out: List<U>, items: List<T>, f: fn(T) -> U, index: int) -> List<U> = match listGet(items, index) {\n        Success { value } => listAppend(out, f(value))\n        Failure { error: _ } => out\n    }\n\n    export fn apply<T, U>(items: List<T>, f: fn(T) -> U) -> List<U> = range(0, length(items)) |> fold([], fn(out, index) => step(out, items, f, index))\n}\n",
             "module Early {\n    export fn labels(values) = Later::apply(values, fn(value) => toString(value))\n\n    export fn sizes(texts) = Later::apply(texts, fn(text) => length(text))\n}\n",
             "print(\"${join(Early::labels([1, 2]), \",\")} ${listLength(Early::sizes([\"a\", \"bb\"]))}\")\n",
             "src/main.osp",
@@ -170,7 +170,7 @@ module Ui
 module Lists
     step (out, items, f, index) = match listGet items index
         Success item => listAppend out (f item)
-        Error _ => out
+        Failure _ => out
 
     export mapOver<T, U> : (List<T>, (T) -> U) -> List<U>
     mapOver (items, f) = range (0, length items) |> fold [] (\(out, index) => step (out, items, f, index))

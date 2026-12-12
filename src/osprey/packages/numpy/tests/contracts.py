@@ -44,7 +44,7 @@ def error_messages_b():
 
 def caught_failure(work):
     match Errors.checked_int(work):
-        case Error(message=message):
+        case Failure(error=message):
             return message
         case Success():
             return "missing error"
@@ -55,7 +55,7 @@ def malformed_product():
     the product with the same ValueError instead of reading past the end."""
     bad = Array.NDArray(shape=[2, 2], data=Storage.lift([1.0, 2.0, 3.0]))
     match Errors.checked_values(lambda: Array.tolist(Linalg.matmul(bad, Array.eye(2)))):
-        case Error(message=message):
+        case Failure(error=message):
             return message
         case Success():
             return "missing error"
@@ -64,15 +64,15 @@ def malformed_product():
 def failed_index_allocation():
     """A real invalid build must leave the checked region before a list exists."""
     match Errors.checked_values(lambda: Storage.lower(Storage.built(perform(Storage.Buffer.build(-1, lambda i: toFloat(i)))))):
-        case Error(message=message):
+        case Failure(error=message):
             return message
         case Success():
             return "missing allocation error"
 
 
 def failed_reduction():
-    match Errors.checked_float(lambda: Storage.reduced(Error(message="reduction failed"))):
-        case Error(message=message):
+    match Errors.checked_float(lambda: Storage.reduced(Failure(error="reduction failed"))):
+        case Failure(error=message):
             return message
         case Success():
             return "missing reduction error"
@@ -106,13 +106,13 @@ class unavailable_readback:
         return Host.on_host(lambda: perform(Storage.Buffer.device()))
 
     def to_list(_buffer):
-        return Error(message="injected readback failure")
+        return Failure(error="injected readback failure")
 
 def failed_readback():
     with Host.on_host:
         with unavailable_readback:
             match Errors.checked_values(lambda: Storage.lower([1.0])):
-                case Error(message=message):
+                case Failure(error=message):
                     return message
                 case Success():
                     return "missing readback error"
@@ -122,7 +122,7 @@ def unit_checked():
     match Errors.checked(lambda: ()):
         case Success():
             return True
-        case Error():
+        case Failure:
             return False
 
 
@@ -251,5 +251,5 @@ def run(b):
     match checked_cases(b):
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(f"contracts.{b}", message)]

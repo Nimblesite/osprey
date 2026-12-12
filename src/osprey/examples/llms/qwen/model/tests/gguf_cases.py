@@ -45,14 +45,14 @@ def size_case(i):
     match fileSize(path(name)):
         case Success(value=size):
             return Check.equal(f"gguf_fixture_size[{name}]", size, unwrap_or(listGet(ExpectedGguf.MODEL_GGUF_SIZES, i), -1))
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(f"gguf_fixture_size[{name}]", toString(message))
 
 
 def header_cases():
     """`open_file` reads the tensor table and `config_of` the fixture's config from the keys."""
     match Qwen3_5Gguf.open_file(path("tiny-f32.gguf")):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("gguf_open", message)]
         case Success(value=source):
             return listConcat([Check.passed("gguf_open"), names_case("gguf_tensor_names", listSort(Reader.tensor_names(source.file)), ExpectedGguf.MODEL_GGUF_TENSORS)], config_cases(source))
@@ -70,7 +70,7 @@ def read_config(source):
 
 def config_cases(source):
     match read_config(source):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("gguf_config", message)]
         case Success(value=got):
             return config_checks(got, model_config())
@@ -114,7 +114,7 @@ def config_linear_checks(got, want):
 def f32_cases():
     """The `F32` file: the same activations as the Transformers-layout load, a tied `Dense` head."""
     match Qwen3_5Gguf.load_path(path("tiny-f32.gguf")):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("gguf_f32_load", message)]
         case Success(value=model):
             return flatten([[Check.passed("gguf_f32_load"), Check.equal("gguf_f32_tiled", model.tiled, 1), dense_head_case(model.head)], head_cases(model), single("gguf_f32", model, lambda k: hidden_row(SINGLE + k, 0)), cached("gguf_f32", model, lambda k, t: hidden_row(CACHED + k, t), hook_cases)])
@@ -131,7 +131,7 @@ def dense_head_case(head):
 def head_cases(model):
     """The tied head's logits match the Transformers-layout model's for the same token."""
     match Qwen3_5Hf.load(fixture_params(Expected.MODEL_PARAM_VALUES), model_config()):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(HEAD_CASE, message)]
         case Success(value=reference):
             return started(model, HEAD_CASE, lambda cache: head_run(model, reference, cache))
@@ -139,7 +139,7 @@ def head_cases(model):
 
 def head_run(model, reference, cache):
     match Qwen3_5Model.decode(model, cache, token_in(input_tokens(0), 0)):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(HEAD_CASE, message)]
         case Success(value=next):
             return against_reference(next, Qwen3_5Model.decode(reference, cache, token_in(input_tokens(0), 0)))
@@ -147,7 +147,7 @@ def head_run(model, reference, cache):
 
 def against_reference(next, decoded):
     match decoded:
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("gguf_f32_head_reference", message)]
         case Success(value=want):
             return listAppend(logits_case("gguf_f32_head_logits", next, want.logits), Check.equal("gguf_f32_head_greedy", next.best, want.best))
@@ -157,7 +157,7 @@ def logits_case(name, next, want):
     match fromGpu(want):
         case Success(value=values):
             return [compare(name, next.logits, values)]
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(name, toString(message))]
 
 
@@ -170,7 +170,7 @@ def single(label, model, row_of):
 
 def single_run(label, model, cache, row_of):
     match Qwen3_5Model.decode(model, cache, token_in(input_tokens(0), 0)):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(label, message)]
         case Success(value=next):
             return listAppend(stages_against(label, next, row_of), greedy_case(label, next))
@@ -186,7 +186,7 @@ def walk(label, model, tokens, t, cache, acc, row_of, extra):
         return acc
     else:
         match Qwen3_5Model.decode(model, cache, token_in(tokens, t)):
-            case Error(message=message):
+            case Failure(error=message):
                 return listAppend(acc, Check.failed(f"{label}{t}", message))
             case Success(value=next):
                 return walk(label, model, tokens, t + 1, next.walk.cache, listConcat(acc, listConcat(stages_against(f"{label}{t}", next, lambda k: row_of(k, t)), extra(next, t))), row_of, extra)
@@ -207,7 +207,7 @@ def q8_cases():
     """The `Q8_0` file: a `Mapped` embedding, `Quant` weights and a separate `Quant` head
     reproduce Transformers' activations over the dequantized weights."""
     match Qwen3_5Gguf.load_path(path("tiny-q8_0.gguf")):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("gguf_q8_load", message)]
         case Success(value=model):
             return flatten([[Check.passed("gguf_q8_load"), embedding_case(model.embedding), quant_head_case(model.head)], single("gguf_q8", model, lambda k: q8_row(k, 0)), cached("gguf_q8", model, lambda k, t: q8_row(Q8_CACHED + k, t), no_extra)])
@@ -253,5 +253,5 @@ def prefixed(name, result, want):
     match result:
         case Success(value=_):
             return Check.failed(name, "loaded a file that should have been refused")
-        case Error(message=message):
+        case Failure(error=message):
             return Check.truth(name, startsWith(message, want), message)

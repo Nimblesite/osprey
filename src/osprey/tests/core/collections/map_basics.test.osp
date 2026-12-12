@@ -16,7 +16,7 @@ fn intAtKey(m, key) = valueOr(m, key, (0 - 999))
 /// True when mapGet answers Error for `key` with the exact "mapGet: key not found" message.
 fn missingKey(m, key) = match mapGet(m, key) {
     Success => false
-    Error { message } => message == "mapGet: key not found"
+    Failure { error: message } => message == "mapGet: key not found"
 }
 
 /// mapLength as a first-class value, so answersHold can fold length rows.
@@ -280,7 +280,7 @@ fn typedValueRetrievalCase() = {
     let withoutLeft = mapRemove(entries, "left")
     let absentTitle = match mapGet(titles, "zzz") {
         Success { value } => value
-        Error { message } => message
+        Failure { error: message } => message
     }
 
     // A string value comes back as its own string, through both spellings the

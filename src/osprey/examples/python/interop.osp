@@ -7,7 +7,7 @@ effect Python { call: fn(string, string, string) -> Result<string, string> }
 
 fn decodedValue(doc) = match jsonGet(doc, "ok") {
     Success { value } => Success { value: value }
-    Error => Error { message: jsonGet(doc, "error.message") ?: "invalid Python reply" }
+    Failure { error: _ } => Failure { error: jsonGet(doc, "error.message") ?: "invalid Python reply" }
 }
 
 fn decode(reply) = match jsonParse(reply) {
@@ -16,10 +16,10 @@ fn decode(reply) = match jsonParse(reply) {
         let released = jsonFree(value)
         match released {
             Success(_value) => result
-            Error => Error { message: "could not release Python reply document" }
+            Failure { error: _ } => Failure { error: "could not release Python reply document" }
         }
     }
-    Error => Error { message: "invalid Python reply JSON" }
+    Failure { error: _ } => Failure { error: "invalid Python reply JSON" }
 }
 
 let live = handler Python { call moduleName name args => decode(osprey_python_call(moduleName, name, args)) }
@@ -29,7 +29,7 @@ fn squareRoot(value: float) = perform Python.call("math", "sqrt", "[${toString(v
 
 fn answerText(computed) = match computed {
     Success { value } => value
-    Error { message } => "error: ${message}"
+    Failure { error: message } => "error: ${message}"
 }
 
 fn squareRootText(value) = answerText(live(fn() => squareRoot(value)))

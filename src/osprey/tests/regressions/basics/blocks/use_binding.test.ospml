@@ -5,13 +5,13 @@
 
 (** Step `i` adds `i` to `x`, or fails with a payload naming the step and input. *)
 step (i, x, failAt) = match i == failAt
-    true => Error(message = "step ${toString i} refused ${toString x}")
+    true => Failure(error = "step ${toString i} refused ${toString x}")
     false => Success(value = x + i)
 
 (** A guard: passes `x` through when it reaches `n`. *)
 atLeast (x, n) = match x >= n
     true => Success(value = x)
-    false => Error(message = "${toString x} is below ${toString n}")
+    false => Failure(error = "${toString x} is below ${toString n}")
 
 (** A resource scope, not a Result: brackets what its body returns. *)
 scoped (label, body) = "<${label}>${body ()}</${label}>"
@@ -21,7 +21,7 @@ both (x, y, next) = next (x, y)
 
 shown result = match result
     Success value => "ok ${toString value}"
-    Error message => "error: ${message}"
+    Failure message => "error: ${message}"
 
 one failAt =
     use a <- andThen (step (1, 0, failAt))
@@ -70,7 +70,7 @@ byKind (kind, n) = match kind
         use v <- andThen (step (1, n, 9))
         use _ <- andThen (atLeast (v, 2))
         Success(value = v * v)
-    _ => Error(message = "unknown kind ${kind}")
+    _ => Failure(error = "unknown kind ${kind}")
 
 effect Audit
     (** One number to audit. *)

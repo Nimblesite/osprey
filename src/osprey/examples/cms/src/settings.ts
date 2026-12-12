@@ -29,19 +29,19 @@ function setting(name, fallback) {
 function rootsOf(text) {
   const roots = unwrapOr(split(text, ","), []).map(trim);
   const plain = roots.filter((root) => root !== "" && !contains(root, "/") && !startsWith(root, ".") && plainText(root));
-  return plain.length === roots.length && roots.length > 0 ? Success(roots) : Error(`CMS_ROOTS must be plain folder names: ${text}`);
+  return plain.length === roots.length && roots.length > 0 ? Success(roots) : Failure(`CMS_ROOTS must be plain folder names: ${text}`);
 }
 
 function repoOf() {
   const repo = trimEnd(setting("CMS_REPO", ""));
   if (repo === "") {
-    return Error("CMS_REPO must name the site's git working tree");
+    return Failure("CMS_REPO must name the site's git working tree");
   }
-  return plainText(repo) ? Success(repo) : Error(`CMS_REPO may only use A-Z a-z 0-9 . _ - /: ${repo}`);
+  return plainText(repo) ? Success(repo) : Failure(`CMS_REPO may only use A-Z a-z 0-9 . _ - /: ${repo}`);
 }
 
 function identity(author, email) {
-  return quotable(author) && quotable(email) ? Success(email) : Error("CMS_AUTHOR_NAME and CMS_AUTHOR_EMAIL may not hold quotes or line breaks");
+  return quotable(author) && quotable(email) ? Success(email) : Failure("CMS_AUTHOR_NAME and CMS_AUTHOR_EMAIL may not hold quotes or line breaks");
 }
 
 function assembled(repo, roots, port, author, email): Config {

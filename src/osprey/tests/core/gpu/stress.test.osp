@@ -4,7 +4,7 @@
 /// [FAILURE-EXPLICIT] Allocation errors fail the case before its consumer runs.
 fn withIndices(n, work) = match gpuIota(n) {
     Success { value } => work(value)
-    Error { message } => check("index allocation", "success", toString(message))
+    Failure { error: message } => check("index allocation", "success", toString(message))
 }
 /// iota1 through iota4 allocate the index buffers a case needs and hand them to its work function.
 fn iota1(n, work) = withIndices(n, fn(idx) => work(idx))

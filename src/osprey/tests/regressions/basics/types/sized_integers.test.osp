@@ -80,7 +80,7 @@ fn conversions() = {
 /// Unwrap a `Result` and adjust its value, or answer with `fallback`.
 fn unboxed(result, fallback, adjust) = match result {
     Success { value } => adjust(value)
-    _ => fallback
+    Failure { error: _ } => fallback
 }
 
 fn journeys() = {

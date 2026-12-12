@@ -25,7 +25,7 @@ effect Files { write: fn(string, string) -> Result<int, string> }
 
 fn install(name) = match perform Files.write("osprey.lock", "${name} = 2") {
     Success _ => "installed"
-    Error { message } => "rolled back: ${message}"
+    Failure { error } => "rolled back: ${error}"
 }
 
 let shipped = {
@@ -35,12 +35,12 @@ let shipped = {
 print(shipped)
 
 test("a full disk rolls back", fn() => {
-    handle Files { write _ _ => Error { message: "disk full" } }
+    handle Files { write _ _ => Failure { error: "disk full" } }
     expect(install("serde"), "rolled back: disk full")
 })
 ```
 
-No type annotations. Drop the `Error` case or the handler and it won't compile. Write it with braces, ML indentation or the Python flavor; the [GPT-2 port](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2) is Python flavor, on CPU or GPU.
+No type annotations. Drop the `Failure` case or the handler and it won't compile. Write it with braces, ML indentation or the Python flavor; the [GPT-2 port](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2) is Python flavor, on CPU or GPU.
 
 > Osprey is actively evolving. Try it on your projects and assess the risks before relying on it in production.
 

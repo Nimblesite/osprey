@@ -49,7 +49,7 @@ fn maybeText(v: Result<any, string>) = match v {
     Success { value: n: int } => "int ${n * 2}"
     Success { value: 1.5 } => "one and a half"
     Success { value: _ } => "other value"
-    Error { message } => "none: ${message}"
+    Failure { error: message } => "none: ${message}"
 }
 
 fn erase(x) -> Result<any, string> = Success { value: x }
@@ -77,7 +77,7 @@ fn checkedScalarArmsCase() = checkAll("checked scalar arms over any", [
     maybeText(erase(1.5)) == "one and a half",
     maybeText(erase(2.5)) == "other value",
     maybeText(erase(Tagged { kind: "box", size: 1 })) == "other value",
-    maybeText(Error { message: "null" }) == "none: null"
+    maybeText(Failure { error: "null" }) == "none: null"
 ])
 
 /// [TYPE-ANY-REIFIED] A value converted to `any` carries its exact type, so a
@@ -241,25 +241,25 @@ fn sizedArmsCase() = checkAll("sized numeric arms over any", [
 /// names both type arguments and then matches the Result as usual.
 fn parsed(ok) = match ok {
     true => Success { value: 41 }
-    false => Error { message: "bad" }
+    false => Failure { error: "bad" }
 }
 fn worded(ok) = match ok {
     true => Success { value: "w" + "x" }
-    false => Error { message: "none" }
+    false => Failure { error: "none" }
 }
 
 fn resultName(v: any) = match v {
     r: Result<int, string> => match r {
         Success { value } => "int ok ${value + 1}"
-        Error { message } => "int error ${message}"
+        Failure { error: message } => "int error ${message}"
     }
     t: Result<string, string> => match t {
         Success { value } => "text ok ${value}"
-        Error { message } => "text error ${message}"
+        Failure { error: message } => "text error ${message}"
     }
     l: Result<List<int>, string> => match l {
         Success { value } => "list ok ${length(value)}"
-        Error { message } => "list error ${message}"
+        Failure { error: message } => "list error ${message}"
     }
     _ => "other"
 }
@@ -351,7 +351,7 @@ fn handleName(v: any) = match v {
     f: Fiber<int>         => "fiber ${await(f)}"
     c: Channel<int>       => match recv(c) {
         Success { value } => "channel ${value}"
-        Error { _ } => "channel closed"
+        Failure { error: _ } => "channel closed"
     }
     _t: Channel<string>    => "text channel"
     b: GpuBuffer<float>   => "floats ${gpuLength(b)}"
@@ -367,22 +367,22 @@ fn channelName(text) = match text {
     true => match Channel(1) {
         Success { value } => match send(value, "w") {
             Success { _ } => handleName(value)
-            Error { message } => message
+            Failure { error: message } => message
         }
-        Error { message } => message
+        Failure { error: message } => message
     }
     false => match Channel(1) {
         Success { value } => match send(value, 7) {
             Success { _ } => handleName(value)
-            Error { message } => message
+            Failure { error: message } => message
         }
-        Error { message } => message
+        Failure { error: message } => message
     }
 }
 
 fn bufferName(values) = match toGpu(values) {
     Success { value } => handleName(value)
-    Error { message } => message
+    Failure { error: message } => message
 }
 
 fn handleArmsCase() = checkAll("handle, function and any arms over any", [
@@ -405,15 +405,15 @@ fn handleArmsCase() = checkAll("handle, function and any arms over any", [
 fn openName(v: any) = match v {
     r: Result<int, string> => match r {
         Success { value } => "int ok ${value}"
-        Error { message } => "int error ${message}"
+        Failure { error: message } => "int error ${message}"
     }
     t: Result<string, string> => match t {
         Success { value } => "text ok ${value}"
-        Error { message } => "text error ${message}"
+        Failure { error: message } => "text error ${message}"
     }
     p: Result<Pt, string> => match p {
         Success { value } => "point ok ${value.x}"
-        Error { message } => "point error ${message}"
+        Failure { error: message } => "point error ${message}"
     }
     m: Map<string, int>       => "int map ${length(m)}"
     l: Map<string, List<int>> => "list map ${length(l)}"
@@ -423,7 +423,7 @@ fn openName(v: any) = match v {
 
 fn openResultsCase() = checkAll("untyped Results and map literals over any", [
     openName(Success { value: 7 }) == "int ok 7",
-    openName(Error { message: "b" + "ad" }) == "int error bad",
+    openName(Failure { error: "b" + "ad" }) == "int error bad",
     openName(Success { value: "t" + "x" }) == "text ok tx",
     openName(Success { value: Pt { x: 3, y: 4 } }) == "point ok 3",
     openName(Success { value: 1.5 }) == "a result",
@@ -525,14 +525,14 @@ fn fixedLater(v: any) = match v {
             Some { value: text } => "text ${length(text)}"
             None => "text none"
         }
-        Error { message: _ } => "text missing"
+        Failure { error: _ } => "text missing"
     }
     m: Map<string, Opt<int>> => match m["b"] {
         Success { value } => match value {
             Some { value: n } => "int ${n + 1}"
             None => "int none"
         }
-        Error { message: _ } => "int missing"
+        Failure { error: _ } => "int missing"
     }
     xs: List<Opt<string>> => "text list ${length(xs)}"
     xs: List<Opt<int>> => "int list ${length(xs)}"
@@ -557,20 +557,20 @@ fn eraseInner(x: any) -> Result<any, string> = Success { value: x }
 fn nestedOpen(v: Result<any, string>) = match v {
     Success { value: r: Result<int, string> } => match r {
         Success { value } => "int ${value + 1}"
-        Error { message } => "int error ${message}"
+        Failure { error: message } => "int error ${message}"
     }
     Success { value: r: Result<string, string> } => match r {
         Success { value } => "text ${value}"
-        Error { message } => "text error ${message}"
+        Failure { error: message } => "text error ${message}"
     }
     Success { value: _ } => "missed"
-    Error { message } => "outer ${message}"
+    Failure { error: message } => "outer ${message}"
 }
 
 fn topOpen(v: any) = match v {
     r: Result<int, string> => match r {
         Success { value } => "top int ${value}"
-        Error { message } => "top error ${message}"
+        Failure { error: message } => "top error ${message}"
     }
     _ => "top other"
 }
@@ -578,12 +578,12 @@ fn topOpen(v: any) = match v {
 fn nestedOpenCase() = checkAll("an open Result in a nested arm", [
     nestedOpen(eraseInner(Success { value: 1 })) == "int 2",
     nestedOpen(eraseInner(Success { value: "hi" })) == "text hi",
-    nestedOpen(eraseInner(Error { message: "lost" })) == "int error lost",
+    nestedOpen(eraseInner(Failure { error: "lost" })) == "int error lost",
     nestedOpen(eraseInner(Success { value: true })) == "missed",
     nestedOpen(eraseInner(7)) == "missed",
-    nestedOpen(Error { message: "gone" }) == "outer gone",
+    nestedOpen(Failure { error: "gone" }) == "outer gone",
     topOpen(Success { value: 4 }) == "top int 4",
-    topOpen(Error { message: "no" }) == "top error no",
+    topOpen(Failure { error: "no" }) == "top error no",
     topOpen(Success { value: "s" }) == "top other",
     topOpen(3) == "top other"
 ])

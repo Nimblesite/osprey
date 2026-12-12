@@ -240,7 +240,7 @@ def value_type(id):
     wrappingArithmetic(show)
     ```
     ```output
-    Success({ id: 8, name: "string" }) Error(99 is not a valid GGUFValueType)
+    Success({ id: 8, name: "string" }) Failure(99 is not a valid GGUFValueType)
     ```
     """
     return find_type(VALUE_TYPES, 0, id)
@@ -249,7 +249,7 @@ def value_type(id):
 def find_type(types, i, id) -> Result[ValueType, str]:
     """Scan `types` from index `i` for wire id `id`."""
     if i >= len(types):
-        return Error(message=toString(id) + " is not a valid GGUFValueType")
+        return Failure(error=toString(id) + " is not a valid GGUFValueType")
     else:
         found = unwrap_or(listGet(types, i), ValueType(id=-1, name=""))
         if found.id == id:
@@ -271,7 +271,7 @@ def quant_type(id):
     wrappingArithmetic(show)
     ```
     ```output
-    Success({ id: 8, name: "Q8_0", block: 32, size: 34 }) Error(99 is not a valid GGMLQuantizationType)
+    Success({ id: 8, name: "Q8_0", block: 32, size: 34 }) Failure(99 is not a valid GGMLQuantizationType)
     ```
     """
     return find_quant(QUANT_TYPES, 0, id)
@@ -280,7 +280,7 @@ def quant_type(id):
 def find_quant(types, i, id) -> Result[QuantType, str]:
     """Scan `types` from index `i` for wire id `id`."""
     if i >= len(types):
-        return Error(message=toString(id) + " is not a valid GGMLQuantizationType")
+        return Failure(error=toString(id) + " is not a valid GGMLQuantizationType")
     else:
         found = unwrap_or(listGet(types, i), QuantType(id=-1, name="", block=1, size=1))
         if found.id == id:

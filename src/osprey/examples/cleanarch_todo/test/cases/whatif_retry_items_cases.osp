@@ -239,11 +239,11 @@ module WhatIfRetryItemsCases {
             match twice.settled {
                 Success { value: ItemsPageView { rows, totalCount, hasPrevious, hasNext } } =>
                     length(rows) == 5 && totalCount == 7 && !hasPrevious && hasNext
-                _ => false
+                Success { value: _ } | Failure { error: _ } => false
             },
             match calm.settled {
                 Success { value: ItemsPageView { totalCount } } => totalCount == 7
-                _ => false
+                Success { value: _ } | Failure { error: _ } => false
             },
             retryTitlesAre(lost, ["Shopping", "X", "Y", "Z"]),
             retryIdsAre(lost, fourItemIds), retryStoreSize(lost, 4, 7),

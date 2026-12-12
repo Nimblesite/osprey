@@ -3,6 +3,6 @@
 // wrapper and rejects its List<string> instantiation.
 bufferLength xs = match toGpu xs
     Success value => Success(value = gpuLength value)
-    Error message => Error(message = message)
+    Failure message => Failure(error = message)
 
 main () = print (bufferLength ["a", "b"])

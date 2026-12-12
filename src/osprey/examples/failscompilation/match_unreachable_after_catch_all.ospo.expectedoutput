@@ -1,6 +1,6 @@
 4:3: This match arm can never run because an earlier catch-all already covers every case. Remove it.
 14:3: This match arm can never run because earlier arms already cover every value `Node(Leaf, Leaf)` matches. Remove it.
-21:3: This match arm can never run because earlier arms already cover every value `Error { message: Success { value: 7 } }` matches. Remove it.
+21:3: This match arm can never run because earlier arms already cover every value `Failure { error: Success { value: 7 } }` matches. Remove it.
 31:3: The alternative `Red` can never match because earlier arms or alternatives already cover it. Remove it.
 36:3: The alternative `Blue` can never match because earlier arms or alternatives already cover it. Remove it.
 44:3: The alternative `"old"` can never match because earlier arms or alternatives already cover it. Remove it.

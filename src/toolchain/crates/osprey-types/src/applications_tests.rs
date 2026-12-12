@@ -19,7 +19,7 @@ type Node<A> = Text { content: string }
 type Row<A> = { rowKey: string, cell: Node<A> }
 fn step<T, U>(out, items, f, index) = match listGet(items, index) {
     Success { item } => listAppend(out, f(item))
-    Error => out
+    Failure { error: _ } => out
 }
 fn mapOver<T, U>(items, f) = range(0, length(items)) |> fold([], fn(out, index) => step(out, items, f, index))
 fn label<A>(text) = Text { content: text }

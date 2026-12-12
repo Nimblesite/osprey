@@ -135,7 +135,7 @@ const AWAITED: [(&str, &str); 3] = [
         "fn checked(value) = checkedAdd(value, 1)\n\
          let observed = await(spawn checked(9223372036854775807))\n\
          print(toString(observed))\n",
-        "Error(integer overflow)\n",
+        "Failure(integer overflow)\n",
     ),
     (
         "fn checked(value) = checkedAdd(value, 1)\n\
@@ -174,14 +174,14 @@ fn conditionalBlock(value) = {
                     let added = checkedAdd(sValue, 10)
                     match added {
                         Success { value } => value
-                        Error { message } => 0
+                        Failure { error: message } => 0
                     }
                 }
-                Error { message } => 0
+                Failure { error: message } => 0
             }
             _ => 0
         }
-        Error { message } => 0
+        Failure { error: message } => 0
     }
 }
 
@@ -265,7 +265,7 @@ fn drain(queue) = {
 }
 match Channel(4) {
     Success { value } => drain(value)
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }
 ";
 
@@ -305,7 +305,7 @@ fn an_unusable_capacity_is_an_error_the_program_handles() -> io::Result<()> {
         // The Success arm sends before it prints, so a handle that was made
         // anyway, or a send on a refused one, is visible in stdout.
         let source = format!(
-            "fn channelOf(n) = Channel(n)\nprint(match {call} {{\n    Success {{ value }} => {{\n        send(value, [1, 2, 3])\n        \"created\"\n    }}\n    Error {{ message }} => \"refused: ${{message}}\"\n}})\nprint(\"still running\")\n"
+            "fn channelOf(n) = Channel(n)\nprint(match {call} {{\n    Success {{ value }} => {{\n        send(value, [1, 2, 3])\n        \"created\"\n    }}\n    Failure {{ error: message }} => \"refused: ${{message}}\"\n}})\nprint(\"still running\")\n"
         );
         let output = run_arc(&source)?;
         let stdout = String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n");
@@ -340,7 +340,7 @@ fn carry(ch) = {
 }
 match Channel(1) {
     Success { value } => carry(value)
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }
 ";
 

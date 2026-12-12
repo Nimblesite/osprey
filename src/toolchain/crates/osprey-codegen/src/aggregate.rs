@@ -223,7 +223,7 @@ fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> 
     // field, so a list literal takes the runtime layout before it is stored.
     let v = gen_expr(cg, &fa.value)?;
     let v = crate::listlit::escaping(cg, v);
-    if name == "Error" {
+    if name == "Failure" {
         let untyped = untyped_error_type(&v);
         let mut made = crate::result::make_error(cg, v)?.with_result_inner_placeholder();
         made.reified = untyped;

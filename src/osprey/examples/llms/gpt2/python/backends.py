@@ -223,7 +223,7 @@ class Fault:
 @handler(Fault)
 class halting:
     def halt(fault):
-        return Error(message=fault)
+        return Failure(error=fault)
 
 
 def stop(reason):
@@ -332,5 +332,5 @@ def reported(run, label):
     match run:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             return print(f"{label} stopped: {message}")

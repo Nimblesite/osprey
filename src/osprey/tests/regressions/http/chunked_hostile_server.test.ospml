@@ -76,15 +76,15 @@ hostileOrigin (_method, path, _headers, requested) = HttpResponse(
 
 released (responseId, outcome) = match httpResponseFree responseId
     Success _value => outcome
-    Error message => "free-failed=${message}"
+    Failure message => "free-failed=${message}"
 
 bodyOf responseId = match httpResponseBody responseId
     Success value => released (responseId, "status=${httpResponseStatus responseId} body=${value}")
-    Error message => released (responseId, "body-failed=${message}")
+    Failure message => released (responseId, "body-failed=${message}")
 
 outcomeOf response = match response
     Success value => bodyOf value
-    Error message => "error=${message}"
+    Failure message => "error=${message}"
 
 posted (client, path, framing) = outcomeOf (httpPostResponse client path framing "")
 

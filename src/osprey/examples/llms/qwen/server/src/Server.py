@@ -40,7 +40,7 @@ def main():
     match httpCreateServer(port, LOOPBACK):
         case Success(value=server):
             return serve(server, weights)
-        case Error(message=message):
+        case Failure(error=message):
             print(f"create error: {message}")
             return 1
 
@@ -50,7 +50,7 @@ def chosen_port():
     match parseInt(read_line()):
         case Success(value=port):
             return port if port > 0 else DEFAULT_PORT
-        case Error():
+        case Failure:
             return DEFAULT_PORT
 
 
@@ -68,14 +68,14 @@ def served(server, weights):
             case Success(value=model):
                 with TableModel.Table:
                     return listen(server, model, "fixture table")
-            case Error(message=message):
+            case Failure(error=message):
                 return refused(message)
     else:
         match RealModel.open(weights):
             case Success(value=session):
                 with RealModel.Real:
                     return listen(server, session, weights)
-            case Error(message=message):
+            case Failure(error=message):
                 return refused(message)
 
 
@@ -91,7 +91,7 @@ def listen(server, model, served_from):
         case Success():
             sleep(LIFETIME)
             return stopped(server)
-        case Error(message=message):
+        case Failure(error=message):
             print(f"listen error: {message}")
             return 1
 
@@ -102,6 +102,6 @@ def stopped(server):
         case Success():
             print("stopped")
             return 0
-        case Error(message=message):
+        case Failure(error=message):
             print(f"stop error: {message}")
             return 1

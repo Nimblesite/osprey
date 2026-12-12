@@ -3,12 +3,12 @@
 // proof kernel under `--memory=arc`.
 
 fn carried(outcome, step) = match outcome {
-  Error { _ } => 0
+  Failure { error: _ } => 0
   Success { value } => step(value)
 }
 
 fn checkPos(v) =
-  if v < 0 { Error { message: "neg" } } else { Success { value: v } }
+  if v < 0 { Failure { error: "neg" } } else { Success { value: v } }
 
 fn tailSumList(xs, i, acc) =
   if i >= listLength(xs) {
@@ -16,7 +16,7 @@ fn tailSumList(xs, i, acc) =
   } else {
     match listGet(xs, i) {
       Success { value } => tailSumList(xs, wrapAdd(i, 1), wrapAdd(acc, value))
-      Error { _ } => acc
+      Failure { error: _ } => acc
     }
   }
 
@@ -33,7 +33,7 @@ fn tailCarried(xs, i, acc) =
   } else {
     match listGet(xs, i) {
       Success { value } => carried(checkPos(value), fn(v) => tailCarried(xs, wrapAdd(i, 1), wrapAdd(acc, v)))
-      Error { _ } => acc
+      Failure { error: _ } => acc
     }
   }
 

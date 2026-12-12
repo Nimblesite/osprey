@@ -2,5 +2,5 @@
 // buffer operand is a type error at the call, never a silent widening.
 fn main() = match toGpu([1, 2]) {
     Success { value } => gpuMatMul(value, value, 1, 2, 1)
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }

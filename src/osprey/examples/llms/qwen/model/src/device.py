@@ -47,13 +47,13 @@ class strictly:
     """The fault becomes the `Error` of the region's `Result`."""
 
     def halt(message):
-        return Error(message=message)
+        return Failure(error=message)
 
     def halt_ints(message):
-        return Error(message=message)
+        return Failure(error=message)
 
     def halt_values(message):
-        return Error(message=message)
+        return Failure(error=message)
 
 
 @handler(Arith)
@@ -76,7 +76,7 @@ def must(result) -> GpuBuffer[float32]:
     match result:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             return perform(Fault.halt(toString(message)))
 
 
@@ -85,7 +85,7 @@ def must_ints(result) -> GpuBuffer[int]:
     match result:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             return perform(Fault.halt_ints(toString(message)))
 
 
@@ -94,7 +94,7 @@ def must_values(result) -> list[float32]:
     match result:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             return perform(Fault.halt_values(toString(message)))
 
 

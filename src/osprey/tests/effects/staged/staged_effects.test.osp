@@ -115,7 +115,7 @@ fn stagedKernelCase() = {
         }
         match toGpu([1, 2, 3, 4]) {
             Success { value } => gpuMap(value, tiled)
-            Error { message } => Error { message: message }
+            Failure { error: message } => Failure { error: message }
         }
     }
     match uploaded { Success { scaled } =>
@@ -123,7 +123,7 @@ fn stagedKernelCase() = {
             gpuEquals(gpuFold(scaled, 0, fn(a, v) => (a + v) ), 30),
             gpuLength(scaled) == 4
         ])
-      Error { message } => gpuFailed(message) }
+      Failure { error: message } => gpuFailed(message) }
 }
 
 /// `kernel` is a handler region, not a magic block: ONE region supplies the

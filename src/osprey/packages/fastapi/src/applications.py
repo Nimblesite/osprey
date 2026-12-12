@@ -91,7 +91,7 @@ def resolve_exception(app, request, reply):
             match mapGet(app.exception_handlers, toString(error.status_code)):
                 case Success(value=handler):
                     return handler(request, error)
-                case Error():
+                case Failure:
                     return reply
 
 
@@ -141,7 +141,7 @@ def serve(port, host, app):
         match Applications.serve(18993, "127.0.0.1", app):
             case Success(value=server):
                 return f"listener up, stop={toString(httpStopServer(server))}"
-            case Error(message=message):
+            case Failure(error=message):
                 return f"error: {message}"
 
     print(report())
@@ -151,15 +151,15 @@ def serve(port, host, app):
     ```
     """
     match httpCreateServer(port, host):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=server):
             listening = httpListen(server, lambda method, url, headers, body: native_request(app, method, url, headers, body))
             match listening:
                 case Success():
                     return Success(value=server)
-                case Error(message=message):
-                    return after_cleanup(Error(message=message), httpStopServer(server), "listener cleanup")
+                case Failure(error=message):
+                    return after_cleanup(Failure(error=message), httpStopServer(server), "listener cleanup")
 
 
 def with_lifespan(port, host, startup, build, run, shutdown):
@@ -178,7 +178,7 @@ def with_lifespan(port, host, startup, build, run, shutdown):
         match outcome:
             case Success(value=result):
                 return f"lifespan result: {result}"
-            case Error(message=message):
+            case Failure(error=message):
                 return f"error: {message}"
 
     print(report())
@@ -188,8 +188,8 @@ def with_lifespan(port, host, startup, build, run, shutdown):
     ```
     """
     match startup():
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=state):
             result = run_listener(port, host, build(state), run)
             return after_cleanup(result, shutdown(state), "lifespan shutdown")
@@ -197,8 +197,8 @@ def with_lifespan(port, host, startup, build, run, shutdown):
 
 def run_listener(port, host, app, run):
     match serve(port, host, app):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=server):
             result = run(server)
             return after_cleanup(result, httpStopServer(server), "listener cleanup")
@@ -208,12 +208,12 @@ def after_cleanup(result, cleanup, phase):
     match cleanup:
         case Success():
             return result
-        case Error(message=error):
+        case Failure(error=error):
             match result:
                 case Success():
-                    return Error(message=error)
-                case Error(message=message):
-                    return Error(message=f"{message}; {phase} failed: {error}")
+                    return Failure(error=error)
+                case Failure(error=message):
+                    return Failure(error=f"{message}; {phase} failed: {error}")
 
 
 def latin1(text):
@@ -226,7 +226,7 @@ def native_request(app, method, url, headers, body):
     match latin1(headers):
         case Success(value=decoded):
             return R.native(dispatch(app, M.Request(method=method, url=url, headers=decoded, body=body, path_params={})))
-        case Error(message=message):
+        case Failure(error=message):
             return R.native(E.exception_response(E.exception(500, message, "")))
 
 
@@ -258,13 +258,13 @@ def cors(policy):
 
 def cors_request(policy, request, next: Callable[[M.Request], M.Response]):
     match Params.header(request, "Origin"):
-        case Error():
+        case Failure:
             return next(request)
         case Success(value=origin):
             match Params.header(request, "Access-Control-Request-Method"):
                 case Success(value=method):
                     return cors_preflight(policy, request, origin, method) if request.method == "OPTIONS" else cors_simple(policy, origin, next(request))
-                case Error():
+                case Failure:
                     return cors_simple(policy, origin, next(request))
 
 
@@ -277,7 +277,7 @@ def cors_origin(reply, origin):
     match Params.header(M.Request(method="", url="", headers=reply.headers, body="", path_params={}), "Vary"):
         case Success(value=previous):
             return with_header(with_header(reply, "Vary", previous + ", Origin"), ALLOW_ORIGIN, origin)
-        case Error():
+        case Failure:
             return with_header(with_header(reply, "Vary", "Origin"), ALLOW_ORIGIN, origin)
 
 
@@ -318,13 +318,13 @@ def cors_requested_headers(policy, request, reply):
     match Params.header(request, "Access-Control-Request-Headers"):
         case Success(value=headers):
             return with_header(reply, "Access-Control-Allow-Headers", headers) if listContains(policy.headers, "*") else reply
-        case Error():
+        case Failure:
             return reply
 
 
 def cors_header_failures(policy, request):
     match Params.header(request, "Access-Control-Request-Headers"):
-        case Error():
+        case Failure:
             return []
         case Success(value=headers):
             match split(headers, ","):
@@ -332,7 +332,7 @@ def cors_header_failures(policy, request):
                     allowed = mapList(cors_headers(policy), lambda name: toLowerCase(name))
                     invalid = filterList(names, lambda name: not listContains(allowed, toLowerCase(trim(name))))
                     return ["headers"] if not listContains(policy.headers, "*") and len(invalid) > 0 else []
-                case Error():
+                case Failure:
                     return ["headers"]
 
 

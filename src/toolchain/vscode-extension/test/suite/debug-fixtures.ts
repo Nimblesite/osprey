@@ -107,8 +107,8 @@ export const sourceFixtures: SourceFixture[] = [
     line: 6,
     prefix: "__gpu_kernel_",
     sources: {
-      osp: "fn main() = {\n    let n = 2\n    let result = match toGpu([40]) {\n        Success { value } => gpuMap(value, fn(x) => {\n            let sum = wrapAdd(x, n)\n            sum\n        })\n        Error { message } => Error { message: message }\n    }\n    match result {\n        Success { value } => match gpuGet(value, 0) {\n            Success { value } => print(value)\n            Error { message } => print(message)\n        }\n        Error { message } => print(message)\n    }\n}\n",
-      ospml: "main () =\n    n = 2\n    result = match toGpu [40]\n        Success value => gpuMap value (\\x =>\n            sum = wrapAdd x n\n            sum)\n        Error message => Error(message = message)\n    match result\n        Success value => match gpuGet value 0\n            Success value => print value\n            Error message => print message\n        Error message => print message\n",
+      osp: "fn main() = {\n    let n = 2\n    let result = match toGpu([40]) {\n        Success { value } => gpuMap(value, fn(x) => {\n            let sum = wrapAdd(x, n)\n            sum\n        })\n        Failure { error } => Failure { error: error }\n    }\n    match result {\n        Success { value } => match gpuGet(value, 0) {\n            Success { value } => print(value)\n            Failure { error } => print(error)\n        }\n        Failure { error } => print(error)\n    }\n}\n",
+      ospml: "main () =\n    n = 2\n    result = match toGpu [40]\n        Success value => gpuMap value (\\x =>\n            sum = wrapAdd x n\n            sum)\n        Failure error => Failure(error = error)\n    match result\n        Success value => match gpuGet value 0\n            Success value => print value\n            Failure error => print error\n        Failure error => print error\n",
     },
   },
   {

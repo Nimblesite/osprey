@@ -19,10 +19,10 @@ fn main() = match toGpu([toFloat32(16777216.0), toFloat32(1.0), toFloat32(-16777
         let xs = value
         match gpuFold(xs, 0.0, add) {
             Success { value } => print("${value} ${gpuGet(xs, 0) ?: toFloat32(99.0)}")
-            Error { message } => print(message)
+            Failure { error: message } => print(message)
         }
     }
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }
 "#;
     let path = program("reduction32", "osp", source).expect("write reduction fixture");
@@ -32,7 +32,7 @@ fn main() = match toGpu([toFloat32(16777216.0), toFloat32(1.0), toFloat32(-16777
 /// [GPU-FOLD] Erased host metadata must retain the device body's numeric width.
 #[test]
 fn effect_handled_float32_maximum_keeps_its_device_result_width() {
-    let source = "import gpt2::Backends\nimport gpt2::Gpu\nimport gpt2::Model\nfn work() = {\nlet values = Model::orStop(perform Backends::Tensor.fromList([toFloat32(-108.95427), toFloat32(1.25), toFloat32(-3.5)]), Model::empty)\nlet maximum = Model::peak(values)\nlet found = Model::indexOf(values, maximum)\nprint(\"${maximum} ${found}\")\n}\nfn main() = match Backends::strictly(fn() => Gpu::onGpu(work)) {\nSuccess { value } => value\nError { message } => print(message)\n}\n";
+    let source = "import gpt2::Backends\nimport gpt2::Gpu\nimport gpt2::Model\nfn work() = {\nlet values = Model::orStop(perform Backends::Tensor.fromList([toFloat32(-108.95427), toFloat32(1.25), toFloat32(-3.5)]), Model::empty)\nlet maximum = Model::peak(values)\nlet found = Model::indexOf(values, maximum)\nprint(\"${maximum} ${found}\")\n}\nfn main() = match Backends::strictly(fn() => Gpu::onGpu(work)) {\nSuccess { value } => value\nFailure { error: message } => print(message)\n}\n";
     let path = gpt2_project("maximum32", source);
     assert_stdout(&path, &preferred_backend(), "1.25 1\n");
     std::fs::remove_dir_all(path).expect("remove maximum fixture");
@@ -50,13 +50,13 @@ fn main() = match toGpu([toFloat32(1.0), toFloat32(-2.0), toFloat32(3.0)]) {
                 let positives = value
                 match gpuScan(xs, 0.0, add) {
                     Success { value } => print("${gpuLength(positives)} ${gpuGet(positives, 0) ?: toFloat32(99.0)} ${gpuGet(positives, 1) ?: toFloat32(99.0)} ${gpuGet(value, 2) ?: toFloat32(99.0)}")
-                    Error { message } => print(message)
+                    Failure { error: message } => print(message)
                 }
             }
-            Error { message } => print(message)
+            Failure { error: message } => print(message)
         }
     }
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }
 "#;
     let path = program("sequence32", "osp", source).expect("write sequence fixture");
@@ -135,12 +135,12 @@ fn finished(
 const DEFAULT_SQUARE: &str = "import gpt2::Backends\nimport gpt2::Model\nimport gpt2::@MODULE@\n\
 fn square() = {\n    let w = Model::loaded(\"@FIXTURE@\", \"w\")\n    let p = Model::product(w, w, 2, 2, 2)\n    \
 print(\"${perform Backends::Tensor.device()} ${perform Backends::Tensor.get(p, 0)} ${perform Backends::Tensor.get(p, 3)}\")\n}\n\
-fn main() = match Backends::strictly(fn() => @MODULE@::@HANDLER@(square)) {\n    Success { value } => value\n    Error { message } => print(message)\n}\n";
+fn main() = match Backends::strictly(fn() => @MODULE@::@HANDLER@(square)) {\n    Success { value } => value\n    Failure { error: message } => print(message)\n}\n";
 const PYTHON_SQUARE: &str = "# osprey: flavor=python\nfrom gpt2 import Backends, Model, @MODULE@\nfrom gpt2.Backends import Tensor\n\n\n\
 def square():\n    w = Model.loaded(\"@FIXTURE@\", \"w\")\n    p = Model.product(w, w, 2, 2, 2)\n    device = perform(Tensor.device())\n    \
 first = perform(Tensor.get(p, 0))\n    last = perform(Tensor.get(p, 3))\n    return print(f\"{device} {first} {last}\")\n\n\n\
 def main():\n    match Backends.strictly(lambda: @MODULE@.@HANDLER@(square)):\n        case Success(value=value):\n            return value\n        \
-case Error(message=message):\n            return print(message)\n";
+case Failure(error=message):\n            return print(message)\n";
 /// `(flavor, IR, stdout)` of one `square` handler run.
 type SquareRun = (&'static str, String, String);
 /// `square` under `module`'s handler in each flavor, as `(flavor, project)`.
@@ -183,9 +183,9 @@ fn a_mapped_file_region_reads_the_same_on_host_and_device() -> Result<(), Box<dy
 fn wide(b: GpuBuffer<float32>) = print(\"${gpuLength(b)} ${gpuGet(b, 0) ?: nine} ${gpuGet(b, 3) ?: nine}\")\n\
 fn region(offset: int, count: int) -> Result<GpuBuffer<float32>, string> = gpuMapFile(\"@P@\", offset, count)\n\
 fn bytes() -> Result<GpuBuffer<uint8>, string> = gpuMapFile(\"@P@\", 0, 8)\n\
-fn refused(read: Result<GpuBuffer<float32>, string>) = match read {\n    Success { value } => wide(value)\n    Error { message } => print(message)\n}\n\
-match region(124, 4) {\n    Success { value } => {\n        wide(value)\n        refused(gpuMatMul(value, value, 2, 2, 2))\n    }\n    Error { message } => print(message)\n}\n\
-match bytes() {\n    Success { value } => print(\"${gpuLength(value)} ${gpuGet(value, 0) ?: small} ${gpuGet(value, 1) ?: small}\")\n    Error { message } => print(message)\n}\n\
+fn refused(read: Result<GpuBuffer<float32>, string>) = match read {\n    Success { value } => wide(value)\n    Failure { error: message } => print(message)\n}\n\
+match region(124, 4) {\n    Success { value } => {\n        wide(value)\n        refused(gpuMatMul(value, value, 2, 2, 2))\n    }\n    Failure { error: message } => print(message)\n}\n\
+match bytes() {\n    Success { value } => print(\"${gpuLength(value)} ${gpuGet(value, 0) ?: small} ${gpuGet(value, 1) ?: small}\")\n    Failure { error: message } => print(message)\n}\n\
 refused(region(123, 1))\nrefused(region(124, 100000))\nrefused(region(-4, 1))\n"
         .replace("@P@", &path);
     let expected = if cfg!(windows) {
@@ -254,11 +254,11 @@ fn both_flavors_read_binary_bytes_through_every_nul() -> Result<(), Box<dyn std:
     );
     let osp = format!(
         "fn render(value: List<int>, i: int) -> string = match i >= listLength(value) {{\n    true => \"\"\n    false => \" ${{listGet(value, i) ?: -1}}${{render(value, satAdd(i, 1))}}\"\n}}\n\
-         fn show(label: string, read: Result<List<int>, string>) = match read {{\n    Success {{ value }} => print(\"${{label}} ${{listLength(value)}}:${{render(value, 0)}}\")\n    Error {{ message }} => print(\"${{label}} ${{message}}\")\n}}\n\
+         fn show(label: string, read: Result<List<int>, string>) = match read {{\n    Success {{ value }} => print(\"${{label}} ${{listLength(value)}}:${{render(value, 0)}}\")\n    Failure {{ error: message }} => print(\"${{label}} ${{message}}\")\n}}\n\
          {calls}"
     );
     let python = format!(
-        "# osprey: flavor=python\n\n\ndef render(value: list[int], i: int) -> str:\n    if i >= listLength(value):\n        return \"\"\n    else:\n        return f\" {{unwrap_or(listGet(value, i), -1)}}{{render(value, satAdd(i, 1))}}\"\n\n\ndef show(label: str, read: Result[list[int], str]):\n    match read:\n        case Success(value=value):\n            print(f\"{{label}} {{listLength(value)}}:{{render(value, 0)}}\")\n        case Error(message=message):\n            print(f\"{{label}} {{message}}\")\n\n\n\
+        "# osprey: flavor=python\n\n\ndef render(value: list[int], i: int) -> str:\n    if i >= listLength(value):\n        return \"\"\n    else:\n        return f\" {{unwrap_or(listGet(value, i), -1)}}{{render(value, satAdd(i, 1))}}\"\n\n\ndef show(label: str, read: Result[list[int], str]):\n    match read:\n        case Success(value=value):\n            print(f\"{{label}} {{listLength(value)}}:{{render(value, 0)}}\")\n        case Failure(error=message):\n            print(f\"{{label}} {{message}}\")\n\n\n\
          {calls}"
     );
     let bytes = std::fs::read(&fixture)?;
@@ -331,11 +331,11 @@ import gpt2::Model
 import gpt2::Gpu
 fn runProduct() = match toGpu([toFloat32(1.0)]) {
     Success { value } => print(gpuLength(Model::product(value, value, 1, 1, 1)))
-    Error { message } => print("fixture upload failed: ${message}")
+    Failure { error: message } => print("fixture upload failed: ${message}")
 }
 fn main() = match Backends::strictly(fn() => Gpu::onGpu(runProduct)) {
     Success { value } => value
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }
 "#;
     let path = gpt2_project("failure", source);
@@ -358,7 +358,7 @@ fn ratio(d) = 3.0 / d
 fn grow(n) = n * 4611686018427387904
 fn report(outcome) = match outcome {
     Success { value } => "value ${value}"
-    Error { message } => "fault: ${message}"
+    Failure { error: message } => "fault: ${message}"
 }
 fn main() = print("${report(Backends::strictly(fn() => quotient(listLength([1, 2, 3]))))}\n${report(Backends::strictly(fn() => quotient(listLength([]))))}\n${report(Backends::strictly(fn() => ratio(toFloat(listLength([])))))}\n${report(Backends::strictly(fn() => grow(listLength([1, 2, 3]))))}")
 "#;

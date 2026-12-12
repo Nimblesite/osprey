@@ -107,7 +107,7 @@ def chat_request(model_name, provider, profile, messages, settings, parameters) 
                 return E.Failed(error=E.status_error(reply.status, model_name, reply.body))
             else:
                 return process_response(model_name, provider.name, profile, reply.body)
-        case Error(message=message):
+        case Failure(error=message):
             return E.Failed(error=E.ModelAPIError(model_name=model_name, message=message))
 
 
@@ -250,9 +250,9 @@ def split_thinking(content):
                 match indexOf(rest, THINK_END):
                     case Success(value=end):
                         return listConcat(listAppend(head, M.ThinkingPart(content=take(rest, end))), split_thinking(drop(rest, end + length(THINK_END))))
-                    case Error(message=_m):
+                    case Failure(error=_m):
                         return listAppend(head, M.TextPart(content=rest))
-            case Error(message=_m):
+            case Failure(error=_m):
                 return [M.TextPart(content=content)]
 
 
@@ -354,7 +354,7 @@ def setting_member(settings, key, name):
     match mapGet(settings, key):
         case Success(value=value):
             return [J.member(name, value)]
-        case Error(message=_m):
+        case Failure(error=_m):
             return []
 
 
@@ -428,7 +428,7 @@ def resolved_thinking(profile, settings):
     `JsonNull()` when it does not — a model that cannot think ignores the setting, and `false` on a model
     that always thinks is dropped rather than sent."""
     match mapGet(settings, "thinking"):
-        case Error(message=_m):
+        case Failure(error=_m):
             return JsonNull()
         case Success(value=value):
             always = Profiles.profile_bool(profile, "thinking_always_enabled", False)
@@ -516,7 +516,7 @@ def zai_clear_members(profile, settings):
                     return [J.member("clear_thinking", JsonBool(clear))]
                 case _:
                     return []
-        case Error(message=_m):
+        case Failure(error=_m):
             return [J.member("clear_thinking", JsonBool(False))] if Profiles.profile_bool(profile, "supports_thinking", False) else []
 
 
@@ -579,7 +579,7 @@ def int_member_step(acc, m):
             match jsonInt(value):
                 case Success(value=i):
                     return mapSet(acc, name, i)
-                case Error(message=_e):
+                case Failure(error=_e):
                     return acc
 
 
@@ -686,5 +686,5 @@ def process_response(model_name, provider_name, profile, body) -> E.Outcome[M.Mo
                     provider_response_id=J.text_at(data, "id", ""),
                     finish_reason=map_finish_reason(finish),
                 ))
-        case Error(message=message):
+        case Failure(error=message):
             return E.Failed(error=E.UnexpectedModelBehavior(message=f"Invalid response from {provider_name} chat completions endpoint, expected JSON data: {message}", body=body))

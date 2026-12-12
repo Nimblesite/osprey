@@ -3,7 +3,7 @@
 // obligation and reject its List<string> instantiation.
 fn bufferLength(xs) = match toGpu(xs) {
     Success { value } => Success { value: gpuLength(value) }
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }
 
 fn main() = print(bufferLength(["a", "b"]))

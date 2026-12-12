@@ -40,12 +40,12 @@ function placed(segments, roots) {
 /** `path` itself when the editor may touch it, otherwise why not. */
 export function safePath(roots: List<string>, path: string): Result<string, string> {
   if (byteLength(path) > MAX_PATH) {
-    return Error("path is longer than 200 bytes");
+    return Failure("path is longer than 200 bytes");
   }
   if (!safeFrom(path, 0)) {
-    return Error("path may only use A-Z a-z 0-9 . _ - /");
+    return Failure("path may only use A-Z a-z 0-9 . _ - /");
   }
-  return placed(unwrapOr(split(path, "/"), []), roots) ? Success(path) : Error(`path must be a visible file under one of: ${join(roots, ", ")}`);
+  return placed(unwrapOr(split(path, "/"), []), roots) ? Success(path) : Failure(`path must be a visible file under one of: ${join(roots, ", ")}`);
 }
 
 /** The lowercase extension of `path`, or "" when it has none. */

@@ -695,7 +695,7 @@ fn weightBody() = {
 /// The caller, not the handler, turns the supplied Result into an integer.
 fn parseValue(key) = match perform Managed.parse(key) {
     Success { value } => value
-    Error { message } => (0 - length(message)) 
+    Failure { error: message } => (0 - length(message)) 
 }
 
 /// One success and one error weighted 10/1, so both must arrive intact.
@@ -769,7 +769,7 @@ fn resumeManagedPayloadsCase() = {
                     }
                     _ => {
                         parseGave = noted(parseGave, "bad=Error")
-                        resume(Error { message: "nope!" })
+                        resume(Failure { error: "nope!" })
                     }
                 }
             }

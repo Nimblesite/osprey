@@ -112,7 +112,7 @@ def sgd(params, grads, state, lr, momentum, dampening, nesterov, weight_decay):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -157,7 +157,7 @@ def adam(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -210,7 +210,7 @@ def adamw(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -241,7 +241,7 @@ def rmsprop(params, grads, state, lr, alpha, eps, weight_decay, momentum, center
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -285,7 +285,7 @@ def adagrad(params, grads, state, lr, lr_decay, weight_decay, eps):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -329,7 +329,7 @@ def clip_grad_norm_(grads, max_norm, norm_type):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -378,7 +378,7 @@ def clip_grad_value_(grads, clip_value):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```

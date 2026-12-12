@@ -3,12 +3,12 @@
 // and compose with self-tail-call loop lowering (#507).
 
 fn carried(outcome, step) = match outcome {
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
     Success { value } => step(value)
 }
 
 fn checked(value) = match value == value && abs(value) <= 1000000.0 {
-    false => Error { message: "bad" }
+    false => Failure { error: "bad" }
     true => Success { value: value }
 }
 
@@ -43,7 +43,7 @@ fn shadowSelf(n) = match n {
 
 fn count(outcome) = match outcome {
     Success { value } => value
-    Error { _ } => 0
+    Failure { error: _ } => 0
 }
 
 let xs = mapList(toList(range(0, 16384)), fn(i) => toFloat(i) * 0.001)

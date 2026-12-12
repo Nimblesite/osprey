@@ -43,7 +43,7 @@ impl Checker {
         local: &mut TypeEnv,
     ) {
         if let Some(at) = self.pattern_arm
-            && name == names::ERROR
+            && name == names::FAILURE
             && self.is_result_pattern(name, disc)
         {
             self.record_failure_binders(at, fields, sub_patterns, disc);
@@ -147,7 +147,7 @@ impl Checker {
         let expected = if name == names::SUCCESS {
             "value"
         } else {
-            "message"
+            "error"
         };
         if !fields.is_empty() && fields != [expected] {
             self.errors.push(TypeError::new(format!(
@@ -293,7 +293,7 @@ impl Checker {
                 _ if index == 0 && variant == names::SUCCESS => ok.clone(),
                 _ if index == 0 => err.clone(),
                 "value" | osprey_ast::RESULT_DEFAULT_PAYLOAD => ok.clone(),
-                "message" => err.clone(),
+                "error" => err.clone(),
                 _ => self.ctx.fresh(),
             };
             local.insert(fname.clone(), Scheme::mono(ft));

@@ -27,7 +27,7 @@ fn childAt(walked, children, index) = match listGet(children, index) {
         let next = walk(walked.bindings, value)
         Walked { bindings: next.bindings, nodes: listConcat(walked.nodes, next.nodes) }
     }
-    Error(_) => walked
+    Failure(_) => walked
 }
 
 fn all(bindings, children) = range(0, length(children)) |> fold(Walked { bindings: bindings, nodes: [] }, fn(walked, index) => childAt(walked, children, index))

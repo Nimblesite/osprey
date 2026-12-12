@@ -38,13 +38,13 @@ module Telescope
         false => term
         true => match Environment::unfold (env, name, levels)
             Success value => annotationIdentity (env, term, args, value, count)
-            Error _ => term
+            Failure _ => term
 
     annotationIdentity (env, term, args, value, count) = match identity (value, count, satSub count 1)
         false => term
         true => match listGet (args, 0)
             Success ty => annotation (env, ty)
-            Error _ => term
+            Failure _ => term
 
     identity (value, remaining, index) = match value
         Lam _ _ body => remaining > 0 && identity (body, satSub remaining 1, index)
@@ -66,7 +66,7 @@ module Telescope
 
     appliedInto (ty, first, rest) = match ty
         Pi _ _ body => applied (Terms::instantiate (body, first), rest)
-        _ => Error(message = "not enough Pi binders to instantiate the type")
+        _ => Failure(error = "not enough Pi binders to instantiate the type")
 
     (** `binders` with every variable at or above `cutoff` raised by `by`;
         each binder sits under the ones before it, so its cutoff is one

@@ -595,7 +595,7 @@ def args_as_dict(part) -> dict[str, Json]:
         match J.decode(raw):
             case Success(value=value):
                 return J.to_map(value) if has_object_shape(value) else {"INVALID_JSON": JsonString(raw)}
-            case Error():
+            case Failure:
                 return {"INVALID_JSON": JsonString(raw)}
 
 
@@ -623,7 +623,7 @@ def is_object_text(raw):
     match J.decode(raw):
         case Success(value=value):
             return has_object_shape(value)
-        case Error():
+        case Failure:
             return False
 
 
@@ -808,7 +808,7 @@ def validate_request_part(value):
     elif kind == "tool-return": return Success(value=ToolReturnPart(tool_name=field_at(value, "tool_name"), content=object_text(value, "content"), tool_call_id=tool_call_id))
     elif kind == "retry-prompt": return Success(value=RetryPromptPart(content=content, tool_name=field_at(value, "tool_name"), tool_call_id=tool_call_id))
     elif kind == "instruction": return Success(value=InstructionPart(content=content))
-    else: return Error(message=f"unknown request part_kind: {kind}")
+    else: return Failure(error=f"unknown request part_kind: {kind}")
 
 
 def content_text(value):
@@ -839,7 +839,7 @@ def validate_response_part(value):
     if kind == "text": return Success(value=TextPart(content=content))
     elif kind == "thinking": return Success(value=ThinkingPart(content=content))
     elif kind == "tool-call": return Success(value=ToolCallPart(tool_name=field_at(value, "tool_name"), args=object_text(value, "args"), tool_call_id=field_at(value, TOOL_CALL_ID)))
-    else: return Error(message=f"unknown response part_kind: {kind}")
+    else: return Failure(error=f"unknown response part_kind: {kind}")
 
 
 def validate_usage(value) -> Usage.RequestUsage:
@@ -864,12 +864,12 @@ def collect(items, validate):
     from pydantic_ai import Messages
 
     def positive(n):
-        return Success(value=n) if n > 0 else Error(message=f"not positive: {n}")
+        return Success(value=n) if n > 0 else Failure(error=f"not positive: {n}")
 
     print(f"{Messages.collect([1, 2], positive)}|{Messages.collect([1, -2, 3], positive)}")
     ```
     ```output
-    Success([1, 2])|Error(not positive: -2)
+    Success([1, 2])|Failure(not positive: -2)
     ```
     """
     return foldList(items, Success(value=[]), lambda acc, item: collect_step(acc, validate(item)))
@@ -881,10 +881,10 @@ def collect_step(acc, r):
             match r:
                 case Success(value=item):
                     return Success(value=listAppend(items, item))
-                case Error(message=message):
-                    return Error(message=message)
-        case Error(message=message):
-            return Error(message=message)
+                case Failure(error=message):
+                    return Failure(error=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def validate_message(data) -> Result[ModelMessage, str]:
@@ -901,7 +901,7 @@ def validate_message(data) -> Result[ModelMessage, str]:
     print(f"{JsonUtil.rewrap(restored, lambda m: Messages.is_response(m))}|{JsonUtil.rewrap(other, lambda _m: "ok")}")
     ```
     ```output
-    Success(true)|Error(unknown message kind: other)
+    Success(true)|Failure(unknown message kind: other)
     ```
     """
     kind = J.text_at(data, "kind", "")
@@ -910,7 +910,7 @@ def validate_message(data) -> Result[ModelMessage, str]:
     elif kind == "response":
         return J.rewrap(collect(J.list_at(data, "parts"), validate_response_part), lambda parts: Response(response=ModelResponse(parts=parts, usage=validate_usage(J.object_at(data, "usage")), model_name=J.text_at(data, "model_name", ""), provider_name=J.text_at(data, "provider_name", ""), provider_response_id=J.text_at(data, "provider_response_id", ""), finish_reason=J.text_at(data, "finish_reason", ""))))
     else:
-        return Error(message=f"unknown message kind: {kind}")
+        return Failure(error=f"unknown message kind: {kind}")
 
 
 def validate_messages(value) -> Result[list[ModelMessage], str]:
@@ -928,11 +928,11 @@ def validate_messages(value) -> Result[list[ModelMessage], str]:
     print(f"{JsonUtil.rewrap(restored, lambda ms: len(ms))}|{JsonUtil.rewrap(odd, lambda ms: len(ms))}")
     ```
     ```output
-    Success(2)|Error(messages must be a JSON array)
+    Success(2)|Failure(messages must be a JSON array)
     ```
     """
     match value:
         case JsonArray(items):
             return collect(items, validate_message)
         case _:
-            return Error(message="messages must be a JSON array")
+            return Failure(error="messages must be a JSON array")

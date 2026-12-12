@@ -286,8 +286,8 @@ def group_content(cps, i, j, n, flags, gs, then):
     """Parse the group content at `j`, require the `)` that closes it, then
     hand the parsed content to `then`."""
     match parse_alt(cps, j, n, flags, gs):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             if value.next >= n or Program.at(cps, value.next) != 41:
                 return Program.fail("missing ), unterminated subpattern", i)
@@ -402,10 +402,10 @@ def compile_pattern(pattern, flags):
             case Success(value=prog):
                 code = join(mapList(prog.code, lambda i: f"{i.op} {i.a} {i.b}"), "; ")
                 print(f"{prog.groups} groups, names {toString(mapKeys(prog.names))}, code: {code}")
-            case Error(message=message):
+            case Failure(error=message):
                 print(message)
         match compile_pattern("(", 0):
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error {message}")
             case Success():
                 print("compiled")
@@ -426,8 +426,8 @@ def compile_from(cps, n, start):
     flags = Program.pair_value(start)
     i = Program.pair_next(start, 0)
     match parse_alt(cps, i, n, flags, init_gs()):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             if value.next < n:
                 return Program.fail("unbalanced parenthesis", value.next)

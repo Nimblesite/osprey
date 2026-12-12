@@ -8,15 +8,15 @@
 use crate::builtin_docs::BuiltinDoc;
 use crate::builtin_docs_lang::builtin_doc;
 
-const JSON_DECODE_EXAMPLE: &str = "fn encode(value) = match jsonEncode(value) {\n    Success { value } => value\n    Error { message } => message\n}\nmatch jsonDecode(\"[1]\") {\n    Success { value } => print(encode(value))\n    Error { message } => print(message)\n}";
+const JSON_DECODE_EXAMPLE: &str = "fn encode(value) = match jsonEncode(value) {\n    Success { value } => value\n    Failure { error } => error\n}\nmatch jsonDecode(\"[1]\") {\n    Success { value } => print(encode(value))\n    Failure { error } => print(error)\n}";
 
-const JSON_ENCODE_EXAMPLE: &str = "match jsonEncode(JsonArray([JsonInt(1)])) {\n    Success { value } => print(value)\n    Error { message } => print(message)\n}";
+const JSON_ENCODE_EXAMPLE: &str = "match jsonEncode(JsonArray([JsonInt(1)])) {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}";
 
-const JSON_DOCUMENT_EXAMPLE: &str = "fn inspect(document) = {\n    let summary = \"name=${jsonGet(document, \"name\")}; items=${jsonLength(document, \"items\")}\"\n    let released = jsonFree(document)\n    \"${summary}; released=${released}\"\n}\nmatch jsonParse(\"{\\\"name\\\":\\\"osprey\\\",\\\"items\\\":[1,2]}\") {\n    Success { value } => print(inspect(value))\n    Error { message } => print(message)\n}";
+const JSON_DOCUMENT_EXAMPLE: &str = "fn inspect(document) = {\n    let summary = \"name=${jsonGet(document, \"name\")}; items=${jsonLength(document, \"items\")}\"\n    let released = jsonFree(document)\n    \"${summary}; released=${released}\"\n}\nmatch jsonParse(\"{\\\"name\\\":\\\"osprey\\\",\\\"items\\\":[1,2]}\") {\n    Success { value } => print(inspect(value))\n    Failure { error } => print(error)\n}";
 
-const PROCESS_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: ${trim(data)}\")\nmatch spawnProcess(\"echo hello\", onEvent) {\n    Success { value } => {\n        let exitCode = awaitProcess(value)\n        cleanupProcess(value)\n        print(\"exit: ${exitCode}\")\n    }\n    Error { message } => print(\"Process failed: ${message}\")\n}";
+const PROCESS_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: ${trim(data)}\")\nmatch spawnProcess(\"echo hello\", onEvent) {\n    Success { value } => {\n        let exitCode = awaitProcess(value)\n        cleanupProcess(value)\n        print(\"exit: ${exitCode}\")\n    }\n    Failure { error } => print(\"Process failed: ${error}\")\n}";
 
-const HTTP_CLIENT_EXAMPLE: &str = "print(match httpCreateClient(\"http://127.0.0.1:18898\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Error { message } => \"client error: ${message}\"\n})";
+const HTTP_CLIENT_EXAMPLE: &str = "print(match httpCreateClient(\"http://127.0.0.1:18898\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Failure { error } => \"client error: ${error}\"\n})";
 
 const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\ntermRawMode(1)\nlet key = termReadKey()\ntermRawMode(0)\nprint(key)";
 
@@ -26,16 +26,16 @@ const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let
 
 const FIBER_EXAMPLE: &str = "fn work() = \"done\"\nlet worker = spawn work()\nlet result = await(worker)\nprint(\"${result}; finished=${fiberDone(worker)}\")";
 
-const CHANNEL_EXAMPLE: &str = "fn receive(channel) = recv(channel)\nfn deliver(channel) = {\n    let worker = spawn receive(channel)\n    send(channel, 42)\n    print(await(worker))\n}\nmatch Channel(1) {\n    Success { value } => deliver(value)\n    Error { message } => print(\"no channel: ${message}\")\n}";
+const CHANNEL_EXAMPLE: &str = "fn receive(channel) = recv(channel)\nfn deliver(channel) = {\n    let worker = spawn receive(channel)\n    send(channel, 42)\n    print(await(worker))\n}\nmatch Channel(1) {\n    Success { value } => deliver(value)\n    Failure { error } => print(\"no channel: ${error}\")\n}";
 
 macro_rules! http_example {
     ($action:literal) => { http_example!("", $action) };
     ($helpers:literal, $action:literal) => {
-        concat!($helpers, "fn reply(_method, _path, _headers, _body) = HttpResponse {\n    status: 200, headers: \"X-Demo: hi\\r\\n\", contentType: \"text/plain\",\n    streamFd: -1, isComplete: true, partialBody: \"hello\"\n}\nfn runRequest(client) = {\n    let result = ", $action, "\n    let closed = httpCloseClient(client) ?: -1\n    \"${result}; client close=${closed}\"\n}\nfn request() = match httpCreateClient(\"http://127.0.0.1:18898\", 1000) {\n    Success { value } => runRequest(value)\n    Error { message } => \"client error: ${message}\"\n}\nfn serve(server) = {\n    let result = match httpListen(server, reply) {\n        Success => request()\n        Error { message } => \"listen error: ${message}\"\n    }\n    let stopped = httpStopServer(server) ?: -1\n    \"${result}; server stop=${stopped}\"\n}\nprint(match httpCreateServer(18898, \"127.0.0.1\") {\n    Success { value } => serve(value)\n    Error { message } => \"server error: ${message}\"\n})")
+        concat!($helpers, "fn reply(_method, _path, _headers, _body) = HttpResponse {\n    status: 200, headers: \"X-Demo: hi\\r\\n\", contentType: \"text/plain\",\n    streamFd: -1, isComplete: true, partialBody: \"hello\"\n}\nfn runRequest(client) = {\n    let result = ", $action, "\n    let closed = httpCloseClient(client) ?: -1\n    \"${result}; client close=${closed}\"\n}\nfn request() = match httpCreateClient(\"http://127.0.0.1:18898\", 1000) {\n    Success { value } => runRequest(value)\n    Failure { error } => \"client error: ${error}\"\n}\nfn serve(server) = {\n    let result = match httpListen(server, reply) {\n        Success => request()\n        Failure { error } => \"listen error: ${error}\"\n    }\n    let stopped = httpStopServer(server) ?: -1\n    \"${result}; server stop=${stopped}\"\n}\nprint(match httpCreateServer(18898, \"127.0.0.1\") {\n    Success { value } => serve(value)\n    Failure { error } => \"server error: ${error}\"\n})")
     };
 }
 macro_rules! http_response_example {
-    () => { http_example!("fn inspect(response) = {\n    let summary = \"status=${httpResponseStatus(response)}; body=${httpResponseBody(response)}; header=${httpResponseHeader(response, \"X-Demo\")}\"\n    let released = httpResponseFree(response)\n    \"${summary}; released=${released}\"\n}\n", "match httpGetResponse(client, \"/\", \"\") {\n        Success { value } => inspect(value)\n        Error { message } => message\n    }") };
+    () => { http_example!("fn inspect(response) = {\n    let summary = \"status=${httpResponseStatus(response)}; body=${httpResponseBody(response)}; header=${httpResponseHeader(response, \"X-Demo\")}\"\n    let released = httpResponseFree(response)\n    \"${summary}; released=${released}\"\n}\n", "match httpGetResponse(client, \"/\", \"\") {\n        Success { value } => inspect(value)\n        Failure { error } => error\n    }") };
 }
 
 /// `files` built-in documentation. Prose only — types come from the
@@ -45,43 +45,43 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         "readFile",
         "Reads a text file into a `Result<string, string>`. The NUL-terminated string ABI is not a binary-buffer interface.",
         ["filename" => "Path to the file to read"],
-        "match readFile(\"input.txt\") {\n    Success { value } => print(value)\n    Error { message } => print(message)\n}",
+        "match readFile(\"input.txt\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}",
     ),
     builtin_doc!(
         "writeFile",
         "Writes text, creating the file if needed. Returns `Result<int, string>` containing the number of bytes written.",
         ["filename" => "Path to the file to write", "content" => "Content to write to the file"],
-        "match writeFile(\"output.txt\", \"Hello, World!\") {\n    Success { value } => print(\"${value} bytes written\")\n    Error { message } => print(message)\n}",
+        "match writeFile(\"output.txt\", \"Hello, World!\") {\n    Success { value } => print(\"${value} bytes written\")\n    Failure { error } => print(error)\n}",
     ),
     builtin_doc!(
         "readFileBytes",
         "Reads at most `count` bytes from byte `offset` of a binary file as a `List<int>` of 0 to 255; NUL is an ordinary byte. The list is shorter only when the file ends first.",
         ["path" => "Path to the file", "offset" => "First byte to read", "count" => "Most bytes to read"],
-        "match readFileBytes(\"model.gguf\", 0, 4) {\n    Success { value } => print(\"${listLength(value)} bytes\")\n    Error { message } => print(message)\n}"
+        "match readFileBytes(\"model.gguf\", 0, 4) {\n    Success { value } => print(\"${listLength(value)} bytes\")\n    Failure { error } => print(error)\n}"
     ),
     builtin_doc!(
         "writeFileBytes",
         "Writes a `List<int>` of bytes 0 to 255 to a binary file, replacing any file there; NUL is an ordinary byte. An element outside 0 to 255 is refused before the file is touched. Returns `Result<int, string>` with the number of bytes written.",
         ["path" => "Path to the file", "bytes" => "Bytes to write, each 0 to 255"],
-        "match writeFileBytes(\"logo.png\", [137, 80, 78, 71]) {\n    Success { value } => print(\"${value} bytes written\")\n    Error { message } => print(message)\n}"
+        "match writeFileBytes(\"logo.png\", [137, 80, 78, 71]) {\n    Success { value } => print(\"${value} bytes written\")\n    Failure { error } => print(error)\n}"
     ),
     builtin_doc!(
         "listDir",
         "Lists one directory's entries as full child paths; directories carry a trailing `/`, and `.` and `..` never appear. Returns `Result<List<string>, string>`.",
         ["path" => "Path to the directory"],
-        "match listDir(\"src\") {\n    Success { value } => forEachList(value, print)\n    Error { message } => print(message)\n}"
+        "match listDir(\"src\") {\n    Success { value } => forEachList(value, print)\n    Failure { error } => print(error)\n}"
     ),
     builtin_doc!(
         "kindOf",
         "Classifies one path as `\"dir\"`, `\"file\"` or `\"other\"` as `stat` reports it. A path that cannot be stated is an `Error` naming the reason.",
         ["path" => "Path to classify"],
-        "match kindOf(\"src\") {\n    Success { value } => print(value)\n    Error { message } => print(message)\n}"
+        "match kindOf(\"src\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}"
     ),
     builtin_doc!(
         "makeDir",
         "Creates one directory, idempotently: an existing directory is success. Returns `Result<int, string>`.",
         ["path" => "Path of the directory to create"],
-        "match makeDir(\"out/notes\") {\n    Success { value } => print(\"ready\")\n    Error { message } => print(message)\n}"
+        "match makeDir(\"out/notes\") {\n    Success { value } => print(\"ready\")\n    Failure { error } => print(error)\n}"
     ),
     builtin_doc!(
         "pathKind",
@@ -89,7 +89,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path to classify"],
         "match pathKind(\"osprey.lock\") {
     Success { value } => print(value)
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -98,7 +98,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path to inspect"],
         "match fileMode(\"run.sh\") {
     Success { value } => print(\"executable: ${value % 128 >= 64}\")
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -107,7 +107,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path to inspect"],
         "match linkCount(\"data.bin\") {
     Success { value } => print(\"${value} links\")
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -116,7 +116,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path of the file to delete"],
         "match removeFile(\"out/stale.txt\") {
     Success { value } => print(\"gone\")
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -125,7 +125,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path of the tree to delete"],
         "match removeTree(\"build\") {
     Success { value } => print(\"clean\")
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -134,7 +134,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["from" => "Current path", "to" => "New path"],
         "match renamePath(\"lock.tmp\", \"osprey.lock\") {
     Success { value } => print(\"published\")
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -143,7 +143,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path of the directory to claim"],
         "match makeDirExclusive(\"${tempDir()}/login-${random()}\") {
     Success { value } => print(\"claimed\")
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -158,20 +158,20 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["name" => "Bare program name, with no separator"],
         "match findOnPath(\"git\") {
     Success { value } => print(value)
-    Error { message } => print(message)
+    Failure { error } => print(error)
 }"
     ),
     builtin_doc!(
         "fileSize",
         "The byte length of a regular file, as `stat` reports it. A missing path or a path that is not a regular file is an `Error` naming the reason.",
         ["path" => "Path to the file"],
-        "match fileSize(\"model.gguf\") {\n    Success { value } => print(\"${value} bytes\")\n    Error { message } => print(message)\n}"
+        "match fileSize(\"model.gguf\") {\n    Success { value } => print(\"${value} bytes\")\n    Failure { error } => print(error)\n}"
     ),
     builtin_doc!(
         "loadTensor",
         "Reads one named F64, F32, F16 or BF16 tensor out of a safetensors file as a `List<float>`, every element widened exactly. Nothing touches the GPU surface.",
         ["path" => "Path to the .safetensors file", "name" => "Tensor name in its header, e.g. \"wte.weight\""],
-        "// Supply a safetensors file containing the named tensor.\nmatch loadTensor(\"model.safetensors\", \"wte.weight\") {\n  Success { value } => print(\"${listLength(value)} floats\")\n  Error { message } => print(message)\n}",
+        "// Supply a safetensors file containing the named tensor.\nmatch loadTensor(\"model.safetensors\", \"wte.weight\") {\n  Success { value } => print(\"${listLength(value)} floats\")\n  Failure { error } => print(error)\n}",
     ),
 ];
 
@@ -206,7 +206,7 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
         "httpPostResponse",
         "Sends an HTTP POST request and returns a response handle as Result<int, string>; inspect and free it like a GET response.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "body" => "Request body", "headers" => "Additional request headers"],
-        http_example!("match httpPostResponse(client, \"/\", \"hello\", \"Content-Type: text/plain\") {\n        Success { value } => {\n            let status = httpResponseStatus(value)\n            let released = httpResponseFree(value)\n            \"status=${status}; released=${released}\"\n        }\n        Error { message } => message\n    }"),
+        http_example!("match httpPostResponse(client, \"/\", \"hello\", \"Content-Type: text/plain\") {\n        Success { value } => {\n            let status = httpResponseStatus(value)\n            let released = httpResponseFree(value)\n            \"status=${status}; released=${released}\"\n        }\n        Failure { error } => error\n    }"),
     ),
     builtin_doc!(
         "httpResponseBody",
@@ -284,7 +284,7 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
         "httpKeepAlive",
         "Makes the server hold the process open after the program's entry returns, until the server stops; answers 0, or an Error for an unknown server.",
         ["serverID" => "Server identifier from httpCreateServer"],
-        "fn held(server) = {\n    let kept = httpKeepAlive(server) ?: -1\n    let stopped = httpStopServer(server) ?: -1\n    \"kept=${kept}; server stop=${stopped}\"\n}\nprint(match httpCreateServer(18896, \"127.0.0.1\") {\n    Success { value } => held(value)\n    Error { message } => \"server error: ${message}\"\n})",
+        "fn held(server) = {\n    let kept = httpKeepAlive(server) ?: -1\n    let stopped = httpStopServer(server) ?: -1\n    \"kept=${kept}; server stop=${stopped}\"\n}\nprint(match httpCreateServer(18896, \"127.0.0.1\") {\n    Success { value } => held(value)\n    Failure { error } => \"server error: ${error}\"\n})",
     ),
 ];
 
@@ -608,4 +608,4 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
 ];
 
-const RUN_EXAMPLE: &str = "match runArgv(\"git\", [\"rev-parse\", \"HEAD\"], \"\") {\n    Success { value } => {\n        print(\"${runStatus(value)}: ${trim(runStdout(value))}${runStderr(value)}\")\n        let _freed = runFree(value)\n    }\n    Error { message } => print(message)\n}";
+const RUN_EXAMPLE: &str = "match runArgv(\"git\", [\"rev-parse\", \"HEAD\"], \"\") {\n    Success { value } => {\n        print(\"${runStatus(value)}: ${trim(runStdout(value))}${runStderr(value)}\")\n        let _freed = runFree(value)\n    }\n    Failure { error } => print(error)\n}";

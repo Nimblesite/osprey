@@ -49,7 +49,7 @@ match result1 {
         cleanupProcess(value)
         print("✓ Process cleaned up")
     }
-    Error => print("✗ Failed to spawn process")
+    Failure { error: _ } => print("✗ Failed to spawn process")
 }
 
 // Test 2: Multiple output lines callback demo.
@@ -63,7 +63,7 @@ match result2 {
         print("✓ Multi-line process finished")
         cleanupProcess(value)
     }
-    Error => print("✗ Failed to spawn multi-line process")
+    Failure { error: _ } => print("✗ Failed to spawn multi-line process")
 }
 
 // Test 3: Error process callback demo
@@ -76,7 +76,7 @@ match result3 {
         print("✓ Error process finished with exit code: ${toString(exitCode)}")
         cleanupProcess(value)
     }
-    Error => print("✗ Failed to spawn error process")
+    Failure { error: _ } => print("✗ Failed to spawn error process")
 }
 
 print("=== CALLBACK DEMO COMPLETE ===\nThe [CALLBACK] lines above show C runtime calling into Osprey!\n--- Fragmented stdout and stderr callbacks ---")
@@ -93,7 +93,7 @@ fn exitedCleanly(probe, expected) = match probe {
         cleanupProcess(value)
         exitCode == expected
     }
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// Drives stdout, exit callbacks, waits, and cleanup from inside the test body.

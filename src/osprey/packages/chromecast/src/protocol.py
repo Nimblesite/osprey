@@ -495,7 +495,7 @@ def read(payload) -> Reading:
             reading = reading_of(doc)
             _freed = unwrap_or(jsonFree(doc), 0)
             return reading
-        case Error():
+        case Failure:
             return empty_reading()
 
 

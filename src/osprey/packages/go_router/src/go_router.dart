@@ -28,31 +28,31 @@ class Uri {
   factory Uri.parse(String raw) {
     final hashParts = switch (split(raw, '#')) {
       Success(value: final p) => p,
-      Error(message: _) => [raw],
+      Failure(error: _) => [raw],
     };
     final beforeHash = switch (listGet(hashParts, 0)) {
       Success(value: final s) => s,
-      Error(message: _) => raw,
+      Failure(error: _) => raw,
     };
     final frag = switch (listGet(hashParts, 1)) {
       Success(value: final s) => s,
-      Error(message: _) => '',
+      Failure(error: _) => '',
     };
     final qParts = switch (split(beforeHash, '?')) {
       Success(value: final p) => p,
-      Error(message: _) => [beforeHash],
+      Failure(error: _) => [beforeHash],
     };
     final pathStr = switch (listGet(qParts, 0)) {
       Success(value: final s) => s,
-      Error(message: _) => beforeHash,
+      Failure(error: _) => beforeHash,
     };
     final queryStr = switch (listGet(qParts, 1)) {
       Success(value: final s) => s,
-      Error(message: _) => '',
+      Failure(error: _) => '',
     };
     final segs = switch (split(pathStr, '/')) {
       Success(value: final p) => filterList(p, (seg) => length(seg) > 0),
-      Error(message: _) => [],
+      Failure(error: _) => [],
     };
     return Uri(path: pathStr, query: queryStr, fragment: frag, pathSegments: segs);
   }
@@ -220,7 +220,7 @@ class GoRouter {
     }
     return switch (listGet(history, satSub(n, 1))) {
       Success(value: final loc) => loc,
-      Error(message: _) => initialLocation,
+      Failure(error: _) => initialLocation,
     };
   }
 
@@ -228,7 +228,7 @@ class GoRouter {
   GoRouter go(String location) {
     final norm = switch (canonicalUri(location)) {
       Success(value: final uri) => uri,
-      Error(message: _) => '/',
+      Failure(error: _) => '/',
     };
     return GoRouter(
       initialLocation: initialLocation,
@@ -246,7 +246,7 @@ class GoRouter {
   GoRouter push(String location) {
     final norm = switch (canonicalUri(location)) {
       Success(value: final uri) => uri,
-      Error(message: _) => '/',
+      Failure(error: _) => '/',
     };
     final base = length(history) == 0 ? [initialLocation] : history;
     return GoRouter(
@@ -268,7 +268,7 @@ class GoRouter {
   Result<GoRouter, String> pop() {
     final n = length(history);
     if (n <= 1) {
-      return Error(message: 'There is nothing to pop');
+      return Failure(error: 'There is nothing to pop');
     }
     final trimmed = _dropLast(history, satSub(n, 1), 0, []);
     return Success(
@@ -289,10 +289,10 @@ class GoRouter {
   /// `ShellRoute` and `GoRoute` sub-routes).
   Result<ResolvedRoute, String> resolve(String location) {
     return switch (canonicalUri(location)) {
-      Error(message: final msg) => Error(message: msg),
+      Failure(error: final msg) => Failure(error: msg),
       Success(value: final norm) => switch (_resolveList(routes, '', norm, 0)) {
         Success(value: final found) => Success(value: found),
-        Error(message: _) => Error(message: 'No routes for location: $norm'),
+        Failure(error: _) => Failure(error: 'No routes for location: $norm'),
       },
     };
   }
@@ -300,7 +300,7 @@ class GoRouter {
   /// Build a `GoRouterState` for `location` after resolving its route and path parameters.
   Result<GoRouterState, String> stateFor(String location) {
     return switch (this.resolve(location)) {
-      Error(message: final msg) => Error(message: msg),
+      Failure(error: final msg) => Failure(error: msg),
       Success(value: final r) => Success(
         value: GoRouterState(
           uri: Uri.parse(r.matchedLocation),
@@ -321,7 +321,7 @@ List<String> _dropLast(List<String> items, int keep, int index, List<String> acc
     return acc;
   }
   return switch (listGet(items, index)) {
-    Error(message: _) => acc,
+    Failure(error: _) => acc,
     Success(value: final v) => _dropLast(items, keep, satAdd(index, 1), listAppend(acc, v)),
   };
 }
@@ -333,10 +333,10 @@ Result<ResolvedRoute, String> _resolveList(
   int index,
 ) {
   return switch (listGet(routes, index)) {
-    Error(message: _) => Error(message: 'no match'),
+    Failure(error: _) => Failure(error: 'no match'),
     Success(value: final route) => switch (_resolveOne(route, parentPath, location)) {
       Success(value: final found) => Success(value: found),
-      Error(message: _) => _resolveList(routes, parentPath, location, satAdd(index, 1)),
+      Failure(error: _) => _resolveList(routes, parentPath, location, satAdd(index, 1)),
     },
   };
 }
@@ -387,5 +387,5 @@ Result<ResolvedRoute, String> _resolveGoRoute(
   if (prefix.matched) {
     return _resolveList(children, fullPattern, location, 0);
   }
-  return Error(message: 'no match');
+  return Failure(error: 'no match');
 }

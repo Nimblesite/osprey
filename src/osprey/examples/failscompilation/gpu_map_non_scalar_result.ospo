@@ -3,5 +3,5 @@
 // only stored in a list), so codegen's single scalar backstop rejects it.
 fn main() = match toGpu([1, 2]) {
     Success { value } => gpuMap(value, fn(v) => "${v}")
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }

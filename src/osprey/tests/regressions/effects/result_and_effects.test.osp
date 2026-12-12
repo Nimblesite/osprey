@@ -36,7 +36,7 @@ fn floatDefault(work) = {
 /// checkedAdd is overflow-checked: MAX_INT + 1 => Error(integer overflow).
 fn addRescue(a, b) = match checkedAdd(a: a, b: b) {
     Success { value } => value
-    Error { message } => perform Rescue.onErr(message)
+    Failure { error: message } => perform Rescue.onErr(message)
 }
 
 /// The cell at `index` of the list stored under `key`, or the 99/0 fallbacks.
@@ -104,11 +104,11 @@ fn resultAndEffectsCase() = {
     let policyMatrix = [hundreds, sevens, negatives]
     let policyMap = { "hundred": hundreds, "seven": sevens, "negative": negatives }
     let grownMap = mapSet(policyMap, "zero", recoveredValues(0))
-    let bareSuccess = match checkedSub(2, 1) { Success { value } => value Error => 0 }
-    let bareError = match checkedAdd(9223372036854775807, 1) { Success => 7 Error => 9 }
+    let bareSuccess = match checkedSub(2, 1) { Success { value } => value Failure { error: _ } => 0 }
+    let bareError = match checkedAdd(9223372036854775807, 1) { Success => 7 Failure { error: _ } => 9 }
     let boundResult = match checkedSub(2, 1) {
-        Error => 0
-        whole => match whole { Success { value } => value Error => 0 }
+        Failure { error: _ } => 0
+        whole => match whole { Success { value } => value Failure { error: _ } => 0 }
     }
 
     checkAll("Result and effect pipeline state", [
@@ -117,7 +117,7 @@ fn resultAndEffectsCase() = {
             answersHold(fn(work) => integerDefault(-1, work), [fn() => intDiv(20, 4), fn() => intDiv(20, 0), fn() => 17 % 5, fn() => 17 % 0], [5, ((0 - 1) ), 2, ((0 - 1) )]),
             (checkedAdd(100, 23) ?: 0) == 123,
             (checkedAdd(9223372036854775807, 1) ?: 77) == 77,
-            answersHold(fn(shown) => shown, [toString(intDiv(20, 4)), toString(integerDefault(-1, fn() => intDiv(20, 0))), toString(checkedAdd(9223372036854775807, 1))], ["5", "-1", "Error(integer overflow)"])
+            answersHold(fn(shown) => shown, [toString(intDiv(20, 4)), toString(integerDefault(-1, fn() => intDiv(20, 0))), toString(checkedAdd(9223372036854775807, 1))], ["5", "-1", "Failure(integer overflow)"])
     ])
 
     checkAll("each Rescue policy replaces only failing collection elements", [

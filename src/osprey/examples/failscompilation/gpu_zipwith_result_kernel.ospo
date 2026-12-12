@@ -3,5 +3,5 @@
 // Handle failure inside the kernel with `?:` or `match`.
 fn main() = match toGpu([1, 2]) {
     Success { value } => gpuZipWith(value, value, fn(x, y) => checkedMul(x, y))
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }

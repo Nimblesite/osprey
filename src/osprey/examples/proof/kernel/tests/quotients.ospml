@@ -113,7 +113,7 @@ module QuotientTests
 
     declarationResult result = match result
         Success _ => "declared"
-        Error message => message
+        Failure message => message
 
     (** `declared` for a mutated export, always through the same name. *)
     verdict (text) = declared (text, "QuotientCases.lift_mk")
@@ -129,7 +129,7 @@ module QuotientTests
 
     installedKind (env, name) = match Environment::find (env, name)
         Success decl => "${decl.name} ${bodyKind decl.body}"
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     (** The quotient kind an installed primitive carries; anything else is
         not the quotient theory this file is about. *)
@@ -161,7 +161,7 @@ module QuotientTests
         the verdict itself otherwise. *)
     naming (message, member) = match indexOf (message, member)
         Success _ => "the refusal names ${member}"
-        Error _ => message
+        Failure _ => message
 
     (** The recorded declaration lines, as `claimed` states them. *)
     typeLine () = claimed ("type", "[6]", 23, 74)
@@ -190,7 +190,7 @@ module QuotientTests
         A failed lookup is an assertion failure, never a fabricated fixture. *)
     declOf name = match Environment::find (base (), name)
         Success decl => decl
-        Error message =>
+        Failure message =>
             check "the fixture declares the requested primitive" name message
             Decl(name = name, params = [], ty = Sort Zero, body = Axiom)
 
@@ -246,7 +246,7 @@ module QuotientTests
 
     choiceFrom (prepared, parameters) = match prepared
         Success env => declarationResult (Checked::declare (env, Decl(name = "Classical.choice", params = parameters, ty = choiceType (), body = Axiom)))
-        Error message => "fixture must declare its datatype first: ${message}"
+        Failure message => "fixture must declare its datatype first: ${message}"
 
     choiceFamily constructorType = Inductive::declare (Environment::empty (), nonemptyFormer (), [Decl(name = "Nonempty.intro", params = ["u"], ty = constructorType, body = Axiom)], 1)
 

@@ -93,7 +93,7 @@ product (l, r, rows, inner, cols) = gpuMatMul (l, r, rows, inner, cols)
 failureOf (result: Result<GpuBuffer<float32>, string>) =
     match result
         Success _ => "no error"
-        Error message => message
+        Failure message => message
 matMulFailure (l, r, rows, inner, cols) = failureOf (gpuMatMul (l, r, rows, inner, cols))
 (** Sum of a contiguous run of a flat buffer. *)
 sumRange (x, start, n) = range (start, start + n) |> fold 0.0 (\(a, i) => a + at (x, i))
@@ -174,7 +174,7 @@ argmax (logits, grid0) =
 written (path, content) =
     match writeFile(path, content)
         Success _ => true
-        Error _ => false
+        Failure _ => false
 loadFailure (path, offset, count) = failureOf (gpuLoad (path, offset, count))
 tensorFailure (path, name) = failureOf (gpuLoadTensor (path, name))
 (** tensorRefuses holds when gpuLoadTensor names `path` and `reason` for refusing tensor `name`. *)

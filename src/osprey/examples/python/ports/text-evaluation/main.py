@@ -150,7 +150,7 @@ def render_report(title, evaluations, corpus_bleu_value, corpus_chrf_value):
     match Render.render(Render.chat_environment(), TEMPLATE, context):
         case Success(value=text):
             return text
-        case Error(message=message):
+        case Failure(error=message):
             return "report failed: " + message
 
 

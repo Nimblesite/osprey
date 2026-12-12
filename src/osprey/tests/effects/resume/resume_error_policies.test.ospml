@@ -205,11 +205,11 @@ effect ResultRecovery
     (** Fetch `key`, letting the CALLER — not the handler — turn the `Result` into a value. *)
     control fetch : string => Result<int, string>
 
-(** The caller, not the handler, decides how Success and Error become integers. *)
+(** The caller, not the handler, decides how Success and Failure become integers. *)
 resultValue : string -> int ! ResultRecovery
 resultValue key = match perform ResultRecovery.fetch key
     Success value => value
-    Error message => length message
+    Failure message => length message
 
 (** Resume preserves both Result constructors and their payloads. *)
 resumeWholeResultCase () =
@@ -221,7 +221,7 @@ resumeWholeResultCase () =
                 calls := calls + 1 
                 answer = match key
                     "ready" => resume (Success(value = 7))
-                    _ => resume (Error(message = "missing"))
+                    _ => resume (Failure(error = "missing"))
                 settled := settled + 1 
                 answer
         resultValue "ready" + resultValue "absent" 

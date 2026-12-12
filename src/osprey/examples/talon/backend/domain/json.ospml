@@ -90,7 +90,7 @@ module Json : JsonApi
     validArray source limit rows = match startsWith (trimStart source) "["
         false => false
         true => match jsonParse source
-            Error _ => false
+            Failure _ => false
             Success doc =>
                 count = jsonLength doc ""
                 valid = count <= limit && rows doc 0 count

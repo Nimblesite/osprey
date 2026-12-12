@@ -45,7 +45,7 @@ module ReduceTests
 
     congruence () = test ("application congruence preserves unfolding, beta fallback and distinct arguments or heads", \() =>
         match comparisonEnvironment ()
-            Error message => expect (message, "the comparison declarations check")
+            Failure message => expect (message, "the comparison declarations check")
             Success env =>
                 expect (Reduce::defeq (env, App (Const "F" []) (Const "A" []), App (Const "F" []) (Sort Zero)), true)
                 expect (Reduce::defeq (env, App (Const "F" []) (Const "A" []), App (Const "F" []) (Const "B" [])), false)
@@ -61,7 +61,7 @@ module ReduceTests
     comparisonEnvironment () = foldList (comparisonDeclarations (), Success(value = Environment::empty ()), comparisonDeclaration)
 
     comparisonDeclaration (progress, decl) = match progress
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success env => Checked::declare (env, decl)
 
     comparisonDeclarations () = [Decl(name = "A", params = [], ty = closed (), body = Definition (Sort Zero)), Decl(name = "B", params = [], ty = closed (), body = Axiom), comparisonFunction "F", comparisonFunction "G", comparisonDefinition ("identity", BVar 0), comparisonDefinition ("identityAgain", BVar 0), comparisonDefinition ("erase", Sort Zero), Decl(name = "H", params = [], ty = Pi "T" (closed ()) (Pi "U" (closed ()) (closed ())), body = Axiom), comparisonDefinitionValue ("partialH", App (Const "H" []) (Sort Zero))]
@@ -95,12 +95,12 @@ module ReduceTests
                 Success env =>
                     expect (Terms::equal (Reduce::whnf (env, equalityCase (BVar 1, BVar 1)), BVar 1), true)
                     expect (isProposition (env, Infer::infer (env, selfContext (), equalityCase (BVar 1, BVar 1))), true)
-                Error message => expect (message, "valid Eq declarations"))
+                Failure message => expect (message, "valid Eq declarations"))
 
         test ("K leaves equality proofs at different indices stuck", \() =>
             match Checked::exported (Environment::empty (), Fixtures::andSwap ())
                 Success env => expect (Terms::equal (Reduce::whnf (env, equalityCase (BVar 2, BVar 1)), equalityCase (BVar 2, BVar 1)), true)
-                Error message => expect (message, "valid Eq declarations"))
+                Failure message => expect (message, "valid Eq declarations"))
 
         test ("an axiom named Eq recursor cannot trigger K reduction", \() =>
             expect (Terms::equal (Reduce::whnf (Support::envWithDecl (Decl(name = "Eq.rec", params = [], ty = Sort Zero, body = Axiom)), equalityCase (BVar 1, BVar 1)), equalityCase (BVar 1, BVar 1)), true))
@@ -113,19 +113,19 @@ module ReduceTests
 
     isProposition (env, result) = match result
         Success ty => Terms::equal (Reduce::whnf (env, ty), Sort Zero)
-        Error _ => false
+        Failure _ => false
 
     (** Implements [PROOF-KERNEL-THEORY]: finite delta chains must not exhaust the machine stack. *)
     export stackDepth () =
         test ("a long checked delta chain normalizes without machine-stack overflow", \() =>
             match deltaEnvironment (200000)
                 Success env => expect (Terms::equal (Reduce::whnf (env, Const "alias199999" []), Sort Zero), true)
-                Error message => expect (message, "every alias has its checked Sort 1 type"))
+                Failure message => expect (message, "every alias has its checked Sort 1 type"))
 
     deltaEnvironment count = foldList (toList (range (0, count)), Success(value = Environment::empty ()), addDelta)
 
     addDelta (prior, index) = match prior
-        Error _ => prior
+        Failure _ => prior
         Success env => Checked::declare (env, Decl(name = "alias${index}", params = [], ty = Sort (Succ Zero), body = Definition (previousDelta index)))
 
     previousDelta index = match index == 0

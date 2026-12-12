@@ -47,11 +47,11 @@ fn planWhole(specs, total) = [planPage(specs, total, false, false), planPage([],
 /// The rows the `at`th branch answered ([] when the branch is missing or misshaped).
 /// What branch `at` answered. A nested `Success { value: Success { .. } }` pattern
 /// does not compile yet, so the cases read one level at a time.
-fn planAnswer(answers, at) = listGet(answers, at) ?: Error { message: NotFound { kind: "branch", id: at } }
+fn planAnswer(answers, at) = listGet(answers, at) ?: Failure { error: NotFound { kind: "branch", id: at } }
 
 fn planRows(answers, at) = match planAnswer(answers, at) {
     Success { value: ItemsPageView { rows } } => rows
-    _ => []
+    Success { value: _ } | Failure { error: _ } => []
 }
 
 /// The row titles / ids / count the `at`th branch answered, in answer order.
@@ -64,19 +64,19 @@ fn planCount(answers, at) = length(planRows(answers, at))
 /// The totalCount the `at`th branch answered (0 - 1 when misshaped: every real total is >= 0).
 fn planTotal(answers, at) = match planAnswer(answers, at) {
     Success { value: ItemsPageView { totalCount } } => totalCount
-    _ => satSub(0, 1)
+    Success { value: _ } | Failure { error: _ } => satSub(0, 1)
 }
 
 /// Both flags the `at`th branch answered: hasPrevious is `pageNumber > 1`, hasNext `page*size < total`.
 fn planFlags(answers, at, hasPrevious, hasNext) = match planAnswer(answers, at) {
     Success { value: ItemsPageView { hasPrevious: before, hasNext: after } } => before == hasPrevious && after == hasNext
-    _ => false
+    Success { value: _ } | Failure { error: _ } => false
 }
 
 /// The `row`th row answered exactly as `spec`, with the seeded priority "None" and note "".
 fn planRowIs(answers, at, row, spec) = match listGet(planRows(answers, at), row) {
     Success { value: answer } => toString(answer) == toString(spec)
-    _ => false
+    Failure { error: _ } => false
 }
 
 /// One exact row on each half of a split page.

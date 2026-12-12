@@ -19,7 +19,7 @@ module Model {
 module Storage {
     /// The model reset to `"cached"` when `source` is `"valid"`, else an `Error` carrying `"invalid"`.
     export fn restoreInferred(model, source) = match source == "valid" {
-        false => Error { message: "invalid" }
+        false => Failure { error: "invalid" }
         true => Success { value: Model::set(model, "value", "cached") }
     }
     /// The same restore with its `Result` types written out.
@@ -35,7 +35,7 @@ module Update {
     fn unchanged(model) = Reply { model: model, commands: "[]" }
     fn failure(model, message) = unchanged(Model::set(model, "value", message))
     fn settled(model, outcome) = match outcome {
-        Error { message } => failure(Model::set(ready(model), "value", "bad"), message)
+        Failure { error: message } => failure(Model::set(ready(model), "value", "bad"), message)
         Success { value } => unchanged(Model::set(value, "value", "good"))
     }
     /// Readies `model`, asks `Storage::restore` and answers a reply carrying `"good"` or the error message.
@@ -51,11 +51,11 @@ module Update {
 module Payload {
     fn answer(ok) = match ok {
         true => Success { value: toFloat32(1.25) }
-        false => Error { message: "missing value" }
+        false => Failure { error: "missing value" }
     }
     fn label(result) = match result {
         Success { value } => "value: ${value}"
-        Error { message } => "error: ${message}"
+        Failure { error: message } => "error: ${message}"
     }
     /// `"value: 1.25"` when `ok` is true, `"error: missing value"` when false.
     export fn render(ok) = label(answer(ok))

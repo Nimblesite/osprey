@@ -145,7 +145,7 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Error(message=message):
+        case Failure(error=message):
             print(f"error: {message}")
 wrappingArithmetic(show)
 ```
@@ -169,7 +169,7 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Error(message=message):
+        case Failure(error=message):
             print(f"error: {message}")
 wrappingArithmetic(show)
 ```
@@ -193,7 +193,7 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Error(message=message):
+        case Failure(error=message):
             print(f"error: {message}")
 wrappingArithmetic(show)
 ```
@@ -217,7 +217,7 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Error(message=message):
+        case Failure(error=message):
             print(f"error: {message}")
 wrappingArithmetic(show)
 ```
@@ -241,7 +241,7 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Error(message=message):
+        case Failure(error=message):
             print(f"error: {message}")
 wrappingArithmetic(show)
 ```
@@ -265,7 +265,7 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Error(message=message):
+        case Failure(error=message):
             print(f"error: {message}")
 wrappingArithmetic(show)
 ```
@@ -289,7 +289,7 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Error(message=message):
+        case Failure(error=message):
             print(f"error: {message}")
 wrappingArithmetic(show)
 ```
@@ -314,7 +314,7 @@ def scale(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -339,7 +339,7 @@ def add_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -364,7 +364,7 @@ def sub_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -389,7 +389,7 @@ def sub_from(c, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -414,7 +414,7 @@ def max_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -440,7 +440,7 @@ def div_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -465,7 +465,7 @@ def gt_zero(a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -507,7 +507,7 @@ def sum_axes(a, axes):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -535,7 +535,7 @@ def sum_to_size(g, shape):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```

@@ -24,7 +24,7 @@ LIFESPAN_LOG = "start\nwork\nstop\n"
 
 def assert_reply(result, status, body):
     match result:
-        case Error(message=message):
+        case Failure(error=message):
             return check("HTTP transport", "success", message)
         case Success(value=reply):
             expect(httpResponseStatus(reply), status)
@@ -34,7 +34,7 @@ def assert_reply(result, status, body):
 
 def binary_reply(result, payload):
     match result:
-        case Error(message=message):
+        case Failure(error=message):
             return check("Binary echo transport", "success", message)
         case Success(value=reply):
             expect(httpResponseStatus(reply), 201)
@@ -46,7 +46,7 @@ def binary_reply(result, payload):
                 case Success(value=text):
                     expect(byteLength(text), byteLength(payload))
                     return expect(text == payload, True)
-                case Error(message=message):
+                case Failure(error=message):
                     return check("Binary echo response", "success", message)
 
 
@@ -58,7 +58,7 @@ def binary_request(client, encoded):
                     return binary_reply(httpPostResponse(client, "/echo", payload, ""), payload)
                 case _:
                     return check("Binary echo fixture", "string", "non-string")
-        case Error(message=message):
+        case Failure(error=message):
             return check("Binary echo fixture", "string", message)
 
 
@@ -118,7 +118,7 @@ def request_metadata(request):
     match decoded:
         case Success(value=document):
             return E.json_response(200, document, "")
-        case Error(message=message):
+        case Failure(error=message):
             return E.exception_response(M.HTTPException(status_code=400, detail=message, headers=""))
 
 
@@ -171,7 +171,7 @@ def contract_dependency(request):
 def manual_contract_cases(client):
     redirected = httpGetResponse(client, "/contract/response?mode=redirect", "")
     match redirected:
-        case Error(message=message):
+        case Failure(error=message):
             check("Manual redirect", "success", message)
         case Success(value=handle):
             expect(httpResponseStatus(handle), 307)
@@ -213,7 +213,7 @@ def use_server(server, port):
     match httpCreateClient(f"http://127.0.0.1:{port}", 5000):
         case Success(value=client):
             requests(client)
-        case Error(message=message):
+        case Failure(error=message):
             check("client creation", "success", message)
     return expect(httpStopServer(server), Success(value=0))
 
@@ -235,12 +235,12 @@ def open_native(ports):
 def open_application(ports, mode):
     match ports:
         case []:
-            return Error(message="No loopback test listener is available")
+            return Failure(error="No loopback test listener is available")
         case [port, *tail]:
             match A.serve(port, "127.0.0.1", native_application(port) if mode == "normal" else Fixture.cors_application(mode)):
                 case Success(value=server):
                     return Success(value=M.Pair(first=server, second=port))
-                case Error(message=message):
+                case Failure(error=message):
                     return next_listener(tail, port, message, mode)
 
 
@@ -248,8 +248,8 @@ def next_listener(ports, previous, message, mode):
     match open_application(ports, mode):
         case Success(value=opened):
             return Success(value=opened)
-        case Error(message=error):
-            return Error(message=f"{previous}: {message}; {error}")
+        case Failure(error=error):
+            return Failure(error=f"{previous}: {message}; {error}")
 
 
 def occupied_listener(port):
@@ -257,7 +257,7 @@ def occupied_listener(port):
         case Success(value=unexpected):
             check("occupied listener", "error", "success")
             return expect(httpStopServer(unexpected), Success(value=0))
-        case Error():
+        case Failure:
             return expect(True, True)
 
 
@@ -269,16 +269,16 @@ def fallback_listener(port):
                 case Success(value=client):
                     assert_reply(httpGetResponse(client, "/health", ""), 200, '{"status":"ok"}')
                     expect(httpCloseClient(client), Success(value=0))
-                case Error(message=message):
+                case Failure(error=message):
                     check("fallback client", "success", message)
             return expect(httpStopServer(opened.first), Success(value=0))
-        case Error(message=message):
+        case Failure(error=message):
             return check("fallback listener", "success", message)
 
 
 def lifespan_status(port):
     match httpCreateClient(f"http://127.0.0.1:{port}", 1000):
-        case Error(message=message):
+        case Failure(error=message):
             check("lifespan client", "created", message)
             return 0
         case Success(value=client):
@@ -294,7 +294,7 @@ def lifespan_step(path, step, result):
 
 def lifespan_start(path, port, mode):
     expect(lifespan_status(port), 200 if mode == "bind" else 0)
-    return lifespan_step(path, "start", Error(message="startup refused") if mode == "startup" else Success(value="ready"))
+    return lifespan_step(path, "start", Failure(error="startup refused") if mode == "startup" else Success(value="ready"))
 
 
 def lifespan_app(state):
@@ -303,18 +303,18 @@ def lifespan_app(state):
 
 def lifespan_work(path, port, mode, _server):
     match httpCreateClient(f"http://127.0.0.1:{port}", 1000):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=client):
             assert_reply(httpGetResponse(client, "/health", ""), 200, '"ready"')
             expect(httpCloseClient(client), Success(value=0))
-            return lifespan_step(path, "work", Error(message="work failed") if mode == "combined" or mode == "work" else Success(value=42))
+            return lifespan_step(path, "work", Failure(error="work failed") if mode == "combined" or mode == "work" else Success(value=42))
 
 
 def lifespan_stop(path, port, mode, state):
     expect(state, "ready")
     expect(lifespan_status(port), 200 if mode == "bind" else 0)
-    return lifespan_step(path, "stop", Error(message="shutdown refused") if mode == "combined" or mode == "shutdown" else Success(value=()))
+    return lifespan_step(path, "stop", Failure(error="shutdown refused") if mode == "combined" or mode == "shutdown" else Success(value=()))
 
 
 def lifespan_case(path, port, mode, trace):
@@ -326,11 +326,11 @@ def lifespan_case(path, port, mode, trace):
 
 def lifespan_cases(port):
     path = f"target/fastapi-lifespan-{port}.trace"
-    expect(lifespan_case(path, port, "startup", "start\n"), Error(message="startup refused"))
+    expect(lifespan_case(path, port, "startup", "start\n"), Failure(error="startup refused"))
     expect(lifespan_case(path, port, "normal", LIFESPAN_LOG), Success(value=42))
-    expect(lifespan_case(path, port, "work", LIFESPAN_LOG), Error(message="work failed"))
-    expect(lifespan_case(path, port, "shutdown", LIFESPAN_LOG), Error(message="shutdown refused"))
-    return expect(lifespan_case(path, port, "combined", LIFESPAN_LOG), Error(message="work failed; lifespan shutdown failed: shutdown refused"))
+    expect(lifespan_case(path, port, "work", LIFESPAN_LOG), Failure(error="work failed"))
+    expect(lifespan_case(path, port, "shutdown", LIFESPAN_LOG), Failure(error="shutdown refused"))
+    return expect(lifespan_case(path, port, "combined", LIFESPAN_LOG), Failure(error="work failed; lifespan shutdown failed: shutdown refused"))
 
 
 def lifecycle():
@@ -339,18 +339,18 @@ def lifecycle():
             occupied_listener(opened.second)
             fallback_listener(opened.second)
             match lifespan_case(f"target/fastapi-lifespan-{opened.second}.trace", opened.second, "bind", "start\nstop\n"):
-                case Error(message=message):
+                case Failure(error=message):
                     expect(message != "", True)
                 case Success():
                     check("lifespan bind", "error", "success")
             use_server(opened.first, opened.second)
             lifespan_cases(opened.second)
-        case Error(message=message):
+        case Failure(error=message):
             check("server creation", "success", message)
     match A.serve(0, "127.0.0.1", native_application(0)):
         case Success(value=server):
-            return expect(httpStopServer(server), Error(message="invalid port must fail"))
-        case Error():
+            return expect(httpStopServer(server), Failure(error="invalid port must fail"))
+        case Failure:
             return expect(True, True)
 
 
@@ -380,10 +380,10 @@ def oracle_response(response, expected):
             match httpResponseBody(handle):
                 case Success(value=text):
                     expect(text, expected.second)
-                case Error(message=message):
+                case Failure(error=message):
                     check("oracle response body", "success", message)
             return expect(httpResponseFree(handle), Success(value=0))
-        case Error(message=message):
+        case Failure(error=message):
             return check("oracle request", "success", message)
 
 
@@ -392,7 +392,7 @@ def attempt(result, tag, want, step):
     match result:
         case Success(value=value):
             return step(value)
-        case Error(message=message):
+        case Failure(error=message):
             return check(tag, want, message)
 
 
@@ -415,8 +415,8 @@ def item_at(items, index):
     match listGet(items, index):
         case Success(value=item):
             return Success(value=item)
-        case Error():
-            return Error(message="index out of bounds")
+        case Failure:
+            return Failure(error="index out of bounds")
 
 
 def wire_record(client, document, headers):
@@ -450,7 +450,7 @@ def cors_lifecycle():
 
 def cors_mode(mode):
     match open_application([18781, 18783, 18785], mode):
-        case Error(message=message):
+        case Failure(error=message):
             return check("CORS listener", "success", message)
         case Success(value=opened):
             cors_client(opened.second, mode)
@@ -465,7 +465,7 @@ def cors_client(port, mode):
 
 def acceptance_client(command):
     match spawnProcess(command, cors_diagnostic):
-        case Error(message=message):
+        case Failure(error=message):
             return check("CORS HTTP client", "success", message)
         case Success(value=pid):
             status = awaitProcess(pid)
@@ -480,7 +480,7 @@ def cors_diagnostic(_pid, _kind, text):
 
 def body_lifecycle():
     match open_application([18781, 18783, 18785], "normal"):
-        case Error(message=message):
+        case Failure(error=message):
             return check("body listener", "success", message)
         case Success(value=opened):
             acceptance_client(f"python3 src/osprey/packages/fastapi/tests/e2e.cpython --body-port {opened.second}")

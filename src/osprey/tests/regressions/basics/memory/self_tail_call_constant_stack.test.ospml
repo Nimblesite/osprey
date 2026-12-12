@@ -6,7 +6,7 @@ encode (samples, i, frames, parts) = match i >= frames
     false =>
         sample = listGet samples i ?: 0.0
         match sample == sample
-            false => Error(message = "nonfinite")
+            false => Failure(error = "nonfinite")
             true => encode (samples, satAdd i 1, frames, listAppend parts "0123456789abcdef")
 
 (** A literal argument selects its own instantiation; the tail call inside it passes a runtime
@@ -21,4 +21,4 @@ frames = 131072
 samples = toList (map (range (0, frames), \_ => 0.0))
 match encode (samples, 0, frames, [])
     Success text => print "${length text} ${longest ["a1", "b22"]} ${longest ["abc", "d", "e${toString 42}"]} ${longest ["x${toString 1}"]} ${longest (toList (map (range (0, 12), \i => "w${toString i}")))}"
-    Error why => print why
+    Failure why => print why

@@ -23,27 +23,27 @@ module Surface
     (** `theorem name (x : A) ... : type := term` as kernel terms. *)
     export theorem text = match tokens text
         ["theorem", name, ...rest] => declaration (name, rest)
-        _ => Error(message = "expected `theorem <name>`")
+        _ => Failure(error = "expected `theorem <name>`")
 
     declaration (name, rest) = match binders (rest, 0, [])
         Success opened => statement (name, rest, opened)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     statement (name, rest, opened) = match at (rest, opened.next) == ":"
-        false => Error(message = "expected `:` after the binders of `${name}`")
+        false => Failure(error = "expected `:` after the binders of `${name}`")
         true => body (name, rest, opened)
 
     body (name, rest, opened) = match expr (rest, satAdd opened.next 1, opened.names)
         Success ty => proofOf (name, rest, opened, ty)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     proofOf (name, rest, opened, ty) = match at (rest, ty.next) == ":="
-        false => Error(message = "expected `:=` after the statement of `${name}`")
+        false => Failure(error = "expected `:=` after the statement of `${name}`")
         true => finish (name, rest, opened, ty)
 
     finish (name, rest, opened, ty) = match expr (rest, satAdd ty.next 1, opened.names)
         Success value => closed (name, opened, ty.term, value.term)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     closed (name, opened, ty, value) = Success(value = Surfaced(theoremName = name, statement = abstractAll (opened.binders, ty, false), proof = abstractAll (opened.binders, value, true)))
 
@@ -64,24 +64,24 @@ module Surface
 
     group (rest, position, names) = match groupNames (rest, position, [])
         Success found => groupType (rest, found, names)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     groupNames (rest, position, found) = match at (rest, position)
         ":" => Success(value = Names(found = found, next = satAdd position 1))
-        "" => Error(message = "unterminated binder group")
+        "" => Failure(error = "unterminated binder group")
         name => groupNames (rest, satAdd position 1, listAppend (found, name))
 
     groupType (rest, found, names) = match expr (rest, found.next, names)
         Success ty => groupClose (rest, found, ty, names)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     groupClose (rest, found, ty, names) = match at (rest, ty.next) == ")"
-        false => Error(message = "expected `)` to close a binder group")
+        false => Failure(error = "expected `)` to close a binder group")
         true => groupMore (rest, open (found.found, ty.term, names, 0), satAdd ty.next 1)
 
     groupMore (rest, opened, position) = match binders (rest, position, opened.names)
         Success more => Success(value = Opened(binders = listConcat more.binders opened.binders, names = more.names, next = more.next))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     (** Open `found` over `ty`, each later name seeing the earlier ones. *)
     open (found, ty, names, depth) = match found
@@ -104,12 +104,12 @@ module Surface
 
 
     quantifiedBody (rest, opened, _names, lambda) = match at (rest, opened.next) == separator lambda
-        false => Error(message = "expected `${separator lambda}` after the binders")
+        false => Failure(error = "expected `${separator lambda}` after the binders")
         true => quantifiedClose (rest, opened, lambda)
 
     quantifiedClose (rest, opened, lambda) = match expr (rest, satAdd opened.next 1, opened.names)
         Success inner => Success(value = Parsed(term = abstractAll (opened.binders, inner.term, lambda), next = inner.next))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     separator lambda = match lambda
         true => "=>"
@@ -126,7 +126,7 @@ module Surface
 
     arrowBody (rest, head, names) = match expr (rest, satAdd head.next 1, listPrepend (names, "_"))
         Success tail => Success(value = Parsed(term = Pi "_" head.term tail.term, next = tail.next))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     isArrow token = token == "→" || token == "->"
 
@@ -137,7 +137,7 @@ module Surface
 
     appliedTo (rest, head, names) = match atom (rest, head.next, names)
         Success arg => applied (rest, Parsed(term = App head.term arg.term, next = arg.next), names)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     startsAtom token = match token
         "" => false
@@ -154,13 +154,13 @@ module Surface
         "(" => parenthesised (rest, satAdd position 1, names)
         "Prop" => Success(value = Parsed(term = Sort Zero, next = satAdd position 1))
         "Type" => Success(value = Parsed(term = Sort (Succ Zero), next = satAdd position 1))
-        "" => Error(message = "unexpected end of input")
+        "" => Failure(error = "unexpected end of input")
         name => Success(value = Parsed(term = variable (name, names, 0), next = satAdd position 1))
 
     parenthesised (rest, position, names) = Terms::upon (expr (rest, position, names), \inner => parenthesisedClose (rest, inner))
 
     parenthesisedClose (rest, inner) = match at (rest, inner.next) == ")"
-        false => Error(message = "expected `)`")
+        false => Failure(error = "expected `)`")
         true => Success(value = Parsed(term = inner.term, next = satAdd inner.next 1))
 
     (** A bound name is its de Bruijn index; anything else is a constant. *)

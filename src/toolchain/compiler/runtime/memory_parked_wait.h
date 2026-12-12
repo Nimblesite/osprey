@@ -53,13 +53,9 @@ static inline void osp_one_thread_sleep(int64_t nanoseconds) {
 }
 #endif
 
-// Exit status of a run whose one thread waits for something only another
-// thread could do: every fiber is blocked, so nothing can ever wake it.
-#define OSP_ALL_BLOCKED_STATUS 70
-
 // A wait on the one thread. A bounded wait sleeps to its deadline, as nothing
-// can change before it; an unbounded one could never end, so it stops the run
-// by name instead of hanging. [CONCURRENCY-WASM] [SYMEX-MOCK-THREADS]
+// can change before it. An unbounded wait reports once and stays parked.
+// [CONCURRENCY-WASM] [SYMEX-MOCK-THREADS]
 // [FAILURE-EXPLICIT]
 static inline int osp_parked_wait(pthread_cond_t *cond, pthread_mutex_t *lock, const struct timespec *deadline) {
   (void)cond;
@@ -69,7 +65,7 @@ static inline int osp_parked_wait(pthread_cond_t *cond, pthread_mutex_t *lock, c
 #if defined(OSP_SYMBOLIC)
     abort(); // the symbolic runtime's modelled stop: the hunt reports the deadlock
 #else
-    _Exit(OSP_ALL_BLOCKED_STATUS);
+    for (;;) osp_one_thread_sleep(INT64_C(60000000000));
 #endif
   }
   struct timespec now;

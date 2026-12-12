@@ -261,14 +261,21 @@ impl Analyzer<'_> {
             Expr::TypeApply { function: operand, .. } | Expr::Unary { operand, .. }
             | Expr::FieldAccess {
                 target: operand, ..
+            } => self.expression(operand, scope, env),
+            Expr::Await(operand) | Expr::Recv(operand) => {
+                let mut out = self.expression(operand, scope, env);
+                out.diverges = true;
+                out
             }
-            | Expr::Await(operand)
-            | Expr::Recv(operand) => self.expression(operand, scope, env),
             Expr::Spawn { body, deadline } => {
                 let mut out = deadline
                     .as_deref()
                     .map_or_else(Summary::default, |budget| self.expression(budget, scope, env));
-                out.union(self.expression(body, scope, env));
+                let mut worker = self.expression(body, scope, env);
+                if deadline.is_some() {
+                    worker.diverges = false;
+                }
+                out.union(worker);
                 out
             }
             Expr::Yield(value) | Expr::Resume(value) => value
@@ -281,6 +288,7 @@ impl Analyzer<'_> {
             } => {
                 let mut out = self.expression(channel, scope, env);
                 out.union(self.expression(value, scope, env));
+                out.diverges |= matches!(expression, Expr::Send { .. });
                 out
             }
             Expr::Call {
@@ -303,14 +311,19 @@ impl Analyzer<'_> {
                 }
                 out
             }
-            Expr::Select { operations, arms } => self.union_over(
-                operations
-                    .iter()
-                    .flat_map(osprey_ast::SelectOperation::operands)
-                    .chain(arms.iter().map(|arm| &arm.body)),
-                scope,
-                env,
-            ),
+            Expr::Select { operations, arms } => {
+                use osprey_ast::SelectOperation::{Default, Timeout};
+                let mut out = self.union_over(
+                    operations
+                        .iter()
+                        .flat_map(osprey_ast::SelectOperation::operands)
+                        .chain(arms.iter().map(|arm| &arm.body)),
+                    scope,
+                    env,
+                );
+                out.diverges |= !operations.iter().any(|op| matches!(op, Default | Timeout(_)));
+                out
+            }
             Expr::Block { statements, value, .. } => {
                 let mut local = env.clone();
                 let mut out = self.statements(statements, scope, &mut local);

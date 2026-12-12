@@ -40,7 +40,7 @@ def body_blocks(op):
     match listGet(op.regions, 0):
         case Success(value=region):
             return region.blocks
-        case Error():
+        case Failure:
             return []
 
 
@@ -69,7 +69,7 @@ def const_of(op, consts):
     match Ir.int_attr(op.properties, "value"):
         case Success(value=value):
             return mapSet(consts, unwrap_or(listGet(op.results, 0), ""), value) if op.name == "llvm.mlir.constant" else consts
-        case Error():
+        case Failure:
             return consts
 
 
@@ -88,14 +88,14 @@ def located(op, translated) -> Result[str, str]:
     match translated:
         case Success(value=text):
             return Success(value=text)
-        case Error(message=message):
-            return Error(message=f"line {op.line}: {message}")
+        case Failure(error=message):
+            return Failure(error=f"line {op.line}: {message}")
 
 
 def instr_text(scope, op):
     """One operation of a block's body; a terminator there is a failure."""
     if Ops.is_term(op):
-        return Error(message=f"line {op.line}: terminator {op.name} is not the last operation of its block")
+        return Failure(error=f"line {op.line}: terminator {op.name} is not the last operation of its block")
     else:
         return located(op, Ops.instr(scope, op))
 
@@ -105,7 +105,7 @@ def end_text(scope, op):
     if Ops.is_term(op):
         return located(op, Ops.term(scope, op))
     else:
-        return Error(message=f"line {op.line}: a block ends in {op.name}, which is not a terminator")
+        return Failure(error=f"line {op.line}: a block ends in {op.name}, which is not a terminator")
 
 
 def body_text(scope, ops, i, last, acc):
@@ -116,7 +116,7 @@ def body_text(scope, ops, i, last, acc):
                 return Success(value="[" + join(acc, ",\n    ") + "]")
             else:
                 return andThen(instr_text(scope, op), lambda text: body_text(scope, ops, wrapAdd(i, 1), last, listAppend(acc, text)))
-        case Error():
+        case Failure:
             return Success(value="[" + join(acc, ",\n    ") + "]")
 
 
@@ -126,8 +126,8 @@ def block_text(scope, blk):
     match listGet(blk.ops, last):
         case Success(value=end):
             return andThen(Types.regs(scope, blk.args), lambda params: andThen(body_text(scope, blk.ops, 0, last, []), lambda instrs: andThen(end_text(scope, end), lambda term: Success(value=f"⟨{params}, {instrs},\n    {term}⟩"))))
-        case Error():
-            return Error(message=f"block {blk.name} is empty")
+        case Failure:
+            return Failure(error=f"block {blk.name} is empty")
 
 
 def function_text(fn, funcs):
@@ -149,7 +149,7 @@ def definition(fn, funcs, wanted):
         match function_text(fn, funcs):
             case Success(value=text):
                 return f"/-- `@{fn.name}` -/\ndef fn{fn.index} : Func := {text}"
-            case Error(message=message):
+            case Failure(error=message):
                 return f"-- @{fn.name}: REFUSED: {message}\ndef fn{fn.index} : Func := ⟨[]⟩"
 
 
@@ -170,7 +170,7 @@ def signature(fn):
     match listGet(body_blocks(fn.op), 0):
         case Success(value=entry):
             return base + "(" + join(mapList(entry.arg_types, spelled), ",") + ")"
-        case Error():
+        case Failure:
             return base + "()"
 
 
@@ -230,7 +230,7 @@ def coverage(source, wanted, allow_declared) -> Result[str, str]:
         match Emit.coverage('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64, i64)>, sym_name = "add"}> ({ ^bb0(%arg0: i64, %arg1: i64): %0 = "llvm.add"(%arg0, %arg1) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> () }) : () -> () }) : () -> ()', [], False):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -258,7 +258,7 @@ def lean_module(source, namespace, wanted, allow_declared) -> Result[str, str]:
         match Emit.lean_module('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64, i64)>, sym_name = "add"}> ({ ^bb0(%arg0: i64, %arg1: i64): %0 = "llvm.add"(%arg0, %arg1) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> () }) : () -> () }) : () -> ()', "Demo", [], False):
             case Success(value=text):
                 print(join(filterList(unwrap_or(split(text, "\\n"), []), lambda line: line != ""), "\\n"))
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)

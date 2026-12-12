@@ -25,25 +25,25 @@ module Inventory
 
     stepped (acc, item, step) = match acc
         Success so => step (so, item)
-        failed => failed
+        Failure error => Failure(error = error)
 
     (** Every program under ROOTS, sorted, or the first walk or read Error. *)
     export discover () = match gather (ROOTS, \(files, root) => grown (files, Walk::tree root))
         Success files => sourced files
-        failed => failed
+        Failure error => Failure(error = error)
 
     // Only manifests and .py files are read: they decide what is a program.
     sourced files = match gather (filterList (files, \f => isManifest f || endsWith (f, ".py")), \(sources, path) => withText (sources, path, readFile path))
         Success sources => Success(value = programsIn (files, \path => textOf (sources, path)))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     grown (files, more) = match more
         Success walked => Success(value = listConcat (files, walked))
-        failed => failed
+        Failure error => Failure(error = error)
 
     withText (sources, path, read) = match read
         Success text => Success(value = listAppend (sources, Source(path = path, text = text)))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     textOf (sources, path) = join (mapList (filterList (sources, \s => s.path == path), \s => s.text), "")
 
@@ -91,7 +91,7 @@ module Inventory
     (** HUNT_UNPORTABLE.txt rows: `<program> <reason>`, comments and blanks dropped. *)
     export unportable () = match readFile (UNPORTABLE)
         Success text => Success(value = filterList (lines text, \row => row != "" && !startsWith (row, "#")))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     (** Why `program` is listed unportable, or "" when it is not. *)
     export reasonFor (program, rows) = match filterList (rows, \row => startsWith (row, "${program} "))

@@ -121,7 +121,7 @@ class WidgetTester {
     }
     return switch (listGet(matches, 0)) {
       Success(value: final placed) => placed,
-      Error(message: _) => this._missingMatch(root),
+      Failure(error: _) => this._missingMatch(root),
     };
   }
 
@@ -271,7 +271,7 @@ Matcher<Finder> get paints {
         Success(value: final placed) =>
           _paintsPath(placed.node) &&
               (expectedStroke < 0.0 || placed.node.thickness == expectedStroke),
-        Error(message: _) => false,
+        Failure(error: _) => false,
       };
     },
   );

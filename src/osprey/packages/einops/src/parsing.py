@@ -43,7 +43,7 @@ def described(result):
     match result:
         case Success(value=parsed):
             return f"[{parsed.expression}] ellipsis={parsed.has_ellipsis}"
-        case Error(message=message):
+        case Failure(error=message):
             return f"error: {message}"
 
 def show():
@@ -168,7 +168,7 @@ def is_identifier(name):
     match byteAt(name, 0):
         case Success(value=value):
             return (cp_letter(value) or value == 95) and all_chars(name, lambda cp: cp_letter(cp) or cp_digit(cp) or cp == 95)
-        case Error():
+        case Failure:
             return False
 
 
@@ -312,7 +312,7 @@ def add_number(state, x):
         else:
             return Success(value=update(state, has_current=False, current=""))
     elif value < 1:
-        return Error(message=f"Anonymous axis should have positive length, not {value}")
+        return Failure(error=f"Anonymous axis should have positive length, not {value}")
     else:
         ax = anonymous(value)
         idents = listAppend(state.identifiers, ax)
@@ -325,7 +325,7 @@ def add_number(state, x):
 def add_named(state, x, allow_underscore):
     check = check_axis_name_return_reason(x, allow_underscore)
     if not check.is_valid:
-        return Error(message=f"Invalid axis identifier: {x}\n{check.reason}")
+        return Failure(error=f"Invalid axis identifier: {x}\n{check.reason}")
     else:
         ax = named(x)
         idents = listAppend(state.identifiers, ax) if not axis_in_idents(state.identifiers, ax) else state.identifiers
@@ -347,7 +347,7 @@ def add_axis_body(state, x, allow_underscore):
 def add_axis_name(state, x, allow_underscore, allow_duplicates):
     """The original `add_axis_name`: fold one identifier token into the scan."""
     if axis_in_idents(state.identifiers, token_axis(x)) and not (allow_underscore and x == "_") and not allow_duplicates:
-        return Error(message=f'Indexing expression contains duplicate dimension "{x}"')
+        return Failure(error=f'Indexing expression contains duplicate dimension "{x}"')
     else:
         return add_axis_body(state, x, allow_underscore)
 
@@ -366,19 +366,19 @@ def flush(state, allow_underscore, allow_duplicates):
 
 def step_delimiter(state, c, allow_underscore, allow_duplicates):
     match flush(state, allow_underscore, allow_duplicates):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             if c == " ":
                 return Success(value=value)
             elif c == "(":
                 if value.in_bracket:
-                    return Error(message="Axis composition is one-level (brackets inside brackets not allowed)")
+                    return Failure(error="Axis composition is one-level (brackets inside brackets not allowed)")
                 else:
                     return Success(value=update(value, in_bracket=True, bracket=[]))
             else:
                 if not value.in_bracket:
-                    return Error(message="Brackets are not balanced")
+                    return Failure(error="Brackets are not balanced")
                 else:
                     group = Composite(kind="group", axes=value.bracket)
                     return Success(value=update(value, in_bracket=False, bracket=[], composition=listAppend(value.composition, group)))
@@ -394,15 +394,15 @@ def step_char(state, c, allow_underscore, allow_duplicates):
         else:
             return Success(value=update(state, current=c, has_current=True))
     else:
-        return Error(message=f"Unknown character '{c}'")
+        return Failure(error=f"Unknown character '{c}'")
 
 
 def scan_width(s, i, cp, state, allow_underscore, allow_duplicates):
     match codePointWidth(cp):
         case Success(value=value):
             return scan_step(s, i + value, cp, state, allow_underscore, allow_duplicates)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def scan_step(s, next_i, cp, state, allow_underscore, allow_duplicates):
@@ -410,16 +410,16 @@ def scan_step(s, next_i, cp, state, allow_underscore, allow_duplicates):
     match step_char(state, c, allow_underscore, allow_duplicates):
         case Success(value=value):
             return scan_chars(s, next_i, value, allow_underscore, allow_duplicates)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def scan_char_at(s, i, state, allow_underscore, allow_duplicates):
     match codePointAt(s, i):
         case Success(value=value):
             return scan_width(s, i, value, state, allow_underscore, allow_duplicates)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def scan_chars(s, i, state, allow_underscore, allow_duplicates) -> Result[Scan, str]:
@@ -467,8 +467,8 @@ def sort_identifiers(idents):
 
 def finish_parse(original, has_ellipsis, allow_underscore, allow_duplicates, done):
     match flush(done, allow_underscore, allow_duplicates):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             return Success(value=ParsedExpression(
                 expression=original,
@@ -483,11 +483,11 @@ def finish_parse(original, has_ellipsis, allow_underscore, allow_duplicates, don
 def parse_replaced(original, replaced, has_ellipsis, allow_underscore, allow_duplicates):
     """Scan an expression whose `...` has already become the ellipsis marker."""
     match scan_chars(replaced, 0, initial_scan(), allow_underscore, allow_duplicates):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             if value.in_bracket:
-                return Error(message=f'Imbalanced parentheses in expression: "{replaced}"')
+                return Failure(error=f'Imbalanced parentheses in expression: "{replaced}"')
             else:
                 return finish_parse(original, has_ellipsis, allow_underscore, allow_duplicates, value)
 
@@ -503,7 +503,7 @@ def parse(expression, allow_underscore, allow_duplicates):
         match result:
             case Success(value=parsed):
                 return f"[{parsed.expression}] ellipsis={parsed.has_ellipsis} identifiers={len(parsed.identifiers)} groups={len(parsed.composition)}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -519,9 +519,9 @@ def parse(expression, allow_underscore, allow_duplicates):
     """
     if contains(expression, "."):
         if not contains(expression, "..."):
-            return Error(message="Expression may contain dots only inside ellipsis (...)")
+            return Failure(error="Expression may contain dots only inside ellipsis (...)")
         elif count_substring(expression, "...") != 1 or count_char(expression, ".") != 3:
-            return Error(message="Expression may contain dots only inside ellipsis (...); only one ellipsis for tensor ")
+            return Failure(error="Expression may contain dots only inside ellipsis (...); only one ellipsis for tensor ")
         else:
             replaced = unwrap_or(replace(expression, "...", ELLIPSIS), expression)
             return parse_replaced(expression, replaced, True, allow_underscore, allow_duplicates)
@@ -540,7 +540,7 @@ def flat_axes_order(expr):
         match result:
             case Success(value=parsed):
                 return f"flat={join(mapList(Parsing.flat_axes_order(parsed), lambda ax: ax.name), ",")}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -566,7 +566,7 @@ def has_composed_axes(expr):
         match result:
             case Success(value=parsed):
                 return f"grouped={Parsing.has_composed_axes(parsed)}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():

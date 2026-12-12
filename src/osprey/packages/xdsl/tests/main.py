@@ -82,7 +82,7 @@ def outcome(parsed, render):
     match parsed:
         case Success(value=value):
             return render(value.value)
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 
@@ -91,7 +91,7 @@ def whole(ts, parsed, render):
     match parsed:
         case Success(value=value):
             return render(value.value) if Ir.peek(ts, value.next).kind == Lexer.EOF else "error"
-        case Error(message=_):
+        case Failure(error=_):
             return "error"
 
 
@@ -99,7 +99,7 @@ def kinds(source):
     match Lexer.tokens(source):
         case Success(value=ts):
             return join(mapList(ts, lambda t: f"{t.kind}:{t.text}"), " ")
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 
@@ -107,7 +107,7 @@ def lines(source):
     match Lexer.tokens(source):
         case Success(value=ts):
             return join(mapList(ts, lambda t: toString(t.line)), ",")
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 
@@ -124,7 +124,7 @@ def verdict(source, read):
     match Lexer.tokens(source):
         case Success(value=ts):
             return whole(ts, read(ts, 0), canon)
-        case Error(message=_):
+        case Failure(error=_):
             return "error"
 
 
@@ -172,12 +172,12 @@ def helper_cases():
             expect(Ir.peek(ts, 1).text, "(")
             expect(Ir.peek(ts, 99).kind, Lexer.EOF)
             expect(Ir.is_punct(ts, 1, "(") and Ir.is_word(ts, 0, "f") and not Ir.is_word(ts, 2, "f") and not Ir.is_punct(ts, 0, "("), True)
-            expect(Ir.fail(ts, 2, "a name"), Error(message="line 1: expected a name, found '1'"))
+            expect(Ir.fail(ts, 2, "a name"), Failure(error="line 1: expected a name, found '1'"))
             expect(outcome(AttrParser.items(ts, 2, ")", AttrParser.parse_attr, []), lambda values: join(mapList(values, canon), ",")), "1:i64,2:i64")
             expect(outcome(AttrParser.items(ts, 3, ")", AttrParser.parse_attr, []), lambda values: join(mapList(values, canon), ",")), "error line 1: expected a type, found ','")
             entries = AttrParser.parse_dictionary(ts, 6)
             expect(outcome(entries, lambda named: join(mapList(named, lambda e: f"{e.name}={canon(e.value)}"), ",")), "a=1:i64")
-        case Error(message=message):
+        case Failure(error=message):
             expect(message, "no error")
     named = [Ir.NamedAttr(name="k", value=Ir.UnitAttr())]
     expect(Ir.get_attr(named, "k"), Success(value=Ir.UnitAttr()))
@@ -188,12 +188,12 @@ def helper_cases():
     match Lexer.tokens("(i1, !llvm.ptr) -> (i8)"):
         case Success(value=ts):
             expect(outcome(AttrParser.parse_function_type(ts, 0), canon), "(i1, ptr) -> (i8)")
-        case Error(message=message):
+        case Failure(error=message):
             expect(message, "no error")
     match Lexer.tokens("%r = \"t.op\"(%a) : (i1) -> i8"):
         case Success(value=ts):
             return expect(outcome(Parser.parse_operation(ts, 0), lambda op: f"{op.name} {join(op.results, ',')} {join(op.operands, ',')}"), "t.op %r %a")
-        case Error(message=message):
+        case Failure(error=message):
             return expect(message, "no error")
 
 
@@ -276,17 +276,17 @@ def check_grow(fn):
     expect(Ir.string_attr(fn.properties, "sym_name"), Success(value="grow"))
     expect(outcome(Ir.done(unwrap_or(Ir.get_attr(fn.properties, "function_type"), Ir.UnitAttr()), 0), written), "func ptr(ptr, i64)")
     expect(Ir.int_attr(fn.properties, "visibility_"), Success(value=0))
-    expect(Ir.int_attr(fn.properties, "sym_name"), Error(message="not an integer attribute"))
-    expect(Ir.string_attr(fn.properties, "visibility_"), Error(message="not a string attribute"))
-    expect(Ir.get_attr(fn.properties, "absent"), Error(message="no attribute 'absent'"))
+    expect(Ir.int_attr(fn.properties, "sym_name"), Failure(error="not an integer attribute"))
+    expect(Ir.string_attr(fn.properties, "visibility_"), Failure(error="not a string attribute"))
+    expect(Ir.get_attr(fn.properties, "absent"), Failure(error="no attribute 'absent'"))
     expect(f"{entry.name} {join(entry.args, ' ')} {shows(entry.arg_types, hidden)} {len(entry.ops)}", "^bb0 %arg0 %arg1 ptr, i64 4")
     call = op_at(body(fn, 0), 0, 1)
     expect(f"{call.name} {join(call.results, ',')} {join(call.operands, ',')} {shows(call.operand_types, hidden)} -> {shows(call.result_types, hidden)} line {call.line}", "llvm.call %1 %arg0,%arg1,%0 ptr, i64, i32 -> ptr line 5")
     expect(Ir.symbol_attr(call.properties, "callee"), Success(value="osprey_list_append_of"))
     expect(Ir.dense_attr(call.properties, SEGMENT_SIZES), Success(value=[3, 0]))
     expect(Ir.dense_attr(call.properties, "op_bundle_sizes"), Success(value=[]))
-    expect(Ir.dense_attr(call.properties, "callee"), Error(message="not a dense array"))
-    expect(Ir.symbol_attr(call.properties, SEGMENT_SIZES), Error(message="not a symbol reference"))
+    expect(Ir.dense_attr(call.properties, "callee"), Failure(error="not a dense array"))
+    expect(Ir.symbol_attr(call.properties, SEGMENT_SIZES), Failure(error="not a symbol reference"))
     expect(Ir.int_attr(op_at(body(fn, 0), 0, 0).properties, "value"), Success(value=0))
     free = op_at(body(fn, 0), 0, 2)
     expect(f"{free.name} {len(free.results)} {join(free.operands, ',')} {len(free.result_types)}", "llvm.call 0 %arg0 0")
@@ -311,7 +311,7 @@ def module_case():
             expect(outcome(Ir.done(unwrap_or(Ir.get_attr(module.attributes, "dlti.dl_spec"), Ir.UnitAttr()), 0), written), "raw(#dlti.dl_spec < \"dlti.endianness\" = \"little\" >)")
             check_grow(op_at(body(module, 0), 0, 0))
             return check_pick(op_at(body(module, 0), 0, 1))
-        case Error(message=message):
+        case Failure(error=message):
             return expect(message, "no error")
 
 
@@ -319,7 +319,7 @@ def block_index(blocks, name, i):
     match listGet(blocks, i):
         case Success(value=block):
             return i if block.name == name else block_index(blocks, name, wrapAdd(i, 1))
-        case Error(message=_):
+        case Failure(error=_):
             return -1
 
 
@@ -348,7 +348,7 @@ def oracle_module_case():
     match Parser.parse_module(Expected.MODULE_SOURCE):
         case Success(value=module):
             return expect(op_shapes(module, Ir.Region(blocks=[])), Expected.MODULE_OPS)
-        case Error(message=message):
+        case Failure(error=message):
             return expect(message, "no error")
 
 
@@ -356,7 +356,7 @@ def parsed(source):
     match Parser.parse_module(source):
         case Success(value=op):
             return f"{op.name}: {len(op.regions)} regions, {join(op.results, ',')}"
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 

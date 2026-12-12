@@ -87,7 +87,7 @@ resultScope input =
     message = "outer"
     selected = match input
         Success value => "${value}:${message}"
-        Error message => "${value}:${message}"
+        Failure message => "${value}:${message}"
     "${selected}:${value}:${message}"
 
 unionScope input =
@@ -130,7 +130,7 @@ bindingScope () =
 
 siblingScopeCase () = checkAll ("pattern arms have independent bindings", [
     resultScope (Success(value = 2)) == "2:outer:100:outer",
-    resultScope (Error(message = "bad")) == "100:bad:100:outer",
+    resultScope (Failure(error = "bad")) == "100:bad:100:outer",
     unionScope (Pick 2) == "2:100",
     unionScope Other == "100:100",
     listScope [2, 3] == "3:100:2",
@@ -220,7 +220,7 @@ callablePayloadCase () =
     wrapped = Success(value = \n => wrapAdd (n, 1))
     selected = match wrapped
         Success value => value 2
-        Error message => length message
+        Failure message => length message
     callbacks = [(\n => wrapAdd (n, 2))]
     listed = match callbacks
         [] => 0
@@ -236,7 +236,7 @@ test ("callable payload patterns preserve function values", callablePayloadCase)
 directCallablePatternCase () =
     result = match Success(value = \n => wrapAdd (n, 1))
         Success value => value 2
-        Error message => length message
+        Failure message => length message
     listed = match [(\n => wrapAdd (n, 2))]
         [] => 0
         [value] => value 2
@@ -251,7 +251,7 @@ joinedCallable flag = match flag
     false => Success(value = \n => n * 3.0)
 applyJoined flag = match joinedCallable flag
     Success value => value 1.25
-    Error message => toFloat (length message)
+    Failure message => toFloat (length message)
 joinedCallablePatternCase () = checkAll ("joined callable Results retain their float ABI", [
     applyJoined true == 2.5, applyJoined false == 3.75
 ])
@@ -300,7 +300,7 @@ test ("or-patterns join variant and literal alternatives", orLiteralCase)
 
 (** `Success` and `Error` alternatives binding one name of one type. *)
 resultText r = match r
-    Success s | Error s => "got ${s}"
+    Success s | Failure s => "got ${s}"
 
 (** Positional payloads, lists with a rest binder and rows as alternatives. *)
 onAxis p = match p
@@ -332,12 +332,12 @@ openBand (r : Sized) = match r
 
 (** Three levels: a Result holding a cell whose slots are or-patterns. *)
 deepBlank r = match r
-    Success (Cell (Space | Tab) (0 | 1)) | Error "blank" => "deep blank"
+    Success (Cell (Space | Tab) (0 | 1)) | Failure "blank" => "deep blank"
     Success (Cell (Letter(c = "x" | "y")) _) => "deep letter"
-    _ => "deep other"
+    Failure _ | Success _ => "deep other"
 
 orStructureCase () = checkAll ("or-pattern Result, payload, list, row and nested alternatives", [
-    answersHold (resultText, [Success(value = "a"), Error(message = "b")], ["got a", "got b"]),
+    answersHold (resultText, [Success(value = "a"), Failure(error = "b")], ["got a", "got b"]),
     answersHold (onAxis, [Pt 0 5, Pt 5 0, Pt 0 0, Pt 2 3], ["axis", "axis", "axis", "plane"]),
     axisPair (0, 8) == 8, axisPair (9, 0) == 9, axisPair (2, 3) == -1,
     answersHold (tailSize, [[0], [1, 8, 9], [2, 9], []], [0, 2, -1, -1]),
@@ -347,8 +347,8 @@ orStructureCase () = checkAll ("or-pattern Result, payload, list, row and nested
     rowSize (Sized(kind = "l", n = 5)) == 0,
     openBand (Sized(kind = "old", n = 2)) == 1, openBand (Sized(kind = "m", n = 2)) == 2,
     openBand (Sized(kind = "s", n = 3)) == 2, openBand (Sized(kind = "s", n = 4)) == 0,
-    answersHold (deepBlank, [Success(value = Cell Space 0), Success(value = Cell Tab 1), Error(message = "blank"), Success(value = Cell Space 2)], ["deep blank", "deep blank", "deep blank", "deep other"]),
-    answersHold (deepBlank, [Success(value = Cell (Letter(c = "x")) 9), Success(value = Cell (Letter(c = "y")) 9), Success(value = Cell (Letter(c = "z")) 9), Error(message = "other")], ["deep letter", "deep letter", "deep other", "deep other"])
+    answersHold (deepBlank, [Success(value = Cell Space 0), Success(value = Cell Tab 1), Failure(error = "blank"), Success(value = Cell Space 2)], ["deep blank", "deep blank", "deep blank", "deep other"]),
+    answersHold (deepBlank, [Success(value = Cell (Letter(c = "x")) 9), Success(value = Cell (Letter(c = "y")) 9), Success(value = Cell (Letter(c = "z")) 9), Failure(error = "other")], ["deep letter", "deep letter", "deep other", "deep other"])
 ])
 
 test ("or-patterns cover Results, payloads, lists, rows and three-level nests", orStructureCase)
@@ -360,7 +360,7 @@ firstWins t = match t
 
 (** A function-valued binder taken from either alternative. *)
 pickCall r = match r
-    Success f | Error f => f 10
+    Success f | Failure f => f 10
 
 (** A closure capturing the binder escapes the arm. *)
 adder t = match t
@@ -375,7 +375,7 @@ orBindingCase () =
     checkAll ("or-pattern bindings follow order and scope", [
         firstWins (Tri 5 0 0) == 5, firstWins (Tri 3 7 0) == 7, firstWins (Tri 5 1 7) == 0 - 1,
         pickCall (Success(value = \x => wrapMul (x, 2))) == 20,
-        pickCall (Error(message = \x => wrapAdd (x, 1))) == 11,
+        pickCall (Failure(error = \x => wrapAdd (x, 1))) == 11,
         shadowed == 4, n == 100,
         adder (Pt 3 0) 1 == 4, adder (Pt 0 6) 1 == 7, adder (Pt 2 2) 1 == 1
     ])

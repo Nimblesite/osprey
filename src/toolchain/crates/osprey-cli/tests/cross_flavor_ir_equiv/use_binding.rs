@@ -3,9 +3,9 @@
 //! replaces, so the emitted LLVM IR is byte-identical, in both flavors.
 use super::{ir_for, Flavor};
 
-const STEP: &str = "fn step(i, x) = match x < 100 {\n    true => Success { value: x + i }\n    false => Error { message: \"step ${toString(i)} refused\" }\n}\nfn scoped(label, body) = \"<${label}>${body()}</${label}>\"\nfn both(x, y, next) = next(x, y)\neffect Console { write: fn(string) -> Unit }\nfn audited(prefix, work) = {\n    handle Console { write message => print(\"${prefix}${message}\") }\n    work()\n}\nfn report(n) = {\n    perform Console.write(toString(n))\n    \"reported\"\n}\n";
+const STEP: &str = "fn step(i, x) = match x < 100 {\n    true => Success { value: x + i }\n    false => Failure { error: \"step ${toString(i)} refused\" }\n}\nfn scoped(label, body) = \"<${label}>${body()}</${label}>\"\nfn both(x, y, next) = next(x, y)\neffect Console { write: fn(string) -> Unit }\nfn audited(prefix, work) = {\n    handle Console { write message => print(\"${prefix}${message}\") }\n    work()\n}\nfn report(n) = {\n    perform Console.write(toString(n))\n    \"reported\"\n}\n";
 
-const ML_STEP: &str = "step (i, x) = match x < 100\n    true => Success(value = x + i)\n    false => Error(message = \"step ${toString i} refused\")\nscoped (label, body) = \"<${label}>${body ()}</${label}>\"\nboth (x, y, next) = next (x, y)\neffect Console\n    write : string => Unit\naudited (prefix, work) =\n    handle Console\n        write message => print \"${prefix}${message}\"\n    work ()\nreport n =\n    perform Console.write (toString n)\n    \"reported\"\n";
+const ML_STEP: &str = "step (i, x) = match x < 100\n    true => Success(value = x + i)\n    false => Failure(error= \"step ${toString i} refused\")\nscoped (label, body) = \"<${label}>${body ()}</${label}>\"\nboth (x, y, next) = next (x, y)\neffect Console\n    write : string => Unit\naudited (prefix, work) =\n    handle Console\n        write message => print \"${prefix}${message}\"\n    work ()\nreport n =\n    perform Console.write (toString n)\n    \"reported\"\n";
 
 /// Each case: a `use` program, its flavor, and the Default pyramid it must equal.
 const CASES: [(&str, &str, Flavor, &str); 8] = [

@@ -2,7 +2,7 @@
 // `Success` requires its `value` field.
 // Implements [PATTERN-RESULT-AUTOWRAP]
 
-type Result = Success { value: Int } | Error { message: String }
+type Result = Success { value: Int } | Failure { error: String }
 
 let result = Success { data: 42 }  // Missing 'value' field
 print(result)

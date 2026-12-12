@@ -150,4 +150,4 @@ test ("a real sweep turns engine-free failures into tool errors, in order", \() 
 
 succeeded result = match result
     Success _ => true
-    Error _ => false
+    Failure _ => false

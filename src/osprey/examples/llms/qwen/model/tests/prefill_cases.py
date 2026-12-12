@@ -37,7 +37,7 @@ def blocked_runs(model, cache, label):
 def position7_cases(label, result, greedy):
     """Position 7 of `result`: its stage rows, its logits and its argmax (only when `greedy`)."""
     match result:
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(label, message)]
         case Success(value=next):
             return listConcat(stage_cases(label, next, CACHED, 7), listConcat([logits_case(label, next)], [greedy_case(label, next)] if greedy else []))
@@ -49,7 +49,7 @@ def tail_cases(model, cache, label, greedy):
     tokens = input_tokens(2)
     first = toList(map(range(len(tokens) - 1), lambda t: token_in(tokens, t)))
     match Qwen3_5Model.prefill(model, cache, first):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(f"{label}_then_decode", message)]
         case Success(value=next):
             return position7_cases(f"{label}_then_decode", Qwen3_5Model.decode(model, next.walk.cache, token_in(tokens, len(tokens) - 1)), greedy)
@@ -79,7 +79,7 @@ def logits_case(label, next):
 def one_prompt_cases(model, cache):
     """`MODEL_INPUTS[0]`, the one-token input, prefilled: the single run's rows."""
     match Qwen3_5Model.prefill(model, cache, input_tokens(0)):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("model_prefill1", message)]
         case Success(value=next):
             return stage_cases("model_prefill1", next, SINGLE, 0)

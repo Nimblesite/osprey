@@ -235,7 +235,7 @@ impl Lowerer<'_> {
                         body: unit_expr(),
                     },
                     MatchArm {
-                        pattern: Pattern::Wildcard,
+                        pattern: super::lower_forms::failure_wildcard(),
                         body: unit_expr(),
                     },
                 ],
@@ -754,6 +754,7 @@ impl Lowerer<'_> {
                     ty: arm_ty,
                 };
                 let pattern = super::lower_forms::maybe_wrap_success(src_nullable, inner_pat);
+                let fallback = super::lower_forms::fallback_pattern(&pattern);
                 return Some(Expr::Match {
                     value: Box::new(value),
                     arms: vec![
@@ -762,7 +763,7 @@ impl Lowerer<'_> {
                             body: arm_body,
                         },
                         MatchArm {
-                            pattern: Pattern::Wildcard,
+                            pattern: fallback,
                             body: Expr::Bool(false),
                         },
                     ],
@@ -1531,6 +1532,7 @@ impl Lowerer<'_> {
             ty: list_te,
         };
         let pat = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
+        let fallback = super::lower_forms::fallback_pattern(&pat);
         Some(Expr::Match {
             value: Box::new(self.lower_expr(target)),
             arms: vec![
@@ -1539,7 +1541,7 @@ impl Lowerer<'_> {
                     body: Expr::Identifier("__dart#castl".to_owned()),
                 },
                 MatchArm {
-                    pattern: Pattern::Wildcard,
+                    pattern: fallback,
                     body: Expr::List(Vec::new(), Some(pos)),
                 },
             ],
@@ -1992,9 +1994,9 @@ impl Lowerer<'_> {
             DartPattern::Literal(expr) => {
                 if matches!(expr, DartExpr::Null) {
                     return Pattern::Constructor {
-                        name: "Error".to_owned(),
-                        fields: Vec::new(),
-                        sub_patterns: Vec::new(),
+                        name: "Failure".to_owned(),
+                        fields: vec!["error".to_owned()],
+                        sub_patterns: vec![Pattern::Wildcard],
                     };
                 }
                 if let DartExpr::DotShorthand { member, pos } = expr {

@@ -76,7 +76,7 @@ fn mxSame(left, right) = toString(left) == toString(right)
 /// fault no request gives, so it agrees with nothing. A nested
 /// `Success { value: Success { .. } }` pattern does not compile yet, so the
 /// matrix reads one level at a time.
-fn mxAnswer(probe, at) = listGet(probe.answers, at) ?: Error { message: NotFound { kind: "branch", id: at } }
+fn mxAnswer(probe, at) = listGet(probe.answers, at) ?: Failure { error: NotFound { kind: "branch", id: at } }
 
 /// How branch `at` of `probe` renders.
 fn mxBranch(probe, at) = toString(mxAnswer(probe, at))
@@ -90,20 +90,20 @@ fn mxAgreesAll(probe, store, asks) = mapList(range(0, length(asks)) |> toList, f
 
 /// Branch `at` refused an anonymous caller.
 fn mxUnauthorized(probe, at) = match mxAnswer(probe, at) {
-    Error { message: Unauthorized } => true
-    _ => false
+    Failure { error: Unauthorized } => true
+    Failure { error: ValidationFault _ | Forbidden _ | NotFound _ | Conflict _ } | Success { value: _ } => false
 }
 
 /// Branch `at` was forbidden for `reason`.
 fn mxForbidden(probe, at, reason) = match mxAnswer(probe, at) {
-    Error { message: Forbidden { why } } => why == reason
-    _ => false
+    Failure { error: Forbidden { why } } => why == reason
+    Failure { error: ValidationFault _ | Unauthorized | NotFound _ | Conflict _ } | Success { value: _ } => false
 }
 
 /// Branch `at` purged `count` lists.
 fn mxPurged(probe, at, count) = match mxAnswer(probe, at) {
     Success { value: Purged { count: purged } } => purged == count
-    _ => false
+    Success { value: _ } | Failure { error: _ } => false
 }
 
 /// [EXAMPLE-CLEANARCH-INV-ONESHOT] one answer per case, `readings` clock
@@ -234,7 +234,7 @@ fn mxRivalled(store, rivals) = {
 /// Whether `ask` commits over `store`: only a commit lets a rival land.
 fn mxCommits(store, ask) = match TodoHarness::request(TodoHarness::admin(), 1, store.lists, store.items, ask).settled {
     Success _ => true
-    Error _ => false
+    Failure { error: _ } => false
 }
 
 /// Rival queues below the retry limit, duplicates included: a queue, so
@@ -411,7 +411,7 @@ module WhatIfMatrixCases {
                             && hasPrevious == (number > 1)
                             && hasNext == (satMul(number, size) < count)
                             && length(rows) == mxClamp(satSub(count, satMul(satSub(number, 1), size)), size)
-                    _ => false
+                    Success { value: _ } | Failure { error: _ } => false
                 }
             }))
         })

@@ -9,6 +9,6 @@ fn checkout(card, cents) = match cents <= 0 {
     true => "nothing to pay"
     false => match perform Payments.charge(card, cents) {
         Success { value } => "paid, receipt ${value}"
-        Error { message } => "declined: ${message}"
+        Failure { error: message } => "declined: ${message}"
     }
 }

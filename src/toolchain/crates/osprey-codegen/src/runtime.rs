@@ -90,11 +90,11 @@ fn result_string(cg: &mut Codegen, v: &Value, success: SuccessText) -> Result<Va
     let isnull = cg.emit_reg(format!("icmp eq i8* {}, null", msg.operand));
     let (nl, fl, jl) = cg.diamond(&isnull);
     cg.start_block(&fl);
-    let with = sprintf_wrap(cg, "Error(%s)", &msg.operand);
+    let with = sprintf_wrap(cg, "Failure(%s)", &msg.operand);
     let fb = cg.cur_block().to_string();
     cg.emit(format!("br label %{jl}"));
     cg.start_block(&nl);
-    let bare = cg.string_constant("Error");
+    let bare = cg.string_constant("Failure");
     cg.emit(format!("br label %{jl}"));
     cg.start_block(&jl);
     let err = cg.emit_reg(format!(

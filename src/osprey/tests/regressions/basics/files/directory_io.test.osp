@@ -19,22 +19,22 @@ fn listing(path) = match listDir(path) {
         print("${toString(length(sorted))} entries in ${shown(path)}")
         forEachList(sorted, fn(entry) => print(shown(entry)))
     }
-    Error { message } => print("listDir refused: ${toString(contains(message, "listDir"))}")
+    Failure { error: message } => print("listDir refused: ${toString(contains(message, "listDir"))}")
 }
 
 fn kind(path) = match kindOf(path) {
     Success { value } => print("${shown(path)} is a ${value}")
-    Error { message } => print("kindOf refused: ${toString(contains(message, "kindOf"))}")
+    Failure { error: message } => print("kindOf refused: ${toString(contains(message, "kindOf"))}")
 }
 
 fn made(path) = match makeDir(path) {
     Success { value } => print("made ${shown(path)}: ${toString(value)}")
-    Error { message } => print("makeDir refused: ${toString(contains(message, "makeDir"))}")
+    Failure { error: message } => print("makeDir refused: ${toString(contains(message, "makeDir"))}")
 }
 
 fn wrote(path, text) = match writeFile(path, text) {
     Success { value } => print("wrote ${toString(value)} bytes to ${shown(path)}")
-    Error { message } => print("writeFile refused: ${message}")
+    Failure { error: message } => print("writeFile refused: ${message}")
 }
 
 made(root)
@@ -57,12 +57,12 @@ made("${root}/absent/deeper")
 
 fn wroteBytes(path, bytes) = match writeFileBytes(path, bytes) {
     Success { value } => print("wrote ${toString(value)} raw bytes to ${shown(path)}")
-    Error { message } => print("writeFileBytes refused: ${toString(contains(message, "writeFileBytes"))} ${toString(contains(message, "outside 0..255"))}")
+    Failure { error: message } => print("writeFileBytes refused: ${toString(contains(message, "writeFileBytes"))} ${toString(contains(message, "outside 0..255"))}")
 }
 
 fn readBack(path) = match readFileBytes(path, 0, 16) {
     Success { value } => print("read ${shown(path)}: ${toString(value)}")
-    Error { message } => print("readFileBytes refused: ${toString(contains(message, "readFileBytes"))}")
+    Failure { error: message } => print("readFileBytes refused: ${toString(contains(message, "readFileBytes"))}")
 }
 
 wroteBytes("${root}/blob.bin", [0, 255, 10, 13, 128, 0, 65])
@@ -79,7 +79,7 @@ wroteBytes(root, [1])
 
 fn showWrite(path, result) = match result {
     Success { value } => print("wrote ${toString(value)} raw bytes to ${shown(path)}")
-    Error { message } => print("writeFileBytes refused: ${toString(contains(message, "writeFileBytes"))} ${toString(contains(message, "outside 0..255"))}")
+    Failure { error: message } => print("writeFileBytes refused: ${toString(contains(message, "writeFileBytes"))} ${toString(contains(message, "outside 0..255"))}")
 }
 
 // Direct list literals and local flat literals must convert to OspreyList* before
@@ -97,17 +97,17 @@ readBack("${root}/direct.bin")
 /// [BUILTIN-FILE-REMOVE] [BUILTIN-FILE-REMOVE-TREE] [BUILTIN-FIND-ON-PATH] (#519)
 fn checkInt(op, label, res: Result<int, string>) = match res {
     Success { value } => print("${op} ${shown(label)}: ${toString(value)}")
-    Error { message } => print("${op} refused: ${toString(contains(message, op))}")
+    Failure { error: message } => print("${op} refused: ${toString(contains(message, op))}")
 }
 
 fn checkStr(op, label, res: Result<string, string>) = match res {
     Success { value } => print("${op} ${shown(label)}: ${value}")
-    Error { message } => print("${op} ${shown(label)} refused: ${toString(contains(message, op))}")
+    Failure { error: message } => print("${op} ${shown(label)} refused: ${toString(contains(message, op))}")
 }
 
 fn checkPositive(op, label, res) = match res {
     Success { value } => print("${op} ${shown(label)} positive: ${toString(value > 0)}")
-    Error { message } => print("${op} refused: ${toString(contains(message, op))}")
+    Failure { error: message } => print("${op} refused: ${toString(contains(message, op))}")
 }
 
 let exclPath = "${root}/excl"

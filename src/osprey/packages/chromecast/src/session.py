@@ -63,7 +63,7 @@ def write(session, dst, ns, payload) -> Result[None, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -100,7 +100,7 @@ def write(session, dst, ns, payload) -> Result[None, str]:
     ```
 """
     code = perform(Wire.Wire.write(session.handle, Protocol.frame(dst, ns, payload)))
-    return Success(value=()) if code == 0 else Error(message=f"send failed ({code})")
+    return Success(value=()) if code == 0 else Failure(error=f"send failed ({code})")
 
 
 def open(host, port) -> Result[Session, str]:
@@ -112,7 +112,7 @@ def open(host, port) -> Result[Session, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -149,15 +149,15 @@ def open(host, port) -> Result[Session, str]:
 """
     handle = perform(Wire.Wire.dial(host, port, QUIET_MS))
     if handle < 1:
-        return Error(message=f"{host}:{port}: {dial_reason(handle)}")
+        return Failure(error=f"{host}:{port}: {dial_reason(handle)}")
     else:
         session = Session(handle=handle)
         match write(session, "receiver-0", "tp.connection", Protocol.connect()):
             case Success():
                 return Success(value=session)
-            case Error(message=message):
+            case Failure(error=message):
                 _closed = perform(Wire.Wire.close(handle))
-                return Error(message=message)
+                return Failure(error=message)
 
 
 def chunk(session, count, timeout_ms) -> Chunk:
@@ -187,8 +187,8 @@ def handled(session, message) -> Result[Heard, str]:
         match heartbeat(session, Protocol.pong()):
             case Success():
                 return Success(value=BEAT)
-            case Error(message=failure):
-                return Error(message=failure)
+            case Failure(error=failure):
+                return Failure(error=failure)
     elif kind == "PONG":
         return Success(value=BEAT)
     else:
@@ -199,7 +199,7 @@ def body(session, header):
     """Reads the body a frame header announces and handles the message."""
     rest = chunk(session, Protocol.frame_length(header), QUIET_MS)
     if rest.status != 0:
-        return Error(message="the device stopped mid-frame")
+        return Failure(error="the device stopped mid-frame")
     else:
         return handled(session, Protocol.parse(rest.hex))
 
@@ -212,9 +212,9 @@ def hear(session, wait_ms):
     elif head.status == 1:
         return Success(value=QUIET)
     elif head.status == 2:
-        return Error(message="device closed the connection")
+        return Failure(error="device closed the connection")
     else:
-        return Error(message="read failed")
+        return Failure(error="read failed")
 
 
 def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
@@ -229,7 +229,7 @@ def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -283,10 +283,10 @@ def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
                 match heartbeat(session, Protocol.ping()):
                     case Success():
                         return receive(session, quiet_ms)
-                    case Error(message=failure):
-                        return Error(message=failure)
-        case Error(message=failure):
-            return Error(message=failure)
+                    case Failure(error=failure):
+                        return Failure(error=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
 
 
 def polled(session, wait_ms, got):
@@ -298,8 +298,8 @@ def polled(session, wait_ms, got):
                 return polled(session, wait_ms, got)
             else:
                 return polled(session, wait_ms, listAppend(got, heard.message))
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
 
 
 def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
@@ -313,7 +313,7 @@ def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -367,7 +367,7 @@ def close(session):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():

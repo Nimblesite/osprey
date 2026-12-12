@@ -101,7 +101,7 @@ journeys () =
     succeeded = Success(value = 0.5)
     unpacked = match succeeded
         Success value => value + 0.25
-        _ => toFloat32 0.0
+        Failure _ => toFloat32 0.0
     inMap : Map<string, float32>
     inMap = Map () |> mapSet "k" 0.25
     reading = Reading(level = 0.75, ratio = 0.5, wide = 0.25)

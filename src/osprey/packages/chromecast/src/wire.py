@@ -283,7 +283,7 @@ class Native:
         match result:
             case Success(value=ending):
                 print(f"ended {ending}")
-            case Error(message=failure):
+            case Failure(error=failure):
                 print(failure)
 
     def report(line):

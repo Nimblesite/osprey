@@ -4,28 +4,28 @@
 //! [FAILURE-EXPLICIT], [ERR-DROP], and [BLOCK-USE-RESULT].
 
 /// The one `Result` bind, the one `use` names: `next` applied to `result`'s
-/// value, or `result`'s error passed through unchanged ([ERR-PAYLOAD]).
+/// value, or `result`'s failure passed through unchanged ([ERR-PAYLOAD]).
 fn andThen(result, next) = match result {
     Success { value } => next(value)
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
 }
 
 /// Return `result`'s value on `Success`, or the eagerly evaluated `fallback`
 /// on failure ([ERR-DROP]).
 fn orDefault(result, fallback) = match result {
     Success { value } => value
-    Error { message: _ } => fallback
+    Failure { error: _ } => fallback
 }
 
 /// Transform a failure payload with `transform`, returning `Success`
 /// unchanged ([BLOCK-USE-RESULT]).
 fn mapError(result, transform) = match result {
     Success { value } => Success { value: value }
-    Error { message } => Error { message: transform(message) }
+    Failure { error } => Failure { error: transform(error) }
 }
 
 /// A Result API over `/` that deliberately converts a recorded zero-divisor
-/// fault at its boundary into `Error { message: "division by zero" }`.
+/// fault at its boundary into `Failure { error: "division by zero" }`.
 fn divideResult(a, b) = {
     mut failed = false
     handle Arith { divideByZero op _ => {
@@ -35,7 +35,7 @@ fn divideResult(a, b) = {
     } }
     let value = a / b
     match failed {
-        true => Error { message: "division by zero" }
+        true => Failure { error: "division by zero" }
         false => Success { value: value }
     }
 }

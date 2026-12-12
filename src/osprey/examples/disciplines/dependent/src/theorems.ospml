@@ -26,6 +26,6 @@ module Theorems
         [] => acc
         [line, ...rest] => match proved (env, line.text)
             Success next => refusals (rest, next, acc)
-            Error message => refusals (rest, env, listAppend (acc, Lines::problem (line, codeKernel, message)))
+            Failure message => refusals (rest, env, listAppend (acc, Lines::problem (line, codeKernel, message)))
 
     proved (env, text) = Terms::upon (Surface::theorem text, \parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof))

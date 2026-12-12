@@ -67,6 +67,6 @@ fn main() = {
     let backend = readLine()
     match Backends::strictly(fn() => Backends::under(backend, fn() => run(prompt, count))) {
         Success { value } => value
-        Error { message } => print("generation stopped: ${message}")
+        Failure { error: message } => print("generation stopped: ${message}")
     }
 }

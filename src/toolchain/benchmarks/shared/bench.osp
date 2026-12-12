@@ -50,12 +50,12 @@ module Bench {
     export fn mulM(a, b) = modp(mul(a, b), 1000000007)
 
     /// A fresh cryptographically-secure seed in `1..=2147483646`.
-    fn randSeed() = match randomBelow(2147483646) { Success { value } => add(value, 1)  Error _ => 1 }
+    fn randSeed() = match randomBelow(2147483646) { Success { value } => add(value, 1)  Failure { error: _ } => 1 }
 
     /// The run mode: `"0"` keeps the fixed seed `1` (deterministic, oracled);
     /// anything else draws a fresh secure seed for the same workload.
     export fn seedOf(line) = match line {
-        Some { value } => match parseInt(value) { Success { value: n } => match n { 0 => 1  _ => randSeed() }  Error _ => 1 }
+        Some { value } => match parseInt(value) { Success { value: n } => match n { 0 => 1  _ => randSeed() }  Failure { error: _ } => 1 }
         None => 1
     }
 

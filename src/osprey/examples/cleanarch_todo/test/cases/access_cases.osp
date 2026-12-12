@@ -10,11 +10,11 @@ module AccessCases {
     /// signed-in principal passes.
     export fn signInRuleCase() = {
         let anon = TodoHarness::request(TodoHarness::anonymous(), 0, [], [], GetTodos)
-        expect(anon.settled, Error { message: Unauthorized })
+        expect(anon.settled, Failure { error: Unauthorized })
         let user = TodoHarness::request(TodoHarness::user(), 0, [], [], GetTodos)
         checkAll("signed-in principals read todos", [match user.settled {
             Success { value: TodosView { lists } } => isEmpty(lists)
-            _ => false
+            Success { value: _ } | Failure { error: _ } => false
         }])
     }
 
@@ -23,8 +23,8 @@ module AccessCases {
     export fn purgeGuardsCase() = {
         let seeds = [TodoHarness::seedList(1, "Shopping", "#78909C")]
         let ladder = [
-            { who: TodoHarness::anonymous(), reply: Error { message: Unauthorized } },
-            { who: TodoHarness::user(), reply: Error { message: Forbidden { why: "not in role" } } },
+            { who: TodoHarness::anonymous(), reply: Failure { error: Unauthorized } },
+            { who: TodoHarness::user(), reply: Failure { error: Forbidden { why: "not in role" } } },
             { who: TodoHarness::admin(), reply: Success { value: Purged { count: 1 } } }
         ]
         forEachList(ladder, fn(step) =>
@@ -42,6 +42,6 @@ module AccessCases {
         let denied = TodoHarness::witnessed(roleOnly, 0, [
             TodoHarness::seedList(1, "Shopping", "#78909C")
         ], [], PurgeTodoLists)
-        expect(denied.settled, Error { message: Forbidden { why: "policy CanPurge not held" } })
+        expect(denied.settled, Failure { error: Forbidden { why: "policy CanPurge not held" } })
     }
 }

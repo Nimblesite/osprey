@@ -46,7 +46,7 @@ namespace report
 (** Renders a `Result` a module produced, whichever way it went. *)
 rendered outcome = match outcome
     Success value => "ok ${value}"
-    Error message => "err ${message}"
+    Failure message => "err ${message}"
 
 (** Four `apply` declarations resolve independently [MODULES-ABI]. *)
 linkageIdentityCase () = checkAll ("same simple name, four declarations", [

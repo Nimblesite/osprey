@@ -21,7 +21,7 @@ module Model
 module Storage
     (** The model reset to `"cached"` when `source` is `"valid"`, else an `Error` carrying `"invalid"`. *)
     export restoreInferred (model, source) = match source == "valid"
-        false => Error(message = "invalid")
+        false => Failure(error = "invalid")
         true => Success(value = Model::set (model, "value", "cached"))
     (** The same restore with its `Result` types written out. *)
     export restore : (InboxModel, string) -> Result<InboxModel, string>
@@ -36,7 +36,7 @@ module Update
     unchanged model = Reply(model = model, commands = "[]")
     failure (model, message) = unchanged (Model::set (model, "value", message))
     settled (model, outcome) = match outcome
-        Error message => failure (Model::set (ready model, "value", "bad"), message)
+        Failure message => failure (Model::set (ready model, "value", "bad"), message)
         Success value => unchanged (Model::set (value, "value", "good"))
     (** Readies `model`, asks `Storage::restore` and answers a reply carrying `"good"` or the error message. *)
     export restore (model, source) = settled (model, Storage::restore (ready model, source))
@@ -50,10 +50,10 @@ module Update
 module Payload
     answer ok = match ok
         true => Success(value = toFloat32(1.25))
-        false => Error(message = "missing value")
+        false => Failure(error = "missing value")
     label result = match result
         Success value => "value: ${value}"
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
     (** `"value: 1.25"` when `ok` is true, `"error: missing value"` when false. *)
     export render ok = label (answer ok)
 

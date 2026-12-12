@@ -12,9 +12,9 @@ module Intervals
 
     leaf (bounds, text) = match parseInt text
         Success number => Words::Known (Bounds::literal number)
-        Error _ => match mapGet (bounds, text)
+        Failure _ => match mapGet (bounds, text)
             Success bound => Words::Known bound
-            Error _ => compound (bounds, text)
+            Failure _ => compound (bounds, text)
 
     compound (bounds, text) = match lastOperator text
         Words::SplitAt index => combine (bounds, index, text)

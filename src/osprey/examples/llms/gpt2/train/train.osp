@@ -257,6 +257,6 @@ fn main() = {
     let backend = readLine()
     match Backends::strictly(fn() => Backends::under(backend, fn() => run(prompt))) {
         Success { value } => value
-        Error { message } => print("training stopped: ${message}")
+        Failure { error: message } => print("training stopped: ${message}")
     }
 }

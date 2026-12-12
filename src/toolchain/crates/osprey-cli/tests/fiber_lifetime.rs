@@ -42,11 +42,11 @@ fn finished_fibers_are_reclaimed_in_every_backend() -> io::Result<()> {
 
 /// Makes, fills and drains a fresh 256-slot channel one after another, half
 /// carrying ints and half strings, so only one is ever live.
-const FINISHED_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Error { message } => sum\n})\nfn texts(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, toString(i))\n    wrapAdd(sum, length(recv(box)))\n  }\n  Error { message } => sum\n})\nprint(\"${ints(300000)} ${texts(300000)}\")\n";
+const FINISHED_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Failure { error: message } => sum\n})\nfn texts(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, toString(i))\n    wrapAdd(sum, length(recv(box)))\n  }\n  Failure { error: message } => sum\n})\nprint(\"${ints(300000)} ${texts(300000)}\")\n";
 const FINISHED_CHANNELS_ANSWER: &str = "44999850000 1688890\n";
 /// The same count of channels for `--memory=ownership`, which refuses a string
 /// handed to a channel ([MEM-OWNERSHIP-STATIC]), so every one carries an int.
-const FINISHED_INT_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Error { message } => sum\n})\nprint(\"${ints(600000)}\")\n";
+const FINISHED_INT_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Failure { error: message } => sum\n})\nprint(\"${ints(600000)}\")\n";
 const FINISHED_INT_CHANNELS_ANSWER: &str = "179999700000\n";
 
 /// [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL] [CONCURRENCY-WASM] A
@@ -78,7 +78,7 @@ fn reclaimed_in_every_backend(stem: &str, mixed: Answered, ints: Answered) -> io
     ];
     let mut wrong = Vec::new();
     for (memory, target, (source, answer)) in cases {
-        let run = compiled_run(&format!("{stem}_{memory}_{target}"), source, memory, target)?;
+        let run = compiled_run(&format!("{stem}_{memory}_{target}"), source, memory, target, PROGRAM_ONLY)?;
         let answered = run.code == Some(0) && run.stdout == answer;
         if !answered || run.peak_mb > FINISHED_FIBERS_PEAK_MB {
             wrong.push(failure(&format!("{memory}/{target}"), &run));
@@ -109,7 +109,7 @@ fn failure(label: &str, run: &bounded::Bounded) -> String {
 /// room for every value, as wasm32 runs a fiber to completion), one
 /// at file scope shared with a fiber that outlives the statement, and 2000
 /// more made, shared and dropped in a loop.
-const SHARED_CHANNELS: &str = "fn produce(box, n) = range(0, n) |> fold(0, fn(sum, i) => {\n  send(box, i)\n  wrapAdd(sum, 1)\n})\nfn consume(box, n) = range(0, n) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(box)))\nfn relay(n) = match Channel(64) {\n  Success { value: box } => {\n    let maker = spawn produce(box, n)\n    let taker = spawn consume(box, n)\n    wrapAdd(await(maker), await(taker))\n  }\n  Error { message } => 0\n}\nfn share(shared) = {\n  let late = spawn recv(shared)\n  send(shared, 7)\n  print(\"${relay(50)} ${relay(3)} ${await(late)} ${range(0, 2000) |> fold(0, fn(sum, _) => wrapAdd(sum, relay(2)))}\")\n}\nmatch Channel(2) {\n  Success { value } => share(value)\n  Error { message } => print(message)\n}\n";
+const SHARED_CHANNELS: &str = "fn produce(box, n) = range(0, n) |> fold(0, fn(sum, i) => {\n  send(box, i)\n  wrapAdd(sum, 1)\n})\nfn consume(box, n) = range(0, n) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(box)))\nfn relay(n) = match Channel(64) {\n  Success { value: box } => {\n    let maker = spawn produce(box, n)\n    let taker = spawn consume(box, n)\n    wrapAdd(await(maker), await(taker))\n  }\n  Failure { error: message } => 0\n}\nfn share(shared) = {\n  let late = spawn recv(shared)\n  send(shared, 7)\n  print(\"${relay(50)} ${relay(3)} ${await(late)} ${range(0, 2000) |> fold(0, fn(sum, _) => wrapAdd(sum, relay(2)))}\")\n}\nmatch Channel(2) {\n  Success { value } => share(value)\n  Failure { error: message } => print(message)\n}\n";
 const SHARED_CHANNELS_ANSWER: &str = "1275 6 7 6000\n";
 
 /// [CONCURRENCY-CHANNEL-LIFETIME] [MEM-OWNERSHIP-STATIC-HANDLES] A channel is
@@ -141,6 +141,7 @@ fn shared_channels_end_with_their_last_sharer() -> io::Result<()> {
             SHARED_CHANNELS,
             memory,
             target,
+            PROGRAM_ONLY,
         )?;
         let answered = run.code == Some(0) && run.stdout == SHARED_CHANNELS_ANSWER;
         if !answered
@@ -164,13 +165,14 @@ const PROGRAM_ONLY: bounded::Budget = bounded::Budget {
 const LEAK_REPORTS: [&str; 2] = ["OSPREY_ARC_DEBUG", "OSPREY_OWNERSHIP_DEBUG"];
 
 /// Compiles `source` for `memory` and `target`, then runs only the program
-/// under [`PROGRAM_ONLY`], so its peak is the program's own (a WASI host's for
+/// under its budget, so its peak is the program's own (a WASI host's for
 /// wasm32), never the compiler's, which `--run` keeps resident meanwhile.
 fn compiled_run(
     stem: &str,
     source: &str,
     memory: &str,
     target: &str,
+    budget: bounded::Budget,
 ) -> io::Result<bounded::Bounded> {
     let directory = testkit::scratch_dir(&format!("compiled_{stem}"))?;
     let file = directory.join(format!("{stem}.osp"));
@@ -205,14 +207,14 @@ fn compiled_run(
         let _ = native.envs(LEAK_REPORTS.map(|name| (name, "1")));
         native
     };
-    let run = bounded::run_command(command, stem, PROGRAM_ONLY);
+    let run = bounded::run_command(command, stem, budget);
     std::fs::remove_dir_all(&directory)?;
     run
 }
 
 /// Twenty fibers each left waiting on a channel only it can name, then enough
 /// time for every one to block before `main` ends.
-const STRANDED_FIBERS: &str = "fn strand() = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawn wrapAdd(recv(box), 1)\n    1\n  }\n  Error { message } => 0\n}\nlet stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand()))\nsleep(300)\nprint(\"${stranded}\")\n";
+const STRANDED_FIBERS: &str = "fn strand() = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawn wrapAdd(recv(box), 1)\n    1\n  }\n  Failure { error: message } => 0\n}\nlet stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand()))\nsleep(300)\nprint(\"${stranded}\")\n";
 const STRANDED_REPORT: &str = "fiber(s) blocked for ever: only blocked fibers can reach the channel each waits on [CONCURRENCY-DEADLOCK]";
 
 /// [CONCURRENCY-DEADLOCK] A fiber waiting on a channel that only waiting fibers
@@ -229,6 +231,7 @@ fn fibers_blocked_for_ever_are_named_by_the_collector() -> io::Result<()> {
             STRANDED_FIBERS,
             memory,
             "native",
+            PROGRAM_ONLY,
         )?;
         let answered = run.code == Some(0) && run.stdout == "20\n";
         if !answered || run.stderr.contains(STRANDED_REPORT) != reported {
@@ -239,14 +242,17 @@ fn fibers_blocked_for_ever_are_named_by_the_collector() -> io::Result<()> {
     Ok(())
 }
 
-/// A program whose one fiber waits for a value no fiber will ever send.
-const BLOCKED_FOREVER: &str = "match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawn wrapAdd(recv(box), 0)\n    print(\"started\")\n    print(await(waiting))\n  }\n  Error { message } => print(message)\n}\n";
+/// A program waiting for a value no fiber will ever send.
+const BLOCKED_FOREVER: &str = "match Channel(1) {\n  Success { value: box } => {\n    print(\"started\")\n    let received = recv(box)\n    print(wrapAdd(received, 0))\n  }\n  Failure { error: message } => print(message)\n}\n";
 
-/// [CONCURRENCY-WASM] On wasm32's one thread a wait no queued fiber can satisfy
-/// could only be woken by another thread, and there is none, so the run stops by
-/// name with status 70 instead of hanging, after what it had printed.
+/// [ERR-DEADLINE] An unbounded wait with no possible sender reports once and
+/// diverges on wasm32's one thread.
 #[test]
-fn a_wasm_wait_nothing_can_wake_stops_by_name() -> io::Result<()> {
+fn a_wasm_wait_nothing_can_wake_reports_once_and_diverges() -> io::Result<()> {
+    const OBSERVATION: bounded::Budget = bounded::Budget {
+        deadline: Duration::from_secs(2),
+        ..PROGRAM_ONLY
+    };
     let mut wrong = Vec::new();
     for memory in ["arc", "ownership"] {
         let run = compiled_run(
@@ -254,11 +260,15 @@ fn a_wasm_wait_nothing_can_wake_stops_by_name() -> io::Result<()> {
             BLOCKED_FOREVER,
             memory,
             "wasm32",
+            OBSERVATION,
         )?;
-        let named = run
+        let reports = run
             .stderr
-            .contains("osprey: every fiber is blocked: this wait can never be woken");
-        if run.stopped.is_some() || run.code != Some(70) || run.stdout != "started\n" || !named {
+            .matches("osprey: every fiber is blocked: this wait can never be woken")
+            .count();
+        if run.stopped.is_none() || run.code.is_some() || run.elapsed < OBSERVATION.deadline
+            || run.stdout != "started\n" || reports != 1
+        {
             wrong.push(failure(memory, &run));
         }
     }

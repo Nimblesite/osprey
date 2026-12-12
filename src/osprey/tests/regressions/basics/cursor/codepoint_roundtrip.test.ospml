@@ -9,7 +9,7 @@
 widthMatches (cp, ch) =
     match codePointWidth cp
         Success value => value == byteLength ch
-        Error _message => false
+        Failure _message => false
 
 (** Decode byte 0 of an encoded char and assert it equals the original scalar. *)
 checkDecode (cp, ch) =
@@ -18,22 +18,22 @@ checkDecode (cp, ch) =
             match value == cp
                 true => print "cp=${cp} char=${ch} byteLen=${byteLength ch} width-ok=${widthMatches (cp, ch)} -> roundtrip OK ${value}\n"
                 false => print "cp=${cp} ROUNDTRIP MISMATCH got ${value}\n"
-        Error message => print "cp=${cp} decode FAILED: ${message}\n"
+        Failure message => print "cp=${cp} decode FAILED: ${message}\n"
     0
 
 (** Encode one scalar, then round-trip-decode it. *)
 roundTrip cp =
     match fromCodePoint cp
         Success value => checkDecode (cp, value)
-        Error message =>
+        Failure message =>
             print "cp=${cp} encode FAILED: ${message}\n"
             0
 
-(** An invalid scalar must be rejected by encode with an Error message. *)
+(** An invalid scalar must be rejected by encode with an Failure message. *)
 rejectInvalid cp =
     match fromCodePoint cp
         Success value => print "cp=${cp} UNEXPECTEDLY accepted: ${value}\n"
-        Error message => print "cp=${cp} rejected: ${message}\n"
+        Failure message => print "cp=${cp} rejected: ${message}\n"
     0
 
 (** Run `check` on every scalar in `scalars`, in order. *)
@@ -43,7 +43,7 @@ checkEach (scalars, check) = foldList scalars 0 (\(_acc, cp) => check cp)
 printValue (label, fallback, result) =
     match result
         Success value => print "${label}${value}\n"
-        Error _message => print fallback
+        Failure _message => print fallback
     0
 
 // 1-byte (0x01..0x7F): low 0x01, 'A', boundary 0x7F. (NUL 0x00 is the
@@ -87,20 +87,20 @@ scalarRoundTrips cp =
         Success value =>
             match codePointAt value 0
                 Success decoded => decoded == cp && widthMatches (cp, value)
-                Error _message => false
-        Error _message => false
+                Failure _message => false
+        Failure _message => false
 
 (** A cursor Result must carry exactly `expected`, never an Error. *)
 valueIs (result, expected) =
     match result
         Success value => value == expected
-        Error _message => false
+        Failure _message => false
 
 (** Invalid scalars must return a non-empty diagnostic. *)
 isRejected result =
     match result
         Success _value => false
-        Error message => length message > 0
+        Failure message => length message > 0
 
 (** Verify all UTF-8 widths, invalid scalar handling, and raw byte access. *)
 codepointRoundTripCase () =

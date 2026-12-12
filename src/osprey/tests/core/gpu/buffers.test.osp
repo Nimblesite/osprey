@@ -22,7 +22,7 @@ fn same(x) = x
 /// readback renders one gpuGet outcome as text — the element for a hit, the error payload for a miss. Being polymorphic over the element type, it is itself the assertion that gpuGet recovers int, float and bool alike.
 fn readback(b, i) = match gpuGet(b, i) {
     Success { value } => toString(value)
-    Error { message } => message
+    Failure { error: message } => message
 }
 /// lastOf computes the final index from the length: the read that sits exactly on the in-bounds boundary.
 fn lastOf(b) = gpuGet(b, (gpuLength(b) - 1) )
@@ -284,12 +284,12 @@ fn blockBodiedKernelCase() = {
 }
 /// [GPU-BUFFER-ELEM]: one index read back through gpuGet must equal the source list's element — the exact gpuGet round-trip for that index.
 fn denseRead(buffer, values, i) = match gpuGet(buffer, i) {
-    Success { actual } => match listGet(values, i) { Success { expected } => actual == expected Error _ => false }
-    Error _ => false
+    Success { actual } => match listGet(values, i) { Success { expected } => actual == expected Failure { error: _ } => false }
+    Failure { error: _ } => false
 }
 /// [GPU-BUFFER-ELEM]: an out-of-bounds gpuGet errors rather than yielding a sentinel element.
 fn denseOutOfBounds(buffer, index) = match gpuGet(buffer, index) {
-    Error _ => true
+    Failure { error: _ } => true
     Success _ => false
 }
 /// [GPU-BUFFER-ELEM]: every scalar width narrows into dense storage and widens back exactly — gpuGet reads each index at the element's own width, the identity kernel and fromGpu both return the source list, and out-of-bounds reads error.
@@ -342,7 +342,7 @@ fn quantWeights() = {
     let bytes = listConcat(q4KBlock(1), q4KBlock(2))
     toGpu(bytes)
 }
-fn quantMessage(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Error { message } => toString(message) }
+fn quantMessage(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Failure { error: message } => toString(message) }
 /// The exact reason gpuMatMulQuant reports for `x` against the Q4_K weights `w` under `kind`, `rows`, `inner` and `cols` is `message`.
 fn rejectsAs(x, w, kind, rows, inner, cols, message) = quantMessage(gpuMatMulQuant(x, w, kind, rows, inner, cols)) == message
 fn quantCase() = {

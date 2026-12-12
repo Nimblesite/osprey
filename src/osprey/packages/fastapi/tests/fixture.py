@@ -73,7 +73,7 @@ def reached(result, step):
     match result:
         case Success(value=value):
             return step(value)
-        case Error(message=message):
+        case Failure(error=message):
             return failed(400, message)
 
 def failed(status, message):
@@ -110,7 +110,7 @@ def rate_limit_handler(request, error):
         case Success(value=trace):
             body = JsonObject([JsonMember("error", JsonString(error.detail)), JsonMember("trace_id", JsonString(trace))])
             return E.json_response(error.status_code, body, error.headers + "\r\nX-Trace-Id: " + trace)
-        case Error():
+        case Failure:
             return E.exception_response(error)
 
 def tagged_error_handler(_request, error):
@@ -133,7 +133,7 @@ def reset_trace(path, request, next: Callable[[M.Request], M.Response]):
         match writeFile(path, ""):
             case Success():
                 return next(request)
-            case Error(message=message):
+            case Failure(error=message):
                 return failed(500, message)
 
 def logged(path, message, result):
@@ -142,9 +142,9 @@ def logged(path, message, result):
             match writeFile(path, previous + message + "\n"):
                 case Success():
                     return M.Provided(value=result)
-                case Error(message=error):
+                case Failure(error=error):
                     return refused(500, error)
-        case Error(message=error):
+        case Failure(error=error):
             return refused(500, error)
 
 def trace_lines(path):
@@ -155,7 +155,7 @@ def open_session(path, _request, _children):
         case Success(value=previous):
             identity = satAdd(len(filterList(previous, lambda line: startsWith(line, "open:"))), 1)
             return logged(path, f"open:{identity}", SessionValue(id=identity))
-        case Error(message=error):
+        case Failure(error=error):
             return refused(500, error)
 
 def close_session(path, resource):
@@ -173,7 +173,7 @@ def identity_provider(path, request, children):
                     return authenticate(path, request, identity)
                 case _:
                     return refused(500, "Expected session dependency")
-        case Error():
+        case Failure:
             return refused(500, OUT_OF_BOUNDS)
 
 def authenticate(path, request, identity):
@@ -183,11 +183,11 @@ def authenticate(path, request, identity):
                 match V.defaulted(P.header(request, "X-Role"), "member"):
                     case Success(value=role):
                         return logged(path, f"auth:{identity}", IdentityValue(id=identity, role=role))
-                    case Error(message=error):
+                    case Failure(error=error):
                         return refused(500, error)
             else:
                 return M.Rejected(error=E.exception(401, "not_authenticated", "WWW-Authenticate: Bearer"))
-        case Error():
+        case Failure:
             return M.Rejected(error=E.exception(401, "not_authenticated", "WWW-Authenticate: Bearer"))
 
 def credit_provider(path, request, children):
@@ -199,7 +199,7 @@ def credit_provider(path, request, children):
             match listGet(children, 0):
                 case Success(value=person):
                     return authorize_credit(path, person, credit)
-                case Error():
+                case Failure:
                     return refused(500, OUT_OF_BOUNDS)
 
 def authorize_credit(path, person, credit):
@@ -275,14 +275,14 @@ def trace_response(path, _request):
         case Success(value=trace):
             lines = filterList(trace, lambda line: line != "")
             return E.json_response(200, JsonObject([JsonMember("trace", JsonArray(mapList(lines, lambda line: JsonString(line))))]), "")
-        case Error(message=error):
+        case Failure(error=error):
             return failed(500, error)
 
 def passthrough(_request, children):
     match listGet(children, 0):
         case Success(value=child):
             return M.Provided(value=child)
-        case Error():
+        case Failure:
             return refused(500, OUT_OF_BOUNDS)
 
 def credit_single_response(_request, values):
@@ -331,7 +331,7 @@ def sum_second(first, second):
             match checkedAdd(first, number):
                 case Success(value=total):
                     return E.json_response(200, JsonObject([JsonMember("sum", JsonInt(total))]), "")
-                case Error(message=error):
+                case Failure(error=error):
                     return failed(500, error)
         case _:
             return failed(500, "Expected second number")

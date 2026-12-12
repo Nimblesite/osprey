@@ -71,6 +71,13 @@ impl Lowerer<'_> {
         if self.text(name) != self.text(node) {
             return self.unsupported(node);
         }
+        if self.text(name) == "Failure" {
+            return Ok(Pattern::Constructor {
+                name: "Failure".into(),
+                fields: vec!["error".into()],
+                sub_patterns: vec![Pattern::Wildcard],
+            });
+        }
         self.bind(name, false)?;
         Ok(Pattern::Binding(self.text(name).into()))
     }

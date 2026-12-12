@@ -45,7 +45,7 @@ def turn(model, request):
         case Success(value=finished):
             reply_id = f"{random()}-{random()}"
             return Wire.reply(200, Wire.SSE, stream(events(finished, reply_id))) if request.stream else Wire.ok(completion(finished, reply_id))
-        case Error(message=message):
+        case Failure(error=message):
             return failed(400, message)
 
 
@@ -125,7 +125,7 @@ def indexed(calls, reply_id, streamed, at, kept):
     match listGet(calls, at):
         case Success(value=call):
             return indexed(calls, reply_id, streamed, satAdd(at, 1), listAppend(kept, call_of(call, reply_id, streamed, at)))
-        case Error():
+        case Failure:
             return kept
 
 

@@ -271,7 +271,7 @@ mod tests {
         //
         // `Unit` is not a neutral placeholder: the checker REFUTES it. Writing
         // `-> Unit` on a body like
-        // `if f { Success { value: 1 } } else { Error { message: "e" } }`
+        // `if f { Success { value: 1 } } else { Failure { error: "e" } }`
         // fails with "The types `Unit` and `Result<t5, t6>` do not match", so a tool that
         // prints it asserts something the compiler rejects. Saying nothing is
         // the only honest answer once there is nothing to say.

@@ -55,24 +55,24 @@ print "normalized=\"${normalized}\"\n\nisGetRequest=${normalized |> startsWith "
 // ----- Substring & search (fallible — Result<T,E>) -----
 match indexOf raw "?"
     Success value   => print "query starts at ${value}\n"
-    Error   _message => print "no query string\n"
+    Failure   _message => print "no query string\n"
 match substring "hello world" 6 11
     Success value   => print "substring=\"${value}\"\n"
-    Error   _message => print "substring err\n"
+    Failure   _message => print "substring err\n"
 
 // ----- Transformation (fallible) -----
 match replace "a-b-c-d" "-" "/"
     Success value => print "replace=\"${value}\"\n"
-    Error _message => print "replace err\n"
+    Failure _message => print "replace err\n"
 match repeat "ab" 4
     Success value => print "repeat=\"${value}\"\n"
-    Error _message => print "repeat err\n"
+    Failure _message => print "repeat err\n"
 match padStart "42" 5 "0"
     Success value => print "padS=\"${value}\"\n"
-    Error _message => print "padS err\n"
+    Failure _message => print "padS err\n"
 match padEnd "42" 5 "0"
     Success value => print "padE=\"${value}\"\n"
-    Error _message => print "padE err\n"
+    Failure _message => print "padE err\n"
 
 (** ----- take/drop/reverse (UFCS form) ----- *)
 hello = "hello"
@@ -81,13 +81,13 @@ print "take ufcs=\"${take hello 3}\"\n\ndrop ufcs=\"${drop hello 3}\"\n\nreverse
 // ----- Parsing -----
 match parseInt "123"
     Success value => print "parseInt=${value}\n"
-    Error _message => print "pi err\n"
+    Failure _message => print "pi err\n"
 match parseInt "oops"
     Success value => print "oops=${value}\n"
-    Error _message => print "parseInt strict: rejects 'oops'\n"
+    Failure _message => print "parseInt strict: rejects 'oops'\n"
 match parseFloat "3.14"
     Success value => print "parseFloat=${value}\n"
-    Error _message => print "pf err\n"
+    Failure _message => print "pf err\n"
 
 (** ----- Split/lines/words → List<string> ----- *)
 multi  = "a\nb\nc"
@@ -95,10 +95,10 @@ spaced = "  hello   world  "
 print "lines count=${listLength (lines multi)}\n\nwords count=${listLength (words spaced)}\n"
 match split "a,b,c" ","
     Success value => print "split count=${listLength value}\n"
-    Error _message => print "split err\n"
+    Failure _message => print "split err\n"
 match split "anything" ""
     Success _value => print "split empty unexpected\n"
-    Error _message => print "split empty rejected\n"
+    Failure _message => print "split empty rejected\n"
 
 // ----- HTTP-routing via startsWith + pattern matching -----
 print "${route ("GET", "/health")}\n\n${route ("GET", "/api/users/42")}\n\n${route ("GET", "/api/orders")}\n\n${route ("POST", "/api/users")}\n\n${route ("GET", "/random")}\n\n${route ("DELETE", "/anything")}\n\n=== Pipeline Complete ===\n"
@@ -109,16 +109,16 @@ stringPipelineCase () =
     cleaned = source |> trim |> toLowerCase
     splitCount = match split "a,b,c" ","
         Success value => listLength value
-        Error _message => (0 - 1) 
+        Failure _message => (0 - 1) 
     splitEmptyRejected = match split "anything" ""
         Success _value => false
-        Error message => message != ""
+        Failure message => message != ""
     invalidIntegerRejected = match parseInt "oops"
         Success _value => false
-        Error message => message != ""
+        Failure message => message != ""
     missingIndexRejected = match indexOf "hello" "xyz"
         Success _value => false
-        Error message => message != ""
+        Failure message => message != ""
     checkAll "string inspection and transformations" [
         length source == 36,
         !(isEmpty source),

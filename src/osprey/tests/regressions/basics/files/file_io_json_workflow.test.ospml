@@ -14,13 +14,13 @@ print "-- Step 1: Writing to file --"
 writeResult = writeFile filename content
 match writeResult
     Success _value => print "File written successfully!"
-    Error _message => print "Write failed!"
+    Failure _message => print "Write failed!"
 
 print "-- Step 2: Reading from file --"
 readResult = readFile filename
 match readResult
     Success _value => print "Read successful!"
-    Error _message => print "Read failed!"
+    Failure _message => print "Read failed!"
 
 // Tests Result<Unit> toString
 // Tests Result<string> toString
@@ -43,23 +43,23 @@ fileWorkflowCase () =
     missing = readFile missingPath
     writeMatches = match written
         Success value => value == byteLength expected
-        Error _message => false
+        Failure _message => false
     readMatches = match readBack
         Success value => value == expected
-        Error _message => false
+        Failure _message => false
     (** `length message > 0` is what this used to assert, and the placeholder
         "Error" satisfied it — so the test could not tell a truthful reason from
         a content-free one. Name the parts instead. *)
     missingFails = match missing
         Success _value => false
-        Error message => contains message "readFile" && contains message missingPath && contains message "No such file or directory"
+        Failure message => contains message "readFile" && contains message missingPath && contains message "No such file or directory"
     unwritableFails = match writeFile "no_such_dir_xyz123/out.txt" "x"
         Success _value => false
-        Error message => contains message "writeFile" && contains message "no_such_dir_xyz123/out.txt" && contains message "No such file or directory"
+        Failure message => contains message "writeFile" && contains message "no_such_dir_xyz123/out.txt" && contains message "No such file or directory"
     (** A success must leave no reason behind for the next failure to inherit. *)
     staleReasonCleared = match writeFile "test_stale_reason.txt" "fresh"
         Success value => value == 5
-        Error _message => false
+        Failure _message => false
     checkAll "file write/read Results" [
         writeMatches,
         readMatches,

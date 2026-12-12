@@ -367,7 +367,7 @@ fn upcast_map_value(raw: Expr, source: &DartExpr, hint: Option<&DartType>, any_n
                     ))),
                 },
                 osprey_ast::MatchArm {
-                    pattern: osprey_ast::Pattern::Wildcard,
+                    pattern: super::lower_forms::failure_wildcard(),
                     body: super::nullable::null_expr(),
                 },
             ],

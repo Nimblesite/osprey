@@ -38,7 +38,7 @@ def completed_enum_call(tools, text):
     match ToolConstrain.advance(ToolConstrain.start(tools), tools, text):
         case Success(value=machine):
             return ToolConstrain.complete(machine)
-        case Error():
+        case Failure:
             return False
 
 
@@ -70,7 +70,7 @@ def machine_after(tools, text):
     match ToolConstrain.advance(ToolConstrain.start(tools), tools, text):
         case Success(value=machine):
             return machine
-        case Error(_rejected):
+        case Failure(_rejected):
             return ToolConstrain.start(tools)
 
 
@@ -93,7 +93,7 @@ def walked_step(tools, constraint, record, machine, want, step, text):
     match ToolConstrain.advance(machine, tools, token):
         case Success(value=advanced):
             return walk(tools, constraint, record, advanced, want, step + 1, text + token)
-        case Error(message=message):
+        case Failure(error=message):
             return f"rejected {unwrap_or(jsonQuote(token), token)} at {toString(step)}: {message}"
 
 
@@ -151,7 +151,7 @@ def moved_on(constraint, machine, token):
     match ToolConstrain.advance(machine, constraint.tools, token):
         case Success(value=advanced):
             return progresses(machine, advanced)
-        case Error(_rejected):
+        case Failure(_rejected):
             return False
 
 
@@ -175,7 +175,7 @@ def progressed(constraint, machine, k, found):
                 return k
             else:
                 return first_progressing(constraint, machine, k + 1, found)
-        case Error(_rejected):
+        case Failure(_rejected):
             return first_progressing(constraint, machine, k + 1, found)
 
 
@@ -226,7 +226,7 @@ def accepts(constraint, machine, token):
     match ToolConstrain.advance(machine, constraint.tools, token):
         case Success(_advanced):
             return True
-        case Error(_rejected):
+        case Failure(_rejected):
             return False
 
 

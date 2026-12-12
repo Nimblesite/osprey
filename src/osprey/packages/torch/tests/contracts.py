@@ -125,7 +125,7 @@ def unsupported_norm(order):
     result = Errors.checked_float(lambda: Optim.clip_grad_norm_(grads, 1.0, order).total_norm)
     name = f"optim.unsupported_norm.{order}"
     match result:
-        case Error(message=message):
+        case Failure(error=message):
             return Check.equal(name, message, "only L2 and infinity gradient norms are implemented")
         case Success(value=value):
             return Check.failed(name, f"accepted unsupported norm order: {value}")
@@ -141,5 +141,5 @@ def run():
     match checked_cases():
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("torch.contracts", message)]

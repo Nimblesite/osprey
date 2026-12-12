@@ -64,7 +64,7 @@ module TodoReplay {
         let reply = work()
         match perform Rollback.commitAt(version) {
             Success _ => {}
-            Error { message } => perform Fail.refuse(Conflict { why: "attempt ${toString(number)}: ${message}" })
+            Failure { error: message } => perform Fail.refuse(Conflict { why: "attempt ${toString(number)}: ${message}" })
         }
         reply
     }
@@ -91,7 +91,7 @@ module TodoReplay {
                     })
                     version = satAdd(version, 1)
                     rivals = queued
-                    Error { message: "store changed under transaction at ${toString(expected)}, now ${toString(version)}" }
+                    Failure { error: "store changed under transaction at ${toString(expected)}, now ${toString(version)}" }
                 }
             }
             rival title => { rivals = listAppend(rivals, title) }
@@ -113,8 +113,9 @@ module TodoReplay {
     let maxAttempts = 3
 
     fn lostCommit(outcome) = match outcome {
-        Error { message: Conflict _ } => true
-        _ => false
+        Failure { error: Conflict _ } => true
+        Failure { error: ValidationFault _ | Unauthorized | Forbidden _ | NotFound _ } => false
+        Success { value: _ } => false
     }
 
     /// The last conflict, once the lost attempt's events are unpublished.

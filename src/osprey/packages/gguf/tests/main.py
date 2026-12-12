@@ -62,7 +62,7 @@ def field_case(fixture, file, i):
     match Reader.field(file, ats(fixture.fields, i)):
         case Success(value=entry):
             return cell_case(tag, entry, ats(fixture.kinds, i), atl(fixture.ints, i), atl(fixture.floats, i), atl(fixture.bools, i), atl(fixture.strings, i))
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 
@@ -91,7 +91,7 @@ def stored_bytes(file, name):
     match Reader.tensor_bytes(file, name):
         case Success(value=value):
             return value
-        case Error(message=_problem):
+        case Failure(error=_problem):
             return []
 
 
@@ -113,7 +113,7 @@ def indexed_case(fixture, file, i):
     match Reader.tensor(file, i):
         case Success(value=info):
             return Check.equal(tag, info.name, ats(fixture.tensors, i))
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 
@@ -134,7 +134,7 @@ def reject_case(entry):
     match Reader.read(entry.data):
         case Success(value=_file):
             return [Check.failed(tag, "read accepted an input gguf refuses")]
-        case Error(message=problem):
+        case Failure(error=problem):
             return listConcat([Check.passed(tag)], recorded_message(tag, problem, entry.message))
 
 
@@ -242,7 +242,7 @@ def quant_case(case):
             return listConcat([Check.equal(tag + ".length", len(values), count),
                                Check.close_all(tag + ".values", values, want, 0.0, 0.0)],
                               [block_case(case, want)])
-        case Error(message=problem):
+        case Failure(error=problem):
             return [Check.failed(tag + ".decode", problem)]
 
 
@@ -252,7 +252,7 @@ def block_case(case, want):
     match Quant.decode(case.name, head_ints(case.data, case.size)):
         case Success(value=values):
             return Check.close_all(tag, values, head_floats(want, case.block), 0.0, 0.0)
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 
@@ -281,7 +281,7 @@ def empty_case(tag, result):
     match result:
         case Success(value=values):
             return Check.equal(tag, len(values), 0)
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 

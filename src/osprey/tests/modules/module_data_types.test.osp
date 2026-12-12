@@ -92,7 +92,7 @@ module Ids {
     /// 9
     /// ```
     export fn resultValue(r) = match r {
-        Success { value: Id { value: n } } | Error { message: Id { value: n } } => n
+        Success { value: Id { value: n } } | Failure { error: Id { value: n } } => n
     }
 
     /// An ID carrying one more than `id` does.
@@ -165,7 +165,7 @@ module Sealed {
     export fn tried(n: int) -> Attempt = n
 
     /// A failed attempt carrying `why` as its message.
-    export fn failed(why) -> Attempt = Error { message: why }
+    export fn failed(why) -> Attempt = Failure { error: why }
 
     /// The attempt's value, or `fallback` when it failed.
     export fn orElse(attempt: Attempt, fallback) = attempt ?: fallback
@@ -209,7 +209,7 @@ fn genericModuleCase() = checkAll("generic module functions specialise per site"
 /// An opaque record is built, read and rebuilt only by its own module.
 fn opaqueCase() = checkAll("opaque records are reached through their module", [
     Ids::resultValue(Success { value: Ids::make(3) }) == 3,
-    Ids::resultValue(Error { message: Ids::make(9) }) == 9,
+    Ids::resultValue(Failure { error: Ids::make(9) }) == 9,
     structuralEquals([Ids::value(Ids::make(7)), Ids::value(Ids::next(Ids::make(7)))], [7, 8]),
     Ids::value(Ids::next(Ids::next(Ids::make(0)))) == 2
 ])

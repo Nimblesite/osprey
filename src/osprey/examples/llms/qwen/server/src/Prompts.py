@@ -57,7 +57,7 @@ def render(messages, tools):
     start = Lists.count(systems)
     fault = history_fault(messages, start)
     if fault != "":
-        return Error(message=fault)
+        return Failure(error=fault)
     else:
         return Success(value=prompt(messages, tools, merged_text(systems), start))
 
@@ -108,7 +108,7 @@ def is_query(messages, at):
         case Success(value=message):
             content = trim(Wire.text(message, "content"))
             return Wire.text(message, "role") == "user" and not (startsWith(content, "<tool_response>") and endsWith(content, "</tool_response>"))
-        case Error():
+        case Failure:
             return False
 
 
@@ -116,7 +116,7 @@ def turn_at(messages, at, latest):
     match listGet(messages, at):
         case Success(value=message):
             return message_turn(messages, at, message, at > latest)
-        case Error():
+        case Failure:
             return ""
 
 
@@ -150,7 +150,7 @@ def leading_systems(messages, at):
     match listGet(messages, at):
         case Success(value=message):
             return listConcat([message], leading_systems(messages, satAdd(at, 1))) if systemic(message) else []
-        case Error():
+        case Failure:
             return []
 
 
@@ -199,7 +199,7 @@ def call_block(calls, at, content):
         case Success(value=call):
             params = parameters(arguments_of(call))
             return f"{call_head(at, content)}{call_name(call)}>\n{params}</function>\n</tool_call>"
-        case Error():
+        case Failure:
             return ""
 
 
@@ -276,7 +276,7 @@ def role_at(messages, at):
     match listGet(messages, at):
         case Success(value=message):
             return Wire.text(message, "role")
-        case Error():
+        case Failure:
             return ""
 
 
@@ -292,7 +292,7 @@ def fault_at(messages, index):
     match listGet(messages, index):
         case Success(value=message):
             return message_fault(message)
-        case Error():
+        case Failure:
             return ""
 
 
@@ -410,7 +410,7 @@ def escaped_at(text, at, state):
         match codePointAt(text, at):
             case Success(value=code_point):
                 return Escaping(text=state.text + character(text, at, code_point), skip=satSub(width(code_point), 1))
-            case Error():
+            case Failure:
                 return Escaping(text=state.text + "\\ufffd", skip=0)
 
 
@@ -419,7 +419,7 @@ def width(code_point):
     match codePointWidth(code_point):
         case Success(value=bytes_):
             return bytes_
-        case Error():
+        case Failure:
             return 1
 
 
@@ -492,5 +492,5 @@ def pair_at(escape_pair, at):
     match listGet(escape_pair, at):
         case Success(value=element):
             return element
-        case Error():
+        case Failure:
             return ""

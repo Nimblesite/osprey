@@ -12,4 +12,4 @@ fn describe(v: any) -> string = match v {
     _ => "other"
 }
 
-print(describe(Error { message: Fault { code: 4 } }))
+print(describe(Failure { error: Fault { code: 4 } }))

@@ -89,16 +89,16 @@ const CLOSED_KERNELS: [(&str, Flavor); 2] = [
                     Success(_) => match gpuZipWith(xs, xs, choose) {
                         Success(_) => match gpuScan(xs, 0.0, choose) {
                             Success(_) => gpuFold(xs, 0.0, choose)
-                            Error { message } => Error { message: message }
+                            Failure { error: message } => Failure { error: message }
                         }
-                        Error { message } => Error { message: message }
+                        Failure { error: message } => Failure { error: message }
                     }
-                    Error { message } => Error { message: message }
+                    Failure { error: message } => Failure { error: message }
                 }
-                Error { message } => Error { message: message }
+                Failure { error: message } => Failure { error: message }
             }
         }
-        Error { message } => Error { message: message }
+        Failure { error: message } => Failure { error: message }
     }
 }
 ",
@@ -121,11 +121,11 @@ const CLOSED_KERNELS: [(&str, Flavor); 2] = [
                 Success _ => match gpuZipWith (xs, xs, choose)
                     Success _ => match gpuScan (xs, 0.0, choose)
                         Success _ => gpuFold (xs, 0.0, choose)
-                        Error message => Error(message = message)
-                    Error message => Error(message = message)
-                Error message => Error(message = message)
-            Error message => Error(message = message)
-        Error message => Error(message = message)
+                        Failure message => Failure(error = message)
+                    Failure message => Failure(error = message)
+                Failure message => Failure(error = message)
+            Failure message => Failure(error = message)
+        Failure message => Failure(error = message)
 ",
         Flavor::Ml,
     ),
@@ -163,7 +163,7 @@ fn extracted_kernel_debug_scopes_keep_uniforms_and_source_parameters() -> Result
             let sum = wrapAdd(x, n)
             sum
         })
-        Error { message } => Error { message: message }
+        Failure { error: message } => Failure { error: message }
     }
 }
 ",
@@ -176,7 +176,7 @@ fn extracted_kernel_debug_scopes_keep_uniforms_and_source_parameters() -> Result
         Success xs => gpuMap xs (\x =>
             sum = wrapAdd x n
             sum)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 ",
             Flavor::Ml,
         ),
@@ -240,11 +240,11 @@ fn with_uploads(source: &str, flavor: Flavor, inputs: &[(&str, &str)]) -> String
     inputs.iter().rev().fold(source.to_owned(), |body, (name, values)| {
         match flavor {
             Flavor::Default => format!(
-                "match toGpu([{values}]) {{\n    Success {{ value }} => {{\n        let {name} = value\n{}\n    }}\n    Error {{ message }} => Error {{ message: message }}\n}}",
+                "match toGpu([{values}]) {{\n    Success {{ value }} => {{\n        let {name} = value\n{}\n    }}\n    Failure {{ error: message }} => Failure {{ error: message }}\n}}",
                 indent(&body, 8)
             ),
             Flavor::Ml => format!(
-                "match toGpu [{values}]\n    Success {name} =>\n{}\n    Error message => Error(message = message)",
+                "match toGpu [{values}]\n    Success {name} =>\n{}\n    Failure message => Failure(error = message)",
                 indent(&body, 8)
             ),
             Flavor::Python | Flavor::TypeScript | Flavor::Dart => body,

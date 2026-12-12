@@ -23,22 +23,22 @@ let strings = prependStrings(130)
 let records = prependRecords(100)
 let firstInt = match listGet(ints, 0) {
     Success(v) => v
-    Error(_) => -1
+    Failure(_) => -1
 }
 let lastInt = match listGet(ints, 129) {
     Success(v) => v
-    Error(_) => -1
+    Failure(_) => -1
 }
 let firstStr = match listGet(strings, 0) {
     Success(v) => v
-    Error(_) => ""
+    Failure(_) => ""
 }
 let midStr = match listGet(strings, 64) {
     Success(v) => v
-    Error(_) => ""
+    Failure(_) => ""
 }
 let firstRec = match listGet(records, 0) {
     Success(v) => v.label
-    Error(_) => ""
+    Failure(_) => ""
 }
 print("ints=${length(ints)}:${firstInt}:${lastInt}\nstrings=${length(strings)}:${firstStr}:${midStr}\nrecords=${length(records)}:${firstRec}")

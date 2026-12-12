@@ -20,14 +20,14 @@ def played(player, now, report):
     """Polls until playback ends, reporting each STATE line. A quiet second
     counts as a second on the heartbeat clock."""
     match Player.poll(player, now, 1000):
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
         case Success(value=next):
             forEachList(next.lines, report)
             if next.phase != "ended":
                 return played(next, now + 1000, report)
             elif startsWith(next.ending, "ERROR"):
-                return Error(message=next.ending)
+                return Failure(error=next.ending)
             else:
                 return Success(value=next.ending)
 
@@ -45,7 +45,7 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -111,8 +111,8 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
     ```
 """
     match Player.begin(device, path, 0):
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
         case Success(value=player):
             outcome = played(player, 0, report)
             _finished = Player.end(player)
@@ -122,21 +122,21 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
 def replied(session, request):
     """Sends one receiver request on an open session and reads the reply."""
     match Session.write(session, "receiver-0", "receiver", request):
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
         case Success():
             match Session.receive(session, Session.QUIET_MS):
                 case Success(value=message):
                     return Success(value=Protocol.read(message.payload))
-                case Error(message=failure):
-                    return Error(message=failure)
+                case Failure(error=failure):
+                    return Failure(error=failure)
 
 
 def asked(device, request):
     """Opens a session, sends one receiver request and reads the reply."""
     match Session.open(device.host, device.port):
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
         case Success(value=session):
             reply = replied(session, request)
             _closed = Session.close(session)
@@ -155,7 +155,7 @@ def status(device) -> Result[str, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def same(text):
@@ -224,8 +224,8 @@ def status(device) -> Result[str, str]:
     match asked(device, Protocol.get_status(1)):
         case Success(value=reading):
             return Success(value=reading.volume)
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
 
 
 def stopped_one(session, id):
@@ -233,7 +233,7 @@ def stopped_one(session, id):
     match Session.write(session, "receiver-0", "receiver", Protocol.stop(id, 2)):
         case Success():
             return True
-        case Error():
+        case Failure:
             return False
 
 
@@ -241,8 +241,8 @@ def stopped_sessions(device, sessions):
     """STOPs each listed application session over one connection and returns
     the ids whose STOP was written."""
     match Session.open(device.host, device.port):
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)
         case Success(value=session):
             written = filterList(sessions, lambda id: stopped_one(session, id))
             _closed = Session.close(session)
@@ -261,7 +261,7 @@ def stop_all(device) -> Result[list[str], str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -333,5 +333,5 @@ def stop_all(device) -> Result[list[str], str]:
     match asked(device, Protocol.get_status(1)):
         case Success(value=reading):
             return stopped_sessions(device, reading.sessions)
-        case Error(message=failure):
-            return Error(message=failure)
+        case Failure(error=failure):
+            return Failure(error=failure)

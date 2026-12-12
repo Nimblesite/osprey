@@ -159,7 +159,7 @@ def flush_bytes(buf, acc):
         match utf8_decode(buf, 0, ""):
             case Success(value=value):
                 return listAppend(acc, value)
-            case Error():
+            case Failure:
                 return listConcat(acc, map_indexed(buf, lambda _: "\ufffd"))
 
 
@@ -233,12 +233,12 @@ def utf8_decode(bytes, i, acc) -> Result[str, str]:
     wrappingArithmetic(show)
     ```
     ```output
-    Error(bad utf8 at byte 1) Success(hé) Success(hé)
+    Failure(bad utf8 at byte 1) Success(hé) Success(hé)
     ```
     """
     walk = fold(range(i, len(bytes)), Walk(next=i, cps=[], bad=-1), lambda st, k: utf8_step(bytes, st, k))
     if walk.bad >= 0:
-        return Error(message="bad utf8 at byte " + toString(walk.bad))
+        return Failure(error="bad utf8 at byte " + toString(walk.bad))
     else:
         return Success(value=acc + cps_text(walk.cps))
 
@@ -293,14 +293,14 @@ def bytelevel_decode(tokens) -> Result[str, str]:
     wrappingArithmetic(show)
     ```
     ```output
-    [Success( hello world)] Error(character 326 is not a byte-level symbol)
+    [Success( hello world)] Failure(character 326 is not a byte-level symbol)
     ```
     """
     match bytelevel_raw(join(tokens, "")):
         case Success(value=octets):
             return Success(value=cps_text(lossy_cps(octets)))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def lossy_cps(octets):

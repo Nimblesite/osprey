@@ -378,7 +378,7 @@ pub(super) fn value_shape(ty: &crate::ty::Type) -> Option<Value> {
     use crate::ty::{names, Type};
     match ty {
         Type::Con { name, args } if name == names::RESULT => Some(Value {
-            field_names: Some(["value".to_owned(), "message".to_owned()].into()),
+            field_names: Some(["value".to_owned(), "error".to_owned()].into()),
             result_payload: args.first().and_then(value_shape).map(Box::new),
             ..Value::default()
         }),

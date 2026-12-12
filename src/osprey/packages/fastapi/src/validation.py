@@ -32,7 +32,7 @@ def invalid(location, kind, message, input, context):
                                 return f"[{len(errors)}] [{issue.kind}] [{expected}]"
                             case M.NoContext():
                                 return f"[{len(errors)}] [{issue.kind}]"
-                    case Error():
+                    case Failure:
                         return "none"
 
     print(shown())
@@ -114,10 +114,10 @@ def required(location, result):
                 match listGet(errors, 0):
                     case Success(value=issue):
                         return f"{issue.kind}: {issue.message}"
-                    case Error():
+                    case Failure:
                         return "none"
 
-    print(f"[{kind(Success(value='hi'))}] [{kind(Error(message='Field required'))}] [{kind(Error(message='bad escape'))}]")
+    print(f"[{kind(Success(value='hi'))}] [{kind(Failure(error='Field required'))}] [{kind(Failure(error='bad escape'))}]")
     ```
     ```output
     [valid: hi] [missing: Field required] [value_error: bad escape]
@@ -126,7 +126,7 @@ def required(location, result):
     match result:
         case Success(value=text):
             return M.Valid(value=text)
-        case Error(message=message):
+        case Failure(error=message):
             return M.Invalid(issues=[E.issue(location, "missing" if message == "Field required" else "value_error", message, "", True, M.NoContext())])
 
 
@@ -136,17 +136,17 @@ def defaulted(result, fallback):
     # Examples
     ```osprey
     from fastapi import Validation
-    print(f"[{toString(Validation.defaulted(Error(message='Field required'), '10'))}] [{toString(Validation.defaulted(Success(value='7'), '0'))}] [{toString(Validation.defaulted(Error(message='bad escape'), '0'))}]")
+    print(f"[{toString(Validation.defaulted(Failure(error='Field required'), '10'))}] [{toString(Validation.defaulted(Success(value='7'), '0'))}] [{toString(Validation.defaulted(Failure(error='bad escape'), '0'))}]")
     ```
     ```output
-    [Success(10)] [Success(7)] [Error(bad escape)]
+    [Success(10)] [Success(7)] [Failure(bad escape)]
     ```
     """
     match result:
         case Success(value=text):
             return Success(value=text)
-        case Error(message=message):
-            return Success(value=fallback) if message == "Field required" else Error(message=message)
+        case Failure(error=message):
+            return Success(value=fallback) if message == "Field required" else Failure(error=message)
 
 
 def choice(location, result, allowed):
@@ -171,7 +171,7 @@ def choice(location, result, allowed):
                                 return f"{issue.kind}"
                             case M.NoContext():
                                 return f"{issue.kind}"
-                    case Error():
+                    case Failure:
                         return "none"
 
     print(f"[{kind(Success(value='asc'))}] [{kind(Success(value='up'))}]")
@@ -206,16 +206,16 @@ def separators(text, previous_digit):
 
 def whole_number(text):
     spelling = trim(text)
-    return andThen(replace(spelling, "_", ""), decimal_number) if separators(spelling, False) else Error(message="Not an integer")
+    return andThen(replace(spelling, "_", ""), decimal_number) if separators(spelling, False) else Failure(error="Not an integer")
 
 
 def decimal_number(text):
     match indexOf(text, "."):
-        case Error():
+        case Failure:
             return parseInt(text)
         case Success(value=index):
             fraction = drop(drop(text, index), 1)
-            return andThen(replace(fraction, "0", ""), lambda rest: parseInt(take(text, index)) if fraction != "" and rest == "" else Error(message="Not an integer"))
+            return andThen(replace(fraction, "0", ""), lambda rest: parseInt(take(text, index)) if fraction != "" and rest == "" else Failure(error="Not an integer"))
 
 
 def bound(location, text, number, minimum, maximum):
@@ -243,7 +243,7 @@ def integer(location, result, minimum, maximum):
                 match listGet(errors, 0):
                     case Success(value=issue):
                         return f"{issue.kind}: {issue.message}"
-                    case Error():
+                    case Failure:
                         return "none"
 
     print(f"[{kind(Success(value='10'))}] [{kind(Success(value='1_0'))}] [{kind(Success(value='200'))}] [{kind(Success(value='x'))}]")
@@ -259,7 +259,7 @@ def integer(location, result, minimum, maximum):
             match whole_number(text):
                 case Success(value=number):
                     return bound(location, text, number, minimum, maximum)
-                case Error():
+                case Failure:
                     return invalid(location, "int_parsing", "Input should be a valid integer, unable to parse string as an integer", text, M.NoContext())
 
 

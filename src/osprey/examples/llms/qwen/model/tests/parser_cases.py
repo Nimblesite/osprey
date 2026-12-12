@@ -43,7 +43,7 @@ def coercion_text(record):
     match ToolSchema.coerce(decoded(text_of(record, "schema")), text_of(record, "text")):
         case Success(value=value):
             return encoded(value)
-        case Error(message=message):
+        case Failure(error=message):
             return violation(message)
 
 
@@ -108,7 +108,7 @@ def fed_once(state, chunk, text, think, calls):
     match ToolParser.feed(state, chunk):
         case Success(value=step):
             return ToolParser.Step(state=step.state, text=text + step.text, think=think + step.think, calls=listConcat(calls, step.calls))
-        case Error(message=message):
+        case Failure(error=message):
             return ToolParser.Step(state=state, text=f"error {message}", think=think, calls=calls)
 
 
@@ -120,7 +120,7 @@ def flushed(so_far, finishing):
     match finishing:
         case Success(value=last):
             return ToolParser.Step(state=last.state, text=so_far.text + last.text, think=so_far.think + last.think, calls=listConcat(so_far.calls, last.calls))
-        case Error(message=message):
+        case Failure(error=message):
             return ToolParser.Step(state=so_far.state, text=f"error {message}", think=so_far.think, calls=so_far.calls)
 
 
@@ -160,7 +160,7 @@ def truncated_text(tools, wire):
     match ToolParser.parse(tools, wire):
         case Success(value=step):
             return f"parsed {toString(len(step.calls))}"
-        case Error(message=message):
+        case Failure(error=message):
             return violation(message)
 
 

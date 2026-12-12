@@ -3,11 +3,11 @@
     self-tail-call loop lowering (#507). *)
 
 carried (outcome, step) = match outcome
-    Error why => Error(message = why)
+    Failure why => Failure(error = why)
     Success value => step value
 
 checked value = match value == value && abs value <= 1000000.0
-    false => Error(message = "bad")
+    false => Failure(error = "bad")
     true => Success(value = value)
 
 viaClosure (xs, i, n) = match i >= n
@@ -37,7 +37,7 @@ shadowSelf n = match n
 
 count outcome = match outcome
     Success n => n
-    Error _ => 0
+    Failure _ => 0
 
 xs = mapList (toList (range (0, 16384)), \i => toFloat i * 0.001)
 okCount = count (viaClosure (xs, 0, 16384))

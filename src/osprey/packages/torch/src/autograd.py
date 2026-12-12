@@ -80,7 +80,7 @@ def empty():
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -113,7 +113,7 @@ def value_of(tape, i):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -150,7 +150,7 @@ def leaf(tape, value):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -204,7 +204,7 @@ def backward(tape, loss_id, seed):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -335,7 +335,7 @@ def grad(f, x):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -366,7 +366,7 @@ def vjp(f, x, v):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -410,7 +410,7 @@ def add(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -441,7 +441,7 @@ def sub(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -472,7 +472,7 @@ def mul(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -503,7 +503,7 @@ def div(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -538,7 +538,7 @@ def neg(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -566,7 +566,7 @@ def exp(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -594,7 +594,7 @@ def log(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -622,7 +622,7 @@ def sqrt(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -650,7 +650,7 @@ def square(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -678,7 +678,7 @@ def tanh(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -706,7 +706,7 @@ def sigmoid(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -734,7 +734,7 @@ def relu(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -763,7 +763,7 @@ def leaky_relu(tape, a, slope):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -793,7 +793,7 @@ def gelu(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -821,7 +821,7 @@ def silu(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -855,7 +855,7 @@ def sum_all(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -891,7 +891,7 @@ def sum_axis(tape, a, axis, keepdims):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -919,7 +919,7 @@ def mean_all(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -947,7 +947,7 @@ def mean_axis(tape, a, axis, keepdims):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -982,7 +982,7 @@ def matmul(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -1024,7 +1024,7 @@ def softmax(tape, a, dim):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```
@@ -1053,7 +1053,7 @@ def log_softmax(tape, a, dim):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
     wrappingArithmetic(show)
     ```

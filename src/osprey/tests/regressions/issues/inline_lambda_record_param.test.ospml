@@ -12,14 +12,14 @@ type Clip =
     gain : int
 
 carried (outcome, step) = match outcome
-    Error why => Error(message = why)
+    Failure why => Failure(error = why)
     Success value => step value
 
 pickItem (same, found, item) = match same item
     true => Success(value = item)
     false => found
 
-lookup (items, same) = foldList (items, Error(message = "missing"), \(found, item) => pickItem (same, found, item))
+lookup (items, same) = foldList (items, Failure(error = "missing"), \(found, item) => pickItem (same, found, item))
 
 roleEntry (name, lowHz) = { name = name, span = { lowHz = lowHz, highHz = lowHz * 2.0 } }
 

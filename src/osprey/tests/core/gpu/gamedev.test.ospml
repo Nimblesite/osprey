@@ -87,7 +87,7 @@ red () = 16711680
 green () = 65280
 white () = 16777215
 missingColor () = 16711935
-(** at turns [GPU-GET]'s out-of-range Error into the engine's chosen padding. *)
+(** at turns [GPU-GET]'s out-of-range Failure into the engine's chosen padding. *)
 at (buf, i, miss) = gpuGet (buf, i) ?: miss
 (** clampIdx keeps a stencil tap on the field; blurAt is the three-tap average. *)
 clampIdx (i, n) = boundMin (boundMax (i, 0), (n - 1) )

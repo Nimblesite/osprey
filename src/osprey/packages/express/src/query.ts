@@ -16,7 +16,7 @@ import { byteOr, printable } from "./encode.ts";
  * print(`[${mapGet(query, "q")}] [${mapGet(query, "page")}] [${mapGet(query, "flag")}] [${mapGet(queryOf("/plain"), "q")}]`);
  * ```
  * ```output
- * [Success(rust lang)] [Success(2)] [Success()] [Error(mapGet: key not found)]
+ * [Success(rust lang)] [Success(2)] [Success()] [Failure(mapGet: key not found)]
  * ```
  */
 export function queryOf(url: string): Map<string, string> {
@@ -24,7 +24,7 @@ export function queryOf(url: string): Map<string, string> {
   switch (mark.kind) {
     case "success":
       return collected(new Map<string, string>(), drop(url, satAdd(mark.value, 1)));
-    case "error":
+    case "failure":
       return new Map<string, string>();
   }
 }
@@ -35,7 +35,7 @@ function collected(found, text) {
   switch (mark.kind) {
     case "success":
       return collected(added(found, take(text, mark.value)), drop(text, satAdd(mark.value, 1)));
-    case "error":
+    case "failure":
       return added(found, text);
   }
 }
@@ -49,7 +49,7 @@ function added(found, part) {
   switch (mark.kind) {
     case "success":
       return kept(found, decoded(take(part, mark.value)), decoded(drop(part, satAdd(mark.value, 1))));
-    case "error":
+    case "failure":
       return kept(found, decoded(part), "");
   }
 }
@@ -59,7 +59,7 @@ function kept(found, name, text) {
   switch (held.kind) {
     case "success":
       return found;
-    case "error":
+    case "failure":
       return mapSet(found, name, text);
   }
 }
@@ -77,7 +77,7 @@ function spaced(text) {
   switch (mark.kind) {
     case "success":
       return `${take(text, mark.value)} ${spaced(drop(text, satAdd(mark.value, 1)))}`;
-    case "error":
+    case "failure":
       return text;
   }
 }
@@ -87,7 +87,7 @@ function unescaped(text) {
   switch (mark.kind) {
     case "success":
       return `${take(text, mark.value)}${escape(drop(text, satAdd(mark.value, 1)))}`;
-    case "error":
+    case "failure":
       return text;
   }
 }

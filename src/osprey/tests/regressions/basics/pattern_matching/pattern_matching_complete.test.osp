@@ -39,7 +39,7 @@ fn nestedErased(items: List<any>) = match items {
 
 fn nestedErasedResult(items: Result<List<any>, string>) = match items {
     Success { value } => nestedErased(value)
-    Error { message } => message
+    Failure { error: message } => message
 }
 
 fn deeplyErased(items) = match items {
@@ -49,7 +49,7 @@ fn deeplyErased(items) = match items {
 
 fn deeplyErasedResult(items: Result<List<List<any>>, string>) = match items {
     Success { value } => deeplyErased(value)
-    Error { message } => message
+    Failure { error: message } => message
 }
 
 fn threeLevelsErased(items) = match items {
@@ -101,7 +101,7 @@ fn genericResultRows() = {
 }
 fn genericWholeResult() = {
     handle PatternEcho<any> { echo value => value }
-    perform PatternEcho<any>.echo(Error { message: "generic error" })
+    perform PatternEcho<any>.echo(Failure { error: "generic error" })
 }
 
 effect PatternRows { get: fn() -> List<any> }
@@ -117,7 +117,7 @@ fn resultRowsHandled(handled) = {
 fn effectRows() = rowsHandled(concreteCallback)
 fn effectResultRows() = resultRowsHandled(concreteCallback)
 fn effectWrappedRows() = resultRowsHandled(fn() => Success { value: concreteCallback() })
-fn effectErrorRows() = resultRowsHandled(fn() => Error { message: "effect ${toString(42)}" })
+fn effectErrorRows() = resultRowsHandled(fn() => Failure { error: "effect ${toString(42)}" })
 
 fn analyze(n) = match n {
     0  => "Zero"
@@ -225,7 +225,7 @@ fn patternMatchingCase() = {
     let extracted = structuralValue { value } ? value : "fallback"
     let divisionFailed = match divide(a: 10, b: 0) {
         Success => false
-        Error { message } => message != ""
+        Failure { error: message } => message != ""
     }
     checkAll("literal, union, structural, and Result patterns", [
         analyze(0) == "Zero",
@@ -233,16 +233,16 @@ fn patternMatchingCase() = {
         deeplyHolds([[NestedBox { held: "deep list", tag: 19 }]], "deep list"),
         deeplyHoldsResult([[NestedBox { held: "deep promoted", tag: 20 }]], "deep promoted"),
         deeplyHoldsResult(Success { value: [[NestedBox { held: "deep success", tag: 21 }]] }, "deep success"),
-        deeplyHoldsResult(Error { message: "deep error" }, "deep error"),
+        deeplyHoldsResult(Failure { error: "deep error" }, "deep error"),
         structuralEquals([toString(deeplyErased([])), toString(deeplyErased([[]]))], ["other", "other"]),
         deeplyHolds(deepBinding, deepHeld),
         deeplyHolds(deepBinding, deepHeld),
         toString(threeLevelsErased([[[NestedBox { held: "three levels", tag: 23 }]]])) == "three levels",
         toString(erasedResultRows([Success { value: [NestedBox { held: "result row", tag: 24 }] }])) == "result row",
-        toString(erasedResultRows([Error { message: "row error" }])) == "row error",
+        toString(erasedResultRows([Failure { error: "row error" }])) == "row error",
         heldResult([NestedBox { held: "promoted", tag: 1 }], "promoted"),
         heldResult(Success { value: [NestedBox { held: "success", tag: 2 }] }, "success"),
-        heldResult(Error { message: "retained error" }, "retained error"),
+        heldResult(Failure { error: "retained error" }, "retained error"),
         held(erasedListReturn(), "returned list"),
         heldResult(erasedResultReturn(), "returned result"),
         held(erasedBinding, "bound list"),
@@ -250,7 +250,7 @@ fn patternMatchingCase() = {
         textIs(useErasedList(fn() => [NestedBox { held: "callback list", tag: 7 }]), "callback list"),
         textIs(useErasedResult(fn() => [NestedBox { held: "callback result", tag: 8 }]), "callback result"),
         textIs(useErasedResult(fn() => Success { value: [NestedBox { held: "callback success", tag: 9 }] }), "callback success"),
-        textIs(useErasedResult(fn() => Error { message: "callback error" }), "callback error"),
+        textIs(useErasedResult(fn() => Failure { error: "callback error" }), "callback error"),
         held(concreteCallback(), callbackText),
         textIs(useErasedList(concreteCallback), callbackText),
         textIs(useErasedResult(concreteCallback), callbackText),
@@ -263,7 +263,7 @@ fn patternMatchingCase() = {
         structuralEquals([toString(nestedErased(escaped.plain.load())), toString(nestedErased(escaped.plain.load())), toString(nestedErasedResult(escaped.wrapped.load())), toString(nestedErasedResult(escaped.wrapped.load()))], ["escaped!", "escaped!", "escaped!", "escaped!"]),
         toString(genericRows()) == callbackText,
         toString(genericResultRows()) == callbackText,
-        toString(genericWholeResult()) == "Error(generic error)",
+        toString(genericWholeResult()) == "Failure(generic error)",
         structuralEquals([toString(effectRows()), toString(effectResultRows())], [callbackText, callbackText]),
         structuralEquals([toString(effectWrappedRows()), toString(effectErrorRows())], ["named callback", "effect 42"]),
         held([7], "other"),

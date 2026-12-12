@@ -17,7 +17,7 @@ module EdgeTodo {
         match routed(listConcat([method], route), listGet(parts, 1) ?: "", Doc::parse(body)) {
             Ask { request, status, location } => match TodoDispatch::dispatch(request) {
                 Success { value: reply } => respond(status, "application/json", created(location, reply), encoded(reply))
-                Error { message } => refused(message)
+                Failure { error: message } => refused(message)
             }
             Refuse { status, why } => text(status, why)
         }
@@ -69,7 +69,7 @@ module EdgeTodo {
 
     /// `request` with a 204, when url segment `id` is the number `expected`.
     fn byId(id, expected, request) = match parseInt(id) {
-        Error { message } => Refuse { status: 400, why: message }
+        Failure { error: message } => Refuse { status: 400, why: message }
         Success { value: found } => match found == expected {
             true => routeTo(request, 204, "")
             false => Refuse { status: 400, why: "the id in the url must match the id in the payload" }

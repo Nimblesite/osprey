@@ -9,4 +9,4 @@ widen (p, v) = Pair(lo = p.lo, hi = v)
 
 main () = match toGpu [1, 2, 3]
     Success value => gpuFold (value, Pair(lo = 0, hi = 0), widen)
-    Error message => Error(message = message)
+    Failure message => Failure(error = message)

@@ -194,6 +194,9 @@ impl Checker {
                 fields,
                 sub_patterns,
             } => self.constructor_space(name, fields, sub_patterns, erasure, result),
+            Pattern::Structural { .. } if erased => {
+                Space::Opaque(format!("{pattern:p}"), "{ .. }".to_owned())
+            }
             Pattern::Structural { fields, open } => self.row_space(fields, *open),
             // An or-pattern directly inside another is spliced in, so every
             // alternative is checked in its own context ([PATTERN-OR-EXHAUSTIVE]).
@@ -296,7 +299,7 @@ impl Checker {
         if is_result_variant(name) {
             return Some(vec![
                 (names::SUCCESS.to_owned(), 1),
-                ("Error".to_owned(), 1),
+                (names::FAILURE.to_owned(), 1),
             ]);
         }
         if name == LIST_NIL || name == LIST_CONS {
@@ -417,7 +420,7 @@ impl Checker {
             }
             _ if args.is_empty() => name.clone(),
             names::SUCCESS => format!("Success {{ value: {} }}", shown.join(", ")),
-            "Error" => format!("Error {{ message: {} }}", shown.join(", ")),
+            names::FAILURE => format!("Failure {{ error: {} }}", shown.join(", ")),
             _ => match name.strip_prefix(ROW) {
                 Some(row) => labelled("", row.split(',').map(str::to_owned), &shown, false),
                 None => self.render_ctor(name, &shown),

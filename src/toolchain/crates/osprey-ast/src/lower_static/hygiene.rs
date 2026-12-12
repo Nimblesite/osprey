@@ -194,7 +194,7 @@ impl Resolver {
                 fields,
                 sub_patterns,
             } => {
-                if name == "Success" || name == "Error" {
+                if name == "Success" || name == "Failure" {
                     // `value`, `message` and the `?:` payload are field labels
                     // the checker types by name ([PATTERN-RESULT-DEFAULT]), so
                     // they keep their spelling and shadow by scope alone.
@@ -300,7 +300,7 @@ impl Resolver {
                 }
             }
         }
-        for name in ["Success", "Error", "Some", "None"] {
+        for name in ["Success", "Failure", "Some", "None"] {
             drop(self.constructors.insert(name.to_owned(), Vec::new()));
         }
         crate::walk_program(program, &mut Collector(&mut self.constructors));

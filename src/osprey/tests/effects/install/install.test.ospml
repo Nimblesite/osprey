@@ -7,15 +7,15 @@ effect Files
 (** Write the lock file; if that fails, put the old manifest back. *)
 commitLock (previous, lock) = match perform Files.write "osprey.lock" lock
     Success _ => "installed"
-    Error message => match perform Files.write "osprey.toml" previous
+    Failure message => match perform Files.write "osprey.toml" previous
         Success _ => "rolled back: ${message}"
-        Error _ => "manifest left changed: ${message}"
+        Failure _ => "manifest left changed: ${message}"
 
 (** Update the manifest, then commit the lock. It never names a disk. *)
 install (manifest, lock) = match perform Files.read "osprey.toml"
-    Error message => "no manifest: ${message}"
+    Failure message => "no manifest: ${message}"
     Success value => match perform Files.write "osprey.toml" manifest
-        Error message => "manifest not written: ${message}"
+        Failure message => "manifest not written: ${message}"
         Success _ => commitLock (value, lock)
 
 // Production passes the real disk (the Playground sandbox has none):
@@ -29,12 +29,12 @@ healthyDisk = handler Files
 fullDisk = handler Files
     read _ => Success(value = "version = 1")
     write path text => match path == "osprey.lock"
-        true => Error(message = "disk full")
+        true => Failure(error = "disk full")
         false => Success(value = byteLength text)
 
 readOnlyDisk = handler Files
     read _ => Success(value = "version = 1")
-    write _ _ => Error(message = "read-only")
+    write _ _ => Failure(error = "read-only")
 
 upgrade () = install ("version = 2", "locked")
 

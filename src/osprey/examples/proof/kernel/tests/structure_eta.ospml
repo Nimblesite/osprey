@@ -52,7 +52,7 @@ module StructureEtaTests
 
     coreEnvironment () = match split (Fixtures::coreProdMap (), "\n")
         Success lines => declared (Checked::exportedDeclaring (Environment::empty (), join (filterList (lines, \line => !startsWith (line, "{\"thm\":")), "\n"), "Prod.map"), "the actual core definitions check")
-        Error message => declared (Error(message = message), "the actual core export splits")
+        Failure message => declared (Failure(error = message), "the actual core export splits")
 
     coreContext () = [binder ("p", pType ()), binder ("β", Sort (Succ (Param "v"))), binder ("α", Sort (Succ (Param "u")))]
     corePair () = prodTypeUnder ()
@@ -93,7 +93,7 @@ module StructureEtaTests
     stripped () = dropLine (withoutEta (), mapIdThmLine ())
     dropLine (text, line) = match replace (text, "\n${line}", "")
         Success cut => cut
-        Error message =>
+        Failure message =>
             check "the recording drops its rfl theorem" "no error" message
             text
     // Environments the cases run in --
@@ -117,7 +117,7 @@ module StructureEtaTests
         test ("the real Lean prod_map_id proof checks through the kernel", \() => expect (verdict (withoutEta (), "prod_map_id"), "declared"))
     verdict (text, name) = match Checked::exportedDeclaring (Environment::empty (), text, name)
         Success _ => "declared"
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
     eta () =
         defeq ("a constructor of the projections equals the original pair", defsEnv (), prodContext (), mkOfProjections (), BVar 0)
         rflCheck ("rfl proves the constructor of the projections equals the pair", defsEnv (), prodContext (), eqLevel (), prodTypeUnder (), mkOfProjections (), BVar 0)
@@ -153,7 +153,7 @@ module StructureEtaTests
         fields. A missing constant fails the enclosing case, never silently. *)
     ctorType (env) = match Environment::find (env, "Prod.mk")
         Success decl => decl.ty
-        Error message =>
+        Failure message =>
             check "the fixture records Prod.mk" "success" message
             Sort Zero
     (** `fun α β a b => Prod.mk α β a b`, each binder typed by the recorded
@@ -256,7 +256,7 @@ module StructureEtaTests
     functionType () = Pi "p" (prodTypeUnder ()) (Terms::shift (prodTypeUnder (), 0, 1))
     checkedIn (env, context, term, expected) = match Infer::check (env, context, term, expected)
         Success ty => "ok: ${Support::render ty}"
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
     // Adversarial families declared beside the Prod environment --
     packedContext () = [binder ("x", BVar 0), binder ("A", Sort (Succ Zero))]
     (** `Packed : Type 1` with `Packed.mk : ∀ (A : Type 0) (x : A), Packed`. *)

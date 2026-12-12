@@ -12,21 +12,21 @@ def commit_lock(previous, lock):
     match perform(Files.write("osprey.lock", lock)):
         case Success():
             return "installed"
-        case Error(message=message):
+        case Failure(error=message):
             match perform(Files.write("osprey.toml", previous)):
                 case Success():
                     return f"rolled back: {message}"
-                case Error():
+                case Failure:
                     return f"manifest left changed: {message}"
 
 
 def install(manifest, lock):
     match perform(Files.read("osprey.toml")):
-        case Error(message=message):
+        case Failure(error=message):
             return f"no manifest: {message}"
         case Success(value=previous):
             match perform(Files.write("osprey.toml", manifest)):
-                case Error(message=message):
+                case Failure(error=message):
                     return f"manifest not written: {message}"
                 case Success():
                     return commit_lock(previous, lock)
@@ -52,7 +52,7 @@ class full_disk:
         return Success(value="version = 1")
 
     def write(path, text):
-        return Error(message="disk full") if path == "osprey.lock" else Success(value=byteLength(text))
+        return Failure(error="disk full") if path == "osprey.lock" else Success(value=byteLength(text))
 
 
 @handler(Files)
@@ -61,7 +61,7 @@ class read_only_disk:
         return Success(value="version = 1")
 
     def write(_path, _text):
-        return Error(message="read-only")
+        return Failure(error="read-only")
 
 
 def upgrade():

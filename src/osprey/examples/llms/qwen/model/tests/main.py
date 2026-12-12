@@ -119,7 +119,7 @@ def empty_scan_unused():
     match ToolJsonScan.feed([], 65):
         case Success(value=step):
             return len(step.stack) == 0 and not step.consumed
-        case Error():
+        case Failure:
             return False
 
 

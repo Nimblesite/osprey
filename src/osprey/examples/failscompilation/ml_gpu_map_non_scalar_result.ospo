@@ -3,4 +3,4 @@
 // codegen scalar backstop when no consumer constrains the buffer.
 main () = match toGpu [1, 2]
     Success value => gpuMap (value, \v => "${v}")
-    Error message => Error(message = message)
+    Failure message => Failure(error = message)

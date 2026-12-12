@@ -8,7 +8,7 @@ use osprey_ast::{Expr, MatchArm, Pattern};
 use osprey_types::numeric::Numeric;
 
 const RESULT_OK: &str = "Success";
-const RESULT_ERR: &str = "Error";
+const RESULT_ERR: &str = "Failure";
 
 pub(super) fn is_literal(expression: &Expr) -> bool {
     match expression {

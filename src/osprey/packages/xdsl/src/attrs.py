@@ -218,7 +218,7 @@ def or_unregistered(ts, i, parsed):
     match parsed:
         case Success(value=value):
             return Success(value=value)
-        case Error():
+        case Failure:
             return unregistered(ts, i, wrapAdd(i, 1))
 
 
@@ -251,7 +251,7 @@ def parse_function_type(ts, i):
         match AttrParser.parse_function_type(ts, 0):
             case Success(value=p):
                 print(f"{p.value} {p.next}")
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -283,7 +283,7 @@ def parse_type(ts, i):
         match AttrParser.parse_type(ts, 0):
             case Success(value=p):
                 print(f"{p.value} {p.next}")
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -316,7 +316,7 @@ def hex_int(text, i, acc):
     if i >= len(text):
         return Success(value=acc)
     elif digit < 0:
-        return Error(message="not a hexadecimal digit")
+        return Failure(error="not a hexadecimal digit")
     else:
         return hex_int(text, wrapAdd(i, 1), wrapAdd(wrapMul(acc, 16), digit))
 
@@ -326,7 +326,7 @@ def int_literal(text, sign):
     if startsWith(text, "0x") and len(text) > 2 and len(text) <= wrapAdd(HEX_DIGITS_MAX, 2):
         return andThen(hex_int(text, 2, 0), lambda value: Success(value=wrapMul(sign, value)))
     elif startsWith(text, "0x"):
-        return Error(message="hexadecimal literal too long")
+        return Failure(error="hexadecimal literal too long")
     else:
         return parseInt("-" + text if sign < 0 else text)
 
@@ -336,7 +336,7 @@ def integer_attr(ts, i, sign):
     match int_literal(Ir.peek(ts, i).text, sign):
         case Success(value=value):
             return typed_integer(ts, wrapAdd(i, 1), value)
-        case Error():
+        case Failure:
             return Ir.fail(ts, i, "an integer that fits 64 bits")
 
 
@@ -364,7 +364,7 @@ def dense_int(ts, i):
         match parseInt(Ir.peek(ts, i).text):
             case Success(value=value):
                 return Ir.done(value, wrapAdd(i, 1))
-            case Error():
+            case Failure:
                 return Ir.fail(ts, i, "an integer")
 
 
@@ -441,7 +441,7 @@ def parse_attr(ts, i):
         match AttrParser.parse_attr(ts, 0):
             case Success(value=p):
                 print(f"{p.value} {p.next}")
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)

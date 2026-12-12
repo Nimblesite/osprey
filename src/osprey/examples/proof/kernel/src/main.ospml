@@ -8,16 +8,16 @@ namespace proof
 
 report (name, outcome) = match outcome
     Success _ => print "checked: ${name}"
-    Error message => print "rejected: ${name}: ${message}"
+    Failure message => print "rejected: ${name}: ${message}"
 
 (** M1 and M2: an export and a surface theorem go through `Checked`. *)
 typed (env, text) = match Surface::theorem text
     Success parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof)
-    Error message => Error(message = message)
+    Failure message => Failure(error = message)
 
 surfaceReport (env, text) = match Surface::theorem text
     Success parsed => report (parsed.theoremName, typed (env, text))
-    Error message => print "rejected: ${message}"
+    Failure message => print "rejected: ${message}"
 
 exportReport (env, name, text) = report ("${name} (export)", Checked::exportedDeclaring (env, text, name))
 

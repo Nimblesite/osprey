@@ -20,7 +20,7 @@ def tiled_cases(model, parameters):
     parameter permuted into llama.cpp's tiled order, loaded as `tiled`, yields the same
     one-token activations as Transformers' grouped order."""
     match Qwen3_5Hf.load(tiled_params(model.config, parameters), model.config):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("model_tiled_load", message)]
         case Success(value=grouped):
             return tiled_run(Qwen3_5Model.Model(config=grouped.config, shapes=grouped.shapes, embedding=grouped.embedding, layers=grouped.layers, final_norm=grouped.final_norm, head=grouped.head, tiled=1))
@@ -32,7 +32,7 @@ def tiled_run(model):
 
 def tiled_decode(model, cache):
     match Qwen3_5Model.decode(model, cache, token_in(input_tokens(0), 0)):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("model_tiled", message)]
         case Success(value=next):
             return stage_cases("model_tiled", next, SINGLE, 0)
@@ -111,7 +111,7 @@ def nan_logits(model):
     refuses the token instead of picking an index from garbage."""
     width = model.config.hidden_size * model.config.vocab_size
     match toGpu(toList(map(range(width), lambda i: toFloat32(sqrt(-1.0)) if i == 7 else toFloat32(0.5)))):
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(NAN_LOGITS, toString(message))
         case Success(value=values):
             return nan_decode(model_with(model, model.layers, model.embedding, Qwen3_5Device.Dense(values=values)))
@@ -119,7 +119,7 @@ def nan_logits(model):
 
 def nan_decode(model):
     match Qwen3_5Cache.empty(model.config, model.shapes):
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(NAN_LOGITS, message)
         case Success(value=cache):
             return refusal(NAN_LOGITS, Qwen3_5Model.decode(model, cache, 0), "decode: step logits are not finite")
@@ -132,11 +132,11 @@ def step_missing_slot(model):
 
 def wrong_slot_cases(model, cache):
     match Qwen3_5Cache.slot_at(cache, 0):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(WRONG_SLOTS, toString(message))]
         case Success(value=delta):
             match Qwen3_5Cache.slot_at(cache, 3):
-                case Error(message=message):
+                case Failure(error=message):
                     return [Check.failed(WRONG_SLOTS, toString(message))]
                 case Success(value=attention):
                     return mismatch_cases(model, cache, delta, attention)
@@ -155,7 +155,7 @@ def mismatch_cases(model, cache, delta, attention):
 def mapped_missing_file(model, cache):
     path = "/nonexistent_osprey_dir/missing-embedding.gguf"
     match mapped_decode(model, cache, path):
-        case Error(message=message):
+        case Failure(error=message):
             return Check.truth("model_mapped_missing_file", startsWith(message, "gpuMapFile: " + path + ":"), message)
         case Success():
             return Check.failed("model_mapped_missing_file", "decoded a missing embedding file")
@@ -170,7 +170,7 @@ def mapped_decode(model, cache, path):
 
 def quantized_head_fault(model, cache):
     match toGpu(toList(map(range(144), lambda _i: toUint8(0)))):
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed("model_quantized_head_fault", toString(message))
         case Success(value=bytes):
             head = Qwen3_5Device.Quant(blocks=bytes, type="Q2_K")
@@ -184,7 +184,7 @@ def negative_grid():
 
 def missing_values():
     with Qwen3_5Device.strictly:
-        return Success(value=Qwen3_5Device.must_values(Error(message="index out of bounds")))
+        return Success(value=Qwen3_5Device.must_values(Failure(error="index out of bounds")))
 
 
 def explicit_device_fault():

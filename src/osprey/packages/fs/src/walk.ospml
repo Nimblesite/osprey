@@ -15,7 +15,7 @@ module Walk
     ```osprey native
     found = match Walk::tree "no-such-directory"
         Success files => "found ${files}"
-        Error _ => "no listing"
+        Failure _ => "no listing"
     print found
     ```
     ```output
@@ -24,18 +24,18 @@ module Walk
     *)
     export tree root = match listed root
         Success found => Success(value = listSort found)
-        failed => failed
+        Failure error => Failure(error = error)
 
     listed root = match listDir root
         Success entries => foldList (entries, Success(value = []), \(acc, entry) => visit (acc, entry))
-        failed => failed
+        Failure error => Failure(error = error)
 
     visit (acc, entry) = match acc
         Success files => grown (files, entry)
-        failed => failed
+        Failure error => Failure(error = error)
 
     grown (files, entry) = match Path::isDir entry
         true => match listed entry
             Success nested => Success(value = listConcat (files, nested))
-            failed => failed
+            Failure error => Failure(error = error)
         false => Success(value = listAppend (files, entry))

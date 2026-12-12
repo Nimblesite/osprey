@@ -47,7 +47,7 @@ def run(prog, cps, n, start, endpos):
         match result:
             case Success(value=value):
                 return show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message if message != "" else "no match"
 
     def same(text):
@@ -62,7 +62,7 @@ def run(prog, cps, n, start, endpos):
                 short = described(run(prog, cps, 2, 0, 1), shown)
                 elsewhere = described(run(prog, cps, 2, 1, -1), shown)
                 print(f"{hit} | {short} | {elsewhere}")
-            case Error(message=message):
+            case Failure(error=message):
                 print(message)
     wrappingArithmetic(show)
     ```
@@ -131,7 +131,7 @@ def guarded_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex
 def backtrack(prog, cps, n, acc_op, endpos, frames):
     """Resume the most recent alternative, or fail when none remain."""
     if len(frames) == 0:
-        return Error(message="")
+        return Failure(error="")
     else:
         f = unwrap_or(listGet(frames, len(frames) - 1), Frame(pc=0, pos=0, saves=[], lastindex=0))
         return step(prog, cps, n, acc_op, endpos, f.pc, f.pos, f.saves, drop_last(frames), f.lastindex)
@@ -254,7 +254,7 @@ def fail_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, la
     match sub:
         case Success():
             return backtrack(prog, cps, n, acc_op, endpos, frames)
-        case Error():
+        case Failure:
             return step(prog, cps, n, acc_op, endpos, pc + 1, pos, saves, frames, lastindex)
 
 
@@ -264,7 +264,7 @@ def pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, la
     match sub:
         case Success(value=value):
             return step(prog, cps, n, acc_op, endpos, pc + 1, pos, value.saves if keep == 1 else saves, frames, value.lastindex if keep == 1 else lastindex)
-        case Error():
+        case Failure:
             return backtrack(prog, cps, n, acc_op, endpos, frames)
 
 

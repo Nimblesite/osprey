@@ -45,7 +45,7 @@ effect Counter {
 /// Pure functions work fine
 fn doubleValue(x) = match x * 2 {
     Success { value } => value
-    Error => 0
+    Failure { error: _ } => 0
 }
 
 fn concatenateStrings(a, b) = a + b
@@ -73,7 +73,7 @@ fn processItems(count) ![Logger, Counter, Arith] = match count {
             perform Counter.increment()
             let nextCount = match count - 1 {
                 Success { value } => value
-                Error => 0
+                Failure { error: _ } => 0
             }
             processItems(nextCount)
         }
@@ -99,7 +99,7 @@ fn asyncProcessing(taskId) ![Logger, Counter, Arith] = {
     perform Logger.log("Tasks completed: ${toString(result1)}, ${toString(result2)}")
     match result1 + result2 {
         Success { value } => value
-        Error => 0
+        Failure { error: _ } => 0
     }
 }
 
@@ -109,7 +109,7 @@ fn calculation(x) ![Logger, State, Arith] = {
     let current = perform State.get()
     let result = match x * 2 + current {
         Success { value } => value
-        Error => 0
+        Failure { error: _ } => 0
     }
     perform State.set(result)
     perform Logger.log("Calculation complete: ${toString(x)} -> ${toString(result)}")
@@ -136,7 +136,7 @@ fn errorProne(value) ![Logger, Arith] = match value {
                 perform Logger.log("Processing valid value: ${toString(value)}")
                 match value * 2 {
                     Success { value } => value
-                    Error => 0
+                    Failure { error: _ } => 0
                 }
             }
         }
@@ -147,7 +147,7 @@ fn errorProne(value) ![Logger, Arith] = match value {
 fn writeConfigFile(configName, data) ![FileIO, Logger] = {
     let filename = match "config_" + configName + ".txt" {
         Success { value } => value
-        Error => "config.txt"
+        Failure { error: _ } => "config.txt"
     }
     perform Logger.log("Writing config file: ${filename}")
     perform FileIO.writeFile(filename, data)
@@ -160,7 +160,7 @@ fn readAndProcessLogFile(logFile) ![FileIO, Logger] = {
     perform Logger.log("Processing log content, length: ${toString(length(content))}")
     let processedContent = match "PROCESSED: " + content + " [END]" {
         Success { value } => value
-        Error => content
+        Failure { error: _ } => content
     }
     processedContent
 }
@@ -168,12 +168,12 @@ fn readAndProcessLogFile(logFile) ![FileIO, Logger] = {
 fn generateReport(reportId, data) ![FileIO, Logger, State, Arith] = {
     let reportFile = match "report_" + toString(reportId) + ".txt" {
         Success { value } => value
-        Error => "report.txt"
+        Failure { error: _ } => "report.txt"
     }
     let currentState = perform State.get()
     let timestamp = match reportId * 1000 {
         Success { value } => value
-        Error => 0
+        Failure { error: _ } => 0
     }
     let reportContent = match "=== REPORT ${toString(reportId)} ===\n" +
                        "State: ${toString(currentState)}\n" +
@@ -181,14 +181,14 @@ fn generateReport(reportId, data) ![FileIO, Logger, State, Arith] = {
                        "Timestamp: ${toString(timestamp)}\n" +
                        "=== END REPORT ===\n" {
         Success { value } => value
-        Error => ""
+        Failure { error: _ } => ""
     }
 
     perform Logger.log("Generating report: ${reportFile}")
     perform FileIO.writeFile(reportFile, reportContent)
     let newState = match currentState + 1 {
         Success { value } => value
-        Error => currentState
+        Failure { error: _ } => currentState
     }
     perform State.set(newState)
     perform Logger.log("Report generated and state updated")
@@ -207,7 +207,7 @@ fn testMockedInput() ![IO, Logger] = {
     let mockInput = perform IO.input()
     match mockInput {
         Success { value } => perform Logger.log("Mock input success: ${value}")
-        Error { message } => perform Logger.log("Mock input error: ${message}")
+        Failure { error: message } => perform Logger.log("Mock input error: ${message}")
     }
     perform Logger.log("Mock input toString: ${toString(mockInput)}")
 }

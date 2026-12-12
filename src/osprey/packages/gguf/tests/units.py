@@ -31,7 +31,7 @@ def header_cases():
                 Check.equal("values.header.swapped", head.swapped, False),
             ]
             return listConcat(read, header_refusal_cases())
-        case Error(message=problem):
+        case Failure(error=problem):
             return [Check.failed("values.header", problem)]
 
 
@@ -47,7 +47,7 @@ def swapped_of(data):
     match Values.header_at(data):
         case Success(value=head):
             return head.swapped
-        case Error(message=_problem):
+        case Failure(error=_problem):
             return False
 
 
@@ -56,7 +56,7 @@ def recorded_refusal(tag, data, want):
     match Values.header_at(data):
         case Success(value=_head):
             return Check.failed(tag, "the header parsed an input gguf refuses")
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.equal(tag, problem, want)
 
 
@@ -91,7 +91,7 @@ def string_case(tag, fixture, off, want):
     match Values.string_at(fixture.data, off, swapped(fixture)):
         case Success(value=sized):
             return cell_case(tag, Reader.Field(offset=off, name=tag, value=sized.value), "string", [], [], [], [want])
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 
@@ -105,7 +105,7 @@ def value_case(tag, fixture, i, kind, ints, floats, bools, strings):
     match Values.value_at(fixture.data, ati(fixture.value_offsets, i), kind, swapped(fixture)):
         case Success(value=sized):
             return cell_case(tag, Reader.Field(offset=ati(fixture.value_offsets, i), name=tag, value=sized.value), kind, ints, floats, bools, strings)
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 
@@ -125,7 +125,7 @@ def bytes_case(tag, off, count, want):
     match Values.bytes_at(Expected.BASE_BYTES, off, count):
         case Success(value=got):
             return Check.ints_equal(tag, got, want)
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 
@@ -134,7 +134,7 @@ def truncation_case(tag, off):
     match Values.bytes_at(Expected.BASE_BYTES, off, 1):
         case Success(value=_got):
             return Check.failed(tag, "a read past the end returned a value")
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.equal(tag, problem, Values.truncated(off))
 
 
@@ -154,7 +154,7 @@ def values_at_case(tag, entry):
     match Values.values_at(Expected.BASE_BYTES, off, count, "int32", False):
         case Success(value=sized):
             return cell_case(tag, Reader.Field(offset=off, name=tag, value=sized.value), "array", atl(Expected.BASE_FIELD_INTS, entry), [], [], [])
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 
@@ -176,7 +176,7 @@ def header_only_cases(fixture):
                 Check.ints_equal(fixture.name + ".header_only.sizes", mapList(file.tensors, lambda info: info.n_bytes), fixture.sizes),
                 Check.ints_equal(fixture.name + ".header_only.starts", mapList(file.tensors, lambda info: info.data_offset), fixture.tensor_offsets),
             ]
-        case Error(message=problem):
+        case Failure(error=problem):
             return [Check.failed(fixture.name + ".header_only", problem)]
 
 
@@ -215,7 +215,7 @@ def section_case():
                 Check.ints_equal("tensors.of.sizes", mapList(placed.tensors, lambda info: info.n_bytes), Expected.BASE_TENSOR_SIZES),
                 Check.ints_equal("tensors.of.offsets", mapList(placed.tensors, lambda info: info.data_offset), Expected.BASE_TENSOR_OFFSETS),
             ]
-        case Error(message=problem):
+        case Failure(error=problem):
             return [Check.failed("tensors.of", problem)]
 
 
@@ -225,7 +225,7 @@ def alignment_case(fixture):
     match Tensors.alignment_of(file.fields):
         case Success(value=alignment):
             return Check.equal(fixture.name + ".declared_alignment", alignment, ati(fixture.header, 3))
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(fixture.name + ".declared_alignment", problem)
 
 
@@ -234,7 +234,7 @@ def record_cases():
     match Chain.first_or_error(fixtures(), "the suite has no fixtures"):
         case Success(value=base):
             return record_checks(base)
-        case Error(message=problem):
+        case Failure(error=problem):
             return [Check.failed("record", problem)]
 
 
@@ -264,7 +264,7 @@ def first_value_type():
     match listGet(Constants.VALUE_TYPES, 0):
         case Success(value=kind):
             return kind
-        case Error(message=_problem):
+        case Failure(error=_problem):
             return Constants.ValueType(id=0 - 1, name="")
 
 
@@ -273,7 +273,7 @@ def first_quant_type():
     match listGet(Constants.QUANT_TYPES, 0):
         case Success(value=quant):
             return quant
-        case Error(message=_problem):
+        case Failure(error=_problem):
             return Constants.QuantType(id=0 - 1, name="", block=0, size=0)
 
 
@@ -282,7 +282,7 @@ def parsed_value(file, entry):
     match listGet(file.fields, entry):
         case Success(value=field):
             return field.value
-        case Error(message=_problem):
+        case Failure(error=_problem):
             return Values.Value(kind="", item_kind="", i=0, f=0.0, s="", items=[])
 
 
@@ -291,7 +291,7 @@ def parsed_tensor(file):
     match listGet(file.tensors, 0):
         case Success(value=info):
             return info
-        case Error(message=_problem):
+        case Failure(error=_problem):
             return Tensors.TensorInfo(name="", type="", type_id=0, dims=[], n_elements=0, n_bytes=0, data_offset=0)
 
 
@@ -306,7 +306,7 @@ def signed_case(tag, word, is_swapped):
     match Values.value_at(word, 0, "int64", is_swapped):
         case Success(value=sized):
             return cell_case(tag, Reader.Field(offset=0, name=tag, value=sized.value), "int64", [Expected.INT64_MIN], [], [], [])
-        case Error(message=problem):
+        case Failure(error=problem):
             return Check.failed(tag, problem)
 
 

@@ -13,7 +13,7 @@ use osprey_ast::{Expr, MatchArm, Pattern, Stmt, TypeExpr};
 /// column, so they are the one constructor pattern whose binders stay in
 /// `fields` in both flavors.
 const RESULT_OK: &str = "Success";
-const RESULT_ERR: &str = "Error";
+const RESULT_ERR: &str = "Failure";
 
 pub(crate) fn is_result_ctor(name: &str) -> bool {
     name == RESULT_OK || name == RESULT_ERR
@@ -29,6 +29,14 @@ pub(crate) fn is_result_ctor(name: &str) -> bool {
 /// no field did ([TYPE-UNION-POSITIONAL], [FLAVOR-LOWER-CONTRACT]).
 pub(crate) fn ctor_pattern(name: String, binders: Vec<String>) -> Pattern {
     if is_result_ctor(&name) {
+        if binders.as_slice() == ["_"] {
+            let field = if name == RESULT_OK { "value" } else { "error" };
+            return Pattern::Constructor {
+                name,
+                fields: vec![field.to_string()],
+                sub_patterns: vec![Pattern::Wildcard],
+            };
+        }
         return Pattern::Constructor {
             name,
             fields: binders,
@@ -115,8 +123,8 @@ pub(crate) fn result_default(scrutinee: Expr, fallback: Expr) -> Expr {
             MatchArm {
                 pattern: Pattern::Constructor {
                     name: RESULT_ERR.to_string(),
-                    fields: Vec::new(),
-                    sub_patterns: Vec::new(),
+                    fields: vec!["error".to_string()],
+                    sub_patterns: vec![Pattern::Wildcard],
                 },
                 body: fallback,
             },

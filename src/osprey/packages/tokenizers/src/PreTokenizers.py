@@ -654,7 +654,7 @@ def bytelevel_raw(text) -> Result[list[int], str]:
     cps = text_cps(text)
     st = fold(range(len(cps)), Octets(octets=[], bad=-1), lambda acc, i: octet_step(acc, cps, i))
     if st.bad >= 0:
-        return Error(message="character " + toString(unwrap_or(listGet(cps, st.bad), -1)) + " is not a byte-level symbol")
+        return Failure(error="character " + toString(unwrap_or(listGet(cps, st.bad), -1)) + " is not a byte-level symbol")
     else:
         return Success(value=st.octets)
 

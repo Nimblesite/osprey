@@ -10,7 +10,7 @@ type Box = { items: List<Item>, note: string }
 
 fn shown(box) = match listGet(box.items, 0) {
     Success { value } => "${value.name}:${value.size}"
-    Error(_) => "none"
+    Failure(_) => "none"
 }
 
 fn store(box) = box { items: [Item { name: "notes", size: 3 }] }

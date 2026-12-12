@@ -24,7 +24,7 @@ function exitOf(command) {
       cleanupProcess(started.value);
       return code;
     }
-    case "error":
+    case "failure":
       return -1;
   }
 }
@@ -36,7 +36,7 @@ export function run(repo: string, command: string): Result<string, string> {
   if (code === 0) {
     return Success(output);
   }
-  return Error(output === "" ? `command failed with exit code ${code}` : output);
+  return Failure(output === "" ? `command failed with exit code ${code}` : output);
 }
 
 /** Whether `command` exits 0 inside `repo`, for checks whose output does not matter. */
@@ -45,7 +45,7 @@ export function succeeds(repo: string, command: string) {
   switch (outcome.kind) {
     case "success":
       return true;
-    case "error":
+    case "failure":
       return false;
   }
 }

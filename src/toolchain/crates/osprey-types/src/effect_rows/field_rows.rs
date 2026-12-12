@@ -256,7 +256,7 @@ fn holds_function(ty: &crate::ty::Type) -> bool {
 /// Whether `value` is the `Error` case written out: it holds no function, so
 /// it fits any row.
 fn stores_no_function(value: &Expr) -> bool {
-    matches!(value, Expr::TypeConstructor { name, .. } if name == crate::ty::names::ERROR)
+    matches!(value, Expr::TypeConstructor { name, .. } if name == crate::ty::names::FAILURE)
 }
 
 fn declaration_error(

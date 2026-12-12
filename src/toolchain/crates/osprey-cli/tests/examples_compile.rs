@@ -133,7 +133,7 @@ effect ArithmeticFailure {
 
 fn addPreservingError(a, b) = match checkedAdd(a, b) {
     Success { value } => Success { value: value }
-    Error { message } => perform ArithmeticFailure.raise(message)
+    Failure { error: message } => perform ArithmeticFailure.raise(message)
 }
 
 print(toString(addPreservingError(9223372036854775807, 1)))
@@ -147,7 +147,7 @@ effect ArithmeticFailure
 
 addPreservingError a b = match checkedAdd a b
     Success value => Success(value = value)
-    Error message => perform ArithmeticFailure.raise message
+    Failure message => perform ArithmeticFailure.raise message
 
 print (toString (addPreservingError 9223372036854775807 1))
 ",

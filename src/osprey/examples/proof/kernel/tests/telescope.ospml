@@ -67,7 +67,7 @@ module TelescopeTests
 
     formerOutcome (ty) = match Inductive::declare (Environment::empty (), Decl(name = "InvalidFormer", params = [], ty = ty, body = Axiom), [], 0)
         Success _ => "accepted"
-        Error message => message
+        Failure message => message
 
     (** The public lowering: a two-parameter family nested in a checked
         container keeps both arguments, lifts a variable under an inner
@@ -89,7 +89,7 @@ module TelescopeTests
 
     nestMatches (child, expected) = match Nesting::lower (boxEnv (), [nestFormer ()], [nestCtor (child)], 2)
         Success lowered => matchingNest (lowered.loweredNests, expected)
-        Error message =>
+        Failure message =>
             check "nested lowering succeeds" "no error" message
             false
 
@@ -99,11 +99,11 @@ module TelescopeTests
 
     nestVerdict (child) = match Nesting::lower (boxEnv (), [nestFormer ()], [nestCtor (child)], 2)
         Success _ => "accepted"
-        Error message => message
+        Failure message => message
 
     boxEnv () = match Inductive::declare (Environment::empty (), boxFormer (), [boxCtor ()], 1)
         Success env => env
-        Error message =>
+        Failure message =>
             check "the Box family declares" "no error" message
             Environment::empty ()
 

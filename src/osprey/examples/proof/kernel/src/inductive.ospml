@@ -52,23 +52,23 @@ module Inductive
     (** `ok` when `holds`, else the refusal `why`. *)
     whenHolds (holds, ok, why) = match holds
         true => Success(value = ok)
-        false => Error(message = why)
+        false => Failure(error = why)
 
     (** `pick` of the item at `i`, or `instead` when `i` is out of range. *)
     picked (items, i, pick, instead) = match listGet (items, i)
         Success x => pick x
-        Error _ => instead
+        Failure _ => instead
 
     (** The first item whose `pick` is `name`, or the refusal `missing`. *)
     named (items, name, pick, missing) = match items
-        [] => Error(message = missing)
+        [] => Failure(error = missing)
         [first, ...rest] => match pick first == name
             true => Success(value = first)
             false => named (rest, name, pick, missing)
 
     (** The first item, or the refusal `missing` when there is none. *)
     headOf (items, missing) = match items
-        [] => Error(message = missing)
+        [] => Failure(error = missing)
         [first, ..._] => Success(value = first)
 
     (** Check the families `formers` with `params` shared parameters and
@@ -85,7 +85,7 @@ module Inductive
 
     formersFrom (env, formers, params) = match formers
         [first, ...rest] => firstRead (env, first, rest, params, Telescope::peel (env, first.ty))
-        [] => Error(message = "an inductive block with no family")
+        [] => Failure(error = "an inductive block with no family")
 
     sortedDecls (env, decls) = each (decls, true, \(_, decl) => Terms::upon (Infer::sort (env, [], decl.ty), \_ => Success(value = true)))
 
@@ -95,7 +95,7 @@ module Inductive
 
     firstSorted (env, first, rest, params, peeled, result) = match result
         Sort level => groupRead (env, first, rest, GroupRead(groupFormer = Former(formerParams = Telescope::outer (peeled.peeledBinders, params), formerSort = level), groupLevels = first.params, groupFamilies = [FamilyRead(readName = first.name, readIndices = Telescope::inner (peeled.peeledBinders, params))]))
-        _ => Error(message = "not a type former: `${first.name}` does not end in a sort")
+        _ => Failure(error = "not a type former: `${first.name}` does not end in a sort")
 
     (** The group's parameter count, shared by every family. *)
     paramCount (group) = listLength group.groupFormer.formerParams
@@ -118,7 +118,7 @@ module Inductive
 
     familyLeveled (env, group, former, found, indices, result) = match result
         Sort level => whenHolds (Telescope::sameDomains (env, found, group.groupFormer.formerParams) && Levels::equal level group.groupFormer.formerSort, FamilyRead(readName = former.name, readIndices = indices), "`${former.name}` does not share `${headName (group)}'s parameters and result universe")
-        _ => Error(message = "not a type former: `${former.name}` does not end in a sort")
+        _ => Failure(error = "not a type former: `${former.name}` does not end in a sort")
 
     headName (group) = picked (group.groupFamilies, 0, \family => family.readName, "the group")
 
@@ -149,7 +149,7 @@ module Inductive
 
     headSpine (group, ctor, spine) = match spine.spineHead
         Const name levels => headNamed (group, ctor, name, levels)
-        _ => Error(message = "constructor `${ctor.name}` must end in a family of the group applied to its parameters")
+        _ => Failure(error = "constructor `${ctor.name}` must end in a family of the group applied to its parameters")
 
     headNamed (group, ctor, name, levels) = Terms::upon (familyNamed (group, name), \family => namedHead (group, ctor, family, levels))
 
@@ -171,7 +171,7 @@ module Inductive
 
     shapeResult (group, family, ctor, peeled, reads) = match occurrence (group, listLength peeled.peeledBinders, peeled.peeledRest)
         Success found => resulted (group, family, ctor, peeled, reads, found)
-        Error message => Error(message = "constructor `${ctor.name}` must end in `${family.readName}` applied to its parameters: ${message}")
+        Failure message => Failure(error = "constructor `${ctor.name}` must end in `${family.readName}` applied to its parameters: ${message}")
 
     resulted (group, family, ctor, peeled, reads, found) = whenHolds (found.foundFamily.readName == family.readName, [Shape(shapeName = ctor.name, shapeFields = groupFields (group, peeled), shapeIndices = found.foundIndices, shapeProofs = mapList (reads, \field => field.fieldProof), shapeOccurs = mapList (reads, \field => field.fieldOccurs))], "constructor `${ctor.name}` must end in `${family.readName}` applied to its parameters")
 
@@ -208,12 +208,12 @@ module Inductive
         other => positiveEnd (family, ctor, occurrence (group, depth, other))
 
     positivePi (env, group, family, ctor, depth, domain, body) = match mentionsGroup (group, domain)
-        true => Error(message = "non-positive occurrence of `${culprit (group.groupFamilies, domain)}` in constructor `${ctor.name}`")
+        true => Failure(error = "non-positive occurrence of `${culprit (group.groupFamilies, domain)}` in constructor `${ctor.name}`")
         false => Terms::upon (positive (env, group, family, ctor, satAdd depth 1, Reduce::whnf (env, body)), \_inner => Success(value = 2))
 
     positiveEnd (family, ctor, found) = match found
         Success _ => Success(value = 1)
-        Error message => Error(message = "invalid occurrence of `${family.readName}` in constructor `${ctor.name}`: ${message}")
+        Failure message => Failure(error = "invalid occurrence of `${family.readName}` in constructor `${ctor.name}`: ${message}")
 
     (** `term`, under `depth` binders whose outermost are the group's
         parameters, is a family of the group at the group's universe
@@ -223,7 +223,7 @@ module Inductive
 
     occurrenceIn (group, depth, spine) = match spine.spineHead
         Const name levels => occurrenceNamed (group, depth, spine, familyNamed (group, name), levels)
-        _ => Error(message = "the head is not the family")
+        _ => Failure(error = "the head is not the family")
 
     occurrenceNamed (group, depth, spine, found, levels) = Terms::upon (found, \family => occurrenceHead (group, depth, spine, family, Terms::equalLevels (levels, levelsOf group)))
 
@@ -232,7 +232,7 @@ module Inductive
     occurrenceArgs (group, depth, args, family) = Terms::upon (whenHolds (Terms::equalAll (Terms::prefix (args, paramCount group), Terms::vars (satSub depth (paramCount group), paramCount group)), true, "the parameters are not passed through unchanged"), \_ => occurrenceIndices (group, Terms::suffix (args, paramCount group), family))
 
     occurrenceIndices (group, indices, family) = match anyOf (indices, \index => mentionsGroup (group, index))
-        true => Error(message = "an index mentions the family")
+        true => Failure(error = "an index mentions the family")
         false => Success(value = Found(foundFamily = family, foundIndices = indices))
 
     (** The recursors' shared specification: they eliminate into every
@@ -353,7 +353,7 @@ module Inductive
         Success former => match d < nOrig
             true => pick former
             false => aux
-        Error _ => "?"
+        Failure _ => "?"
 
     recursorName (spec, d, nOrig) = ownedOrAux (spec, d, nOrig, \former => former.formerRec, auxRecName (spec, d, nOrig))
 
@@ -380,10 +380,10 @@ module Inductive
     checked (env, block, family, claimed, lowered) = Terms::upon (derive (env, lowered.loweredFormers, lowered.loweredCtors, family.familyParams, claimedElim (block.formers, claimed)), \spec => Terms::upon (install (env, block.formers, block.ctors, spec, lowered.loweredNests), \installed => agreed (installed, block, spec)))
 
     firstFamily (formers) = match formers
-        [] => Error(message = "an inductive block with no family")
+        [] => Failure(error = "an inductive block with no family")
         [first, ..._] => match first.body
             TypeFormer family => Success(value = family)
-            _ => Error(message = "`${first.name}` is not a type former")
+            _ => Failure(error = "`${first.name}` is not a type former")
 
     firstRecursor (block) = headOf (block.recursors, "an inductive block with no recursor")
 
@@ -414,11 +414,11 @@ module Inductive
     (** The exported body's metadata and printed form against the derived one. *)
     bodyAgrees (env, name, body) = match Environment::find (env, name)
         Success decl => same (name, DeclarationBodies::metadata (body, decl.body), DeclarationBodies::showBody body, DeclarationBodies::showBody decl.body)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     familyAgrees (env, former) = match former.body
         TypeFormer family => bodyAgrees (env, former.name, TypeFormer family)
-        _ => Error(message = "`${former.name}` is not a type former")
+        _ => Failure(error = "`${former.name}` is not a type former")
 
     ctorsAgree (env, ctors) = each (ctors, true, \(_, ctor) => ctorAgrees (env, ctor))
 
@@ -428,7 +428,7 @@ module Inductive
 
     recursorAgrees (env, claimed) = match Environment::find (env, claimed.name)
         Success decl => Terms::upon (same (claimed.name, sameNames (claimed.params, decl.params), "universe parameters [${DeclarationBodies::joined claimed.params}]", "universe parameters [${DeclarationBodies::joined decl.params}]"), \_a => Terms::upon (typeAgrees (claimed, decl), \_b => Terms::upon (same (claimed.name, DeclarationBodies::metadata (claimed.body, decl.body), DeclarationBodies::showBody claimed.body, DeclarationBodies::showBody decl.body), \_c => rulesAgree (claimed, claimed.body, decl.body))))
-        Error message => Error(message = "`${claimed.name}` is not the recursor the kernel derives, `${message}`")
+        Failure message => Failure(error = "`${claimed.name}` is not the recursor the kernel derives, `${message}`")
 
     (** Compare structured facts; text is only the refusal diagnostic. *)
     same (name, agrees, claimed, derived) = whenHolds (agrees, true, "`${name}` as exported claims ${claimed}, the kernel derives ${derived}${collisionNote (claimed, derived)}")
@@ -445,15 +445,15 @@ module Inductive
     rulesAgree (claimed, claimedBody, derivedBody) = match claimedBody
         Recursor mine => match derivedBody
             Recursor theirs => rulesPaired (claimed, mine.elimRules, theirs.elimRules)
-            _ => Error(message = "`${claimed.name}` is not a recursor")
-        _ => Error(message = "`${claimed.name}` is not a recursor")
+            _ => Failure(error = "`${claimed.name}` is not a recursor")
+        _ => Failure(error = "`${claimed.name}` is not a recursor")
 
     rulesPaired (claimed, rules, derived) = match rules
         [] => whenHolds (isEmpty derived, true, "`${claimed.name}` has fewer rules than constructors")
         [first, ...rest] => rulePaired (claimed, first, rest, derived)
 
     rulePaired (claimed, first, rest, derived) = match derived
-        [] => Error(message = "`${claimed.name}` has more rules than constructors")
+        [] => Failure(error = "`${claimed.name}` has more rules than constructors")
         [mine, ...more] => Terms::upon (ruleAgrees (claimed, first, mine), \_ok => rulesPaired (claimed, rest, more))
 
     ruleAgrees (claimed, rule, derived) = agreesAsTerm ("`${claimed.name}`'s rule for `${rule.ruleCtor}` as exported is", rule.ruleRhs, derived.ruleRhs)

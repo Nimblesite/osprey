@@ -143,7 +143,7 @@ VoidCallback? hitTest(Node node) {
     final VoidCallback? hit = hitTest(child);
     return switch (hit) {
       Success(value: _) => hit,
-      Error(message: _) => found,
+      Failure(error: _) => found,
     };
   });
 }

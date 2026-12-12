@@ -172,5 +172,5 @@ schema = unwrap_or(listGet(args(), 0), "")
 match readFile(schema):
     case Success(value=source):
         print(model(schema, source))
-    case Error(message=problem):
+    case Failure(error=problem):
         print(f"error: cannot read {schema}: {problem}")

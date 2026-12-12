@@ -1,6 +1,6 @@
 (** #507: General self-tail recursion lowers to a constant-stack loop with
     per-iteration ARC cleanup across live locals, swapped managed parameters,
-    aliased parameters, and early Error returns. *)
+    aliased parameters, and early Failure returns. *)
 
 scan (xs, i, acc, tag: string) = match i >= listLength xs
     true => Success(value = acc)
@@ -9,7 +9,7 @@ scan (xs, i, acc, tag: string) = match i >= listLength xs
         x = listGet xs i ?: 0.0
         match length frame > 0
             true => scan (xs, satAdd i 1, acc + x, tag)
-            false => Error(message = "unreachable")
+            false => Failure(error = "unreachable")
 
 swapLoop (a, b: string, n) = match n <= 0
     true => "${a}:${b}"
@@ -25,7 +25,7 @@ earlyErr (xs, i, acc) = match i >= listLength xs
         v = listGet xs i ?: 0
         item = "n=${toString v}"
         match v < 0
-            true => Error(message = "neg:${item}")
+            true => Failure(error = "neg:${item}")
             false => earlyErr (xs, satAdd i 1, listAppend acc item)
 
 closureLoop (xs, n, acc) = match n == 0
@@ -38,11 +38,11 @@ closureLoop (xs, n, acc) = match n == 0
 xs = mapList (toList (range (0, 20000)), \_ => 1.0)
 total = match scan (xs, 0, 0.0, "loop")
     Success v => v
-    Error _ => -1.0
+    Failure _ => -1.0
 swapped = swapLoop ("left", "right", 10001)
 aliased = aliasLoop ("same", "drop", 2000)
 failed = match earlyErr ([1, 2, -5, 4], 0, [])
     Success ok => ok
-    Error why => why
+    Failure why => why
 closed = listLength (closureLoop ([1, 2, 3], 10000, []))
 print "${toString total}|${swapped}|${aliased}|${failed}|${toString closed}"

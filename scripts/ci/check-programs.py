@@ -110,7 +110,7 @@ def launch(command):
     match spawnProcess(command, ignore):
         case Success(value=handle):
             return handle
-        case Error():
+        case Failure:
             return -1
 
 
@@ -133,7 +133,7 @@ def job_script(kind, i, job):
     match writeFile(f"{WORK}/{kind}-{i}.sh", f"{job.command}\necho $? > {WORK}/{kind}-{i}.code\n"):
         case Success():
             return 0
-        case Error():
+        case Failure:
             return 1
 
 

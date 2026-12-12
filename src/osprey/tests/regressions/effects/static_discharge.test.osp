@@ -75,7 +75,7 @@ let partialValue = exactArithmetic(fn() => {
 
 /// [PATTERN-OR-BODY] A staged operation reads the payload of either variant.
 fn stagedPair(input) = match input {
-    Success { value: n } | Error { message: n } => satAdd(n, perform Pair.second())
+    Success { value: n } | Failure { error: n } => satAdd(n, perform Pair.second())
 }
 
 fn firstOnly() = {
@@ -107,7 +107,7 @@ let stagedValue = exactArithmetic(fn() => {
     }
     let installer = firstOnly()
     let left = stagedPair(Success { value: 3 })
-    let right = stagedPair(Error { message: 9 })
+    let right = stagedPair(Failure { error: 9 })
     "${direct}|${helper}|${installer}|${left}|${right}"
 })
 

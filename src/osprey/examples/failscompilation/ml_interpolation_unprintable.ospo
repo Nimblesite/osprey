@@ -6,7 +6,7 @@
 xs = [mapSet (mapSet (Map ()) "k" 1) "k" 1]
 listLine = "[${xs}]"
 expect xs xs
-expectError (Error(message = \n => n + 1)) (\n => n + 1)
+expectError (Failure(error = \n => n + 1)) (\n => n + 1)
 show1 x = toString x
 show2 x = show1 x
 show3 x = show2 x

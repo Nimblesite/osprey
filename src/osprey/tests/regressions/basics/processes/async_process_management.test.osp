@@ -33,7 +33,7 @@ match result1 {
         awaitAndCleanup(value, "✓ Process completed successfully")
         print("✓ Process resources cleaned up")
     }
-    Error => print("✗ Process spawn failed")
+    Failure { error: _ } => print("✗ Process spawn failed")
 }
 
 // Test 2: Process with different output
@@ -44,7 +44,7 @@ match result2 {
         print("Process 2 spawned successfully")
         awaitAndCleanup(value, "Process 2 finished")
     }
-    Error => print("Process 2 failed")
+    Failure { error: _ } => print("Process 2 failed")
 }
 
 // Test 3: Error handling
@@ -52,7 +52,7 @@ print("--- Test 3: Error Handling ---")
 let result3 = spawnProcess("exit 1", processEventHandler)  // Command that returns exit code 1
 match result3 {
     Success { value } => awaitAndCleanup(value, "Error process returned non-zero exit code")
-    Error => print("✗ Process spawn unexpectedly failed")
+    Failure { error: _ } => print("✗ Process spawn unexpectedly failed")
 }
 
 // Test 4: Result<ProcessHandle> toString conversion
@@ -64,7 +64,7 @@ match result4 {
         let _ = awaitProcess(value)
         cleanupProcess(value)
     }
-    Error => print("Process 4 failed")
+    Failure { error: _ } => print("Process 4 failed")
 }
 
 print("=== Async Process Management Demo Complete ===\nNote: Process output appears via C runtime callbacks during execution")
@@ -76,7 +76,7 @@ fn probeExit(command, accept) = match spawnProcess(command, processEventHandler)
         cleanupProcess(value)
         accept(exitCode)
     }
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// Starts fresh processes so the test asserts real wait and cleanup behavior.
@@ -137,7 +137,7 @@ fn spawnedAndReleased() = match spawnProcess("exit 0", quietEvent) {
         cleanupProcess(value)
         exitCode == 0
     }
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// `clean` plus one when the next spawn exits cleanly and is released.
@@ -183,12 +183,12 @@ fn makeHardLink(target, link) = match (if osName() == "windows" {
         let _freed = runFree(value)
         code == 0
     }
-    Error => false
+    Failure { error: _ } => false
 }
 
 fn linkCountMissing(path) = match linkCount(path) {
     Success => false
-    Error { message } => contains(message, "linkCount")
+    Failure { error: message } => contains(message, "linkCount")
 }
 
 /// [BUILTIN-FILE-LINKS] Each hard link raises every name's count (1 -> 2 -> 3),

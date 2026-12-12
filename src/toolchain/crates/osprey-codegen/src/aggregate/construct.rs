@@ -15,7 +15,7 @@ pub(crate) fn gen_constructor(
     if !cg.is_ctor(name) {
         return Err(CodegenError::unknown(name));
     }
-    if (name == "Success" || name == "Error") && !fields.is_empty() {
+    if (name == "Success" || name == "Failure") && !fields.is_empty() {
         return super::gen_result_ctor(cg, name, fields);
     }
     if name == super::HTTP_RESPONSE {

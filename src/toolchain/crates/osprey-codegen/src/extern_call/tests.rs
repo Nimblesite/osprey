@@ -72,7 +72,7 @@ fn load_tensor_reads_a_host_list_without_the_gpu_surface() {
     // reader, wrapped like readFile: no GpuBuffer is built and copied out.
     let parsed = osprey_syntax::parse_program(
         "let w = loadTensor(\"m.safetensors\", \"w\")\n\
-         let first = match w { Success { value } => listGet(value, 0) ?: 0.0  Error { message } => 0.0 }\n",
+         let first = match w { Success { value } => listGet(value, 0) ?: 0.0  Failure { error: message } => 0.0 }\n",
     );
     assert!(
         parsed.errors.is_empty(),

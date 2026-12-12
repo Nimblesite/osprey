@@ -197,9 +197,9 @@ def validate_axes_go(axes_names, axes, i):
     else:
         name = unwrap_or(listGet(axes_names, i), "")
         if not check_axis_name(name):
-            return Error(message=f"('Invalid name for an axis', '{name}')")
+            return Failure(error=f"('Invalid name for an axis', '{name}')")
         elif find_named(axes, name) < 0:
-            return Error(message=f"Axis {name} is not used in transform")
+            return Failure(error=f"Axis {name} is not used in transform")
         else:
             return validate_axes_go(axes_names, axes, i + 1)
 
@@ -233,7 +233,7 @@ def known_unknown_group(left_positions, axes, lengths, g, acc, group):
     unknown = filterList(group, lambda p: unwrap_or(listGet(lengths, p), 0) == UNKNOWN_AXIS_LENGTH)
     if len(unknown) > 1:
         unknown_axes = map_indexed(unknown, lambda i: unwrap_or(listGet(axes, unwrap_or(listGet(unknown, i), 0)), named("")))
-        return Error(message=f"Could not infer sizes for {format_axes(unknown_axes)}")
+        return Failure(error=f"Could not infer sizes for {format_axes(unknown_axes)}")
     else:
         known = filterList(group, lambda p: unwrap_or(listGet(lengths, p), 0) != UNKNOWN_AXIS_LENGTH)
         return known_unknown_go(left_positions, axes, lengths, g + 1, listAppend(acc, [known, unknown]))
@@ -268,7 +268,7 @@ def recipe_from(left, right, _pattern, _operation, axes_names, ndim):
     if left.has_ellipsis:
         n_other = len(left.composition) - 1
         if ndim < n_other:
-            return Error(message=f"Wrong shape: expected >={n_other} dims. Received {ndim}-dim tensor.")
+            return Failure(error=f"Wrong shape: expected >={n_other} dims. Received {ndim}-dim tensor.")
         else:
             ell_ndim = ndim - n_other
             ell_axes = toList(map(range(ell_ndim), lambda i: named(ELLIPSIS + toString(i))))
@@ -279,7 +279,7 @@ def recipe_from(left, right, _pattern, _operation, axes_names, ndim):
             return build_recipe(left_comp, rght_comp, left_idents, right_idents, axes_names)
     else:
         if ndim != len(left.composition):
-            return Error(message=f"Wrong shape: expected {len(left.composition)} dims. Received {ndim}-dim tensor.")
+            return Failure(error=f"Wrong shape: expected {len(left.composition)} dims. Received {ndim}-dim tensor.")
         else:
             return build_recipe(composition_axes(left), composition_axes(right), left.identifiers, right.identifiers, axes_names)
 
@@ -293,16 +293,16 @@ def build_recipe(left_comp, rght_comp, left_idents, right_idents, axes_names):
 def build_recipe_bound(left_assigned, right_assigned, left_idents, right_idents, axes_names):
     axes = right_assigned.axes
     match apply_axes_lengths(axes_names, axes, right_assigned.lengths):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=_):
             return build_recipe_known(left_assigned, right_assigned, left_idents, right_idents, axes, mark_axes_go(axes_names, axes, right_assigned.lengths, 0), name2pos_of(axes_names, axes))
 
 
 def build_recipe_known(left_assigned, right_assigned, left_idents, right_idents, axes, lengths, name2pos):
     match known_unknown_checked(left_assigned.positions, axes, lengths):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             left_flat = flatten(left_assigned.positions)
             right_flat = flatten(right_assigned.positions)
@@ -331,7 +331,7 @@ def prepare(pattern, operation, axes_names, ndim):
         match result:
             case Success(value=recipe):
                 return f"permutation={toString(recipe.axes_permutation)} first_reduced_axis={recipe.first_reduced_axis}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -346,15 +346,15 @@ def prepare(pattern, operation, axes_names, ndim):
     ```
     """
     match split(pattern, "->"):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             return prepare_parts(value, pattern, operation, axes_names, ndim)
 
 
 def prepare_parts(parts, pattern, operation, axes_names, ndim):
     if len(parts) != 2:
-        return Error(message=unpack_error(len(parts)))
+        return Failure(error=unpack_error(len(parts)))
     else:
         return prepare_left(parts, pattern, operation, axes_names, ndim)
 
@@ -362,8 +362,8 @@ def prepare_parts(parts, pattern, operation, axes_names, ndim):
 def parsed(text, then):
     """`then` applied to the parsed form of `text`, or the parse's own error."""
     match parse(text, False, False):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             return then(value)
 
@@ -380,9 +380,9 @@ def prepare_right(left, rght_str, pattern, operation, axes_names, ndim):
 def prepare_checked(left, right, pattern, operation, axes_names, ndim):
     """The agreement checks, then `recipe_from`."""
     if not left.has_ellipsis and right.has_ellipsis:
-        return Error(message=f"Ellipsis found in right side, but not left side of a pattern {pattern}")
+        return Failure(error=f"Ellipsis found in right side, but not left side of a pattern {pattern}")
     elif left.has_ellipsis and left.has_ellipsis_parenthesized:
-        return Error(message=f"Ellipsis inside parenthesis in the left side is not allowed: {pattern}")
+        return Failure(error=f"Ellipsis inside parenthesis in the left side is not allowed: {pattern}")
     elif operation == "rearrange":
         return check_rearrange(left, right, pattern, operation, axes_names, ndim)
     elif operation == "repeat":
@@ -390,13 +390,13 @@ def prepare_checked(left, right, pattern, operation, axes_names, ndim):
     elif is_reduction(operation):
         return check_reduce(left, right, pattern, operation, axes_names, ndim)
     else:
-        return Error(message=f"Unknown reduction {operation}. Expect one of {REDUCTION_TEXT}.")
+        return Failure(error=f"Unknown reduction {operation}. Expect one of {REDUCTION_TEXT}.")
 
 
 def check_rearrange(left, right, pattern, operation, axes_names, ndim):
     """Rearrange agreement: no non-unitary anonymous axes, and identical identifiers."""
     if left.has_non_unitary_anonymous_axes or right.has_non_unitary_anonymous_axes:
-        return Error(message="Non-unitary anonymous axes are not supported in rearrange (exception is length 1)")
+        return Failure(error="Non-unitary anonymous axes are not supported in rearrange (exception is length 1)")
     else:
         return check_diff(left, right, pattern, operation, axes_names, ndim, symmetric_difference(left.identifiers, right.identifiers), "Identifiers only on one side of expression (should be on both)")
 
@@ -408,7 +408,7 @@ def check_repeat(left, right, pattern, operation, axes_names, ndim):
 
 def check_repeat_diff(left, right, pattern, operation, axes_names, ndim, diff):
     if len(diff) > 0:
-        return Error(message=f"Unexpected identifiers on the left side of repeat: {format_axes(diff)}")
+        return Failure(error=f"Unexpected identifiers on the left side of repeat: {format_axes(diff)}")
     else:
         return check_repeat_size(left, right, pattern, operation, axes_names, ndim)
 
@@ -416,7 +416,7 @@ def check_repeat_diff(left, right, pattern, operation, axes_names, ndim, diff):
 def check_repeat_size(left, right, pattern, operation, axes_names, ndim):
     without_size = filterList(right.identifiers, lambda ax: ax.kind == "named" and not axis_in_idents(left.identifiers, ax) and not listContains(axes_names, ax.name))
     if len(without_size) > 0:
-        return Error(message=f"Specify sizes for new axes in repeat: {format_axes(without_size)}")
+        return Failure(error=f"Specify sizes for new axes in repeat: {format_axes(without_size)}")
     else:
         return recipe_from(left, right, pattern, operation, axes_names, ndim)
 
@@ -429,7 +429,7 @@ def check_reduce(left, right, pattern, operation, axes_names, ndim):
 def check_diff(left, right, pattern, operation, axes_names, ndim, diff, message):
     """Reject a non-empty identifier difference, else build the recipe."""
     if len(diff) > 0:
-        return Error(message=f"{message}: {format_axes(diff)}")
+        return Failure(error=f"{message}: {format_axes(diff)}")
     else:
         return recipe_from(left, right, pattern, operation, axes_names, ndim)
 

@@ -39,13 +39,13 @@ module NaturalLiteralTests
 
     literal (text) = match Naturals::parse text
         Success value => NatLit value
-        Error message =>
+        Failure message =>
             check "the literal fixture reads" "success" message
             NatLit (Naturals::zero ())
 
     natEnv () = match Export::read (Fixtures::natAddComm ())
         Success items => firstBlock items
-        Error message => failed message
+        Failure message => failed message
 
     firstBlock (items) = match items
         [item, ..._] => blockEnvironment item
@@ -54,7 +54,7 @@ module NaturalLiteralTests
     blockEnvironment (item) = match item
         Group block => match Inductive::add (Environment::empty (), block)
             Success env => env
-            Error message => failed message
+            Failure message => failed message
         _ => failed "the first item must be the checked Nat block"
 
     failed (message) =

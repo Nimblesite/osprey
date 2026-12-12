@@ -9,7 +9,7 @@ fn approved(work) = {
 /// A stub: declines every charge, as a bank does for an expired card.
 fn declined(work) = {
     handle Payments {
-        charge _card _cents => Error { message: "card expired" }
+        charge _card _cents => Failure { error: "card expired" }
     }
     work()
 }

@@ -90,7 +90,7 @@ fn the_reader_rendering_gives_a_declared_record_its_name_and_its_row() {
 fn a_partially_resolved_type_renders_its_proven_part_with_holes_for_the_rest() {
     // `fn bothArms(f) = if f { Success { value: 1 } } else { Error { .. } }`
     // infers `Result<int, e0>`: the payload is PROVEN, the error side is
-    // free because `Error { message }` unifies with whichever error type
+    // free because `Failure { error: message }` unifies with whichever error type
     // the call site supplies. Tooling had only two moves — render `t6`, an
     // unstable private name, or fall back to `Unit` — and it chose `Unit`,
     // a positive claim the checker itself refutes with

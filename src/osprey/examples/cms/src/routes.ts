@@ -17,8 +17,8 @@ export function asset(config: Config, res: Response, name: string, type: string)
   switch (text.kind) {
     case "success":
       return res.type(type).send(text.value);
-    case "error":
-      return failed(res, text.message);
+    case "failure":
+      return failed(res, text.error);
   }
 }
 
@@ -32,8 +32,8 @@ function checked(config: Config, res, path, work) {
   switch (safe.kind) {
     case "success":
       return work(safe.value);
-    case "error":
-      return problem(res, 400, safe.message);
+    case "failure":
+      return problem(res, 400, safe.error);
   }
 }
 
@@ -43,7 +43,7 @@ export function withPath(config: Config, req: Request, res: Response, work: (pat
   switch (given.kind) {
     case "success":
       return checked(config, res, given.value, work);
-    case "error":
+    case "failure":
       return problem(res, 400, "path is required");
   }
 }
@@ -52,8 +52,8 @@ function saving(res, path, outcome) {
   switch (outcome.kind) {
     case "success":
       return res.json(savedJson(path, outcome.value));
-    case "error":
-      return failed(res, outcome.message);
+    case "failure":
+      return failed(res, outcome.error);
   }
 }
 
@@ -66,7 +66,7 @@ export function opened(config: Config, res: Response, path) {
   switch (text.kind) {
     case "success":
       return res.type(TEXT).send(text.value);
-    case "error":
+    case "failure":
       return problem(res, 404, `${path} does not exist`);
   }
 }
@@ -93,7 +93,7 @@ function sent(res: Response, text) {
   switch (text.kind) {
     case "success":
       return res.type(TEXT).send(text.value);
-    case "error":
-      return failed(res, text.message);
+    case "failure":
+      return failed(res, text.error);
   }
 }

@@ -18,7 +18,7 @@ def product_of(a, b, rows, inner, cols):
 
 def misfit(a, b, rows, inner, cols):
     """The first operand whose length disagrees with its stated shape, as the GPU runtime names it."""
-    return Error(message=Errors.product_lengths("left", len(a), rows * inner)) if len(a) != rows * inner else Error(message=Errors.product_lengths("right", len(b), inner * cols))
+    return Failure(error=Errors.product_lengths("left", len(a), rows * inner)) if len(a) != rows * inner else Failure(error=Errors.product_lengths("right", len(b), inner * cols))
 
 
 @static_handler(Storage.Buffer[list[float]])
@@ -41,7 +41,7 @@ class on_host:
     ```
     """
     def build(n, f):
-        return Error(message="Storage.Buffer.build: a negative element count") if n < 0 else Success(value=toList(map(range(n), f)))
+        return Failure(error="Storage.Buffer.build: a negative element count") if n < 0 else Success(value=toList(map(range(n), f)))
 
     def get(b, i):
         return unwrap_or(listGet(b, i), 0.0)

@@ -432,11 +432,11 @@ def decode_utf8(octets, errors):
     ```
     ```output
     Success(h�) Success(h)
-    Error('utf-8' codec can't decode byte sequence at 1) Error(unknown error handler name 'bogus')
+    Failure('utf-8' codec can't decode byte sequence at 1) Failure(unknown error handler name 'bogus')
     ```
     """
     if errors != "replace" and errors != "ignore" and errors != "strict":
-        return Error(message=f"unknown error handler name '{errors}'")
+        return Failure(error=f"unknown error handler name '{errors}'")
     else:
         return decode_chunks(octets, 0, "", errors)
 
@@ -448,8 +448,8 @@ def decode_chunks(octets, i, acc, errors):
         match decode_one(octets, i, errors):
             case Success(value=value):
                 return decode_chunks(octets, value.next, acc + value.text, errors)
-            case Error(message=message):
-                return Error(message=message)
+            case Failure(error=message):
+                return Failure(error=message)
 
 
 def decode_one(octets, i, errors):
@@ -471,7 +471,7 @@ def decode_one(octets, i, errors):
 def ascii_chunk(b, i):
     """A one-byte code point; U+0000 is unrepresentable and errors."""
     if b == 0:
-        return Error(message="cannot decode U+0000: an Osprey string cannot hold NUL")
+        return Failure(error="cannot decode U+0000: an Osprey string cannot hold NUL")
     else:
         return Success(value=Chunk(text=unwrap_or(fromCodePoint(b), "?"), next=i + 1))
 
@@ -552,7 +552,7 @@ def malformed(octets, start, at_byte, errors):
     elif errors == "ignore":
         return Success(value=Chunk(text="", next=end))
     else:
-        return Error(message=f"'utf-8' codec can't decode byte sequence at {start}")
+        return Failure(error=f"'utf-8' codec can't decode byte sequence at {start}")
 
 
 def cmp_text(a, b):

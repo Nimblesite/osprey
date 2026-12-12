@@ -83,7 +83,7 @@ channelRoundTrips () =
 
 match channelRoundTrips ()
     Success value => value
-    Error message => check "setup refused" "none" message
+    Failure message => check "setup refused" "none" message
 
 dbl   = \x => x * 2 
 tri   = \x => x * 3 

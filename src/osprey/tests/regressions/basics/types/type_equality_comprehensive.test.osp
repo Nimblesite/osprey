@@ -97,7 +97,7 @@ fn erasedFeedValue(feed: Feed<any>) = match feed {
 type Parcel<out T> = { held: T }
 fn integerParcel() = Parcel { held: 11 }
 fn erasedParcelValue(parcel: Parcel<any>) = toString(parcel.held)
-fn failedFeed() -> Feed<Result<int, string>> = Feed { supply: Error { message: "kept error" } }
+fn failedFeed() -> Feed<Result<int, string>> = Feed { supply: Failure { error: "kept error" } }
 fn successfulFeed() = Feed { supply: Success { value: 13 } }
 fn erasedResultFeedValue(feed: Feed<Result<any, string>>) = match feed {
     Feed(value) => toString(value)
@@ -113,10 +113,10 @@ fn erasedFeedListValue(feeds) = match feeds {
     _ => "empty"
 }
 fn integerFeedResult() = Success { value: integerFeed() }
-fn failedFeedResult() -> Result<Feed<int>, string> = Error { message: "wrapped error" }
+fn failedFeedResult() -> Result<Feed<int>, string> = Failure { error: "wrapped error" }
 fn erasedFeedResultValue(result) = match result {
     Success { value } => erasedFeedValue(value)
-    Error { message } => message
+    Failure { error: message } => message
 }
 fn covariantErasureCase() = {
     let original = integerFeed()
@@ -127,7 +127,7 @@ fn covariantErasureCase() = {
         erasedFeedValue(Dry) == "dry",
         erasedParcelValue(parcel) == "11",
         parcel.held == 11,
-        erasedResultFeedValue(failedFeed()) == "Error(kept error)",
+        erasedResultFeedValue(failedFeed()) == "Failure(kept error)",
         erasedResultFeedValue(successfulFeed()) == "Success(13)",
         erasedFeedListValue(integerFeedList()) == "7",
         erasedFeedResultValue(integerFeedResult()) == "7",
@@ -165,7 +165,7 @@ fn runGates(gates) = match gates {
     _ => false
 }
 fn anyGateResult() -> Result<Gate<any>, string> = Success { value: anyGate() }
-fn failedGateResult() -> Result<Gate<any>, string> = Error { message: "gate error" }
+fn failedGateResult() -> Result<Gate<any>, string> = Failure { error: "gate error" }
 fn anyGateResults() = [anyGateResult()]
 fn runGateResults(results) = match results {
     [first, ..._rest] => runGateResult(first)
@@ -173,7 +173,7 @@ fn runGateResults(results) = match results {
 }
 fn runGateResult(result) = match result {
     Success { value } => runGate(value)
-    Error { message } => message != "gate error"
+    Failure { error: message } => message != "gate error"
 }
 fn contravariantErasureCase() = {
     let original = anyGate()

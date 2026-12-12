@@ -476,7 +476,7 @@ fn branch_project() -> Result<PathBuf, Box<dyn std::error::Error>> {
     let root = handler_project("python_branch_lines", false)?;
     write(
         &root.join("framework/src/reader.py"),
-        "# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Reader\n__all__ = [\"choose\", \"unused\", \"pick\"]\ndef choose(flag):\n    if flag:\n        return 1\n    else:\n        return 2\ndef unused():\n    return 99\ndef pick(r):\n    match r:\n        case Success(value=v):\n            return v\n        case Error(message=m):\n            return m\n",
+        "# osprey: flavor=python\n# osprey: namespace=fixture\n# osprey: module=Reader\n__all__ = [\"choose\", \"unused\", \"pick\"]\ndef choose(flag):\n    if flag:\n        return 1\n    else:\n        return 2\ndef unused():\n    return 99\ndef pick(r):\n    match r:\n        case Success(value=v):\n            return v\n        case Failure(error=m):\n            return m\n",
     );
     write(
         &root.join("tests/main.py"),

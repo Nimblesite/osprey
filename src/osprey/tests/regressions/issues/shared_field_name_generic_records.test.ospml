@@ -27,12 +27,12 @@ labelOf node = match node
 tabAt<A> : (List<string>, List<Tab<A>>, int) -> List<string>
 tabAt (out, tabs, index) = match listGet tabs index
     Success tab => listAppend out (labelOf tab.child)
-    Error _ => out
+    Failure _ => out
 
 rowAt<A> : (List<string>, List<Row<A>>, int) -> List<string>
 rowAt (out, rows, index) = match listGet rows index
     Success row => listAppend out (labelOf row.child)
-    Error _ => out
+    Failure _ => out
 
 type Act = Go
 

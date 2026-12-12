@@ -387,7 +387,7 @@ pub(crate) fn load_errmsg(cg: &mut Codegen, v: &Value) -> Value {
 pub(crate) fn load_errmsg_str(cg: &mut Codegen, v: &Value) -> Value {
     let raw = load_errmsg(cg, v);
     let isnull = cg.emit_reg(format!("icmp eq i8* {}, null", raw.operand));
-    let fallback = cg.string_constant("Error");
+    let fallback = cg.string_constant("Failure");
     let msg = cg.emit_reg(format!(
         "select i1 {isnull}, i8* {}, i8* {}",
         fallback.operand, raw.operand

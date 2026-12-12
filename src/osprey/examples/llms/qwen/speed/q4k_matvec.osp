@@ -33,22 +33,22 @@ fn block(w, x, r, blk, acc) = {
 fn row(w, x, r) = fold(range(0, 20), toFloat32(0.0), fn(acc, blk) => block(w, x, r, blk, acc))
 fn matvec(w, x) = match gpuIota(17408) {
     Success { value } => value |> gpuMap(fn(r) => row(w, x, r))
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }
 fn products(w, x) = fold(range(0, 120), Success { value: x }, fn(result, _i) => match result {
     Success(_) => matvec(w, x)
-    Error(_) => result
+    Failure(_) => result
 })
 fn report(y) = match gpuGet(y, 0) {
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
     Success { value } => {
         let first = value
         match gpuGet(y, 1) {
-            Error { message } => print(message)
+            Failure { error: message } => print(message)
             Success { value } => {
                 let second = value
                 match gpuGet(y, 17407) {
-                    Error { message } => print(message)
+                    Failure { error: message } => print(message)
                     Success { value } => print("${toFloat(first)} ${toFloat(second)} ${toFloat(value)}")
                 }
             }
@@ -60,14 +60,14 @@ fn main() = {
     run()
 }
 fn run() = match inputs() {
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
     Success { value } => {
         let x = value
         match weights() {
-            Error { message } => print(message)
+            Failure { error: message } => print(message)
             Success { value } => match products(value, x) {
                 Success { value } => report(value)
-                Error { message } => print(message)
+                Failure { error: message } => print(message)
             }
         }
     }

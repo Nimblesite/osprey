@@ -39,7 +39,7 @@ def run(command):
             code = awaitProcess(pid)
             cleanupProcess(pid)
             return code
-        case Error():
+        case Failure:
             return -1
 
 

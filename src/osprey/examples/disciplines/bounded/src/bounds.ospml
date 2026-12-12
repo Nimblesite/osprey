@@ -32,15 +32,15 @@ module Bounds
     span (low, high) = match low
         Success bottom => match high
             Success top => Words::Known (Words::Bound(lo = bottom, hi = top))
-            Error _ => Words::Unknown
-        Error _ => Words::Unknown
+            Failure _ => Words::Unknown
+        Failure _ => Words::Unknown
 
     numbers (results) = foldList (results, Words::Present [], absorb)
 
     absorb (found, result) = match found
         Words::Present values => match result
             Success value => Words::Present (listAppend (values, value))
-            Error _ => Words::Missing
+            Failure _ => Words::Missing
         Words::Missing => Words::Missing
 
     lowest (values) = foldList (values, head (values), \(low, value) => min low value)

@@ -1,2 +1,2 @@
-7:0: constructor `Error` has no field `text`
-7:0: constructor `Error` requires field `message`
+7:0: constructor `Failure` has no field `text`
+7:0: constructor `Failure` requires field `error`

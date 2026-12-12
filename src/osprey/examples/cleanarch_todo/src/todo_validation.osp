@@ -31,7 +31,7 @@ module TodoValidation {
     /// Blank means Grey; anything else must be a colour Colour.From accepts.
     fn colourProblems(colour) = match TodoDomain::colourFrom(TodoDomain::colourOr(colour, TodoDomain::grey())) {
         Success _ => []
-        Error { message } => [message]
+        Failure { error: message } => [message]
     }
 
     fn problemWhen(broken, message) = match broken {

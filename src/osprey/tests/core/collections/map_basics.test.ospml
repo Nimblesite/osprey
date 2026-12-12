@@ -12,10 +12,10 @@ valueOr (m, key, fallback) = mapGet m key ?: fallback
 (** The int bound to `key` in `m`, or -999 when the key is absent. *)
 intAtKey (m, key) = valueOr (m, key, (0 - 999))
 
-(** True when mapGet answers Error for `key` with the exact "mapGet: key not found" message. *)
+(** True when mapGet answers Failure for `key` with the exact "mapGet: key not found" message. *)
 missingKey (m, key) = match mapGet m key
     Success _value => false
-    Error message => message == "mapGet: key not found"
+    Failure message => message == "mapGet: key not found"
 
 (** mapLength as a first-class value, so answersHold can fold length rows. *)
 lengthOf m = mapLength m
@@ -269,7 +269,7 @@ typedValueRetrievalCase () =
     withoutLeft = mapRemove entries "left"
     absentTitle = match mapGet titles "zzz"
         Success value => value
-        Error message => message
+        Failure message => message
 
     // A string value comes back as its own string, through both spellings the
     // spec calls equivalent, and a missing key still takes the `Error` branch.

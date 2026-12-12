@@ -44,7 +44,7 @@ def shell(folder, command):
             status = awaitProcess(process)
             cleanupProcess(process)
             return f"exit {status}\n" + unwrap_or(readFile(OUTPUT), "")
-        case Error(message=message):
+        case Failure(error=message):
             return f"could not start: {message}"
 
 
@@ -68,8 +68,8 @@ def read_tool(folder, args):
     match readFile(folder + "/" + text_arg(args, "path")):
         case Success(value=content):
             return Success(value=content)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def write_tool(folder, args):
@@ -78,8 +78,8 @@ def write_tool(folder, args):
     match writeFile(path, text_arg(args, "content")):
         case Success(value=written):
             return Success(value=f"wrote {written} bytes to " + text_arg(args, "path") if passed(made) else made)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def coding_agent(model, folder):

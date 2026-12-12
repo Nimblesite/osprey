@@ -38,11 +38,11 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
           let made = Channel(1)\n\
           match made {\n\
             Success { value } => send(value, \"text\")\n\
-            Error { message } => print(message)\n\
+            Failure { error: message } => print(message)\n\
           }\n\
           match made {\n\
             Success { value } => print(\"${recv(value) + 1}\")\n\
-            Error { message } => print(message)\n\
+            Failure { error: message } => print(message)\n\
           }\n\
         }\n");
     assert!(
@@ -58,7 +58,7 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
             send(value, 1)\n\
             send(value, \"two\")\n\
           }\n\
-          Error { message } => print(message)\n\
+          Failure { error: message } => print(message)\n\
         }\n");
     assert!(
         two_element_types.iter().any(|e| e
@@ -85,7 +85,7 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
             let back = recv(value)\n\
             print(\"${listLength(back)}\")\n\
           }\n\
-          Error { message } => print(message)\n\
+          Failure { error: message } => print(message)\n\
         }\n");
     // Pinning is confined to handle VALUES. An immutable constructor still
     // generalizes, and so does a FUNCTION that merely mentions a handle:
@@ -105,9 +105,9 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
           match make(1) {\n\
             Success { value } => match make(1) {\n\
               Success { value: words } => trip(value, words)\n\
-              Error { message } => print(message)\n\
+              Failure { error: message } => print(message)\n\
             }\n\
-            Error { message } => print(message)\n\
+            Failure { error: message } => print(message)\n\
           }\n\
         }\n");
     ok("fn firstOf(ch) = recv(ch)\n\
@@ -118,9 +118,9 @@ fn a_let_bound_channel_or_fiber_is_monomorphic_in_its_element() {
               send(words, \"seven\")\n\
               print(\"${firstOf(ints)} ${firstOf(words)}\")\n\
             }\n\
-            Error { message } => print(message)\n\
+            Failure { error: message } => print(message)\n\
           }\n\
-          Error { message } => print(message)\n\
+          Failure { error: message } => print(message)\n\
         }\n");
 }
 

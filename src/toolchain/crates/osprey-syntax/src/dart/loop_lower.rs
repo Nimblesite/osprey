@@ -219,7 +219,7 @@ impl Lowerer<'_> {
                         },
                     },
                     MatchArm {
-                        pattern: Pattern::Wildcard,
+                        pattern: super::lower_forms::failure_wildcard(),
                         body: self.outcome(body, Flow::Break.code(), None),
                     },
                 ],

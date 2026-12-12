@@ -24,7 +24,7 @@ fn isDigitByte(value) = value >= zero() && value <= nine()
 /// Is the byte at index i an ASCII digit? End-of-input (Error) is "no".
 fn isDigitAt(s, i) = match byteAt(s, i) {
     Success { value } => isDigitByte(value)
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// Accumulate the digit run starting at i. acc carries the value built so far;
@@ -35,7 +35,7 @@ fn scanInt(s, i, acc) = match byteAt(s, i) {
         true  => scanInt(s, (i + 1) , (acc * 10 + value - zero()) )
         false => acc
     }
-    Error => acc
+    Failure { error: _ } => acc
 }
 
 /// Index of the first byte at or after i that is NOT a digit (where the token
@@ -75,7 +75,7 @@ report("scan", fn() => scanInt(mixed, 0, 0))             // 12345
 report("end", fn() => scanEnd(mixed, 0))                 // 5 (index of 'a')
 exactArithmetic(fn() => match byteAt(mixed, scanEnd(mixed, 0)) {        // proves we stopped at 'a'
     Success { value }   => print("stopByte=${value}\n")   // 97 == 'a'
-    Error => print("stopByte FAILED\n")
+    Failure { error: _ } => print("stopByte FAILED\n")
 }
 )
 
@@ -103,9 +103,9 @@ print("=== Scan Complete ===\n")
 fn tokensAre(tokens, expected, i) = match listGet(expected, i) {
     Success { want } => match listGet(tokens, i) {
         Success { value } => value == want && tokensAre(tokens, expected, (i + 1))
-        Error => false
+        Failure { error: _ } => false
     }
-    Error => listLength(tokens) == i
+    Failure { error: _ } => listLength(tokens) == i
 }
 
 /// Verifies token boundaries, empty input, and a complete multi-token scan.

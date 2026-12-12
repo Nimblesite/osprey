@@ -9,6 +9,6 @@ fn main() = {
   let ys = safeIf([10, 20, 30], 40, true)
   match safeGet(ys, 0) {
     Success { value } => value
-    _ => 0
+    Failure { error: _ } => 0
   }
 }

@@ -24,7 +24,7 @@ def main():
     match Discovery.named(devices, "Family room TV"):
         case Success(value=tv):
             return Wire.Native(lambda: print(unwrap_or(Cast.cast(tv, "/Users/me/Music/song.mp3", print), "failed")))
-        case Error(message=message):
+        case Failure(error=message):
             return print(message)
 ```
 

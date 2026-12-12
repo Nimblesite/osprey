@@ -92,7 +92,7 @@ print("${(onlySuccess("a")) ?: 0}")
 /// The same shape with the error side pinned BY CONTEXT instead: `parseInt`
 /// returns `Result<int, string>` and the `Error` arm carries a `string`, so
 /// the checker proves the whole type on its own.
-const PINNED_ERROR_SIDE: &str = r#"fn fromBuiltin(f) = if f { parseInt("7") } else { Error { message: "e" } }
+const PINNED_ERROR_SIDE: &str = r#"fn fromBuiltin(f) = if f { parseInt("7") } else { Failure { error: "e" } }
 print("${(fromBuiltin(true)) ?: 0}")
 "#;
 

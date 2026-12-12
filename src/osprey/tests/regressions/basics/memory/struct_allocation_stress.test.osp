@@ -17,10 +17,10 @@ type Kept<T> = { items: List<T> }
 
 fn keepItems(items, keep) = if keep { Kept { items: items } } else { Kept { items: [] } }
 fn keepSuccess(items, ok) = {
-    let selected = if ok { Success { value: 1 } } else { Error { message: "absent" } }
+    let selected = if ok { Success { value: 1 } } else { Failure { error: "absent" } }
     match selected {
         Success => Kept { items: items }
-        Error => Kept { items: [] }
+        Failure { error: _ } => Kept { items: [] }
     }
 }
 

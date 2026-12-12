@@ -47,7 +47,7 @@ def member_at(members, i):
 def header_length(data):
     """The 8-byte little-endian header length, or the Rust crate's error."""
     if len(data) < 8:
-        return Error(message="header too small")
+        return Failure(error="header too small")
     else:
         b3 = unwrap_or(listGet(data, 3), 0)
         b4 = unwrap_or(listGet(data, 4), 0)
@@ -55,11 +55,11 @@ def header_length(data):
         b6 = unwrap_or(listGet(data, 6), 0)
         b7 = unwrap_or(listGet(data, 7), 0)
         if b4 != 0 or b5 != 0 or b6 != 0 or b7 != 0 or b3 > 5:
-            return Error(message="header too large")
+            return Failure(error="header too large")
         else:
             n = b3 * 16777216 + Bytes.le16(data, 0) + Bytes.le_bytes(data, 2, 1) * 65536
             if n > 100000000:
-                return Error(message="header too large")
+                return Failure(error="header too large")
             else:
                 return Success(value=n)
 
@@ -70,8 +70,8 @@ def header_string(data, n):
     match Bytes.read_bytes(data, 8, n):
         case Success(value=value):
             return utf8_of(value)
-        case Error():
-            return Error(message="invalid header length")
+        case Failure:
+            return Failure(error="invalid header length")
 
 
 def utf8_of(bs):
@@ -79,8 +79,8 @@ def utf8_of(bs):
     match Bytes.bytes_to_string(bs):
         case Success(value=value):
             return Success(value=value)
-        case Error(message=message):
-            return Error(message="invalid UTF-8 in header: " + message)
+        case Failure(error=message):
+            return Failure(error="invalid UTF-8 in header: " + message)
 
 
 def load(data):
@@ -98,7 +98,7 @@ def load(data):
         match result:
             case Success(value=file):
                 return f"{len(file.tensors)} tensors, data at {file.data_offset}"
-            case Error(message=m):
+            case Failure(error=m):
                 return m
 
     def run():
@@ -126,8 +126,8 @@ def json_of(data, n, text):
     match JsonParser.parse(text):
         case Success(value=value):
             return build_file(data, n, value)
-        case Error(message=message):
-            return Error(message=BAD_HEADER + message)
+        case Failure(error=message):
+            return Failure(error=BAD_HEADER + message)
 
 
 class Collected:
@@ -139,7 +139,7 @@ class Collected:
 def build_file(data, n, root):
     """Validate the parsed header object against `data` and return a SafeFile."""
     if root.kind != "obj":
-        return Error(message="invalid JSON in header: expected object")
+        return Failure(error="invalid JSON in header: expected object")
     else:
         return collected_of(data, n, root)
 
@@ -179,7 +179,7 @@ def add_tensor(members, i, meta, infos, m):
 def tensor_of(m):
     """A member's value as a TensorInfo, or a JSON error."""
     if m.value.kind != "obj":
-        return Error(message="invalid JSON in header: tensor not an object")
+        return Failure(error="invalid JSON in header: tensor not an object")
     else:
         return dtype_of(m)
 
@@ -202,9 +202,9 @@ def offsets_of(m, dtype, shape):
 def make_info(name, dtype, shape, offsets):
     """Build a TensorInfo, rejecting an unknown dtype or a bad offsets pair."""
     if Dtype.dtype_rank(dtype) < 0:
-        return Error(message="invalid JSON in header: unknown dtype " + dtype)
+        return Failure(error="invalid JSON in header: unknown dtype " + dtype)
     elif len(offsets) != 2:
-        return Error(message="invalid JSON in header: data_offsets not a pair")
+        return Failure(error="invalid JSON in header: data_offsets not a pair")
     else:
         info = TensorInfo(name=name, dtype=dtype, shape=shape, start=unwrap_or(listGet(offsets, 0), 0), end=unwrap_or(listGet(offsets, 1), 0))
         return Success(value=info)
@@ -220,7 +220,7 @@ def member_str(m, name):
     if m.value.kind == "str":
         return Success(value=m.value.s)
     else:
-        return Error(message=BAD_HEADER + name + " not a string")
+        return Failure(error=BAD_HEADER + name + " not a string")
 
 
 def find_member(members, name):
@@ -231,7 +231,7 @@ def find_member(members, name):
 def find_at(members, i, name) -> Result[JsonParser.JsonMember, str]:
     """Scan members from `i` for `name`."""
     if i >= len(members):
-        return Error(message="invalid JSON in header: missing " + name)
+        return Failure(error="invalid JSON in header: missing " + name)
     else:
         m = member_at(members, i)
         if m.name == name:
@@ -248,7 +248,7 @@ def field_ints(v, name):
 def ints_of(value, name):
     """An array of ints as a list, or a JSON error."""
     if value.kind != "arr":
-        return Error(message=BAD_HEADER + name + " not an array")
+        return Failure(error=BAD_HEADER + name + " not an array")
     else:
         return collect_ints(value.items, 0, [])
 
@@ -260,7 +260,7 @@ def collect_ints(items, i, acc):
     else:
         it = unwrap_or(listGet(items, i), JsonParser.jnull())
         if it.kind != "int":
-            return Error(message="invalid JSON in header: array element not an int")
+            return Failure(error="invalid JSON in header: array element not an int")
         else:
             return collect_ints(items, i + 1, listAppend(acc, it.i))
 
@@ -268,7 +268,7 @@ def collect_ints(items, i, acc):
 def string_map(value):
     """A `__metadata__` value as a string map, or a JSON error."""
     if value.kind != "obj":
-        return Error(message="invalid JSON in header: __metadata__ not an object")
+        return Failure(error="invalid JSON in header: __metadata__ not an object")
     else:
         return collect_metadata(value.members, 0, {})
 
@@ -280,7 +280,7 @@ def collect_metadata(members, i, acc):
     else:
         m = member_at(members, i)
         if m.value.kind != "str":
-            return Error(message="invalid JSON in header: metadata value not a string")
+            return Failure(error="invalid JSON in header: metadata value not a string")
         else:
             return collect_metadata(members, i + 1, mapSet(acc, m.name, m.value.s))
 
@@ -295,7 +295,7 @@ def buffer_check(data, n, collected, sorted_infos, end):
     """Check the data exactly covers the file, then return the SafeFile."""
     total = 8 + n + end
     if total != len(data):
-        return Error(message="incomplete metadata, file not fully covered")
+        return Failure(error="incomplete metadata, file not fully covered")
     else:
         file = SafeFile(data=data, data_offset=8 + n, tensors=sorted_infos, metadata=collected.metadata)
         return Success(value=file)
@@ -327,7 +327,7 @@ def validate(data, infos, start):
 def validate_head(data, infos, start, info):
     """Validate the head tensor's offsets and size, then the rest."""
     if info.start != start or info.end < info.start:
-        return Error(message="invalid offset for tensor `" + info.name + "`")
+        return Failure(error="invalid offset for tensor `" + info.name + "`")
     else:
         return validate_size(data, infos, info)
 
@@ -336,13 +336,13 @@ def validate_size(data, infos, info):
     """Check the head tensor's element count and byte size, then the rest."""
     nelems = shape_product(info.shape)
     if nelems < 0:
-        return Error(message="overflow computing buffer size from shape and/or element type")
+        return Failure(error="overflow computing buffer size from shape and/or element type")
     else:
         size = Bytes.checked_mul(nelems, Dtype.dtype_size(info.dtype))
         if size < 0:
-            return Error(message="overflow computing buffer size from shape and/or element type")
+            return Failure(error="overflow computing buffer size from shape and/or element type")
         elif info.end - info.start != size:
-            return Error(message="invalid shape, data type, or offset for tensor")
+            return Failure(error="invalid shape, data type, or offset for tensor")
         else:
             return validate(data, tail(infos), info.end)
 
@@ -469,7 +469,7 @@ def get_tensor(file, name):
             case Success(value=t):
                 values = toString(t.floats) if t.kind == "floats" else toString(t.ints)
                 return f"{t.kind} {values}"
-            case Error(message=m):
+            case Failure(error=m):
                 return m
 
     def run():
@@ -495,7 +495,7 @@ def find_tensor(tensors, name):
 def find_tensor_at(tensors, i, name) -> Result[TensorInfo, str]:
     """Scan tensors from `i` for `name`."""
     if i >= len(tensors):
-        return Error(message="File does not contain tensor " + name)
+        return Failure(error="File does not contain tensor " + name)
     else:
         t = unwrap_or(listGet(tensors, i), TensorInfo(name="", dtype="U8", shape=[], start=0, end=0))
         if t.name == name:
@@ -598,7 +598,7 @@ def get_slice(file, name, first, last):
             case Success(value=t):
                 values = toString(t.floats) if t.kind == "floats" else toString(t.ints)
                 return f"{t.kind} {values}"
-            case Error(message=m):
+            case Failure(error=m):
                 return m
 
     def run():
@@ -620,7 +620,7 @@ def get_slice(file, name, first, last):
 def slice_of(file, info, first, last):
     """The decoded rows first..last of `info`."""
     if len(info.shape) == 0:
-        return Error(message=f"Error during slicing [{first}:{last}] with shape []: more slicing indexes than dimensions in tensor")
+        return Failure(error=f"Error during slicing [{first}:{last}] with shape []: more slicing indexes than dimensions in tensor")
     else:
         d0 = unwrap_or(listGet(info.shape, 0), 0)
         row = intDiv(element_count(info), d0) if d0 > 0 else 0

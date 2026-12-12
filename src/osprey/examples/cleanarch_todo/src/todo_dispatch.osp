@@ -20,9 +20,9 @@ module TodoDispatch {
     /// One attempt. UnhandledExceptionBehaviour's catch is the `Fail` handler ([FAILURE-EXPLICIT]).
     fn attempt(request, principal) = {
         handle Fail {
-            noList id => Error { message: NotFound { kind: "TodoList", id: id } }
-            noItem id => Error { message: NotFound { kind: "TodoItem", id: id } }
-            refuse fault => Error { message: fault }
+            noList id => Failure { error: NotFound { kind: "TodoList", id: id } }
+            noItem id => Failure { error: NotFound { kind: "TodoItem", id: id } }
+            refuse fault => Failure { error: fault }
         }
         Success { value: TodoReplay::inTransaction(fn() => {
             authorize(principal, TodoRequest::accessRules(request))
@@ -61,9 +61,10 @@ module TodoDispatch {
 
     /// UnhandledExceptionBehaviour's log line: only a conflict is unexpected.
     fn logUnhandled(request, outcome) = match outcome {
-        Error { message: Conflict { why } } => perform Log.error(
+        Failure { error: Conflict { why } } => perform Log.error(
             "CleanArchitecture Request: Unhandled Exception for Request ${TodoRequest::requestName(request)}: conflict: ${why}")
-        _ => {}
+        Failure { error: ValidationFault _ | Unauthorized | Forbidden _ | NotFound _ } => {}
+        Success { value: _ } => {}
     }
 
     /// PerformanceBehaviour: a warning when the request took over 500 ms.

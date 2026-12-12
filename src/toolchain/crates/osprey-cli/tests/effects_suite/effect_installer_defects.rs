@@ -240,7 +240,7 @@ fn a_handler_arm_reads_a_mut_cell_into_an_inferred_result_helper() {
         "effect Charge { charge : fn(int) -> int }\n",
         "\n",
         "fn settle(attempt) = match attempt {\n",
-        "    1 => Error { message: \"declined\" }\n",
+        "    1 => Failure { error: \"declined\" }\n",
         "    _ => Success { value: 7 }\n",
         "}\n",
         "\n",
@@ -249,7 +249,7 @@ fn a_handler_arm_reads_a_mut_cell_into_an_inferred_result_helper() {
         "    handle Charge {\n",
         "        charge amount => match settle(attempts) {\n",
         "            Success { value } => value\n",
-        "            Error { message } => 0\n",
+        "            Failure { error: message } => 0\n",
         "        }\n",
         "    }\n",
         "    perform Charge.charge(1)\n",
@@ -264,7 +264,7 @@ fn a_handler_arm_reads_a_mut_cell_into_an_inferred_result_helper() {
     assert_eq!(
         transcript,
         format!(
-            "0\n\n{}\n  11:8  warning: The parameter `amount` of handler `Charge.charge` is never used. Remove it. Only if the operation's signature requires it, rename it `_amount`.\n  11:8  warning: The pattern binding `message` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.\n\n2 warnings (unused-handler-parameter, unused-pattern-binding)\n",
+            "0\n\n{}\n  11:8  warning: The parameter `amount` of handler `Charge.charge` is never used. Remove it. Only if the operation's signature requires it, rename it `_amount`.\n  11:8  warning: The failure payload `message` is never read. Bind it to `_` to discard it.\n\n2 warnings (unused-handler-parameter, unused-result)\n",
             path.display()
         ),
         "the arm did not read the promoted mutable cell"

@@ -382,7 +382,7 @@ takeRatio n =
 (** Result channel: the CALLER, not the handler, treats `Error` as "ask again". *)
 takeChecked n = match perform Payload.checked n
     Success value => value
-    Error _message => takeChecked ((n + 1) )
+    Failure _message => takeChecked ((n + 1) )
 
 (** Three-argument channel: the retry arithmetic lives in the handler. *)
 takeScaled (n, base, step) =
@@ -451,8 +451,8 @@ retryPayloadChannelMatrixCase () =
             checked n =>
                 checkedTrail := channelTag (checkedTrail, "", n)
                 match n
-                    1 => resume (Error(message = "cold"))
-                    2 => resume (Error(message = "warm"))
+                    1 => resume (Failure(error = "cold"))
+                    2 => resume (Failure(error = "warm"))
                     _ => resume (Success(value = 4200))
         takeChecked 1
 
@@ -584,7 +584,7 @@ retryScriptedCandidateMatrixCase () =
     fromSparse = retryRun (\n =>
         match mapGet (sparse, toString n)
             Success value => value
-            Error message => (0 - length message) )
+            Failure message => (0 - length message) )
 
     (** Boundary candidates: zero, minus one, then the smallest accepted value. *)
     fromBoundary = tracedRun (

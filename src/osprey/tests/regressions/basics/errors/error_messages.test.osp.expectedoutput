@@ -38,11 +38,11 @@ listIndex: index 9 of 3
 
 mapKey: mapGet: key not found
 
-toString cursor err = Error(codePointWidth: surrogate is not a scalar)
+toString cursor err = Failure(codePointWidth: surrogate is not a scalar)
 
-toString builtin err = Error(parseInt: invalid integer)
+toString builtin err = Failure(parseInt: invalid integer)
 
-toString user err   = Error(user boom)
+toString user err   = Failure(user boom)
 
 toString ok int     = Success(42)
 

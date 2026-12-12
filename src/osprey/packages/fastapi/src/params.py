@@ -15,7 +15,7 @@ def query_pair(text):
     match indexOf(text, '='):
         case Success(value=index):
             return decode_pair(take(text, index), field_value(text, index))
-        case Error():
+        case Failure:
             return decode_pair(text, '')
 
 def decode_pair(name, encoded):
@@ -39,7 +39,7 @@ def query_pairs(request):
         match Params.query_pairs(request):
             case Success(value=pairs):
                 return f"{len(pairs)} {toString(mapList(pairs, lambda pair: pair.name + '=' + pair.value))}"
-            case Error():
+            case Failure:
                 return "none"
 
     def shown():
@@ -81,7 +81,7 @@ def query_all(request, name):
 def first(values):
     match values:
         case []:
-            return Error(message='Field required')
+            return Failure(error='Field required')
         case [value, *_rest]:
             return Success(value=value)
 
@@ -96,7 +96,7 @@ def query(request, name):
     print(f"[{toString(Params.query(request, 'tag'))}] [{toString(Params.query(request, 'empty'))}] [{toString(Params.query(request, 'gone'))}]")
     ```
     ```output
-    [Success(b)] [Success()] [Error(Field required)]
+    [Success(b)] [Success()] [Failure(Field required)]
     ```
     """
     return andThen(query_all(request, name), lambda values: first(listReverse(values)))
@@ -105,7 +105,7 @@ def header_line(line):
     match indexOf(line, '\r'):
         case Success(value=index):
             return take(line, index)
-        case Error():
+        case Failure:
             return line
 
 def header_values(headers, name):
@@ -139,7 +139,7 @@ def header(request, name):
     print(f"[{toString(Params.header(request, 'X-Token'))}] [{toString(Params.header(request, 'x-token'))}] [{toString(Params.header(request, 'Accept'))}]")
     ```
     ```output
-    [Success(t1)] [Success(t1)] [Error(Field required)]
+    [Success(t1)] [Success(t1)] [Failure(Field required)]
     ```
     """
     return first(header_all(request, name))
@@ -157,7 +157,7 @@ def path(request, name):
     print(f"[{toString(Params.path(request, 'id'))}] [{toString(Params.path(stranger, 'id'))}]")
     ```
     ```output
-    [Success(42)] [Error(mapGet: key not found)]
+    [Success(42)] [Failure(mapGet: key not found)]
     ```
     """
     return mapGet(request.path_params, name)

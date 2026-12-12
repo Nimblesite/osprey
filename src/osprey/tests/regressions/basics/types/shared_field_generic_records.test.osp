@@ -18,12 +18,12 @@ fn labelOf<A>(node: Node<A>) = match node {
 
 fn tabChildAt(tabs: List<Tab<string>>, index) = match listGet(tabs, index) {
     Success { value } => labelOf(value.child)
-    Error => ""
+    Failure { error: _ } => ""
 }
 
 fn rowChildAt(rows: List<Row<string>>, index) = match listGet(rows, index) {
     Success { value } => labelOf(value.child)
-    Error => ""
+    Failure { error: _ } => ""
 }
 
 fn sharedFieldCase() = {

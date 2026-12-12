@@ -67,7 +67,7 @@ const BUILTIN_TYPE_DOCS: [(&str, &str); 16] = [
     ),
     (
         osprey_types::names::RESULT,
-        "`Result<ok, err>` — `Success { value }` or `Error { message }`.",
+        "`Result<ok, err>` — `Success { value }` or `Failure { error: message }`.",
     ),
     (
         osprey_types::names::LIST,

@@ -10,22 +10,22 @@ module Checked
         and the proof must have it. *)
     export theorem (env, name, ty, value) = match Infer::sort (env, [], ty)
         Success _ => proved (env, name, ty, value)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     proved (env, name, ty, value) = match Infer::check (env, [], value, ty)
         Success _ => Environment::add (env, Decl(name = name, params = [], ty = ty, body = Theorem value))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     (** Every declaration of a `lean4export` text, in file order; the first
         rejection stops the file. An inductive block goes through
         `Inductive::add`, which re-derives and compares its every claim. *)
     export exported (env, text) = match Export::read text
         Success items => foldList (items, Success(value = env), \(so_far, item) => itemised (so_far, item))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     itemised (so_far, item) = match so_far
         Success env => itemDeclared (env, item)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     (** One constant through `declare`, one block through the theory. *)
     export itemDeclared (env, item) = match item
@@ -38,7 +38,7 @@ module Checked
 
     declaredIn (env, name) = match Environment::find (env, name)
         Success _ => Success(value = env)
-        Error _ => Error(message = "the export declares no `${name}`")
+        Failure _ => Failure(error = "the export declares no `${name}`")
 
     (** A theorem, definition or opaque from an export is added as what it
         is, with its universe parameters: its statement must be a type and
@@ -56,14 +56,14 @@ module Checked
         Definition value => valued (env, decl, value)
         Opaque value => valued (env, decl, value)
         Axiom => axiom (env, decl)
-        _ => Error(message = "`${decl.name}` is an inductive constant outside its block")
+        _ => Failure(error = "`${decl.name}` is an inductive constant outside its block")
 
     valued (env, decl, value) = match Infer::sort (env, [], decl.ty)
         Success _ => proven (env, decl, value)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     proven (env, decl, value) = match Infer::check (env, [], value, decl.ty)
         Success _ => Environment::add (env, decl)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     axiom (env, decl) = Terms::upon (Infer::sort (env, [], decl.ty), \_ => Environment::add (env, decl))

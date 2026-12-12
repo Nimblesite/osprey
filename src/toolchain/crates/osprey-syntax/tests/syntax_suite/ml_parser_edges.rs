@@ -373,9 +373,9 @@ fn the_result_default_lowers_to_an_exhaustive_result_match() {
             assert_eq!(
                 arms[1].pattern,
                 osprey_ast::Pattern::Constructor {
-                    name: "Error".to_owned(),
-                    fields: Vec::new(),
-                    sub_patterns: Vec::new(),
+                    name: "Failure".to_owned(),
+                    fields: vec!["error".to_owned()],
+                    sub_patterns: vec![osprey_ast::Pattern::Wildcard],
                 }
             );
             assert_eq!(arms[1].body, Expr::Integer(0));

@@ -64,7 +64,7 @@ def checked(name, result, answer):
     match result:
         case Success(value=value):
             return answer(name, value)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, message)
 
 def refused(name, why, result):
@@ -72,7 +72,7 @@ def refused(name, why, result):
     match result:
         case Success(value=_value):
             return Check.failed(name, why)
-        case Error(message=_message):
+        case Failure(error=_message):
             return Check.passed(name)
 
 def result_case(name, result, compare, want):
@@ -84,7 +84,7 @@ def truth_case(name, result, want_error, value_ok, describe):
     match result:
         case Success(value=value):
             return Check.truth(name, not want_error and value_ok(value), describe(value))
-        case Error(message=message):
+        case Failure(error=message):
             return Check.truth(name, want_error, message)
 
 # The drivers every family below runs on: one case per index of an expected table.
@@ -164,7 +164,7 @@ def encode_none_case(enc, i):
     match Core.encode(enc, text(at(Expected.ENC_NONE_TEXTS, i, [])), []):
         case Success(value=value):
             return Check.truth(f"encode.none[{i}]", not want_error, f"got {Unicode.ints_text(value)}")
-        case Error(message=message):
+        case Failure(error=message):
             return Check.truth(f"encode.none[{i}]", want_error and disallowed_token(message) == want_token, message)
 
 def encode_cases(enc):

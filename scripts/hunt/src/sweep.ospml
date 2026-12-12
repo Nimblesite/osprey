@@ -22,13 +22,13 @@ module Sweep
     (** Every program hunted, one Outcome each, in inventory order. *)
     export run (programs, unportable) = match prepare ()
         Success _ => batches (programs, 0, unportable, [])
-        Error message => mapList (programs, \p => Report::failed (p, -1, "cannot create ${RUNS}: ${message}", Inventory::reasonFor (p, unportable)))
+        Failure message => mapList (programs, \p => Report::failed (p, -1, "cannot create ${RUNS}: ${message}", Inventory::reasonFor (p, unportable)))
 
     prepare () = match makeDir "target/hunt"
         Success _ => match makeDir (RUNS)
             Success _ => makeDir (Path::join (RUNS, "log"))
-            failed => failed
-        failed => failed
+            Failure error => Failure(error = error)
+        Failure error => Failure(error = error)
 
     batches (programs, from, unportable, acc) = match from < length programs
         true => batches (programs, satAdd (from, JOBS), unportable, listConcat (acc, batch (programs, from, unportable)))
@@ -41,7 +41,7 @@ module Sweep
     window (programs, from, to, acc) = match from < to
         true => match listGet (programs, from)
             Success p => window (programs, satAdd (from, 1), to, listAppend (acc, p))
-            Error _ => acc
+            Failure _ => acc
         false => acc
 
     start (program, from, programs) = Job(program = program, position = satAdd (indexIn (programs, program, from), 1), spawned = spawnProcess (command program) ignore)
@@ -50,7 +50,7 @@ module Sweep
         Success p => match p == program
             true => from
             false => indexIn (programs, program, satAdd (from, 1))
-        Error _ => from
+        Failure _ => from
 
     // Output goes to the report and log files, so events need no work;
     // process id 0 is never allocated, which makes this cleanup a no-op.
@@ -71,7 +71,7 @@ module Sweep
 
     settle (job, reason) = match job.spawned
         Success pid => collected (job.program, awaitProcess pid, pid, reason)
-        Error message => Report::failed (job.program, -1, "cannot start the hunt: ${message}", reason)
+        Failure message => Report::failed (job.program, -1, "cannot start the hunt: ${message}", reason)
 
     collected (program, code, pid, reason) =
         cleanupProcess pid
@@ -79,8 +79,8 @@ module Sweep
 
     reported (program, code, report, log, reason) = match report
         Success json => Report::outcome (program, code, json, log, reason)
-        Error message => Report::failed (program, code, "no report (${message}): ${Report::lastError log}", reason)
+        Failure message => Report::failed (program, code, "no report (${message}): ${Report::lastError log}", reason)
 
     logText program = match readFile (logOf program)
         Success text => text
-        Error message => "cannot read ${logOf program}: ${message}"
+        Failure message => "cannot read ${logOf program}: ${message}"

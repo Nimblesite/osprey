@@ -218,7 +218,7 @@ module Checks
 
     (** `next` with the integer or offset `found` carries, or the whole `rest` as one unpositioned diagnostic when it holds none. *)
     counted (rest, found, next) = match found
-        Error _ => whole rest
+        Failure _ => whole rest
         Success at => next at
 
     positioned rest = counted (rest, indexOf (rest, ":"), \first => numbered (rest, first))
@@ -231,7 +231,7 @@ module Checks
 
     (** The positioned diagnostic at `at`, once `column`'s integer is read too. *)
     atLine rest column second at = match parseInt (substring (column, 0, second) ?: "")
-        Error _ => whole rest
+        Failure _ => whole rest
         Success where => Diagnostic(code = codeCheck, line = at, column = where, message = trim (drop (column, second + 1)))
 
     whole message = Diagnostic(code = codeCheck, line = -1, column = -1, message = trim message)
@@ -275,7 +275,7 @@ module Signatures
 
     stub imported = match split (imported.name, "::")
         Success parts => piece (parts, imported)
-        Error _ => notScoped imported
+        Failure _ => notScoped imported
 
     piece (parts, imported) = match parts
         [space, title] => checked (space, title, imported)
@@ -301,7 +301,7 @@ module Signatures
     linesOf text = filterList (split (text, "\n") ?: [], \line => !isEmpty (trim line) && !startsWith (trim line, signaturePrefix))
 
     declaration line = match indexOf (line, ":")
-        Error _ => Undeclared "is not a `name : type` signature item"
+        Failure _ => Undeclared "is not a `name : type` signature item"
         Success colon => named (trim (substring (line, 0, colon) ?: ""), trim (drop (line, colon + 1)))
 
     named (name, ty) = match contains name "<"
@@ -312,7 +312,7 @@ module Signatures
         false => Undeclared notFlat
 
     opened (name, ty, close) = match close
-        Error _ => Undeclared notFlat
+        Failure _ => Undeclared notFlat
         Success at => flat (name, ty, at)
 
     flat (name, ty, at) =
@@ -430,10 +430,10 @@ module Tool
 
     exited result = match result
         Success id => awaitProcess id
-        Error _ => -1
+        Failure _ => -1
     content result = match result
         Success text => text
-        Error _ => ""
+        Failure _ => ""
 
     (** `text` as one word for this host's spawner.
     # Examples
@@ -481,7 +481,7 @@ module Checker
         NotRequest why => Replies::internal why
 
     decoded (line) = match jsonDecode line
-        Error _ => NotRequest "the request line is not one JSON object of the checker protocol"
+        Failure _ => NotRequest "the request line is not one JSON object of the checker protocol"
         Success document => requestOf document
     requestOf document =
         source = textAt (document, "module", "source")
@@ -525,7 +525,7 @@ module Checker
         directory = request.cache
         target = directory + "/" + name
         match writeFile (target, erased + stubs)
-            Error why => Replies::internal ("cannot create " + directory + " or write " + target + ": " + why)
+            Failure why => Replies::internal ("cannot create " + directory + " or write " + target + ": " + why)
             Success _ => checked (request, directory, name, target, erased)
 
     checked (request, directory, name, target, erased) =

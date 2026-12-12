@@ -87,7 +87,7 @@ fn channelRoundTrips() = {
 }
 match channelRoundTrips() {
     Success { value } => value
-    Error { message } => check("setup refused", "none", message)
+    Failure { error: message } => check("setup refused", "none", message)
 }
 
 /// --- Lambdas inline ---

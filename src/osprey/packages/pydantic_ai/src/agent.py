@@ -255,9 +255,9 @@ def call_named(a, call, name, i):
                 match t.function(M.args_as_dict(call)):
                     case Success(value=content):
                         return M.ToolReturnPart(tool_name=name, content=content, tool_call_id=M.tool_call_id_of(call))
-                    case Error(message=message):
+                    case Failure(error=message):
                         return M.RetryPromptPart(content=message, tool_name=name, tool_call_id=M.tool_call_id_of(call))
             else:
                 return call_named(a, call, name, i + 1)
-        case Error(message=_m):
+        case Failure(error=_m):
             return M.RetryPromptPart(content=f"Unknown tool name: '{name}'. Available tools: {join(mapList(a.tools, lambda t: t.name), ", ")}", tool_name=name, tool_call_id=M.tool_call_id_of(call))

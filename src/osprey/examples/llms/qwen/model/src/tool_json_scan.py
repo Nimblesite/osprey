@@ -85,7 +85,7 @@ def ending(frame, outermost):
     if outermost and (number or literal):
         return Success(value=())
     else:
-        return Error(message=ToolSchema.violation("json", frame.stage, "the value is incomplete"))
+        return Failure(error=ToolSchema.violation("json", frame.stage, "the value is incomplete"))
 
 
 def enter(stack, byte):
@@ -117,11 +117,11 @@ def object_key(stack, byte, allow_close):
     if byte == ToolJsonFrame.of_char("}") and allow_close and ToolJsonFrame.required_met(last(stack)):
         return Success(value=pop(parents(stack), True))
     elif byte == ToolJsonFrame.of_char("}") and allow_close:
-        return Error(message=ToolSchema.violation("json", "object", f"missing {ToolJsonFrame.first_missing(last(stack))}"))
+        return Failure(error=ToolSchema.violation("json", "object", f"missing {ToolJsonFrame.first_missing(last(stack))}"))
     elif byte == ToolJsonFrame.of_char('"'):
         return Success(value=ToolJsonFrame.ScanStep(stack=replaced(stack, update(last(stack), stage="key", text="", candidates=ToolJsonFrame.key_candidates(last(stack)))), consumed=True))
     else:
-        return Error(message=ToolSchema.violation("json", "object", "expected a quoted key"))
+        return Failure(error=ToolSchema.violation("json", "object", "expected a quoted key"))
 
 
 def pushed(parents, schema):
@@ -133,8 +133,8 @@ def framed(stack, turn):
     match turn:
         case Success(value=value):
             return Success(value=settle(stack, value))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def settle(stack, turn):

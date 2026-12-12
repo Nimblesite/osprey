@@ -100,7 +100,7 @@ def status(text):
     match parseInt(text):
         case Success(value=value):
             return f"ok:{value}"
-        case Error(message=message):
+        case Failure(error=message):
             return "bad"
 
 
@@ -108,8 +108,8 @@ def carried(text, separator):
     match split(text, separator):
         case Success(value=parts):
             return Success(value=join(filterList(parts, lambda part: part != ""), ":"))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 
@@ -136,8 +136,8 @@ def work():
 def main():
     match Check.strictly(work):
         case Success():
-            return None
-        case Error(message=message):
+            return
+        case Failure(error=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
 
@@ -148,8 +148,8 @@ fn polymorphic_closures_aliases_and_shadowing_keep_every_value() {
         &[("main.py", CLOSURES_ALIASES_SHADOWING)],
         "Success(7):Success(9):Success(seven):Success(x):true:5:[tag]\n\
          9:4:42:5:2:10:2:3\n\
-         ok:42:bad:Success(a:b):Error(split: separator must not be empty)\n\
-         Success(20):10:-1:Error(mapGet: key not found)\n",
+         ok:42:bad:Success(a:b):Failure(split: separator must not be empty)\n\
+         Success(20):10:-1:Failure(mapGet: key not found)\n",
     )
     .expect("loaded Python closures run under GC and ARC");
 }
@@ -167,15 +167,15 @@ def doubled(result):
     match result:
         case Success(value=value):
             return Success(value=value * 2)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def status(result):
     match result:
         case Success(value=value):
             return f"ok:{value}"
-        case Error(message=message):
+        case Failure(error=message):
             return "error"
 
 
@@ -183,8 +183,8 @@ def parse_pair(text, separator):
     match split(text, separator):
         case Success(value=parts):
             return Success(value=join(parts, "-"))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def head_of(mapping, key):
@@ -193,10 +193,10 @@ def head_of(mapping, key):
             match listGet(items, 0):
                 case Success(value=first):
                     return Success(value=first)
-                case Error(message=missed):
-                    return Error(message=f"no item {missed.index} of {missed.length}")
-        case Error(message=message):
-            return Error(message=message)
+                case Failure(error=missed):
+                    return Failure(error=f"no item {missed.index} of {missed.length}")
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def summarize(texts):
@@ -216,8 +216,8 @@ def work():
 def main():
     match Check.strictly(work):
         case Success():
-            return None
-        case Error(message=message):
+            return
+        case Failure(error=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
 
@@ -228,7 +228,7 @@ fn result_success_and_error_payloads_survive_the_whole_pipeline() {
         &[("main.py", RESULT_PIPELINE)],
         "ok:4:error:ok:8:error\n\
          -1:8:Success(1):Success(3)\n\
-         Error(mapGet: key not found):Success(a-b):Error(split: separator must not be empty)\n\
+         Failure(mapGet: key not found):Success(a-b):Failure(split: separator must not be empty)\n\
          ok:2|ok:8|error|ok:14|:Success(4):error\n",
     )
     .expect("loaded Python Results run under GC and ARC");
@@ -260,15 +260,15 @@ def carried(text, separator):
     match split(text, separator):
         case Success(value=parts):
             return Success(value=join(filterList(parts, lambda part: part != ""), ":"))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def status(text):
     match parseInt(text):
         case Success(value=value):
             return f"ok:{value}"
-        case Error(message=message):
+        case Failure(error=message):
             return "error"
 "#;
 
@@ -306,8 +306,8 @@ def work():
 def main():
     match Check.strictly(work):
         case Success():
-            return None
-        case Error(message=message):
+            return
+        case Failure(error=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
 
@@ -365,7 +365,7 @@ fn python_modules_share_closures_results_and_lookups_across_the_project() {
         ],
         "7:ok:42:error:9\n\
          [rows=]:10:10\n\
-         Success(a:b):Error(split: separator must not be empty):Success(10):Error(mapGet: key not found)\n",
+         Success(a:b):Failure(split: separator must not be empty):Success(10):Failure(mapGet: key not found)\n",
     )
     .expect("python project runs under GC and ARC");
 }
@@ -374,7 +374,7 @@ fn python_modules_share_closures_results_and_lookups_across_the_project() {
 const NUL_FILE_READER: &str = r#"# osprey: flavor=python
 def describe(path):
     match readFile(path):
-        case Error(message=message):
+        case Failure(error=message):
             return "NUL" if contains(message, "NUL") else f"wrong-error:{message}"
         case Success(value=text):
             return f"value:{text}"

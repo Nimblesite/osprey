@@ -91,7 +91,7 @@ fn gpuOpError(message) = check("GPU operation", "success", toString(message))
 /// [GPU-DEVICE-FAULT] A selected device reports its fault without invoking host recovery.
 fn deviceFault(result, reason) = match result {
     Success _ => false
-    Error { message } => contains(message, "kernel: ") && contains(message, reason)
+    Failure { error: message } => contains(message, "kernel: ") && contains(message, reason)
 }
 fn gpuFloatZeroCase() = {
     mut faults = ""
@@ -110,7 +110,7 @@ fn gpuFloatZeroCase() = {
                         deviceFault(quotients, "division by zero"), deviceFault(remainders, "remainder by zero"), faults == ""
                 ])
             }
-        } Error { message } => gpuOpError(message) }
+        } Failure { error: message } => gpuOpError(message) }
 }
 testCases([
     { name: "host GPU arithmetic preserves IEEE non-finite values", work: gpuIeeeCase },
@@ -132,14 +132,14 @@ fn gpuAbsoluteCase() = {
                                     checkAll("GPU abs keeps float and integer callback contracts", [
                                             absFloatsKept(floats), gpuValueIs(integers, 0, 0, 17), gpuValueIs(integers, 1, 0, 3), gpuValueIs(integers, 2, 0, 4), faults == "abs"
                                     ])
-                                } Error { message } => checkAll("GPU abs keeps float and integer callback contracts", [
+                                } Failure { error: message } => checkAll("GPU abs keeps float and integer callback contracts", [
                                         absFloatsKept(floats),
                                         gpuDevice() != "host", contains(message, "integer overflow"), faults == "",
                                         gpuSatisfies(toGpu([-3, 4]), fn(safe) => gpuSatisfies(gpuMap(safe, abs), fn(integers) => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
                                 ]) }
-                        } Error { message } => gpuOpError(message) }
-                } Error { message } => gpuOpError(message) }
-        } Error { message } => gpuOpError(message) }
+                        } Failure { error: message } => gpuOpError(message) }
+                } Failure { error: message } => gpuOpError(message) }
+        } Failure { error: message } => gpuOpError(message) }
 }
 test("host GPU abs callbacks retain numeric types and recovery", gpuAbsoluteCase)
 /// Shared element probes: per-width bit words behind one shape.

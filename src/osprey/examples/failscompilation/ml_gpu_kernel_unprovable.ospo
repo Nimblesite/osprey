@@ -6,6 +6,6 @@ effect Noise
 
 runIt f = match toGpu [1]
     Success value => gpuMap (value, f)
-    Error message => Error(message = message)
+    Failure message => Failure(error = message)
 
 main () = runIt (\x => x)

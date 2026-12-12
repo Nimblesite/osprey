@@ -38,7 +38,7 @@ joined (context, acc) = match context
 (** The element named `wanted`, found by two mutually recursive functions,
     so the `Result` payload crosses a specialised call and an inlined phi. *)
 found (context, wanted) = match context
-    [] => Error(message = "no ${wanted}")
+    [] => Failure(error = "no ${wanted}")
     [first, ...rest] => foundAt (first, rest, wanted)
 
 (** One step of `found`: this element, or the search of the rest. *)
@@ -49,12 +49,12 @@ foundAt (first, rest, wanted) = match first.name == wanted
 (** The `ty` of the element named `wanted`, or `-1`. *)
 tyOf (context, wanted) = match found (context, wanted)
     Success element => element.ty
-    Error _message => -1
+    Failure _message => -1
 
 (** The `name` read back off the found element, or the error message. *)
 nameOf (context, wanted) = match found (context, wanted)
     Success element => element.name
-    Error message => message
+    Failure message => message
 
 (** No binders, typed so the walks below see a `List<Binder>`. *)
 noBinders : List<Binder>

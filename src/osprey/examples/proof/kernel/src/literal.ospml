@@ -11,23 +11,23 @@ module Literals
         is not valid UTF-8. *)
     export string text = match characters (text, 0)
         Success chars => Success(value = constructed chars)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     characters (text, offset) = match offset >= byteLength text
         true => Success(value = App (Const "List.nil" [Zero]) (Const "Char" []))
         false => match codePointAt (text, offset)
             Success scalar => characterWidth (text, offset, scalar, codePointWidth scalar)
-            Error message => Error(message = "invalid string literal: ${message}")
+            Failure message => Failure(error = "invalid string literal: ${message}")
 
     characterWidth (text, offset, scalar, width) = match width
         Success size => match characters (text, satAdd offset size)
             Success rest => characterList (scalar, rest, Naturals::parse (toString scalar))
-            Error message => Error(message = message)
-        Error message => Error(message = "invalid string scalar: ${message}")
+            Failure message => Failure(error = message)
+        Failure message => Failure(error = "invalid string scalar: ${message}")
 
     characterList (_scalar, rest, parsed) = match parsed
         Success number => Success(value = Terms::apps (Const "List.cons" [Zero], [Const "Char" [], App (Const "Char.ofNat" []) (NatLit number), rest]))
-        Error message => Error(message = "invalid string scalar: ${message}")
+        Failure message => Failure(error = "invalid string scalar: ${message}")
 
     constructed chars = witnessed (chars, App (Const "List.utf8Encode" []) chars)
 

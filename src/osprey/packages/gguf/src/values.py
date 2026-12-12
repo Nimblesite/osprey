@@ -72,7 +72,7 @@ def header_at(data):
         match Values.header_at([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0]):
             case Success(value=h):
                 print(f"v{h.version} {h.tensor_count} {h.kv_count} {h.swapped}")
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -92,7 +92,7 @@ def require_magic(data):
 def checked_magic(magic):
     """`magic` itself when the file is a GGUF file."""
     if magic != Constants.MAGIC:
-        return Error(message="GGUF magic invalid")
+        return Failure(error="GGUF magic invalid")
     else:
         return Success(value=magic)
 
@@ -107,7 +107,7 @@ def checked_version(data, word):
     swapped = number_of(word) % 65536 == 0
     version = number_of(ordered_word(word, swapped))
     if not listContains(Constants.SUPPORTED_VERSIONS, version):
-        return Error(message="Sorry, file appears to be version " + toString(version) + " which we cannot handle")
+        return Failure(error="Sorry, file appears to be version " + toString(version) + " which we cannot handle")
     else:
         return andThen(counts_at(data, swapped), lambda counts: Success(value=header_of(version, counts, swapped)))
 
@@ -133,7 +133,7 @@ def value_at(data, off, kind, swapped):
         match Values.value_at([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0], 44, "string", False):
             case Success(value=sized):
                 print(f"{sized.value.s} {sized.size}")
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -163,7 +163,7 @@ def kind_at(data, off, swapped):
     wrappingArithmetic(show)
     ```
     ```output
-    Error(1701667182 is not a valid GGUFValueType) Error(151587081 is not a valid GGUFValueType)
+    Failure(1701667182 is not a valid GGUFValueType) Failure(151587081 is not a valid GGUFValueType)
     ```
     """
     return andThen(unsigned_at(data, off, 4, swapped), kind_name)
@@ -226,7 +226,7 @@ def u64_of(word, off):
     """The unsigned 64-bit word `word`, or Error above the int64 range."""
     high = unwrap_or(listGet(word, 7), 0)
     if high >= 128:
-        return Error(message="gguf: the uint64 at offset " + toString(off) + " exceeds the int64 range")
+        return Failure(error="gguf: the uint64 at offset " + toString(off) + " exceeds the int64 range")
     else:
         return Success(value=high * 72057594037927936 + number_of(word))
 
@@ -282,7 +282,7 @@ def string_at(data, off, swapped):
         match Values.string_at([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0], 24, False):
             case Success(value=sized):
                 print(f"{sized.value.s} {sized.size}")
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -344,7 +344,7 @@ def values_at(data, off, count, kind, swapped):
         match Values.values_at(data, 0, 2, "int32", False):
             case Success(value=sized):
                 print(f"{len(sized.value.items)} values, {sized.size} bytes")
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -354,7 +354,7 @@ def values_at(data, off, count, kind, swapped):
     ```
     """
     if count < 0 or off < 0 or count > len(data) - off:
-        return Error(message=truncated(off))
+        return Failure(error=truncated(off))
     else:
         return walked(data, off, count, kind, swapped)
 
@@ -384,7 +384,7 @@ def take_value(data, acc, kind, swapped):
     match value_at(data, acc.offs, kind, swapped):
         case Success(value=value):
             return ArrayWalk(offs=acc.offs + value.size, items=listAppend(acc.items, value), problem="")
-        case Error(message=problem):
+        case Failure(error=problem):
             return ArrayWalk(offs=acc.offs, items=acc.items, problem=problem)
 
 
@@ -401,14 +401,14 @@ def bytes_at(data, off, n):
     wrappingArithmetic(show)
     ```
     ```output
-    Success([2, 3]) Error(gguf: unexpected end of file at offset 1)
+    Success([2, 3]) Failure(gguf: unexpected end of file at offset 1)
     ```
     """
     match Bytes.read_bytes(data, off, n):
         case Success(value=value):
             return Success(value=value)
-        case Error(message=_problem):
-            return Error(message=truncated(off))
+        case Failure(error=_problem):
+            return Failure(error=truncated(off))
 
 
 def truncated(off):

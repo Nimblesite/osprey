@@ -14,7 +14,7 @@
  * print(`[${headerOf(headers, "host")}] [${headerOf(headers, "X-REQUEST-ID")}] [${headerOf(headers, "Cookie")}]`);
  * ```
  * ```output
- * [Success(localhost:3000)] [Success(42)] [Error(no such header)]
+ * [Success(localhost:3000)] [Success(42)] [Failure(no such header)]
  * ```
  */
 export function headerOf(headers: string, name: string): Result<string, string> {
@@ -24,13 +24,13 @@ export function headerOf(headers: string, name: string): Result<string, string> 
 /** The value after `prefix` on the first line of `rest` that starts with it, ignoring case. */
 function lineValue(rest, prefix) {
   if (rest === "") {
-    return Error("no such header");
+    return Failure("no such header");
   }
   const end = indexOf(rest, "\n");
   switch (end.kind) {
     case "success":
       return matched(take(rest, end.value), drop(rest, satAdd(end.value, 1)), prefix);
-    case "error":
+    case "failure":
       return matched(rest, "", prefix);
   }
 }

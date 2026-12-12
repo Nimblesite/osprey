@@ -52,8 +52,8 @@ def sampled(result):
     match result:
         case Success(value=tokens):
             return newest_token(listGet(tokens, satSub(Lists.count(tokens), 1)))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def newest_token(token):
@@ -61,5 +61,5 @@ def newest_token(token):
     match token:
         case Success(value=value):
             return Success(value=value)
-        case Error():
-            return Error(message="generate produced no token: index out of bounds")
+        case Failure:
+            return Failure(error="generate produced no token: index out of bounds")

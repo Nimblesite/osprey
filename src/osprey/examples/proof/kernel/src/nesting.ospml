@@ -97,11 +97,11 @@ module Nesting
     (** What the lowering needs to know about the declaration. *)
     declared (env, formers, params) = match formers
         [first, ..._] => declaredWith (Telescope::peel (env, first.ty), formers, first, params)
-        [] => Error(message = "an inductive block with no family")
+        [] => Failure(error = "an inductive block with no family")
 
     declaredWith (peeled, formers, first, params) = match listLength peeled.peeledBinders >= params && params >= 0
         true => Success(value = Declared(declaredParams = Telescope::outer (peeled.peeledBinders, params), declaredLevels = first.params, declaredNames = mapList (formers, \former => former.name)))
-        false => Error(message = "`${first.name}` has fewer than ${toString params} parameters")
+        false => Failure(error = "`${first.name}` has fewer than ${toString params} parameters")
 
     started (formers, _ctors) = Lowering(lowerOriginal = formers, lowerCtors = [], lowerAux = [], lowerNests = [], lowerNext = 1)
 
@@ -122,7 +122,7 @@ module Nesting
     (** Every auxiliary family's constructors, in the order the copying
         created the families; rewriting them can create more. *)
     auxed (lowering, env, known, at) = match listGet (lowering.lowerAux, at)
-        Error _ => Success(value = lowering)
+        Failure _ => Success(value = lowering)
         Success family => Terms::upon (auxRewritten (lowering, env, known, family, family.membersCtors, [], at), \next => auxed (next, env, known, satAdd at 1))
 
     auxRewritten (lowering, env, known, family, remaining, done, at) = rewriteDecls (lowering, env, known, remaining, done, \(fin, ctors) => relowered (fin, fin.lowerCtors, replacedAt (fin.lowerAux, at, Members(membersFormer = family.membersFormer, membersCtors = ctors)), fin.lowerNests, fin.lowerNext))
@@ -147,12 +147,12 @@ module Nesting
         being the declaration's shared parameters. *)
     rewrite (lowering, env, known, term, depth) = match nestedSpine (env, known, Terms::spine term, depth)
         Success found => rewrittenFound (lowering, env, known, term, found, depth)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     rewrittenFound (lowering, env, known, term, found, depth) = match found
         [] => rewriteInside (lowering, env, known, term, depth)
         [one] => nestedReplaced (lowering, env, known, one, depth)
-        _ => Error(message = "internal: nested occurrence")
+        _ => Failure(error = "internal: nested occurrence")
 
     rewriteInside (lowering, env, known, term, depth) = match term
         App head arg => Terms::upon (rewrite (lowering, env, known, head, depth), \first => Terms::upon (rewrite (first.rewrittenLowering, env, known, arg, depth), \second => Success(value = Rewritten(rewrittenLowering = second.rewrittenLowering, rewrittenTerm = App first.rewrittenTerm second.rewrittenTerm))))
@@ -177,7 +177,7 @@ module Nesting
         and the occurrence's indices. *)
     nestedReplaced (lowering, env, known, occurrence, depth) = match nestFrom (lowering.lowerNests, occurrence)
         Success nest => Success(value = nestApplied (lowering, known, occurrence, depth, nest))
-        Error _ => copied (lowering, env, known, occurrence, depth)
+        Failure _ => copied (lowering, env, known, occurrence, depth)
 
     (** The lowering unchanged, the occurrence's auxiliary family applied. *)
     nestApplied (lowering, known, occurrence, depth, nest) = Rewritten(rewrittenLowering = lowering, rewrittenTerm = auxApplied (nest, known, depth, occurrence.occurIndices))
@@ -196,7 +196,7 @@ module Nesting
 
     copyDone (lowering, known, occurrence, depth) = match nestFrom (lowering.lowerNests, occurrence)
         Success nest => Success(value = nestApplied (lowering, known, occurrence, depth, nest))
-        Error _ => Error(message = "internal: auxiliary family not created")
+        Failure _ => Failure(error = "internal: auxiliary family not created")
 
     (** The whole mutual group of the container `name`, in declaration
         order. *)
@@ -224,7 +224,7 @@ module Nesting
     (** The declaration's first family, whose name the auxiliary recursors take. *)
     mainName (known) = match listGet (known.declaredNames, 0)
         Success name => name
-        Error _ => "?"
+        Failure _ => "?"
 
     (** One member of the container's group copied as an auxiliary family:
         its type and every constructor instantiated at the occurrence and
@@ -234,7 +234,7 @@ module Nesting
     (** The inductive family a declaration's body is, or a refusal. *)
     familyOf (decl) = match decl.body
         TypeFormer family => Success(value = family)
-        _ => Error(message = "`${decl.name}` is not an inductive family")
+        _ => Failure(error = "`${decl.name}` is not an inductive family")
 
     memberBuilt (env, known, occurrence, former, family, aux) = Terms::upon (memberCtors (env, known, occurrence, family, aux, 0, []), \ctors => Terms::upon (memberType (known, occurrence, former), \ty => Success(value = Copied(copiedMembers = Members(membersFormer = axiomed (known, aux, ty), membersCtors = ctors), copiedNest = Nest(nestAux = aux, nestContainer = former.name, nestLevels = occurrence.occurLevels, nestArgs = occurrence.occurArgs, nestRec = "", nestCtors = mapped (family.familyCtors, aux, 0, []), nestParamCount = listLength known.declaredParams)))))
 
@@ -244,7 +244,7 @@ module Nesting
     memberType (known, occurrence, former) = Terms::upon (Telescope::applied (Terms::instantiateLevels (former.ty, former.params, occurrence.occurLevels), occurrence.occurArgs), \ty => Success(value = Telescope::piOver (known.declaredParams, ty)))
 
     memberCtors (env, known, occurrence, family, aux, at, done) = match listGet (family.familyCtors, at)
-        Error _ => Success(value = done)
+        Failure _ => Success(value = done)
         Success name => Terms::upon (Environment::find (env, name), \decl => Terms::upon (memberType (known, occurrence, decl), \ty => memberCtors (env, known, occurrence, family, aux, satAdd at 1, listAppend (done, axiomed (known, "${aux}.${toString at}", ty)))))
 
     (** The auxiliary constructors of one family, paired with the
@@ -256,7 +256,7 @@ module Nesting
     (** A name no constant of the environment and no earlier auxiliary
         family has taken. *)
     auxName (env, name, n) = match Environment::find (env, "${name}._nest.${toString n}")
-        Error _ => "${name}._nest.${toString n}"
+        Failure _ => "${name}._nest.${toString n}"
         Success _ => auxName (env, name, satAdd n 1)
 
     (** Whether `term` at `depth` binders is a nested occurrence: an
@@ -275,7 +275,7 @@ module Nesting
 
     nestedChecked (env, known, name, levels, args, depth) = match Environment::find (env, name)
         Success decl => nestedFamily (known, name, levels, args, depth, decl.params, decl.body)
-        Error _ => Success(value = [])
+        Failure _ => Success(value = [])
 
     nestedFamily (known, name, levels, args, depth, declParams, body) = match body
         TypeFormer family => match listLength levels == listLength declParams && listLength args >= family.familyParams
@@ -296,7 +296,7 @@ module Nesting
         [] => Success(value = [Occurrence(occurHead = name, occurLevels = levels, occurArgs = done, occurIndices = Terms::suffix (args, params))])
         [first, ...rest] => match rebased (first, 0, depth, listLength known.declaredParams)
             Success value => nestedRebased (known, name, levels, args, depth, params, rest, listAppend (done, value))
-            Error message => Error(message = "invalid nested inductive datatype `${name}`, ${message}")
+            Failure message => Failure(error = "invalid nested inductive datatype `${name}`, ${message}")
 
     (** `term`, found at `depth` binders whose outermost `params` are the
         declaration's shared parameters, rewritten to sit under only
@@ -321,7 +321,7 @@ module Nesting
         fewer binders than the parameters -- is refused, never clamped. *)
     rebasedLoose (index, inner, depth, params) = match params <= depth && index >= satAdd inner (satSub depth params) && index < satAdd inner depth
         true => Success(value = BVar (satAdd inner (satSub (satSub index inner) (satSub depth params))))
-        false => Error(message = "nested inductive datatype parameters cannot contain local variables")
+        false => Failure(error = "nested inductive datatype parameters cannot contain local variables")
 
     (** `term` — a derived recursor type or ι-rule right-hand side — with
         every auxiliary family, constructor and recursor constant
@@ -333,7 +333,7 @@ module Nesting
     (** A derived term that still names an auxiliary constant is refused:
         an incomplete restoration never installs a dangling recursor. *)
     restoredChecked (nests, value) = match mentionsAux (nests, value)
-        true => Error(message = "a derived declaration still mentions an auxiliary constant")
+        true => Failure(error = "a derived declaration still mentions an auxiliary constant")
         false => Success(value = value)
 
     mentionsAux (nests, term) = anyNest (nests, \nest => mentionsNest (nest, term))
@@ -354,28 +354,28 @@ module Nesting
         re-enter this same case forever — and its arguments restored. *)
     restoredSpine (nests, depth, spine) = match spine.spineHead
         Const name levels => restoredHeaded (nests, depth, spine, spine.spineHead, restoredApplication (nests, depth, spine, name, levels))
-        other => restoredHeaded (nests, depth, spine, restored (nests, other, depth), Error(message = "not auxiliary"))
+        other => restoredHeaded (nests, depth, spine, restored (nests, other, depth), Failure(error = "not auxiliary"))
 
     restoredHeaded (nests, depth, spine, head, tried) = match tried
         Success value => value
-        Error _ => Terms::apps (head, mapList (spine.spineArgs, \arg => restored (nests, arg, depth)))
+        Failure _ => Terms::apps (head, mapList (spine.spineArgs, \arg => restored (nests, arg, depth)))
 
     (** The restored form of an auxiliary-headed application: the
         container family at the occurrence's parameter arguments, its
         constructors likewise, or the renamed auxiliary recursor. *)
     restoredApplication (nests, depth, spine, name, levels) = match nestAuxNamed (nests, name)
         Success nest => containerApplied (nests, nest, depth, spine.spineArgs)
-        Error _ => match nestRecNamed (nests, name)
+        Failure _ => match nestRecNamed (nests, name)
             Success nest => Success(value = Terms::apps (Const nest.nestRec levels, mapList (spine.spineArgs, \arg => restored (nests, arg, depth))))
-            Error _ => match nestCtorNamed (nests, name)
+            Failure _ => match nestCtorNamed (nests, name)
                 Success nest => Success(value = rebasedAt (nests, nest, depth, originalCtor (nest, name), spine.spineArgs))
-                Error _ => Error(message = "not auxiliary")
+                Failure _ => Failure(error = "not auxiliary")
 
     (** The container applied to the recorded parameter arguments and the
         application's own remaining arguments. *)
     containerApplied (nests, nest, depth, args) = match Terms::equalAll (Terms::prefix (args, nest.nestParamCount), Terms::vars (satSub depth nest.nestParamCount, nest.nestParamCount))
         true => Success(value = rebasedAt (nests, nest, depth, nest.nestContainer, args))
-        false => Error(message = "auxiliary family not at its parameters")
+        false => Failure(error = "auxiliary family not at its parameters")
 
     (** The restored `name` at the nest's recorded parameter arguments,
         then the application's arguments past the nest's parameters. *)
@@ -404,7 +404,7 @@ module Nesting
 
     (** The first nest `holds` accepts. *)
     findNest (nests, holds) = match nests
-        [] => Error(message = "no nest")
+        [] => Failure(error = "no nest")
         [first, ...rest] => match holds first
             true => Success(value = first)
             false => findNest (rest, holds)
@@ -420,7 +420,7 @@ module Nesting
     restoreRule (nests, rule) = Terms::upon (restore (nests, rule.ruleRhs), \rhs => restoredRule (nests, rule, rhs, restoredCtorName (nests, rule.ruleCtor)))
 
     restoredRule (nests, rule, rhs, name) = match auxCtor (nests, name)
-        true => Error(message = "a derived rule still names an auxiliary constructor")
+        true => Failure(error = "a derived rule still names an auxiliary constructor")
         false => Success(value = Rule(ruleCtor = name, ruleFields = rule.ruleFields, ruleRhs = rhs))
 
     auxCtor (nests, name) = anyNest (nests, \nest => hasCtor (nest.nestCtors, name))

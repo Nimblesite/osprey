@@ -5,25 +5,25 @@
 // [ERR-PAYLOAD]: toString(Result) renders the real reason as Error(<reason>).
 // Spec: [BUILTIN-STRING-CURSOR], [ERR-PAYLOAD], [TYPE-LIST], [TYPE-MAP].
 
-(** A user-declared fallible function — its Error reason must render in toString. *)
+(** A user-declared fallible function — its Failure reason must render in toString. *)
 boom : Unit -> Result<int, string>
-boom () = Error(message = "user boom")
+boom () = Failure(error = "user boom")
 
 (** A list read with its `IndexOutOfBounds` failure spelled as a message: the
     index asked for and the length it met ([BUILTIN-LIST-GET]). *)
 readOrMessage read = match read
     Success value => Success(value = value)
-    Error message => Error(message = "index ${message.index} of ${message.length}")
+    Failure message => Failure(error = "index ${message.index} of ${message.length}")
 
 (** A Result payload is a runtime value of ANY length, so `toString` must size
     its buffer from the string it is handed. The fixed 64-byte block it used to
     format into was a heap buffer overflow, not a size heuristic: rendering any
-    longer Success payload or Error reason wrote past the allocation and
+    longer Success payload or Failure reason wrote past the allocation and
     corrupted whatever followed it. [BUILTIN-TOSTRING] *)
 longText () = "a Result payload far longer than the sixty-four byte block toString once formatted into, which made printing one a heap overflow"
 
 longFailure : Unit -> Result<int, string>
-longFailure () = Error(message = longText ())
+longFailure () = Failure(error = longText ())
 
 longSuccess : Unit -> Result<string, string>
 longSuccess () = Success(value = longText ())
@@ -41,7 +41,7 @@ printArm (name, wrong, detail) = print "${name}: ${surprise wrong}${detail}\n"
 reportUnder (name, result, wrongOnSuccess) =
     match result
         Success value => printArm (name, wrongOnSuccess, toString value)
-        Error message => printArm (name, !wrongOnSuccess, message)
+        Failure message => printArm (name, !wrongOnSuccess, message)
 
 (** Print a fallible call under its label: the reason on Error, "unexpected" on Success. *)
 report (name, result) = reportUnder (name, result, true)
@@ -53,7 +53,7 @@ reportOk (name, result) = reportUnder (name, result, false)
 reportPlain (name, result) =
     match result
         Success _value => print "${name}: unexpected\n"
-        Error message => print "${name}: ${message}\n"
+        Failure message => print "${name}: ${message}\n"
 
 (** Print one toString(Result) rendering under its aligned label. *)
 showToString (label, result) = print "${label}${toString result}\n"
@@ -152,7 +152,7 @@ print "=== Error Catalogue Complete ===\n"
 hasDiagnostic result =
     match result
         Success _value => false
-        Error message => length (toString message) > 0
+        Failure message => length (toString message) > 0
 
 (** Check that two fallible calls both fail with a diagnostic payload. *)
 bothDiagnosed (a, b) = structuralEquals [hasDiagnostic a, hasDiagnostic b] [true, true]
@@ -161,7 +161,7 @@ bothDiagnosed (a, b) = structuralEquals [hasDiagnostic a, hasDiagnostic b] [true
 numericErrorCase () =
     userFailure = match userBoom
         Success _value => false
-        Error message => message == "user boom"
+        Failure message => message == "user boom"
     checkAll "numeric Result diagnostics" [
         bothDiagnosed (parseIntErr, parseFloatErr),
         hasDiagnostic (divideResult (10, 0)),
@@ -190,12 +190,12 @@ cursorErrorCase () =
 collectionAndSuccessCase () =
     divisionWorks = match divideOk
         Success value => value == 3.5
-        Error _message => false
+        Failure _message => false
     checkAll "collection errors and successful Results" [
         hasDiagnostic listIndexErr,
         hasDiagnostic mapKeyErr,
         (parsedOk ?: 0) == 42,
-        structuralEquals [(codePointA ?: ""), toString userBoom] ["A", "Error(user boom)"],
+        structuralEquals [(codePointA ?: ""), toString userBoom] ["A", "Failure(user boom)"],
         divisionWorks
     ]
 
@@ -204,7 +204,7 @@ collectionAndSuccessCase () =
 oversizedPayloadCase () =
     text = longText ()
     checkAll "toString sizes its buffer for the payload" [
-        toString (longFailure ()) == "Error(${text})",
+        toString (longFailure ()) == "Failure(${text})",
         toString (longSuccess ()) == "Success(${text})",
         length (toString (longSuccess ())) == ((length text + 9))
     ]

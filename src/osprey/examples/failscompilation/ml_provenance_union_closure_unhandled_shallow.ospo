@@ -25,13 +25,13 @@ collect (found, node) = match node
 collectAt<A> : (List<Binding<A>>, List<Node<A>>, int) -> List<Binding<A>>
 collectAt (found, children, index) = match listGet children index
     Success child => collect (found, child)
-    Error _ => found
+    Failure _ => found
 
 screen query = Stack(children = [Field(value = query, edit = \text => perform Log.write text)])
 
 dispatch text = match listGet (collect ([], screen "")) 0
     Success binding => match binding
         Edit apply => apply text
-    Error _ => "rejected"
+    Failure _ => "rejected"
 
 main () = print (dispatch "codesign")

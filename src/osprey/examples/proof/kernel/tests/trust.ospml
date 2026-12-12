@@ -198,7 +198,7 @@ module TrustTests
 
     proved (env, name, ty, value, body) = match Infer::check (env, [], value, ty)
         Success _ => stated (env, name, ty, body)
-        Error message => refused (name, message)
+        Failure message => refused (name, message)
 
     axiomAt (env, name) = assumedAt (env, name, Sort Zero)
 
@@ -206,7 +206,7 @@ module TrustTests
 
     stated (env, name, ty, body) = match Infer::sort (env, [], ty)
         Success _ => verified ("`${name}` is declared", Checked::declare (env, Decl(name = name, params = [], ty = ty, body = body)))
-        Error message => refused (name, message)
+        Failure message => refused (name, message)
 
     refused (name, message) =
         check "`${name}` checks" "success" message
@@ -223,37 +223,37 @@ module TrustTests
     literal (text) = Support::verified ("the literal reads", "success", Naturals::zero (), Naturals::parse text)
 
     agrees (env) = match Trust::allAxioms env
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
         Success all => match foldList (env.order, "", \(differences, name) => difference (env, all, name, differences))
             "" => "ok"
             differences => differences
 
     difference (env, all, name, differences) = match mapGet (all, name)
-        Error message => "${differences}${name}: ${message};"
+        Failure message => "${differences}${name}: ${message};"
         Success actual => match Trust::axioms (env, name)
-            Error message => "${differences}${name}: ${message};"
+            Failure message => "${differences}${name}: ${message};"
             Success expected => match structuralEquals (expected, actual)
                 true => differences
                 false => "${differences}${name}: ${listed expected} != ${listed actual};"
 
     batchCount (env) = match Trust::allAxioms env
         Success all => "ok: ${toString (listLength (mapValues all))}"
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     batchAt (env, name) = match Trust::allAxioms env
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
         Success all => match mapGet (all, name)
             Success names => "ok: ${listed names}"
-            Error message => "error: ${message}"
+            Failure message => "error: ${message}"
 
     batchError (env) = match Trust::allAxioms env
         Success _ => "unexpected success"
-        Error message => message
+        Failure message => message
 
     shown (env, name) = match Trust::described (Trust::axioms (env, name))
         Success text => "ok: ${text}"
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     listed (names) = match Trust::described (Success(value = names))
         Success text => text
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"

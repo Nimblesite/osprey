@@ -147,11 +147,11 @@ fn run_removes_temporary_native_artifacts() {
 fn run_keeps_test_file_output_out_of_the_callers_directory() {
     const OUTPUT: &str = "relative_output.txt";
     let osp = "let saved = writeFile(\"relative_output.txt\", \"kept\")\n\
-               match saved {\n    Success => print(\"saved\")\n    Error => print(\"failed\")\n}\n\
-               match readFile(\"relative_output.txt\") {\n    Success => print(\"read\")\n    Error => print(\"lost\")\n}\n";
+               match saved {\n    Success => print(\"saved\")\n    Failure { error: _ } => print(\"failed\")\n}\n\
+               match readFile(\"relative_output.txt\") {\n    Success => print(\"read\")\n    Failure { error: _ } => print(\"lost\")\n}\n";
     let ospml = "saved = writeFile \"relative_output.txt\" \"kept\"\n\
-                 match saved\n    Success _value => print \"saved\"\n    Error _message => print \"failed\"\n\
-                 match readFile \"relative_output.txt\"\n    Success _value => print \"read\"\n    Error _message => print \"lost\"\n";
+                 match saved\n    Success _value => print \"saved\"\n    Failure _message => print \"failed\"\n\
+                 match readFile \"relative_output.txt\"\n    Success _value => print \"read\"\n    Failure _message => print \"lost\"\n";
     for (name, body, leaves_output) in [
         ("suite.test.osp", osp, false),
         ("suite.test.ospml", ospml, false),
@@ -301,7 +301,7 @@ fn error_result_assertions_render_the_error() {
     o.expect_stdout(
         1,
         &[
-            "# expect failed: expected 2, got Error(integer overflow)",
+            "# expect failed: expected 2, got Failure(integer overflow)",
             "not ok 1 - overflow",
         ],
         &[],
@@ -320,7 +320,7 @@ fn socket_twin_sources(port: u16) -> (String, String) {
              let id = (httpCreateServer({port}, \"127.0.0.1\") ?: -1)\n\
              let ok = match httpListen(id, reply) {{\n\
                  Success => true\n\
-                 Error => false\n\
+                 Failure {{ error: _ }} => false\n\
              }}\n\
              let _wait = sleep(1000)\n\
              let _done = (httpStopServer(id) ?: -1)\n\
@@ -328,7 +328,7 @@ fn socket_twin_sources(port: u16) -> (String, String) {
          }})\n"
     );
     let ospml = format!(
-        "reply (_m, _p, _h, _b) = HttpResponse(status = 200, headers = \"Content-Type: text/plain\", contentType = \"text/plain\", streamFd = (0 - 1), isComplete = true, partialBody = \"ok\")\nbindExclusive () =\n    id = httpCreateServer {port} \"127.0.0.1\" ?: -1\n    ok = match httpListen id reply\n        Success _ => true\n        Error _ => false\n    _wait = sleep 1000\n    _done = httpStopServer id ?: -1\n    expect (ok, true)\ntest (\"exclusive bind\", bindExclusive)\n"
+        "reply (_m, _p, _h, _b) = HttpResponse(status = 200, headers = \"Content-Type: text/plain\", contentType = \"text/plain\", streamFd = (0 - 1), isComplete = true, partialBody = \"ok\")\nbindExclusive () =\n    id = httpCreateServer {port} \"127.0.0.1\" ?: -1\n    ok = match httpListen id reply\n        Success _ => true\n        Failure _ => false\n    _wait = sleep 1000\n    _done = httpStopServer id ?: -1\n    expect (ok, true)\ntest (\"exclusive bind\", bindExclusive)\n"
     );
     (osp, ospml)
 }

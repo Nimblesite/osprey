@@ -89,7 +89,7 @@ module ExportInductiveTests
     (** The export read, or the reader's rejection of it. *)
     items () = match Export::read (Fixtures::andSwap ())
         Success items => items
-        Error message =>
+        Failure message =>
             check "the recorded export reads" "no error" message
             []
 
@@ -152,7 +152,7 @@ module ExportInductiveTests
     (** How many families and recursors the first block of a readable
         export declares. *)
     groupShape (text) = match Export::read text
-        Error message => message
+        Failure message => message
         Success readItems => atBlock (readItems, 0, counted, \() => "no items")
 
     (** The block's family and recursor counts. *)
@@ -161,7 +161,7 @@ module ExportInductiveTests
     (** The first declaration of the first block's `its` list in a readable
         export, or the blank when the read refuses or names no such item. *)
     claimedItem (text, its, blank) = match Export::read text
-        Error _ => blank
+        Failure _ => blank
         Success readItems => atBlock (readItems, 0, \block => headDecl (its block, blank), \() => blank)
 
     (** The first declaration in `decls`, or the blank. *)

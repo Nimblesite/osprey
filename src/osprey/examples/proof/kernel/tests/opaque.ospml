@@ -46,12 +46,12 @@ module OpaqueTests
         else reads as its own failure, never as a pass. *)
     described (outcome) = match outcome
         Success items => sole items
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     sole (items) = match length items == 1
         true => match listGet (items, 0)
             Success item => single item
-            Error _ => "error: index out of bounds"
+            Failure _ => "error: index out of bounds"
         false => "expected one declaration, found ${toString (length items)}"
 
     single (item) = match item
@@ -71,7 +71,7 @@ module OpaqueTests
 
     declaredOutcome (outcome) = match outcome
         Success _ => "declared"
-        Error message => message
+        Failure message => message
 
     (** The recorded export's `meta` line, so every hand-written export
         starts from the one header the reader accepts. *)

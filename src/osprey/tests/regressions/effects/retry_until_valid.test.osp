@@ -391,7 +391,7 @@ fn takeRatio(n) ![Payload, Arith] = askUntil(n, fn(i) => perform Payload.ratio(i
 /// Result channel: the CALLER, not the handler, treats `Error` as "ask again".
 fn takeChecked(n) ![Payload, Arith] = match perform Payload.checked(n) {
     Success { value } => value
-    Error => takeChecked((n + 1) )
+    Failure { error: _ } => takeChecked((n + 1) )
 }
 
 /// Three-argument channel: the retry arithmetic lives in the handler.
@@ -476,8 +476,8 @@ fn retryPayloadChannelMatrixCase() = {
             checked n => {
                 checkedTrail = channelTag(checkedTrail, "", n)
                 match n {
-                    1 => resume(Error { message: "cold" })
-                    2 => resume(Error { message: "warm" })
+                    1 => resume(Failure { error: "cold" })
+                    2 => resume(Failure { error: "warm" })
                     _ => resume(Success { value: 4200 })
                 }
             }
@@ -626,7 +626,7 @@ fn retryScriptedCandidateMatrixCase() = {
     let sparse = mapSet(Map(), "4", 5555)
     let fromSparse = retryRun(fn(n) => match mapGet(sparse, toString(n)) {
         Success { value } => value
-        Error { message } => (0 - length(message)) 
+        Failure { error: message } => (0 - length(message)) 
     })
 
     /// Boundary candidates: zero, minus one, then the smallest accepted value.

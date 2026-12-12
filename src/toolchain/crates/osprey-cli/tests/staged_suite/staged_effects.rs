@@ -79,14 +79,14 @@ fn compile_in_flavor(source: &str, flavor: Flavor, label: &str) -> String {
 const STATIC_SOURCE: &str = r#"
 static effect Alloc { scratch: fn(int) -> int }
 fn scratchFor(input) = match input {
-    Success { value: size } | Error { message: size } => perform Alloc.scratch(size)
+    Success { value: size } | Failure { error: size } => perform Alloc.scratch(size)
 }
 fn main() = {
     let used = {
         handle static Alloc {
             scratch bytes => satMul(bytes, 4)
         }
-        satAdd(scratchFor(Success { value: 7 }), scratchFor(Error { message: 9 }))
+        satAdd(scratchFor(Success { value: 7 }), scratchFor(Failure { error: 9 }))
     }
     print("scratch=${used}")
 }
@@ -279,15 +279,15 @@ fn main() = {
         match toGpu([1, 2, 3]) {
             Success { value } => match gpuMap(value, shade) {
                 Success { value } => fromGpu(value)
-                Error { message } => Error { message: message }
+                Failure { error: message } => Failure { error: message }
             }
-            Error { message } => Error { message: message }
+            Failure { error: message } => Failure { error: message }
         }
     }
     @outside@
     match out {
         Success { value } => print(listLength(value))
-        Error { message } => print(toString(message))
+        Failure { error: message } => print(toString(message))
     }
 }
 ";

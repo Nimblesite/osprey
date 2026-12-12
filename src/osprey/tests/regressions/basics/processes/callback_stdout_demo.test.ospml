@@ -42,7 +42,7 @@ match result1
         print "✓ Process finished with exit code: ${toString exitCode}"
         cleanupProcess value
         print "✓ Process cleaned up"
-    Error _message => print "✗ Failed to spawn process"
+    Failure _message => print "✗ Failed to spawn process"
 
 // Write boundaries do not determine callback boundaries. [BUILTIN-PROCESS]
 print "--- Test 2: Multiple Lines Callback ---"
@@ -53,7 +53,7 @@ match result2
         _exitCode = awaitProcess value
         print "✓ Multi-line process finished"
         cleanupProcess value
-    Error _message => print "✗ Failed to spawn multi-line process"
+    Failure _message => print "✗ Failed to spawn multi-line process"
 
 print "--- Test 3: Error Process Callback ---"
 result3 = spawnProcess "echo Expected failure 1>&2 && exit 1" processEventHandler
@@ -63,7 +63,7 @@ match result3
         exitCode = awaitProcess value
         print "✓ Error process finished with exit code: ${toString exitCode}"
         cleanupProcess value
-    Error _message => print "✗ Failed to spawn error process"
+    Failure _message => print "✗ Failed to spawn error process"
 
 print "=== CALLBACK DEMO COMPLETE ===\nThe [CALLBACK] lines above show C runtime calling into Osprey!\n--- Fragmented stdout and stderr callbacks ---"
 processEventHandler (99, 1, "Line 1\nLi")
@@ -78,7 +78,7 @@ exitedCleanly (probe, expected) = match probe
         exitCode = awaitProcess value
         cleanupProcess value
         exitCode == expected
-    Error _message => false
+    Failure _message => false
 
 (** Drive stdout, exit callbacks, waits, and cleanup from inside the test body. *)
 callbackLifecycleCase () =

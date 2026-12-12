@@ -7,19 +7,19 @@
 reason result =
     match result
         Success => "ok"
-        Error message => message
+        Failure message => message
 
 (** Encoded text, or the refusal. *)
 encoded json =
     match jsonEncode json
         Success value => value
-        Error message => "refused: ${message}"
+        Failure message => "refused: ${message}"
 
 (** Decode and encode again: the canonical spelling of any accepted text. *)
 canonical text =
     match jsonDecode text
         Success value => encoded value
-        Error message => "rejected: ${message}"
+        Failure message => "rejected: ${message}"
 
 (** `depth` nested empty arrays. *)
 nested depth =

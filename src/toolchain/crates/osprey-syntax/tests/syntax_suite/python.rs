@@ -276,8 +276,8 @@ fn python_expressions_and_builtins_equal_default_ast() {
             "xs = [1, 2]\nn = len(xs)\nvalues = range(n)\nq = -7 // 3\nmapping = {\"x\": 2}\n",
         ),
         (
-            "fn read(text) = match parseInt(text) { Success { value } => value\n Error { message } => 0 }\nfn first(xs) = match xs { [head, ...tail] => head\n [] => 0 }\nfn lineOr(opt) = match opt { Some { value } => value\n None => \"\" }\n",
-            "def read(text):\n    match parseInt(text):\n        case Success(value=value):\n            return value\n        case Error(message=message):\n            return 0\ndef first(xs):\n    match xs:\n        case [head, *tail]:\n            return head\n        case []:\n            return 0\ndef lineOr(opt):\n    match opt:\n        case Some(value=value):\n            return value\n        case None:\n            return \"\"\n",
+            "fn read(text) = match parseInt(text) { Success { value } => value\n Failure { error: message } => 0 }\nfn readOrZero(text) = match parseInt(text) { Success { value } => value\n Failure { error: _ } => 0 }\nfn first(xs) = match xs { [head, ...tail] => head\n [] => 0 }\nfn lineOr(opt) = match opt { Some { value } => value\n None => \"\" }\n",
+            "def read(text):\n    match parseInt(text):\n        case Success(value=value):\n            return value\n        case Failure(error=message):\n            return 0\ndef readOrZero(text):\n    match parseInt(text):\n        case Success(value=value):\n            return value\n        case Failure:\n            return 0\ndef first(xs):\n    match xs:\n        case [head, *tail]:\n            return head\n        case []:\n            return 0\ndef lineOr(opt):\n    match opt:\n        case Some(value=value):\n            return value\n        case None:\n            return \"\"\n",
         ),
         (
             "let xs = toList(map(items, fn(x) => f(x)))\nlet ys = toList(map(filter(items, fn(x) => p(x)), fn(x) => f(x)))\nlet zs = toList(map(range(0, length(xs)), fn(i) => i))\n",

@@ -158,7 +158,7 @@ def base_ranks():
     wrappingArithmetic(show)
     ```
     ```output
-    256 Success(65) Error(mapGet: key not found)
+    256 Success(65) Failure(mapGet: key not found)
     ```
     """
     return fold(range(256), {}, lambda acc, b: mapSet(acc, key_char(b), b))
@@ -228,11 +228,11 @@ def key_of_rank(entries, rank, lo, hi) -> Result[str, str]:
     wrappingArithmetic(show)
     ```
     ```output
-    Success(B) Success(ij) Error(no token with rank 257)
+    Success(B) Success(ij) Failure(no token with rank 257)
     ```
     """
     if lo > hi:
-        return Error(message=f"no token with rank {rank}")
+        return Failure(error=f"no token with rank {rank}")
     else:
         mid = (lo + hi) // 2
         entry = unwrap_or(listGet(entries, mid), Ranked(key="", rank=-1))
@@ -280,7 +280,7 @@ def bpe_encode(ranks, piece) -> Result[list[int], str]:
     wrappingArithmetic(show)
     ```
     ```output
-    Success([256, 32]) Success([]) Error(no token for byte sequence [104])
+    Success([256, 32]) Success([]) Failure(no token for byte sequence [104])
     ```
     """
     syms = Unicode.map_indexed(piece, lambda i: key_char(Unicode.at(piece, i)))
@@ -352,8 +352,8 @@ def ids_of(ranks, syms, i, acc) -> Result[list[int], str]:
         match mapGet(ranks, Unicode.at_str(syms, i)):
             case Success(value=value):
                 return ids_of(ranks, syms, i + 1, listAppend(acc, value))
-            case Error():
-                return Error(message=f"no token for byte sequence {Unicode.ints_text(bytes_of_key(Unicode.at_str(syms, i)))}")
+            case Failure:
+                return Failure(error=f"no token for byte sequence {Unicode.ints_text(bytes_of_key(Unicode.at_str(syms, i)))}")
 
 
 class Hit:

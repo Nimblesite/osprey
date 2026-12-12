@@ -12,7 +12,7 @@ const CROSSING: &str = "type Field = { label: string, edit: fn(string) -> string
 
 const EMPTY_GATE: &str = "type Gate<in T> = Gate { admit: fn(T) -> bool } | Open\n\
     fn runGate(gate) = match gate { Gate(callback) => callback(7) Open => false }\n";
-const RESULT_GATE: &str = "fn runResult(result) = match result { Success { value } => runGate(value) Error { message } => message != \"skipped\" }\n";
+const RESULT_GATE: &str = "fn runResult(result) = match result { Success { value } => runGate(value) Failure { error: message } => message != \"skipped\" }\n";
 const FACTORY_GATE: &str = "type Factory = { make: fn() -> Gate<int> }\n\
     fn openGate() = Open\n\
     fn chooseFactory(flag, holder) = match flag { true => openGate false => holder.make }\n";
@@ -64,7 +64,7 @@ fn known_handler_results_survive_calls_through_record_fields() {
 fn a_known_error_does_not_invoke_a_success_payload_callback() {
     assert_accepted(&format!(
         "{EMPTY_GATE}{RESULT_GATE}\
-        print(runResult(Error {{ message: \"skipped\" }}))\n"
+        print(runResult(Failure {{ error: \"skipped\" }}))\n"
     ));
 }
 
@@ -74,7 +74,7 @@ fn effects_in_a_factory_returning_error_are_still_required() {
         &format!(
             "{EMPTY_GATE}{RESULT_GATE}\
         effect Alarm {{ ring: fn() -> string }}\n\
-        fn failed() = Error {{ message: perform Alarm.ring() }}\n\
+        fn failed() = Failure {{ error: perform Alarm.ring() }}\n\
         print(runResult(failed()))\n"
         ),
         &["Nothing handles `Alarm.ring` at program entry"],
@@ -87,7 +87,7 @@ fn joining_error_and_live_callback_keeps_the_callback_effect() {
         &format!(
             "{EMPTY_GATE}{RESULT_GATE}\
         effect Alarm {{ ring: fn() -> bool }}\n\
-        fn outcome(flag) = if flag {{ Error {{ message: \"skipped\" }} }} else {{ Success {{ value: Gate {{ admit: fn(x) => perform Alarm.ring() }} }} }}\n\
+        fn outcome(flag) = if flag {{ Failure {{ error: \"skipped\" }} }} else {{ Success {{ value: Gate {{ admit: fn(x) => perform Alarm.ring() }} }} }}\n\
         print(runResult(outcome(false)))\n"
         ),
         &["Nothing handles `Alarm.ring` at program entry"],
@@ -207,7 +207,7 @@ fn an_unmodelled_list_element_cannot_prove_all_callbacks_absent() {
 #[test]
 fn unmodelled_map_and_handler_values_do_not_prove_callbacks_absent() {
     for source in [
-        "let gate = match mapGet({ \"open\": Open, \"opaque\": makeBox().gate }, \"opaque\") { Success { value } => value Error { message } => Open }\n",
+        "let gate = match mapGet({ \"open\": Open, \"opaque\": makeBox().gate }, \"opaque\") { Success { value } => value Failure { error: message } => Open }\n",
         "effect Choice { control pick: fn() -> Gate<int> }\nlet gate = { handle Choice { pick => Open }\nmakeBox().gate }\n",
     ] {
         assert_rejected_with(

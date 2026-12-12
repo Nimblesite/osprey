@@ -90,7 +90,7 @@ def parse_flag_group(cps, i, n):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():

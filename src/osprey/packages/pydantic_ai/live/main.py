@@ -45,7 +45,7 @@ def get_temperature(city):
     elif contains(lowered, "london"):
         return Success(value="14")
     else:
-        return Error(message=f"Unknown city {city}; known cities are Paris and London")
+        return Failure(error=f"Unknown city {city}; known cities are Paris and London")
 
 
 def add_tool():

@@ -29,7 +29,7 @@ ok elvis = 2
 bad elvis = 0.0
 good elvis = 5.0
 ok toString  = Success(2)
-bad toString = Error(division by zero)
+bad toString = Failure(division by zero)
 ok 1 - pattern matching selects and preserves every value
 1..1
 # tests=1 passed=1 failed=0 skipped=0

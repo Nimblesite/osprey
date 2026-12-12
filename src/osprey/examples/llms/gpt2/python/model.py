@@ -441,7 +441,7 @@ def or_stop(result, abandoned):
     ```osprey
     from gpt2 import Backends
     Backends.reported(Backends.strictly(lambda: print(or_stop(Success(value=toFloat32(1.0)), lambda: toFloat32(0.0)))), "kept")
-    Backends.reported(Backends.strictly(lambda: print(f"{or_stop(Error(message='no such tensor'), lambda: toFloat32(0.0))}")), "run")
+    Backends.reported(Backends.strictly(lambda: print(f"{or_stop(Failure(error='no such tensor'), lambda: toFloat32(0.0))}")), "run")
     ```
     ```output
     1.0
@@ -451,7 +451,7 @@ def or_stop(result, abandoned):
     match result:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             _g = stop(message)
             return abandoned()
 
@@ -983,7 +983,7 @@ def cache_at(trace, i):
     match listGet(trace.acts, i):
         case Success(value=value):
             return value.qkv
-        case Error():
+        case Failure:
             return empty()
 
 

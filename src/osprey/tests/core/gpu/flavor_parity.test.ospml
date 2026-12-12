@@ -1,6 +1,6 @@
 iotaOutcome result = match result
     Success value => "unexpected success ${gpuLength value}"
-    Error message => toString message
+    Failure message => toString message
 // Aspirational GPU frontend parity. In particular, unary minus must not turn
 // the minimum int literal or a negative gpuIota argument into a different ML
 // parse ([GPU-BUFFER-ELEM], [GPU-IOTA], [GPU-KERNEL-EXTRACT]).

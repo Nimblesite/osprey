@@ -24,10 +24,10 @@ fn walk(s, byteIndex, count) = match byteIndex >= byteLength(s) {
                     print("cp[${count}] @byte ${byteIndex} = ${cp} (${width} bytes)")
                     walk(s, (byteIndex + width) , (count + 1) )
                 }
-                Error => (0 - 1) 
+                Failure { error: _ } => (0 - 1) 
             }
         }
-        Error => (0 - 1) 
+        Failure { error: _ } => (0 - 1) 
     }
 }
 
@@ -51,27 +51,27 @@ print(proof)
 /// Round-trip the 4-byte emoji scalar to confirm the decoder read it whole.
 let emoji = match codePointAt(s, 6) {
     Success { value } => "emoji scalar @byte 6 = ${value}"
-    Error   { message } => "emoji decode FAILED: ${message}"
+    Failure { error: message } => "emoji decode FAILED: ${message}"
 }
 print(emoji)
 
 /// codePointAt landing mid-sequence must be rejected (byte 7 is inside 😀).
 let mid = match codePointAt(s, 7) {
     Success { value } => "mid-sequence unexpectedly decoded ${value}"
-    Error   { message } => "mid-sequence rejected: ${message}"
+    Failure { error: message } => "mid-sequence rejected: ${message}"
 }
 print("${mid}\n=== walk complete ===")
 
 /// Checks a decoded scalar at a known byte boundary.
 fn codepointIs(s, index, expected) = match codePointAt(s, index) {
     Success { value } => value == expected
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// A byte inside a multi-byte sequence must carry a real diagnostic.
 fn codepointIsRejected(s, index) = match codePointAt(s, index) {
     Success => false
-    Error { message } => length(message) > 0
+    Failure { error: message } => length(message) > 0
 }
 
 /// Walks the real sample and verifies byte/codepoint boundaries and errors.

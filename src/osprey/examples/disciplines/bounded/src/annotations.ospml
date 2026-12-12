@@ -28,7 +28,7 @@ module Annotations
 
     parse (text) = match split (text, annotationJoin)
         Success parts => withInterval parts
-        Error _ => Words::NotAnnotation
+        Failure _ => Words::NotAnnotation
 
     withInterval (parts) = match parts
         [param, range] => ranged (param, range)
@@ -36,16 +36,16 @@ module Annotations
 
     ranged (param, range) = match split (range, rangeJoin)
         Success bounds => withNumbers (param, bounds)
-        Error _ => Words::NotAnnotation
+        Failure _ => Words::NotAnnotation
 
     withNumbers (param, bounds) = match bounds
         [lo, hi] => measured (param, lo, hi)
         _ => Words::NotAnnotation
 
     measured (param, lo, hi) = match parseInt (trim lo)
-        Error _ => Words::NotAnnotation
+        Failure _ => Words::NotAnnotation
         Success low => match parseInt (trim hi)
-            Error _ => Words::NotAnnotation
+            Failure _ => Words::NotAnnotation
             Success high => formed (param, Words::Bound(lo = low, hi = high))
 
     formed (param, bound) = match isEmpty (trim param) || bound.lo > bound.hi
@@ -73,7 +73,7 @@ module Annotations
         false => assigned (header(params = Arguments::at (substring (rest, 1, close) ?: "")), drop (rest, close + 1))
 
     curried (header, rest) = match indexOf rest "="
-        Error _ => Words::NotHeader
+        Failure _ => Words::NotHeader
         Success position => withParameters (header, words (substring (rest, 0, position) ?: ""), rest)
 
     withParameters (header, params, rest) = match isEmpty params

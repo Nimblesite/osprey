@@ -40,14 +40,14 @@ fn block(w, x, r, nb, blk, acc) = {
 fn row(w, x, r, nb) = fold(range(0, nb), toFloat32(0.0), fn(acc, blk) => block(w, x, r, nb, blk, acc))
 fn matvec(w, x, rows, nb) = match gpuIota(rows) {
     Success { value } => kept(value |> gpuMap(fn(r) => row(w, x, r, nb)), x)
-    Error => x
+    Failure { error: _ } => x
 }
 fn kept(result, fallback) = match result {
     Success { value } => value
-    Error => fallback
+    Failure { error: _ } => fallback
 }
 fn orReport(result, next) = match result {
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
     Success { value } => next(value)
 }
 fn product(a, b: GpuBuffer<float32>) = kept(gpuZipWith(a, b, fn(p, s) => p * s), a)

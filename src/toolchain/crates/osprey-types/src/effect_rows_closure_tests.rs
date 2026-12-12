@@ -341,7 +341,7 @@ fn lazy_iterator_callback_is_discharged_when_consumed_inside_handler() {
 /// `Channel(1)` answers a Result: the channel programs below run in its
 /// `Success` arm, with the handle bound as `channel`.
 const OPEN: &str = "match Channel(1) {\nSuccess { value: channel } => {\n";
-const CLOSE: &str = "}\nError { message } => print(message)\n}\n";
+const CLOSE: &str = "}\nFailure { error } => print(error)\n}\n";
 
 #[test]
 fn effectful_closure_cannot_escape_through_a_channel_alias() {

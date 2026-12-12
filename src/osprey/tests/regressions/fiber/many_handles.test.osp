@@ -57,11 +57,11 @@ test("thousands of string fibers", fn() => check("last", "w2999", lastWord(0, ""
 test("thousands of record fibers", fn() => check("sum and last", "4498500 w2999", sumOfRecords(0, 0, "")))
 test("thousands of channels", fn() => match sumOfChannels(0, 0) {
     Success { value } => check("sum", "4498500", "${value}")
-    Error { message } => check("setup refused", "none", message)
+    Failure { error: message } => check("setup refused", "none", message)
 })
 test("strings through fibers and channels", fn() => match wordsThroughChannels(0, "") {
     Success { value } => check("last", "w2999", value)
-    Error { message } => check("setup refused", "none", message)
+    Failure { error: message } => check("setup refused", "none", message)
 })
 test("an old handle survives thousands more", reusableHandles)
 

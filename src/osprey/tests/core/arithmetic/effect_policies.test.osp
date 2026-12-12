@@ -9,19 +9,19 @@ effect ArithmeticFailure {
 /// Convert a successful sum to text while preserving the exact error branch.
 fn renderSum(a, b) = match checkedAdd(a, b) {
     Success { value } => Success { value: toString(value) }
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }
 
 /// Raise only after checked addition has produced an explicit Error value.
 fn addThroughPolicy(a, b) = match checkedAdd(a, b) {
     Success { value } => Success { value: value }
-    Error { message } => perform ArithmeticFailure.decide(message)
+    Failure { error: message } => perform ArithmeticFailure.decide(message)
 }
 
 /// This handler preserves failure and its diagnostic verbatim.
 fn preserveFailure(a, b) = {
     handle ArithmeticFailure {
-        decide message => Error { message: message }
+        decide message => Failure { error: message }
     }
     addThroughPolicy(a, b)
 }
@@ -31,7 +31,7 @@ fn recoverWith(a, b, fallback) = {
     handle ArithmeticFailure {
         decide message => match message == "integer overflow" {
             true => Success { value: fallback }
-            false => Error { message: message }
+            false => Failure { error: message }
         }
     }
     addThroughPolicy(a, b)
@@ -41,9 +41,9 @@ fn recoverWith(a, b, fallback) = {
 fn assertRendered(label, work, expected) = test(label, fn() => expect(toString(work()), expected))
 
 assertRendered("success can be rendered without contextual coercion", fn() => renderSum(1, 1), "Success(2)")
-assertRendered("rendering preserves the overflow error Result", fn() => renderSum(9223372036854775807, 1), "Error(integer overflow)")
+assertRendered("rendering preserves the overflow error Result", fn() => renderSum(9223372036854775807, 1), "Failure(integer overflow)")
 assertRendered("effect policy bypasses its handler on success", fn() => preserveFailure(20, 22), "Success(42)")
-assertRendered("effect policy can preserve the exact overflow Result", fn() => preserveFailure(9223372036854775807, 1), "Error(integer overflow)")
+assertRendered("effect policy can preserve the exact overflow Result", fn() => preserveFailure(9223372036854775807, 1), "Failure(integer overflow)")
 assertRendered("effect policy may deliberately recover from known overflow", fn() => recoverWith(9223372036854775807, 1, 7), "Success(7)")
 assertRendered("healthy arithmetic never invokes the recovery decision", fn() => recoverWith(19, 23, 7), "Success(42)")
 
@@ -176,9 +176,9 @@ fn resultRelay() = {
     }
     checkAll("direct handler Result payloads", [
         renderedInteger(Success { value: 42 }) == "Success(42)",
-        renderedInteger(Error { message: "kept" }) == "Error(kept)",
+        renderedInteger(Failure { error: "kept" }) == "Failure(kept)",
         renderedFraction(Success { value: 1.25 }) == "Success(1.25)",
-        renderedFraction(Error { message: "fraction" }) == "Error(fraction)"
+        renderedFraction(Failure { error: "fraction" }) == "Failure(fraction)"
     ])
 }
 

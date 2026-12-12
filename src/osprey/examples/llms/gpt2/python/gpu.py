@@ -15,8 +15,8 @@ def then(result, next):
     match result:
         case Success(value=value):
             return next(value)
-        case Error(message=message):
-            return Error(message=toString(message))
+        case Failure(error=message):
+            return Failure(error=toString(message))
 
 
 def answered(result):

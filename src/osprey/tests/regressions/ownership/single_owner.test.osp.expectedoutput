@@ -13,7 +13,7 @@ lends made12 made13made14 made1 2
 lent lists 2 7 made1 other22 72 other22 made1other22 72 ["made1", "other22"]
 reads high9 none second2 missing b2
 borrows left1/right2 left1 3 left1
-4 0 drawn refused: Error noted 6 seen3:note1 seen3
+4 0 drawn refused: Failure noted 6 seen3:note1 seen3
 stores a2a2 a2-b2 b2 a22 a2t2 a24 a2a2 i0i0i1i1
 takes foe3 box3 box3box3 halted0 passed3 halted0/0 passed3 foe3box3foe3
 closures c21 c22 c23! c24! c2/5 c2/6 c2n2 c20c21 c2

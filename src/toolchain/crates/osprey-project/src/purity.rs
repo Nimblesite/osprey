@@ -14,7 +14,7 @@ pub(crate) enum ResolvedConstant {
 
 /// Built-in union constructors whose type always leaves a sibling type
 /// parameter unconstrained without an explicit annotation.
-const GENERIC_BUILTIN_CTORS: [&str; 3] = ["Success", "Error", "None"];
+const GENERIC_BUILTIN_CTORS: [&str; 3] = ["Success", "Failure", "None"];
 
 /// [MODULES-INIT]: a declared function reference executes no initializer.
 pub(crate) fn is_function_reference(expression: &Expr, graph: &ProjectGraph) -> bool {

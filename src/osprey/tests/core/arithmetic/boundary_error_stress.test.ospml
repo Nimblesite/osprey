@@ -17,7 +17,7 @@ minPlus delta = minValue () + delta
 maxOverflowFault = "overflow(+,9223372036854775807,1,-9223372036854775808);"
 
 (** The text a faulted checked op renders as, which the overflow cases assert on. *)
-integerOverflowText = "Error(integer overflow)"
+integerOverflowText = "Failure(integer overflow)"
 
 (** A test body that checks `work` through `faultsAre` and the faults it must raise. *)
 checking (work, expected, wantedFaults) = \() => faultsAre (work, expected, wantedFaults)

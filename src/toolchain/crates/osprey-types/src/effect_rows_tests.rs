@@ -86,7 +86,7 @@ pub(crate) fn handled(binding: &str, effect: &str, arms: &str, body: &str) -> St
     format!("let {binding} = {{\nhandle {effect} {{\n{arms}\n}}\n{body}\n}}\n")
 }
 
-/// `match {lookup} { Success { value } => value, Error => fn() => 0 }` — how
+/// `match {lookup} { Success { value } => value, Failure { error: _ } => fn() => 0 }` — how
 /// the collection-escape tests project a callable element out of a `Result`.
 pub(crate) fn unwrap_success(lookup: &str) -> String {
     format!("match {lookup} {{\nSuccess {{ value }} => value\nError {{ message }} => fn() => 0\n}}")

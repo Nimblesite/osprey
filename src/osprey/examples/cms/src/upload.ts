@@ -34,7 +34,7 @@ function stem(path) {
 /** The part numbers, as `0 ≤ part < parts ≤ 4096`. */
 export function partsOf(partText: string, partsText: string): Result<List<int>, string> {
   return andThen(parseInt(partText), (part) =>
-    andThen(parseInt(partsText), (parts) => (part >= 0 && part < parts && parts <= MAX_PARTS ? Success([part, parts]) : Error("part must satisfy 0 <= part < parts <= 4096"))));
+    andThen(parseInt(partsText), (parts) => (part >= 0 && part < parts && parts <= MAX_PARTS ? Success([part, parts]) : Failure("part must satisfy 0 <= part < parts <= 4096"))));
 }
 
 /** Whether the part before `part` has arrived; part 0 needs none. */
@@ -60,8 +60,8 @@ function joined(config, path, parts) {
   switch (decoded.kind) {
     case "success":
       return andThen(commitUpload(config, path), (saved) => Success({ kind: "stored", saved: saved } satisfies Progress));
-    case "error":
-      return refused(`the parts of ${path} are not valid base64: ${decoded.message}`);
+    case "failure":
+      return refused(`the parts of ${path} are not valid base64: ${decoded.error}`);
   }
 }
 

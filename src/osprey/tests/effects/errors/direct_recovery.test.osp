@@ -347,7 +347,7 @@ fn wholeResultOperationCase() = {
                 lookups = lookups + 1 
                 match key {
                     "known" => Success { value: 4 }
-                    _ => Error { message: "absent" }
+                    _ => Failure { error: "absent" }
                 }
             }
         }
@@ -396,7 +396,7 @@ fn gradeScore(grade) = match grade {
 /// Fold both Result constructors into one integer so the payload is observable.
 fn resultScore(outcome) = match outcome {
     Success { value } => value
-    Error { message } => length(message)
+    Failure { error: message } => length(message)
 }
 
 /// Perform every declared ValueError operation once and render what came back.
@@ -633,7 +633,7 @@ fn everyResultTypeCase() = {
     let spareValue = spareWith(Spare { tag: "left", weight: 1.5, ready: true }, "spare")
     let okValue = resultWith(Success { value: 5 }, "hit")
     let refusedValue = gradeWith(Refused { reason: "denied" }, "bad")
-    let badValue = resultWith(Error { message: "absent" }, "miss")
+    let badValue = resultWith(Failure { error: "absent" }, "miss")
     let grantedScore = gradeScore(grantedValue)
     let refusedScore = gradeScore(refusedValue)
     let okScore = resultScore(okValue)
@@ -680,7 +680,7 @@ fn everyResultTypeCase() = {
         okScore != badScore,
         (okScore + badScore ) == 11,
         badScore == length("absent"),
-        allHold([resultScore(Success { value: 0 }) == 0, resultScore(Error { message: "" }) == 0, resultScore(Success { value: -2 }) == -2, resultScore(Error { message: "x" }) == 1]),
+        allHold([resultScore(Success { value: 0 }) == 0, resultScore(Failure { error: "" }) == 0, resultScore(Success { value: -2 }) == -2, resultScore(Failure { error: "x" }) == 1]),
         allHold([(okValue ?: 0) == 5, (badValue ?: 0) == 0, (badValue ?: 77) == 77]),
         marks == 1,
         marks != 0,

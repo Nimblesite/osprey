@@ -273,10 +273,10 @@ def slice_flat(xs, start, n):
     wrappingArithmetic(show)
     ```
     ```output
-    Success([2.0, 3.0]) Success([]) Error(slice_flat: elements [2, 4) are outside a list of 3)
+    Success([2.0, 3.0]) Success([]) Failure(slice_flat: elements [2, 4) are outside a list of 3)
     ```
     """
     outside = start < 0 or n < 0 or start + n > len(xs)
     # Every index is inside `xs` when `outside` is false, so the fallback is never read.
     inside = lambda: Success(value=toList(map(range(n), lambda i: unwrap_or(listGet(xs, start + i), 0.0))))
-    return Error(message=f"slice_flat: elements [{start}, {start + n}) are outside a list of {len(xs)}") if outside else inside()
+    return Failure(error=f"slice_flat: elements [{start}, {start + n}) are outside a list of {len(xs)}") if outside else inside()

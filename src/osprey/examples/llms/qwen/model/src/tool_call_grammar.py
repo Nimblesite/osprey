@@ -105,8 +105,8 @@ def closed_parameter(machine, byte):
     match strict(machine, byte, PARAMETER_CLOSE, "params"):
         case Success(value=outcome):
             return Success(value=Outcome(machine=update(outcome.machine, param="", value=""), consumed=outcome.consumed))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def closed_call(machine, byte):
@@ -114,8 +114,8 @@ def closed_call(machine, byte):
     match strict(machine, byte, CALL_CLOSE, "fn"):
         case Success(value=outcome):
             return Success(value=Outcome(machine=closed(outcome.machine), consumed=outcome.consumed))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def closed(machine):
@@ -131,7 +131,7 @@ def strict(machine, byte, literal, next_stage):
     elif byte == of_char(literal, machine.progress):
         return literal_matched(machine, literal, next_stage)
     else:
-        return Error(message=ToolSchema.violation("constrain", machine.stage, f"expected {literal}"))
+        return Failure(error=ToolSchema.violation("constrain", machine.stage, f"expected {literal}"))
 
 
 def literal_matched(machine, literal, next_stage):
@@ -169,7 +169,7 @@ def extended_name(machine, byte):
     if declared_prefix(machine.names, longer):
         return moved(update(machine, name=longer))
     else:
-        return Error(message=ToolSchema.violation("constrain", "name", "undeclared function name"))
+        return Failure(error=ToolSchema.violation("constrain", "name", "undeclared function name"))
 
 
 def tool_names(tools):
@@ -193,7 +193,7 @@ def params_byte(machine, byte):
     elif byte == of_char("<", 0):
         return moved(update(machine, stage="tag", progress=1))
     else:
-        return Error(message=ToolSchema.violation("constrain", "params", "expected <"))
+        return Failure(error=ToolSchema.violation("constrain", "params", "expected <"))
 
 
 def tag_byte(machine, byte):
@@ -203,13 +203,13 @@ def tag_byte(machine, byte):
     if byte == of_char("p", 0) and len(unwritten_parameters(machine)) > 0:
         return moved(update(machine, stage="pnopen", progress=2))
     elif byte == of_char("p", 0):
-        return Error(message=ToolSchema.violation("constrain", "params", "every parameter is already written"))
+        return Failure(error=ToolSchema.violation("constrain", "params", "every parameter is already written"))
     elif byte == of_char("/", 0) and every_required_written(machine):
         return moved(update(machine, stage="fnclose", progress=2))
     elif byte == of_char("/", 0):
-        return Error(message=ToolSchema.violation("constrain", "params", "a required parameter is missing"))
+        return Failure(error=ToolSchema.violation("constrain", "params", "a required parameter is missing"))
     else:
-        return Error(message=ToolSchema.violation("constrain", "params", "expected parameter or /function"))
+        return Failure(error=ToolSchema.violation("constrain", "params", "expected parameter or /function"))
 
 
 def every_required_written(machine):
@@ -232,7 +232,7 @@ def extended_parameter(machine, byte):
     if declared_prefix(unwritten_parameters(machine), longer):
         return moved(update(machine, param=longer))
     else:
-        return Error(message=ToolSchema.violation("constrain", "pname", "undeclared parameter name"))
+        return Failure(error=ToolSchema.violation("constrain", "pname", "undeclared parameter name"))
 
 
 def unwritten_parameters(machine):
@@ -254,7 +254,7 @@ def separator_byte(machine, byte):
     if byte == of_char("\n", 0):
         return moved(update(machine, stage="valuestart", progress=0))
     else:
-        return Error(message=ToolSchema.violation("constrain", "sep", "expected a newline after <parameter=NAME>"))
+        return Failure(error=ToolSchema.violation("constrain", "sep", "expected a newline after <parameter=NAME>"))
 
 
 def value_start_byte(machine, byte):
@@ -278,8 +278,8 @@ def json_byte(machine, byte):
     match ToolJsonScan.feed(machine.stack, byte):
         case Success(value=stepped):
             return after_json(update(machine, stack=stepped.stack), stepped.consumed)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def after_json(machine, consumed):
@@ -316,7 +316,7 @@ def prefix_byte(machine, byte):
     elif len(filterList(machine.candidates, lambda candidate: candidate == machine.value)) > 0:
         return Success(value=Outcome(machine=update(machine, stage="ptail", progress=0), consumed=False))
     else:
-        return Error(message=ToolSchema.violation("constrain", "value", "not a declared member"))
+        return Failure(error=ToolSchema.violation("constrain", "value", "not a declared member"))
 
 
 def char_of(byte):

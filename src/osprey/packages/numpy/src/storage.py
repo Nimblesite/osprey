@@ -42,7 +42,7 @@ class Buffer[B]:
         wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
         ```
         ```output
-        [0.0, 1.0, 4.0, 9.0] Error(Storage.Buffer.build: a negative element count)
+        [0.0, 1.0, 4.0, 9.0] Failure(Storage.Buffer.build: a negative element count)
         Success(0)
         ```
         """
@@ -134,7 +134,7 @@ class Buffer[B]:
         wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
         ```
         ```output
-        Success([19.0, 22.0, 43.0, 50.0]) Error(gpuMatMul: left operand: has 3 elements, the stated shape needs 4)
+        Success([19.0, 22.0, 43.0, 50.0]) Failure(gpuMatMul: left operand: has 3 elements, the stated shape needs 4)
         Success(0)
         ```
         """
@@ -207,19 +207,19 @@ def built(result):
     from numpy import Errors, Host, Storage
 
     def work():
-        print(f"{Errors.checked_values(lambda: Storage.lower(Storage.built(Success(value=[1.0, 2.0]))))} {Errors.checked_values(lambda: Storage.lower(Storage.built(Error(message="upload failed"))))}")
+        print(f"{Errors.checked_values(lambda: Storage.lower(Storage.built(Success(value=[1.0, 2.0]))))} {Errors.checked_values(lambda: Storage.lower(Storage.built(Failure(error="upload failed"))))}")
 
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    Success([1.0, 2.0]) Error(upload failed)
+    Success([1.0, 2.0]) Failure(upload failed)
     Success(0)
     ```
     """
     match result:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             _g = Errors.fail(message)
             return lift([])
 
@@ -235,19 +235,19 @@ def reduced(result):
     from numpy import Errors, Host, Storage
 
     def work():
-        print(f"{Errors.checked_float(lambda: Storage.reduced(Success(value=2.5)))} {Errors.checked_float(lambda: Storage.reduced(Error(message="kernel failed")))}")
+        print(f"{Errors.checked_float(lambda: Storage.reduced(Success(value=2.5)))} {Errors.checked_float(lambda: Storage.reduced(Failure(error="kernel failed")))}")
 
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    Success(2.5) Error(kernel failed)
+    Success(2.5) Failure(kernel failed)
     Success(0)
     ```
     """
     match result:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             _g = Errors.fail(message)
             return 0.0
 
@@ -335,7 +335,7 @@ def lower(buffer):
     match perform(Buffer.to_list(buffer)):
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             _g = Errors.fail(message)
             return []
 

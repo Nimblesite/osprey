@@ -57,7 +57,7 @@ def expect_value(name, result, render, want):
     match result:
         case Success(value=value):
             return Check.equal(name, render(value), want)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, message)
 
 
@@ -65,7 +65,7 @@ def expect_error(name, result, want):
     match result:
         case Success(value=_):
             return Check.failed(name, "invalid input was accepted")
-        case Error(message=message):
+        case Failure(error=message):
             return Check.equal(name, message, want)
 
 
@@ -95,8 +95,8 @@ def reconstruct_result(pattern, operation, axes, ndim, shape, names, lengths):
         case Success(value=value):
             bound = toList(map(range(len(names)), lambda i: Reconstruct.NameLen(name=at(names, i, ""), length=at(lengths, i, 0))))
             return Reconstruct.reconstruct(value, shape, bound)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def reconstruct_case(i):

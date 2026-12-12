@@ -185,7 +185,7 @@ fn a_json_line_on_stdin_becomes_outputs_and_an_exit_status() {
              Success { value } => match value {\n\
                  JsonMember(key, json) => if key == name { json } else { member(members, name, position + 1) }\n\
              }\n\
-             Error => JsonNull\n\
+             Failure { error: _ } => JsonNull\n\
          }\n\
          fn answer(members) = match member(members, \"who\", 0) {\n\
              JsonString(who) => {\n\
@@ -203,7 +203,7 @@ fn a_json_line_on_stdin_becomes_outputs_and_an_exit_status() {
                      JsonObject(members) => answer(members)\n\
                      _ => 2\n\
                  }\n\
-                 Error => 1\n\
+                 Failure { error: _ } => 1\n\
              }\n\
              None => 1\n\
          }\n\
@@ -447,7 +447,7 @@ fn unused_results_follow_the_configured_lint_level() {
              let saved = parseInt(\"bad\")\n\
              let seen = match parseInt(\"bad\") {\n\
                  Success { value } => value\n\
-                 Error { message } => 0\n\
+                 Failure { error: message } => 0\n\
              }\n\
              print(satAdd(seen, ignore(parseInt(\"42\"))))\n\
          }\n",
@@ -546,11 +546,11 @@ fn lint_levels_make_package_docs_errors_and_application_docs_silent() {
 #[test]
 fn bare_result_variants_compile_and_select_the_correct_arm() {
     for (index, source) in [
-        "let a = match checkedAdd(0, 1) { Success { value } => value Error => 0 }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 Error => 9 }\nprint(\"${a},${b}\")\n",
-        "type Outcome = Success | Error\nlet a = match Success { Success => 1 Error => 0 }\nlet b = match Error { Success => 7 Error => 9 }\nprint(\"${a},${b}\")\n",
-        "let a = match 1 { Success { value } => value Error => 0 }\nlet b = match 9 { Success { value } => value Error => 0 }\nprint(\"${a},${b}\")\n",
-        "let a = match checkedAdd(0, 1) { Error => 0 whole => match whole { Success { value } => value Error => 0 } }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 _ => 9 }\nprint(\"${a},${b}\")\n",
-        "// osprey: flavor=ml\na = match checkedAdd (0, 1)\n    Success value => value\n    Error => 0\nb = match checkedAdd (9223372036854775807, 1)\n    Success => 7\n    Error => 9\nprint \"${a},${b}\"\n",
+        "let a = match checkedAdd(0, 1) { Success { value } => value Failure { error: _ } => 0 }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 Failure { error: _ } => 9 }\nprint(\"${a},${b}\")\n",
+        "type Outcome = Success | Failure\nlet a = match Success { Success => 1 Failure => 0 }\nlet b = match Failure { Success => 7 Failure => 9 }\nprint(\"${a},${b}\")\n",
+        "let a = match 1 { Success { value } => value Failure { error: _ } => 0 }\nlet b = match 9 { Success { value } => value Failure { error: _ } => 0 }\nprint(\"${a},${b}\")\n",
+        "let a = match checkedAdd(0, 1) { Failure { error: _ } => 0 whole => match whole { Success { value } => value Failure { error: _ } => 0 } }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 Failure { error: _ } => 9 }\nprint(\"${a},${b}\")\n",
+        "// osprey: flavor=ml\na = match checkedAdd (0, 1)\n    Success value => value\n    Failure _ => 0\nb = match checkedAdd (9223372036854775807, 1)\n    Success => 7\n    Failure _ => 9\nprint \"${a},${b}\"\n",
     ].iter().enumerate() {
         let source = temp_osp(&format!("bare_result_variants_{index}"), source);
         for memory in ["gc", "arc"] {

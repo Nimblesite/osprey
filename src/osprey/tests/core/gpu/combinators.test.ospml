@@ -49,10 +49,10 @@ sameParity (a, b) = isEven(a) == isEven(b)
 lessF (a, b) = a < b
 meanF (a, b) = (toFloat(a) + toFloat(b)) * 0.5
 mixAdd (i, x) = toFloat(i) + x
-(** oobMessage renders a gpuGet outcome as text so the Error [GPU-GET] returns is visible in an assertion instead of being swallowed by a `?:` default. *)
+(** oobMessage renders a gpuGet outcome as text so the Failure [GPU-GET] returns is visible in an assertion instead of being swallowed by a `?:` default. *)
 oobMessage (buf, i) = match gpuGet(buf, i)
     Success value => "value ${value}"
-    Error message => message
+    Failure message => message
 (** rendersAs is one gpuGet outcome as text, so an element's own type stays visible. *)
 rendersAs (b, index, text) = oobMessage(b, index) == text
 (** holdsAt reads one element of an output at `index`, 0 standing in for an out-of-bounds read; sizedAt reads a buffer's size and one element together, sizedSumsTo its size and its own sum, startsAs its size and leading run, spansTo its endpoints and total, and shapedAs all of them at once. *)
@@ -300,7 +300,7 @@ iotaWith (indices5, indices1, indices0, indices3) =
         sizedAt(indices1, 1, 0, 9, 0), sizedSumsTo(indices0, 0, 3, 3), iotaError(0 - 4) == "gpu: buffer allocation: a negative element count",
         foldedFrom(gpuZipWith(indices5, indices5, mulI), 0, 30), floatBufferSumsTo(gpuMap(indices5, toFloat), 10.0), foldedFrom(gpuScan(indices3, 0, horner), 0, 13)
     ])
-(** getCase pins typed reads in bounds and a visible Error out of bounds, at both ends of the index range and at both element types — plus a gather kernel, since reading a buffer is pure and therefore legal inside one. *)
+(** getCase pins typed reads in bounds and a visible Failure out of bounds, at both ends of the index range and at both element types — plus a gather kernel, since reading a buffer is pure and therefore legal inside one. *)
 getCase () = withIndices(3, \indices3 => getWith(indices3))
 getWith (indices3) =
     use ints <- withUpload ([7, 8, 9])

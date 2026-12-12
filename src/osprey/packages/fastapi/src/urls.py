@@ -20,7 +20,7 @@ def path_of(url):
     match indexOf(url, '?'):
         case Success(value=index):
             return take(url, index)
-        case Error():
+        case Failure:
             return url
 
 def query_of(url):
@@ -39,7 +39,7 @@ def query_of(url):
 
 def hex_byte(text):
     if len(text) < 2:
-        return Error(message='Incomplete percent escape')
+        return Failure(error='Incomplete percent escape')
     else:
         return complete_hex(text)
 
@@ -54,12 +54,12 @@ def replacement(rest):
 
 def continuation(text):
     if not startsWith(text, '%'):
-        return Error(message='Expected encoded continuation')
+        return Failure(error='Expected encoded continuation')
     else:
         return continuation_byte(text)
 
 def continuation_byte(text):
-    return andThen(hex_byte(drop(text, 1)), lambda byte: Success(value=byte) if byte >= 128 and byte <= 191 else Error(message='Invalid UTF-8 continuation'))
+    return andThen(hex_byte(drop(text, 1)), lambda byte: Success(value=byte) if byte >= 128 and byte <= 191 else Failure(error='Invalid UTF-8 continuation'))
 
 def utf8(text, remaining, scalar, minimum, maximum):
     if remaining == 0:
@@ -69,7 +69,7 @@ def utf8(text, remaining, scalar, minimum, maximum):
 
 def extend_utf8(text, remaining, scalar, minimum, maximum):
     match continuation(text):
-        case Error():
+        case Failure:
             return replacement(text)
         case Success(value=byte):
             if byte < minimum or byte > maximum:
@@ -80,7 +80,7 @@ def extend_utf8(text, remaining, scalar, minimum, maximum):
 
 def encoded_byte(byte, rest):
     if byte == 0:
-        return Error(message='NUL is not representable in the native HTTP string boundary')
+        return Failure(error='NUL is not representable in the native HTTP string boundary')
     elif byte < 128:
         return andThen(fromCodePoint(byte), lambda value: Success(value=piece(value, rest)))
     elif byte >= 194 and byte <= 223:
@@ -94,7 +94,7 @@ def encoded_byte(byte, rest):
 
 def percent_piece(text):
     match hex_byte(drop(text, 1)):
-        case Error():
+        case Failure:
             return Success(value=piece('%', drop(text, 1)))
         case Success(value=byte):
             return encoded_byte(byte, drop(text, 3))
@@ -118,7 +118,7 @@ def decode(text, plus):
     print(f"[{Urls.decode('a%20b+c%2Cd', True)}] [{Urls.decode('%C3%A9', True)}] [{Urls.decode('%A', True)}] [{Urls.decode('', True)}] [{Urls.decode('%00', True)}]")
     ```
     ```output
-    [Success(a b c,d)] [Success(é)] [Success(%A)] [Success()] [Error(NUL is not representable in the native HTTP string boundary)]
+    [Success(a b c,d)] [Success(é)] [Success(%A)] [Success()] [Failure(NUL is not representable in the native HTTP string boundary)]
     ```
     """
     if text == '':

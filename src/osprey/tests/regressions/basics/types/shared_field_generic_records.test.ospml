@@ -26,12 +26,12 @@ labelOf node = match node
 tabChildAt : (List<Tab<string>>, int) -> string
 tabChildAt (tabs, index) = match listGet tabs index
     Success value => labelOf value.child
-    Error => ""
+    Failure _ => ""
 
 rowChildAt : (List<Row<string>>, int) -> string
 rowChildAt (rows, index) = match listGet rows index
     Success value => labelOf value.child
-    Error => ""
+    Failure _ => ""
 
 sharedFieldCase () =
     tabs = [Tab<string>(name = "t", child = Leaf<string>(label = "tab"))]

@@ -6,7 +6,7 @@ check it: an erased module must satisfy the signature it was given. *)
 module Signature
     (** The compiler's signature for `erased`, or the diagnostic it refused it with. *)
     export of (request, erased) = match writeFile (modulePath request, erased)
-        Error message => Words::Unsigned ("writeFile: " + message)
+        Failure message => Words::Unsigned ("writeFile: " + message)
         Success _ => compiled request
 
     modulePath (request) = request.cache + "/erased-" + stem request.path
@@ -16,7 +16,7 @@ module Signature
     stderrPath (request) = modulePath request + ".stderr"
 
     compiled (request) = match spawnProcess (commandFor (Shell::windows (), request), ignoreEvent)
-        Error message => Words::Unsigned ("spawnProcess: " + message)
+        Failure message => Words::Unsigned ("spawnProcess: " + message)
         Success process => awaited (request, process)
 
     (** The line that runs the compiler's `--signature` step on this host. *)

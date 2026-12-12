@@ -43,7 +43,7 @@ effect Vocabulary
 
 (** The gateway declines the first settlement of an amount and accepts the next. *)
 settle (amount, attempt) = match attempt
-    1 => Error(message = "gateway timeout")
+    1 => Failure(error = "gateway timeout")
     _ => Success(value = amount)
 
 (** One order: settle it, then send exactly one receipt for what was settled. *)
@@ -71,7 +71,7 @@ runChargedOrder (amount, limit, verify) =
                 attempts := attempts + 1 
                 match settle (asked, attempts)
                     Success value => resume value
-                    Error message => match (limit - attempts)
+                    Failure message => match (limit - attempts)
                         0 =>
                             perform Audit.line (refusalLine (asked, limit, message))
                             "declined: ${message}"
@@ -80,7 +80,7 @@ runChargedOrder (amount, limit, verify) =
                             attempts := attempts + 1 
                             match settle (asked, attempts)
                                 Success value => resume value
-                                Error message => "declined: ${message}"
+                                Failure message => "declined: ${message}"
         placeOrder amount
     verify (outcome, attempts, receipts, transcript)
 
@@ -181,12 +181,12 @@ refusedAt (n, depth) =
         handle Audit
             line message => transcript := "${transcript}${message}"
         handle Refuse
-            refuse why => Error(message = why)
+            refuse why => Failure(error = why)
             finally => perform Audit.line "closed\n"
         Success(value = nestedAmount (n, depth))
     shown = match outcome
         Success value => "ok ${toString value}"
-        Error message => "refused ${message}"
+        Failure message => "refused ${message}"
     "${shown} ${transcript}"
 
 (** [MULTI-HANDLE-ABORT] an abort arm abandons the region at every depth: the

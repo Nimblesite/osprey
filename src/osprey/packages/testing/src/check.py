@@ -295,7 +295,7 @@ class Fault:
 
         def halt_message():
             match Check.strictly(lambda: print(toString(perform(Check.Fault.halt("integer overflow: 9223372036854775807 + 1"))))):
-                case Error(message=message):
+                case Failure(error=message):
                     return message
                 case Success():
                     return "no fault"
@@ -312,7 +312,7 @@ class Fault:
 @handler(Fault)
 class halting:
     def halt(fault):
-        return Error(message=fault)
+        return Failure(error=fault)
 
 
 @handler(Arith)
@@ -341,7 +341,7 @@ def strictly(work) -> Result[None, str]:
 
     def verdict(work):
         match Check.strictly(work):
-            case Error(message=message):
+            case Failure(error=message):
                 return message
             case Success():
                 return "the suite finished"
@@ -399,7 +399,7 @@ def run_or_print(work, label):
     match strictly(work):
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             return print(f"{label} stopped: {message}")
 
 

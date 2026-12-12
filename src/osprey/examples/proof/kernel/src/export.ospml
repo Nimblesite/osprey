@@ -34,10 +34,10 @@ module Export
 
     unfolded (reading) = match reading
         Success final => Success(value = final.items)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     stepped (reading, text) = match reading
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success current => steppedAt (current, text)
 
     (** Line 1 is the meta header; every later line is one item. *)
@@ -49,7 +49,7 @@ module Export
 
     wrapped (number, outcome) = match outcome
         Success reading => Success(value = reading)
-        Error reason => Error(message = "line ${toString number}: ${reason}")
+        Failure reason => Failure(error = "line ${toString number}: ${reason}")
 
     (** The header must name format version 3.1.0, whatever the exporter. *)
     metaLine (current, text) = wrapped (1, metaVersion (counted (current), jsonDecode text))
@@ -63,7 +63,7 @@ module Export
 
     versionOk (next, version) = match version == "3.1.0"
         true => Success(value = next)
-        false => Error(message = "unsupported format version ${version}")
+        false => Failure(error = "unsupported format version ${version}")
 
     itemLine (next, number, text) = match text == ""
         true => Success(value = next)
@@ -77,7 +77,7 @@ module Export
 
     shaped (json) = match json
         JsonObject members => membersFit (json, listLength members, wantedMembers (indexed json))
-        _ => Error(message = "not an object")
+        _ => Failure(error = "not an object")
 
     indexed (json) = ExportJson::hasField (json, "in") || ExportJson::hasField (json, "il") || ExportJson::hasField (json, "ie")
 
@@ -87,7 +87,7 @@ module Export
 
     membersFit (json, count, wanted) = match count == wanted
         true => Success(value = json)
-        false => Error(message = "${toString count} members where one kind is expected")
+        false => Failure(error = "${toString count} members where one kind is expected")
 
     routedName (reading, json) = whenField (json, "in", \item => nameLine (reading, item), \item => routedLevel (reading, item))
 
@@ -102,15 +102,15 @@ module Export
     (** The line's kind: the one member besides its index member. *)
     kindOf (json, skip) = match json
         JsonObject members => kindScan (members, skip)
-        _ => Error(message = "not an object")
+        _ => Failure(error = "not an object")
 
     kindScan (members, skip) = match members
-        [] => Error(message = "no kind")
+        [] => Failure(error = "no kind")
         [first, ...rest] => kindPick (first, rest, skip)
 
     kindPick (first, rest, skip) = match first
         JsonMember name _ => kindNamed (name, rest, skip)
-        _ => Error(message = "no kind")
+        _ => Failure(error = "no kind")
 
     kindNamed (name, rest, skip) = match name == skip
         true => kindScan (rest, skip)
@@ -119,8 +119,8 @@ module Export
     (** A kind the format defines but the kernel does not read, or no kind
         the reader knows: refused either way, with the kind named. *)
     refusal (kind, known) = match known
-        true => Error(message = "unsupported: ${kind}")
-        false => Error(message = "unknown item: ${kind}")
+        true => Failure(error = "unsupported: ${kind}")
+        false => Failure(error = "unknown item: ${kind}")
 
     (** Every index is defined once: an index already in its table, or
         below `first` (name 0 is the anonymous root and level 0 is `Zero`,
@@ -129,11 +129,11 @@ module Export
         used. Order is not required: a reference to an index not yet
         defined is refused by `nameOf`, `levelOf` and `exprOf`. *)
     freshIn (table, index, first, kind) = match index < first
-        true => Error(message = "${kind} ${toString index} is reserved")
+        true => Failure(error = "${kind} ${toString index} is reserved")
         false => unusedIn (table, index, kind)
 
     unusedIn (table, index, kind) = match mapContains (table, toString index)
-        true => Error(message = "${kind} ${toString index} is already defined")
+        true => Failure(error = "${kind} ${toString index} is already defined")
         false => Success(value = index)
 
     setTables (reading, tables) = Reading(tables = tables, items = reading.items, line = reading.line)
@@ -181,11 +181,11 @@ module Export
 
     dottedLeaf leaf = match indexOf (leaf, ".")
         Success _ => true
-        Error _ => false
+        Failure _ => false
 
     numericLeaf leaf = match parseInt leaf
         Success number => leaf == toString number
-        Error _ => false
+        Failure _ => false
 
     (** A `num` leaf is rendered in the table's one spelling. *)
     nameNum (reading, json, index) =
@@ -196,7 +196,7 @@ module Export
 
     numericName (reading, index, parent, value) = match value >= 0
         true => nameDone (reading, index, parent, toString value)
-        false => Error(message = "numeric name components must be nonnegative")
+        false => Failure(error = "numeric name components must be nonnegative")
 
     nameDone (reading, index, parent, leaf) = Terms::upon (ExportJson::nameOf (reading.tables, parent), \prefix => Success(value = setName (reading, index, dotted (prefix, leaf))))
 
@@ -221,14 +221,14 @@ module Export
     paired (reading, json, index, key, imax) = Terms::upon (ExportJson::arrayIn (json, key), \sides => pairSides (reading, sides, index, key, imax))
 
     pairSides (reading, sides, index, key, imax) = match listLength sides == 2
-        false => Error(message = "${key} needs two sides")
+        false => Failure(error = "${key} needs two sides")
         true => Terms::upon (sideOf (sides, key, 0), \left => Terms::upon (sideOf (sides, key, 1), \right => pairedDone (reading, index, imax, left, right)))
 
     sideOf (sides, key, at) = Terms::upon (sideAt (sides, at, key), \value => ExportJson::intAs (value, "${key} side"))
 
     sideAt (sides, at, key) = match listGet (sides, at)
         Success value => Success(value = value)
-        Error _ => Error(message = "${key} needs two sides")
+        Failure _ => Failure(error = "${key} needs two sides")
 
     pairedDone (reading, index, imax, left, right) = Terms::upon (ExportJson::levelOf (reading.tables, left), \first => Terms::upon (ExportJson::levelOf (reading.tables, right), \second => Success(value = setLevel (reading, index, combined (imax, first, second)))))
 
@@ -305,7 +305,7 @@ module Export
 
     boundInfo (reading, index, binder, lambda, info) = match listContains (["default", "implicit", "strictImplicit", "instImplicit"], info)
         true => boundName (reading, index, binder, lambda)
-        false => Error(message = "bad binderInfo ${info}")
+        false => Failure(error = "bad binderInfo ${info}")
 
     boundName (reading, index, binder, lambda) =
         use name <- nameIn (reading, binder, "name")
@@ -351,26 +351,26 @@ module Export
 
     quotientShape raw = match raw
         JsonObject members => Terms::upon (quotientMembers members, \_ok => quotientCount (raw, listLength members))
-        _ => Error(message = "quotient declaration is not an object")
+        _ => Failure(error = "quotient declaration is not an object")
 
     quotientCount (raw, count) = match count == 4
         true => Success(value = raw)
-        false => Error(message = "quotient declaration needs exactly kind, levelParams, name and type")
+        false => Failure(error = "quotient declaration needs exactly kind, levelParams, name and type")
 
     quotientMembers members = match members
         [] => Success(value = true)
         [entry, ...rest] => match entry
             JsonMember name _ => match listContains (["kind", "levelParams", "name", "type"], name)
                 true => quotientMembers rest
-                false => Error(message = "unsupported quotient member: ${name}")
-            _ => Error(message = "invalid quotient member")
+                false => Failure(error = "unsupported quotient member: ${name}")
+            _ => Failure(error = "invalid quotient member")
 
     quotientKind kind = match kind
         "type" => Success(value = QuotType)
         "ctor" => Success(value = QuotCtor)
         "lift" => Success(value = QuotLift)
         "ind" => Success(value = QuotInd)
-        other => Error(message = "unsupported quotient kind: ${other}")
+        other => Failure(error = "unsupported quotient kind: ${other}")
 
     quotientDeclaration (reading, data, kind) = declared (reading, data, Quotient kind)
 
@@ -378,7 +378,7 @@ module Export
     opaqued (reading, json) = Terms::upon (ExportJson::fieldIn (json, "opaque"), \opq => Terms::upon (ExportJson::boolIn (opq, "isUnsafe"), \unsafe => opaqueSafety (reading, opq, unsafe)))
 
     opaqueSafety (reading, opq, unsafe) = match unsafe
-        true => Error(message = "unsafe opaque declarations are refused")
+        true => Failure(error = "unsafe opaque declarations are refused")
         false => valuedDeclaration (reading, opq, \value => Opaque value)
 
     theoremed (reading, json) = Terms::upon (ExportJson::safeField (json, "thm"), \raw => valuedDeclaration (reading, raw, \value => Theorem value))

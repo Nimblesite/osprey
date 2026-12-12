@@ -18,7 +18,7 @@ fn main() = {
         Ids::Id { value } => value
     }
     let wrapped = match Success { value: Ids::make(5) } {
-        Success { value: Ids::Id { value: n } } | Error { message: Ids::Id { value: n } } => n
+        Success { value: Ids::Id { value: n } } | Failure { error: Ids::Id { value: n } } => n
     }
     print("${Ids::value(direct)} ${taken} ${wrapped}")
 }

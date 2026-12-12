@@ -27,20 +27,20 @@ module Naturals
         inference and numeric reduction. Implements [PROOF-KERNEL-THEORY]. *)
     export canonical (value) = match parse (show value)
         Success parsed => equal (value, parsed)
-        Error _ => false
+        Failure _ => false
 
     (** The decimal digits `lean4export` writes for a `natVal`: one or more
         ASCII digits with no sign, no space and no leading zero unless the
         text is "0". Any other text is refused with the text named. *)
     export parse (text) = match spelled (text)
         true => chunked (text, [])
-        false => Error(message = "not a natural literal: \"${text}\"")
+        false => Failure(error = "not a natural literal: \"${text}\"")
 
     spelled (text) = byteLength text > 0 && digitsFrom (text, 0) && !(byteLength text > 1 && leadingZero (byteAt (text, 0)))
 
     leadingZero (byte) = match byte
         Success value => value == 48
-        Error _ => false
+        Failure _ => false
 
     digitsFrom (text, at) = match at >= byteLength text
         true => true
@@ -48,7 +48,7 @@ module Naturals
 
     isDigit (byte) = match byte
         Success value => value >= 48 && value <= 57
-        Error _ => false
+        Failure _ => false
 
     (** Nine digits at a time from the right, lowest limb first. *)
     chunked (text, limbs) = match byteLength text <= 9
@@ -57,7 +57,7 @@ module Naturals
 
     limbed (digits, limbs, rest) = match parseInt digits
         Success value => chunkedRest (listAppend (limbs, value), rest)
-        Error _ => Error(message = "not a natural literal: \"${digits}\"")
+        Failure _ => Failure(error = "not a natural literal: \"${digits}\"")
 
     chunkedRest (limbs, rest) = match rest
         "" => Success(value = trimmed limbs)
@@ -91,12 +91,12 @@ module Naturals
         decimal spelling, so no division is needed. *)
     export ofInt (value) = match value >= 0
         true => parse (toString value)
-        false => Error(message = "${toString value} is negative")
+        false => Failure(error = "${toString value} is negative")
 
     (** `n` as an `int`, refused when it is 10^18 or more. *)
     export toInt (n) = match listLength n.naturalLimbs <= 2
         true => Success(value = foldList (listReverse n.naturalLimbs, 0, \(total, limb) => satAdd (satMul total (base ())) limb))
-        false => Error(message = "${show n} does not fit an int")
+        false => Failure(error = "${show n} does not fit an int")
 
     (** -1, 0 or 1 as `left` is below, equal to or above `right`. *)
     export compare (left, right) = match listLength left.naturalLimbs == listLength right.naturalLimbs
@@ -150,7 +150,7 @@ module Naturals
         Implements [PROOF-STDLIB] [PROOF-KERNEL-THEORY]. *)
     export multiply (left, right) = match canonical left && canonical right
         true => productLimbs (left.naturalLimbs, right.naturalLimbs)
-        false => Error(message = "invalid natural multiplication operand")
+        false => Failure(error = "invalid natural multiplication operand")
 
     productLimbs (left, right) = match left
         [] => Success(value = zero ())
@@ -161,7 +161,7 @@ module Naturals
         [word, ...rest] => sumProducts (ofInt (satMul digit word), shiftedProduct (productDigit (digit, rest)))
 
     shiftedProduct (outcome) = match outcome
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success value => Success(value = shiftedWord value)
 
     shiftedWord (value) = match isZero value
@@ -169,11 +169,11 @@ module Naturals
         false => Natural(naturalLimbs = listPrepend (value.naturalLimbs, 0))
 
     sumProducts (left, right) = match left
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success first => sumProductRight (first, right)
 
     sumProductRight (first, right) = match right
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success second => Success(value = add (first, second))
 
     (** Lean's `Nat.succ`. *)
@@ -202,14 +202,14 @@ module Naturals
     (** The natural one below `n`, which `Nat.succ` of it is; refused for
         zero, which is no successor. *)
     export predecessor (n) = match isZero n
-        true => Error(message = "0 is not a successor")
+        true => Failure(error = "0 is not a successor")
         false => Success(value = sub (n, one ()))
 
     (** Lean's `Nat.pow` at an exponent of at most 2^24, the bound Lean's own
         kernel computes literals to; a larger exponent is refused, never
         attempted. Square and multiply, so `2^64` is seven products. *)
     export power (value, exponent) = match le (exponent, Natural(naturalLimbs = [16777216]))
-        false => Error(message = "${show exponent} is above the 2^24 literal exponent bound")
+        false => Failure(error = "${show exponent} is above the 2^24 literal exponent bound")
         true => powered (value, toInt exponent ?: 0)
 
     powered (value, exponent) = match exponent == 0
@@ -217,11 +217,11 @@ module Naturals
         false => squared (value, exponent, powered (value, intDiv (exponent, 2)))
 
     squared (value, exponent, half) = match half
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success root => oddTimes (value, exponent, multiply (root, root))
 
     oddTimes (value, exponent, square) = match square
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success even => match satSub exponent (satMul 2 (intDiv (exponent, 2))) == 1
             true => multiply (even, value)
             false => Success(value = even)

@@ -34,7 +34,7 @@ impl Checker {
         arms: &[MatchArm],
         erasure: Erasure,
     ) {
-        if self.result_patterns.is_empty() || arms.iter().any(generated_result_default) {
+        if self.result_patterns.is_empty() {
             return;
         }
         let rows: Vec<Row> = arms
@@ -132,7 +132,7 @@ impl Checker {
                     let _ = required.insert((path.clone(), Required::NamedCases(cases)));
                 }
                 let inside_failure =
-                    inside_failure || (name == names::ERROR && *slot != ResultSlot::Other);
+                    inside_failure || (name == names::FAILURE && *slot != ResultSlot::Other);
                 for (field, space) in fields.iter().enumerate() {
                     path.push(Slot {
                         constructor: name.clone(),
@@ -162,11 +162,6 @@ impl Checker {
     }
 }
 
-fn generated_result_default(arm: &MatchArm) -> bool {
-    matches!(&arm.pattern, osprey_ast::Pattern::Constructor { name, fields, .. }
-        if name == names::SUCCESS && fields.iter().any(|field| field == osprey_ast::RESULT_DEFAULT_PAYLOAD))
-}
-
 fn unacknowledged(space: &Space, path: &[Slot], required: &Required) -> Vec<Candidate> {
     match space {
         Space::Or(alternatives) => unacknowledged_alternatives(alternatives, path, required),
@@ -178,7 +173,7 @@ fn unacknowledged(space: &Space, path: &[Slot], required: &Required) -> Vec<Cand
             unacknowledged_slot(name, args, *slot, step, rest, required).unwrap_or_default()
         }
         Space::Ctor(name, _, ResultSlot::Omitted)
-            if matches!(required, Required::Failure) && name == names::ERROR =>
+            if matches!(required, Required::Failure) && name == names::FAILURE =>
         {
             vec![Candidate {
                 space: space.clone(),
@@ -242,7 +237,7 @@ fn unacknowledged_slot(
 
 fn restrict_missing(path: &[Slot], required: &Required) -> Space {
     let leaf = match required {
-        Required::Failure => Space::ctor(names::ERROR.to_owned(), vec![Space::Any]),
+        Required::Failure => Space::ctor(names::FAILURE.to_owned(), vec![Space::Any]),
         Required::NamedCases(cases) => Space::Or(
             cases
                 .iter()
@@ -292,8 +287,8 @@ mod tests {
 
     #[test]
     fn wildcards_may_cover_only_values_left_by_explicit_failure_arms() {
-        let error = crate::ty::names::ERROR;
-        let field = if error == "Error" { "message" } else { "error" };
+        let error = crate::ty::names::FAILURE;
+        let field = "error";
         let prefix = "type LoadError = NotFound | Corrupt\n";
         for arms in [
             format!("Success {{ value }} => value\n_ => 0"),

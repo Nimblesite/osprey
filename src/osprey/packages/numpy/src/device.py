@@ -18,8 +18,8 @@ def answered(result):
     match result:
         case Success(value=value):
             return Success(value=value)
-        case Error(message=message):
-            return Error(message=toString(message))
+        case Failure(error=message):
+            return Failure(error=toString(message))
 
 
 @static_handler(Storage.Buffer[GpuBuffer[float]])

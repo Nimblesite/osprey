@@ -70,7 +70,7 @@ def parse_escape(cps, i, n, flags, gs):
         match result:
             case Success(value=value):
                 return show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def same(text):
@@ -131,8 +131,8 @@ def backref(_cps, i, _n, gs, gid):
 def literal_escape(cps, i, n, flags, gs):
     """An escape that decodes to one literal code point."""
     match Charset.escape_cp(cps, i, n):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             cp = Program.pair_value(value)
             nxt = Program.pair_next(value, n)

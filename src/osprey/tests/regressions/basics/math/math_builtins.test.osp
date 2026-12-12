@@ -13,7 +13,7 @@ fn close(a, b) = abs(a - b) < 0.000000000001
 /// floatToInt renders deterministically without pinning the error message.
 fn showFloatToInt(x) = match floatToInt(x) {
     Success { value } => "Success(" + toString(value) + ")"
-    Error => "Error"
+    Failure { error: _ } => "Error"
 }
 
 /// One exact-family row: prints `<label>=<value>` and asserts the value it printed.
@@ -76,13 +76,13 @@ fn familyReferences() = [
 /// True when `actual` is within 1e-12 of the reference held in `found`.
 fn closeFound(actual, found) = match found {
     Success { value } => close(actual, value)
-    Error _ => false
+    Failure { error: _ } => false
 }
 
 /// The `i`-th family value against the `i`-th reference; a missing index fails.
 fn closeAt(values, references, i) = match listGet(values, i) {
     Success { value } => closeFound(value, listGet(references, i))
-    Error _ => false
+    Failure { error: _ } => false
 }
 
 /// One in-tolerance row per family, in family order.

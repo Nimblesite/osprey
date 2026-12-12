@@ -99,14 +99,14 @@ module Ids
     (** Read the ID carried by either result variant.
     # Examples
     ```osprey
-    print (Ids::resultValue (Error(message = Ids::make 9)))
+    print (Ids::resultValue (Failure(error = Ids::make 9)))
     ```
     ```output
     9
     ```
     *)
     export resultValue r = match r
-        Success (Id n) | Error (Id n) => n
+        Success (Id n) | Failure (Id n) => n
 
     (** An ID carrying one more than `id` does. *)
     export next id = match id
@@ -195,7 +195,7 @@ module Sealed
 
     (** A failed attempt carrying `why` as its message. *)
     export failed : string -> Attempt
-    failed why = Error(message = why)
+    failed why = Failure(error = why)
 
     (** The attempt's value, or `fallback` when it failed. *)
     export orElse : (Attempt, int) -> int
@@ -241,7 +241,7 @@ genericModuleCase () = checkAll ("generic module functions specialise per site",
 (** An opaque record is built, read and rebuilt only by its own module. *)
 opaqueCase () = checkAll ("opaque records are reached through their module", [
     Ids::resultValue (Success(value = Ids::make 3)) == 3,
-    Ids::resultValue (Error(message = Ids::make 9)) == 9,
+    Ids::resultValue (Failure(error = Ids::make 9)) == 9,
     structuralEquals [Ids::value (Ids::make 7), Ids::value (Ids::next (Ids::make 7))] [7, 8],
     Ids::value (Ids::next (Ids::next (Ids::make 0))) == 2
 ])

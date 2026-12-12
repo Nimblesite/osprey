@@ -78,11 +78,11 @@ module ItemsCases {
         let edited = TodoHarness::adminAsks([
             TodoHarness::seedList(1, "Shopping", "#78909C")
         ], [], editItem(9, "Ghost", false))
-        expect(edited.settled, Error { message: NotFound { kind: "TodoItem", id: 9 } })
+        expect(edited.settled, Failure { error: NotFound { kind: "TodoItem", id: 9 } })
         let detailed = TodoHarness::adminAsks([], [], itemDetail(9, 1, 0, ""))
-        expect(detailed.settled, Error { message: NotFound { kind: "TodoItem", id: 9 } })
+        expect(detailed.settled, Failure { error: NotFound { kind: "TodoItem", id: 9 } })
         let deleted = TodoHarness::adminAsks([], [], dropItem(9))
-        expect(deleted.settled, Error { message: NotFound { kind: "TodoItem", id: 9 } })
+        expect(deleted.settled, Failure { error: NotFound { kind: "TodoItem", id: 9 } })
     }
 
     /// DeleteTodoItem removes the row.

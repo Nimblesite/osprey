@@ -63,7 +63,7 @@ def product_data(product, left):
     match product:
         case Success(value=value):
             return value
-        case Error(message=message):
+        case Failure(error=message):
             _g = Errors.fail(message)
             return left
 
@@ -101,7 +101,7 @@ def matmul(a, b):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [7.0, 10.0, 15.0, 22.0] [11.0] [2] [7.0, 10.0] Error(matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 3 is different from 2))
+    [7.0, 10.0, 15.0, 22.0] [11.0] [2] [7.0, 10.0] Failure(matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 3 is different from 2))
     Success(0)
     ```
     """
@@ -155,7 +155,7 @@ def dot(a, b):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [7.0, 10.0, 15.0, 22.0] [32.0] [3] Error(shapes (2,) and (3,) not aligned: 2 (dim 0) != 3 (dim 0))
+    [7.0, 10.0, 15.0, 22.0] [32.0] [3] Failure(shapes (2,) and (3,) not aligned: 2 (dim 0) != 3 (dim 0))
     Success(0)
     ```
     """
@@ -206,7 +206,7 @@ def inner(a, b):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [11.0] [50.0, 110.0] [2.0, 4.0, 6.0, 8.0] Error(shapes (2,2) and (3,) not aligned: 2 (dim 1) != 3 (dim 0))
+    [11.0] [50.0, 110.0] [2.0, 4.0, 6.0, 8.0] Failure(shapes (2,2) and (3,) not aligned: 2 (dim 1) != 3 (dim 0))
     Success(0)
     ```
     """
@@ -243,7 +243,7 @@ def vdot(a, b):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [5.0] [11.0] Error(cannot reshape array of size 3 into shape (2,))
+    [5.0] [11.0] Failure(cannot reshape array of size 3 into shape (2,))
     Success(0)
     ```
     """

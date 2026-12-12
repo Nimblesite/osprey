@@ -91,13 +91,13 @@ def show_request(body):
         case Success(value=document):
             model = Wire.text(document, "model")
             return required(model if model != "" else Wire.text(document, "name"))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def required(name):
     """A required model name, or the rejection both protocols use."""
-    return Success(value=name) if name != "" else Error(message="model is required")
+    return Success(value=name) if name != "" else Failure(error="model is required")
 
 
 def sampling_of(options):
@@ -121,9 +121,9 @@ def openai_budget(document, name, fallback):
         case JsonNull:
             return Success(value=fallback)
         case JsonInt(value):
-            return Success(value=value) if value > 0 else Error(message=f"{name} must be a positive integer")
+            return Success(value=value) if value > 0 else Failure(error=f"{name} must be a positive integer")
         case _:
-            return Error(message=f"{name} must be a positive integer")
+            return Failure(error=f"{name} must be a positive integer")
 
 
 def openai_temperature(document, fallback):
@@ -134,9 +134,9 @@ def openai_temperature(document, fallback):
         case value:
             match jsonFloat(value):
                 case Success(value=number):
-                    return Success(value=number) if number >= 0.0 and number <= 2.0 else Error(message="temperature must be between 0 and 2")
-                case Error():
-                    return Error(message="temperature must be a number between 0 and 2")
+                    return Success(value=number) if number >= 0.0 and number <= 2.0 else Failure(error="temperature must be between 0 and 2")
+                case Failure:
+                    return Failure(error="temperature must be a number between 0 and 2")
 
 
 def openai_sampling(document, defaults):
@@ -144,8 +144,8 @@ def openai_sampling(document, defaults):
     match openai_budget(document, "max_tokens", defaults.num_predict):
         case Success(value=budget):
             return completion_sampling(document, defaults, budget)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def completion_sampling(document, defaults, budget):
@@ -154,10 +154,10 @@ def completion_sampling(document, defaults, budget):
             match openai_temperature(document, defaults.temperature):
                 case Success(value=temperature):
                     return Success(value=Sampling(num_ctx=defaults.num_ctx, num_predict=limit, temperature=temperature, seed=defaults.seed))
-                case Error(message=message):
-                    return Error(message=message)
-        case Error(message=message):
-            return Error(message=message)
+                case Failure(error=message):
+                    return Failure(error=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def decimal(options, name, fallback):
@@ -165,7 +165,7 @@ def decimal(options, name, fallback):
     match jsonFloat(Wire.field(options, name)):
         case Success(value=value):
             return value
-        case Error():
+        case Failure:
             return fallback
 
 
@@ -198,10 +198,10 @@ def decode_chat(body, openai):
             match history:
                 case Success(value=normalized):
                     return sampled_chat(document, normalized, openai)
-                case Error(message=message):
-                    return Error(message=message)
-        case Error(message=message):
-            return Error(message=message)
+                case Failure(error=message):
+                    return Failure(error=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def sampled_chat(document, messages, openai):
@@ -209,8 +209,8 @@ def sampled_chat(document, messages, openai):
     match openai_sampling(document, defaults) if openai else Success(value=defaults):
         case Success(value=sampling):
             return named(Wire.text(document, "model"), document, messages, sampling)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def named(model, document, messages, sampling):
@@ -218,8 +218,8 @@ def named(model, document, messages, sampling):
     match required(model):
         case Success(value=name):
             return chat_request_named(name, document, messages, sampling)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def chat_request_named(name, document, messages, sampling):
@@ -236,8 +236,8 @@ def chat_request_named(name, document, messages, sampling):
                 stream=Wire.flag(document, "stream"),
                 sampling=sampling,
             ))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def generate_request(body):
@@ -245,8 +245,8 @@ def generate_request(body):
     match Wire.decode(body):
         case Success(value=document):
             return named_generate(Wire.text(document, "model"), document)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def named_generate(model, document):
@@ -262,5 +262,5 @@ def named_generate(model, document):
                 stream=Wire.flag(document, "stream"),
                 sampling=sampling_of(Wire.field(document, "options")),
             ))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)

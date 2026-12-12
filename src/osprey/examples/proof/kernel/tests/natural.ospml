@@ -23,7 +23,7 @@ module NaturalTests
 
     shown (outcome) = match outcome
         Success n => Naturals::show n
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     sum (a, b) = Naturals::show (Naturals::add (nat a, nat b))
 

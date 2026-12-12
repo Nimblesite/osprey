@@ -24,7 +24,7 @@ named item = match item
     Single decl => decl.name
     Group block => match listGet (block.formers, 0)
         Success former => former.name
-        Error _ => "(empty block)"
+        Failure _ => "(empty block)"
 
 (** `tally` after `item`: its declarations accepted, or counted as rejected with the first reason kept. *)
 step (tally, item) = recorded (tally, item, Checked::itemDeclared (tally.env, item))
@@ -32,7 +32,7 @@ step (tally, item) = recorded (tally, item, Checked::itemDeclared (tally.env, it
 (** One line per item, the ledger's record: `accepted <name>` or `rejected <name>: <reason>`. *)
 recorded (tally, item, outcome) = match outcome
     Success env => accepted (tally, item, env)
-    Error message => rejected (tally, item, message)
+    Failure message => rejected (tally, item, message)
 
 accepted (tally, item, env) =
     print "accepted ${named item}"
@@ -49,11 +49,11 @@ firstReason (kept, message) = match kept
 (** One module file: every item it declares, or the whole file counted unread. *)
 checkedFile (tally, path) = match readFile path
     Success text => read (tally, path, Export::read text)
-    Error message => Tally(env = tally.env, accepted = tally.accepted, rejected = tally.rejected, unread = wrapAdd (tally.unread, 1), first = firstReason (tally.first, "${path}: ${message}"))
+    Failure message => Tally(env = tally.env, accepted = tally.accepted, rejected = tally.rejected, unread = wrapAdd (tally.unread, 1), first = firstReason (tally.first, "${path}: ${message}"))
 
 read (tally, path, outcome) = match outcome
     Success items => foldList (items, tally, step)
-    Error message => Tally(env = tally.env, accepted = tally.accepted, rejected = tally.rejected, unread = wrapAdd (tally.unread, 1), first = firstReason (tally.first, "${path}: ${message}"))
+    Failure message => Tally(env = tally.env, accepted = tally.accepted, rejected = tally.rejected, unread = wrapAdd (tally.unread, 1), first = firstReason (tally.first, "${path}: ${message}"))
 
 files (dir, count) = toList (range (0, count) |> map (\i => "${dir}/${toString i}.ndjson"))
 

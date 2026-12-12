@@ -52,7 +52,7 @@ def kind(schema):
     match jsonText(if_present(jsonField(schema, "type"))):
         case Success(value=declared):
             return declared
-        case _:
+        case Failure:
             return ""
 
 
@@ -61,7 +61,7 @@ def if_present(field):
     match field:
         case Success(value=value):
             return value
-        case _:
+        case Failure:
             return JsonNull
 
 
@@ -177,7 +177,7 @@ def quoted_text(value):
     match jsonText(value):
         case Success(value=text):
             return text
-        case _:
+        case Failure:
             return ""
 
 
@@ -218,7 +218,7 @@ def holds(result):
     match result:
         case Success(_accepted):
             return True
-        case _:
+        case Failure:
             return False
 
 
@@ -286,7 +286,7 @@ def validate_at(schema, value, path):
     then `additionalProperties`."""
     declared = kind(schema)
     if kind_matches(declared, value) == False:
-        return Error(message=violation("type", path, f"want {declared}"))
+        return Failure(error=violation("type", path, f"want {declared}"))
     else:
         return after_type(schema, declared, value, path)
 
@@ -306,7 +306,7 @@ def enum_verdict(schema, value, path):
     if len(allowed) == 0 or contains_value(allowed, value):
         return Success(value=())
     else:
-        return Error(message=violation("enum", path, "not a declared member"))
+        return Failure(error=violation("enum", path, "not a declared member"))
 
 
 def contains_value(values, value):
@@ -318,7 +318,7 @@ def contains_value(values, value):
 def failed(verdict):
     """True when a verdict is already an error, so a fold keeps the first one."""
     match verdict:
-        case Error(_rejected):
+        case Failure(_rejected):
             return True
         case _:
             return False
@@ -370,11 +370,11 @@ def object_presence(schema, present, path):
     missing = filterList(required_names(schema), lambda name: declared_property(present, name) == False)
     extra = filterList(present, lambda member: declares(schema, member_name(member)) == False)
     if len(missing) > 0:
-        return Error(message=violation("required", path, f"missing {unwrap_or(listGet(missing, 0), '')}"))
+        return Failure(error=violation("required", path, f"missing {unwrap_or(listGet(missing, 0), '')}"))
     elif allows_extra(schema) or len(extra) == 0:
         return Success(value=())
     else:
-        return Error(message=violation("additionalProperties", path, f"undeclared {member_name(unwrap_or(listGet(extra, 0), JsonMember('', JsonNull)))}"))
+        return Failure(error=violation("additionalProperties", path, f"undeclared {member_name(unwrap_or(listGet(extra, 0), JsonMember('', JsonNull)))}"))
 
 
 def declared_property(present, name):
@@ -406,8 +406,8 @@ def coerce_literal(schema, text):
     match jsonDecode(text):
         case Success(value=value):
             return accepted(schema, value)
-        case _:
-            return Error(message=violation("type", "", f"{shortened(text)} is not a JSON literal"))
+        case Failure:
+            return Failure(error=violation("type", "", f"{shortened(text)} is not a JSON literal"))
 
 
 def accepted(schema, value):
@@ -415,8 +415,8 @@ def accepted(schema, value):
     match validate(schema, value):
         case Success(_accepted):
             return Success(value=value)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def shortened(text):

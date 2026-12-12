@@ -1,4 +1,4 @@
-fn iotaOutcome(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Error { message } => toString(message) }
+fn iotaOutcome(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Failure { error: message } => toString(message) }
 // Aspirational GPU frontend parity. Flavor-equivalent programs must reach the
 // same typed GPU IR, including the full int domain and negative arguments
 // ([GPU-BUFFER-ELEM], [GPU-IOTA], [GPU-KERNEL-EXTRACT]).

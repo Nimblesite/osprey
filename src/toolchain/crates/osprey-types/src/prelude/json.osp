@@ -36,54 +36,54 @@ fn jsonQuote(text) = __jsonEncode(JsonString(text))
 /// The first member of an object with this name.
 fn jsonField(value, name) = match value {
     JsonObject(members) => __jsonMember(members, name)
-    _ => Error { message: "jsonField: not an object" }
+    _ => Failure { error: "jsonField: not an object" }
 }
 
 /// The array element at an index.
 fn jsonIndex(value, index) = match value {
     JsonArray(items) => match listGet(items, index) {
         Success { value } => Success { value: value }
-        Error => Error { message: "jsonIndex: no element ${index}" }
+        Failure { error: _ } => Failure { error: "jsonIndex: no element ${index}" }
     }
-    _ => Error { message: "jsonIndex: not an array" }
+    _ => Failure { error: "jsonIndex: not an array" }
 }
 
 /// A string's text.
 fn jsonText(value) = match value {
     JsonString(text) => Success { value: text }
-    _ => Error { message: "jsonText: not a string" }
+    _ => Failure { error: "jsonText: not a string" }
 }
 
 /// An integer's value.
 fn jsonInt(value) = match value {
     JsonInt(number) => Success { value: number }
-    _ => Error { message: "jsonInt: not an integer" }
+    _ => Failure { error: "jsonInt: not an integer" }
 }
 
 /// A float's value; an integer widens, as plist reals written `1` need.
 fn jsonFloat(value) = match value {
     JsonFloat(number) => Success { value: number }
     JsonInt(number) => Success { value: toFloat(number) }
-    _ => Error { message: "jsonFloat: not a number" }
+    _ => Failure { error: "jsonFloat: not a number" }
 }
 
 /// A boolean's value.
 fn jsonBool(value) = match value {
     JsonBool(flag) => Success { value: flag }
-    _ => Error { message: "jsonBool: not a boolean" }
+    _ => Failure { error: "jsonBool: not a boolean" }
 }
 
 // Public functions never call each other: a program that declares its own
 // `jsonEncode` replaces that one alone, and `jsonQuote` keeps working.
 fn __jsonEncode(json) = match __jsonWriterOpen() {
     Success { value } => __jsonFinish(value, json)
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
 }
 
 /// The root of an opened document, released once read; an open failure as is.
 fn __jsonDecoded(opened) = match opened {
     Success { value } => __jsonRelease(value, __jsonNode(value, 0))
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
 }
 
 fn __jsonFinish(writer, value) = {
@@ -120,8 +120,8 @@ fn __jsonWriteMember(writer, member) = match member {
 }
 
 fn __jsonRelease(document, json) = match __jsonDecodeClose(document) {
-    Error { message } => Error { message: message }
-    _ => Success { value: json }
+    Failure { error } => Failure { error: error }
+    Success { value: _ } => Success { value: json }
 }
 
 // One value of an open document, by slot; the root is slot 0. Each value
@@ -152,7 +152,7 @@ fn __jsonFirstNamed(members, name, found, index) = match found < 0 {
 
 fn __jsonNamedAt(members, name, index) = match listGet(members, index) {
     Success { value } => __jsonIndexIfNamed(value, name, index)
-    Error => -1
+    Failure { error: _ } => -1
 }
 
 fn __jsonIndexIfNamed(member, name, index) = match member {
@@ -164,7 +164,7 @@ fn __jsonIndexIfNamed(member, name, index) = match member {
 
 fn __jsonMemberAt(members, found, name) = match listGet(members, found) {
     Success { value } => __jsonMemberValue(value)
-    Error => Error { message: "jsonField: no member ${name}" }
+    Failure { error: _ } => Failure { error: "jsonField: no member ${name}" }
 }
 
 fn __jsonMemberValue(member) = match member {

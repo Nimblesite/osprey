@@ -28,7 +28,7 @@ def outcome(result, show):
     match result:
         case Success(value=value):
             return "ok " + show(value)
-        case Error(message=message):
+        case Failure(error=message):
             return "error " + message
 
 
@@ -49,8 +49,8 @@ def spawn_sh(script, command):
     match written:
         case Success():
             return spawnProcess(f"sh {script}", ignore)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def sh(script, command):
@@ -60,7 +60,7 @@ def sh(script, command):
             code = awaitProcess(pid)
             cleanupProcess(pid)
             return code
-        case Error():
+        case Failure:
             return -1
 
 
@@ -165,7 +165,7 @@ def played(player, now):
     match Player.poll(player, now, 200):
         case Success(value=next):
             return next if next.phase == "ended" else played(update(next, lines=listConcat(player.lines, next.lines)), now + 1000)
-        case Error(message=message):
+        case Failure(error=message):
             return update(player, ending="lost " + message)
 
 
@@ -194,7 +194,7 @@ def player_case(l, k):
                 Check.equal("player.beat", last.beat_at >= 6000, True),
                 Check.equal("player.controls", sent, "ok 4,ok 4,ok 4,ok 4,ok 4,ok 4"),
             ]
-        case Error(message=message):
+        case Failure(error=message):
             _done = done(pid)
             return [Check.failed("player", message)]
 
@@ -241,9 +241,9 @@ def quiet_case(l):
             match got:
                 case Success(value=message):
                     return Check.equal(case, message.payload, unwrap_or(listGet(Expected.RECEIVED_TEXT, 1), ""))
-                case Error(message=failure):
+                case Failure(error=failure):
                     return Check.failed(case, failure)
-        case Error(message=failure):
+        case Failure(error=failure):
             _done = done(pid)
             return Check.failed(case, failure)
 
@@ -264,7 +264,7 @@ def serve_cases(l):
             body = unwrap_or(body_of(httpGetResponse(client, "/media", "")), "")
             _closed = unwrap_or(httpCloseClient(client), -1)
             return [Check.truth("serve.record", structuralEquals(served, Media.Served(url=served.url, port=served.port, folder="", content_type="audio/mpeg")), "served record differs"), Check.equal("serve.url", served.url, f"http://127.0.0.1:{served.port}/media"), Check.equal("serve.body", body, "ID3 scripted audio"), Check.equal("serve.unserve", Media.unserve(served), 0), Check.equal("serve.unserve.again", Media.unserve(served), -1)]
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("serve.url", message)]
 
 
@@ -275,8 +275,8 @@ def body_of(response):
             body = httpResponseBody(handle)
             _freed = httpResponseFree(handle)
             return body
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def stale_cases():

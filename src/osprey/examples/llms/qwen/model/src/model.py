@@ -117,7 +117,7 @@ def mapped_row(path, start, row_bytes, type, basis, hidden):
     match gpuMapFile(path, start, row_bytes):
         case Success(value=row):
             return must(gpuMatMulQuant(basis, row, type, hidden, hidden, 1))
-        case Error(message=message):
+        case Failure(error=message):
             return perform(Fault.halt(toString(message)))
 
 
@@ -129,13 +129,13 @@ def mixed(model, x, mixer, slot, index, count):
                 case Cache.Delta(held=held):
                     return Success(value=delta_step(DeltaNet.mix(x, layer, held, model.tiled, model.config, model.shapes, count)))
                 case Cache.Attention(held=_):
-                    return Error(message=f"layer {index}: a linear_attention layer was given an attention cache slot")
+                    return Failure(error=f"layer {index}: a linear_attention layer was given an attention cache slot")
         case Full(layer=layer):
             match slot:
                 case Cache.Attention(held=held):
                     return Success(value=attention_step(Attn.mix(x, layer, held, model.config, model.shapes, count)))
                 case Cache.Delta(held=_):
-                    return Error(message=f"layer {index}: a full_attention layer was given a linear cache slot")
+                    return Failure(error=f"layer {index}: a full_attention layer was given a linear cache slot")
 
 
 def delta_step(r) -> Step:
@@ -151,8 +151,8 @@ def layered(model, walk, layer, slot, index, rows) -> Result[Walk, str]:
     config = model.config
     shapes = model.shapes
     match mixed(model, Norm.rms_rows(walk.hidden, layer.input_norm, config, shapes, rows), layer.mixer, slot, index, rows.count):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=step):
             y = added(walk.hidden, step.hidden, rows.hidden)
             out = added(y, Mlp.swiglu(Norm.rms_rows(y, layer.post_norm, config, shapes, rows), layer.mlp, config, rows), rows.hidden)
@@ -164,20 +164,20 @@ def with_slot(model, walk, layer, cache, index, rows):
     match Cache.slot_at(cache, index):
         case Success(value=slot):
             return layered(model, walk, layer, slot, index, rows)
-        case Error(message=message):
-            return Error(message=f"layer {index}: no cache slot: {toString(message)}")
+        case Failure(error=message):
+            return Failure(error=f"layer {index}: no cache slot: {toString(message)}")
 
 
 def advance(model, cache, acc, index, rows):
     match acc:
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=walk):
             match listGet(model.layers, index):
                 case Success(value=layer):
                     return with_slot(model, walk, layer, cache, index, rows)
-                case Error():
-                    return Error(message=f"layer {index}: index out of bounds")
+                case Failure:
+                    return Failure(error=f"layer {index}: index out of bounds")
 
 
 def forward(model, cache, x, count) -> Result[Walk, str]:
@@ -229,8 +229,8 @@ def decoded(model, cache, token):
     match forward(model, cache, row, 1):
         case Success(value=walk):
             return finished(model, row, walk)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def chunk_finite(values, c, chunk):
@@ -255,7 +255,7 @@ def finished(model, row, walk) -> Result[Next, str]:
     if finite(model, values):
         return Success(value=Next(row=row, walk=walk, normed=x, logits=values, best=greedy(model, values)))
     else:
-        return Error(message="decode: step logits are not finite")
+        return Failure(error="decode: step logits are not finite")
 
 
 def decode(model, cache, token) -> Result[Next, str]:
@@ -276,7 +276,7 @@ def prefill_by(model, cache, tokens, chunk) -> Result[Next, str]:
     for all its rows, the DeltaNet steps its positions inside one kernel, and only
     attention's cache update steps a position at a time ([LLM-STATE-OWNED])."""
     if chunk <= 0:
-        return Error(message="prefill: chunk must be positive")
+        return Failure(error="prefill: chunk must be positive")
     else:
         with strictly:
             with wrapping:
@@ -285,13 +285,13 @@ def prefill_by(model, cache, tokens, chunk) -> Result[Next, str]:
 
 def prefilled(model, cache, tokens, chunk):
     if len(tokens) == 0:
-        return Error(message="prefill: no tokens")
+        return Failure(error="prefill: no tokens")
     else:
         passes = (len(tokens) + chunk - 1) // chunk
         ready = fold(range(0, passes - 1), Success(value=cache), lambda acc, c: repassed(model, tokens, acc, c, chunk))
         match ready:
-            case Error(message=message):
-                return Error(message=message)
+            case Failure(error=message):
+                return Failure(error=message)
             case Success(value=last):
                 return passed(model, last, tokens, (passes - 1) * chunk, chunk)
 
@@ -300,8 +300,8 @@ def repassed(model, tokens, acc, c, chunk):
     """The cache after pass `c`, given the passes before it: nothing reads its logits,
     so only the layers run and the vocabulary head waits for the last pass."""
     match acc:
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=cache):
             return walked(model, cache, tokens, c * chunk, chunk)
 
@@ -310,12 +310,12 @@ def walked(model, cache, tokens, first, chunk):
     """The cache after one pass over the tokens from `first`, at most `chunk` of them."""
     count = span(tokens, first, chunk)
     match embedded(model, tokens, first, count):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=x):
             match forward(model, cache, x, count):
-                case Error(message=message):
-                    return Error(message=message)
+                case Failure(error=message):
+                    return Failure(error=message)
                 case Success(value=walk):
                     return Success(value=walk.cache)
 
@@ -329,22 +329,22 @@ def embedded(model, tokens, first, count):
     """The `[count, hidden]` embeddings of the tokens from `first`."""
     rows = fold(range(0, count), Success(value=[]), lambda acc, t: embedded_row(model, tokens, first + t, acc))
     match rows:
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=stack):
             return Success(value=stacked(stack, model.config.hidden_size))
 
 
 def embedded_row(model, tokens, index, acc):
     match acc:
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=rows):
             match listGet(tokens, index):
                 case Success(value=token):
                     return Success(value=listConcat(rows, [embed(model, token)]))
-                case Error():
-                    return Error(message=f"prefill: token {index}: index out of bounds")
+                case Failure:
+                    return Failure(error=f"prefill: token {index}: index out of bounds")
 
 
 def passed(model, cache, tokens, first, chunk):
@@ -353,11 +353,11 @@ def passed(model, cache, tokens, first, chunk):
     count = span(tokens, first, chunk)
     hidden = model.config.hidden_size
     match embedded(model, tokens, first, count):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=x):
             match forward(model, cache, x, count):
                 case Success(value=walk):
                     return finished(model, row_at(x, count - 1, count, hidden, model.shapes.hidden), Walk(hidden=row_at(walk.hidden, count - 1, count, hidden, model.shapes.hidden), cache=walk.cache, stages=walk.stages))
-                case Error(message=message):
-                    return Error(message=message)
+                case Failure(error=message):
+                    return Failure(error=message)

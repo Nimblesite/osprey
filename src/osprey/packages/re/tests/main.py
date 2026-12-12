@@ -61,7 +61,7 @@ def ran(tag, detail, result, step):
     match result:
         case Success(value=value):
             return step(value)
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(tag, detail + ": " + message)]
 
 
@@ -103,7 +103,7 @@ def group_check(name, m, i, present, want):
     match got:
         case Success(value=value):
             return Check.equal(label, value, want) if present == "1" else Check.failed(label + ".none", "unexpected participating group")
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(label, "expected a participating group: " + message) if present == "1" else Check.equal(label + ".none", message, "")
 
 
@@ -239,7 +239,7 @@ def error_case(case):
     """One compile-error case: the port must return CPython's exact message."""
     pattern = f(case, 0)
     match Api.compile(pattern, int_of(f(case, 1))):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.equal("error " + pattern, message, f(case, 2))]
         case Success(value=_value):
             return [Check.failed("error " + pattern, "compiled but should fail")]
@@ -339,7 +339,7 @@ def success_checks(name, result, checks):
     match result:
         case Success(value=value):
             return checks(value)
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(name, message)]
 
 
@@ -419,7 +419,7 @@ def group_default_checks(result):
 
 def invalid_sub_pattern():
     match Api.sub("[", "", "abc", 0, 0):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.equal("api.sub_invalid_pattern", message, "unterminated character set at position 0")]
         case Success(value=_):
             return [Check.failed("api.sub_invalid_pattern", "accepted invalid pattern")]

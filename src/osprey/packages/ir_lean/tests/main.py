@@ -25,7 +25,7 @@ def translated(source, wanted, allow, measure):
     match Emit.coverage(source, wanted, allow) if measure else Emit.lean_module(source, "T", wanted, allow):
         case Success(value=text):
             return join(filterList(unwrap_or(split(text, "\n"), []), kept), " | ")
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 
@@ -34,7 +34,7 @@ def shown(result):
     match result:
         case Success(value=text):
             return text
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 
@@ -273,7 +273,7 @@ def rows(source):
     match Emit.coverage(source, [], False):
         case Success(value=text):
             return join(mapList(unwrap_or(split(text, "\n"), []), read_row), "\n")
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 
@@ -288,7 +288,7 @@ def declared_names(source):
         case Success(value=text):
             named = mapList(unwrap_or(split(text, "\n"), []), symbol_line)
             return join(filterList(named, lambda name: name != "" and not contains(name, "(") and not contains(rows(source), "\t" + name + "\t")), ",")
-        case Error(message=message):
+        case Failure(error=message):
             return f"error {message}"
 
 
@@ -310,7 +310,7 @@ def collect_cases():
     expect(shown(andThen(Types.collect(letters(), bang, 0, []), lambda texts: Success(value=join(texts, " ")))), "a! b! c!")
     expect(shown(andThen(Types.collect(letters(), bang, 1, ["x"]), lambda texts: Success(value=join(texts, " ")))), "x b! c!")
     expect(shown(andThen(Types.collect([], bang, 0, []), lambda texts: Success(value=join(texts, " ")))), "")
-    refuse = lambda s: Error(message="no " + s) if s == "b" else Success(value=s)
+    refuse = lambda s: Failure(error="no " + s) if s == "b" else Success(value=s)
     return expect(shown(andThen(Types.collect(letters(), refuse, 0, []), lambda texts: Success(value=join(texts, " ")))), "error no b")
 
 

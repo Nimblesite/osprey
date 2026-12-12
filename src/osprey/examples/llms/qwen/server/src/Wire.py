@@ -64,7 +64,7 @@ def json_reply(status, document):
     match encode(document):
         case Success(value=body):
             return reply(status, JSON, body)
-        case Error(message=message):
+        case Failure(error=message):
             return failed(500, message)
 
 
@@ -73,7 +73,7 @@ def failed(status, message):
     match jsonQuote(message):
         case Success(value=quoted):
             return reply(status, JSON, f"{{\"error\":{quoted}}}")
-        case Error(message=problem):
+        case Failure(error=problem):
             return text_reply(500, f"{message}\n{problem}")
 
 
@@ -87,7 +87,7 @@ def path_of(url):
     match indexOf(url, "?"):
         case Success(value=at):
             return take(url, at)
-        case Error():
+        case Failure:
             return url
 
 
@@ -96,8 +96,8 @@ def decode(body):
     match jsonDecode(body):
         case Success(value=document):
             return Success(value=document)
-        case Error(message=message):
-            return Error(message=f"request body: {message}")
+        case Failure(error=message):
+            return Failure(error=f"request body: {message}")
 
 
 def field(document, name):
@@ -105,7 +105,7 @@ def field(document, name):
     match jsonField(document, name):
         case Success(value=value):
             return value
-        case Error():
+        case Failure:
             return JsonNull
 
 
@@ -115,7 +115,7 @@ def decoded_member(document, name, decode, fallback):
     match decode(field(document, name)):
         case Success(value=value):
             return value
-        case Error():
+        case Failure:
             return fallback
 
 
@@ -150,12 +150,12 @@ def openai_history(messages):
 
 def openai_next(acc, message):
     match acc:
-        case Error(message=reason):
-            return Error(message=reason)
+        case Failure(error=reason):
+            return Failure(error=reason)
         case Success(value=history):
             match openai_content(message):
-                case Error(message=reason):
-                    return Error(message=reason)
+                case Failure(error=reason):
+                    return Failure(error=reason)
                 case Success(value=normalized):
                     return Success(value=listConcat(history, [openai_message(normalized)]))
 
@@ -164,8 +164,8 @@ def openai_content(message):
     match field(message, "content"):
         case JsonArray(parts):
             match foldList(parts, Success(value=""), content_part):
-                case Error(message=reason):
-                    return Error(message=reason)
+                case Failure(error=reason):
+                    return Failure(error=reason)
                 case Success(value=joined):
                     return Success(value=map_field(message, "content", lambda _value: JsonString(joined)))
         case JsonString():
@@ -173,19 +173,19 @@ def openai_content(message):
         case JsonNull():
             return Success(value=message)
         case _:
-            return Error(message="OpenAI content must be text or text parts")
+            return Failure(error="OpenAI content must be text or text parts")
 
 
 def content_part(acc, part):
     match acc:
-        case Error(message=reason):
-            return Error(message=reason)
+        case Failure(error=reason):
+            return Failure(error=reason)
         case Success(value=joined):
             match field(part, "text"):
                 case JsonString(value):
-                    return Success(value=joined + value) if text(part, "type") == "text" else Error(message="OpenAI content supports text parts only")
+                    return Success(value=joined + value) if text(part, "type") == "text" else Failure(error="OpenAI content supports text parts only")
                 case _:
-                    return Error(message="OpenAI content part requires text")
+                    return Failure(error="OpenAI content part requires text")
 
 
 def openai_message(message):
@@ -210,7 +210,7 @@ def openai_arguments(arguments):
             match jsonDecode(raw):
                 case Success(value=decoded):
                     return object_or(decoded, arguments)
-                case Error():
+                case Failure:
                     return arguments
         case _:
             return arguments
@@ -243,7 +243,7 @@ def quoted(message):
     match jsonQuote(message):
         case Success(value=literal):
             return literal
-        case Error():
+        case Failure:
             return "\"error message is not encodable\""
 
 
@@ -267,5 +267,5 @@ def encoded(document):
     match encode(document):
         case Success(value=body):
             return body
-        case Error(message=message):
+        case Failure(error=message):
             return f"{{\"error\":{quoted(message)}}}"

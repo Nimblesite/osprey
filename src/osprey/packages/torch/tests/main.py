@@ -57,7 +57,7 @@ def check_list(name, result, want, rtol):
     match result:
         case Success(value=value):
             return Check.close_all(name, value, want, rtol, ATOL)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, f"error: {message}")
 
 
@@ -66,7 +66,7 @@ def check_scalar(name, result, want, rtol):
     match result:
         case Success(value=value):
             return Check.close(name, value, want, rtol, ATOL)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, f"error: {message}")
 
 
@@ -152,7 +152,7 @@ def check_optimizer(name, backend, i, work, want, suffixes):
         case Success(value=value):
             fields = mapList(toList(range(len(suffixes))), lambda j: optimizer_field(name, backend, i, j, value, want, suffixes))
             return listAppend(fields, Check.equal(f"{name}.fields.{i}.{backend}", len(value), len(suffixes)))
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(f"{name}.{i}.{backend}", message)]
 
 

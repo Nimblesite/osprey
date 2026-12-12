@@ -227,7 +227,7 @@ fn gen_expect_error(cg: &mut Codegen, args: &[&Expr]) -> Result<Value> {
     let e = gen_expr(cg, payload)?;
     let a = crate::runtime::result_error_string(cg, &r)?;
     let e = canonical_string(cg, e)?;
-    let wrapped = crate::runtime::format_sized(cg, "Error(%s)", &[format!("i8* {}", e.operand)]);
+    let wrapped = crate::runtime::format_sized(cg, "Failure(%s)", &[format!("i8* {}", e.operand)]);
     Ok(emit_assert(cg, "null", &wrapped, &a))
 }
 

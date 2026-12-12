@@ -19,7 +19,7 @@ checkBytes n = match secureRandomBytes n
     Success value =>
         allInRange = foldList (value, true, \(ok, b) => ok && b >= 0 && b <= 255)
         print "bytes(${toString n}): ok len=${toString (length value)} range=${toString allInRange}"
-    Error message => print "bytes(${toString n}): err=${toString (contains (message, "secureRandomBytes"))}"
+    Failure message => print "bytes(${toString n}): err=${toString (contains (message, "secureRandomBytes"))}"
 
 checkBytes 0
 checkBytes 16

@@ -2,7 +2,7 @@
 // A constructor's field set must match a variant of the named type.
 // Implements [PATTERN-RESULT-AUTOWRAP]
 
-type Result = Success { value: Int } | Error { message: String }
+type Result = Success { value: Int } | Failure { error: String }
 
 let badResult = Success { badField: 42 }  // Field doesn't match variant
 print(badResult)

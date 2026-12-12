@@ -24,7 +24,7 @@ let out = {
     handle static Build {
         build n f => match gpuIota(n) {
             Success { value } => gpuMap(value, f)
-            Error { message } => Error { message: message }
+            Failure { error: message } => Failure { error: message }
         }
     }
     twice(3)
@@ -32,7 +32,7 @@ let out = {
 match out {
     Success { value } => match gpuGet(value, 2) {
         Success { value } => print(value)
-        Error { message } => print(message)
+        Failure { error: message } => print(message)
     }
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }

@@ -12,10 +12,10 @@ fetch client path =
         Success value =>
             body = match httpResponseBody value
                 Success text => text
-                Error _ => "(no body)"
+                Failure _ => "(no body)"
             _freed = httpResponseFree value ?: 0
             body
-        Error _ => "GET ${path} failed"
+        Failure _ => "GET ${path} failed"
 
 // The two routes the tour drives most.
 accountsPath = "/api/accounts"
@@ -48,7 +48,7 @@ hold () = holding 0
 
 holding failures = match readFile (holdPath ())
     Success _ => waited 0
-    Error why => match endsWith why "No such file or directory" || failures >= holdRetries
+    Failure why => match endsWith why "No such file or directory" || failures >= holdRetries
         true => 0
         false => waited (satAdd failures 1)
 
@@ -89,12 +89,12 @@ listenFailed db server message =
 
 serve : Ptr -> int -> int ! [Ledger::Store, Metrics::MetricsFx, Api::Audit]
 serve db port = match httpCreateServer port "127.0.0.1"
-    Error message =>
+    Failure message =>
         _closed = Sqlite::shutdown db
         _report = print "Talon server could not bind: ${message}"
         1
     Success server => match httpListen server handleRequest
-        Error message => listenFailed db server message
+        Failure message => listenFailed db server message
         Success _ => serveListening db port server
 
 // SQLite and audit handlers compose around the same serving callback.
@@ -117,7 +117,7 @@ handleRequest (method, path, _headers, body) =
 main () =
     print "=== Talon Bank — one Osprey app, every module feature ==="
     match apiPort ()
-        Error message =>
+        Failure message =>
             _reported = print "Invalid TALON_API_PORT: ${message}"
             1
         Success port =>

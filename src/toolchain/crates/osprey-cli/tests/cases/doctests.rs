@@ -440,8 +440,8 @@ fn doctests_run_on_wasm32_and_refuse_targets_that_cannot_execute() {
 /// true
 /// ```
 fn directoryMissing() = match listDir("/no-such-osprey-doctest-directory") {
-    Success(_) => false
-    Error(_) => true
+    Success { value: _ } => false
+    Failure { error: _ } => true
 }
 "#;
     let source = format!("{DOCUMENTED}{directory}");

@@ -69,14 +69,21 @@ interface Error {
   readonly __osprey: "Error";
 }
 
-/** An expected failure is a value: `success` with its value, or `error` with its message. */
-type Result<T, E = Error> =
+/** An expected failure is a value: `success` with its value, or `failure` with its error payload. */
+type Result<T, E = string> =
   | { readonly kind: "success"; readonly value: T }
-  | { readonly kind: "error"; readonly message: string };
+  | { readonly kind: "failure"; readonly error: E };
 /** Construct the `success` variant of a `Result`. */
 declare function Success<T>(value: T): { readonly kind: "success"; readonly value: T };
-/** Construct the `error` variant of a `Result`. */
-declare function Error(message: string): { readonly kind: "error"; readonly message: string };
+/** Construct the `failure` variant of a `Result`. */
+declare function Failure<E = string>(error: E): { readonly kind: "failure"; readonly error: E };
+
+/** An optional value: `some` with its value, or `none`. */
+type Option<T> =
+  | { readonly kind: "some"; readonly value: T }
+  | { readonly kind: "none" };
+declare function Some<T>(value: T): { readonly kind: "some"; readonly value: T };
+declare const None: { readonly kind: "none" };
 
 /** `Requires<T, [Log]>` is `T`; the frontend reads the closed effect row. [FLAVOR-TS-EFFECTS] */
 type Requires<T, Effects extends readonly unknown[]> = T;
@@ -129,8 +136,17 @@ declare const console: { log(value: unknown): void };
 
 // ---- Prelude functions ----------------------------------------------------
 
-/** Continue with `next` on success; pass an error through unchanged. */
-declare function andThen<T, R>(result: Result<T>, next: (value: T) => R): R | { readonly kind: "error"; readonly message: string };
+/** Continue with `next` on success; pass a failure through unchanged. */
+declare function andThen<T, R, E = string>(result: Result<T, E>, next: (value: T) => R): R | { readonly kind: "failure"; readonly error: E };
+
+/** Return the success value or `fallback` on failure. */
+declare function orDefault<T, E = string>(result: Result<T, E>, fallback: T): T;
+
+/** Drop the failure payload, turning a `Result` into an `Option`. */
+declare function discardError<T, E = string>(result: Result<T, E>): Option<T>;
+
+/** Transform a `Result`'s failure payload while preserving success. */
+declare function mapError<T, E, F>(result: Result<T, E>, f: (error: E) => F): Result<T, F>;
 
 /** Default `result ?: fallback`: the fallback is evaluated only for an error. */
 declare function unwrapOr<T = any>(result: Result<T>, fallback: T): T;

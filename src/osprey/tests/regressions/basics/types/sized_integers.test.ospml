@@ -89,7 +89,7 @@ conversions () =
 (** Unwrap a `Result` and adjust its value, or answer with `fallback`. *)
 unboxed (result, fallback, adjust) = match result
     Success value => adjust value
-    _ => fallback
+    Failure _ => fallback
 
 journeys () =
     small = [1, 200, u8High]

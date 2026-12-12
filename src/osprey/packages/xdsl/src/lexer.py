@@ -320,13 +320,13 @@ def escape_end(text, i):
     elif is_hex(b) and is_hex(at(text, wrapAdd(i, 2))):
         return Success(value=wrapAdd(i, 3))
     else:
-        return Error(message=UNCLOSED)
+        return Failure(error=UNCLOSED)
 
 
 def string_end(text, i):
     """The index after the quote closing the string whose body starts at `i`."""
     if i >= len(text):
-        return Error(message=UNCLOSED)
+        return Failure(error=UNCLOSED)
     elif at(text, i) == 34:
         return Success(value=wrapAdd(i, 1))
     elif at(text, i) == 92:
@@ -419,14 +419,14 @@ def lex_at(text, line, i, done):
     elif b == 34:
         return andThen(string_end(text, wrapAdd(i, 2)), lambda end: emit(text, line, i, end, AT, done))
     else:
-        return Error(message=f"line {line}: @ identifier expected to start with letter, '_', or '\"'.")
+        return Failure(error=f"line {line}: @ identifier expected to start with letter, '_', or '\"'.")
 
 
 def lex_prefixed(text, line, i, b, done):
     """A `#`, `!`, `^` or `%` identifier."""
     end = suffix_end(text, wrapAdd(i, 1))
     if end == wrapAdd(i, 1):
-        return Error(message=f"line {line}: Expected suffix identifier after {cut(text, i, wrapAdd(i, 1))}")
+        return Failure(error=f"line {line}: Expected suffix identifier after {cut(text, i, wrapAdd(i, 1))}")
     else:
         return emit(text, line, i, end, prefixed_kind(b), done)
 
@@ -440,7 +440,7 @@ def lex_literal(text, line, i, b, done):
         kind = FLOAT if contains(cut(text, i, end), ".") and at(text, wrapAdd(i, 1)) != 120 else INT
         return emit(text, line, i, end, kind, done)
     else:
-        return Error(message=f"line {line}: Unexpected character: {cut(text, i, wrapAdd(i, 1))}")
+        return Failure(error=f"line {line}: Unexpected character: {cut(text, i, wrapAdd(i, 1))}")
 
 
 def lex_lines(lines, number, done) -> Result[list[Token], str]:

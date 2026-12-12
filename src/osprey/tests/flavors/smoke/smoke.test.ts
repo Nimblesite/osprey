@@ -9,7 +9,7 @@ function or(found, fallback) {
   switch (found.kind) {
     case "success":
       return found.value;
-    case "error":
+    case "failure":
       return fallback;
   }
 }

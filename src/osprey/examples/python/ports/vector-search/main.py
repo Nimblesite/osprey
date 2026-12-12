@@ -237,7 +237,7 @@ def application():
         case Success(value=report):
             print(report_text(report))
             test(SUITE, lambda: report_checks(report))
-        case Error(message=message):
+        case Failure(error=message):
             print("vector-search failed: " + message)
             test(SUITE, lambda: checkAll("computation error", [False]))
 

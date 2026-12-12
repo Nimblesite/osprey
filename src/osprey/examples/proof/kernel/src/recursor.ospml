@@ -81,7 +81,7 @@ module Recursors
         declares no family there. *)
     formerField (spec, d, get, fallback) = match listGet (spec.specFormers, d)
         Success former => get former
-        Error _ => fallback
+        Failure _ => fallback
 
     formerName (spec, d) = formerField (spec, d, \former => former.formerName, "?")
 
@@ -156,12 +156,12 @@ module Recursors
         the hypotheses before it: `∀ xs, motive indices (field xs)` with
         the motive of the family the field descends into. *)
     minorHyps (env, spec, k, fields, j, q, done) = match listGet (fields, j)
-        Error _ => done
+        Failure _ => done
         Success field => minorHyp (env, spec, k, fields, j, q, done, recursion (env, spec, Terms::shift (field.ty, 0, satAdd (satSub (listLength fields) j) q)))
 
     minorHyp (env, spec, k, fields, j, q, done, found) = match found
         Success rec => minorHyps (env, spec, k, fields, satAdd j 1, satAdd q 1, listAppend (done, Binder(name = "ih", ty = minorHypType (spec, k, listLength fields, j, q, rec))))
-        Error _ => minorHyps (env, spec, k, fields, satAdd j 1, q, done)
+        Failure _ => minorHyps (env, spec, k, fields, satAdd j 1, q, done)
 
     minorHypType (spec, k, m, j, q, rec) = minorHypOver (spec, k, m, j, q, rec, listLength rec.recursionBinders)
 
@@ -176,7 +176,7 @@ module Recursors
     recursionOf (spec, peeled) = recursionHead (spec, peeled, Terms::spine peeled.peeledRest)
 
     // What every branch answers when the type ends in no family of the group.
-    notRecursive = Error(message = "not recursive")
+    notRecursive = Failure(error = "not recursive")
 
     recursionHead (spec, peeled, spine) = match spine.spineHead
         Const name levels => recursionNamed (spec, peeled, spine, familyOf (spec, name, levels))
@@ -194,7 +194,7 @@ module Recursors
 
     recursionNamed (spec, peeled, spine, found) = match found
         Success e => Success(value = Recursion(recursionFamily = e, recursionBinders = peeled.peeledBinders, recursionIndices = Terms::suffix (spine.spineArgs, paramCount spec)))
-        Error _ => notRecursive
+        Failure _ => notRecursive
 
     (** One ι rule per constructor of family `d`, in order; each
         right-hand side closes over the shared parameters, every motive
@@ -219,12 +219,12 @@ module Recursors
     ruleBody (env, spec, k, fields) = Terms::apps (BVar (satSub (satAdd (listLength fields) (minorCount spec)) (satAdd k 1)), listConcat (Terms::vars (0, listLength fields), ruleHyps (env, spec, fields, 0, [])))
 
     ruleHyps (env, spec, fields, j, done) = match listGet (fields, j)
-        Error _ => done
+        Failure _ => done
         Success field => ruleHyp (env, spec, fields, j, done, recursion (env, spec, Terms::shift (field.ty, 0, satSub (listLength fields) j)))
 
     ruleHyp (env, spec, fields, j, done, found) = match found
         Success rec => ruleHyps (env, spec, fields, satAdd j 1, listAppend (done, ruleHypTerm (spec, listLength fields, j, rec, listLength rec.recursionBinders)))
-        Error _ => ruleHyps (env, spec, fields, satAdd j 1, done)
+        Failure _ => ruleHyps (env, spec, fields, satAdd j 1, done)
 
     (** `fun xs => rec_e params motives minors indices (field xs)`, under
         the parameters, every motive, every minor and the `m` fields. *)

@@ -9,7 +9,7 @@ fiberB = spawn (work 1)
 viaFiber () = structuralEquals(fiberA, fiberB)
 viaChannel () = match Channel 1
     Success value => structuralEquals(value, value)
-    Error message => false
+    Failure message => false
 viaField () = structuralEquals({ task = fiberA }, { task = fiberB })
 
 print "${toString (viaFiber ())} ${toString (viaChannel ())} ${toString (viaField ())}"

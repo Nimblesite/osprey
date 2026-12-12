@@ -91,7 +91,7 @@ def qwen_from_vocabulary(tokens, types, merges) -> Result[QwenTokenizer, str]:
             case Success(value=tok):
                 first = unwrap_or(listGet(tok.added, 0), AddedToken(content="", id=-1, special=False, lstrip=False, rstrip=False, single_word=False))
                 return f"{len(tok.model.entries)} entries, added {first.content} special={first.special}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -112,19 +112,19 @@ def qwen_from_vocabulary(tokens, types, merges) -> Result[QwenTokenizer, str]:
     match byte_ids(ids):
         case Success(value=bytes_ids):
             return with_merges(tokens, types, ids, bytes_ids, split_merges(ids, merges))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def with_merges(tokens, types, _ids, bytes_ids, merges) -> Result[QwenTokenizer, str]:
     if merges.bad >= 0:
-        return Error(message="merge " + toString(merges.bad) + " names a spelling the vocabulary lacks")
+        return Failure(error="merge " + toString(merges.bad) + " names a spelling the vocabulary lacks")
     else:
         match build_bpe(bytes_ids, merges.left, merges.right, merges.ids):
             case Success(value=model):
                 return Success(value=QwenTokenizer(model=model, added=added_tokens(tokens, types)))
-            case Error(message=message):
-                return Error(message=message)
+            case Failure(error=message):
+                return Failure(error=message)
 
 
 def id_of(ids, text):
@@ -137,7 +137,7 @@ def byte_ids(ids):
     found = toList(map(range(256), lambda b: id_of(ids, bytelevel_text([b]))))
     missing = fold(range(256), -1, lambda hit, b: b if hit < 0 and unwrap_or(listGet(found, b), -1) < 0 else hit)
     if missing >= 0:
-        return Error(message="the vocabulary has no token for byte " + toString(missing))
+        return Failure(error="the vocabulary has no token for byte " + toString(missing))
     else:
         return Success(value=found)
 

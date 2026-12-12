@@ -8,7 +8,7 @@ let fiberB = spawn work(1)
 fn viaFiber() = structuralEquals(fiberA, fiberB)
 fn viaChannel() = match Channel(1) {
     Success { value } => structuralEquals(value, value)
-    Error { message } => false
+    Failure { error: message } => false
 }
 fn viaField() = structuralEquals({ task: fiberA }, { task: fiberB })
 

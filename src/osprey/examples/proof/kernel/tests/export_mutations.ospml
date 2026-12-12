@@ -120,7 +120,7 @@ module ExportMutationTests
 
     named (text, name) = match Checked::exportedDeclaring (Environment::empty (), text, name)
         Success _ => "checked"
-        Error message => message
+        Failure message => message
 
     (** The recorded export with one substring replaced; a substring that is
         not there leaves the text unchanged, and the control case would then

@@ -33,7 +33,7 @@ def collect(items, convert, i, acc):
         match andThen(Types.collect(["a", "b"], lambda s: Success(value=s + "!"), 0, []), lambda texts: Success(value=join(texts, " "))):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -45,7 +45,7 @@ def collect(items, convert, i, acc):
     match listGet(items, i):
         case Success(value=item):
             return andThen(convert(item), lambda text: collect(items, convert, wrapAdd(i, 1), listAppend(acc, text)))
-        case Error():
+        case Failure:
             return Success(value=acc)
 
 
@@ -66,12 +66,12 @@ def ty(attr) -> Result[str, str]:
         match Types.ty(Ir.LLVMStructType(struct_name="", elements=[Ir.IntegerType(width=64), Ir.LLVMPointerType()])):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
         match Types.ty(Ir.UnregisteredAttr(text="f64")):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -91,9 +91,9 @@ def ty(attr) -> Result[str, str]:
         case Ir.LLVMArrayType(size=size, elt=elt):
             return andThen(ty(elt), lambda inner: Success(value=f"(.array {size} {inner})"))
         case Ir.UnregisteredAttr(text=text):
-            return Error(message=f"type {text} is outside the subset")
+            return Failure(error=f"type {text} is outside the subset")
         case _:
-            return Error(message="an attribute that is not a first-class type")
+            return Failure(error="an attribute that is not a first-class type")
 
 
 def numbered(table, name, kind):
@@ -101,8 +101,8 @@ def numbered(table, name, kind):
     match mapGet(table, name):
         case Success(value=number):
             return Success(value=toString(number))
-        case Error():
-            return Error(message=f"{kind} {name} is not defined in this function")
+        case Failure:
+            return Failure(error=f"{kind} {name} is not defined in this function")
 
 
 def reg(scope, name) -> Result[str, str]:
@@ -117,12 +117,12 @@ def reg(scope, name) -> Result[str, str]:
         match Types.reg(scope, "%b"):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
         match Types.reg(scope, "%z"):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -147,7 +147,7 @@ def regs(scope, names) -> Result[str, str]:
         match Types.regs(scope, ["%0", "%a"]):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -171,12 +171,12 @@ def block(scope, name) -> Result[str, str]:
         match Types.block(scope, "^bb1"):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
         match Types.block(scope, "^bb9"):
             case Success(value=text):
                 print(text)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)

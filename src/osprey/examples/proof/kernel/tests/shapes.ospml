@@ -23,7 +23,7 @@ module Shapes
     (** The kind a kernel message opens with: the text before its first `: `. *)
     export kindOf (message) = match indexOf (message, ": ")
         Success at => substring (message, 0, at) ?: message
-        Error _ => message
+        Failure _ => message
 
     (** `equal` when `actual` is `expected` up to binder names, else the
         term that differs, printed with no names. *)
@@ -34,33 +34,33 @@ module Shapes
     (** `shape` of a computed term, or the error that stopped it. *)
     export shapeOf (result, expected) = match result
         Success term => shape (term, expected)
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     (** The statement of declaration `name`, as the reader produced it. *)
     export statementOf (text, name) = match declOf (text, name)
         Success decl => Success(value = decl.ty)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     (** The type the kernel infers for the value of `name`, in an
         environment holding every other declaration of the export. *)
     export proofTypeOf (text, name) = match Export::read text
         Success items => valueTypeIn (others (declarations (items), name), found (declarations (items), name))
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     (** The kind of the kernel's rejection of `name`'s statement as a type,
         or `a type` when it is one, in an environment holding every other
         declaration of the export. *)
     export statementKind (text, name) = match Export::read text
         Success items => statementKindIn (others (declarations (items), name), found (declarations (items), name))
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     statementKindIn (env, decl) = match decl
         Success target => sortKind (Infer::sort (env, [], target.ty))
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     sortKind (result) = match result
         Success _ => "a type"
-        Error message => kindOf message
+        Failure message => kindOf message
 
     (** `shapeOf` the type of the body under every binder of `name`'s
         statement, as read from the export: the binders are peeled off the
@@ -68,7 +68,7 @@ module Shapes
         export rather than restating a hand-built context. *)
     export bodyTypeOf (text, name, expected) = match statementOf (text, name)
         Success ty => peeled (ty, [], expected)
-        Error message => "error: ${message}"
+        Failure message => "error: ${message}"
 
     peeled (term, context, expected) = match term
         Pi binderName domain body => peeled (body, listPrepend (context, Binder(name = binderName, ty = domain)), expected)
@@ -76,7 +76,7 @@ module Shapes
 
     declOf (text, name) = match Export::read text
         Success items => found (declarations (items), name)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     (** Every declaration an export carries, an inductive block's members
         included, in file order. *)
@@ -87,7 +87,7 @@ module Shapes
         Group block => listConcat (block.formers, listConcat (block.ctors, block.recursors))
 
     found (decls, name) = match decls
-        [] => Error(message = "the export declares no `${name}`")
+        [] => Failure(error = "the export declares no `${name}`")
         [first, ...rest] => foundAt (first, rest, name)
 
     foundAt (first, rest, name) = match first.name == name
@@ -102,10 +102,10 @@ module Shapes
 
     valueTypeIn (env, decl) = match decl
         Success target => valueType (env, target.body)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     valueType (env, body) = match body
         Theorem value => Infer::infer (env, [], value)
         Definition value => Infer::infer (env, [], value)
-        Axiom => Error(message = "an axiom has no value")
-        _ => Error(message = "an inductive constant has no value")
+        Axiom => Failure(error = "an axiom has no value")
+        _ => Failure(error = "an inductive constant has no value")

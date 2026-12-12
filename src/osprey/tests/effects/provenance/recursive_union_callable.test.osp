@@ -27,7 +27,7 @@ fn collect<A>(found, node) -> List<Binding<A>> = match node {
 
 fn collectAt<A>(found, children, index) -> List<Binding<A>> = match listGet(children, index) {
     Success { value } => collect(found, value)
-    Error(_) => found
+    Failure(_) => found
 }
 
 fn resolve<A>(binding, value) -> A = match binding {
@@ -44,7 +44,7 @@ fn screen(query) = Stack { children: [Label { content: "Vigil" }, Button { label
 
 fn dispatch(index, text) = match listGet(collect([], screen("")), index) {
     Success { value } => describe(resolve(value, text))
-    Error(_) => "rejected"
+    Failure(_) => "rejected"
 }
 
 type Control = { label: string, press: fn(string) -> string ![] }

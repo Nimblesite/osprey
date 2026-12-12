@@ -34,7 +34,7 @@ module Protocol
 
     cases (where) = match makeDir where.scratch
         Success _ => asked (where)
-        Error message => check ("the suite can make its scratch directory", "prepared", message)
+        Failure message => check ("the suite can make its scratch directory", "prepared", message)
 
     asked (where) =
         acceptedCases (where)
@@ -85,7 +85,7 @@ module Protocol
     ask (where, source, compiler) = askText (where, encoded (requestFor (where, source, compiler)))
 
     askText (where, request) = match writeFile (where.scratch + "/request.json", request)
-        Error message => "writeFile: " + message
+        Failure message => "writeFile: " + message
         Success _ => ran where
 
     ran (where) =
@@ -97,11 +97,11 @@ module Protocol
 
     answerText (where) = match readFile (where.scratch + "/response.json")
         Success text => trim text
-        Error message => "readFile: " + message
+        Failure message => "readFile: " + message
 
     stderrText (where) = match readFile (where.scratch + "/stderr.txt")
         Success text => trim text
-        Error message => message
+        Failure message => message
 
     requestFor (where, source, compiler) =
         JsonObject [
@@ -161,7 +161,7 @@ module Protocol
         _ => Where(package = "", checker = "", scratch = "", note = "several built checkers under " + package + ", clear its .osprey: " + join (checkers, ", "))
 
     builtCheckers (package) = match listDir (package + "/.osprey/cache/disciplines/build")
-        Error _ => []
+        Failure _ => []
         Success entries => filterList (entries, \entry => contains (entry, "bounded-"))
 
     packageRoot (package, checker) =
@@ -173,7 +173,7 @@ module Protocol
 
     runShell (command) = match spawnProcess (command, ignoreEvent)
         Success process => awaited process
-        Error _ => -1
+        Failure _ => -1
 
     awaited (process) =
         code = awaitProcess process

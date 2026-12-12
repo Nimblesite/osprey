@@ -12,4 +12,4 @@ main () =
         write m => print m
     match toGpu [1, 2]
         Success value => gpuMap (value, loud)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)

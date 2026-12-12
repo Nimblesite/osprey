@@ -7,7 +7,7 @@ function or(found, fallback) {
   switch (found.kind) {
     case "success":
       return found.value;
-    case "error":
+    case "failure":
       return fallback;
   }
 }
@@ -136,8 +136,8 @@ function resultScope(input) {
   switch (input.kind) {
     case "success":
       return `${input.value}:${message}:${value}:${message}`;
-    case "error":
-      return `${value}:${input.message}:${value}:${message}`;
+    case "failure":
+      return `${value}:${input.error}:${value}:${message}`;
   }
 }
 
@@ -201,7 +201,7 @@ function bindingScope() {
 function siblingScopeCase() {
   return checkAll("pattern arms have independent bindings", [
     resultScope(Success(2)) === "2:outer:100:outer",
-    resultScope(Error("bad")) === "100:bad:100:outer",
+    resultScope(Failure("bad")) === "100:bad:100:outer",
     unionScope({ kind: "pick", value: 2 }) === "2:100",
     unionScope({ kind: "other" }) === "100:100",
     listScope([2, 3]) === "3:100:2",
@@ -314,7 +314,7 @@ function callablePayloadCase() {
   const selected = ((result) => {
     switch (result.kind) {
       case "success": return result.value(2);
-      case "error": return length(result.message);
+      case "failure": return length(result.error);
     }
   })(wrapped);
   const callbacks = [(n) => wrapAdd(n, 2)];
@@ -340,7 +340,7 @@ function directCallablePatternCase() {
   const result = ((wrapped) => {
     switch (wrapped.kind) {
       case "success": return wrapped.value(2);
-      case "error": return length(wrapped.message);
+      case "failure": return length(wrapped.error);
     }
   })(Success((n) => wrapAdd(n, 1)));
   const listed = ((xs) => (xs.length === 0 ? 0 : or(listGet(xs, 0), (n) => n)(2)))([(n) => wrapAdd(n, 2)]);
@@ -357,7 +357,7 @@ function applyJoined(flag) {
   return ((wrapped) => {
     switch (wrapped.kind) {
       case "success": return wrapped.value(1.25);
-      case "error": return toFloat(length(wrapped.message));
+      case "failure": return toFloat(length(wrapped.error));
     }
   })(joinedCallable(flag));
 }

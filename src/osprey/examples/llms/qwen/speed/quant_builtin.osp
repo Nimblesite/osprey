@@ -5,14 +5,14 @@ fn weights() -> Result<GpuBuffer<uint8>, string> = gpuMapFile("q4k.bin", 0, 5013
 fn inputs() -> Result<GpuBuffer<float32>, string> = gpuMapFile("x.bin", 0, 5120)
 fn once(x, w) = match gpuMatMulQuant(x, w, "Q4_K", 1, 5120, 17408) {
     Success { value } => value
-    Error => x
+    Failure { error: _ } => x
 }
 fn main() = match inputs() {
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
     Success { value } => {
         let x = value
         match weights() {
-            Error { message } => print(message)
+            Failure { error: message } => print(message)
             Success { value } => {
                 let w = value
                 let y = fold(range(0, STEPS), x, fn(_acc, _i) => once(x, w))

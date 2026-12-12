@@ -80,7 +80,7 @@ def of(data, offs, count, swapped, alignment, file_size):
         match Tensors.of(data, 0, 1, False, 32, 64):
             case Success(value=section):
                 print(section)
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -101,7 +101,7 @@ def place_all(file_size, walked, alignment):
 def walk(data, offs, count, swapped):
     """Every tensor info entry in file order, or the first that cannot be read."""
     if count < 0 or count > len(data) - offs:
-        return Error(message=Values.truncated(offs))
+        return Failure(error=Values.truncated(offs))
     else:
         return checked_walk(data, offs, count, swapped)
 
@@ -125,7 +125,7 @@ def read_tensor(data, acc, swapped):
     match tensor_info_at(data, acc.offs, swapped):
         case Success(value=value):
             return TensorWalk(offs=acc.offs + value.size, drafts=listAppend(acc.drafts, value.draft), problem="")
-        case Error(message=message):
+        case Failure(error=message):
             return TensorWalk(offs=acc.offs, drafts=acc.drafts, problem=message)
 
 
@@ -195,7 +195,7 @@ def alignment_of(fields):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0]):
             case Success(value=f):
                 print(Tensors.alignment_of(f.fields))
-            case Error(message=m):
+            case Failure(error=m):
                 print(m)
 
     wrappingArithmetic(show)
@@ -219,11 +219,11 @@ def names_alignment(field):
 def checked_alignment(field):
     """The declared alignment, or gguf's own rejection of a bad one."""
     if field.value.kind != "uint32":
-        return Error(message="Bad type for general.alignment field")
+        return Failure(error="Bad type for general.alignment field")
     elif is_power_of_two(field.value.i):
         return Success(value=field.value.i)
     else:
-        return Error(message="Invalid alignment: must be a non-zero power of two")
+        return Failure(error="Invalid alignment: must be a non-zero power of two")
 
 
 def is_power_of_two(value):
@@ -247,7 +247,7 @@ def place_tensors(file_size, drafts, start):
     """Every tensor's info record, or the first tensor the file cannot satisfy."""
     walked = foldList(drafts, PlaceWalk(items=[], problem=""), lambda acc, draft: place_step(file_size, acc, draft, start))
     if walked.problem != "":
-        return Error(message=walked.problem)
+        return Failure(error=walked.problem)
     else:
         return Success(value=walked.items)
 
@@ -278,7 +278,7 @@ def placed_tensor(file_size, acc, draft, start):
     match tensor_of(draft, start, file_size):
         case Success(value=value):
             return PlaceWalk(items=listAppend(acc.items, value), problem="")
-        case Error(message=message):
+        case Failure(error=message):
             return PlaceWalk(items=acc.items, problem=message)
 
 
@@ -292,7 +292,7 @@ def placed(draft, quant, start, buffer_size):
     if block_ok(draft.dims, quant):
         return placed_in_buffer(draft, quant, start, buffer_size)
     else:
-        return Error(message=block_message(draft.dims, quant))
+        return Failure(error=block_message(draft.dims, quant))
 
 
 def block_ok(dims, quant):
@@ -313,7 +313,7 @@ def block_message(dims, quant):
 def placed_in_buffer(draft, quant, start, buffer_size):
     """The record, once the tensor's bytes are known to start inside the buffer."""
     if draft.raw_offset > buffer_size - start:
-        return Error(message=truncated_tensor(draft.name, buffer_size))
+        return Failure(error=truncated_tensor(draft.name, buffer_size))
     else:
         return checked_tensor(draft, quant, start, buffer_size)
 
@@ -323,9 +323,9 @@ def checked_tensor(draft, quant, start, buffer_size):
     offset = start + draft.raw_offset
     size = tensor_byte_count(draft.dims, quant)
     if size < 0:
-        return Error(message="gguf: the dims of tensor `" + draft.name + "` overflow its byte size")
+        return Failure(error="gguf: the dims of tensor `" + draft.name + "` overflow its byte size")
     elif size > buffer_size - offset:
-        return Error(message=truncated_tensor(draft.name, offset))
+        return Failure(error=truncated_tensor(draft.name, offset))
     else:
         return Success(value=tensor_record(draft, quant, offset, size))
 

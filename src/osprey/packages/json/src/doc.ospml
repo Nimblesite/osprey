@@ -41,7 +41,7 @@ module Doc
     *)
     export has (doc, key) = match jsonField doc key
         Success _ => true
-        Error _ => false
+        Failure _ => false
 
     (** The string member `key`, or an empty string when it is absent or not a string.
     # Examples

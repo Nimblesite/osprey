@@ -24,8 +24,8 @@ walk (s, byteIndex, count) =
                             width = value
                             print "cp[${toString count}] @byte ${toString byteIndex} = ${toString cp} (${toString width} bytes)"
                             walk (s, (byteIndex + width) , (count + 1) )
-                        Error _message => (0 - 1) 
-                Error _message => (0 - 1) 
+                        Failure _message => (0 - 1) 
+                Failure _message => (0 - 1) 
 
 s = sample ()
 bytes = byteLength s
@@ -41,25 +41,25 @@ print proof
 emoji =
     match codePointAt s 6
         Success value => "emoji scalar @byte 6 = ${toString value}"
-        Error message => "emoji decode FAILED: ${message}"
+        Failure message => "emoji decode FAILED: ${message}"
 print emoji
 mid =
     match codePointAt s 7
         Success value => "mid-sequence unexpectedly decoded ${toString value}"
-        Error message => "mid-sequence rejected: ${message}"
+        Failure message => "mid-sequence rejected: ${message}"
 print "${mid}\n=== walk complete ==="
 
 (** Check a decoded scalar at a known byte boundary. *)
 codepointIs (s, index, expected) =
     match codePointAt s index
         Success value => value == expected
-        Error _message => false
+        Failure _message => false
 
 (** A byte inside a multi-byte sequence must carry a real diagnostic. *)
 codepointIsRejected (s, index) =
     match codePointAt s index
         Success _value => false
-        Error message => length message > 0
+        Failure message => length message > 0
 
 (** Walk the real sample and verify byte/codepoint boundaries and errors. *)
 utf8WalkCase () =

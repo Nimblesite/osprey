@@ -38,7 +38,7 @@ fn is_result(t: &Type) -> bool {
 /// construction), but a pattern over a discriminant that *is* a `Result` always
 /// means the built-in variant.
 fn is_result_variant(name: &str) -> bool {
-    name == names::SUCCESS || name == names::ERROR
+    name == names::SUCCESS || name == names::FAILURE
 }
 
 /// An initial-uppercase identifier reads as a constructor/variant; a lower-case

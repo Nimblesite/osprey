@@ -4,7 +4,7 @@
 (** [FAILURE-EXPLICIT] Allocation errors fail the case before its consumer runs. *)
 withIndices (n, work) = match gpuIota n
     Success value => work value
-    Error message => check "index allocation" "success" (toString message)
+    Failure message => check "index allocation" "success" (toString message)
 (** iota1 through iota4 allocate the index buffers a case needs and hand them to its work function. *)
 iota1 (n, work) = withIndices (n, \idx => work idx)
 iota2 (a, b, work) = withIndices (a, \x => withIndices (b, \y => work (x, y)))
@@ -220,7 +220,7 @@ alternatingCase () =
 zeroDegenerateCase () = iota3 (0, 50000, 1000000, \(empty, indices50000, indices1000000) => withBuffer(gpuMap(indices50000, \_x => 0), \zeros =>
     inverted = iotaError (-1000000)
     checkAll("zero and empty at every combinator", [lengthIs (empty, 0), inverted == "gpu: buffer allocation: a negative element count", emptyUploads (), sumsTo (empty, 42, 42), iotaError (-7) == "gpu: buffer allocation: a negative element count", gpuLengthIs(gpuMap(empty, bump), 0), gpuLengthIs(gpuFilter(empty, isEven), 0), gpuLengthIs(gpuScan(empty, 0, tally), 0), gpuLengthIs(gpuZipWith (empty, indices1000000, tally), 0), gpuLengthIs(gpuZipWith (indices1000000, empty, tally), 0), elementIs (empty, 0, (-1), (-1)), gpuSatisfies(fromGpu (empty), \values => listLengthIs (values, 0)), gpuSatisfies(fromGpu (empty), \values => gpuLengthIs(toGpu (values), 0)), lengthIs (zeros, 50000), sumIs (zeros, 0), elementIs (zeros, 49999, (-1), 0), gpuLengthIs(gpuFilter(zeros, isEven), 50000), gpuLengthIs(gpuFilter(zeros, isPos), 0), gpuSatisfies(gpuScan(zeros, 0, tally), \scanned => elementIs (scanned, 49999, (-1), 0)), zippedProductSumsTo (zeros, indices50000, 0), gpuSatisfies(gpuMap(zeros, square), \squares => sumIs (squares, 0))])))
-(** Read one ahead, one behind and straight across a 100k buffer from inside kernels: each shift falls off exactly one end, and an out-of-range index is a visible Error rather than a silent zero. *)
+(** Read one ahead, one behind and straight across a 100k buffer from inside kernels: each shift falls off exactly one end, and an out-of-range index is a visible Failure rather than a silent zero. *)
 gatherBoundaryCase () =
     use src <- iota1 (100000)
     use ahead <- withBuffer (gpuMap(src, \i => gpuGet (src, (i + 1) ) ?: -7))

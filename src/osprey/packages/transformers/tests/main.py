@@ -203,7 +203,7 @@ def generate_case():
     match Generation.generate(model_logits, Expected.GEN_PROMPT, processors, stoppers, argmax, 5):
         case Success(value=got):
             return Check.ints_equal("generate", got, Expected.GEN_EXPECTED)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed("generate", message)
 
 
@@ -219,14 +219,14 @@ def nonfinite_case():
     match Generation.generate(broken_logits, Expected.GEN_PROMPT, [], [StoppingCriteria.MaxLengthCriteria(7)], argmax, 5):
         case Success(value=got):
             return Check.failed("non-finite logits", Check.ints_text(got))
-        case Error(message=message):
+        case Failure(error=message):
             return Check.truth("non-finite logits", message == "generate: step 2: logits are not finite" and Expected.GEN_NONFINITE_MULTINOMIAL == "RuntimeError", message + " (torch argmax picked index " + toString(Expected.GEN_NONFINITE_ARGMAX) + ")")
 
 
 def generation_error(name, result, expected):
     """[FAILURE-EXPLICIT] Invalid generation must never manufacture a token."""
     match result:
-        case Error(message=message):
+        case Failure(error=message):
             return Check.equal(name, message, expected)
         case Success(value=tokens):
             return Check.failed(name, Check.ints_text(tokens))
@@ -236,7 +236,7 @@ def generation_success(name, result, expected):
     match result:
         case Success(value=tokens):
             return Check.ints_equal(name, tokens, expected)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, message)
 
 

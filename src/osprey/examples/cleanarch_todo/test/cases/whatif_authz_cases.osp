@@ -87,11 +87,11 @@ fn authzDetail(id, priority) = itemDetail(id, 2, priority, "call first")
 /// Reply and fault literals the branch answers must equal.
 fn createdId(id) = Success { value: CreatedId { value: id } }
 fn updatedOk() = Success { value: Updated }
-fn faults(problems) = Error { message: ValidationFault { problems: problems } }
-fn missingRow(kind, id) = Error { message: NotFound { kind: kind, id: id } }
+fn faults(problems) = Failure { error: ValidationFault { problems: problems } }
+fn missingRow(kind, id) = Failure { error: NotFound { kind: kind, id: id } }
 fn purgedCount(count) = Success { value: Purged { count: count } }
-fn authzDenied(why) = Error { message: Forbidden { why: why } }
-fn authzUnauthorized() = Error { message: Unauthorized }
+fn authzDenied(why) = Failure { error: Forbidden { why: why } }
+fn authzUnauthorized() = Failure { error: Unauthorized }
 
 /// True when the run published no event.
 fn noEvents(run) = length(run.events) == 0
@@ -102,6 +102,28 @@ fn authzItemsKept(run) = structuralEquals(run.items, authzThreeItems())
 
 /// The run came back with three branch answers.
 fn answeredThree(run) = length(run.answers) == 3
+
+fn isSuccess(outcome) = match outcome {
+    Success { value: _ } => true
+    Failure { error: _ } => false
+}
+
+fn allThreeSucceeded(answers) = length(answers) == 3 && listLength(filterList(answers, isSuccess)) == 3
+
+fn answerAt(answers, at) = listGet(answers, at) ?: Failure { error: NotFound { kind: "branch", id: at } }
+
+fn sameAuthorizedViews(answers) = match answerAt(answers, 1) {
+    Success { value: mine } => match answerAt(answers, 2) {
+        Success { value: root } => length(answers) == 3 && structuralEquals(mine, root)
+        Failure { error: _ } => false
+    }
+    Failure { error: _ } => false
+}
+
+fn unauthorizedThenSameViews(answers) = match answerAt(answers, 0) {
+    Failure { error: Unauthorized } => sameAuthorizedViews(answers)
+    Failure { error: ValidationFault _ | Forbidden _ | NotFound _ | Conflict _ } | Success { value: _ } => false
+}
 
 /// One `WhoMayRun` probe from one named start principal.
 fn authzProbed(principal, seedLists, seedItems, request) =
@@ -151,11 +173,11 @@ fn authzAnswerText(outcome) = match outcome {
     Success { value: Purged { count } } => "purged ${toString(count)}"
     Success { value: TodosView _ } => "todos view"
     Success { value: ItemsPageView _ } => "page view"
-    Error { message: Unauthorized } => "unauthorized"
-    Error { message: Forbidden { why } } => "forbidden ${why}"
-    Error { message: NotFound { kind, id } } => "missing ${kind}#${toString(id)}"
-    Error { message: ValidationFault { problems } } => "faults${authzJoined(problems)}"
-    Error { message: Conflict { why } } => "conflict ${why}"
+    Failure { error: Unauthorized } => "unauthorized"
+    Failure { error: Forbidden { why } } => "forbidden ${why}"
+    Failure { error: NotFound { kind, id } } => "missing ${kind}#${toString(id)}"
+    Failure { error: ValidationFault { problems } } => "faults${authzJoined(problems)}"
+    Failure { error: Conflict { why } } => "conflict ${why}"
 }
 
 /// A report's three branch answers, as texts.
@@ -287,8 +309,8 @@ module WhatIfAuthzCases {
             authzItemsKept(reads),
             structuralEquals(bare.lists, []), structuralEquals(bare.items, []),
             noEvents(reads), noEvents(bare),
-            match reads.answers { [_, Success { value: mine }, Success { value: root }] => structuralEquals(mine, root) _ => false },
-            match bare.answers { [_, Success { value: mine }, Success { value: root }] => structuralEquals(mine, root) _ => false },
+            sameAuthorizedViews(reads.answers),
+            sameAuthorizedViews(bare.answers),
             structuralEquals(authzViewSizes(view), [2, 4, 7]),
             structuralEquals(authzViewSizes(bareView), [0, 4, 7]),
             structuralEquals(authzTitlesOf(authzViewLists(view)), ["Banking", "Shopping"]),

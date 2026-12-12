@@ -36,7 +36,7 @@ def at(xs, i):
 
 def fail(msg, pos):
     """A parse error with CPython's `at position N` suffix."""
-    return Error(message=f"{msg} at position {pos}")
+    return Failure(error=f"{msg} at position {pos}")
 
 
 def is_hex(cp):
@@ -116,7 +116,7 @@ def escape_cp(cps, i, n):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def show():
@@ -207,8 +207,8 @@ def incomplete_escape(cps, i, read):
 def octal_escape(cps, i, n):
     """Decode up to three octal digits, bounded by CPython's byte limit."""
     match octal_from(cps, i + 1, n, 3, 0):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             if unwrap_or(listGet(value, 0), 0) > 255:
                 return fail("octal escape value \\" + hex_digits_text(cps, i + 1, 3) + " outside of range 0-0o377", i)
@@ -313,8 +313,8 @@ def class_escape_cat(cps, i, n, c):
 def class_escape_lit(cps, i, n, c):
     """A literal escape inside a character class."""
     match escape_cp(cps, i, n):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             cp = unwrap_or(listGet(value, 0), 0)
             return Success(value=ClassItem(pieces=[Program.range_piece(cp, cp)], next=unwrap_or(listGet(value, 1), n), src="\\" + Unicode.utf8_of(c)))
@@ -331,7 +331,7 @@ def parse_class(cps, i, n, icase):
         match result:
             case Success(value=value):
                 return show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def same(text):
@@ -372,8 +372,8 @@ def parse_class_items(cps, i, j, n, icase, negate, pieces) -> Result[ClassAtom, 
 def parse_class_item(cps, i, j, n, icase, negate, pieces):
     """Parse one class item, then any range, then continue."""
     match class_item(cps, j, n):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             if value.next < n and at(cps, value.next) == 45:
                 return parse_range(cps, i, value.next, n, icase, negate, pieces, value.pieces, value.src, j)
@@ -392,8 +392,8 @@ def parse_range(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src, lo_start
 def parse_range_hi(cps, i, j, n, icase, negate, pieces, lo_pieces, lo_src, lo_start):
     """Parse the high endpoint of a class range and emit it."""
     match class_item(cps, j + 1, n):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             lo = single_cp(lo_pieces)
             hi = single_cp(value.pieces)

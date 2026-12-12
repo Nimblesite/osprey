@@ -19,12 +19,12 @@ module ExportJson
     (** The member `name`, which must be present. *)
     export fieldIn (json, name) = match jsonField (json, name)
         Success value => Success(value = value)
-        Error _ => Error(message = "no ${name}")
+        Failure _ => Failure(error = "no ${name}")
 
     (** Whether the object carries `name`. *)
     export hasField (json, name) = match jsonField (json, name)
         Success _ => true
-        Error _ => false
+        Failure _ => false
 
     (** The string member `name`, which must be present. *)
     export textIn (json, name) = asIn (json, name, textAs)
@@ -35,7 +35,7 @@ module ExportJson
     // `value` read by `read`, which names the `kind` it is not.
     readAs (value, name, read, kind) = match read (value)
         Success v => Success(value = v)
-        Error _ => Error(message = "${name} is not ${kind}")
+        Failure _ => Failure(error = "${name} is not ${kind}")
 
     textAs (value, name) = readAs (value, name, jsonText, "a string")
 
@@ -50,7 +50,7 @@ module ExportJson
 
     arrayAs (value, name) = match value
         JsonArray items => Success(value = items)
-        _ => Error(message = "${name} is not an array")
+        _ => Failure(error = "${name} is not an array")
 
     (** The boolean member `name`, which must be present. *)
     export boolIn (json, name) = asIn (json, name, boolAs)
@@ -61,7 +61,7 @@ module ExportJson
         that does not hold it. *)
     entryOf (table, kind, index) = match mapGet (table, toString index)
         Success value => Success(value = value)
-        Error _ => Error(message = "unknown ${kind} ${toString index}")
+        Failure _ => Failure(error = "unknown ${kind} ${toString index}")
 
     (** Name 0 is the anonymous root and prints as the empty prefix. *)
     export nameOf (tables, index) = match index == 0
@@ -81,7 +81,7 @@ module ExportJson
     export declName (tables, json) = Terms::upon (intIn (json, "name"), \ref => declarationName (tables, ref))
 
     declarationName (tables, index) = match index == 0
-        true => Error(message = "name 0 is the anonymous root, not a declaration name")
+        true => Failure(error = "name 0 is the anonymous root, not a declaration name")
         false => nameOf (tables, index)
 
     (** Legacy flagless declarations remain readable; any supplied safety metadata must be safe. *)
@@ -97,7 +97,7 @@ module ExportJson
 
     safeDeclaration (raw, safe) = match safe
         true => Success(value = raw)
-        false => Error(message = "unsafe declarations are refused")
+        false => Failure(error = "unsafe declarations are refused")
 
     (** A declaration's statement, through the expression table. *)
     export typedOf (tables, json) = Terms::upon (intIn (json, "type"), \ref => exprOf (tables, ref))

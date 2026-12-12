@@ -78,8 +78,8 @@ def slot_at(cache, index) -> Result[Slot, str]:
     match listGet(cache.slots, index):
         case Success(value=slot):
             return Success(value=slot)
-        case Error():
-            return Error(message="index out of bounds")
+        case Failure:
+            return Failure(error="index out of bounds")
 
 
 def grown(cache, slot) -> Cache:

@@ -169,7 +169,7 @@ def result_of(result, on_ok, on_error):
     match result:
         case Success(value=value):
             return on_ok(value)
-        case Error(message=message):
+        case Failure(error=message):
             return on_error(message)
 
 
@@ -370,7 +370,7 @@ def validate_cases():
         case Success(value=messages):
             redumped = J.items_of(M.dump_messages(messages))
             return listPrepend(cases(len(Expected.DUMP_PROJECTED), lambda i: Check.equal(f"validate[{i}]", canon_at(redumped, i), ats(Expected.DUMP_PROJECTED, i))), Check.equal("validate.count", len(messages), len(Expected.DUMP_PROJECTED)))
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("validate", message)]
 
 
@@ -406,7 +406,7 @@ def temperature(args, retry):
     if city == "paris":
         return Success(value="21")
     elif retry:
-        return Error(message=f"Unknown city {raw}; known cities are Paris and London")
+        return Failure(error=f"Unknown city {raw}; known cities are Paris and London")
     else:
         return Success(value="unknown")
 
@@ -497,7 +497,7 @@ def status_error_cases():
 
 
 def transport_error_case():
-    provider = Providers.Provider(name="openai", base_url="x", api_key="", post=lambda _path, _body, _headers: Error(message="connection refused"))
+    provider = Providers.Provider(name="openai", base_url="x", api_key="", post=lambda _path, _body, _headers: Failure(error="connection refused"))
     return outcome_of(Direct.model_request(ModelsOpenai.OpenAIChatModel("gpt-4o", provider, {}), plain(), {}, Models.model_request_parameters()), lambda _response: Check.failed("transport_error", "expected ModelAPIError"), lambda error: Check.equal("transport_error", f"{E.message_of(error)}/{E.status_code_of(error)}", "connection refused/0"))
 
 
@@ -512,7 +512,7 @@ def http_outcome(result):
 
 def http_code(k, missing):
     """Success(0), Success(-1) or Error(missing), the outcomes of a runtime free or close."""
-    return Error(message=missing) if k == 2 else Success(value=-k)
+    return Failure(error=missing) if k == 2 else Success(value=-k)
 
 
 def http_reply_case(i):
@@ -520,7 +520,7 @@ def http_reply_case(i):
     status = ati([200, 429, 500], i // 9)
     body = (i // 3) % 3
     freed = i % 3
-    text = Error(message="out of memory") if body == 2 else Success(value=ats(HTTP_TEXTS, body))
+    text = Failure(error="out of memory") if body == 2 else Success(value=ats(HTTP_TEXTS, body))
     clean = f"reply {status} {ats(HTTP_TEXTS, body)}" if body < 2 else "error httpResponseBody failed: out of memory"
     expected = clean if body == 2 or freed == 0 else ats(HTTP_READ_FAILURES, freed)
     return Check.equal(f"providers.http_reply_{i}", http_outcome(ProvidersHttp.reply_of(status, text, http_code(freed, "unknown response handle"))), expected)
@@ -528,7 +528,7 @@ def http_reply_case(i):
 
 def http_close_case(i):
     """A close failure fails a good request; a request's own error outranks the close."""
-    request = Error(message="connection refused") if i >= 3 else Success(value=Providers.HttpReply(status=200, body="kept"))
+    request = Failure(error="connection refused") if i >= 3 else Success(value=Providers.HttpReply(status=200, body="kept"))
     expected = ats(HTTP_CLOSE_OUTCOMES, i % 3) if i < 3 else "error connection refused"
     return Check.equal(f"providers.http_close_{i}", http_outcome(ProvidersHttp.after_close(request, http_code(i % 3, "unknown client"))), expected)
 
@@ -725,7 +725,7 @@ def provider_flag_cases():
 
 def coding_plan_model():
     """A provider named differently but serving Z.AI's API, reusing the profile directly (the app's coding plan endpoint)."""
-    provider = Providers.Provider(name="zai-coding", base_url="https://api.z.ai/api/coding/paas/v4", api_key="k", post=lambda _path, _body, _headers: Error(message="not called"))
+    provider = Providers.Provider(name="zai-coding", base_url="https://api.z.ai/api/coding/paas/v4", api_key="k", post=lambda _path, _body, _headers: Failure(error="not called"))
     return ModelsOpenai.OpenAIChatModel("glm-5.3", provider, Profiles.zai_provider_profile("glm-5.3"))
 
 
@@ -842,7 +842,7 @@ def mcp_tool_checks():
                 Check.equal("mcp.tool_definition", definition.description + "/" + canon(definition.parameters_json_schema), 'adds/{"properties":{},"type":"object"}'),
                 Check.equal("mcp.prefixed_own_prefix", Mcp.original_tool_name("srv", Mcp.tool_definition_of("srv", Mcp.Tool(name="srv_quote", description="", input_schema=J.obj([]))).name), "srv_quote"),
             ]
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("mcp.tool_of", message)]
 
 
@@ -1173,7 +1173,7 @@ def collected_text(result):
 
 
 def positive(value):
-    return Success(value=value) if value > 0 else Error(message=f"not positive: {value}")
+    return Success(value=value) if value > 0 else Failure(error=f"not positive: {value}")
 
 
 def mcp_surface_cases():

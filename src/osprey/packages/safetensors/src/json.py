@@ -156,7 +156,7 @@ def parse_literal(text, pos, word, value):
     if prefix_at(text, pos, word):
         return Success(value=Parsed(value=value, next=pos + len(word)))
     else:
-        return Error(message="invalid JSON: bad literal")
+        return Failure(error="invalid JSON: bad literal")
 
 
 def escaped_char(c):
@@ -179,7 +179,7 @@ def escaped_char(c):
         case 116:
             return Success(value=unwrap_or(fromCodePoint(9), ""))
         case _:
-            return Error(message="invalid JSON: bad escape")
+            return Failure(error="invalid JSON: bad escape")
 
 
 def string_body(text, pos, pieces) -> Result[Parsed, str]:
@@ -187,8 +187,8 @@ def string_body(text, pos, pieces) -> Result[Parsed, str]:
     match codePointAt(text, pos):
         case Success(value=value):
             return string_char(text, pos, value, pieces)
-        case Error(message=_):
-            return Error(message="invalid JSON: unterminated string")
+        case Failure(error=_):
+            return Failure(error="invalid JSON: unterminated string")
 
 
 def string_char(text, pos, cp, pieces):
@@ -208,8 +208,8 @@ def string_escape(text, pos, pieces):
     match codePointAt(text, pos + 1):
         case Success(value=value):
             return escape_char(text, pos, value, pieces)
-        case Error(message=_):
-            return Error(message="invalid JSON: unterminated escape")
+        case Failure(error=_):
+            return Failure(error="invalid JSON: unterminated escape")
 
 
 def escape_char(text, pos, c, pieces):
@@ -230,7 +230,7 @@ def unicode_escape(text, pos, pieces):
     hex = unwrap_or(substring(text, pos + 2, pos + 6), "")
     cp = hex_value(hex)
     if cp < 0:
-        return Error(message="invalid JSON: bad unicode escape")
+        return Failure(error="invalid JSON: bad unicode escape")
     else:
         return string_body(text, pos + 6, listAppend(pieces, unwrap_or(fromCodePoint(cp), "")))
 
@@ -264,7 +264,7 @@ def array_continue(text, pos, items):
     elif c == 44:
         return array_items(text, p + 1, items)
     else:
-        return Error(message="invalid JSON: expected ',' or ']'")
+        return Failure(error="invalid JSON: expected ',' or ']'")
 
 
 def parse_array(text, pos):
@@ -281,7 +281,7 @@ def object_members(text, pos, members) -> Result[Parsed, str]:
     elif c == 34:
         return object_key(text, p, members)
     else:
-        return Error(message="invalid JSON: expected member name")
+        return Failure(error="invalid JSON: expected member name")
 
 
 def object_key(text, p, members):
@@ -293,7 +293,7 @@ def member_value(text, name, pos, members):
     """Parse `: value` after the member named `name`, appending to `members`."""
     p = skip_ws(text, pos)
     if unwrap_or(byteAt(text, p), 0) != 58:
-        return Error(message="invalid JSON: expected ':'")
+        return Failure(error="invalid JSON: expected ':'")
     else:
         return member_body(text, name, p + 1, members)
 
@@ -312,7 +312,7 @@ def object_after(text, pos, members):
     elif c == 125:
         return Success(value=Parsed(value=jobj(members), next=p + 1))
     else:
-        return Error(message="invalid JSON: expected ',' or '}'")
+        return Failure(error="invalid JSON: expected ',' or '}'")
 
 
 def parse_object(text, pos):
@@ -325,8 +325,8 @@ def number_from(parsed, end, wrap):
     match parsed:
         case Success(value=value):
             return Success(value=Parsed(value=wrap(value), next=end))
-        case Error(message=_):
-            return Error(message="invalid JSON: bad number")
+        case Failure(error=_):
+            return Failure(error="invalid JSON: bad number")
 
 
 def float_number(token, end):
@@ -373,7 +373,7 @@ def skip_value(text, pos):
     elif c == 45 or (c >= 48 and c <= 57):
         return parse_number(text, p)
     else:
-        return Error(message="invalid JSON: unexpected character")
+        return Failure(error="invalid JSON: unexpected character")
 
 
 def ensure_end(text, p):
@@ -382,7 +382,7 @@ def ensure_end(text, p):
     if end == len(text):
         return Success(value=p.value)
     else:
-        return Error(message="invalid JSON: trailing characters")
+        return Failure(error="invalid JSON: trailing characters")
 
 
 def parse(text):
@@ -396,7 +396,7 @@ def parse(text):
         match result:
             case Success(value=v):
                 return v.kind
-            case Error(message=m):
+            case Failure(error=m):
                 return m
 
     def run():

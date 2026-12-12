@@ -118,7 +118,7 @@ def resolve_children(injection, selected, request, children):
             match mapGet(children.state.cache, injection.name):
                 case Success(value=cached):
                     return DependencyStep(outcome=M.Provided(value=cached), state=children.state) if injection.use_cache else acquire(selected, request, values, children.state)
-                case Error():
+                case Failure:
                     return acquire(selected, request, values, children.state)
         case M.Rejected(error=error):
             return DependencyStep(outcome=M.Rejected(error=error), state=children.state)
@@ -130,7 +130,7 @@ def first_cached(cache, name, item):
     match mapGet(cache, name):
         case Success():
             return cache
-        case Error():
+        case Failure:
             return mapSet(cache, name, item)
 
 

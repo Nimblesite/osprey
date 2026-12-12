@@ -59,7 +59,7 @@ fn matrixBlock() = {
     let m = cell * 10
     match m {
         Success { result } => result
-        Error => 0
+        Failure { error: _ } => 0
     }
 }
 let r5 = exactArithmetic(fn() => matrixBlock())
@@ -76,12 +76,12 @@ fn conditionalBlock(value) = {
                 let added = (scoreMap["test1"] ?: 0) + 10
                 match added {
                     Success { value } => value
-                    Error => 0
+                    Failure { error: _ } => 0
                 }
             }
             _ => 0
         }
-        Error => 0
+        Failure { error: _ } => 0
     }
 }
 let r6 = exactArithmetic(fn() => conditionalBlock(value))

@@ -23,7 +23,7 @@ isDigitByte value = value >= zero () && value <= nine ()
 isDigitAt (s, i) =
     match byteAt s i
         Success value => isDigitByte value
-        Error _message => false
+        Failure _message => false
 
 (** Accumulate the digit run starting at i. acc carries the value built so far;
     each step multiplies by ten and adds (byte - '0'). Stops at the first
@@ -34,7 +34,7 @@ scanInt (s, i, acc) =
             match isDigitByte value
                 true => scanInt (s, ((i + 1) ), ((acc * 10 + value - zero ()) ))
                 false => acc
-        Error _message => acc
+        Failure _message => acc
 
 (** Index of the first byte at or after i that is NOT a digit (where the token
     ends). Recurses while digits continue; returns i at the first non-digit/EOI. *)
@@ -74,9 +74,9 @@ report ("end", (\() => scanEnd (mixed, 0)))
 exactArithmetic (\() =>
     match byteAt mixed (scanEnd (mixed, 0))
         Success value => print "stopByte=${value}\n"
-        Error _message => print "stopByte FAILED\n")
+        Failure _message => print "stopByte FAILED\n")
 
-(** ---- digits-only token runs to end-of-input via the Error branch ---- *)
+(** ---- digits-only token runs to end-of-input via the Failure branch ---- *)
 report ("pure", (\() => scanInt ("777", 0, 0)))
 report ("pureEnd", (\() => scanEnd ("777", 0)))
 
@@ -103,8 +103,8 @@ tokensAre (tokens, expected, i) =
         Success want =>
             match listGet tokens i
                 Success value => value == want && tokensAre (tokens, expected, (i + 1))
-                Error _message => false
-        Error _message => listLength tokens == i
+                Failure _message => false
+        Failure _message => listLength tokens == i
 
 (** Verify token boundaries, empty input, and a complete multi-token scan. *)
 tokenScanCase () =

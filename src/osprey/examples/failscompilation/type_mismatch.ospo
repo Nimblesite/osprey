@@ -13,16 +13,16 @@ check("one type", "true", true)
 // `E` is exact: a function declared to fail with a record cannot fail with
 // an int, and no built-in `Error` type exists to name. [ERR-RESULT]
 type Refusal = { code: int, why: string }
-fn refuse(n) -> Result<int, Refusal> = if n < 0 { Error { message: n } } else { Success { value: n } }
+fn refuse(n) -> Result<int, Refusal> = if n < 0 { Failure { error: n } } else { Success { value: n } }
 fn legacy(n) -> Result<int, Error> = checkedAdd(n, n)
 fn decode(r: Result<int, Refusal>) -> string = match r {
     Success { value } => toString(value)
-    Error { message } => message
+    Failure { error: message } => message
 }
 // A list read fails with the built-in `IndexOutOfBounds` record: it is not
 // a string, and a program cannot declare its own. [BUILTIN-LIST-GET]
 fn firstOr(xs: List<int>) -> string = match xs[0] {
     Success { value } => toString(value)
-    Error { message } => message
+    Failure { error: message } => message
 }
 type IndexOutOfBounds = { at: string }

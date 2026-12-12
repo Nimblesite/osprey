@@ -21,14 +21,14 @@ def first_or_error(found, failure):
     wrappingArithmetic(show)
     ```
     ```output
-    Success(4) Error(none)
+    Success(4) Failure(none)
     ```
     """
     match listGet(found, 0):
         case Success(value=value):
             return Success(value=value)
-        case Error(message=_problem):
-            return Error(message=failure)
+        case Failure(error=_problem):
+            return Failure(error=failure)
 
 
 def walk_checked(count, start, step):
@@ -52,6 +52,6 @@ def walk_checked(count, start, step):
     """
     walk = fold(range(count), start, step)
     if walk.problem != "":
-        return Error(message=walk.problem)
+        return Failure(error=walk.problem)
     else:
         return Success(value=walk)

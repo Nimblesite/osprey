@@ -70,14 +70,14 @@ def reconstruct(recipe, shape, axes_lengths) -> Result[CookedRecipe, str]:
         match result:
             case Success(value=cooked):
                 return f"init={toString(cooked.init_shapes)} reordering={toString(cooked.axes_reordering)} n_axes={cooked.n_axes_after_adding_axes}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def resolve(pattern, shape, names, bound):
         match Recipe.prepare(pattern, "rearrange", names, len(shape)):
             case Success(value=recipe):
                 return cooked_text(Reconstruct.reconstruct(recipe, shape, bound))
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -124,14 +124,14 @@ def reconstruct_check(recipe, shape, lengths, input_axis, need_after, unknown_ax
     if len(unknown_axes) == 0:
         return reconstruct_all_known(recipe, shape, lengths, input_axis, need_after, dim, known_product)
     elif dim % known_product != 0:
-        return Error(message=f"Shape mismatch, can't divide axis of length {dim} in chunks of {known_product}")
+        return Failure(error=f"Shape mismatch, can't divide axis of length {dim} in chunks of {known_product}")
     else:
         return reconstruct_body(recipe, shape, set_at(lengths, unwrap_or(listGet(unknown_axes, 0), 0), dim // known_product), input_axis + 1, need_after)
 
 
 def reconstruct_all_known(recipe, shape, lengths, input_axis, need_after, dim, known_product):
     if dim != known_product:
-        return Error(message=f"Shape mismatch, {dim} != {known_product}")
+        return Failure(error=f"Shape mismatch, {dim} != {known_product}")
     else:
         return reconstruct_body(recipe, shape, lengths, input_axis + 1, need_after)
 

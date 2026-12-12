@@ -213,7 +213,7 @@ fn wasm_accepts_fibers_and_channels() -> std::io::Result<()> {
             &["@fiber_id"][..],
         ),
         (
-            "match Channel(1) {\n  Success { value } => {\n    send(value, 2)\n    print(recv(value))\n  }\n  Error { message } => print(message)\n}\n",
+            "match Channel(1) {\n  Success { value } => {\n    send(value, 2)\n    print(recv(value))\n  }\n  Failure { error: message } => print(message)\n}\n",
             &["@channel_create", "@channel_send", "@channel_recv"][..],
         ),
         ("sleep(1)\n", &["@fiber_sleep"][..]),

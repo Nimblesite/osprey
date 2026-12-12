@@ -28,5 +28,5 @@ fn summary() = {
 }
 match summary() {
   Success { value } => print(value)
-  Error { message } => print(message)
+  Failure { error: message } => print(message)
 }

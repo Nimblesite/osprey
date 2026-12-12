@@ -200,10 +200,10 @@ def compile(pattern, flags):
         match compile("(a)(b)?", 0):
             case Success(value=pattern):
                 print(f"compiled {pattern.pattern} with flags {pattern.flags}: {pattern.prog.groups} groups in {len(pattern.prog.code)} instructions")
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
         match compile("(", 0):
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
             case Success():
                 print("compiled")
@@ -216,8 +216,8 @@ def compile(pattern, flags):
     ```
     """
     match Parser.compile_pattern(pattern, flags):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             return Success(value=Pattern(prog=value, pattern=pattern, flags=flags))
 
@@ -265,7 +265,7 @@ def search_at(prog, cps, n, i):
     match Engine.run(prog, cps, n, i, -1):
         case Success(value=value):
             return MatchResult(kind="some", match=match_record(prog, cps, i, value))
-        case Error():
+        case Failure:
             return search_from(prog, cps, n, i + 1)
 
 
@@ -299,7 +299,7 @@ def fullmatch(pattern, text, flags):
     wrappingArithmetic(show)
     ```
     ```output
-    hello none Error(missing ), unterminated subpattern at position 0)
+    hello none Failure(missing ), unterminated subpattern at position 0)
     ```
     """
     return run_one(pattern, text, flags, "fullmatch")
@@ -326,8 +326,8 @@ def search(pattern, text, flags):
 def run_one(pattern, text, flags, op):
     """One match/search/fullmatch verdict."""
     match compile(pattern, flags):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -343,7 +343,7 @@ def run_fixed(pat, cps, n, op):
     match Engine.run(pat.prog, cps, n, 0, endpos):
         case Success(value=value):
             return MatchResult(kind="some", match=match_record(pat.prog, cps, 0, value))
-        case Error():
+        case Failure:
             return none_match()
 
 
@@ -357,12 +357,12 @@ def findall(pattern, text, flags):
         match findall("[a-z]+", "a1 b22 c333", 0):
             case Success(value=flat):
                 print(f"{flat.kind} {flat.texts}")
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
         match findall("([a-z]+)([0-9]+)", "a1 b22 c333", 0):
             case Success(value=grouped):
                 print(f"{grouped.kind} {grouped.rows}")
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
 
     wrappingArithmetic(show)
@@ -373,8 +373,8 @@ def findall(pattern, text, flags):
     ```
     """
     match compile(pattern, flags):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -401,7 +401,7 @@ def finditer(pattern, text, flags):
         match finditer("[0-9]+", "a1 b22 c333", 0):
             case Success(value=matches):
                 print(f"{len(matches)} matches, texts {mapList(matches, lambda m: m.text)} spans {mapList(matches, span)}")
-            case Error(message=message):
+            case Failure(error=message):
                 print(f"error: {message}")
 
     wrappingArithmetic(show)
@@ -411,8 +411,8 @@ def finditer(pattern, text, flags):
     ```
     """
     match compile(pattern, flags):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -445,8 +445,8 @@ def split(pattern, text, maxsplit, flags):
     ```
     """
     match compile(pattern, flags):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -485,8 +485,8 @@ def sub(pattern, repl, text, count, flags):
     ```
     """
     match subn(pattern, repl, text, count, flags):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             return Success(value=value.text)
 
@@ -500,7 +500,7 @@ def subn(pattern, repl, text, count, flags):
         match subn("(o)", template, "foo", 0, 0):
             case Success(value=result):
                 return f"{result.text} {result.count}"
-            case Error(message=message):
+            case Failure(error=message):
                 return f"error: {message}"
 
     def show():
@@ -513,8 +513,8 @@ def subn(pattern, repl, text, count, flags):
     ```
     """
     match compile(pattern, flags):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             return build_subn(value, repl, text, count)
 
@@ -522,8 +522,8 @@ def subn(pattern, repl, text, count, flags):
 def build_subn(p, repl, text, count):
     """Expand `repl` into a template and substitute over the text."""
     match parse_template(repl, p.prog):
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -600,7 +600,7 @@ def template_escape(cps, n, prog, i, acc):
     elif c == 92:
         return template_literal(cps, n, prog, i, acc, "\\")
     elif c >= 65 and c <= 122:
-        return Error(message="bad escape \\" + Unicode.utf8_of(c) + f" at position {i}")
+        return Failure(error="bad escape \\" + Unicode.utf8_of(c) + f" at position {i}")
     else:
         return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=0, text="\\" + Unicode.utf8_of(c), gid=0)))
 
@@ -609,7 +609,7 @@ def template_digit_ref(cps, n, prog, i, acc, gid):
     """A `\\1`..`\\9` reference: a group the pattern has, else CPython's error
     naming the digit's position."""
     if gid > prog.groups:
-        return Error(message=f"invalid group reference {gid} at position {i + 1}")
+        return Failure(error=f"invalid group reference {gid} at position {i + 1}")
     else:
         return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=1, text="", gid=gid)))
 
@@ -622,7 +622,7 @@ def template_literal(cps, n, prog, i, acc, text):
 def template_group(cps, n, prog, i, acc):
     """A `\\g<name>` or `\\g<number>` template group reference."""
     if Unicode.at(cps, i + 2) != 60:
-        return Error(message="bad escape \\g at position 0")
+        return Failure(error="bad escape \\g at position 0")
     else:
         return template_group_name(cps, n, prog, i + 3, acc)
 
@@ -633,21 +633,21 @@ def template_group_name(cps, n, prog, j, acc):
     text = name.name
     after = name.next
     if after >= n:
-        return Error(message="missing group name")
+        return Failure(error="missing group name")
     elif text == "":
-        return Error(message="missing group name")
+        return Failure(error="missing group name")
     elif is_digits(text):
         return template_number_ref(cps, n, prog, after, acc, parse_int(text))
     elif mapContains(prog.names, text):
         return parse_template_at(cps, n, prog, after + 1, listAppend(acc, TplPiece(kind=1, text="", gid=unwrap_or(mapGet(prog.names, text), 0))))
     else:
-        return Error(message=f"unknown group name '{text}'")
+        return Failure(error=f"unknown group name '{text}'")
 
 
 def template_number_ref(cps, n, prog, after, acc, gid):
     """A numeric `\\g<1>` reference, validated against the group count."""
     if gid > prog.groups:
-        return Error(message=f"invalid group reference {gid}")
+        return Failure(error=f"invalid group reference {gid}")
     else:
         return parse_template_at(cps, n, prog, after + 1, listAppend(acc, TplPiece(kind=1, text="", gid=gid)))
 
@@ -732,7 +732,7 @@ def group(m, i):
     wrappingArithmetic(show)
     ```
     ```output
-    Success(10-x) Success(10) Error() Error(no such group)
+    Success(10-x) Success(10) Error() Failure(no such group)
     ```
     """
     if i == 0:
@@ -740,9 +740,9 @@ def group(m, i):
     elif i >= 1 and i < len(m.group_texts) and unwrap_or(listGet(m.group_set, i), False):
         return Success(value=unwrap_or(listGet(m.group_texts, i), ""))
     elif i >= 1 and i < len(m.group_texts):
-        return Error(message="")
+        return Failure(error="")
     else:
-        return Error(message="no such group")
+        return Failure(error="no such group")
 
 
 def groups(m, default):

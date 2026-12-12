@@ -32,7 +32,7 @@ match result1
         print "✓ Process spawned successfully"
         awaitAndCleanup (value, "✓ Process completed successfully")
         print "✓ Process resources cleaned up"
-    Error _message => print "✗ Process spawn failed"
+    Failure _message => print "✗ Process spawn failed"
 
 print "--- Test 2: Another Process ---"
 result2 = spawnProcess "echo Process 2 output" processEventHandler
@@ -40,13 +40,13 @@ match result2
     Success value =>
         print "Process 2 spawned successfully"
         awaitAndCleanup (value, "Process 2 finished")
-    Error _message => print "Process 2 failed"
+    Failure _message => print "Process 2 failed"
 
 print "--- Test 3: Error Handling ---"
 result3 = spawnProcess "exit 1" processEventHandler
 match result3
     Success value => awaitAndCleanup (value, "Error process returned non-zero exit code")
-    Error _message => print "✗ Process spawn unexpectedly failed"
+    Failure _message => print "✗ Process spawn unexpectedly failed"
 
 print "--- Test 4: ProcessHandle Result toString ---"
 result4 = spawnProcess "echo Testing toString" processEventHandler
@@ -55,7 +55,7 @@ match result4
     Success value =>
         _ = awaitProcess value
         cleanupProcess value
-    Error _message => print "Process 4 failed"
+    Failure _message => print "Process 4 failed"
 
 print "=== Async Process Management Demo Complete ===\nNote: Process output appears via C runtime callbacks during execution"
 
@@ -66,7 +66,7 @@ probeExit (command, accept) =
             exitCode = awaitProcess value
             cleanupProcess value
             accept exitCode
-        Error _message => false
+        Failure _message => false
 
 (** Start fresh processes so the test asserts real wait and cleanup behavior. *)
 asyncProcessLifecycleCase () =
@@ -120,7 +120,7 @@ spawnedAndReleased () = match spawnProcess "exit 0" quietEvent
         exitCode = awaitProcess value
         cleanupProcess value
         exitCode == 0
-    Error _message => false
+    Failure _message => false
 
 (** `clean` plus one when the next spawn exits cleanly and is released. *)
 counted clean = match spawnedAndReleased ()
@@ -157,11 +157,11 @@ makeHardLink (target, link) = match (if osName () == "windows" => runArgv ("cmd.
         code = runStatus value
         _freed = runFree value
         code == 0
-    Error _message => false
+    Failure _message => false
 
 linkCountMissing path = match linkCount path
     Success _value => false
-    Error message => contains (message, "linkCount")
+    Failure message => contains (message, "linkCount")
 
 (** [BUILTIN-FILE-LINKS] Each hard link raises every name's count (1 -> 2 -> 3),
     and removing names lowers it back to 1, so osprey-pkg can refuse hard-linked

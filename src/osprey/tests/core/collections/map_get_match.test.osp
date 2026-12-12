@@ -23,13 +23,13 @@ fn missing() = "error ${missingMessage}"
 /// The int at `key` as text, with the Error arm reading the message.
 fn intOrMessage(m, key) = match mapGet(m, key) {
     Success { value } => "int ${value}"
-    Error { message } => "error ${message}"
+    Failure { error: message } => "error ${message}"
 }
 
 /// The int at `key`, with the Error arm ignoring its payload.
 fn intOrFallback(m, key, fallback) = match mapGet(m, key) {
     Success { value } => value
-    Error => fallback
+    Failure { error: _ } => fallback
 }
 
 /// The int at `key` as text, with the Error arm ignoring its payload.
@@ -38,26 +38,26 @@ fn intOrFallbackText(m, key, fallback) = "${intOrFallback(m, key, fallback)}"
 /// The string at `key`, with the Error arm reading the message.
 fn stringOrMessage(m, key) = match mapGet(m, key) {
     Success { value } => "string ${value}"
-    Error { message } => "error ${message}"
+    Failure { error: message } => "error ${message}"
 }
 
 /// "string <the string at `key>`", with the Error arm ignoring its payload: a hit
 /// hands the borrowed value on only inside a fresh string, which a function may return.
 fn stringOrFallback(m, key, fallback) = match mapGet(m, key) {
     Success { value } => "string ${value}"
-    Error => fallback
+    Failure { error: _ } => fallback
 }
 
 /// The record at `key` as "title/score/active", with the Error arm reading the message.
 fn entryOrMessage(m, key) = match mapGet(m, key) {
     Success { value } => "${value.title}/${value.score}/${value.active}"
-    Error { message } => "error ${message}"
+    Failure { error: message } => "error ${message}"
 }
 
 /// The record at `key` as "title/score/active", with the Error arm ignoring its payload.
 fn entryOrFallback(m, key, fallback) = match mapGet(m, key) {
     Success { value } => "${value.title}/${value.score}/${value.active}"
-    Error => fallback
+    Failure { error: _ } => fallback
 }
 
 /// True when every element of `xs` is `want`.
@@ -66,7 +66,7 @@ fn allEqual(xs, want) = foldList(xs, true, fn(holds, row) => holds && row == wan
 /// The hit or the message for `key` by the index spelling `m[key]`, which the spec calls equivalent to mapGet.
 fn indexMiss(m, key) = match m[key] {
     Success { value } => "hit ${value}"
-    Error { message } => "error ${message}"
+    Failure { error: message } => "error ${message}"
 }
 
 /// intHitAndMissCase covers int values: a hit reads the value on both arm shapes, a miss reads or ignores the message, and the index spelling agrees with mapGet.
@@ -135,7 +135,7 @@ fn recordValueCase() = {
     let fallbacks = mapList(["2", "3", ""], fn(key) => entryOrFallback(entries, key, "absent"))
     let fields = mapList(["1", "2", "-3", ""], fn(key) => match mapGet(entries, key) {
         Success { value } => "${value.title}:${value.score + 100}:${value.active}"
-        Error => "none"
+        Failure { error: _ } => "none"
     })
 
     // Each record comes back whole — title, score and active — or the message answers.
@@ -158,17 +158,17 @@ fn boundValuesCase() = {
     let titles = { "a": "alpha", "b": "beta" }
     let left = match mapGet(entries, "left") {
         Success { value } => value
-        Error => Entry { title: "none", score: 0, active: false }
+        Failure { error: _ } => Entry { title: "none", score: 0, active: false }
     }
     let first = match mapGet(titles, "a") {
         Success { value } => value
-        Error => "none"
+        Failure { error: _ } => "none"
     }
     let leftAgain = entryOrFallback(entries, "left", "absent")
     let firstAgain = stringOrFallback(titles, "a", "absent")
     let rightTitle = match mapGet(entries, "right") {
         Success { value } => value.title
-        Error { message } => message
+        Failure { error: message } => message
     }
 
     // The bound record and string stay readable across later lookups on the same maps.
@@ -191,19 +191,19 @@ fn bothArmShapesCase() = {
     let m = { "k": 1 }
     let read = match mapGet(m, "k") {
         Success { value } => value + 1
-        Error { message } => 0 - length(message)
+        Failure { error: message } => 0 - length(message)
     }
     let ignored = match mapGet(m, "k") {
         Success { value } => value + 1
-        Error => -1
+        Failure { error: _ } => -1
     }
     let readMiss = match mapGet(m, "x") {
         Success { value } => value
-        Error { message } => length(message)
+        Failure { error: message } => length(message)
     }
     let ignoredMiss = match mapGet(m, "x") {
         Success { value } => value
-        Error => -1
+        Failure { error: _ } => -1
     }
     let elvis = match (m["k"] ?: 5) + (m["x"] ?: 6) {
         7 => "seven"
@@ -254,7 +254,7 @@ fn derivedMapsCase() = {
 /// The `x` of the `i`th map of `maps`, or the message when that map or key is missing.
 fn innerX(maps, i) = match mapGet(listGet(maps, i) ?: Map(), "x") {
     Success { value } => "inner ${value}"
-    Error { message } => "error ${message}"
+    Failure { error: message } => "error ${message}"
 }
 
 /// emptyAndNestedCase looks up on an empty map, then through maps stored in a list and in a map.
@@ -266,7 +266,7 @@ fn emptyAndNestedCase() = {
     let listRows = [innerX(maps, 0), innerX(maps, 1), innerX(maps, 2), innerX(maps, 9)]
     let outerRows = mapList(["one", "two", "three"], fn(key) => match mapGet(outer, key) {
         Success { value } => intOrMessage(value, "x")
-        Error { message } => "error ${message}"
+        Failure { error: message } => "error ${message}"
     })
 
     // Every arm shape on an empty map answers the same message.
@@ -286,7 +286,7 @@ fn emptyAndNestedCase() = {
 /// The slot at `v` rebuilt from its fields, or a blank slot at level -1 on a miss.
 fn slotAt(t, v) = match mapGet(t.slots, "${v}") {
     Success { slot } => Slot { value: 0, level: slot.level, reason: slot.reason }
-    Error => Slot { value: 0, level: -1, reason: -1 }
+    Failure { error: _ } => Slot { value: 0, level: -1, reason: -1 }
 }
 
 /// untypedMapRecordsCase reads a field two records declare off records stored in an untyped `Map` field: the read resolves to the stored record, never quarantined or read through the other record's layout.

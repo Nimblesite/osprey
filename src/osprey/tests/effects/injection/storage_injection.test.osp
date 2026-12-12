@@ -63,7 +63,7 @@ fn withDiskStorage(action) = {
         load key => readFile(key) ?: ""
         exists key => match readFile(key) {
             Success { value } => !isEmpty(value)
-            Error => false
+            Failure { error: _ } => false
         }
         keys => [diskBook, diskArchive]
     }
@@ -206,11 +206,11 @@ fn mockStorageCase() = {
     /// The double touched no file system: nothing named by the test exists.
     let notesAbsent = match readFile("notes.txt") {
         Success => false
-        Error { message } => contains(message, "No such file or directory")
+        Failure { error: message } => contains(message, "No such file or directory")
     }
     let archiveAbsent = match readFile("archive.txt") {
         Success => false
-        Error { message } => contains(message, "readFile")
+        Failure { error: message } => contains(message, "readFile")
     }
     checkAll("mock touched no file system", [
         notesAbsent,

@@ -100,7 +100,7 @@ fn code_point_width_cursor_builtin() {
     lowers(
         "fn main() -> Unit = match codePointWidth(2) {\n\
                Success { value } => print(\"w=${value}\")\n\
-               Error { message } => print(\"no\")\n\
+               Failure { error: message } => print(\"no\")\n\
              }\n",
         &["osp_string_codepoint_width"],
     );
@@ -261,11 +261,11 @@ fn matching_a_list_lookup_allocates_no_result() {
     let ir = module(
         "fn pick(items, index) = match listGet(items, index) {\n\
              Success { value } => value\n\
-             Error { message } => message.index + message.length\n\
+             Failure { error: message } => message.index + message.length\n\
          }\n\
          fn named(items, index) = match listGet(items, index) {\n\
              Success { value } => value\n\
-             Error => \"none\"\n\
+             Failure { error: _ } => \"none\"\n\
          }\n\
          print(toString(pick([1, 2, 3], 1)))\n\
          print(named([\"a\"], 4))\n",

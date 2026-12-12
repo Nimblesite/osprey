@@ -22,7 +22,7 @@ type Row A =
 
 step (out, items, f, index) = match listGet items index
     Success item => listAppend out (f item)
-    Error _ => out
+    Failure _ => out
 
 mapOver<T, U> : (List<T>, (T) -> U) -> List<U>
 mapOver (items, f) = range (0, length items) |> fold [] (\(out, index) => step (out, items, f, index))

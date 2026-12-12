@@ -11,7 +11,7 @@ type Binding<A> = Edit { apply: (string) -> A }
 fn collect<A>(found, node) = match node {
     Stack { children } => range(0, length(children)) |> fold(found, fn(acc, index) => match listGet(children, index) {
         Success { value } => collect(acc, value)
-        Error(_) => acc
+        Failure(_) => acc
     })
     Field { edit } => listAppend(found, Edit { apply: edit })
 }
@@ -20,7 +20,7 @@ fn screen(query) = Stack { children: [Field { value: query, edit: fn(text) => pe
 
 fn dispatch(text) = match listGet(collect([], screen("")), 0) {
     Success { value } => match value { Edit { apply } => apply(text) }
-    Error(_) => "rejected"
+    Failure(_) => "rejected"
 }
 
 fn main() = print(dispatch("codesign"))

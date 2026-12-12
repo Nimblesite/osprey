@@ -28,7 +28,7 @@ def contract(name, result, accepted, compare):
     match result:
         case Success(value=value):
             return compare(name, value) if accepted else Check.failed(name, value)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, message) if accepted else compare(name, message)
 
 
@@ -36,7 +36,7 @@ def parsed_same(name, result, want):
     match result:
         case Success(value=value):
             return same(name, value, want)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, message)
 
 
@@ -45,7 +45,7 @@ def parse_step(name, result, step):
     match result:
         case Success(value=nodes):
             return step(nodes)
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(name, message)]
 
 
@@ -401,7 +401,7 @@ def json_context(doc):
         case JsonObject(members):
             return context_members(members, 0, {})
         case _:
-            return Error(message="the chat context must be a JSON object")
+            return Failure(error="the chat context must be a JSON object")
 
 
 def context_members(members, i, frame):
@@ -419,8 +419,8 @@ def render_chat(context_text):
     match jsonDecode(context_text):
         case Success(value=doc):
             return render_context(doc)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def render_context(doc):
@@ -428,8 +428,8 @@ def render_context(doc):
     match json_context(doc):
         case Success(value=context):
             return R.render(R.chat_environment(), Expected.CHAT_TEMPLATE, context)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def chat_contract(entry, accepted):

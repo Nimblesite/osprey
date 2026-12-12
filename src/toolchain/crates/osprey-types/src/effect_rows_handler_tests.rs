@@ -199,13 +199,13 @@ const RECURSIVE_UNION_WALK: &str = "effect Log { write: fn(string) -> string }\n
     fn collect(found, node) = match node {\n\
         Stack { children } => range(0, length(children)) |> fold(found, fn(acc, index) => match listGet(children, index) {\n\
             Success { value } => collect(acc, value)\n\
-            Error(_) => acc\n\
+            Failure { error: _ } => acc\n\
         })\n\
         Field { edit } => listAppend(found, Edit { apply: edit })\n\
     }\n\
     fn dispatch(text) = match listGet(collect([], screen(\"\")), 0) {\n\
         Success { value } => match value { Edit { apply } => apply(text) }\n\
-        Error(_) => \"rejected\"\n\
+        Failure { error: _ } => \"rejected\"\n\
     }\n";
 
 fn recursive_union_program(screen: &str, main: &str) -> String {

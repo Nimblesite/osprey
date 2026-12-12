@@ -80,17 +80,17 @@ fn hostileOrigin(_method, path, _headers, requested) = HttpResponse {
 
 fn released(responseId, outcome) = match httpResponseFree(responseId) {
     Success => outcome
-    Error { message } => "free-failed=${message}"
+    Failure { error: message } => "free-failed=${message}"
 }
 
 fn bodyOf(responseId) = match httpResponseBody(responseId) {
     Success { value } => released(responseId, "status=${httpResponseStatus(responseId)} body=${value}")
-    Error { message } => released(responseId, "body-failed=${message}")
+    Failure { error: message } => released(responseId, "body-failed=${message}")
 }
 
 fn outcomeOf(response) = match response {
     Success { value } => bodyOf(value)
-    Error { message } => "error=${message}"
+    Failure { error: message } => "error=${message}"
 }
 
 fn posted(client, path, framing) = outcomeOf(httpPostResponse(client, path, framing, ""))

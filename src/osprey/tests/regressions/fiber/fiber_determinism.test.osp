@@ -121,7 +121,7 @@ fn expiredSelect(quiet: Channel<int>) = select { recv(quiet) => "value"  timeout
 
 test("a deterministic select runs queued fibers in spawn order", fn() => match selectDrivesQueuedFibers() {
     Success { value } => check("trace", "second:2|first:1|expired", value)
-    Error { message } => check("setup refused", "none", message)
+    Failure { error: message } => check("setup refused", "none", message)
 })
 
 fn calculateTime(complexity) = (intDiv(complexity, 10) ) + 7 

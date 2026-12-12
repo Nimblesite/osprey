@@ -339,7 +339,7 @@ def qwen_encode(tok, text) -> Result[Encoding, str]:
             case Success(value=model):
                 added = AddedToken(content="<eos>", id=300, special=True, lstrip=False, rstrip=False, single_word=False)
                 return QwenTokenizer(model=model, added=[added])
-            case Error():
+            case Failure:
                 return QwenTokenizer(model=Models.BpeModel(ranks={}, entries=[]), added=[])
 
     def ids_of(result):
@@ -360,7 +360,7 @@ def qwen_encode(tok, text) -> Result[Encoding, str]:
     byte_char = byte_char_map(text)
     st = fold(range(len(segments)), Encodings(enc=empty_encoding(), bad=-1), lambda acc, i: segment_encoding(tok, segments, i, acc, cps, starts, byte_char))
     if st.bad >= 0:
-        return Error(message="segment " + toString(st.bad) + " could not be tokenized")
+        return Failure(error="segment " + toString(st.bad) + " could not be tokenized")
     else:
         return Success(value=st.enc)
 
@@ -539,7 +539,7 @@ def piece_tokens(m, piece, text, acc, byte_char, nchars) -> Encodings:
     match bpe_tokenize(m, text):
         case Success(value=tokens):
             return Encodings(enc=fold(range(len(tokens)), acc.enc, lambda e, k: append_piece_token(e, piece, unwrap_or(listGet(tokens, k), Token(id=0, value="", start=0, end=0)), byte_char, nchars)), bad=-1)
-        case Error(message=_message):
+        case Failure(error=_message):
             return Encodings(enc=acc.enc, bad=0)
 
 
@@ -568,7 +568,7 @@ def qwen_decode(tok, ids, skip_special) -> Result[str, str]:
             case Success(value=model):
                 added = AddedToken(content="<eos>", id=300, special=True, lstrip=False, rstrip=False, single_word=False)
                 return QwenTokenizer(model=model, added=[added])
-            case Error():
+            case Failure:
                 return QwenTokenizer(model=Models.BpeModel(ranks={}, entries=[]), added=[])
 
     def show():
@@ -578,14 +578,14 @@ def qwen_decode(tok, ids, skip_special) -> Result[str, str]:
     wrappingArithmetic(show)
     ```
     ```output
-    Success(hi<eos>) Success(hi) Error(no token with id 999)
+    Success(hi<eos>) Success(hi) Failure(no token with id 999)
     ```
     """
     match decode_texts(tok, ids, skip_special):
         case Success(value=texts):
             return bytelevel_decode(texts)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 class Decoded:
@@ -597,7 +597,7 @@ class Decoded:
 def decode_texts(tok, ids, skip_special):
     st = fold(range(len(ids)), Decoded(texts=[], bad=-1), lambda acc, i: decode_step(tok, ids, acc, i, skip_special))
     if st.bad >= 0:
-        return Error(message="no token with id " + toString(unwrap_or(listGet(ids, st.bad), -1)))
+        return Failure(error="no token with id " + toString(unwrap_or(listGet(ids, st.bad), -1)))
     else:
         return Success(value=st.texts)
 
@@ -634,5 +634,5 @@ def entry_text(m, id, acc, i):
     match Bpe.key_of_rank(m.entries, id, 0, len(m.entries) - 1):
         case Success(value=key):
             return Decoded(texts=listAppend(acc.texts, bytelevel_text(Bpe.bytes_of_key(key))), bad=-1)
-        case Error(message=_message):
+        case Failure(error=_message):
             return Decoded(texts=acc.texts, bad=i)

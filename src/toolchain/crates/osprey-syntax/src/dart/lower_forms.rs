@@ -92,7 +92,7 @@ impl Lowerer<'_> {
                         },
                     },
                     MatchArm {
-                        pattern: Pattern::Wildcard,
+                        pattern: failure_wildcard(),
                         body: nullable::null_expr(),
                     },
                 ],
@@ -140,6 +140,7 @@ impl Lowerer<'_> {
             super::imperative::returned(Expr::Identifier("value".to_owned())),
             nullable::null_expr(),
         );
+        let fallback = fallback_pattern(&pat);
         Expr::Match {
             value: Box::new(map_expr),
             arms: vec![
@@ -148,7 +149,7 @@ impl Lowerer<'_> {
                     body: wrapped,
                 },
                 MatchArm {
-                    pattern: Pattern::Wildcard,
+                    pattern: fallback,
                     body: nullable::null_expr(),
                 },
             ],
@@ -379,12 +380,13 @@ impl Lowerer<'_> {
                     members,
                     negated,
                 );
+                let fallback = fallback_pattern(&pattern);
                 return Expr::Match {
                     value: Box::new(value),
                     arms: vec![
                         MatchArm { pattern, body },
                         MatchArm {
-                            pattern: Pattern::Wildcard,
+                            pattern: fallback,
                             body: Expr::Bool(negated),
                         },
                     ],
@@ -1232,10 +1234,14 @@ impl Lowerer<'_> {
         pos: Position,
     ) -> Expr {
         let value = self.lower_expr(scrutinee);
-        if arms.iter().any(|arm| arm.guard.is_some()) {
+        let record_switch = arms.last().is_some_and(|arm| irrefutable(&arm.pattern))
+            && arms
+                .iter()
+                .any(|arm| matches!(arm.pattern, DartPattern::Record(_)));
+        if arms.iter().any(|arm| arm.guard.is_some()) || record_switch {
             return self.lower_guarded_switch(value, arms, scrutinee, pos);
         }
-        let arms = arms
+        let mut arms: Vec<MatchArm> = arms
             .iter()
             .map(|arm| MatchArm {
                 pattern: self.lower_value_pattern(&arm.pattern, scrutinee),
@@ -1243,6 +1249,7 @@ impl Lowerer<'_> {
                     .with_pattern_bindings(&arm.pattern, |lowerer| lowerer.lower_expr(&arm.body)),
             })
             .collect();
+        rewrite_switch_wildcard_arm(&mut arms);
         Expr::Match {
             value: Box::new(value),
             arms,
@@ -1306,13 +1313,14 @@ impl Lowerer<'_> {
                 value
             }
         });
+        let fallback = fallback_pattern(&pattern);
         let mut arms = vec![MatchArm {
             pattern,
             body: value,
         }];
         if !irrefutable(&arm.pattern) {
             arms.push(MatchArm {
-                pattern: Pattern::Wildcard,
+                pattern: fallback,
                 body: nullable::null_expr(),
             });
         }
@@ -1396,9 +1404,9 @@ pub(super) fn match_result(
             },
             MatchArm {
                 pattern: Pattern::Constructor {
-                    name: "Error".to_owned(),
-                    fields: Vec::new(),
-                    sub_patterns: Vec::new(),
+                    name: "Failure".to_owned(),
+                    fields: vec!["error".to_owned()],
+                    sub_patterns: vec![Pattern::Wildcard],
                 },
                 body: err_body,
             },
@@ -1443,6 +1451,7 @@ pub(super) fn match_or_default(
     matched: Expr,
     otherwise: Expr,
 ) -> Expr {
+    let fallback = fallback_pattern(&pattern);
     Expr::Match {
         value: Box::new(value),
         arms: vec![
@@ -1451,10 +1460,131 @@ pub(super) fn match_or_default(
                 body: matched,
             },
             MatchArm {
-                pattern: Pattern::Wildcard,
+                pattern: fallback,
                 body: otherwise,
             },
         ],
+    }
+}
+
+pub(super) fn failure_wildcard() -> Pattern {
+    Pattern::Constructor {
+        name: "Failure".to_owned(),
+        fields: vec!["error".to_owned()],
+        sub_patterns: vec![Pattern::Wildcard],
+    }
+}
+
+fn success_wildcard() -> Pattern {
+    Pattern::Constructor {
+        name: "Success".to_owned(),
+        fields: vec!["value".to_owned()],
+        sub_patterns: vec![Pattern::Wildcard],
+    }
+}
+
+fn pattern_is_irrefutable(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Wildcard | Pattern::Binding(_) => true,
+        Pattern::Or(alts) => alts.iter().any(pattern_is_irrefutable),
+        _ => false,
+    }
+}
+
+fn pattern_mentions_result(pattern: &Pattern) -> bool {
+    match pattern {
+        Pattern::Constructor {
+            name, sub_patterns, ..
+        } => {
+            name == "Success"
+                || name == "Failure"
+                || sub_patterns.iter().any(pattern_mentions_result)
+        }
+        Pattern::Structural { fields, .. } => {
+            fields.iter().any(|(_, sub)| pattern_mentions_result(sub))
+        }
+        Pattern::Or(alts) => alts.iter().any(pattern_mentions_result),
+        Pattern::List { elements, .. } => elements.iter().any(pattern_mentions_result),
+        _ => false,
+    }
+}
+
+fn either_result_wildcard() -> Pattern {
+    Pattern::Or(vec![success_wildcard(), failure_wildcard()])
+}
+
+fn is_irrefutable_result(pattern: &Pattern, variant: &str) -> bool {
+    matches!(
+        pattern,
+        Pattern::Constructor { name, sub_patterns, .. }
+            if name == variant
+                && (sub_patterns.is_empty() || sub_patterns.iter().all(pattern_is_irrefutable))
+    )
+}
+
+fn rewrite_switch_wildcard_arm(arms: &mut [MatchArm]) {
+    let Some((last, earlier)) = arms.split_last_mut() else {
+        return;
+    };
+    if !matches!(last.pattern, Pattern::Wildcard)
+        || !earlier
+            .iter()
+            .any(|arm| pattern_mentions_result(&arm.pattern))
+    {
+        return;
+    }
+    last.pattern = if earlier
+        .iter()
+        .any(|arm| is_irrefutable_result(&arm.pattern, "Failure"))
+    {
+        success_wildcard()
+    } else {
+        either_result_wildcard()
+    };
+}
+
+fn fallback_structural(fields: &[(String, Pattern)], open: bool) -> Pattern {
+    let refutable_count = fields
+        .iter()
+        .filter(|(_, sub)| !pattern_is_irrefutable(sub))
+        .count();
+    let fields = fields
+        .iter()
+        .map(|(name, sub)| {
+            let next = if !pattern_mentions_result(sub) {
+                Pattern::Wildcard
+            } else if refutable_count == 1 {
+                fallback_pattern(sub)
+            } else {
+                either_result_wildcard()
+            };
+            (name.clone(), next)
+        })
+        .collect();
+    Pattern::Structural { fields, open }
+}
+
+pub(super) fn fallback_pattern(pattern: &Pattern) -> Pattern {
+    match pattern {
+        Pattern::Constructor { name, .. } if name == "Success" => {
+            if is_irrefutable_result(pattern, "Success") {
+                failure_wildcard()
+            } else {
+                either_result_wildcard()
+            }
+        }
+        Pattern::Constructor { name, .. } if name == "Failure" => {
+            if is_irrefutable_result(pattern, "Failure") {
+                success_wildcard()
+            } else {
+                either_result_wildcard()
+            }
+        }
+        Pattern::Structural { fields, open } if pattern_mentions_result(pattern) => {
+            fallback_structural(fields, *open)
+        }
+        Pattern::Or(alts) if alts.iter().any(pattern_mentions_result) => either_result_wildcard(),
+        _ => Pattern::Wildcard,
     }
 }
 
@@ -1761,9 +1891,9 @@ fn build_list_set_helper_fn(
             },
             MatchArm {
                 pattern: Pattern::Constructor {
-                    name: "Error".to_owned(),
-                    fields: Vec::new(),
-                    sub_patterns: Vec::new(),
+                    name: "Failure".to_owned(),
+                    fields: vec!["error".to_owned()],
+                    sub_patterns: vec![Pattern::Wildcard],
                 },
                 body: acc_ident.clone(),
             },

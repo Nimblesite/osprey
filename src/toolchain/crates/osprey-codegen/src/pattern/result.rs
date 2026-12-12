@@ -12,7 +12,7 @@ pub(super) fn is_result_arm(p: &Pattern) -> bool {
 fn result_variant(pattern: &Pattern) -> Option<&str> {
     match pattern {
         Pattern::Constructor { name, .. } | Pattern::Binding(name)
-            if name == "Success" || name == "Error" =>
+            if name == "Success" || name == "Failure" =>
         {
             Some(name)
         }
@@ -76,7 +76,7 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
     emit_result_side(cg, arms, success, disc, &mut phi_in)?;
     let error = Side {
         label: &el,
-        variant: "Error",
+        variant: "Failure",
         bound: err_val,
     };
     emit_result_side(cg, arms, error, disc, &mut phi_in)?;
@@ -275,7 +275,7 @@ fn fused_list_get(
     let element = typed_element(crate::collections::elem_value(cg, &list, &raw), payload);
     emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
     cg.start_block(&el);
-    let error = result_arm(arms, "Error");
+    let error = result_arm(arms, "Failure");
     // The record is built only for an arm that reads it: a miss in a scan is
     // otherwise as free as a hit [BUILTIN-LIST-GET].
     let reason = if error.is_some_and(reads_payload) {
@@ -305,7 +305,7 @@ fn fused_map_get(
     let element = typed_element(crate::collections::map_elem_value(cg, &map, &raw), payload);
     emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
     cg.start_block(&el);
-    let error = result_arm(arms, "Error");
+    let error = result_arm(arms, "Failure");
     let reason = cg.string_constant("mapGet: key not found");
     emit_result_body(cg, error, reason, None, &mut phi_in)?;
     finish_phi(cg, &phi_in, &end, mark)

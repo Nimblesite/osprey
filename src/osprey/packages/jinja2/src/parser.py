@@ -126,9 +126,9 @@ def parse(chunks) -> Result[list[Node], str]:
                         branch = unwrap_or(listGet(node.branches, 0), Branch(cond="", body=[]))
                         other = unwrap_or(listGet(node.branches, 1), Branch(cond="", body=[]))
                         return f"{len(nodes)} {first.kind} {node.kind} {len(node.branches)} [{branch.cond}] [{unwrap_or(listGet(branch.body, 0), blank("")).text}] [{other.cond}] [{unwrap_or(listGet(other.body, 0), blank("")).text}]"
-                    case Error(message=m):
+                    case Failure(error=m):
                         return f"error: {m}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -145,8 +145,8 @@ def parse(chunks) -> Result[list[Node], str]:
     match parse_nodes(chunks, 0, len(chunks), [], []):
         case Success(value=value):
             return Success(value=value.nodes)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def leaf_kind(kind):
@@ -157,7 +157,7 @@ def leaf_kind(kind):
 def parse_nodes(chunks, i, n, stops, acc):
     """Parse nodes until a block keyword in `stops` (which is left unconsumed)."""
     if i >= n:
-        return Success(value=Step(nodes=acc, next=i)) if len(stops) == 0 else Error(message="unexpected end of template, expected 'end of statement block'")
+        return Success(value=Step(nodes=acc, next=i)) if len(stops) == 0 else Failure(error="unexpected end of template, expected 'end of statement block'")
     else:
         chunk = unwrap_or(listGet(chunks, i), Chunk(kind="data", text=""))
         if chunk.kind == "data" or chunk.kind == "variable":
@@ -175,7 +175,7 @@ def parse_nodes(chunks, i, n, stops, acc):
             elif k.word == "macro":
                 return parse_block_then(chunks, n, stops, acc, parse_macro(chunks, i, n, k.rest))
             else:
-                return Error(message="unknown statement `" + k.word + "`")
+                return Failure(error="unknown statement `" + k.word + "`")
 
 
 def parse_block_then(chunks, n, stops, acc, parsed) -> Result[Step, str]:
@@ -183,8 +183,8 @@ def parse_block_then(chunks, n, stops, acc, parsed) -> Result[Step, str]:
     match parsed:
         case Success(value=value):
             return parse_nodes(chunks, value.next, n, stops, listAppend(acc, step_node(value)))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def parse_if(chunks, i, n, cond):
@@ -192,8 +192,8 @@ def parse_if(chunks, i, n, cond):
     match parse_nodes(chunks, i + 1, n, ["elif", "else", "endif"], []):
         case Success(value=value):
             return parse_if_tail(chunks, value.next, n, [Branch(cond=cond, body=value.nodes)])
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def parse_if_tail(chunks, j, n, branches):
@@ -203,14 +203,14 @@ def parse_if_tail(chunks, j, n, branches):
         match parse_nodes(chunks, j + 1, n, ["elif", "else", "endif"], []):
             case Success(value=value):
                 return parse_if_tail(chunks, value.next, n, listAppend(branches, Branch(cond=k.rest, body=value.nodes)))
-            case Error(message=message):
-                return Error(message=message)
+            case Failure(error=message):
+                return Failure(error=message)
     elif k.word == "else":
         match parse_nodes(chunks, j + 1, n, ["endif"], []):
             case Success(value=value):
                 return Success(value=Step(nodes=[if_node(listAppend(branches, Branch(cond="", body=value.nodes)))], next=value.next + 1))
-            case Error(message=message):
-                return Error(message=message)
+            case Failure(error=message):
+                return Failure(error=message)
     else:
         return Success(value=Step(nodes=[if_node(branches)], next=j + 1))
 
@@ -230,8 +230,8 @@ def parse_for(chunks, i, n, rest):
                 return parse_for_else(chunks, value, head, n)
             else:
                 return Success(value=for_node(head, value.nodes, [], value.next + 1))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def parse_for_else(chunks, first, head, n) -> Result[Step, str]:
@@ -239,8 +239,8 @@ def parse_for_else(chunks, first, head, n) -> Result[Step, str]:
     match parse_nodes(chunks, first.next + 1, n, ["endfor"], []):
         case Success(value=value):
             return Success(value=for_node(head, first.nodes, value.nodes, value.next + 1))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def for_header(rest):
@@ -297,8 +297,8 @@ def parse_macro(chunks, i, n, rest) -> Result[Step, str]:
     match parse_nodes(chunks, i + 1, n, ["endmacro"], []):
         case Success(value=value):
             return Success(value=Step(nodes=[Node(kind="macro", text="", name=name, attr="", var="", var2="", cond="", iterable="", branches=[], body=value.nodes, else_body=[], params=params.names, defaults=params.defaults)], next=value.next + 1))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def split_params(text):

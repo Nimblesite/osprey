@@ -98,7 +98,7 @@ def decode_bytes(enc, tokens):
     wrappingArithmetic(show)
     ```
     ```output
-    Success([104, 105]) Error(Invalid token for decoding: 999)
+    Success([104, 105]) Failure(Invalid token for decoding: 999)
     ```
     """
     return Core.decode_bytes(enc, tokens)
@@ -155,7 +155,7 @@ def train(data, vocab_size, pattern):
         match result:
             case Success(value=enc):
                 return f"{enc.name} {Bpe.merges_of(enc.ranks)}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -171,8 +171,8 @@ def train(data, vocab_size, pattern):
     match bpe_train(data, vocab_size, pattern):
         case Success(value=value):
             return Success(value=simple(pattern, value))
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def bpe_train(data, vocab_size, pattern):
@@ -186,7 +186,7 @@ def bpe_train(data, vocab_size, pattern):
         match result:
             case Success(value=ranks):
                 return f"vocab {len(ranks)}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -201,7 +201,7 @@ def bpe_train(data, vocab_size, pattern):
     ```
     """
     if vocab_size < 256:
-        return Error(message="vocab_size must be at least 256, so we can encode all bytes")
+        return Failure(error="vocab_size must be at least 256, so we can encode all bytes")
     else:
         return train_loop(Bpe.base_ranks(), training_words(pattern, data), vocab_size)
 
@@ -224,8 +224,8 @@ def train_loop(ranks, words, vocab_size):
                     merged_words(words, value),
                     vocab_size,
                 )
-            case Error(message=message):
-                return Error(message=message)
+            case Failure(error=message):
+                return Failure(error=message)
 
 
 class Counts:
@@ -239,7 +239,7 @@ def pick_pair(words):
     tie, like Counter iteration order under max."""
     state = count_pairs(words)
     if len(state.order) == 0:
-        return Error(message="no pairs left to merge before the vocabulary filled")
+        return Failure(error="no pairs left to merge before the vocabulary filled")
     else:
         best = foldList(state.order, "", lambda acc, pk: better_key(state.counts, acc, pk))
         return pair_of_key(best)

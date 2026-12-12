@@ -32,7 +32,7 @@ module Report
         report that does not decode, or holds no exploration, is a tool error. *)
     export outcome (program, code, report, log, reason) = match jsonDecode report
         Success doc => explored (program, code, doc, log, reason)
-        Error message => failed (program, code, "unreadable report (${message}): ${lastError log}", reason)
+        Failure message => failed (program, code, "unreadable report (${message}): ${lastError log}", reason)
 
     explored (program, code, doc, log, reason) = match Doc::has (doc, "explored")
         true => judged (program, code, doc, log, reason)

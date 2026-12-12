@@ -28,7 +28,7 @@ let intMinText = "-9223372036854775808"
 fn intMin() = ((0 - 9223372036854775807) - 1)
 
 /// A user-declared fallible function: its Error message must reach the arm.
-fn failWith(reason) -> Result<int, string> = Error { message: reason }
+fn failWith(reason) -> Result<int, string> = Failure { error: reason }
 
 /// Prints `label` and `value` joined by `=` on one line.
 fn printValue(label, value) = print("${label}=${value}\n")
@@ -43,7 +43,7 @@ fn printFailed(label, message) = print("${label} FAILED: ${message}\n")
 /// its message.
 fn printSuccessAs(printer, label, outcome) = match outcome {
     Success { value } => printer(label, value)
-    Error { message } => printFailed(label, message)
+    Failure { error: message } => printFailed(label, message)
 }
 
 /// Prints the `Success` value of `outcome` bare, or FAILED with its message.
@@ -58,13 +58,13 @@ fn printUnexpected(label) = print("${label} unexpected\n")
 /// Prints that `outcome` succeeding was unexpected, or its rejection message.
 fn printRejection(label, outcome) = match outcome {
     Success => printUnexpected(label)
-    Error { message } => printValue(label, message)
+    Failure { error: message } => printValue(label, message)
 }
 
 /// Prints that `outcome` succeeding was unexpected, or that it was rejected.
 fn printRejected(label, outcome) = match outcome {
     Success => printUnexpected(label)
-    Error => print("${label} rejected\n")
+    Failure { error: _ } => print("${label} rejected\n")
 }
 
 /// Renders `label` and `outcome` with `whenOk` when `ok` holds and with
@@ -118,7 +118,7 @@ fn allHold(wanted) = match wanted {
 /// True when `outcome` is an `Error` whose message is exactly `wanted`.
 fn rejectsWith(outcome, wanted) = match outcome {
     Success => false
-    Error { message } => message == wanted
+    Failure { error: message } => message == wanted
 }
 
 /// True when `outcome` is an `Error` carrying a non-empty message.
@@ -150,7 +150,7 @@ fn holeIsToString(v) = toString(v) == "${v}"
 /// ([BUILTIN-STRING-SPLIT]); a rejected split matches no count.
 fn splitPartsAre(text, sep, wanted) = match split(text, sep) {
     Success { value } => listLength(value) == wanted
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// `toUpperCase(s)` folds to `upper` and `toLowerCase(s)` folds to `lower`.
@@ -250,7 +250,7 @@ fn needlesHold(found, held, absent) = allHold(mapList(held, found)) && allHold(m
   // Round-trip: encode U+00E9 then decode byte 0 back to the same scalar.
   match fromCodePoint(233) {
     Success { value } => printOutcome("roundtrip", codePointAt(value, 0))
-    Error { message } => print("roundtrip FAILED: ${message}\n")
+    Failure { error: message } => print("roundtrip FAILED: ${message}\n")
   }
 
   // ---- real error payloads reach the Error arm ([ERR-PAYLOAD]) ----
@@ -264,7 +264,7 @@ exactArithmetic(fn() => printRejection("div-msg", divideResult(10, 0)))
 fn stringEdgeCase() = {
     let roundTrip = match fromCodePoint(233) {
         Success { value } => (codePointAt(value, 0) ?: 0) == 233
-        Error => false
+        Failure { error: _ } => false
     }
     let customPayload = rejectsWith(failWith("custom boom"), "custom boom")
 
@@ -411,28 +411,28 @@ fn interpolationResultCase() = {
 
     // Every message here is the reason the runtime actually produces; a
     // placeholder reason would break the byte-for-byte comparison ([ERR-PAYLOAD]).
-    checkAll("a failed Result renders as Error(message) and keeps its reason", [
-        allHold(["${parseInt("oops")}" == "Error(parseInt: invalid integer)", "${parseInt(" 42")}" == "Error(parseInt: invalid integer)"]),
-        allHold(["${parseFloat("nan")}" == "Error(parseFloat: invalid number)", "${parseFloat("")}" == "Error(parseFloat: invalid number)"]),
-        allHold(["${divideResult(5, 0)}" == "Error(division by zero)", "${divideResult(10, 0)}" == "Error(division by zero)", "${indexOf("hello", "zz")}" == "Error(indexOf: substring not found)", "${replace("h", "", "")}" == "Error(replace: needle must not be empty)", "${repeat("a", negOne())}" == "Error(repeat: count must not be negative)", "${padStart("x", 5, "")}" == "Error(padStart: fill must not be empty)", "${padEnd("x", 5, "")}" == "Error(padEnd: fill must not be empty)"]),
-        allHold(["${substring("hi", 0, 99)}" == "Error(substring: index out of range)", "${byteAt("a", 9)}" == "Error(byteAt: index out of range)", "${codePointAt("é", 1)}" == "Error(codePointAt: invalid UTF-8 lead byte)", "${codePointWidth(55296)}" == "Error(codePointWidth: surrogate is not a scalar)", "${codePointWidth(1114112)}" == "Error(codePointWidth: code point out of range)", "${fromCodePoint(0)}" == "Error(fromCodePoint: invalid code point)", "${failWith("custom boom")}" == "Error(custom boom)"])
+    checkAll("a failed Result renders as Failure(message) and keeps its reason", [
+        allHold(["${parseInt("oops")}" == "Failure(parseInt: invalid integer)", "${parseInt(" 42")}" == "Failure(parseInt: invalid integer)"]),
+        allHold(["${parseFloat("nan")}" == "Failure(parseFloat: invalid number)", "${parseFloat("")}" == "Failure(parseFloat: invalid number)"]),
+        allHold(["${divideResult(5, 0)}" == "Failure(division by zero)", "${divideResult(10, 0)}" == "Failure(division by zero)", "${indexOf("hello", "zz")}" == "Failure(indexOf: substring not found)", "${replace("h", "", "")}" == "Failure(replace: needle must not be empty)", "${repeat("a", negOne())}" == "Failure(repeat: count must not be negative)", "${padStart("x", 5, "")}" == "Failure(padStart: fill must not be empty)", "${padEnd("x", 5, "")}" == "Failure(padEnd: fill must not be empty)"]),
+        allHold(["${substring("hi", 0, 99)}" == "Failure(substring: index out of range)", "${byteAt("a", 9)}" == "Failure(byteAt: index out of range)", "${codePointAt("é", 1)}" == "Failure(codePointAt: invalid UTF-8 lead byte)", "${codePointWidth(55296)}" == "Failure(codePointWidth: surrogate is not a scalar)", "${codePointWidth(1114112)}" == "Failure(codePointWidth: code point out of range)", "${fromCodePoint(0)}" == "Failure(fromCodePoint: invalid code point)", "${failWith("custom boom")}" == "Failure(custom boom)"])
     ])
 
-    // Plain "2" is one byte; "Error(division by zero)" is 6 + 16 + 1 = 23.
+    // Plain "2" is one byte; "Failure(division by zero)" is 8 + 16 + 1 = 25.
     checkAll("toString and a hole agree on every Result", [
         allHold([holeIsToString(parseInt("42")), holeIsToString(parseInt("oops")), holeIsToString(divideResult(10, 0)), holeIsToString(intDiv(7, 2)), holeIsToString(fromCodePoint(65)), holeIsToString(failWith("custom boom"))]),
         "value=${intDiv(10, 5)}" == "value=2",
-        "a${divideResult(5, 0)}b" == "aError(division by zero)b",
+        "a${divideResult(5, 0)}b" == "aFailure(division by zero)b",
         "${intDiv(7, 2)}${intDiv(7, 2)}" == "33",
         length("${intDiv(10, 5)}") == 1,
-        length("${divideResult(10, 0)}") == 23,
+        length("${divideResult(10, 0)}") == 25,
         startsWith("${parseInt("42")}", "Success("),
         endsWith("${parseInt("42")}", ")"),
-        !contains("${parseInt("42")}", "Error"),
-        startsWith("${parseInt("oops")}", "Error("),
+        !contains("${parseInt("42")}", "Failure"),
+        startsWith("${parseInt("oops")}", "Failure("),
         contains("${parseInt("oops")}", "invalid integer"),
         !contains("${parseInt("oops")}", "Success"),
-        (indexOf("${parseInt("oops")}", "(") ?: negOne()) == 5,
+        (indexOf("${parseInt("oops")}", "(") ?: negOne()) == 7,
         (indexOf("${intDiv(10, 5)}", "(") ?: negOne()) == negOne()
     ])
 }

@@ -59,7 +59,7 @@ matrixBlock () =
     m = cell * 10
     match m
         Success result => result
-        Error _message => 0
+        Failure _message => 0
 r5 = exactArithmetic (\() =>
     matrixBlock ())
 print "5 2D matrix[0][1]*10: ${r5}"
@@ -75,9 +75,9 @@ conditionalBlock value =
                 added = (scoreMap["test1"] ?: 0) + 10
                 match added
                     Success value => value
-                    Error _message => 0
+                    Failure _message => 0
             _ => 0
-        Error _message => 0
+        Failure _message => 0
 r6 = exactArithmetic (\() =>
     conditionalBlock value)
 print "6 cond match block: ${r6}\n=== Done ==="

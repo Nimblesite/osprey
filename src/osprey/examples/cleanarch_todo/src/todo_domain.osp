@@ -42,7 +42,7 @@ module TodoDomain {
     /// Colour.From, total: a supported code, or the failure the C# throws.
     export fn colourFrom(code) = match listContains(supportedColours(), code) {
         true => Success { value: Colour { code: code } }
-        false => Error { message: "UnsupportedColour: '${code}' is not a supported colour" }
+        false => Failure { error: "UnsupportedColour: '${code}' is not a supported colour" }
     }
 
     /// The default list colour when a request omits one: Colour.Grey.

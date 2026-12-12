@@ -11,10 +11,10 @@ def mapped(result, transform):
     # Examples
     ```osprey
     from fastapi import Results
-    print(f"[{toString(Results.mapped(Success(value='a'), lambda text: text + '!'))}] [{toString(Results.mapped(Error(message='Field required'), lambda text: text + '!'))}]")
+    print(f"[{toString(Results.mapped(Success(value='a'), lambda text: text + '!'))}] [{toString(Results.mapped(Failure(error='Field required'), lambda text: text + '!'))}]")
     ```
     ```output
-    [Success(a!)] [Error(Field required)]
+    [Success(a!)] [Failure(Field required)]
     ```
     """
     return andThen(result, lambda item: Success(value=transform(item)))

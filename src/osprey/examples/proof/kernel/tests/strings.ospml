@@ -25,22 +25,22 @@ module StringTests
     value text = match Export::read (literal text)
         Success items => match items
             [item] => termOf item
-            _ => Error(message = "expected one theorem")
-        Error message => Error(message = message)
+            _ => Failure(error = "expected one theorem")
+        Failure message => Failure(error = message)
 
     termOf item = match item
         Single decl => match decl.body
             Theorem term => Success(value = term)
-            _ => Error(message = "expected theorem body")
-        _ => Error(message = "expected single declaration")
+            _ => Failure(error = "expected theorem body")
+        _ => Failure(error = "expected single declaration")
 
     readValue text = match value text
         Success term => Terms::show (term, [])
-        Error message => message
+        Failure message => message
 
     characters text = match value text
         Success term => scalarList (Terms::spine term)
-        Error message => message
+        Failure message => message
 
     scalarList spine = match spine.spineArgs
         [bytes, _] => match (Terms::spine bytes).spineArgs

@@ -117,8 +117,8 @@ class BookstoreAuth extends ChangeNotifier {
     assert_has_effect(&parsed, "BookstoreAuth_Effect");
     let debug = fn_body_debug(&parsed, "BookstoreAuth_init");
     assert!(
-        debug.contains("Error"),
-        "expected uninitialized `String? _user` to default to null (`Error`), got: {debug}"
+        debug.contains("Failure"),
+        "expected uninitialized `String? _user` to default to null (`Failure`), got: {debug}"
     );
 }
 

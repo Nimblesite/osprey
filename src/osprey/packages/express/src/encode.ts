@@ -66,7 +66,7 @@ export function byteOr(text, index) {
   switch (byte.kind) {
     case "success":
       return byte.value;
-    case "error":
+    case "failure":
       return -1;
   }
 }

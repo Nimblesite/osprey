@@ -138,7 +138,7 @@ def varlen_checks(i):
         case Success(value=r):
             checks = close_all_each(f"varlen{i}", [".out", ".lse"], [r.out, r.lse], [row(Expected.VARLEN_OUT, i), row(Expected.VARLEN_LSE, i)])
             return listConcat(checks, probs_checks(f"varlen{i}", o.ret, r.probs, row(Expected.VARLEN_PROBS, i)))
-        case Error(message=m):
+        case Failure(error=m):
             return [Check.failed(f"varlen{i}", m)]
 
 
@@ -147,7 +147,7 @@ def varlen_error(q, k, v, cu):
     match Attention.flash_attn_varlen_func(q, k, v, cu, cu, 0, 0, 1, 1, 1, 1.0, False, -1, -1, [], False):
         case Success():
             return "no error"
-        case Error(message=m):
+        case Failure(error=m):
             return m
 
 
@@ -181,8 +181,8 @@ def core_checks():
         Check.close("core.v_at", Core.v_at([0.0, 1.0, 2.0, 3.0], gqa, 0, 0, 0, 1), 1.0, RTOL, ATOL),
         Check.equal("core.slice_flat", toString(Core.slice_flat([1.0, 2.0, 3.0, 4.0], 1, 2)), "Success([2.0, 3.0])"),
         Check.equal("core.slice_flat.empty", toString(Core.slice_flat([1.0, 2.0], 2, 0)), "Success([])"),
-        Check.equal("core.slice_flat.past_end", toString(Core.slice_flat([1.0, 2.0], 1, 2)), "Error(slice_flat: elements [1, 3) are outside a list of 2)"),
-        Check.equal("core.slice_flat.negative", toString(Core.slice_flat([1.0, 2.0], -1, 1)), "Error(slice_flat: elements [-1, 0) are outside a list of 2)"),
+        Check.equal("core.slice_flat.past_end", toString(Core.slice_flat([1.0, 2.0], 1, 2)), "Failure(slice_flat: elements [1, 3) are outside a list of 2)"),
+        Check.equal("core.slice_flat.negative", toString(Core.slice_flat([1.0, 2.0], -1, 1)), "Failure(slice_flat: elements [-1, 0) are outside a list of 2)"),
         Check.equal("varlen.short_input", varlen_error([1.0], [1.0], [1.0], [0, 2]), short),
         Check.equal("varlen.short_keys", varlen_error([1.0, 2.0], [1.0], [1.0, 2.0], [0, 2]), short),
         Check.equal("varlen.short_values", varlen_error([1.0, 2.0], [1.0, 2.0], [1.0], [0, 2]), short),

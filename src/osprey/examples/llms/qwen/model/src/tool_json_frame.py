@@ -144,7 +144,7 @@ def quoted_start(frame, byte):
     if byte == of_char('"'):
         return advanced(update(frame, stage="str", scan="content"))
     else:
-        return Error(message=ToolSchema.violation("json", "string", "expected a quote"))
+        return Failure(error=ToolSchema.violation("json", "string", "expected a quote"))
 
 
 def literal_start(frame, byte):
@@ -158,7 +158,7 @@ def container_start(frame, byte, opener, stage, container):
         opened = update(frame, stage=stage, container=container, child=ToolSchema.items_schema(frame.schema))
         return kept(opened)
     else:
-        return Error(message=ToolSchema.violation("json", container, f"expected {opener}"))
+        return Failure(error=ToolSchema.violation("json", container, f"expected {opener}"))
 
 
 def string_step(frame, byte, done_stage):
@@ -204,7 +204,7 @@ def content_step(frame, byte, done_stage):
     elif byte == of_char("\\"):
         return advanced(update(frame, scan="esc"))
     elif byte < 32:
-        return Error(message=ToolSchema.violation("json", "string", "unescaped control byte"))
+        return Failure(error=ToolSchema.violation("json", "string", "unescaped control byte"))
     else:
         return kept(frame)
 
@@ -216,13 +216,13 @@ def escape_step(frame, byte):
     elif byte == of_char("u"):
         return advanced(update(frame, scan="uni", progress=0))
     else:
-        return Error(message=ToolSchema.violation("json", "string", "invalid escape"))
+        return Failure(error=ToolSchema.violation("json", "string", "invalid escape"))
 
 
 def unicode_step(frame, byte):
     """The four hex digits of a `\\u` escape."""
     if is_hex(byte) == False:
-        return Error(message=ToolSchema.violation("json", "string", "invalid \\u escape"))
+        return Failure(error=ToolSchema.violation("json", "string", "invalid \\u escape"))
     elif frame.progress + 1 == 4:
         return advanced(update(frame, scan="content", progress=0))
     else:
@@ -254,7 +254,7 @@ def free_key_step(frame, byte):
     if byte == of_char('"'):
         return staged(frame, "colon")
     elif byte < 32:
-        return Error(message=ToolSchema.violation("json", "key", "unescaped control byte"))
+        return Failure(error=ToolSchema.violation("json", "key", "unescaped control byte"))
     else:
         return advanced(update(frame, text=frame.text + char_of(byte)))
 
@@ -267,15 +267,15 @@ def declared_key_step(frame, byte):
     elif byte == of_char('"') and len(filterList(frame.candidates, lambda candidate: candidate == frame.text)) > 0:
         return staged(frame, "colon")
     else:
-        return Error(message=ToolSchema.violation("json", "key", "not a declared, unwritten property"))
+        return Failure(error=ToolSchema.violation("json", "key", "not a declared, unwritten property"))
 
 
 def colon_step(frame, byte):
     """The colon after a key, which resolves the property's schema."""
     if byte != of_char(":"):
-        return Error(message=ToolSchema.violation("json", "object", "expected :"))
+        return Failure(error=ToolSchema.violation("json", "object", "expected :"))
     elif len(filterList(frame.seen, lambda name: name == frame.text)) > 0:
-        return Error(message=ToolSchema.violation("json", "object", f"repeated key {frame.text}"))
+        return Failure(error=ToolSchema.violation("json", "object", f"repeated key {frame.text}"))
     else:
         return declared_property(frame)
 
@@ -288,7 +288,7 @@ def declared_property(frame):
     elif ToolSchema.allows_extra(frame.schema):
         return advanced(update(frame, stage="value", child=JsonNull, seen=listAppend(frame.seen, frame.text)))
     else:
-        return Error(message=ToolSchema.violation("json", "object", f"undeclared property {frame.text}"))
+        return Failure(error=ToolSchema.violation("json", "object", f"undeclared property {frame.text}"))
 
 
 def after_step(frame, byte):
@@ -298,15 +298,15 @@ def after_step(frame, byte):
     elif byte == of_char(",") and frame.container == "object" and may_write_key(frame):
         return staged(frame, "keyNext")
     elif byte == of_char(",") and frame.container == "object":
-        return Error(message=ToolSchema.violation("json", "object", "no property left to write"))
+        return Failure(error=ToolSchema.violation("json", "object", "no property left to write"))
     elif byte == of_char("]") and frame.container == "array":
         return closed(frame)
     elif byte == of_char("}") and frame.container == "object" and required_met(frame):
         return closed(frame)
     elif byte == of_char("}") and frame.container == "object":
-        return Error(message=ToolSchema.violation("json", "object", f"missing {first_missing(frame)}"))
+        return Failure(error=ToolSchema.violation("json", "object", f"missing {first_missing(frame)}"))
     else:
-        return Error(message=ToolSchema.violation("json", frame.container, "expected , or a closer"))
+        return Failure(error=ToolSchema.violation("json", frame.container, "expected , or a closer"))
 
 
 def prefix_step(frame, byte):
@@ -318,7 +318,7 @@ def prefix_step(frame, byte):
     elif len(filterList(frame.candidates, lambda candidate: candidate == frame.text)) > 0:
         return accepted(frame)
     else:
-        return Error(message=ToolSchema.violation("json", "literal", "not an accepted member"))
+        return Failure(error=ToolSchema.violation("json", "literal", "not an accepted member"))
 
 
 def char_of(byte):
@@ -375,7 +375,7 @@ def number_tail_step(frame, byte):
 def zero_step(frame, byte):
     """After a leading zero only a fraction, an exponent or the value's end may come."""
     if is_digit(byte):
-        return Error(message=ToolSchema.violation("json", "number", "leading zero"))
+        return Failure(error=ToolSchema.violation("json", "number", "leading zero"))
     else:
         return frac_or_exp(frame, byte)
 
@@ -405,7 +405,7 @@ def digit_required(frame, byte, stage, complaint):
     if is_digit(byte):
         return staged(frame, stage)
     else:
-        return Error(message=ToolSchema.violation("json", "number", complaint))
+        return Failure(error=ToolSchema.violation("json", "number", complaint))
 
 
 def dot_step(frame, byte):

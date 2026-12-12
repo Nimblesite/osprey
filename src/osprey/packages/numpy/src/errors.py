@@ -46,7 +46,7 @@ class ValueError:
         wrappingArithmetic(lambda: print(Errors.checked(work)))
         ```
         ```output
-        Error(bad shape) Error(two is not less than one) Success(0)
+        Failure(bad shape) Failure(two is not less than one) Success(0)
         Success(0)
         ```
         """
@@ -72,12 +72,12 @@ class raising:
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Success(0) Error(flag must hold)
+    Success(0) Failure(flag must hold)
     Success(0)
     ```
     """
     def fail(message):
-        return Error(message=message)
+        return Failure(error=message)
 
 
 def checked(work: Callable[[], None]) -> Result[None, str]:
@@ -98,7 +98,7 @@ def checked(work: Callable[[], None]) -> Result[None, str]:
     ```
     ```output
     3 squared is 9
-    Success(0) Error(must be positive)
+    Success(0) Failure(must be positive)
     Success(0)
     ```
     """
@@ -119,7 +119,7 @@ def checked_float(work: Callable[[], float]) -> Result[float, str]:
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Success(1.5) Error(not a number)
+    Success(1.5) Failure(not a number)
     Success(0)
     ```
     """
@@ -140,7 +140,7 @@ def checked_int(work: Callable[[], int]) -> Result[int, str]:
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Success(7) Error(no)
+    Success(7) Failure(no)
     Success(0)
     ```
     """
@@ -165,7 +165,7 @@ def checked_bool(work: Callable[[], bool]) -> Result[bool, str]:
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Success(true) Error(zero has no sign)
+    Success(true) Failure(zero has no sign)
     Success(0)
     ```
     """
@@ -190,7 +190,7 @@ def checked_values(work: Callable[[], list[float]]) -> Result[list[float], str]:
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Success([1.0, 4.0]) Error(empty input)
+    Success([1.0, 4.0]) Failure(empty input)
     Success(0)
     ```
     """
@@ -215,7 +215,7 @@ def checked_ints(work: Callable[[], list[int]]) -> Result[list[int], str]:
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Success([2, 2]) Error(rows must divide the elements)
+    Success([2, 2]) Failure(rows must divide the elements)
     Success(0)
     ```
     """
@@ -237,7 +237,7 @@ def fail(message):
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Error(bad shape) Error(x)
+    Failure(bad shape) Failure(x)
     Success(0)
     ```
     """
@@ -259,7 +259,7 @@ def require(cond, message):
     wrappingArithmetic(lambda: print(Errors.checked(work)))
     ```
     ```output
-    Success(0) Error(two is not less than one)
+    Success(0) Failure(two is not less than one)
     Success(0)
     ```
     """

@@ -9,7 +9,7 @@ fn scan(xs, i, acc, tag: string) = match i >= listLength(xs) {
         let x = listGet(xs, i) ?: 0.0
         match length(frame) > 0 {
             true => scan(xs, satAdd(i, 1), acc + x, tag)
-            false => Error { message: "unreachable" }
+            false => Failure { error: "unreachable" }
         }
     }
 }
@@ -30,7 +30,7 @@ fn earlyErr(xs, i, acc) = match i >= listLength(xs) {
         let v = listGet(xs, i) ?: 0
         let item = "n=${toString(v)}"
         match v < 0 {
-            true => Error { message: "neg:${item}" }
+            true => Failure { error: "neg:${item}" }
             false => earlyErr(xs, satAdd(i, 1), listAppend(acc, item))
         }
     }
@@ -48,13 +48,13 @@ fn closureLoop(xs, n, acc) = match n == 0 {
 let xs = mapList(toList(range(0, 20000)), fn(_) => 1.0)
 let total = match scan(xs, 0, 0.0, "loop") {
     Success { value } => value
-    Error { _ } => -1.0
+    Failure { error: _ } => -1.0
 }
 let swapped = swapLoop("left", "right", 10001)
 let aliased = aliasLoop("same", "drop", 2000)
 let failed = match earlyErr([1, 2, -5, 4], 0, []) {
     Success { value } => value
-    Error { message } => message
+    Failure { error: message } => message
 }
 let closed = listLength(closureLoop([1, 2, 3], 10000, []))
 print("${toString(total)}|${swapped}|${aliased}|${failed}|${toString(closed)}")

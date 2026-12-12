@@ -91,13 +91,13 @@ function resultArm(cfg, literal, message, success) {
 }
 export function resultMatch(ir, source, name) {
   const match = ['fn missing(n) = match find(n) {', '    Success { value } => "found${toString(value)}"',
-    '    Error { message } => message', '}'].join('\n')
+    '    Failure { error: message } => message', '}'].join('\n')
   const kept = ['fn missingKept(n) = {', '    let outcome = find(n)', '    let size = match outcome {',
-    '        Success { value } => value', '        Error { message } => length(message)', '    }',
+    '        Success { value } => value', '        Failure { error: message } => length(message)', '    }',
     '    "${toString(size)}/${found(outcome)}"', '}'].join('\n')
   if (!source.includes(name === 'missing' ? match : kept)) throw Error('unsupported source Result match')
   const fn = new RegExp('^define internal i8\\* @' + name + '\\(i64 %\\$p0\\) #\\d+ \\{\\n([\\s\\S]*?)^\\}', 'm').exec(ir)
-  const formats = new Map([['Error', fallback], ['%lld', 'integer'], ['found ', staticText], ['missing: ', staticText], ['/', staticText]])
+  const formats = new Map([['Failure', fallback], ['%lld', 'integer'], ['found ', staticText], ['missing: ', staticText], ['/', staticText]])
   const globals = [...ir.matchAll(/^(@[.\w]+) = private unnamed_addr constant \[(\d+) x i8\] c"([^"\\]*)\\00"$/gm)]
   const literal = new Map(globals.filter(m => formats.has(m[3])).map(m => [m[1] + '/' + m[2], formats.get(m[3])]))
   if (!fn || !literal.size) throw Error('missing emitted Result match or literals')

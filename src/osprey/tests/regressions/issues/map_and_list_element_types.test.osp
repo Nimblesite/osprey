@@ -21,12 +21,12 @@ print("map int     -> ${mapGet(mi, "k")}\nlist string -> ${listGet(listAppend(Li
 type Box = { n: int }
 
 fn checked(b) = match b.n == 0 {
-    true => Error { message: "diverged at ${b.n}" }
+    true => Failure { error: "diverged at ${b.n}" }
     false => Success { value: b.n }
 }
 
 fn shown(outcome) = match outcome {
-    Error { message } => "error ${message}"
+    Failure { error: message } => "error ${message}"
     Success { value } => "ok ${value}"
 }
 
@@ -34,7 +34,7 @@ fn joined(outcomes) = join(mapList(outcomes, shown), " | ")
 
 let built = [checked(Box { n: 4 }), checked(Box { n: 0 }), checked(Box { n: 7 })]
 forEachList(built, |r| => print("list result -> ${shown(r)}"))
-print("literal     -> ${joined([Error { message: "plain" }, Success { value: 2 }])}\nmapped      -> ${joined(built)}\nindexed     -> ${shown(listGet(built, 1) ?: Success { value: 9 })} ${shown(listGet(built, 2) ?: Success { value: 9 })} ${shown(listGet(built, 5) ?: Success { value: 9 })}")
+print("literal     -> ${joined([Failure { error: "plain" }, Success { value: 2 }])}\nmapped      -> ${joined(built)}\nindexed     -> ${shown(listGet(built, 1) ?: Success { value: 9 })} ${shown(listGet(built, 2) ?: Success { value: 9 })} ${shown(listGet(built, 5) ?: Success { value: 9 })}")
 
 /// #458: a mapList callback that returns a Result builds a list of Results, the same as the literal above.
 fn boxed(n) = checked(Box { n: n })

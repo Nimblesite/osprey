@@ -40,7 +40,7 @@ module Core {
                 let right = substring(s, i + length(sep), length(s)) ?: ""
                 [left, right]
             }
-            Error { message: _ } => [s]
+            Failure { error: _ } => [s]
         }
     }
 
@@ -249,7 +249,7 @@ module Core {
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {
             Success { value: v } => v
-            Error { message: _ } => dartUnfilled()
+            Failure { error: _ } => dartUnfilled()
         }
         Iterator { items: items, index: -1, current: cur }
     }
@@ -275,7 +275,7 @@ module Core {
     export fn RangeError_checkValidRange(_start: int, end: Result<int, Unit>, len: int) -> int = {
         match end {
             Success { value: e } => e
-            Error { message: _ } => len
+            Failure { error: _ } => len
         }
     }
 
@@ -320,13 +320,13 @@ module Core {
     export fn dartListFirstOrNull<T>(items: List<T>) -> Result<T, Unit> = {
         match listGet(items, 0) {
             Success { value: v } => Success { value: v }
-            Error { message: _ } => Error { message: dartUnit() }
+            Failure { error: _ } => Failure { error: dartUnit() }
         }
     }
     export fn dartListLastOrNull<T>(items: List<T>) -> Result<T, Unit> = {
         match listGet(items, listLength(items) - 1) {
             Success { value: v } => Success { value: v }
-            Error { message: _ } => Error { message: dartUnit() }
+            Failure { error: _ } => Failure { error: dartUnit() }
         }
     }
     export fn dartListTake<T>(items: List<T>, n: int) -> List<T> = {
@@ -348,7 +348,7 @@ module Core {
     export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = {
         foldList(mapKeys(m), [], fn(acc, k) => match mapGet(m, k) {
             Success { value: v } => listAppend(acc, MapEntry { key: k, value: v })
-            Error { message: _ } => acc
+            Failure { error: _ } => acc
         })
     }
     export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Map<string, V> = {
@@ -364,7 +364,7 @@ module Core {
     export fn dartListNonNulls<T>(items: List<Result<T, Unit>>) -> List<T> = {
         foldList(items, [], fn(acc, item) => match item {
             Success { value: v } => listAppend(acc, v)
-            Error { message: _ } => acc
+            Failure { error: _ } => acc
         })
     }
     fn dartListSetStep<T>(xs: List<T>, idx: int, next: T, i: int, acc: List<T>) -> List<T> = {
@@ -374,7 +374,7 @@ module Core {
                 true => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, next))
                 false => match listGet(xs, i) {
                     Success { value: v } => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, v))
-                    Error { message: _ } => acc
+                    Failure { error: _ } => acc
                 }
             }
         }

@@ -1,8 +1,8 @@
-// This should fail compilation: `Error` without its payload.
-// `Error` requires its `message` field.
+// This should fail compilation: `Failure` without its payload.
+// `Failure` requires its `error` field.
 // Implements [PATTERN-RESULT-AUTOWRAP]
 
-type Result = Success { value: Int } | Error { message: String }
+type Result = Success { value: Int } | Failure { error: String }
 
-let result = Error { text: "failed" }  // Missing 'message' field
+let result = Failure { text: "failed" }  // Missing 'error' field
 print(result)

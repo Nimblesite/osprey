@@ -20,7 +20,7 @@ fn checkBytes(n) = match secureRandomBytes(n) {
         let allInRange = foldList(value, true, fn(ok, b) => ok && b >= 0 && b <= 255)
         print("bytes(${toString(n)}): ok len=${toString(length(value))} range=${toString(allInRange)}")
     }
-    Error { message } => print("bytes(${toString(n)}): err=${toString(contains(message, "secureRandomBytes"))}")
+    Failure { error: message } => print("bytes(${toString(n)}): err=${toString(contains(message, "secureRandomBytes"))}")
 }
 
 checkBytes(0)

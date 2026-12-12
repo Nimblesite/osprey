@@ -37,7 +37,7 @@ fn joined(context, acc) = match context {
 /// The element named `wanted`, found by two mutually recursive functions,
 /// so the `Result` payload crosses a specialised call and an inlined phi.
 fn found(context, wanted) = match context {
-    [] => Error { message: "no ${wanted}" }
+    [] => Failure { error: "no ${wanted}" }
     [first, ...rest] => foundAt(first, rest, wanted)
 }
 
@@ -50,13 +50,13 @@ fn foundAt(first, rest, wanted) = match first.name == wanted {
 /// The `ty` of the element named `wanted`, or `-1`.
 fn tyOf(context, wanted) = match found(context, wanted) {
     Success { value } => value.ty
-    Error { _message } => -1
+    Failure { error: _ } => -1
 }
 
 /// The `name` read back off the found element, or the error message.
 fn nameOf(context, wanted) = match found(context, wanted) {
     Success { value } => value.name
-    Error { message } => message
+    Failure { error: message } => message
 }
 
 /// No binders, typed so the walks below see a `List<Binder>`.

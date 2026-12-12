@@ -551,7 +551,7 @@ fn filled(read: Expr, call: Option<Vec<Expr>>) -> Expr {
                 body,
             },
             MatchArm {
-                pattern: Pattern::Wildcard,
+                pattern: super::lower_forms::failure_wildcard(),
                 body: Expr::Call {
                     function: Box::new(Expr::Path(osprey_ast::SymbolPath::new(
                         super::nullable::UNFILLED_PATH,

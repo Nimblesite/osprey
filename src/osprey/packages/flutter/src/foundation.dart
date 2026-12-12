@@ -190,7 +190,7 @@ class Future {
     switch (computation) {
       case Success(value: final fn):
         fn();
-      case Error(message: _):
+      case Failure(error: _):
         return;
     }
   }

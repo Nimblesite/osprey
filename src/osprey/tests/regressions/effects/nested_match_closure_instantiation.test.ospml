@@ -21,7 +21,7 @@ type Focus =
 
 find<T> : (List<T>, (T) -> bool) -> Result<T, string>
 find (xs, p) = match xs
-    [] => Error(message = "missing")
+    [] => Failure(error = "missing")
     [head, ...tail] => match p head
         true => Success(value = head)
         false => find (tail, p)
@@ -29,10 +29,10 @@ find (xs, p) = match xs
 detail () =
     focus = perform Signal<Focus>.read ()
     match perform Signal<Result<Section, string>>.read ()
-        Error _ => Error(message = "no section")
+        Failure _ => Failure(error = "no section")
         Success section => match find (section.records, \record => record.evidenceId == focus.picked)
             Success record => Success(value = record)
-            Error _ => Error(message = "not found")
+            Failure _ => Failure(error = "not found")
 
 runCase () =
     handle static Signal<Focus>
@@ -41,7 +41,7 @@ runCase () =
         read => Success(value = Section(records = [Evidence(evidenceId = "a"), Evidence(evidenceId = "b")]))
     match detail ()
         Success value => value.evidenceId
-        Error message => message
+        Failure message => message
 
 test "closure in a nested match arm keeps its concrete instantiation" (\() => checkAll "detail" [
     runCase () == "b"

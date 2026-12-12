@@ -7,7 +7,7 @@ effect Noise {
 
 fn runIt(f) = match toGpu([1]) {
     Success { value } => gpuMap(value, f)
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }
 
 fn main() = runIt(|x| => x)

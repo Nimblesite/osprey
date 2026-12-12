@@ -447,7 +447,7 @@ fn wasm32_builds_leave_no_scratch_files_behind() {
     );
 }
 
-const ARGS_DEFAULT: &str = "fn shown(name) = match env(name) {\n    Success { value } => value\n    Error { message } => message\n}\n\nfn main() = print(\"${length(args())}:[${join(args(), \"|\")}] ${shown(\"OSP_ARGS_PROBE\")}\")\n";
+const ARGS_DEFAULT: &str = "fn shown(name) = match env(name) {\n    Success { value } => value\n    Failure { error: message } => message\n}\n\nfn main() = print(\"${length(args())}:[${join(args(), \"|\")}] ${shown(\"OSP_ARGS_PROBE\")}\")\n";
 const ARGS_ML: &str = "main () = print (join (args ()) \"|\")\n";
 const ARGS_PYTHON: &str =
     "# osprey: flavor=python\n\ndef main():\n    print(join(args(), \"|\"))\n";

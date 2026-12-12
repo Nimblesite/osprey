@@ -119,9 +119,9 @@ print("classify ${classify(0)} / ${classify(1)} / ${classify(n)}")
 let rNonNeg = match random() >= 0 { true => "yes"  false => "no" }
 let rBounded = match randomBelow(100) {
     Success { value } => match (value >= 0) && (value < 100) { true => "in-range"  false => "OOB" }
-    Error  => "err"
+    Failure { error: _ } => "err"
 }
-let rGuard = match randomBelow(0) { Success => "no-error"  Error => "rejected" }
+let rGuard = match randomBelow(0) { Success => "no-error"  Failure { error: _ } => "rejected" }
 let stdinLabel = match input() { Some { value } => value  None => "none" }
 print("random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${stdinLabel}]\n=== Math Showcase Complete ===")
 
@@ -129,17 +129,21 @@ print("random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGua
 fn comprehensiveMathCase() = {
     let overflowRejected = match checkedAdd(9223372036854775807, 1) {
         Success => false
-        Error { message } => message != ""
+        Failure { error: message } => message != ""
     }
     let zero = observed(fn() => intDiv(5, 0))
     let zeroDivisionRejected = zero.fault == "division by zero" && zero.value == 0
     let boundedRandom = match randomBelow(100) {
         Success { value } => (value >= 0) && (value < 100)
-        Error => false
+        Failure { error: _ } => false
     }
     let invalidRandomBound = match randomBelow(0) {
         Success => false
-        Error { message } => message != ""
+        Failure { error: message } => message != ""
+    }
+    let eofInput = match input() {
+        Some { value: _ } => false
+        None => true
     }
     checkAll("math values, branches, and checked errors", [
         (power(base: 2, exp: 0) ) == 1,
@@ -180,7 +184,7 @@ fn comprehensiveMathCase() = {
         // the same frame slot satisfies `>= 0` above and this catches it. A
         // genuine collision is one in 2^63.
         random() != random(),
-        match input() { Some { value: _ } => false  None => true }
+        eofInput
     ])
 }
 

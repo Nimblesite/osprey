@@ -2,5 +2,5 @@
 // unhandled Result; the combine must hand back the accumulator's own scalar.
 fn main() = match toGpu([1, 2]) {
     Success { value } => gpuFold(value, 0, fn(a, v) => checkedAdd(a, v))
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }

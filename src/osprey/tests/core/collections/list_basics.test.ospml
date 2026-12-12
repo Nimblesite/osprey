@@ -21,7 +21,7 @@ intAt (xs, index) = elementOr (xs, index, (0 - 999))
     and the list's length, and false for any other outcome. *)
 oobAt (xs, index) = match listGet xs index
     Success _value => false
-    Error message => message.index == index && message.length == listLength xs
+    Failure message => message.index == index && message.length == listLength xs
 
 (** grownBy extends `xs` by listAppend with each element of `values`, in order. *)
 grownBy (xs, values) = match values
@@ -502,7 +502,7 @@ totalWeight xs = sumFloatBy (xs, \slot => slot.weight)
     legitimate row. *)
 rowAt (rows, index) = match listGet rows index
     Success value => value
-    Error _message => [777]
+    Failure _message => [777]
 
 (** sumInner sums every element of every inner list, exercising a `List<T>` whose
     `T` is itself a `List<int>` ([TYPE-LIST]). *)

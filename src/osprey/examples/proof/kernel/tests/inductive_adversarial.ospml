@@ -44,19 +44,19 @@ module InductiveAdversarialTests
 
     literalCommaName () = match replace (Fixtures::andSwap (), "\"str\":\"refl\"", "\"str\":\"refl, literal\"")
         Success source => verdict source
-        Error message => "fixture rename failed: ${message}"
+        Failure message => "fixture rename failed: ${message}"
 
     forged (source, name, from, to) = match replace (source, from, to)
-        Error message => Error(message = "fixture mutation failed: ${message}")
+        Failure message => Failure(error = "fixture mutation failed: ${message}")
         Success changed => replace (changed, listGet (lines source, 0) ?: "missing fixture header", (listGet (lines source, 0) ?: "missing fixture header") + "\n{\"in\":999999984,\"str\":{\"pre\":0,\"str\":\"${name}\"}}")
 
     collisionVerdict outcome = match outcome
-        Error message => message
+        Failure message => message
         Success source => match Export::read source
-            Error message => "fixture does not parse: ${message}"
+            Failure message => "fixture does not parse: ${message}"
             Success _ => match Checked::exported (Environment::empty (), source)
                 Success _ => "checked"
-                Error _ => "rejected"
+                Failure _ => "rejected"
 
     (** Claims about how the family and its
         constructor count: the constructor's fields and the family's
@@ -129,7 +129,7 @@ module InductiveAdversarialTests
     fieldless () = Shape(shapeName = "P.mk", shapeFields = [], shapeIndices = [], shapeProofs = [], shapeOccurs = [])
 
     appliedOutcome () = match Telescope::applied (Sort Zero, [Sort Zero])
-        Error message => message
+        Failure message => message
         Success _ => "accepted"
 
     fragments (message, parts) = Shapes::views (mapList (parts, \part => held (message, part)))
@@ -142,7 +142,7 @@ module InductiveAdversarialTests
         the same stale-edit guard `theory` has. *)
     fixtureTheory (source, from, to) = match replace (source, from, to)
         Success text => fixtureChanged (source, text)
-        Error message => "the fixture edit failed: ${message}"
+        Failure message => "the fixture edit failed: ${message}"
 
     fixtureChanged (source, text) = match text == source
         true => "the fixture edit changed nothing"
@@ -158,14 +158,14 @@ module InductiveAdversarialTests
         family of its group. *)
     duplicatedType () = match replace (Fixtures::andSwap (), "\"types\":[" + ExportInductiveTests::eqType (), "\"types\":[" + ExportInductiveTests::eqType () + "," + ExportInductiveTests::eqType ())
         Success text => text
-        Error message => "fixture duplication failed: ${message}"
+        Failure message => "fixture duplication failed: ${message}"
 
     (** The recorded export with the `Eq` recursor duplicated in its group. *)
     duplicatedRecursor () = copiedFixture ("\"recs\":[" + ExportInductiveTests::eqRec (), "\"recs\":[" + ExportInductiveTests::eqRec () + "," + ExportInductiveTests::eqRec ())
 
     copiedFixture (from, to) = match replace (Fixtures::andSwap (), from, to)
         Success text => verdict text
-        Error message => "the fixture edit failed: ${message}"
+        Failure message => "the fixture edit failed: ${message}"
 
     (** A well-typed constructor telescope binds a local type A, then
         children : List (NestedTree → A). The nested parameter mentions
@@ -197,7 +197,7 @@ module InductiveAdversarialTests
     (** The clause a refusal must carry, or the refusal itself when not. *)
     held (message, part) = match indexOf (message, part)
         Success _ => part
-        Error _ => "no `${part}` in `${message}`"
+        Failure _ => "no `${part}` in `${message}`"
 
     ruleView (message) = Shapes::views [held (message, "`Eq.rec`'s rule for `Eq.refl` as exported is"), held (message, derivesFragment)]
 
@@ -222,11 +222,11 @@ module InductiveAdversarialTests
         reads as its own marker, so a missing mutation can never pass. *)
     theory (object, from, to) = match replace (Fixtures::andSwap (), object, mutated (object, from, to))
         Success text => changed text
-        Error message => "the fixture edit failed: ${message}"
+        Failure message => "the fixture edit failed: ${message}"
 
     mutated (object, from, to) = match replace (object, from, to)
         Success text => text
-        Error _ => object
+        Failure _ => object
 
     changed (text) = match text == Fixtures::andSwap ()
         true => "the fixture edit changed nothing"
@@ -234,4 +234,4 @@ module InductiveAdversarialTests
 
     verdict (text) = match Checked::exported (Environment::empty (), text)
         Success _ => "checked"
-        Error message => message
+        Failure message => message

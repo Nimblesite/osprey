@@ -143,7 +143,7 @@ module WhatIfAuthzGuardCases {
             // No rule, no denial: all three branches succeed and answer identically however the request mutates the store.
             checkAll("a rule-free request runs and answers identically in all three branches [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
                 answeredThree(probe),
-                match probe.answers { [Success _, Success _, Success _] => true _ => false },
+                allThreeSucceeded(probe.answers),
                 match authzBranchTexts(probe) { [one, two, three] => one == two && two == three _ => false },
                 probe.readings == 7,
                 authzListsKept(probe),
@@ -171,7 +171,7 @@ module WhatIfAuthzGuardCases {
             noEvents(reads), noEvents(purge),
             structuralEquals(authzBranchTexts(reads), [unauthorized, "todos view", "todos view"]),
             structuralEquals(authzBranchTexts(purge), purgedTwoLadder),
-            match reads.answers { [_, Success { value: mine }, Success { value: root }] => structuralEquals(mine, root) _ => false }
+            sameAuthorizedViews(reads.answers)
         ])
         let readStarts = authzFromEachStart(authzTwoLists(), authzThreeItems(), GetTodos)
         let purgeStarts = authzFromEachStart(authzTwoLists(), authzThreeItems(), PurgeTodoLists)

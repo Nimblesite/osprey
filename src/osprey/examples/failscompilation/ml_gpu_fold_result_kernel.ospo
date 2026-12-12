@@ -3,4 +3,4 @@
 main () =
     match toGpu [1, 2]
         Success buffer => gpuFold (buffer, 0, \(a, v) => checkedAdd (a, v))
-        Error message => Error (message = message)
+        Failure message => Failure (error = message)

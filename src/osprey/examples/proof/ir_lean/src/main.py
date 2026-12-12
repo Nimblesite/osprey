@@ -26,7 +26,7 @@ def run(path, namespace, flags):
     match andThen(readFile(path), lambda source: Emit.coverage(source, wanted, allow_declared) if measure else Emit.lean_module(source, namespace, wanted, allow_declared)):
         case Success(value=text):
             return text
-        case Error(message=message):
+        case Failure(error=message):
             return f"IR-LEAN-FAILED {path}: {message}"
 
 

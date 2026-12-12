@@ -439,7 +439,7 @@ def utf8_text(name, bytes_, want):
     match utf8_decode(bytes_, 0, ""):
         case Success(value=value):
             return Check.equal(name, value, want)
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed(name, "Error: " + message)
 
 
@@ -447,7 +447,7 @@ def is_error(r):
     match r:
         case Success(value=_value):
             return False
-        case Error(message=_message):
+        case Failure(error=_message):
             return True
 
 
@@ -550,7 +550,7 @@ def qwen_long_case(tok):
                 Check.equal("qwen.long.offset.end", unwrap_or(listGet(enc.offsets, len(enc.offsets) - 1), Offset(start=0, end=0)).end, copies * len(row)),
                 Check.equal("qwen.long.decode", decoded(tok, enc.ids, False), text),
             ]
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("qwen.long", "Error: " + message)]
 
 
@@ -566,7 +566,7 @@ def gguf_cases():
                 [Check.equal("gguf.added.count", len(tok.added), len(Expected.QWEN_ADDED_IDS))],
                 gguf_refusals(tables),
             ])
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("gguf.build", message)]
 
 
@@ -606,7 +606,7 @@ def refused(name, result, want):
     match result:
         case Success(value=_tok):
             return Check.failed(name, "built a tokenizer from a broken table")
-        case Error(message=message):
+        case Failure(error=message):
             return Check.equal(name, message, want)
 
 
@@ -627,7 +627,7 @@ def qwen_row(tok, i, label):
                 Check.equal(f"{label}.{i}.skip", decoded(tok, enc.ids, True), ats(Expected.QWEN_SKIP_DECODES, i)),
                 strs_equal(f"{label}.{i}.pretok", mapList(qwen_pretokenize(norm_of(nfc_text(text))), lambda p: cps_text(p.chars)), atl(Expected.QWEN_PRETOK_PIECES, i)),
             ]
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed(f"{label}.{i}", "Error: " + message)]
 
 
@@ -635,7 +635,7 @@ def decoded(tok, ids, skip):
     match qwen_decode(tok, ids, skip):
         case Success(value=text):
             return text
-        case Error(message=message):
+        case Failure(error=message):
             return "Error: " + message
 
 
@@ -712,7 +712,7 @@ def qwen_added_boundaries():
     tok = QwenTokenizer(model=qwen_model(), added=[token])
     text = " \tmiddle\n "
     match qwen_encode(tok, text):
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.failed("qwen.added.strip", message)]
         case Success(value=enc):
             return listConcat(core_cases("qwen.added.strip", enc, [token.id], ["middle"], [[0, len(text)]]), [
@@ -725,7 +725,7 @@ def qwen_added_requires_boundaries(tok, id):
     match qwen_encode(tok, "amiddle middleb"):
         case Success(value=enc):
             return Check.truth("qwen.added.single_word", not listContains(enc.ids, id), "matched inside a word")
-        case Error(message=message):
+        case Failure(error=message):
             return Check.failed("qwen.added.single_word", message)
 
 

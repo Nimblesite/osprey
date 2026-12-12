@@ -45,7 +45,7 @@ function free(port) {
   switch (probe.kind) {
     case "success":
       return released(httpListen(probe.value, (_method, _url, _headers, _body) => idle()), httpStopServer(probe.value));
-    case "error":
+    case "failure":
       return false;
   }
 }
@@ -53,13 +53,13 @@ function free(port) {
 /** Hold `HELD_PORT` with a quiet listener, waiting while an overlapping run holds it. */
 function held(attempt) {
   if (attempt === HOLD_ATTEMPTS) {
-    return Error(`port ${HELD_PORT} stayed busy`);
+    return Failure(`port ${HELD_PORT} stayed busy`);
   }
   const holder = httpCreateServer(HELD_PORT, "127.0.0.1");
   switch (holder.kind) {
     case "success":
       return holding(holder.value, httpListen(holder.value, (_method, _url, _headers, _body) => idle()), attempt);
-    case "error":
+    case "failure":
       return retried(attempt);
   }
 }
@@ -68,7 +68,7 @@ function holding(holder, listened, attempt) {
   switch (listened.kind) {
     case "success":
       return Success(holder);
-    case "error":
+    case "failure":
       return abandoned(httpStopServer(holder), attempt);
   }
 }
@@ -78,8 +78,8 @@ function abandoned(stopped, attempt) {
   switch (stopped.kind) {
     case "success":
       return retried(attempt);
-    case "error":
-      return Error(`releasing port ${HELD_PORT} failed: ${stopped.message}`);
+    case "failure":
+      return Failure(`releasing port ${HELD_PORT} failed: ${stopped.error}`);
   }
 }
 
@@ -92,7 +92,7 @@ function released(listened, stopped) {
   switch (listened.kind) {
     case "success":
       return succeeded(stopped);
-    case "error":
+    case "failure":
       return false;
   }
 }
@@ -101,7 +101,7 @@ function succeeded(outcome) {
   switch (outcome.kind) {
     case "success":
       return true;
-    case "error":
+    case "failure":
       return false;
   }
 }
@@ -116,8 +116,8 @@ function served(which, index) {
   switch (port.kind) {
     case "success":
       return free(port.value) ? Success({ server: listening(which, port.value), port: port.value } satisfies Listener) : served(which, satAdd(index, 1));
-    case "error":
-      return Error("no loopback test port is free");
+    case "failure":
+      return Failure("no loopback test port is free");
   }
 }
 
@@ -138,8 +138,8 @@ function checked(outcome, status, body) {
 
 function typed(outcome, status, body, contentType) {
   switch (outcome.kind) {
-    case "error":
-      return check(httpTransport, "success", outcome.message);
+    case "failure":
+      return check(httpTransport, "success", outcome.error);
     case "success": {
       expect(httpResponseStatus(outcome.value), status);
       expect(httpResponseBody(outcome.value), Success(body));
@@ -154,8 +154,8 @@ function typed(outcome, status, body, contentType) {
 /** A reply's extra header, such as `Location`, then the reply itself. */
 function headed(outcome, name, value, status, body) {
   switch (outcome.kind) {
-    case "error":
-      return check(httpTransport, "success", outcome.message);
+    case "failure":
+      return check(httpTransport, "success", outcome.error);
     case "success": {
       expect(httpResponseHeader(outcome.value, name), Success(value));
       return checked(outcome, status, body);
@@ -166,8 +166,8 @@ function headed(outcome, name, value, status, body) {
 /** Express's final handler: the page and both of its security headers. */
 function missing(outcome, shown) {
   switch (outcome.kind) {
-    case "error":
-      return check(httpTransport, "success", outcome.message);
+    case "failure":
+      return check(httpTransport, "success", outcome.error);
     case "success": {
       expect(httpResponseHeader(outcome.value, "Content-Security-Policy"), Success("default-src 'none'"));
       expect(httpResponseHeader(outcome.value, "X-Content-Type-Options"), Success("nosniff"));
@@ -218,8 +218,8 @@ function refusedOn(port) {
 function occupied() {
   const holder = held(0);
   switch (holder.kind) {
-    case "error":
-      return check("held port", "success", holder.message);
+    case "failure":
+      return check("held port", "success", holder.error);
     case "success": {
       refusedOn(HELD_PORT);
       return expect(httpStopServer(holder.value), Success(0));
@@ -259,7 +259,7 @@ function named(req: Request, res: Response) {
   switch (found.kind) {
     case "success":
       return res.send(`[${found.value}]`);
-    case "error":
+    case "failure":
       return res.status(404).send("absent");
   }
 }
@@ -346,8 +346,8 @@ function exercise(which, client) {
 function exercised(listener, which) {
   const client = httpCreateClient(`http://127.0.0.1:${listener.port}`, 5000);
   switch (client.kind) {
-    case "error":
-      return check("HTTP client", "success", client.message);
+    case "failure":
+      return check("HTTP client", "success", client.error);
     case "success": {
       exercise(which, client.value);
       return expect(httpCloseClient(client.value), Success(0));
@@ -357,8 +357,8 @@ function exercised(listener, which) {
 
 function lifecycle(opened, which) {
   switch (opened.kind) {
-    case "error":
-      return check("loopback listener", "success", opened.message);
+    case "failure":
+      return check("loopback listener", "success", opened.error);
     case "success": {
       exercised(opened.value, which);
       return expect(close(opened.value.server), Success(0));

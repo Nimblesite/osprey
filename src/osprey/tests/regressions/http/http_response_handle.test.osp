@@ -17,7 +17,7 @@ fn bodyLine(h) = {
     let r = httpResponseBody(h)
     match r {
         Success { value } => "body=${value}"
-        Error => "nobody"
+        Failure { error: _ } => "nobody"
     }
 }
 
@@ -25,7 +25,7 @@ fn headerLine(h, name) = {
     let r = httpResponseHeader(h, name)
     match r {
         Success { value } => "hdr=${value}"
-        Error => "missing-ok"
+        Failure { error: _ } => "missing-ok"
     }
 }
 
@@ -33,7 +33,7 @@ fn bytesLine(h) = {
     let r = httpResponseBodyBytes(h)
     match r {
         Success { value } => "bytes=${toString(value)}"
-        Error { message } => "nobytes:${toString(contains(message, "httpResponseBodyBytes"))}"
+        Failure { error: message } => "nobytes:${toString(contains(message, "httpResponseBodyBytes"))}"
     }
 }
 
@@ -41,7 +41,7 @@ fn freeLine(h) = {
     let r = httpResponseFree(h)
     match r {
         Success => "free-ok"
-        Error => "free-err-double"
+        Failure { error: _ } => "free-err-double"
     }
 }
 
@@ -62,7 +62,7 @@ fn run() = {
             let freedBytes = bytesLine(h: value)
             "${status}|${body}|${bytes}|${header}|${missing}|${freed}|${doubleFreed}|${freedBytes}"
         }
-        Error { message } => "request-error:${message}"
+        Failure { error: message } => "request-error:${message}"
     }
     let _closeResult = (httpCloseClient(clientId) ?: -1)
     let _stopResult = (httpStopServer(serverId) ?: -1)

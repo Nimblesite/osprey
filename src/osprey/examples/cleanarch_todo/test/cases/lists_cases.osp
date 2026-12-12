@@ -95,9 +95,9 @@ module ListsCases {
     /// Missing lists answer the typed NotFound fault, never a fake row.
     export fn missingListAnswersNotFoundCase() = {
         let updated = TodoHarness::adminAsks([], [], editList(9, "Ghost", ""))
-        expect(updated.settled, Error { message: NotFound { kind: "TodoList", id: 9 } })
+        expect(updated.settled, Failure { error: NotFound { kind: "TodoList", id: 9 } })
         let deleted = TodoHarness::adminAsks([], [], dropList(9))
-        expect(deleted.settled, Error { message: NotFound { kind: "TodoList", id: 9 } })
+        expect(deleted.settled, Failure { error: NotFound { kind: "TodoList", id: 9 } })
     }
 
     /// DeleteTodoList removes the list and cascades its items away.

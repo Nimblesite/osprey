@@ -642,7 +642,7 @@ weightBody () =
 (** The caller, not the handler, turns the supplied Result into an integer. *)
 parseValue key = match perform Managed.parse key
     Success value => value
-    Error message => (0 - length message) 
+    Failure message => (0 - length message) 
 
 (** One success and one error weighted 10/1, so both must arrive intact. *)
 parsedPair () =
@@ -702,7 +702,7 @@ resumeManagedPayloadsCase () =
                         resume (Success(value = 12))
                     _ =>
                         parseGave := noted (parseGave, "bad=Error")
-                        resume (Error(message = "nope!"))
+                        resume (Failure(error = "nope!"))
         parsedPair ()
 
     (* "[][x][a1, b2!][abab]" is 20 bytes: eight brackets around 0 + 1 + 7 + 4
@@ -731,7 +731,7 @@ resumeManagedPayloadsCase () =
         doubledWeight != 21, doubledWeight != 0
     ]
 
-    (* Success carries 12 and Error carries a five-byte message, so the caller's
+    (* Success carries 12 and Failure carries a five-byte message, so the caller's
         own match turns them into 12 and -5, weighted to 120 - 5 = 115. *)
     checkAll "resume inside a match arm supplies whole Results" [
         parsedTotal == 115, parseCalls == 2,

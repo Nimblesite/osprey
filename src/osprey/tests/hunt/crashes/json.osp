@@ -1,5 +1,5 @@
 /// Deliberately planted: Malformed JSON result mishandled [SYMEX-CRASH-GATE].
 extern fn abort() -> int
 let line = match input() { Some { value } => value  None => "" }
-let result = if line == "J" { match jsonParse("{") { Success { value } => jsonFree(value) ?: 0  Error => abort() } } else { 0 }
+let result = if line == "J" { match jsonParse("{") { Success { value } => jsonFree(value) ?: 0  Failure { error: _ } => abort() } } else { 0 }
 print("result ${result}")

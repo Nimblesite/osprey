@@ -3,4 +3,4 @@
 main () =
     match toGpu [1, 2]
         Success buffer => gpuFilter (buffer, \v => checkedMul (v, 2))
-        Error message => Error (message = message)
+        Failure message => Failure (error = message)

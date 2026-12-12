@@ -107,7 +107,7 @@ export function express(): Application {
  *   switch (entry.kind) {
  *     case "success":
  *       return `${entry.value.method} ${entry.value.path} of ${listLength(routes)}`;
- *     case "error":
+ *     case "failure":
  *       return "none";
  *   }
  * };
@@ -130,7 +130,7 @@ export function get(app: Application, path: string, handler: (req: Request, res:
  *   switch (entry.kind) {
  *     case "success":
  *       return `${entry.value.method} ${entry.value.path} of ${listLength(routes)}`;
- *     case "error":
+ *     case "failure":
  *       return "none";
  *   }
  * };
@@ -153,7 +153,7 @@ export function post(app: Application, path: string, handler: (req: Request, res
  *   switch (entry.kind) {
  *     case "success":
  *       return `${entry.value.method} ${entry.value.path} of ${listLength(routes)}`;
- *     case "error":
+ *     case "failure":
  *       return "none";
  *   }
  * };
@@ -176,7 +176,7 @@ export function put(app: Application, path: string, handler: (req: Request, res:
  *   switch (entry.kind) {
  *     case "success":
  *       return `${entry.value.method} ${entry.value.path} of ${listLength(routes)}`;
- *     case "error":
+ *     case "failure":
  *       return "none";
  *   }
  * };
@@ -204,7 +204,7 @@ export { remove as delete };
  *   switch (entry.kind) {
  *     case "success":
  *       return `every method at ${entry.value.path} of ${listLength(routes)}`;
- *     case "error":
+ *     case "failure":
  *       return "none";
  *   }
  * };
@@ -244,7 +244,7 @@ export function Router(): Application {
  *   switch (entry.kind) {
  *     case "success":
  *       return `${entry.value.method} ${entry.value.path} of ${listLength(routes)}`;
- *     case "error":
+ *     case "failure":
  *       return "none";
  *   }
  * };
@@ -308,7 +308,7 @@ function encoded(statusCode, text, headers) {
   switch (text.kind) {
     case "success":
       return reply(statusCode, text.value, JSON_TYPE, headers);
-    case "error":
+    case "failure":
       return failure();
   }
 }
@@ -346,7 +346,7 @@ export function listen(app: Application, port: int, callback: () => void): Serve
       callback();
       return { kind: "listening", handle: started.value };
     }
-    case "error": {
+    case "failure": {
       console.log(`Error: listen on port ${port} failed: ${started.message}`);
       return { kind: "failed", message: started.message };
     }
@@ -361,8 +361,8 @@ export function listen(app: Application, port: int, callback: () => void): Serve
  *   switch (outcome.kind) {
  *     case "success":
  *       return "listener stopped";
- *     case "error":
- *       return outcome.message;
+ *     case "failure":
+ *       return outcome.error;
  *   }
  * };
  * print(`[${shown(stopped)}]`);
@@ -376,7 +376,7 @@ export function close(server: Server) {
     case "listening":
       return httpStopServer(server.handle);
     case "failed":
-      return Error(server.message);
+      return Failure(server.message);
   }
 }
 
@@ -393,8 +393,8 @@ function serving(server, app) {
   switch (listening.kind) {
     case "success":
       return Success(server);
-    case "error":
-      return released(server, listening.message);
+    case "failure":
+      return released(server, listening.error);
   }
 }
 
@@ -403,9 +403,9 @@ function released(server, message) {
   const stopped = httpStopServer(server);
   switch (stopped.kind) {
     case "success":
-      return Error(message);
-    case "error":
-      return Error(`${message}; releasing the server failed: ${stopped.message}`);
+      return Failure(message);
+    case "failure":
+      return Failure(`${message}; releasing the server failed: ${stopped.error}`);
   }
 }
 
@@ -414,7 +414,7 @@ function settled(outcome: Result<Response, string>) {
   switch (outcome.kind) {
     case "success":
       return outcome.value;
-    case "error":
+    case "failure":
       return failure();
   }
 }
@@ -455,7 +455,7 @@ function route(app, index, base, parts) {
   switch (candidate.kind) {
     case "success":
       return attempt(candidate.value, app, index, base, parts);
-    case "error":
+    case "failure":
       return notFound(base.method, base.path);
   }
 }
@@ -495,7 +495,7 @@ function caught(app, index, error, base) {
   switch (rescue.kind) {
     case "success":
       return recaught(handled(rescue.value, error, base), app, index, error, base);
-    case "error":
+    case "failure":
       return reply(error.status, finalPage(error.message), HTML, FINAL_HEADERS);
   }
 }
@@ -522,7 +522,7 @@ function pathOf(url) {
   switch (mark.kind) {
     case "success":
       return take(url, mark.value);
-    case "error":
+    case "failure":
       return url;
   }
 }
@@ -560,8 +560,8 @@ function segment(segments, index) {
   switch (read.kind) {
     case "success":
       return Success(read.value);
-    case "error":
-      return Error("index out of bounds");
+    case "failure":
+      return Failure("index out of bounds");
   }
 }
 
@@ -611,7 +611,7 @@ function finalPage(message) {
  *     query: new Map<string, string>(),
  *     headers: `Content-Type: ${type}\r\n`,
  *     body: body,
- *     get: (_name) => Error("no such header"),
+ *     get: (_name) => Failure("no such header"),
  *     next: () => reply(200, "", "", ""),
  *     fail: (error) => reply(error.status, "", "", ""),
  *   } satisfies Request;
@@ -623,8 +623,8 @@ function finalPage(message) {
  *   switch (document.kind) {
  *     case "success":
  *       return `${document.value}`;
- *     case "error":
- *       return document.message;
+ *     case "failure":
+ *       return document.error;
  *   }
  * };
  * print(`[${shown(document)}] [${shown(plain)}] [${shown(broken)}]`);
@@ -643,7 +643,7 @@ function isJson(type) {
       const media = toLowerCase(type.value);
       return startsWith(media, "application/json") || contains(media, "+json");
     }
-    case "error":
+    case "failure":
       return false;
   }
 }
@@ -657,11 +657,11 @@ function parsed(document) {
   switch (document.kind) {
     case "success":
       return Success(document.value);
-    case "error":
+    case "failure":
       return malformed();
   }
 }
 
 function malformed() {
-  return Error("malformed JSON");
+  return Failure("malformed JSON");
 }

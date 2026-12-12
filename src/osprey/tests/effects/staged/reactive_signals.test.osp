@@ -140,10 +140,10 @@ fn unresolvedChangesRebuild() = {
 fn allowedLabel() = Success { value: counterLabel() }
 
 /// The denial a refused signal read answers.
-fn deniedLabel() = Error { message: "denied" }
+fn deniedLabel() = Failure { error: "denied" }
 
 /// The payload `result` carries, whichever variant it holds.
-fn answerOf(result) = match result { Success { value } => value Error { message } => message }
+fn answerOf(result) = match result { Success { value } => value Failure { error: message } => message }
 fn cachedResultsKeepBothVariants() = {
     let first = snapshotOf(allowedLabel)
     let next = refreshedFrom(first, deniedLabel)

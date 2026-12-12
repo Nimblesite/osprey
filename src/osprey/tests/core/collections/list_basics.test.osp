@@ -19,7 +19,7 @@ fn intAt(xs, index) = elementOr(xs, index, (0 - 999))
 /// and the list's length, and false for any other outcome.
 fn oobAt(xs, index) = match listGet(xs, index) {
     Success => false
-    Error { message } => message.index == index && message.length == listLength(xs)
+    Failure { error: message } => message.index == index && message.length == listLength(xs)
 }
 
 /// grownBy extends `xs` by listAppend with each element of `values`, in order.
@@ -524,7 +524,7 @@ fn totalWeight(xs) = sumFloatBy(xs, fn(slot) => slot.weight)
 /// legitimate row.
 fn rowAt(rows, index) = match listGet(rows, index) {
     Success { value } => value
-    Error => [777]
+    Failure { error: _ } => [777]
 }
 
 /// sumInner sums every element of every inner list, exercising a `List<T>` whose

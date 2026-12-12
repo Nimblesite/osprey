@@ -31,7 +31,7 @@ collect (found, node) = match node
 
 collectAt (found, children, index) = match listGet children index
     Success child => collect (found, child)
-    Error _ => found
+    Failure _ => found
 
 resolve (binding, value) = match binding
     Tap action => action
@@ -45,7 +45,7 @@ screen query = Stack(children = [Label(content = "Vigil"), Button(label = "Refre
 
 dispatch (index, value) = match listGet (collect ([], screen "")) index
     Success binding => describe (resolve (binding, value))
-    Error _ => "rejected"
+    Failure _ => "rejected"
 
 type Control =
     label : string

@@ -67,7 +67,7 @@ module Tokenizer {
     /// ```osprey
     /// match Backends::strictly(fn() => loadBpe("no-such-merges.txt")) {
     ///     Success { value } => print("${listLength(value.merges)} merges")
-    ///     Error { message } => print(message)
+    ///     Failure { error: message } => print(message)
     /// }
     /// ```
     /// ```output
@@ -196,7 +196,7 @@ module Tokenizer {
     /// A symbol's vocabulary id: a lone stand-in is a base byte, anything longer a merge.
     fn idOf(bpe, sym) = match mapGet(bpe.ids, sym) {
         Success { value } => value
-        Error _ => byteToId(charToByte(codePointAt(sym, 0) ?: 63))
+        Failure { error: _ } => byteToId(charToByte(codePointAt(sym, 0) ?: 63))
     }
 
     fn encodePiece(bpe, piece) = bpeEncode(bpe, symbolsOf(piece, 0, [])) |> fn(syms) => range(0, listLength(syms)) |> fold([], fn(acc, i) => listAppend(acc, idOf(bpe, symbolAt(syms, i))))
@@ -253,7 +253,7 @@ module Tokenizer {
     /// ```osprey
     /// match Backends::strictly(fn() => decode(loadBpe("no-such-merges.txt"), [71, 72, 256])) {
     ///     Success { value } => print("[${value}]")
-    ///     Error { message } => print(message)
+    ///     Failure { error: message } => print(message)
     /// }
     /// ```
     /// ```output

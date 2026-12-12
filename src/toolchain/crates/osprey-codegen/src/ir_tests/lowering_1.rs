@@ -206,7 +206,7 @@ fn error_results_render_visibly_and_lists_compare_by_rendering() {
     let ir = module("expect(checkedAdd(9223372036854775807, 1), 2)\n");
     shows(
         &ir,
-        &["call void @osp_test_assert(i8* null, i32", "Error(%s)"],
+        &["call void @osp_test_assert(i8* null, i32", "Failure(%s)"],
     );
     // A list or record operand compares by its rendering [BUILTIN-PRINT-FORM];
     // the checker rejects an operand with none (`print_record_unsupported.ospo`).

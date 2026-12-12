@@ -8,7 +8,7 @@ type Note = { span: int, pitch: int }
 type Clip = { span: int, gain: int }
 
 fn carried(outcome, step) = match outcome {
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
     Success { value } => step(value)
 }
 
@@ -17,7 +17,7 @@ fn pickItem(same, found, item) = match same(item) {
     false => found
 }
 
-fn lookup(items, same) = foldList(items, Error { message: "missing" }, fn(found, item) => pickItem(same, found, item))
+fn lookup(items, same) = foldList(items, Failure { error: "missing" }, fn(found, item) => pickItem(same, found, item))
 
 fn roleEntry(name, lowHz) = { name: name, span: { lowHz: lowHz, highHz: lowHz * 2.0 } }
 

@@ -2,5 +2,5 @@
 // Result; the predicate must settle to a bool inside the kernel.
 fn main() = match toGpu([1, 2]) {
     Success { value } => gpuFilter(value, fn(v) => checkedMul(v, 2))
-    Error { message } => Error { message: message }
+    Failure { error: message } => Failure { error: message }
 }

@@ -7,7 +7,7 @@
 /// codePointWidth(cp) must equal the real encoded byte count of its char.
 fn widthMatches(cp, ch) = match codePointWidth(cp) {
     Success { value } => value == byteLength(ch)
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// Decode byte 0 of an encoded char and assert it equals the original scalar.
@@ -17,7 +17,7 @@ fn checkDecode(cp, ch) = {
             true  => print("cp=${cp} char=${ch} byteLen=${byteLength(ch)} width-ok=${widthMatches(cp, ch)} -> roundtrip OK ${value}\n")
             false => print("cp=${cp} ROUNDTRIP MISMATCH got ${value}\n")
         }
-        Error { message } => print("cp=${cp} decode FAILED: ${message}\n")
+        Failure { error: message } => print("cp=${cp} decode FAILED: ${message}\n")
     }
     0
 }
@@ -26,7 +26,7 @@ fn checkDecode(cp, ch) = {
 fn roundTrip(cp) = {
     match fromCodePoint(cp) {
         Success { value }   => checkDecode(cp, value)
-        Error   { message } => {
+        Failure { error: message } => {
             print("cp=${cp} encode FAILED: ${message}\n")
             0
         }
@@ -37,7 +37,7 @@ fn roundTrip(cp) = {
 fn rejectInvalid(cp) = {
     match fromCodePoint(cp) {
         Success { value }   => print("cp=${cp} UNEXPECTEDLY accepted: ${value}\n")
-        Error   { message } => print("cp=${cp} rejected: ${message}\n")
+        Failure { error: message } => print("cp=${cp} rejected: ${message}\n")
     }
     0
 }
@@ -49,7 +49,7 @@ fn checkEach(scalars, check) = foldList(scalars, 0, fn(_acc, cp) => check(cp))
 fn printValue(label, fallback, result) = {
     match result {
         Success { value } => print("${label}${value}\n")
-        Error => print(fallback)
+        Failure { error: _ } => print(fallback)
     }
     0
 }
@@ -93,21 +93,21 @@ print("=== codepoint roundtrip complete ===\n")
 fn scalarRoundTrips(cp) = match fromCodePoint(cp) {
     Success { value } => match codePointAt(value, 0) {
         Success { decoded } => decoded == cp && widthMatches(cp, value)
-        Error => false
+        Failure { error: _ } => false
     }
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// A cursor Result must carry exactly `expected`, never an Error.
 fn valueIs(result, expected) = match result {
     Success { value } => value == expected
-    Error => false
+    Failure { error: _ } => false
 }
 
 /// Invalid scalars must return a non-empty diagnostic.
 fn isRejected(result) = match result {
     Success => false
-    Error { message } => length(message) > 0
+    Failure { error: message } => length(message) > 0
 }
 
 /// Verifies all UTF-8 widths, invalid scalar handling, and raw byte access.

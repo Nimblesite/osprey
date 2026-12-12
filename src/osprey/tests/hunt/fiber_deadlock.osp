@@ -7,7 +7,7 @@ fn allBlocked() = {
 }
 match allBlocked() {
     Success { value } => value
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }
 
 /// Reads the int that nothing sends; the annotation pins the channel's element type.

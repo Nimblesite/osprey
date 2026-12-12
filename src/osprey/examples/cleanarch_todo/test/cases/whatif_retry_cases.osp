@@ -150,10 +150,7 @@ fn retryDoneOf(items, id) = foldList(items, false, fn(found, item) =>
     found || (item.id == id && item.done))
 
 /// The conflict's explanation, or "" for any other outcome.
-fn retryWhy(outcome) = match outcome {
-    Error { message: Conflict { why } } => why
-    _ => ""
-}
+fn retryWhy(outcome) = conflictWhy(outcome)
 
 /// A title of `size` `fill` characters.
 fn retryWideTitle(size, fill) = foldList(range(0, size) |> toList, "", fn(built, _i) => built + fill)

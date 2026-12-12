@@ -39,7 +39,7 @@ def index_of(names, name):
 def sized(params, name, count):
     """The `count` values of `name`, or the fault that ends the load."""
     match listGet(params.values, index_of(params.names, name)):
-        case Error(message=_):
+        case Failure(error=_):
             return perform(Fault.halt_values(f"parameter {name} is not in the checkpoint"))
         case Success(value=values):
             if len(values) == count:

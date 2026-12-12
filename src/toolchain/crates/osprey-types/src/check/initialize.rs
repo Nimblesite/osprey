@@ -101,12 +101,12 @@ impl Checker {
     /// Built-in `Result` constructors `Success { value: T }` / `Error { message: E }`.
     pub(super) fn register_result_ctors(&mut self) {
         self.insert_result_ctor(names::SUCCESS, ("value", "T"));
-        // The payload IS the error type: `Error { message: e }` infers `E`
+        // The payload IS the error type: `Failure { error: e }` infers `E`
         // from `e`, whatever its type. Implements [ERR-PAYLOAD].
-        self.insert_result_ctor(names::ERROR, ("message", "E"));
+        self.insert_result_ctor(names::FAILURE, ("error", "E"));
         drop(self.union_variants.insert(
             names::RESULT.into(),
-            vec![names::SUCCESS.into(), names::ERROR.into()],
+            vec![names::SUCCESS.into(), names::FAILURE.into()],
         ));
         // Built-in HttpResponse record returned by HTTP request handlers.
         drop(self.ctors.insert(

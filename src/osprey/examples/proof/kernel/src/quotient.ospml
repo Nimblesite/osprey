@@ -14,14 +14,14 @@ module Axioms
         `Nonempty` family. *)
     export declare (env, decl) = match decl.body
         Axiom => universal (env, decl)
-        _ => Error(message = "`${decl.name}` is reserved for the standard choice axiom")
+        _ => Failure(error = "`${decl.name}` is reserved for the standard choice axiom")
 
     universal (env, decl) = match decl.params
         [u] => claim (env, decl, Param u)
-        _ => Error(message = "Classical.choice takes one universe parameter")
+        _ => Failure(error = "Classical.choice takes one universe parameter")
 
     claim (env, decl, u) = match genuine env && Terms::equal (decl.ty, choiceSignature u)
-        false => Error(message = "`Classical.choice` does not have its derived choice signature over the genuine `Nonempty` family")
+        false => Failure(error = "`Classical.choice` does not have its derived choice signature over the genuine `Nonempty` family")
         true => Success(value = decl)
 
     choiceSignature u = overUniverse (u, Pi "h" (App (Const "Nonempty" [u]) (BVar 0)) (BVar 1))
@@ -46,7 +46,7 @@ module Axioms
         it is absent or `ok` refuses it. *)
     export matched (env, name, ok) = match Environment::find (env, name)
         Success decl => ok decl
-        Error _ => false
+        Failure _ => false
 
     (** Whether `decl` takes one universe parameter `u`, its type equals `tyOf` at
         `u`, and `bodyOk` holds of its body. *)
@@ -86,25 +86,25 @@ module Quotients
 
     choice (env, decl) = match Axioms::declare (env, decl)
         Success checked => typed (env, checked)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
 
     listed (env, decl) = match decl.body
         Quotient kind => primitive (env, decl, kind)
         Axiom => sound (env, decl)
-        _ => Error(message = "`${decl.name}` is reserved for quotient theory")
+        _ => Failure(error = "`${decl.name}` is reserved for quotient theory")
 
     primitive (env, decl, kind) = match decl.name == Environment::quotName kind && previous (env, kind) && equalityReady env
-        false => Error(message = "invalid quotient primitive `${decl.name}` or initialization order")
+        false => Failure(error = "invalid quotient primitive `${decl.name}` or initialization order")
         true => claim (env, decl, expected (kind, decl.params))
 
     sound (env, decl) = match decl.name == "Quot.sound" && installed (env, "Quot.ind")
         true => claim (env, decl, soundParameters decl.params)
-        false => Error(message = "invalid quotient soundness axiom `${decl.name}`")
+        false => Failure(error = "invalid quotient soundness axiom `${decl.name}`")
 
     claim (env, decl, expectedType) = match expectedType
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
         Success ty => match Terms::equal (decl.ty, ty)
-            false => Error(message = "`${decl.name}` does not have its derived quotient signature")
+            false => Failure(error = "`${decl.name}` does not have its derived quotient signature")
             true => typed (env, Decl(name = decl.name, params = decl.params, ty = ty, body = decl.body))
 
     typed (env, decl) = Terms::upon (Infer::sort (env, [], decl.ty), \_ => Environment::add (env, decl))
@@ -119,24 +119,24 @@ module Quotients
         Success decl => match decl.body
             Quotient kind => Environment::quotName kind == name
             _ => false
-        Error _ => false
+        Failure _ => false
 
     expected (kind, params) = match params
         [u] => singleUniverse (kind, Param u)
         [u, v] => match kind
             QuotLift => Success(value = liftType (Param u, Param v))
-            _ => Error(message = "this quotient primitive takes one universe parameter")
-        _ => Error(message = "invalid quotient universe parameters")
+            _ => Failure(error = "this quotient primitive takes one universe parameter")
+        _ => Failure(error = "invalid quotient universe parameters")
 
     singleUniverse (kind, u) = match kind
         QuotType => Success(value = quotientType u)
         QuotCtor => Success(value = constructorType u)
         QuotInd => Success(value = inductionType u)
-        QuotLift => Error(message = "Quot.lift takes two universe parameters")
+        QuotLift => Failure(error = "Quot.lift takes two universe parameters")
 
     soundParameters params = match params
         [u] => Success(value = soundType (Param u))
-        _ => Error(message = "Quot.sound takes one universe parameter")
+        _ => Failure(error = "Quot.sound takes one universe parameter")
 
     relation depth = Pi "a" (BVar depth) (Pi "b" (BVar (satAdd depth 1)) (Sort Zero))
 

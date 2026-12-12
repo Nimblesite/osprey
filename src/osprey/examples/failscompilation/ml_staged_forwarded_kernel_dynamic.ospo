@@ -17,10 +17,10 @@ out =
     handle static Build
         build n f => match gpuIota n
             Success value => gpuMap (value, f)
-            Error message => Error(message = message)
+            Failure message => Failure(error = message)
     twice 3
 match out
     Success value => match gpuGet (value, 2)
         Success value => print value
-        Error message => print message
-    Error message => print message
+        Failure message => print message
+    Failure message => print message

@@ -17,7 +17,7 @@ from ir_lean import Emit
 match andThen(readFile("emitted.mlir"), lambda source: Emit.lean_module(source, "Emitted", [], False)):
     case Success(value=lean):
         print(lean)
-    case Error(message=message):
+    case Failure(error=message):
         print(message)
 ```
 

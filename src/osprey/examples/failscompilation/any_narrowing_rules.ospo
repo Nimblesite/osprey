@@ -92,5 +92,5 @@ fn annotatedAlternatives(input: any) = match input {
 // the binder.
 fn onlyText(v: Result<any, string>) = match v {
     Success { value: s: string } => s
-    Error { message } => message
+    Failure { error: message } => message
 }

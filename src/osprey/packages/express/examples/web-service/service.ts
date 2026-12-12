@@ -59,7 +59,7 @@ function checked(req: Request, _res: Response) {
   const key = mapGet(req.query, "api-key");
   switch (key.kind) {
     // key isn't present
-    case "error":
+    case "failure":
       return req.fail(httpError(400, "api key required"));
     case "success":
       return known(req, key.value);
@@ -77,7 +77,7 @@ function reposOf(req: Request, res: Response) {
   switch (found.kind) {
     case "success":
       return res.json(JsonArray(mapList(found.value, repoJson)));
-    case "error":
+    case "failure":
       return req.next();
   }
 }

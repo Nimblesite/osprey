@@ -29,5 +29,5 @@ fn rules(c) = {
 
 match Channel(1) {
     Success { value } => rules(value)
-    Error { message } => print(message)
+    Failure { error: message } => print(message)
 }

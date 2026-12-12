@@ -73,7 +73,7 @@ def verdict_text(verdict):
     match verdict:
         case Success(_accepted):
             return ""
-        case Error(message=message):
+        case Failure(error=message):
             return violation(message)
 
 
@@ -107,7 +107,7 @@ def parsed_turn(tools, wire):
     match ToolParser.parse(tools, wire):
         case Success(value=step):
             return step
-        case Error(message=message):
+        case Failure(error=message):
             return ToolParser.Step(state=ToolParser.start(tools), text=message, think="", calls=[])
 
 
@@ -121,7 +121,7 @@ def error_field(call, name):
     match ToolParser.error_field(call.error, name):
         case Success(value=field):
             return field
-        case Error(_rejected):
+        case Failure(_rejected):
             return ""
 
 
@@ -143,7 +143,7 @@ def finished(stack):
     match ToolJsonScan.finished(stack):
         case Success(_accepted):
             return True
-        case Error(_rejected):
+        case Failure(_rejected):
             return False
 
 
@@ -153,7 +153,7 @@ def scan_fed(text, i, outcome):
     match outcome:
         case Success(value=stepped):
             return handed(stepped, text, i)
-        case Error(_rejected):
+        case Failure(_rejected):
             return "rejected"
 
 

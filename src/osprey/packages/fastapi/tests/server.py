@@ -11,7 +11,7 @@ def server_application(port, mode):
     elif mode == "normal":
         return Success(value=Fixture.application(port))
     else:
-        return Error(message="service mode must be normal or benchmark")
+        return Failure(error="service mode must be normal or benchmark")
 
 
 def serve_on(port, mode):
@@ -21,9 +21,9 @@ def serve_on(port, mode):
             match httpStopServer(server):
                 case Success():
                     return print("stopped")
-                case Error(message=message):
+                case Failure(error=message):
                     return print(f"stop error: {message}")
-        case Error(message=message):
+        case Failure(error=message):
             return print(f"server error: {message}")
 
 
@@ -39,5 +39,5 @@ def main():
     match parseInt(read_line()):
         case Success(value=port):
             return serve_on(port, read_line())
-        case Error(message=message):
+        case Failure(error=message):
             return print(f"port error: {message}")

@@ -199,7 +199,7 @@ def fail(msg, pos):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(message=message):
+            case Failure(error=message):
                 return "error " + message
 
     def same(text):
@@ -213,7 +213,7 @@ def fail(msg, pos):
     error missing ), unterminated subpattern at position 0
     ```
 """
-    return Error(message=f"{msg} at position {pos}")
+    return Failure(error=f"{msg} at position {pos}")
 
 
 def has(flags, bit):

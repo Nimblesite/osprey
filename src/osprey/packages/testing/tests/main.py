@@ -35,7 +35,7 @@ def plus(a, b):
 
 def strict_fault(name, work, expected):
     match Check.strictly(work):
-        case Error(message=message):
+        case Failure(error=message):
             return Check.equal(name, message, expected)
         case Success():
             return Check.failed(name, "the fault did not abort its region")

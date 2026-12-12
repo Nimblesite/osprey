@@ -12,7 +12,7 @@ close (a, b) = abs (a - b) < 0.000000000001
 showFloatToInt x =
     match floatToInt x
         Success value => "Success(" + toString value + ")"
-        Error => "Error"
+        Failure _ => "Error"
 
 (** One exact-family row: prints `<label>=<value>` and asserts the value it printed. *)
 exactRow (label, actual, expected) =
@@ -77,13 +77,13 @@ familyReferences () = [
 closeFound (actual, found) =
     match found
         Success value => close (actual, value)
-        Error _ => false
+        Failure _ => false
 
 (** The i-th family value against the i-th reference; a missing index fails. *)
 closeAt (values, references, i) =
     match listGet (values, i)
         Success value => closeFound (value, listGet (references, i))
-        Error _ => false
+        Failure _ => false
 
 (** One in-tolerance row per family, in family order. *)
 closeRows (values, references) = mapList (toList (range (0, listLength references)), \i => closeAt (values, references, i))

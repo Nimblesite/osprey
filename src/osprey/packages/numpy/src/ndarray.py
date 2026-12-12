@@ -54,7 +54,7 @@ def scalar(value):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    0 Success([6.0, 7.0, 8.0, 9.0]) Success(2.5) Error(index 5 is out of bounds for axis 0 with size 2)
+    0 Success([6.0, 7.0, 8.0, 9.0]) Success(2.5) Failure(index 5 is out of bounds for axis 0 with size 2)
     Success(0)
     ```
     """
@@ -95,7 +95,7 @@ def array(values, shape):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [2, 2] Success([1.0, 2.0, 3.0, 4.0]) Error(cannot reshape array of size 2 into shape (2,2))
+    [2, 2] Success([1.0, 2.0, 3.0, 4.0]) Failure(cannot reshape array of size 2 into shape (2,2))
     Success(0)
     ```
     """
@@ -148,7 +148,7 @@ def array2(rows):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [2, 2] Success([1.0, 2.0, 3.0, 4.0]) Error(setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.)
+    [2, 2] Success([1.0, 2.0, 3.0, 4.0]) Failure(setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.)
     Success(0)
     ```
     """
@@ -171,7 +171,7 @@ def array3(blocks):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [2, 1, 2] Success([1.0, 2.0, 3.0, 4.0]) Error(setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.)
+    [2, 1, 2] Success([1.0, 2.0, 3.0, 4.0]) Failure(setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.)
     Success(0)
     ```
     """
@@ -347,7 +347,7 @@ def linspace(start, stop, num):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    Success([0.0, 0.25, 0.5, 0.75, 1.0]) Success([2.0]) Error(Number of samples, -1, must be non-negative.)
+    Success([0.0, 0.25, 0.5, 0.75, 1.0]) Success([2.0]) Failure(Number of samples, -1, must be non-negative.)
     Success(0)
     ```
     """
@@ -372,7 +372,7 @@ def eye(n):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [3, 3] Success([1.0, 0.0, 0.0, 1.0]) Error(negative dimensions are not allowed)
+    [3, 3] Success([1.0, 0.0, 0.0, 1.0]) Failure(negative dimensions are not allowed)
     Success(0)
     ```
     """
@@ -585,7 +585,7 @@ def reshape(a, shape):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [4] [1.0, 2.0, 3.0, 4.0] [1, 4] Error(cannot reshape array of size 4 into shape (5,))
+    [4] [1.0, 2.0, 3.0, 4.0] [1, 4] Failure(cannot reshape array of size 4 into shape (5,))
     Success(0)
     ```
     """
@@ -637,7 +637,7 @@ def transpose(a, axes):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [2, 2] [1.0, 3.0, 2.0, 4.0] Error(repeated axis in transpose)
+    [2, 2] [1.0, 3.0, 2.0, 4.0] Failure(repeated axis in transpose)
     Success(0)
     ```
     """
@@ -683,7 +683,7 @@ def swapaxes(a, axis1, axis2):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [2, 1, 2] [1.0, 3.0, 2.0, 4.0] Error(axis2: axis 3 is out of bounds for array of dimension 3)
+    [2, 1, 2] [1.0, 3.0, 2.0, 4.0] Failure(axis2: axis 3 is out of bounds for array of dimension 3)
     Success(0)
     ```
     """
@@ -705,7 +705,7 @@ def moveaxis(a, source, dest):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [1, 2, 2] [1.0, 3.0, 2.0, 4.0] Error(`source` and `destination` arguments must have the same number of elements)
+    [1, 2, 2] [1.0, 3.0, 2.0, 4.0] Failure(`source` and `destination` arguments must have the same number of elements)
     Success(0)
     ```
     """
@@ -725,7 +725,7 @@ def expand_dims(a, axis):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [1, 2, 2] [2, 1, 2] [2, 2, 1] Error(axis 3 is out of bounds for array of dimension 3)
+    [1, 2, 2] [2, 1, 2] [2, 2, 1] Failure(axis 3 is out of bounds for array of dimension 3)
     Success(0)
     ```
     """
@@ -766,7 +766,7 @@ def squeeze_axis(a, axis):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [1, 2] [1.0, 2.0] Error(cannot select an axis to squeeze out which has size not equal to one)
+    [1, 2] [1.0, 2.0] Failure(cannot select an axis to squeeze out which has size not equal to one)
     Success(0)
     ```
     """
@@ -787,7 +787,7 @@ def broadcast_shapes(shapes):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    Success([2, 3]) Error(shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,))
+    Success([2, 3]) Failure(shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,))
     Success(0)
     ```
     """
@@ -807,7 +807,7 @@ def broadcast_to(a, shape):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [2, 3] [1.0, 2.0, 3.0, 1.0, 2.0, 3.0] Error(operands could not be broadcast together with remapped shapes [original->remapped]: (3,)  and requested shape (2,))
+    [2, 3] [1.0, 2.0, 3.0, 1.0, 2.0, 3.0] Failure(operands could not be broadcast together with remapped shapes [original->remapped]: (3,)  and requested shape (2,))
     Success(0)
     ```
     """
@@ -860,7 +860,7 @@ def concatenate(arrays, axis):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [4, 2] [2, 4] [1.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 4.0] Error(all the input arrays must have same number of dimensions, but the array at index 0 has 2 dimension(s) and the array at index 1 has 1 dimension(s))
+    [4, 2] [2, 4] [1.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 4.0] Failure(all the input arrays must have same number of dimensions, but the array at index 0 has 2 dimension(s) and the array at index 1 has 1 dimension(s))
     Success(0)
     ```
     """
@@ -917,7 +917,7 @@ def stack(arrays, axis):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [2, 3] [1.0, 2.0, 3.0, 1.0, 2.0, 3.0] [1.0, 1.0, 2.0, 2.0, 3.0, 3.0] Error(all input arrays must have the same shape)
+    [2, 3] [1.0, 2.0, 3.0, 1.0, 2.0, 3.0] [1.0, 1.0, 2.0, 2.0, 3.0, 3.0] Failure(all input arrays must have the same shape)
     Success(0)
     ```
     """
@@ -953,7 +953,7 @@ def take(a, indices, axis):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [3.0, 4.0, 1.0, 2.0] [2.0, 4.0] Error(index 5 is out of bounds for axis 0 with size 2)
+    [3.0, 4.0, 1.0, 2.0] [2.0, 4.0] Failure(index 5 is out of bounds for axis 0 with size 2)
     Success(0)
     ```
     """
@@ -1234,7 +1234,7 @@ def add(a, b):
     wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
     ```
     ```output
-    [11.0, 22.0, 13.0, 24.0] [2.0, 3.0, 4.0, 5.0] Error(operands could not be broadcast together with shapes (2,2) (3,) )
+    [11.0, 22.0, 13.0, 24.0] [2.0, 3.0, 4.0, 5.0] Failure(operands could not be broadcast together with shapes (2,2) (3,) )
     Success(0)
     ```
     """

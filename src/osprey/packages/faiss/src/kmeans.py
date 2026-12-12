@@ -59,7 +59,7 @@ def train(km, x, init_centroids):
         match result:
             case Success(value=km):
                 return f"centroids={toString(km.centroids)} obj={toString(km.obj)}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():
@@ -76,7 +76,7 @@ def train(km, x, init_centroids):
     ```
     """
     if len(x) < km.k:
-        return Error(message=f"Number of training points ({len(x)}) should be at least as large as number of clusters ({km.k})")
+        return Failure(error=f"Number of training points ({len(x)}) should be at least as large as number of clusters ({km.k})")
     elif len(x) == km.k:
         return Success(value=KmeansState(d=km.d, k=km.k, niter=km.niter, seed=km.seed, centroids=x, obj=[0.0]))
     else:
@@ -111,7 +111,7 @@ def assign(km, x):
         match result:
             case Success(value=km):
                 return f"{toString(assign(km, [[0.0, 0.75], [10.0, 0.0]]))} {toString(assign(km, []))}"
-            case Error(message=m):
+            case Failure(error=m):
                 return f"error: {m}"
 
     def show():

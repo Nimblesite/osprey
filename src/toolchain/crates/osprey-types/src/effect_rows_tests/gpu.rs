@@ -452,7 +452,7 @@ fn default_chain<Name: AsRef<str>, Step: AsRef<str>>(steps: &[(Name, Step)], tai
         )
         .unwrap_or_default();
     }
-    let closed = " } Error { message } => print(message) }".repeat(steps.len());
+    let closed = " } Failure { error: message } => print(message) }".repeat(steps.len());
     format!("{opened}{tail}{closed}")
 }
 
@@ -472,7 +472,7 @@ fn ml_chain<Name: AsRef<str>, Step: AsRef<str>>(
     }
     writeln!(out, "{arm}{tail}").unwrap_or_default();
     for depth in (1..=steps.len()).rev() {
-        writeln!(out, "{}Error message => print message", pad(depth)).unwrap_or_default();
+        writeln!(out, "{}Failure message => print message", pad(depth)).unwrap_or_default();
     }
     out
 }
@@ -499,7 +499,7 @@ fn python_chain<Name: AsRef<str>, Step: AsRef<str>>(
     }
     writeln!(out, "{}{tail}", pad(2 * steps.len())).unwrap_or_default();
     for index in (0..steps.len()).rev() {
-        writeln!(out, "{}case Error(message=message):", pad(2 * index + 1)).unwrap_or_default();
+        writeln!(out, "{}case Failure(error=message):", pad(2 * index + 1)).unwrap_or_default();
         writeln!(out, "{}print(message)", pad(2 * index + 2)).unwrap_or_default();
     }
     out

@@ -72,7 +72,7 @@ tensorFailed (message, fallback) =
 (** [FAILURE-EXPLICIT] A failed tensor operation fails the case with its reason, answering `fallback`. *)
 settledAs (result, fallback, work) = match result
     Success value => work value
-    Error message => tensorFailed (message, fallback)
+    Failure message => tensorFailed (message, fallback)
 (** [FAILURE-EXPLICIT] A failed tensor operation fails the predicate with its reason. *)
 tensorSatisfies (result, predicate) = settledAs (result, false, predicate)
 (** [FAILURE-EXPLICIT] A case ends here; a failure has already failed an assertion. *)
@@ -108,7 +108,7 @@ buildParams rows = foldList rows (Success(value = [])) (\(acc, row) =>
     Success(value = listAppend built value))
 unpackParams ws = match ws
     [ln1gain, ln1bias, qkvWeight, qkvBias, projWeight, projBias, ln2gain, ln2bias, fcWeight, fcBias, outWeight, outBias] => Success(value = { ln1gain = ln1gain, ln1bias = ln1bias, qkvWeight = qkvWeight, qkvBias = qkvBias, projWeight = projWeight, projBias = projBias, ln2gain = ln2gain, ln2bias = ln2bias, fcWeight = fcWeight, fcBias = fcBias, outWeight = outWeight, outBias = outBias })
-    _ => Error(message = "twelve block parameters")
+    _ => Failure(error = "twelve block parameters")
 blockParams () = andThen(buildParams (paramRows ()), unpackParams)
 
 sumRange (x, start, n) = range start (start + n) |> fold 0.0 (\(a, i) => a + at (x, i))

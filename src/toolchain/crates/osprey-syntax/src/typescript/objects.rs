@@ -12,7 +12,7 @@ use oxc_span::GetSpan;
 const UNSUPPORTED_PROPERTY: &str = "method, accessor or computed property";
 
 /// The fields a `Result` constructor intrinsic fills. [FLAVOR-TS-UNIONS]
-const RESULT_CONSTRUCTORS: [(&str, &str); 2] = [("Success", "value"), ("Error", "message")];
+const RESULT_CONSTRUCTORS: [(&str, &str); 2] = [("Success", "value"), ("Failure", "error")];
 
 impl Lowerer<'_> {
     /// `{ a: 1 }` constructs the record its context names; `{ kind: "circle", … }`

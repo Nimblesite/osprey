@@ -13,8 +13,8 @@ import { partsOf, progressJson, progressStatus, receive } from "./upload.ts";
 
 function progressed(res, path, outcome) {
   switch (outcome.kind) {
-    case "error":
-      return failed(res, outcome.message);
+    case "failure":
+      return failed(res, outcome.error);
     case "success":
       return res.status(progressStatus(outcome.value)).json(progressJson(path, outcome.value));
   }
@@ -22,8 +22,8 @@ function progressed(res, path, outcome) {
 
 function numbered(config, req, res, path, numbers) {
   switch (numbers.kind) {
-    case "error":
-      return problem(res, 400, numbers.message);
+    case "failure":
+      return problem(res, 400, numbers.error);
     case "success": {
       const part = unwrapOr(listGet(numbers.value, 0), 0);
       return progressed(res, path, receive(config, path, part, unwrapOr(listGet(numbers.value, 1), 0), req.body));
@@ -43,8 +43,8 @@ function listed(res, commits) {
   switch (commits.kind) {
     case "success":
       return res.json(historyJson(commits.value));
-    case "error":
-      return failed(res, commits.message);
+    case "failure":
+      return failed(res, commits.error);
   }
 }
 
@@ -52,8 +52,8 @@ function status(res: Response, count) {
   switch (count.kind) {
     case "success":
       return res.json(statusJson(count.value, true, ""));
-    case "error":
-      return res.json(statusJson(0, false, count.message));
+    case "failure":
+      return res.json(statusJson(0, false, count.error));
   }
 }
 
@@ -61,8 +61,8 @@ function published(res, outcome) {
   switch (outcome.kind) {
     case "success":
       return res.json(publishedJson(outcome.value));
-    case "error":
-      return failed(res, outcome.message);
+    case "failure":
+      return failed(res, outcome.error);
   }
 }
 

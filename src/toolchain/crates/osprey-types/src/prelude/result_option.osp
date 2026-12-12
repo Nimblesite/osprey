@@ -3,5 +3,5 @@
 /// Convert `Success { value }` to `Some { value }` and failure to `None`.
 fn discardError(result) = match result {
     Success { value } => Some { value: value }
-    Error { message: _ } => None
+    Failure { error: _ } => None
 }

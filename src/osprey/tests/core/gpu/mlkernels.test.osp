@@ -62,11 +62,11 @@ fn softmaxEach(scores, work) = match gpuFold(scores, at(scores, 0), maxF) {
     Success { peak } => match gpuMap(scores, fn(s) => softWeight(peak - s)) {
         Success { weights } => match gpuFold(weights, toFloat32(0.0), addF) {
             Success { partition } => withBuffer(gpuMap(weights, fn(w) => w / partition), work)
-            Error { message } => gpuFailed(message)
+            Failure { error: message } => gpuFailed(message)
         }
-        Error { message } => gpuFailed(message)
+        Failure { error: message } => gpuFailed(message)
     }
-    Error { message } => gpuFailed(message)
+    Failure { error: message } => gpuFailed(message)
 }
 /// rowDot walks one row of a flat row-major matrix against a vector. The
 /// recursion carries the same captured buffers through every column.

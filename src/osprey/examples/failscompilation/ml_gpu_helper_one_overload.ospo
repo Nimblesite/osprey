@@ -7,8 +7,8 @@ main () =
         overflow _ _ _ wrapped => wrapped
     ints = match toGpu [1, 2, 3]
         Success value => gpuFold (value, 0, plus)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
     floats = match toGpu [1.5, 2.5]
         Success value => gpuFold (value, 0.0, plus)
-        Error message => Error(message = message)
+        Failure message => Failure(error = message)
     print "${ints} ${floats}"

@@ -13,7 +13,7 @@ module Gpu {
     /// A GPU result with the runtime's failure reason as text.
     fn answered(result) = match result {
         Success { value } => Success { value: value }
-        Error { message } => Error { message: toString(message) }
+        Failure { error: message } => Failure { error: toString(message) }
     }
 
     /// GPU buffers, and `device` reports which backend executes them. Kernels
@@ -35,7 +35,7 @@ module Gpu {
         handle static Tensor<GpuBuffer<float32>> {
             build n f => match gpuIota(n) {
                 Success { value } => answered(gpuMap(value, f))
-                Error { message } => Error { message: toString(message) }
+                Failure { error: message } => Failure { error: toString(message) }
             }
             get b i => gpuGet(b, i) ?: toFloat32(0.0)
             length b => gpuLength(b)
@@ -44,9 +44,9 @@ module Gpu {
             indexOf b x => match gpuIota(gpuLength(b)) {
                 Success { value } => match gpuMap(value, fn(i) => hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, gpuLength(b))) {
                     Success { value } => answered(gpuFold(value, gpuLength(b), minI))
-                    Error { message } => Error { message: toString(message) }
+                    Failure { error: message } => Failure { error: toString(message) }
                 }
-                Error { message } => Error { message: toString(message) }
+                Failure { error: message } => Failure { error: toString(message) }
             }
             matMul a b rows inner cols => answered(gpuMatMul(a, b, rows, inner, cols))
             fromList xs => answered(toGpu(xs))

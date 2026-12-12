@@ -93,7 +93,7 @@ def accepts_token(machine, tools, text):
     match advance(machine, tools, text):
         case Success(_machine):
             return True
-        case _:
+        case Failure:
             return False
 
 
@@ -117,7 +117,7 @@ def record(constraint, text):
     match advance(start(constraint.tools), constraint.tools, text):
         case Success(value=machine):
             return machine
-        case _:
+        case Failure:
             return start(constraint.tools)
 
 
@@ -138,7 +138,7 @@ def scan_byte(scanned, tools, text, i):
     match scanned:
         case Success(value=machine):
             return step_byte(machine, tools, unwrap_or(byteAt(text, i), -1))
-        case Error(_rejected):
+        case Failure(_rejected):
             return scanned
 
 
@@ -153,7 +153,7 @@ def step_byte(machine, tools, byte):
 def try_stage(machine, tools, byte, attempt):
     """Run one stage; a stage that finishes without taking the byte hands it to the next."""
     if attempt >= STAGE_ATTEMPTS:
-        return Error(message=ToolSchema.violation("constrain", machine.stage, "no stage accepts this byte"))
+        return Failure(error=ToolSchema.violation("constrain", machine.stage, "no stage accepts this byte"))
     else:
         return staged(tools, byte, attempt, ToolCallGrammar.step_call(machine, tools, byte))
 
@@ -162,8 +162,8 @@ def staged(tools, byte, attempt, outcome):
     match outcome:
         case Success(value=consumed):
             return Success(value=consumed.machine) if consumed.consumed else try_stage(consumed.machine, tools, byte, attempt + 1)
-        case Error(message=message):
-            return Error(message=message)
+        case Failure(error=message):
+            return Failure(error=message)
 
 
 def free_byte(machine, byte):

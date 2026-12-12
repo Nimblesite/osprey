@@ -156,7 +156,7 @@ def ok_of(result):
     match result:
         case Success(value=_value):
             return True
-        case Error(message=_message):
+        case Failure(error=_message):
             return False
 
 
@@ -164,7 +164,7 @@ def value_of(result):
     match result:
         case Success(value=value):
             return value
-        case Error(message=_message):
+        case Failure(error=_message):
             return []
 
 
@@ -246,7 +246,7 @@ def kmeans_one(t):
             return concat_all([close_rows(f"kmeans.{t}.centroids", value.centroids, cell(Expected.KM_CENTROIDS, t, []), RTOL_EXACT, ATOL_EXACT),
                                [Check.close_all(f"kmeans.{t}.obj", value.obj, cell(Expected.KM_OBJ, t, []), RTOL_EXACT, ATOL_EXACT)],
                                [Check.ints_equal(f"kmeans.{t}.assign", assign(value, x), cell(Expected.KM_ASSIGN, t, []))]])
-        case Error(message=message):
+        case Failure(error=message):
             return [Check.truth(f"kmeans.{t}.ok", False, message)]
 
 

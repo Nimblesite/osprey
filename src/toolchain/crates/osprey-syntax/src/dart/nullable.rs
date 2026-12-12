@@ -13,10 +13,10 @@ use osprey_ast::{
 /// `null`: the absent case of `Result<T, Unit>`.
 pub(super) fn null_expr() -> Expr {
     Expr::TypeConstructor {
-        name: "Error".to_owned(),
+        name: "Failure".to_owned(),
         type_args: Vec::new(),
         fields: vec![FieldAssignment {
-            name: "message".to_owned(),
+            name: "error".to_owned(),
             value: Expr::Block {
                 statements: Vec::new(),
                 value: None,
@@ -46,17 +46,25 @@ pub(super) fn null_test<'e>(
 
 /// `true` when `value` holds a value and `present`, or is absent and not `present`.
 pub(super) fn presence(value: Expr, present: bool) -> Expr {
-    let arm = |name: &str, answer: bool| MatchArm {
+    let success = MatchArm {
         pattern: Pattern::Constructor {
-            name: name.to_owned(),
+            name: "Success".to_owned(),
             fields: Vec::new(),
             sub_patterns: Vec::new(),
         },
-        body: Expr::Bool(answer),
+        body: Expr::Bool(present),
+    };
+    let failure = MatchArm {
+        pattern: Pattern::Constructor {
+            name: "Failure".to_owned(),
+            fields: vec!["error".to_owned()],
+            sub_patterns: vec![Pattern::Wildcard],
+        },
+        body: Expr::Bool(!present),
     };
     Expr::Match {
         value: Box::new(value),
-        arms: vec![arm("Success", present), arm("Error", !present)],
+        arms: vec![success, failure],
     }
 }
 
@@ -83,19 +91,25 @@ pub(super) fn lift_declaration() -> Vec<Stmt> {
 
 /// `target?.rest`: `rest` with `binder` bound to the present value, else `null`.
 pub(super) fn null_aware(target: Expr, binder: &str, rest: Expr) -> Expr {
-    let arm = |name: &str, fields: Vec<String>, body: Expr| MatchArm {
-        pattern: Pattern::Constructor {
-            name: name.to_owned(),
-            fields,
-            sub_patterns: Vec::new(),
-        },
-        body,
-    };
     Expr::Match {
         value: Box::new(target),
         arms: vec![
-            arm("Success", vec![binder.to_owned()], lift(rest)),
-            arm("Error", Vec::new(), null_expr()),
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: vec![binder.to_owned()],
+                    sub_patterns: Vec::new(),
+                },
+                body: lift(rest),
+            },
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Failure".to_owned(),
+                    fields: vec!["error".to_owned()],
+                    sub_patterns: vec![Pattern::Wildcard],
+                },
+                body: null_expr(),
+            },
         ],
     }
 }
@@ -106,19 +120,25 @@ pub(super) fn display(value: Expr) -> Expr {
     let shown = Expr::InterpolatedStr(vec![InterpolatedPart::Expr(Expr::Identifier(
         SHOWN.to_owned(),
     ))]);
-    let arm = |name: &str, fields: Vec<String>, body: Expr| MatchArm {
-        pattern: Pattern::Constructor {
-            name: name.to_owned(),
-            fields,
-            sub_patterns: Vec::new(),
-        },
-        body,
-    };
     Expr::Match {
         value: Box::new(value),
         arms: vec![
-            arm("Success", vec![SHOWN.to_owned()], shown),
-            arm("Error", Vec::new(), Expr::Str("null".to_owned())),
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: vec![SHOWN.to_owned()],
+                    sub_patterns: Vec::new(),
+                },
+                body: shown,
+            },
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Failure".to_owned(),
+                    fields: vec!["error".to_owned()],
+                    sub_patterns: vec![Pattern::Wildcard],
+                },
+                body: Expr::Str("null".to_owned()),
+            },
         ],
     }
 }
@@ -250,14 +270,6 @@ impl Lowerer<'_> {
 
 pub(super) fn checked_value(value: Expr, message: &str, ty: Option<(TypeExpr, Position)>) -> Expr {
     let binder = "__dart#checked";
-    let arm = |name: &str, fields: Vec<String>, body: Expr| MatchArm {
-        pattern: Pattern::Constructor {
-            name: name.to_owned(),
-            fields,
-            sub_patterns: Vec::new(),
-        },
-        body,
-    };
     let payload = Expr::Identifier(binder.to_owned());
     let payload = match &ty {
         Some((ty, pos)) => fit_payload(payload, ty, *pos),
@@ -266,12 +278,22 @@ pub(super) fn checked_value(value: Expr, message: &str, ty: Option<(TypeExpr, Po
     Expr::Match {
         value: Box::new(value),
         arms: vec![
-            arm("Success", vec![binder.to_owned()], payload),
-            arm(
-                "Error",
-                Vec::new(),
-                raise_typed_string(Expr::Str(message.to_owned()), ty),
-            ),
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Success".to_owned(),
+                    fields: vec![binder.to_owned()],
+                    sub_patterns: Vec::new(),
+                },
+                body: payload,
+            },
+            MatchArm {
+                pattern: Pattern::Constructor {
+                    name: "Failure".to_owned(),
+                    fields: vec!["error".to_owned()],
+                    sub_patterns: vec![Pattern::Wildcard],
+                },
+                body: raise_typed_string(Expr::Str(message.to_owned()), ty),
+            },
         ],
     }
 }

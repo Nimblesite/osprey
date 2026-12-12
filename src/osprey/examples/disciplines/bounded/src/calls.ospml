@@ -58,7 +58,7 @@ module Calls
         false => 0
 
     occurrences (text, name, from) = match indexOf (drop (text, from), name)
-        Error _ => []
+        Failure _ => []
         Success offset => visit (text, name, from + offset)
 
     visit (text, name, position) = match wholeWord (text, name, position)
@@ -114,9 +114,9 @@ module Calls
         [text, ...rest] => listPrepend (index (rest, from + 1), Words::Indexed(at = from, text = text))
 
     checkArgument (line, position, called, caller, one) = match listGet (called.header.params, one.at)
-        Error _ => []
+        Failure _ => []
         Success param => match mapGet (called.bounds, param)
-            Error _ => []
+            Failure _ => []
             Success bound => compare (line, position, called, param, bound, Intervals::at (caller.bounds, one.text), one.text)
 
     compare (line, position, called, param, bound, interval, one) = match interval

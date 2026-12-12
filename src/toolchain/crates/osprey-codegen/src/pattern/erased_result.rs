@@ -1,7 +1,7 @@
 //! A `Result`-typed arm over a `Result` that was erased before its type was
 //! known ([TYPE-ANY-REIFIED]).
 //!
-//! Such a `Result` (`Error { message: "x" }` passed straight to an `any`)
+//! Such a `Result` (`Failure { error: "x" }` passed straight to an `any`)
 //! keeps its payload erased. It holds a value of only one of its two type
 //! arguments, so the arm selects it by that one: a `Success` whose payload
 //! is a `T`, an `Error` whose message is a string when `E` is `string`.

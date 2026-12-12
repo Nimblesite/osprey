@@ -112,7 +112,7 @@ def tools_to_call(call_tools, parameters):
         return Success(value=mapList(defs, lambda d: JsonString(d.name)))
     else:
         unknown = filterList(call_tools, lambda name: len(filterList(defs, lambda d: d.name == name)) == 0)
-        return Error(message=f"TestModel was configured to call unknown tool '{unwrap_or(listGet(unknown, 0), "")}'.") if len(unknown) > 0 else Success(value=mapList(call_tools, lambda n: JsonString(n)))
+        return Failure(error=f"TestModel was configured to call unknown tool '{unwrap_or(listGet(unknown, 0), "")}'.") if len(unknown) > 0 else Success(value=mapList(call_tools, lambda n: JsonString(n)))
 
 
 def schema_of(parameters, name):
@@ -120,7 +120,7 @@ def schema_of(parameters, name):
     match listGet(found, 0):
         case Success(value=d):
             return d.parameters_json_schema
-        case Error(message=_m):
+        case Failure(error=_m):
             return JsonNull()
 
 
@@ -237,7 +237,7 @@ def raw_request(model_name, custom_output_text, call_tools, seed, messages, para
                 returns = tool_returns(messages)
                 output = J.encode(J.obj(returns)) if len(returns) > 0 else "success (no tool calls)"
                 return E.Ok(value=M.model_response([M.TextPart(content=output)], model_name))
-        case Error(message=message):
+        case Failure(error=message):
             return E.Failed(error=E.UserError(message=message))
 
 

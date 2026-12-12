@@ -19,9 +19,9 @@ fn depth(tree) = match tree {
 }
 
 fn layered(r) = match r {
-    Error { message: Error { message } } => "inner ${message}"
-    Error { message: Success { value } } => "ok ${value}"
-    Error { message: Success { value: 7 } } => "seven"
+    Failure { error: Failure { error: message } } => "inner ${message}"
+    Failure { error: Success { value } } => "ok ${value}"
+    Failure { error: Success { value: 7 } } => "seven"
     Success { value } => "plain ${value}"
 }
 print("${depth(Leaf)} ${layered(Success { value: 1 })}")

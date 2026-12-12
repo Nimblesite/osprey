@@ -38,7 +38,7 @@ module Citations
 
     readLine (line) = match split (drop (line.text, length opening), separator)
         Success [name, certificate] => Cites (Citation(line = line, name = trim name, certificate = trim certificate))
-        _ => Malformed (Lines::problem (line, codeSyntax, "expected `uses lean <Name> from <certificate>`"))
+        Success _ | Failure _ => Malformed (Lines::problem (line, codeSyntax, "expected `uses lean <Name> from <certificate>`"))
 
     citationOf (reading) = match reading
         Cites citation => [citation]
@@ -49,11 +49,11 @@ module Citations
         Malformed found => [found]
 
     checked (request, citation) = match readFile (request.root + "/" + citation.certificate)
-        Error message => [Lines::problem (citation.line, codeKernel, "cannot read the certificate `${citation.certificate}`: ${message}")]
+        Failure message => [Lines::problem (citation.line, codeKernel, "cannot read the certificate `${citation.certificate}`: ${message}")]
         Success text => verdict (citation, Checked::exportedDeclaring (Environment::empty (), text, citation.name))
 
     verdict (citation, outcome) = match outcome
         Success _ => []
-        Error message => [Lines::problem (citation.line, codeKernel, "`${citation.name}` from `${citation.certificate}`: ${message}")]
+        Failure message => [Lines::problem (citation.line, codeKernel, "`${citation.name}` from `${citation.certificate}`: ${message}")]
 
     gathered (items, each) = foldList (items, [], \(acc, item) => listConcat acc (each item))

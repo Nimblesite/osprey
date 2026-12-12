@@ -8,7 +8,7 @@ fn safeSquare(a) = checkedMul(a, a)
 // whole expression, and no operand is invented for the operator that failed.
 fn tryMulAdd(a, b, c) = match checkedMul(a, b) {
   Success { value: product } => checkedAdd(product, c)
-  Error { message } => Error { message: message }
+  Failure { error: message } => Failure { error: message }
 }
 
 // [ERR-MODEL-SEVEN] A declared error set: every way `price` can fail is its own case
@@ -19,7 +19,7 @@ fn price(a, b, stock) = match stock {
   0 => OutOfStock { wanted: a }
   _ => match checkedMul(a, b) {
     Success { value } => Priced { value: value }
-    Error { message: _ } => Overflowed { left: a, right: b }
+    Failure { error: _ } => Overflowed { left: a, right: b }
   }
 }
 
@@ -35,13 +35,13 @@ fn main() = match safeAdd(1, 2) {
       Success { value: v3 } => match safeSquare(v3) {
         Success { value: v4 } => match tryMulAdd(v4, 1, 0) {
           Success { value: v5 } => quoteCode(v5, 1, 1)
-          Error { message: _ } => 0
+          Failure { error: _ } => 0
         }
-        Error { message: _ } => 0
+        Failure { error: _ } => 0
       }
-      Error { message: _ } => 0
+      Failure { error: _ } => 0
     }
-    Error { message: _ } => 0
+    Failure { error: _ } => 0
   }
-  Error { message: _ } => 0
+  Failure { error: _ } => 0
 }
