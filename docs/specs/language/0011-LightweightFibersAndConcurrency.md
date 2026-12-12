@@ -68,7 +68,7 @@ A function carries `div` when the checker cannot establish termination of a loop
 - `DaemonToken` is an opaque prelude type supplied only through an optional parameter `main(daemon: DaemonToken)`. Code may forward the token to helpers and cannot construct one. A daemon awaits to `T` and never expires.
 - A timed fiber polls a monotonic clock at `div` loop back-edges, calls and result commit. At or after expiry the sealed deadline abort runs pending `finally` clauses, bypasses any inner `try`, and ends the fiber. A result committed before expiry survives cleanup.
 - Blocking Osprey primitives wake at the deadline. Opaque C calls that cannot be interrupted are outside the wall-clock bound.
-- Cloning or resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Cleanup releases every outstanding copy once.
+- Resuming a continuation spends the fiber's poll budget and requires time strictly before its deadline. Future cloning follows the same rule and cleanup releases each copy once ([MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)).
 - Handler arms, `finally`, C callbacks and GPU kernels reject `div`. The resumed body's `div` belongs to the `handle` expression.
 
 ```osprey
@@ -217,7 +217,7 @@ This section explains how fibers run where there are no threads. WASI preview 1 
 
 Every fiber shares the one stack, and both wasm hosts give it a native program's depth ([WASM-TARGET-NODE](../compiler/0022-WebAssemblyTarget.md)), so `fiber_showcase` recurses 80,000 frames inside a fiber on wasm32 as it does natively. `sleep` sleeps the thread through WASI's own clock subscription.
 
-A wait that no queued fiber can satisfy could only be woken by another thread, and there is none. The wait diverges like any `div` code: the runtime writes `osprey: every fiber is blocked: this wait can never be woken` to stderr once, and a deadline on an enclosing `spawn` ends it as `Failure { error: DeadlineExceeded }` exactly when the deadline arrives ([ERR-DEADLINE](#deadlines-and-divergence-err-deadline), [`dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early`](../../research/error-model-evidence/SpecConsistencyProofs.lean)). Today's runtime instead exits with status 70. A `select` with nothing queued takes its `timeout` arm at once, without waiting for the clock, as in [sequential execution](#deterministic-execution-concurrency-deterministic).
+A wait that no queued fiber can satisfy could only be woken by another thread, and there is none. The runtime writes `osprey: every fiber is blocked: this wait can never be woken` to stderr once. An unbounded wait diverges. A deadline on an enclosing `spawn` ends the wait as `Failure { error: DeadlineExceeded }` when it expires ([ERR-DEADLINE](#deadlines-and-divergence-err-deadline), [`dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early`](../../research/error-model-evidence/SpecConsistencyProofs.lean)). A `select` with nothing queued takes its `timeout` arm at once, as in [sequential execution](#deterministic-execution-concurrency-deterministic).
 
 ## Buffered channels [CONCURRENCY-CHANNEL]
 

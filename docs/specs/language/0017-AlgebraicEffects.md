@@ -614,7 +614,7 @@ fn amounts() = {
 }
 ```
 
-The [accepted release examples](../../research/error-model-evidence/probes/probe_many_accepted.osp) return an overflow and `Success(500)` in order, then acquire once, answer `1 + 2 = 3` and release once. GC, ARC and Wasm run both examples and replay their exact [outcome and trace proofs](../../research/error-model-evidence/LossyCounterProofs.lean) with no axioms. The [Draft 7 models](../../research/error-model-evidence/ErrorModelKernelProofs.lean) check the `try` and rejection examples above.
+The [archived examples](../../research/error-model-evidence/probes/probe_many_accepted.osp) document the possible multishot design. Their [outcome and trace proofs](../../research/error-model-evidence/LossyCounterProofs.lean) and the [Draft 7 models](../../research/error-model-evidence/ErrorModelKernelProofs.lean) preserve the examples as evidence.
 
 ## Replayability — [MULTI-REPLAY]
 

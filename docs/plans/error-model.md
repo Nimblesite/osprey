@@ -30,8 +30,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## Results
 
-- [ ] `Result` constructors become `Success { value }` / `Failure { error }` in the compiler, prelude, every flavor, tests and examples; `Error { message }` is deleted.
-- [ ] `?:` desugars to `Failure { error: _ }` (`desugar.rs` `result_default`); add `orDefault`, `discardError`, `mapError` (`orFail` is user code, [BLOCK-USE-RESULT]); delete `toOption`.
+- [x] `Result` constructors are `Success { value }` and `Failure { error }` across the compiler, prelude, flavors, tests and examples.
+- [x] `?:` matches `Failure { error: _ }`; the prelude supplies `orDefault`, `discardError` and `mapError` ([BLOCK-USE-RESULT]).
 - [x] `Option<T>` is the prelude type. Python flavor's `None` becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]), and `input()` returns `Option<string>`.
 - [ ] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [ ] Migrate Dart nullability (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` and Dart `throw`/`e!`/`assert` (`[FLAVOR-DART-THROW]`, `[FLAVOR-DART-NULL-CHECK]`, `[FLAVOR-DART-ASSERT]`) to declared `control abort -> never` effects (fixing ARC re-abort payload leak #470).
@@ -42,7 +42,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [x] Abort operations return `never` and lower without a returning edge.
 - [ ] `try` lowers to the operand's operations with one local exit per fault, no handler frame ([planned IR](../research/error-model-evidence/compare/planned.ll), proved in [`PlannedChecks.lean`](../research/error-model-evidence/compare/PlannedChecks.lean)).
 - [ ] User aborts compile by evidence passing (Xie and Leijen, ICFP 2021), not `_setjmp` ([`bench_memory_modes.c`](../research/error-model-evidence/bench_memory_modes.c)): native `ctx*` with uniform `(ctx, env, args)` closures and C-entry thunk `(env, args)`, wasm32 global slot, and GC-scanned / ARC drop-fn / ownership single-move abort records; every exit releases its captured environments.
-- [ ] No runtime abort or exit ([FAILURE-EXPLICIT]): drop the WASI libc `abort` import; the wasm32 dead wait (status 70) diverges.
+- [ ] Remove runtime abort and exit paths, including the WASI libc `abort` import ([FAILURE-EXPLICIT]).
+- [x] An unbounded wasm32 dead wait reports once and diverges.
 
 ## `try` and the sealed `Arith`
 

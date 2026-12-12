@@ -161,8 +161,6 @@ interface StaticEffect {}
 type Control<T> = T;
 type Abort<T> = T;
 type Once<T> = T;
-type Many<T> = T;
-type Replayable<T> = T;
 /** `perform<E>().op(args)` requests operation `op` of effect `E`. */
 declare function perform<E>(): E;
 /** The arms of a handler for `E`: one function per operation, and the clauses. */
@@ -183,6 +181,7 @@ interface Arith extends Effect {
 }
 /** Fibers are Osprey fibers, not promises. */
 declare function spawn<T>(work: () => T): Fiber<T>;
+declare function spawn<T>(work: () => T, options: { deadline: int }): Fiber<Result<T, DeadlineExceeded>>;
 declare function awaitFiber<T>(fiber: Fiber<T>): T;
 declare function yieldFiber(value?: unknown): void;
 declare function send<T>(channel: Channel<T>, value: T): Result<int>;
@@ -192,6 +191,7 @@ declare function recv<T>(channel: Channel<T>): Result<T>;
 
 interface Iterator<T> { readonly __osprey: "Iterator"; readonly __item: T; }
 interface Fiber<T> { readonly __osprey: "Fiber"; readonly __result: T; }
+type DeadlineExceeded = { readonly kind: "deadlineExceeded" };
 interface Channel<T> { readonly __osprey: "Channel"; readonly __item: T; }
 
 // ---- Builtins: appended by lint.mjs ---------------------------------------

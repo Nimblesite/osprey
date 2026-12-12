@@ -33,6 +33,14 @@ fn gpu_kernels_must_be_pure_even_under_a_matching_handler() {
         ),
         &[DYNAMIC_KERNEL_ERROR],
     );
+    assert_rejected_with(
+        &logging_program(
+            "extern fn wait_foreign(x: int) -> int\nfn loud(x) = wait_foreign(x)",
+            &steps,
+            "print(gpuLength(mapped))",
+        ),
+        &["cannot prove that this GPU kernel terminates"],
+    );
 }
 
 #[test]

@@ -29,6 +29,17 @@ fn an_empty_function_row_cannot_hide_foreign_divergence() {
     assert!(errors[0].message.contains("`bad` terminates"), "{errors:?}");
 }
 
+#[test]
+fn a_timed_worker_owns_the_divergence_of_its_blocking_body() -> Result<(), String> {
+    let source = "fn receive(ch: Channel<int>) = recv(ch)\nfn transmit(ch: Channel<int>) = send(ch, 41)\nfn schedule(ch: Channel<int>) = spawn(deadline: 10) receive(ch)\nfn joinWorker(fiber: Fiber<int>) = await(fiber)\n";
+    let types = inferred_types(source, osprey_syntax::Flavor::Default);
+    for name in ["receive", "transmit", "joinWorker"] {
+        assert_eq!(types.function_effects.get(name).ok_or(name)?.operations, ["div"]);
+    }
+    assert!(types.function_effects.get("schedule").ok_or("schedule")?.operations.is_empty());
+    Ok(())
+}
+
 /// [LSP-EFFECT-REQUIREMENTS] Expose the entry proof, not written upper bounds.
 #[test]
 fn published_effect_requirements_preserve_discharge_and_uncertainty() -> Result<(), String> {
