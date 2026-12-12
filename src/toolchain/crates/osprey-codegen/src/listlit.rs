@@ -369,6 +369,7 @@ pub(crate) fn settled_list(cg: &mut Codegen, v: Value) -> Value {
 /// runtime-map lookup.
 pub(crate) fn gen_index(cg: &mut Codegen, target: &Expr, index: &Expr) -> Result<Value> {
     let tv = gen_expr(cg, target)?;
+    crate::arc::guard_cell_before_effect(cg, target, &tv, &[index]);
     let iv = gen_expr(cg, index)?;
 
     // A runtime map handle indexes through the C map runtime.

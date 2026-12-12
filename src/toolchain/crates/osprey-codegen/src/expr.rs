@@ -293,33 +293,45 @@ fn fmt_double(f: f64) -> String {
 /// Collect the string operands in evaluation order. Adjacent literal fragments
 /// form one constant, even when the parser splits an escape into its own part.
 fn gen_interpolation(cg: &mut Codegen, parts: &[InterpolatedPart]) -> Result<Value> {
-    let mut parts = parts
+    let parts: Vec<&InterpolatedPart> = parts
         .iter()
         .filter(|part| !matches!(part, InterpolatedPart::Text(t) if t.is_empty()))
-        .peekable();
+        .collect();
     let mut operands = Vec::new();
-    while let Some(part) = parts.next() {
+    let mut idx = 0;
+    while let Some(part) = parts.get(idx).copied() {
         let mut rendered = matches!(part, InterpolatedPart::Text(_));
         let value = match part {
             InterpolatedPart::Text(text) => {
                 let mut joined = text.clone();
-                while let Some(InterpolatedPart::Text(next)) =
-                    parts.next_if(|part| matches!(part, InterpolatedPart::Text(_)))
-                {
+                while let Some(InterpolatedPart::Text(next)) = parts.get(idx + 1).copied() {
                     joined.push_str(next);
+                    idx += 1;
                 }
                 cg.string_constant(&joined)
             }
             InterpolatedPart::Expr(expr) => {
                 let value = gen_expr(cg, expr)?;
                 rendered = !cg.ownership.on && value.ty != LType::Str;
-                to_string_value(cg, value)?
+                let string_val = to_string_value(cg, value)?;
+                let later: Vec<&Expr> = parts
+                    .get(idx + 1..)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|p| match p {
+                        InterpolatedPart::Expr(e) => Some(e),
+                        InterpolatedPart::Text(_) => None,
+                    })
+                    .collect();
+                crate::arc::guard_cell_before_effect(cg, expr, &string_val, &later);
+                string_val
             }
         };
+        idx += 1;
         // A string segment may be borrowed (an extern's buffer, a field), and
         // under ownership a rendered bool or Result may borrow its string too:
         // concatenation gives a single such segment its own storage.
-        if operands.is_empty() && parts.peek().is_none() && rendered {
+        if operands.is_empty() && idx == parts.len() && rendered {
             return Ok(value);
         }
         operands.push(value.operand);

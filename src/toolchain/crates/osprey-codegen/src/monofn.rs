@@ -83,7 +83,11 @@ pub(crate) fn specialize(
     // call of `name` selects its own instantiation ([TYPE-GENERICS-APPLY]).
     let values = cg.with_caller_types(|cg| {
         args.iter()
-            .map(|a| gen_expr(cg, a))
+            .map(|a| {
+                let v = gen_expr(cg, a)?;
+                crate::arc::share_cell_argument_for(cg, Some(name), a, &v);
+                Ok(v)
+            })
             .collect::<Result<Vec<_>>>()
     })?;
     specialize_values(cg, name, parameters, body, values)

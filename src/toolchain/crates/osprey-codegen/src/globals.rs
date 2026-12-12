@@ -217,6 +217,11 @@ pub(crate) fn fn_type(cg: &Codegen, name: &str) -> Option<Type> {
     }
 }
 
+/// Whether `name` is a mutable file-scope cell global.
+pub(crate) fn is_cell(cg: &Codegen, name: &str) -> bool {
+    cg.module_globals.get(name).is_some_and(|slot| slot.cell)
+}
+
 /// Load `name`'s current value, or `None` when it has no module storage. A
 /// cell-backed global is two loads: the address, then the live value at it.
 pub(crate) fn read(cg: &mut Codegen, name: &str) -> Option<Value> {
@@ -228,7 +233,11 @@ fn read_slot(cg: &mut Codegen, slot: &GlobalSlot) -> Value {
     let (ptr, ty) = destination(cg, slot);
     let ty = ty.as_str();
     let value = cg.emit_reg(format!("load {ty}, {ty}* {ptr}"));
-    crate::cast::incoming_param(cg, value, slot.sig.clone(), slot.owner.clone())
+    let loaded = crate::cast::incoming_param(cg, value, slot.sig.clone(), slot.owner.clone());
+    if slot.cell {
+        crate::arc::pin_cell_read(cg, &loaded);
+    }
+    loaded
 }
 
 /// Bind a file lambda's capture from its declaration scope. A mutable capture

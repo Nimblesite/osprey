@@ -375,6 +375,7 @@ fn lower_inline_args(
             .map(|(i, (p, a))| {
                 lower_inline_arg(
                     cg,
+                    name,
                     callee_body,
                     p,
                     a,
@@ -390,6 +391,7 @@ fn lower_inline_args(
 /// anything else lowers to a value.
 fn lower_inline_arg(
     cg: &mut Codegen,
+    callee: &str,
     callee_body: &Expr,
     p: &Parameter,
     a: &Expr,
@@ -405,6 +407,7 @@ fn lower_inline_arg(
         return Ok(InlineArg::Alias(callee));
     }
     let v = gen_expr(cg, a)?;
+    crate::arc::share_cell_argument_for(cg, Some(callee), a, &v);
     let v = if p
         .ty
         .as_ref()
@@ -548,6 +551,7 @@ pub(crate) fn try_indirect(
     let Some(handle) = local.or_else(|| crate::globals::read(cg, name)) else {
         return Ok(None);
     };
+    crate::arc::share_cell_callee(cg, name, &handle);
     let exprs = crate::expr::arg_exprs(args, named);
     crate::closure::cell_call_exprs(cg, &handle.operand, &sig, &exprs).map(Some)
 }

@@ -40,6 +40,7 @@ pub(crate) fn gen_perform(
     let mut values = Vec::with_capacity(args.len());
     for (i, a) in args.iter().enumerate() {
         let v = gen_expr(cg, a)?;
+        crate::arc::share_cell_argument(cg, a, &v);
         let v = crate::listlit::escaping(cg, v);
         let v = if sig.param_is_erased(i)? {
             if is_abort {

@@ -284,6 +284,19 @@ fn emit_fused_split(
     finish_phi(cg, &phi_in, &end, mark)
 }
 
+fn guard_collection_operands(cg: &mut Codegen, arguments: &[Expr], handle: &Value) {
+    if let [collection, rest @ ..] = arguments {
+        let later: Vec<&Expr> = rest.iter().collect();
+        crate::arc::guard_cell_before_effect(cg, collection, handle, &later);
+    }
+}
+
+fn hold_collection_elem(cg: &mut Codegen, arguments: &[Expr], elem: &Value) {
+    if let Some(collection) = arguments.first() {
+        crate::arc::hold_cell_scrutinee(cg, collection, elem);
+    }
+}
+
 fn fused_list_get(
     cg: &mut Codegen,
     arguments: &[Expr],
@@ -291,6 +304,7 @@ fn fused_list_get(
     payload: Option<&osprey_types::Type>,
 ) -> Result<Value> {
     let (list, index) = crate::collections::list_get_operands(cg, arguments)?;
+    guard_collection_operands(cg, arguments, &list);
     let slot = cg.hoist_slot("i64");
     let operands = [list.operand.as_str(), index.operand.as_str(), slot.as_str()];
     let has = cg.call("i32", "osprey_list_try_get", "i8*, i64, i64*", &operands);
@@ -301,10 +315,9 @@ fn fused_list_get(
         arms,
         |cg| {
             let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
-            Ok(typed_element(
-                crate::collections::elem_value(cg, &list, &raw),
-                payload,
-            ))
+            let elem = typed_element(crate::collections::elem_value(cg, &list, &raw), payload);
+            hold_collection_elem(cg, arguments, &elem);
+            Ok(elem)
         },
         |cg, error| {
             // The record is built only for an arm that reads it: a miss in a
@@ -326,6 +339,7 @@ fn fused_map_get(
     payload: Option<&osprey_types::Type>,
 ) -> Result<Value> {
     let (map, key) = crate::collections::list_get_operands(cg, arguments)?;
+    guard_collection_operands(cg, arguments, &map);
     let slot = cg.hoist_slot("i64");
     let operands = [map.operand.as_str(), key.operand.as_str(), slot.as_str()];
     let has = cg.call("i32", "osprey_map_try_get", "i8*, i64, i64*", &operands);
@@ -336,10 +350,9 @@ fn fused_map_get(
         arms,
         |cg| {
             let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
-            Ok(typed_element(
-                crate::collections::map_elem_value(cg, &map, &raw),
-                payload,
-            ))
+            let elem = typed_element(crate::collections::map_elem_value(cg, &map, &raw), payload);
+            hold_collection_elem(cg, arguments, &elem);
+            Ok(elem)
         },
         |cg, _| Ok(cg.string_constant("mapGet: key not found")),
     )

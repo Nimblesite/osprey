@@ -22,7 +22,9 @@ pub(super) fn apply_bound_lambda(
 ) -> Result<Value> {
     let mut values = Vec::with_capacity(arguments.len());
     for a in arguments {
-        values.push(gen_expr(cg, a)?);
+        let v = gen_expr(cg, a)?;
+        crate::arc::share_cell_argument(cg, a, &v);
+        values.push(v);
     }
     with_lambda_captures(cg, name, |cg| {
         let sig = inline_sig(cg, position);
@@ -125,7 +127,9 @@ pub(super) fn apply_lambda(
 ) -> Result<Value> {
     let mut values = Vec::with_capacity(arguments.len());
     for a in arguments {
-        values.push(gen_expr(cg, a)?);
+        let v = gen_expr(cg, a)?;
+        crate::arc::share_cell_argument(cg, a, &v);
+        values.push(v);
     }
     apply_lambda_values(
         cg,

@@ -298,6 +298,7 @@ fn ordered_args(
                 {
                     out.push(eval_arg(
                         cg,
+                        Some(name),
                         argument,
                         sigs.get(i).and_then(Option::as_ref),
                         ffi,
@@ -311,13 +312,17 @@ fn ordered_args(
         return arguments
             .iter()
             .chain(named.iter().map(|na| &na.value))
-            .map(|argument| gen_expr(cg, argument))
+            .map(|argument| {
+                let v = gen_expr(cg, argument)?;
+                crate::arc::share_cell_argument_for(cg, Some(name), argument, &v);
+                Ok(v)
+            })
             .collect();
     }
     arguments
         .iter()
         .enumerate()
-        .map(|(i, a)| eval_arg(cg, a, sigs.get(i).and_then(Option::as_ref), ffi))
+        .map(|(i, a)| eval_arg(cg, Some(name), a, sigs.get(i).and_then(Option::as_ref), ffi))
         .collect()
 }
 
@@ -329,6 +334,7 @@ fn ordered_args(
 /// its forwarder cell).
 pub(super) fn eval_arg(
     cg: &mut Codegen,
+    callee: Option<&str>,
     expr: &Expr,
     sig: Option<&FnSig>,
     ffi: bool,
@@ -338,7 +344,7 @@ pub(super) fn eval_arg(
     } = expr
     {
         return with_application(cg, function, *position, |cg| {
-            eval_arg(cg, function, sig, ffi)
+            eval_arg(cg, callee, function, sig, ffi)
         });
     }
     match (expr, sig) {
@@ -415,11 +421,12 @@ pub(super) fn eval_arg(
                 return Ok(ffi_pointer(cg, &target, sig));
             }
             let v = gen_expr(cg, expr)?;
+            crate::arc::share_cell_argument_for(cg, callee, expr, &v);
             value_arg(cg, v, Some(sig), ffi)
         }
         _ => {
             let v = gen_expr(cg, expr)?;
-            crate::arc::share_cell_argument(cg, expr, &v);
+            crate::arc::share_cell_argument_for(cg, callee, expr, &v);
             value_arg(cg, v, sig, ffi)
         }
     }

@@ -9,6 +9,7 @@ pub(super) fn gen_binary(cg: &mut Codegen, op: &str, left: &Expr, right: &Expr) 
     }
 
     let l = gen_expr(cg, left)?;
+    crate::arc::guard_cell_before_effect(cg, left, &l, &[right]);
     let r = gen_expr(cg, right)?;
     match op {
         "+" | "-" | "*" | "/" | "%" => gen_arith(cg, op, l, r),

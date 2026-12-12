@@ -509,7 +509,10 @@ pub(crate) use lends::{
     allow_lent_captures, hold_capture, hold_field, hold_temporary, is_lent, lends, lends_list,
     mark_lent, reading, set_lending, take_lent_capture, take_reading, Held,
 };
-pub(crate) use scrutinee::{hold_cell_scrutinee, share_cell_argument};
+pub(crate) use scrutinee::{
+    guard_cell_before_effect, hold_cell_scrutinee, pin_cell_read, share_cell_argument,
+    share_cell_argument_for, share_cell_callee,
+};
 pub(crate) use takes::note_field;
 pub(crate) use unwind::{instrument as instrument_unwind, program_has_control};
 pub(crate) use views::{

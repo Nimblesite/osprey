@@ -281,7 +281,9 @@ pub(crate) fn cell_call_exprs(
 ) -> Result<Value> {
     let mut vals = Vec::with_capacity(exprs.len());
     for e in exprs {
-        vals.push(gen_expr(cg, e)?);
+        let v = gen_expr(cg, e)?;
+        crate::arc::share_cell_argument(cg, e, &v);
+        vals.push(v);
     }
     cell_call_values(cg, handle, sig, vals)
 }
