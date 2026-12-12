@@ -51,7 +51,7 @@ This emits `libOspreyApp.a`, containing application code and the matching runtim
 The handler calls this Osprey declaration:
 
 ```osprey
-extern fn ios_host_log(message: string) -> int
+extern fn ios_host_log(message: string) -> int ![]
 ```
 
 `iosHostLog` implements that C symbol using Swift's `@_cdecl`, copies the incoming UTF-8 string, and uses Foundation's `NSLog`. The screen displays the copied message after every counter change. A platform service can follow the same pattern: expose a small scalar C function, implement it in Swift, and call it from Osprey.
