@@ -335,30 +335,61 @@ fn an_executable_drops_a_helper_once_it_is_inlined() {
 
 /// The targets plan (generated-code performance): only the outlined cold fault functions reach the fault
 /// machinery (the handler stack or the fault exit), so a checked operation adds one rarely taken branch
-/// to a hot function.
+/// to a hot function. A hot function must actually call an outlined fault entry: a declaration alone
+/// proves nothing.
 #[test]
 fn a_checked_operation_keeps_its_slow_path_out_of_line() {
     let module = optimised_ir(
         "fn add(a, b) = a + b\nfn scale(a, b) = a * b\nfn total(n) = match n {\n 0 => 0\n _ => add(n, scale(total(n - 1), 2))\n}\nfn main() = print(toString(try total(9) ?: 0))\n",
     );
-    let functions = module.split("\ndefine ").skip(1).collect::<Vec<_>>();
-    assert!(functions.len() > 1, "{module}");
-    let reaching = functions
-        .iter()
-        .filter(|body| {
-            ["@__osprey_handler_lookup", "@osp.arith.die("]
-                .iter()
-                .any(|fault| body.contains(fault))
-        })
-        .collect::<Vec<_>>();
-    assert!(!reaching.is_empty(), "{module}");
-    for body in reaching {
+    let (faults, hot): (Vec<_>, Vec<_>) = defined_functions(&module)
+        .into_iter()
+        .partition(|(name, _, _)| name.starts_with("osp.arith."));
+    assert!(!faults.is_empty() && !hot.is_empty(), "{module}");
+    for (name, attributes, _) in &faults {
         assert!(
-            body.lines().next().is_some_and(|signature| signature.contains("@osp.arith.")),
-            "hot function reaches the fault machinery:\n{body}"
+            attributes.contains("cold") && attributes.contains("noinline"),
+            "fault entry @{name} is not cold and out of line: {attributes}\n{module}"
         );
     }
-    assert!(module.contains("cold"), "{module}");
+    assert!(
+        hot.iter().any(|(_, _, body)| calls_fault_entry(body)),
+        "no hot function calls an outlined fault entry:\n{module}"
+    );
+    for (name, _, body) in &hot {
+        assert!(
+            !body.contains("@__osprey_handler_lookup") && !body.contains("@osp.arith.die("),
+            "hot function @{name} reaches the fault machinery:\n{body}"
+        );
+    }
+}
+
+/// Every defined function of `module`: its name, the attribute comment LLVM prints above it, and its body.
+fn defined_functions(module: &str) -> Vec<(String, String, String)> {
+    let chunks = module.split("\ndefine ").collect::<Vec<_>>();
+    chunks
+        .iter()
+        .zip(chunks.iter().skip(1))
+        .map(|(before, body)| {
+            let attributes = before.lines().last().unwrap_or("").to_owned();
+            let name = body
+                .split('@')
+                .nth(1)
+                .and_then(|rest| rest.split('(').next());
+            (
+                name.unwrap_or("").to_owned(),
+                attributes,
+                (*body).to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// Whether `body` calls an outlined fault entry (`@osp.arith.*`), not merely mentions one.
+fn calls_fault_entry(body: &str) -> bool {
+    body.lines()
+        .skip(1)
+        .any(|line| line.contains("call ") && line.contains("@osp.arith."))
 }
 
 // [PROF-CLI-RUN] end-to-end: `--profile` compiles with the profile
