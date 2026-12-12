@@ -45,6 +45,7 @@ def policy_version():
 
 
 @extern
+@requires()
 def osprey_python_object(operation: str, object_id: int, name: str, args: str) -> str:
     ...
 
