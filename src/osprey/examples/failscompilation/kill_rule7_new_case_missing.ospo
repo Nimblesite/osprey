@@ -1,0 +1,9 @@
+// [ERR-MATCH] Adding Timeout to a closed union makes the named match incomplete.
+type LoadError = NotFound | Parse | Timeout
+
+fn describe(e) = match e {
+    NotFound => "not found"
+    Parse => "parse"
+}
+
+fn main() = print(describe(Timeout))

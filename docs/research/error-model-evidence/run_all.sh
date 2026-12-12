@@ -77,11 +77,15 @@ fi
 echo ""
 echo ">>> 4. LIVE OSPREY PROBES: memory-mode matrix (gc / arc / ownership) & wasm32"
 for probe in probe_handler_fakes_value kill_proved_total_intdiv_i8 kill_proved_total_abs_i8 kill_arith_min_rem_neg1 kill_arith_float_rem_zero kill_instance_site_collision kill_fiber_escape_uar kill_gpu_host_metal_split kill_gpu_fault_overwrite kill_rule7_ast_patterns kill_rule7_new_case_missing kill_rule7_new_case_wildcard kill_rule7_new_case_named kill_handler_arm_runs_forever kill_finally_abort_env probe_lossy_bypass probe_ho_abi probe_control_once probe_collect_lost probe_on_lost probe_instance_cap probe_many_arith_outer probe_many_resume_escape; do
-  echo "--- Probe: $probe.osp ---"
+  probe_source="$here/probes/$probe.osp"
+  if [[ $probe == kill_rule7_new_case_missing ]]; then
+    probe_source="$here/../../../src/osprey/examples/failscompilation/$probe.ospo"
+  fi
+  echo "--- Probe: ${probe_source##*/} ---"
   case "$probe" in
     probe_handler_fakes_value|kill_proved_total_intdiv_i8|kill_proved_total_abs_i8|kill_arith_min_rem_neg1|kill_arith_float_rem_zero|kill_instance_site_collision|probe_lossy_bypass|kill_rule7_ast_patterns|kill_rule7_new_case_missing|kill_rule7_new_case_wildcard|kill_rule7_new_case_named)
       set +e
-      out="$(osprey "$here/probes/$probe.osp" --run --memory=arc 2>&1)"
+      out="$(osprey "$probe_source" --run --memory=arc 2>&1)"
       rc=$?
       set -e
       echo "  [arc --run] rc=$rc :: $out"
