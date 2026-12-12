@@ -470,3 +470,9 @@ fn useKit(t: Kit<int>) -> int = t.apply(2)
 fn held() = await(spawn spin2(Knot2 { h: Hold { hold: spin2 } }))
 fn wrapped() = await(spawn spin3(Knot3 { w: Layer { inner: Hold { hold: spin3 } } }))
 fn kitted() = await(spawn useKit(Kit { apply: bump }))
+
+// A stored function handed a non-positive type knots even when the record
+// holding it is unrelated: `Kit<Coil>` takes a `Coil`, which can be handed
+// itself, so the call carries `div`.
+fn foreign(t: Kit<Coil>, c: Coil) -> int = t.apply(c)
+fn foreigned() = await(spawn foreign(Kit { apply: unroll }, Coil { u: unroll }))

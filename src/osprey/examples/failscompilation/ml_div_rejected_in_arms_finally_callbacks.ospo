@@ -313,3 +313,10 @@ useKit t = t.apply 2
 
 held () = await (spawn (spin2 (Knot2(h = Hold(hold = spin2)))))
 kitted () = await (spawn (useKit (Kit(apply = bump))))
+
+(** A stored function handed a non-positive type knots even when the record
+    holding it is unrelated: `Kit<Coil>` takes a `Coil`. *)
+foreign : Kit<Coil> -> Coil -> int
+foreign t c = t.apply c
+
+foreigned () = await (spawn (foreign (Kit(apply = unroll)) (Coil(u = unroll))))

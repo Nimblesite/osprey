@@ -3,7 +3,8 @@
 //! with `fn run(f) = f.u(f)` never returns, though every row says it is pure.
 //! The type may come back through other declared types, or through `any`,
 //! which can hold any of them. A call through such a row-declared field
-//! carries `div` ([EFFECTS-DIV-POSITIVITY]; Coquand and Paulin, *Inductively
+//! carries `div`, and so does a call that takes any other non-positive
+//! type ([EFFECTS-DIV-POSITIVITY]; Coquand and Paulin, *Inductively
 //! defined types*, COLOG-88; Mendler, APAL 51, 1991). Kernel-checked in
 //! `docs/research/error-model-evidence/Positivity.lean`.
 use crate::ty::Type;
@@ -21,6 +22,8 @@ pub(super) struct Positivity {
     mentions: HashMap<String, BTreeSet<String>>,
     /// Each constructor's declared type (`Roll` belongs to `Fix`).
     owners: HashMap<String, String>,
+    /// Each declared type to the type names left of an arrow in its fields.
+    taken: HashMap<String, BTreeSet<String>>,
 }
 
 impl Positivity {
@@ -31,16 +34,20 @@ impl Positivity {
         alias: Option<&TypeExpr>,
     ) {
         let mentioned = self.mentions.entry(name.to_owned()).or_default();
-        if let Some(alias) = alias {
-            names_in(
-                &crate::convert::type_expr_to_type(alias, &HashMap::new()),
-                mentioned,
+        let taken = self.taken.entry(name.to_owned()).or_default();
+        let written = alias
+            .map(|alias| crate::convert::type_expr_to_type(alias, &HashMap::new()))
+            .into_iter()
+            .chain(
+                variants
+                    .iter()
+                    .flat_map(|variant| variant.fields.iter().map(|field| field_type(&field.ty))),
             );
+        for ty in written {
+            names_in(&ty, mentioned);
+            arrow_parameters(&ty, taken);
         }
         for variant in variants {
-            for field in &variant.fields {
-                names_in(&field_type(&field.ty), mentioned);
-            }
             drop(self.owners.insert(variant.name.clone(), name.to_owned()));
         }
     }
@@ -65,7 +72,19 @@ impl Positivity {
             }
         }
         let reached = self.closure(taken);
-        reached.contains(self.owner(constructor)) || reached.contains(ANY)
+        reached.contains(self.owner(constructor))
+            || reached.contains(ANY)
+            || reached.iter().any(|name| self.non_positive(name))
+    }
+
+    /// Whether `name` occurs left of an arrow in a field of a type in its own
+    /// strongly connected component: `Knot = { step: fn(Knot) -> int }` is
+    /// non-positive, so handing a `Knot` to any stored function can knot it.
+    fn non_positive(&self, name: &str) -> bool {
+        self.closure(BTreeSet::from([name.to_owned()]))
+            .iter()
+            .filter_map(|member| self.taken.get(member))
+            .any(|taken| self.closure(taken.clone()).contains(name))
     }
 
     fn owner<'s>(&'s self, name: &'s str) -> &'s str {
