@@ -33,6 +33,7 @@ CASTS = ["bitcast", "ptrtoint", "inttoptr", "zext", "sext", "trunc"]
 BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl", "srem"]
 EXACT_CHECKED = ["sdiv", "lshr", "ashr"]
 PREDICATES = ["eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"]
+FPREDICATES = ["ffalse", "oeq", "ogt", "oge", "olt", "ole", "one", "ord", "ueq", "ugt", "uge", "ult", "ule", "une", "uno", "ftrue"]
 RMW = ["xchg", "add", "sub"]
 """`llvm.atomicrmw`'s `bin_op` numbers `LlvmSubset.RmwOp` models, in order."""
 DYNAMIC_INDEX = -2147483648
@@ -71,20 +72,53 @@ def lean_int(value):
     return f"({value})" if value < 0 else toString(value)
 
 
-def constant(scope: Types.Scope, op: Ir.Operation):
-    """`llvm.mlir.constant` with an integer value."""
+def is_f64_type(attr):
+    """Whether `attr` is the IEEE-754 binary64 type `f64`."""
+    match attr:
+        case Ir.UnregisteredAttr(text=text):
+            return text == "f64"
+        case _:
+            return False
+
+
+NOT_INT_CONST = "a constant that is not an integer"
+
+
+def float_zero_bits(op):
+    """`0.0` or `-0.0` float constant of type `f64` as a 64-bit signed bit word."""
+    if not is_f64_type(unwrap_or(listGet(op.result_types, 0), Ir.UnitAttr())):
+        return Failure(error=NOT_INT_CONST)
+    else:
+        match Ir.get_attr(op.properties, "value"):
+            case Success(value=Ir.UnregisteredAttr(text=text)):
+                if text == "0.000000e+00" or text == "0.0":
+                    return Success(value=0)
+                elif text == "-0.000000e+00" or text == "- 0.000000e+00" or text == "-0.0" or text == "- 0.0":
+                    return Success(value=-9223372036854775808)
+                else:
+                    return Failure(error=NOT_INT_CONST)
+            case Success(value=_):
+                return Failure(error=NOT_INT_CONST)
+            case Failure(error=_):
+                return Failure(error=NOT_INT_CONST)
+
+
+def constant(scope: Types.Scope, op):
+    """`llvm.mlir.constant` with an integer value or an `f64` zero constant."""
     match Ir.int_attr(op.properties, "value"):
         case Success(value=value):
             return andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(value)}"))
         case Failure:
-            return Failure(error="a constant that is not an integer")
+            return andThen(float_zero_bits(op), lambda bits: andThen(result(scope, op), lambda d: Success(value=f".const {d} {lean_int(bits)}")))
 
 
 def scalar(attr):
-    """Whether `attr` is a pointer or integer type."""
+    """Whether `attr` is a pointer, integer, or `f64` scalar type."""
     match attr:
         case Ir.LLVMPointerType() | Ir.IntegerType():
             return True
+        case Ir.UnregisteredAttr(text=text):
+            return text == "f64"
         case _:
             return False
 
@@ -97,7 +131,7 @@ def zero(scope: Types.Scope, op: Ir.Operation):
         return Failure(error="a zero of an aggregate type")
 
 
-def global_addr(scope: Types.Scope, op: Ir.Operation) -> Result[int, str]:
+def global_addr(scope: Types.Scope, op: Ir.Operation):
     """Distinct address for a module global or function index; refuse unknown symbols."""
     match Ir.symbol_attr(op.properties, "global_name"):
         case Success(value=name):
@@ -114,7 +148,7 @@ def global_addr(scope: Types.Scope, op: Ir.Operation) -> Result[int, str]:
             return Failure(error="an addressof without global_name")
 
 
-def addressof(scope: Types.Scope, op: Ir.Operation):
+def addressof(scope, op):
     """`llvm.mlir.addressof`: distinct rodata address for module globals, function index for functions."""
     return andThen(result(scope, op), lambda d: andThen(global_addr(scope, op), lambda addr: Success(value=f".const {d} {lean_int(addr)}")))
 
@@ -187,17 +221,38 @@ def two(scope, op, head):
     return andThen(result(scope, op), lambda d: andThen(type_at(op.operand_types, 0), lambda t: andThen(operand(scope, op, 0), lambda a: andThen(operand(scope, op, 1), lambda b: Success(value=f"{head(d)} {t} {a} {b}")))))
 
 
-def icmp(scope: Types.Scope, op: Ir.Operation):
-    """`llvm.icmp` with the dialect's predicate number."""
+def cmp_op(scope: Types.Scope, op: Ir.Operation, kind: str, table: List[str]):
+    """Compare two operands using a dialect predicate index into `table`."""
     match Ir.int_attr(op.properties, "predicate"):
         case Success(value=number):
-            match listGet(PREDICATES, number):
+            match listGet(table, number):
                 case Success(value=pred):
-                    return two(scope, op, lambda d: f".icmp {d} .{pred}")
+                    return two(scope, op, lambda d: f".{kind} {d} .{pred}")
                 case Failure:
-                    return Failure(error=f"an icmp whose predicate {number} is outside the subset")
+                    return Failure(error=f"an {kind} whose predicate {number} is outside the subset")
         case Failure:
-            return Failure(error="an icmp without a predicate")
+            return Failure(error=f"an {kind} without a predicate")
+
+
+def icmp(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.icmp` with the dialect's predicate number."""
+    return cmp_op(scope, op, "icmp", PREDICATES)
+
+
+def fcmp(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.fcmp` on `f64` operands with the dialect's predicate number."""
+    if not is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
+        return Failure(error="fcmp is only supported on f64")
+    else:
+        return cmp_op(scope, op, "fcmp", FPREDICATES)
+
+
+def frem(scope: Types.Scope, op: Ir.Operation):
+    """`llvm.frem` on `f64` operands."""
+    if not is_f64_type(unwrap_or(listGet(op.operand_types, 0), Ir.UnitAttr())):
+        return Failure(error="frem is only supported on f64")
+    else:
+        return two(scope, op, lambda d: f".frem {d}")
 
 
 def select(scope: Types.Scope, op: Ir.Operation):
@@ -271,7 +326,7 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
 
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.sadd.sat"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat")], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.umax", "llvm.intr.umin", "llvm.intr.sadd.sat"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .umax"), lambda s, o: two(s, o, lambda d: f".bin {d} .umin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:
@@ -300,7 +355,7 @@ def instr(scope, op) -> Result[str, str]:
     .bin 2 .add (.int 64) 0 1
     ```
     """
-    return routed(scope, op, ["llvm.mlir.constant", "llvm.mlir.zero", "llvm.mlir.addressof", "llvm.call", "llvm.icmp", "llvm.select", "llvm.atomicrmw"], [constant, zero, addressof, call, icmp, select, atomicrmw], memory)
+    return routed(scope, op, ["llvm.mlir.constant", "llvm.mlir.zero", "llvm.mlir.addressof", "llvm.call", "llvm.icmp", "llvm.fcmp", "llvm.frem", "llvm.select", "llvm.atomicrmw"], [constant, zero, addressof, call, icmp, fcmp, frem, select, atomicrmw], memory)
 
 
 def is_term(op):

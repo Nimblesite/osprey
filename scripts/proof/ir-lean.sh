@@ -58,7 +58,64 @@ reject_module() {
 source "$root/scripts/proof/ownership-record.sh"
 check_record_update
 spawn export_and_replay LlvmSubset LlvmSubset.run_follows_ledger "propext, Quot.sound"
+for name in srem_i8_min_neg1_is_ub srem_i64_zero_is_ub srem_i8_normal \
+  shl_i8_at_width_is_poison lshr_i8_at_width_is_poison ashr_i8_at_width_is_poison \
+  smax_i8_wraps_signed_operands smin_i8_wraps_signed_operands \
+  sadd_sat_i8_wraps_signed_operands sadd_sat_i8_clamps_high sadd_sat_i8_clamps_low \
+  zext_i1_neg1_is_one sext_i8_255_is_neg1 evalOvf_i8_wraps_operands evalOvf_i8_overflows \
+  evalOvf_ssub_i72_wide compare_slt_i8_wraps_operands compare_eq_i8_wraps_operands \
+  balanced_owner_frame_succeeds omitted_owner_frame_pop_faults \
+  valid_slots_owner_frame_succeeds oob_slots_owner_frame_faults wrong_lifo_owner_frame_pop_faults \
+  empty_list_is_immortal_singleton reuse_sealed_builder_faults \
+  builder_push_of_latches_managed_and_owns_elem drop_zero_retains_and_aliases_source \
+  view_read_after_source_release_faults_uaf append_empty_singleton_twice_succeeds \
+  builder_push_mismatched_managed_faults \
+  store_narrow_inside_wide_invalidates_wide store_wide_over_narrow_invalidates_narrow \
+  store_adjacent_i8_preserves_neighbor \
+  fcmp_oeq_pos_neg_zero fcmp_oeq_nan_false fcmp_oeq_nonzero_false \
+  frem_pos_exact frem_neg_preserves_sign frem_by_zero_is_nan frem_exact_multiple_neg_zero \
+  frem_inf_divisor_keeps_dividend frem_neg_inf_divisor_keeps_neg_dividend frem_inf_dividend_is_nan \
+  frem_subnormal_exact frem_normal_to_subnormal_exact frem_huge_over_min_subnormal_zero \
+  umax_i8_unsigned_wraps umin_i8_unsigned_wraps; do
+  spawn export_and_replay LlvmSubset.Soundness "LlvmSubset.$name" "none"
+done
+for name in quotientPrefix_eq_div quotientAt_eq_div truncatedQuotient_eq_tdiv \
+  subPrefix_eq_sub natSubAt_eq_sub subNatNatFast_eq signedAddFast_eq_add \
+  signedSubFast_eq_sub truncatedRem_eq_tmod signedAdd_eq_add \
+  parityFast_eq_emod2 fastBmod_eq_bmod; do
+  spawn export_and_replay LlvmSubset.Arithmetic "LlvmSubset.$name" "propext, Quot.sound"
+done
+for name in intLe_iff intLt_iff; do
+  spawn export_and_replay LlvmSubset.Arithmetic "LlvmSubset.$name" "propext"
+done
 for name in growScalar growManaged growWhen; do spawn export_and_replay EmittedOwnership "EmittedOwnership.$name"; done
+await_all
+# Semantics mutants [IR-LEAN-SOUNDNESS]: breaking a guard, frame pop check,
+# builder seal consumption or view source liveness check must fail Soundness.lean.
+reject_semantics() {
+  local fault=$1 file=$2 edit=$3 theorem=$4 dir="$out/mutations/sem-$1"
+  rm -rf "$dir" && mkdir -p "$dir/LlvmSubset"
+  ln -sf "$tools/.lake/build/lib/lean/LlvmSubset/"*.olean "$dir/LlvmSubset/"
+  mutate_lean "LlvmSubset/$file" "$edit" "$dir/LlvmSubset/$file"
+  if [[ $file == Runtime.lean ]]; then
+    rm -f "$dir/LlvmSubset/Runtime.olean" "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
+    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$dir" -o "$dir/LlvmSubset/Runtime.olean" "$dir/LlvmSubset/Runtime.lean"
+    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/Exec.olean" LlvmSubset/Exec.lean
+  else
+    rm -f "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Soundness.olean"
+    LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$dir" -o "$dir/LlvmSubset/Exec.olean" "$dir/LlvmSubset/Exec.lean"
+  fi
+  if LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$tools" -o "$dir/LlvmSubset/Soundness.olean" LlvmSubset/Soundness.lean > "$dir/proof.log" 2>&1; then
+    echo "accepted semantics mutant $fault" >&2
+    return 1
+  fi
+  rejected_at "LlvmSubset/Soundness.lean" "$theorem" "$dir/proof.log" ': error' || return 1
+  echo "REJECT $fault at $theorem"
+}
+spawn reject_semantics drop-srem-min-guard Exec.lean 's/if intEq b 0 || (intEq a (Int.negOfNat (2 \^ (bits - 1))) && intEq b (-1)) then/if intEq b 0 then/' srem_i8_min_neg1_is_ub
+spawn reject_semantics drop-frame-pop-check Exec.lean 's/requireFrames entryFrames/let _ := entryFrames; pure ()/' omitted_owner_frame_pop_faults
+spawn reject_semantics drop-builder-seal-kill Runtime.lean 's/killBlk builder/pure ()/' reuse_sealed_builder_faults
+spawn reject_semantics drop-view-source-live Runtime.lean 's/let srcBlk ← liveBlk .useAfterFree backing/let srcBlk ← (fun s => match getBlk s.mem backing with | some b => .ok (b, s) | none => .error .badPointer)/; s/touch backing srcBlk.cells srcBlk.obj/pure ()/' view_read_after_source_release_faults_uaf
 await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach the
 # theorem and be refused there by Lean's kernel.

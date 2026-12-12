@@ -172,17 +172,20 @@ def icmp_cases():
     predicates = ["eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"]
     each(toList(range(0, 10)), compare, lambda n: accepted("0, 1", [f".icmp 2 .{unwrap_or(listGet(predicates, n), '')} (.int 64) 0 1"], ret(2), PAIR))
     expect(compare(10), refused("an icmp whose predicate 10 is outside the subset", PAIR))
+    fpair = ["f64 (f64, f64)", "%a: f64, %b: f64", "other,other"]
+    expect(lean('%0 = "llvm.fcmp"(%a, %b) <{predicate = 1 : i64}> : (f64, f64) -> i1 %1 = "llvm.frem"(%a, %b) : (f64, f64) -> f64 "llvm.return"(%1) : (f64) -> ()', fpair), accepted("0, 1", [".fcmp 2 .oeq .f64 0 1", ".frem 3 .f64 0 1"], ret(3), fpair))
     return expect(lean('%0 = "llvm.icmp"(%a, %b) : (i64, i64) -> i1 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("an icmp without a predicate", PAIR))
 
 
 def constant_cases():
     """Integer, zero and address constants, and the constants outside the subset."""
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 7 : i64}> : () -> i64 %1 = "llvm.mlir.constant"() <{value = -3 : i64}> : () -> i64 %2 = "llvm.mlir.constant"() <{value = 0 : i32}> : () -> i32 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 7", ".const 3 (-3)", ".const 4 0"], ret(3), PAIR))
+    expect(lean('%0 = "llvm.mlir.constant"() <{value = 0.000000e+00 : f64}> : () -> f64 %1 = "llvm.mlir.constant"() <{value = -0.000000e+00 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 (-9223372036854775808)"], ret(0), PAIR))
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 1.5 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
     expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.ptr %1 = "llvm.mlir.zero"() : () -> i64 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 0"], ret(3), PAIR))
     expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.struct<(i64, i64)> "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a zero of an aggregate type", PAIR))
     expect(lean('%0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), refused("symbol @g is not declared in this module", PAIR))
-    return expect(translated('"builtin.module"() ({ "llvm.mlir.global"() <{sym_name = "g", global_type = i64}> ({}) : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): %0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], False, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [ |     .const 1 65536], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | abbrev «global:g» : Int := 65536")
+    return expect(translated('"builtin.module"() ({ "llvm.mlir.global"() <{sym_name = "g", global_type = i64}> ({}) : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): %0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], False, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [.const 1 65536], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | abbrev «global:g» : Int := 65536")
 
 
 def memory_cases():
@@ -192,7 +195,8 @@ def memory_cases():
     expect(lean(one + '%p = "llvm.alloca"(%c) <{alignment = 8 : i64, elem_type = i64}> : (i32) -> !llvm.ptr "llvm.store"(%a, %p) <{alignment = 8 : i64, ordering = 0 : i64}> : (i64, !llvm.ptr) -> () %0 = "llvm.load"(%p) <{alignment = 8 : i64, ordering = 0 : i64}> : (!llvm.ptr) -> i64 ' + RET, PAIR), accepted("0, 1", [".const 2 1", ".alloca 3 (.int 64)", ".store (.int 64) 0 3", ".load 4 (.int 64) 3"], ret(4), PAIR))
     expect(lean(one + '%p = "llvm.alloca"(%c) <{alignment = 8 : i64, elem_type = !llvm.struct<(i64, i8, ptr)>}> : (i32) -> !llvm.ptr %q = "llvm.alloca"(%c) <{alignment = 8 : i64, elem_type = !llvm.array<4 x i64>}> : (i32) -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 1", ".alloca 3 (.struct [(.int 64), (.int 8), .ptr])", ".alloca 4 (.array 4 (.int 64))"], ret(0), PAIR))
     each(["2", "%a"], lambda count: lean(('%c = "llvm.mlir.constant"() <{value = 2 : i32}> : () -> i32 %p = "llvm.alloca"(%c)' if count == "2" else '%p = "llvm.alloca"(%a)') + ' <{alignment = 8 : i64, elem_type = i64}> : (' + ("i32" if count == "2" else "i64") + ') -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), lambda _count: refused("an alloca whose element count is not the constant 1", PAIR))
-    expect(lean('%0 = "llvm.load"(%p) <{alignment = 8 : i64, ordering = 0 : i64}> : (!llvm.ptr) -> f64 "llvm.return"(%p) : (!llvm.ptr) -> ()', pointer), refused("type f64 is outside the subset", pointer))
+    expect(lean('%0 = "llvm.load"(%p) <{alignment = 8 : i64, ordering = 0 : i64}> : (!llvm.ptr) -> f32 "llvm.return"(%p) : (!llvm.ptr) -> ()', pointer), refused("type f32 is outside the subset", pointer))
+    expect(lean('%0 = "llvm.load"(%p) <{alignment = 8 : i64, ordering = 0 : i64}> : (!llvm.ptr) -> f64 "llvm.return"(%p) : (!llvm.ptr) -> ()', pointer), accepted("0", [".load 1 .f64 0"], ret(0), pointer))
     indexed = ["ptr (ptr, i32)", "%p: !llvm.ptr, %i: i32", "ptr,i32"]
     expect(lean('%0 = "llvm.getelementptr"(%p, %i) <{elem_type = !llvm.struct<(i64, i8, ptr)>, noWrapFlags = 0 : i32, rawConstantIndices = array<i32: -2147483648, 1>}> : (!llvm.ptr, i32) -> !llvm.ptr %1 = "llvm.getelementptr"(%p) <{elem_type = i64, noWrapFlags = 0 : i32, rawConstantIndices = array<i32: -3>}> : (!llvm.ptr) -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()', indexed), accepted("0, 1", [".gep 2 (.struct [(.int 64), (.int 8), .ptr]) 0 [.reg 1, .const 1]", ".gep 3 (.int 64) 0 [.const (-3)]"], ret(2), indexed))
     return expect(lean('%0 = "llvm.getelementptr"(%p) <{elem_type = i64, noWrapFlags = 0 : i32}> : (!llvm.ptr) -> !llvm.ptr "llvm.return"(%0) : (!llvm.ptr) -> ()', pointer), refused("a getelementptr without rawConstantIndices", pointer))
@@ -203,6 +207,7 @@ def overflow_cases():
     pair = '%s = "llvm.intr.sadd.with.overflow"(%a, %b) : (i64, i64) -> !llvm.struct<(i64, i1)> '
     each(["sadd", "ssub", "smul"], lambda k: lean('%s = "llvm.intr.' + k + '.with.overflow"(%a, %b) : (i64, i64) -> !llvm.struct<(i64, i1)> %0 = "llvm.extractvalue"(%s) <{position = array<i64: 0>}> : (!llvm.struct<(i64, i1)>) -> i64 %1 = "llvm.extractvalue"(%s) <{position = array<i64: 1>}> : (!llvm.struct<(i64, i1)>) -> i1 ' + RET, PAIR), lambda k: accepted("0, 1", [f".ovf 2 .{k} (.int 64) 0 1", ".extract 3 2 0", ".extract 4 2 1"], ret(3), PAIR))
     expect(lean('%0 = "llvm.intr.smax"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .smax (.int 64) 0 1"], ret(2), PAIR))
+    expect(lean('%0 = "llvm.intr.umax"(%a, %b) : (i64, i64) -> i64 %1 = "llvm.intr.umin"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .umax (.int 64) 0 1", ".bin 3 .umin (.int 64) 0 1"], ret(2), PAIR))
     expect(lean(pair + '%0 = "llvm.extractvalue"(%s) : (!llvm.struct<(i64, i1)>) -> i64 ' + RET, PAIR), refused("an extractvalue without position", PAIR))
     return expect(lean(pair + '%0 = "llvm.extractvalue"(%s) <{position = array<i64>}> : (!llvm.struct<(i64, i1)>) -> i64 ' + RET, PAIR), refused("an extractvalue with empty position", PAIR))
 

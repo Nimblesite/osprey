@@ -97,7 +97,7 @@ theorem view_set (m : Mem) (b : Nat) (old next : Blk) (found : m[b]? = some old)
 structure St where
   mem : Mem
   log : Log
-  frames : List Nat := []
+  frames : List (Nat × Option Nat) := []
   emptyList : Option Nat := none
 
 /-- A state reached only through steps the ownership ledger accepts. -/
@@ -141,37 +141,44 @@ def emptyListSingleton : M Nat := fun s =>
     let next := s.allocated false 0 0 [] (.list [] false false) true
     .ok (b, { next with emptyList := some b })
 
-/-- Membership in a `Nat` list via `Nat.beq` (no `Nat.decEq` proof terms). -/
-def natsContains (x : Nat) : List Nat → Bool
-  | [] => false
-  | h :: t => if Nat.beq h x then true else natsContains x t
-
-/-- Equality on `Nat` lists via `Nat.beq` (no `List.decEq` proof terms). -/
-def natsEq : List Nat → List Nat → Bool
-  | [], [] => true
-  | a :: ar, b :: br => if Nat.beq a b then natsEq ar br else false
+/-- Equality on `Option Nat` via `Nat.beq` (no `DecidableEq` proof terms). -/
+def optNatEq : Option Nat → Option Nat → Bool
+  | none, none => true
+  | some a, some b => Nat.beq a b
   | _, _ => false
 
-/-- Push a live ownership frame onto the active LIFO stack, rejecting duplicate
-    pushes of an already-active frame. -/
-def pushOwnerFrame (frame : Nat) : M Unit := fun s =>
-  if natsContains frame s.frames then .error .doubleFree
-  else .ok ((), { s with frames := frame :: s.frames })
+/-- Membership of frame `x` in the active frame stack via `Nat.beq`. -/
+def framesContains (x : Nat) : List (Nat × Option Nat) → Bool
+  | [] => false
+  | (h, _) :: t => if Nat.beq h x then true else framesContains x t
 
-/-- Pop the innermost ownership frame, requiring exact LIFO match. -/
-def popOwnerFrame (frame : Nat) : M Unit := fun s =>
+/-- Equality on active frame stacks via `Nat.beq`. -/
+def framesEq : List (Nat × Option Nat) → List (Nat × Option Nat) → Bool
+  | [], [] => true
+  | (a, sa) :: ar, (b, sb) :: br =>
+    if Nat.beq a b && optNatEq sa sb then framesEq ar br else false
+  | _, _ => false
+
+/-- Push a live ownership frame and its optional slots buffer onto the LIFO stack,
+    rejecting duplicate pushes of an already-active frame. -/
+def pushOwnerFrame (frame : Nat) (slots : Option Nat) : M Unit := fun s =>
+  if framesContains frame s.frames then .error .doubleFree
+  else .ok ((), { s with frames := (frame, slots) :: s.frames })
+
+/-- Pop the innermost ownership frame, requiring exact LIFO match, and return its slots buffer. -/
+def popOwnerFrame (frame : Nat) : M (Option Nat) := fun s =>
   match s.frames with
-  | top :: rest =>
-    if Nat.beq top frame then .ok ((), { s with frames := rest })
+  | (top, slots) :: rest =>
+    if Nat.beq top frame then .ok (slots, { s with frames := rest })
     else .error .useAfterFree
   | [] => .error .useAfterFree
 
 /-- Snapshot the current active ownership-frame stack. -/
-def currentFrames : M (List Nat) := fun s => .ok (s.frames, s)
+def currentFrames : M (List (Nat × Option Nat)) := fun s => .ok (s.frames, s)
 
 /-- Verify that the returning function popped every ownership frame it pushed. -/
-def requireFrames (expected : List Nat) : M Unit := fun s =>
-  if natsEq s.frames expected then .ok ((), s) else .error .useAfterFree
+def requireFrames (expected : List (Nat × Option Nat)) : M Unit := fun s =>
+  if framesEq s.frames expected then .ok ((), s) else .error .useAfterFree
 
 /-- Direct structural block lookup (avoids `GetElem?` typeclass reduction in
     Osprey's proof kernel, [IR-LEAN-FORCE]). -/
@@ -308,7 +315,8 @@ theorem emptyListSingleton_preserves : Preserves emptyListSingleton := by
     have fresh : view s.mem s.mem.length = dead := by simp [view]
     simp [fresh, step]
 
-theorem pushOwnerFrame_preserves (frame : Nat) : Preserves (pushOwnerFrame frame) := by
+theorem pushOwnerFrame_preserves (frame : Nat) (slots : Option Nat) :
+    Preserves (pushOwnerFrame frame slots) := by
   intro s a next h good
   unfold pushOwnerFrame at h
   split at h
@@ -320,7 +328,8 @@ theorem popOwnerFrame_preserves (frame : Nat) : Preserves (popOwnerFrame frame) 
   unfold popOwnerFrame at h
   cases hFrames : s.frames with
   | nil => rw [hFrames] at h; cases h
-  | cons top rest =>
+  | cons entry rest =>
+    rcases entry with ⟨top, slots⟩
     rw [hFrames] at h
     dsimp only at h
     cases hEq : Nat.beq top frame with
@@ -331,7 +340,8 @@ theorem currentFrames_preserves : Preserves currentFrames := by
   intro s a next h good
   cases h; exact good
 
-theorem requireFrames_preserves (expected : List Nat) : Preserves (requireFrames expected) := by
+theorem requireFrames_preserves (expected : List (Nat × Option Nat)) :
+    Preserves (requireFrames expected) := by
   intro s a next h good
   unfold requireFrames at h
   split at h

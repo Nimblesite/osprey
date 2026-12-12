@@ -74,7 +74,7 @@ def ty(attr) -> Result[str, str]:
                 print(text)
             case Failure(error=m):
                 print(m)
-        match Types.ty(Ir.UnregisteredAttr(text="f64")):
+        match Types.ty(Ir.UnregisteredAttr(text="f32")):
             case Success(value=text):
                 print(text)
             case Failure(error=m):
@@ -88,7 +88,7 @@ def ty(attr) -> Result[str, str]:
     ```
     ```output
     (.struct [(.int 64), .ptr])
-    type f64 is outside the subset
+    type f32 is outside the subset
     ```
     """
     match attr:
@@ -101,7 +101,7 @@ def ty(attr) -> Result[str, str]:
         case Ir.LLVMArrayType(size=size, elt=elt):
             return andThen(ty(elt), lambda inner: Success(value=f"(.array {size} {inner})"))
         case Ir.UnregisteredAttr(text=text):
-            return Failure(error=f"type {text} is outside the subset")
+            return Success(value=".f64") if text == "f64" else Failure(error=f"type {text} is outside the subset")
         case _:
             return Failure(error="an attribute that is not a first-class type")
 

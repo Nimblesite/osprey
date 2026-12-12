@@ -3,6 +3,7 @@
    block transitions), so Lean can evaluate it inside a proof and compile it
    for the differential check against the real binary. -/
 import LlvmSubset.Runtime
+import LlvmSubset.Float64
 namespace LlvmSubset
 
 /-- An integer brought back into `bits` bits, two's complement.
@@ -136,31 +137,35 @@ def asSigned (bits : Nat) (v : Int) : Int :=
 
 /-- A plain signed division faults if LLVM leaves the operation undefined. -/
 def signedDivide (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
-  let a := asSigned bits lhs
-  let b := asSigned bits rhs
-  if intEq b 0 || (intEq a (Int.negOfNat (2 ^ (bits - 1))) && intEq b (-1)) then
-    .error .undefinedDivision
-  else .ok (truncatedQuotient bits a b)
+  if Nat.beq bits 0 then .error .unsupported
+  else
+    forceInt (asSigned bits lhs) fun a =>
+      forceInt (asSigned bits rhs) fun b =>
+        if intEq b 0 || (intEq a (Int.negOfNat (2 ^ (bits - 1))) && intEq b (-1)) then
+          .error .undefinedDivision
+        else .ok (truncatedQuotient bits a b)
 
 /-- Signed remainder (`srem`): faults on zero divisor OR `INT_MIN % -1` (both are LLVM UB). -/
 def signedRem (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
-  let a := asSigned bits lhs
-  let b := asSigned bits rhs
-  if intEq b 0 || (intEq a (Int.negOfNat (2 ^ (bits - 1))) && intEq b (-1)) then
-    .error .undefinedDivision
-  else .ok (truncatedRem bits a b)
+  if Nat.beq bits 0 then .error .unsupported
+  else
+    forceInt (asSigned bits lhs) fun a =>
+      forceInt (asSigned bits rhs) fun b =>
+        if intEq b 0 || (intEq a (Int.negOfNat (2 ^ (bits - 1))) && intEq b (-1)) then
+          .error .undefinedDivision
+        else .ok (truncatedRem bits a b)
 
 /-- Signed saturating addition (`llvm.intr.sadd.sat`) on `bits`-bit signed values. -/
 def signedAddSat (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
   if Nat.beq bits 0 then .error .unsupported
   else
-    let a := asSigned bits lhs
-    let b := asSigned bits rhs
-    let exact := signedAdd a b
-    let half : Nat := 2 ^ (bits - 1)
-    let lo : Int := Int.negOfNat half
-    let hi : Int := Int.ofNat (half - 1)
-    .ok (if intLt exact lo then lo else if intLt hi exact then hi else exact)
+    forceInt (asSigned bits lhs) fun a =>
+      forceInt (asSigned bits rhs) fun b =>
+        forceInt (signedAddFast (bits + 1) a b) fun exact =>
+          forceNat (2 ^ (bits - 1)) fun half =>
+            let lo : Int := Int.negOfNat half
+            let hi : Int := Int.ofNat (half - 1)
+            .ok (if intLt exact lo then lo else if intLt hi exact then hi else exact)
 
 /-- Left shift on `bits`-bit word: `b < 0` or `b >= bits` is LLVM poison. -/
 def shiftLeftBits (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
@@ -195,18 +200,28 @@ def arithShr (bits : Nat) (lhs rhs : Int) : Except Fault Int :=
 def binary (op : BinOp) (bits : Nat) : Val → Val → Except Fault Val
   | .int a, .int b => do
     let exact ← match op with
-      | .add => .ok (signedAdd a b) | .sub => .ok (signedSubFast 65 a b) | .mul => .ok (a * b)
+      | .add => .ok (signedAddFast (bits + 1) a b) | .sub => .ok (signedSubFast (bits + 1) a b) | .mul => .ok (a * b)
       | .and => bitwise (natAnd 64) a b | .or => bitwise (natOr 64) a b
       | .xor => bitwise (natXor 64) a b
       | .shl => shiftLeftBits bits a b
       | .lshr => logicalShr bits a b
       | .ashr => arithShr bits a b
       | .smax =>
-        let sa := asSigned bits a; let sb := asSigned bits b
-        .ok (if intLt sa sb then sb else sa)
+        forceInt (asSigned bits a) fun sa =>
+          forceInt (asSigned bits b) fun sb =>
+            .ok (if intLt sa sb then sb else sa)
       | .smin =>
-        let sa := asSigned bits a; let sb := asSigned bits b
-        .ok (if intLt sa sb then sa else sb)
+        forceInt (asSigned bits a) fun sa =>
+          forceInt (asSigned bits b) fun sb =>
+            .ok (if intLt sa sb then sa else sb)
+      | .umax =>
+        forceInt (unsigned bits a) fun ua =>
+          forceInt (unsigned bits b) fun ub =>
+            .ok (if intLt ua ub then ub else ua)
+      | .umin =>
+        forceInt (unsigned bits a) fun ua =>
+          forceInt (unsigned bits b) fun ub =>
+            .ok (if intLt ua ub then ua else ub)
       | .saddSat => signedAddSat bits a b
       | .sdiv => signedDivide bits a b
       | .srem => signedRem bits a b
@@ -225,11 +240,11 @@ def evalOvf (op : OvfOp) (bits : Nat) : Val → Val → Except Fault Val
     if Nat.beq bits 0 then .error .unsupported
     else
       forceNat (2 ^ (bits - 1)) fun half =>
-        let sa := if Nat.beq bits 1 then -(wrap 1 a) else if inSignedHalf half a then a else wrap bits a
-        let sb := if Nat.beq bits 1 then -(wrap 1 b) else if inSignedHalf half b then b else wrap bits b
-        forceInt (match op with | .sadd => signedAdd sa sb | .ssub => signedSubFast 65 sa sb | .smul => sa * sb) fun exact =>
-          let inRange : Bool := inSignedHalf half exact
-          .ok (.pair (if inRange then exact else wrap bits exact) (!inRange))
+        forceInt (if Nat.beq bits 1 then -(wrap 1 a) else if inSignedHalf half a then a else wrap bits a) fun sa =>
+          forceInt (if Nat.beq bits 1 then -(wrap 1 b) else if inSignedHalf half b then b else wrap bits b) fun sb =>
+            forceInt (match op with | .sadd => signedAddFast (bits + 1) sa sb | .ssub => signedSubFast (bits + 1) sa sb | .smul => sa * sb) fun exact =>
+              let inRange : Bool := inSignedHalf half exact
+              .ok (.pair (if inRange then exact else wrap bits exact) (!inRange))
   | _, _ => .error .unsupported
 
 def extractVal (index : Nat) : Val → Except Fault Val
@@ -307,6 +322,23 @@ def offsetOf (env : Env) (ty : Ty) (base : Nat) (indices : List Index) : Except 
   let at' ← evalIndices env indices
   gep ty p at'
 
+def fcompare (pred : FPred) (left right : Val) : Except Fault Val :=
+  match left, right with
+  | .int a, .int b =>
+    forceNat (f64Bits a) fun ua =>
+      forceNat (f64Bits b) fun ub =>
+        .ok (.int (if f64Compare pred ua ub then 1 else 0))
+  | _, _ => .error .unsupported
+
+def evalFrem (left right : Val) : Except Fault Val :=
+  match left, right with
+  | .int a, .int b =>
+    forceNat (f64Bits a) fun ua =>
+      forceNat (f64Bits b) fun ub =>
+        forceNat (f64Rem ua ub) fun r =>
+          .ok (.int (f64ToWord r))
+  | _, _ => .error .unsupported
+
 /-- An instruction that only computes: the registers after it. Each case is
     one small definition, because the kernel copies the whole body of every
     definition it opens ([IR-LEAN-FORCE]). -/
@@ -318,6 +350,8 @@ def execPure (env : Env) : Instr → Except Fault Env
   | .ovf dst op ty left right => bound env dst (ofTwo env left right (evalOvf op ty.bits))
   | .extract dst agg index => bound env dst (evalOp env agg >>= extractVal index)
   | .icmp dst pred ty left right => bound env dst (ofTwo env left right (compare pred ty.bits))
+  | .fcmp dst pred _ left right => bound env dst (ofTwo env left right (fcompare pred))
+  | .frem dst _ left right => bound env dst (ofTwo env left right evalFrem)
   | .select dst condition whenTrue whenFalse => bound env dst (selected env condition whenTrue whenFalse)
   | _ => .error .unsupported
 
@@ -367,7 +401,7 @@ def execInstr (callFn : CallFn) (fuel : Nat) (env : Env) : Instr → M Env
 /-- Whether `instr` can change the state. One that cannot hands on the state
     it was given, which is already data ([IR-LEAN-FORCE]). -/
 def Instr.changesState : Instr → Bool
-  | .const .. | .gep .. | .cast .. | .bin .. | .ovf .. | .extract .. | .icmp .. | .select .. => false
+  | .const .. | .gep .. | .cast .. | .bin .. | .ovf .. | .extract .. | .icmp .. | .fcmp .. | .frem .. | .select .. => false
   | _ => true
 
 /-- An instruction that cannot change the state is exactly one that only

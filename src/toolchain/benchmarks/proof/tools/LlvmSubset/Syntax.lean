@@ -9,6 +9,7 @@ namespace LlvmSubset
 /-- First-class types, needed for sizes and `getelementptr` offsets. -/
 inductive Ty where
   | int (bits : Nat)
+  | f64
   | ptr
   | struct (fields : List Ty)
   | array (count : Nat) (elem : Ty)
@@ -28,7 +29,7 @@ inductive CastOp where
   deriving Repr
 
 inductive BinOp where
-  | add | sub | mul | and | or | xor | shl | lshr | ashr | smax | smin | saddSat | sdiv | srem
+  | add | sub | mul | and | or | xor | shl | lshr | ashr | smax | smin | umax | umin | saddSat | sdiv | srem
   deriving Repr
 
 /-- Signed arithmetic with overflow intrinsics (`llvm.intr.s{add,sub,mul}.with.overflow`). -/
@@ -43,6 +44,12 @@ inductive RmwOp where
 
 inductive Pred where
   | eq | ne | slt | sle | sgt | sge | ult | ule | ugt | uge
+  deriving Repr
+
+/-- IEEE-754 floating-point comparison predicates (`llvm.fcmp`, numbers 0..15). -/
+inductive FPred where
+  | ffalse | oeq | ogt | oge | olt | ole | one | ord
+  | ueq | ugt | uge | ult | ule | une | uno | ftrue
   deriving Repr
 
 /-- The runtime entry points the model gives a meaning to. A call to anything
@@ -101,6 +108,8 @@ inductive Instr where
   | ovf (dst : Nat) (op : OvfOp) (ty : Ty) (left right : Nat)
   | extract (dst : Nat) (agg : Nat) (index : Nat)
   | icmp (dst : Nat) (pred : Pred) (ty : Ty) (left right : Nat)
+  | fcmp (dst : Nat) (pred : FPred) (ty : Ty) (left right : Nat)
+  | frem (dst : Nat) (ty : Ty) (left right : Nat)
   | select (dst : Nat) (condition whenTrue whenFalse : Nat)
   /-- `atomicrmw`: one indivisible read-modify-write of the word at `pointer`
       ([IR-LEAN-ATOMIC]). `dst` is the word as it was. -/
@@ -150,6 +159,7 @@ mutual
   def Ty.align : Ty → Nat
     | .int bits =>
       if Nat.ble bits 8 then 1 else if Nat.ble bits 16 then 2 else if Nat.ble bits 32 then 4 else 8
+    | .f64 => 8
     | .ptr => 8
     | .struct fields => Ty.alignAll fields
     | .array _ elem => elem.align
@@ -175,6 +185,7 @@ mutual
   def Ty.size : Ty → Nat
     | .int bits =>
       if Nat.ble bits 8 then 1 else if Nat.ble bits 16 then 2 else if Nat.ble bits 32 then 4 else 8
+    | .f64 => 8
     | .ptr => 8
     | .struct fields => roundUp (Ty.endOf fields 0) (Ty.alignAll fields)
     | .array count elem => count * elem.size

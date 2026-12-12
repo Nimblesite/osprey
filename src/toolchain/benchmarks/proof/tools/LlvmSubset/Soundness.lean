@@ -1,7 +1,7 @@
 /- [IR-LEAN-SOUNDNESS] Regression theorems pinning LLVM Language Reference and
    Osprey C-runtime semantics inside `LlvmSubset` (checked on every build, zero
    axioms, zero `sorry`). Covers every audit defect from `error-model.md`. -/
-import LlvmSubset.Ledger
+import LlvmSubset.Exec
 namespace LlvmSubset
 
 /-! ### 1. LLVM integer UB, poison shifts, bit-width normalization & casts -/
@@ -51,6 +51,9 @@ theorem evalOvf_i8_wraps_operands :
 theorem evalOvf_i8_overflows :
     evalOvf .sadd 8 (.int 127) (.int 1) = .ok (.pair (-128) true) := rfl
 
+theorem evalOvf_ssub_i72_wide :
+    evalOvf .ssub 72 (.int (2 ^ 70)) (.int 1) = .ok (.pair (2 ^ 70 - 1) false) := rfl
+
 theorem compare_slt_i8_wraps_operands :
     compare .slt 8 (.int 255) (.int 1) = .ok (.int 1) := rfl
 
@@ -82,6 +85,49 @@ theorem balanced_owner_frame_succeeds :
 
 theorem omitted_owner_frame_pop_faults :
     (match runFn ⟨[leakedFrameFn]⟩ 4 0 [] St.empty with | .error e => some e | .ok _ => none)
+      = some .useAfterFree := rfl
+
+private def validSlotsFrameFn : Func := ⟨[
+  ⟨[], [
+    .alloca 0 (.int 64),
+    .alloca 1 (.array 2 .ptr),
+    .const 2 2,
+    .call none (.ext .__osprey_owner_frame_push) [0, 1, 2],
+    .call none (.ext .__osprey_owner_frame_pop) [0]
+  ], .ret (some 2)⟩
+]⟩
+
+private def oobSlotsFrameFn : Func := ⟨[
+  ⟨[], [
+    .alloca 0 (.int 64),
+    .alloca 1 .ptr,
+    .const 2 2,
+    .call none (.ext .__osprey_owner_frame_push) [0, 1, 2],
+    .call none (.ext .__osprey_owner_frame_pop) [0]
+  ], .ret (some 2)⟩
+]⟩
+
+private def wrongLifoPopFn : Func := ⟨[
+  ⟨[], [
+    .alloca 0 (.int 64),
+    .alloca 1 (.int 64),
+    .const 2 0,
+    .call none (.ext .__osprey_owner_frame_push) [0, 2, 2],
+    .call none (.ext .__osprey_owner_frame_push) [1, 2, 2],
+    .call none (.ext .__osprey_owner_frame_pop) [0]
+  ], .ret (some 2)⟩
+]⟩
+
+theorem valid_slots_owner_frame_succeeds :
+    (match runFn ⟨[validSlotsFrameFn]⟩ 4 0 [] St.empty with | .ok (v, _) => some v | .error _ => none)
+      = some (.int 2) := rfl
+
+theorem oob_slots_owner_frame_faults :
+    (match runFn ⟨[oobSlotsFrameFn]⟩ 4 0 [] St.empty with | .error e => some e | .ok _ => none)
+      = some .outOfBounds := rfl
+
+theorem wrong_lifo_owner_frame_pop_faults :
+    (match runFn ⟨[wrongLifoPopFn]⟩ 4 0 [] St.empty with | .error e => some e | .ok _ => none)
       = some .useAfterFree := rfl
 
 /-! ### 3. C-faithful list lifetimes: immortal empty, builder seal, drop alias, view UAF -/
@@ -169,6 +215,39 @@ theorem view_read_after_source_release_faults_uaf :
     (match runFn ⟨[viewAfterSourceFreedFn]⟩ 6 0 [] St.empty with | .error e => some e | .ok _ => none)
       = some .useAfterFree := rfl
 
+private def appendEmptyTwiceFn : Func := ⟨[
+  ⟨[], [
+    .const 0 1,
+    .const 1 2,
+    .const 2 0,
+    .call (some 3) (.ext .osprey_list_empty) [],
+    .call (some 4) (.ext .osprey_list_append_of) [3, 0, 2],
+    .call (some 5) (.ext .osprey_list_append_of) [3, 1, 2],
+    .call none (.ext .osp_release) [4],
+    .call none (.ext .osp_release) [5]
+  ], .ret (some 0)⟩
+]⟩
+
+theorem append_empty_singleton_twice_succeeds :
+    (match runFn ⟨[appendEmptyTwiceFn]⟩ 6 0 [] St.empty with
+     | .ok (v, after) => some (v, (after.mem.filter fun b => b.heap && b.live).length)
+     | .error _ => none) = some (.int 1, 0) := rfl
+
+private def mismatchedBuilderPushFn : Func := ⟨[
+  ⟨[], [
+    .const 0 0,
+    .const 1 1,
+    .const 2 7,
+    .call (some 3) (.ext .osprey_list_builder_new_of) [0],
+    .call none (.ext .osprey_list_builder_push_of) [3, 2, 0],
+    .call none (.ext .osprey_list_builder_push_of) [3, 2, 1]
+  ], .ret (some 0)⟩
+]⟩
+
+theorem builder_push_mismatched_managed_faults :
+    (match runFn ⟨[mismatchedBuilderPushFn]⟩ 6 0 [] St.empty with | .error e => some e | .ok _ => none)
+      = some .badArguments := rfl
+
 /-! ### 4. Byte-range store overlap invalidation (both directions) & adjacent preservation -/
 
 private def narrowInsideWideFn : Func := ⟨[
@@ -218,5 +297,58 @@ private def adjacentBytesFn : Func := ⟨[
 theorem store_adjacent_i8_preserves_neighbor :
     (match runFn ⟨[adjacentBytesFn]⟩ 4 0 [] St.empty with | .ok (v, _) => some v | .error _ => none)
       = some (.int 11) := rfl
+
+/-! ### 5. Bit-exact IEEE-754 binary64 `fcmp` and `frem` ([IR-LEAN-FLOAT64]) -/
+
+theorem fcmp_oeq_pos_neg_zero :
+    fcompare .oeq (.int 0) (.int (-9223372036854775808)) = .ok (.int 1) := rfl
+
+theorem fcmp_oeq_nan_false :
+    fcompare .oeq (.int 9221120237041090560) (.int 9221120237041090560) = .ok (.int 0) := rfl
+
+theorem fcmp_oeq_nonzero_false :
+    fcompare .oeq (.int 4620130267728707584) (.int 0) = .ok (.int 0) := rfl
+
+theorem frem_pos_exact :
+    evalFrem (.int 4620130267728707584) (.int 4611686018427387904)
+      = .ok (.int 4609434218613702656) := rfl
+
+theorem frem_neg_preserves_sign :
+    evalFrem (.int (-4603241769126068224)) (.int 4611686018427387904)
+      = .ok (.int (-4613937818241073152)) := rfl
+
+theorem frem_by_zero_is_nan :
+    evalFrem (.int 4620130267728707584) (.int 0) = .ok (.int 9221120237041090560) := rfl
+
+theorem frem_exact_multiple_neg_zero :
+    evalFrem (.int (-4604930618986332160)) (.int 4613937818241073152)
+      = .ok (.int (-9223372036854775808)) := rfl
+
+theorem frem_inf_divisor_keeps_dividend :
+    evalFrem (.int 4620130267728707584) (.int 9218868437227405312)
+      = .ok (.int 4620130267728707584) := rfl
+
+theorem frem_neg_inf_divisor_keeps_neg_dividend :
+    evalFrem (.int (-4603241769126068224)) (.int (-4503599627370496))
+      = .ok (.int (-4603241769126068224)) := rfl
+
+theorem frem_inf_dividend_is_nan :
+    evalFrem (.int 9218868437227405312) (.int 4611686018427387904)
+      = .ok (.int 9221120237041090560) := rfl
+
+theorem frem_subnormal_exact :
+    evalFrem (.int 7) (.int 3) = .ok (.int 1) := rfl
+
+theorem frem_normal_to_subnormal_exact :
+    evalFrem (.int 4503599627370498) (.int 4503599627370496) = .ok (.int 2) := rfl
+
+theorem frem_huge_over_min_subnormal_zero :
+    evalFrem (.int 9214364837600034816) (.int 1) = .ok (.int 0) := rfl
+
+theorem umax_i8_unsigned_wraps :
+    binary .umax 8 (.int (-1)) (.int 1) = .ok (.int (-1)) := rfl
+
+theorem umin_i8_unsigned_wraps :
+    binary .umin 8 (.int (-1)) (.int 1) = .ok (.int 1) := rfl
 
 end LlvmSubset

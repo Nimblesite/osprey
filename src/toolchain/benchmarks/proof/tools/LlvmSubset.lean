@@ -1,6 +1,7 @@
 import LlvmSubset.Syntax
 import LlvmSubset.Memory
 import LlvmSubset.Force
+import LlvmSubset.Float64
 import LlvmSubset.Runtime
 import LlvmSubset.Exec
 import LlvmSubset.Ledger

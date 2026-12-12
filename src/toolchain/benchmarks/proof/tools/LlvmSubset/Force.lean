@@ -111,13 +111,14 @@ def forceLogHead : Log → (Log → β) → β
     forceNat address fun address => forceAction action fun action =>
       k ((address, action) :: rest)
 
-def forceNats : List Nat → (List Nat → β) → β
-  | [], k => k []
-  | n :: rest, k => forceNat n fun n => forceNats rest fun rest => k (n :: rest)
-
 def forceOptNat : Option Nat → (Option Nat → β) → β
   | none, k => k none
   | some n, k => forceNat n fun n => k (some n)
+
+def forceFrames : List (Nat × Option Nat) → (List (Nat × Option Nat) → β) → β
+  | [], k => k []
+  | (f, s) :: rest, k =>
+    forceNat f fun f => forceOptNat s fun s => forceFrames rest fun rest => k ((f, s) :: rest)
 
 def forceMemLight : Mem → (Mem → β) → β
   | [], k => k []
@@ -127,7 +128,7 @@ def forceSt (s : St) (k : St → β) : β :=
   match s with
   | ⟨mem, log, frames, emptyList⟩ =>
     forceMemLight mem fun mem => forceLogHead log fun log =>
-      forceNats frames fun frames => forceOptNat emptyList fun emptyList =>
+      forceFrames frames fun frames => forceOptNat emptyList fun emptyList =>
         k ⟨mem, log, frames, emptyList⟩
 
 theorem forceNat_eq (n : Nat) (k : Nat → β) : forceNat n k = k n := by
@@ -195,13 +196,15 @@ theorem forceLogHead_eq (log : Log) (k : Log → β) : forceLogHead log k = k lo
   | nil => rfl
   | cons head rest => cases head; simp [forceLogHead, forceNat_eq, forceAction_eq]
 
-theorem forceNats_eq (ns : List Nat) : ∀ k : List Nat → β, forceNats ns k = k ns := by
-  induction ns with
-  | nil => intro k; rfl
-  | cons head rest ih => intro k; simp [forceNats, forceNat_eq, ih]
-
 theorem forceOptNat_eq (o : Option Nat) (k : Option Nat → β) : forceOptNat o k = k o := by
   cases o <;> simp [forceOptNat, forceNat_eq]
+
+theorem forceFrames_eq (fs : List (Nat × Option Nat)) :
+    ∀ k : List (Nat × Option Nat) → β, forceFrames fs k = k fs := by
+  induction fs with
+  | nil => intro k; rfl
+  | cons head rest ih =>
+    intro k; cases head; simp [forceFrames, forceNat_eq, forceOptNat_eq, ih]
 
 theorem forceMemLight_eq (mem : Mem) : ∀ k : Mem → β, forceMemLight mem k = k mem := by
   induction mem with
@@ -210,7 +213,7 @@ theorem forceMemLight_eq (mem : Mem) : ∀ k : Mem → β, forceMemLight mem k =
 
 theorem forceSt_eq (s : St) (k : St → β) : forceSt s k = k s := by
   cases s
-  simp [forceSt, forceMemLight_eq, forceLogHead_eq, forceNats_eq, forceOptNat_eq]
+  simp [forceSt, forceMemLight_eq, forceLogHead_eq, forceFrames_eq, forceOptNat_eq]
 
 /-- `m`, with the state it leaves brought to normal form. -/
 def settled {α : Type} (m : M α) : M α := fun s =>

@@ -177,7 +177,7 @@ def appendTo (source : Nat) (v : Val) (managed : Bool) : M Val := do
   let blk ← liveBlk .useAfterFree source
   match blk.obj with
   | .list elems _ false => do
-    touch source blk.cells (.list elems managed true)
+    if !blk.immortal then touch source blk.cells (.list elems managed true) else pure ()
     let b ← allocBlk true 0 0 [] (.list (elems ++ [v]) managed false)
     pure (.ptr b 0)
   | .list _ _ true => fault .movedFrom
@@ -270,9 +270,11 @@ def builderPush (builder : Nat) (v : Val) (retainElem : Bool) (latch : Option Bo
   match blk.obj with
   | .builder elems managed => do
     let nextManaged := latch.getD managed
-    if retainElem && nextManaged then retainVal v else pure ()
-    touch builder blk.cells (.builder (elems ++ [v]) nextManaged)
-    pure (.int 0)
+    if !elems.isEmpty && nextManaged != managed then fault .badArguments
+    else do
+      if retainElem && nextManaged then retainVal v else pure ()
+      touch builder blk.cells (.builder (elems ++ [v]) nextManaged)
+      pure (.int 0)
   | _ => fault .badPointer
 
 /-- `osprey_list_builder_seal`: consumes and frees the builder (so reusing it
@@ -329,20 +331,22 @@ def pushFrameCall (frame : Nat) (slots : Val) (count : Int) : M Val := do
   else if intLt 0 count then
     match slots with
     | .ptr slotsBlk 0 => do
-      let _ ← liveBlk .useAfterFree slotsBlk
-      pushOwnerFrame frame
-      pure (.int 0)
+      let sb ← liveBlk .useAfterFree slotsBlk
+      if Nat.ble (count.toNat * 8) sb.size then do
+        pushOwnerFrame frame (some slotsBlk)
+        pure (.int 0)
+      else fault .outOfBounds
     | _ => fault .badPointer
   else do
-    pushOwnerFrame frame
+    pushOwnerFrame frame none
     pure (.int 0)
 
-/-- `__osprey_owner_frame_pop(frame)`: verifies `frame` is live and matches the
-    innermost active ownership frame on the LIFO stack. -/
 def popFrameCall (frame : Nat) : M Val := do
   let _ ← liveBlk .useAfterFree frame
-  popOwnerFrame frame
-  pure (.int 0)
+  let slotsOpt ← popOwnerFrame frame
+  match slotsOpt with
+  | some slotsBlk => do let _ ← liveBlk .useAfterFree slotsBlk; pure (.int 0)
+  | none => pure (.int 0)
 
 def extAlloc : List Val → M Val
   | [.int size] => allocated size 0 []

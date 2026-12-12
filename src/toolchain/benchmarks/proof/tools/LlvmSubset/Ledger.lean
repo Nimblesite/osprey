@@ -19,7 +19,7 @@ macro "preserve" : tactic => `(tactic| repeat (first
   | with_reducible exact Preserves.lift _
   | with_reducible exact allocBlk_preserves _ _ _ _ _
   | with_reducible exact emptyListSingleton_preserves
-  | with_reducible exact pushOwnerFrame_preserves _
+  | with_reducible exact pushOwnerFrame_preserves _ _
   | with_reducible exact popOwnerFrame_preserves _
   | with_reducible exact currentFrames_preserves
   | with_reducible exact requireFrames_preserves _
@@ -159,7 +159,42 @@ theorem resolveList_preserves (source : Nat) : Preserves (resolveList source) :=
 
 theorem appendTo_preserves (source : Nat) (v : Val) (managed : Bool) :
     Preserves (appendTo source v managed) := by
-  unfold appendTo; preserve
+  unfold appendTo
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro blk
+  cases blk.obj with
+  | list elems m handed =>
+    cases handed with
+    | true => exact Preserves.fault _
+    | false =>
+      dsimp only
+      split
+      · apply Preserves.bind (touch_preserves _ _ _)
+        intro _
+        apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
+        intro _
+        exact Preserves.pure _
+      · apply Preserves.bind (Preserves.pure _)
+        intro _
+        apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
+        intro _
+        exact Preserves.pure _
+  | listView backing skip =>
+    dsimp only
+    apply Preserves.bind (liveBlk_preserves _ _)
+    intro srcBlk
+    cases srcBlk.obj with
+    | list elems m h =>
+      dsimp only
+      apply Preserves.bind (touch_preserves _ _ _)
+      intro _
+      apply Preserves.bind (touch_preserves _ _ _)
+      intro _
+      apply Preserves.bind (allocBlk_preserves _ _ _ _ _)
+      intro _
+      exact Preserves.pure _
+    | _ => exact Preserves.fault _
+  | _ => exact Preserves.fault _
 
 theorem lengthOf_preserves (source : Nat) : Preserves (lengthOf source) := by
   have resolved := resolveList_preserves
@@ -192,16 +227,18 @@ theorem builderPush_preserves (builder : Nat) (v : Val) (retainElem : Bool) (lat
   | builder elems managed =>
     dsimp only
     split
-    · apply Preserves.bind (retainVal_preserves v)
-      intro _
-      apply Preserves.bind (touch_preserves _ _ _)
-      intro _
-      exact Preserves.pure _
-    · apply Preserves.bind (Preserves.pure _)
-      intro _
-      apply Preserves.bind (touch_preserves _ _ _)
-      intro _
-      exact Preserves.pure _
+    · exact Preserves.fault _
+    · split
+      · apply Preserves.bind (retainVal_preserves v)
+        intro _
+        apply Preserves.bind (touch_preserves _ _ _)
+        intro _
+        exact Preserves.pure _
+      · apply Preserves.bind (Preserves.pure _)
+        intro _
+        apply Preserves.bind (touch_preserves _ _ _)
+        intro _
+        exact Preserves.pure _
   | _ => exact Preserves.fault _
 
 theorem builderSeal_preserves (builder : Nat) : Preserves (builderSeal builder) := by
@@ -279,18 +316,30 @@ theorem pushFrameCall_preserves (frame : Nat) (slots : Val) (count : Int) :
         cases off with
         | zero =>
           apply Preserves.bind (liveBlk_preserves _ _)
-          intro _
-          apply Preserves.bind (pushOwnerFrame_preserves _)
-          intro _
-          exact Preserves.pure _
+          intro sb
+          split
+          · apply Preserves.bind (pushOwnerFrame_preserves _ _)
+            intro _
+            exact Preserves.pure _
+          · exact Preserves.fault _
         | succ _ => exact Preserves.fault _
       | _ => exact Preserves.fault _
-    · apply Preserves.bind (pushOwnerFrame_preserves _)
+    · apply Preserves.bind (pushOwnerFrame_preserves _ _)
       intro _
       exact Preserves.pure _
 
 theorem popFrameCall_preserves (frame : Nat) : Preserves (popFrameCall frame) := by
-  unfold popFrameCall; preserve
+  unfold popFrameCall
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro _
+  apply Preserves.bind (popOwnerFrame_preserves _)
+  intro slotsOpt
+  cases slotsOpt with
+  | some slotsBlk =>
+    apply Preserves.bind (liveBlk_preserves _ _)
+    intro _
+    exact Preserves.pure _
+  | none => exact Preserves.pure _
 
 theorem tryGetAt_preserves (source : Nat) (idx : Int) (out : Val) :
     Preserves (tryGetAt source idx out) := by
