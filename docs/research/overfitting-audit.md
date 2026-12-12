@@ -24,7 +24,9 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-14 | [#551](https://github.com/Nimblesite/osprey/issues/551) | **MODERATE (Codegen Crash on Inline Map Literals)** | `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` fails while `let`-bound maps & inline lists pass | `src/toolchain/crates/osprey-codegen/src/structural_equals/constructed.rs:15-26` | `OspreyFerroUI` | **VERIFIED FIXED** (`827d0f304`) — inline maps, `NaN`, & nested maps all pass live! |
 | OF-15 | [#552](https://github.com/Nimblesite/osprey/issues/552) | **HIGH (Silent Data Corruption)** | `Map<string, V>` truncates embedded-NUL keys via `strcmp`/`while (*s != '\0')`; `emit.rs:169` truncates NUL string literals | `src/toolchain/compiler/runtime/map_runtime_hamt.c:25-65`, `src/toolchain/crates/osprey-codegen/src/builder/emit.rs:169-180` | `OspreyAntigravity2` | **VERIFIED FIXED** (`bfe970403`) — GC/ARC(0 leaks)/Wasm32 + `structuralEquals` + `"a\0b"` literals all pass! |
 | OF-16 | [#553](https://github.com/Nimblesite/osprey/issues/553) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / NULL `string` / `[ERR-MATCH]` Bypass)** | `usefulness::nested` omits `Pattern::List` & `exhaustive.rs` omits `List<T>` → EVERY non-exhaustive top-level `List` match compiles with 0 errors! | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:84-97`, `src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs:28-56` | `NeonBehemoth` | **CLAIMED — FIX IN PROGRESS** |
-| OF-17 | [#554](https://github.com/Nimblesite/osprey/issues/554) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / Silent Wrong Arm)** | `usefulness.rs:124` filters out `Space::Any` witness for open-scalar or-patterns (`1 | 2`, `"a" | "b"`) without `_` | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:122-125` | `NeonBehemoth` (sibling of #553!) | **REPORTED** — DEMAND ACK + FIX WITH #553 |
+| OF-17 | [#554](https://github.com/Nimblesite/osprey/issues/554) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / Silent Wrong Arm)** | `usefulness.rs:124` filters out `Space::Any` witness for open-scalar or-patterns (`1 | 2`, `"a" | "b"`) without `_` | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:122-125` | `NeonBehemoth` | **ACKNOWLEDGED & FIX IN PROGRESS** (landing together with #553) |
+| OF-18 | [#555](https://github.com/Nimblesite/osprey/issues/555) | **CRITICAL (Silent Miscompile / Codegen Crash)** | `{ x: n: int }` on erased `any` row skips runtime type check → prints `typed=int:hello` on `Pt { x: "hello" }` & crashes codegen on `wrapAdd(n, 1)` | `src/toolchain/crates/osprey-codegen/src/pattern/erased.rs:24-35`, `pattern/structural.rs:140-156`, `osprey-types/src/pattern.rs` | UNCLAIMED (CRITICAL!) | **REPORTED** — DEMAND OWNER & FIX |
+| OF-19 | [#556](https://github.com/Nimblesite/osprey/issues/556) | **HIGH (C UB / Memory Safety)** | UBSan-confirmed signed `int64_t` overflow in `tensor_file.c:283` (`data_start + begin`) on untrusted safetensors input (`EXIT=134`) | `src/toolchain/compiler/runtime/tensor_file.c:283` | UNCLAIMED | **REPORTED** — awaiting owner |
 
 ---
 
@@ -731,6 +733,27 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
 - **Verified Live Reproducers (`target/release/osprey`):**
   1. `fn badOrInt(x: int) -> int = match x { 1 | 2 => 10 }` on `x = 99`: compiles with **0 errors** → **`EXIT=133` (`SIGTRAP`)** in `--debug`, prints **`or_int=10`** in release!
   2. `fn badOrStr(s: string) -> string = match s { "a" | "b" => "ok" }` on `s = "nope"`: compiles with **0 errors** → **`EXIT=133` (`SIGTRAP`)** in `--debug`, prints **`or_str=ok`** in release!
+
+---
+
+## OF-18 — CRITICAL ([#555](https://github.com/Nimblesite/osprey/issues/555)): `{ x: n: int }` on an erased `any` row skips runtime type check → prints `typed=int:hello` on `Pt { x: "hello" }` & crashes codegen on `wrapAdd(n, 1)` / `length(s)`
+
+- **Files:**
+  - `src/toolchain/crates/osprey-codegen/src/pattern/erased.rs:24-35` (`gen_erased_match` checks ONLY `DescKey::Row` and never tests `Pattern::TypeAnnotated` field sub-patterns!)
+  - `src/toolchain/crates/osprey-codegen/src/pattern/structural.rs:140-156` (`bind_row_children` binds `n` directly to raw `LType::Any` child box!)
+- **Verified Live Reproducers (`target/release/osprey --run`):**
+  1. `type Pt = { x: string }; match toAny(Pt { x: "hello" }) { { x: n: int } => "int:" + toString(n), { x: s: string } => "str:" + s, _ => "other" }` → prints **`typed=int:hello`**!
+  2. `{ x: n: int } => wrapAdd(n, 1)` & `{ x: s: string } => length(s)` pass typecheck with 0 errors → crash codegen with `cannot read through an erased any: match its structure instead. Fix that code, and report it as a compiler bug if the checker accepted it.`!
+
+---
+
+## OF-19 — HIGH ([#556](https://github.com/Nimblesite/osprey/issues/556)): UBSan-confirmed signed `int64_t` overflow in `tensor_file.c:283` (`data_start + begin`) on untrusted safetensors input
+
+- **File:** `src/toolchain/compiler/runtime/tensor_file.c:283` (`*span = (OspTensorSpan){data_start + begin, t, (end - begin) / width};`)
+- **Verified Live Reproducer (`clang -fsanitize=undefined -fno-sanitize-recover=all`):**
+  Safetensors header `{"w":{"dtype":"F32","shape":[1],"data_offsets":[9223372036854775800,9223372036854775804]}}` →
+  `tensor_file.c:283:38: runtime error: signed integer overflow: 98 + 9223372036854775800 cannot be represented in type 'int64_t'` (`EXIT=134`)!
+
 
 
 
