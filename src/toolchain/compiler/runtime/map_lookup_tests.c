@@ -61,6 +61,59 @@ void test_keys_equal_strings(void) {
   CHECK(osprey_map_keys_equal(KS, skey(""), 0) == 0);
   CHECK(osprey_map_keys_equal(KS, 0, skey("\xff")) == 0);
   CHECK(osprey_map_keys_equal(KS, 0, 0) == 1);
+
+  /* [PORT-STRING-NUL-KEYS] Embedded NUL bytes in OSP_MEM_STRING keys must not
+     truncate hashing, equality, or HAMT storage (OF-15, #552). */
+  char *k1 = osp_alloc_tagged(4, OSP_MEM_STRING);
+  char *k1_dup = osp_alloc_tagged(4, OSP_MEM_STRING);
+  char *k2 = osp_alloc_tagged(4, OSP_MEM_STRING);
+  char *k_short = osp_alloc_tagged(2, OSP_MEM_STRING);
+  char *k_nul1 = osp_alloc_tagged(2, OSP_MEM_STRING);
+  char *k_nul2 = osp_alloc_tagged(3, OSP_MEM_STRING);
+  memcpy(k1, "a\0b", 4);
+  memcpy(k1_dup, "a\0b", 4);
+  memcpy(k2, "a\0c", 4);
+  memcpy(k_short, "a", 2);
+  memcpy(k_nul1, "\0", 2);
+  memcpy(k_nul2, "\0\0", 3);
+  CHECK(osprey_map_keys_equal(KS, skey(k1), skey(k1_dup)) == 1);
+  CHECK(osprey_map_hash_key(KS, skey(k1)) == osprey_map_hash_key(KS, skey(k1_dup)));
+  CHECK(osprey_map_keys_equal(KS, skey(k1), skey(k2)) == 0);
+  CHECK(osprey_map_keys_equal(KS, skey(k1), skey(k_short)) == 0);
+  CHECK(osprey_map_keys_equal(KS, skey(k1), skey("a")) == 0);
+  CHECK(osprey_map_keys_equal(KS, skey(k_nul1), skey(k_nul2)) == 0);
+  CHECK(osprey_map_keys_equal(KS, skey(k_nul1), skey("")) == 0);
+  OspreyMap *m0 = osprey_map_new(KS);
+  OspreyMap *m1 = osprey_map_set(m0, skey(k1), 11);
+  OspreyMap *m2 = osprey_map_set(m1, skey(k2), 22);
+  OspreyMap *m3 = osprey_map_set(m2, skey(k_short), 33);
+  OspreyMap *m4 = osprey_map_set(m3, skey(k_nul1), 44);
+  OspreyMap *m5 = osprey_map_set(m4, skey(k_nul2), 55);
+  CHECK(osprey_map_length(m5) == 5);
+  int64_t out = 0;
+  CHECK(osprey_map_try_get(m5, skey(k1_dup), &out) == 1 && out == 11);
+  CHECK(osprey_map_try_get(m5, skey(k2), &out) == 1 && out == 22);
+  CHECK(osprey_map_try_get(m5, skey("a"), &out) == 1 && out == 33);
+  CHECK(osprey_map_try_get(m5, skey(k_nul1), &out) == 1 && out == 44);
+  CHECK(osprey_map_try_get(m5, skey(k_nul2), &out) == 1 && out == 55);
+  CHECK(osprey_map_try_get(m5, skey(""), &out) == 0);
+  OspreyMap *m6 = osprey_map_remove(m5, skey(k1_dup));
+  CHECK(osprey_map_length(m6) == 4);
+  CHECK(osprey_map_try_get(m6, skey(k1), &out) == 0);
+  CHECK(osprey_map_try_get(m6, skey(k2), &out) == 1 && out == 22);
+  osp_release(m6);
+  osp_release(m5);
+  osp_release(m4);
+  osp_release(m3);
+  osp_release(m2);
+  osp_release(m1);
+  osp_release(m0);
+  osp_release(k1);
+  osp_release(k1_dup);
+  osp_release(k2);
+  osp_release(k_short);
+  osp_release(k_nul1);
+  osp_release(k_nul2);
 }
 /* [TYPE-MAP] INT and BOOL equality is ==, over the limits; the unknown key
    type compares with == too, so its total hash collision still tells keys

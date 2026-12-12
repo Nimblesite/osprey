@@ -11,14 +11,11 @@
 
 #include <ctype.h>
 #include <float.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include <stdarg.h>
-#include <stdio.h>
-
 #include "float_spelling.h"
 #include "utf8_encode.h"
 #include "string_runtime.h"
@@ -39,13 +36,17 @@ char *osp_string_dup_internal(const char *s, size_t n) {
     return out;
 }
 
+/* [PORT-STRING-NUL-CODEGEN] Materialize a byte slice with exact length metadata. */
+char *osp_string_from_bytes(const char *s, int64_t len) {
+    return (s && len >= 0) ? osp_string_dup_internal(s, (size_t)len) : osp_string_empty_internal();
+}
+
 /* [IOS-HOST-IMPORTS] Copy borrowed host text into the selected managed backend. */
 char *osp_host_string_copy(const char *s) {
     return s ? osp_string_dup_internal(s, (size_t)osp_strlen(s)) : NULL;
 }
 
 char *osp_string_empty_internal(void) { return osp_string_dup_internal("", 0); }
-
 int osp_is_ws_internal(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
 }

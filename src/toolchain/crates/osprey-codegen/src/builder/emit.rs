@@ -165,7 +165,9 @@ impl Codegen {
     }
 
     /// Intern a string literal as a private global and return an `i8*` pointing
-    /// at its first byte.
+    /// at its first byte. Literals containing embedded NUL bytes are copied
+    /// into an `OSP_MEM_STRING` allocation so `osp_mem_string_length` preserves
+    /// the full byte length ([PORT-STRING-NUL-CODEGEN], OF-15).
     pub(crate) fn string_constant(&mut self, text: &str) -> Value {
         let (escaped, len) = escape_c_string(text);
         let name = format!("@.str.{}", self.glob_count);
@@ -176,6 +178,18 @@ impl Codegen {
         let reg = self.emit_reg(format!(
             "getelementptr [{len} x i8], [{len} x i8]* {name}, i64 0, i64 0"
         ));
+        if text.contains('\0') {
+            let byte_len = text.len().to_string();
+            let owned = self.call(
+                "i8*",
+                "osp_string_from_bytes",
+                "i8*, i64",
+                &[&reg, &byte_len],
+            );
+            let value = Value::new(owned, LType::Str);
+            crate::arc::own(self, &value);
+            return value;
+        }
         let _ = self.rodata_regs.insert(reg.clone());
         Value::new(reg, LType::Str)
     }

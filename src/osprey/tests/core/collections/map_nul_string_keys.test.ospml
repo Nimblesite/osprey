@@ -1,0 +1,48 @@
+(* Embedded NUL bytes in string literals and `Map<string, V>` keys must retain
+   their full byte length across hashing, equality, pattern matching,
+   interpolation, and `structuralEquals` ([PORT-STRING-NUL-CODEGEN],
+   [PORT-STRING-NUL-KEYS], OF-15, #552). *)
+
+decodeStr raw = match jsonDecodePython raw
+    Success value => match value
+        JsonString text => text
+        _ => "not-str"
+    Failure _ => "decode-err"
+
+nulLit () = "a\0b"
+
+classify s = match s
+    "a\0b" => "ab"
+    "a\0c" => "ac"
+    "a" => "a"
+    "\0" => "nul1"
+    "\0\0" => "nul2"
+    _ => "other"
+
+litB = nulLit ()
+litC = "a\0c"
+litA = "a"
+nul1 = "\0"
+nul2 = "\0\0"
+interpB = "a\0${"b"}"
+jsonB = decodeStr "\"a\\u0000b\""
+jsonC = decodeStr "\"a\\u0000c\""
+
+m0 = Map ()
+m1 = mapSet m0 litB 11
+m2 = mapSet m1 litC 22
+m3 = mapSet m2 litA 33
+m4 = mapSet m3 nul1 44
+m5 = mapSet m4 nul2 55
+m6 = mapSet m5 "" 66
+mRemoved = mapRemove m6 jsonB
+
+eqMapsSame = structuralEquals (mapSet (Map ()) litB 1) (mapSet (Map ()) jsonB 1)
+eqMapsDiff = structuralEquals (mapSet (Map ()) litB 1) (mapSet (Map ()) jsonC 1)
+
+litChecks = "${length litB}:${byteAt litB 1 ?: -1}:${byteAt litB 2 ?: -1}:${length interpB}:${litB == jsonB}:${litB == interpB}:${litB == litC}:${litB == litA}:${nul1 == nul2}:${nul1 == ""}"
+matchChecks = "${classify jsonB}|${classify jsonC}|${classify litA}|${classify nul1}|${classify nul2}|${classify ""}"
+mapChecks = "${mapLength m6}:${mapGet m6 jsonB ?: -1}:${mapGet m6 jsonC ?: -1}:${mapGet m6 "a" ?: -1}:${mapGet m6 "\0" ?: -1}:${mapGet m6 "\0\0" ?: -1}:${mapGet m6 "" ?: -1}"
+removeChecks = "${mapLength mRemoved}:${mapGet mRemoved litB ?: -1}:${mapGet mRemoved litC ?: -1}:${mapGet mRemoved "a" ?: -1}:${eqMapsSame}:${eqMapsDiff}"
+
+print "${litChecks}\n${matchChecks}\n${mapChecks}\n${removeChecks}"

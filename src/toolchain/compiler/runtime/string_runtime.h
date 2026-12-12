@@ -31,6 +31,7 @@ int osp_is_ws_internal(unsigned char c);
  * text follows the C terminator contract. [PORT-STRING-NUL-OWNERSHIP]
  * `int64_t` keeps emitted IR stable across native and wasm32 targets. */
 int64_t osp_strlen(const char *s);
+char *osp_string_from_bytes(const char *s, int64_t len);
 int32_t osp_string_compare(const char *left, const char *right);
 char *osp_string_concat(const char *left, const char *right);
 char *osp_string_concat_parts(int64_t count, const char *const *parts);
