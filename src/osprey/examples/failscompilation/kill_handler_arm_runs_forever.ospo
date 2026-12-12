@@ -1,4 +1,4 @@
-// A handler arm that never returns. Under [ERR-MODEL-SEVEN-DEADLINE] this is
+// A handler arm that never returns. Under [ERR-DEADLINE] this is
 // not an algebraic handler and must not compile: the arm has `div` in its row.
 // 0.39.2 tracks no divergence, so it compiles, and nothing can stop it.
 effect Ask { ask: fn() -> int }
