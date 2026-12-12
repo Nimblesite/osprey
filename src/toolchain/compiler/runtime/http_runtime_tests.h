@@ -46,6 +46,7 @@ int server_test_connect(int port);
 void server_test_read_to_eof(int fd, char *out, size_t capacity);
 void server_test_exchange(int port, const char *request, char *reply,
                           size_t capacity);
+void http_test_await_claimed_client(int64_t server_id);
 
 // A raw TCP origin answering with exact bytes, NULs included, defined in
 // http_origin_tests.c.

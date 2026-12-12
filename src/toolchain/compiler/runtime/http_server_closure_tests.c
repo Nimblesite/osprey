@@ -199,9 +199,9 @@ static bool client_claimed(HttpServer *server) {
   return http_pool_serving(server) > 0;
 }
 
-// Waits until the listener has accepted and claimed the paused client, which
-// is the state the foreign stop acts on.
-static void await_claimed_client(int64_t server_id) {
+// Waits until the listener has accepted and claimed a paused client, replacing
+// blind sleeps with the pool's observed serving count [HTTP-SERVER-CONNECTIONS].
+void http_test_await_claimed_client(int64_t server_id) {
   for (int i = 0; i < 200 && !client_claimed(servers[server_id]); i++) {
     usleep(10000);
   }
@@ -241,7 +241,7 @@ void test_stop_server_with_client_connected(void) {
   const char *partial = "POST /held HTTP/1.1\r\nHost: x\r\n";
   assert(send(client_fd, partial, strlen(partial), 0) ==
          (ssize_t)strlen(partial));
-  await_claimed_client(server_id);
+  http_test_await_claimed_client(server_id);
   assert(http_stop_server(server_id) == 0 && "the stop must not hang");
   expect_client_read_ends(client_fd);
   close(client_fd);

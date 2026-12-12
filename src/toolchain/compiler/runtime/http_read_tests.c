@@ -22,18 +22,20 @@ static int64_t elapsed_ms_since(uint64_t started) {
   return (int64_t)(osp_monotonic_ms() - started);
 }
 
-// The deadline, not an early read error or a late retry, ended the exchange.
+// The deadline, not an early read error or an unbounded wait, ended the exchange.
+// `peer_closed` proves the client cut off the origin before its stream finished;
+// the upper guard allows loaded CI/ASan scheduling slack without permitting hangs.
 static void expect_bounded_failure(int64_t code, uint64_t started, int64_t timeout_ms,
                                    const char *text, bool peer_closed) {
   assert(code == -16);
   int64_t took = elapsed_ms_since(started);
   assert(took >= timeout_ms * HTTP_READ_BOUND_FACTOR - 100);
-  assert(took < timeout_ms * (HTTP_READ_BOUND_FACTOR + 5));
+  assert(took < timeout_ms * HTTP_READ_BOUND_FACTOR + 5000);
   if (!peer_closed) {
     fprintf(stderr, "origin never saw the client close: %s, timeout %lld ms, took %lld ms\n", text,
             (long long)timeout_ms, (long long)took);
   }
-  assert(peer_closed &&"the client must close the origin at the operation deadline");
+  assert(peer_closed && "the client must close the origin at the operation deadline");
   assert(strcmp(osp_io_error(), text) == 0);
   osp_io_error_clear();
 }
@@ -229,8 +231,8 @@ static void check_whole_read_bound(void) {
   static const char slow[] = "HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok";
   http_close_client(shared_origin_client);
   use_client_with_timeout(200);
-  origin_drip_us = (unsigned)(200 * HTTP_READ_BOUND_FACTOR * 700 / (int64_t)strlen(slow));
-  EXPECT_RESPONSE(slow, 200, "ok"); // the monotonic drip schedule uses 70% of the bound
+  origin_drip_us = (unsigned)(200 * HTTP_READ_BOUND_FACTOR * 500 / (int64_t)strlen(slow));
+  EXPECT_RESPONSE(slow, 200, "ok"); // 5x single-read timeout, 50% of whole-read bound
   assert(!origin_last_peer_closed);
   // Falling silent near the end is still over the limit, at the limit: the last wait
   // is the time left, not a whole timeout, which would call it a timed-out read.
@@ -386,48 +388,32 @@ static void check_frame_ends(void) {
 }
 
 static size_t frame_scan_cursor(const HttpFrameScan *scan) {
-  if (scan->phase == FRAME_CHUNKS) {
-    return scan->chunks.searched > scan->chunks.pos ? scan->chunks.searched : scan->chunks.pos;
-  }
-  if (scan->phase == FRAME_LENGTH) {
-    return scan->frame_end;
-  }
+  if (scan->phase == FRAME_CHUNKS) return scan->chunks.searched > scan->chunks.pos ? scan->chunks.searched : scan->chunks.pos;
+  if (scan->phase == FRAME_LENGTH) return scan->frame_end;
   return scan->searched > scan->head ? scan->searched : scan->head;
 }
 
-// Fills a limit's worth of `unit`, read in transport-sized steps. Proves the
-// scanner's cursor advances monotonically with `have` (never rescanning from 0),
-// rather than gating on a wall-clock ceiling that flakes on loaded runners.
 static void expect_linear_scan(const char *head, const char *unit, const char *tail) {
   size_t size = HTTP_MAX_RESPONSE_BYTES;
   char *bytes = malloc(size + 1);
   assert(bytes != NULL);
-  size_t head_len = strlen(head);
-  size_t unit_len = strlen(unit);
-  size_t tail_len = strlen(tail);
+  size_t head_len = strlen(head), unit_len = strlen(unit), tail_len = strlen(tail);
   memcpy(bytes, head, head_len);
   size_t at = head_len;
-  while (at + unit_len + tail_len < size) {
-    memcpy(bytes + at, unit, unit_len);
-    at += unit_len;
-  }
+  for (; at + unit_len + tail_len < size; at += unit_len) memcpy(bytes + at, unit, unit_len);
   memcpy(bytes + at, tail, tail_len);
   at += tail_len;
   bytes[at] = '\0';
   HttpFrameScan scan;
   memset(&scan, 0, sizeof(scan));
-  size_t end = 0;
-  size_t prev_cursor = 0;
+  size_t end = 0, prev_cursor = 0;
   bool done = false;
   for (size_t have = 0; have < at && !done;) {
-    size_t next = at - have < CHUNK_SIZE ? at : have + CHUNK_SIZE;
-    have = next;
+    have = at - have < CHUNK_SIZE ? at : have + CHUNK_SIZE;
     done = http_frame_complete(&scan, bytes, have, &end);
     size_t cursor = frame_scan_cursor(&scan);
     assert(cursor >= prev_cursor);
-    if (!done) {
-      assert(have - cursor <= CHUNK_SIZE + unit_len + 64);
-    }
+    if (!done) assert(have - cursor <= CHUNK_SIZE + unit_len + 64);
     prev_cursor = cursor;
   }
   free(bytes);

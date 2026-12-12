@@ -139,7 +139,7 @@ void test_server_serves_a_client_while_another_is_silent(void) {
   int64_t server = start_connection_server();
   int silent = open_client();
   send_text(silent, "GET /slow HTTP/1.1\r\nHost: x\r\n");
-  usleep(50000); // the silent connection is accepted first
+  http_test_await_claimed_client(server);
   int prompt = open_client();
   send_text(prompt, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
   char reply[1024];
