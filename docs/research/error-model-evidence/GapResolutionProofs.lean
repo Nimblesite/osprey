@@ -438,4 +438,93 @@ theorem gpu_oom_never_fabricates_empty_or_arith (mode : GpuMode) (decl : Bool)
     (kr : Res Nat ArithKind) :
     launchGpu mode true decl kr = (0, .backendAbort .outOfMemory) := rfl
 
+/-! ## 7. Recursion termination — [ERR-DEADLINE] structural descent
+
+   A recursive function is total when every self-call passes a strict part of
+   its parameter that a `match` took apart (Abel and Altenkirch, JFP 2002;
+   Koka's `div` inference, Leijen, MSFP 2014). `Tree` stands for any finite
+   data a `match` destructures (a list's `[_, ...rest]` is `node _ rest`). The
+   node arm may call itself on the left or right part, or on the whole
+   parameter; `descends` is the check. `run` evaluates with fuel, `none` meaning
+   the fuel ran out. -/
+
+inductive Tree where
+  | leaf : Tree
+  | node : Tree → Tree → Tree
+
+def size : Tree → Nat
+  | .leaf => 0
+  | .node l r => size l + size r + 1
+
+inductive Arm where
+  | lit : Nat → Arm
+  | onLeft : Arm
+  | onRight : Arm
+  | onWhole : Arm
+  | plus : Arm → Arm → Arm
+
+def descends : Arm → Bool
+  | .onWhole => false
+  | .plus a b => descends a && descends b
+  | _ => true
+
+def both : Option Nat → Option Nat → Option Nat
+  | some x, some y => some (x + y)
+  | _, _ => none
+
+def arm (call : Tree → Option Nat) (l r whole : Tree) : Arm → Option Nat
+  | .lit n => some n
+  | .onLeft => call l
+  | .onRight => call r
+  | .onWhole => call whole
+  | .plus a b => both (arm call l r whole a) (arm call l r whole b)
+
+def run (z : Nat) (body : Arm) : Nat → Tree → Option Nat
+  | 0, _ => none
+  | _ + 1, .leaf => some z
+  | k + 1, .node l r => arm (run z body k) l r (.node l r) body
+
+def Done (o : Option Nat) : Prop := ∃ n, o = some n
+
+theorem descending_arm_finishes (call : Tree → Option Nat) (l r w : Tree)
+    (hl : Done (call l)) (hr : Done (call r)) :
+    ∀ b, descends b = true → Done (arm call l r w b)
+  | .lit n, _ => ⟨n, rfl⟩
+  | .onLeft, _ => hl
+  | .onRight, _ => hr
+  | .onWhole, h => Bool.noConfusion h
+  | .plus a b, h => by
+    cases ha : descends a with
+    | false =>
+      have h' : (descends a && descends b) = true := h
+      rw [ha] at h'
+      exact Bool.noConfusion h'
+    | true =>
+      have h' : (descends a && descends b) = true := h
+      rw [ha] at h'
+      have ⟨x, hx⟩ := descending_arm_finishes call l r w hl hr a ha
+      have ⟨y, hy⟩ := descending_arm_finishes call l r w hl hr b h'
+      exact ⟨x + y, by show both (arm call l r w a) (arm call l r w b) = some (x + y); rw [hx, hy]; rfl⟩
+
+theorem descending_recursion_terminates (z : Nat) (b : Arm) (hb : descends b = true) :
+    ∀ t k, size t < k → Done (run z b k t)
+  | .leaf, 0, h => absurd h (Nat.not_lt_zero _)
+  | .leaf, _ + 1, _ => ⟨z, rfl⟩
+  | .node _ _, 0, h => absurd h (Nat.not_lt_zero _)
+  | .node l r, k + 1, h =>
+    have hm : size l + size r < k := Nat.lt_of_succ_lt_succ h
+    descending_arm_finishes (run z b k) l r (.node l r)
+      (descending_recursion_terminates z b hb l k (Nat.lt_of_le_of_lt (Nat.le_add_right _ _) hm))
+      (descending_recursion_terminates z b hb r k (Nat.lt_of_le_of_lt (Nat.le_add_left _ _) hm))
+      b hb
+
+theorem whole_parameter_call_is_rejected : descends .onWhole = false := rfl
+
+theorem tail_descent_is_accepted : descends (.plus (.lit 1) .onRight) = true := rfl
+
+theorem whole_parameter_call_never_returns (z : Nat) (l r : Tree) :
+    ∀ k, run z .onWhole k (.node l r) = none
+  | 0 => rfl
+  | k + 1 => whole_parameter_call_never_returns z l r k
+
 end GapResolution

@@ -42,6 +42,24 @@ Use the ordinary abort mechanism for backend failures at the selecting handler. 
 
 Check two different lane faults in both orders on host and device, `Success(Failure(...))` under outer `try` and local recovery under inner `try`. Extend the GPU selection and allocation fixtures to check that backend failure crosses `try`, runs cleanup and reaches the selecting handler. Prove the fault selection and the two exits. [GPU-KERNEL-FAILURE](../../specs/runtime/0034-GPUComputation.md#kernel-failures--gpu-kernel-failure)
 
+### Recursion termination [ERR-DEADLINE] (proposed, awaiting 3/3)
+
+[ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) gives `div` to recursion whose termination the checker cannot establish. The checker establishes it by structural descent only (Abel and Altenkirch, JFP 2002; Koka's `div` inference, Leijen, MSFP 2014). A function on a reference cycle by itself terminates when every self-call passes, at some parameter's position, a name that a `match` bound inside a pattern on that parameter or on a part of it. A `let` alias of a tracked name keeps its origin. Any other self-reference is `div`: a call on the parameter itself, on arithmetic such as `n - 1`, a function value naming itself, or mutual recursion. Inside a handler or `select` body tracking stops. The spec text does not change.
+
+```osprey
+fn size(items: List<int>) -> int = match items {   // accepted: total
+    [] => 0
+    [_, ...rest] => wrapAdd(1, size(rest))
+}
+fn spin(n: int) -> int = spin(n)                    // div: whole parameter
+fn countdown(n: int) -> int = match n {             // div: `n - 1` is not a part
+    0 => 0
+    _ => countdown(n - 1)
+}
+```
+
+A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div`. Check both flavors of [`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo): `spin` in an arm is rejected and `size` in an arm is accepted. Integer descent and mutual recursion stay `div` until a later signed rule adds a measure. The proofs `descending_recursion_terminates`, `whole_parameter_call_never_returns` and the mutant `gap7-whole-call-descends` are in [`GapResolutionProofs.lean`](GapResolutionProofs.lean).
+
 ## Order of work
 
 - [x] Resolve objections on TMC and record three acceptances of the same decision text.
@@ -50,5 +68,5 @@ Check two different lane faults in both orders on host and device, `Success(Fail
 
 ## Proof coverage status
 
-- **Model proofs (Osprey kernel on `gc`, `arc`, `wasm32`):** [`GapResolutionProofs.lean`](GapResolutionProofs.lean) (40 theorems, `axioms: none`, 8 rejected mutants) covers all six signed gaps alongside [`TryFinallyProofs.lean`](TryFinallyProofs.lean) (9 theorems, `axioms: none`, 3 mutants). Full gate [`verify_osprey_kernel.sh`](verify_osprey_kernel.sh): 237 theorems (711 replays) + 41 rejected mutants PASS.
+- **Model proofs (Osprey kernel on `gc`, `arc`, `wasm32`):** [`GapResolutionProofs.lean`](GapResolutionProofs.lean) (47 theorems, `axioms: none`, 9 rejected mutants) covers all six signed gaps alongside [`TryFinallyProofs.lean`](TryFinallyProofs.lean) (9 theorems, `axioms: none`, 3 mutants). Full gate [`verify_osprey_kernel.sh`](verify_osprey_kernel.sh): 330 theorems (990 replays) + 64 rejected mutants PASS.
 - **Emitted-IR proofs (`ir_lean`):** prototype/planned IR is proved in [`compare/verify_emitted_price.sh`](compare/verify_emitted_price.sh) (53 theorems + 17 mutants) and current Osprey-emitted checked arithmetic in [`safety-ir-lean.sh`](../../../scripts/proof/safety-ir-lean.sh) (26 theorems, 3.38% floor). Compiler-emitted IR proofs for the new Draft 7 & gap rules land with each implementation item in [`error-model.md`](../../plans/error-model.md).
