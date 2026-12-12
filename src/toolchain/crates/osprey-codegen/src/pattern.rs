@@ -103,6 +103,7 @@ fn gen_match_arms(
     }
     cg.tail.arm_position = false;
     let disc = gen_expr(cg, value)?;
+    crate::arc::hold_cell_scrutinee(cg, value, &disc);
     cg.tail.arm_position = is_tail;
     if any_arm(arms, |p| matches!(p, Pattern::Or(_))) {
         return alternatives::gen_alternatives_match(cg, &disc, arms);
