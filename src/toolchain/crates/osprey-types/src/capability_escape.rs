@@ -70,9 +70,14 @@ impl Checker {
         }
         self.sanctioned_region = Some(capability.to_owned());
         let answer = self.infer_expr(handler, &local);
-        let carried = handler_body(handler)
-            .and_then(|body| self.value_carries_capability(body, &local))
-            .filter(|(source, _)| source == capability);
+        // Check the entire handler (body, return clause, and arms) in an env
+        // containing only this region's capability so an outer capability in
+        // one branch cannot mask this region's capability escaping in another.
+        let mut region_env = TypeEnv::new();
+        if let Some(scheme) = local.get(capability) {
+            region_env.insert(capability.to_owned(), scheme.clone());
+        }
+        let carried = self.value_carries_capability(handler, &region_env);
         if let Some(identity) = self.capability_identity(capability, &local) {
             self.escapes.push(EscapeSite {
                 ty: answer.clone(),
@@ -182,6 +187,26 @@ impl Checker {
                     "The channel `send` passes `{capability}`, which carries a capability, so another fiber could use it after its `handle` ends. Use `{capability}` before sending, or send a plain value instead."
                 ))
                 .with_pos(site.or(self.expr_position)),
+            );
+        }
+    }
+
+    /// Reject passing a capability or capability-carrying value as an argument
+    /// to `perform`: a handler arm can abort and return the argument or store
+    /// it in outer `mut` state beyond the capability's `handle`.
+    pub(crate) fn reject_perform_capabilities(
+        &mut self,
+        arguments: &[Expr],
+        named: &[NamedArgument],
+        position: Option<Position>,
+        env: &TypeEnv,
+    ) {
+        if let Some((capability, site)) = self.args_carry_capability(arguments, named, env) {
+            self.errors.push(
+                TypeError::new(format!(
+                    "The `perform` passes `{capability}`, which carries a capability, into a handler arm that could store or return it after its `handle` ends. Use `{capability}` before performing, or pass a plain value instead."
+                ))
+                .with_pos(site.or(position).or(self.expr_position)),
             );
         }
     }
@@ -385,13 +410,6 @@ fn strip_inline_param_block(expr: &Expr) -> &Expr {
 fn handler_position(handler: &Expr) -> Option<Position> {
     match handler {
         Expr::Handler { position, .. } => *position,
-        _ => None,
-    }
-}
-
-pub(crate) fn handler_body(handler: &Expr) -> Option<&Expr> {
-    match handler {
-        Expr::Handler { body, .. } => Some(body),
         _ => None,
     }
 }

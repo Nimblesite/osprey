@@ -409,3 +409,33 @@ fn matches_local_fns_pipes_and_masks_cannot_smuggle_capabilities() {
     );
     ok(&plain_apply_allowed);
 }
+
+#[test]
+fn capability_cannot_escape_through_handler_return_clause_arms_or_inner_regions() {
+    for (source, cap, line) in [
+        ("effect Ping { ping: fn() -> int }\nfn leakReturn(tag: int) = {\n  handle Ping as h { ping => tag\n    return _v => fn() => perform h.ping() }\n  0\n}\n", "h", 4),
+        ("effect Ping { control ping: fn() -> int }\nfn leakArm() = {\n  handle Ping as h { ping => fn() => perform h.ping() }\n  let _ = perform h.ping()\n  fn() => 0\n}\n", "h", 3),
+        ("effect Outer { ask: fn() -> int }\neffect Inner { control trig: fn() -> int }\nfn escapeOuterArm() = {\n  handle Outer as out { ask => 99 }\n  { handle Inner as inn { trig => fn() => perform out.ask() }\n    let _ = perform inn.trig()\n    fn() => 0 }\n}\n", "out", 5),
+        ("effect Outer { ask: fn() -> int }\neffect Inner { trig: fn() -> int }\nfn escapeOuterRet() = {\n  handle Outer as out { ask => 99 }\n  { handle Inner as inn { trig => 1\n      return _v => fn() => perform out.ask() }\n    0 }\n}\n", "out", 6),
+        ("effect Fail { die: fn(string) -> int }\nfn escapeMutual() = {\n  handle Fail as h { die _m => 1 }\n  fn first() = second()\n  fn second() = perform h.die(\"x\")\n  first\n}\n", "h", 6),
+    ] {
+        assert_escape(source, cap, line, "escapes");
+    }
+    let both = "effect Outer { ask: fn() -> int }\neffect Inner { control trig: fn() -> int }\nfn escapeBoth() = {\n  handle Outer as out { ask => 99 }\n  { handle Inner as inn { trig => fn() => perform inn.trig() }\n    fn() => perform out.ask() }\n}\n";
+    assert_escape(both, "inn", 5, "escapes");
+    assert_escape(both, "out", 6, "escapes");
+    for ml in [
+        "effect Ping\n    ping : Unit => int\nleakRet () =\n    handle Ping as h\n        ping => 1\n        return _v => \\() => perform h.ping ()\n    0\n",
+        "effect Ping\n    control ping : Unit => int\nleakArm () =\n    handle Ping as h\n        ping => \\() => perform h.ping ()\n    _ = perform h.ping ()\n    \\() => 0\n",
+    ] {
+        let errs = crate::testutil::typecheck(osprey_syntax::Flavor::Ml, ml);
+        assert!(errs.iter().any(|e| e.message.contains("`h`") && e.message.contains("escapes")), "{errs:?}");
+    }
+    for (source, cap, line) in [
+        ("effect Ping { ask: fn() -> int\n  control give: fn(fn() -> int) -> int }\nfn smuggleArm() = {\n  handle Ping as h { ask => 1\n    give cb => cb }\n  let _ = perform h.give(fn() => perform h.ask())\n  fn() => 0\n}\n", "h", 6),
+        ("effect Save { save: fn(fn() -> int) -> Unit }\neffect Ping { ask: fn() -> int }\nfn smuggleMut() = {\n  mut box = fn() => 0\n  handle Save { save f => { box = f } }\n  { handle Ping as h { ask => 99 }\n    perform Save.save(fn() => perform h.ask()) }\n  box()\n}\n", "h", 7),
+    ] {
+        assert_escape(source, cap, line, "perform");
+    }
+    ok("effect Ping { ping: fn() -> int }\neffect Log { log: fn(int) -> Unit }\nfn consumed() -> int = {\n  handle Ping as h { ping => 7\n return f => f() }\n  fn() => perform h.ping()\n}\nfn discarded() = {\n  handle Ping as h { ping => 7\n return _f => fn() => 42 }\n  fn() => perform h.ping()\n}\nfn plainPerformArg() -> int = {\n  handle Log { log _n => 0 }\n  handle Ping as h { ping => 7 }\n  perform Log.log(perform h.ping())\n  0\n}\n");
+}

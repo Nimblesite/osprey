@@ -31,7 +31,7 @@ impl Checker {
         args: &[Type],
         seen: &mut BTreeSet<String>,
     ) -> bool {
-        if is_plain_scalar(name) {
+        if PLAIN_SCALARS.contains(&name) {
             return false;
         }
         if matches!(
@@ -46,7 +46,7 @@ impl Checker {
         {
             return true;
         }
-        if is_parametric_container(name) {
+        if PARAMETRIC_CONTAINERS.contains(&name) {
             return false;
         }
         self.user_type_can_carry_capability(name, args, seen)
@@ -133,15 +133,11 @@ impl Checker {
             Expr::Lambda { position, .. } => self
                 .free_capability(expression, env)
                 .map(|cap| (cap, *position)),
-            Expr::List(items, pos) => self.list_carries_capability(items, *pos, env),
-            Expr::Map(entries) => self.map_carries_capability(entries, env),
-            Expr::Object(fields) | Expr::TypeConstructor { fields, .. } => {
-                self.fields_carry_capability(fields, env)
-            }
-            Expr::Update { record, fields } => self
-                .capability_source(record, env)
-                .map(|cap| (cap, None))
-                .or_else(|| self.fields_carry_capability(fields, env)),
+            Expr::List(..)
+            | Expr::Map(_)
+            | Expr::Object(_)
+            | Expr::TypeConstructor { .. }
+            | Expr::Update { .. } => self.collection_carries_capability(expression, env),
             Expr::TypeApply {
                 function, position, ..
             } => self
@@ -214,37 +210,32 @@ impl Checker {
         }
     }
 
-    fn list_carries_capability(
+    fn collection_carries_capability(
         &self,
-        items: &[Expr],
-        position: Option<Position>,
+        expression: &Expr,
         env: &TypeEnv,
     ) -> Option<(String, Option<Position>)> {
-        items
-            .iter()
-            .find_map(|item| self.value_carries_capability(item, env))
-            .map(|(cap, p)| (cap, p.or(position)))
-    }
-
-    fn map_carries_capability(
-        &self,
-        entries: &[osprey_ast::MapEntry],
-        env: &TypeEnv,
-    ) -> Option<(String, Option<Position>)> {
-        entries.iter().find_map(|entry| {
-            self.value_carries_capability(&entry.key, env)
-                .or_else(|| self.value_carries_capability(&entry.value, env))
-        })
-    }
-
-    fn fields_carry_capability(
-        &self,
-        fields: &[osprey_ast::FieldAssignment],
-        env: &TypeEnv,
-    ) -> Option<(String, Option<Position>)> {
-        fields
-            .iter()
-            .find_map(|field| self.value_carries_capability(&field.value, env))
+        let fields_carry = |fields: &[osprey_ast::FieldAssignment]| {
+            fields
+                .iter()
+                .find_map(|field| self.value_carries_capability(&field.value, env))
+        };
+        match expression {
+            Expr::List(items, pos) => items
+                .iter()
+                .find_map(|item| self.value_carries_capability(item, env))
+                .map(|(cap, p)| (cap, p.or(*pos))),
+            Expr::Map(entries) => entries.iter().find_map(|entry| {
+                self.value_carries_capability(&entry.key, env)
+                    .or_else(|| self.value_carries_capability(&entry.value, env))
+            }),
+            Expr::Object(fields) | Expr::TypeConstructor { fields, .. } => fields_carry(fields),
+            Expr::Update { record, fields } => self
+                .capability_source(record, env)
+                .map(|cap| (cap, None))
+                .or_else(|| fields_carry(fields)),
+            _ => None,
+        }
     }
 
     fn call_carries_capability(
@@ -258,7 +249,7 @@ impl Checker {
             .or_else(|| self.args_carry_capability(arguments, named_arguments, env))
     }
 
-    fn args_carry_capability(
+    pub(super) fn args_carry_capability(
         &self,
         arguments: &[Expr],
         named_arguments: &[NamedArgument],
@@ -359,16 +350,44 @@ impl Checker {
             crate::capability_escape::region_capability(statements, value)
         {
             local.remove(capability);
-            return crate::capability_escape::handler_body(handler)
-                .and_then(|body| self.value_carries_capability(body, &local))
+            return self
+                .value_carries_capability(handler, &local)
                 .map(|(cap, p)| (cap, p.or(position)));
         }
         for statement in statements {
             self.bind_block_carrier(statement, &mut local);
         }
+        self.propagate_local_fn_carriers(statements, &mut local);
         value
             .and_then(|tail| self.value_carries_capability(tail, &local))
             .map(|(cap, p)| (cap, p.or(position)))
+    }
+
+    /// Propagate carriers across sibling local `Stmt::Function` bindings to a
+    /// fixpoint so forward references between local functions cannot hide a
+    /// captured capability.
+    pub(crate) fn propagate_local_fn_carriers(&self, statements: &[Stmt], local: &mut TypeEnv) {
+        loop {
+            let mut changed = false;
+            for statement in statements {
+                if let Stmt::Function {
+                    name,
+                    parameters,
+                    body,
+                    ..
+                } = statement
+                    && local.carrier(name).is_none()
+                    && let Some(cap) =
+                        self.free_capability_in_function(name, parameters, body, local)
+                {
+                    local.set_carrier(name, cap);
+                    changed = true;
+                }
+            }
+            if !changed {
+                break;
+            }
+        }
     }
 
     fn bind_block_carrier(&self, statement: &Stmt, local: &mut TypeEnv) {
@@ -435,46 +454,40 @@ impl Checker {
     }
 }
 
-fn is_plain_scalar(name: &str) -> bool {
-    matches!(
-        name,
-        names::INT
-            | names::FLOAT
-            | names::STRING
-            | names::BOOL
-            | names::UNIT
-            | names::NEVER
-            | names::ARITH_KIND
-            | names::ARITH_FAULT
-            | names::ARITH_OVERFLOW
-            | names::ARITH_DIVIDE_BY_ZERO
-            | names::ARITH_REMAINDER_BY_ZERO
-            | names::DEADLINE_EXCEEDED
-            | names::INDEX_OUT_OF_BOUNDS
-            | "i8"
-            | "i16"
-            | "i32"
-            | "i64"
-            | "u8"
-            | "u16"
-            | "u32"
-            | "u64"
-            | "f16"
-            | "f32"
-            | "f64"
-    )
-}
+const PLAIN_SCALARS: &[&str] = &[
+    names::INT,
+    names::FLOAT,
+    names::STRING,
+    names::BOOL,
+    names::UNIT,
+    names::NEVER,
+    names::ARITH_KIND,
+    names::ARITH_FAULT,
+    names::ARITH_OVERFLOW,
+    names::ARITH_DIVIDE_BY_ZERO,
+    names::ARITH_REMAINDER_BY_ZERO,
+    names::DEADLINE_EXCEEDED,
+    names::INDEX_OUT_OF_BOUNDS,
+    "i8",
+    "i16",
+    "i32",
+    "i64",
+    "u8",
+    "u16",
+    "u32",
+    "u64",
+    "f16",
+    "f32",
+    "f64",
+];
 
-fn is_parametric_container(name: &str) -> bool {
-    matches!(
-        name,
-        names::LIST
-            | names::MAP
-            | names::OPTION
-            | names::RESULT
-            | names::FIBER
-            | names::CHANNEL
-            | names::ITERATOR
-            | names::GPU_BUFFER
-    )
-}
+const PARAMETRIC_CONTAINERS: &[&str] = &[
+    names::LIST,
+    names::MAP,
+    names::OPTION,
+    names::RESULT,
+    names::FIBER,
+    names::CHANNEL,
+    names::ITERATOR,
+    names::GPU_BUFFER,
+];

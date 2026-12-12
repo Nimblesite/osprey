@@ -31,6 +31,7 @@ impl Checker {
         for na in named_arguments {
             drop(self.infer_expr(&na.value, env));
         }
+        self.reject_perform_capabilities(arguments, named_arguments, position, env);
         // Infer a second, annotation-independent instance from the operation
         // payload. A declared row is a contract, not authority: if
         // `!Stash<string>` surrounds `Stash.put(42)`, the row must not rewrite
