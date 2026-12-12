@@ -68,6 +68,12 @@ tenth minus tenth
 Failure({ kind: DivideByZero })
 Failure({ kind: DivideByZero })
 Failure({ kind: RemainderByZero })
+Failure({ kind: DivideByZero })
+Failure({ kind: RemainderByZero })
+Failure({ kind: DivideByZero })
+Failure({ kind: RemainderByZero })
+Success(10000.0)
+Success(1e+30)
 1089994752 1078984704 1095106560 1075605959 1065353216
 18368 17024 18992 16612 15360
 2.0 1.25 1.5 1051372203 13653
