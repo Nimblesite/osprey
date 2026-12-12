@@ -353,6 +353,7 @@ int pthread_cond_broadcast(int *condition);
 int pthread_cond_wait(int *condition, int *mutex);
 int pthread_cond_timedwait(int *condition, int *mutex, const void *deadline);
 int pthread_mutex_lock(int *mutex);
+int pthread_mutex_trylock(int *mutex);
 int pthread_mutex_unlock(int *mutex);
 int sched_yield(void);
 int nanosleep(const void *span, void *left);
@@ -360,12 +361,15 @@ int nanosleep(const void *span, void *left);
 // A condition can be signalled, but nobody else exists to signal it: a bounded
 // wait times out with the lock still held, and an unbounded one stops the path.
 static void one_thread_waits_time_out_or_stop(void) {
-  enum { MOCK_ETIMEDOUT = 110 };
+  enum { MOCK_ETIMEDOUT = 110, MOCK_EBUSY = 16 };
   int condition = 7, mutex = 0;
   long deadline[2] = {1, 0};
   hunt_reset();
   hunt_check(pthread_cond_init(&condition, NULL) == 0 && condition == 0, "cond init");
   hunt_check(pthread_cond_signal(&condition) == 0 && pthread_cond_broadcast(&condition) == 0, "signals wake nobody");
+  hunt_check(pthread_mutex_trylock(&mutex) == 0 && mutex == 1, "a free lock is tried and taken");
+  hunt_check(pthread_mutex_trylock(&mutex) == MOCK_EBUSY && mutex == 1, "a held lock is busy and stays held once");
+  hunt_check(pthread_mutex_unlock(&mutex) == 0 && mutex == 0, "the tried lock is balanced");
   hunt_check(pthread_mutex_lock(&mutex) == 0 && mutex == 1, "the lock is taken");
   hunt_check(pthread_cond_timedwait(&condition, &mutex, deadline) == MOCK_ETIMEDOUT && mutex == 1, "a bounded wait times out holding the lock");
   hunt_check(pthread_mutex_unlock(&mutex) == 0 && mutex == 0, "the lock is balanced");
