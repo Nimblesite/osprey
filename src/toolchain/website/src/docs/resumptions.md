@@ -150,10 +150,7 @@ deleted acct-42 by ada | denied: requires admin
 
 Without `control`, an operation is a **value operation**: the caller always continues and `resume` is not in scope. Adding `control` exposes `resume` and declares how many times a handler may call it, so swapping handlers cannot silently change control flow.
 
-| Declaration | Calls to `resume` | Support |
-| --- | --- | --- |
-| `control op` (or `control once op`) | At most once (`0` or `1`) | Native targets |
-| `control abort op` | Never (`0`) | Planned across every target in the [target error model](/spec/0017-algebraiceffects/#multiplicity--multi-axis) ([status](/status/#algebraic-effects)) |
+`control op` and `control once op` allow at most one resumption. Declare `control abort op` with a `never` result to abandon the continuation. The handler can return the answer of the surrounding computation.
 
 `resume` stays inside its handler arm (you cannot store it or capture it in a closure). Python flavor marks control operations with `@control` (or `@control` with `@once`).
 
