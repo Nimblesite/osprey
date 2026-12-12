@@ -201,6 +201,20 @@ def unrelatedEnv : Env := [[], [.arrow (.ref 0) .base]]
 
 theorem unrelated_arrow_accepted : nonPositive unrelatedEnv 1 = false := rfl
 
+/-- `any` can hold a value of every declared type, so it is a declaration (index 0)
+whose fields reach all of them. `type Crate = { payload: any }` (1) and
+`type Holder = { hold: fn(Crate) -> int ![] }` (2) close the knot through the erased
+value (`effect_rows/positivity.rs`), while `type Tool = { apply: fn(int) -> int ![] }`
+(3) stays positive beside them. -/
+def anyEnv : Env := [[.ref 1, .ref 2, .ref 3], [.ref 0], [.arrow (.ref 1) .base],
+  [.arrow .base .base]]
+
+theorem any_holder_rejected : nonPositive anyEnv 2 = true := rfl
+
+theorem any_crate_rejected : nonPositive anyEnv 1 = true := rfl
+
+theorem any_int_field_accepted : nonPositive anyEnv 3 = false := rfl
+
 /-! Landin's knot diverges: each step calls `u` with the same `Roll u`. -/
 
 /-- `run (Roll run)` with `k` steps of fuel: it calls itself on the same argument. -/

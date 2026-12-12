@@ -289,7 +289,12 @@ row has no open tail. Each entry names a declared effect, and a generic effect
 names its instance (`![Signal<Query>]`). A field of type `Result<F, E>`
 with `F` a function type may write a row too: a construction stores a function
 that fits the row or a `Failure` value, which holds no function. A row on a field
-that holds no function is rejected.
+that holds no function is rejected. `[EFFECTS-DIV-POSITIVITY]` A row never vouches
+for termination when a parameter of the field's function type leads back to the
+record itself, through declared fields and aliases, or to `any`, which can hold
+it. `type Coil = { u: fn(Coil) -> int ![] }` with `fn unroll(f) = f.u(f)` hands
+the stored function itself, so a call through such a field carries `div`
+([`Positivity.lean`](../../research/error-model-evidence/Positivity.lean)).
 
 ```osprey
 effect Alarm { ring: fn() -> int }
