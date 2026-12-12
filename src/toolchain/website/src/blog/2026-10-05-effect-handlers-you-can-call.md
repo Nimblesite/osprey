@@ -25,7 +25,7 @@ Osprey's handlers changed shape over the last month. A handler is now a value yo
 {{ draftExample.output }}
 ```
 
-`handler` builds a value; creating it runs nothing. `disk(onSave)` installs storage around the whole call chain: `onSave` → `saveDraft` → `Drafts.save`. The program writes one draft. Neither intermediate function needs a storage parameter. A test can replace `writeFile(path, text)` in the handler with `Error { message: "offline" }` to exercise the same callback's retry path without writing a file.
+`handler` builds a value; creating it runs nothing. `disk(onSave)` installs storage around the whole call chain: `onSave` → `saveDraft` → `Drafts.save`. The program writes one draft. Neither intermediate function needs a storage parameter. A test can replace `writeFile(path, text)` in the handler with `Failure { error: "offline" }` to exercise the same callback's retry path without writing a file.
 
 The ML flavor spells the same program with layout and currying:
 
