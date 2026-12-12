@@ -1,4 +1,5 @@
 #include "http_shared.h"
+#include "random_runtime.h"
 #include <time.h>
 
 // Standard OpenSSL includes - works on all platforms
@@ -219,17 +220,19 @@ char *base64_encode(const unsigned char *data, size_t input_length) {
   return encoded_data;
 }
 
-// The runtime's OS-CSPRNG entry point (random_runtime.c) — the handshake nonce
-// draws from the same source as `random`, rather than keeping a second one.
-void osp_random_bytes(void *buf, size_t len);
+// The handshake nonce draws from the same source as `random`
+// (random_runtime.h), rather than keeping a second one.
 
 // Generate the Sec-WebSocket-Key nonce for a handshake (RFC 6455 §4.1: base64
 // of 16 FRESH random bytes). This used to `srand(time(NULL))` on every call and
 // draw from `rand()`, so two connections opened in the same second sent the
-// IDENTICAL key — a predictable, repeated nonce.
+// IDENTICAL key — a predictable, repeated nonce. NULL when the entropy source
+// fails: a handshake never goes out with a key that is not random.
 char *generate_websocket_key(void) {
   unsigned char key_bytes[16];
-  osp_random_bytes(key_bytes, sizeof(key_bytes));
+  if (osp_random_bytes(key_bytes, sizeof(key_bytes)) < sizeof(key_bytes)) {
+    return NULL;
+  }
   return base64_encode(key_bytes, sizeof(key_bytes));
 }
 

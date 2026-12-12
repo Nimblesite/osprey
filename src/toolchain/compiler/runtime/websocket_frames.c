@@ -2,9 +2,8 @@
 // and the stream a server reads one client's frames from, which reassembles
 // fragmented messages and surfaces pings and the closing handshake.
 #include "http_shared.h"
+#include "random_runtime.h"
 #include "socket_safety.h"
-
-void osp_random_bytes(void *buf, size_t len);
 
 enum { WS_FIN = 0x80, WS_RESERVED = 0x70, WS_CONTROL = 0x08, WS_MASK_BIT = 0x80, WS_KEY_LEN = 4 };
 
@@ -129,8 +128,9 @@ int send_websocket_message(int socket_fd, unsigned char opcode, const char *payl
     return -1;
   }
   unsigned char key[WS_KEY_LEN];
-  if (masked) {
-    osp_random_bytes(key, sizeof key);
+  if (masked && osp_random_bytes(key, sizeof key) < sizeof key) {
+    free(frame);
+    return -1;
   }
   size_t frame_len = ws_encode_frame(frame, opcode, payload, len, masked ? key : NULL);
   size_t sent = 0;

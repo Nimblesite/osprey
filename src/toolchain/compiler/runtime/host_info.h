@@ -6,12 +6,12 @@
 #ifndef OSPREY_HOST_INFO_H
 #define OSPREY_HOST_INFO_H
 
+#include "random_runtime.h"
 #include <time.h>
 
 static const char OP_FIND_ON_PATH[] = "findOnPath";
 static const char OP_RANDOM_BYTES[] = "secureRandomBytes";
 
-void osp_random_bytes(void *buf, size_t len);
 
 #if defined(_WIN32) && !defined(OSP_SYMBOLIC)
 // 100 ns FILETIME ticks between 1601-01-01 and the Unix epoch.
@@ -185,32 +185,47 @@ char *osprey_find_on_path(const char *name) {
 #endif
 
 #ifndef OSP_SYMBOLIC
-// `count` bytes from the OS CSPRNG as a List<int> of 0..=255, or NULL when the
-// count is outside 0..=OSP_RANDOM_BYTES_MAX.
+// Zeroes `len` bytes of key material and frees them, so a drawn secret never
+// outlives the call in freed memory.
+static void osp_wipe_free(unsigned char *bytes, size_t len) {
+  volatile unsigned char *wipe = bytes;
+  for (size_t i = 0; i < len; i++) {
+    wipe[i] = 0;
+  }
+  free(bytes);
+}
+
+// `count` bytes from the OS CSPRNG as a List<int> of 0..=255, or NULL with the
+// reason set when the count is outside 0..=OSP_RANDOM_BYTES_MAX or the entropy
+// source fails. Every byte is drawn before the list is built, so a failure
+// leaves no partial list [BUILTIN-RANDOM] [FAILURE-EXPLICIT].
 OspreyList *osprey_secure_random_bytes(int64_t count) {
   osp_io_error_clear();
+  char asked[24];
+  (void)snprintf(asked, sizeof asked, "%lld", (long long)count);
   if (!osp_random_count_ok(count)) {
-    char asked[24];
-    (void)snprintf(asked, sizeof asked, "%lld", (long long)count);
     osp_io_error_text(OP_RANDOM_BYTES, asked, "count must be 0 to 65536");
     return NULL;
   }
-  OspreyListBuilder *builder = osprey_list_builder_new_of(0);
-  if (builder == NULL) {
+  size_t len = (size_t)count;
+  unsigned char *bytes = malloc(len > 0 ? len : 1);
+  if (bytes == NULL) {
     osp_io_error_set(OP_RANDOM_BYTES, "allocate", ENOMEM);
     return NULL;
   }
-  unsigned char chunk[256];
-  for (int64_t done = 0; done < count; done += (int64_t)sizeof chunk) {
-    size_t take = (size_t)(count - done) < sizeof chunk ? (size_t)(count - done) : sizeof chunk;
-    osp_random_bytes(chunk, take);
-    for (size_t i = 0; i < take; i++) {
-      osprey_list_builder_push_of(builder, (int64_t)chunk[i], 0);
-    }
+  if (osp_random_bytes(bytes, len) < len) {
+    osp_wipe_free(bytes, len);
+    osp_io_error_text(OP_RANDOM_BYTES, asked, "the OS entropy source failed");
+    return NULL;
   }
-  volatile unsigned char *wipe = chunk;
-  for (size_t i = 0; i < sizeof chunk; i++) {
-    wipe[i] = 0;
+  OspreyListBuilder *builder = osprey_list_builder_new_of(0);
+  for (size_t i = 0; builder != NULL && i < len; i++) {
+    osprey_list_builder_push_of(builder, (int64_t)bytes[i], 0);
+  }
+  osp_wipe_free(bytes, len);
+  if (builder == NULL) {
+    osp_io_error_set(OP_RANDOM_BYTES, "allocate", ENOMEM);
+    return NULL;
   }
   return osprey_list_builder_seal(builder);
 }

@@ -11,13 +11,13 @@
 #ifndef OSPREY_BUILTINS_TESTS_SHARED_H
 #define OSPREY_BUILTINS_TESTS_SHARED_H
 
+#include "random_runtime.h"
 #include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
 
 int64_t osp_random(void);
 int64_t osp_random_below(int64_t n);
-void osp_random_bytes(void *buf, size_t len);
 
 extern long g_checks;
 #define CHECK(c)                                                               \

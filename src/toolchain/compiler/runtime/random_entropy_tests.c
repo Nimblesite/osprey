@@ -28,7 +28,7 @@ static void a_draw_writes_exactly_what_was_asked_for(void) {
   for (size_t len = 1; len <= PROBE_LEN; len++) {
     unsigned char buf[PROBE_LEN + 2 * PAD];
     memset(buf, GUARD_BYTE, sizeof(buf));
-    osp_random_bytes(buf + PAD, len);
+    CHECK(osp_random_bytes(buf + PAD, len) == len);
     for (size_t i = 0; i < PAD; i++) {
       CHECK(buf[i] == GUARD_BYTE); // nothing written before the buffer
     }
@@ -163,7 +163,7 @@ static void b_a_short_source_is_drained_in_order(void) {
   unsigned char got[PROBE_LEN];
   memset(got, 0, sizeof(got));
   arm(GR_ONE_BYTE);
-  osp_random_bytes(got, sizeof(got));
+  CHECK(osp_random_bytes(got, sizeof(got)) == sizeof(got));
   disarm();
 
   CHECK(gr_calls == PROBE_LEN); // one call per byte, and not one more
@@ -185,7 +185,7 @@ static void c_the_fallback_supplies_real_entropy(void) {
   arm(GR_DENY);
   for (size_t i = 0; i < FALLBACK_DRAWS; i++) {
     drawn[i] = 0;
-    osp_random_bytes(&drawn[i], sizeof(drawn[i]));
+    CHECK(osp_random_bytes(&drawn[i], sizeof(drawn[i])) == sizeof(drawn[i]));
     CHECK(drawn[i] != 0); // the buffer was written, not left as it was found
   }
   for (size_t i = 0; i < FALLBACK_DRAWS; i++) {
@@ -217,7 +217,7 @@ static void d_a_partial_draw_is_discarded_not_patched(void) {
         PARTIAL_BYTE, PARTIAL_BYTE, PARTIAL_BYTE, PARTIAL_BYTE};
     memset(got, 0, sizeof(got));
     arm(GR_PARTIAL_THEN_DENY);
-    osp_random_bytes(got, sizeof(got));
+    CHECK(osp_random_bytes(got, sizeof(got)) == sizeof(got));
     disarm();
     CHECK(gr_calls == 2); // one partial draw, one refusal, then the fallback
     if (memcmp(got, partial, sizeof(partial)) != 0) {
@@ -269,8 +269,8 @@ static void diagnostic_names_the_shortfall(void) {
   CHECK(remove(DIAG_PATH) == 0);
 }
 
-// [BUILTIN-RANDOM]: `random()` answers `int`, not `Result<int, string>`, so a
-// draw that cannot be made has nowhere to report. Returning zeros or an
+// [BUILTIN-RANDOM]: `random()` still answers `int`, not `Result<int, string>`,
+// so a draw that cannot be made has nowhere to report. Returning zeros or an
 // unwritten stack word would be a predictable "cryptographically-secure"
 // value -- undetectable by the caller, and worst exactly where it is used as a
 // handshake nonce. The process stops instead.
@@ -281,6 +281,23 @@ static void e_no_entropy_source_is_fatal(void) {
   // fallback left alone must run to completion. A guard that fires on every
   // draw would satisfy the assertion above and fail this one.
   CHECK(osp_death_signal(body_with_the_fallback_available) == 0);
+}
+
+// [FAILURE-EXPLICIT]: a draw whose type can say so answers a dry source instead
+// of stopping. `osp_random_bytes` reports the shortfall and `randomBelow`
+// answers its Error sentinel. Once the source is back, both draw again.
+static void f_typed_draws_report_a_dry_source(void) {
+  unsigned char got[PROBE_LEN];
+  arm(GR_DENY);
+  urandom_denied = 1;
+  CHECK(osp_random_bytes(got, sizeof(got)) == 0);
+  CHECK(osp_random_bytes(got, 1) == 0);
+  CHECK(osp_random_below((int64_t)PROBE_LEN) == -1);
+  CHECK(osp_random_below(1) == -1);
+  disarm();
+  CHECK(osp_random_bytes(got, sizeof(got)) == sizeof(got));
+  int64_t below = osp_random_below((int64_t)PROBE_LEN);
+  CHECK(below >= 0 && below < (int64_t)PROBE_LEN);
 }
 #endif // __linux__
 
@@ -297,5 +314,6 @@ void t_entropy_source(void) {
   c_the_fallback_supplies_real_entropy();
   d_a_partial_draw_is_discarded_not_patched();
   e_no_entropy_source_is_fatal();
+  f_typed_draws_report_a_dry_source();
 #endif
 }
