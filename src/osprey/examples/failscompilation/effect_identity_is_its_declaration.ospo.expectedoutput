@@ -1,0 +1,1 @@
+24:3: Nothing handles `app::A::Fail.fail` at program entry. Put the code that performs it inside a handler for `app::A::Fail` with an arm for `fail`.
