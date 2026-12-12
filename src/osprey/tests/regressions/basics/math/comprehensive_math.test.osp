@@ -4,14 +4,15 @@ type Measurement = { value: int, fault: string }
 
 /// The fault an overflow records.
 let overflowFault = "integer overflow"
+let divideByZeroFault = "division by zero"
 
 fn observed(work) = match try work() {
     Success { value } => Measurement { value: value, fault: "" }
     Failure { error } => {
         let why = match error.kind {
             Overflow => overflowFault
-            DivideByZero => "division by zero"
-            RemainderByZero => "division by zero"
+            DivideByZero => divideByZeroFault
+            RemainderByZero => divideByZeroFault
         }
         Measurement { value: 0, fault: why }
     }
@@ -136,7 +137,7 @@ fn comprehensiveMathCase() = {
         }
     }
     let zero = observed(fn() => intDiv(5, 0))
-    let zeroDivisionRejected = zero.fault == "division by zero" && zero.value == 0
+    let zeroDivisionRejected = zero.fault == divideByZeroFault && zero.value == 0
     let boundedRandom = match randomBelow(100) {
         Success { value } => (value >= 0) && (value < 100)
         Failure { error: _ } => false

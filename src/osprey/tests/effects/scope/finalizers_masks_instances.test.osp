@@ -143,7 +143,7 @@ fn defaultInside() = {
 }
 
 /// A capability passed down: `fetch` performs on whichever capability it gets.
-fn fetch(cap: instance Store, key: string) = perform cap.get(key)
+fn fetch(cap: instance Store, key) = perform cap.get(key)
 
 /// Two capability parameters, each answered by its own region.
 fn both(first: instance Store, second: instance Store) =

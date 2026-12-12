@@ -234,9 +234,9 @@ fn guarded(n) = match n > 0 {
     false => perform Refuse.refuse("negative ${n}")
 }
 fn listed(n) = [n, perform Refuse.refuse("list ${n}")]
-fn refuseAs<T>(why: string) -> T !Refuse = perform Refuse.refuse(why)
+fn refuseAs<T>(why) -> T !Refuse = perform Refuse.refuse(why)
 fn pinned(n) = refuseAs<string>("pinned ${n}")
-fn inferred(n: int) -> int !Refuse = match n > 0 {
+fn inferred(n) !Refuse = match n > 0 {
     true => n
     false => refuseAs("inferred ${n}")
 }

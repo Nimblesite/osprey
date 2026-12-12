@@ -6,7 +6,6 @@ branch KLEE explores is driven by the symbolic input bytes: the pre-tokenizer
 split, the merge loop, and the decoder's UTF-8 error paths. A lenient Arith
 handler answers the integer divisions of UTF-8 encoding with values, the way
 [PORT-HUNT] requires."""
-from testing import Check
 from tiktoken import Bpe, Core, Educational, Pattern
 
 

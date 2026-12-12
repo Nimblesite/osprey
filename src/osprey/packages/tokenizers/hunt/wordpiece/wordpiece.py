@@ -4,7 +4,6 @@
 local value-mode `Arith` handler, so KLEE explores the greedy tokenizer, the
 normalizer, the pre-tokenizer and the decoder instead of stopping at the
 control-effect machinery (which the hunt mock does not model)."""
-from testing import Check
 from tokenizers.Models import build_wordpiece
 from tokenizers.Tokenizer import wordpiece_decode_pipeline, wordpiece_encode
 

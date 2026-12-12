@@ -5,7 +5,6 @@ pattern line from stdin. `Parsing.parse` and `Recipe.prepare` and
 run on the raw bytes, so KLEE explores every identifier, anonymous length,
 composition, ellipsis and error path the parser has.
 """
-from testing import Check
 from einops.Parsing import parse
 from einops.Recipe import prepare
 from einops.Reconstruct import reconstruct

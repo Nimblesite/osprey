@@ -319,7 +319,7 @@ class halting:
         return Failure(error=fault)
 
 
-def _arith_fault_label(fault: ArithFault) -> str:
+def _arith_fault_label(fault: ArithFault):
     match fault.kind:
         case Overflow():
             return "integer overflow"

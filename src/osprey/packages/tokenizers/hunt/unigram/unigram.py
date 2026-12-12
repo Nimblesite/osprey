@@ -3,7 +3,6 @@
 one symbolic text line (invalid UTF-8 included). The full `<0xNN>` byte
 vocabulary exercises the byte-fallback path for every possible byte; a small
 word vocabulary keeps the Viterbi DP's path count bounded."""
-from testing import Check
 from tokenizers.Models import build_unigram
 from tokenizers.Tokenizer import unigram_decode_pipeline, unigram_encode_pipeline
 
