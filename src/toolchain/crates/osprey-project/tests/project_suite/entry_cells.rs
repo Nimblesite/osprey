@@ -86,3 +86,50 @@ fn an_entry_cell_beside_main_has_module_storage() {
         project.program.statements.first()
     );
 }
+
+/// [ERR-MODEL-GAPS-DAEMON]: a project entry `main` accepts a single
+/// `DaemonToken` parameter, while any other parameter shape stays rejected.
+#[test]
+fn project_entry_main_admits_single_daemon_token_only() {
+    for (name, flavor, src) in [
+        (
+            "main.ospml",
+            Flavor::Ml,
+            "namespace app\nmain (daemon : DaemonToken) = 0\n",
+        ),
+        (
+            "main.osp",
+            Flavor::Default,
+            "namespace app;\nfn main(daemon: DaemonToken) = 0\n",
+        ),
+    ] {
+        let sources = [parsed(name, flavor, src)];
+        let project = assemble(&config(name), &sources)
+            .unwrap_or_else(|errors| panic!("{name} with DaemonToken must assemble: {errors:?}"));
+        assert!(
+            project.program.statements.iter().any(|statement| matches!(
+                statement,
+                Stmt::Function { name, parameters, .. } if name == "main" && parameters.len() == 1
+            )),
+            "{name} keeps its single DaemonToken parameter"
+        );
+    }
+    for (case, src) in [
+        (
+            "two daemon tokens",
+            "namespace app\nmain (a : DaemonToken) (b : DaemonToken) = 0\n",
+        ),
+        (
+            "generic container around DaemonToken",
+            "namespace app\nmain (xs : List<DaemonToken>) = 0\n",
+        ),
+        ("non-token parameter", "namespace app\nmain (x : int) = x\n"),
+    ] {
+        let sources = [parsed("main.ospml", Flavor::Ml, src)];
+        assembly_rejects(
+            &sources,
+            case,
+            "project entry function `main` cannot have parameters",
+        );
+    }
+}
