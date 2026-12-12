@@ -103,9 +103,7 @@ nestedBodyCase () = applied (2, \outer =>
 
 try (print "${Twig::scaled 3} ${boost 2} ${tapping (2, \() => Bud::drink 5)} ${depth::Trunk::Branch::pick ()}") ?: expectTrue false
 
-forEachList [
-    { name = "layout nesting keeps every level addressable", work = nestingDepthCase },
-    { name = "an indented import selection binds every member", work = layoutImportCase },
-    { name = "an effect declared four segments deep propagates", work = deepEffectCase },
-    { name = "a nested block body closes at its bracket", work = nestedBodyCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("layout nesting keeps every level addressable", nestingDepthCase)
+testTrying ("an indented import selection binds every member", layoutImportCase)
+testTrying ("an effect declared four segments deep propagates", deepEffectCase)
+testTrying ("a nested block body closes at its bracket", nestedBodyCase)

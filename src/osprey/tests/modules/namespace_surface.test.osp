@@ -52,8 +52,6 @@ fn quotedLabelCase() = checkAll("quoted namespace label", [
 
 try print("${geometry::square(4)} ${geometry::cube(3)} ${text::square("ab")} ${Metric::centimetres(2)}") ?: expectTrue(false)
 
-forEachList([
-    { name: "namespace paths resolve every contribution", work: geometryPathsCase },
-    { name: "namespaces keep same-named declarations apart", work: sameNameDifferentNamespaceCase },
-    { name: "quoted namespace labels are opaque", work: quotedLabelCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("namespace paths resolve every contribution", geometryPathsCase)
+testTrying("namespaces keep same-named declarations apart", sameNameDifferentNamespaceCase)
+testTrying("quoted namespace labels are opaque", quotedLabelCase)

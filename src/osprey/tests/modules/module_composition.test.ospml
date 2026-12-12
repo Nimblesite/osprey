@@ -79,8 +79,6 @@ resultChannelCase () = checkAll ("module Results keep both branches", [
 
 try (print "${compute::Adder::apply 1} ${compute::Scaler::Inner::apply 2} ${report::Adder::apply "x"} ${compute::Runner::spawned 4} ${rendered (compute::Runner::checkedSum (compute::Runner::halve 10, 0))}") ?: expectTrue false
 
-forEachList [
-    { name = "identical simple names keep distinct identities", work = linkageIdentityCase },
-    { name = "modules compose with fibers and iterators", work = concurrencyAndIterationCase },
-    { name = "module results keep their error channel", work = resultChannelCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("identical simple names keep distinct identities", linkageIdentityCase)
+testTrying ("modules compose with fibers and iterators", concurrencyAndIterationCase)
+testTrying ("module results keep their error channel", resultChannelCase)

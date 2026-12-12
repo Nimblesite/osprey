@@ -57,12 +57,10 @@ fn emptyTypedLiteralCase() = {
             gpuSatisfies(toGpu(emptyRead), fn(uploaded8) => gpuSatisfies(fromGpu(uploaded8), fn(checked0) => listLength(checked0) == 0))
     ])
 }
-forEachList([
-    { name: "runtime list values retain float and bool GPU element tags", work: listValueTagsCase },
-    { name: "fromGpu reads float and bool elements at their source types", work: fromGpuScalarCase },
-    { name: "repeated List and GpuBuffer crossings preserve scalar types", work: repeatedCrossingCase },
-    { name: "empty GPU literals retain contextual scalar types", work: emptyTypedLiteralCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("runtime list values retain float and bool GPU element tags", listValueTagsCase)
+testTrying("fromGpu reads float and bool elements at their source types", fromGpuScalarCase)
+testTrying("repeated List and GpuBuffer crossings preserve scalar types", repeatedCrossingCase)
+testTrying("empty GPU literals retain contextual scalar types", emptyTypedLiteralCase)
 /// [FLOAT-IEEE-RESULTS]: host kernels obey the scalar arithmetic contract.
 fn squareScalar(value) = value * value
 fn subtractSelf(value) = value - value

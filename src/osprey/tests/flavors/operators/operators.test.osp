@@ -66,11 +66,9 @@ fn booleanOperatorsCase() = {
 
 // Register the arithmetic documentation scenario.
 
-forEachList([
-    { name: "operator precedence retains every arithmetic golden", work: arithmeticOperatorsCase },
-    // Register the boolean documentation scenario.
-    { name: "boolean composition retains every logical golden", work: booleanOperatorsCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("operator precedence retains every arithmetic golden", arithmeticOperatorsCase)
+// Register the boolean documentation scenario.
+testTrying("boolean composition retains every logical golden", booleanOperatorsCase)
 
 /// [FLOAT-OPERANDS] One constrained helper accepts int and float callers.
 fn numericScale(x) = x * 1.5

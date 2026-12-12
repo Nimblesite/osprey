@@ -462,18 +462,16 @@ compositeWith (indices0, indices16, indices1536) =
     ]))
 try (withBuffer (toGpu ([1, 4, 7, 9]), \texels => withIndices (1536, \indices1536 => withIndices (64, \indices64 => withIndices (16, \indices16 => gallery (indices1536, indices64, indices16, texels)))))) ?: expectTrue false
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
-forEachList [
-    { name = "one kernel dispatch covers the whole pixel grid", work = dispatchCase },
-    { name = "brightness levels map onto the palette", work = paletteCase },
-    { name = "flat indices decompose into raster coordinates", work = decomposeCase },
-    { name = "edge functions are signed areas about their edge", work = edgeCase },
-    { name = "triangles rasterise to exact coverage and spans", work = triangleCase },
-    { name = "spans fill scanlines and clip at the tile edge", work = spanCase },
-    { name = "channel arithmetic saturates at both rails", work = saturateCase },
-    { name = "clamped addressing samples and magnifies", work = samplingCase },
-    { name = "gather transposes rows and columns", work = gatherCase },
-    { name = "a small pipeline is correct at every pixel", work = quadCase },
-    { name = "the fractal kernel renders a symmetric frame", work = symmetryCase },
-    { name = "the sphere kernel shades a lit silhouette", work = shadingCase },
-    { name = "zipWith composites two rendered layers", work = compositeCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("one kernel dispatch covers the whole pixel grid", dispatchCase)
+testTrying ("brightness levels map onto the palette", paletteCase)
+testTrying ("flat indices decompose into raster coordinates", decomposeCase)
+testTrying ("edge functions are signed areas about their edge", edgeCase)
+testTrying ("triangles rasterise to exact coverage and spans", triangleCase)
+testTrying ("spans fill scanlines and clip at the tile edge", spanCase)
+testTrying ("channel arithmetic saturates at both rails", saturateCase)
+testTrying ("clamped addressing samples and magnifies", samplingCase)
+testTrying ("gather transposes rows and columns", gatherCase)
+testTrying ("a small pipeline is correct at every pixel", quadCase)
+testTrying ("the fractal kernel renders a symmetric frame", symmetryCase)
+testTrying ("the sphere kernel shades a lit silhouette", shadingCase)
+testTrying ("zipWith composites two rendered layers", compositeCase)

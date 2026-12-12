@@ -207,10 +207,8 @@ fn oversizedPayloadCase() = {
     ])
 }
 
-forEachList([
-    { name: "numeric failures retain their reasons", work: numericErrorCase },
-    { name: "string failures retain their reasons", work: stringErrorCase },
-    { name: "cursor failures retain their reasons", work: cursorErrorCase },
-    { name: "collections fail safely and valid Results succeed", work: collectionAndSuccessCase },
-    { name: "toString sizes its buffer for the payload", work: oversizedPayloadCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("numeric failures retain their reasons", numericErrorCase)
+testTrying("string failures retain their reasons", stringErrorCase)
+testTrying("cursor failures retain their reasons", cursorErrorCase)
+testTrying("collections fail safely and valid Results succeed", collectionAndSuccessCase)
+testTrying("toString sizes its buffer for the payload", oversizedPayloadCase)

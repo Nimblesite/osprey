@@ -76,8 +76,6 @@ effectMediatedCase () = checkAll ("all access is effect-mediated", [
 
 _ = try (print "${Tally::withTally threeAdds} ${Tally::withTally addThenCount} ${Tally::withTally addThenReset}")
 
-forEachList [
-    { name = "owned cells accumulate inside one installer scope", work = accumulationCase },
-    { name = "installer calls do not share cells", work = freshCellsCase },
-    { name = "owned state is reachable only through the effect", work = effectMediatedCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("owned cells accumulate inside one installer scope", accumulationCase)
+testTrying ("installer calls do not share cells", freshCellsCase)
+testTrying ("owned state is reachable only through the effect", effectMediatedCase)

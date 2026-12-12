@@ -1081,18 +1081,16 @@ fn linesIndexCase() = {
 
 // Register every scenario, in TAP order, under the exact-arithmetic policy the
 // testing prelude supplies beside every program that names it.
-forEachList([
-    { name: "lists construct, reverse, prepend, concatenate, and retain contents", work: constructionAndIdentityCase },
-    { name: "list iteration and persistent branches retain order and isolation", work: iterationAndPersistenceCase },
-    { name: "lists preserve content across the 32-element tail boundary", work: tailBoundaryCase },
-    { name: "list indexing, patterns, recursion, and receiver dispatch compose", work: indexingPatternsAndDispatchCase },
-    { name: "listGet returns the element type for every element type", work: typedElementRetrievalCase },
-    { name: "string lists destructure, iterate, and rebuild through list patterns", work: stringListPatternCase },
-    { name: "float and bool lists destructure and recombine through list patterns", work: floatAndBoolListPatternCase },
-    { name: "record lists destructure whole through list patterns", work: recordListPatternCase },
-    { name: "nested lists index, destructure, and stay isolated", work: nestedListCase },
-    { name: "forEachList and range pipelines visit every element type in order", work: typedIterationOrderCase },
-    { name: "list index boundaries are checked on every element type", work: boundaryIndexCase },
-    { name: "fold rebuilds a list-literal seed once before the loop", work: foldSeedCase },
-    { name: "a bound string list is read by index in constant time", work: linesIndexCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("lists construct, reverse, prepend, concatenate, and retain contents", constructionAndIdentityCase)
+testTrying("list iteration and persistent branches retain order and isolation", iterationAndPersistenceCase)
+testTrying("lists preserve content across the 32-element tail boundary", tailBoundaryCase)
+testTrying("list indexing, patterns, recursion, and receiver dispatch compose", indexingPatternsAndDispatchCase)
+testTrying("listGet returns the element type for every element type", typedElementRetrievalCase)
+testTrying("string lists destructure, iterate, and rebuild through list patterns", stringListPatternCase)
+testTrying("float and bool lists destructure and recombine through list patterns", floatAndBoolListPatternCase)
+testTrying("record lists destructure whole through list patterns", recordListPatternCase)
+testTrying("nested lists index, destructure, and stay isolated", nestedListCase)
+testTrying("forEachList and range pipelines visit every element type in order", typedIterationOrderCase)
+testTrying("list index boundaries are checked on every element type", boundaryIndexCase)
+testTrying("fold rebuilds a list-literal seed once before the loop", foldSeedCase)
+testTrying("a bound string list is read by index in constant time", linesIndexCase)

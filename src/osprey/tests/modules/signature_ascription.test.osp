@@ -135,9 +135,7 @@ fn genericCase() = checkAll("generic signature binders instantiate per use", [
 
 try print("${Counters::size(Counters::bump(Counters::empty()))} ${Trees::doubled()} ${Extended::seeded()}") ?: expectTrue(false)
 
-forEachList([
-    { name: "abstract signature types stay abstract", work: abstractTypeCase },
-    { name: "signature effects remain performable", work: signatureEffectCase },
-    { name: "nested ascription and extra exports conform", work: nestedAndExtraCase },
-    { name: "generic signatures instantiate per use", work: genericCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("abstract signature types stay abstract", abstractTypeCase)
+testTrying("signature effects remain performable", signatureEffectCase)
+testTrying("nested ascription and extra exports conform", nestedAndExtraCase)
+testTrying("generic signatures instantiate per use", genericCase)

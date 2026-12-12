@@ -826,13 +826,11 @@ third"
     ]
 
 // Registration order fixes the TAP order in the shared golden.
-forEachList [
-    { name = "interpolation renders every printable scalar", work = interpolationScalarCase },
-    { name = "a Result is never unwrapped at an interpolation hole", work = interpolationResultCase },
-    { name = "escape sequences resolve to their exact bytes", work = escapeSequenceCase },
-    { name = "search builtins scan every substring position", work = substringPositionCase },
-    { name = "ASCII case folding is total and round-trips", work = caseFoldingCase },
-    { name = "concatenation and length arithmetic hold", work = concatLengthCase },
-    { name = "interpolation composes expressions and preserves text", work = interpolationCompositionCase },
-    { name = "a byte count never splits a UTF-8 character", work = utf8CutCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("interpolation renders every printable scalar", interpolationScalarCase)
+testTrying ("a Result is never unwrapped at an interpolation hole", interpolationResultCase)
+testTrying ("escape sequences resolve to their exact bytes", escapeSequenceCase)
+testTrying ("search builtins scan every substring position", substringPositionCase)
+testTrying ("ASCII case folding is total and round-trips", caseFoldingCase)
+testTrying ("concatenation and length arithmetic hold", concatLengthCase)
+testTrying ("interpolation composes expressions and preserves text", interpolationCompositionCase)
+testTrying ("a byte count never splits a UTF-8 character", utf8CutCase)

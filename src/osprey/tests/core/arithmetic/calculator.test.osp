@@ -68,10 +68,8 @@ fn patternCase() = {
 }
 
 // Register the mixed arithmetic interaction.
-forEachList([
-    { name: "arithmetic composes across calls", work: additionCase },
-    // Register the multi-stage pipeline interaction.
-    { name: "pipes and lambdas compose", work: pipelineCase },
-    // Register the matching and rendering interaction.
-    { name: "matching, interpolation and calls interact", work: patternCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("arithmetic composes across calls", additionCase)
+// Register the multi-stage pipeline interaction.
+testTrying("pipes and lambdas compose", pipelineCase)
+// Register the matching and rendering interaction.
+testTrying("matching, interpolation and calls interact", patternCase)

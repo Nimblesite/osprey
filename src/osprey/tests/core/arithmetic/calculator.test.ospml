@@ -66,8 +66,6 @@ patternCase () =
         parity 3 != parity 4
     ]
 
-forEachList [
-    { name = "arithmetic composes across calls", work = additionCase },
-    { name = "pipes and lambdas compose", work = pipelineCase },
-    { name = "matching, interpolation and calls interact", work = patternCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("arithmetic composes across calls", additionCase)
+testTrying ("pipes and lambdas compose", pipelineCase)
+testTrying ("matching, interpolation and calls interact", patternCase)

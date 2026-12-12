@@ -133,10 +133,8 @@ orderedFloatComparisonsCase () =
     checkFloatPair ("infinity/finite", huge, 1.0, greaterRow)
     checkFloatPair ("negative infinity/finite", -huge, 1.0, lessRow)
     checkFloatPair ("signed zeros", -0.0, 0.0, equalRow)
-forEachList [
-    { name = "NaN comparison truth table", work = nanComparisonsCase },
-    { name = "ordered float comparison controls", work = orderedFloatComparisonsCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("NaN comparison truth table", nanComparisonsCase)
+testTrying ("ordered float comparison controls", orderedFloatComparisonsCase)
 
 (** [FLOAT-IEEE-RESULTS]: non-finite values require no overflow policy. *)
 floatIdentity value = value

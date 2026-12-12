@@ -152,17 +152,15 @@ fn recursionCase() = {
 
 // Register the closure capture scenario.
 
-forEachList([
-    { name: "closures retain independent captured state", work: closuresCase },
-    // Register the partial-application scenario.
-    { name: "partial application retains every curried golden", work: curryPartialCase },
-    // Register the higher-order function scenario.
-    { name: "higher-order functions retain every application golden", work: higherOrderCase },
-    // Register the nested-call scenario.
-    { name: "nested calls retain evaluation structure", work: nestedCallsCase },
-    // Register the recursive-sum scenario.
-    { name: "recursion retains base and recursive branches", work: recursionCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("closures retain independent captured state", closuresCase)
+// Register the partial-application scenario.
+testTrying("partial application retains every curried golden", curryPartialCase)
+// Register the higher-order function scenario.
+testTrying("higher-order functions retain every application golden", higherOrderCase)
+// Register the nested-call scenario.
+testTrying("nested calls retain evaluation structure", nestedCallsCase)
+// Register the recursive-sum scenario.
+testTrying("recursion retains base and recursive branches", recursionCase)
 
 /// Identity as a GENERIC definition — no single concrete ABI, so it exists
 /// only as a body its call sites specialise ([TYPE-GENERICS-FN]).

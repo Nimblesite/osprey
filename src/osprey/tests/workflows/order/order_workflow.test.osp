@@ -73,10 +73,8 @@ fn receiptInteraction() = {
 
 // Register the catalog lookup interaction.
 
-forEachList([
-    { name: "catalogue lookup drives prices and fallbacks", work: catalogueInteraction },
-    // Register the pricing-policy interaction.
-    { name: "pricing combines maps, matches, Results and arithmetic", work: pricingInteraction },
-    // Register the complete receipt workflow.
-    { name: "receipts compose normalization, totals and pipelines", work: receiptInteraction }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("catalogue lookup drives prices and fallbacks", catalogueInteraction)
+// Register the pricing-policy interaction.
+testTrying("pricing combines maps, matches, Results and arithmetic", pricingInteraction)
+// Register the complete receipt workflow.
+testTrying("receipts compose normalization, totals and pipelines", receiptInteraction)

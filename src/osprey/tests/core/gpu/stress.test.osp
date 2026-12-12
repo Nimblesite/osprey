@@ -268,21 +268,19 @@ fn floatChurnCase() = {
     total > 1627.8, total < 1627.9, lengthIs(mixed, 8), (gpuGet(mixed, 0) ?: 0.0) > 0.0, (gpuGet(mixed, 7) ?: 0.0) > (gpuGet(mixed, 0) ?: 0.0), gpuLengthIs(gpuFilter(mixed, isPositiveF), 8), gpuSatisfies(gpuMap(indices0, toFloat), fn(emptyFloat) => gpuLengthIs(mix(emptyFloat, 50), 0)), gpuSatisfies(gpuMap(indices8, toFloat), fn(canonical) => gpuSatisfies(mix(canonical, 0), fn(same) => floatSumsTo(same, 0.0, 28.0)))
 ])
 }
-forEachList([
-    { name: "a million elements map, fold, filter and scan in one pipeline", work: megaPipelineCase },
-    { name: "a 100k prefix scan matches its closed form", work: scanScaleCase },
-    { name: "twenty-four dependent map passes stay exact", work: longChainCase },
-    { name: "a buffer rebuilt from its own output six times stays exact", work: rebuildCase },
-    { name: "half a million elements compact and compact again", work: compactionScaleCase },
-    { name: "quarter-million-element zips multiply, truncate and cancel", work: zipScaleCase },
-    { name: "five hundred simulation passes stay exact", work: simulationCase },
-    { name: "checked arithmetic marks the exact overflow boundary", work: overflowBoundaryCase },
-    { name: "a saturating accumulation freezes instead of wrapping", work: saturationCase },
-    { name: "negative buffers survive every combinator", work: negativeCase },
-    { name: "alternating signs telescope through fold, scan and filter", work: alternatingCase },
-    { name: "zero and empty buffers are defined everywhere", work: zeroDegenerateCase },
-    { name: "gathers report every out-of-range index as an error", work: gatherBoundaryCase },
-    { name: "float buffers keep their bits at scale", work: floatScaleCase },
-    { name: "float accumulation order changes the sum", work: floatOrderCase },
-    { name: "float churn keeps double words through 400 passes", work: floatChurnCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("a million elements map, fold, filter and scan in one pipeline", megaPipelineCase)
+testTrying("a 100k prefix scan matches its closed form", scanScaleCase)
+testTrying("twenty-four dependent map passes stay exact", longChainCase)
+testTrying("a buffer rebuilt from its own output six times stays exact", rebuildCase)
+testTrying("half a million elements compact and compact again", compactionScaleCase)
+testTrying("quarter-million-element zips multiply, truncate and cancel", zipScaleCase)
+testTrying("five hundred simulation passes stay exact", simulationCase)
+testTrying("checked arithmetic marks the exact overflow boundary", overflowBoundaryCase)
+testTrying("a saturating accumulation freezes instead of wrapping", saturationCase)
+testTrying("negative buffers survive every combinator", negativeCase)
+testTrying("alternating signs telescope through fold, scan and filter", alternatingCase)
+testTrying("zero and empty buffers are defined everywhere", zeroDegenerateCase)
+testTrying("gathers report every out-of-range index as an error", gatherBoundaryCase)
+testTrying("float buffers keep their bits at scale", floatScaleCase)
+testTrying("float accumulation order changes the sum", floatOrderCase)
+testTrying("float churn keeps double words through 400 passes", floatChurnCase)

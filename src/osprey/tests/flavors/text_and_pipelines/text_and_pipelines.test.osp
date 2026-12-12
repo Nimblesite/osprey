@@ -76,8 +76,6 @@ fn stringsCase() = {
 
 // Register the pipeline composition scenario.
 
-forEachList([
-    { name: "pipelines retain each stage and complete chain", work: pipeChainCase },
-    // Register the string composition scenario.
-    { name: "string calls retain interpolation and concatenation", work: stringsCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("pipelines retain each stage and complete chain", pipeChainCase)
+// Register the string composition scenario.
+testTrying("string calls retain interpolation and concatenation", stringsCase)

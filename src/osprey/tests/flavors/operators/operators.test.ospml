@@ -61,10 +61,8 @@ booleanOperatorsCase () =
         (t && !f) == true
     ]
 
-forEachList [
-    { name = "operator precedence retains every arithmetic golden", work = arithmeticOperatorsCase },
-    { name = "boolean composition retains every logical golden", work = booleanOperatorsCase }
-] (\c => testTrying (c.name, c.work))
+testTrying ("operator precedence retains every arithmetic golden", arithmeticOperatorsCase)
+testTrying ("boolean composition retains every logical golden", booleanOperatorsCase)
 
 (** [FLOAT-OPERANDS] One constrained helper accepts int and float callers. *)
 numericScale x = x * 1.5

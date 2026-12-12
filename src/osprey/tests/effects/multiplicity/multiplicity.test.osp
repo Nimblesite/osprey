@@ -277,11 +277,9 @@ fn abortLeavesACallbackCase() = checkAll("a generic abort stops the search at th
     firstNamed(["ada", "grace"], "z") == "nobody"
 ])
 
-forEachList([
-    { name: "a once arm retrying internally sends exactly one receipt", work: retrySendsOneReceiptCase },
-    { name: "a once arm that declines to resume sends no receipt", work: declineSendsNoReceiptCase },
-    { name: "one unannotated function serves both multiplicities", work: sharedAcrossMultiplicitiesCase },
-    { name: "abort, once, many and replayable stay legal identifiers", work: contextualKeywordCase },
-    { name: "an abort arm answers the region from any depth", work: abortAbandonsTheRegionCase },
-    { name: "a generic abort leaves a callback at the first hit", work: abortLeavesACallbackCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("a once arm retrying internally sends exactly one receipt", retrySendsOneReceiptCase)
+testTrying("a once arm that declines to resume sends no receipt", declineSendsNoReceiptCase)
+testTrying("one unannotated function serves both multiplicities", sharedAcrossMultiplicitiesCase)
+testTrying("abort, once, many and replayable stay legal identifiers", contextualKeywordCase)
+testTrying("an abort arm answers the region from any depth", abortAbandonsTheRegionCase)
+testTrying("a generic abort leaves a callback at the first hit", abortLeavesACallbackCase)

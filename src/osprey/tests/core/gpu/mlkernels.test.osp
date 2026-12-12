@@ -356,25 +356,23 @@ fn trainCase() = {
                 w - toFloat32(2.0) < toFloat32(0.01), toFloat32(2.0) - w < toFloat32(0.01), w > toFloat32(1.0), hi - toFloat32(2.0) < toFloat32(0.01), toFloat32(2.0) - hi < toFloat32(0.01), hi < toFloat32(3.0), trainOf(toFloat32(2.0), input0, input1, 0, fn(start) => start == toFloat32(2.0)), trainOf(toFloat32(2.0), input0, input1, 10, fn(settled) => settled == toFloat32(2.0)), gradStepOf(toFloat32(2.0), input0, input1, fn(stepped) => stepped == toFloat32(2.0)), mseOf(toFloat32(2.0), input0, input1, fn(loss) => loss == toFloat32(0.0)), mseOf(toFloat32(3.0), input0, input1, fn(above) => mseOf(toFloat32(1.0), input0, input1, fn(below) => above == below)), mseOf(toFloat32(0.0), input0, input1, fn(unfit) => mseOf(w, input0, input1, fn(fitted) => unfit > fitted))
 ])
 }
-forEachList([
-        { name: "dot product fuses zip and fold", work: dotCase },
-        { name: "saxpy runs elementwise over buffer pairs", work: saxpyCase },
-        { name: "a kernel closes over one host scalar", work: captureScalarCase },
-        { name: "one kernel closes over several distinct scalars", work: captureManyCase },
-        { name: "one capture is spent by every combinator", work: captureSharedCase },
-        { name: "a capture folded from one buffer drives a kernel over another", work: captureFoldedCase },
-        { name: "captures survive gather, nesting, branching and shadowing", work: captureShapeCase },
-        { name: "degenerate captures stay total on empty and ragged buffers", work: captureDegenerateCase },
-        { name: "weighted sums normalise through a captured weight total", work: weightedSumCase },
-        { name: "mean centering pipes a scalar back into a kernel", work: meanCase },
-        { name: "variance and z-scores normalise a feature column", work: varianceCase },
-        { name: "min-max rescaling captures both folded extremes", work: normalizeCase },
-        { name: "relu clamps, leaks and counts active units", work: reluCase },
-        { name: "a softmax-shaped pipeline is a shift-invariant distribution", work: softmaxCase },
-        { name: "matrix-vector product gathers rows via iota", work: matVecCase },
-        { name: "dense layers stack bias and activation over gathered rows", work: layerCase },
-        { name: "gradient descent converges on the true weight", work: trainCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("dot product fuses zip and fold", dotCase)
+testTrying("saxpy runs elementwise over buffer pairs", saxpyCase)
+testTrying("a kernel closes over one host scalar", captureScalarCase)
+testTrying("one kernel closes over several distinct scalars", captureManyCase)
+testTrying("one capture is spent by every combinator", captureSharedCase)
+testTrying("a capture folded from one buffer drives a kernel over another", captureFoldedCase)
+testTrying("captures survive gather, nesting, branching and shadowing", captureShapeCase)
+testTrying("degenerate captures stay total on empty and ragged buffers", captureDegenerateCase)
+testTrying("weighted sums normalise through a captured weight total", weightedSumCase)
+testTrying("mean centering pipes a scalar back into a kernel", meanCase)
+testTrying("variance and z-scores normalise a feature column", varianceCase)
+testTrying("min-max rescaling captures both folded extremes", normalizeCase)
+testTrying("relu clamps, leaks and counts active units", reluCase)
+testTrying("a softmax-shaped pipeline is a shift-invariant distribution", softmaxCase)
+testTrying("matrix-vector product gathers rows via iota", matVecCase)
+testTrying("dense layers stack bias and activation over gathered rows", layerCase)
+testTrying("gradient descent converges on the true weight", trainCase)
 
 /// Folded GPU reductions, each buffer freed when `next` returns.
 fn summed(xs, next) = withBuffer(gpuFold(xs, toFloat32(0.0), addF), next)

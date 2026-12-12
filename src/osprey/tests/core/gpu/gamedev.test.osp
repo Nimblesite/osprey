@@ -499,29 +499,27 @@ fn raggedCaseUploaded(input0, input1, input2, input3) = {
         at(stepped, 2, negFp(1)) == negFp(1), gpuLengthIs(swapped, 2), totalIs(swapped, 333), gpuLengthIs(doubled, 5), gpuLengthIs(shortest, 1)
     ])
 }
-forEachList([
-    { name: "q10 fixed-point scalars and scale kernels truncate toward zero", work: fixedPointCase },
-    { name: "vector algebra combines four component buffers", work: vectorCase },
-    { name: "octagonal distance estimates length without a root", work: magnitudeCase },
-    { name: "particles integrate velocity over ticks", work: integrationCase },
-    { name: "semi-implicit euler advances three buffers together", work: eulerCase },
-    { name: "drag damps velocity monotonically", work: dragCase },
-    { name: "folds build a bounding box and survive an empty world", work: aabbCase },
-    { name: "aabb overlap zips four interval buffers", work: overlapCase },
-    { name: "circle broadphase combines six buffers", work: circleCase },
-    { name: "culling keeps in-range entities in draw order", work: cullCase },
-    { name: "damage resolves and survivors compact", work: damageCase },
-    { name: "easing and clamping normalize float buffers", work: easingCase },
-    { name: "three channel buffers pack, unpack and clamp", work: packCase },
-    { name: "alpha blending composites through a coverage buffer", work: blendCase },
-    { name: "palette gathers paint magenta where the index misses", work: paletteCase },
-    { name: "a strided gather de-interleaves a vertex stream", work: gatherCase },
-    { name: "transposing a tile grid twice is the identity", work: transposeCase },
-    { name: "an edge-clamped stencil blurs a heightfield", work: stencilCase },
-    { name: "scan accumulates a running frame budget", work: budgetCase },
-    { name: "every combinator survives an empty world", work: emptyWorldCase },
-    { name: "ragged entity streams truncate to the shortest", work: raggedCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("q10 fixed-point scalars and scale kernels truncate toward zero", fixedPointCase)
+testTrying("vector algebra combines four component buffers", vectorCase)
+testTrying("octagonal distance estimates length without a root", magnitudeCase)
+testTrying("particles integrate velocity over ticks", integrationCase)
+testTrying("semi-implicit euler advances three buffers together", eulerCase)
+testTrying("drag damps velocity monotonically", dragCase)
+testTrying("folds build a bounding box and survive an empty world", aabbCase)
+testTrying("aabb overlap zips four interval buffers", overlapCase)
+testTrying("circle broadphase combines six buffers", circleCase)
+testTrying("culling keeps in-range entities in draw order", cullCase)
+testTrying("damage resolves and survivors compact", damageCase)
+testTrying("easing and clamping normalize float buffers", easingCase)
+testTrying("three channel buffers pack, unpack and clamp", packCase)
+testTrying("alpha blending composites through a coverage buffer", blendCase)
+testTrying("palette gathers paint magenta where the index misses", paletteCase)
+testTrying("a strided gather de-interleaves a vertex stream", gatherCase)
+testTrying("transposing a tile grid twice is the identity", transposeCase)
+testTrying("an edge-clamped stencil blurs a heightfield", stencilCase)
+testTrying("scan accumulates a running frame budget", budgetCase)
+testTrying("every combinator survives an empty world", emptyWorldCase)
+testTrying("ragged entity streams truncate to the shortest", raggedCase)
 
 /// Pairwise GPU steps, each buffer freed when `next` returns.
 fn added(a, b, next) = withBuffer(gpuZipWith(a, b, sumInts), next)

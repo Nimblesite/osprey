@@ -127,10 +127,8 @@ fn resultsStateHigherOrderCase() = {
 
 // Register the broad curry-tour interaction scenario.
 
-forEachList([
-    { name: "curry tour retains all closure match and pipe outputs", work: curryTourCase },
-    // Register the concise mixed-feature interaction scenario.
-    { name: "mixed workflow composes closure match pipe and interpolation", work: mixedFeaturesCase },
-    // Register the Result and higher-order interaction scenario.
-    { name: "Result workflow covers success error HOF and partial application", work: resultsStateHigherOrderCase }
-], fn(c) => testTrying(c.name, c.work))
+testTrying("curry tour retains all closure match and pipe outputs", curryTourCase)
+// Register the concise mixed-feature interaction scenario.
+testTrying("mixed workflow composes closure match pipe and interpolation", mixedFeaturesCase)
+// Register the Result and higher-order interaction scenario.
+testTrying("Result workflow covers success error HOF and partial application", resultsStateHigherOrderCase)
