@@ -682,7 +682,7 @@ channelHandoffKeepsFibersIsolatedCase () =
     drained = tallyLedger (\(amount, _total, _runs) => "${amount},", \(amount, _total) => amount, \() =>
         producer = spawn (deadline: 600000)
             forEachList ([11, 22, 33, 44], \v => send ch (tallyJob v))
-        await producer
+        _ = await producer
         drainWeights (ch, [1000000, 10000, 100, 1]))
     sent = drained.total
     trail = drained.marks
@@ -693,7 +693,7 @@ channelHandoffKeepsFibersIsolatedCase () =
         forEachList ([5, 7, 9], \v => send ch2 v)
     cons2 = spawn (deadline: 600000)
         try drainWeights (ch2, [100, 10, 1]) ?: 0
-    await prod2
+    _ = await prod2
     consumed = (await cons2) ?: 0
 
     (** A ONE-slot buffer reused three times, including a negative payload. *)
