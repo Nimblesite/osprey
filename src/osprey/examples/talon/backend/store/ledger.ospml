@@ -21,54 +21,140 @@ module Ledger
     sqlBudgetMs = 5000
     storageTimeout () = Refused(why = "storage timeout")
 
-    awaitBounded (ch, fallback) = select
-        value = recv ch => value
-        timeout sqlBudgetMs => fallback
+    type DbReply =
+        IntReply
+            value : int
+        TextReply
+            value : string
+        OutcomeReply
+            value : Outcome
 
-    // Construction captures the connection; applying the handler runs work.
-    // Each arm executes SQLite inside a deadline-bounded fiber + select timeout
-    // so `sqlite3_step` stays honestly `div` while handler arms stay provably total.
-    export sqlite db = handler Store
-        open name => match Channel 1
-            Failure _ => 0
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (openSql db name)
-                awaitBounded (ch, 0)
-        credit id cents note => match Channel 1
-            Failure _ => 0
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (creditSql db id cents note)
-                awaitBounded (ch, 0)
-        debit id cents note => match Channel 1
-            Failure _ => storageTimeout ()
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (debitSql db id cents note)
-                awaitBounded (ch, storageTimeout ())
-        transfer fromId toId cents note => match Channel 1
-            Failure _ => storageTimeout ()
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (transferSql db fromId toId cents note)
-                awaitBounded (ch, storageTimeout ())
-        balance id => match Channel 1
-            Failure _ => 0
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (balanceSql db id)
-                awaitBounded (ch, 0)
-        owner id => match Channel 1
-            Failure _ => ""
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (ownerSql db id)
-                awaitBounded (ch, "")
-        count => match Channel 1
-            Failure _ => 0
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (countSql db)
-                awaitBounded (ch, 0)
-        activity => match Channel 1
-            Failure _ => "[]"
-            Success ch =>
-                _w = spawn (deadline: sqlBudgetMs) send ch (activitySql db)
-                awaitBounded (ch, "[]")
+    type DbRequest =
+        OpenReq
+            name : string
+            reply : Channel<DbReply>
+        CreditReq
+            id : int
+            cents : int
+            note : string
+            reply : Channel<DbReply>
+        DebitReq
+            id : int
+            cents : int
+            note : string
+            reply : Channel<DbReply>
+        TransferReq
+            fromId : int
+            toId : int
+            cents : int
+            note : string
+            reply : Channel<DbReply>
+        BalanceReq
+            id : int
+            reply : Channel<DbReply>
+        OwnerReq
+            id : int
+            reply : Channel<DbReply>
+        CountReq
+            reply : Channel<DbReply>
+        ActivityReq
+            reply : Channel<DbReply>
+        CloseReq
+
+    // Exclusive owner of a SQLite connection: one daemon actor executes every
+    // SQL call serially and closes `db` only on `CloseReq`, so a timed-out
+    // handler arm can never race with another arm or `sqlite3_close` ([ERR-DEADLINE]).
+    export type Session =
+        db : Ptr
+        inbox : Channel<DbRequest>
+        closeReply : Channel<int>
+        worker : Fiber<int>
+
+    dbLoop : Ptr -> Channel<DbRequest> -> Channel<int> -> int ! div
+    dbLoop db inbox closeReply = match recv inbox
+        OpenReq name reply =>
+            _s = send reply (IntReply(value = openSql db name))
+            dbLoop db inbox closeReply
+        CreditReq id cents note reply =>
+            _s = send reply (IntReply(value = creditSql db id cents note))
+            dbLoop db inbox closeReply
+        DebitReq id cents note reply =>
+            _s = send reply (OutcomeReply(value = debitSql db id cents note))
+            dbLoop db inbox closeReply
+        TransferReq fromId toId cents note reply =>
+            _s = send reply (OutcomeReply(value = transferSql db fromId toId cents note))
+            dbLoop db inbox closeReply
+        BalanceReq id reply =>
+            _s = send reply (IntReply(value = balanceSql db id))
+            dbLoop db inbox closeReply
+        OwnerReq id reply =>
+            _s = send reply (TextReply(value = ownerSql db id))
+            dbLoop db inbox closeReply
+        CountReq reply =>
+            _s = send reply (IntReply(value = countSql db))
+            dbLoop db inbox closeReply
+        ActivityReq reply =>
+            _s = send reply (TextReply(value = activitySql db))
+            dbLoop db inbox closeReply
+        CloseReq =>
+            rc = Sqlite::shutdown db
+            _s = send closeReply rc
+            rc
+
+    export openSession : DaemonToken -> Ptr -> Result<Session, string>
+    openSession daemon db = match Channel 64
+        Failure message =>
+            _closed = Sqlite::shutdown db
+            Failure(error = message)
+        Success inbox => match Channel 1
+            Failure message =>
+                _closed = Sqlite::shutdown db
+                Failure(error = message)
+            Success closeReply =>
+                worker = spawnDaemon (daemon) (dbLoop db inbox closeReply)
+                Success(value = Session(db = db, inbox = inbox, closeReply = closeReply, worker = worker))
+
+    // Interrupt any in-flight SQLite step while `db` is still guaranteed alive,
+    // instruct the single-owner actor to close `db`, and join the actor fiber.
+    export closeSession : Session -> int ! div
+    closeSession session =
+        Sqlite::interrupt session.db
+        _sent = send session.inbox CloseReq
+        _closed = recv session.closeReply
+        await session.worker
+
+    asInt reply = match reply
+        IntReply value => value
+        _ => 0
+
+    asText reply = match reply
+        TextReply value => value
+        _ => ""
+
+    asOutcome reply = match reply
+        OutcomeReply value => value
+        _ => storageTimeout ()
+
+    ask (inbox, makeReq, extract, fallback) = match Channel 1
+        Failure _ => fallback
+        Success reply => select
+            send inbox (makeReq reply) => select
+                answer = recv reply => extract answer
+                timeout sqlBudgetMs => fallback
+            timeout sqlBudgetMs => fallback
+
+    // Construction captures the single-owner session; each arm talks to the
+    // actor via bounded `select` timeouts so arms stay provably total with zero
+    // detached fibers or concurrent SQLite access.
+    export sqlite session = handler Store
+        open name => ask (session.inbox, \r => OpenReq(name = name, reply = r), asInt, 0)
+        credit id cents note => ask (session.inbox, \r => CreditReq(id = id, cents = cents, note = note, reply = r), asInt, 0)
+        debit id cents note => ask (session.inbox, \r => DebitReq(id = id, cents = cents, note = note, reply = r), asOutcome, storageTimeout ())
+        transfer fromId toId cents note => ask (session.inbox, \r => TransferReq(fromId = fromId, toId = toId, cents = cents, note = note, reply = r), asOutcome, storageTimeout ())
+        balance id => ask (session.inbox, \r => BalanceReq(id = id, reply = r), asInt, 0)
+        owner id => ask (session.inbox, \r => OwnerReq(id = id, reply = r), asText, "")
+        count => ask (session.inbox, \r => CountReq(reply = r), asInt, 0)
+        activity => ask (session.inbox, \r => ActivityReq(reply = r), asText, "[]")
 
     // Idempotent reset-and-create: the demo starts from a known-empty ledger
     // no matter what a previous run left in the database file.
