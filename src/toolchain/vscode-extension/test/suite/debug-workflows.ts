@@ -12,6 +12,7 @@ import {
   getScopes,
   readFrameVariables,
   stepOver,
+  waitForBreakpointVerified,
   waitForDebugSessionEnd,
   waitForStop,
   setSourceBreakpoints,
@@ -187,6 +188,7 @@ export function registerDebugTailTests(
           new vscode.Location(vscode.Uri.file(module), new vscode.Position(fixture.moduleLine - 1, 0)),
         ),
       ]);
+      await waitForBreakpointVerified(session, module, fixture.moduleLine, LAUNCH_TIMEOUT_MS);
       await continueExecution(session, stop.threadId);
       const inModule = await waitForStop(session, LAUNCH_TIMEOUT_MS);
       assertCurrentLine(inModule.stack, fixture.moduleLine, module);

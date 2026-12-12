@@ -67,10 +67,6 @@ const extensionId = "nimblesite.osprey";
 const TEST_TIMEOUT_MS = testDeadline(120_000);
 
 suite("Osprey Test Explorer Debug profile E2E", function () {
-  // Same infrastructure flake the debugger E2E shields: under CI load
-  // lldb-dap can answer a stack request before it is ready. A real
-  // regression still fails every attempt.
-  this.retries(2);
   const compiler = resolveBuiltOsprey();
   const disposables: vscode.Disposable[] = [];
   let fixtures: FixtureDir;
@@ -192,22 +188,20 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
     for (const console of ["internalConsole", "integratedTerminal"]) {
       test(`console selection preserves input and breakpoints (${console}, ${flavor})`, async function () {
         this.timeout(TEST_TIMEOUT_MS);
-        const program = path.join(fixtures.path, `console.${flavor}`);
-        const input =
-          console === "integratedTerminal"
-            ? 'match input() { Some { value } => value  None => "" }'
-            : '"console answer"';
-        const mlInput =
-          console === "integratedTerminal"
-            ? 'match input ()\n        Some value => value\n        None => ""'
-            : input;
-        fs.writeFileSync(
-          program,
+        const program = path.join(fixtures.path, `console-${console}.${flavor}`);
+        const sourceText =
           flavor === "osp"
-            ? `fn main() = {\n    let marker = 42\n    let answer = ${input}\n    print(answer)\n}\n`
-            : `main () =\n    marker = 42\n    answer = ${mlInput}\n    print answer\n`,
-        );
-        await assertConsoleSession(program, console);
+            ? console === "integratedTerminal"
+              ? 'fn readLine() = match input() { Some { value } => value  None => "" }\nfn main() = {\n    let marker = 42\n    let answer = readLine()\n    print(answer)\n}\n'
+              : 'fn main() = {\n    let marker = 42\n    let answer = "console answer"\n    print(answer)\n}\n'
+            : console === "integratedTerminal"
+              ? 'readLine () = match input ()\n    Some value => value\n    None => ""\nmain () =\n    marker = 42\n    answer = readLine ()\n    print answer\n'
+              : 'main () =\n    marker = 42\n    answer = "console answer"\n    print answer\n';
+        const lines = sourceText.split("\n");
+        const inputLine = lines.findIndex((line) => line.includes("answer =")) + 1;
+        const printLine = lines.findIndex((line) => line.trim().startsWith("print")) + 1;
+        fs.writeFileSync(program, sourceText);
+        await assertConsoleSession(program, console, inputLine, printLine);
       });
     }
   }
@@ -215,21 +209,39 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
   async function assertConsoleSession(
     program: string,
     console: string,
+    inputLine: number,
+    printLine: number,
   ): Promise<void> {
     const protocol = consoleProtocol();
     let terminal: vscode.Terminal | undefined;
+    let resolveTerminal: ((value: vscode.Terminal) => void) | undefined;
+    const terminalOpened = new Promise<vscode.Terminal>((resolve) => {
+      resolveTerminal = resolve;
+    });
     const opened = vscode.window.onDidOpenTerminal((value) => {
       terminal = value;
+      resolveTerminal?.(value);
     });
     try {
-      const session = await launchConsole(program, console);
-      const stop = await waitForStop(session);
-      assertCurrentLine(stop.stack, 3, program);
+      const session = await launchConsole(program, console, [inputLine, printLine]);
+      const stop = await waitForStop(session, LAUNCH_TIMEOUT_MS);
+      assertCurrentLine(stop.stack, inputLine, program);
       if (console === "integratedTerminal") {
-        assert.ok(terminal, "VS Code created the requested terminal");
-        terminal.sendText("console answer", true);
+        const activeTerminal =
+          terminal ??
+          (await Promise.race([
+            terminalOpened,
+            new Promise<never>((_, reject) =>
+              setTimeout(
+                () => reject(new Error("Timed out waiting for integrated debug terminal")),
+                LAUNCH_TIMEOUT_MS,
+              ),
+            ),
+          ]));
+        assert.ok(activeTerminal, "VS Code created the requested terminal");
+        activeTerminal.sendText("console answer", true);
       }
-      await assertConsoleAnswer(session, program, stop.threadId);
+      await assertConsoleAnswer(session, program, stop.threadId, printLine);
       assert.deepStrictEqual(
         protocol.kinds,
         console === "integratedTerminal" ? ["integrated"] : [],
@@ -248,10 +260,11 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
     session: vscode.DebugSession,
     program: string,
     threadId: number,
+    printLine: number,
   ): Promise<void> {
     await continueExecution(session, threadId);
-    const stop = await waitForStop(session);
-    const frame = assertCurrentLine(stop.stack, 4, program);
+    const stop = await waitForStop(session, LAUNCH_TIMEOUT_MS);
+    const frame = assertCurrentLine(stop.stack, printLine, program);
     await assertLocalVariable(session, frame.id, "answer", /"console answer"$/);
     await assertLocalVariable(session, frame.id, "marker", /^42$/);
     await continueExecution(session, stop.threadId);
@@ -261,8 +274,9 @@ suite("Osprey Test Explorer Debug profile E2E", function () {
   async function launchConsole(
     program: string,
     console: string,
+    breakpoints: number[],
   ): Promise<vscode.DebugSession> {
-    setSourceBreakpoints(program, [3, 4]);
+    setSourceBreakpoints(program, breakpoints);
     const started = waitForDebugSessionStart(LAUNCH_TIMEOUT_MS);
     assert.strictEqual(
       await vscode.debug.startDebugging(undefined, {
