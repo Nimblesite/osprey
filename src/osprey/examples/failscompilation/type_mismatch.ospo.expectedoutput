@@ -7,3 +7,4 @@
 17:3: In the body of `legacy`, the types `Error` and `string` do not match. Change one side so both have the same type.
 18:3: The types `string` and `Refusal` do not match. Change one side so both have the same type.
 24:3: The types `string` and `IndexOutOfBounds` do not match. Change one side so both have the same type.
+31:0: The types `int` and `string` do not match. Change one side so both have the same type.

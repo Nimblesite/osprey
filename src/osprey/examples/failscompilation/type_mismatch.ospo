@@ -26,3 +26,7 @@ fn firstOr(xs: List<int>) -> string = match xs[0] {
     Failure { error: message } => message
 }
 type IndexOutOfBounds = { at: string }
+
+// [ERR-DEADLINE] A deadline budget is an integer in milliseconds.
+let fiber = spawn(deadline: "10") 7
+print(await(fiber) ?: 0)

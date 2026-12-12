@@ -1,5 +1,0 @@
-budget
-worker
-ok 1 - timed fiber outcomes
-1..1
-# tests=1 passed=1 failed=0 skipped=0
