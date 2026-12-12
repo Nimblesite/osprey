@@ -209,16 +209,18 @@ module Backends {
     /// print("${sum} ${fault}")
     /// ```
     /// ```output
-    /// Success(4) Error(division by zero: 1.0 / 0)
+    /// Success(4) Error(division by zero)
     /// ```
     export fn strictly(work) = {
         handle Fault { halt fault => Failure { error: fault } }
-        handle Arith {
-            overflow op l r _ => perform Fault.halt("integer overflow: ${l} ${op} ${r}")
-            divideByZero op l => match perform Fault.halt("division by zero: ${l} ${op} 0") { _ => l }
-            remainderByZero l => perform Fault.halt("remainder by zero: ${l} % 0")
+        match try work() {
+            Success { value } => Success { value: value }
+            Failure { error } => Failure { error: match error.kind {
+                Overflow => "integer overflow"
+                DivideByZero => "division by zero"
+                RemainderByZero => "remainder by zero"
+            } }
         }
-        Success { value: work() }
     }
 
     /// Runs `work` under the handler `name` selects. An unknown name runs

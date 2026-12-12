@@ -207,7 +207,7 @@ impl IndexedFile<'_> {
     }
 
     /// The effect's name in the handler head, searched from the `handle`
-    /// keyword; a name on a later line lands on the keyword itself.
+    /// keyword; a sealed `try`/`attempt` or multi-line head lands on the keyword.
     fn discharge_location(
         &self,
         discharge: &Discharge,
@@ -217,10 +217,7 @@ impl IndexedFile<'_> {
         let line = position.line.checked_sub(1)?;
         let text = nth_line(self.source, line)?;
         let keyword = byte_column(text, position.column, self.flavor)?;
-        let name = text
-            .get(keyword..)?
-            .find(&discharge.effect)
-            .map_or(keyword, |offset| keyword.saturating_add(offset));
+        let (name, span_word) = discharge_span_word(text, keyword, &discharge.effect)?;
         let start = measure(text.get(..name)?, encoding);
         Some(Location {
             uri: self.uri.to_owned(),
@@ -228,8 +225,28 @@ impl IndexedFile<'_> {
                 line,
                 start,
                 line,
-                start.saturating_add(measure(&discharge.effect, encoding)),
+                start.saturating_add(measure(span_word, encoding)),
             ),
         })
     }
+}
+
+fn discharge_span_word<'a>(
+    text: &'a str,
+    keyword: usize,
+    effect: &'a str,
+) -> Option<(usize, &'a str)> {
+    let tail = text.get(keyword..)?;
+    if let Some(offset) = tail.find(effect) {
+        return Some((keyword.saturating_add(offset), effect));
+    }
+    let word_len = tail
+        .bytes()
+        .take_while(|byte| byte.is_ascii_alphanumeric() || *byte == b'_')
+        .count();
+    let word = tail
+        .get(..word_len)
+        .filter(|word| !word.is_empty())
+        .unwrap_or(effect);
+    Some((keyword, word))
 }

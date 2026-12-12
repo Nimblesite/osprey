@@ -128,12 +128,12 @@ fn inferred_effects_without_handlers_are_rejected_in_both_flavors() {
             "unhandled_inferred_effect.test.osp",
             r"
 effect ArithmeticFailure {
-    raise: fn(string) -> Result<int, string>
+    raise: fn(ArithFault) -> Result<int, ArithFault>
 }
 
 fn addPreservingError(a, b) = match checkedAdd(a, b) {
     Success { value } => Success { value: value }
-    Failure { error: message } => perform ArithmeticFailure.raise(message)
+    Failure { error: fault } => perform ArithmeticFailure.raise(fault)
 }
 
 print(toString(addPreservingError(9223372036854775807, 1)))
@@ -143,11 +143,11 @@ print(toString(addPreservingError(9223372036854775807, 1)))
             "unhandled_inferred_effect.test.ospml",
             r"
 effect ArithmeticFailure
-    raise : string => Result<int, string>
+    raise : ArithFault => Result<int, ArithFault>
 
 addPreservingError a b = match checkedAdd a b
     Success value => Success(value = value)
-    Failure message => perform ArithmeticFailure.raise message
+    Failure fault => perform ArithmeticFailure.raise fault
 
 print (toString (addPreservingError 9223372036854775807 1))
 ",

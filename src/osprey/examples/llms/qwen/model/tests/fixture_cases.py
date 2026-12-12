@@ -225,9 +225,7 @@ def public_greedy_case(model, next):
 
 
 def public_greedy(model, logits):
-    with Qwen3_5Device.strictly:
-        with Qwen3_5Device.wrapping:
-            return Success(value=Qwen3_5Model.greedy(model, logits))
+    return Qwen3_5Device.guarded(lambda: Success(value=Qwen3_5Model.greedy(model, logits)))
 
 
 def model_interface_cases(model):
@@ -235,9 +233,7 @@ def model_interface_cases(model):
 
 
 def run_model_interfaces(model):
-    with Qwen3_5Device.strictly:
-        with Qwen3_5Device.wrapping:
-            return Success(value=started(model, "model_interfaces", lambda cache: model_interface_run(model, cache)))
+    return Qwen3_5Device.guarded(lambda: Success(value=started(model, "model_interfaces", lambda cache: model_interface_run(model, cache))))
 
 
 def model_interface_run(model, cache):

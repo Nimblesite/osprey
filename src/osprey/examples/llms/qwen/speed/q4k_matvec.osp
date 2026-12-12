@@ -56,8 +56,7 @@ fn report(y) = match gpuGet(y, 0) {
     }
 }
 fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    run()
+    let _ = try run()
 }
 fn run() = match inputs() {
     Failure { error: message } => print(message)

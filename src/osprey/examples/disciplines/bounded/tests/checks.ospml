@@ -9,16 +9,12 @@ import bounded::Rate
 module Checks
     (** Run every assertion once. *)
     export run () =
-        handle Arith
-            overflow _ _ _ wrapped => wrapped
-            divideByZero _ _ => 0.0
-            remainderByZero _ => 0
         test ("a literal call inside the bound erases to plain arithmetic", \() =>
-            expect (toString (Rate::scale (50, 200)), "100"))
+            expect (try (toString (Rate::scale (50, 200))) ?: "fault", "100"))
         test ("a bounded parameter reaches another checked call", \() =>
-            expect (toString (Rate::half 200), "100"))
+            expect (try (toString (Rate::half 200)) ?: "fault", "100"))
         test ("the boundary values of the bound are accepted", \() =>
-            expect (toString (Rate::scale (0, 200)) + "/" + toString (Rate::scale (100, 200)), "0/200"))
+            expect (try (toString (Rate::scale (0, 200)) + "/" + toString (Rate::scale (100, 200))) ?: "fault", "0/200"))
         test ("a POSIX host's spawn line single-quotes every word and keeps the line as written", \() =>
             expect (spawned (false, "/repo/osprey", "/repo/.osprey/cache/it's.ospml", "/repo/out"), "'/repo/osprey' '/repo/.osprey/cache/it'\\''s.ospml' --signature > '/repo/out'"))
         // cmd.exe, which Windows spawns through, knows no single quotes.

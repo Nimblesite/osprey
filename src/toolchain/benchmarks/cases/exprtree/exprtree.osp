@@ -7,7 +7,7 @@
 //
 // Modes via the first stdin line: "0"/empty -> fixed seed (deterministic,
 // oracle-checked); "1" -> cryptographically-secure random seed (randomBelow).
-import bench::Bench::{add, sub, mul, modp, hashAt, addM, mulM, seedOf}
+import bench::Bench::{guarded, add, sub, mul, modp, hashAt, addM, mulM, seedOf}
 type Expr = Lit { v: int } | Add { l: Expr, r: Expr } | Mul { l: Expr, r: Expr }
 fn build(seed, idx, depth) = match depth {
     0 => Lit { v: modp(hashAt(seed, idx), 1000) }
@@ -23,19 +23,7 @@ fn eval(e) = match e {
 }
 fn runOne(seed, t) = eval(build(add(seed, mul(t, 7)), 1, 14))
 
-fn main() = {
-    mut fault = ""
-    handle Arith {
-        overflow op _ _ wrapped => {
-            fault = "${op}"
-            wrapped
-        }
-        remainderByZero _ => {
-            fault = "%"
-            0
-        }
-    }
+fn main() = guarded(|| => {
     let seed = seedOf(input())
-    let answer = range(0, 10) |> fold(0, |acc, t| => addM(acc, runOne(seed, t)))
-    print(fault == "" ? "${answer}" : "arithmetic fault ${fault}")
-}
+    print("${range(0, 10) |> fold(0, |acc, t| => addM(acc, runOne(seed, t)))}")
+})

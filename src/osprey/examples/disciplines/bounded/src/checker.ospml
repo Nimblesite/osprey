@@ -23,17 +23,12 @@ module Checker
         whose erasure drops whole lines reuses this protocol through it. With
         no line at all — somebody running the built checker by hand — the
         program prints nothing and exits cleanly. *)
-    export serve (judge) =
-        handle Arith
-            overflow _ _ _ wrapped => wrapped
-            divideByZero _ _ => 0.0
-            remainderByZero _ => 0
-        match input ()
-            None => nothing ()
-            Some line =>
-                match isEmpty line
-                    true => nothing ()
-                    false => print (answer (line, judge))
+    export serve (judge) = match input ()
+        None => nothing ()
+        Some line =>
+            match isEmpty line
+                true => nothing ()
+                false => print (try (answer (line, judge)) ?: "arithmetic fault")
 
     nothing () = cleanupProcess 0
 

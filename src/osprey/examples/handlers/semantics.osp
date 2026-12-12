@@ -19,4 +19,4 @@ fn report() = {
     let deadBranch = deadResume(work)
     "replace=${replacement}\nresume=${resumed}\nno-resume=${returned}\ndead-resume=${deadBranch}"
 }
-printExact(report)
+print(try report() ?: "arithmetic fault")

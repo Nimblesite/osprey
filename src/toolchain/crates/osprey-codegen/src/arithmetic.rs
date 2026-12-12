@@ -97,6 +97,20 @@ fn guard(cg: &mut Codegen, bad: &str, operation: &str) -> Result<()> {
 /// The guard and the operation run at the operands' compute type — `float32`
 /// natively, `float16` in binary32 — and an integer `/` computes in `double`,
 /// as it always has.
+fn is_nonzero_int_literal(operand: &str) -> bool {
+    operand.parse::<i128>().is_ok_and(|value| value != 0)
+}
+
+fn is_not_neg_one_int_literal(operand: &str) -> bool {
+    operand.parse::<i128>().is_ok_and(|value| value != -1)
+}
+
+fn is_nonzero_float_literal(operand: &str) -> bool {
+    operand
+        .parse::<f64>()
+        .is_ok_and(|value| value != 0.0 && !value.is_nan())
+}
+
 pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) -> Result<Value> {
     let sized = operand_numeric(&left, &right);
     let n = if sized.is_float() {
@@ -108,29 +122,36 @@ pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) ->
     // widens to binary32 exactly, so the guard's zero is its own.
     let compute = n.float_compute();
     let r = as_num(cg, right, compute)?;
-    let bad = cg.emit_reg(format!("fcmp oeq {} {}, 0.0", compute.llvm(), r.operand));
     let l = as_num(cg, left, compute)?;
     let (inst, fault) = if op == "/" {
         ("fdiv", "divideByZero")
     } else {
         ("frem", "remainderByZero")
     };
-    guard(cg, &bad, fault)?;
+    if !is_nonzero_float_literal(&r.operand) {
+        let bad = cg.emit_reg(format!("fcmp oeq {} {}, 0.0", compute.llvm(), r.operand));
+        guard(cg, &bad, fault)?;
+    }
     float_op(cg, inst, n, l, r)
 }
 
 /// The zero test and, for a signed type, the minimum-over-minus-one test: the
 /// two inputs `sdiv` and `srem` fault on. An unsigned division has only the first.
-fn division_guards(cg: &mut Codegen, n: Numeric, left: &Value, right: &Value) -> (String, String) {
+fn division_guards(
+    cg: &mut Codegen,
+    n: Numeric,
+    left: &Value,
+    right: &Value,
+) -> (Option<String>, Option<String>) {
     let ty = n.llvm();
-    let zero = cg.emit_reg(format!("icmp eq {ty} {}, 0", right.operand));
-    if !n.is_signed() {
-        return (zero, "false".to_owned());
-    }
-    let minimum = n.range().map_or(0, |(low, _)| low);
-    let least = cg.emit_reg(format!("icmp eq {ty} {}, {minimum}", left.operand));
-    let negative_one = cg.emit_reg(format!("icmp eq {ty} {}, -1", right.operand));
-    let overflow = cg.emit_reg(format!("and i1 {least}, {negative_one}"));
+    let zero = (!is_nonzero_int_literal(&right.operand))
+        .then(|| cg.emit_reg(format!("icmp eq {ty} {}, 0", right.operand)));
+    let overflow = (n.is_signed() && !is_not_neg_one_int_literal(&right.operand)).then(|| {
+        let minimum = n.range().map_or(0, |(low, _)| low);
+        let least = cg.emit_reg(format!("icmp eq {ty} {}, {minimum}", left.operand));
+        let negative_one = cg.emit_reg(format!("icmp eq {ty} {}, -1", right.operand));
+        cg.emit_reg(format!("and i1 {least}, {negative_one}"))
+    });
     (zero, overflow)
 }
 
@@ -143,12 +164,17 @@ pub(crate) fn remainder(cg: &mut Codegen, left: Value, right: Value) -> Result<V
     let right = as_num(cg, right, n)?;
     let (zero, overflow) = division_guards(cg, n, &left, &right);
     let ty = n.llvm();
-    let divisor = cg.emit_reg(format!(
-        "select i1 {overflow}, {ty} 1, {ty} {}",
-        right.operand
-    ));
+    let divisor = match overflow {
+        Some(overflow) => cg.emit_reg(format!(
+            "select i1 {overflow}, {ty} 1, {ty} {}",
+            right.operand
+        )),
+        None => right.operand.clone(),
+    };
     let instruction = if n.is_signed() { "srem" } else { "urem" };
-    guard(cg, &zero, "remainderByZero")?;
+    if let Some(zero) = zero {
+        guard(cg, &zero, "remainderByZero")?;
+    }
     Ok(Value::new(
         cg.emit_reg(format!("{instruction} {ty} {}, {divisor}", left.operand)),
         LType::Num(n),
@@ -162,8 +188,12 @@ pub(crate) fn int_division(cg: &mut Codegen, left: Value, right: Value) -> Resul
     let (zero, bad) = division_guards(cg, n, &left, &right);
     let instruction = if n.is_signed() { "sdiv" } else { "udiv" };
     let ty = n.llvm();
-    guard(cg, &zero, "divideByZero")?;
-    guard(cg, &bad, "overflow")?;
+    if let Some(zero) = zero {
+        guard(cg, &zero, "divideByZero")?;
+    }
+    if let Some(bad) = bad {
+        guard(cg, &bad, "overflow")?;
+    }
     let quotient = cg.emit_reg(format!(
         "{instruction} {ty} {}, {}",
         left.operand, right.operand

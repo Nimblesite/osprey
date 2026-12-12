@@ -8,7 +8,4 @@ fn total(n, acc) = match n {
     _ => total(n - 1, acc + length(label(n)))
 }
 
-fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    print("characters: ${total(50000, 0)}")
-}
+fn main() = print("characters: ${try total(50000, 0) ?: 0}")

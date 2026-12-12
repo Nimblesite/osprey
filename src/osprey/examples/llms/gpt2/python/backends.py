@@ -241,18 +241,14 @@ def stop(reason):
     return perform(Fault.halt(reason))
 
 
-@handler(Arith)
-class arithmetic:
-    def overflow(op, l, r, _):
-        return stop(f"integer overflow: {l} {op} {r}")
-
-    def divideByZero(op, l):
-        match stop(f"division by zero: {l} {op} 0"):
-            case _:
-                return l
-
-    def remainderByZero(l):
-        return stop(f"remainder by zero: {l} % 0")
+def _arith_fault_label(fault: ArithFault) -> str:
+    match fault.kind:
+        case Overflow():
+            return "integer overflow"
+        case DivideByZero():
+            return "division by zero"
+        case RemainderByZero():
+            return "remainder by zero"
 
 
 def product_lengths(side, has, needs):
@@ -286,12 +282,15 @@ def strictly(work) -> Result[None, str]:
     ```
     ```output
     4
-    quotient stopped: division by zero: 1.0 / 0
+    quotient stopped: division by zero
     ```
     """
     with halting:
-        with arithmetic:
-            return Success(value=work())
+        match attempt(work):
+            case Success(value=value):
+                return Success(value=value)
+            case Failure(error=fault):
+                return Failure(error=_arith_fault_label(fault))
 
 
 def under(name, work):

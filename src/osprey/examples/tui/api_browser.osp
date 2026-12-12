@@ -71,10 +71,7 @@ fn dec(x) = satSub(x, 1)
 fn gap(a, b) = match a < b { true => satSub(b, a) false => satSub(a, b) }
 // `%` returns int; these positive constant divisors need no Arith policy.
 // A zero-sized animation cycle has a stationary first frame.
-fn modv(a, b) = {
-    handle Arith { remainderByZero _ => 0 }
-    a % b
-}
+fn modv(a, b) = try a % b ?: 0
 
 // ---- Result-unwrapping helpers (one expression each) ------------------------
 fn pad(s, n) = match padEnd(s, n, " ") {

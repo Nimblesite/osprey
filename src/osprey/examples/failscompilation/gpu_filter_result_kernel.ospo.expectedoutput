@@ -1,1 +1,1 @@
-4:4: The types `bool` and `Result<int, string>` do not match. Change one side so both have the same type.
+4:4: The types `bool` and `Result<int, ArithFault>` do not match. Change one side so both have the same type.

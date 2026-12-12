@@ -495,7 +495,7 @@ fn a_static_arith_region_is_refused_without_calling_arith_unknown() {
     ] {
         let errors = diagnostics(source, flavor);
         let refusal = format!(
-            "`{region} Arith` is not available, because `Arith` is handled only at run time. Use `handle Arith` instead."
+            "`{region} Arith` is not available, because `Arith` is a sealed effect. Write `try <expr>` instead."
         );
         assert!(errors.contains(&refusal), "{flavor:?}: {errors}");
         assert!(!errors.contains("unknown effect"), "{flavor:?}: {errors}");

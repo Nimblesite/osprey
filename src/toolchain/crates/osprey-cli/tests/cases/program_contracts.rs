@@ -207,10 +207,7 @@ fn a_json_line_on_stdin_becomes_outputs_and_an_exit_status() {
              }\n\
              None => 1\n\
          }\n\
-         fn main() = {\n\
-             handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-             run()\n\
-         }\n",
+         fn main() = try run() ?: 1\n",
     );
     let path = program.to_str().unwrap_or_default();
     for (line, status, stdout) in [

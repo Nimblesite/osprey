@@ -199,7 +199,7 @@ module Checks
     # Examples
     ```osprey
     shown () = join (mapList (Checks::diagnostics ("C:\\c/m.ospml", "C:\\c\\m.ospml:3:5: unknown y\n\nlinker failed"), \d => "${d.line}:${d.column} ${d.message}"), " | ")
-    print (exactArithmetic shown)
+    print (try (shown ()) ?: "arithmetic fault")
     ```
     ```output
     3:5 unknown y | -1:-1 linker failed
@@ -244,7 +244,7 @@ module Signatures
     shown () = match Signatures::stubs []
         Ready text => "ready [${text}]"
         Unstubbable why => "refused ${why}"
-    print (exactArithmetic shown)
+    print (try (shown ()) ?: "arithmetic fault")
     ```
     ```output
     ready []
@@ -468,7 +468,7 @@ module Checker
     (** The one response line for the request line `line`.
     # Examples
     ```osprey
-    print (exactArithmetic (\() => Checker::answer "not json"))
+    print (try (Checker::answer "not json") ?: "arithmetic fault")
     ```
     ```output
     {"version":2,"result":"rejected","signature":"","erased":null,"diagnostics":[{"code":"internal","severity":"error","line":null,"column":null,"message":"the request line is not one JSON object of the checker protocol"}]}

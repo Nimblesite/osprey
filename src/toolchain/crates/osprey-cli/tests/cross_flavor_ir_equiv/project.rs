@@ -8,20 +8,17 @@ const PROJECT_SOURCES: [(&str, &str, &str); 3] = [
 import ledger::Ledger
 import ledger::Policy
 fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
     handle Policy::Fee { value => 2 }
-    print(Ledger::amount(Ledger::make(Policy::credit(40))))
+    print(try Ledger::amount(Ledger::make(Policy::credit(40))) ?: 0)
 }
 ",
         r"namespace app
 import ledger::Ledger
 import ledger::Policy
 main () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
     handle Policy::Fee
         value => 2
-    print (Ledger::amount (Ledger::make (Policy::credit 40)))
+    print (try Ledger::amount (Ledger::make (Policy::credit 40)) ?: 0)
 ",
     ),
     (
@@ -114,15 +111,15 @@ const SPELLED_GRAPH: [(&str, [(&str, Flavor); 3]); 2] = [
         "main",
         [
             (
-                "namespace app;\nimport app::Policy::{credit, Fee}\nfn main() = {\n    handle Arith { overflow op lhs rhs wrapped => wrapped }\n    handle Fee { value => 2 }\n    print(credit(40))\n}\n",
+                "namespace app;\nimport app::Policy::{credit, Fee}\nfn main() = {\n    handle Fee { value => 2 }\n    print(toString(try credit(40)))\n}\n",
                 Flavor::Default,
             ),
             (
-                "namespace app\nimport app::Policy\n    credit\n    Fee\nmain () =\n    handle Arith\n        overflow op lhs rhs wrapped => wrapped\n    handle Fee\n        value => 2\n    print (credit 40)\n",
+                "namespace app\nimport app::Policy\n    credit\n    Fee\nmain () =\n    handle Fee\n        value => 2\n    print (toString (try credit 40))\n",
                 Flavor::Ml,
             ),
             (
-                "// osprey: namespace=app\nimport { credit, Fee } from \"./policy\";\nfunction main() {\n  return handle<Arith>({ overflow: (op, lhs, rhs, wrapped) => wrapped }, () =>\n    handle<Fee>({ value: () => 2 }, () => print(credit(40))),\n  );\n}\n",
+                "// osprey: namespace=app\nimport { credit, Fee } from \"./policy\";\nfunction main() {\n  return handle<Fee>({ value: () => 2 }, () => print(toString(attempt(() => credit(40)))));\n}\n",
                 Flavor::TypeScript,
             ),
         ],

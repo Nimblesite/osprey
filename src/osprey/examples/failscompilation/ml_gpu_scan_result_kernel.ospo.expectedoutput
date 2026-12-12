@@ -1,1 +1,1 @@
-5:8: The types `int` and `Result<int, string>` do not match. Decode the `Result` with `match` or `?:` before using it as `int`.
+5:8: The types `int` and `Result<int, ArithFault>` do not match. Decode the `Result` with `match` or `?:` before using it as `int`.

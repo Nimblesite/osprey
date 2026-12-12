@@ -62,14 +62,7 @@ fn answerText(result) = match result {
     Success { value } => toString(value)
     Failure { error: message } => message
 }
-fn main() = {
-    handle Arith {
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
-    }
-    print("${answerText(onLists(corner))} ${answerText(onGpu(corner))}")
-}
+fn main() = print("${try answerText(onLists(corner)) ?: "arith"} ${try answerText(onGpu(corner)) ?: "arith"}")
 "#;
 
 const TWO_BACKENDS_ML: &str = r#"
@@ -115,12 +108,7 @@ answerText result =
     match result
         Success value => toString value
         Failure message => message
-main () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
-    print "${answerText (onLists corner)} ${answerText (onGpu corner)}"
+main () = print "${try answerText (onLists corner) ?: "arith"} ${try answerText (onGpu corner) ?: "arith"}"
 "#;
 
 const BOTH_ANSWERS: &str = "54.0 54.0\n";
@@ -176,14 +164,7 @@ fn answerText(result) = match result {
     Success { value } => toString(value)
     Failure { error: message } => message
 }
-fn main() = {
-    handle Arith {
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
-    }
-    print("${answerText(onLists(run))} ${answerText(onGpu(run))}")
-}
+fn main() = print("${try answerText(onLists(run)) ?: "arith"} ${try answerText(onGpu(run)) ?: "arith"}")
 "#;
 
 /// A `Stash<string>` region does not answer a request inference instantiates

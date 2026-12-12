@@ -1,10 +1,10 @@
 28:0: `IndexOutOfBounds` is the built-in list-read error type
 6:0: In the binding `y`, the types `string` and `int` do not match. Change one side so both have the same type.
-9:0: The types `string` and `int` do not match. Change one side so both have the same type.
+9:0: The types `ArithFault` and `int` do not match. Change one side so both have the same type.
 11:0: The types `int` and `string` do not match. Change one side so both have the same type.
 12:0: The types `string` and `bool` do not match. Change one side so both have the same type.
 16:3: In the body of `refuse`, the types `Refusal` and `int` do not match. Change one side so both have the same type.
-17:3: In the body of `legacy`, the types `Error` and `string` do not match. Change one side so both have the same type.
+17:3: In the body of `legacy`, the types `Error` and `ArithFault` do not match. Change one side so both have the same type.
 18:3: The types `string` and `Refusal` do not match. Change one side so both have the same type.
 24:3: The types `string` and `IndexOutOfBounds` do not match. Change one side so both have the same type.
 31:0: The types `int` and `string` do not match. Change one side so both have the same type.

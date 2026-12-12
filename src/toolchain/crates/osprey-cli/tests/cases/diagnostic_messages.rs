@@ -163,7 +163,7 @@ fn unhandled_arithmetic() -> Mistake {
             ts("function big(): int {\n  return 9223372036854775807;\n}\nprint(`${big() + 1}`);\n"),
         ],
         positions: ["2:0", "2:0", "4:0", "5:0"],
-        message: "Nothing handles `Arith.overflow` at program entry. Put the code that performs it inside a handler for `Arith` with an arm for `overflow`. Each `Arith` arm returns the number to use when the arithmetic fails.",
+        message: "Nothing handles `Arith.overflow` at program entry. Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.",
         warning: false,
     }
 }

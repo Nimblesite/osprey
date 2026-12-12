@@ -1,1 +1,1 @@
-5:8: The types `bool` and `Result<int, string>` do not match. Change one side so both have the same type.
+5:8: The types `bool` and `Result<int, ArithFault>` do not match. Change one side so both have the same type.

@@ -30,6 +30,5 @@ fn roundTo(k) -> int = {
 }
 
 fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    roundTo(1)
+    let _ = try roundTo(1)
 }

@@ -36,7 +36,7 @@ pub(super) fn typed_branch(cg: &mut Codegen, v: &Value) -> (String, String, Stri
 }
 
 /// A machine word read as a value of the checked type `ty`.
-fn value_of_word(cg: &mut Codegen, word: &str, ty: &osprey_types::Type) -> Value {
+pub(super) fn value_of_word(cg: &mut Codegen, word: &str, ty: &osprey_types::Type) -> Value {
     if ty.is_named(osprey_types::names::RESULT) {
         let block = cg.emit_reg(format!(
             "inttoptr i64 {word} to {}",

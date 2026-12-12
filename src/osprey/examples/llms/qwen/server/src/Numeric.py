@@ -12,7 +12,7 @@ differs from `@osprey/testing`'s `Check.strictly`, which fails a suite
 assertion; a server is not a suite and must not depend on the test package.
 """
 
-__all__ = ["Fault", "halting", "arithmetic"]
+__all__ = ["Fault", "halting", "guarded"]
 
 
 @effect
@@ -31,15 +31,12 @@ class halting:
         return 1
 
 
-@handler(Arith)
-class arithmetic:
-    """Every arithmetic fault forwards to `Fault`: no arm invents a number."""
-
-    def overflow(op, left, right, _wrapped):
-        return perform(Fault.halt(f"integer overflow: {left} {op} {right}"))
-
-    def divideByZero(op, left):
-        return toFloat(perform(Fault.halt(f"division by zero: {left} {op} 0")))
-
-    def remainderByZero(left):
-        return perform(Fault.halt(f"remainder by zero: {left} % 0"))
+def guarded(work):
+    """Run `work` under `halting` and sealed `Arith` (`attempt`)."""
+    with halting:
+        match attempt(work):
+            case Success(value=code):
+                return code
+            case Failure(error=fault):
+                print(f"arithmetic fault: {toString(fault)}")
+                return 1

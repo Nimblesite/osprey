@@ -11,17 +11,9 @@ fn check(t) = match t {
 }
 
 fn main() = {
-    mut fault = ""
-    handle Arith {
-        overflow op _ _ wrapped => {
-            fault = "${op}"
-            wrapped
-        }
-    }
-    let answer = range(0, 1200) |> fold(0, |acc, _| => acc + check(make(13)))
-    let rendered = match fault == "" {
-        true => "${answer}"
-        false => "arithmetic fault ${fault}"
+    let rendered = match try (range(0, 1200) |> fold(0, |acc, _| => acc + check(make(13)))) {
+        Success { value } => "${value}"
+        Failure { error } => "arithmetic fault ${error.kind}"
     }
     print(rendered)
 }

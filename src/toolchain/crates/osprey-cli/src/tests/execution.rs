@@ -289,10 +289,7 @@ fn optimised_ir(src: &str) -> String {
 }
 
 const HELPER_PROGRAM: &str = "fn add(a, b) = a + b\n\
-    fn main() = {\n\
-        handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-        print(\"${add(2, 3)}\")\n\
-    }\n";
+    fn main() = print(\"${try add(2, 3) ?: 0}\")\n";
 
 /// The optimised definition of `@name`, `define` line to closing brace. The
 /// optimiser decorates the line (`define noundef i32 @main() local_unnamed_addr`),
@@ -338,7 +335,7 @@ fn an_executable_drops_a_helper_once_it_is_inlined() {
 #[test]
 fn a_checked_operation_keeps_its_slow_path_out_of_line() {
     let module = optimised_ir(
-        "fn add(a, b) = a + b\nfn scale(a, b) = a * b\nfn total(n) = match n {\n 0 => 0\n _ => add(n, scale(total(n - 1), 2))\n}\nfn main() = {\n handle Arith { overflow op l r w => w  divideByZero o l => 0.0  remainderByZero o => 0 }\n print(toString(total(9)))\n}\n",
+        "fn add(a, b) = a + b\nfn scale(a, b) = a * b\nfn total(n) = match n {\n 0 => 0\n _ => add(n, scale(total(n - 1), 2))\n}\nfn main() = print(toString(try total(9) ?: 0))\n",
     );
     let functions = module.split("\ndefine ").skip(1).collect::<Vec<_>>();
     assert!(functions.len() > 1, "{module}");

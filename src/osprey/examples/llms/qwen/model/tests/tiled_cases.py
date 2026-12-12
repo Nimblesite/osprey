@@ -162,10 +162,7 @@ def mapped_missing_file(model, cache):
 
 
 def mapped_decode(model, cache, path):
-    with Qwen3_5Device.strictly:
-        with Qwen3_5Device.wrapping:
-            mapped = Qwen3_5Model.Mapped(path=path, offset=0, row_bytes=144, type="Q4_K", basis=Qwen3_5Model.identity(model.config.hidden_size))
-            return Qwen3_5Model.decode(model_with(model, model.layers, mapped, model.head), cache, 0)
+    return Qwen3_5Device.guarded(lambda: Qwen3_5Model.decode(model_with(model, model.layers, Qwen3_5Model.Mapped(path=path, offset=0, row_bytes=144, type="Q4_K", basis=Qwen3_5Model.identity(model.config.hidden_size)), model.head), cache, 0))
 
 
 def quantized_head_fault(model, cache):

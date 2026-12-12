@@ -138,10 +138,7 @@ fn run(index, last) = {
     }
 }
 
-fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    run(0, @@COUNT@@)
-}
+fn main() = try run(0, @@COUNT@@) ?: 1
 "#;
 
 /// The ML twin: same attacks, same lines, minimal brackets.
@@ -183,10 +180,7 @@ run (index, last) =
             fetch index
             run (index + 1, last)
 
-main () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-    run (0, @@COUNT@@)
+main () = try run (0, @@COUNT@@) ?: 1
 "#;
 
 /// The client for one syntax, with port, count and timeout arms substituted.

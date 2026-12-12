@@ -55,10 +55,8 @@ def chosen_port():
 
 
 def serve(server, weights):
-    """Serve with the model handler and the numeric policy installed around the loop."""
-    with Numeric.halting:
-        with Numeric.arithmetic:
-            return served(server, weights)
+    """Serve with the model handler and sealed `Arith` around the loop."""
+    return Numeric.guarded(lambda: served(server, weights))
 
 
 def served(server, weights):

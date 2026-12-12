@@ -3,10 +3,7 @@
 // and fails closed with an instruction to annotate it.
 fn spin(i) = spin(i - 1)
 
-fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    match gpuIota(3) {
-        Success { value } => gpuMap(value, fn(i) => spin(i))
-        Failure { error: message } => Failure { error: message }
-    }
+fn main() = try match gpuIota(3) {
+    Success { value } => gpuMap(value, fn(i) => spin(i))
+    Failure { error: message } => Failure { error: message }
 }

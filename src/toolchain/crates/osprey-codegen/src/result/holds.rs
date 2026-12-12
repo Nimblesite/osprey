@@ -77,7 +77,7 @@ pub(super) fn payload_hold(cg: &mut Codegen, value: &Value, reading: bool) -> He
 
 pub(super) fn store_payload(cg: &mut Codegen, object: &str, value: &Value, hold: Held) {
     if hold == Held::Stored {
-        crate::arc::store_owned(cg, value.ty.as_str(), &value.operand);
+        crate::arc::store_owned(cg, &value.llvm_ty(), &value.operand);
     }
     let bits = crate::conv::box_to_i64(cg, value.clone());
     crate::aggregate::store_field(cg, RESULT_STRUCT, object, 0, LType::I64, &bits.operand);

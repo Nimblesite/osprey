@@ -228,12 +228,19 @@ mod on_disk {
     }
 
     // A builtin effect has no declaration in the project, but a discharge in
-    // it still names the effect: `Arith` lists every `handle Arith` region.
+    // it still resolves: querying `Arith` lists every `try` discharge.
     #[test]
     fn implementations_on_a_builtin_effect_list_its_project_discharges() {
-        let expected = spans_in(BACKENDS, &["handle Arith {"], "Arith");
-        let found = implementations_at(BACKENDS, "handle Arith {", "Arith");
-        assert_eq!(found, expected);
+        let source =
+            "fn add(a: int, b: int) -> int !Arith = a + b\nfn main() = try add(1, 2) ?: 0\n";
+        let uri = "file:///builtin_arith.osp";
+        let (line, col, ..) = span_in(source, "!Arith", "Arith");
+        let found: Vec<Span> =
+            crate::test_support::implementations(source, uri, line, col, PositionEncoding::Utf16)
+                .into_iter()
+                .map(|location| location.span)
+                .collect();
+        assert_eq!(found, vec![span_in(source, "try add(1, 2)", "try")]);
     }
 
     // An effect a `signature` declares is the same effect its module declares:

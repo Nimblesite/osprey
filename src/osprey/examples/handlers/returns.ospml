@@ -17,4 +17,4 @@ stop = handler ControlAsk
 report () =
     "${replace valueWork}\n${around controlWork}\n${stop controlWork}"
 
-printExact report
+print (try (report ()) ?: "arithmetic fault")

@@ -135,4 +135,4 @@ ${queries()}
 ::END"
 }
 
-printExact(run)
+print(try run() ?: "arithmetic fault")

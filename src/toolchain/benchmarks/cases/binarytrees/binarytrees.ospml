@@ -12,13 +12,7 @@ check t = match t
     Node l r => 1 + check l + check r
 
 main () =
-    mut fault = ""
-    handle Arith
-        overflow op _ _ wrapped =>
-            fault := "${op}"
-            wrapped
-    answer = range 0 1200 |> fold 0 (\(acc, _) => acc + check (make 13))
-    rendered = match fault == ""
-        true => "${answer}"
-        false => "arithmetic fault ${fault}"
+    rendered = match try (range 0 1200 |> fold 0 (\(acc, _) => acc + check (make 13)))
+        Success value => "${value}"
+        Failure error => "arithmetic fault ${error.kind}"
     print rendered

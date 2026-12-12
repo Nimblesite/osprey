@@ -7,21 +7,11 @@ namespace bench;
 /// The `Arith` policy and the seed, hash and collection helpers every
 /// benchmark case shares.
 module Bench {
-    /// Run `work` under the benchmark policy: a trapped integer overflow or
-    /// zero divisor prints the failure and substitutes a defined value instead
-    /// of aborting, so each case still prints one deterministic answer.
-    export fn guarded(work) = {
-        handle Arith {
-            overflow _ _ _ wrapped => {
-                print("unexpected integer overflow")
-                wrapped
-            }
-            remainderByZero _ => {
-                print("unexpected zero divisor")
-                0
-            }
-        }
-        work()
+    /// Run `work` under `try`: a trapped arithmetic fault prints the failure
+    /// so each case still produces one deterministic answer.
+    export fn guarded(work) = match try work() {
+        Success { value: _ } => {}
+        Failure { error } => print("unexpected arithmetic fault: ${error.kind}")
     }
 
     /// `a + b`, checked by `guarded`.

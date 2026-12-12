@@ -120,7 +120,11 @@ pub(crate) fn make_result(
     // owning it: the collection does [MEM-OWNERSHIP-STATIC-BORROWS].
     let reading = crate::arc::take_reading(cg);
     let value = settled_payload(cg, value, disc);
-    let value = coerce_to(cg, value, inner)?;
+    let value = if value.result_inner.is_some() && matches!(inner, LType::Ptr | LType::I64) {
+        value
+    } else {
+        coerce_to(cg, value, inner)?
+    };
     let payload = payload_hold(cg, &value, reading);
     // A payload the Result only holds stays out of its drop walk.
     let walked = if payload == Held::Lent {
@@ -300,11 +304,18 @@ pub(crate) fn load_value(cg: &mut Codegen, v: &Value) -> Value {
     };
     let struct_ty = RESULT_STRUCT;
     let bits = crate::aggregate::load_field(cg, struct_ty, &v.operand, 0, LType::I64);
-    let mut value =
-        crate::conv::unbox_from_i64(cg, &bits, inner).with_owner(v.payload_owner.clone());
-    value.inferred_type = v
+    let payload_ty = v
         .element_type(osprey_types::names::RESULT)
         .or_else(|| v.result_payload_type.clone());
+    if let Some(ty) = payload_ty
+        .as_ref()
+        .filter(|ty| ty.is_named(osprey_types::names::RESULT))
+    {
+        return typed::value_of_word(cg, &bits, ty);
+    }
+    let mut value =
+        crate::conv::unbox_from_i64(cg, &bits, inner).with_owner(v.payload_owner.clone());
+    value.inferred_type = payload_ty;
     // A handle payload (`Success { value }` of `Channel(capacity)`) carries
     // its element ABI as a `let`-bound handle does, so `recv` and `await` on
     // the binder can unbox what travels [CONCURRENCY-CHANNEL].
@@ -361,6 +372,9 @@ pub(crate) fn repack_to_inner(cg: &mut Codegen, value: Value, inner: LType) -> R
     }
     let owner = value.payload_owner.clone();
     map_payload(cg, &value, inner, |cg, loaded| {
+        if loaded.result_inner.is_some() && matches!(inner, LType::Ptr | LType::I64) {
+            return Ok(loaded);
+        }
         Ok(coerce_to(cg, loaded, inner)?.with_owner(owner))
     })
 }

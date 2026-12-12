@@ -6,7 +6,7 @@ module Tests
     (** Run every self-test of the checker.
     # Examples
     ```osprey
-    exactArithmetic Tests::run
+    _ = try (Tests::run ())
     ```
     ```output
     ok 1 - every marker spelling is rewritten and nothing else is touched
@@ -87,4 +87,6 @@ module Tests
     internalExpected () = internalLine "boom"
 
 (** The suite's entry: every case once. *)
-main () = exactArithmetic Tests::run
+main () = match try (Tests::run ())
+    Success _ => expect true true
+    Failure error => expect (toString error.kind) ""

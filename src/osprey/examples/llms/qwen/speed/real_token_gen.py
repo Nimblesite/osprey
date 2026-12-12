@@ -59,8 +59,7 @@ def lines(path, tokens, layers):
     yield "    Success { value } => with5120(value)"
     yield "}"
     yield "fn main() = {"
-    yield "    handle Arith { overflow _ _ _ wrapped => wrapped }"
-    yield "    run()"
+    yield "    let _ = try run()"
     yield "}"
 
 

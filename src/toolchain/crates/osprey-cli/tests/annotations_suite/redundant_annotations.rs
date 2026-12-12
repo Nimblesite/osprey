@@ -198,23 +198,24 @@ fn arithmetic_return_annotations_preserve_values_in_both_flavors() {
     let default = r#"
 fn inferredSum(a, b) = a + b
 fn annotatedSum(a, b) -> int = a + b
-fn parity() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    print("${inferredSum(20, 22)}:${inferredSum(9223372036854775807, 1)}:${annotatedSum(9223372036854775807, 1)}")
+fn show(r) = match r {
+    Success { value } => toString(value)
+    Failure { error } => toString(error.kind)
 }
+fn parity() = print("${show(try inferredSum(20, 22))}:${show(try inferredSum(9223372036854775807, 1))}:${show(try annotatedSum(9223372036854775807, 1))}")
 parity()
 "#;
     let ml = r#"
 inferredSum (a, b) = a + b
 annotatedSum : (int, int) -> int
 annotatedSum (a, b) = a + b
-parity () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-    print "${inferredSum (20, 22)}:${inferredSum (9223372036854775807, 1)}:${annotatedSum (9223372036854775807, 1)}"
+show r = match r
+    Success value => toString value
+    Failure error => toString error.kind
+parity () = print "${show (try inferredSum (20, 22))}:${show (try inferredSum (9223372036854775807, 1))}:${show (try annotatedSum (9223372036854775807, 1))}"
 parity ()
 "#;
-    let expected = "42:-9223372036854775808:-9223372036854775808\n";
+    let expected = "42:Overflow:Overflow\n";
     effect_execution::assert_flavored_output("annotation_parity", "osp", default, expected);
     effect_execution::assert_flavored_output("annotation_parity", "ospml", ml, expected);
 }

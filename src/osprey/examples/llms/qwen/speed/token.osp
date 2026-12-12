@@ -74,6 +74,5 @@ fn run() = orReport(inputs(), fn(x) => orReport(matrix(0, 14745600), fn(q) => {
     print("${toFloat(gpuGet(y, 0) ?: toFloat32(0.0))}")
 }))
 fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    run()
+    let _ = try run()
 }

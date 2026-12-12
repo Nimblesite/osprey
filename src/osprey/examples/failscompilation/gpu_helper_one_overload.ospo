@@ -5,12 +5,11 @@
 fn plus(a, b) = a + b
 
 fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    let ints = match toGpu([1, 2, 3]) {
+    let ints = try match toGpu([1, 2, 3]) {
         Success { value } => gpuFold(value, 0, plus)
         Failure { error: message } => Failure { error: message }
     }
-    let floats = match toGpu([1.5, 2.5]) {
+    let floats = try match toGpu([1.5, 2.5]) {
         Success { value } => gpuFold(value, 0.0, plus)
         Failure { error: message } => Failure { error: message }
     }

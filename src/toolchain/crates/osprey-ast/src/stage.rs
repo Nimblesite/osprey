@@ -347,7 +347,7 @@ fn undeclared_region(stage: Stage, base: &str) -> String {
     let region = stage.region_keyword();
     if base == crate::ARITH_EFFECT {
         format!(
-            "`{region} Arith` is not available, because `Arith` is handled only at run time. Use `handle Arith` instead."
+            "`{region} Arith` is not available, because `Arith` is a sealed effect. Write `try <expr>` instead."
         )
     } else {
         format!(
