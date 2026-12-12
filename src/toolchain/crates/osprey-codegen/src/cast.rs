@@ -117,6 +117,7 @@ pub(crate) fn coerce_semantic_param(cg: &mut Codegen, v: Value, want: &ParamSig)
     let v = crate::closure::adapt_to(cg, v, want)?;
     let v = crate::aggregate::erasure::adapt(cg, v, want)?;
     let v = erase_list_elements(cg, v, want)?;
+    let v = erase_map_values(cg, v, want)?;
     let value = match want.result_inner {
         Some(inner) => coerce_result(cg, v, want, inner)?,
         None => coerce_to(cg, v, want.ty)?,
@@ -197,10 +198,106 @@ fn erased_list_element(cg: &Codegen, value: &Value, want: &ParamSig) -> Option<P
         return None;
     }
     let target = crate::types::elem_tag(&cg.prog, Some(element));
-    let already_erased = target.is_some()
-        && crate::collections::tagged_elem(value) == target
-        && same_semantics(value, want);
+    let is_direct_any = target.as_deref() == Some(crate::llty::ANY_TAG_SPELLING);
+    let already_any = is_direct_any
+        && (crate::collections::tagged_elem(value).as_deref()
+            == Some(crate::llty::ANY_TAG_SPELLING)
+            || value.osp_ty.as_deref() == Some("[]any"));
+    let already_erased = already_any
+        || (target.is_some()
+            && crate::collections::tagged_elem(value) == target
+            && same_semantics(value, want));
     (!already_erased).then(|| ParamSig::of(&cg.prog, element))
+}
+
+fn erased_map_value(cg: &Codegen, value: &Value, want: &ParamSig) -> Option<(ParamSig, i32)> {
+    let osprey_types::Type::Con { name, args } = want.inferred_type.as_ref()? else {
+        return None;
+    };
+    let (key_ty, val_ty) = (args.first()?, args.get(1)?);
+    let source = value.inferred_type.as_ref().and_then(|ty| match ty {
+        osprey_types::Type::Con { name, args } if name == osprey_types::names::MAP => args.get(1),
+        _ => None,
+    });
+    let changing = erased_container(val_ty) || source.is_some_and(erased_container);
+    if name != osprey_types::names::MAP || !changing {
+        return None;
+    }
+    let target = crate::types::elem_tag(&cg.prog, Some(val_ty));
+    let already_any = target.as_deref() == Some(crate::llty::ANY_TAG_SPELLING)
+        && crate::collections::tagged_map_elem(value).as_deref()
+            == Some(crate::llty::ANY_TAG_SPELLING);
+    let already_erased = already_any
+        || (target.is_some()
+            && crate::collections::tagged_map_elem(value) == target
+            && same_semantics(value, want));
+    let key_kind = match crate::types::ltype_of(key_ty) {
+        LType::Str => 1,
+        LType::I1 => 2,
+        _ => 0,
+    };
+    (!already_erased).then(|| (ParamSig::of(&cg.prog, val_ty), key_kind))
+}
+
+fn erase_map_values(cg: &mut Codegen, value: Value, want: &ParamSig) -> Result<Value> {
+    let Some((val_sig, key_kind)) = erased_map_value(cg, &value, want) else {
+        return Ok(value);
+    };
+    let source = coerce_to(cg, value, LType::Ptr)?;
+    let kind_str = key_kind.to_string();
+    let bld = cg.call("i8*", "osprey_map_builder_new", "i32", &[&kind_str]);
+    let iter = cg.call("i8*", "osprey_map_iter_new", "i8*", &[&source.operand]);
+    let (kp, vp) = (cg.hoist_slot("i64"), cg.hoist_slot("i64"));
+    let (cond, body, endl) = (cg.fresh_label(), cg.fresh_label(), cg.fresh_label());
+    cg.emit(format!("br label %{cond}"));
+    cg.start_block(&cond);
+    let has = cg.call(
+        "i32",
+        "osprey_map_iter_next",
+        "i8*, i64*, i64*",
+        &[&iter, &kp, &vp],
+    );
+    let more = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
+    cg.emit(format!("br i1 {more}, label %{body}, label %{endl}"));
+    cg.start_block(&body);
+    put_erased_map_entry(cg, &source, &bld, (&kp, &vp), key_kind, &val_sig)?;
+    cg.emit(format!("br label %{cond}"));
+    cg.start_block(&endl);
+    cg.call_void("osprey_map_iter_free", "i8*", &[&iter]);
+    let raw = cg.call("i8*", "osprey_map_builder_seal", "i8*", &[&bld]);
+    let mut output = Value::new(raw, LType::Ptr).with_owner(semantic_owner(cg, want));
+    output.inferred_type.clone_from(&want.inferred_type);
+    crate::arc::own(cg, &output);
+    Ok(output)
+}
+
+fn put_erased_map_entry(
+    cg: &mut Codegen,
+    source: &Value,
+    bld: &str,
+    (kp, vp): (&str, &str),
+    key_kind: i32,
+    val_sig: &ParamSig,
+) -> Result<()> {
+    crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
+    let kw = cg.emit_reg(format!("load i64, i64* {kp}"));
+    let vw = cg.emit_reg(format!("load i64, i64* {vp}"));
+    if key_kind == 1 {
+        let ks = crate::conv::unbox_from_i64(cg, &kw, LType::Str);
+        crate::arc::retain_operand(cg, &ks.operand);
+    }
+    let loaded = crate::collections::map_elem_value(cg, source, &vw);
+    let adapted = coerce_semantic_param(cg, loaded, val_sig)?;
+    let managed = crate::collections::managed_flag(&adapted);
+    crate::arc::transfer_or_retain(cg, &adapted);
+    let boxed = crate::conv::box_to_i64(cg, adapted);
+    cg.call_void(
+        "osprey_map_builder_put_of",
+        "i8*, i64, i64, i32",
+        &[bld, &kw, &boxed.operand, managed],
+    );
+    crate::arc::pop_frame(cg);
+    Ok(())
 }
 
 fn erase_list_elements(cg: &mut Codegen, value: Value, want: &ParamSig) -> Result<Value> {

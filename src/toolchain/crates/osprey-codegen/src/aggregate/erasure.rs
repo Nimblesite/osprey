@@ -39,7 +39,7 @@ pub(crate) fn adapt(cg: &mut Codegen, value: Value, want: &ParamSig) -> Result<V
 
 fn conversion(cg: &Codegen, value: &Value, want: &ParamSig) -> Option<Conversion> {
     let target = want.inferred_type.as_ref()?;
-    let source = value.inferred_type.as_ref()?;
+    let source = value.inferred_type.as_ref().or(value.reified.as_ref())?;
     if !(contains_any(source) || contains_any(target))
         || crate::types::abi_spelling(source) == crate::types::abi_spelling(target)
     {
@@ -200,7 +200,7 @@ fn branch(
 ) -> Result<()> {
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let value = variant_value(cg, source, variant, target)?;
-    crate::arc::escape_retain(cg, &value);
+    crate::arc::escape_transfer(cg, &value);
     cg.emit(format!("store i8* {}, i8** {slot}", value.operand));
     crate::arc::pop_frame(cg);
     drop(cg.snapshot_to(end));
