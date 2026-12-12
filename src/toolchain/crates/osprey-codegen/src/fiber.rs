@@ -80,29 +80,13 @@ fn emit_deadline_failure(cg: &mut Codegen, name: &str) -> Result<()> {
 /// uniform `i64` fiber-result ABI; returns the element type so the spawn site
 /// can tag the handle for `await` to unbox.
 fn thunk_body(cg: &mut Codegen, e: &Expr, timed: bool) -> Result<Value> {
-    let v = crate::expr::gen_body(cg, e)?;
     if timed {
-        // Commit the worker's value before dropping its frame. The runtime
-        // preserves this decision while the thunk packages and releases it.
-        drop(cg.call("i64", "fiber_commit_result", "", &[]));
+        return crate::effects::emit_timed_thunk_body(cg, e);
     }
+    let v = crate::expr::gen_body(cg, e)?;
     // Await restores the runtime list ABI, so materialize an inlined generic
     // call's literal result before its pointer crosses the fiber boundary.
-    let mut v = crate::listlit::escaping(cg, v);
-    if timed {
-        let inner_ty = v.inferred_type.clone();
-        let inner = v.ty;
-        v = crate::result::make_ok(cg, v, inner)?;
-        if let Some(ty) = inner_ty {
-            v.inferred_type = Some(osprey_types::Type::con(
-                osprey_types::names::RESULT,
-                vec![
-                    ty,
-                    osprey_types::Type::con(osprey_types::names::DEADLINE_EXCEEDED, vec![]),
-                ],
-            ));
-        }
-    }
+    let v = crate::listlit::escaping(cg, v);
     return_fiber_value(cg, v.clone());
     Ok(v)
 }
@@ -186,6 +170,7 @@ fn adopt_from_runtime(
         return Err(CodegenError::invalid(missing));
     }
     let r = cg.call("i64", runtime, parameter, &[wire]);
+    crate::effects::emit_deadline_expired_check(cg);
     adopt_word(cg, handle, &r, missing)
 }
 
@@ -229,6 +214,7 @@ pub(crate) fn gen_send(cg: &mut Codegen, channel: &Expr, value: &Expr) -> Result
         "i8*, i64, i64",
         &[&wire.id, &wire.word, &wire.managed],
     );
+    crate::effects::emit_deadline_expired_check(cg);
     Ok(Value::new(r, LType::I64))
 }
 
@@ -346,6 +332,7 @@ pub(crate) fn gen_select(
         }
     }
     let (chosen, received) = select_call(cg, &channels, waits.as_deref().unwrap_or("-1"));
+    crate::effects::emit_deadline_expired_check(cg);
     let (end, mut phi_in, mark) = crate::pattern::select_state(cg);
     let labels = channels
         .iter()

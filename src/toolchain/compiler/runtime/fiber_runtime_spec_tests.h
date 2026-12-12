@@ -4,10 +4,11 @@
 static int64_t commit_timed_value(void *env) {
   (void)env;
   atomic_store(&deadline_test_tick, 29);
-  assert(!fiber_deadline_reached());
+  assert(!fiber_deadline_reached() && !fiber_deadline_expired());
   assert(fiber_commit_result() == 1);
-  atomic_store(&deadline_test_tick, 30);
-  assert(fiber_commit_result() == 1 && !fiber_deadline_reached());
+  // 2 ms of terminal cleanup past the 10 ms cutoff (tick 29 -> 31) survives.
+  atomic_store(&deadline_test_tick, 31);
+  assert(fiber_commit_result() == 1 && !fiber_deadline_reached() && !fiber_deadline_expired());
   return -1;
 }
 
@@ -15,7 +16,7 @@ static int64_t commit_at_deadline(void *env) {
   (void)env;
   atomic_store(&deadline_test_tick, 30);
   assert(fiber_commit_result() == 0);
-  assert(fiber_deadline_reached());
+  assert(fiber_deadline_reached() && fiber_deadline_expired());
   return -1;
 }
 
@@ -77,6 +78,7 @@ static int64_t block_on_channel(void *raw) {
     assert(received == 42);
   }
   assert(fiber_deadline_reached() == test->wait_expires);
+  assert(fiber_deadline_expired() == test->wait_expires);
   return 17;
 }
 

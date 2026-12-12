@@ -107,6 +107,8 @@ int64_t fiber_deadline_reached(void) {
   return f ? fiber_state_reached(f->timed, f->committed, &f->expired, f->cutoff) : 0;
 }
 
+int64_t fiber_deadline_expired(void) { return fiber_deadline_expired_fast() ? 1 : 0; }
+
 // [ERR-DEADLINE] The commit poll decides once. Cleanup after a commit cannot
 // turn an already accepted value into a deadline failure.
 int64_t fiber_commit_result(void) {

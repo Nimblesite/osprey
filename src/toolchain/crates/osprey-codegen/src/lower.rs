@@ -222,6 +222,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     crate::arc::infer_non_escaping_params(&mut cg, program);
     crate::gpu_device::record(&mut cg, program);
     crate::effects::record_mutual_recursion(&mut cg, program);
+    crate::effects::record_deadlines(&mut cg, program);
 
     let (top_level, user_main, main_parameters) = collect_module_entry(program);
     // File-scope bindings the functions read need module storage, declared
@@ -475,7 +476,10 @@ fn emit_function_body(
     if crate::tco::try_emit_checked_add_tco(cg, name, parameters, body, param_sig, &params)? {
         return Ok(());
     }
-    let _self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
+    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
+    if self_tco.is_none() && crate::effects::fn_needs_deadline_poll(cg, name) {
+        crate::effects::emit_deadline_poll(cg);
+    }
     cg.tail.position = true;
     let body_val = gen_fn_body(cg, name, body)?;
     let jumped_all = cg.tail.jumped;

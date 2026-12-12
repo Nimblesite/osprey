@@ -28,6 +28,7 @@ mod arith_trace;
 mod c_bridge;
 mod captures;
 mod control;
+mod deadline;
 mod drive;
 mod finally;
 mod local_try;
@@ -54,6 +55,10 @@ use captures::{
 pub(crate) use captures::{captured_mut_vars, captured_mut_vars_in_stmts};
 pub(crate) use control::gen_resume;
 use control::{gen_resuming_handler, AnswerShape, DriveArm};
+pub(crate) use deadline::{
+    emit_deadline_expired_check, emit_deadline_poll, emit_timed_thunk_body,
+    fn_needs_deadline_poll, record_deadlines,
+};
 use drive::emit_drive_fn;
 pub(crate) use local_try::{run_local_try_body, try_branch_local_fault, LocalTryTarget};
 pub(crate) use requests::{gen_arithmetic_request, gen_perform};

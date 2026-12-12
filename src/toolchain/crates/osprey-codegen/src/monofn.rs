@@ -410,7 +410,10 @@ fn lower_body(
     // and the read after the `handle` sees the initial value
     // ([EFFECTS-HANDLER-STATE]).
     cg.cell_vars = crate::effects::captured_mut_vars(body);
-    let _self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, plist);
+    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, plist);
+    if self_tco.is_none() && crate::effects::fn_needs_deadline_poll(cg, name) {
+        crate::effects::emit_deadline_poll(cg);
+    }
     cg.tail.position = true;
     let result = crate::closure::lower_fn_body(cg, body, Some(sig));
     cg.tail = crate::tco::TailState::default();

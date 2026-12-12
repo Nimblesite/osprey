@@ -333,6 +333,7 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
         None => Value::unit(),
     };
     let raw_value = coerce_semantic_param(cg, raw_value, &ctx.op_return)?;
+    super::deadline::emit_deadline_poll(cg);
     let boxed_value = box_codegen_value(cg, raw_value);
     drop(cg.call(
         "i64",

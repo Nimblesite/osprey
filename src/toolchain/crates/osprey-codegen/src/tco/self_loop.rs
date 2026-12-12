@@ -170,6 +170,9 @@ fn enter_loop_header(
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
     load_varying_params(cg, &varying);
+    if crate::effects::fn_needs_deadline_poll(cg, name) {
+        crate::effects::emit_deadline_poll(cg);
+    }
     let state = SelfTailLoop {
         name: name.to_owned(),
         param_names,

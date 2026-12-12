@@ -29,6 +29,8 @@ pub(crate) struct AbortModuleState {
     pub(crate) arith_trace_file: Option<String>,
     pub(crate) trace_pos: Option<osprey_ast::Position>,
     pub(crate) mutually_recursive: std::collections::HashSet<String>,
+    pub(crate) has_timed_spawn: bool,
+    pub(crate) blocking_fns: std::collections::HashSet<String>,
 }
 
 impl AbortModuleState {

@@ -308,6 +308,7 @@ pub(crate) fn cell_call(
     sig: &FnSig,
     typed_args: &[String],
 ) -> Value {
+    crate::effects::emit_deadline_poll(cg);
     let (ret_spelling, plist) = spelling_with_env(cg, sig);
     let cellp = cg.emit_reg(format!("bitcast i8* {handle} to {{ i8* }}*"));
     let fp8 = crate::aggregate::load_field(cg, "{ i8* }", &cellp, 0, LType::Str);

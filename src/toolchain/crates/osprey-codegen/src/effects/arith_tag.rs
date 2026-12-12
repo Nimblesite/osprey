@@ -144,6 +144,9 @@ fn effects_abort_abi(
     let mut has_arith = false;
     for op in &r.operations {
         if op == "div" {
+            if cg.abort_mod.has_timed_spawn {
+                return FnAbortAbi::CtxParam;
+            }
             continue;
         }
         if is_arith_operation(op) {
@@ -151,6 +154,9 @@ fn effects_abort_abi(
         } else {
             return FnAbortAbi::CtxParam;
         }
+    }
+    if cg.abort_mod.has_timed_spawn && cg.abort_mod.blocking_fns.contains(name) {
+        return FnAbortAbi::CtxParam;
     }
     if has_arith {
         if cg.abort_mod.mutually_recursive.contains(name) {
