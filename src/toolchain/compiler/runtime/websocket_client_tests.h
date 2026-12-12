@@ -5,8 +5,6 @@
 #ifndef OSPREY_WEBSOCKET_CLIENT_TESTS_H
 #define OSPREY_WEBSOCKET_CLIENT_TESTS_H
 
-#include <stdatomic.h>
-
 // --------------------------------------------------------- client rejections
 
 // A listener that accepts and immediately closes: the client's handshake read
@@ -66,51 +64,6 @@ static void test_closed_peer_preserves_process(void) {
   int status = 0;
   assert(waitpid(child, &status, 0) == child);
   assert(WIFEXITED(status) && WEXITSTATUS(status) == 0);
-}
-
-// OF-22 (#559): a send racing a close of the same handle. The close frees the
-// record, so a send that read the slot before the close must not touch it
-// afterwards. Under ASan the unlocked read was a heap use-after-free.
-#define WS_RACE_ROUNDS 2000
-#define WS_RACE_SLOT 2
-
-static void *ws_race_sender(void *arg) {
-  atomic_int *started = arg;
-  while (websocket_send(WS_RACE_SLOT, "race") != -2) {
-    atomic_store(started, 1);
-  }
-  return NULL;
-}
-
-static void ws_race_publish(void) {
-  int sockets[2];
-  assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
-  assert(close(sockets[1]) == 0); // every send fails fast with -3
-  WebSocket *ws = calloc(1, sizeof(WebSocket));
-  assert(ws != NULL);
-  ws->id = WS_RACE_SLOT;
-  ws->url = strdup("ws://race");
-  ws->socket_fd = sockets[0];
-  ws->is_connected = true;
-  assert(pthread_mutex_init(&ws->mutex, NULL) == 0);
-  pthread_mutex_lock(&runtime_mutex);
-  websockets[WS_RACE_SLOT] = ws;
-  pthread_mutex_unlock(&runtime_mutex);
-}
-
-static void test_send_racing_close(void) {
-  for (int round = 0; round < WS_RACE_ROUNDS; round++) {
-    ws_race_publish();
-    atomic_int started = 0;
-    pthread_t sender;
-    assert(pthread_create(&sender, NULL, ws_race_sender, &started) == 0);
-    while (!atomic_load(&started)) {
-    }
-    assert(websocket_close(WS_RACE_SLOT) == 0);
-    assert(pthread_join(sender, NULL) == 0);
-    assert(websockets[WS_RACE_SLOT] == NULL);
-    assert(websocket_send(WS_RACE_SLOT, "after close") == -2);
-  }
 }
 
 #endif // OSPREY_WEBSOCKET_CLIENT_TESTS_H

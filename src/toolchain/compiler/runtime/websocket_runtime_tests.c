@@ -410,6 +410,7 @@ static void test_non_websocket_connections(void) {
 }
 
 #include "websocket_client_tests.h"
+#include "websocket_race_tests.h"
 
 // ------------------------------------------------------------- keep-alive
 
@@ -456,6 +457,7 @@ int main(void) {
   signal(SIGPIPE, SIG_IGN); // a closed peer must surface as a send error
   test_closed_peer_preserves_process();
   test_send_racing_close();
+  test_broadcast_racing_stop();
   test_handle_validation();
   test_listen_bind_conflict();
   test_live_loopback_exchange();
