@@ -297,7 +297,7 @@ impl Checker {
         let Some(name) = callee else { return };
         let is_extern = self.extern_fns.contains(name);
         for (index, argument) in arguments.iter().enumerate() {
-            if !is_extern && crate::builtins::builtin_callback_type(name, index).is_none() {
+            if !is_extern && !crate::builtins::is_c_callback_slot(name, index) {
                 continue;
             }
             self.reject_callback_arg(argument, env);
@@ -429,7 +429,7 @@ fn handler_body(handler: &Expr) -> Option<&Expr> {
     }
 }
 
-fn first_position(expression: &Expr) -> Option<Position> {
+pub(crate) fn first_position(expression: &Expr) -> Option<Position> {
     match expression {
         Expr::List(_, position)
         | Expr::Binary { position, .. }

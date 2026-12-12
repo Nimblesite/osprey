@@ -71,8 +71,7 @@ pub(super) fn entry_errors(
 }
 
 pub(super) fn validate_statement_handlers(
-    analyzer: &Analyzer<'_>,
-    axis: &crate::multiplicity::OperationAxis,
+    context: &super::validate_handlers::BoundaryContext<'_>,
     statements: &[Stmt],
     scope: &[String],
     env: &mut CallableEnv,
@@ -93,13 +92,13 @@ pub(super) fn validate_statement_handlers(
         };
         if let Some((value, position)) = value {
             let reported = errors.len();
-            validate_handler_arms(analyzer, axis, value, scope, env, errors);
+            validate_handler_arms(context, value, scope, env, errors);
             super::validate_handlers::anchor_since(errors, reported, position);
         }
         match statement {
             Stmt::Let { name, value, .. } | Stmt::Assignment { name, value, .. } => {
                 let _ = env.shadowed.insert(name.clone());
-                if let Some(provenance) = analyzer.value(value, scope, env) {
+                if let Some(provenance) = context.analyzer.value(value, scope, env) {
                     drop(env.values.insert(name.clone(), provenance));
                 } else {
                     drop(env.values.remove(name));

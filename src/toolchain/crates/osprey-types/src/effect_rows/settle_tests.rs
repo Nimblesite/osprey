@@ -284,3 +284,74 @@ fn resuming_and_aborting_arms_keep_exact_continuation_and_parameter_provenance()
         }\n";
     crate::effect_rows_tests::assert_rejected_with(via_resume, &["Alarm.ring"]);
 }
+
+const C_BOUNDARY_HEADER: &str = "effect Boom { control abort stop: fn() -> never }\n\
+                                 extern fn c_run(cb: fn(int) -> int) -> int ![]\n";
+
+fn assert_boundary_control(label: &str, body: &str, kind: &str, line: u32) {
+    let source = format!("{C_BOUNDARY_HEADER}{body}");
+    let errors = crate::testutil::check(&source);
+    let found = errors
+        .iter()
+        .find(|e| e.message.contains(kind) && e.message.contains("Boom.stop"));
+    let Some(error) = found else {
+        panic!("{label}: expected {kind} Boom.stop diagnostic, got {errors:?}");
+    };
+    assert_eq!(
+        error.position.map(|pos| pos.line),
+        Some(line),
+        "{label}: wrong line in {error:?}"
+    );
+}
+
+#[test]
+fn c_callbacks_and_spawn_reject_control_across_aliases_forwards_and_builtins_with_exact_lines() {
+    assert_boundary_control(
+        "local lambda alias",
+        "fn main() = {\n    handle Boom { stop => 0 }\n    let cb = fn(_x) => perform Boom.stop()\n    c_run(cb)\n}\n",
+        "C callback",
+        6,
+    );
+    assert_boundary_control(
+        "resolved function alias",
+        "fn bad(_x) = perform Boom.stop()\nfn main() = {\n    handle Boom { stop => 0 }\n    let alias = bad\n    c_run(alias)\n}\n",
+        "C callback",
+        7,
+    );
+    assert_boundary_control(
+        "forwarded extern parameter",
+        "fn forward(cb) = c_run(cb)\nfn relay(cb) = forward(cb)\nfn main() = {\n    handle Boom { stop => 0 }\n    let bad = fn(_x) => perform Boom.stop()\n    relay(bad)\n}\n",
+        "C callback",
+        8,
+    );
+    assert_boundary_control(
+        "builtin spawnProcess callback",
+        "fn main() = {\n    handle Boom { stop => 0 }\n    let cb = fn(_p, _k, _d) => { let _ = perform Boom.stop() }\n    let _ = spawnProcess(\"echo hi\", cb)\n    0\n}\n",
+        "C callback",
+        6,
+    );
+    assert_boundary_control(
+        "builtin httpListen callback",
+        "fn main() = {\n    handle Boom { stop => 0 }\n    let reply = fn(_m, _p, _h, _b) => perform Boom.stop()\n    let _ = httpListen(1, reply)\n    0\n}\n",
+        "C callback",
+        6,
+    );
+    assert_boundary_control(
+        "spawn body control line",
+        "fn main() = {\n    handle Boom { stop => 0 }\n    let _ = 1\n    await(spawn perform Boom.stop())\n}\n",
+        "`spawn`",
+        6,
+    );
+    let clean = format!(
+        "{C_BOUNDARY_HEADER}\
+         fn forward(cb) = c_run(cb)\n\
+         fn handled(_x) = {{\n    handle Boom {{ stop => 0 }}\n    perform Boom.stop()\n}}\n\
+         fn main() = {{\n\
+             let _ = forward(fn(x) => wrapAdd(x, 1))\n\
+             let _ = c_run(handled)\n\
+             let _ = spawnProcess(\"echo hi\", fn(_p, _k, _d) => print(\"ok\"))\n\
+             0\n\
+         }}\n"
+    );
+    crate::effect_rows_tests::assert_accepted(&clean);
+}

@@ -49,7 +49,11 @@ fn lexical_carriers_do_not_leak_across_scopes_or_shadowing_or_plain_results() {
              let n = perform h.die(\"x\")\n\
              await(spawn wrapAdd(n, 1))\n\
          }}\n\
-         let total = wrapAdd(wrapAdd(first(), second()), wrapAdd(shadowed(), plainResult()))\n"
+         fn inlineCombinator() = {{\n\
+             handle Fail as h {{ die _m => 4 }}\n\
+             listLength(mapList([1, 2], fn(_x) => perform h.die(\"x\")))\n\
+         }}\n\
+         let total = wrapAdd(wrapAdd(first(), second()), wrapAdd(shadowed(), wrapAdd(plainResult(), inlineCombinator())))\n"
     );
     ok(&sibling_scopes);
 }

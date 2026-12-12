@@ -17,6 +17,7 @@ mod concurrency;
 mod core;
 mod gpu;
 mod host;
+pub(crate) use host::is_c_callback_slot;
 
 use crate::env::TypeEnv;
 use crate::ty::{Scheme, Type};

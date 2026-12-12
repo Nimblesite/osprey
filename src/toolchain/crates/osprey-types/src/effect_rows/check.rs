@@ -131,6 +131,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
         instances,
         file_scope: file_scope_env(&index, instances, &program.statements, &rows, &returns),
     };
+    let boundary = super::validate_handlers::BoundaryContext::new(&analyzer, &axis);
     // An annotation is a row contract/instantiation hint, never a handler.
     // Inferred operations outside its named effects are therefore an error.
     for ((function, own), returned) in index.functions.iter().zip(&rows).zip(&returns) {
@@ -208,8 +209,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
         }
         let reported = errors.len();
         validate_handler_arms(
-            &analyzer,
-            &axis,
+            &boundary,
             function.body,
             &function.scope,
             &analyzer.scoped_env(&function.parameters),
@@ -219,8 +219,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     }
     let mut top_level_env = CallableEnv::default();
     validate_statement_handlers(
-        &analyzer,
-        &axis,
+        &boundary,
         &program.statements,
         &[],
         &mut top_level_env,

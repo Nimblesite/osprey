@@ -123,3 +123,11 @@ fn processes(e: &mut TypeEnv) {
     mono(e, "runStderr", vec![i()], s());
     mono(e, "runFree", vec![i()], res(i()));
 }
+
+/// Whether built-in `name`'s argument at `index` is lowered to a raw C
+/// callback pointer (`httpListen`, `spawnProcess`) rather than an Osprey-side
+/// inline combinator (`map`, `fold`, `forEach`, `test`, `gpuMap`).
+/// Implements [ERR-FIBER] and [EFFECTS-INSTANCE].
+pub(crate) fn is_c_callback_slot(name: &str, index: usize) -> bool {
+    matches!((name, index), ("httpListen" | "spawnProcess", 1))
+}

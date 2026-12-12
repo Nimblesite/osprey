@@ -1,26 +1,34 @@
 //! Effect row validate handlers.
+#[path = "callback_boundaries.rs"]
+mod callback_boundaries;
+pub(super) use callback_boundaries::BoundaryContext;
+
 use super::{
     validate_gpu_kernel, validate_statement_handlers, walk_children, Analyzer, CallableEnv, Expr,
     Summary, TypeError,
 };
 
 pub(super) fn validate_handler_arms(
-    analyzer: &Analyzer<'_>,
-    axis: &crate::multiplicity::OperationAxis,
+    context: &BoundaryContext<'_>,
     expression: &Expr,
     scope: &[String],
     env: &CallableEnv,
     errors: &mut Vec<TypeError>,
 ) {
+    let (analyzer, axis) = (context.analyzer, context.axis);
     validate_gpu_kernel(analyzer, expression, scope, env, errors);
     if let Expr::Block {
-        statements, value, ..
+        statements,
+        value,
+        position,
     } = expression
     {
         let mut local = env.clone();
-        validate_statement_handlers(analyzer, axis, statements, scope, &mut local, errors);
+        validate_statement_handlers(context, statements, scope, &mut local, errors);
         if let Some(value) = value {
-            validate_handler_arms(analyzer, axis, value, scope, &local, errors);
+            let reported = errors.len();
+            validate_handler_arms(context, value, scope, &local, errors);
+            anchor_since(errors, reported, *position);
         }
         return;
     }
@@ -63,20 +71,19 @@ pub(super) fn validate_handler_arms(
             // delegates part of an interface outward. With no outer handler the
             // requirement survives to program entry and is reported there as an
             // unhandled operation. Implements [EFFECTS-STATIC-DISCHARGE].
-            validate_handler_arms(analyzer, axis, &arm.body, scope, &local, errors);
+            validate_handler_arms(context, &arm.body, scope, &local, errors);
         }
         if stage.is_compile_time() {
             validate_static_escape(analyzer, expression, scope, env, errors);
         }
         let body_env = env.under_handler(effect, arms, *stage);
-        validate_handler_arms(analyzer, axis, body, scope, &body_env, errors);
+        validate_handler_arms(context, body, scope, &body_env, errors);
         for clause in return_clause.iter().chain(finally) {
-            validate_handler_arms(analyzer, axis, clause, scope, env, errors);
+            validate_handler_arms(context, clause, scope, env, errors);
         }
         if let Some(cleanup) = finally {
             let at = Crossing {
-                analyzer,
-                axis,
+                context,
                 scope,
                 env,
             };
@@ -90,36 +97,37 @@ pub(super) fn validate_handler_arms(
         return;
     }
     let at = Crossing {
-        analyzer,
-        axis,
+        context,
         scope,
         env,
     };
     if let Expr::Spawn { body, .. } = expression {
-        errors.extend(at.control_errors(&at.row(body), None, spawn_message));
+        let pos = crate::capability_escape::first_position(body);
+        errors.extend(at.control_errors(&at.row(body), pos, spawn_message));
     }
-    for row in callback_rows(&at, expression) {
+    for (row, pos) in context.callback_rows(expression, scope, env) {
         if row.diverges {
-            errors.push(TypeError::new(div_message("The C callback")));
+            errors.push(TypeError::new(div_message("The C callback")).with_pos(pos));
         }
-        errors.extend(at.control_errors(&row, None, callback_message));
+        errors.extend(at.control_errors(&row, pos, callback_message));
     }
     walk_children(expression, |child| {
-        validate_handler_arms(analyzer, axis, child, scope, env, errors);
+        validate_handler_arms(context, child, scope, env, errors);
     });
 }
 
 /// What a boundary check reads the crossing expression's row with.
 struct Crossing<'a, 'b> {
-    analyzer: &'a Analyzer<'b>,
-    axis: &'a crate::multiplicity::OperationAxis,
+    context: &'a BoundaryContext<'b>,
     scope: &'a [String],
     env: &'a CallableEnv,
 }
 
 impl Crossing<'_, '_> {
     fn row(&self, expression: &Expr) -> Summary {
-        self.analyzer.expression(expression, self.scope, self.env)
+        self.context
+            .analyzer
+            .expression(expression, self.scope, self.env)
     }
 
     /// A control operation still needed where no handler can follow: one in
@@ -134,52 +142,10 @@ impl Crossing<'_, '_> {
     ) -> Vec<TypeError> {
         row.required
             .iter()
-            .filter(|need| self.axis.is_control(&need.effect, &need.operation))
+            .filter(|need| self.context.axis.is_control(&need.effect, &need.operation))
             .map(|need| TypeError::new(message(&need.effect, &need.operation)).with_pos(position))
             .collect()
     }
-}
-
-/// The rows of invoking each named function or capture-free lambda an
-/// `extern` call hands to C ([FFI-CALLBACKS]).
-fn callback_rows(at: &Crossing<'_, '_>, expression: &Expr) -> Vec<Summary> {
-    let Expr::Call {
-        function,
-        arguments,
-        ..
-    } = expression
-    else {
-        return Vec::new();
-    };
-    let Expr::Identifier(name) = function.as_ref() else {
-        return Vec::new();
-    };
-    if at.analyzer.index.extern_totality(at.scope, name).is_none() {
-        return Vec::new();
-    }
-    arguments
-        .iter()
-        .filter_map(|callback| invoked(at, callback))
-        .map(|call| at.row(&call))
-        .collect()
-}
-
-/// `callback(0, …)`: a call of the callback with one placeholder per
-/// parameter, whose row is what C may run.
-fn invoked(at: &Crossing<'_, '_>, callback: &Expr) -> Option<Expr> {
-    let arity = match callback {
-        Expr::Lambda { parameters, .. } => parameters.len(),
-        Expr::Identifier(name) => {
-            let id = at.analyzer.index.resolve(at.scope, name)?;
-            at.analyzer.index.functions.get(id)?.parameters.len()
-        }
-        _ => return None,
-    };
-    Some(Expr::Call {
-        function: Box::new(callback.clone()),
-        arguments: vec![Expr::Integer(0); arity],
-        named_arguments: Vec::new(),
-    })
 }
 
 /// Handler arms, `finally` and C callbacks must finish: none may carry `div`
