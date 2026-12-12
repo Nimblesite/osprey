@@ -74,4 +74,4 @@ forEachList([
     { name: "pipes and lambdas compose", work: pipelineCase },
     // Register the matching and rendering interaction.
     { name: "matching, interpolation and calls interact", work: patternCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

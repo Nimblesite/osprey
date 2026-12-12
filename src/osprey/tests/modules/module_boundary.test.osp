@@ -73,4 +73,4 @@ forEachList([
     { name: "module exports expose only marked items", work: exportedSurfaceCase },
     { name: "nested plain modules nest their boundaries", work: nestedModuleCase },
     { name: "modules consume each other through exports", work: crossModuleCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

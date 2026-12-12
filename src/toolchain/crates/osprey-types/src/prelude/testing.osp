@@ -4,6 +4,10 @@
 /// Registers each `{ name, work }` case, in order, as `test(name, work)`.
 fn testCases(cases) = forEachList(cases, fn(c) => test(c.name, c.work))
 
+/// Registers `work` as test `name`, run under `try`: an arithmetic fault fails
+/// the test instead of aborting the suite ([TESTING-ARITH-POLICY]).
+fn testTrying(name, work) = test(name, fn() => try work() ?: expectTrue(false))
+
 /// Whether `text` contains every one of `parts`; true for no parts.
 fn containsAll(text, parts) = foldList(parts, true, fn(found, part) => found && contains(text, part))
 

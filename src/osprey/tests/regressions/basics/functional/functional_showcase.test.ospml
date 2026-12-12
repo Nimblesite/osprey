@@ -325,4 +325,4 @@ forEachList [
     { name = "a function value returning a collection keeps its element type", work = functionValueCollectionCase },
     { name = "a generic function's returned lambda specialises per call site", work = genericReturnedLambdaCase },
     { name = "a generic lambda keeps the environment it was defined in", work = genericLambdaEnvironmentCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

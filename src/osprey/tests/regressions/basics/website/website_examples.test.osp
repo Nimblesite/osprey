@@ -82,4 +82,4 @@ fn websiteExamplesCase() = {
     ])
 }
 
-test("website snippets produce their documented values", fn() => try websiteExamplesCase() ?: expectTrue(false))
+testTrying("website snippets produce their documented values", websiteExamplesCase)

@@ -56,7 +56,7 @@ forEachList [
     { name = "fromGpu reads float and bool elements at their source types", work = fromGpuScalarCase },
     { name = "repeated List and GpuBuffer crossings preserve scalar types", work = repeatedCrossingCase },
     { name = "empty GPU literals retain contextual scalar types", work = emptyTypedLiteralCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))
 (** [FLOAT-IEEE-RESULTS]: host kernels obey the scalar arithmetic contract. *)
 squareScalar value = value * value
 subtractSelf value = value - value
@@ -117,7 +117,7 @@ gpuAbsoluteCase () =
                         Failure message => gpuOpError message
                 Failure message => gpuOpError message
         Failure message => gpuOpError message
-test "host GPU abs callbacks retain numeric types and recovery" (\() => try gpuAbsoluteCase () ?: expectTrue false)
+testTrying ("host GPU abs callbacks retain numeric types and recovery", gpuAbsoluteCase)
 (** Shared element probes: per-width bit words behind one shape. *)
 gpuWordMatches (values, at, word, toBits) = gpuSatisfies(gpuGet(values, at), \x => toBits(x) == word)
 gpuNanAt (values, at) = gpuSatisfies(gpuGet(values, at), \x => x != x)
@@ -175,4 +175,4 @@ gpuBitRoundTripCase () =
                             remainder64Case(), remainder32Case(), remainder16Case(), floatDiv64Case(), floatDiv32Case(), floatDiv16Case(), sized32BitsCase(), sized16BitsCase(),
                             wordsRestored(restored, words, 0, 1)
                         ])))
-test "GPU bit conversion kernels preserve exact words" (\() => try gpuBitRoundTripCase () ?: expectTrue false)
+testTrying ("GPU bit conversion kernels preserve exact words", gpuBitRoundTripCase)

@@ -201,4 +201,4 @@ comprehensiveMathCase () =
         eofInput
     ]
 
-test "math showcase produces checked deterministic state" (\() => try comprehensiveMathCase () ?: expectTrue false)
+testTrying ("math showcase produces checked deterministic state", comprehensiveMathCase)

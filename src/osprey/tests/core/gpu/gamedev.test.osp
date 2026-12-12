@@ -521,7 +521,7 @@ forEachList([
     { name: "scan accumulates a running frame budget", work: budgetCase },
     { name: "every combinator survives an empty world", work: emptyWorldCase },
     { name: "ragged entity streams truncate to the shortest", work: raggedCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))
 
 /// Pairwise GPU steps, each buffer freed when `next` returns.
 fn added(a, b, next) = withBuffer(gpuZipWith(a, b, sumInts), next)

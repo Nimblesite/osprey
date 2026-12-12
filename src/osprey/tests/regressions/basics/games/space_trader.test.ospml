@@ -182,4 +182,4 @@ spaceTraderCase () =
         projectedWealth == 3400
     ]
 
-test "space trading preserves market, ledger, and ship state" (\() => try spaceTraderCase () ?: expectTrue false)
+testTrying ("space trading preserves market, ledger, and ship state", spaceTraderCase)

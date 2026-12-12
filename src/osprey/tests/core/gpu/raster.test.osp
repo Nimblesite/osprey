@@ -483,4 +483,4 @@ forEachList([
     { name: "the fractal kernel renders a symmetric frame", work: symmetryCase },
     { name: "the sphere kernel shades a lit silhouette", work: shadingCase },
     { name: "zipWith composites two rendered layers", work: compositeCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

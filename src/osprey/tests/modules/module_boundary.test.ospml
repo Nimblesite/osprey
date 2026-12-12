@@ -70,4 +70,4 @@ forEachList [
     { name = "module exports expose only marked items", work = exportedSurfaceCase },
     { name = "nested plain modules nest their boundaries", work = nestedModuleCase },
     { name = "modules consume each other through exports", work = crossModuleCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

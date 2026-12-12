@@ -139,4 +139,4 @@ megaShowcaseCase () =
 
 try showWorlds () ?: expectTrue false
 try showFleet () ?: expectTrue false
-test "mega showcase preserves effect, fiber, and tier state" (\() => try megaShowcaseCase () ?: expectTrue false)
+testTrying ("mega showcase preserves effect, fiber, and tier state", megaShowcaseCase)

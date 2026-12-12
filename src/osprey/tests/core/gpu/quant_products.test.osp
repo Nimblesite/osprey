@@ -52,4 +52,4 @@ forEachList([
     { name: "the IQ4_NL product matches ggml's decode in the kernels' lane order", work: iq4_nlCase },
     { name: "the IQ4_XS product matches ggml's decode in the kernels' lane order", work: iq4_xsCase },
     { name: "the IQ3_S product matches ggml's decode in the kernels' lane order", work: iq3_sCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

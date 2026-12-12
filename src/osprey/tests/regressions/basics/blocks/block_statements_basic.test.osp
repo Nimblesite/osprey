@@ -156,7 +156,7 @@ fn blockStatementsCase() = {
     ])
 }
 
-test("blocks preserve values and lexical scope", fn() => try blockStatementsCase() ?: expectTrue(false))
+testTrying("blocks preserve values and lexical scope", blockStatementsCase)
 
 /// [BLOCK-SCOPE] Runtime storage and callable metadata follow source bindings.
 effect BlockRead { value: fn() -> int }

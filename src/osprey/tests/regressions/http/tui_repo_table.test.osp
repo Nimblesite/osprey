@@ -116,4 +116,4 @@ fn repoTableCase() = {
     ])
 }
 
-test("repository JSON renders after an HTTP response round trip", fn() => try repoTableCase() ?: expectTrue(false))
+testTrying("repository JSON renders after an HTTP response round trip", repoTableCase)

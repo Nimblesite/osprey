@@ -52,4 +52,4 @@ forEachList [
     { name = "namespace paths resolve every contribution", work = geometryPathsCase },
     { name = "namespaces keep same-named declarations apart", work = sameNameDifferentNamespaceCase },
     { name = "quoted namespace labels are opaque", work = quotedLabelCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

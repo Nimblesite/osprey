@@ -213,4 +213,4 @@ forEachList([
     { name: "cursor failures retain their reasons", work: cursorErrorCase },
     { name: "collections fail safely and valid Results succeed", work: collectionAndSuccessCase },
     { name: "toString sizes its buffer for the payload", work: oversizedPayloadCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

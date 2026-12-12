@@ -132,4 +132,4 @@ forEachList [
     { name = "curry tour retains all closure match and pipe outputs", work = curryTourCase },
     { name = "mixed workflow composes closure match pipe and interpolation", work = mixedFeaturesCase },
     { name = "Result workflow covers success error HOF and partial application", work = resultsStateHigherOrderCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

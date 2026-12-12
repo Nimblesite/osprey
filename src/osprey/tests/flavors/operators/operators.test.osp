@@ -70,7 +70,7 @@ forEachList([
     { name: "operator precedence retains every arithmetic golden", work: arithmeticOperatorsCase },
     // Register the boolean documentation scenario.
     { name: "boolean composition retains every logical golden", work: booleanOperatorsCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))
 
 /// [FLOAT-OPERANDS] One constrained helper accepts int and float callers.
 fn numericScale(x) = x * 1.5
@@ -94,4 +94,4 @@ fn numericPolymorphismCase() = {
         toString(try ((4.0 / 0.0) * 1.5)) == "Failure({ kind: DivideByZero })"
     ])
 }
-test("numeric constraints retain mixed arithmetic and policy substitution", fn() => try numericPolymorphismCase() ?: expectTrue(false))
+testTrying("numeric constraints retain mixed arithmetic and policy substitution", numericPolymorphismCase)

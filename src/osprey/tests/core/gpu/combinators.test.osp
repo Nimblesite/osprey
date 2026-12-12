@@ -346,4 +346,4 @@ forEachList([
     { name: "gpuIota builds the index buffer", work: iotaCase },
     { name: "gpuGet reads typed elements and errors out of bounds", work: getCase },
     { name: "gpuDevice names the active backend", work: deviceCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

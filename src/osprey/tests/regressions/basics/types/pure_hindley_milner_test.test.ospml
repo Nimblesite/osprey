@@ -217,4 +217,4 @@ inferredBehaviorCase () =
         pick ("left", "right") == "left"
     ]
 
-test "inference preserves polymorphism and derived values" (\() => try inferredBehaviorCase () ?: expectTrue false)
+testTrying ("inference preserves polymorphism and derived values", inferredBehaviorCase)

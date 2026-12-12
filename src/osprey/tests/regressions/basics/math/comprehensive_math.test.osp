@@ -197,4 +197,4 @@ fn comprehensiveMathCase() = {
     ])
 }
 
-test("math showcase produces checked deterministic state", fn() => try comprehensiveMathCase() ?: expectTrue(false))
+testTrying("math showcase produces checked deterministic state", comprehensiveMathCase)

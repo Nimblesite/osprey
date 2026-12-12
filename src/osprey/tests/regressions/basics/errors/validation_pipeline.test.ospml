@@ -78,4 +78,4 @@ validationPipelineCase () =
         runAll (0, 4) == 0
     ]
 
-test "age validation preserves values and rejection reasons" (\() => try validationPipelineCase () ?: expectTrue false)
+testTrying ("age validation preserves values and rejection reasons", validationPipelineCase)

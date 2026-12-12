@@ -233,4 +233,4 @@ forEachList [
     { name = "abort, once, many and replayable stay legal identifiers", work = contextualKeywordCase },
     { name = "an abort arm answers the region from any depth", work = abortAbandonsTheRegionCase },
     { name = "a generic abort leaves a callback at the first hit", work = abortLeavesACallbackCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

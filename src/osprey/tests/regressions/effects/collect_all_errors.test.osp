@@ -130,4 +130,4 @@ fn collectAllErrorsCase() = {
     ])
 }
 
-test("validation collects every error in field order", fn() => try collectAllErrorsCase() ?: expectTrue(false))
+testTrying("validation collects every error in field order", collectAllErrorsCase)

@@ -167,7 +167,7 @@ forEachList [
     { name = "higher-order functions retain every application golden", work = higherOrderCase },
     { name = "nested calls retain evaluation structure", work = nestedCallsCase },
     { name = "recursion retains base and recursive branches", work = recursionCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))
 
 (** Identity as a GENERIC definition — no single concrete ABI, so it exists
     only as a body its call sites specialise ([TYPE-GENERICS-FN]). *)
@@ -260,4 +260,4 @@ genericValueCase () =
         total (walkWith (3, timesTwo, [])) == 12
     ]
 
-test "file-scope generic function values resolve by name" (\() => try genericValueCase () ?: expectTrue false)
+testTrying ("file-scope generic function values resolve by name", genericValueCase)

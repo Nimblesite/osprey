@@ -1066,4 +1066,4 @@ forEachList [
     { name = "list index boundaries are checked on every element type", work = boundaryIndexCase },
     { name = "fold rebuilds a list-literal seed once before the loop", work = foldSeedCase },
     { name = "a bound string list is read by index in constant time", work = linesIndexCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

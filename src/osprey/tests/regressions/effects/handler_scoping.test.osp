@@ -298,7 +298,7 @@ fn handlerStateThroughNestedCallsCase() = {
 }
 
 // Register handler-owned state across nested performs and a file-scope region.
-test("handler-owned state is one cell across nested calls and file scope", fn() => try handlerStateThroughNestedCallsCase() ?: expectTrue(false))
+testTrying("handler-owned state is one cell across nested calls and file scope", handlerStateThroughNestedCallsCase)
 
 /// (4) `handle E { arm… }` names no body and handles the rest of the block it
 /// sits in ([EFFECTS-HANDLE-REST]). Nothing has to be indented to say "from
@@ -320,7 +320,7 @@ fn restOfBlockCase() = {
 }
 
 // A handler region that names no body still covers everything after it.
-test("a handle with no `in` handles the rest of its block", fn() => try restOfBlockCase() ?: expectTrue(false))
+testTrying("a handle with no `in` handles the rest of its block", restOfBlockCase)
 
 /// A captured handler must retain its shared state when another handler calls it.
 /// [EFFECTS-HANDLER-VALUE-STATE]

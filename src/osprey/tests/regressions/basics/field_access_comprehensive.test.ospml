@@ -79,4 +79,4 @@ fieldAccessCase () =
         structuralEquals [userStatus user, userStatus inactive] ["Active User", inactiveUser ()]
     ]
 
-test "field access feeds expressions without mutating records" (\() => try fieldAccessCase () ?: expectTrue false)
+testTrying ("field access feeds expressions without mutating records", fieldAccessCase)

@@ -298,4 +298,4 @@ anyTypeBehaviorCase () =
         compareColors (Red, Blue) == differentColors
     ]
 
-test "any values retain usable behavior across typed boundaries" (\() => try anyTypeBehaviorCase () ?: expectTrue false)
+testTrying ("any values retain usable behavior across typed boundaries", anyTypeBehaviorCase)

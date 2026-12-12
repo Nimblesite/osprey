@@ -113,4 +113,4 @@ fn keyValueParserCase() = checkAll("key/value parser behavior", [
     pairIsRejected(entryWithoutEquals)
 ])
 
-test("cursor parser preserves values and rejection reasons", fn() => try keyValueParserCase() ?: expectTrue(false))
+testTrying("cursor parser preserves values and rejection reasons", keyValueParserCase)

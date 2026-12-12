@@ -117,4 +117,4 @@ tokenScanCase () =
         tokensAre (scanned, [12, 345, 6789, 0, 42], 0)
     ]
 
-test "token scanner finds every integer and boundary" (\() => try tokenScanCase () ?: expectTrue false)
+testTrying ("token scanner finds every integer and boundary", tokenScanCase)

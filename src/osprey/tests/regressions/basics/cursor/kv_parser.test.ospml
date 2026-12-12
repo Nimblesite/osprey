@@ -126,4 +126,4 @@ keyValueParserCase () =
         pairIsRejected entryWithoutEquals
     ]
 
-test "cursor parser preserves values and rejection reasons" (\() => try keyValueParserCase () ?: expectTrue false)
+testTrying ("cursor parser preserves values and rejection reasons", keyValueParserCase)

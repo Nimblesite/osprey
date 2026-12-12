@@ -140,4 +140,4 @@ forEachList([
     { name: "signature effects remain performable", work: signatureEffectCase },
     { name: "nested ascription and extra exports conform", work: nestedAndExtraCase },
     { name: "generic signatures instantiate per use", work: genericCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

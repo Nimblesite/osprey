@@ -473,4 +473,4 @@ forEachList [
     { name = "seventeen resumable operation arguments arrive intact", work = seventeenArgumentCase },
     // Register managed and scalar arguments interleaved past that width.
     { name = "managed and scalar arguments cross one wide operation", work = wideManagedArgumentCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

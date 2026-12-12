@@ -71,4 +71,4 @@ fn fieldAccessCase() = {
     ])
 }
 
-test("field access feeds expressions without mutating records", fn() => try fieldAccessCase() ?: expectTrue(false))
+testTrying("field access feeds expressions without mutating records", fieldAccessCase)

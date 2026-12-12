@@ -169,4 +169,4 @@ fn useBindingCase() = checkAll("use binding chains", [
     !belowMinusOne(3)
 ])
 
-test("use flattens chains of every length and passes each Error through unchanged", fn() => try useBindingCase() ?: expectTrue(false))
+testTrying("use flattens chains of every length and passes each Error through unchanged", useBindingCase)

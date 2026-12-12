@@ -137,4 +137,4 @@ fn resultAndEffectsCase() = {
     ])
 }
 
-test("fallible arithmetic is recovered without masking healthy results", fn() => try resultAndEffectsCase() ?: expectTrue(false))
+testTrying("fallible arithmetic is recovered without masking healthy results", resultAndEffectsCase)

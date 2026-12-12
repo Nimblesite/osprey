@@ -67,4 +67,4 @@ forEachList [
     { name = "catalogue lookup drives prices and fallbacks", work = catalogueInteraction },
     { name = "pricing combines maps, matches, Results and arithmetic", work = pricingInteraction },
     { name = "receipts compose normalization, totals and pipelines", work = receiptInteraction }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

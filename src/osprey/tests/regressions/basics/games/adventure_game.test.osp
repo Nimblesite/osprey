@@ -178,4 +178,4 @@ fn adventureGameCase() = {
     ])
 }
 
-test("adventure game preserves branch and progression state", fn() => try adventureGameCase() ?: expectTrue(false))
+testTrying("adventure game preserves branch and progression state", adventureGameCase)

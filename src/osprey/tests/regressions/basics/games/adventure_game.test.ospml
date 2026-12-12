@@ -175,4 +175,4 @@ adventureGameCase () =
         treasure.total == 385
     ]
 
-test "adventure game preserves branch and progression state" (\() => try adventureGameCase () ?: expectTrue false)
+testTrying ("adventure game preserves branch and progression state", adventureGameCase)

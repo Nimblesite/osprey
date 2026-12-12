@@ -444,7 +444,7 @@ fn awaitReplaysOneEffectfulRunCase() = {
 }
 
 // Register the cached-result rule for a fiber that performs.
-test("awaiting a finished effectful fiber replays one cached run", fn() => try awaitReplaysOneEffectfulRunCase() ?: expectTrue(false))
+testTrying("awaiting a finished effectful fiber replays one cached run", awaitReplaysOneEffectfulRunCase)
 
 /// [EFFECTS-FIBER-PERFORM]: "Concurrent performs into one resuming handler are
 /// serialized for the full suspend-to-resume round trip. This prevents arguments
@@ -556,7 +556,7 @@ fn concurrentPerformsKeepTheirOwnAnswersCase() = {
 }
 
 // Register the no-crossed-answers rule for several fibers into one handler.
-test("concurrent fibers performing into one resuming handler keep their own answers", fn() => try concurrentPerformsKeepTheirOwnAnswersCase() ?: expectTrue(false))
+testTrying("concurrent fibers performing into one resuming handler keep their own answers", concurrentPerformsKeepTheirOwnAnswersCase)
 
 /// [EFFECTS-HANDLER-STATE]: "Code generation promotes the captured binding to a
 /// shared heap cell, so every arm, the handled body, and code after the region
@@ -671,7 +671,7 @@ fn handlerCellCrossesTheFiberBoundaryCase() = {
 }
 
 // Register the shared-cell rule the spec names this file for.
-test("handler state is one promoted cell across the fiber boundary", fn() => try handlerCellCrossesTheFiberBoundaryCase() ?: expectTrue(false))
+testTrying("handler state is one promoted cell across the fiber boundary", handlerCellCrossesTheFiberBoundaryCase)
 
 /// Send `value` on `ch` and read the oldest value straight back.
 fn pingRound(ch, value) = {
@@ -914,7 +914,7 @@ fn nestedRegionsPickTheInnermostArmForFibersCase() = {
 }
 
 // Register innermost-arm selection and partial-handler fall-through for fibers.
-test("nested regions pick the innermost arm for a spawned fiber", fn() => try nestedRegionsPickTheInnermostArmForFibersCase() ?: expectTrue(false))
+testTrying("nested regions pick the innermost arm for a spawned fiber", nestedRegionsPickTheInnermostArmForFibersCase)
 
 /// Where the spec fixes no order among concurrent fibers, the PROGRAM can fix one:
 /// each stage below awaits the previous, so [CONCURRENCY-SPAWN-AWAIT] makes the
@@ -1012,7 +1012,7 @@ fn fiberPipelineTranscriptIsDeterministicCase() = {
 }
 
 // Register the program-fixed ordering contract for an effectful fiber pipeline.
-test("a data-dependent fiber pipeline fixes the handler transcript order", fn() => try fiberPipelineTranscriptIsDeterministicCase() ?: expectTrue(false))
+testTrying("a data-dependent fiber pipeline fixes the handler transcript order", fiberPipelineTranscriptIsDeterministicCase)
 
 /// Arithmetic faults are handled locally inside a spawned fiber with `try` ([ERR-FIBER]).
 fn arithmeticFiberJob(maximum, zero) = {

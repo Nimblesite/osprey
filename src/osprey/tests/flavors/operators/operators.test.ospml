@@ -64,7 +64,7 @@ booleanOperatorsCase () =
 forEachList [
     { name = "operator precedence retains every arithmetic golden", work = arithmeticOperatorsCase },
     { name = "boolean composition retains every logical golden", work = booleanOperatorsCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))
 
 (** [FLOAT-OPERANDS] One constrained helper accepts int and float callers. *)
 numericScale x = x * 1.5
@@ -87,4 +87,4 @@ numericPolymorphismCase () =
         (((4.0 / 2.0) * 1.5) ) == 3.0,
         toString (try ((4.0 / 0.0) * 1.5)) == "Failure({ kind: DivideByZero })"
     ]
-test "numeric constraints retain mixed arithmetic and policy substitution" (\() => try numericPolymorphismCase () ?: expectTrue false)
+testTrying ("numeric constraints retain mixed arithmetic and policy substitution", numericPolymorphismCase)

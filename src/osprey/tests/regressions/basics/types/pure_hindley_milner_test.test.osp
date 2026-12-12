@@ -205,4 +205,4 @@ fn inferredBehaviorCase() = {
     ])
 }
 
-test("inference preserves polymorphism and derived values", fn() => try inferredBehaviorCase() ?: expectTrue(false))
+testTrying("inference preserves polymorphism and derived values", inferredBehaviorCase)

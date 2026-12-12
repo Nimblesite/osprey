@@ -324,7 +324,7 @@ stringEdgeCase () =
         rejectedNonEmpty (divideResult (10, 0))
     ]
 
-test "string edge cases preserve values and error payloads" (\() => try stringEdgeCase () ?: expectTrue false)
+testTrying ("string edge cases preserve values and error payloads", stringEdgeCase)
 
 (** [STRING-INTERPOLATION] Rendering: "Integers, floats, and booleans use their
     normal scalar rendering"; [BUILTIN-TOSTRING] "Uses the same accepted types and
@@ -835,4 +835,4 @@ forEachList [
     { name = "concatenation and length arithmetic hold", work = concatLengthCase },
     { name = "interpolation composes expressions and preserves text", work = interpolationCompositionCase },
     { name = "a byte count never splits a UTF-8 character", work = utf8CutCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

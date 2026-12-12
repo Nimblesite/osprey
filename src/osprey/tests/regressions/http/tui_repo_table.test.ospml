@@ -96,4 +96,4 @@ repoTableCase () =
         startsWith (cyan "*") "\e[36m"
     ]
 
-test "repository JSON renders after an HTTP response round trip" (\() => try repoTableCase () ?: expectTrue false)
+testTrying ("repository JSON renders after an HTTP response round trip", repoTableCase)

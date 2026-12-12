@@ -118,7 +118,7 @@ partialApplicationCase () =
 forEachList [
     { name = "curried ML bodies perform every operation through the handler", work = curriedEffectsReachTheHandlerCase },
     { name = "ML partial application follows the currying rule", work = partialApplicationCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))
 
 (** Render a Verdict as canonical text so its state and payload are assertable
     without comparing unions: adjacent refutable-first-column clauses form one
@@ -506,4 +506,4 @@ forEachList [
     { name = "ML record layout, inline heads and updates agree", work = recordLayoutAndUpdateCase },
     { name = "ML match layout, clauses and list patterns select correctly", work = matchLayoutAndClausesCase },
     { name = "ML layout blocks and interpolation render juxtaposed calls", work = layoutAndInterpolationCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

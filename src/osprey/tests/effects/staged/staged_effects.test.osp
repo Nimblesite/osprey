@@ -163,4 +163,4 @@ forEachList([
     { name: "a GPU kernel may perform a static effect", work: stagedKernelCase },
     { name: "a kernel region supplies its own device dialects", work: kernelRegionCase },
     { name: "two signal instantiations are two dependencies", work: signalIdentityCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

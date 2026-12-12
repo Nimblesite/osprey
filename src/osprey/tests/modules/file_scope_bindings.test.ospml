@@ -61,4 +61,4 @@ forEachList [
     { name = "file-scope constants are readable from functions", work = constantReadCase },
     { name = "a handler-owned cell is one shared storage", work = handlerOwnedCellCase },
     { name = "file-scope initializers run in source order", work = initializationOrderCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

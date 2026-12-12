@@ -79,4 +79,4 @@ forEachList([
     { name: "pricing combines maps, matches, Results and arithmetic", work: pricingInteraction },
     // Register the complete receipt workflow.
     { name: "receipts compose normalization, totals and pipelines", work: receiptInteraction }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

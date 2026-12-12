@@ -274,4 +274,4 @@ forEachList [
     { name = "module opaque records stay abstract", work = opaqueCase },
     { name = "module opaque aliases stay abstract", work = opaqueAliasCase },
     { name = "namespaced union constructors print their names", work = faultNameCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

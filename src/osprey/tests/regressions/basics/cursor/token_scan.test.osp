@@ -123,4 +123,4 @@ fn tokenScanCase() = {
     ])
 }
 
-test("token scanner finds every integer and boundary", fn() => try tokenScanCase() ?: expectTrue(false))
+testTrying("token scanner finds every integer and boundary", tokenScanCase)

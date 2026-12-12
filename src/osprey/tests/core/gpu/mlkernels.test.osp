@@ -374,7 +374,7 @@ forEachList([
         { name: "matrix-vector product gathers rows via iota", work: matVecCase },
         { name: "dense layers stack bias and activation over gathered rows", work: layerCase },
         { name: "gradient descent converges on the true weight", work: trainCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))
 
 /// Folded GPU reductions, each buffer freed when `next` returns.
 fn summed(xs, next) = withBuffer(gpuFold(xs, toFloat32(0.0), addF), next)

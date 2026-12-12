@@ -69,4 +69,4 @@ websiteExamplesCase () =
         fiberValue == 14
     ]
 
-test "website snippets produce their documented values" (\() => try websiteExamplesCase () ?: expectTrue false)
+testTrying ("website snippets produce their documented values", websiteExamplesCase)

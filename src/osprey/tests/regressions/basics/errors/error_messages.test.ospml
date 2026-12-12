@@ -215,4 +215,4 @@ forEachList [
     { name = "cursor failures retain their reasons", work = cursorErrorCase },
     { name = "collections fail safely and valid Results succeed", work = collectionAndSuccessCase },
     { name = "toString sizes its buffer for the payload", work = oversizedPayloadCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

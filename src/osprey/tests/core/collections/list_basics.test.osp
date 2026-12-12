@@ -1095,4 +1095,4 @@ forEachList([
     { name: "list index boundaries are checked on every element type", work: boundaryIndexCase },
     { name: "fold rebuilds a list-literal seed once before the loop", work: foldSeedCase },
     { name: "a bound string list is read by index in constant time", work: linesIndexCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

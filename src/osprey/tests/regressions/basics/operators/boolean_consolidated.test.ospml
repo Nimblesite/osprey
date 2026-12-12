@@ -95,7 +95,7 @@ booleanBehaviorCase () =
         localLabel == "yes"
     ]
 
-test "boolean operators preserve values and short-circuiting" (\() => try booleanBehaviorCase () ?: expectTrue false)
+testTrying ("boolean operators preserve values and short-circuiting", booleanBehaviorCase)
 
 (** Produces infinity at runtime for the [FLOAT-COMPARE] truth tables. *)
 growFloat (x, count) = match count
@@ -136,7 +136,7 @@ orderedFloatComparisonsCase () =
 forEachList [
     { name = "NaN comparison truth table", work = nanComparisonsCase },
     { name = "ordered float comparison controls", work = orderedFloatComparisonsCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))
 
 (** [FLOAT-IEEE-RESULTS]: non-finite values require no overflow policy. *)
 floatIdentity value = value

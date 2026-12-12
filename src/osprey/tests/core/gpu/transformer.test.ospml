@@ -423,4 +423,4 @@ forEachList [
     { name = "the tied readout scores every token row and argmax picks the first peak", work = nextTokenCase },
     { name = "gpuLoad keeps little-endian binary32 words and refuses a short read", work = loadCase },
     { name = "gpuLoadTensor names the file and the reason its header cannot be read", work = tensorHeaderCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

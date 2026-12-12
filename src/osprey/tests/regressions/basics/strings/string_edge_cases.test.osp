@@ -320,7 +320,7 @@ fn stringEdgeCase() = {
     ])
 }
 
-test("string edge cases preserve values and error payloads", fn() => try stringEdgeCase() ?: expectTrue(false))
+testTrying("string edge cases preserve values and error payloads", stringEdgeCase)
 
 /// [STRING-INTERPOLATION] Rendering: "Integers, floats, and booleans use their
 /// normal scalar rendering"; [BUILTIN-TOSTRING] "Uses the same accepted types and
@@ -838,4 +838,4 @@ forEachList([
     { name: "concatenation and length arithmetic hold", work: concatLengthCase },
     { name: "interpolation composes expressions and preserves text", work: interpolationCompositionCase },
     { name: "a byte count never splits a UTF-8 character", work: utf8CutCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

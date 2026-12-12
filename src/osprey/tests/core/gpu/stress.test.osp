@@ -285,4 +285,4 @@ forEachList([
     { name: "float buffers keep their bits at scale", work: floatScaleCase },
     { name: "float accumulation order changes the sum", work: floatOrderCase },
     { name: "float churn keeps double words through 400 passes", work: floatChurnCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

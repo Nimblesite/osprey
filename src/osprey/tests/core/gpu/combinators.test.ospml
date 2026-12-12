@@ -333,4 +333,4 @@ forEachList [
     { name = "gpuIota builds the index buffer", work = iotaCase },
     { name = "gpuGet reads typed elements and errors out of bounds", work = getCase },
     { name = "gpuDevice names the active backend", work = deviceCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

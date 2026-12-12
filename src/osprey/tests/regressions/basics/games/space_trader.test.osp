@@ -188,4 +188,4 @@ fn spaceTraderCase() = {
     ])
 }
 
-test("space trading preserves market, ledger, and ship state", fn() => try spaceTraderCase() ?: expectTrue(false))
+testTrying("space trading preserves market, ledger, and ship state", spaceTraderCase)

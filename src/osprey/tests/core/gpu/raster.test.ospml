@@ -476,4 +476,4 @@ forEachList [
     { name = "the fractal kernel renders a symmetric frame", work = symmetryCase },
     { name = "the sphere kernel shades a lit silhouette", work = shadingCase },
     { name = "zipWith composites two rendered layers", work = compositeCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

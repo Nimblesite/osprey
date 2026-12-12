@@ -235,4 +235,4 @@ forEachList([
     { name: "closures retain captures through higher-order consumers", work: closureCompositionCase },
     { name: "capturing callbacks preserve iterator results", work: iteratorCompositionCase },
     { name: "effects own mutation and closure rebinding", work: effectCompositionCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

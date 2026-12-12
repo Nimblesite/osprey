@@ -211,4 +211,4 @@ fn typedErrorChannelCase() = {
     ])
 }
 
-test("typed error channels compose and restore shadowed handlers", fn() => try typedErrorChannelCase() ?: expectTrue(false))
+testTrying("typed error channels compose and restore shadowed handlers", typedErrorChannelCase)

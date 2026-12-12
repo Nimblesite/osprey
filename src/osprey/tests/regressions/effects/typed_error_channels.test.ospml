@@ -190,4 +190,4 @@ typedErrorChannelCase () =
         listLength (mapValues grown) == 3
     ]
 
-test "typed error channels compose and restore shadowed handlers" (\() => try typedErrorChannelCase () ?: expectTrue false)
+testTrying ("typed error channels compose and restore shadowed handlers", typedErrorChannelCase)

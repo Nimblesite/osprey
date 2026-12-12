@@ -108,4 +108,4 @@ forEachList [
     { name = "an indented import selection binds every member", work = layoutImportCase },
     { name = "an effect declared four segments deep propagates", work = deepEffectCase },
     { name = "a nested block body closes at its bracket", work = nestedBodyCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

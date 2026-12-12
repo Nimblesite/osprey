@@ -145,7 +145,7 @@ blockStatementsCase () =
         "outer=${outer} inner=${shadowedBlock ()}" == "outer=100 inner=85"
     ]
 
-test "blocks preserve values and lexical scope" (\() => try blockStatementsCase () ?: expectTrue false)
+testTrying ("blocks preserve values and lexical scope", blockStatementsCase)
 
 (** [BLOCK-SCOPE] Runtime storage and callable metadata follow source bindings. *)
 effect BlockRead

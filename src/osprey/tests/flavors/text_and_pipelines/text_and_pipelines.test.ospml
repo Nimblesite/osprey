@@ -79,4 +79,4 @@ stringsCase () =
 forEachList [
     { name = "pipelines retain each stage and complete chain", work = pipeChainCase },
     { name = "string calls retain interpolation and concatenation", work = stringsCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

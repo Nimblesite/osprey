@@ -315,4 +315,4 @@ forEachList([
     { name: "mapGet match reads every map producer's generation", work: derivedMapsCase },
     { name: "mapGet match misses on an empty map and looks through nested maps", work: emptyAndNestedCase },
     { name: "mapGet match reads shared-name fields of records in an untyped map", work: untypedMapRecordsCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

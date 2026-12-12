@@ -70,4 +70,4 @@ forEachList [
     { name = "arithmetic composes across calls", work = additionCase },
     { name = "pipes and lambdas compose", work = pipelineCase },
     { name = "matching, interpolation and calls interact", work = patternCase }
-] (\c => test c.name (\() => try c.work () ?: expectTrue false))
+] (\c => testTrying (c.name, c.work))

@@ -133,4 +133,4 @@ forEachList([
     { name: "mixed workflow composes closure match pipe and interpolation", work: mixedFeaturesCase },
     // Register the Result and higher-order interaction scenario.
     { name: "Result workflow covers success error HOF and partial application", work: resultsStateHigherOrderCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

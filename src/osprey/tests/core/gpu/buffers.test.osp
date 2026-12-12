@@ -373,4 +373,4 @@ forEachList([
     { name: "a block-bodied kernel keeps its internal let bindings", work: blockBodiedKernelCase },
     { name: "every scalar width survives dense storage and round-trips through gpuGet", work: denseWidthsCase },
     { name: "the quantized product decodes Q4_K blocks in place on every backend", work: quantCase }
-], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
+], fn(c) => testTrying(c.name, c.work))

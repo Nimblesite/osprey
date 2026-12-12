@@ -75,4 +75,4 @@ fn structAllocationCase() = {
     ])
 }
 
-test("record allocation preserves aggregate values", fn() => try structAllocationCase() ?: expectTrue(false))
+testTrying("record allocation preserves aggregate values", structAllocationCase)

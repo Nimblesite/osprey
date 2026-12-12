@@ -282,4 +282,4 @@ fn anyTypeBehaviorCase() = {
     ])
 }
 
-test("any values retain usable behavior across typed boundaries", fn() => try anyTypeBehaviorCase() ?: expectTrue(false))
+testTrying("any values retain usable behavior across typed boundaries", anyTypeBehaviorCase)
