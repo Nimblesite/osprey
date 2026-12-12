@@ -1,7 +1,7 @@
 ---
 layout: page.njk
 title: "Effect Handlers You Can Call"
-excerpt: "Osprey handlers are now ordinary values, operations declare whether they can be abandoned, and integer overflow is an effect the compiler makes you handle."
+excerpt: "Osprey handlers are now ordinary values, operations declare whether they can be abandoned, and integer overflow is a sealed effect the compiler makes you catch."
 description: "What changed in Osprey's algebraic effects: callable handler values, rest-of-block handle, declared control operations, return clauses, arithmetic effects and compile-time handlers."
 tags: ["blog", "algebraic-effects", "handlers", "language-design", "koka", "ocaml"]
 author: "Christian Findlay"
@@ -13,7 +13,7 @@ imageAlt: "A glass function module between two interchangeable handler modules b
 
 An algebraic effect is a typed request for work: load a record, write a log line, ask the user a question. A handler answers the request. The code making the request doesn't know or care which handler that is.
 
-Osprey's handlers changed shape over the last month. A handler is now a value you call. `handle` covers the rest of its block. An operation's declaration decides whether its handler may abandon the work. Integer overflow is an effect. The website's test suite compiles every program below and checks that it prints the output shown, or fails with the error shown.
+Osprey's handlers changed shape over the last month. A handler is now a value you call. `handle` covers the rest of its block. An operation's declaration decides whether its handler may abandon the work. Integer overflow is a sealed effect. The website's test suite compiles every program below and checks that it prints the output shown, or fails with the error shown.
 
 ## A handler is a value
 
@@ -129,7 +129,7 @@ Osprey used to infer the mode by searching an arm for `resume`, so a `resume` in
 effect Drafts { save: fn(string, string) -> Result<int, string> }
 fn saveDraft() = match perform Drafts.save("draft.txt", "Ship it.") {
     Success _ => "Saved"
-    Error { message } => "Retry: ${message}"
+    Failure { error } => "Retry: ${error}"
 }
 
 let report = handler Drafts {
@@ -147,7 +147,7 @@ The `return` clause rewrites normal completion. A control arm that abandons the 
 
 ## Arithmetic is an effect
 
-Integer `+`, `-` and `*` can overflow. In Osprey that is neither a silent wraparound nor a crash: the operation requests `Arith.overflow`, and the compiler requires a handler for it.
+Integer `+`, `-` and `*` can overflow. In Osprey that is neither a silent wraparound nor a crash: the operation aborts the sealed `Arith` effect, and the compiler requires you to catch it.
 
 ```osprey
 fn area(w, h) = w * h
@@ -156,25 +156,22 @@ print(area(big, 4))
 ```
 
 ```text
-3:0: Nothing handles `Arith.overflow` at program entry. Put the code that performs it inside a handler for `Arith` with an arm for `overflow`. Each `Arith` arm returns the number to use when the arithmetic fails.
+3:0: Nothing handles `Arith.overflow` at program entry. Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.
 ```
 
-The handler chooses the policy for its region, including calls into helpers:
+`try` turns the abort into a `Result` for its whole region, including calls into helpers. Where wraparound or saturation is the intent, say so with `wrapMul` or `satMul`:
 
 ```osprey
 fn area(w, h) = w * h
-
-let wrapping = handler Arith { overflow _ _ _ wrapped => wrapped }
-let capped = handler Arith { overflow _ _ _ _ => 9223372036854775807 }
 let big = 4611686018427387904
-print("${wrapping(|| => area(big, 4))} / ${capped(|| => area(big, 4))}")
+print("${try area(big, 4)} / ${try area(3, 4)} / ${wrapMul(big, 4)} / ${satMul(big, 4)}")
 ```
 
 ```text
-0 / 9223372036854775807
+Failure({ kind: Overflow }) / Success(12) / 0 / 9223372036854775807
 ```
 
-Constant expressions are folded at compile time, and division by a non-zero literal needs no handler. Code where wraparound is the intent, such as a hash, can call `wrapAdd`, `wrapSub` and `wrapMul` without a handler. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) covers division, remainders and floating point.
+`Arith` is sealed: no user handler may answer it with a substitute number, so a fault is either caught as a `Failure` or chosen away up front. Constant expressions are folded at compile time, and division by a non-zero literal needs no `try`. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) covers division, remainders and floating point.
 
 ## Interpret a handler at compile time
 
