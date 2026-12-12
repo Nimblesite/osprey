@@ -916,7 +916,9 @@ def unpackKind (packed : Nat) : Option ArithKind :=
 
 theorem unpack_pack_roundtrip (lane : Nat) (k : ArithKind) :
     unpackKind (packFault lane k) = some k := by
-  cases k <;> simp [packFault, unpackKind, ArithKind.code] <;> omega
+  unfold unpackKind packFault
+  rw [Nat.mul_add_mod_self_right, Nat.mod_eq_of_lt (Nat.lt_succ_of_le k.code_bounds.2)]
+  cases k <;> rfl
 
 private theorem pack_before_next_lane (lane : Nat) (kind : ArithKind) :
     packFault lane kind < (lane + 1) * 4 := by
