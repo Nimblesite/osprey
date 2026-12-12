@@ -237,3 +237,24 @@ spinCallback () =
             0
     _ = perform Step.step ()
     register_callback g 2
+
+(** Builtin callback slots are C callbacks too: a process event handler and
+    an HTTP request handler that call `spin` are each rejected. *)
+spinningEvent (processID, eventType, data) =
+    _ = spin processID
+    print data
+
+spinningRequest : (string, string, string, string) -> HttpResponse
+spinningRequest (_method, path, _headers, _body) = HttpResponse(
+    status = spin 200,
+    headers = "",
+    contentType = "text/plain",
+    streamFd = (0 - 1),
+    isComplete = true,
+    partialBody = path
+)
+
+builtinSlots () =
+    _ = spawnProcess "echo slot" spinningEvent
+    server = httpCreateServer 8089 "127.0.0.1" ?: -1
+    httpListen server spinningRequest ?: -1
