@@ -14,7 +14,7 @@
 // local that shadows its name. `selfApply` ties Landin's knot through `Fix`,
 // recursing with no self-call at all. `size` and `pairs` shrink the same list, and
 // `climb`, `fall` and `flipped` step toward a fixed bound under `<`, `0 < n`
-// and the false arm of `>=`, and `Wrap::total` calls a different `total`, so
+// and the false arm of `>=`, `countUp` steps by named arguments, and `Wrap::total` calls a different `total`, so
 // `Measure` is accepted.
 extern fn slowC() -> int
 
@@ -44,6 +44,7 @@ effect Measure {
     falling: fn(int) -> int
     flipping: fn(int) -> int
     wrapping: fn(int) -> int
+    naming: fn(int) -> int
 }
 
 fn slowly(n: int) -> int = wrapAdd(n, slowC())
@@ -157,6 +158,11 @@ fn flipped(n: int, limit: int) -> int = match n >= limit {
     false => flipped(wrapAdd(n, 1), limit)
 }
 
+fn countUp(n: int, limit: int) -> int = match n < limit {
+    true => countUp(limit: limit, n: wrapAdd(n, 1))
+    false => n
+}
+
 fn size(items: List<int>) -> int = match items {
     [] => 0
     [_, ...rest] => wrapAdd(1, size(rest))
@@ -196,6 +202,7 @@ fn main() = {
         falling n => fall(n)
         flipping n => flipped(n, 3)
         wrapping n => Wrap::total(n)
+        naming n => countUp(n: n, limit: 3)
     }
-    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Loop.tying(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)}")
+    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Loop.tying(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)} ${perform Measure.naming(1)}")
 }

@@ -47,6 +47,7 @@ fn descends(index: &Index<'_>, id: usize, instances: &Instances) -> bool {
         scope: &function.scope,
         slots: RefCell::new((0..parameters.len()).map(|at| (at, None)).collect()),
         integer: integer_parameters(instances, &function.name, parameters.len()),
+        parameters: parameters.clone(),
     };
     let env = Env {
         locals: parameters.iter().cloned().collect(),
@@ -123,6 +124,8 @@ struct Walk<'a> {
     slots: RefCell<BTreeMap<usize, Option<Witness>>>,
     /// Which parameter positions have an integer type.
     integer: Vec<bool>,
+    /// The parameter names, so a named argument lands in its position.
+    parameters: Vec<String>,
 }
 
 impl Walk<'_> {
@@ -133,12 +136,12 @@ impl Walk<'_> {
             Expr::Identifier(_) | Expr::Path(_) => !self.names_self(expression, visible),
             Expr::Call { .. } if self.names_self(head(expression), visible) => {
                 self.descending(expression, env)
-                    && arguments(expression)
+                    && positional(expression)
                         .iter()
                         .all(|a| self.expression(a, env, visible))
                     && named(expression)
                         .iter()
-                        .all(|a| self.expression(a, env, visible))
+                        .all(|a| self.expression(&a.value, env, visible))
             }
             Expr::Match { value, arms } => {
                 self.expression(value, env, visible) && self.arms(value, arms, env, visible)
@@ -265,7 +268,7 @@ impl Walk<'_> {
     /// parameter in that place, or steps it toward its guarded bound; the call
     /// descends while one position remains.
     fn descending(&self, call: &Expr, env: &Env) -> bool {
-        let given = arguments(call);
+        let given = arguments(call, &self.parameters);
         let builtin = |name: &str| !env.locals.contains(name) && self.index.resolve(self.scope, name).is_none();
         let mut slots = self.slots.borrow_mut();
         slots.retain(|at, agreed| {
@@ -345,21 +348,6 @@ fn rebind(env: &mut Env, name: &str, origin: Option<Origin>) {
     }
 }
 
-/// The named argument values of every layer of a curried application.
-fn named(call: &Expr) -> Vec<&Expr> {
-    match call {
-        Expr::Call {
-            function,
-            named_arguments,
-            ..
-        } => {
-            let mut all = named(function);
-            all.extend(named_arguments.iter().map(|argument| &argument.value));
-            all
-        }
-        _ => Vec::new(),
-    }
-}
 
 /// The callee at the bottom of a curried application `f a b`.
 fn head(call: &Expr) -> &Expr {
@@ -370,15 +358,38 @@ fn head(call: &Expr) -> &Expr {
 }
 
 /// The positional arguments of a curried application, outermost layer last.
-fn arguments(call: &Expr) -> Vec<&Expr> {
+/// The arguments of a self-call by parameter position: positional ones in
+/// order, then each named one at its parameter. A position nothing fills ends
+/// the list, so the slots after it cannot shrink.
+fn arguments<'e>(call: &'e Expr, parameters: &[String]) -> Vec<&'e Expr> {
+    let mut placed: Vec<Option<&Expr>> = positional(call).into_iter().map(Some).collect();
+    for named in named(call) {
+        if let Some(at) = parameters.iter().position(|name| *name == named.name) {
+            placed.resize(placed.len().max(at + 1), None);
+            if let Some(slot) = placed.get_mut(at) {
+                *slot = Some(&named.value);
+            }
+        }
+    }
+    placed.into_iter().map_while(|argument| argument).collect()
+}
+
+fn positional(call: &Expr) -> Vec<&Expr> {
     match call {
-        Expr::Call {
-            function,
-            arguments: own,
-            ..
-        } => {
-            let mut all = arguments(function);
+        Expr::Call { function, arguments: own, .. } => {
+            let mut all = positional(function);
             all.extend(own);
+            all
+        }
+        _ => Vec::new(),
+    }
+}
+
+fn named(call: &Expr) -> Vec<&osprey_ast::NamedArgument> {
+    match call {
+        Expr::Call { function, named_arguments, .. } => {
+            let mut all = named(function);
+            all.extend(named_arguments);
             all
         }
         _ => Vec::new(),
