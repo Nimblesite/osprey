@@ -455,3 +455,18 @@ fn letCoil(f: Coil) -> int = {
 fn handCoil(f: Coil) -> int = hand(f.u, f)
 fn lettered() = await(spawn letCoil(Coil { u: letCoil }))
 fn handed() = await(spawn handCoil(Coil { u: handCoil }))
+
+// A generic field takes its type argument: `Holder<Knot>` hands its stored
+// function a `Knot`, which holds the `Holder` again, so the call carries
+// `div`, also through a second generic layer. `Kit<int>` stays total.
+type Hold<X> = { hold: fn(X) -> int ![] }
+type Layer<Y> = { inner: Hold<Y> }
+type Knot2 = { h: Hold<Knot2> }
+type Knot3 = { w: Layer<Knot3> }
+type Kit<X> = { apply: fn(X) -> int ![] }
+fn spin2(k: Knot2) -> int = k.h.hold(k)
+fn spin3(k: Knot3) -> int = k.w.inner.hold(k)
+fn useKit(t: Kit<int>) -> int = t.apply(2)
+fn held() = await(spawn spin2(Knot2 { h: Hold { hold: spin2 } }))
+fn wrapped() = await(spawn spin3(Knot3 { w: Layer { inner: Hold { hold: spin3 } } }))
+fn kitted() = await(spawn useKit(Kit { apply: bump }))

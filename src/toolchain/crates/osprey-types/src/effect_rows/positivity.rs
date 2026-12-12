@@ -46,10 +46,24 @@ impl Positivity {
     }
 
     /// Whether the field typed `ty` on `constructor` takes, left of an arrow,
-    /// a type that leads back to the constructor's own type or to `any`.
-    pub(super) fn negative(&self, constructor: &str, ty: &str) -> bool {
+    /// a type that leads back to the constructor's own type or to `any`. A
+    /// type parameter there stands for its argument at this instance, so
+    /// `Holder<Knot>` with `hold: fn(X) -> int` takes a `Knot`.
+    pub(super) fn negative(
+        &self,
+        constructor: &str,
+        ty: &str,
+        bindings: &HashMap<&str, &str>,
+    ) -> bool {
+        let mut written = BTreeSet::new();
+        arrow_parameters(&field_type(ty), &mut written);
         let mut taken = BTreeSet::new();
-        arrow_parameters(&field_type(ty), &mut taken);
+        for name in written {
+            match bindings.get(name.as_str()) {
+                Some(argument) => names_in(&field_type(argument), &mut taken),
+                None => drop(taken.insert(name)),
+            }
+        }
         let reached = self.closure(taken);
         reached.contains(self.owner(constructor)) || reached.contains(ANY)
     }

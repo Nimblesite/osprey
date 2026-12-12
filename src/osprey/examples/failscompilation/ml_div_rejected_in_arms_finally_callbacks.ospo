@@ -292,3 +292,24 @@ useTool t = t.apply 2
 
 coiled () = await (spawn (unroll (Coil(u = unroll))))
 tooled () = await (spawn (useTool (Tool(apply = bump))))
+
+(** A generic field takes its type argument: `Hold<Knot2>` hands its stored
+    function a `Knot2`, which holds the `Hold` again, so the call carries
+    `div`. `Kit<int>` stays total. *)
+type Hold X =
+    hold : (X) -> int ![]
+
+type Knot2 =
+    h : Hold<Knot2>
+
+type Kit X =
+    apply : (X) -> int ![]
+
+spin2 : Knot2 -> int
+spin2 k = k.h.hold k
+
+useKit : Kit<int> -> int
+useKit t = t.apply 2
+
+held () = await (spawn (spin2 (Knot2(h = Hold(hold = spin2)))))
+kitted () = await (spawn (useKit (Kit(apply = bump))))

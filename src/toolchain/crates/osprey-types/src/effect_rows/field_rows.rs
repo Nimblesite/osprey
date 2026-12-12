@@ -131,10 +131,22 @@ impl Index<'_> {
     /// The row's summary, plus `div` when the field takes a type that leads
     /// back to its own record ([`super::positivity`]).
     fn knotted(&self, owner: &FieldInstance, field: &str, mut summary: Summary) -> Summary {
+        let bindings = self
+            .field_rows
+            .parameters
+            .get(&owner.name)
+            .into_iter()
+            .flatten()
+            .map(String::as_str)
+            .zip(owner.arguments.iter().map(String::as_str))
+            .collect();
         summary.diverges |= self
             .field_rows
             .declared(&owner.name, field)
-            .is_some_and(|declared| self.positivity.negative(&owner.name, &declared.ty));
+            .is_some_and(|declared| {
+                self.positivity
+                    .negative(&owner.name, &declared.ty, &bindings)
+            });
         summary
     }
 
