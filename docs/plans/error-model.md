@@ -45,7 +45,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [x] Abort operations return `never` and lower without a returning edge.
 - [ ] `try` lowers to the operand's operations with one local exit per fault, no handler frame ([planned IR](../research/error-model-evidence/compare/planned.ll), proved in [`PlannedChecks.lean`](../research/error-model-evidence/compare/PlannedChecks.lean)).
 - [ ] User aborts compile by evidence passing (Xie and Leijen, ICFP 2021), not `_setjmp` ([`bench_memory_modes.c`](../research/error-model-evidence/bench_memory_modes.c)): native `ctx*` with uniform `(ctx, env, args)` closures and C-entry thunk `(env, args)`, wasm32 global slot, and GC-scanned / ARC drop-fn / ownership single-move abort records; every exit releases its captured environments.
-- [ ] Remove runtime abort and exit paths, including the WASI libc `abort` import ([FAILURE-EXPLICIT]).
+- [ ] Remove runtime abort and exit paths, including the WASI libc `abort` import ([FAILURE-EXPLICIT]). Agree the typed paths for allocation refusal, stack exhaustion and entropy failure before changing those interfaces. Reuse the refusal and recursion fixtures in the [runtime hardening plan](memory-safety-and-compile-time-ownership.md#runtime-hardening).
 - [x] An unbounded wasm32 dead wait reports once and diverges.
 
 ## `try` and the sealed `Arith`
@@ -66,7 +66,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - [x] User abort arms (`unimplemented_abort` in `osprey-types/src/multiplicity.rs` rejects them).
 - [x] Aborts run every pending `finally` and release captured environments: `emit_cleanup_fn` in `finally.rs`, `run_innermost_finalizer` in `effects_runtime.c`. Done: a control-free `finally` always reaches its env release; 6320f3a16 fixed the double free when an outer arm drops a resumed continuation (`dropping_a_continuation_an_inner_arm_resumed_unwinds_every_activation_once`, GC and ARC, 0 live).
-- [ ] `finally` performs no control operation and has no `div`; stop swallowing aborts in `abandon_body` (`effects_coro.c`). Control half done (compile error, `kill_finally_abort_env.osp`); `div` waits on the `div` effect below.
+- [ ] [EFFECTS-FINALLY-TOTAL] Verify that `finally` rejects unhandled control and `div`, including through calls. Preserve an abort through `abandon_body` in `effects_coro.c`.
 - [x] Generative effect identity; effects private unless exported; no prelude failure effect or `reflect`. Done: `effect_identity_is_its_declaration.ospo`, `private_effect_cannot_be_handled_outside_its_module_and_reports_once` (46489dde9); the prelude declares only the value effect `Signal` and the sealed `Arith`.
 - [ ] [EFFECTS-INSTANCE] Keep the `handle E as cap` desugaring and rejection of standalone `instance E`. Scope capability carriers to their lexical bindings and verify mutation cannot store them. Diagnose a returned capturing closure at the escape site, using the source name of the capability. Check shadowing, mutation and returned closures in both flavors.
 - [x] Capability parameters `cap: instance E`, keyed by the declaration, so the spec's `parseWith(cap, raw)` compiles [EFFECTS-INSTANCE]. Done: both flavors (`passedDown`, `passedPastDefault` in `finalizers_masks_instances.test`); parameters are second-class too (`capability_is_second_class.ospo`).
@@ -101,7 +101,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) and delete their scope notes.
 - [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as specified on `gc`, `arc` and `wasm32`. Audit checked items against kernel proofs of actual compiler-emitted IR wherever `ir_lean` reaches the change. Replay the proofs and ratchet `proof-coverage-floor.json` from the gate's counts and exact proof set. Record any translator limitations with the affected item.
-- [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions and keep their goldens where output is unchanged. Require the exact typed GPU result and preserve arithmetic operand and first-fault coverage.
+- [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions in arithmetic recovery, fault order and sized-integer counting. Keep unchanged goldens and require the exact typed GPU result. Share the fault-checking setup through the test prelude.
 - [ ] Exercise multishot rejection, explicit Failure matching, capability escape, forbidden boundary effects and sealed Arith through the LSP in each flavor that supports the corresponding surface. Check diagnostic severity, span and remedy.
 - [ ] Build the VSIX with migrated registry releases for the workbench and its dependencies and the migrated Native launcher. Verify the refreshed lock and release digests, build with the shipped compiler, and run the existing installed-VSIX workbench tests ([EDITOR-VSIX-WORKBENCH]).
 - [ ] Run the full `/ci-prep` gate after every implementation item is in. All tests must pass.
