@@ -61,7 +61,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## Pattern checks and lints
 
-- [x] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: Require explicit coverage of each reachable failure where an arm names a Result constructor. Apply the same rule to named cases of a closed union inside a Failure payload. A wildcard-only match leaves this requirement inactive. Activation proofs and rejection controls landed in `0316fe9de` and `0d90f9229`. The forwarding and nested sibling-wildcard examples pass in Default, ML, Python and TypeScript (`80b2c386d`), and `9d2498653` wires them into CI.
+- [x] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: Require explicit coverage of each reachable failure where an arm names a Result constructor. Apply the same rule to named cases of a closed union inside a Failure payload. A wildcard-only match leaves this requirement inactive. Activation proofs ([`FailurePatternProofs.lean`](../research/error-model-evidence/FailurePatternProofs.lean), 12 theorems, `axioms: none` on GC, ARC and Wasm) and rejection controls landed in `0316fe9de`, `0d90f9229` and `d2b665a6a`. The forwarding and nested sibling-wildcard examples pass in Default, ML, Python and TypeScript (`80b2c386d`), and `9d2498653` wires them into CI.
 - [x] [ERR-LINT-UNUSED] `762111597` covers file and function scope, exports, explicit `_` discards, lint levels and LSP ranges. Six lint theorems replayed on GC, ARC and Wasm. `e11700050` checks private module diagnostics in Default and ML. `95861d5c5` fixes the TypeScript binding highlight and checks statement and binding warnings in all four flavors. All 23 LSP diagnostics tests passed.
 
 ## Effects
