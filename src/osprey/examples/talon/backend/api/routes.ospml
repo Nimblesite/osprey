@@ -46,18 +46,18 @@ module Api
     validAccount : int -> bool ! Ledger::Store
     validAccount id = id > 0 && id <= perform Ledger::Store.count ()
 
-    // Render accounts 1..count as a JSON array, recursively — no loops, no
-    // state. Ids stop at the row count, far below the int ceiling, so the
-    // total `satAdd` step never clamps and the listing needs no Arith policy.
+    // Render accounts below the exclusive `limit` as a JSON array, recursively
+    // — no loops, no state. Ids climb by one under the strict guard, so the
+    // total `satAdd` step never clamps, the walk provably terminates
+    // ([ERR-DEADLINE]) and the listing needs no Arith policy.
     rows : int -> int -> string ! Ledger::Store
-    rows id count = match id > count
-        true => ""
-        false =>
-            sep = match id < count
+    rows id limit = match id < limit
+        false => ""
+        true =>
+            sep = match satAdd id 1 < limit
                 true => ","
                 false => ""
-            next = satAdd id 1
-            "${Accounts::json (load id)}${sep}${rows next count}"
+            "${Accounts::json (load id)}${sep}${rows (satAdd id 1) limit}"
 
     onOpen : string -> HttpResponse ! [Ledger::Store, Audit]
     onOpen body =
@@ -132,7 +132,7 @@ module Api
     // The canonical JSON views, exported on their own so the web layer can
     // consume the API in-process without unwrapping HTTP envelopes.
     export accountsJson : Unit -> string ! Ledger::Store
-    accountsJson () = "[${rows 1 (perform Ledger::Store.count ())}]"
+    accountsJson () = "[${rows 1 (satAdd (perform Ledger::Store.count ()) 1)}]"
 
     export activityJson : Unit -> string ! Ledger::Store
     activityJson () = perform Ledger::Store.activity ()

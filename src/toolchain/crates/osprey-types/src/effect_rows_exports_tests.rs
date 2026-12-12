@@ -70,7 +70,7 @@ fn published_effect_requirements_preserve_discharge_and_uncertainty() -> Result<
     Ok(())
 }
 
-const REQUIREMENT_EXPECTATIONS: [(&str, &[&str], &[&str], bool); 11] = [
+const REQUIREMENT_EXPECTATIONS: [(&str, &[&str], &[&str], bool); 12] = [
     ("leaf", &["Read<int>.get"], &[], false),
     ("pair", &["Read<int>.get", "Read<string>.get"], &[], false),
     ("partial", &["Read<string>.get"], &[], false),
@@ -81,7 +81,9 @@ const REQUIREMENT_EXPECTATIONS: [(&str, &[&str], &[&str], bool); 11] = [
     ("safeArithmetic", &[], &[], false),
     ("printed", &[], &["print"], false),
     ("annotated", &[], &[], false),
-    ("recursive", &["Read<int>.get"], &[], false),
+    // [ERR-DEADLINE] integer descent is not structural: `div`; list descent is total.
+    ("recursive", &["Read<int>.get", "div"], &[], false),
+    ("walked", &["Read<int>.get"], &[], false),
 ];
 
 const REQUIREMENT_PROGRAMS: [(&str, osprey_syntax::Flavor); 2] = [
@@ -107,6 +109,10 @@ fn safeArithmetic(x) = try arithmetic(x) ?: 0
 fn printed() = print("hello")
 fn annotated() -> int ![Read<int>] = 42
 fn recursive(n) = if n == 0 { leaf() } else { recursive(wrapSub(n, 1)) }
+fn walked(items) = match items {
+    [] => leaf()
+    [_, ...rest] => walked(rest)
+}
 "#,
         osprey_syntax::Flavor::Default,
     ),
@@ -135,6 +141,10 @@ annotated () = 42
 recursive n = match n == 0
     true => leaf ()
     false => recursive (wrapSub n 1)
+
+walked items = match items
+    [] => leaf ()
+    [_, ...rest] => walked rest
 "#,
         osprey_syntax::Flavor::Ml,
     ),

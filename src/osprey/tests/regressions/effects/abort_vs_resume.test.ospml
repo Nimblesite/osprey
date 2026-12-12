@@ -168,7 +168,7 @@ print "rethrow: ${caught 5}, ${caught 1}, ${looseCaught 7}, ${looseCaught 2}"
 effect Quit
     control quit : int => Unit
 
-fail<T> : int -> T ! Quit
+fail<T> : int -> T ! [Quit, div]
 fail (code) =
     perform Quit.quit code
     fail code

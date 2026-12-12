@@ -49,6 +49,8 @@ fn report_row_error(
 )]
 fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     let mut index = Index::collect(program);
+    let callees = super::recursion::Callees::of(&index);
+    index.diverging = super::termination::diverging(&index, &callees, instances);
     for function in &mut index.functions {
         let entries = function.position.and_then(|position| {
             instances
@@ -91,7 +93,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
             });
         }
     }
-    let mut rows = vec![Summary::default(); index.functions.len()];
+    let mut rows = super::solver::initial_rows(&index);
     let mut returns = vec![None; index.functions.len()];
 
     // TWO sweeps, not one. `unresolved_dynamic_call` is a property of the

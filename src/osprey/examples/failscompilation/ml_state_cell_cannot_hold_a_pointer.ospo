@@ -4,7 +4,7 @@
 // and the one route left is assigning a `Ptr` later, which is rejected.
 namespace app
 
-extern osprey_ffi_null -> Ptr
+extern osprey_ffi_null -> Ptr ![]
 
 state Db
     mut slot = 0

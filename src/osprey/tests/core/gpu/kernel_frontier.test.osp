@@ -9,7 +9,7 @@ fn atFloat(xs, i) = gpuGet(xs, i) ?: 0.0
 fn gpuValueIs(buffer, index, fallback, expected) = (gpuGet(buffer, index) ?: fallback) == expected
 /// This deliberately has no signature. A concrete device specialization must
 /// be emitted from its use with GpuBuffer<float> values, including the self-call.
-fn rowDot(matrix, vector, cols, row, col) = match col == cols {
+fn rowDot(matrix, vector, cols, row, col) = match col >= cols {
     true => 0.0
     false => atFloat(matrix, (((row * cols) ) + col) ) * atFloat(vector, col)
     + rowDot(matrix, vector, cols, row, (col + 1) )

@@ -5,7 +5,7 @@ plus (a, x) = a + x
 atFloat (xs, i) = gpuGet (xs, i) ?: 0.0
 gpuValueIs (buffer, index, fallback, expected) = (gpuGet (buffer, index) ?: fallback) == expected
 (** Deliberately unannotated: the concrete GpuBuffer<float> specialization and recursive self-call must be emitted from the call site. *)
-rowDot (matrix, vector, cols, row, col) = match col == cols
+rowDot (matrix, vector, cols, row, col) = match col >= cols
     true => 0.0
     false => (atFloat (matrix, (((row * cols) ) + col) ) * atFloat (vector, col)
         + rowDot (matrix, vector, cols, row, (col + 1) ))

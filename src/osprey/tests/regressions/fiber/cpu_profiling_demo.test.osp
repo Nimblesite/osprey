@@ -21,12 +21,16 @@ fn add(a, b) = a + b
 fn sub(a, b) = a - b 
 
 /// The hot tower: naive double recursion keeps the sampler busy, and its
-/// self-time dominates the flame graph.
-fn fib(n) = match n {
-    0 => 0
-    1 => 1
-    _ => add(fib(sub(n, 1)), fib(sub(n, 2)))
+/// self-time dominates the flame graph. `depth` falls by one on both calls and
+/// starts at `n`, so it never stops the tower early and proves it terminates.
+fn fibTower(n, depth) = match depth > 0 {
+    false => n
+    true => match n < 2 {
+        true => n
+        false => add(fibTower(sub(n, 1), depth - 1), fibTower(sub(n, 2), depth - 1))
+    }
 }
+fn fib(n) = fibTower(n, n)
 
 /// A waiting fiber: contributes off-CPU "waiting" samples, not compute.
 fn napper() = {

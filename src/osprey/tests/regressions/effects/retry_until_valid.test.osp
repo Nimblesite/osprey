@@ -7,7 +7,7 @@ effect Prompt {
 }
 
 /// Each invalid value causes a fresh Prompt.ask operation.
-fn readPositive(label) !Prompt = {
+fn readPositive(label) ![Prompt, div] = {
     let value = perform Prompt.ask(label)
     match value > 0 {
         true => value
@@ -108,7 +108,7 @@ fn askUntil(n, ask, keep) = {
 }
 
 /// Silent twin of `readPositive`: each rejected candidate causes a fresh operation.
-fn acceptPositive(attempt) ![Retry, Arith] = askUntil(attempt,
+fn acceptPositive(attempt) ![Retry, Arith, div] = askUntil(attempt,
     fn(i) => perform Retry.supply(i), fn(candidate) => candidate > 0)
 
 /// One observed retry run: the accepted value, how many operations it cost,
@@ -384,11 +384,11 @@ effect Payload {
 }
 
 /// Text channel: the loop asks again until the candidate is long enough.
-fn takeText(n) ![Payload, Arith] = askUntil(n,
+fn takeText(n) ![Payload, Arith, div] = askUntil(n,
     fn(i) => perform Payload.text(i), fn(word) => length(word) > 3)
 
 /// Boolean channel: the accepted value is the attempt the handler approved.
-fn takeFlag(n) ![Payload, Arith] = {
+fn takeFlag(n) ![Payload, Arith, div] = {
     let ok = perform Payload.flag(n)
     match ok {
         true => n
@@ -397,20 +397,20 @@ fn takeFlag(n) ![Payload, Arith] = {
 }
 
 /// Float channel: a ratio at or below 1.0 asks again.
-fn takeRatio(n) ![Payload, Arith] = askUntil(n, fn(i) => perform Payload.ratio(i), fn(r) => r > 1.0)
+fn takeRatio(n) ![Payload, Arith, div] = askUntil(n, fn(i) => perform Payload.ratio(i), fn(r) => r > 1.0)
 
 /// Result channel: the CALLER, not the handler, treats `Error` as "ask again".
-fn takeChecked(n) ![Payload, Arith] = match perform Payload.checked(n) {
+fn takeChecked(n) ![Payload, Arith, div] = match perform Payload.checked(n) {
     Success { value } => value
     Failure { error: _ } => takeChecked((n + 1) )
 }
 
 /// Three-argument channel: the retry arithmetic lives in the handler.
-fn takeScaled(n, base, step) ![Payload, Arith] = askUntil(n,
+fn takeScaled(n, base, step) ![Payload, Arith, div] = askUntil(n,
     fn(i) => perform Payload.scaled(i, base, step), fn(v) => v > 0)
 
 /// Unit channel: nothing to validate, so `left` alone bounds the loop.
-fn markDown(left) ![Payload, Arith] = match left {
+fn markDown(left) ![Payload, Arith, div] = match left {
     0 => 0
     _ => {
         perform Payload.mark(left)
@@ -419,7 +419,7 @@ fn markDown(left) ![Payload, Arith] = match left {
 }
 
 /// One region with six arms drives every channel once, in body order.
-fn comboBody() ![Payload, Arith] = {
+fn comboBody() ![Payload, Arith, div] = {
     let word = takeText(1)
     let firstTrue = takeFlag(1)
     let r = takeRatio(1)
@@ -893,12 +893,12 @@ fn siteMid(a) !Arity = siteDeep(a)
 fn siteTop(a) !Arity = siteMid(a)
 
 /// Recursive perform site: the handler's own counter decides when to accept.
-fn retryZero(guard) ![Arity, Arith] = askUntil(guard,
+fn retryZero(guard) ![Arity, Arith, div] = askUntil(guard,
     fn(_n) => perform Arity.zero(), fn(candidate) => candidate > 0)
 
 /// Every perform site in one body: recursion, one/two/three call levels, a
 /// lambda passed to a higher-order function, and a match arm.
-fn performSiteBody(xs) ![Arity, Arith] = {
+fn performSiteBody(xs) ![Arity, Arith, div] = {
     let fromLoop = retryZero(1)
     let fromHelper = siteOne(4)
     let fromTwoDeep = sitePairCaller(5)

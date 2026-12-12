@@ -1,2 +1,3 @@
 12:20: `resume` works only directly inside a control operation arm, and none is live here. Move it into the arm itself: top-level code, a lambda body and a `spawn` body run elsewhere, so they cannot resume.
 19:4: `resume` works only directly inside a control operation arm, and none is live here. Move it into the arm itself: top-level code, a lambda body and a `spawn` body run elsewhere, so they cannot resume.
+20:8: The handler arm `E.op` may run forever: Osprey cannot prove that the code it calls terminates. Move that work out of it, or call only code that terminates (an `extern` declared `![]`).

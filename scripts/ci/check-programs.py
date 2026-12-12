@@ -55,33 +55,6 @@ class Header:
     found: bool
 
 
-@effect
-class Fault:
-    """An arithmetic fault ends the check: its arm answers the whole run."""
-    @control
-    def halt(message: str) -> int: ...
-
-
-@handler(Fault)
-class halting:
-    def halt(fault):
-        return f"{fault}: the check stopped, 1 failed"
-
-
-@handler(Arith)
-class arithmetic:
-    def overflow(op, l, r, _):
-        return perform(Fault.halt(f"integer overflow: {l} {op} {r}"))
-
-    def divideByZero(op, l):
-        match perform(Fault.halt(f"division by zero: {l} {op} 0")):
-            case _:
-                return l
-
-    def remainderByZero(l):
-        return perform(Fault.halt(f"remainder by zero: {l} % 0"))
-
-
 def ignore(_handle, _kind, _text):
     pass
 
@@ -260,9 +233,12 @@ def check_all(workers):
 
 
 def checked():
-    with halting:
-        with arithmetic:
-            return main_report()
+    """An arithmetic fault ends the check, and its Failure answers the whole run ([ERR-RESULT])."""
+    match attempt(main_report):
+        case Success(value=report):
+            return report
+        case Failure(error=_):
+            return "an arithmetic fault stopped the check, 1 failed"
 
 
 print(checked())

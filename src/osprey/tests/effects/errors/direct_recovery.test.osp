@@ -121,7 +121,7 @@ fn auditedRecovery() ![RecoveryError, AuditError, Arith] = {
 fn bottomValue() !RecoveryError = perform RecoveryError.missingInt("bottom")
 
 /// Carry one recovered value back through every recursive caller.
-fn descend(depth) ![RecoveryError, Arith] = match depth {
+fn descend(depth) ![RecoveryError, Arith, div] = match depth {
     0 => bottomValue()
     _ => 1 + descend((depth - 1) ) 
 }
@@ -492,7 +492,7 @@ effect StepError {
 }
 
 /// Perform before descending so the visit order is the recursion order.
-fn descendSum(depth) ![StepError, Arith] = match depth {
+fn descendSum(depth) ![StepError, Arith, div] = match depth {
     0 => 0
     _ => {
         let here = perform StepError.contribute(depth)

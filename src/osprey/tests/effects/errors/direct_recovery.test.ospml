@@ -118,7 +118,7 @@ bottomValue : Unit -> int !RecoveryError
 bottomValue () = perform RecoveryError.missingInt("bottom")
 
 (** Carry one recovered value back through every recursive caller. *)
-descend : int -> int ![RecoveryError, Arith]
+descend : int -> int ![RecoveryError, Arith, div]
 descend depth = match depth
     0 => bottomValue()
     _ => 1 + descend((depth - 1) ) 
@@ -455,7 +455,7 @@ effect StepError
     contribute : int => int
 
 (** Perform before descending so the visit order is the recursion order. *)
-descendSum : int -> int ![StepError, Arith]
+descendSum : int -> int ![StepError, Arith, div]
 descendSum depth = match depth
     0 => 0
     _ =>

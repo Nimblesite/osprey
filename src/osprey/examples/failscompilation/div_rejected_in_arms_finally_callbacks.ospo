@@ -1,13 +1,118 @@
 // [ERR-DEADLINE] Handler arms, `finally` and C callbacks reject `div`: each
 // calls `slowC`, an `extern` with no `![]` totality declaration, so Osprey
 // cannot prove it terminates. Declaring `slowC` `![]` would be accepted.
+// Recursion is total only when one fixed parameter shrinks to a part a
+// `match` took apart on every self-call. Each `Loop` arm calls a recursion
+// that does not: `spin` passes its parameter back, `countdown` passes
+// arithmetic, `again` passes the whole list, `ping` shrinks a different
+// parameter on each call and `hidden` calls itself under a handler. An
+// integer may step by one toward a fixed bound only under a strict guard:
+// `walk` stops on equality, `chase` moves its bound, `loosen` guards with
+// `<=` and `drift` steps a float. `size` and `pairs` shrink the same list, and
+// `climb`, `fall` and `flipped` step toward a fixed bound under `<`, `0 < n`
+// and the false arm of `>=`, so `Measure` is accepted.
 extern fn slowC() -> int
 
 extern fn register_callback(callback: fn(int) -> int, token: int) -> int ![]
 
 effect Ask { ask: fn() -> int }
+effect Loop {
+    spinning: fn(int) -> int
+    counting: fn(int) -> int
+    repeating: fn(List<int>) -> int
+    alternating: fn(List<int>) -> int
+    hiding: fn(List<int>) -> int
+    walking: fn(int) -> int
+    chasing: fn(int) -> int
+    loosening: fn(int) -> int
+    drifting: fn(float) -> float
+}
+effect Measure {
+    measure: fn(List<int>) -> int
+    pair: fn(List<int>) -> int
+    climbing: fn(int) -> int
+    falling: fn(int) -> int
+    flipping: fn(int) -> int
+}
 
 fn slowly(n: int) -> int = wrapAdd(n, slowC())
+
+fn spin(n: int) -> int = spin(n)
+
+fn countdown(n: int) -> int = match n {
+    0 => 0
+    _ => countdown(wrapSub(n, 1))
+}
+
+fn again(items: List<int>) -> int = match items {
+    rest => again(rest)
+}
+
+fn ping(left: bool, a: List<int>, b: List<int>) -> int = match left {
+    true => match a {
+        [_, ...tail] => ping(false, tail, listPrepend(b, 1))
+        [] => 0
+    }
+    false => match b {
+        [_, ...tail] => ping(true, listPrepend(a, 1), tail)
+        [] => 0
+    }
+}
+
+fn hidden(items: List<int>) -> int = match items {
+    [] => 0
+    [_, ...rest] => {
+        handle Ask {
+            ask => 0
+        }
+        hidden(rest)
+    }
+}
+
+fn walk(n: int, bound: int) -> int = match n == bound {
+    true => 0
+    false => walk(wrapAdd(n, 1), bound)
+}
+
+fn chase(n: int, bound: int) -> int = match n < bound {
+    true => chase(wrapAdd(n, 1), wrapAdd(bound, 1))
+    false => 0
+}
+
+fn loosen(n: int, bound: int) -> int = match n <= bound {
+    true => loosen(wrapAdd(n, 1), bound)
+    false => 0
+}
+
+fn drift(x: float) -> float = match x < 10.0 {
+    true => drift(x + 1.0)
+    false => x
+}
+
+fn climb(n: int, limit: int) -> int = match n < limit {
+    true => wrapAdd(1, climb(wrapAdd(n, 1), limit))
+    false => 0
+}
+
+fn fall(n: int) -> int = match 0 < n {
+    true => fall(wrapSub(n, 1))
+    false => n
+}
+
+fn flipped(n: int, limit: int) -> int = match n >= limit {
+    true => n
+    false => flipped(wrapAdd(n, 1), limit)
+}
+
+fn size(items: List<int>) -> int = match items {
+    [] => 0
+    [_, ...rest] => wrapAdd(1, size(rest))
+}
+
+fn pairs(items: List<int>, total: int) -> int = match items {
+    [] => total
+    [first, ...rest] => pairs(rest, wrapAdd(total, first))
+}
 
 fn main() = {
     handle Ask {
@@ -15,4 +120,23 @@ fn main() = {
         finally => print("closed ${toString(slowC())}")
     }
     print("${perform Ask.ask()} ${register_callback(slowly, 1)}")
+    handle Loop {
+        spinning n => spin(n)
+        counting n => countdown(n)
+        repeating items => again(items)
+        alternating items => ping(true, items, items)
+        hiding items => hidden(items)
+        walking n => walk(n, 3)
+        chasing n => chase(n, 3)
+        loosening n => loosen(n, 3)
+        drifting x => drift(x)
+    }
+    handle Measure {
+        measure items => size(items)
+        pair items => pairs(items, 0)
+        climbing n => climb(n, 3)
+        falling n => fall(n)
+        flipping n => flipped(n, 3)
+    }
+    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)}")
 }

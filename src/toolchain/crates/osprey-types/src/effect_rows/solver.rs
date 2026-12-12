@@ -17,6 +17,7 @@ pub(super) fn advance_function(
     #[cfg(test)]
     BODY_MODELS.with(|models| models.set(models.get() + 1));
     let (mut actual, returned) = analyzer.function_body_model(function);
+    actual.diverges |= analyzer.index.diverging.contains(&id);
     actual.widen();
     let merge = history.merge_for(id);
     let mut changed = row.is_some_and(|row| {
@@ -237,6 +238,16 @@ pub(super) fn file_scope_env(
 /// Least fixed point over every function's row and return provenance:
 /// recursive and forward calls only add requirements. Each sweep analyses
 /// only the functions whose inputs moved ([`super::worklist`]).
+/// Every function's starting row. Recursion Osprey cannot prove terminates
+/// carries `div` from the first sweep, so it never flips while returns settle.
+pub(super) fn initial_rows(index: &Index<'_>) -> Vec<Summary> {
+    let start = |id| Summary {
+        diverges: index.diverging.contains(&id),
+        ..Summary::default()
+    };
+    (0..index.functions.len()).map(start).collect()
+}
+
 pub(super) fn converge(
     index: &Index<'_>,
     instances: &Instances,

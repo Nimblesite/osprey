@@ -57,7 +57,7 @@ fn loggedIncrement(message) ![Logger, Counter] = {
 }
 
 /// Pattern matching with effects
-fn processItems(count) ![Logger, Counter, Arith] = match count {
+fn processItems(count) ![Logger, Counter, Arith, div] = match count {
     0 => {
         perform Logger.log("Base case reached")
         perform Counter.getValue()

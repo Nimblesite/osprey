@@ -1,6 +1,6 @@
-// [GPU-KERNEL-FORM]: a recursive helper is monomorphised from its call site,
-// but one whose RETURN type inference cannot resolve has no signature to emit
-// and fails closed with an instruction to annotate it.
+// [GPU-KERNEL-FORM] [ERR-DEADLINE]: a recursive helper whose return type
+// inference cannot resolve has no base case, so it never terminates, and the
+// kernel check rejects it before codegen could ask for an annotation.
 fn spin(i) = spin(i - 1)
 
 fn main() = try match gpuIota(3) {

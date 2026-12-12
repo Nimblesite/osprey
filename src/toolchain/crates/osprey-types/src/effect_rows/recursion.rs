@@ -40,6 +40,15 @@ impl Callees {
         cycles.flatten().copied().collect()
     }
 
+    /// Whether `id` is the only function in its component.
+    pub(super) fn alone(&self, id: usize) -> bool {
+        let component = self
+            .component_of
+            .get(id)
+            .and_then(|c| self.components.get(*c));
+        component.is_some_and(|members| members.len() == 1)
+    }
+
     /// Whether `id` still waits on a `dirty` callee outside its own component:
     /// off every cycle a function is a finite function of its callees, so
     /// modelling it before they settle only schedules it to be modelled again.

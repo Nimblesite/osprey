@@ -1,1 +1,1 @@
-Osprey cannot compile this code yet: `spin` is recursive and its return type is not inferred; annotate its return type so it is emitted as a real function. Rewrite it in a form the compiler supports, and report it as a compiler gap.
+7:39: Osprey cannot prove that this GPU kernel terminates. Use a kernel with no `div` operations.

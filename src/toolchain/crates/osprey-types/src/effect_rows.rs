@@ -68,6 +68,8 @@ mod data_shapes;
 mod reachability;
 pub(crate) use data_shapes::data_types;
 mod recursion;
+mod bounded;
+mod termination;
 mod scope_values;
 mod worklist;
 use reachability::walk_children;
@@ -284,6 +286,8 @@ struct Index<'a> {
     field_rows: field_rows::FieldRows<'a>,
     deferred_gpu_kernel: std::cell::Cell<bool>,
     deferred_errors: RefCell<BTreeMap<(u32, u32, String), TypeError>>,
+    /// Recursive functions whose termination is unproved: they carry `div`.
+    diverging: BTreeSet<usize>,
 }
 
 #[derive(Clone)]

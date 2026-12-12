@@ -1,5 +1,5 @@
 // osprey: flavor=ml
-// [GPU-KERNEL-FORM]: an unresolvable recursive return type fails closed.
+// [GPU-KERNEL-FORM] [ERR-DEADLINE]: an unresolvable recursive return type never terminates.
 spin i = spin (i - 1)
 
 main () = try

@@ -44,14 +44,17 @@ flatIndex (x, y, w) = ((y * w) ) + x
 (** isqrt is the floor of the square root by Newton's method converging from above, total on zero and on negatives; escape counts Mandelbrot iterations before z leaves
     the radius-2 disc, and mandelPixel is the fragment kernel that shades one — flat pixel index in, brightness out, the complex plane sampled at pixel centers over
     [-2.25, 0.75] x [-1.25, 1.25]. *)
-isqrtIter (n, guess) =
-    next = intDiv ((guess + (intDiv (n, guess) )) , 2)
-    match next >= guess
-        true => guess
-        false => isqrtIter (n, next)
+(** Newton halves the gap each step, so 128 steps bound any 64-bit root; the step counter is the termination measure a GPU kernel needs. *)
+isqrtIter (n, guess, step) = match step < 128
+    false => guess
+    true =>
+        next = intDiv ((guess + (intDiv (n, guess) )) , 2)
+        match next >= guess
+            true => guess
+            false => isqrtIter (n, next, (step + 1) )
 isqrt n = match n <= 0
     true => 0
-    false => isqrtIter (n, n)
+    false => isqrtIter (n, n, 0)
 (** isqrtRun asserts the square root per entry of a flat (n, want) table, so a run of roots is data. *)
 isqrtRun v = match v
     [] => true
@@ -111,12 +114,12 @@ spanBit (idx, sy, x0, x1) = bit (rowOf (idx, tileEdge ()) == sy
     && colOf (idx, tileEdge ()) >= x0 && colOf (idx, tileEdge ()) <= x1)
 spanBuf (sy, x0, x1, indices64) = gpuMap (indices64, \idx => spanBit (idx, sy, x0, x1))
 clampedSpan (sy, x0, x1, indices64) = spanBuf(sy, clampRange (x0, 0, (tileEdge () - 1) ), clampRange (x1, 0, (tileEdge () - 1) ), indices64)
-spanStart (src, w, y, x) = match x == w
+spanStart (src, w, y, x) = match x >= w
     true => w
     false => match (gpuGet (src, flatIndex (x, y, w)) ?: 0) > 0
         true => x
         false => spanStart (src, w, y, (x + 1) )
-rowTotal (src, w, y, x) = match x == w
+rowTotal (src, w, y, x) = match x >= w
     true => 0
     false => ((gpuGet (src, flatIndex (x, y, w)) ?: 0) + rowTotal (src, w, y, (x + 1) ))
 rowSums (src, w, indicesRows) = gpuMap (indicesRows, \y => rowTotal (src, w, y, 0))

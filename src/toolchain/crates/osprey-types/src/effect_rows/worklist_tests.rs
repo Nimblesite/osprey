@@ -72,7 +72,7 @@ fn acyclic_rows_replace_superseded_callback_arguments() {
     with_program("fn apply(callback)=callback(7)\n", |index, _| {
         let id = function_id(index, "apply");
         let count = index.functions.len();
-        let mut state = (vec![Summary::default(); count], vec![None; count]);
+        let mut state = (crate::effect_rows::solver::initial_rows(index), vec![None; count]);
         let instances = Instances::default();
         let analyzer = context(index, &instances, &state, CallableEnv::default());
         let function = index
@@ -156,7 +156,7 @@ fn model(
     pass: SolverPass,
 ) -> SolverState {
     let count = index.functions.len();
-    let mut state = (vec![Summary::default(); count], vec![None; count]);
+    let mut state = (crate::effect_rows::solver::initial_rows(index), vec![None; count]);
     pass(index, instances, statements, &mut state);
     clear_verdicts(&mut state.0, &mut state.1);
     pass(index, instances, statements, &mut state);

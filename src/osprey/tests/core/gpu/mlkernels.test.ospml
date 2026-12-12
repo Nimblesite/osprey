@@ -71,7 +71,7 @@ softmaxEach (scores, work) = match gpuFold(scores, at(scores, 0), maxF)
     Failure message => gpuFailed(message)
 (** rowDot walks one row of a flat row-major matrix against a vector. The *)
 (** recursion carries the same captured buffers through every column. *)
-rowDot (m, v, cols, r, c) = match c == cols
+rowDot (m, v, cols, r, c) = match c >= cols
     true => toFloat32(0.0)
     false => at(m, r * cols + c) * at(v, c) + rowDot(m, v, cols, r, c + 1)
 (** matVecEach gathers every row's dot product: one kernel invocation per row. *)

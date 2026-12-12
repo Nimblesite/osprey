@@ -66,7 +66,7 @@ fn softmaxEach(scores, work) = match gpuFold(scores, at(scores, 0), maxF) {
 }
 /// rowDot walks one row of a flat row-major matrix against a vector. The
 /// recursion carries the same captured buffers through every column.
-fn rowDot(m, v, cols, r, c) = match c == cols {
+fn rowDot(m, v, cols, r, c) = match c >= cols {
     true => toFloat32(0.0)
     false => at(m, r * cols + c) * at(v, c) + rowDot(m, v, cols, r, c + 1)
 }

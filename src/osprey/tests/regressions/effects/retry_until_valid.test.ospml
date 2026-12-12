@@ -6,7 +6,7 @@ effect Prompt
     control ask : string => int
 
 (** Each invalid value causes a fresh Prompt.ask operation. *)
-readPositive : string -> int !Prompt
+readPositive : string -> int ![Prompt, div]
 readPositive label =
     value = perform Prompt.ask label
     match value > 0

@@ -93,7 +93,7 @@ effect RetryInput {
 }
 
 /// Invalid candidates recursively ask again under the same deep handler.
-fn requirePositive(attempt) ![RetryInput, Arith] = {
+fn requirePositive(attempt) ![RetryInput, Arith, div] = {
     let candidate = perform RetryInput.next(attempt)
     match candidate > 0 {
         true => candidate
@@ -312,7 +312,7 @@ effect DeepRecovery {
 }
 
 /// Each recursive level performs once before descending to the next level.
-fn deepSum(depth) ![DeepRecovery, Arith] = match depth {
+fn deepSum(depth) ![DeepRecovery, Arith, div] = match depth {
     0 => 0
     _ => perform DeepRecovery.checkpoint(depth) + deepSum((depth - 1) ) 
 }

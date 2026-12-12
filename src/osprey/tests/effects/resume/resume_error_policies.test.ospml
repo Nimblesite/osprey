@@ -80,7 +80,7 @@ effect RetryInput
     control next : int => int
 
 (** Invalid candidates recursively ask again under the same deep handler. *)
-requirePositive : int -> int ![RetryInput, Arith]
+requirePositive : int -> int ![RetryInput, Arith, div]
 requirePositive attempt =
     candidate = perform RetryInput.next attempt
     match candidate > 0
@@ -265,7 +265,7 @@ effect DeepRecovery
     control checkpoint : int => int
 
 (** Each recursive level performs once before descending to the next level. *)
-deepSum : int -> int ![DeepRecovery, Arith]
+deepSum : int -> int ![DeepRecovery, Arith, div]
 deepSum 0 = 0
 deepSum depth = perform DeepRecovery.checkpoint depth + deepSum ((depth - 1) ) 
 

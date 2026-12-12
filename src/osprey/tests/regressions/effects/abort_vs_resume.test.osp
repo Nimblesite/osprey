@@ -202,7 +202,7 @@ effect Quit {
     control quit: fn(int) -> Unit
 }
 
-fn fail<T>(code) -> T !Quit = {
+fn fail<T>(code) -> T ![Quit, div] = {
     perform Quit.quit(code)
     fail(code)
 }
