@@ -67,7 +67,7 @@ The order is deliberate. A title file ending with a newline is convenient to edi
 
 The `Entry` record says that a title is a string. Its declaration alone does not prohibit an empty string. Our loading path establishes the additional rule by constructing its entry through `decodeTitle`. If another part of the program constructs an entry directly, that part must respect the same rule. Do not credit the type checker with validation that the program has not expressed.
 
-The supplied `preview` function matches `load`: it sends a successful entry to `summary`, or produces `Cannot load: ${message}`. That is the display boundary. The lower functions preserve a failure as data until there is a real decision about presenting it.
+The supplied `preview` function matches `load`: it sends a successful entry to `summary`, or produces `Cannot load: ${error}`. That is the display boundary. The lower functions preserve a failure as data until there is a real decision about presenting it.
 
 ## Change the handler to explore failure
 
