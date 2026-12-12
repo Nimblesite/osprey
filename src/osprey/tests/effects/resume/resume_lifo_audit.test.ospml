@@ -72,7 +72,7 @@ resumeLifoAuditCase () =
 
 (* Register the post-resume LIFO regression. *)
 
-test "post-resume code unwinds in reverse operation order" (exactly resumeLifoAuditCase)
+test "post-resume code unwinds in reverse operation order" (\() => try resumeLifoAuditCase () ?: expectTrue false)
 
 (** Alpha, Beta, Gamma and Delta are single-operation channels, one per nesting
     operation and the position at which it did so. *)
@@ -140,7 +140,7 @@ nestedInterleavedDepthTwoCase () =
     checkAll "nested settled answers chain through the arms" [log.answers == "b2:330|b1:660|a2:1320|a1:1321|", total == 1322]
 
 (* Register the two-depth interleaved settlement audit. *)
-test "interleaved performs across two nested regions settle innermost first" (exactly nestedInterleavedDepthTwoCase)
+test "interleaved performs across two nested regions settle innermost first" (\() => try nestedInterleavedDepthTwoCase () ?: expectTrue false)
 
 (** Three regions, rotated: the OUTERMOST region handles Gamma, the middle one
     order entirely. Spec 0017 [EFFECTS-RESUME-NESTING] ties settlement to the
@@ -194,7 +194,7 @@ nestedDepthThreeRotationCase () =
     checkAll "three rotated depths fold in exactly one order" [total == 119936]
 
 (* Register the three-depth rotated settlement audit. *)
-test "three rotated regions settle by live arm nesting, not by perform order" (exactly nestedDepthThreeRotationCase)
+test "three rotated regions settle by live arm nesting, not by perform order" (\() => try nestedDepthThreeRotationCase () ?: expectTrue false)
 
 (** Four nested regions, one effect each, performed 1-2-3-4-4-3-2-1 so the depth
     pattern is a palindrome while the labels are not. Spec 0017 [EFFECTS-RESUME]
@@ -262,7 +262,7 @@ nestedDepthFourStaircaseCase () =
     checkAll "four nested depths total their halves and transforms" [total == 5555]
 
 (* Register the four-depth nested settlement audit. *)
-test "four nested regions settle by live arm nesting, deepest arm first" (exactly nestedDepthFourStaircaseCase)
+test "four nested regions settle by live arm nesting, deepest arm first" (\() => try nestedDepthFourStaircaseCase () ?: expectTrue false)
 
 (** Twin gives two nested regions something to divide between them. *)
 effect Twin
@@ -320,7 +320,7 @@ nestedPartialInnerResumeCase () =
     checkAll "partial nesting chains answers across both depths" [log.answers == "near:6040|near:6045|far:6050|far:12100|", total == 24200]
 
 (* Register the partial-inner-region settlement audit. *)
-test "a partial inner region resumes while its uncovered operation crosses outward" (exactly nestedPartialInnerResumeCase)
+test "a partial inner region resumes while its uncovered operation crosses outward" (\() => try nestedPartialInnerResumeCase () ?: expectTrue false)
 
 (** Layer is handled twice at two depths, the inner region covering only part of
     the outer body. *)
@@ -376,4 +376,4 @@ sameEffectTwoDepthsCase () =
     checkAll "the inner region's answer feeds the outer body" [log.answers == "in2:30|in1:33|after:3036|before:6072|", total == 12144]
 
 (* Register the same-effect two-depth settlement audit. *)
-test "an inner region settles fully before the outer region's later operation" (exactly sameEffectTwoDepthsCase)
+test "an inner region settles fully before the outer region's later operation" (\() => try sameEffectTwoDepthsCase () ?: expectTrue false)

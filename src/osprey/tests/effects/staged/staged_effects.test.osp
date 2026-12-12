@@ -157,10 +157,10 @@ fn signalIdentityCase() = {
     ])
 }
 
-exactTests([
-    { name: "static handlers are discharged before the program runs", work: staticDischargeCase },
-    { name: "one function serves the static and dynamic stages", work: sharedAcrossStagesCase },
-    { name: "a GPU kernel may perform a static effect", work: stagedKernelCase },
-    { name: "a kernel region supplies its own device dialects", work: kernelRegionCase },
-    { name: "two signal instantiations are two dependencies", work: signalIdentityCase }
+testCases([
+    { name: "static handlers are discharged before the program runs", work: fn() => try staticDischargeCase() ?: expectTrue(false) },
+    { name: "one function serves the static and dynamic stages", work: fn() => try sharedAcrossStagesCase() ?: expectTrue(false) },
+    { name: "a GPU kernel may perform a static effect", work: fn() => try stagedKernelCase() ?: expectTrue(false) },
+    { name: "a kernel region supplies its own device dialects", work: fn() => try kernelRegionCase() ?: expectTrue(false) },
+    { name: "two signal instantiations are two dependencies", work: fn() => try signalIdentityCase() ?: expectTrue(false) }
 ])

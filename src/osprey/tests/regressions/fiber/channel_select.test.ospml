@@ -121,12 +121,12 @@ operandsEvaluateOnceInOrder () =
         timeout (note log 2 5) => 0
     Success(value = checkAll "operands" [picked == 100, recv log == 1, recv log == 2, recv log == 3, recv channel == 10])
 
-exactTests [
-    { name = "ready arms run in source order", work = \() => settledWork tieBreaksInSourceOrder },
-    { name = "send arms respect capacity", work = \() => settledWork sendArmsRespectCapacity },
-    { name = "receive bindings have the element type", work = \() => settledWork bindingsHaveTheElementType },
-    { name = "managed sends keep their ownership", work = \() => settledWork managedSendsKeepTheirOwnership },
-    { name = "timeouts decide only when nothing is ready", work = \() => settledWork timeoutsDecideOnlyWhenNothingIsReady },
-    { name = "a fiber wakes a blocked select", work = \() => settledWork aFiberWakesABlockedSelect },
-    { name = "operands evaluate once in order", work = \() => settledWork operandsEvaluateOnceInOrder }
+testCases [
+    { name = "ready arms run in source order", work = \() => try settledWork tieBreaksInSourceOrder ?: expectTrue false },
+    { name = "send arms respect capacity", work = \() => try settledWork sendArmsRespectCapacity ?: expectTrue false },
+    { name = "receive bindings have the element type", work = \() => try settledWork bindingsHaveTheElementType ?: expectTrue false },
+    { name = "managed sends keep their ownership", work = \() => try settledWork managedSendsKeepTheirOwnership ?: expectTrue false },
+    { name = "timeouts decide only when nothing is ready", work = \() => try settledWork timeoutsDecideOnlyWhenNothingIsReady ?: expectTrue false },
+    { name = "a fiber wakes a blocked select", work = \() => try settledWork aFiberWakesABlockedSelect ?: expectTrue false },
+    { name = "operands evaluate once in order", work = \() => try settledWork operandsEvaluateOnceInOrder ?: expectTrue false }
 ]

@@ -81,12 +81,12 @@ fn processItems(count) ![Logger, Counter, Arith] = match count {
 }
 
 /// Fiber integration with effects
-fn asyncProcessing(taskId) ![Logger, Counter, Arith] = {
+fn asyncProcessing(taskId) ![Logger, Counter, Arith, div] = {
     perform Logger.log("Starting async task ${toString(taskId)}")
     let fiber1 = spawn {
         perform Logger.log("Fiber1 executing")
         sleep(10)
-        doubleValue(10)
+        try doubleValue(10) ?: 0
     }
     let fiber2 = spawn {
         sleep(10)
@@ -258,7 +258,7 @@ fn comprehensiveDemo() = {
 
     print("🎯 Final Results: Calc=" + toString(calcResult) + ", Process=" + toString(processResult) + ", Errors=[" + toString(errorResult1) + "," + toString(errorResult2) + "," + toString(errorResult3) + "], Async=" + toString(asyncResult) + " 🎉")
 }
-exactArithmetic(fn() => comprehensiveDemo())
+try comprehensiveDemo() ?: expectTrue(false)
 
 /// --- Generic effects: one declaration, many instantiations ---
 /// Implements [EFFECTS-GENERIC-DECL], [EFFECTS-GENERIC-INSTANTIATION],
@@ -288,18 +288,18 @@ let words = {
     }
     relabel()
 }
-let count = exactArithmetic(fn() => {
+let count = try {
     handle Stash {
         take => 41
         put v => print("📦 Stash<int> put: ${v}")
     }
     bumped()
-})
+} ?: 0
 print("Generic Stash: <string> gave ${words}, <int> gave ${count}")
 
 // Verifies the values produced by every effect family and generic instance.
 
-test("effect handlers produce and preserve typed results", fn() => exactArithmetic(fn() => checkAll("comprehensive effect results", [
+test("effect handlers produce and preserve typed results", fn() => try checkAll("comprehensive effect results", [
     words == "stash-words",
     structuralEquals([count, doubleValue(21)], [42, 42])
-])))
+]) ?: expectTrue(false))

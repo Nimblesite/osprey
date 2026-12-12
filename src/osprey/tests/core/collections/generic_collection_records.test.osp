@@ -30,7 +30,7 @@ fn mapHolds(groups, wants, absent) = listLength(mapKeys(groups)) == listLength(w
 
 fn cellOf(envelope, fallbackRow, fallback) = nestedAt(envelope.payload, 0, 0, fallbackRow, fallback)
 /// neighboursDiffer holds when no two neighbours of `values` are equal.
-fn neighboursDiffer(values, fallback) = exactArithmetic(fn() => range(0, listLength(values) - 1) |> fold(true, fn(ok, i) => ok && (listGet(values, i) ?: fallback) != (listGet(values, i + 1) ?: fallback)))
+fn neighboursDiffer(values, fallback) = try (range(0, listLength(values) - 1) |> fold(true, fn(ok, i) => ok && (listGet(values, i) ?: fallback) != (listGet(values, i + 1) ?: fallback))) ?: false
 /// storedSizes holds the list storage and its grown descendant at their sizes.
 fn storedSizes(envelopes, grown) = listLength(envelopes) == 2 && listLength(grown) == 3
 

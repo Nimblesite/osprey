@@ -91,10 +91,10 @@ fn nestedHandlerCase() = checkAll("independent module effects nest", [
 /// One transcript line covering the three shapes the cases assert.
 fn transcript() = "${feeding(7, Source::pair)} ${feeding(3, fn() => Stage::run(fn(v) => (v * 2) ))} ${collecting(fn() => feeding(9, Stage::describe))}"
 
-exactArithmetic(fn() => print(transcript()))
+try print(transcript()) ?: expectTrue(false)
 
-exactTests([
-    { name: "effects cross module boundaries to caller handlers", work: crossBoundaryCase },
-    { name: "effect rows survive higher-order module calls", work: higherOrderCase },
-    { name: "effects from separate modules nest independently", work: nestedHandlerCase }
+testCases([
+    { name: "effects cross module boundaries to caller handlers", work: fn() => try crossBoundaryCase() ?: expectTrue(false) },
+    { name: "effect rows survive higher-order module calls", work: fn() => try higherOrderCase() ?: expectTrue(false) },
+    { name: "effects from separate modules nest independently", work: fn() => try nestedHandlerCase() ?: expectTrue(false) }
 ])

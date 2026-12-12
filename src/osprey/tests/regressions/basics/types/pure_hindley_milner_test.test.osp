@@ -24,7 +24,7 @@ let boolId = identity(true)     // identity<bool>
 print("identity(42) = ${intId}, identity(\"test\") = ${stringId}, identity(true) = ${toString(boolId)}")
 
 /// Test arithmetic inference
-let addValue = exactArithmetic(fn() => add(a: 10, b: 20))
+let addValue = try add(a: 10, b: 20) ?: 0
 let concatResult = concat(s1: "hello", s2: "world")
 let negateResult = negate(false)
 
@@ -61,8 +61,7 @@ fn combine(c) = join([c.value, c.label], "") // HM infers Container -> string
 let numPoint = Point { x: 3, y: 4 }
 let textContainer = Container { value: "hello", label: "world" }
 
-let dist = exactArithmetic(fn() => distance(numPoint)              // int inferred
-)
+let dist = try distance(numPoint) ?: 0              // int inferred
 let combined = combine(textContainer)      // string inferred
 
 // Test 6: Higher-order functions with HM inference
@@ -156,7 +155,7 @@ fn typeTest1(x) = x * 2
 fn typeTest2(s) = join([s, s], "")
 fn typeTest3(b) = !b
 
-let typeResult1 = exactArithmetic(fn() => typeTest1(21))
+let typeResult1 = try typeTest1(21) ?: 0
 let typeResult2 = typeTest2("hi")
 let typeResult3 = typeTest3(false)
 
@@ -206,4 +205,4 @@ fn inferredBehaviorCase() = {
     ])
 }
 
-test("inference preserves polymorphism and derived values", exactly(inferredBehaviorCase))
+test("inference preserves polymorphism and derived values", fn() => try inferredBehaviorCase() ?: expectTrue(false))

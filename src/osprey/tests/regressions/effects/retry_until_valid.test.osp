@@ -23,7 +23,7 @@ fn feedsLine(count, value) = print("attempt ${toString(count)}: handler feeds ${
 
 /// Resume with -3, 0, then 7.
 mut attempt = 0
-let accepted = exactArithmetic(fn() => {
+let accepted = try {
     handle Prompt {
         ask _label => {
             attempt = attempt + 1 
@@ -34,12 +34,12 @@ let accepted = exactArithmetic(fn() => {
         }
     }
     readPositive("age")
-})
+} ?: 0
 print("SCENARIO 1 accepted=${toString(accepted)} after ${toString(attempt)} attempts")
 
 /// After three invalid values, return a sentinel without resuming.
 mut tries = 0
-let outcome = exactArithmetic(fn() => {
+let outcome = try {
     handle Prompt {
         ask _label => {
             tries = tries + 1 
@@ -58,22 +58,22 @@ let outcome = exactArithmetic(fn() => {
         }
     }
     readPositive("quota")
-})
-let verdict = exactArithmetic(fn() => match outcome > 0 {
+} ?: 0
+let verdict = try (match outcome > 0 {
     true => "valid ${toString(outcome)}"
     false => "gave up (sentinel ${toString(outcome)}) after ${toString(tries - 1)} bad answers"
-})
+}) ?: ""
 print("SCENARIO 2 outcome: ${verdict}")
 
 // Verifies successful retries and the non-resuming early-exit policy.
 
-test("retry handlers resume until success or abort at their limit", fn() => exactArithmetic(fn() => checkAll("retry outcomes", [
+test("retry handlers resume until success or abort at their limit", fn() => try checkAll("retry outcomes", [
     accepted == 7,
     attempt == 3,
     outcome == ((0 - 999) ),
     tries == 4,
     contains(verdict, "after 3 bad answers")
-])))
+]) ?: expectTrue(false))
 
 // ---------------------------------------------------------------------------
 // Retry permutation matrices. Everything below is silent: a retry loop is
@@ -233,7 +233,7 @@ fn retryAttemptMatrixCase() = {
 }
 
 // Crosses the retry-count axis 0/1/2/8 against issue and settlement order.
-test("retry loops accept after zero one two and eight rejections", exactly(retryAttemptMatrixCase))
+test("retry loops accept after zero one two and eight rejections", fn() => try retryAttemptMatrixCase() ?: expectTrue(false))
 
 /// One observed retry region: its answer, attempt count, the trail of issued
 /// operations, and the settlement every resumed frame saw.
@@ -352,7 +352,7 @@ fn retryBudgetExhaustionCase() = {
 }
 
 // Crosses the retry-budget axis 1/2/3/exhausted against 5/succeeded-early.
-test("an exhausted retry budget stops the loop without resuming", exactly(retryBudgetExhaustionCase))
+test("an exhausted retry budget stops the loop without resuming", fn() => try retryBudgetExhaustionCase() ?: expectTrue(false))
 
 /// [EFFECTS-OP-TYPING] Every operation named by a handler arm must match the
 /// declared payload type, so one effect can carry a retry loop per type. Each
@@ -592,7 +592,7 @@ fn retryPayloadChannelMatrixCase() = {
 }
 
 // Crosses the payload-type axis against partial one-arm and six-arm regions.
-test("retry channels carry text boolean float checked and Unit payloads", exactly(retryPayloadChannelMatrixCase))
+test("retry channels carry text boolean float checked and Unit payloads", fn() => try retryPayloadChannelMatrixCase() ?: expectTrue(false))
 
 /// [EFFECTS-HANDLER-STATE] The scripted candidates live outside the handler;
 /// only the handler's own cursor cell advances, so a lost, repeated or
@@ -701,7 +701,7 @@ fn retryScriptedCandidateMatrixCase() = {
 }
 
 // Crosses the candidate-source axis: list, map, missing key and boundaries.
-test("scripted list and map candidates drive one retry cursor", exactly(retryScriptedCandidateMatrixCase))
+test("scripted list and map candidates drive one retry cursor", fn() => try retryScriptedCandidateMatrixCase() ?: expectTrue(false))
 
 /// Budget is a DIFFERENT effect handled outside both retry regions, so a Retry
 /// arm may perform it — an arm may not perform its own active operation, but an
@@ -848,7 +848,7 @@ fn nestedRetryRegionsCase() = {
 }
 
 // Crosses nesting depth against a shared outer effect and LIFO settlement.
-test("nested retry regions override and restore around a shared budget", exactly(nestedRetryRegionsCase))
+test("nested retry regions override and restore around a shared budget", fn() => try nestedRetryRegionsCase() ?: expectTrue(false))
 
 /// [EFFECTS-OPERATION-MAILBOX] The mailbox is sized by the operation's real
 /// arity, so zero-, one-, two-, three- and four-argument operations all deliver
@@ -1008,7 +1008,7 @@ fn retryPerformSiteMatrixCase() = {
 }
 
 // Crosses the perform-site axis against operation arities zero through four.
-test("every perform site reaches the same retry handler", exactly(retryPerformSiteMatrixCase))
+test("every perform site reaches the same retry handler", fn() => try retryPerformSiteMatrixCase() ?: expectTrue(false))
 
 // [MODULES-FILE-SCOPE-BINDING] A handler inside a function replaces a file-scope list with a
 // fresh literal; the next arm, and every later reader, must find a real list there.
@@ -1037,7 +1037,7 @@ fn tapedSum() = {
     })
 }
 
-test("a file-scope list replaced by a literal inside a handler stays a real list", fn() => exactArithmetic(fn() => checkAll("taped list", [
+test("a file-scope list replaced by a literal inside a handler stays a real list", fn() => try checkAll("taped list", [
     taping(tapedSum) == 780,
     length(taped) == 40,
     taping(fn() => tapedSum() + tapedSum()) == 1560,
@@ -1045,4 +1045,4 @@ test("a file-scope list replaced by a literal inside a handler stays a real list
     (listGet(taped, 0) ?: 9) == 0,
     (listGet(taped, 39) ?: 0) == 39,
     (listGet(taped, 40) ?: 0 - 1) == 0 - 1
-])))
+]) ?: expectTrue(false))

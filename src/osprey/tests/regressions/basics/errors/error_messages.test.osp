@@ -123,7 +123,7 @@ let mapKeyErr = prices["mango"]
   reportOk("codePointAt-whole", wholeCodePoint)
 
   // ---- division: error AND success on the same construct ----
-  exactArithmetic(fn() => report("divide", divideResult(10, 0)))
+  report("divide", divideResult(10, 0))
   reportOk("divide-ok", divideOk)
 
   /// ---- out-of-bounds list index ----
@@ -207,10 +207,10 @@ fn oversizedPayloadCase() = {
     ])
 }
 
-exactTests([
-    { name: "numeric failures retain their reasons", work: numericErrorCase },
-    { name: "string failures retain their reasons", work: stringErrorCase },
-    { name: "cursor failures retain their reasons", work: cursorErrorCase },
-    { name: "collections fail safely and valid Results succeed", work: collectionAndSuccessCase },
-    { name: "toString sizes its buffer for the payload", work: oversizedPayloadCase }
+testCases([
+    { name: "numeric failures retain their reasons", work: fn() => try numericErrorCase() ?: expectTrue(false) },
+    { name: "string failures retain their reasons", work: fn() => try stringErrorCase() ?: expectTrue(false) },
+    { name: "cursor failures retain their reasons", work: fn() => try cursorErrorCase() ?: expectTrue(false) },
+    { name: "collections fail safely and valid Results succeed", work: fn() => try collectionAndSuccessCase() ?: expectTrue(false) },
+    { name: "toString sizes its buffer for the payload", work: fn() => try oversizedPayloadCase() ?: expectTrue(false) }
 ])

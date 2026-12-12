@@ -108,4 +108,4 @@ mutationCase () =
 
     runBatchAssertions ()
 
-test "handled mutation retains every counter transition" (exactly mutationCase)
+test "handled mutation retains every counter transition" (\() => try mutationCase () ?: expectTrue false)

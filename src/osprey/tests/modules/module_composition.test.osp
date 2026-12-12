@@ -27,7 +27,7 @@ namespace compute {
     module Runner {
         /// A module function spawns a fiber running another module's export.
         export fn spawned(n) = {
-            let job = spawn Scaler::apply(n)
+            let job = spawn (try Scaler::apply(n) ?: 0)
             await(job)
         }
 
@@ -84,10 +84,10 @@ fn resultChannelCase() = checkAll("module Results keep both branches", [
     (((compute::Runner::halve(7) ) + compute::Scaler::apply(1)) ) == 6
 ])
 
-exactArithmetic(fn() => print("${compute::Adder::apply(1)} ${compute::Scaler::Inner::apply(2)} ${report::Adder::apply("x")} ${compute::Runner::spawned(4)} ${rendered(compute::Runner::checkedSum(compute::Runner::halve(10), 0))}"))
+try print("${compute::Adder::apply(1)} ${compute::Scaler::Inner::apply(2)} ${report::Adder::apply("x")} ${compute::Runner::spawned(4)} ${rendered(compute::Runner::checkedSum(compute::Runner::halve(10), 0))}") ?: expectTrue(false)
 
-exactTests([
-    { name: "identical simple names keep distinct identities", work: linkageIdentityCase },
-    { name: "modules compose with fibers and iterators", work: concurrencyAndIterationCase },
-    { name: "module results keep their error channel", work: resultChannelCase }
+testCases([
+    { name: "identical simple names keep distinct identities", work: fn() => try linkageIdentityCase() ?: expectTrue(false) },
+    { name: "modules compose with fibers and iterators", work: fn() => try concurrencyAndIterationCase() ?: expectTrue(false) },
+    { name: "module results keep their error channel", work: fn() => try resultChannelCase() ?: expectTrue(false) }
 ])

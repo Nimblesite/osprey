@@ -54,7 +54,7 @@ fn runAll(i, n) = match i < n {
 }
 
 print("=== Validation Pipeline ===")
-let _ = exactArithmetic(fn() => runAll(0, 4))
+let _ = try runAll(0, 4) ?: 0
 
 // Direct proof: each user-constructed Error message reaches the Error arm
 // and is re-interpolated into another string ([ERR-PAYLOAD]). A nested
@@ -89,4 +89,4 @@ fn validationPipelineCase() = checkAll("age validation pipeline", [
     runAll(0, 4) == 0
 ])
 
-test("age validation preserves values and rejection reasons", exactly(validationPipelineCase))
+test("age validation preserves values and rejection reasons", fn() => try validationPipelineCase() ?: expectTrue(false))

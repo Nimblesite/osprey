@@ -241,18 +241,17 @@ fn literalsAndDispatchCase() = {
     ])
 }
 
-// Register empty, set, overwrite, and source-isolation behavior. The testing
-// prelude supplies exactArithmetic beside every program that names it.
-exactTests([
-    { name: "maps construct, overwrite, and retain source bindings", work: constructionAndOverwriteCase },
+// Register empty, set, overwrite, and source-isolation behavior.
+testCases([
+    { name: "maps construct, overwrite, and retain source bindings", work: fn() => try constructionAndOverwriteCase() ?: expectTrue(false) },
     // Register generation-chain and sibling-branch persistence behavior.
-    { name: "map generations and sibling branches remain isolated", work: generationsAndBranchesCase },
+    { name: "map generations and sibling branches remain isolated", work: fn() => try generationsAndBranchesCase() ?: expectTrue(false) },
     // Register persistent removal and right-biased merge behavior.
-    { name: "map removal and merge preserve values and bias", work: removalAndMergeCase },
+    { name: "map removal and merge preserve values and bias", work: fn() => try removalAndMergeCase() ?: expectTrue(false) },
     // Register key/value views beside independent persistent lists.
-    { name: "map views and list interactions preserve both collections", work: viewsAndCrossCollectionCase },
+    { name: "map views and list interactions preserve both collections", work: fn() => try viewsAndCrossCollectionCase() ?: expectTrue(false) },
     // Register literal lookup, duplicate keys, and receiver-directed dispatch.
-    { name: "map literals and receiver dispatch preserve lookup semantics", work: literalsAndDispatchCase }
+    { name: "map literals and receiver dispatch preserve lookup semantics", work: fn() => try literalsAndDispatchCase() ?: expectTrue(false) }
 ])
 
 /// [BUILTIN-MAP-GET] declares `mapGet(map: Map<string, V>, key: string) -> Result<V, string>`,
@@ -330,7 +329,7 @@ fn typedValueRetrievalCase() = {
 }
 
 // Register typed value retrieval across string, float, bool and record maps.
-test("mapGet returns the value type for every value type", exactly(typedValueRetrievalCase))
+test("mapGet returns the value type for every value type", fn() => try typedValueRetrievalCase() ?: expectTrue(false))
 
 /// True when the two keys of `pair` hold different values in `m`, each looked up
 /// with its own sentinel so a failed lookup cannot pair up with a real value.
@@ -385,7 +384,7 @@ fn keyShapeCase() = {
 }
 
 // Register exact-content key behavior across every key shape.
-test("map keys are distinguished by exact string content", exactly(keyShapeCase))
+test("map keys are distinguished by exact string content", fn() => try keyShapeCase() ?: expectTrue(false))
 
 /// The `i`th generation of the "slot"/"other" overwrite chain, grown from the
 /// empty map by the first `i` writes of the table.
@@ -456,7 +455,7 @@ fn overwriteChainCase() = {
 }
 
 // Register repeated-overwrite and prefix-key isolation behavior.
-test("map overwrite chains keep one binding per key", exactly(overwriteChainCase))
+test("map overwrite chains keep one binding per key", fn() => try overwriteChainCase() ?: expectTrue(false))
 
 /// [BUILTIN-MAP-MERGE] "returns the right-biased union" and states `left + right`
 /// is equivalent. Right bias makes merge non-commutative but still associative,
@@ -519,7 +518,7 @@ fn mergeAlgebraCase() = {
 }
 
 // Register right-biased merge algebra: identity, idempotence, associativity.
-test("map merge is right-biased, associative, and identity-preserving", exactly(mergeAlgebraCase))
+test("map merge is right-biased, associative, and identity-preserving", fn() => try mergeAlgebraCase() ?: expectTrue(false))
 
 /// `m` with its `i`th sweep key removed ([BUILTIN-MAP-REMOVE]).
 fn removedAt(m, i) = mapRemove(m, listGet(["a", "b", "c", "d", "e"], i) ?: "")
@@ -585,7 +584,7 @@ fn removalSweepCase() = {
 }
 
 // Register the removal sweep, absent-key no-op, and removal/merge composition.
-test("map removal drops exactly one binding and leaves absent keys alone", exactly(removalSweepCase))
+test("map removal drops exactly one binding and leaves absent keys alone", fn() => try removalSweepCase() ?: expectTrue(false))
 
 /// Bucket holds a Map and a List field, so a record can carry whole collections.
 type Bucket = { name: string, items: Map<string, int>, tags: List<string> }
@@ -688,7 +687,7 @@ fn nestedCollectionCase() = {
 }
 
 // Register nesting of maps inside lists, maps and records.
-test("maps nest inside lists, maps, and records without flattening", exactly(nestedCollectionCase))
+test("maps nest inside lists, maps, and records without flattening", fn() => try nestedCollectionCase() ?: expectTrue(false))
 
 /// [BUILTIN-MAP-KEYS] returns all keys "in unspecified order" and
 /// [BUILTIN-MAP-VALUES] returns all values "in the same traversal order as
@@ -736,4 +735,4 @@ fn keyValueViewPairingCase() = {
 }
 
 // Register the mapKeys/mapValues traversal-order pairing contract.
-test("mapKeys and mapValues stay paired index by index", exactly(keyValueViewPairingCase))
+test("mapKeys and mapValues stay paired index by index", fn() => try keyValueViewPairingCase() ?: expectTrue(false))

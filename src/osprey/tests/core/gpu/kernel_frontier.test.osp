@@ -40,11 +40,11 @@ fn blockBodyCase() = {
         gpuLength(mapped) == 3, gpuValueIs(mapped, 0, 0.0, 4.0), gpuValueIs(mapped, 1, 0.0, 6.0), gpuValueIs(mapped, 2, 0.0, 8.0), gpuSatisfies(gpuFold(mapped, 0.0, addF), fn(uploaded198) => (uploaded198) == 18.0)
     ])))
 }
-exactTests([
-    { name: "float kernel slots type both multiplication orders", work: multiplicationOrderCase },
-    { name: "named generic float combines specialize from buffer slots", work: genericCombineCase },
-    { name: "unannotated recursive helpers are valid GPU kernels", work: recursiveHelperCase },
-    { name: "block-bodied GPU kernels keep local bindings", work: blockBodyCase }
+testCases([
+    { name: "float kernel slots type both multiplication orders", work: fn() => try multiplicationOrderCase() ?: expectTrue(false) },
+    { name: "named generic float combines specialize from buffer slots", work: fn() => try genericCombineCase() ?: expectTrue(false) },
+    { name: "unannotated recursive helpers are valid GPU kernels", work: fn() => try recursiveHelperCase() ?: expectTrue(false) },
+    { name: "block-bodied GPU kernels keep local bindings", work: fn() => try blockBodyCase() ?: expectTrue(false) }
 ])
 fn builtinMapCase() = withBuffer(toGpu([9007199254740993, -7]), fn(uploaded12) => withBuffer(gpuMap(uploaded12, toFloat), fn(floats) => withBuffer(toGpu([-1.5, -0.0, 2.25]), fn(uploaded13) => withBuffer(gpuMap(uploaded13, abs), fn(positive) => builtinMapCaseShadowed(floats, positive)))))
 fn builtinMapCaseShadowed(floats, positive) = {
@@ -66,48 +66,41 @@ fn builtinFoldCase() = {
         gpuValueIs(upper, 1, 0, 9223372036854775807)
     ]))))
 }
-fn builtinPolicyCase() = {
-    mut faults = 0
-    handle Arith {
-        overflow op left right wrapped => {
-            faults = wrapAdd(faults, 1)
-            checkAll("extracted absolute overflow preserves operation arguments", [
-                    op == "abs", left == -9223372036854775808, right == 0, wrapped == -9223372036854775808
-            ])
-            77
-        }
+fn kernelFaulted(outcome, kindText, deviceText) = match outcome {
+    Failure { error } => toString(error.kind) == kindText
+    Success { value: inner } => match inner {
+        Success { value: _ } => false
+        Failure { error: message } => contains(message, deviceText)
     }
-    withBuffer(toGpu([-9223372036854775808, -4, 5]), fn(uploaded10) => withBuffer(gpuMap(uploaded10, abs), fn(values) => checkAll("builtin kernel dispatches to the active arithmetic policy", [
-        faults == 1, gpuValueIs(values, 0, 0, 77), gpuValueIs(values, 1, 0, 4), gpuValueIs(values, 2, 0, 5)
-    ])))
+}
+fn builtinPolicyCase() = {
+    withBuffer(toGpu([-9223372036854775808, -4, 5]), fn(uploaded10) =>
+        withBuffer(toGpu([-4, 5]), fn(safe) =>
+            withBuffer(gpuMap(safe, abs), fn(values) => checkAll("builtin kernel aborts on overflow and succeeds on safe inputs", [
+                kernelFaulted(try gpuMap(uploaded10, abs), "Overflow", "integer overflow"),
+                gpuValueIs(values, 0, 0, 4), gpuValueIs(values, 1, 0, 5)
+            ]))))
 }
 testCases([
     { name: "builtin maps specialize and respect shadowing", work: builtinMapCase },
     { name: "builtin zip pins wrapping and saturation", work: builtinZipCase },
     { name: "builtin folds and scans preserve accumulator policy", work: builtinFoldCase },
-    { name: "builtin kernels preserve the active overflow policy", work: builtinPolicyCase }
+    { name: "builtin kernels preserve the active overflow policy", work: fn() => try builtinPolicyCase() ?: expectTrue(false) }
 ])
 fn builtinDivisionCase() = {
-    mut faults = ""
-    handle Arith {
-        overflow op left right wrapped => {
-            checkAll("division overflow arguments", [
-                    op == "intDiv", left == -9223372036854775808, right == -1, wrapped == left
-            ])
-            faults = faults + "overflow;"
-            41
-        }
-        remainderByZero left => {
-            expect(left, 7)
-            faults = faults + "zero;"
-            42
-        }
-    }
-    withBuffer(toGpu([-9223372036854775808, 7, 9]), fn(uploaded8) => withBuffer(toGpu([-1, 0, 2]), fn(uploaded9) => withBuffer(gpuZipWith(uploaded8, uploaded9, intDiv), fn(values) => checkAll("builtin division dispatches once in element order", [
-        faults == "overflow;zero;", gpuValueIs(values, 0, 0, 41), gpuValueIs(values, 1, 0, 42), gpuValueIs(values, 2, 0, 4)
-    ]))))
+    withBuffer(toGpu([-9223372036854775808, 7, 9]), fn(uploaded8) =>
+        withBuffer(toGpu([-1, 0, 2]), fn(uploaded9) =>
+            withBuffer(toGpu([7, 9]), fn(zeroNum) =>
+                withBuffer(toGpu([0, 2]), fn(zeroDen) =>
+                    withBuffer(toGpu([9]), fn(safeNum) =>
+                        withBuffer(toGpu([2]), fn(safeDen) =>
+                            withBuffer(gpuZipWith(safeNum, safeDen, intDiv), fn(values) => checkAll("builtin division reports overflow, zero divisor, and safe quotient", [
+                                kernelFaulted(try gpuZipWith(uploaded8, uploaded9, intDiv), "Overflow", "integer overflow"),
+                                kernelFaulted(try gpuZipWith(zeroNum, zeroDen, intDiv), "DivideByZero", "division by zero"),
+                                gpuValueIs(values, 0, 0, 4)
+                            ]))))))))
 }
-test("builtin integer division preserves ordered recovery", builtinDivisionCase)
+test("builtin integer division preserves ordered recovery", fn() => try builtinDivisionCase() ?: expectTrue(false))
 fn lexicalKernelCase() = {
     let enabled = true
     let keep = fn(_x) => enabled
@@ -148,19 +141,13 @@ fn capturedArithmeticCase() = {
     let limit = 9223372036854775807
     let add = fn(x) => x + limit
     let limit = 0
-    mut faults = 0
-    handle Arith {
-        overflow op left right wrapped => {
-            faults = wrapAdd(faults, 1)
-            checkAll("captured kernel overflow arguments", [
-                    op == "+", left == 1, right == 9223372036854775807, wrapped == -9223372036854775808
-            ])
-            42
-        }
-    }
-    withBuffer(toGpu([1, 0]), fn(uploaded3) => withBuffer(gpuMap(uploaded3, add), fn(values) => checkAll("captured kernel dispatches through the active policy", [
-        limit == 0, faults == 1, gpuValueIs(values, 0, 0, 42), gpuValueIs(values, 1, 0, 9223372036854775807)
-    ])))
+    withBuffer(toGpu([1, 0]), fn(uploaded3) =>
+        withBuffer(toGpu([0]), fn(safe) =>
+            withBuffer(gpuMap(safe, add), fn(values) => checkAll("captured kernel aborts on overflow and preserves capture on safe input", [
+                limit == 0,
+                kernelFaulted(try gpuMap(uploaded3, add), "Overflow", "integer overflow"),
+                gpuValueIs(values, 0, 0, 9223372036854775807)
+            ]))))
 }
 /// The float functions are total over IEEE doubles ([BUILTIN-MATH]): a domain
 /// error is NaN, an overflow is infinity, nothing performs Arith — and each
@@ -174,6 +161,6 @@ fn mathTotalityCase() = {
 }
 testCases([
     { name: "declined GPU extraction preserves managed captures", work: managedKernelCase },
-    { name: "captured GPU kernels preserve arithmetic policy", work: capturedArithmeticCase },
+    { name: "captured GPU kernels preserve arithmetic policy", work: fn() => try capturedArithmeticCase() ?: expectTrue(false) },
     { name: "float math builtins are total and name GPU kernels", work: mathTotalityCase }
 ])

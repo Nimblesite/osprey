@@ -42,13 +42,13 @@ fn applyTwo(f, a, b) = f(a, b)
 fn applyThree(f, a, b, c) = f(a, b, c)
 
 print("=== Same (int)->int passed via HOF ===")
-exactArithmetic(fn() => print(toString(applyInt(f: addOne,   x: 10))))
-exactArithmetic(fn() => print(toString(applyInt(f: timesTwo, x: 10))))
-exactArithmetic(fn() => print(toString(applyInt(f: minusOne, x: 10))))
+try print(toString(applyInt(f: addOne,   x: 10))) ?: expectTrue(false)
+try print(toString(applyInt(f: timesTwo, x: 10))) ?: expectTrue(false)
+try print(toString(applyInt(f: minusOne, x: 10))) ?: expectTrue(false)
 
 print("=== Same (string)->string passed via HOF ===\n${applyStr(f: excl, s: "hi")}\n${applyStr(f: ques, s: "hi")}\n=== Different shapes ===\n${applyToStr(f: intToString, x: 42)}")
-exactArithmetic(fn() => print(toString(applyTwo(f: twoArgAdd, a: 5, b: 7))))
-exactArithmetic(fn() => print(toString(applyThree(f: threeArgAdd, a: 1, b: 2, c: 3))))
+try print(toString(applyTwo(f: twoArgAdd, a: 5, b: 7))) ?: expectTrue(false)
+try print(toString(applyThree(f: threeArgAdd, a: 1, b: 2, c: 3))) ?: expectTrue(false)
 print("")
 
 /// --- Generic monomorphization via identity-like functions ---
@@ -309,7 +309,7 @@ fn typeEqualityCase() = {
     ])
 }
 
-test("equivalent type shapes compose while union tags remain distinct", exactly(typeEqualityCase))
+test("equivalent type shapes compose while union tags remain distinct", fn() => try typeEqualityCase() ?: expectTrue(false))
 
 /// A transparent alias is its representation everywhere it is written: a
 /// scalar, a function type and a record field alike unify with what they
@@ -328,4 +328,4 @@ fn aliasCase() = checkAll("transparent type aliases are their representation eve
     combine(fn(a, b) => a + b, 1.5, 2.0) == 3.5
 ])
 
-test("transparent type aliases are their representation everywhere", exactly(aliasCase))
+test("transparent type aliases are their representation everywhere", fn() => try aliasCase() ?: expectTrue(false))

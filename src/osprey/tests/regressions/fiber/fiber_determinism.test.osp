@@ -55,16 +55,16 @@ fn determinismDemo() = {
     print("=== Fiber Determinism Test ===\nThis test executes tasks in spawn order 1, 2, 3\nThe deterministic run scheduler preserves that order\n")
 
     /// Spawn all three fibers, then await in spawn order.
-    let fiber1 = spawn processTask1()
-    let fiber2 = spawn processTask2()
-    let fiber3 = spawn processTask3()
+    let fiber1 = spawn (try processTask1() ?: 0)
+    let fiber2 = spawn (try processTask2() ?: 0)
+    let fiber3 = spawn (try processTask3() ?: 0)
     let result1 = await(fiber1)
     let result2 = await(fiber2)
     let result3 = await(fiber3)
 
     print("Total processed: ${toString(totalProcessed(result1, result2, result3))} units\n=== Test Complete ===")
 }
-exactArithmetic(fn() => narrated(determinismDemo))
+try narrated(determinismDemo) ?: expectTrue(false)
 
 /// Repeats the batch under recording handlers, returning the completion trace
 /// the deterministic scheduler produced followed by the awaited total.
@@ -80,9 +80,9 @@ fn completionTrace() = {
         handle Logger {
             info _msg => 0
         }
-        let first = spawn processTask1()
-        let second = spawn processTask2()
-        let third = spawn processTask3()
+        let first = spawn (try processTask1() ?: 0)
+        let second = spawn (try processTask2() ?: 0)
+        let third = spawn (try processTask3() ?: 0)
         totalProcessed(await(first), await(second), await(third))
     }
     "${completions}total:${toString(total)}"
@@ -93,12 +93,12 @@ fn completionTrace() = {
 // property this file exists to prove completely unguarded. The trace pins the
 // spawn order 1, 2, 3. Implements [CONCURRENCY-DETERMINISTIC].
 
-test("deterministic fibers complete in spawn order", fn() => exactArithmetic(fn() => checkAll("deterministic fiber ordering", [
+test("deterministic fibers complete in spawn order", fn() => try checkAll("deterministic fiber ordering", [
     completionTrace() == "task-1:1200|task-2:1600|task-3:600|total:3400",
     startsWith(completionTrace(), "task-1:"),
     endsWith(completionTrace(), "total:3400"),
     structuralEquals([calculateComplexity(Urgent), calculateComplexity(High), calculateTaskTime(600)], [750, 450, 62])
-])))
+]) ?: expectTrue(false))
 
 /// A select with nothing ready runs queued fibers in spawn order until an arm is
 /// ready, and a timeout fires without waiting once none is left to run.
@@ -179,12 +179,12 @@ fn processAlphaTask1() = processTaskForBatch(taskId: "task-alpha-1", dataSize: 1
 fn processAlphaTask2() = processTaskForBatch(taskId: "task-alpha-2", dataSize: 200, priority: Medium) 
 fn processAlphaTask3() = processTaskForBatch(taskId: "task-alpha-3", dataSize: 75, priority: Urgent)
 
-fn processAlphaBatch() ![Logger, Metrics, Arith] = {
+fn processAlphaBatch() ![Logger, Metrics, Arith, div] = {
     perform Logger.info("Processing batch: alpha")
     
-    let worker1 = spawn processAlphaTask1()
-    let worker2 = spawn processAlphaTask2()
-    let worker3 = spawn processAlphaTask3()
+    let worker1 = spawn (try processAlphaTask1() ?: 0)
+    let worker2 = spawn (try processAlphaTask2() ?: 0)
+    let worker3 = spawn (try processAlphaTask3() ?: 0)
     
     let result1 = await(worker1)
     let result2 = await(worker2)
@@ -202,7 +202,7 @@ fn executionOrderDemo() = {
     let total = processAlphaBatch()
     print("Total: ${toString(total)}\n=== Test Complete ===")
 }
-exactArithmetic(fn() => narrated(executionOrderDemo))
+try narrated(executionOrderDemo) ?: expectTrue(false)
 
 /// Repeats the complete batch under quiet handlers for an asserted result.
 fn alphaBatchForTest() = {
@@ -217,7 +217,7 @@ fn alphaBatchForTest() = {
 
 // Verifies preprocessing, classification, and the awaited batch total.
 
-test("fiber batch preserves transformed results", fn() => exactArithmetic(fn() => checkAll("fiber batch results", [
+test("fiber batch preserves transformed results", fn() => try checkAll("fiber batch results", [
     structuralEquals([alphaBatchForTest(), preprocessData(150), transformData(400)], [2700, 400, 1200]),
     structuralEquals([calculateEfficiency(52), calculateComplexity(Low)], [100, 75])
-])))
+]) ?: expectTrue(false))

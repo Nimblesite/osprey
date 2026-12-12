@@ -47,8 +47,7 @@ runAll (i, n) =
                 _ => runAll ((i + 1) , n)
 
 print "=== Validation Pipeline ==="
-_ = exactArithmetic (\() =>
-    runAll (0, 4))
+_ = try runAll (0, 4) ?: 0
 match parseAge "abc"
     Success _value => print "unexpected success"
     Failure message =>
@@ -79,4 +78,4 @@ validationPipelineCase () =
         runAll (0, 4) == 0
     ]
 
-test "age validation preserves values and rejection reasons" (exactly validationPipelineCase)
+test "age validation preserves values and rejection reasons" (\() => try validationPipelineCase () ?: expectTrue false)

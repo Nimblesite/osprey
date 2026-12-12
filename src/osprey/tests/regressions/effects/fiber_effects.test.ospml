@@ -162,8 +162,7 @@ mixupDemo () =
         m = mapSet (mapSet (mapSet (Map ()) "high" sHigh) "med" sMed) "low" sLow
         print ("map len " + toString (mapLength m) + "\nhas high " + toString (mapContains (m, "high")))
         forEachList (mapValues m, show))
-exactArithmetic (\() =>
-    mixupDemo ())
+try mixupDemo () ?: expectTrue false
 
 (** region-level isolation: same effect, different impl per region. *)
 prodR =
@@ -209,8 +208,7 @@ giftTally work =
 giftPairSum () =
     (giftTally (\() => pairSum (1, 2))).answer
 
-raceSum =
-    exactArithmetic (\() => giftPairSum ())
+raceSum = try giftPairSum () ?: 0
 print ("race-free sum " + toString raceSum + "\n=== done ===")
 
 (** Runs one logged job under a silent handler for assertion use. *)
@@ -219,14 +217,14 @@ highScoreForTest () =
 
 // Re-executes effectful fiber work and checks deterministic results on the main fiber.
 
-test "fiber results remain deterministic across effect handlers" (\() => exactArithmetic (\() => checkAll "fiber and effect results" [
+test "fiber results remain deterministic across effect handlers" (\() => try (checkAll "fiber and effect results" [
         highScoreForTest () == 81,
         giftPairSum () == 30,
         prodR == 10,
         silentR == 0,
         raceSum == 30,
         priWeight Low == 1
-]))
+]) ?: expectTrue false)
 
 (** Handler-owned tally. `add` is the ONLY operation a job performs, so the arm's
     own counter is exactly the number of fiber bodies that ran — the detector for
@@ -302,8 +300,8 @@ tallySums amounts =
     from the region that installed the handler. The fiber that awaits never
     performs, so no round trip ever waits on another round trip. *)
 nestedFan (a, b) =
-    outer = spawn (pairSum (a, b))
-    side = spawn (ask (a + b ))
+    outer = spawn (try pairSum (a, b) ?: 0)
+    side = spawn (try ask (a + b ) ?: 0)
     (await outer) + (await side) 
 
 (** Two operations, so a PARTIAL inner region can override one and leave the
@@ -376,7 +374,7 @@ awaitReplaysOneEffectfulRunCase () =
 
     (** ONE fiber body performing twice, the second nested inside the first arm's
         round trip. 17 -> 18 -> 17, and the body answers 18 + 17. *)
-    twice = underTally (\() => await (spawn (tallyTwice (1, 0 - 1 ))))
+    twice = underTally (\() => await (spawn (try tallyTwice (1, 0 - 1 ) ?: 0)))
 
     // Ten awaits asked for a result; eight fiber bodies produced one.
     checkAll "one body run answers every await" [
@@ -435,7 +433,7 @@ awaitReplaysOneEffectfulRunCase () =
     ]
 
 // Register the cached-result rule for a fiber that performs.
-test "awaiting a finished effectful fiber replays one cached run" (exactly awaitReplaysOneEffectfulRunCase)
+test "awaiting a finished effectful fiber replays one cached run" (\() => try awaitReplaysOneEffectfulRunCase () ?: expectTrue false)
 
 (** [EFFECTS-FIBER-PERFORM]: "Concurrent performs into one resuming handler are
     serialized for the full suspend-to-resume round trip. This prevents arguments
@@ -550,7 +548,7 @@ concurrentPerformsKeepTheirOwnAnswersCase () =
     ]
 
 // Register the no-crossed-answers rule for several fibers into one handler.
-test "concurrent fibers performing into one resuming handler keep their own answers" (exactly concurrentPerformsKeepTheirOwnAnswersCase)
+test "concurrent fibers performing into one resuming handler keep their own answers" (\() => try concurrentPerformsKeepTheirOwnAnswersCase () ?: expectTrue false)
 
 (** [EFFECTS-HANDLER-STATE]: "Code generation promotes the captured binding to a
     shared heap cell, so every arm, the handled body, and code after the region
@@ -659,7 +657,7 @@ handlerCellCrossesTheFiberBoundaryCase () =
     ]
 
 // Register the shared-cell rule the spec names this file for.
-test "handler state is one promoted cell across the fiber boundary" (exactly handlerCellCrossesTheFiberBoundaryCase)
+test "handler state is one promoted cell across the fiber boundary" (\() => try handlerCellCrossesTheFiberBoundaryCase () ?: expectTrue false)
 
 (** Send `value` on `ch` and read the oldest value straight back. *)
 pingRound (ch, value) =
@@ -694,7 +692,7 @@ channelHandoffKeepsFibersIsolatedCase () =
     prod2 = spawn
         forEachList ([5, 7, 9], \v => send ch2 v)
     cons2 = spawn
-        drainWeights (ch2, [100, 10, 1])
+        try drainWeights (ch2, [100, 10, 1]) ?: 0
     await prod2
     consumed = await cons2
 
@@ -754,7 +752,7 @@ channelHandoffKeepsFibersIsolatedCase () =
     ])
 
 // Register channel handoff plus a perform escaping the producer fiber.
-test "a channel hands values between fibers while the effect reaches outside" (exactly (\() => settledWork channelHandoffKeepsFibersIsolatedCase))
+test "a channel hands values between fibers while the effect reaches outside" (\() => try settledWork channelHandoffKeepsFibersIsolatedCase ?: expectTrue false)
 
 (** Handler lookup "is per effect and operation. Nested handlers may override
     selected operations; the innermost matching arm wins and an outer arm remains
@@ -886,7 +884,7 @@ nestedRegionsPickTheInnermostArmForFibersCase () =
     ]
 
 // Register innermost-arm selection and partial-handler fall-through for fibers.
-test "nested regions pick the innermost arm for a spawned fiber" (exactly nestedRegionsPickTheInnermostArmForFibersCase)
+test "nested regions pick the innermost arm for a spawned fiber" (\() => try nestedRegionsPickTheInnermostArmForFibersCase () ?: expectTrue false)
 
 (** Where the spec fixes no order among concurrent fibers, the PROGRAM can fix one:
     each stage below awaits the previous, so [CONCURRENCY-SPAWN-AWAIT] makes the
@@ -982,27 +980,15 @@ fiberPipelineTranscriptIsDeterministicCase () =
     ]
 
 // Register the program-fixed ordering contract for an effectful fiber pipeline.
-test "a data-dependent fiber pipeline fixes the handler transcript order" (exactly fiberPipelineTranscriptIsDeterministicCase)
+test "a data-dependent fiber pipeline fixes the handler transcript order" (\() => try fiberPipelineTranscriptIsDeterministicCase () ?: expectTrue false)
 
-(** Arithmetic faults use the same serialized fiber request as explicit effects. *)
+(** Arithmetic faults are handled locally inside a spawned fiber with `try` ([ERR-FIBER]). *)
 arithmeticFiberJob (maximum, zero) =
-    wrapped = maximum + 1
-    quotient = 12.0 / toFloat zero
-    remainder = 17 % zero
+    wrapped = toString (try (maximum + 1))
+    quotient = toString (try (12.0 / toFloat zero))
+    remainder = toString (try (17 % zero))
     "${wrapped}:${quotient}:${remainder}"
 arithmeticFiberRoundTrip () =
-    mut transcript = ""
-    handle Arith
-        overflow op lhs rhs wrapped =>
-            transcript := "${transcript}${op}:${lhs}:${rhs}:${wrapped};"
-            wrapped
-        divideByZero op lhs =>
-            transcript := "${transcript}${op}:${lhs};"
-            2.5
-        remainderByZero lhs =>
-            transcript := "${transcript}%:${lhs};"
-            3
     answer = await (spawn (arithmeticFiberJob (9223372036854775807, 0)))
-    check "fiber recovery values" "-9223372036854775808:2.5:3" answer
-    check "fiber fault order and payloads" "+:9223372036854775807:1:-9223372036854775808;/:12.0;%:17;" transcript
+    check "fiber fault results" "Failure({ kind: Overflow }):Failure({ kind: DivideByZero }):Failure({ kind: RemainderByZero })" answer
 test "arithmetic faults serialize payloads and substitute fiber values" arithmeticFiberRoundTrip

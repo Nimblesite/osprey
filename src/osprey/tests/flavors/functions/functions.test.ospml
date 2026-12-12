@@ -161,12 +161,12 @@ recursionCase () =
         recursiveSumTo 6 == (recursiveSumTo 5 + 6 )
     ]
 
-exactTests [
-    { name = "closures retain independent captured state", work = closuresCase },
-    { name = "partial application retains every curried golden", work = curryPartialCase },
-    { name = "higher-order functions retain every application golden", work = higherOrderCase },
-    { name = "nested calls retain evaluation structure", work = nestedCallsCase },
-    { name = "recursion retains base and recursive branches", work = recursionCase }
+testCases [
+    { name = "closures retain independent captured state", work = \() => try closuresCase () ?: expectTrue false },
+    { name = "partial application retains every curried golden", work = \() => try curryPartialCase () ?: expectTrue false },
+    { name = "higher-order functions retain every application golden", work = \() => try higherOrderCase () ?: expectTrue false },
+    { name = "nested calls retain evaluation structure", work = \() => try nestedCallsCase () ?: expectTrue false },
+    { name = "recursion retains base and recursive branches", work = \() => try recursionCase () ?: expectTrue false }
 ]
 
 (** Identity as a GENERIC definition — no single concrete ABI, so it exists
@@ -260,4 +260,4 @@ genericValueCase () =
         total (walkWith (3, timesTwo, [])) == 12
     ]
 
-test "file-scope generic function values resolve by name" (exactly genericValueCase)
+test "file-scope generic function values resolve by name" (\() => try genericValueCase () ?: expectTrue false)

@@ -812,7 +812,7 @@ def group(m, i):
             print(e)
     ```
     ```output
-    Success(10-x) Success(10) Error() Failure(no such group)
+    Success(10-x) Success(10) Failure() Failure(no such group)
     ```
     """
     if i == 0:

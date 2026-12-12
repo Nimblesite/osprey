@@ -1,4 +1,4 @@
-// gpuSatisfies and exactArithmetic are the testing prelude's
+// gpuSatisfies is the testing prelude's
 // [TESTING-ARITH-POLICY] GPU helpers: naming one attaches the one shared copy,
 // so this file declares only the index helpers whose labels are its own.
 /// [FAILURE-EXPLICIT] Allocation errors fail the case before its consumer runs.
@@ -23,18 +23,8 @@ fn iota4(a, b, c, d, work) = iota3(a, b, c, fn(x, y, z) => withIndices(d, fn(w) 
 /// overflowMark is the sentinel a checked-arithmetic fallback publishes: no kernel below produces it any other way, so reading it back proves the fallback fired rather
 /// than the arithmetic wrapping. maxInt and minInt are the two's-complement edges these accumulations walk to; hugeFloat is where a double's ulp reaches 2.0, so adding 1.0
 /// to it is a no-op. minInt counts down from -maxInt because the ML flavor rejects the literal -2^63.
-fn marked(work) = {
-    handle Arith { overflow _ _ _ _ => overflowMark() }
-    work()
-}
-fn preserving(work) = {
-    handle Arith { overflow _ lhs _ _ => lhs }
-    work()
-}
-fn zeroReciprocal(work) = {
-    handle Arith { divideByZero _ _ => 0.0 }
-    work()
-}
+fn marked(work) = try work() ?: overflowMark()
+fn zeroReciprocal(work) = try work() ?: 0.0
 fn overflowMark() = -999
 fn maxInt() = 9223372036854775807
 fn minInt() = ((0 - maxInt()) ) - 1
@@ -43,7 +33,7 @@ fn hugeFloat() = 10000000000000000.0
 /// an element up and down, so a long chain of them must cancel exactly, and negate, absI and altSign drive the signed buffers.
 fn square(x) = (x * x)
 fn product(a, b) = (a * b)
-fn tally(a, x) = preserving(fn() => a + x)
+fn tally(a, x) = try a + x ?: a
 fn bump(x) = (x + 1)
 fn lower(x) = (x - 1)
 fn negate(x) = (0 - x)
@@ -264,14 +254,8 @@ fn floatOrderCase() = {
     use survived <- withBuffer(gpuFold(trailing, 0.0, addF))
     use tenthSources <- withBuffer(gpuMap(indices100000, tenthOf))
     use tenths <- withBuffer(gpuFold(tenthSources, 0.0, addF))
-    handle Arith { divideByZero op lhs => {
-            checkAll("zero divisor payload", [
-    op == "/", lhs == 1.0
-    ])
-            -1.0
-        } }
     checkAll("float accumulation order is observable", [
-    absorbed == hugeFloat(), survived == hugeFloat() + 1000.0, survived > absorbed, survived - absorbed == 1000.0, uploadFloatSumsTo([hugeFloat(), 1.0, 1.0, 1.0], 0.0, hugeFloat()), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total > hugeFloat())), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total - hugeFloat() == 4.0)), elementsAt(leading, 0.0, [0, 1000], [hugeFloat(), 1.0]), elementIs(trailing, 1000, 0.0, hugeFloat()), gpuSatisfies(gpuScan(leading, 0.0, addF), fn(scanned) => elementIs(scanned, 1000, 0.0, hugeFloat())), tenths > 10000.0, tenths < 10000.001, ((1.0 / 0.0) ) == -1.0
+    absorbed == hugeFloat(), survived == hugeFloat() + 1000.0, survived > absorbed, survived - absorbed == 1000.0, uploadFloatSumsTo([hugeFloat(), 1.0, 1.0, 1.0], 0.0, hugeFloat()), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total > hugeFloat())), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total - hugeFloat() == 4.0)), elementsAt(leading, 0.0, [0, 1000], [hugeFloat(), 1.0]), elementIs(trailing, 1000, 0.0, hugeFloat()), gpuSatisfies(gpuScan(leading, 0.0, addF), fn(scanned) => elementIs(scanned, 1000, 0.0, hugeFloat())), tenths > 10000.0, tenths < 10000.001, toString(try (1.0 / 0.0)) == "Failure({ kind: DivideByZero })"
     ])
 }
 /// floatChurnCase runs 400 float passes over the canonical [GPU-CONVERT] seed.
@@ -284,21 +268,21 @@ fn floatChurnCase() = {
     total > 1627.8, total < 1627.9, lengthIs(mixed, 8), (gpuGet(mixed, 0) ?: 0.0) > 0.0, (gpuGet(mixed, 7) ?: 0.0) > (gpuGet(mixed, 0) ?: 0.0), gpuLengthIs(gpuFilter(mixed, isPositiveF), 8), gpuSatisfies(gpuMap(indices0, toFloat), fn(emptyFloat) => gpuLengthIs(mix(emptyFloat, 50), 0)), gpuSatisfies(gpuMap(indices8, toFloat), fn(canonical) => gpuSatisfies(mix(canonical, 0), fn(same) => floatSumsTo(same, 0.0, 28.0)))
 ])
 }
-exactTests([
-    { name: "a million elements map, fold, filter and scan in one pipeline", work: megaPipelineCase },
-    { name: "a 100k prefix scan matches its closed form", work: scanScaleCase },
-    { name: "twenty-four dependent map passes stay exact", work: longChainCase },
-    { name: "a buffer rebuilt from its own output six times stays exact", work: rebuildCase },
-    { name: "half a million elements compact and compact again", work: compactionScaleCase },
-    { name: "quarter-million-element zips multiply, truncate and cancel", work: zipScaleCase },
-    { name: "five hundred simulation passes stay exact", work: simulationCase },
-    { name: "checked arithmetic marks the exact overflow boundary", work: overflowBoundaryCase },
-    { name: "a saturating accumulation freezes instead of wrapping", work: saturationCase },
-    { name: "negative buffers survive every combinator", work: negativeCase },
-    { name: "alternating signs telescope through fold, scan and filter", work: alternatingCase },
-    { name: "zero and empty buffers are defined everywhere", work: zeroDegenerateCase },
-    { name: "gathers report every out-of-range index as an error", work: gatherBoundaryCase },
-    { name: "float buffers keep their bits at scale", work: floatScaleCase },
-    { name: "float accumulation order changes the sum", work: floatOrderCase },
-    { name: "float churn keeps double words through 400 passes", work: floatChurnCase }
+testCases([
+    { name: "a million elements map, fold, filter and scan in one pipeline", work: fn() => try megaPipelineCase() ?: expectTrue(false) },
+    { name: "a 100k prefix scan matches its closed form", work: fn() => try scanScaleCase() ?: expectTrue(false) },
+    { name: "twenty-four dependent map passes stay exact", work: fn() => try longChainCase() ?: expectTrue(false) },
+    { name: "a buffer rebuilt from its own output six times stays exact", work: fn() => try rebuildCase() ?: expectTrue(false) },
+    { name: "half a million elements compact and compact again", work: fn() => try compactionScaleCase() ?: expectTrue(false) },
+    { name: "quarter-million-element zips multiply, truncate and cancel", work: fn() => try zipScaleCase() ?: expectTrue(false) },
+    { name: "five hundred simulation passes stay exact", work: fn() => try simulationCase() ?: expectTrue(false) },
+    { name: "checked arithmetic marks the exact overflow boundary", work: fn() => try overflowBoundaryCase() ?: expectTrue(false) },
+    { name: "a saturating accumulation freezes instead of wrapping", work: fn() => try saturationCase() ?: expectTrue(false) },
+    { name: "negative buffers survive every combinator", work: fn() => try negativeCase() ?: expectTrue(false) },
+    { name: "alternating signs telescope through fold, scan and filter", work: fn() => try alternatingCase() ?: expectTrue(false) },
+    { name: "zero and empty buffers are defined everywhere", work: fn() => try zeroDegenerateCase() ?: expectTrue(false) },
+    { name: "gathers report every out-of-range index as an error", work: fn() => try gatherBoundaryCase() ?: expectTrue(false) },
+    { name: "float buffers keep their bits at scale", work: fn() => try floatScaleCase() ?: expectTrue(false) },
+    { name: "float accumulation order changes the sum", work: fn() => try floatOrderCase() ?: expectTrue(false) },
+    { name: "float churn keeps double words through 400 passes", work: fn() => try floatChurnCase() ?: expectTrue(false) }
 ])

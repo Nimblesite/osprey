@@ -50,10 +50,10 @@ fn quotedLabelCase() = checkAll("quoted namespace label", [
     geometry::square(Metric::centimetres(1)) == 10000
 ])
 
-exactArithmetic(fn() => print("${geometry::square(4)} ${geometry::cube(3)} ${text::square("ab")} ${Metric::centimetres(2)}"))
+try print("${geometry::square(4)} ${geometry::cube(3)} ${text::square("ab")} ${Metric::centimetres(2)}") ?: expectTrue(false)
 
-exactTests([
-    { name: "namespace paths resolve every contribution", work: geometryPathsCase },
-    { name: "namespaces keep same-named declarations apart", work: sameNameDifferentNamespaceCase },
-    { name: "quoted namespace labels are opaque", work: quotedLabelCase }
+testCases([
+    { name: "namespace paths resolve every contribution", work: fn() => try geometryPathsCase() ?: expectTrue(false) },
+    { name: "namespaces keep same-named declarations apart", work: fn() => try sameNameDifferentNamespaceCase() ?: expectTrue(false) },
+    { name: "quoted namespace labels are opaque", work: fn() => try quotedLabelCase() ?: expectTrue(false) }
 ])

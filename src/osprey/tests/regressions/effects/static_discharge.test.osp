@@ -63,7 +63,7 @@ fn pairTotal() = {
 
 /// The inner partial handler discharges only `first`; `second` reaches the
 /// complementary outer handler.
-let partialValue = exactArithmetic(fn() => {
+let partialValue = try {
     handle Pair {
         second => 22
     }
@@ -71,7 +71,7 @@ let partialValue = exactArithmetic(fn() => {
         first => 20
     }
     pairTotal()
-})
+} ?: 0
 
 /// [PATTERN-OR-BODY] A staged operation reads the payload of either variant.
 fn stagedPair(input) = match input {
@@ -88,7 +88,7 @@ fn firstOnly() = {
 /// A partial runtime handler shadows only `first`; `second` still reaches the
 /// enclosing static interpretation directly, through a helper called under the
 /// runtime handler, and through a helper installing that handler itself.
-let stagedValue = exactArithmetic(fn() => {
+let stagedValue = try {
     handle static Pair {
         first => 1
         second => 40
@@ -109,7 +109,7 @@ let stagedValue = exactArithmetic(fn() => {
     let left = stagedPair(Success { value: 3 })
     let right = stagedPair(Failure { error: 9 })
     "${direct}|${helper}|${installer}|${left}|${right}"
-})
+} ?: ""
 
 effect Stash<T> {
     /// Store `value` in the stash for a later `take`.
@@ -129,8 +129,8 @@ let genericValue = {
     19
 }
 
-test("inferred effect rows discharge only under matching handlers", fn() => exactArithmetic(fn() => checkAll("static discharge values", [
+test("inferred effect rows discharge only under matching handlers", fn() => checkAll("static discharge values", [
     structuralEquals([directValue, transitiveValue, callbackValue], [7, 11, 13]),
     structuralEquals([delayedValue, partialValue, genericValue], [17, 42, 19]),
     stagedValue == "42|42|42|43|49"
-])))
+]))

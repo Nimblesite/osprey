@@ -95,7 +95,7 @@ booleanBehaviorCase () =
         localLabel == "yes"
     ]
 
-test "boolean operators preserve values and short-circuiting" (exactly booleanBehaviorCase)
+test "boolean operators preserve values and short-circuiting" (\() => try booleanBehaviorCase () ?: expectTrue false)
 
 (** Produces infinity at runtime for the [FLOAT-COMPARE] truth tables. *)
 growFloat (x, count) = match count
@@ -133,9 +133,9 @@ orderedFloatComparisonsCase () =
     checkFloatPair ("infinity/finite", huge, 1.0, greaterRow)
     checkFloatPair ("negative infinity/finite", -huge, 1.0, lessRow)
     checkFloatPair ("signed zeros", -0.0, 0.0, equalRow)
-exactTests [
-    { name = "NaN comparison truth table", work = nanComparisonsCase },
-    { name = "ordered float comparison controls", work = orderedFloatComparisonsCase }
+testCases [
+    { name = "NaN comparison truth table", work = \() => try nanComparisonsCase () ?: expectTrue false },
+    { name = "ordered float comparison controls", work = \() => try orderedFloatComparisonsCase () ?: expectTrue false }
 ]
 
 (** [FLOAT-IEEE-RESULTS]: non-finite values require no overflow policy. *)
@@ -176,38 +176,26 @@ signedZeroAndUnderflowCase () =
 nonFiniteDivisionCase () =
     infinity = floatIdentity largeFinite * largeFinite
     nan = infinity - infinity
-    handle Arith
-        divideByZero _ _ =>
-            expectFalse true
-            0.0
-    checkAll "nonzero division and remainder retain IEEE results" [
+    try (checkAll "nonzero division and remainder retain IEEE results" [
         largeFinite / smallFinite == infinity,
         infinity / 2.0 == infinity, 2.0 / infinity == 0.0,
         toString (-2.0 / infinity) == "-0.0", isNan (infinity / infinity),
         isNan (nan / 2.0), isNan (2.0 / nan), isNan (nan / nan),
         isNan (infinity % 2.0), 2.0 % infinity == 2.0,
         isNan (nan % 2.0), isNan (2.0 % nan), isNan (infinity % infinity)
-    ]
-
-floatKind value = match isNan value
-    true => "n"
-    false => "v"
+    ]) ?: expectFalse true
 
 zeroDivisorCase () =
     infinity = floatIdentity largeFinite * largeFinite
     nan = infinity - infinity
-    mut faults = ""
-    handle Arith
-        divideByZero op lhs =>
-            faults := faults + op + floatKind lhs
-            7.25
-    checkAll "zero divisors recover before IEEE division or remainder" [
-        1.0 / 0.0 == 7.25, 1.0 / -0.0 == 7.25,
-        0.0 / 0.0 == 7.25, infinity / -0.0 == 7.25, nan / 0.0 == 7.25,
-        1.0 % 0.0 == 7.25, 1.0 % -0.0 == 7.25,
-        0.0 % 0.0 == 7.25, infinity % -0.0 == 7.25, nan % 0.0 == 7.25
+    divErr = "Failure({ kind: DivideByZero })"
+    remErr = "Failure({ kind: RemainderByZero })"
+    checkAll "zero divisors fault before IEEE division or remainder" [
+        toString (try (1.0 / 0.0)) == divErr, toString (try (1.0 / -0.0)) == divErr,
+        toString (try (0.0 / 0.0)) == divErr, toString (try (infinity / -0.0)) == divErr, toString (try (nan / 0.0)) == divErr,
+        toString (try (1.0 % 0.0)) == remErr, toString (try (1.0 % -0.0)) == remErr,
+        toString (try (0.0 % 0.0)) == remErr, toString (try (infinity % -0.0)) == remErr, toString (try (nan % 0.0)) == remErr
     ]
-    expect faults "/v/v/v/v/n%v%v%v%v%n"
 
 testCases [
     { name = "IEEE arithmetic preserves defined non-finite results", work = ieeeArithmeticCase },
@@ -252,16 +240,10 @@ absoluteTransportCase () =
 test "float absolute values survive return and aggregate transport" absoluteTransportCase
 
 integerAbsoluteCase () =
-    mut faults = ""
-    handle Arith
-        overflow op lhs rhs wrapped =>
-            checkAll "integer abs overflow payload" [op == "abs", lhs == -9223372036854775808, rhs == 0, wrapped == lhs]
-            faults := faults + op
-            19
     magnitude = abs
-    checkAll "integer abs function values retain explicit recovery" [
-        magnitude (-9223372036854775808) == 19,
-        applyAbsolute (abs, -9223372036854775808) == 19,
-        magnitude (-27) == 27, faults == "absabs"
+    checkAll "integer abs function values retain overflow faults" [
+        toString (try magnitude (-9223372036854775808)) == "Failure({ kind: Overflow })",
+        toString (try applyAbsolute (abs, -9223372036854775808)) == "Failure({ kind: Overflow })",
+        (try magnitude (-27) ?: 0) == 27
     ]
 test "integer absolute function values keep overflow recovery" integerAbsoluteCase

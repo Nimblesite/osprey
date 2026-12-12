@@ -115,4 +115,10 @@ function mutationCase() {
 
 // Run the complete state-transition scenario as one named test.
 
-test("handled mutation retains every counter transition", exactly(mutationCase));
+test("handled mutation retains every counter transition", () => {
+  const result = attempt(mutationCase);
+  switch (result.kind) {
+    case "success": return result.value;
+    case "failure": return expectTrue(false);
+  }
+});

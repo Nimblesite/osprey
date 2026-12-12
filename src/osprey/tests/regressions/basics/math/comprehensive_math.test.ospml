@@ -8,17 +8,14 @@ type Measurement =
 (** The fault an overflow records. *)
 overflowFault = "integer overflow"
 
-observed work =
-    mut fault = ""
-    handle Arith
-        overflow _ _ _ wrapped =>
-            fault := overflowFault
-            wrapped
-        remainderByZero _ =>
-            fault := "division by zero"
-            0
-    value = work ()
-    Measurement(value = value, fault = fault)
+observed work = match try work ()
+    Success value => Measurement(value = value, fault = "")
+    Failure error =>
+        why = match error.kind
+            Overflow => overflowFault
+            DivideByZero => "division by zero"
+            RemainderByZero => "division by zero"
+        Measurement(value = 0, fault = why)
 
 // Plain arithmetic with explicit observation policies and checked Result builtins.
 
@@ -79,12 +76,9 @@ print "=== Math Showcase ==="
 
 (** Result-preserving checked arithmetic in interpolation. *)
 age = 25
-exactArithmetic (\() =>
-    print "Next year: ${age + 1}")
-exactArithmetic (\() =>
-    print "Last year: ${age - 1}")
-exactArithmetic (\() =>
-    print "Double:    ${age * 2}")
+try (print "Next year: ${age + 1}") ?: expectTrue false
+try (print "Last year: ${age - 1}") ?: expectTrue false
+try (print "Double:    ${age * 2}") ?: expectTrue false
 // Modulo + isEven
 // Integer division: intDiv truncates toward zero (contrast Half = 12.5 above);
 // Zero division dispatches to the observation policy.
@@ -105,13 +99,10 @@ print "intDiv(INT64_MIN,-1): ${minimumDivision.fault}\nINT64_MIN % -1 = ${-92233
 (** Power, factorial, fibonacci *)
 n = 5
 m = 3
-exactArithmetic (\() =>
-    print "pow(5,2)   = ${power (n, 2)}")
-exactArithmetic (\() =>
-    print "pow(5,3)   = ${power (n, 3)}")
+try (print "pow(5,2)   = ${power (n, 2)}") ?: expectTrue false
+try (print "pow(5,3)   = ${power (n, 3)}") ?: expectTrue false
 print "fact(5)    = ${factorial n}\nfib(5)     = ${fibonacci n}"
-exactArithmetic (\() =>
-    print "complex    = ${complex (n, m)}")
+try (print "complex    = ${complex (n, m)}") ?: expectTrue false
 
 // Division — both branches
 showDiv (10, 2)
@@ -192,8 +183,8 @@ comprehensiveMathCase () =
         (abs ((0 - 5000000000) ) ) == 5000000000,
         overflowRejected,
         zeroDivisionRejected,
-        minimumAbs.fault == overflowFault, minimumAbs.value == -9223372036854775808,
-        minimumDivision.fault == overflowFault, minimumDivision.value == -9223372036854775808,
+        minimumAbs.fault == overflowFault, minimumAbs.value == 0,
+        minimumDivision.fault == overflowFault, minimumDivision.value == 0,
         boundedRandom,
         invalidRandomBound,
         random () >= 0,
@@ -205,4 +196,4 @@ comprehensiveMathCase () =
         eofInput
     ]
 
-test "math showcase produces checked deterministic state" (exactly comprehensiveMathCase)
+test "math showcase produces checked deterministic state" (\() => try comprehensiveMathCase () ?: expectTrue false)

@@ -31,11 +31,11 @@ fn forward(x) -> any = x
 fn forwardedHeap() = processAny(forward("dyn" + "amic"))
 
 print("Explicit any return type works\ngetDynamicValue() = ${getDynamicValue()}")
-exactArithmetic(fn() => print("processAnyValue(5) = ${processAnyValue(5)}"))
+try print("processAnyValue(5) = ${processAnyValue(5)}") ?: expectTrue(false)
 
 /// Test storing any values without auto-conversion
 let result1 = getDynamicValue()
-let result2 = exactArithmetic(fn() => processAnyValue(5))
+let result2 = try processAnyValue(5) ?: 0
 print("Any values stored without auto-conversion")
 
 /// Test getRegularArgumentPosition coverage
@@ -282,4 +282,4 @@ fn anyTypeBehaviorCase() = {
     ])
 }
 
-test("any values retain usable behavior across typed boundaries", exactly(anyTypeBehaviorCase))
+test("any values retain usable behavior across typed boundaries", fn() => try anyTypeBehaviorCase() ?: expectTrue(false))

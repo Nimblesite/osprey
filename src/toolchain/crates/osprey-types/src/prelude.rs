@@ -129,11 +129,13 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
     let gpu_wanted = wanted(&all.testing_gpu.names, &own, &uses);
     let reads_list = json_wanted || gpu_wanted || uses.names.contains(LIST_GET);
     let want = |unit: &Loaded| wanted(&unit.names, &own, &uses);
+    let testing_result_wanted = want(&all.testing_result);
     let checked_arith = CHECKED_ARITH.iter().any(|name| uses.names.contains(*name))
         || uses.names.contains(ARITH_EFFECT);
     let arith_fault_wanted = checked_arith
         || want(&all.arith_fault)
-        || (own.data.is_disjoint(&all.arith_fault.names.data) && uses.fallible_arith);
+        || (own.data.is_disjoint(&all.arith_fault.names.data)
+            && (uses.fallible_arith || gpu_wanted || testing_result_wanted));
     let units: Vec<&Loaded> = [
         (reads_list || want(&all.errors), &all.errors),
         (arith_fault_wanted, &all.arith_fault),
@@ -142,7 +144,7 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
         (signals_wanted, signals),
         (want(&all.testing), &all.testing),
         (gpu_wanted, &all.testing_gpu),
-        (want(&all.testing_result), &all.testing_result),
+        (testing_result_wanted, &all.testing_result),
         (discard_wanted, &all.result_option),
         (want(&all.testing_setup), &all.testing_setup),
         (want(&all.deadline), &all.deadline),

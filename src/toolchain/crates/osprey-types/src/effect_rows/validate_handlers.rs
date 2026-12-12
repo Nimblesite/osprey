@@ -39,6 +39,10 @@ pub(super) fn validate_handler_arms(
             errors.extend(crate::multiplicity::arm_errors(axis, effect, arm));
             let local = analyzer.handler_arm_env(effect, arm, body, *stage, scope, env);
             let row = analyzer.expression(&arm.body, scope, &local);
+            if row.diverges {
+                let place = format!("The handler arm `{effect}.{}`", arm.operation);
+                errors.push(TypeError::new(div_message(&place)).with_pos(arm.position));
+            }
             if stage.is_compile_time() && !row.runtime_builtins.is_empty() {
                 errors.push(
                     TypeError::new(format!(
@@ -75,7 +79,12 @@ pub(super) fn validate_handler_arms(
                 scope,
                 env,
             };
-            errors.extend(at.control_errors(&at.row(cleanup), *position, finally_message));
+            let row = at.row(cleanup);
+            if row.diverges {
+                errors
+                    .push(TypeError::new(div_message("The `finally` clause")).with_pos(*position));
+            }
+            errors.extend(at.control_errors(&row, *position, finally_message));
         }
         return;
     }
@@ -89,6 +98,9 @@ pub(super) fn validate_handler_arms(
         errors.extend(at.control_errors(&at.row(body), None, spawn_message));
     }
     for row in callback_rows(&at, expression) {
+        if row.diverges {
+            errors.push(TypeError::new(div_message("The C callback")));
+        }
         errors.extend(at.control_errors(&row, None, callback_message));
     }
     walk_children(expression, |child| {
@@ -167,6 +179,14 @@ fn invoked(at: &Crossing<'_, '_>, callback: &Expr) -> Option<Expr> {
         arguments: vec![Expr::Integer(0); arity],
         named_arguments: Vec::new(),
     })
+}
+
+/// Handler arms, `finally` and C callbacks must finish: none may carry `div`
+/// ([ERR-DEADLINE]).
+fn div_message(place: &str) -> String {
+    format!(
+        "{place} may run forever: Osprey cannot prove that the code it calls terminates. Move that work out of it, or call only code that terminates (an `extern` declared `![]`)."
+    )
 }
 
 fn finally_message(effect: &str, operation: &str) -> String {

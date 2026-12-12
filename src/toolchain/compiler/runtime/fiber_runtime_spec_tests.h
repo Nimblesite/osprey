@@ -1,4 +1,52 @@
 // Spec-driven permutations for fibers, included by fiber_runtime_tests.c
+// [ERR-DEADLINE] Keep the clock fixed until the body enters, so starting a
+// thread late cannot make a test pass without reaching the blocking operation.
+enum { DEADLINE_RECV, DEADLINE_SEND, DEADLINE_SELECT, DEADLINE_SELECT_BOUNDED };
+
+typedef struct {
+  void *channel;
+  int operation;
+} TimedChannel;
+
+static int64_t block_on_channel(void *raw) {
+  TimedChannel *test = raw;
+  atomic_store(&deadline_test_live_since, osprey_monotonic_millis());
+  if (test->operation == DEADLINE_SEND) {
+    assert(channel_send(test->channel, 82, 0) == 0);
+  } else if (test->operation == DEADLINE_RECV) {
+    (void)channel_recv(test->channel);
+  } else {
+    int64_t kind = 0, word = 0, received = 42;
+    int64_t timeout_ms = test->operation == DEADLINE_SELECT ? -1 : 1000;
+    assert(channel_select(1, &kind, &test->channel, &word, &received, timeout_ms) == 1);
+    assert(received == 42);
+  }
+  assert(fiber_deadline_reached());
+  return 17;
+}
+
+static void test_timed_channel_waits(void) {
+  for (unsigned sequential = 0; sequential < 2; sequential++) {
+    assert(fiber_set_deterministic_mode(sequential != 0) == 0);
+    for (int operation = DEADLINE_RECV; operation <= DEADLINE_SELECT_BOUNDED; operation++) {
+      TimedChannel test = {.channel = channel_create(1), .operation = operation};
+      assert(test.channel != NULL);
+      if (operation == DEADLINE_SEND) assert(channel_send(test.channel, 52, 0) == 1);
+      atomic_store(&deadline_test_tick, 20);
+      void *worker = fiber_spawn_env_timed(block_on_channel, &test, 0, 15, deadline_failure_value);
+      assert(worker != NULL && fiber_await(worker) == INT64_MIN);
+      assert(atomic_exchange(&deadline_test_live_since, -1) >= 0);
+      atomic_store(&deadline_test_tick, -1);
+      if (operation != DEADLINE_SEND) assert(channel_send(test.channel, 52, 0) == 1);
+      assert(channel_recv(test.channel) == 52);
+      const int64_t kind = 0, word = 0;
+      int64_t received = 0;
+      assert(channel_select(1, &kind, &test.channel, &word, &received, 0) == 1);
+    }
+  }
+  assert(fiber_set_deterministic_mode(false) == 0);
+}
+
 // (size budget): [CONCURRENCY-SPAWN-AWAIT] (every word, a pointer and a float
 // come back from every await), [CONCURRENCY-YIELD] (every word, in both
 // modes), [CONCURRENCY-SLEEP] (every sign and magnitude), [MEM-FIBER-ISOLATION]

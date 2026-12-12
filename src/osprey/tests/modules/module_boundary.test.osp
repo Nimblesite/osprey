@@ -67,10 +67,10 @@ fn crossModuleCase() = checkAll("cross-module consumption", [
     structuralEquals([Ledger::label(100), Ledger::label(0)], ["cents=110", "cents=0"])
 ])
 
-exactArithmetic(fn() => print("${Tax::add(100)} ${Tax::Rounding::down(13)} ${Tax::addRounded(37)} ${Ledger::label(200)}"))
+try print("${Tax::add(100)} ${Tax::Rounding::down(13)} ${Tax::addRounded(37)} ${Ledger::label(200)}") ?: expectTrue(false)
 
-exactTests([
-    { name: "module exports expose only marked items", work: exportedSurfaceCase },
-    { name: "nested plain modules nest their boundaries", work: nestedModuleCase },
-    { name: "modules consume each other through exports", work: crossModuleCase }
+testCases([
+    { name: "module exports expose only marked items", work: fn() => try exportedSurfaceCase() ?: expectTrue(false) },
+    { name: "nested plain modules nest their boundaries", work: fn() => try nestedModuleCase() ?: expectTrue(false) },
+    { name: "modules consume each other through exports", work: fn() => try crossModuleCase() ?: expectTrue(false) }
 ])

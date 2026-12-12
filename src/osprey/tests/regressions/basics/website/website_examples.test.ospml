@@ -17,10 +17,8 @@ print "Result: ${result}"
 age = 25
 score = 95
 print "Hello ${name}!"
-exactArithmetic (\() =>
-    print "Next year you'll be ${(age + 1) }")
-exactArithmetic (\() =>
-    print "Double score: ${(score * 2) }")
+try (print "Next year you'll be ${(age + 1) }") ?: expectTrue false
+try (print "Double score: ${(score * 2) }") ?: expectTrue false
 print "${name} (${age}) scored ${score}/100"
 
 analyzeNumber n = match n
@@ -31,10 +29,8 @@ square v = v * v
 print "Testing functions:\n${analyzeNumber 0}\n${analyzeNumber 42}\n${analyzeNumber 5}"
 
 xx = 5
-doubled = exactArithmetic (\() =>
-    double xx)
-squared = exactArithmetic (\() =>
-    square doubled)
+doubled = try double xx ?: 0
+squared = try square doubled ?: 0
 print "${xx} doubled is ${doubled}\n${doubled} squared is ${squared}"
 
 getGrade s = match s
@@ -45,16 +41,13 @@ getGrade s = match s
     _ => "Needs Improvement"
 print "Grade for 100: ${getGrade 100}\nGrade for 95: ${getGrade 95}\nGrade for 85: ${getGrade 85}\nGrade for 75: ${getGrade 75}\nGrade for 50: ${getGrade 50}"
 
-exactArithmetic (\() =>
-    5 |> double |> square |> print)
+try (5 |> double |> square |> print) ?: expectTrue false
 print "Range operations:"
 range 1 10 |> forEach print
 
 compute value = value * 2 
-fiber1 = exactArithmetic (\() =>
-    spawn (compute 5))
-fiber2 = exactArithmetic (\() =>
-    spawn (compute 10))
+fiber1 = spawn (try compute 5 ?: 0)
+fiber2 = spawn (try compute 10 ?: 0)
 print "Fiber 1 result: ${fiber1}\nFiber 2 result: ${fiber2}"
 job1 = yield 10
 print "Processed ${job1} items\n=== Fiber Example Complete ==="
@@ -62,7 +55,7 @@ print "Processed ${job1} items\n=== Fiber Example Complete ==="
 (** Verify the website helpers, pipelines, matches, and fiber result end to end. *)
 websiteExamplesCase () =
     pipedValue = square (double 5)
-    worker = spawn (compute 7)
+    worker = spawn (try compute 7 ?: 0)
     fiberValue = await worker
     checkAll "website example behavior" [
         double 21 == 42,
@@ -76,4 +69,4 @@ websiteExamplesCase () =
         fiberValue == 14
     ]
 
-test "website snippets produce their documented values" (exactly websiteExamplesCase)
+test "website snippets produce their documented values" (\() => try websiteExamplesCase () ?: expectTrue false)

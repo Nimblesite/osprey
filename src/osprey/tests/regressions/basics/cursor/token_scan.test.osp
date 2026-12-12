@@ -66,18 +66,17 @@ fn scanAll(s, i, acc) = match nextDigit(s, i) >= byteLength(s) {
 }
 
 /// Print one `label=value` line for a thunk-computed integer.
-fn report(label, compute) = print("${label}=${exactArithmetic(compute)}\n")
+fn report(label, compute) = print("${label}=${try compute() ?: 0}\n")
 
 /// ---- single token: "12345abc" stops at 'a' ----
 let mixed = "12345abc"
 report("byteLen", fn() => byteLength(mixed))
 report("scan", fn() => scanInt(mixed, 0, 0))             // 12345
 report("end", fn() => scanEnd(mixed, 0))                 // 5 (index of 'a')
-exactArithmetic(fn() => match byteAt(mixed, scanEnd(mixed, 0)) {        // proves we stopped at 'a'
+try (match byteAt(mixed, scanEnd(mixed, 0)) {        // proves we stopped at 'a'
     Success { value }   => print("stopByte=${value}\n")   // 97 == 'a'
     Failure { error: _ } => print("stopByte FAILED\n")
-}
-)
+}) ?: expectTrue(false)
 
 /// ---- digits-only token runs to end-of-input via the Error branch ----
 report("pure", fn() => scanInt("777", 0, 0))
@@ -93,7 +92,7 @@ report("emptyScan", fn() => scanInt("", 0, 0))
 
 /// ---- multi-token lexer over a delimited string ----
 let stream = "12,345-6789 0!42"
-let tokens = exactArithmetic(fn() => scanAll(stream, 0, List()))
+let tokens = try scanAll(stream, 0, List()) ?: List()
 print("tokenCount=${listLength(tokens)}\n")    // 5
 forEachList(tokens, print)                     // 12 345 6789 0 42
 
@@ -119,4 +118,4 @@ fn tokenScanCase() = {
     ])
 }
 
-test("token scanner finds every integer and boundary", exactly(tokenScanCase))
+test("token scanner finds every integer and boundary", fn() => try tokenScanCase() ?: expectTrue(false))

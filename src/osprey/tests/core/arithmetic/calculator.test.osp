@@ -1,22 +1,19 @@
-/// Adds two integers; the caller's `Arith` policy answers an overflow.
+/// Adds two integers; wrap calls in `try` to handle overflow as `Result<int, ArithFault>`.
 /// # Examples
 /// ```osprey
-/// let wrapping = handler Arith { overflow _ _ _ wrapped => wrapped }
-/// print("${wrapping(fn() => add(2, 3))}")
+/// print("${try add(2, 3) ?: 0}")
 /// ```
 /// ```output
 /// 5
 /// ```
 /// ```osprey
-/// let saturating = handler Arith { overflow _ _ _ _ => 9223372036854775807 }
-/// let total = saturating(fn() => add(1, 2))
+/// let total = try add(1, 2) ?: 0
 /// ```
 fn add(a, b) = a + b
 /// Doubles an integer for reusable pipeline stages.
 /// # Examples
 /// ```osprey
-/// let wrapping = handler Arith { overflow _ _ _ wrapped => wrapped }
-/// print("${wrapping(fn() => double(3))}")
+/// print("${try double(3) ?: 0}")
 /// ```
 /// ```output
 /// 6
@@ -70,19 +67,11 @@ fn patternCase() = {
     ])
 }
 
-/// Exact-value tests record any arithmetic fault as a failed assertion.
-let exactArithmetic = handler Arith {
-    overflow op _ _ wrapped => {
-        check("unexpected arithmetic overflow", "none", op)
-        wrapped
-    }
-}
-
 // Register the mixed arithmetic interaction.
-exactTests([
-    { name: "arithmetic composes across calls", work: additionCase },
+testCases([
+    { name: "arithmetic composes across calls", work: fn() => try additionCase() ?: expectTrue(false) },
     // Register the multi-stage pipeline interaction.
-    { name: "pipes and lambdas compose", work: pipelineCase },
+    { name: "pipes and lambdas compose", work: fn() => try pipelineCase() ?: expectTrue(false) },
     // Register the matching and rendering interaction.
-    { name: "matching, interpolation and calls interact", work: patternCase }
+    { name: "matching, interpolation and calls interact", work: fn() => try patternCase() ?: expectTrue(false) }
 ])

@@ -1,6 +1,6 @@
 /// Every small integer type: both ends of its range, each operator at its
-/// width, overflow through the one `Arith` policy, and each boxed journey — list,
-/// map, record, `Result`, `any`, closure and generic function.
+/// width, overflow through `try` and total wrapping helpers, and each boxed
+/// journey — list, map, record, `Result`, `any`, closure and generic function.
 /// Implements [TYPE-NUMERIC-SIZED], [TYPE-NUMERIC-LITERAL],
 /// [TYPE-NUMERIC-ARITH-WIDTH], [TYPE-NUMERIC-WORD], [BUILTIN-CONVERT-INT],
 /// [BUILTIN-TOTAL-ARITH] and [BUILTIN-BITWISE].
@@ -8,12 +8,6 @@
 type Packet = { tag: uint8, delta: int16, count: uint32, seq: int32 }
 
 type Holder<T> = { held: T }
-
-let wrapping = handler Arith {
-    overflow _ _ _ wrapped => wrapped
-    divideByZero _ _ => 0.0
-    remainderByZero _ => 0
-}
 
 let i8Low: int8 = -128
 let i8High: int8 = 127
@@ -36,14 +30,14 @@ fn twice(f, x) = f(f(x))
 fn shown4(a, b, c, d) = print("${a} ${b} ${c} ${d}")
 
 fn arithmetic() = {
-    shown4(i8High + 1, i8Low - 1, i8High * 2, -i8Low)
-    shown4(i16High + 1, i16Low - 1, i16High * 2, -i16Low)
-    shown4(i32High + 1, i32Low - 1, i32High * 2, -i32Low)
-    shown4(u8High + 1, u8Zero - 1, u8High * 2, -u8High)
-    print("${u16High + 1} ${u16High * 2}\n${u32High + 1} ${u32High * 2}\n${abs(i8Low)} ${abs(i16High)} ${abs(u8High)}")
+    shown4(try (i8High + 1), try (i8Low - 1), try (i8High * 2), try (-i8Low))
+    shown4(try (i16High + 1), try (i16Low - 1), try (i16High * 2), try (-i16Low))
+    shown4(try (i32High + 1), try (i32Low - 1), try (i32High * 2), try (-i32Low))
+    shown4(try (u8High + 1), try (u8Zero - 1), try (u8High * 2), try (-u8High))
+    print("${try (u16High + 1)} ${try (u16High * 2)}\n${try (u32High + 1)} ${try (u32High * 2)}\n${try abs(i8Low)} ${try abs(i16High)} ${try abs(u8High)}")
     shown4(u8High % 7, i8Low % 7, i8Low % -1, u32High % 10)
-    shown4(u8High % u8Zero, intDiv(i8Low, -1), intDiv(u8High, 2), intDiv(u8High, u8Zero))
-    print("${u8High / 2} ${i8Low / 2}\n${bump(32767)} ${bump(41)}")
+    shown4(try (u8High % u8Zero), try intDiv(i8Low, -1), try intDiv(u8High, 2), try intDiv(u8High, u8Zero))
+    print("${u8High / 2} ${i8Low / 2}\n${try bump(32767)} ${try bump(41)}")
 }
 
 fn totalHelpers() = {
@@ -74,7 +68,7 @@ fn comparisons() = {
 fn conversions() = {
     shown4(toInt(u8High), toInt(i8Low), toInt(u32High), toInt(i32Low))
     shown4(toInt16(i8Low), toInt32(u16High), toUint16(u8High), toUint32(u16High))
-    print("${toUint8(300)} ${toInt8(u8High)} ${toUint8(i8Low)} ${toUint32(-1)} ${toInt32(u32High)}\n${toInt8(100)} ${toUint8(255)} ${toFloat(u8High)} ${toFloat(i8Low)} ${toFloat(u32High)}\n${toInt(bitNot(u8Zero)) + 1}")
+    print("${try toUint8(300)} ${try toInt8(u8High)} ${try toUint8(i8Low)} ${try toUint32(-1)} ${try toInt32(u32High)}\n${toInt8(100)} ${toUint8(255)} ${toFloat(u8High)} ${toFloat(i8Low)} ${toFloat(u32High)}\n${toInt(bitNot(u8Zero)) + 1}")
 }
 
 /// Unwrap a `Result` and adjust its value, or answer with `fallback`.
@@ -85,19 +79,19 @@ fn unboxed(result, fallback, adjust) = match result {
 
 fn journeys() = {
     let small = [1, 200, u8High]
-    let first = unboxed(small[1], u8Zero, fn(value) => value + 100)
+    let first = unboxed(small[1], u8Zero, fn(value) => wrapAdd(value, 100))
     let negatives = [i8Low, -1, i8High]
-    let last = unboxed(negatives[0], i8High, fn(value) => value - 1)
+    let last = unboxed(negatives[0], i8High, fn(value) => wrapSub(value, 1))
     print("${first} ${last} ${length(small)}")
-    let total = foldList(small, u8Zero, fn(sum, x) => sum + x)
+    let total = foldList(small, u8Zero, fn(sum, x) => wrapAdd(sum, x))
     print("${total}")
     let held = Holder { held: u8High }
-    print("${held.held + 1}")
+    print("${wrapAdd(held.held, 1)}")
     let packet = Packet { tag: 250, delta: -32768, count: 4294967295, seq: 7 }
-    shown4(packet.tag + 10, packet.delta - 1, packet.count + 1, packet.seq * 2)
-    print("${identity(u8High) + 1} ${identity(i8Low) - 1}\n${twice(fn(x) => x + 200, u8Zero)}")
+    shown4(wrapAdd(packet.tag, 10), wrapSub(packet.delta, 1), wrapAdd(packet.count, 1), wrapMul(packet.seq, 2))
+    print("${wrapAdd(identity(u8High), 1)} ${wrapSub(identity(i8Low), 1)}\n${twice(fn(x) => wrapAdd(x, 200), u8Zero)}")
     let scores = Map() |> mapSet("low", u8Zero) |> mapSet("high", u8High)
-    let high = unboxed(scores["high"], u8Zero, fn(value) => value + 1)
+    let high = unboxed(scores["high"], u8Zero, fn(value) => wrapAdd(value, 1))
     print("${high}")
     let chosen = match length(small) > 1 {
         true => 7
@@ -107,51 +101,22 @@ fn journeys() = {
         3 => u8High
         _ => 5
     }
-    print("${chosen} ${joined + 1}")
+    print("${chosen} ${wrapAdd(joined, 1)}")
     let parsed: Result<uint8, string> = Success { value: 200 }
-    let unpacked = unboxed(parsed, u8Zero, fn(value) => value + 100)
+    let unpacked = unboxed(parsed, u8Zero, fn(value) => wrapAdd(value, 100))
     print("${unpacked}")
     let erased: any = u8High
     print("${erased}\n${1 + 2} ${identity(9) + 1}")
 }
 
-wrapping(arithmetic)
-wrapping(totalHelpers)
+arithmetic()
+totalHelpers()
 comparisons()
-wrapping(conversions)
-wrapping(journeys)
+try conversions() ?: print("unexpected")
+try journeys() ?: print("unexpected")
 
-/// Report one intercepted `Arith` failure, then answer with `fallback`.
-fn intercepted(label, detail, fallback) = {
-    print("${label} ${detail}")
-    fallback
-}
-
-fn strict(work) = {
-    handle Arith {
-        overflow op lhs rhs wrapped => intercepted("overflow", "${op} ${lhs} ${rhs} ${wrapped}", 99)
-        divideByZero op lhs => intercepted("zero", "${op} ${lhs}", 0.0)
-        remainderByZero lhs => intercepted("remainder", "${lhs}", 77)
-    }
-    work()
-}
-
-fn counting() = {
-    mut seen: uint8 = 250
-    handle Arith {
-        overflow _ _ _ wrapped => {
-            seen = seen + 10
-            wrapped
-        }
-    }
-    let moved = u8High + 2
-    print("${moved} ${seen}")
-}
-
-wrapping(counting)
-
-/// Print what `strict` answers for one intercepted computation.
-fn strictShown(work) = print("${strict(work)}")
+/// Print what `try` answers for one faulting computation.
+fn strictShown(work) = print("${try work()}")
 
 strictShown(fn() => u8High + 1)
 strictShown(fn() => i8Low - 1)

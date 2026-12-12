@@ -51,11 +51,11 @@ emptyTypedLiteralCase () =
         gpuSatisfies (toGpu (emptyRead), \uploaded8 => gpuSatisfies (fromGpu (uploaded8), \checked0 => listLength (checked0) == 0))
     ]
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
-exactTests [
-    { name = "runtime list values retain float and bool GPU element tags", work = listValueTagsCase },
-    { name = "fromGpu reads float and bool elements at their source types", work = fromGpuScalarCase },
-    { name = "repeated List and GpuBuffer crossings preserve scalar types", work = repeatedCrossingCase },
-    { name = "empty GPU literals retain contextual scalar types", work = emptyTypedLiteralCase }
+testCases [
+    { name = "runtime list values retain float and bool GPU element tags", work = \() => try listValueTagsCase () ?: expectTrue false },
+    { name = "fromGpu reads float and bool elements at their source types", work = \() => try fromGpuScalarCase () ?: expectTrue false },
+    { name = "repeated List and GpuBuffer crossings preserve scalar types", work = \() => try repeatedCrossingCase () ?: expectTrue false },
+    { name = "empty GPU literals retain contextual scalar types", work = \() => try emptyTypedLiteralCase () ?: expectTrue false }
 ]
 (** [FLOAT-IEEE-RESULTS]: host kernels obey the scalar arithmetic contract. *)
 squareScalar value = value * value
@@ -84,25 +84,16 @@ gpuOpError message = check ("GPU operation", "success", toString message)
 deviceFault (result, reason) = match result
     Success _ => false
     Failure message => contains(message, "kernel: ") && contains(message, reason)
+gpuFaulted (outcome, kindText, deviceText) = match outcome
+    Failure error => toString error.kind == kindText
+    Success inner => deviceFault(inner, deviceText)
 gpuFloatZeroCase () =
-    mut faults = ""
-    handle Arith
-        divideByZero op _ =>
-            faults := faults + op
-            0.25
     match toGpu ([1.0, 0.0, -1.0])
         Success input =>
-            quotients = gpuMap(input, divideZero)
-            remainders = gpuMap(input, remainderZero)
-            match gpuDevice () == "host"
-                true => checkAll "host GPU zero divisors use the enclosing policy" [
-                    gpuSatisfies(quotients, \q => gpuEquals(floatsSum(q), 0.75)),
-                    gpuSatisfies(remainders, \r => gpuEquals(floatsSum(r), 0.75)),
-                    faults == "///%%%"
-                ]
-                false => checkAll "host GPU zero divisors use the enclosing policy" [
-                    deviceFault(quotients, "division by zero"), deviceFault(remainders, "remainder by zero"), faults == ""
-                ]
+            checkAll "host and device GPU zero divisors report exact fault kinds" [
+                gpuFaulted (try gpuMap(input, divideZero), "DivideByZero", "division by zero"),
+                gpuFaulted (try gpuMap(input, remainderZero), "RemainderByZero", "remainder by zero")
+            ]
         Failure message => gpuOpError message
 
 testCases [
@@ -116,30 +107,17 @@ gpuAbsoluteCase () =
         Success value =>
             match gpuMap(value, abs)
                 Success floats =>
-                    mut faults = ""
-                    handle Arith
-                        overflow op lhs rhs wrapped =>
-                            checkAll "GPU abs overflow payload" [
-                                lhs == -9223372036854775808, rhs == 0, wrapped == lhs
-                            ]
-                            faults := faults + op
-                            17
                     match toGpu ([-9223372036854775808, -3, 4])
                         Success value =>
-                            match gpuMap(value, abs)
-                                Success integers =>
-                                    checkAll "GPU abs keeps float and integer callback contracts" [
-                                        absFloatsKept floats, gpuValueIs(integers, 0, 0, 17), gpuValueIs(integers, 1, 0, 3), gpuValueIs(integers, 2, 0, 4), faults == "abs"
-                                    ]
-                                Failure message => checkAll "GPU abs keeps float and integer callback contracts" [
-                                    absFloatsKept floats,
-                                    gpuDevice () != "host", contains(message, "integer overflow"), faults == "",
-                                    gpuSatisfies(toGpu([-3, 4]), \safe => gpuSatisfies(gpuMap(safe, abs), \integers => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
-                                ]
+                            checkAll "GPU abs keeps float and integer callback contracts" [
+                                absFloatsKept floats,
+                                gpuFaulted (try gpuMap(value, abs), "Overflow", "integer overflow"),
+                                gpuSatisfies(toGpu([-3, 4]), \safe => gpuSatisfies(gpuMap(safe, abs), \integers => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
+                            ]
                         Failure message => gpuOpError message
                 Failure message => gpuOpError message
         Failure message => gpuOpError message
-test "host GPU abs callbacks retain numeric types and recovery" gpuAbsoluteCase
+test "host GPU abs callbacks retain numeric types and recovery" (\() => try gpuAbsoluteCase () ?: expectTrue false)
 (** Shared element probes: per-width bit words behind one shape. *)
 gpuWordMatches (values, at, word, toBits) = gpuSatisfies(gpuGet(values, at), \x => toBits(x) == word)
 gpuNanAt (values, at) = gpuSatisfies(gpuGet(values, at), \x => x != x)
@@ -197,4 +175,4 @@ gpuBitRoundTripCase () =
                             remainder64Case(), remainder32Case(), remainder16Case(), floatDiv64Case(), floatDiv32Case(), floatDiv16Case(), sized32BitsCase(), sized16BitsCase(),
                             wordsRestored(restored, words, 0, 1)
                         ])))
-test "GPU bit conversion kernels preserve exact words" (exactly gpuBitRoundTripCase)
+test "GPU bit conversion kernels preserve exact words" (\() => try gpuBitRoundTripCase () ?: expectTrue false)

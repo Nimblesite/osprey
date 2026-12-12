@@ -128,7 +128,7 @@ report ("fromCodePoint", fromCodePointErr)
 reportOk ("codePointAt-whole", wholeCodePoint)
 
 // ---- division: error AND success on the same construct ----
-exactArithmetic (\() => report ("divide", divideResult (10, 0)))
+report ("divide", divideResult (10, 0))
 reportOk ("divide-ok", divideOk)
 
 (** ---- out-of-bounds list index ---- *)
@@ -209,10 +209,10 @@ oversizedPayloadCase () =
         length (toString (longSuccess ())) == ((length text + 9))
     ]
 
-exactTests [
-    { name = "numeric failures retain their reasons", work = numericErrorCase },
-    { name = "string failures retain their reasons", work = stringErrorCase },
-    { name = "cursor failures retain their reasons", work = cursorErrorCase },
-    { name = "collections fail safely and valid Results succeed", work = collectionAndSuccessCase },
-    { name = "toString sizes its buffer for the payload", work = oversizedPayloadCase }
+testCases [
+    { name = "numeric failures retain their reasons", work = \() => try numericErrorCase () ?: expectTrue false },
+    { name = "string failures retain their reasons", work = \() => try stringErrorCase () ?: expectTrue false },
+    { name = "cursor failures retain their reasons", work = \() => try cursorErrorCase () ?: expectTrue false },
+    { name = "collections fail safely and valid Results succeed", work = \() => try collectionAndSuccessCase () ?: expectTrue false },
+    { name = "toString sizes its buffer for the payload", work = \() => try oversizedPayloadCase () ?: expectTrue false }
 ]

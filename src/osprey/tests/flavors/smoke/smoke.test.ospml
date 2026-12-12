@@ -93,4 +93,4 @@ helloSmokeCase () =
         listLength (mapValues numberBuckets) == 2
     ]
 
-test "top-level binding and interpolation retain both hello lines" (exactly helloSmokeCase)
+test "top-level binding and interpolation retain both hello lines" (\() => try helloSmokeCase () ?: expectTrue false)

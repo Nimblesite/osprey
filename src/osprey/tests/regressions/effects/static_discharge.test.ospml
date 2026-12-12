@@ -53,12 +53,13 @@ pairTotal () =
 (** The inner partial handler discharges only `first`; `second` reaches the
     complementary outer handler. *)
 partialValue =
-    exactArithmetic (\() =>
+    tried = try
         handle Pair
             second => 22
         handle Pair
             first => 20
-        pairTotal ())
+        pairTotal ()
+    tried ?: 0
 
 (** [PATTERN-OR-BODY] A staged operation reads the payload of either variant. *)
 stagedPair input = match input
@@ -73,7 +74,7 @@ firstOnly () =
     enclosing static interpretation directly, through a helper called under the
     runtime handler, and through a helper installing that handler itself. *)
 stagedValue =
-    exactArithmetic (\() =>
+    tried = try
         handle static Pair
             first => 1
             second => 40
@@ -88,7 +89,8 @@ stagedValue =
         installer = firstOnly ()
         left = stagedPair (Success(value = 3))
         right = stagedPair (Failure(error = 9))
-        "${direct}|${helper}|${installer}|${left}|${right}")
+        "${direct}|${helper}|${installer}|${left}|${right}"
+    tried ?: ""
 
 effect Stash T
     (** Store `value` in the stash for a later `take`. *)
@@ -105,8 +107,8 @@ genericValue =
     storeText ()
     19
 
-test "inferred effect rows discharge only under matching handlers" (\() => exactArithmetic ((\() => checkAll "static discharge values" [
+test "inferred effect rows discharge only under matching handlers" (\() => checkAll "static discharge values" [
     structuralEquals [directValue, transitiveValue, callbackValue] [7, 11, 13],
     structuralEquals [delayedValue, partialValue, genericValue] [17, 42, 19],
     stagedValue == "42|42|42|43|49"
-])))
+])

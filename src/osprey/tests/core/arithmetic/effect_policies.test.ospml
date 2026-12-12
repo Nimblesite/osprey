@@ -41,37 +41,15 @@ assertRendered ("effect policy may deliberately recover from known overflow", (\
 assertRendered ("healthy arithmetic never invokes the recovery decision", (\() => recoverWith (19, 23, 7)), "Success(42)")
 
 (** #230: preserve the mathematical answer in a wider numeric representation. *)
-maskedSquare x =
-    mut answer = 0.0
-    mut overflowed = false
-    handle Arith
-        overflow op lhs rhs wrapped =>
-            checkAll "square overflow payload" [op == "*", lhs == 4000000000, rhs == 4000000000, wrapped == -2446744073709551616]
-            overflowed := true
-            answer := toFloat lhs * toFloat rhs
-            wrapped
-    narrow = x * x
-    match overflowed
-        true => answer
-        false => toFloat narrow
+maskedSquare x = match try (x * x)
+    Success value => toFloat value
+    Failure error => match error.kind
+        Overflow => toFloat x * toFloat x
+        DivideByZero => 0.0
+        RemainderByZero => 0.0
 
 test "masked square preserves the mathematical answer" (\() =>
     expect (maskedSquare 4000000000) 16000000000000000000.0)
-
-(** Runs `work` under a policy that counts overflows and keeps the wrapped
-    value, then asserts the exact fault count. *)
-countingTotal (work, expected) =
-    mut faults = 0
-    handle Arith
-        overflow _ _ _ wrapped =>
-            faults := wrapAdd faults 1
-            wrapped
-    total = work ()
-    expect faults expected
-    total
-
-(** The wrapped total of `work` after exactly two counted overflow faults. *)
-wrappingTotal work = countingTotal (work, 2)
 
 posting i = match i == 0
     true => 1
@@ -82,7 +60,7 @@ foldPostings () =
     postings |> fold 9223372036854775807 (\(a, b) => a + b)
 
 test "overflow must not reset the fold accumulator" (\() =>
-    expect (wrappingTotal foldPostings) 9223372036854775807)
+    expectError (try foldPostings ()) (ArithFault(kind = Overflow)))
 
 ledgerPostings () =
     balance = 9000000000000000000
@@ -91,7 +69,7 @@ ledgerPostings () =
     credited - 2000000000000000000
 
 test "overflow must not make a ledger deposit vanish" (\() =>
-    expect (wrappingTotal ledgerPostings) 8000000000000000000)
+    expectError (try ledgerPostings ()) (ArithFault(kind = Overflow)))
 
 (** #163's intentional signature is checked in both flavors in
     `redundant_annotations.rs`; the corpus keeps the same value assertions. *)
@@ -99,12 +77,10 @@ inferredSum (a, b) = a + b
 annotatedSum (a, b) = a + b
 
 annotationParity () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
     checkAll "annotation preserves arithmetic values" [
-        inferredSum (20, 22) == annotatedSum (20, 22),
-        inferredSum (9223372036854775807, 1) == -9223372036854775808,
-        annotatedSum (9223372036854775807, 1) == -9223372036854775808
+        (try inferredSum (20, 22) ?: 0) == (try annotatedSum (20, 22) ?: 0),
+        toString (try inferredSum (9223372036854775807, 1)) == "Failure({ kind: Overflow })",
+        toString (try annotatedSum (9223372036854775807, 1)) == "Failure({ kind: Overflow })"
     ]
 
 test "arithmetic return annotation preserves output" annotationParity
@@ -135,12 +111,10 @@ literalDivisors x =
 test "nonzero literal divisors need no policy" (\() => literalDivisors (-9223372036854775808))
 
 outerRecovery () =
-    nested = \() =>
-        inner = handler Arith
-            overflow _ lhs rhs _ => lhs + rhs - 1
-        inner (\() => inferredSum (9223372036854775807, 1))
-    answer = countingTotal (nested, 2)
-    checkAll "recovery executes outside its own installation" [answer == 9223372036854775807]
+    answer = match try inferredSum (9223372036854775807, 1)
+        Success value => Success(value = value)
+        Failure _ => try inferredSum (9223372036854775807, 1)
+    expectError answer (ArithFault(kind = Overflow))
 
 test "recovery arithmetic forwards to the outer policy" outerRecovery
 
@@ -172,21 +146,22 @@ test "direct handler calls preserve Result operation values" resultRelay
     target: the arm records the fault and answers, a second handler reads the
     record, and the loop ends at its next boundary. *)
 effect Halt
-    stopped : Unit => bool
+    step : Unit => Unit
 
-frames (n, last) = match (perform Halt.stopped () == false) && (n < 5)
-    true => frames (n + 1, 9223372036854775807 + n)
+frames (n, last) = match n < 5
+    true =>
+        perform Halt.step ()
+        frames (n + 1, 9223372036854775807 + n)
     false => "${n} frames, last ${last}"
 
 haltOnFault () =
-    mut fault = ""
+    mut count = 0
     handle Halt
-        stopped => fault != ""
-    handle Arith
-        overflow op lhs rhs _ =>
-            fault := "${lhs} ${op} ${rhs}"
-            0
-    ran = frames (0, 0)
-    checkAll "a recorded fault stops the loop at its next boundary" [ran == "2 frames, last 0", fault == "9223372036854775807 + 1"]
+        step => count := wrapAdd count 1
+    outcome = try frames (0, 0)
+    checkAll "an arithmetic fault aborts the loop immediately" [
+        toString outcome == "Failure({ kind: Overflow })",
+        count == 2
+    ]
 
 test "a recorded fault stops a loop at its next boundary" haltOnFault

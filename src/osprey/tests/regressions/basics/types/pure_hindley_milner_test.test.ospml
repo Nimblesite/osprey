@@ -32,8 +32,7 @@ boolId = identity true
 print "identity(42) = ${intId}, identity(\"test\") = ${stringId}, identity(true) = ${toString boolId}"
 
 (** Test arithmetic inference *)
-addValue = exactArithmetic (\() =>
-    add (10, 20))
+addValue = try add (10, 20) ?: 0
 concatResult = concat ("hello", "world")
 negateResult = negate false
 
@@ -70,8 +69,7 @@ combine c = join [c.value, c.label] ""
 numPoint = Point(x = 3, y = 4)
 textContainer = Container(value = "hello", label = "world")
 
-dist = exactArithmetic (\() =>
-    distance numPoint)
+dist = try distance numPoint ?: 0
 combined = combine textContainer
 
 // Test 6: Higher-order functions with HM inference
@@ -169,8 +167,7 @@ typeTest1 x = x * 2
 typeTest2 s = join [s, s] ""
 typeTest3 b = !b
 
-typeResult1 = exactArithmetic (\() =>
-    typeTest1 21)
+typeResult1 = try typeTest1 21 ?: 0
 typeResult2 = typeTest2 "hi"
 typeResult3 = typeTest3 false
 
@@ -220,4 +217,4 @@ inferredBehaviorCase () =
         pick ("left", "right") == "left"
     ]
 
-test "inference preserves polymorphism and derived values" (exactly inferredBehaviorCase)
+test "inference preserves polymorphism and derived values" (\() => try inferredBehaviorCase () ?: expectTrue false)

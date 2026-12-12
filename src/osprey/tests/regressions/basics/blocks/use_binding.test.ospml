@@ -126,7 +126,7 @@ resultHelpersSummary () =
     emptyOpt = None
     "${toString kept}/${toString fallback}/${someOpt}/${noneOpt}/${mappedOk}/${mappedErr}/${directOpt}/${showOption emptyOpt}"
 
-exactArithmetic (\() => print "one: ${shown (one 9)} | ${shown (one 1)}\ntwo: ${shown (two 9)} | ${shown (two 1)} | ${shown (two 2)}\neight ok: ${shown (eight 99)}\neight fails: ${everyFailure (eight, [1, 2, 3, 4, 5, 6, 7, 8])}\ntwelve ok: ${shown (twelve 99)}\ntwelve fails: ${everyFailure (twelve, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}\nguards: ${shown (guarded 5)} | ${shown (guarded 2)} | ${shown (guarded 4)}\nframed: ${framed 1} | ${framed 3}\narms: ${shown (byKind ("chain", 4))} | ${shown (byKind ("chain", 0))} | ${shown (byKind ("other", 1))}\nlambdas: ${toString (lifted ())}\nhandler: ${audit ()}\nhelpers: ${resultHelpersSummary ()}")
+try (print "one: ${shown (one 9)} | ${shown (one 1)}\ntwo: ${shown (two 9)} | ${shown (two 1)} | ${shown (two 2)}\neight ok: ${shown (eight 99)}\neight fails: ${everyFailure (eight, [1, 2, 3, 4, 5, 6, 7, 8])}\ntwelve ok: ${shown (twelve 99)}\ntwelve fails: ${everyFailure (twelve, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12])}\nguards: ${shown (guarded 5)} | ${shown (guarded 2)} | ${shown (guarded 4)}\nframed: ${framed 1} | ${framed 3}\narms: ${shown (byKind ("chain", 4))} | ${shown (byKind ("chain", 0))} | ${shown (byKind ("other", 1))}\nlambdas: ${toString (lifted ())}\nhandler: ${audit ()}\nhelpers: ${resultHelpersSummary ()}") ?: expectTrue false
 
 (** [LEX-USE-ARROW] Outside a `use` head, `x<-1` still reads as `x < -1`. *)
 belowMinusOne x = x<-1
@@ -147,4 +147,4 @@ useBindingCase () = checkAll "use binding chains" [
     !(belowMinusOne 3)
 ]
 
-test "use flattens chains of every length and passes each Error through unchanged" (exactly useBindingCase)
+test "use flattens chains of every length and passes each Error through unchanged" (\() => try useBindingCase () ?: expectTrue false)

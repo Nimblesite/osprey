@@ -1,0 +1,18 @@
+// [ERR-DEADLINE] Handler arms, `finally` and C callbacks reject `div`: each
+// calls `slowC`, an `extern` with no `![]` totality declaration, so Osprey
+// cannot prove it terminates. Declaring `slowC` `![]` would be accepted.
+extern fn slowC() -> int
+
+extern fn register_callback(callback: fn(int) -> int, token: int) -> int ![]
+
+effect Ask { ask: fn() -> int }
+
+fn slowly(n: int) -> int = wrapAdd(n, slowC())
+
+fn main() = {
+    handle Ask {
+        ask => slowC()
+        finally => print("closed ${toString(slowC())}")
+    }
+    print("${perform Ask.ask()} ${register_callback(slowly, 1)}")
+}

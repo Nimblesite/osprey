@@ -22,7 +22,7 @@ let sentinel = (0 - 99)
 // Every arm resumes; audit lines run as continuations unwind.
 print("=== recovering handler: resume every step, drive to completion ===")
 mut counter = 0
-let recovered = exactArithmetic(fn() => {
+let recovered = try {
     handle Step {
         run x => {
             let stepNo = counter + 1 
@@ -33,11 +33,11 @@ let recovered = exactArithmetic(fn() => {
         }
     }
     pipeline()
-})
+} ?: 0
 // Returning at step 2 aborts the suspended computation.
 print("recovered result=" + toString(recovered) + "\n=== stopping handler: step 2 stops the pipeline, then step 1 handler finishes ===")
 mut counter2 = 0
-let aborted = exactArithmetic(fn() => {
+let aborted = try {
     handle Step {
         run x => {
             let stepNo = counter2 + 1 
@@ -57,8 +57,7 @@ let aborted = exactArithmetic(fn() => {
         }
     }
     pipeline()
-}
-)
+} ?: 0
 print("aborted result=" + toString(aborted))
 
 /// A BRANCH of a resuming arm that returns without resuming abandons the
@@ -87,7 +86,7 @@ fn mixedPipeline() !Mixed = {
     "unreached ${scaled} ${stopped}"
 }
 
-let stoppedAnswer = exactArithmetic(fn() => {
+let stoppedAnswer = try {
     handle Mixed {
         scale x => resume((x * 2) )
         stop => match true {
@@ -96,7 +95,7 @@ let stoppedAnswer = exactArithmetic(fn() => {
         }
     }
     mixedPipeline()
-})
+} ?: ""
 
 print("mixed answer: ${stoppedAnswer}")
 
@@ -244,11 +243,11 @@ print("bottoms: ${toString(bottoms)}")
 
 // Verifies both continuation policies and their exact operation counts.
 
-test("resuming completes while returning aborts the pipeline", fn() => exactArithmetic(fn() => checkAll("abort versus resume state", [
+test("resuming completes while returning aborts the pipeline", fn() => checkAll("abort versus resume state", [
     structuralEquals([recovered, counter, counter2], [60, 3, 2]),
     aborted == sentinel,
     recovered != aborted,
     stoppedAnswer == "stopped",
     halting(7) == "halted 7",
     structuralEquals(bottoms, ["refused sum 3", "refused max 4", "refused name 5", "value positive 6", "refused negative -1", "refused list 7", "refused pinned 8", "value 9", "refused inferred -2"])
-])))
+]))

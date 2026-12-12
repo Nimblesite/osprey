@@ -1,0 +1,18 @@
+// osprey: flavor=ml
+// [ERR-DEADLINE] The ML twin of `div_rejected_in_arms_finally_callbacks.ospo`:
+// an arm, a `finally` and a C callback that call the non-total `slowC`.
+extern slowC -> int
+
+extern register_callback (callback : int -> int) (token : int) -> int ![]
+
+effect Ask
+    ask : Unit => int
+
+slowly : int -> int
+slowly n = wrapAdd n (slowC ())
+
+main () =
+    handle Ask
+        ask => slowC ()
+        finally => print "closed ${toString (slowC ())}"
+    print "${perform Ask.ask ()} ${register_callback slowly 1}"

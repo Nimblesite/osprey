@@ -77,19 +77,19 @@ advance (seg, rest, sep) =
     processAll (drop rest ((sep + 1) ))
 
 print "=== key=value config parser ===\nParsing well-formed 'host=localhost;port=8080;tls=true':"
-good = exactArithmetic (\() =>
-    processAll "host=localhost;port=8080;tls=true")
+good = try processAll "host=localhost;port=8080;tls=true" ?: 0
 
 print "Parsing with a malformed entry 'a=1;bad_entry_no_equals;c=3':"
-mixed = exactArithmetic (\() =>
-    processAll "a=1;bad_entry_no_equals;c=3")
+mixed = try processAll "a=1;bad_entry_no_equals;c=3" ?: 0
 
 // Direct error-path proof: a lone malformed entry yields an Error payload.
 print "Direct parsePair on 'bad_entry_no_equals':"
-exactArithmetic (\() =>
-    match parsePair entryWithoutEquals
-        Success value => print "  unexpected ${value}"
-        Failure message => print "  rejected: ${message}")
+_ =
+    outcome = try
+        match parsePair entryWithoutEquals
+            Success value => print "  unexpected ${value}"
+            Failure message => print "  rejected: ${message}"
+    outcome ?: expectTrue false
 
 (** Cursor proof: findEq returns the byte index of '=' for a good entry,
     and the sentinel for a malformed one. ML's interpolation lexer can't
@@ -97,11 +97,9 @@ exactArithmetic (\() =>
     whose argument is a string literal is hoisted into a binding first; the
     temp collapses in codegen to the same IR the Default flavor emits for the
     inline `${findEq("port=8080", 0)}` form. *)
-portEq = exactArithmetic (\() =>
-    findEq ("port=8080", 0))
+portEq = try findEq ("port=8080", 0) ?: 0
 print "findEq('port=8080') = ${portEq}"
-badEq = exactArithmetic (\() =>
-    findEq (entryWithoutEquals, 0))
+badEq = try findEq (entryWithoutEquals, 0) ?: 0
 print "findEq('bad_entry_no_equals') = ${badEq}\n=== parser complete ==="
 
 (** Confirm a successful pair carries the complete key/value rendering. *)
@@ -128,4 +126,4 @@ keyValueParserCase () =
         pairIsRejected entryWithoutEquals
     ]
 
-test "cursor parser preserves values and rejection reasons" (exactly keyValueParserCase)
+test "cursor parser preserves values and rejection reasons" (\() => try keyValueParserCase () ?: expectTrue false)

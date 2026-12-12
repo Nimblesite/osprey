@@ -1,4 +1,4 @@
-// Every original case now checks both the value and the complete ordered fault payloads.
+// Boundary arithmetic checks both exact results and sealed `ArithFault` kinds.
 
 (** Boundary operands cross a function call so runtime dispatch is exercised. *)
 runtimeValue n = n
@@ -13,14 +13,14 @@ maxRestored delta = maxMinus delta + delta
 maxThenOverflow delta = maxRestored delta + 1
 minPlus delta = minValue () + delta
 
-(** The one fault the intermediate overflow raises for every delta. *)
-maxOverflowFault = "overflow(+,9223372036854775807,1,-9223372036854775808);"
-
 (** The text a faulted checked op renders as, which the overflow cases assert on. *)
 integerOverflowText = "Failure({ kind: Overflow })"
 
-(** A test body that checks `work` through `faultsAre` and the faults it must raise. *)
-checking (work, expected, wantedFaults) = \() => faultsAre (work, expected, wantedFaults)
+(** A test body asserting `try work()` succeeds with `expected`. *)
+checkingValue (work, expected) = \() => expect (try work ()) (Success(value = expected))
+
+(** A test body asserting `try work()` aborts with `ArithFault { kind: expectedKind }`. *)
+checkingFault (work, expectedKind) = \() => expectError (try work ()) (ArithFault(kind = expectedKind))
 
 (** A delta and the two boundary results that move with it. *)
 type DeltaCase =
@@ -56,10 +56,10 @@ caseSuffix n = match n < 10
 deltaSweep () =
     _ = forEachList (deltaCases ()) (\row =>
         suffix = caseSuffix row.delta
-        test "maximum minus delta ${suffix}" (checking ((\() => maxMinus row.delta), row.minus, ""))
-        test "maximum restored after subtraction ${suffix}" (checking ((\() => maxRestored row.delta), maxValue (), ""))
-        test "maximum intermediate then overflow ${suffix}" (checking ((\() => maxThenOverflow row.delta), -9223372036854775808, maxOverflowFault))
-        test "minimum plus delta ${suffix}" (checking ((\() => minPlus row.delta), row.plus, "")))
+        test "maximum minus delta ${suffix}" (checkingValue ((\() => maxMinus row.delta), row.minus))
+        test "maximum restored after subtraction ${suffix}" (checkingValue ((\() => maxRestored row.delta), maxValue ()))
+        test "maximum intermediate then overflow ${suffix}" (checkingFault ((\() => maxThenOverflow row.delta), Overflow))
+        test "minimum plus delta ${suffix}" (checkingValue ((\() => minPlus row.delta), row.plus)))
 
 (** Emits the division- and remainder-by-zero tests for one zero divisor. *)
 zeroDivisorRows (suffix, divided, remainder) =
@@ -70,34 +70,34 @@ zeroDivisorRows (suffix, divided, remainder) =
 intZeroDivisorSweep () =
     _ = forEachList (toList (range 1 6)) (\k =>
         numerator = satMul k 37
-        zeroDivisorRows (caseSuffix k, checking ((\() => numerator / 0), -0.5, "zero(/,${toString numerator}.0);"), checking ((\() => numerator % 0), 0, "remainder(${toString numerator});")))
+        zeroDivisorRows (caseSuffix k, checkingFault ((\() => numerator / 0), DivideByZero), checkingFault ((\() => numerator % 0), RemainderByZero)))
 
 (** Float divisors 6.5..10.5 divided and remainded by a zero literal. *)
 floatZeroDivisorSweep () =
     divisors = [6.5, 7.5, 8.5, 9.5, 10.5]
     _ = forEachList (toList (range 0 5)) (\k =>
         divisor = listGet divisors k ?: 0.0
-        zeroDivisorRows (caseSuffix (satAdd k 6), checking ((\() => divisor / 0.0), -0.5, "zero(/,${toString divisor});"), checking ((\() => divisor % 0.0), -0.5, "zero(%,${toString divisor});")))
+        zeroDivisorRows (caseSuffix (satAdd k 6), checkingFault ((\() => divisor / 0.0), DivideByZero), checkingFault ((\() => divisor % 0.0), RemainderByZero)))
 
 (** checked* renders through `toString`, so its exact Result text is asserted. *)
-assertRendered (label, work, expected) = test label (checking ((\() => toString (work ())), expected, ""))
+assertRendered (label, work, expected) = test label (checkingValue ((\() => toString (work ())), expected))
 
 deltaSweep ()
 intZeroDivisorSweep ()
 floatZeroDivisorSweep ()
 
-test "maximum plus one overflows" (checking ((\() => maxValue () + 1), -9223372036854775808, maxOverflowFault))
-test "maximum times two overflows" (checking ((\() => maxValue () * 2), -2, "overflow(*,9223372036854775807,2,-2);"))
-test "square above signed root overflows" (checking ((\() => (runtimeValue 3037000500) * (runtimeValue 3037000500)), -9223372036709301616, "overflow(*,3037000500,3037000500,-9223372036709301616);"))
-test "minimum minus one overflows" (checking ((\() => minValue () - 1), 9223372036854775807, "overflow(-,-9223372036854775808,1,9223372036854775807);"))
-test "minimum times negative one overflows" (checking ((\() => minValue () * -(1)), -9223372036854775808, "overflow(*,-9223372036854775808,-1,-9223372036854775808);"))
-test "negating minimum overflows" (checking ((\() => -(minValue ())), -9223372036854775808, "overflow(neg,-9223372036854775808,0,-9223372036854775808);"))
-test "absolute minimum overflows" (checking ((\() => (abs (minValue ()))), -9223372036854775808, "overflow(abs,-9223372036854775808,0,-9223372036854775808);"))
-test "minimum remainder negative one is representable" (checking ((\() => minValue () % -(1)), 0, ""))
-test "minimum remainder one is zero" (checking ((\() => minValue () % 1), 0, ""))
-test "minimum float division by negative one is finite" (checking ((\() => minValue () / -(1)), 9223372036854775808.0, ""))
-test "integer division minimum by negative one overflows" (checking ((\() => (intDiv (minValue ()) ((0 - 1)))), -9223372036854775808, "overflow(intDiv,-9223372036854775808,-1,-9223372036854775808);"))
-test "integer division minimum by one succeeds" (checking ((\() => (intDiv (minValue ()) (1))), -9223372036854775808, ""))
+test "maximum plus one overflows" (checkingFault ((\() => maxValue () + 1), Overflow))
+test "maximum times two overflows" (checkingFault ((\() => maxValue () * 2), Overflow))
+test "square above signed root overflows" (checkingFault ((\() => (runtimeValue 3037000500) * (runtimeValue 3037000500)), Overflow))
+test "minimum minus one overflows" (checkingFault ((\() => minValue () - 1), Overflow))
+test "minimum times negative one overflows" (checkingFault ((\() => minValue () * -(1)), Overflow))
+test "negating minimum overflows" (checkingFault ((\() => -(minValue ())), Overflow))
+test "absolute minimum overflows" (checkingFault ((\() => (abs (minValue ()))), Overflow))
+test "minimum remainder negative one is representable" (checkingValue ((\() => minValue () % -(1)), 0))
+test "minimum remainder one is zero" (checkingValue ((\() => minValue () % 1), 0))
+test "minimum float division by negative one is finite" (checkingValue ((\() => minValue () / -(1)), 9223372036854775808.0))
+test "integer division minimum by negative one overflows" (checkingFault ((\() => (intDiv (minValue ()) ((0 - 1)))), Overflow))
+test "integer division minimum by one succeeds" (checkingValue ((\() => (intDiv (minValue ()) (1))), -9223372036854775808))
 
 assertRendered ("checkedAdd success", (\() => checkedAdd 2 3), "Success(5)")
 assertRendered ("checkedSub negative success", (\() => checkedSub 2 3), "Success(-1)")

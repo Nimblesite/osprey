@@ -36,7 +36,7 @@ let bytes = byteLength(s)
 print("=== UTF-8 codepoint walk ===\nstring    = ${s}\nbyteLength = ${bytes}")
 
 /// Walk every codepoint, printing each scalar value as we advance the cursor.
-let total = exactArithmetic(fn() => walk(s, 0, 0))
+let total = try walk(s, 0, 0) ?: 0
 print("codepoints = ${total}")
 
 /// PROOF: a multi-script string holds fewer codepoints than UTF-8 bytes.
@@ -86,4 +86,4 @@ fn utf8WalkCase() = {
     ])
 }
 
-test("UTF-8 walker advances only on scalar boundaries", exactly(utf8WalkCase))
+test("UTF-8 walker advances only on scalar boundaries", fn() => try utf8WalkCase() ?: expectTrue(false))

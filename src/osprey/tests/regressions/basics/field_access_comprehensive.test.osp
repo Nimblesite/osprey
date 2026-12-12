@@ -19,7 +19,7 @@ let user = User { id: 42, active: true }
 print("User ID: ${user.id}\nUser active: ${match user.active { true => 1 false => 0 }}\n\nTest 3 - Field access in arithmetic:")
 let rect = Rectangle { width: 10, height: 5 }
 print("Rectangle width: ${rect.width}\nRectangle height: ${rect.height}")
-let area = exactArithmetic(fn() => rect.width * rect.height)
+let area = try (rect.width * rect.height) ?: 0
 
 // Test 4 - Field access in conditionals
 print("Area: ${area}\n\nTest 4 - Field access in conditionals:")
@@ -41,9 +41,9 @@ let movedPoint = point { x: 100, y: 200 }
 // Test 6 - Complex expressions with field access
 print("Updated point: (${movedPoint.x}, ${movedPoint.y})\nOriginal point unchanged: (${point.x}, ${point.y})\n\nTest 6 - Complex expressions with field access:")
 fn calculateArea(r) = r.width * r.height
-let perimeter = exactArithmetic(fn() => 2 * (rect.width + rect.height))
-let manhattanDistance = exactArithmetic(fn() => point.x + point.y)
-let calculatedArea = exactArithmetic(fn() => calculateArea(rect))
+let perimeter = try (2 * (rect.width + rect.height)) ?: 0
+let manhattanDistance = try (point.x + point.y) ?: 0
+let calculatedArea = try calculateArea(rect) ?: 0
 
 print("Rectangle perimeter: ${perimeter}\nManhattan distance from origin: ${manhattanDistance}\nCalculated area using function: ${calculatedArea}\n\n=== COMPREHENSIVE FIELD ACCESS TEST COMPLETE ===")
 
@@ -71,4 +71,4 @@ fn fieldAccessCase() = {
     ])
 }
 
-test("field access feeds expressions without mutating records", exactly(fieldAccessCase))
+test("field access feeds expressions without mutating records", fn() => try fieldAccessCase() ?: expectTrue(false))

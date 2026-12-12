@@ -152,16 +152,16 @@ fn recursionCase() = {
 
 // Register the closure capture scenario.
 
-exactTests([
-    { name: "closures retain independent captured state", work: closuresCase },
+testCases([
+    { name: "closures retain independent captured state", work: fn() => try closuresCase() ?: expectTrue(false) },
     // Register the partial-application scenario.
-    { name: "partial application retains every curried golden", work: curryPartialCase },
+    { name: "partial application retains every curried golden", work: fn() => try curryPartialCase() ?: expectTrue(false) },
     // Register the higher-order function scenario.
-    { name: "higher-order functions retain every application golden", work: higherOrderCase },
+    { name: "higher-order functions retain every application golden", work: fn() => try higherOrderCase() ?: expectTrue(false) },
     // Register the nested-call scenario.
-    { name: "nested calls retain evaluation structure", work: nestedCallsCase },
+    { name: "nested calls retain evaluation structure", work: fn() => try nestedCallsCase() ?: expectTrue(false) },
     // Register the recursive-sum scenario.
-    { name: "recursion retains base and recursive branches", work: recursionCase }
+    { name: "recursion retains base and recursive branches", work: fn() => try recursionCase() ?: expectTrue(false) }
 ])
 
 /// Identity as a GENERIC definition — no single concrete ABI, so it exists
@@ -257,4 +257,4 @@ fn genericValueCase() = {
 }
 
 // Register the file-scope generic function value scenario.
-test("file-scope generic function values resolve by name", exactly(genericValueCase))
+test("file-scope generic function values resolve by name", fn() => try genericValueCase() ?: expectTrue(false))

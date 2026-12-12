@@ -73,10 +73,10 @@ fn receiptInteraction() = {
 
 // Register the catalog lookup interaction.
 
-exactTests([
-    { name: "catalogue lookup drives prices and fallbacks", work: catalogueInteraction },
+testCases([
+    { name: "catalogue lookup drives prices and fallbacks", work: fn() => try catalogueInteraction() ?: expectTrue(false) },
     // Register the pricing-policy interaction.
-    { name: "pricing combines maps, matches, Results and arithmetic", work: pricingInteraction },
+    { name: "pricing combines maps, matches, Results and arithmetic", work: fn() => try pricingInteraction() ?: expectTrue(false) },
     // Register the complete receipt workflow.
-    { name: "receipts compose normalization, totals and pipelines", work: receiptInteraction }
+    { name: "receipts compose normalization, totals and pipelines", work: fn() => try receiptInteraction() ?: expectTrue(false) }
 ])

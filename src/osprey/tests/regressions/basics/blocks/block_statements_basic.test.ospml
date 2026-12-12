@@ -21,8 +21,7 @@ mapProductBlock () =
     factor = (config["factor"] ?: 1)
     m = x * factor
     m
-r2 = exactArithmetic (\() =>
-    mapProductBlock ())
+r2 = try mapProductBlock () ?: 0
 print "2 map factor*base: ${r2}"
 
 (** --- 3. Nested blocks with shadowing --- *)
@@ -37,8 +36,7 @@ shadowedBlock () =
         m
     s = outer + inner
     s
-r3 = exactArithmetic (\() =>
-    shadowedBlock ())
+r3 = try shadowedBlock () ?: 0
 print "3 shadowed inner+outer: ${r3}"
 
 (** --- 4. Block inside a function --- *)
@@ -48,8 +46,7 @@ compute () =
     multiplier = 3
     r = base * multiplier
     r
-exactArithmetic (\() =>
-    print "4 fn block: ${compute ()}")
+try (print "4 fn block: ${compute ()}") ?: expectTrue false
 
 (** --- 5. 2D list inside a block --- *)
 matrixBlock () =
@@ -60,8 +57,7 @@ matrixBlock () =
     match m
         Success result => result
         Failure _message => 0
-r5 = exactArithmetic (\() =>
-    matrixBlock ())
+r5 = try matrixBlock () ?: 0
 print "5 2D matrix[0][1]*10: ${r5}"
 
 (** --- 6. Conditional logic via nested match producing a block result --- *)
@@ -78,8 +74,7 @@ conditionalBlock value =
                     Failure _message => 0
             _ => 0
         Failure _message => 0
-r6 = exactArithmetic (\() =>
-    conditionalBlock value)
+r6 = try conditionalBlock value ?: 0
 print "6 cond match block: ${r6}\n=== Done ==="
 
 (** Verify every block result, including shadowing and the wildcard branch. *)
@@ -150,7 +145,7 @@ blockStatementsCase () =
         "outer=${outer} inner=${shadowedBlock ()}" == "outer=100 inner=85"
     ]
 
-test "blocks preserve values and lexical scope" (exactly blockStatementsCase)
+test "blocks preserve values and lexical scope" (\() => try blockStatementsCase () ?: expectTrue false)
 
 (** [BLOCK-SCOPE] Runtime storage and callable metadata follow source bindings. *)
 effect BlockRead

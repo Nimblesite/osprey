@@ -69,10 +69,10 @@ fn resolutionOrderCase() = checkAll("resolution prefers the nearest binding", [
     U::pack(U::each) == 12
 ])
 
-exactArithmetic(fn() => print("${pack(2)} ${bigCrate(1)} ${Metric::grams(2)} ${U::each} ${cents(3)}"))
+try print("${pack(2)} ${bigCrate(1)} ${Metric::grams(2)} ${U::each} ${cents(3)}") ?: expectTrue(false)
 
-exactTests([
-    { name: "member imports bind selected exports", work: memberImportCase },
-    { name: "whole-module imports bind a module name", work: wholeModuleImportCase },
-    { name: "nearer declarations outrank imported ones", work: resolutionOrderCase }
+testCases([
+    { name: "member imports bind selected exports", work: fn() => try memberImportCase() ?: expectTrue(false) },
+    { name: "whole-module imports bind a module name", work: fn() => try wholeModuleImportCase() ?: expectTrue(false) },
+    { name: "nearer declarations outrank imported ones", work: fn() => try resolutionOrderCase() ?: expectTrue(false) }
 ])

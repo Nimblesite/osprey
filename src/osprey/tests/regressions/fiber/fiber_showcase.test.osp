@@ -41,31 +41,31 @@ fn runJob(j) = j.id * j.weight
 print("=== Fiber Showcase ===")
 
 /// --- Out-of-order await proves fiber independence ---
-let f1 = exactArithmetic(fn() => spawn simpleTask(1))
-let f2 = exactArithmetic(fn() => spawn simpleTask(2))
-let f3 = exactArithmetic(fn() => spawn simpleTask(3))
-let f4 = exactArithmetic(fn() => spawn simpleTask(4))
+let f1 = spawn (try simpleTask(1) ?: 0)
+let f2 = spawn (try simpleTask(2) ?: 0)
+let f3 = spawn (try simpleTask(3) ?: 0)
+let f4 = spawn (try simpleTask(4) ?: 0)
 print("ids ${f1} ${f2} ${f3} ${f4}\nawait f3 = ${await(f3)}\nawait f1 = ${await(f1)}\nawait f4 = ${await(f4)}\nawait f2 = ${await(f2)}")
 
 /// --- Map-Reduce ---
-let m1 = exactArithmetic(fn() => spawn mapPhase(10))
-let m2 = exactArithmetic(fn() => spawn mapPhase(20))
-let m3 = exactArithmetic(fn() => spawn mapPhase(30))
-let mappedTotal = exactArithmetic(fn() => await(m1) + await(m2) + await(m3)) 
+let m1 = spawn (try mapPhase(10) ?: 0)
+let m2 = spawn (try mapPhase(20) ?: 0)
+let m3 = spawn (try mapPhase(30) ?: 0)
+let mappedTotal = try (await(m1) + await(m2) + await(m3)) ?: 0
 print("map-reduce total = ${mappedTotal}")
 
 /// --- Microservices fan-out ---
 let auth = spawn authService(123)
-let inv  = exactArithmetic(fn() => spawn inventoryService(456))
-let pay  = exactArithmetic(fn() => spawn paymentService(1000))
+let inv  = spawn (try inventoryService(456) ?: 0)
+let pay  = spawn (try paymentService(1000) ?: 0)
 print("auth=${await(auth)} inv=${await(inv)} pay=${await(pay)}")
 
 /// --- Pipeline (each stage = its own fiber) ---
-let p = exactArithmetic(fn() => {
-    let first = await(spawn stage1(25))
-    let second = await(spawn stage2(first))
-    await(spawn stage3(second))
-})
+let p = {
+    let first = await(spawn (try stage1(25) ?: 0))
+    let second = await(spawn (try stage2(first) ?: 0))
+    await(spawn (try stage3(second) ?: 0))
+}
 print("pipeline = ${p}")
 
 /// --- Yield ---
@@ -94,36 +94,36 @@ match channelRoundTrips() {
 let dbl   = fn(x) => x * 2 
 let tri   = fn(x) => x * 3 
 let addF  = fn(a, b) => a + b 
-exactArithmetic(fn() => print("lam dbl=${dbl(10)} tri=${tri(7)} add=${addF(5, 8)}"))
+try print("lam dbl=${dbl(10)} tri=${tri(7)} add=${addF(5, 8)}") ?: expectTrue(false)
 
 /// --- Stream processing via yield ---
-let b1 = exactArithmetic(fn() => yield streamProcessor(128))
-let b2 = exactArithmetic(fn() => yield streamProcessor(256))
-let b3 = exactArithmetic(fn() => yield streamProcessor(512))
+let b1 = try (yield streamProcessor(128)) ?: 0
+let b2 = try (yield streamProcessor(256)) ?: 0
+let b3 = try (yield streamProcessor(512)) ?: 0
 print("stream ${b1} ${b2} ${b3}")
 
 /// --- Simple request/db ---
 let req = spawn handleRequest(1)
-let db  = exactArithmetic(fn() => spawn queryDatabase(123))
+let db  = spawn (try queryDatabase(123) ?: 0)
 print("req=${req} db=${await(db)}")
 
 /// --- API parallel calls ---
-let u = exactArithmetic(fn() => spawn fetchUserData(5))
-let o = exactArithmetic(fn() => spawn fetchOrderData(5))
+let u = spawn (try fetchUserData(5) ?: 0)
+let o = spawn (try fetchOrderData(5) ?: 0)
 print("user=${await(u)} order=${await(o)}")
 
 /// --- Captured-variable spawn + non-blocking completion probe ---
 /// `capArg` is a local captured into the spawned closure through a NAMED
 /// argument; fiberDone reports completion without blocking.
 let capArg = 7
-let capF = exactArithmetic(fn() => spawn combine(a: capArg, b: 5))
+let capF = spawn (try combine(a: capArg, b: 5) ?: 0)
 print("captured spawn = ${await(capF)} done=${fiberDone(capF)}")
 
 /// --- Record captured into a spawned closure ---
 let jobHigh = Job { id: 3, weight: 9 }
 let jobWide = Job { id: 4, weight: 7 }
-let spawnedJob = exactArithmetic(fn() => await(spawn runJob(jobWide)))
-exactArithmetic(fn() => print("record spawn direct=${runJob(jobHigh)} spawned=${spawnedJob}"))
+let spawnedJob = await(spawn (try runJob(jobWide) ?: 0))
+try print("record spawn direct=${runJob(jobHigh)} spawned=${spawnedJob}") ?: expectTrue(false)
 
 print("=== Fiber Showcase Complete ===")
 
@@ -146,7 +146,7 @@ fn spawnedGenericLambda() = {
 
 // Verifies each composed fiber/yield/lambda result instead of merely printing it.
 
-test("fiber primitives compose into deterministic values", fn() => exactArithmetic(fn() => checkAll("fiber showcase results", [
+test("fiber primitives compose into deterministic values", fn() => try checkAll("fiber showcase results", [
     "${await(spawn erasedFiberResult())}" == "fiber",
     spawnedGenericLambda() == "job-7:1 job-7:two",
     mappedTotal == 1400,
@@ -161,8 +161,8 @@ test("fiber primitives compose into deterministic values", fn() => exactArithmet
     b1 == 1024,
     b2 == 2048,
     b3 == 4096,
-    await(spawn fetchUserData(5)) == 5123,
-    await(spawn fetchOrderData(5)) == 545,
+    await(spawn (try fetchUserData(5) ?: 0)) == 5123,
+    await(spawn (try fetchOrderData(5) ?: 0)) == 545,
     combine(capArg, 5) == 705,
     fiberDone(capF) == 1,
     runJob(jobHigh) == 27,
@@ -170,7 +170,7 @@ test("fiber primitives compose into deterministic values", fn() => exactArithmet
     spawnedJob == 28,
     jobHigh.id == 3,
     jobHigh.weight == 9
-])))
+]) ?: expectTrue(false))
 
 /// Joins two strings inside a fiber body.
 fn joined(a, b) = "${a}${b}"

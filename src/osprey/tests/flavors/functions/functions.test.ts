@@ -305,17 +305,27 @@ interface Case {
 
 // Register the closure capture scenario.
 
-exactTests([
-  { name: "closures retain independent captured state", work: closuresCase } satisfies Case,
+function checked(work) {
+  return () => {
+    const result = attempt(work);
+    switch (result.kind) {
+      case "success": return result.value;
+      case "failure": return expectTrue(false);
+    }
+  };
+}
+
+testCases([
+  { name: "closures retain independent captured state", work: checked(closuresCase) } satisfies Case,
   // Register the partial-application scenario.
-  { name: "partial application retains every curried golden", work: curryPartialCase } satisfies Case,
+  { name: "partial application retains every curried golden", work: checked(curryPartialCase) } satisfies Case,
   // Register the higher-order function scenario.
-  { name: "higher-order functions retain every application golden", work: higherOrderCase } satisfies Case,
+  { name: "higher-order functions retain every application golden", work: checked(higherOrderCase) } satisfies Case,
   // Register the nested-call scenario.
-  { name: "nested calls retain evaluation structure", work: nestedCallsCase } satisfies Case,
+  { name: "nested calls retain evaluation structure", work: checked(nestedCallsCase) } satisfies Case,
   // Register the recursive-sum scenario.
-  { name: "recursion retains base and recursive branches", work: recursionCase } satisfies Case,
+  { name: "recursion retains base and recursive branches", work: checked(recursionCase) } satisfies Case,
 ]);
 
 // Register the file-scope generic function value scenario.
-test("file-scope generic function values resolve by name", exactly(genericValueCase));
+test("file-scope generic function values resolve by name", checked(genericValueCase));

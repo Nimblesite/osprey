@@ -64,14 +64,19 @@ function booleanOperatorsCase() {
   ]);
 }
 
-// Register the arithmetic documentation scenario.
-// exactTests' list of { name, work } records has no TypeScript spelling here;
-// each record is spelled as the test(name, exactly(work)) call that exactTests
-// itself lowers to, so the output is identical.
+function checked(work) {
+  return () => {
+    const result = attempt(work);
+    switch (result.kind) {
+      case "success": return result.value;
+      case "failure": return expectTrue(false);
+    }
+  };
+}
 
-test("operator precedence retains every arithmetic golden", exactly(arithmeticOperatorsCase));
+test("operator precedence retains every arithmetic golden", checked(arithmeticOperatorsCase));
 // Register the boolean documentation scenario.
-test("boolean composition retains every logical golden", exactly(booleanOperatorsCase));
+test("boolean composition retains every logical golden", checked(booleanOperatorsCase));
 
 /** [FLOAT-OPERANDS] One constrained helper accepts int and float callers. */
 function numericScale(x) {
@@ -87,23 +92,18 @@ function runNumeric(f, x) {
 }
 /** Pins numeric obligations at calls, aliases and higher-order slots. */
 function numericPolymorphismCase() {
-  return handle<Arith>({ divideByZero: (op, lhs) => {
-    checkAll("division recovery payload", [op === "/", lhs === 4.0]);
-    return -1.0;
-  } }, () => {
-    const alias = numericScale;
-    return checkAll("numeric helper polymorphism", [
-      numericScale(2) === 3.0,
-      numericScale(2.5) === 3.75,
-      alias(4) === 6.0,
-      alias(4.5) === 6.75,
-      runNumeric(numericScale, 5) === 7.5,
-      runNumeric(numericScale, 5.5) === 8.25,
-      numericQuotient(3, 1.5) === 2.0,
-      numericQuotient(2.5, 2) === 1.25,
-      (4.0 / 2.0) * 1.5 === 3.0,
-      (4.0 / 0.0) * 1.5 === -1.5,
-    ]);
-  });
+  const alias = numericScale;
+  return checkAll("numeric helper polymorphism", [
+    numericScale(2) === 3.0,
+    numericScale(2.5) === 3.75,
+    alias(4) === 6.0,
+    alias(4.5) === 6.75,
+    runNumeric(numericScale, 5) === 7.5,
+    runNumeric(numericScale, 5.5) === 8.25,
+    numericQuotient(3, 1.5) === 2.0,
+    numericQuotient(2.5, 2) === 1.25,
+    (4.0 / 2.0) * 1.5 === 3.0,
+    toString(attempt(() => (4.0 / 0.0) * 1.5)) === "Failure({ kind: DivideByZero })",
+  ]);
 }
-test("numeric constraints retain mixed arithmetic and policy substitution", exactly(numericPolymorphismCase));
+test("numeric constraints retain mixed arithmetic and policy substitution", checked(numericPolymorphismCase));

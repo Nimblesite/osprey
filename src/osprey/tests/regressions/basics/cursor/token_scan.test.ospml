@@ -64,17 +64,19 @@ scanAll (s, i, acc) =
 
 (** Print one `label=value` line for a thunk-computed integer. *)
 report (label, compute) =
-    print "${label}=${exactArithmetic compute}\n"
+    print "${label}=${try compute () ?: 0}\n"
 
 (** ---- single token: "12345abc" stops at 'a' ---- *)
 mixed = "12345abc"
 report ("byteLen", (\() => byteLength mixed))
 report ("scan", (\() => scanInt (mixed, 0, 0)))
 report ("end", (\() => scanEnd (mixed, 0)))
-exactArithmetic (\() =>
-    match byteAt mixed (scanEnd (mixed, 0))
-        Success value => print "stopByte=${value}\n"
-        Failure _message => print "stopByte FAILED\n")
+_ =
+    outcome = try
+        match byteAt mixed (scanEnd (mixed, 0))
+            Success value => print "stopByte=${value}\n"
+            Failure _message => print "stopByte FAILED\n"
+    outcome ?: expectTrue false
 
 (** ---- digits-only token runs to end-of-input via the Failure branch ---- *)
 report ("pure", (\() => scanInt ("777", 0, 0)))
@@ -90,8 +92,7 @@ report ("emptyScan", (\() => scanInt ("", 0, 0)))
 
 (** ---- multi-token lexer over a delimited string ---- *)
 stream = "12,345-6789 0!42"
-tokens = exactArithmetic (\() =>
-    scanAll (stream, 0, (List ())))
+tokens = try scanAll (stream, 0, (List ())) ?: List ()
 print "tokenCount=${listLength tokens}\n"
 forEachList tokens print
 
@@ -116,4 +117,4 @@ tokenScanCase () =
         tokensAre (scanned, [12, 345, 6789, 0, 42], 0)
     ]
 
-test "token scanner finds every integer and boundary" (exactly tokenScanCase)
+test "token scanner finds every integer and boundary" (\() => try tokenScanCase () ?: expectTrue false)

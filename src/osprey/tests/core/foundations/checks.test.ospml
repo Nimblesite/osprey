@@ -47,10 +47,10 @@ stringsAndListsCase () =
 
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
 
-exactTests [
-    { name = "arithmetic checks share derived values", work = arithmeticCase },
-    { name = "classification checks include computed inputs", work = classifyCase },
-    { name = "strings and lists mix with matching", work = stringsAndListsCase }
+testCases [
+    { name = "arithmetic checks share derived values", work = \() => try arithmeticCase () ?: expectTrue false },
+    { name = "classification checks include computed inputs", work = \() => try classifyCase () ?: expectTrue false },
+    { name = "strings and lists mix with matching", work = \() => try stringsAndListsCase () ?: expectTrue false }
 ]
 
 (** Assertions are valid outside any case; a passing one prints nothing. *)

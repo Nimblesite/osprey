@@ -50,12 +50,12 @@ fn profiledRun() = {
     handle Tuning {
         baseline n => resume(fib(sub(n, 2)))
     }
-    let worker = spawn fib(28)
+    let worker = spawn (try fib(28) ?: 0)
     let idler = spawn napper()
     let local = tuned(29)
     print("tuned(29) = ${local}, worker = ${await(worker)}, napped = ${await(idler)}ms")
 }
-exactArithmetic(fn() => profiledRun())
+try profiledRun() ?: expectTrue(false)
 
 /// Runs the tuned computation under the same resumable baseline policy.
 fn tunedForTest(n) = {
@@ -67,7 +67,7 @@ fn tunedForTest(n) = {
 
 // Verifies recursion, arithmetic helpers, and effectful tuning with small inputs.
 
-test("profiling workload computes deterministic values", fn() => exactArithmetic(fn() => checkAll("profiling workload", [
+test("profiling workload computes deterministic values", fn() => try checkAll("profiling workload", [
     structuralEquals([fib(10), tunedForTest(10), add(20, 22)], [55, 76, 42]),
     sub(20, 22) == ((0 - 2) )
-])))
+]) ?: expectTrue(false))

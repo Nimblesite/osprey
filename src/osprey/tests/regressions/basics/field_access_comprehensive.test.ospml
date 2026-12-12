@@ -28,8 +28,7 @@ print "User ID: ${user.id}\nUser active: ${match user.active
     false => 0}\n\nTest 3 - Field access in arithmetic:"
 rect = Rectangle(width = 10, height = 5)
 print "Rectangle width: ${rect.width}\nRectangle height: ${rect.height}"
-area = exactArithmetic (\() =>
-    rect.width * rect.height)
+area = try (rect.width * rect.height) ?: 0
 
 // Test 4 - Field access in conditionals
 print "Area: ${area}\n\nTest 4 - Field access in conditionals:"
@@ -50,12 +49,9 @@ movedPoint = point(x = 100, y = 200)
 // Test 6 - Complex expressions with field access
 print "Updated point: (${movedPoint.x}, ${movedPoint.y})\nOriginal point unchanged: (${point.x}, ${point.y})\n\nTest 6 - Complex expressions with field access:"
 calculateArea r = r.width * r.height
-perimeter = exactArithmetic (\() =>
-    2 * (rect.width + rect.height))
-manhattanDistance = exactArithmetic (\() =>
-    point.x + point.y)
-calculatedArea = exactArithmetic (\() =>
-    calculateArea rect)
+perimeter = try (2 * (rect.width + rect.height)) ?: 0
+manhattanDistance = try (point.x + point.y) ?: 0
+calculatedArea = try calculateArea rect ?: 0
 
 print "Rectangle perimeter: ${perimeter}\nManhattan distance from origin: ${manhattanDistance}\nCalculated area using function: ${calculatedArea}\n\n=== COMPREHENSIVE FIELD ACCESS TEST COMPLETE ==="
 
@@ -83,4 +79,4 @@ fieldAccessCase () =
         structuralEquals [userStatus user, userStatus inactive] ["Active User", inactiveUser ()]
     ]
 
-test "field access feeds expressions without mutating records" (exactly fieldAccessCase)
+test "field access feeds expressions without mutating records" (\() => try fieldAccessCase () ?: expectTrue false)

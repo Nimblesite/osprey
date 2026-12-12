@@ -96,7 +96,7 @@ fn askBoth(n) ![Ask, Tell] = {
     perform Tell.tell(a)
 }
 
-let nested = exactArithmetic(fn() => {
+let nested = try {
     handle Ask {
         ask v => resume((v + 1) )
     }
@@ -104,11 +104,11 @@ let nested = exactArithmetic(fn() => {
         tell v => resume((v * 2) )
     }
     askBoth(4)
-})
+} ?: 0
 
 fn askOnce(n) !Ask = perform Ask.ask(n)
 
-let shadowed = exactArithmetic(fn() => {
+let shadowed = try {
     handle Ask {
         ask v => resume((v + 100) )
     }
@@ -116,7 +116,7 @@ let shadowed = exactArithmetic(fn() => {
         ask v => resume((v + 1) )
     }
     askOnce(1)
-})
+} ?: 0
 print("nested resuming " + toString(nested) + " shadowed resume " + toString(shadowed) + "\n=== resume scoping done ===")
 
 /// (4) RESUME carrying an ERASED operand — the box must survive the captured
@@ -149,12 +149,12 @@ fn auditWork() = {
     (a + b) 
 }
 
-let audited = exactArithmetic(fn() => {
+let audited = try {
     handle Audit {
         note item => resume(length(describeErased(item)))
     }
     auditWork()
-})
+} ?: 0
 
 /// Runs the forward-referenced chain under a quiet handler.
 fn forwardResultForTest() = {
@@ -167,10 +167,10 @@ fn forwardResultForTest() = {
 
 // Re-enters the forward call chain and checks nested handler restoration.
 
-test("nested handlers override locally and restore outer scope", fn() => exactArithmetic(fn() => checkAll("handler scope results", [
+test("nested handlers override locally and restore outer scope", fn() => checkAll("handler scope results", [
         structuralEquals([(forwardResultForTest() ), nested, shadowed, audited], [42, 10, 2, 18]),
         nested != shadowed
-])))
+]))
 
 /// Counter proves handler-owned state is one shared cell no matter how deep the
 /// performing call sits ([EFFECTS-HANDLER-STATE]).
@@ -198,7 +198,7 @@ fn deeplyNested(n) ![Counter, Arith] = bumpTwice(n)
 /// function does — the spec's own example installs the handler at top level.
 mut topCell = 0
 mut topBumps = 0
-let topSum = exactArithmetic(fn() => {
+let topSum = try {
     handle Counter {
         bump amount => {
             topBumps = topBumps + 1 
@@ -208,7 +208,7 @@ let topSum = exactArithmetic(fn() => {
         snapshot offset => topCell + offset 
     }
     deeplyNested(2)
-})
+} ?: 0
 
 /// [EFFECTS-HANDLER-STATE] promotes a captured `mut` to a shared heap cell so
 /// "every arm, the handled body, and code after the region observe the same
@@ -286,7 +286,7 @@ fn handlerStateThroughNestedCallsCase() = {
 }
 
 // Register handler-owned state across nested performs and a file-scope region.
-test("handler-owned state is one cell across nested calls and file scope", exactly(handlerStateThroughNestedCallsCase))
+test("handler-owned state is one cell across nested calls and file scope", fn() => try handlerStateThroughNestedCallsCase() ?: expectTrue(false))
 
 /// (4) `handle E { arm… }` names no body and handles the rest of the block it
 /// sits in ([EFFECTS-HANDLE-REST]). Nothing has to be indented to say "from
@@ -308,7 +308,7 @@ fn restOfBlockCase() = {
 }
 
 // A handler region that names no body still covers everything after it.
-test("a handle with no `in` handles the rest of its block", exactly(restOfBlockCase))
+test("a handle with no `in` handles the rest of its block", fn() => try restOfBlockCase() ?: expectTrue(false))
 
 /// A captured handler must retain its shared state when another handler calls it.
 /// [EFFECTS-HANDLER-VALUE-STATE]

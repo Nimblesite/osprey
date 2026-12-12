@@ -60,9 +60,9 @@ room id =
 exploreRoom roomNumber = (room roomNumber).description
 
 (** Safe binary arithmetic: one exact-value wrapper per operator. *)
-safeAdd (a, b) = exactArithmetic (\() => a + b)
-safeSub (a, b) = exactArithmetic (\() => a - b)
-safeDiv (a, b) = exactArithmetic (\() => a / b)
+safeAdd (a, b) = try a + b ?: 0
+safeSub (a, b) = try a - b ?: 0
+safeDiv (a, b) = try a / b ?: 0.0
 
 (** Gold collected in one room: the find and the running total. *)
 collectGold (balance, roomNumber) =
@@ -175,4 +175,4 @@ adventureGameCase () =
         treasure.total == 385
     ]
 
-test "adventure game preserves branch and progression state" (exactly adventureGameCase)
+test "adventure game preserves branch and progression state" (\() => try adventureGameCase () ?: expectTrue false)

@@ -11,12 +11,6 @@ type Box<T> = { held: T }
 type Pair<T> = { left: T, right: T }
 type Huge = { inf32: float32, nan32: float32, inf16: float16, nan16: float16 }
 
-let wrapping = handler Arith {
-    divideByZero _ _ => 0.0
-    overflow _ _ _ wrapped => wrapped
-    remainderByZero _ => 0
-}
-
 let f32One: float32 = 1.0
 let f32Two: float32 = 2.0
 let f32Tenth: float32 = 0.1
@@ -48,7 +42,7 @@ fn subnormals() = print("${toFloat32(0.00000000000000000000000000000000000000000
 
 fn nonfinite() = {
     let h = huge()
-    print("${h.inf32} ${h.nan32} ${h.inf16} ${h.nan16}\n${toFloat32(sqrt(-1.0))} ${toFloat16(sqrt(-1.0))}\n${h.inf32 / h.inf32} ${h.inf16 / h.inf16}\n${toFloat32(1.0) / toFloat32(0.000000000000000000000000000000000000000000001)}\n${toFloat16(1.0) / toFloat16(0.00000006)}\n${toFloat32(1.0) / toFloat32(0.0)} ${1.0 / 0.0}\n${-h.inf32} ${-h.inf16}\n${toFloat32(-0.0)} ${toFloat16(-0.0)}\n${toFloat32(-0.0) == toFloat32(0.0)} ${toFloat16(-0.0) == toFloat16(0.0)}")
+    print("${h.inf32} ${h.nan32} ${h.inf16} ${h.nan16}\n${toFloat32(sqrt(-1.0))} ${toFloat16(sqrt(-1.0))}\n${try (h.inf32 / h.inf32) ?: h.inf32} ${try (h.inf16 / h.inf16) ?: h.inf16}\n${try (toFloat32(1.0) / toFloat32(0.000000000000000000000000000000000000000000001)) ?: f32One}\n${try (toFloat16(1.0) / toFloat16(0.00000006)) ?: f16One}\n${try (toFloat32(1.0) / toFloat32(0.0))} ${try (1.0 / 0.0)}\n${-h.inf32} ${-h.inf16}\n${toFloat32(-0.0)} ${toFloat16(-0.0)}\n${toFloat32(-0.0) == toFloat32(0.0)} ${toFloat16(-0.0) == toFloat16(0.0)}")
 }
 
 fn comparisonTable() = {
@@ -72,7 +66,7 @@ fn portableTanh() = {
 
 fn bitViews() = print("${float32Bits(toFloat32(0.1))} ${float16Bits(toFloat16(1.0))}\n${float32FromBits(1036831949)} ${float16FromBits(15360)}\n${float32FromBits(float32Bits(f32Tenth))} ${float16FromBits(float16Bits(f16One))}\n${floatBits(1.0)} ${floatFromBits(4607182418800017408)}\n${float32Bits(toFloat32(-0.0))} ${float16Bits(toFloat16(-0.0))}\n${float32FromBits(-2147483648)} ${float16FromBits(-32768)}")
 
-fn conversions() = print("${toFloat(7)} ${toFloat32(7)} ${toFloat16(7)}\n${toFloat(toInt8(-3))} ${toFloat32(toUint8(200))} ${toFloat16(toInt16(-100))}\n${toFloat32(16777217)} ${toFloat16(65519.9)} ${toFloat32(f16Tenth)} ${toFloat16(f32Tenth)}\n${toFloat32(toFloat(0.1))} ${toFloat16(toFloat32(0.1))} ${toFloat(toFloat16(1.5))}\n${floatToInt(toFloat32(2.9))} ${floatToInt(toFloat16(-2.9))} ${floatToInt(2.9)} ${floatToInt(sqrt(toFloat32(-1.0)))}\n${toInt8(200)} ${toUint8(-1)} ${toInt32(toUint16(40000))} ${toInt(toUint32(4000000000))}")
+fn conversions() = print("${toFloat(7)} ${toFloat32(7)} ${toFloat16(7)}\n${toFloat(toInt8(-3))} ${toFloat32(toUint8(200))} ${toFloat16(toInt16(-100))}\n${toFloat32(16777217)} ${toFloat16(65519.9)} ${toFloat32(f16Tenth)} ${toFloat16(f32Tenth)}\n${toFloat32(toFloat(0.1))} ${toFloat16(toFloat32(0.1))} ${toFloat(toFloat16(1.5))}\n${floatToInt(toFloat32(2.9))} ${floatToInt(toFloat16(-2.9))} ${floatToInt(2.9)} ${floatToInt(sqrt(toFloat32(-1.0)))}\n${try toInt8(200)} ${try toUint8(-1)} ${toInt32(toUint16(40000))} ${toInt(toUint32(4000000000))}")
 
 fn journeys() = {
     let small: List<float32> = [0.5, 1.5, 0.1]
@@ -132,39 +126,21 @@ fn builtinsByName() = {
 
 rounding()
 subnormals()
-wrapping(nonfinite)
+nonfinite()
 comparisonTable()
 arithmetic()
 mathBuiltins()
 portableTanh()
 bitViews()
-wrapping(conversions)
+try conversions() ?: print("unexpected")
 journeys()
 matchSites()
 closureSites()
 builtinsByName()
 print("${halve(toFloat32(1.0))} ${quarter()} ${narrow(0.5)} ${returnsFloat32()}")
 
-fn strict(work) = {
-    handle Arith {
-        overflow op lhs rhs wrapped => {
-            print("overflow ${op} ${lhs} ${rhs} ${wrapped}")
-            99
-        }
-        divideByZero op lhs => {
-            print("zero ${op} ${lhs}")
-            0.0
-        }
-        remainderByZero lhs => {
-            print("remainder ${lhs}")
-            77
-        }
-    }
-    work()
-}
-
-/// One handler-reported outcome per line, so each report keeps its place.
-fn printStrict(work) = print("${strict(work)}")
+/// One `try`-reported outcome per line, so each report keeps its place.
+fn printStrict(work) = print("${try work()}")
 printStrict(fn() => toFloat32(1.0) / toFloat32(0.0))
 printStrict(fn() => 1.0 / 0.0)
 printStrict(fn() => toFloat16(1.0) % toFloat16(0.0))
@@ -185,4 +161,4 @@ fn generic64Cancel(a, b) = (a + b) - a
 fn genericResult(a, b) = Success { value: genericDiv(a, b) }
 let divisionAlias = genericDiv
 fn genericArithmetic() = print("${float32Bits(generic32Add(toFloat32(5.5), toFloat32(2.25)))} ${float32Bits(generic32Sub(toFloat32(5.5), toFloat32(2.25)))} ${float32Bits(generic32Mul(toFloat32(5.5), toFloat32(2.25)))} ${float32Bits(genericDiv(toFloat32(5.5), toFloat32(2.25)))} ${float32Bits(generic32Rem(toFloat32(5.5), toFloat32(2.25)))}\n${float16Bits(generic16Add(toFloat16(5.5), toFloat16(2.25)))} ${float16Bits(generic16Sub(toFloat16(5.5), toFloat16(2.25)))} ${float16Bits(generic16Mul(toFloat16(5.5), toFloat16(2.25)))} ${float16Bits(genericDiv(toFloat16(5.5), toFloat16(2.25)))} ${float16Bits(generic16Rem(toFloat16(5.5), toFloat16(2.25)))}\n${genericDiv(3, 1.5)} ${genericDiv(2.5, 2)} ${genericDiv(3, 2)} ${float32Bits(genericDiv(toFloat32(1.0), toFloat32(3.0)))} ${float16Bits(genericDiv(toFloat16(1.0), toFloat16(3.0)))}\n${float32Bits(divisionAlias(toFloat32(-0.0), toFloat32(2.0)))} ${float16Bits(divisionAlias(toFloat16(-0.0), toFloat16(2.0)))} ${float32Bits(genericDiv(float32FromBits(2), toFloat32(2.0)))} ${float16Bits(genericDiv(float16FromBits(2), toFloat16(2.0)))}\n${float32Bits(genericResult(toFloat32(5.5), toFloat32(2.25)) ?: toFloat32(0.0))} ${float16Bits(genericResult(toFloat16(5.5), toFloat16(2.25)) ?: toFloat16(0.0))}\n${generic32Cancel(toFloat32(16777216.0), toFloat32(1.0))} ${generic16Cancel(toFloat16(2048.0), toFloat16(1.0))} ${generic64Cancel(16777216.0, 1.0)}")
-wrapping(genericArithmetic)
+try genericArithmetic() ?: print("unexpected")

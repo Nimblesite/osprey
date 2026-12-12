@@ -87,11 +87,16 @@ function stringsCase() {
   ]);
 }
 
-// Register the pipeline composition scenario.
-// exactTests' list of { name, work } records has no TypeScript spelling here;
-// each record is spelled as the test(name, exactly(work)) call that exactTests
-// itself lowers to, so the output is identical.
+function checked(work) {
+  return () => {
+    const result = attempt(work);
+    switch (result.kind) {
+      case "success": return result.value;
+      case "failure": return expectTrue(false);
+    }
+  };
+}
 
-test("pipelines retain each stage and complete chain", exactly(pipeChainCase));
+test("pipelines retain each stage and complete chain", checked(pipeChainCase));
 // Register the string composition scenario.
-test("string calls retain interpolation and concatenation", exactly(stringsCase));
+test("string calls retain interpolation and concatenation", checked(stringsCase));

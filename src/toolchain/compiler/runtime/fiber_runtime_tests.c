@@ -346,11 +346,14 @@ static void test_inline_fiber_handler_isolation(void) {
 
 extern int64_t osprey_monotonic_millis(void);
 static _Atomic int64_t deadline_test_tick = -1;
+static _Atomic int64_t deadline_test_live_since = -1;
 int64_t fiber_test_monotonic_millis(void);
 
 int64_t fiber_test_monotonic_millis(void) {
   int64_t tick = atomic_load(&deadline_test_tick);
-  return tick < 0 ? osprey_monotonic_millis() : tick;
+  if (tick < 0) return osprey_monotonic_millis();
+  int64_t since = atomic_load(&deadline_test_live_since);
+  return since < 0 ? tick : tick + osprey_monotonic_millis() - since;
 }
 
 static int64_t commit_timed_value(void *env) {
@@ -481,6 +484,7 @@ void run_all_fiber_tests(void) {
   test_deterministic_mode();
   test_inline_fiber_handler_isolation();
   test_timed_fiber_commit_and_expiry();
+  test_timed_channel_waits();
   test_cleanup_results();
   test_fiber_process_bridge();
   test_channel_fifo_and_wraparound();

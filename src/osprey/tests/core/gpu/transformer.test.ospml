@@ -407,20 +407,20 @@ tensorHeaderCase () =
         tensorRefuses (missing, "wte.weight", "No such file or directory")
     ]
 (** Exact-value tests record any arithmetic fault as a failed assertion; the kernels' `%` and `/` by a non-literal divisor dispatch to this policy. *)
-exactTests [
-    { name = "gpuMatMul forms the row-major product of the stated shapes", work = matMulExactCase },
-    { name = "gpuMatMul accumulates in k order from 0.0 without a fused multiply-add", work = matMulOrderCase },
-    { name = "gpuMatMul names the operand whose length disagrees with the stated shape", work = matMulShapeCase },
-    { name = "sqrt, exp, ln and tanh are total kernels over IEEE binary32 values", work = mathKernelsCase },
-    { name = "gelu is the tanh approximation GPT-2 was trained with", work = geluCase },
-    { name = "layerNorm normalises each row and applies the column gain and bias", work = layerNormCase },
-    { name = "softmax normalises every causal row, shifted by its peak", work = softmaxCase },
-    { name = "attention returns a lone token's value and averages equal keys", work = attentionExactCase },
-    { name = "embed gathers each token's row and adds its position's row", work = embedCase },
-    { name = "attention over the embedded pair matches the reference pass", work = attentionCase },
-    { name = "the newest position attends through the cache exactly as the full pass does", work = cachedStepCase },
-    { name = "one pre-norm block matches the reference pass", work = blockCase },
-    { name = "the tied readout scores every token row and argmax picks the first peak", work = nextTokenCase },
-    { name = "gpuLoad keeps little-endian binary32 words and refuses a short read", work = loadCase },
-    { name = "gpuLoadTensor names the file and the reason its header cannot be read", work = tensorHeaderCase }
+testCases [
+    { name = "gpuMatMul forms the row-major product of the stated shapes", work = \() => try matMulExactCase () ?: expectTrue false },
+    { name = "gpuMatMul accumulates in k order from 0.0 without a fused multiply-add", work = \() => try matMulOrderCase () ?: expectTrue false },
+    { name = "gpuMatMul names the operand whose length disagrees with the stated shape", work = \() => try matMulShapeCase () ?: expectTrue false },
+    { name = "sqrt, exp, ln and tanh are total kernels over IEEE binary32 values", work = \() => try mathKernelsCase () ?: expectTrue false },
+    { name = "gelu is the tanh approximation GPT-2 was trained with", work = \() => try geluCase () ?: expectTrue false },
+    { name = "layerNorm normalises each row and applies the column gain and bias", work = \() => try layerNormCase () ?: expectTrue false },
+    { name = "softmax normalises every causal row, shifted by its peak", work = \() => try softmaxCase () ?: expectTrue false },
+    { name = "attention returns a lone token's value and averages equal keys", work = \() => try attentionExactCase () ?: expectTrue false },
+    { name = "embed gathers each token's row and adds its position's row", work = \() => try embedCase () ?: expectTrue false },
+    { name = "attention over the embedded pair matches the reference pass", work = \() => try attentionCase () ?: expectTrue false },
+    { name = "the newest position attends through the cache exactly as the full pass does", work = \() => try cachedStepCase () ?: expectTrue false },
+    { name = "one pre-norm block matches the reference pass", work = \() => try blockCase () ?: expectTrue false },
+    { name = "the tied readout scores every token row and argmax picks the first peak", work = \() => try nextTokenCase () ?: expectTrue false },
+    { name = "gpuLoad keeps little-endian binary32 words and refuses a short read", work = \() => try loadCase () ?: expectTrue false },
+    { name = "gpuLoadTensor names the file and the reason its header cannot be read", work = \() => try tensorHeaderCase () ?: expectTrue false }
 ]

@@ -151,7 +151,7 @@ fn mixupDemo() = loudRegion("LOG", fn() => {
     print("map len " + toString(mapLength(m)) + "\nhas high " + toString(mapContains(m, "high")))
     forEachList(mapValues(m), show)
 })
-exactArithmetic(fn() => mixupDemo())
+try mixupDemo() ?: expectTrue(false)
 
 /// region-level isolation: same effect, different impl per region.
 let prodR = loudRegion("PROD", fn() => {
@@ -175,7 +175,7 @@ effect Gift {
 
 fn ask(tag) !Gift = perform Gift.get(tag)
 
-fn pairSum(a, b) ![Gift, Arith] = {
+fn pairSum(a, b) ![Gift, Arith, div] = {
     let f1 = spawn ask(a)
     let f2 = spawn ask(b)
     await(f1) + await(f2) 
@@ -201,7 +201,7 @@ fn giftTally(work) = {
 /// The two-fiber resuming interaction under a Gift region answering `tag * 10`.
 fn giftPairSum() = giftTally(fn() => pairSum(1, 2)).answer
 
-let raceSum = exactArithmetic(fn() => giftPairSum())
+let raceSum = try giftPairSum() ?: 0
 print("race-free sum " + toString(raceSum) + "\n=== done ===")
 
 /// Runs one logged job under a silent handler for assertion use.
@@ -209,14 +209,14 @@ fn highScoreForTest() = silenceLogger(fn() => spawnedScore(High))
 
 // Re-executes effectful fiber work and checks deterministic results on the main fiber.
 
-test("fiber results remain deterministic across effect handlers", fn() => exactArithmetic(fn() => checkAll("fiber and effect results", [
+test("fiber results remain deterministic across effect handlers", fn() => try checkAll("fiber and effect results", [
         highScoreForTest() == 81,
         giftPairSum() == 30,
         prodR == 10,
         silentR == 0,
         raceSum == 30,
         priWeight(Low) == 1
-])))
+]) ?: expectTrue(false))
 
 /// Handler-owned tally. `add` is the ONLY operation a job performs, so the arm's
 /// own counter is exactly the number of fiber bodies that ran — the detector for
@@ -253,7 +253,7 @@ fn yieldedJob(n) !Tally = {
 /// it. [EFFECTS-FIBER-PERFORM] serializes the full suspend-to-resume round trip
 /// precisely so an argument or result cannot be "delivered to the wrong
 /// performer" — a crossed delivery changes this value, a sum would hide it.
-fn quadWeighted(a, b, c, d) ![Gift, Arith] = {
+fn quadWeighted(a, b, c, d) ![Gift, Arith, div] = {
     let f1 = spawn ask(a)
     let f2 = spawn ask(b)
     let f3 = spawn ask(c)
@@ -268,7 +268,7 @@ fn sumBy(xs, step) = match xs {
 }
 
 /// Sum one spawned `tallyJob` per amount, awaiting each in list order.
-fn sumFibers(amounts) ![Tally, Arith] = sumBy(amounts, runOnce)
+fn sumFibers(amounts) ![Tally, Arith, div] = sumBy(amounts, runOnce)
 
 /// Install a Tally region whose arm folds each amount into a running total,
 /// appends `mark(amount, total, runs)` to a transcript and answers
@@ -300,9 +300,9 @@ fn tallySums(amounts) = {
 /// A spawned fiber that itself spawns: the innermost performs sit two fiber hops
 /// from the region that installed the handler. The fiber that awaits never
 /// performs, so no round trip ever waits on another round trip.
-fn nestedFan(a, b) ![Gift, Arith] = {
-    let outer = spawn pairSum(a, b)
-    let side = spawn ask(a + b )
+fn nestedFan(a, b) ![Gift, Arith, div] = {
+    let outer = spawn (try pairSum(a, b) ?: 0)
+    let side = spawn (try ask(a + b ) ?: 0)
     await(outer) + await(side) 
 }
 
@@ -384,7 +384,7 @@ fn awaitReplaysOneEffectfulRunCase() = {
 
     /// ONE fiber body performing twice, the second nested inside the first arm's
     /// round trip. 17 -> 18 -> 17, and the body answers 18 + 17.
-    let twice = underTally(fn() => await(spawn tallyTwice(1, 0 - 1 )))
+    let twice = underTally(fn() => await(spawn (try tallyTwice(1, 0 - 1 ) ?: 0)))
 
     // Ten awaits asked for a result; eight fiber bodies produced one.
     checkAll("one body run answers every await", [
@@ -444,7 +444,7 @@ fn awaitReplaysOneEffectfulRunCase() = {
 }
 
 // Register the cached-result rule for a fiber that performs.
-test("awaiting a finished effectful fiber replays one cached run", exactly(awaitReplaysOneEffectfulRunCase))
+test("awaiting a finished effectful fiber replays one cached run", fn() => try awaitReplaysOneEffectfulRunCase() ?: expectTrue(false))
 
 /// [EFFECTS-FIBER-PERFORM]: "Concurrent performs into one resuming handler are
 /// serialized for the full suspend-to-resume round trip. This prevents arguments
@@ -556,7 +556,7 @@ fn concurrentPerformsKeepTheirOwnAnswersCase() = {
 }
 
 // Register the no-crossed-answers rule for several fibers into one handler.
-test("concurrent fibers performing into one resuming handler keep their own answers", exactly(concurrentPerformsKeepTheirOwnAnswersCase))
+test("concurrent fibers performing into one resuming handler keep their own answers", fn() => try concurrentPerformsKeepTheirOwnAnswersCase() ?: expectTrue(false))
 
 /// [EFFECTS-HANDLER-STATE]: "Code generation promotes the captured binding to a
 /// shared heap cell, so every arm, the handled body, and code after the region
@@ -671,7 +671,7 @@ fn handlerCellCrossesTheFiberBoundaryCase() = {
 }
 
 // Register the shared-cell rule the spec names this file for.
-test("handler state is one promoted cell across the fiber boundary", exactly(handlerCellCrossesTheFiberBoundaryCase))
+test("handler state is one promoted cell across the fiber boundary", fn() => try handlerCellCrossesTheFiberBoundaryCase() ?: expectTrue(false))
 
 /// Send `value` on `ch` and read the oldest value straight back.
 fn pingRound(ch, value) = {
@@ -710,7 +710,7 @@ fn channelHandoffKeepsFibersIsolatedCase() = {
         forEachList([5, 7, 9], fn(v) => send(ch2, v))
     }
     let cons2 = spawn {
-        drainWeights(ch2, [100, 10, 1])
+        try drainWeights(ch2, [100, 10, 1]) ?: 0
     }
     await(prod2)
     let consumed = await(cons2)
@@ -772,7 +772,7 @@ fn channelHandoffKeepsFibersIsolatedCase() = {
 }
 
 // Register channel handoff plus a perform escaping the producer fiber.
-test("a channel hands values between fibers while the effect reaches outside", exactly(fn() => settledWork(channelHandoffKeepsFibersIsolatedCase)))
+test("a channel hands values between fibers while the effect reaches outside", fn() => try settledWork(channelHandoffKeepsFibersIsolatedCase) ?: expectTrue(false))
 
 /// Handler lookup "is per effect and operation. Nested handlers may override
 /// selected operations; the innermost matching arm wins and an outer arm remains
@@ -914,7 +914,7 @@ fn nestedRegionsPickTheInnermostArmForFibersCase() = {
 }
 
 // Register innermost-arm selection and partial-handler fall-through for fibers.
-test("nested regions pick the innermost arm for a spawned fiber", exactly(nestedRegionsPickTheInnermostArmForFibersCase))
+test("nested regions pick the innermost arm for a spawned fiber", fn() => try nestedRegionsPickTheInnermostArmForFibersCase() ?: expectTrue(false))
 
 /// Where the spec fixes no order among concurrent fibers, the PROGRAM can fix one:
 /// each stage below awaits the previous, so [CONCURRENCY-SPAWN-AWAIT] makes the
@@ -1012,31 +1012,17 @@ fn fiberPipelineTranscriptIsDeterministicCase() = {
 }
 
 // Register the program-fixed ordering contract for an effectful fiber pipeline.
-test("a data-dependent fiber pipeline fixes the handler transcript order", exactly(fiberPipelineTranscriptIsDeterministicCase))
+test("a data-dependent fiber pipeline fixes the handler transcript order", fn() => try fiberPipelineTranscriptIsDeterministicCase() ?: expectTrue(false))
 
-/// Arithmetic faults use the same serialized fiber request as explicit effects.
+/// Arithmetic faults are handled locally inside a spawned fiber with `try` ([ERR-FIBER]).
 fn arithmeticFiberJob(maximum, zero) = {
-    let wrapped = maximum + 1
-    let quotient = 12.0 / toFloat(zero)
-    let remainder = 17 % zero
+    let wrapped = toString(try (maximum + 1))
+    let quotient = toString(try (12.0 / toFloat(zero)))
+    let remainder = toString(try (17 % zero))
     "${wrapped}:${quotient}:${remainder}"
 }
 fn arithmeticFiberRoundTrip() = {
-    mut transcript = ""
-    handle Arith {
-        overflow op lhs rhs wrapped => {
-            transcript = "${transcript}${op}:${lhs}:${rhs}:${wrapped};"
-            wrapped
-        }
-        divideByZero op lhs => { transcript = "${transcript}${op}:${lhs};"
-            2.5
-        }
-        remainderByZero lhs => { transcript = "${transcript}%:${lhs};"
-            3
-        }
-    }
     let answer = await(spawn arithmeticFiberJob(9223372036854775807, 0))
-    check("fiber recovery values", "-9223372036854775808:2.5:3", answer)
-    check("fiber fault order and payloads", "+:9223372036854775807:1:-9223372036854775808;/:12.0;%:17;", transcript)
+    check("fiber fault results", "Failure({ kind: Overflow }):Failure({ kind: DivideByZero }):Failure({ kind: RemainderByZero })", answer)
 }
 test("arithmetic faults serialize payloads and substitute fiber values", arithmeticFiberRoundTrip)

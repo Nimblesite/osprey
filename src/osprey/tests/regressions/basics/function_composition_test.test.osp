@@ -24,7 +24,7 @@ fn nestAdder(base) = fn(x) => fn(y) => x + y + base
 
 /// Applies `func` to `value` and prints one labelled report line, exactly.
 fn reportApplication(label, value, func) =
-    exactArithmetic(fn() => print("${label}: ${applyFunction(value: value, func: func)}"))
+    try print("${label}: ${applyFunction(value: value, func: func)}") ?: expectTrue(false)
 
 /// Prints `label` with `ok` when `holds`, else marks the comparison failed.
 fn reportComparison(label, ok, holds) = print(match holds {
@@ -40,17 +40,17 @@ print("Starting value: ${testValue}")
 reportApplication("After double", testValue, double)
 reportApplication("After triple", testValue, triple)
 reportApplication("After add5", testValue, add5)
-print("square(5) = ${exactArithmetic(fn() => applyFunction(value: 5, func: square))}\nFunction composition working correctly!")
+print("square(5) = ${try applyFunction(value: 5, func: square) ?: 0}\nFunction composition working correctly!")
 
 /// Inline string-typed lambda exercises non-i64 lambda parameter codegen
 let exclaim = fn(s) => s + "!"
 print(exclaim("hi"))
 
 /// Nested lambda: the inner lambda calls the outer lambda, then adds one.
-exactArithmetic(fn() => print(toString(wrap(double)(5))))
+try print(toString(wrap(double)(5))) ?: expectTrue(false)
 
 /// Higher-order: an inline integer lambda flows into an `(int) -> int` slot.
-print(toString(exactArithmetic(fn() => applyFunction(value: 10, func: fn(x) => x + 100 ))))
+print(toString(try applyFunction(value: 10, func: fn(x) => x + 100) ?: 0))
 
 /// String equality must compare contents (strcmp), not the i8* pointer
 let strA = "hi"
@@ -85,7 +85,7 @@ fn countedComposition() = {
     perform CounterState.increment()
     perform CounterState.increment()
 }
-exactArithmetic(fn() => countedComposition())
+try countedComposition() ?: expectTrue(false)
 print(toString(counter))
 
 /// Generic union variant payload was rendering as "<T>" because toString hit the
@@ -117,15 +117,15 @@ fn makeAdder(n) = fn(x) => x + n
 fn makeScaler(k) = fn(v) => v * k
 let plus5 = makeAdder(5)
 let plus10 = makeAdder(10)
-exactArithmetic(fn() => print("adders: ${plus5(3)} ${plus10(3)} ${plus5(100)}"))
-exactArithmetic(fn() => print("direct: ${makeAdder(7)(3)} inferred: ${makeScaler(3)(7)}"))
+try print("adders: ${plus5(3)} ${plus10(3)} ${plus5(100)}") ?: expectTrue(false)
+try print("direct: ${makeAdder(7)(3)} inferred: ${makeScaler(3)(7)}") ?: expectTrue(false)
 
 /// A capturing let-bound lambda is a first-class value, curried composition
 /// (the middleware shape) works, and nested closures capture level by level.
 let offset = 100
 let addOffset = fn(x) => x + offset 
-exactArithmetic(fn() => print("passed: ${applyFunction(value: 11, func: addOffset)}"))
-exactArithmetic(fn() => print("wrapped: ${wrap(double)(20)} nested: ${nestAdder(3)(10)(20)}"))
+try print("passed: ${applyFunction(value: 11, func: addOffset)}") ?: expectTrue(false)
+try print("wrapped: ${wrap(double)(20)} nested: ${nestAdder(3)(10)(20)}") ?: expectTrue(false)
 
 /// Regression pins: a rebound mut calls the NEW closure (not a stale inline
 /// body); a named-function alias is a first-class value; a Result-returning
@@ -151,7 +151,7 @@ fn reboundComposition() = {
 }
 reboundComposition()
 let dblAlias = double
-exactArithmetic(fn() => print("pins: ${rb(2)} ${applyFunction(value: 21, func: dblAlias)} ${applyFunction(value: 9, func: defaulted)}"))
+try print("pins: ${rb(2)} ${applyFunction(value: 21, func: dblAlias)} ${applyFunction(value: 9, func: defaulted)}") ?: expectTrue(false)
 
 /// A function-typed record field holds a capturing closure (read it via `let`;
 /// the direct `vchk.check(50)` spelling awaits the UFCS field-call rule).
@@ -170,17 +170,17 @@ fn computedSum() = fold(map(range(1, 4), makeAdder(10)), 0, add)
 
 /// Capturing lambdas as iterator callbacks: fused range pipeline and list walk.
 let factor2 = 3
-exactArithmetic(fn() => forEach(map(range(1, 4), fn(x) => x * 10 + factor2 ), fn(v) => print("mapped: ${v}")))
-let evensum = exactArithmetic(fn() => evenSumOfRange())
+try forEach(map(range(1, 4), fn(x) => x * 10 + factor2), fn(v) => print("mapped: ${v}")) ?: expectTrue(false)
+let evensum = try evenSumOfRange() ?: 0
 print("evensum: ${evensum}")
-exactArithmetic(fn() => forEachList(listAppend(listAppend(List(), 4), 5), fn(x) => print("elem: ${x * factor2}")))
+try forEachList(listAppend(listAppend(List(), 4), 5), fn(x) => print("elem: ${x * factor2}")) ?: expectTrue(false)
 
 /// Higher-order calls through non-name callees [TYPE-FN-HIGHER-ORDER]: a chained
 /// 3-deep application (the outer callee is itself a call result), an iterator
 /// callback that is a computed call result (`makeAdder(10)`), and a filter keyed
 /// on a function read from a record field (`vchk.check`).
 let tri3 = fn(a) => fn(b) => fn(c) => a + b + c
-exactArithmetic(fn() => print("chain3: ${tri3(1)(2)(3)} computed: ${computedSum()} fieldcb: ${fold(filter(range(8, 13), vchk.check), 0, add)}"))
+try print("chain3: ${tri3(1)(2)(3)} computed: ${computedSum()} fieldcb: ${fold(filter(range(8, 13), vchk.check), 0, add)}") ?: expectTrue(false)
 
 /// === Generic functions as first-class values [TYPE-GENERICS-FN] ===
 /// A generic function specialises into a concrete function-typed slot, a
@@ -190,7 +190,7 @@ exactArithmetic(fn() => print("chain3: ${tri3(1)(2)(3)} computed: ${computedSum(
 fn identity<T>(x) -> T = x
 fn alsoDo(x, f) = f(x)
 let idAlias = identity
-exactArithmetic(fn() => print("generic-values: ${applyFunction(value: 33, func: identity)} ${idAlias(7)} ${alsoDo(21, fn(n) => n * 2)} ${alsoDo("osp", fn(s) => s + "!")}"))
+try print("generic-values: ${applyFunction(value: 33, func: identity)} ${idAlias(7)} ${alsoDo(21, fn(n) => n * 2)} ${alsoDo("osp", fn(s) => s + "!")}") ?: expectTrue(false)
 
 print("=== Function Composition Test Complete ===")
 
@@ -230,9 +230,9 @@ fn effectCompositionCase() = {
     checkAll("effect-managed function state", [counter == 3, rb(2) == 42])
 }
 
-exactTests([
-    { name: "functions compose across scalar and string values", work: basicCompositionCase },
-    { name: "closures retain captures through higher-order consumers", work: closureCompositionCase },
-    { name: "capturing callbacks preserve iterator results", work: iteratorCompositionCase },
-    { name: "effects own mutation and closure rebinding", work: effectCompositionCase }
+testCases([
+    { name: "functions compose across scalar and string values", work: fn() => try basicCompositionCase() ?: expectTrue(false) },
+    { name: "closures retain captures through higher-order consumers", work: fn() => try closureCompositionCase() ?: expectTrue(false) },
+    { name: "capturing callbacks preserve iterator results", work: fn() => try iteratorCompositionCase() ?: expectTrue(false) },
+    { name: "effects own mutation and closure rebinding", work: fn() => try effectCompositionCase() ?: expectTrue(false) }
 ])

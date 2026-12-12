@@ -90,10 +90,7 @@ mixedFeaturesCase () =
 (** Unwrap modulo success or use the legacy sentinel on error. *)
 
 // A missing divisor chooses the sentinel once for this remainder policy.
-resultSafeMod a b =
-    handle Arith
-        remainderByZero _ => -1
-    a % b
+resultSafeMod a b = try a % b ?: -1
 
 (** Apply a concrete integer function twice. *)
 resultTwice : (int -> int) -> int -> int
@@ -131,8 +128,8 @@ resultsStateHigherOrderCase () =
         structuralEquals [resultAdder 0 9, resultAdder ((0 - 5) ) 5] [9, 0]
     ]
 
-exactTests [
-    { name = "curry tour retains all closure match and pipe outputs", work = curryTourCase },
-    { name = "mixed workflow composes closure match pipe and interpolation", work = mixedFeaturesCase },
-    { name = "Result workflow covers success error HOF and partial application", work = resultsStateHigherOrderCase }
+testCases [
+    { name = "curry tour retains all closure match and pipe outputs", work = \() => try curryTourCase () ?: expectTrue false },
+    { name = "mixed workflow composes closure match pipe and interpolation", work = \() => try mixedFeaturesCase () ?: expectTrue false },
+    { name = "Result workflow covers success error HOF and partial application", work = \() => try resultsStateHigherOrderCase () ?: expectTrue false }
 ]

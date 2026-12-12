@@ -55,13 +55,13 @@ fn audit(name, age, score, email) = {
 }
 
 // (a) MULTIPLE simultaneous failures — every one reported, in field order.
-exactArithmetic(fn() => print("── signup: Nadia ──" + audit("", (0 - 3) , 250, "nadia_at_example.com")))
+try print("── signup: Nadia ──" + audit("", (0 - 3) , 250, "nadia_at_example.com")) ?: expectTrue(false)
 
 // (b) The SAME handler shape over a fully-valid record — zero errors, happy path.
-exactArithmetic(fn() => print("── signup: Owen ──" + audit("Owen", 34, 88, "owen@example.com")))
+try print("── signup: Owen ──" + audit("Owen", 34, 88, "owen@example.com")) ?: expectTrue(false)
 
 // (c) A partial failure — proves the count is exact, not all-or-nothing.
-exactArithmetic(fn() => print("── signup: blank ──" + audit("", 40, 60, "")))
+try print("── signup: blank ──" + audit("", 40, 60, "")) ?: expectTrue(false)
 
 /// Verifies exact collection counts, order, and the zero-error branch.
 fn collectAllErrorsCase() = {
@@ -130,4 +130,4 @@ fn collectAllErrorsCase() = {
     ])
 }
 
-test("validation collects every error in field order", exactly(collectAllErrorsCase))
+test("validation collects every error in field order", fn() => try collectAllErrorsCase() ?: expectTrue(false))

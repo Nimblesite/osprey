@@ -152,7 +152,7 @@ fn resumeValueRewriteCase() = {
 
 // Register the value-rewriting and generic-resume regression.
 
-test("resume rewrites values across scalar, Result, and generic effects", exactly(resumeValueRewriteCase))
+test("resume rewrites values across scalar, Result, and generic effects", fn() => try resumeValueRewriteCase() ?: expectTrue(false))
 
 /// Script hands the performer one scripted integer per numbered slot.
 effect Script {
@@ -276,7 +276,7 @@ fn resumeSubstitutesSuppliedValueCase() = {
 }
 
 // Register value substitution at the perform site.
-test("resume substitutes exactly the value each arm supplied", exactly(resumeSubstitutesSuppliedValueCase))
+test("resume substitutes exactly the value each arm supplied", fn() => try resumeSubstitutesSuppliedValueCase() ?: expectTrue(false))
 
 /// Layer lets each arm adjust the answer its resumed continuation produced.
 effect Layer {
@@ -397,7 +397,7 @@ fn resumeAnswerComposesLifoCase() = {
 }
 
 // Register the composition of post-resume adjustments.
-test("post-resume adjustments compose into the region answer", exactly(resumeAnswerComposesLifoCase))
+test("post-resume adjustments compose into the region answer", fn() => try resumeAnswerComposesLifoCase() ?: expectTrue(false))
 
 /// Scalar carries one operation per scalar payload kind a resume can supply.
 effect Scalar {
@@ -526,7 +526,7 @@ fn resumeScalarPayloadsCase() = {
 }
 
 // Register integer and float resume payloads.
-test("resume carries integer and float payloads", exactly(resumeScalarPayloadsCase))
+test("resume carries integer and float payloads", fn() => try resumeScalarPayloadsCase() ?: expectTrue(false))
 
 /// Three booleans rendered in order, so both truth values must survive.
 fn flagBody() = {
@@ -654,7 +654,7 @@ fn resumeBoolAndUnitPayloadsCase() = {
 }
 
 // Register boolean and Unit resume payloads.
-test("resume carries boolean and Unit payloads", exactly(resumeBoolAndUnitPayloadsCase))
+test("resume carries boolean and Unit payloads", fn() => try resumeBoolAndUnitPayloadsCase() ?: expectTrue(false))
 
 /// Slot is a record supplied whole through one resumed operation.
 type Slot = { label: string, weight: int, ready: bool }
@@ -824,7 +824,7 @@ fn resumeManagedPayloadsCase() = {
 }
 
 // Register string, record and Result resume payloads.
-test("resume carries string record and Result payloads", exactly(resumeManagedPayloadsCase))
+test("resume carries string record and Result payloads", fn() => try resumeManagedPayloadsCase() ?: expectTrue(false))
 
 /// Depth exposes one operation performed only by the deepest frame.
 effect Depth {
@@ -928,7 +928,7 @@ fn resumeFromNestedHelpersCase() = {
 }
 
 // Register a perform reached through four frames of helpers.
-test("resume reaches a perform four frames deep", exactly(resumeFromNestedHelpersCase))
+test("resume reaches a perform four frames deep", fn() => try resumeFromNestedHelpersCase() ?: expectTrue(false))
 
 /// Ticker supplies one scripted value per index of a twelve-step walk.
 effect Ticker {
@@ -1017,4 +1017,4 @@ fn manyPerformsOneRegionCase() = {
 }
 
 // Register twelve performs settling through one region.
-test("twelve performs in one region each settle once", exactly(manyPerformsOneRegionCase))
+test("twelve performs in one region each settle once", fn() => try manyPerformsOneRegionCase() ?: expectTrue(false))

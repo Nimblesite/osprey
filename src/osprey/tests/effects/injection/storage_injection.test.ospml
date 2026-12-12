@@ -147,7 +147,7 @@ diskStorageCase () =
         entryCount onDisk == 2
     ]
 
-test "injected disk handler persists the notebook to real files" (\() => exactArithmetic (diskStorageCase))
+test "injected disk handler persists the notebook to real files" (\() => try diskStorageCase () ?: expectTrue false)
 
 (** This case runs the identical logic against the in-memory double and
     verifies both the answers and the calls the logic made. *)
@@ -204,7 +204,7 @@ mockStorageCase () =
         archiveAbsent
     ]
 
-test "injected mock handler replaces the file system and records every call" (\() => exactArithmetic (mockStorageCase))
+test "injected mock handler replaces the file system and records every call" (\() => try mockStorageCase () ?: expectTrue false)
 
 (** This case swaps in a third policy to show the logic is unchanged by it. *)
 readOnlyStorageCase () =
@@ -236,4 +236,4 @@ readOnlyStorageCase () =
         (readFile diskBook ?: "") == twoNoteBook
     ]
 
-test "swapping the injected handler swaps the policy, not the logic" (\() => exactArithmetic (readOnlyStorageCase))
+test "swapping the injected handler swaps the policy, not the logic" (\() => try readOnlyStorageCase () ?: expectTrue false)

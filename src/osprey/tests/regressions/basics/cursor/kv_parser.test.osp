@@ -66,23 +66,23 @@ fn advance(seg, rest, sep) = {
 }
 
 print("=== key=value config parser ===\nParsing well-formed 'host=localhost;port=8080;tls=true':")
-let good = exactArithmetic(fn() => processAll("host=localhost;port=8080;tls=true"))
+let good = try processAll("host=localhost;port=8080;tls=true") ?: 0
 
 print("Parsing with a malformed entry 'a=1;bad_entry_no_equals;c=3':")
-let mixed = exactArithmetic(fn() => processAll("a=1;bad_entry_no_equals;c=3"))
+let mixed = try processAll("a=1;bad_entry_no_equals;c=3") ?: 0
 
 // Direct error-path proof: a lone malformed entry yields an Error payload.
 print("Direct parsePair on 'bad_entry_no_equals':")
-exactArithmetic(fn() => match parsePair(entryWithoutEquals) {
+try (match parsePair(entryWithoutEquals) {
     Success { value } => print("  unexpected ${value}")
     Failure { error: message } => print("  rejected: ${message}")
-})
+}) ?: expectTrue(false)
 
 /// Cursor proof: findEq returns the byte index of '=' for a good entry,
 /// and the sentinel for a malformed one.
-let portEq = exactArithmetic(fn() => findEq("port=8080", 0))
+let portEq = try findEq("port=8080", 0) ?: 0
 print("findEq('port=8080') = ${portEq}")
-let badEq = exactArithmetic(fn() => findEq(entryWithoutEquals, 0))
+let badEq = try findEq(entryWithoutEquals, 0) ?: 0
 print("findEq('bad_entry_no_equals') = ${badEq}\n=== parser complete ===")
 
 /// Confirms a successful pair carries the complete key/value rendering.
@@ -108,4 +108,4 @@ fn keyValueParserCase() = checkAll("key/value parser behavior", [
     pairIsRejected(entryWithoutEquals)
 ])
 
-test("cursor parser preserves values and rejection reasons", exactly(keyValueParserCase))
+test("cursor parser preserves values and rejection reasons", fn() => try keyValueParserCase() ?: expectTrue(false))

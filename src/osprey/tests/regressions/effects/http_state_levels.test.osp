@@ -132,7 +132,7 @@ mut requests = 0      // Metrics layer  (server runtime)
 mut tasks = ""        // Db layer       (application data)
 mut taskCount = 0     // Db layer
 
-let _ = exactArithmetic(fn() => {
+let _ = try {
     handle Persist {
         flush snap => {
             /// Relative, so it lands in the temporary working directory the test run
@@ -171,12 +171,11 @@ let _ = exactArithmetic(fn() => {
     }
     runDemo()
     0
-}
-)
+} ?: 0
 
 // Verifies state mutated through the live server, client, and background fiber.
 
-test("HTTP requests update every handled state layer", fn() => exactArithmetic(fn() => checkAll("HTTP state levels", [
+test("HTTP requests update every handled state layer", fn() => checkAll("HTTP state levels", [
     structuralEquals([taskCount, requests, diskBytes], [3, 4, 60]),
     containsAll(tasks, ["#1 welcome to osprey", "#3 land the effects PR"])
-])))
+]))

@@ -132,4 +132,4 @@ fn nestedListEffectPatternCase() = {
     ])
 }
 
-test("nested generic lists mix effects patterns Results and persistence", exactly(nestedListEffectPatternCase))
+test("nested generic lists mix effects patterns Results and persistence", fn() => try nestedListEffectPatternCase() ?: expectTrue(false))

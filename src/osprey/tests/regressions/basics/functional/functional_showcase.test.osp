@@ -24,7 +24,7 @@ range(5, 5) |> forEach(print)
 
 // 3. map + forEach
 print("map dbl over 1..5:")
-exactArithmetic(fn() => range(1, 5) |> map(dbl) |> forEach(print))
+try (range(1, 5) |> map(dbl) |> forEach(print)) ?: expectTrue(false)
 
 // 4. filter + forEach
 print("filter even over 1..7:")
@@ -32,28 +32,28 @@ range(1, 7) |> filter(even) |> forEach(print)
 
 // 5. map-then-filter — filter sees mapped value
 print("map dbl |> filter gt4 over 1..5:")
-exactArithmetic(fn() => range(1, 5) |> map(dbl) |> filter(gt4) |> forEach(print))
+try (range(1, 5) |> map(dbl) |> filter(gt4) |> forEach(print)) ?: expectTrue(false)
 
 // 6. filter-then-map — map applied after filtering raw values
 print("filter lt3 |> map dbl over 1..6:")
-exactArithmetic(fn() => range(1, 6) |> filter(lt3) |> map(dbl) |> forEach(print))
+try (range(1, 6) |> filter(lt3) |> map(dbl) |> forEach(print)) ?: expectTrue(false)
 
 /// 7. fold (sum, product)
-let s = exactArithmetic(fn() => range(1, 6) |> fold(0, add))
+let s = try (range(1, 6) |> fold(0, add)) ?: 0
 print("sum 1..5 = ${toString(s)}")
-let p = exactArithmetic(fn() => range(1, 5) |> fold(1, mul))
+let p = try (range(1, 5) |> fold(1, mul)) ?: 0
 print("prod 1..4 = ${toString(p)}")
 
 /// 8. chained pipes on a single value
-let r = exactArithmetic(fn() => 3 |> inc |> dbl |> sq)
+let r = try (3 |> inc |> dbl |> sq) ?: 0
 print("3|>inc|>dbl|>sq = ${toString(r)}")
 
 /// 9. inline lambda in pipeline
-let lr = exactArithmetic(fn() => 10 |> fn(x) => x + 5) 
+let lr = try (10 |> fn(x) => x + 5) ?: 0
 print("10|>(x+5) = ${toString(lr)}")
 
 /// 10. lambda chained twice (parens around each so the chain doesn't get swallowed)
-let lr2 = exactArithmetic(fn() => 5 |> (fn(x) => x + 100 ) |> (fn(x) => x * 2 ))
+let lr2 = try (5 |> (fn(x) => x + 100 ) |> (fn(x) => x * 2 )) ?: 0
 print("5|>+100|>*2 = ${toString(lr2)}\n=== Showcase Complete ===")
 // Exercises [BUILTIN-ITER], [BUILTIN-ITER-RANGE], [BUILTIN-ITER-MAP],
 // [BUILTIN-ITER-FILTER], [BUILTIN-ITER-FOREACH], [BUILTIN-ITER-FOLD],
@@ -331,12 +331,12 @@ fn genericLambdaEnvironmentCase() = {
     ])
 }
 
-exactTests([
-    { name: "scalar pipes preserve helper composition", work: scalarPipelineCase },
-    { name: "iterator pipes preserve order and boundaries", work: iteratorPipelineCase },
-    { name: "a let-bound lambda picks its arithmetic overload from its use", work: lambdaOverloadCase },
-    { name: "a handler inside a closure keeps its captured state", work: closureHandlerCase },
-    { name: "a function value returning a collection keeps its element type", work: functionValueCollectionCase },
-    { name: "a generic function's returned lambda specialises per call site", work: genericReturnedLambdaCase },
-    { name: "a generic lambda keeps the environment it was defined in", work: genericLambdaEnvironmentCase }
+testCases([
+    { name: "scalar pipes preserve helper composition", work: fn() => try scalarPipelineCase() ?: expectTrue(false) },
+    { name: "iterator pipes preserve order and boundaries", work: fn() => try iteratorPipelineCase() ?: expectTrue(false) },
+    { name: "a let-bound lambda picks its arithmetic overload from its use", work: fn() => try lambdaOverloadCase() ?: expectTrue(false) },
+    { name: "a handler inside a closure keeps its captured state", work: fn() => try closureHandlerCase() ?: expectTrue(false) },
+    { name: "a function value returning a collection keeps its element type", work: fn() => try functionValueCollectionCase() ?: expectTrue(false) },
+    { name: "a generic function's returned lambda specialises per call site", work: fn() => try genericReturnedLambdaCase() ?: expectTrue(false) },
+    { name: "a generic lambda keeps the environment it was defined in", work: fn() => try genericLambdaEnvironmentCase() ?: expectTrue(false) }
 ])

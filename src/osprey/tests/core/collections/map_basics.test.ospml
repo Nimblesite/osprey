@@ -238,13 +238,13 @@ literalsAndDispatchCase () =
         structuralEquals [isEmpty empty, isEmpty prices, isEmpty duplicate, isEmpty (mapRemove duplicate "key")] [true, false, false, true]
     ]
 
-// The testing prelude supplies exactArithmetic beside every program that names it.
-exactTests [
-    { name = "maps construct, overwrite, and retain source bindings", work = constructionAndOverwriteCase },
-    { name = "map generations and sibling branches remain isolated", work = generationsAndBranchesCase },
-    { name = "map removal and merge preserve values and bias", work = removalAndMergeCase },
-    { name = "map views and list interactions preserve both collections", work = viewsAndCrossCollectionCase },
-    { name = "map literals and receiver dispatch preserve lookup semantics", work = literalsAndDispatchCase }
+// Register empty, set, overwrite, and source-isolation behavior.
+testCases [
+    { name = "maps construct, overwrite, and retain source bindings", work = \() => try constructionAndOverwriteCase () ?: expectTrue false },
+    { name = "map generations and sibling branches remain isolated", work = \() => try generationsAndBranchesCase () ?: expectTrue false },
+    { name = "map removal and merge preserve values and bias", work = \() => try removalAndMergeCase () ?: expectTrue false },
+    { name = "map views and list interactions preserve both collections", work = \() => try viewsAndCrossCollectionCase () ?: expectTrue false },
+    { name = "map literals and receiver dispatch preserve lookup semantics", work = \() => try literalsAndDispatchCase () ?: expectTrue false }
 ]
 
 (** [BUILTIN-MAP-GET] declares `mapGet(map: Map<string, V>, key: string) -> Result<V, string>`,
@@ -316,7 +316,7 @@ typedValueRetrievalCase () =
         (valueOr (withoutLeft, "right", blank)).score == 2.5 && (valueOr (withoutLeft, "left", blank)).title == "none" && mapLength entries == 2
     ]
 
-test "mapGet returns the value type for every value type" (exactly typedValueRetrievalCase)
+test "mapGet returns the value type for every value type" (\() => try typedValueRetrievalCase () ?: expectTrue false)
 
 (** True when the two keys of `pair` hold different values in `m`, each looked up
     with its own sentinel so a failed lookup cannot pair up with a real value. *)
@@ -369,7 +369,7 @@ keyShapeCase () =
         noneListed ((mapValues shapedLong), [13]) && noneListed ((mapValues shaped), [12])
     ]
 
-test "map keys are distinguished by exact string content" (exactly keyShapeCase)
+test "map keys are distinguished by exact string content" (\() => try keyShapeCase () ?: expectTrue false)
 
 (** The `i`th generation of the "slot"/"other" overwrite chain, grown from the
     empty map by the first `i` writes of the table. *)
@@ -438,7 +438,7 @@ overwriteChainCase () =
         mapContains prefixOverwritten "pat" && viewHolds (prefixOverwritten, 4, "path", 20, 2) && allListed ((mapValues prefixes), [2])
     ]
 
-test "map overwrite chains keep one binding per key" (exactly overwriteChainCase)
+test "map overwrite chains keep one binding per key" (\() => try overwriteChainCase () ?: expectTrue false)
 
 (** [BUILTIN-MAP-MERGE] "returns the right-biased union" and states `left + right`
     is equivalent. Right bias makes merge non-commutative but still associative,
@@ -499,7 +499,7 @@ mergeAlgebraCase () =
         intAtKey ((mapMerge overrideK lr), "k") == 10 && lengthsHold ([mapMerge lr lrWithoutK, lrRestored], [6, 6]) && intAtKey (lrRestored, "k") == 10
     ]
 
-test "map merge is right-biased, associative, and identity-preserving" (exactly mergeAlgebraCase)
+test "map merge is right-biased, associative, and identity-preserving" (\() => try mergeAlgebraCase () ?: expectTrue false)
 
 (** `m` with its `i`th sweep key removed ([BUILTIN-MAP-REMOVE]). *)
 removedAt (m, i) = mapRemove m (listGet ["a", "b", "c", "d", "e"] i ?: "")
@@ -563,7 +563,7 @@ removalSweepCase () =
         allIntValuesHold ([withoutCRebound, base, drainedRebound], [["c"], ["c"], ["a"]], [[33], [3], [1]]) && viewsLengthIs (withoutAOnce, 4) && viewsList (withoutAOnce, ["a"], ["b"], [1], [5])
     ]
 
-test "map removal drops exactly one binding and leaves absent keys alone" (exactly removalSweepCase)
+test "map removal drops exactly one binding and leaves absent keys alone" (\() => try removalSweepCase () ?: expectTrue false)
 
 (** Bucket holds a Map and a List field, so a record can carry whole collections. *)
 type Bucket =
@@ -667,7 +667,7 @@ nestedCollectionCase () =
         noneListed ((mapKeys buckets), ["gamma"]) && isEmpty missingItems && mapLength missingItems == 0
     ]
 
-test "maps nest inside lists, maps, and records without flattening" (exactly nestedCollectionCase)
+test "maps nest inside lists, maps, and records without flattening" (\() => try nestedCollectionCase () ?: expectTrue false)
 
 (** [BUILTIN-MAP-KEYS] returns all keys "in unspecified order" and
     [BUILTIN-MAP-VALUES] returns all values "in the same traversal order as
@@ -713,4 +713,4 @@ keyValueViewPairingCase () =
         listLength keys == 6 && allListed (keys, ["e"]) && pairsCheck trimmed && viewsLengthIs ((mapRemove trimmed "zzz"), 5)
     ]
 
-test "mapKeys and mapValues stay paired index by index" (exactly keyValueViewPairingCase)
+test "mapKeys and mapValues stay paired index by index" (\() => try keyValueViewPairingCase () ?: expectTrue false)

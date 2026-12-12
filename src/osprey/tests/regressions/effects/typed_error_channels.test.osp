@@ -34,7 +34,7 @@ fn loadRetries(raw) !Range =
 fn(hi) => perform Range.clamp(raw, hi)
 
 /// No arm uses resume, so each arm value replaces its operation result.
-let combined = exactArithmetic(fn() => {
+let combined = try {
     handle Parse {
         bad raw => {
             print("[Parse]    cannot parse '${raw}' -> substitute 0")
@@ -85,8 +85,7 @@ let combined = exactArithmetic(fn() => {
     print("relaxed retries (outer handler) = ${toString(relaxed)}")
 
     total
-}
-)
+} ?: 0
 print("final combined result = ${toString(combined)}")
 
 /// The ordinary clamping policy: pin `value` to `limit` when it exceeds it.
@@ -209,4 +208,4 @@ fn typedErrorChannelCase() = {
     ])
 }
 
-test("typed error channels compose and restore shadowed handlers", exactly(typedErrorChannelCase))
+test("typed error channels compose and restore shadowed handlers", fn() => try typedErrorChannelCase() ?: expectTrue(false))

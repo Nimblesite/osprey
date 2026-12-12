@@ -29,7 +29,7 @@ let batch = listAppend(listAppend(listAppend(listAppend(listAppend(List(), 6), 3
 mut skipCount = 0
 mut skipReason = ""
 print("=== POLICY A: SKIP (substitute 0, preserve stock) ===")
-let skipFinal = exactArithmetic(fn() => {
+let skipFinal = try {
     handle Recover {
         overdraw requested available => {
             skipCount = skipCount + 1 
@@ -38,14 +38,14 @@ let skipFinal = exactArithmetic(fn() => {
         }
     }
     fulfill(batch)(start)
-})
-let skipFilled = exactArithmetic(fn() => start - skipFinal)
+} ?: 0
+let skipFilled = try start - skipFinal ?: 0
 print("SKIP done: recovered ${skipCount} orders, fulfilled ${skipFilled} units, ${skipFinal} left in stock\nSKIP log: [${skipReason}]")
 
 mut capCount = 0
 mut capReason = ""
 print("=== POLICY B: CAP (substitute available, drain to fit) ===")
-let capFinal = exactArithmetic(fn() => {
+let capFinal = try {
     handle Recover {
         overdraw requested available => {
             capCount = capCount + 1 
@@ -54,14 +54,14 @@ let capFinal = exactArithmetic(fn() => {
         }
     }
     fulfill(batch)(start)
-})
-let capFilled = exactArithmetic(fn() => start - capFinal)
+} ?: 0
+let capFilled = try start - capFinal ?: 0
 print("CAP done: recovered ${capCount} orders, fulfilled ${capFilled} units, ${capFinal} left in stock\nCAP log: [${capReason}]")
 
 mut happyCount = 0
 let happyBatch = listAppend(listAppend(listAppend(listAppend(List(), 3), 5), 2), 4)
 print("=== HAPPY PATH: SKIP handler, no over-draws ===")
-let happyFinal = exactArithmetic(fn() => {
+let happyFinal = try {
     handle Recover {
         overdraw _requested _available => {
             happyCount = happyCount + 1 
@@ -69,15 +69,15 @@ let happyFinal = exactArithmetic(fn() => {
         }
     }
     fulfill(happyBatch)(start)
-})
-let happyFilled = exactArithmetic(fn() => start - happyFinal)
+} ?: 0
+let happyFilled = try start - happyFinal ?: 0
 print("HAPPY done: recovered ${happyCount} orders, fulfilled ${happyFilled} units, ${happyFinal} left in stock\n=== all three batches completed ===")
 
 // Verifies skip, cap, and happy-path recovery policies independently.
 
-test("recovery policies substitute values without stopping traversal", fn() => exactArithmetic(fn() => checkAll("recovery policy results", [
+test("recovery policies substitute values without stopping traversal", fn() => checkAll("recovery policy results", [
     structuralEquals([skipCount, skipFinal, (skipFilled ), capCount, capFinal], [2, 1, 19, 4, 0]),
     structuralEquals([(capFilled ), happyCount, happyFinal, (happyFilled )], [20, 0, 6, 14]),
     contains(skipReason, "skipped 30"),
     contains(capReason, "capped 30 to 14")
-])))
+]))

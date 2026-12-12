@@ -335,8 +335,8 @@ function failure() {
  * print(`[${shown(server)}]`);
  * ```
  * ```output
- * Error: listen on port 70000 failed: Error
- * [failed: Error]
+ * Error: listen on port 70000 failed: Failure
+ * [failed: Failure]
  * ```
  */
 export function listen(app: Application, port: int, callback: () => void): Server {

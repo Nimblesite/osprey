@@ -23,8 +23,8 @@ print("Result: ${result}")
 let age = 25
 let score = 95
 print("Hello ${name}!")
-exactArithmetic(fn() => print("Next year you'll be ${(age + 1) }"))
-exactArithmetic(fn() => print("Double score: ${(score * 2) }"))
+try print("Next year you'll be ${(age + 1) }") ?: expectTrue(false)
+try print("Double score: ${(score * 2) }") ?: expectTrue(false)
 print("${name} (${age}) scored ${score}/100")
 
 /// --- Type-safe pattern matching ---
@@ -37,8 +37,8 @@ fn square(v) = v * v
 print("Testing functions:\n${analyzeNumber(0)}\n${analyzeNumber(42)}\n${analyzeNumber(5)}")
 
 let xx = 5
-let doubled = exactArithmetic(fn() => double(xx))
-let squared = exactArithmetic(fn() => square(doubled))
+let doubled = try double(xx) ?: 0
+let squared = try square(doubled) ?: 0
 print("${xx} doubled is ${doubled}\n${doubled} squared is ${squared}")
 
 /// --- Grade pattern matching ---
@@ -52,14 +52,14 @@ fn getGrade(s) = match s {
 print("Grade for 100: ${getGrade(100)}\nGrade for 95: ${getGrade(95)}\nGrade for 85: ${getGrade(85)}\nGrade for 75: ${getGrade(75)}\nGrade for 50: ${getGrade(50)}")
 
 // --- Functional pipe ---
-exactArithmetic(fn() => 5 |> double |> square |> print)
+try (5 |> double |> square |> print) ?: expectTrue(false)
 print("Range operations:")
 range(1, 10) |> forEach(print)
 
 /// --- Fibers ---
 fn compute(value) = value * 2 
-let fiber1 = exactArithmetic(fn() => spawn compute(5))
-let fiber2 = exactArithmetic(fn() => spawn compute(10))
+let fiber1 = spawn (try compute(5) ?: 0)
+let fiber2 = spawn (try compute(10) ?: 0)
 print("Fiber 1 result: ${fiber1}\nFiber 2 result: ${fiber2}")
 let job1 = yield 10
 print("Processed ${job1} items\n=== Fiber Example Complete ===")
@@ -67,7 +67,7 @@ print("Processed ${job1} items\n=== Fiber Example Complete ===")
 /// Verifies the website helpers, pipelines, matches, and fiber result end to end.
 fn websiteExamplesCase() = {
     let pipedValue = square(double(5))
-    let worker = spawn compute(7)
+    let worker = spawn (try compute(7) ?: 0)
     let fiberValue = await(worker)
     checkAll("website example behavior", [
         double(21) == 42,
@@ -82,4 +82,4 @@ fn websiteExamplesCase() = {
     ])
 }
 
-test("website snippets produce their documented values", exactly(websiteExamplesCase))
+test("website snippets produce their documented values", fn() => try websiteExamplesCase() ?: expectTrue(false))

@@ -21,7 +21,7 @@ fn mapProductBlock() = {
     let m = x * factor
     m
 }
-let r2 = exactArithmetic(fn() => mapProductBlock())
+let r2 = try mapProductBlock() ?: 0
 print("2 map factor*base: ${r2}")
 
 /// --- 3. Nested blocks with shadowing ---
@@ -38,7 +38,7 @@ fn shadowedBlock() = {
     let s = outer + inner
     s
 }
-let r3 = exactArithmetic(fn() => shadowedBlock())
+let r3 = try shadowedBlock() ?: 0
 print("3 shadowed inner+outer: ${r3}")
 
 /// --- 4. Block inside a function ---
@@ -49,7 +49,7 @@ fn compute() = {
     let r = base * multiplier
     r
 }
-exactArithmetic(fn() => print("4 fn block: ${compute()}"))
+try print("4 fn block: ${compute()}") ?: expectTrue(false)
 
 /// --- 5. 2D list inside a block ---
 fn matrixBlock() = {
@@ -62,7 +62,7 @@ fn matrixBlock() = {
         Failure { error: _ } => 0
     }
 }
-let r5 = exactArithmetic(fn() => matrixBlock())
+let r5 = try matrixBlock() ?: 0
 print("5 2D matrix[0][1]*10: ${r5}")
 
 /// --- 6. Conditional logic via nested match producing a block result ---
@@ -84,7 +84,7 @@ fn conditionalBlock(value) = {
         Failure { error: _ } => 0
     }
 }
-let r6 = exactArithmetic(fn() => conditionalBlock(value))
+let r6 = try conditionalBlock(value) ?: 0
 print("6 cond match block: ${r6}\n=== Done ===")
 
 /// Verifies every block result, including shadowing and the wildcard branch.
@@ -156,7 +156,7 @@ fn blockStatementsCase() = {
     ])
 }
 
-test("blocks preserve values and lexical scope", exactly(blockStatementsCase))
+test("blocks preserve values and lexical scope", fn() => try blockStatementsCase() ?: expectTrue(false))
 
 /// [BLOCK-SCOPE] Runtime storage and callable metadata follow source bindings.
 effect BlockRead { value: fn() -> int }

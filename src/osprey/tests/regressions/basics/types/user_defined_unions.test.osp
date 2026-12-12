@@ -191,7 +191,7 @@ fn userDefinedUnionCase() = {
     ])
 }
 
-test("user-defined union variants preserve their tags and payloads", exactly(userDefinedUnionCase))
+test("user-defined union variants preserve their tags and payloads", fn() => try userDefinedUnionCase() ?: expectTrue(false))
 
 /// Exercises generic lookup at scalar and nested collection types on maps BUILT
 /// at runtime, then routes every recovered value through one generic effect.
@@ -254,4 +254,4 @@ fn builtMapIndexCase() = {
             nestedValueAt(nestedMaps, 1, "prime", 3, 99) == 7
     ])
 }
-test("built maps support indexed lookup", exactly(builtMapIndexCase))
+test("built maps support indexed lookup", fn() => try builtMapIndexCase() ?: expectTrue(false))

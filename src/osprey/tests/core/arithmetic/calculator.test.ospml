@@ -1,26 +1,20 @@
-(** Add two integers; the caller's `Arith` policy answers an overflow.
+(** Add two integers; wrap calls in `try` to handle overflow as `Result<int, ArithFault>`.
 # Examples
 ```osprey
-wrapping = handler Arith
-    overflow _ _ _ wrapped => wrapped
-print "${wrapping (\() => add (2, 3))}"
+print "${try add (2, 3) ?: 0}"
 ```
 ```output
 5
 ```
 ```osprey
-saturating = handler Arith
-    overflow _ _ _ _ => 9223372036854775807
-total = saturating (\() => add (1, 2))
+total = try add (1, 2) ?: 0
 ```
 *)
 add (a, b) = a + b
 (** Double an integer for pipeline stages.
 # Examples
 ```osprey
-wrapping = handler Arith
-    overflow _ _ _ wrapped => wrapped
-print "${wrapping (\() => double 3)}"
+print "${try double 3 ?: 0}"
 ```
 ```output
 6
@@ -72,14 +66,8 @@ patternCase () =
         parity 3 != parity 4
     ]
 
-(** Exact-value tests record any arithmetic fault as a failed assertion. *)
-exactArithmetic = handler Arith
-    overflow op _ _ wrapped =>
-        check "unexpected arithmetic overflow" "none" op
-        wrapped
-
-exactTests [
-    { name = "arithmetic composes across calls", work = additionCase },
-    { name = "pipes and lambdas compose", work = pipelineCase },
-    { name = "matching, interpolation and calls interact", work = patternCase }
+testCases [
+    { name = "arithmetic composes across calls", work = \() => try additionCase () ?: expectTrue false },
+    { name = "pipes and lambdas compose", work = \() => try pipelineCase () ?: expectTrue false },
+    { name = "matching, interpolation and calls interact", work = \() => try patternCase () ?: expectTrue false }
 ]

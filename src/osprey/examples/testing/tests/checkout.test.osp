@@ -22,14 +22,16 @@ test("a declined card says why", fn() => {
     expect(declined(fn() => checkout("4000", 1999)), "declined: card expired")
 })
 
-test("an empty order never reaches the bank", exactly(fn() => {
-    mut charges = 0
-    handle Payments {
-        charge _card _cents => {
-            charges = charges + 1
-            Success { value: "r-42" }
+test("an empty order never reaches the bank", fn() => {
+    try {
+        mut charges = 0
+        handle Payments {
+            charge _card _cents => {
+                charges = charges + 1
+                Success { value: "r-42" }
+            }
         }
-    }
-    expect(checkout("4242", 0), "nothing to pay")
-    expect(charges, 0)
-}))
+        expect(checkout("4242", 0), "nothing to pay")
+        expect(charges, 0)
+    } ?: expectTrue(false)
+})

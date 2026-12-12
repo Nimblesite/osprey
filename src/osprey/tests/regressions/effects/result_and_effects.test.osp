@@ -11,27 +11,22 @@ effect Rescue {
 let RESCUED_DEFAULT = 100
 
 /// Bridge arithmetic requests to the application's existing Rescue capability.
-fn arithmeticRescue(work) = {
-    handle Arith {
-        overflow _ _ _ _ => perform Rescue.onErr("integer overflow")
-        remainderByZero _ => perform Rescue.onErr("division by zero")
+fn arithmeticRescue(work) = match try work() {
+    Success { value } => value
+    Failure { error } => {
+        let why = match error.kind {
+            Overflow => "integer overflow"
+            DivideByZero => "division by zero"
+            RemainderByZero => "division by zero"
+        }
+        perform Rescue.onErr(why)
     }
-    work()
 }
 fn divRescue(a, b) = arithmeticRescue(fn() => intDiv(a, b))
 fn modRescue(a, b) = arithmeticRescue(fn() => a % b)
 
-fn integerDefault(value, work) = {
-    handle Arith { remainderByZero _ => value }
-    work()
-}
-fn floatDefault(work) = {
-    handle Arith { divideByZero op lhs => {
-        checkAll("float fault payload", [op == "/", lhs == 10.0])
-        -1.0
-    } }
-    work()
-}
+fn integerDefault(value, work) = try work() ?: value
+fn floatDefault(work) = try work() ?: -1.0
 
 /// checkedAdd is overflow-checked: MAX_INT + 1 => Failure({ kind: Overflow }).
 fn addRescue(a, b) = match checkedAdd(a: a, b: b) {
@@ -84,7 +79,7 @@ print("=== Result -> effect rescue pipeline ===")
 /// [EFFECTS-HANDLER-STATE] The handler owns its rescue count; each arm value is
 /// substituted at the perform site because this region contains no `resume`.
 mut rescues = 0
-let total = exactArithmetic(fn() => {
+let total = try {
     handle Rescue {
         onErr message => {
             rescues = rescues + 1 
@@ -93,7 +88,7 @@ let total = exactArithmetic(fn() => {
         }
     }
     pipeline()
-})
+} ?: 0
 
 print("rescued ${toString(rescues)} failing step(s); healthy + rescued total = ${toString(total)}")
 
@@ -147,4 +142,4 @@ fn resultAndEffectsCase() = {
     ])
 }
 
-test("fallible arithmetic is recovered without masking healthy results", exactly(resultAndEffectsCase))
+test("fallible arithmetic is recovered without masking healthy results", fn() => try resultAndEffectsCase() ?: expectTrue(false))

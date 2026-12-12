@@ -7,25 +7,28 @@
 // handler closes over outer state). Fallible ops return `Result<_, string>`.
 //
 // Spec: docs/specs/compiler/0019-ForeignFunctionInterface.md
+// Every binding is declared total (`![]`): handler arms reject `div`
+// ([ERR-DEADLINE]), and these SQLite calls on an in-memory database return
+// without waiting (no busy handler is installed).
 //
 // @link: sqlite3
 
-extern sqlite3_open (filename : string) (ppDb : Ptr) -> int
-extern sqlite3_exec (db : Ptr) (sql : string) (cb : Ptr) (arg : Ptr) (errmsg : Ptr) -> int
-extern sqlite3_prepare_v2 (db : Ptr) (sql : string) (nByte : int) (ppStmt : Ptr) (tail : Ptr) -> int
-extern sqlite3_bind_int (stmt : Ptr) (idx : int) (val : int) -> int
-extern sqlite3_bind_text (stmt : Ptr) (idx : int) (val : string) (nByte : int) (destructor : Ptr) -> int
-extern sqlite3_step (stmt : Ptr) -> int
-extern sqlite3_column_int (stmt : Ptr) (col : int) -> int
-extern sqlite3_column_text (stmt : Ptr) (col : int) -> string
-extern sqlite3_finalize (stmt : Ptr) -> int
-extern sqlite3_close (db : Ptr) -> int
+extern sqlite3_open (filename : string) (ppDb : Ptr) -> int ![]
+extern sqlite3_exec (db : Ptr) (sql : string) (cb : Ptr) (arg : Ptr) (errmsg : Ptr) -> int ![]
+extern sqlite3_prepare_v2 (db : Ptr) (sql : string) (nByte : int) (ppStmt : Ptr) (tail : Ptr) -> int ![]
+extern sqlite3_bind_int (stmt : Ptr) (idx : int) (val : int) -> int ![]
+extern sqlite3_bind_text (stmt : Ptr) (idx : int) (val : string) (nByte : int) (destructor : Ptr) -> int ![]
+extern sqlite3_step (stmt : Ptr) -> int ![]
+extern sqlite3_column_int (stmt : Ptr) (col : int) -> int ![]
+extern sqlite3_column_text (stmt : Ptr) (col : int) -> string ![]
+extern sqlite3_finalize (stmt : Ptr) -> int ![]
+extern sqlite3_close (db : Ptr) -> int ![]
 
-extern osprey_ffi_cell -> Ptr
-extern osprey_ffi_deref (cell : Ptr) -> Ptr
-extern osprey_ffi_free (cell : Ptr) -> int
-extern osprey_ffi_null -> Ptr
-extern osprey_ffi_transient -> Ptr
+extern osprey_ffi_cell -> Ptr ![]
+extern osprey_ffi_deref (cell : Ptr) -> Ptr ![]
+extern osprey_ffi_free (cell : Ptr) -> int ![]
+extern osprey_ffi_null -> Ptr ![]
+extern osprey_ffi_transient -> Ptr ![]
 
 (** The capability. Connection/statement handles are passed explicitly so handler
     arms stay free of captured state. *)

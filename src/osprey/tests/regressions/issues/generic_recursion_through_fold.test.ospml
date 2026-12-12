@@ -34,10 +34,6 @@ hollow = Group(members = [Group(members = []), Group(members = [])])
 floats = Group(members = [Group(members = [Group(members = [Solo(value = 7.5)])]), Solo(value = 0.5)])
 
 run () =
-    handle Arith
-        overflow _ _ _ w => w
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
     print "words ${Measure::solos words} deep ${Measure::depth words} | hollow ${Measure::solos hollow} deep ${Measure::depth hollow} | floats ${Measure::solos floats} deep ${Measure::depth floats} | solo ${Measure::depth (Solo(value = 1))}"
 
-run ()
+try run () ?: print "arith fault"

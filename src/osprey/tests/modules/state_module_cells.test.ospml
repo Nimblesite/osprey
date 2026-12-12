@@ -76,12 +76,8 @@ effectMediatedCase () = checkAll ("all access is effect-mediated", [
 
 _ = try (print "${Tally::withTally threeAdds} ${Tally::withTally addThenCount} ${Tally::withTally addThenReset}")
 
-runExact work = match try (work ())
-    Success _ => ()
-    Failure _ => expect false true
-
 testCases [
-    { name = "owned cells accumulate inside one installer scope", work = \() => runExact accumulationCase },
-    { name = "installer calls do not share cells", work = \() => runExact freshCellsCase },
-    { name = "owned state is reachable only through the effect", work = \() => runExact effectMediatedCase }
+    { name = "owned cells accumulate inside one installer scope", work = \() => try accumulationCase () ?: expectTrue false },
+    { name = "installer calls do not share cells", work = \() => try freshCellsCase () ?: expectTrue false },
+    { name = "owned state is reachable only through the effect", work = \() => try effectMediatedCase () ?: expectTrue false }
 ]

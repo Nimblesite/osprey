@@ -81,7 +81,7 @@ mut tasks = ""
 mut taskCount = 0
 
 _ =
-    exactArithmetic (\() =>
+    tried = try
         handle Persist
             flush snap =>
                 (** Relative, so it lands in the temporary working directory the test run
@@ -112,11 +112,12 @@ _ =
         handle Log
             info m => print "[client] ${m}"
         runDemo ()
-        0)
+        0
+    tried ?: 0
 
 // Verify state mutated through the live server, client, and background fiber.
 
-test "HTTP requests update every handled state layer" (\() => exactArithmetic ((\() => checkAll "HTTP state levels" [
+test "HTTP requests update every handled state layer" (\() => checkAll "HTTP state levels" [
     structuralEquals [taskCount, requests, diskBytes] [3, 4, 60],
     containsAll tasks ["#1 welcome to osprey", "#3 land the effects PR"]
-])))
+])

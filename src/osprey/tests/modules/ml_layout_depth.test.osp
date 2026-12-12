@@ -102,11 +102,11 @@ fn nestedBodyCase() = applied(2, fn(outer) => {
     ])
 })
 
-exactArithmetic(fn() => print("${Twig::scaled(3)} ${boost(2)} ${tapping(2, fn() => Bud::drink(5))} ${depth::Trunk::Branch::pick()}"))
+try print("${Twig::scaled(3)} ${boost(2)} ${tapping(2, fn() => Bud::drink(5))} ${depth::Trunk::Branch::pick()}") ?: expectTrue(false)
 
-exactTests([
-    { name: "layout nesting keeps every level addressable", work: nestingDepthCase },
-    { name: "an indented import selection binds every member", work: layoutImportCase },
-    { name: "an effect declared four segments deep propagates", work: deepEffectCase },
-    { name: "a nested block body closes at its bracket", work: nestedBodyCase }
+testCases([
+    { name: "layout nesting keeps every level addressable", work: fn() => try nestingDepthCase() ?: expectTrue(false) },
+    { name: "an indented import selection binds every member", work: fn() => try layoutImportCase() ?: expectTrue(false) },
+    { name: "an effect declared four segments deep propagates", work: fn() => try deepEffectCase() ?: expectTrue(false) },
+    { name: "a nested block body closes at its bracket", work: fn() => try nestedBodyCase() ?: expectTrue(false) }
 ])

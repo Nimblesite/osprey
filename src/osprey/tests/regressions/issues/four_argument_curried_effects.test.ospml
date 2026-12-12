@@ -39,10 +39,6 @@ turned w xs = mapList (xs, \x => Maths::pass (w, x))
 turnedNone w = mapList ([], \x => Maths::pass (w, x))
 
 work () =
-    handle Arith
-        overflow _ _ _ w => w
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
     quads = turned 0.0 [1.0, 3.0]
     print "${audit "" (0 - 1) 200 "nope"}\n${length (turned 1.0 [])} ${length (turnedNone 1.0)} ${length quads} ${(listGet quads 1 ?: Quad(b0 = 0.0, b1 = 0.0)).b0}"
-work ()
+try work () ?: print "arith fault"

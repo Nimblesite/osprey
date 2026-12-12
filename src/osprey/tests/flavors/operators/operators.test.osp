@@ -66,10 +66,10 @@ fn booleanOperatorsCase() = {
 
 // Register the arithmetic documentation scenario.
 
-exactTests([
-    { name: "operator precedence retains every arithmetic golden", work: arithmeticOperatorsCase },
+testCases([
+    { name: "operator precedence retains every arithmetic golden", work: fn() => try arithmeticOperatorsCase() ?: expectTrue(false) },
     // Register the boolean documentation scenario.
-    { name: "boolean composition retains every logical golden", work: booleanOperatorsCase }
+    { name: "boolean composition retains every logical golden", work: fn() => try booleanOperatorsCase() ?: expectTrue(false) }
 ])
 
 /// [FLOAT-OPERANDS] One constrained helper accepts int and float callers.
@@ -80,10 +80,6 @@ fn numericQuotient(left, right) = left / right
 fn runNumeric(f, x) = f(x)
 /// Pins numeric obligations at calls, aliases and higher-order slots.
 fn numericPolymorphismCase() = {
-    handle Arith { divideByZero op lhs => {
-        checkAll("division recovery payload", [op == "/", lhs == 4.0])
-        -1.0
-    } }
     let alias = numericScale
     checkAll("numeric helper polymorphism", [
         numericScale(2) == 3.0,
@@ -95,7 +91,7 @@ fn numericPolymorphismCase() = {
         (numericQuotient(3, 1.5) ) == 2.0,
         (numericQuotient(2.5, 2) ) == 1.25,
         (((4.0 / 2.0) * 1.5) ) == 3.0,
-        (((4.0 / 0.0) * 1.5) ) == -1.5
+        toString(try ((4.0 / 0.0) * 1.5)) == "Failure({ kind: DivideByZero })"
     ])
 }
-test("numeric constraints retain mixed arithmetic and policy substitution", exactly(numericPolymorphismCase))
+test("numeric constraints retain mixed arithmetic and policy substitution", fn() => try numericPolymorphismCase() ?: expectTrue(false))

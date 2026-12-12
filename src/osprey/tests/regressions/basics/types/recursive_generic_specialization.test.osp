@@ -5,7 +5,7 @@ fn walk(xs, n) = match n {
     _ => walk(listReverse(xs), (n - 1) )
 }
 
-exactArithmetic(fn() => print("${listLength(walk([5, 6, 7], 2))} ${listLength(walk(["a", "b"], 1))}"))
+try print("${listLength(walk([5, 6, 7], 2))} ${listLength(walk(["a", "b"], 1))}") ?: expectTrue(false)
 
 /// Verifies recursive integer and string specializations retain their contents.
 fn recursiveGenericCase() = {
@@ -18,7 +18,7 @@ fn recursiveGenericCase() = {
     ])
 }
 
-test("recursive generic functions specialize for integers and strings", exactly(recursiveGenericCase))
+test("recursive generic functions specialize for integers and strings", fn() => try recursiveGenericCase() ?: expectTrue(false))
 
 /// Repeated generic calls share closed instantiations after bounded expansion.
 fn twice(x) = "${x}${x}"

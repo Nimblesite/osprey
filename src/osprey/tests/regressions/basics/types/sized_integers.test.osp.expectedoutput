@@ -1,16 +1,16 @@
 -128 127 -32768 32767 -2147483648 2147483647
 0 255 65535 4294967295
--128 127 -2 -128
--32768 32767 -2 -32768
--2147483648 2147483647 -2 -2147483648
-0 255 254 1
-0 65534
-0 4294967294
--128 32767 255
+Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow })
+Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow })
+Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow })
+Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow })
+Failure({ kind: Overflow }) Failure({ kind: Overflow })
+Failure({ kind: Overflow }) Failure({ kind: Overflow })
+Failure({ kind: Overflow }) Success(32767) Success(255)
 3 -2 0 5
-0 -128 127 0
+Failure({ kind: RemainderByZero }) Failure({ kind: Overflow }) Success(127) Failure({ kind: DivideByZero })
 127.5 -64.0
--32768 42
+Failure({ kind: Overflow }) Success(42)
 0 255 254 -128
 255 0 255
 127 -128 127 4294967295
@@ -23,7 +23,7 @@ true false true true
 top least
 255 -128 4294967295 -2147483648
 -128 65535 255 65535
-44 -1 128 4294967295 -1
+Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow }) Failure({ kind: Overflow })
 100 255 255.0 -128.0 4294967295.0
 256
 44 127 3
@@ -37,24 +37,13 @@ top least
 44
 255
 3 10
-1 4
-overflow + 255 1 0
-99
-overflow - -128 1 127
-99
-overflow neg 255 0 1
-99
-overflow abs -128 0 -128
-99
-overflow intDiv -32768 -1 -32768
-99
-remainder 255
-77
-overflow toUint8 -128 0 128
-99
-overflow toUint32 -2147483648 0 2147483648
-99
-overflow toInt8 255 0 -1
-99
-overflow * 4294967295 2 4294967294
-99
+Failure({ kind: Overflow })
+Failure({ kind: Overflow })
+Failure({ kind: Overflow })
+Failure({ kind: Overflow })
+Failure({ kind: Overflow })
+Failure({ kind: RemainderByZero })
+Failure({ kind: Overflow })
+Failure({ kind: Overflow })
+Failure({ kind: Overflow })
+Failure({ kind: Overflow })

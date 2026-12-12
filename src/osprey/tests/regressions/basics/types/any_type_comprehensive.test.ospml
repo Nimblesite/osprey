@@ -34,13 +34,11 @@ forward (x : any) = x
 forwardedHeap () = processAny (forward ("dyn" + "amic"))
 
 print "Explicit any return type works\ngetDynamicValue() = ${getDynamicValue ()}"
-exactArithmetic (\() =>
-    print "processAnyValue(5) = ${processAnyValue 5}")
+try (print "processAnyValue(5) = ${processAnyValue 5}") ?: expectTrue false
 
 (** Test storing any values without auto-conversion *)
 result1 = getDynamicValue ()
-result2 = exactArithmetic (\() =>
-    processAnyValue 5)
+result2 = try processAnyValue 5 ?: 0
 print "Any values stored without auto-conversion"
 
 (** Test getRegularArgumentPosition coverage *)
@@ -300,4 +298,4 @@ anyTypeBehaviorCase () =
         compareColors (Red, Blue) == differentColors
     ]
 
-test "any values retain usable behavior across typed boundaries" (exactly anyTypeBehaviorCase)
+test "any values retain usable behavior across typed boundaries" (\() => try anyTypeBehaviorCase () ?: expectTrue false)

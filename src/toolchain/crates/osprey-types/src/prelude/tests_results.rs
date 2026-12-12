@@ -75,6 +75,7 @@ fn checked_arith_attaches_arith_fault_and_types_failure_as_arith_fault() {
             "let r = checkedMul(1, 2)\n",
             "let f = ArithFault { kind: Overflow }\n",
             "fn f(a) = try a + 1\n",
+            "fn ok() = gpuSatisfies(toGpu([1, 2]), fn(b) => gpuEquals(gpuFold(b, 0, wrapAdd), 3))\n",
         ],
         "ArithKind ArithFault",
     );
