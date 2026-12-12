@@ -12,6 +12,32 @@ def I64_MAX : Int :=  9223372036854775807
 def I8_MIN  : Int := -128
 def I8_MAX  : Int :=  127
 
+/-! The Osprey kernel computes only `Nat` `+`, `*`, `^`, `≤` and `==` natively, so
+    the proofs below never ask it to subtract, divide or compare 64-bit values by
+    evaluation: each fact about them comes from a lemma. -/
+
+private theorem not_add_pos_le (x k : Int) (hk : 0 < k) : ¬ (x + k ≤ x) := fun h =>
+  Int.lt_irrefl x (Int.lt_of_lt_of_le (Int.lt_add_of_pos_right x hk) h)
+
+private theorem not_pos_add_le (k x : Int) (hk : 0 < k) : ¬ (k + x ≤ x) := fun h =>
+  Int.lt_irrefl x (Int.lt_of_lt_of_le (Int.lt_add_of_pos_left x hk) h)
+
+private theorem I64_MIN_le_nat (n : Nat) : I64_MIN ≤ (n : Int) :=
+  Int.le_trans (Int.neg_nonpos_of_nonneg (Int.ofNat_zero_le 9223372036854775808)) (Int.ofNat_zero_le n)
+
+private theorem natAbs_le_of_bounds : ∀ (x : Int) (n : Nat), -(n : Int) ≤ x → x ≤ n → x.natAbs ≤ n
+  | .ofNat _, _, _, hi => Int.ofNat_le.mp hi
+  | .negSucc k, n, lo, _ => by
+    have h := Int.neg_le_neg lo
+    rw [Int.neg_neg] at h
+    exact (Int.ofNat_le.mp h : k + 1 ≤ n)
+
+private theorem bounds_of_natAbs_le : ∀ (x : Int) (n : Nat), x.natAbs ≤ n → -(n : Int) ≤ x ∧ x ≤ n
+  | .ofNat k, n, h => ⟨Int.le_trans (Int.neg_nonpos_of_nonneg (Int.ofNat_zero_le n)) (Int.ofNat_zero_le k),
+      Int.ofNat_le.mpr h⟩
+  | .negSucc k, n, h => ⟨Int.neg_le_neg (Int.ofNat_le.mpr (h : k + 1 ≤ n)),
+      Int.le_trans (Int.le_of_lt (Int.negSucc_lt_zero k)) (Int.ofNat_zero_le n)⟩
+
 inductive Result (T E : Type) where
   | success (value : T)
   | error (message : E)
@@ -32,6 +58,10 @@ def bindArith (r : ArithRes) (f : Int → ArithRes) : ArithRes :=
   | .ok v => f v
   | .overflow l r => .overflow l r
 
+private theorem payload_over (a b : Int) (h : ¬ a + b ≤ I64_MAX) :
+    checkedAddPayload a b = .overflow a b := by
+  unfold checkedAddPayload; exact if_neg fun hc => h hc.2
+
 /-- Reassociating `(a + b) + c` vs `a + (b + c)` produces DIFFERENT `Overflow` payloads.
     Therefore `tco.rs` / `CheckedAddTco.lean` is UNSOUND if `ArithFault.Overflow` exposes `(lhs, rhs)`. -/
 theorem checkedAdd_payload_breaks_tco :
@@ -39,7 +69,10 @@ theorem checkedAdd_payload_breaks_tco :
       0 ≤ a ∧ 0 ≤ b ∧ 0 ≤ c ∧
       bindArith (checkedAddPayload a b) (fun ab => checkedAddPayload ab c) ≠
       bindArith (checkedAddPayload b c) (fun bc => checkedAddPayload a bc) := by
-  exact ⟨1, I64_MAX, 1, by decide, by decide, by decide, by decide⟩
+  refine ⟨1, I64_MAX, 1, by decide, by decide, by decide, fun heq => ?_⟩
+  rw [payload_over 1 I64_MAX (not_pos_add_le 1 I64_MAX (by decide)),
+    payload_over I64_MAX 1 (not_add_pos_le I64_MAX 1 (by decide))] at heq
+  exact absurd (ArithRes.overflow.inj heq).1 (by decide)
 
 /-! ## 2. Refutation of `proved-total` width-blind `i64::MIN` check (`arithmetic.rs:363,374`) -/
 
@@ -57,13 +90,15 @@ theorem widening_i32_mul_total (a b : Int)
     (ha : -2147483648 ≤ a ∧ a ≤ 2147483647)
     (hb : -2147483648 ≤ b ∧ b ≤ 2147483647) :
     I64_MIN ≤ a * b ∧ a * b ≤ I64_MAX := by
-  have haNat : a.natAbs ≤ 2147483648 := by omega
-  have hbNat : b.natAbs ≤ 2147483648 := by omega
+  have edge : (2147483647 : Int) ≤ ((2147483648 : Nat) : Int) := Int.ofNat_le.mpr (by decide)
+  have haNat := natAbs_le_of_bounds a 2147483648 ha.1 (Int.le_trans ha.2 edge)
+  have hbNat := natAbs_le_of_bounds b 2147483648 hb.1 (Int.le_trans hb.2 edge)
   have hmul : (a * b).natAbs ≤ 2147483648 * 2147483648 := by
     rw [Int.natAbs_mul]
     exact Nat.mul_le_mul haNat hbNat
-  unfold I64_MIN I64_MAX
-  omega
+  have ⟨lo, hi⟩ := bounds_of_natAbs_le (a * b) _ hmul
+  exact ⟨Int.le_trans (Int.neg_le_neg (Int.ofNat_le.mpr (by decide))) lo,
+    Int.le_trans hi (Int.ofNat_le.mpr (by decide))⟩
 
 /-! ## 3. Refutation of `nonzero-type`: not closed under `+ - % /`, and still overflows `intDiv` -/
 
@@ -75,11 +110,15 @@ theorem nonzero_not_closed_and_still_overflows :
     (∃ a b : NonZeroInt, a.val % b.val = 0) ∧
     (∃ a b : NonZeroInt, a.val / b.val = 0) ∧
     (∃ d : NonZeroInt, ¬ (I64_MIN ≤ I64_MIN / d.val ∧ I64_MIN / d.val ≤ I64_MAX)) := by
-  refine ⟨⟨⟨1, by omega⟩, ⟨-1, by omega⟩, by decide⟩,
-          ⟨⟨5, by omega⟩, ⟨5, by omega⟩, by decide⟩,
-          ⟨⟨4, by omega⟩, ⟨2, by omega⟩, by decide⟩,
-          ⟨⟨1, by omega⟩, ⟨2, by omega⟩, by decide⟩,
-          ⟨⟨-1, by omega⟩, by decide⟩⟩
+  refine ⟨⟨⟨1, by decide⟩, ⟨-1, by decide⟩, rfl⟩,
+          ⟨⟨5, by decide⟩, ⟨5, by decide⟩, rfl⟩,
+          ⟨⟨4, by decide⟩, ⟨2, by decide⟩, rfl⟩,
+          ⟨⟨1, by decide⟩, ⟨2, by decide⟩, rfl⟩,
+          ⟨⟨-1, by decide⟩, fun h => ?_⟩⟩
+  have flip : I64_MIN / -1 = 9223372036854775808 := by
+    rw [Int.ediv_neg, Int.ediv_one]; rfl
+  rw [flip] at h
+  exact absurd (Int.ofNat_le.mp h.2) (by decide)
 
 /-! ## 4. Refutation of `lossy-marker`: syntactic bypass AND semantic overtaint -/
 
@@ -88,11 +127,12 @@ theorem nonzero_not_closed_and_still_overflows :
 def sneakSubst (r : Result Int String) : Int :=
   match r with
   | .success v => v
-  | .error msg => if msg.length ≥ 0 then 0 else 1
+  | .error msg => if msg.isEmpty then 0 else 0
 
 theorem lossy_syntactic_bypass (e : String) :
-    sneakSubst (.error e) = 0 ∧ sneakSubst (.success 0) = sneakSubst (.error e) := by
-  simp [sneakSubst]
+    sneakSubst (.error e) = 0 ∧ sneakSubst (.success 0) = sneakSubst (.error e) :=
+  have h : sneakSubst (.error e) = 0 := by unfold sneakSubst; exact ite_self 0
+  ⟨h, h.symm⟩
 
 /-- Conversely, an honest top-level boundary (`policy.osp::guarded`) converts `Result Int String → Int`
     by returning exit status `70`. Any semantic rule marking every `Result T E → T` eliminator
@@ -118,15 +158,21 @@ def tagParity (r : Result Int String) : Int :=
   | .error _ => 1
 
 theorem injective_result_to_T_no_collapse (v : Int) (e : String) :
-    tagParity (.success v) ≠ tagParity (.error e) := by
-  simp only [tagParity]
-  omega
+    tagParity (.success v) ≠ tagParity (.error e) :=
+  match v with
+  | .ofNat k => fun h => by
+    have hk : 2 * k = 1 := Int.ofNat.inj h
+    cases k with
+    | zero => exact absurd hk (by decide)
+    | succ j => exact absurd hk (by rw [Nat.mul_succ]; exact fun h' => Nat.noConfusion (Nat.succ.inj h'))
+  | .negSucc _ => fun h => Int.noConfusion h
 
 /-! ## 5. Refutation of `sticky-polled`: mutual recursion never hits a loop back-edge or self-call -/
 
+/-- `18446744073709551616 = 2 ^ 64`, written out so the kernel adds it natively. -/
 def wrapSubI64 (a b : Int) : Int :=
   let raw := a - b
-  if raw < I64_MIN then raw + 2 ^ 64 else raw
+  if raw < I64_MIN then raw + 18446744073709551616 else raw
 
 /-- Mutual recursion `even`/`odd` decrements `n` via wrapping subtraction on fault and sets sticky=true.
     Neither function has a loop back-edge or self-recursion, so back-edge/self-call polling NEVER fires. -/
@@ -136,16 +182,51 @@ def mutualRun (fuel : Nat) (isEven : Bool) (n : Int) (sticky : Bool) : Nat × Bo
   | k + 1 =>
     if n == 0 then (0, sticky)
     else
-      let overflowed := n - 1 < I64_MIN
-      let next := wrapSubI64 n 1
-      let (steps, st) := mutualRun k (!isEven) next (sticky || overflowed)
-      (steps + 1, st)
+      let rest := mutualRun k (!isEven) (wrapSubI64 n 1) (sticky || decide (n - 1 < I64_MIN))
+      (rest.1 + 1, rest.2)
+
+private theorem wrap_fits (a : Int) (h : ¬ a - 1 < I64_MIN) : wrapSubI64 a 1 = a - 1 := by
+  unfold wrapSubI64; exact if_neg h
+
+private theorem wrap_under (a : Int) (h : a - 1 < I64_MIN) :
+    wrapSubI64 a 1 = a - 1 + 18446744073709551616 := by
+  unfold wrapSubI64; exact if_pos h
+
+private theorem mutualRun_step (k : Nat) (b : Bool) (n : Int) (s : Bool) (h : (n == 0) = false) :
+    mutualRun (k + 1) b n s =
+      ((mutualRun k (!b) (wrapSubI64 n 1) (s || decide (n - 1 < I64_MIN))).1 + 1,
+        (mutualRun k (!b) (wrapSubI64 n 1) (s || decide (n - 1 < I64_MIN))).2) := by
+  rw [mutualRun.eq_2, h, if_neg Bool.false_ne_true]
+
+/-- Counting down from above `k` never wraps and never reaches `0` early. -/
+private theorem mutualRun_above (k : Nat) : ∀ (n : Int) (b s : Bool), (k : Int) < n →
+    mutualRun k b n s = (k, s) := by
+  induction k with
+  | zero => intro n b s _; rfl
+  | succ k ih =>
+    intro n b s hk
+    have pos : (0 : Int) < n := Int.lt_of_le_of_lt (Int.ofNat_zero_le _) hk
+    have nonzero : (n == 0) = false := beq_eq_false_iff_ne.mpr (Int.ne_of_gt pos)
+    have stays : ¬ (n - 1 < I64_MIN) :=
+      Int.not_lt.mpr (Int.le_trans (I64_MIN_le_nat 0) (Int.le_sub_one_of_lt pos))
+    have hk' : (k : Int) + 1 < n := hk
+    rw [mutualRun_step k b n s nonzero, wrap_fits n stays, decide_eq_false stays, Bool.or_false,
+      ih (n - 1) (!b) s (Int.lt_sub_right_of_add_lt hk')]
 
 /-- Starting at `I64_MIN`, `mutualRun` sets `sticky = true` on step 1, wraps to `I64_MAX`,
     and executes ALL `k` remaining steps without terminating for any `k ≤ 1000` (and in fact any `k ≤ I64_MAX`). -/
 theorem sticky_polled_mutual_runs_past_fault :
     mutualRun 100 true I64_MIN false = (100, true) := by
-  decide
+  have under : I64_MIN - 1 < I64_MIN := Int.sub_one_lt_of_le (Int.le_refl I64_MIN)
+  have nonzero : (I64_MIN == 0) = false :=
+    beq_eq_false_iff_ne.mpr (Int.ne_of_lt (Int.neg_neg_of_pos (Int.ofNat_lt.mpr (by decide))))
+  have below : I64_MIN - 1 = -9223372036854775809 := rfl
+  have room : ((99 : Nat) : Int) < I64_MIN - 1 + 18446744073709551616 := by
+    rw [below, Int.add_comm, ← Int.sub_eq_add_neg]
+    exact Int.lt_sub_left_of_add_lt (Int.ofNat_lt.mpr (by decide : 9223372036854775809 + 99 < 18446744073709551616))
+  rw [mutualRun_step 99 true I64_MIN false nonzero, wrap_under I64_MIN under, decide_eq_true under,
+    mutualRun_above 99 _ (!true) (false || true) room]
+  rfl
 
 /-! ## 6. Refutation of `total-arith`: defining `x / 0 = 0` collapses fault and real zero -/
 
@@ -171,7 +252,9 @@ def tunnelsPast (handledEff : String) (calleeRow : List RowEntry) : Bool :=
 
 theorem tunneling_captures_monomorphic_arith :
     tunnelsPast "Arith" [.concrete "Arith"] = false := by
-  decide
+  unfold tunnelsPast
+  rw [List.contains_cons, beq_self_eq_true]
+  rfl
 
 /-! ## 8. Observational difference: `reflecting-result` vs `sealed` abort -/
 
@@ -193,8 +276,8 @@ def evalPairAbort (r1 r2 : Result Int String) : Result (Int × Int) String :=
 
 theorem reflecting_vs_sealed_observational_diff :
     evalPairValue (.error "e1") (.error "e2") = .error ["e1", "e2"] ∧
-    evalPairAbort (.error "e1") (.error "e2") = .error "e1" := by
-  decide
+    evalPairAbort (.error "e1") (.error "e2") = .error "e1" :=
+  ⟨rfl, rfl⟩
 
 /-! ## 9. `control abort → Empty` formally bans mid-expression continuation (no fake values at site) -/
 
@@ -216,8 +299,8 @@ theorem standard_abort_types_both_result_and_early_exit :
     handleAbortStandard (fun x : Int => Result.success x) (fun e : String => Result.error e) (.inr "div0")
       = Result.error "div0" ∧
     handleAbortStandard (fun _ : Unit => (none : Option Int)) (fun found : Int => some found) (.inr 42)
-      = some 42 := by
-  decide
+      = some 42 :=
+  ⟨rfl, rfl⟩
 
 /-! ## 10. Formal Memory-Safety Proof: `ctx*` abort exit preserves 0-leak / 0-double-free ARC/Ownership invariant -/
 
@@ -227,12 +310,8 @@ theorem standard_abort_types_both_result_and_early_exit :
 def releaseSlots (slots : List (Option Nat)) : List (Option Nat) × List Nat :=
   match slots with
   | [] => ([], [])
-  | none :: rest =>
-    let (s', freed) := releaseSlots rest
-    (none :: s', freed)
-  | some id :: rest =>
-    let (s', freed) := releaseSlots rest
-    (none :: s', id :: freed)
+  | none :: rest => (none :: (releaseSlots rest).1, (releaseSlots rest).2)
+  | some id :: rest => (none :: (releaseSlots rest).1, id :: (releaseSlots rest).2)
 
 /-- Live owned IDs remaining in a frame's slots. -/
 def liveIds : List (Option Nat) → List Nat
@@ -349,10 +428,35 @@ def bindSite (r : SiteRes) (f : Int → SiteRes) : SiteRes :=
   | .ok v => f v
   | .overflow s => .overflow s
 
+private theorem bind_ok (v : Int) (s : Site) (b : Int) :
+    bindSite (.ok v) (fun a => addAt s a b) = addAt s v b := rfl
+
+private theorem bind_over (s : Site) (f : Int → SiteRes) : bindSite (.overflow s) f = .overflow s := rfl
+
+private theorem site_over (s : Site) (a b : Int) (h : ¬ a + b ≤ I64_MAX) :
+    addAt s a b = .overflow s := by
+  unfold addAt; exact if_neg fun hc => h hc.2
+
 theorem checkedAdd_site_breaks_tco :
     bindSite (addAt .siteB 2 I64_MAX) (fun r => addAt .siteA 1 r) ≠
     bindSite (bindSite (addAt .siteA 0 1) (fun a => addAt .siteB a 2)) (fun b => addAt .siteBase b I64_MAX) := by
-  decide
+  have fits (s : Site) (a b n : Nat) (sum : a + b = n) (small : n ≤ 9223372036854775807) :
+      addAt s (a : Int) (b : Int) = .ok (n : Int) := by
+    unfold addAt
+    rw [← Int.natCast_add, sum]
+    exact if_pos ⟨I64_MIN_le_nat n, Int.ofNat_le.mpr small⟩
+  have left := site_over .siteB 2 I64_MAX (not_pos_add_le 2 I64_MAX (by decide))
+  have right := site_over .siteBase 3 I64_MAX (not_pos_add_le 3 I64_MAX (by decide))
+  have first : addAt .siteA 0 1 = .ok 1 := fits .siteA 0 1 1 rfl (by decide)
+  have second : addAt .siteB 1 2 = .ok 3 := fits .siteB 1 2 3 rfl (by decide)
+  have lhs : bindSite (addAt .siteB 2 I64_MAX) (fun r => addAt .siteA 1 r) = .overflow .siteB := by
+    rw [left, bind_over]
+  have rhs : bindSite (bindSite (addAt .siteA 0 1) (fun a => addAt .siteB a 2))
+      (fun b => addAt .siteBase b I64_MAX) = .overflow .siteBase := by
+    rw [first, bind_ok, second, bind_ok, right]
+  intro heq
+  rw [lhs, rhs] at heq
+  exact Site.noConfusion (SiteRes.overflow.inj heq)
 
 /-- Pi2's own discarding bug (`Cons` vs `Nil` — differently-headed constructors, so EXEMPT under
     `b11370749` Rule 3!): `keepOk` returns `[v]` vs `[]`, then `sumList (rs.flatMap keepOk)` maps
