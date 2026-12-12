@@ -45,9 +45,9 @@ impl Checker {
         for space in rows.iter().flatten() {
             self.failure_requirements(space, false, &mut Vec::new(), &mut requirements);
         }
-        for (index, row) in rows.iter().enumerate() {
-            if let Some(error) =
-                self.failure_error(&arms[index], &rows[..index], row, &requirements, erasure)
+        for (index, (arm, row)) in arms.iter().zip(&rows).enumerate() {
+            if let Some(earlier) = rows.get(..index)
+                && let Some(error) = self.failure_error(arm, earlier, row, &requirements, erasure)
             {
                 self.errors.push(error);
             }
@@ -198,7 +198,7 @@ fn unacknowledged_alternatives(
                 .map(move |mut candidate| {
                     candidate
                         .earlier_alternatives
-                        .extend_from_slice(&alternatives[..index]);
+                        .extend(alternatives.iter().take(index).cloned());
                     candidate
                 })
         })
@@ -217,7 +217,9 @@ fn unacknowledged_slot(
     let slot = args.get(index)?;
     let enclosing = |value| {
         let mut fields = args.clone();
-        fields[index] = value;
+        if let Some(field) = fields.get_mut(index) {
+            *field = value;
+        }
         Space::Ctor(name.clone(), fields, kind)
     };
     Some(
@@ -247,7 +249,9 @@ fn restrict_missing(path: &[Slot], required: &Required) -> Space {
     };
     path.iter().rev().fold(leaf, |child, step| {
         let mut fields = vec![Space::Any; step.arity];
-        fields[step.field] = child;
+        if let Some(field) = fields.get_mut(step.field) {
+            *field = child;
+        }
         Space::ctor(step.constructor.clone(), fields)
     })
 }

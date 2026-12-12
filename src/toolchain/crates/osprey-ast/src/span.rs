@@ -260,7 +260,7 @@ fn offset_expr(expr: &mut Expr, offset: u32) {
             offset_expr(function, offset);
         }
         Expr::Unary { operand, .. } | Expr::Await(operand) | Expr::Recv(operand) => {
-            offset_expr(operand, offset)
+            offset_expr(operand, offset);
         }
         Expr::Spawn { body, deadline } => {
             if let Some(budget) = deadline {

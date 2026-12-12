@@ -83,15 +83,6 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             fields,
         } => lower_record(name, &type_args, fields),
         MlExpr::Block { items, value, pos } => lower_block(items, value, pos),
-        MlExpr::Spawn { body, deadline } => Expr::Spawn {
-            body: Box::new(lower_expr(*body)),
-            deadline: deadline.map(|budget| Box::new(lower_expr(*budget))),
-        },
-        MlExpr::Try { body, cleanup, pos } => crate::desugar::arithmetic_try(
-            lower_expr(*body),
-            cleanup.map(|expr| lower_expr(*expr)),
-            pos,
-        ),
         MlExpr::Perform {
             effect,
             operation,
@@ -113,7 +104,10 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             body,
             pos,
         } => lower_handler(stage, effect, arms, clauses, Some(*body), pos),
-        scope @ (MlExpr::Mask { .. } | MlExpr::Instance { .. }) => lower_scope_form(scope),
+        scope @ (MlExpr::Spawn { .. }
+        | MlExpr::Try { .. }
+        | MlExpr::Mask { .. }
+        | MlExpr::Instance { .. }) => lower_scope_form(scope),
         MlExpr::Resume(value) => Expr::Resume(value.map(|e| Box::new(lower_expr(*e)))),
         MlExpr::Await(inner) => Expr::Await(Box::new(lower_expr(*inner))),
         MlExpr::Yield(value) => Expr::Yield(value.map(|e| Box::new(lower_expr(*e)))),
@@ -166,6 +160,15 @@ fn lower_select(arms: Vec<MlSelectArm>) -> Expr {
 /// [EFFECTS-INSTANCE].
 fn lower_scope_form(expr: MlExpr) -> Expr {
     match expr {
+        MlExpr::Spawn { body, deadline } => Expr::Spawn {
+            body: Box::new(lower_expr(*body)),
+            deadline: deadline.map(|budget| Box::new(lower_expr(*budget))),
+        },
+        MlExpr::Try { body, cleanup, pos } => crate::desugar::arithmetic_try(
+            lower_expr(*body),
+            cleanup.map(|expr| lower_expr(*expr)),
+            pos,
+        ),
         MlExpr::Mask { effect, body, pos } => Expr::Mask {
             effect,
             body: Box::new(lower_expr(*body)),

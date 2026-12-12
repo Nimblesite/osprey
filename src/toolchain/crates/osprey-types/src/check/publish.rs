@@ -89,6 +89,16 @@ fn published_top_level_lets(checker: &Checker) -> HashMap<String, Type> {
         .collect()
 }
 
+fn publish_handlers(checker: &mut Checker) -> HashMap<(u32, u32), crate::info::HandlerSite> {
+    dedupe_sites(checker.handler_tys.iter().map(|(pos, raw)| {
+        let mut site = raw.clone();
+        for ty in crate::info::Typed::types_mut(&mut site) {
+            *ty = checker.ctx.apply(ty);
+        }
+        ((pos.line, pos.column), site)
+    }))
+}
+
 pub(super) fn publish_program(
     program: &Program,
     mut checker: Checker,
@@ -133,13 +143,7 @@ pub(super) fn publish_program(
         };
         ((pos.line, pos.column), site)
     }));
-    let handler_ops = dedupe_sites(checker.handler_tys.iter().map(|(pos, raw)| {
-        let mut site = raw.clone();
-        for ty in crate::info::Typed::types_mut(&mut site) {
-            *ty = checker.ctx.apply(ty);
-        }
-        ((pos.line, pos.column), site)
-    }));
+    let handler_ops = publish_handlers(&mut checker);
     let failure_binders = checker
         .failure_binders
         .iter()

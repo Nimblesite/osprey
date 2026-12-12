@@ -153,8 +153,10 @@ impl Analysis<'_> {
     }
 
     fn check_result_type(&mut self, index: usize, ty: Option<&Type>) {
-        if ty.is_some_and(|ty| ty.is_named(names::RESULT)) {
-            let symbol = &mut self.bindings[index].symbol;
+        if ty.is_some_and(|ty| ty.is_named(names::RESULT))
+            && let Some(binding) = self.bindings.get_mut(index)
+        {
+            let symbol = &mut binding.symbol;
             symbol.warning.rule = UNUSED_RESULT;
             symbol.warning.message = format!(
                 "The Result `{}` is never checked. Handle it with `match` or `?:`.",
@@ -391,8 +393,9 @@ impl Analysis<'_> {
                     self.types
                         .failure_binders
                         .contains(&((at.line, at.column), name.clone()))
-                }) {
-                    let warning = &mut self.bindings[index].symbol.warning;
+                }) && let Some(binding) = self.bindings.get_mut(index)
+                {
+                    let warning = &mut binding.symbol.warning;
                     warning.rule = UNUSED_RESULT;
                     warning.message = format!(
                         "The failure payload `{name}` is never read. Bind it to `_` to discard it."
