@@ -17,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 TOOLCHAIN = ROOT / "src/toolchain/benchmarks/proof/tools/lean-toolchain"
-PROOF_CORPORA = ("src/osprey/examples/proof/", "src/toolchain/benchmarks/proof/")
+PROOF_CORPORA = ("src/osprey/examples/proof/", "src/toolchain/benchmarks/proof/", "docs/research/error-model-evidence/")
 FLOATS = [0.0, -0.0, 0.005, 0.01, 0.25, 0.5, 0.75, 0.99, 0.995, 1.0, 2.0, 3.5, -1.0, -2.5, 1e-9, 1e9]
 POINTS = 160
 """The most points one definition is evaluated at; a larger grid is sampled by stride."""
