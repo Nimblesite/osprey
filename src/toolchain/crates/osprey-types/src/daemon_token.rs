@@ -26,14 +26,23 @@ pub(crate) fn check(program: &Program) -> Vec<TypeError> {
 /// union fields, to a fixpoint: an extern returning any of them forges a token.
 fn carriers(statements: &[Stmt]) -> BTreeSet<String> {
     let mut found = BTreeSet::from([DAEMON_TOKEN.to_owned()]);
-    while let Some(name) = statements.iter().find_map(|statement| new_carrier(statement, &found)) {
+    while let Some(name) = statements
+        .iter()
+        .find_map(|statement| new_carrier(statement, &found))
+    {
         let _ = found.insert(name);
     }
     found
 }
 
 fn new_carrier(statement: &Stmt, found: &BTreeSet<String>) -> Option<String> {
-    let Stmt::Type { name, variants, alias, .. } = statement else {
+    let Stmt::Type {
+        name,
+        variants,
+        alias,
+        ..
+    } = statement
+    else {
         return None;
     };
     let holds = alias.as_ref().is_some_and(|ty| mentions(ty, found))
@@ -72,8 +81,12 @@ fn misuse(statement: &Stmt, carriers: &BTreeSet<String>) -> Option<TypeError> {
             position,
             ..
         } => {
-            let forged = parameters.iter().any(|parameter| mentions(&parameter.ty, carriers))
-                || return_type.as_ref().is_some_and(|ty| mentions(ty, carriers));
+            let forged = parameters
+                .iter()
+                .any(|parameter| mentions(&parameter.ty, carriers))
+                || return_type
+                    .as_ref()
+                    .is_some_and(|ty| mentions(ty, carriers));
             forged.then(|| TypeError::new(FORGED_BY_EXTERN).with_pos(*position))
         }
         Stmt::Type { name, position, .. } if name == DAEMON_TOKEN => {
