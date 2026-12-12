@@ -25,7 +25,7 @@ pub(crate) fn gen_perform(
     // mismatched instantiation misses (a loud unhandled-effect abort) rather
     // than reaching a handler of the wrong type. Implements
     // [EFFECTS-GENERIC-RUNTIME].
-    let lookup_key = crate::effect_generics::runtime_effect_key(effect, &site.effect_args)?;
+    let lookup_key = crate::effect_generics::runtime_effect_key(cg, effect, &site.effect_args)?;
     if args.len() != sig.params.len() || site.op.params.len() != sig.params.len() {
         return Err(CodegenError::invalid(
             "perform argument arity differs from its checked operation",

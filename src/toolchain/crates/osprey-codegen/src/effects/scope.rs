@@ -60,7 +60,7 @@ pub(crate) fn gen_mask(
 ) -> Result<Value> {
     let target = target(cg, effect, position)?;
     let site = crate::effect_generics::site_handler_ops(cg, position)?;
-    let key = crate::effect_generics::runtime_effect_key(&target.effect, &site.effect_args)?;
+    let key = crate::effect_generics::runtime_effect_key(cg, &target.effect, &site.effect_args)?;
     let mut operations: Vec<String> = site.ops.keys().cloned().collect();
     operations.sort();
     let (abort_ops, runtime_ops): (Vec<_>, Vec<_>) = operations

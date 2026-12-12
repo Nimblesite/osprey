@@ -172,8 +172,8 @@ pub use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
 pub use staging::{lower_static_checked, signal_dependencies};
 pub use ty::{
-    any_type_var, has_type_var, names, render_with_holes, with_constraints, Scheme, Type, VarId,
-    HOLE,
+    any_type_var, effect_instance_key, has_type_var, names, render_with_holes, with_constraints,
+    Scheme, Type, VarId, HOLE,
 };
 pub use undocumented::{documentation_warnings, UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
 pub use unused::{

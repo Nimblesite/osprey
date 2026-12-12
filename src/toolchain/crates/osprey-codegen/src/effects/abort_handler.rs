@@ -42,7 +42,7 @@ pub(super) fn gen_abort_handler(
     let [return_clause, cleanup_expr] = clauses;
     let cleanup = prepare_cleanup(cg, cleanup_expr, position)?;
     let effect = target.effect.as_str();
-    let key = crate::effect_generics::runtime_effect_key(effect, &site_ops.effect_args)?;
+    let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
     let (abort_arms, value_arms) = partition_arms(cg, effect, arms, site_ops)?;
 
     let ctx_p = ctx_struct_ptr(cg);

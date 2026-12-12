@@ -450,3 +450,29 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
         &["declare i64 @osp_strlen(i8*) readonly"],
     );
 }
+
+/// [EFFECTS-GENERIC-RUNTIME]: a generic effect instantiated with a nullary
+/// record must share one runtime operation id whether the site carries the
+/// nominal name (`x: BoxA`) or the expanded record layout (`m.a`).
+#[test]
+fn generic_effect_record_alias_handler_matches_perform() {
+    let ir = module(
+        "type BoxA = { a: int }\n\
+         effect Gen<M> { get: fn(M) -> int }\n\
+         fn runGet(m) = perform Gen.get(m)\n\
+         fn withA(work) = {\n\
+             handle Gen { get m => m.a }\n\
+             work()\n\
+         }\n\
+         fn runIt(x: BoxA) = withA(fn() => runGet(x))\n\
+         print(\"${runIt(BoxA { a: 42 })}\")\n",
+    );
+    testkit::contents(
+        &ir,
+        &[
+            "call i8* @__osprey_handler_lookup(i32 0)",
+            "call i32 @__osprey_handler_push_scoped(i32 0,",
+        ],
+        &["@__osprey_handler_push_scoped(i32 1,"],
+    );
+}

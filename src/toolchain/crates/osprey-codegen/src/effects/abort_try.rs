@@ -356,7 +356,7 @@ pub(super) fn gen_value_handler_guarded(
     let [return_clause, cleanup_expr] = clauses;
     let cleanup = prepare_cleanup(cg, cleanup_expr, position)?;
     let effect = target.effect.as_str();
-    let key = crate::effect_generics::runtime_effect_key(effect, &site_ops.effect_args)?;
+    let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
     let caps = capture_list(cg, arms);
     let (env, env_ty) = build_env(cg, &caps, cg.ownership.on);
     let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);

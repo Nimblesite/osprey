@@ -89,7 +89,7 @@ pub(super) fn gen_resuming_handler(
     let effect = target.effect.as_str();
     // Same instantiation-mangled runtime key as the non-resuming path.
     // Implements [EFFECTS-GENERIC-RUNTIME].
-    let key = crate::effect_generics::runtime_effect_key(effect, &site_ops.effect_args)?;
+    let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
 
     let caps = capture_list_resuming(cg, arms, body, return_clause);
     let (env, env_ty) = build_resuming_env(cg, &caps);

@@ -375,7 +375,9 @@ pub(crate) fn vars_of(ty: &Type) -> Vec<VarId> {
 }
 
 /// Canonical effect identity shared by inference and field contracts.
-pub(crate) fn effect_instance_key(ty: &Type, nullary_record: &impl Fn(&str) -> bool) -> String {
+/// Canonical effect-instantiation type key shared between the effect-row proof
+/// and runtime codegen ([EFFECTS-GENERIC-INSTANTIATION], [EFFECTS-GENERIC-RUNTIME]).
+pub fn effect_instance_key(ty: &Type, nullary_record: &impl Fn(&str) -> bool) -> String {
     let keys = |types: &[Type]| {
         types
             .iter()
