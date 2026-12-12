@@ -243,3 +243,14 @@ module KnotHandler {
 fn knotTry() = await(spawn KnotTry::spin(1))
 fn knotHandler() = await(spawn KnotHandler::spin(1))
 fn knotLocal() = await(spawn KnotLocal::spin(1))
+
+// A field pattern with a sub-pattern names the field, not a binder:
+// `boxedSpin: 0` tests the field and binds nothing, so the self-call is `div`.
+type SpinBox = SpinBox { boxedSpin: int }
+
+fn boxedSpin(b) = match b {
+    SpinBox { boxedSpin: 0 } => boxedSpin(b)
+    _ => 1
+}
+
+fn boxedWorker() = await(spawn boxedSpin(SpinBox { boxedSpin: 0 }))

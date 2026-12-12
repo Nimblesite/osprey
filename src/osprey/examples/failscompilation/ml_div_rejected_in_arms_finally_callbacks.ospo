@@ -132,3 +132,15 @@ main () =
         falling n => fall n
         flipping n => flipped n 3
     print "${perform Loop.spinning 1} ${perform Loop.counting 1} ${perform Loop.repeating [1]} ${perform Loop.alternating [1]} ${perform Loop.hiding [1]} ${perform Loop.walking 1} ${perform Loop.chasing 1} ${perform Loop.loosening 1} ${perform Loop.drifting 1.0} ${perform Measure.measure [1, 2]} ${perform Measure.pair [1, 2]} ${perform Measure.climbing 1} ${perform Measure.falling 2} ${perform Measure.flipping 1}"
+
+(** A field pattern with a sub-pattern names the field, not a binder:
+    `boxedSpin = 0` tests the field and binds nothing, so the self-call is `div`. *)
+type SpinBox =
+    SpinBox
+        boxedSpin : int
+
+boxedSpin b = match b
+    SpinBox(boxedSpin = 0) => boxedSpin b
+    _ => 1
+
+boxedWorker () = await (spawn (boxedSpin (SpinBox(boxedSpin = 0))))

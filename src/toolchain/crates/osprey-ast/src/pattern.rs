@@ -14,6 +14,38 @@ impl Pattern {
         }
     }
 
+    /// Every name the pattern binds, anywhere in it. A constructor's field names
+    /// bind only in its shorthand form (`Point { x, y }`); with sub-patterns the
+    /// fields name slots (`Box { spin: 0 }` binds nothing).
+    #[must_use]
+    pub fn bound_names(&self) -> Vec<String> {
+        match self {
+            Self::Constructor {
+                fields,
+                sub_patterns,
+                ..
+            } if sub_patterns.is_empty() => fields.clone(),
+            Self::Constructor { sub_patterns, .. } => {
+                sub_patterns.iter().flat_map(Self::bound_names).collect()
+            }
+            Self::Structural { fields, .. } => fields
+                .iter()
+                .flat_map(|(_, slot)| slot.bound_names())
+                .collect(),
+            Self::List { elements, rest } => elements
+                .iter()
+                .flat_map(Self::bound_names)
+                .chain(rest.iter().cloned())
+                .collect(),
+            Self::Or(alternatives) => alternatives.iter().flat_map(Self::bound_names).collect(),
+            other => [other.slot_binder()]
+                .into_iter()
+                .filter(|name| !name.is_empty())
+                .map(str::to_owned)
+                .collect(),
+        }
+    }
+
     /// Whether the pattern matches every value: a binding or `_`.
     #[must_use]
     pub fn is_irrefutable(&self) -> bool {

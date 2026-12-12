@@ -236,8 +236,7 @@ impl Walk<'_> {
         let origin = identifier(value).and_then(|name| env.names.get(name).copied());
         let truths = bounded::arm_truths(arms);
         arms.iter().zip(truths).all(|(arm, truth)| {
-            let mut names = Vec::new();
-            binders(&arm.pattern, &mut names);
+            let names = arm.pattern.bound_names();
             let (mut local, visible) =
                 self.shadowed(env, visible, names.iter().map(String::as_str));
             if let Some(Origin::Whole(at) | Origin::Part(at)) = origin {
@@ -442,36 +441,6 @@ fn identifier(expression: &Expr) -> Option<&str> {
     }
 }
 
-/// Every name `pattern` binds.
-fn binders(pattern: &Pattern, names: &mut Vec<String>) {
-    match pattern {
-        Pattern::Binding(name) | Pattern::TypeAnnotated { name, .. } => names.push(name.clone()),
-        Pattern::Constructor {
-            fields,
-            sub_patterns,
-            ..
-        } => {
-            names.extend(fields.iter().cloned());
-            for sub in sub_patterns {
-                binders(sub, names);
-            }
-        }
-        Pattern::Structural { fields, .. } => {
-            for (_, sub) in fields {
-                binders(sub, names);
-            }
-        }
-        Pattern::List { elements, rest } => {
-            for sub in elements {
-                binders(sub, names);
-            }
-            names.extend(rest.iter().cloned());
-        }
-        Pattern::Or(alternatives) => alternatives.iter().for_each(|sub| binders(sub, names)),
-        Pattern::Wildcard | Pattern::Literal(_) => {}
-    }
-}
-
 /// Mark the names `pattern` binds strictly below its top as parts of parameter `at`.
 fn taken_apart(pattern: &Pattern, at: usize, env: &mut HashMap<String, Origin>) {
     for name in strict_parts(pattern) {
@@ -493,11 +462,7 @@ fn strict_parts(pattern: &Pattern) -> BTreeSet<String> {
         Pattern::Binding(_) | Pattern::TypeAnnotated { .. } => BTreeSet::new(),
         // A rest with no prefix binds the whole list, not a strict part of it.
         Pattern::List { elements, .. } if elements.is_empty() => BTreeSet::new(),
-        _ => {
-            let mut names = Vec::new();
-            binders(pattern, &mut names);
-            names.into_iter().collect()
-        }
+        _ => pattern.bound_names().into_iter().collect(),
     }
 }
 
