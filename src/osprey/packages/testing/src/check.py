@@ -12,7 +12,7 @@ NaN equal only to NaN, so a reference value computed by CPython's numpy or
 torch under a different libm still compares. Implements [PORT-TEST-ORACLE].
 """
 
-__all__ = ["Outcome", "passed", "failed", "equal", "close", "close_all", "ints_equal", "truth", "near", "report", "summary", "ints_text", "float_of", "Fault", "strictly", "run", "run_or_print", "lenient", "specials"]
+__all__ = ["Outcome", "passed", "failed", "equal", "close", "close_all", "ints_equal", "truth", "near", "report", "summary", "ints_text", "float_of", "Fault", "strictly", "run", "run_or_print", "specials"]
 
 
 class Outcome:
@@ -252,7 +252,7 @@ def summary(outcomes):
     from testing import Check
 
     suite = [Check.passed("a"), Check.failed("b", "got 1, want 2"), Check.passed("c")]
-    print(f"[{Check.lenient(lambda: Check.summary(suite))}]")
+    print(f"[{unwrap_or(attempt(lambda: Check.summary(suite)), "")}]")
     ```
     ```output
     [2 passed, 1 failed]
@@ -269,7 +269,11 @@ def report(outcomes):
     ```osprey
     from testing import Check
 
-    Check.lenient(lambda: Check.report([Check.passed("equal.zero"), Check.failed("equal.one", "got 1, want 0")]))
+    match attempt(lambda: Check.report([Check.passed("equal.zero"), Check.failed("equal.one", "got 1, want 0")])):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok equal.zero
@@ -287,7 +291,7 @@ class Fault:
     @control
     def halt(message: str) -> int:
         """The fault a suite's policy answers: under `strictly` it stops the
-        region, `lenient` never performs it.
+        region.
 
         # Examples
         ```osprey native
@@ -315,22 +319,20 @@ class halting:
         return Failure(error=fault)
 
 
-@handler(Arith)
-class arithmetic:
-    def overflow(op, l, r, _):
-        return perform(Fault.halt(f"integer overflow: {l} {op} {r}"))
-
-    def divideByZero(op, l):
-        return toFloat(perform(Fault.halt(f"division by zero: {l} {op} 0")))
-
-    def remainderByZero(l):
-        return perform(Fault.halt(f"remainder by zero: {l} % 0"))
+def _arith_fault_label(fault: ArithFault) -> str:
+    match fault.kind:
+        case Overflow():
+            return "integer overflow"
+        case DivideByZero():
+            return "division by zero"
+        case RemainderByZero():
+            return "remainder by zero"
 
 
 def strictly(work) -> Result[None, str]:
-    """Runs a suite under the strict arithmetic policy: Success when it finishes,
-    Error naming the first overflow or zero division. A fault in a port is a
-    bug, so it stops the suite rather than substitute a value.
+    """Runs a suite under sealed `Arith` (`attempt`): Success when it finishes,
+    Failure naming the first overflow, zero division or zero remainder. A fault
+    in a port is a bug, so it stops the suite rather than substitute a value.
 
     # Examples
     ```osprey native
@@ -349,12 +351,15 @@ def strictly(work) -> Result[None, str]:
     print(f"[{verdict(lambda: print(toString(plus(9223372036854775807, 1))))}]")
     ```
     ```output
-    [integer overflow: 9223372036854775807 + 1]
+    [integer overflow]
     ```
     """
     with halting:
-        with arithmetic:
-            return Success(value=work())
+        match attempt(work):
+            case Success(value=value):
+                return Success(value=value)
+            case Failure(error=fault):
+                return Failure(error=_arith_fault_label(fault))
 
 
 def run(cases):
@@ -371,7 +376,7 @@ def run(cases):
     Check.run(lambda: [Check.equal("equal.overflow", plus(9223372036854775807, 1), 0)])
     ```
     ```output
-    suite stopped: integer overflow: 9223372036854775807 + 1
+    suite stopped: integer overflow
     ```
     """
     return run_or_print(lambda: report(cases()), "suite")
@@ -393,7 +398,7 @@ def run_or_print(work, label):
     ```
     ```output
     sum 5
-    probe stopped: integer overflow: 9223372036854775807 + 1
+    probe stopped: integer overflow
     ```
     """
     match strictly(work):
@@ -420,38 +425,3 @@ def specials():
     ```
     """
     return [exp(1000.0), 0.0 - exp(1000.0), exp(1000.0) - exp(1000.0), exp(700.0), exp(-745.0)]
-
-
-@handler(Arith)
-class lenient:
-    """A hunt driver's arithmetic policy ([PORT-HUNT]): every fault answers with a
-    value — the wrapped result for an overflow, zero for a division or remainder
-    by zero — so symbolic execution explores past it instead of stopping.
-
-    # Examples
-    ```osprey
-    from testing import Check
-
-    def plus(a, b):
-        return a + b
-
-    def quotient(a, b):
-        return a / b
-
-    def remainder(a, b):
-        return a % b
-
-    print(f"[{Check.lenient(lambda: plus(9223372036854775807, 1))}] [{Check.lenient(lambda: quotient(3.0, 0.0))}] [{Check.lenient(lambda: remainder(7, 0))}]")
-    ```
-    ```output
-    [-9223372036854775808] [0.0] [0]
-    ```
-    """
-    def overflow(_op, _l, _r, wrapped):
-        return wrapped
-
-    def divideByZero(_op, _l):
-        return 0.0
-
-    def remainderByZero(_l):
-        return 0

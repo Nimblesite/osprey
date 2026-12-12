@@ -45,7 +45,11 @@ def counter_increment(counter, key):
         seeded = Ngrams.counter_increment({}, "new")
         print(f"[{Ngrams.counter_get(grown, "x")}] [{Ngrams.counter_get(seeded, "new")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2] [1]
@@ -78,7 +82,11 @@ def word_ngrams_from_tokens(tokens, order):
         blank = Ngrams.counter_total(Ngrams.word_ngrams_from_tokens([], 2))
         print(f"[{pair}] [{backward}] [{blank}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1] [1] [0]
@@ -103,7 +111,11 @@ def word_ngrams(line, min_order, max_order):
         over = Ngrams.counter_total(Ngrams.word_ngrams("cat", 2, 3))
         print(f"[{single}] [{bigram}] [{over}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2] [1] [0]
@@ -132,7 +144,11 @@ def char_ngrams(line, order, include_whitespace):
         joined = Ngrams.counter_get(stripped, "ab")
         print(f"[{ab}] [{a_space}] [{joined}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1] [1] [1]
@@ -156,7 +172,11 @@ def counter_total(counter):
         blank = Ngrams.counter_total({})
         print(f"[{total}] [{blank}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [5] [0]
@@ -179,7 +199,11 @@ def counter_matched(hyp, ref):
         none = Ngrams.counter_matched(Ngrams.word_ngrams("x", 1, 1), Ngrams.word_ngrams("y", 1, 1))
         print(f"[{matched}] [{none}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1] [0]

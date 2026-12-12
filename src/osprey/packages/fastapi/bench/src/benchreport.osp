@@ -456,20 +456,16 @@ fn render(r) = page("${headerHtml(r)}${foldList(rowsOf(r), "", fn(acc, row) => "
 
 // --- effects: read, decode, render, write ------------------------------------
 
-/// Set by the Arith handler: any arithmetic fault while rendering is fatal to
-/// the whole report — no percentage or bar is ever invented.
-mut arithFault = ""
-
-fn main() = guarded(fn() => match renderFile() {
-        Success { value } => {
-            print("report: ${value}")
-            0
-        }
-        Failure { error: message } => {
-            print("benchreport: ${message}")
-            1
-        }
-})
+fn main() = match renderFile() {
+    Success { value } => {
+        print("report: ${value}")
+        0
+    }
+    Failure { error: message } => {
+        print("benchreport: ${message}")
+        1
+    }
+}
 
 /// Reads and decodes the results, renders, and writes the page only when the
 /// render was arithmetically clean.
@@ -479,12 +475,9 @@ fn renderFile() = {
         Failure { error: message } => Failure { error: "cannot read ${paths.input}: ${message}" }
         Success { value } => match decodeReport(value) {
             Failure { error: message } => Failure { error: message }
-            Success { value } => {
-                let html = render(value)
-                match arithFault {
-                    "" => writeReport(html, paths.output)
-                    _ => Failure { error: "${arithFault} while rendering; ${paths.output} not written" }
-                }
+            Success { value } => match try render(value) {
+                Success { value: html } => writeReport(html, paths.output)
+                Failure { error } => Failure { error: "arithmetic fault (${error.kind}) while rendering; ${paths.output} not written" }
             }
         }
     }
@@ -493,18 +486,4 @@ fn renderFile() = {
 fn writeReport(html, outputPath) = match writeFile(outputPath, html) {
     Failure { error: message } => Failure { error: "cannot write ${outputPath}: ${message}" }
     Success => Success { value: outputPath }
-}
-
-fn guarded(work) = {
-    handle Arith {
-        overflow op _ _ wrapped => {
-            arithFault = "integer overflow (${op})"
-            wrapped
-        }
-        divideByZero op _ => {
-            arithFault = "division by zero (${op})"
-            0.0
-        }
-    }
-    work()
 }

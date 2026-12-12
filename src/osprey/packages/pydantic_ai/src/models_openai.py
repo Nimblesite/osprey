@@ -93,7 +93,11 @@ def chat_request(model_name, provider, profile, messages, settings, parameters) 
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     done openai stop
@@ -303,7 +307,11 @@ def map_messages(profile, messages, parameters) -> list[Json]:
         first = unwrap_or(listGet(mapped, 0), JsonNull())
         print(f"{len(mapped)} {JsonUtil.text_at(first, "role", "")} {JsonUtil.text_at(first, "content", "")} {JsonUtil.text_at(unwrap_or(listGet(mapped, 1), JsonNull()), "content", "")} {JsonUtil.text_at(unwrap_or(listGet(mapped, 2), JsonNull()), "role", "")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 system be brief hello assistant
@@ -382,7 +390,11 @@ def completions_body(model_name, profile, messages, settings, parameters) -> Jso
         body = ModelsOpenai.completions_body("gpt-4o", profile, [Messages.of_request(request)], settings, parameters)
         print(f"{JsonUtil.encode(body)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"model":"gpt-4o","messages":[{"role":"system","content":"be brief"},{"role":"user","content":"1 + 2?"}],"tools":[{"type":"function","function":{"name":"add","description":"Adds two numbers.","parameters":{"type":"object","required":["a"],"properties":{"a":{"type":"integer"}},"additionalProperties":false},"strict":true}}],"tool_choice":"required","stream":false,"max_completion_tokens":50,"temperature":0.5}
@@ -596,7 +608,11 @@ def map_usage(response) -> Usage.RequestUsage:
         usage = ModelsOpenai.map_usage(body)
         print(f"{usage.input_tokens} {usage.output_tokens} {usage.cache_read_tokens} {toString(listSort(mapKeys(usage.details)))} {mapGet(usage.details, "reasoning_tokens")} {ModelsOpenai.map_usage(JsonNull()).input_tokens}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     10 4 6 ["reasoning_tokens"] Success(2) 0
@@ -659,7 +675,11 @@ def process_response(model_name, provider_name, profile, body) -> E.Outcome[M.Mo
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     gpt-4o-2024-08-06 r1 tool_call 3 [Hello] f 3

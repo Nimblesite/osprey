@@ -72,7 +72,11 @@ def parse_hex(cps, i, n, digits):
 
     def show():
         print(f"{toString(parse_hex(Unicode.code_points("41x"), 0, 3, 2))} {toString(parse_hex(Unicode.code_points("4x"), 0, 2, 2))} {toString(parse_hex(Unicode.code_points("zz"), 0, 2, 2))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [65, 2, 2] [4, 1, 1] [0, 0, 0]
@@ -127,7 +131,11 @@ def escape_cp(cps, i, n):
         short = outcome(escape_cp(Unicode.code_points("\\\\x4"), 0, 3), lambda pair: toString(pair))
         dangling = outcome(escape_cp(Unicode.code_points("a\\\\"), 1, 2), lambda pair: toString(pair))
         print(f"{decoded} {hexed} {octal}\\n{letter}\\n{short}\\n{dangling}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok [10, 2] ok [65, 4] ok [65, 4]
@@ -233,7 +241,11 @@ def single_cp(pieces):
 
     def show():
         print(f"{single_cp([Program.range_piece(65, 65)])} {single_cp([[0, 65, 90]])} {single_cp([Program.cat_piece(1)])} {single_cp([])}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     65 -1 -1 -1
@@ -256,7 +268,11 @@ def cat_code(c):
     ```osprey
     def show():
         print(f"{cat_code(100)} {cat_code(68)} {cat_code(119)} {cat_code(87)} {cat_code(115)} {cat_code(83)} {cat_code(97)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 -1 2 -2 3 -3 0
@@ -344,7 +360,11 @@ def parse_class(cps, i, n, icase):
         open = described(parse_class(Unicode.code_points("[a"), 0, 2, 0), shown)
         backwards = described(parse_class(Unicode.code_points("[z-a]"), 0, 5, 0), shown)
         print(f"{letters}\\n{not_digit}\\n{open}\\n{backwards}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     class negate=0 icase=0 [[0, 97, 99], [0, 120, 120]] next 6

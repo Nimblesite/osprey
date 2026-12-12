@@ -38,7 +38,11 @@ def post_json(base_url, path, body, headers) -> Result[P.HttpReply, str]:
             case Failure(error=message):
                 print(f"{listening}{stopped} error {message}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     00 200 {"path":"/v1/chat/completions"}
@@ -100,7 +104,11 @@ def reply_of(status, text, freed) -> Result[P.HttpReply, str]:
         unread = ProvidersHttp.reply_of(200, Failure(error="out of memory"), Success(value=0))
         print(f"{described(read)}|{described(leaky)}|{described(unread)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     reply 200 {"ok":1}|error httpResponseFree returned -1|error httpResponseBody failed: out of memory
@@ -134,7 +142,11 @@ def after_close(result, closed) -> Result[P.HttpReply, str]:
         refused = ProvidersHttp.after_close(Failure(error="connection refused"), Failure(error="unknown client"))
         print(f"{described(kept)}|{described(leaky)}|{described(refused)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     reply 200 kept|error httpCloseClient failed: unknown client|error connection refused

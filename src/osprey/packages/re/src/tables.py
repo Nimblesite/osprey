@@ -21,7 +21,11 @@ DIGITS = [[48, 57], [1632, 1641], [1776, 1785], [1984, 1993], [2406, 2415], [253
     ```osprey
     def show():
         print(f"digits: {len(DIGITS)} ranges: {toString(unwrap_or(listGet(DIGITS, 0), []))} to {toString(unwrap_or(listGet(DIGITS, len(DIGITS) - 1), []))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     digits: 72 ranges: [48, 57] to [130032, 130041]
@@ -35,7 +39,11 @@ WORDS = [[48, 57], [65, 90], [95, 95], [97, 122], [170, 170], [178, 179], [181, 
     ```osprey
     def show():
         print(f"words: {len(WORDS)} ranges: {toString(unwrap_or(listGet(WORDS, 0), []))} to {toString(unwrap_or(listGet(WORDS, len(WORDS) - 1), []))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     words: 779 ranges: [48, 57] to [201552, 210041]
@@ -49,7 +57,11 @@ SPACES = [[9, 13], [28, 32], [133, 133], [160, 160], [5760, 5760], [8192, 8202],
     ```osprey
     def show():
         print(f"spaces: {len(SPACES)} ranges: {toString(unwrap_or(listGet(SPACES, 0), []))} to {toString(unwrap_or(listGet(SPACES, len(SPACES) - 1), []))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     spaces: 10 ranges: [9, 13] to [12288, 12288]
@@ -63,7 +75,11 @@ LOWER = [[65, 97], [66, 98], [67, 99], [68, 100], [69, 101], [70, 102], [71, 103
     ```osprey
     def show():
         print(f"lowercase folds: {len(LOWER)} ranges: {toString(unwrap_or(listGet(LOWER, 0), []))} to {toString(unwrap_or(listGet(LOWER, len(LOWER) - 1), []))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     lowercase folds: 1488 ranges: [65, 97] to [125217, 125251]
@@ -77,7 +93,11 @@ UPPER = [[97, 65], [98, 66], [99, 67], [100, 68], [101, 69], [102, 70], [103, 71
     ```osprey
     def show():
         print(f"uppercase folds: {len(UPPER)} ranges: {toString(unwrap_or(listGet(UPPER, 0), []))} to {toString(unwrap_or(listGet(UPPER, len(UPPER) - 1), []))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     uppercase folds: 1478 ranges: [97, 65] to [125251, 125217]

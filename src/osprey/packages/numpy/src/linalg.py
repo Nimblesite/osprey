@@ -98,7 +98,11 @@ def matmul(a, b):
         a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Array.tolist(Linalg.matmul(a, a))} {Array.tolist(Linalg.matmul(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0])))} {Linalg.matmul(Array.array1([1.0, 2.0]), a).shape} {Array.tolist(Linalg.matmul(Array.array1([1.0, 2.0]), a))} {Errors.checked_values(lambda: Array.tolist(Linalg.matmul(a, Array.eye(3))))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [7.0, 10.0, 15.0, 22.0] [11.0] [2] [7.0, 10.0] Failure(matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 3 is different from 2))
@@ -152,7 +156,11 @@ def dot(a, b):
         a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Array.tolist(Linalg.dot(a, a))} {Array.tolist(Linalg.dot(Array.array1([1.0, 2.0, 3.0]), Array.array1([4.0, 5.0, 6.0])))} {Linalg.dot(Array.array2([[1.0, 2.0], [3.0, 4.0], [5.0, 6.0]]), Array.array1([10.0, 20.0])).shape} {Errors.checked_values(lambda: Array.tolist(Linalg.dot(Array.array1([1.0, 2.0]), Array.array1([1.0, 2.0, 3.0]))))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [7.0, 10.0, 15.0, 22.0] [32.0] [3] Failure(shapes (2,) and (3,) not aligned: 2 (dim 0) != 3 (dim 0))
@@ -181,7 +189,11 @@ def outer(a, b):
     def work():
         print(f"{Array.tolist(Linalg.outer(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0, 5.0])))} {Linalg.outer(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0, 5.0])).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.0, 4.0, 5.0, 6.0, 8.0, 10.0] [2, 3]
@@ -203,7 +215,11 @@ def inner(a, b):
         a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Array.tolist(Linalg.inner(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0])))} {Array.tolist(Linalg.inner(a, Array.array1([10.0, 20.0])))} {Array.tolist(Linalg.inner(Array.scalar(2.0), a))} {Errors.checked_values(lambda: Array.tolist(Linalg.inner(a, Array.array1([1.0, 2.0, 3.0]))))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [11.0] [50.0, 110.0] [2.0, 4.0, 6.0, 8.0] Failure(shapes (2,2) and (3,) not aligned: 2 (dim 1) != 3 (dim 0))
@@ -240,7 +256,11 @@ def vdot(a, b):
         a = Array.array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Array.tolist(Linalg.vdot(a, Array.array2([[1.0, 0.0], [0.0, 1.0]])))} {Array.tolist(Linalg.vdot(Array.array1([1.0, 2.0]), Array.array1([3.0, 4.0])))} {Errors.checked_values(lambda: Array.tolist(Linalg.vdot(Array.array1([1.0, 2.0]), Array.array1([1.0, 2.0, 3.0]))))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [5.0] [11.0] Failure(cannot reshape array of size 3 into shape (2,))
@@ -265,7 +285,11 @@ def trace(a):
         stacked = Array.array3([[[1.0, 2.0]], [[3.0, 4.0]]])
         print(f"{Array.tolist(Linalg.trace(a))} {Array.tolist(Linalg.trace(stacked))} {Array.tolist(Linalg.trace(Array.eye(3)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [5.0] [1.0, 2.0] [3.0]

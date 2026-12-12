@@ -233,7 +233,11 @@ def coverage(source, wanted, allow_declared) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     IR-LEAN-COVERAGE	2	1	add	add(i64,i64)
@@ -261,7 +265,11 @@ def lean_module(source, namespace, wanted, allow_declared) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     import LlvmSubset

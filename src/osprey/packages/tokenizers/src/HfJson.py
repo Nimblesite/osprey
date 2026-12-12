@@ -38,7 +38,11 @@ def load_qwen_tokenizer(text) -> Result[QwenTokenizer, str]:
     def show():
         print(f"{describe_load(load_qwen_tokenizer(\"{}\"))}\\n{describe_load(load_qwen_tokenizer(\"not json\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     tokenizer.json declares a pipeline this port does not implement: normalizer.type is null, want "NFC"

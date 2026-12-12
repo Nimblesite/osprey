@@ -119,7 +119,11 @@ def search(index, xq, k):
         result = search(loaded, [[0.0, 0.0]], 3)
         print(f"{toString(result.distances)} {toString(result.labels)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[0.0, 25.0, 3.4028234663852886e+38]] [[7, 9, -1]]

@@ -272,7 +272,11 @@ def instr(scope, op) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     .bin 2 .add (.int 64) 0 1
@@ -292,7 +296,11 @@ def is_term(op):
     def show():
         print(f"{Ops.is_term(Ir.Operation(name="llvm.return", results=[], operands=[], successors=[], properties=[], attributes=[], regions=[], operand_types=[], result_types=[], line=1))} {Ops.is_term(Ir.Operation(name="llvm.add", results=["%0"], operands=["%a", "%b"], successors=[], properties=[], attributes=[], regions=[], operand_types=[], result_types=[], line=1))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false
@@ -359,7 +367,11 @@ def term(scope, op) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     .ret (some 2)

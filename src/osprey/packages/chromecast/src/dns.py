@@ -28,7 +28,11 @@ def run(command):
     ```osprey native
     def show():
         print(f"{run('exit 3')} {run('exit 0')}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 0
@@ -55,7 +59,11 @@ def discover(seconds: int) -> list[Discovery.Device]:
     def found(devices):
         return "no Cast device answered" if isEmpty(devices) else join(mapList(devices, lambda d: f"{d.name} at {d.host}:{d.port}"), ", ")
 
-    wrappingArithmetic(lambda: print(found(discover(2))))
+    match attempt(lambda: print(found(discover(2)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
 """
     out = f"{SCRATCH}/googlecast-{random()}.txt"

@@ -123,7 +123,11 @@ def tokenize_char(line):
         accented = Tokenizer.tokenize_char("aé")
         print(f"[{spaced}] [{accented}] [{Tokenizer.tokenize_char("")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [a b] [a é] []
@@ -162,7 +166,11 @@ def tokenize_13a(line):
         skipped = Tokenizer.tokenize_13a("<skipped>")
         print(f"[{punctuated}] [{number}] [{decoded}] [{skipped}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [a . b] [3.5] [" x " &] []
@@ -187,7 +195,11 @@ def tokenize(text, kind):
         unknown = Tokenizer.tokenize("a.b", "intl")
         print(f"[{mteval}] [{chars}] [{unknown}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [a . b] [a . b] [a.b]

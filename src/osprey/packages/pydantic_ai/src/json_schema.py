@@ -53,7 +53,11 @@ def transform(schema) -> Transformed:
         closed = JsonSchema.transform(strict)
         print(f"{walked.is_strict_compatible} {JsonUtil.encode(walked.schema)}|{closed.is_strict_compatible} {JsonUtil.encode(closed.schema)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     false {"type":"object","required":["q"],"properties":{"q":{"type":"string","minLength":2}},"additionalProperties":false}|true {"type":"object","required":["q"],"properties":{"q":{"type":"string"}},"additionalProperties":false}

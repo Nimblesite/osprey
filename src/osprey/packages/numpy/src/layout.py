@@ -34,7 +34,11 @@ def map_indexed(xs, read):
     def work():
         print(f"{map_indexed([10, 20, 30], lambda i: i * 2)} {map_indexed([5, 6], lambda i: unwrap_or(listGet([9, 8], i), 0))} {map_indexed([], lambda i: i)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 2, 4] [9, 8] []
@@ -55,7 +59,11 @@ def flat_size(shape):
     def work():
         print(f"{flat_size([2, 3, 4])} {flat_size([5])} {flat_size([])} {flat_size([2, 0, 5])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     24 5 1 0
@@ -75,7 +83,11 @@ def second_dim(shape):
     def work():
         print(f"{second_dim([2, 3])} {second_dim([4])} {second_dim([])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 0 0
@@ -95,7 +107,11 @@ def diag_extent(shape):
     def work():
         print(f"{diag_extent([2, 3])} {diag_extent([4, 2, 5])} {diag_extent([3])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 2 0
@@ -118,7 +134,11 @@ def strides_of(shape):
     def work():
         print(f"{strides_of([2, 3, 4])} {strides_of([5])} {strides_of([])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [12, 4, 1] [1] []
@@ -140,7 +160,11 @@ def offset_of(i, shape, strides):
     def work():
         print(f"{offset_of(7, [2, 3], [3, 1])} {offset_of(5, [2, 3], [0, 1])} {offset_of(3, [2, 2], [1, 2])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 2 3
@@ -161,7 +185,11 @@ def coords_of(i, shape):
     def work():
         print(f"{coords_of(7, [2, 3, 4])} {coords_of(5, [3])} {coords_of(0, [])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 1, 3] [2] []
@@ -181,7 +209,11 @@ def ravel_index(coords, shape):
     def work():
         print(f"{ravel_index([0, 1, 3], [2, 3, 4])} {ravel_index([2], [3])} {ravel_index([], [])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     7 2 0
@@ -220,7 +252,11 @@ def broadcast_two(a, b):
     def work():
         print(f"{Errors.checked_ints(lambda: broadcast_two([2, 1], [1, 3]))} {Errors.checked_ints(lambda: broadcast_two([2, 1], [2]))} {Errors.checked_ints(lambda: broadcast_two([2, 3], [4]))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([2, 3]) Success([2, 2]) Failure(operands could not be broadcast together with shapes (2,3) (4,) )
@@ -241,7 +277,11 @@ def compatible(a, b):
     def work():
         print(f"{compatible([2, 1], [1, 3])} {compatible([2, 3], [4])} {compatible([], [2])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false true
@@ -292,7 +332,11 @@ def broadcast_shapes(shapes):
     def work():
         print(f"{Errors.checked_ints(lambda: broadcast_shapes([[2, 1], [1, 3]]))} {Errors.checked_ints(lambda: broadcast_shapes([[1], [3, 1], [2]]))} {Errors.checked_ints(lambda: broadcast_shapes([[2], [3]]))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([2, 3]) Success([3, 2]) Failure(shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,))
@@ -314,7 +358,11 @@ def broadcast_strides(shape, out_shape):
     def work():
         print(f"{broadcast_strides([3, 1], [2, 3, 4])} {broadcast_strides([2, 3], [2, 3])} {broadcast_strides([1], [4])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 1, 0] [3, 1] [0]
@@ -338,7 +386,11 @@ def normalize_axis(axis, span, prefix):
     def work():
         print(f"{Errors.checked_int(lambda: normalize_axis(-1, 3, ""))} {Errors.checked_int(lambda: normalize_axis(1, 3, ""))} {Errors.checked_int(lambda: normalize_axis(3, 3, "axis1: "))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(2) Success(1) Failure(axis1: : axis 3 is out of bounds for array of dimension 3)
@@ -360,7 +412,11 @@ def axis_of(a, axis):
     def work():
         print(f"{Errors.checked_int(lambda: axis_of([2, 3], -1))} {Errors.checked_int(lambda: axis_of([], 0))} {Errors.checked_int(lambda: axis_of([], 1))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(1) Success(0) Failure(axis 1 is out of bounds for array of dimension 0)
@@ -384,7 +440,11 @@ def contains(xs, x):
     def work():
         print(f"{contains([1, 2], 2)} {contains([1, 2], 3)} {contains([], 0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -410,7 +470,11 @@ def normalize_axes(axes, ndim):
     def work():
         print(f"{Errors.checked_ints(lambda: normalize_axes([-1, 0], 2))} {Errors.checked_ints(lambda: normalize_axes([1], 2))} {Errors.checked_ints(lambda: normalize_axes([1, 1], 2))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1, 0]) Failure(axes don't match array) Failure(repeated axis in transpose)
@@ -433,7 +497,11 @@ def drop_at(xs, i):
     def work():
         print(f"{drop_at([1, 2, 3], 1)} {drop_at([1, 2, 3], 0)} {drop_at([1, 2, 3], 2)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 3] [2, 3] [1, 2]
@@ -453,7 +521,11 @@ def insert_at(xs, i, x):
     def work():
         print(f"{insert_at([1, 3], 1, 2)} {insert_at([1, 2], 2, 9)} {insert_at([], 0, 7)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 2, 3] [1, 2, 9] [7]
@@ -473,7 +545,11 @@ def set_at(xs, i, x):
     def work():
         print(f"{set_at([1, 2, 3], 1, 9)} {set_at([1, 2, 3], 0, 0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 9, 3] [0, 2, 3]
@@ -493,7 +569,11 @@ def permuted(shape, axes):
     def work():
         print(f"{permuted([2, 3, 4], [2, 0, 1])} {permuted([2, 3], [1, 0])}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4, 2, 3] [3, 2]
@@ -513,7 +593,11 @@ def swap_perm(ndim, a, b):
     def work():
         print(f"{swap_perm(3, 0, 2)} {swap_perm(4, 1, 2)} {swap_perm(2, 0, 0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 1, 0] [0, 2, 1, 3] [0, 1]
@@ -546,7 +630,11 @@ def moveaxis_perm(ndim, sources, dests):
     def work():
         print(f"{Errors.checked_ints(lambda: moveaxis_perm(3, [0], [2]))} {Errors.checked_ints(lambda: moveaxis_perm(4, [0, 2], [3, 1]))} {Errors.checked_ints(lambda: moveaxis_perm(3, [0], [0, 1]))} {Errors.checked_ints(lambda: moveaxis_perm(3, [0, 0], [1, 2]))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1, 2, 0]) Success([1, 2, 3, 0]) Failure(`source` and `destination` arguments must have the same number of elements) Failure(repeated axis in `source` argument)
@@ -595,7 +683,11 @@ def resolve_reshape(size, requested):
     def work():
         print(f"{Errors.checked_ints(lambda: resolve_reshape(6, [2, -1]))} {Errors.checked_ints(lambda: resolve_reshape(6, [3, 2]))} {Errors.checked_ints(lambda: resolve_reshape(6, [2, 4]))} {Errors.checked_ints(lambda: resolve_reshape(6, [-1, -1]))} {Errors.checked_ints(lambda: resolve_reshape(6, [2, -1, 5]))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([2, 3]) Success([3, 2]) Failure(cannot reshape array of size 6 into shape (2,4)) Failure(can only specify one unknown dimension) Failure(cannot reshape array of size 6 into shape (2,newaxis,5))

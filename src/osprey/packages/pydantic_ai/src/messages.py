@@ -45,7 +45,11 @@ def map_indexed(xs, read):
     def show():
         print(f"{toString(Messages.map_indexed(["a", "b", "c"], lambda i: i * 10))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 10, 20]

@@ -18,7 +18,11 @@ def first_or_error(found, failure):
     def show():
         print(f"{Chain.first_or_error([4, 5], 'none')} {Chain.first_or_error([], 'none')}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(4) Failure(none)
@@ -44,7 +48,11 @@ def walk_checked(count, start, step):
     def show():
         print("walk_checked folds a parse walk; see Reader.read for the walk it drives")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     walk_checked folds a parse walk; see Reader.read for the walk it drives

@@ -40,7 +40,11 @@ def sub_width(cps, i, n):
         unequal = sub_width(Unicode.code_points("a|bb"), 0, 4)
         branch = sub_width(Unicode.code_points("a|bb"), 2, 4)
         print(f"{toString(fixed)} {toString(anchored)} {toString(star)} {toString(unequal)} {toString(branch)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3, 5] [1, 5] [-1, 2] [-1, 4] [2, 4]

@@ -23,7 +23,11 @@ def logit(x: float) -> float:
     def show():
         print(f"{logit(0.5)} {logit(0.25)} {logit(1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.0 -1.0986122886681098 inf
@@ -47,7 +51,11 @@ def log_expit(x: float) -> float:
     def show():
         print(f"{log_expit(0.0)} {log_expit(-10.0)} {log_expit(10.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -0.6931471805599453 -10.000045398899218 -4.5398899216864653e-05

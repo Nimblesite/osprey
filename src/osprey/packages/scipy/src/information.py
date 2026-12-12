@@ -36,7 +36,11 @@ def xlogy(x: float, y: float) -> float:
     def show():
         print(f"{xlogy(2.0, 3.0)} {xlogy(0.0, 0.0)} {xlogy(0.0, nan())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2.1972245773362196 0.0 nan
@@ -53,7 +57,11 @@ def xlog1py(x: float, y: float) -> float:
     def show():
         print(f"{xlog1py(2.0, 0.5)} {xlog1py(0.0, -1.0)} {xlog1py(0.0, nan())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.8109302162163288 0.0 nan
@@ -70,7 +78,11 @@ def entr(x: float) -> float:
     def show():
         print(f"{entr(0.5)} {entr(0.0)} {entr(-1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.34657359027997264 0.0 -inf
@@ -94,7 +106,11 @@ def kl_div(x: float, y: float) -> float:
     def show():
         print(f"{kl_div(1.0, 1.0)} {kl_div(2.0, 1.0)} {kl_div(0.0, 3.0)} {kl_div(-1.0, 1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.0 0.3862943611198906 3.0 inf
@@ -118,7 +134,11 @@ def rel_entr(x: float, y: float) -> float:
     def show():
         print(f"{rel_entr(2.0, 1.0)} {rel_entr(0.0, 3.0)} {rel_entr(1.0, 0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.3862943611198906 0.0 inf
@@ -149,7 +169,11 @@ def huber(delta: float, r: float) -> float:
     def show():
         print(f"{huber(1.0, 0.5)} {huber(1.0, 2.0)} {huber(-1.0, 1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.125 1.5 inf
@@ -171,7 +195,11 @@ def pseudo_huber(delta: float, r: float) -> float:
     def show():
         print(f"{pseudo_huber(1.0, 1.0)} {pseudo_huber(2.0, 3.0)} {pseudo_huber(1.0, 0.0)} {pseudo_huber(-1.0, 1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.41421356237309503 3.211102550927979 0.0 inf
@@ -229,7 +257,11 @@ def logsumexp(a) -> float:
     def show():
         print(f"{logsumexp([0.0, 0.0])} {logsumexp([1000.0, 1000.0])} {logsumexp([])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.6931471805599453 1000.6931471805599 -inf
@@ -251,7 +283,11 @@ def logsumexp_b(a, b) -> float:
     def show():
         print(f"{logsumexp_b([0.0, 0.0], [1.0, 1.0])} {logsumexp_b([1.0, 2.0], [0.0, 3.0])} {logsumexp_b([1.0], [0.0])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.6931471805599453 3.09861228866811 -inf
@@ -277,7 +313,11 @@ def softmax(xs) -> list[float]:
     def show():
         print(f"{softmax([0.0, 1.0, 2.0])} {softmax([0.0, 0.0])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.09003057317038046, 0.24472847105479764, 0.6652409557748218] [0.5, 0.5]
@@ -297,7 +337,11 @@ def log_softmax(xs) -> list[float]:
     def show():
         print(f"{log_softmax([0.0, 1.0, 2.0])} {log_softmax([0.0, 0.0])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [-2.4076059644443806, -1.4076059644443804, -0.4076059644443804] [-0.6931471805599453, -0.6931471805599453]

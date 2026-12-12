@@ -85,7 +85,11 @@ def browse(text) -> list[Device]:
         devices = browse(browse_text)
         found = join(mapList(devices, lambda d: f"{d.name} at {d.host}:{d.port}"), "; ")
         print(f"{found}\\nno transcript lists {len(browse(''))} devices")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Living Room TV at 1e2f3a4b-5c6d-7e8f-9a0b-1c2d3e4f5a6b.local:8009; Kitchen TV at kitchen-cast.local:8010
@@ -115,7 +119,11 @@ def named(devices, name) -> Result[Device, str]:
         kitchen = outcome(named(devices, "Kitchen TV"), shown)
         attic = outcome(named(devices, "Attic"), shown)
         print(f"{kitchen}\\n{attic}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok kitchen-cast.local:8010

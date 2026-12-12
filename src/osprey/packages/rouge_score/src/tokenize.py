@@ -35,7 +35,11 @@ def tokenize(text, use_stemmer):
         empty = Tokenize.tokenize("", True)
         print(f"[{plain}] [{stemmed}] [{empty}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [["hello", "world", "42"]] [["run", "run"]] [[]]

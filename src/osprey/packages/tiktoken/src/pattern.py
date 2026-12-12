@@ -36,7 +36,11 @@ def Gpt2():
         gpt2 = Gpt2
         print(f"{gpt2().kind} {split(gpt2(), "hi there")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     gpt2 [[104, 105], [32, 116, 104, 101, 114, 101]]
@@ -55,7 +59,11 @@ def Cl100kBase():
         cl100k = Cl100kBase
         print(f"{cl100k().kind} {split(cl100k(), "It's 12345")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     cl100k_base [[73, 116], [39, 115], [32], [49, 50, 51], [52, 53]]
@@ -73,7 +81,11 @@ def split(pattern, text):
         gpt2 = Gpt2
         print(f"{split(gpt2(), "hi there")} {split(gpt2(), "")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[104, 105], [32, 116, 104, 101, 114, 101]] []
@@ -95,7 +107,11 @@ def split_cps(pattern, cps, start, stop):
         gpt2 = Gpt2
         print(f"{split_cps(gpt2(), cps, 0, 2)} {split_cps(gpt2(), cps, 2, 9)} {split_cps(gpt2(), cps, 3, 3)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[104, 105]] [[32, 116, 104, 101, 114, 101], [0]] []

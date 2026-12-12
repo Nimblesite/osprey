@@ -111,7 +111,11 @@ def peek(ts, i):
         ts = unwrap_or(Lexer.tokens("x = 1"), [])
         print(f"{Ir.peek(ts, 0).text} {Ir.peek(ts, 1).kind} {Ir.peek(ts, 99).kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     x punctuation eof
@@ -131,7 +135,11 @@ def is_punct(ts, i, text):
         ts = unwrap_or(Lexer.tokens("x = 1"), [])
         print(f"{Ir.is_punct(ts, 1, '=')} {Ir.is_punct(ts, 0, '=')}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false
@@ -151,7 +159,11 @@ def is_word(ts, i, word):
         ts = unwrap_or(Lexer.tokens("module x"), [])
         print(f"{Ir.is_word(ts, 0, 'module')} {Ir.is_word(ts, 1, 'module')}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false
@@ -175,7 +187,11 @@ def fail(ts, i, expected):
             case Success():
                 print("parsed")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     line 1: expected a type, found '1'
@@ -195,7 +211,11 @@ def expect(ts, i, text) -> Result[int, str]:
         ts = unwrap_or(Lexer.tokens("x = 1"), [])
         print(f"{unwrap_or(Ir.expect(ts, 1, '='), -1)} {unwrap_or(Ir.expect(ts, 0, '='), -1)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 -1
@@ -221,7 +241,11 @@ def done(value, next):
             case Failure:
                 print("failed")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     value 3
@@ -251,7 +275,11 @@ def get_attr(entries, name) -> Result[Attribute, str]:
         entries = unwrap_or(AttrParser.parse_dictionary(ts, 0), Ir.Parsed(value=[], next=0)).value
         print(f"{Ir.get_attr(entries, 'width')} {Ir.get_attr(entries, 'missing')}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(IntegerAttr { value: 32, type: IntegerType { width: 64 } }) Failure(no attribute 'missing')

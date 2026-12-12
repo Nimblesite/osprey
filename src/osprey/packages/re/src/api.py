@@ -34,7 +34,11 @@ IGNORECASE = 2
         found = unwrap_or(search("HELLO", "say Hello!", IGNORECASE), none_match())
         print(f"{IGNORECASE} {found.kind} {found.match.text} {span(found.match)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 some Hello [4, 9]
@@ -49,7 +53,11 @@ MULTILINE = 8
         plain = unwrap_or(search("^b$", "a\\nb", 0), none_match()).kind
         print(f"{MULTILINE} {unwrap_or(search("^b$", "a\\nb", MULTILINE), none_match()).kind} {plain}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     8 some none
@@ -64,7 +72,11 @@ DOTALL = 16
         any_dot = unwrap_or(search("a.b", "a\\nb", DOTALL), none_match())
         print(f"{DOTALL} {any_dot.kind} {len(any_dot.match.text)} {unwrap_or(search("a.b", "a\\nb", 0), none_match()).kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     16 some 3 none
@@ -79,7 +91,11 @@ VERBOSE = 64
         pattern = "# two letters\\n a  b"
         print(f"{VERBOSE} {unwrap_or(search(pattern, "xab", VERBOSE), none_match()).match.text} {unwrap_or(search(pattern, "xab", 0), none_match()).kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     64 ab none
@@ -93,7 +109,11 @@ I = 2
     def show():
         print(f"{I} {I == IGNORECASE}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 true
@@ -107,7 +127,11 @@ M = 8
     def show():
         print(f"{M} {M == MULTILINE}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     8 true
@@ -121,7 +145,11 @@ S = 16
     def show():
         print(f"{S} {S == DOTALL}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     16 true
@@ -135,7 +163,11 @@ X = 64
     def show():
         print(f"{X} {X == VERBOSE}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     64 true
@@ -208,7 +240,11 @@ def compile(pattern, flags):
             case Success():
                 print("compiled")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     compiled (a)(b)? with flags 0: 2 groups in 8 instructions
@@ -278,7 +314,11 @@ def match(pattern, text, flags):
         head = unwrap_or(match("[a-z]+", "hello world", 0), none_match())
         print(f"{head.match.text} {span(head.match)} {unwrap_or(match("w", "hello", 0), none_match()).kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     hello [0, 5] none
@@ -296,7 +336,11 @@ def fullmatch(pattern, text, flags):
         whole = unwrap_or(fullmatch("h.*o", "hello", 0), none_match())
         print(f"{whole.match.text} {unwrap_or(fullmatch("ell", "hello", 0), none_match()).kind} {fullmatch("(", "hello", 0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     hello none Failure(missing ), unterminated subpattern at position 0)
@@ -314,7 +358,11 @@ def search(pattern, text, flags):
         found = unwrap_or(search("[0-9]+", "abc123def456", 0), none_match())
         print(f"{found.match.text} {span(found.match)} {unwrap_or(search("[0-9]+", "abcdef", 0), none_match()).kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     123 [3, 6] none
@@ -365,7 +413,11 @@ def findall(pattern, text, flags):
             case Failure(error=message):
                 print(f"error: {message}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     texts ["a", "b", "c"]
@@ -404,7 +456,11 @@ def finditer(pattern, text, flags):
             case Failure(error=message):
                 print(f"error: {message}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 matches, texts ["1", "22", "333"] spans [[1, 2], [4, 6], [8, 11]]
@@ -438,7 +494,11 @@ def split(pattern, text, maxsplit, flags):
     def show():
         print(f"{unwrap_or(split(",", "a,b,c", 1, 0), [])} {unwrap_or(split("(;)", "a;b;c", 0, 0), [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", "b,c"] ["a", ";", "b", ";", "c"]
@@ -478,7 +538,11 @@ def sub(pattern, repl, text, count, flags):
     def show():
         print(f"{unwrap_or(sub("([a-z]+) ([a-z]+)", "\\\\2 \\\\1", "hello world", 0, 0), "")} {unwrap_or(sub("o", "0", "foo", 1, 0), "")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     world hello f0o
@@ -506,7 +570,11 @@ def subn(pattern, repl, text, count, flags):
     def show():
         print(f"{outcome("0")} | {outcome("\\\\9")} | {outcome("ab\\\\q")} | {outcome("x\\\\2")} | {outcome("[\\\\1]")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     f00 2 | error: invalid group reference 9 at position 1 | error: bad escape \\q at position 2 | error: invalid group reference 2 at position 2 | f[o][o] 2
@@ -679,7 +747,11 @@ def escape(text):
     def show():
         print(f"{escape("a.b (c)?")} [{escape("plain")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     a\\.b\\ \\(c\\)\\? [plain]
@@ -711,7 +783,11 @@ def purge():
     def show():
         print(f"{purge()} {IGNORECASE}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 2
@@ -729,7 +805,11 @@ def group(m, i):
         m = unwrap_or(search("([0-9]+)-([0-9]+)?x", "10-x", 0), none_match()).match
         print(f"{group(m, 0)} {group(m, 1)} {group(m, 2)} {group(m, 7)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(10-x) Success(10) Error() Failure(no such group)
@@ -754,7 +834,11 @@ def groups(m, default):
         m = unwrap_or(search("([0-9]+)-([0-9]+)?", "10-", 0), none_match()).match
         print(f"{groups(m, "-")} {groups(m, "?")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["10", "-"] ["10", "?"]
@@ -781,7 +865,11 @@ def groupdict(m, default):
         named = groupdict(m, "-")
         print(mapList(mapKeys(named), lambda name: f"{name}={unwrap_or(mapGet(named, name), "")}"))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["first=ada", "last=-"]
@@ -808,7 +896,11 @@ def lastindex(m):
         both = unwrap_or(search("([a-z]+) ([a-z]+)", "ada lovelace", 0), none_match()).match
         print(f"{lastindex(both)} {lastindex(unwrap_or(match("[a-z]+", "ada", 0), none_match()).match)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 0
@@ -826,7 +918,11 @@ def span(m):
         m = unwrap_or(search("[0-9]+", "abc123", 0), none_match()).match
         print(f"{span(m)} {m.text}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3, 6] 123

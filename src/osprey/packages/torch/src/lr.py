@@ -24,7 +24,11 @@ def step_lr(base_lr, step, step_size, gamma):
     ```osprey
     def show():
         print(f"{step_lr(0.1, 2, 3, 0.5)} {step_lr(0.1, 3, 3, 0.5)} {step_lr(0.1, 7, 3, 0.5)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.1 0.05 0.025
@@ -41,7 +45,11 @@ def multi_step_lr(base_lr, step, milestones, gamma):
     ```osprey
     def show():
         print(f"{multi_step_lr(0.1, 5, [3, 6], 0.5)} {multi_step_lr(0.1, 6, [3, 6], 0.5)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.05 0.025
@@ -58,7 +66,11 @@ def exponential_lr(base_lr, step, gamma):
     ```osprey
     def show():
         print(f"{exponential_lr(0.1, 0, 0.5)} {exponential_lr(0.1, 3, 0.5)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.1 0.0125
@@ -75,7 +87,11 @@ def lambda_lr(base_lr, step, lr_lambda):
     ```osprey
     def show():
         print(f"{lambda_lr(0.1, 0, lambda s: toFloat(s) + 1.0)} {lambda_lr(0.1, 2, lambda s: toFloat(s) + 1.0)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.1 0.30000000000000004
@@ -94,7 +110,11 @@ def linear_lr(initial_lr, step, start_factor, end_factor, total_iters):
     ```osprey
     def show():
         print(f"{linear_lr(1.0, 0, 1.0, 3.0, 2)} {linear_lr(1.0, 1, 1.0, 3.0, 2)} {linear_lr(1.0, 2, 1.0, 3.0, 2)} {linear_lr(1.0, 5, 1.0, 3.0, 2)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.0 2.0 3.0 3.0

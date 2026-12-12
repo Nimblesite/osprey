@@ -32,7 +32,11 @@ def exp_of(x):
     def work():
         print(f"{exp_of(0.0)} {exp_of(1.0)} {exp_of(-1.0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.0 2.718281828459045 0.36787944117144233
@@ -52,7 +56,11 @@ def sqrt_of(x):
     def work():
         print(f"{sqrt_of(0.0)} {sqrt_of(4.0)} {sqrt_of(2.0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.0 2.0 1.4142135623730951
@@ -72,7 +80,11 @@ def tanh_of(x):
     def work():
         print(f"{tanh_of(0.0)} {tanh_of(1.0)} {tanh_of(-1.0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.0 0.7615941559557649 -0.7615941559557649
@@ -92,7 +104,11 @@ def ln_of(x):
     def work():
         print(f"{ln_of(1.0)} {ln_of(2.718281828459045)} {ln_of(0.5)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.0 1.0 -0.6931471805599453
@@ -112,7 +128,11 @@ def pow10(n):
     def work():
         print(f"{pow10(0)} {pow10(3)} {pow10(6)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 1000 1000000
@@ -134,7 +154,11 @@ def trunc_int(x):
     def work():
         print(f"{trunc_int(2.7)} {trunc_int(-2.7)} {trunc_int(123456.789)} {trunc_int(0.000001)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 -2 123456 0
@@ -166,7 +190,11 @@ def ceil_int(x):
     def work():
         print(f"{ceil_int(2.1)} {ceil_int(-2.9)} {ceil_int(3.0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 -2 3
@@ -187,7 +215,11 @@ def floor_int(x):
     def work():
         print(f"{floor_int(2.9)} {floor_int(-2.1)} {floor_int(3.0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 -3 3
@@ -208,7 +240,11 @@ def variance(total, count, ddof):
     def work():
         print(f"{variance(8.0, 4, 1)} {variance(6.0, 3, 0)} {variance(1.0, 1, 1)} {variance(0.0, 1, 1)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2.6666666666666665 2.0 inf nan

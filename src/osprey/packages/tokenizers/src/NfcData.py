@@ -27,7 +27,11 @@ DECOMP_KEYS = [192, 193, 194, 195, 196, 197, 199, 200, 201, 202, 203, 204, 205, 
 def show():
     print(f"{len(DECOMP_KEYS)} {unwrap_or(listGet(DECOMP_KEYS, 0), 0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 2060 192
@@ -42,7 +46,11 @@ DECOMP_OFFSETS = [0, 2, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
 def show():
     print(f"{len(DECOMP_OFFSETS)} {unwrap_or(listGet(DECOMP_OFFSETS, 1), 0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 2061 2
@@ -57,7 +65,11 @@ DECOMP_CHARS = [65, 768, 65, 769, 65, 770, 65, 771, 65, 776, 65, 778, 67, 807, 6
 def show():
     print(f"{len(DECOMP_CHARS)} {unwrap_or(listGet(DECOMP_CHARS, 1), 0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 3404 768
@@ -72,7 +84,11 @@ COMP_KEYS = [66847544, 67961656, 69075768, 72418048, 72418049, 72418050, 7241805
 def show():
     print(f"{len(COMP_KEYS)} {unwrap_or(listGet(COMP_KEYS, 0), 0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 940 66847544
@@ -87,7 +103,11 @@ COMP_VALUES = [8814, 8800, 8815, 192, 193, 194, 195, 256, 258, 550, 196, 7842, 1
 def show():
     print(f"{len(COMP_VALUES)} {unwrap_or(listGet(COMP_VALUES, 3), 0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 940 192
@@ -102,7 +122,11 @@ CCC_KEYS = [768, 769, 770, 771, 772, 773, 774, 775, 776, 777, 778, 779, 780, 781
 def show():
     print(f"{len(CCC_KEYS)} {unwrap_or(listGet(CCC_KEYS, 0), 0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 810 768
@@ -117,7 +141,11 @@ CCC_VALUES = [50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50, 50
 def show():
     print(f"{len(CCC_VALUES)} {unwrap_or(listGet(CCC_VALUES, 0), 0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 810 50

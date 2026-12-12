@@ -75,7 +75,11 @@ def header_at(data):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     v3 0 1 false
@@ -136,7 +140,11 @@ def value_at(data, off, kind, swapped):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     gguf: unexpected end of file at offset 52
@@ -160,7 +168,11 @@ def kind_at(data, off, swapped):
     def show():
         print(f"{Values.kind_at([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0], 40, False)} {Values.kind_at([9, 9, 9, 9], 0, False)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Failure(1701667182 is not a valid GGUFValueType) Failure(151587081 is not a valid GGUFValueType)
@@ -285,7 +297,11 @@ def string_at(data, off, swapped):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     general.name 20
@@ -347,7 +363,11 @@ def values_at(data, off, count, kind, swapped):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 values, 8 bytes
@@ -398,7 +418,11 @@ def bytes_at(data, off, n):
     def show():
         print(f"{Values.bytes_at([1, 2, 3, 4], 1, 2)} {Values.bytes_at([1, 2], 1, 5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([2, 3]) Failure(gguf: unexpected end of file at offset 1)
@@ -421,7 +445,11 @@ def truncated(off):
     def show():
         print(Values.truncated(12))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     gguf: unexpected end of file at offset 12

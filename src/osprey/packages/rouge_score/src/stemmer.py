@@ -306,7 +306,11 @@ def stem(word):
         short = Stemmer.stem("as")
         print(f"[{pool}] [{rule}] [{blank}] [{short}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [sky] [die] [] [as]

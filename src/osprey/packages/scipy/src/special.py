@@ -27,7 +27,11 @@ from scipy import Special
 def show():
     print(f"{Special.gamma(5.0)} {Special.gamma(0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 24.0 1.7724538509055159
@@ -43,7 +47,11 @@ from scipy import Special
 def show():
     print(f"{Special.gammaln(5.0)} {Special.gammaln(0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 3.1780538303479458 0.5723649429247
@@ -59,7 +67,11 @@ from scipy import Special
 def show():
     print(f"{Special.loggamma(5.0)} {Special.loggamma(-1.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 3.1780538303479458 nan
@@ -75,7 +87,11 @@ from scipy import Special
 def show():
     print(f"{Special.digamma(1.0)} {Special.digamma(0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 -0.5772156649015329 -1.9635100260214235
@@ -91,7 +107,11 @@ from scipy import Special
 def show():
     print(f"{Special.polygamma(0, 1.0)} {Special.polygamma(1, 1.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 -0.5772156649015329 1.6449340668482264
@@ -107,7 +127,11 @@ from scipy import Special
 def show():
     print(f"{Special.rgamma(5.0)} {Special.rgamma(0.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.041666666666666664 0.0
@@ -123,7 +147,11 @@ from scipy import Special
 def show():
     print(f"{Special.psi(1.0)} {Special.psi(0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 -0.5772156649015329 -1.9635100260214235
@@ -139,7 +167,11 @@ from scipy import Special
 def show():
     print(f"{Special.zeta(2.0)} {Special.zeta(-1.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 1.6449340668482264 nan
@@ -155,7 +187,11 @@ from scipy import Special
 def show():
     print(f"{Special.zeta_q(2.0, 1.0)} {Special.zeta_q(2.0, 2.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 1.6449340668482264 0.6449340668482265
@@ -171,7 +207,11 @@ from scipy import Special
 def show():
     print(f"{Special.zetac(2.0)} {Special.zetac(3.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.6449340668482264 0.2020569031595943
@@ -187,7 +227,11 @@ from scipy import Special
 def show():
     print(f"{Special.beta(2.0, 3.0)} {Special.beta(0.5, 0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.08333333333333333 3.1415926535897927
@@ -203,7 +247,11 @@ from scipy import Special
 def show():
     print(f"{Special.betaln(5.0, 2.0)} {Special.betaln(0.5, 0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 -3.4011973816621555 1.1447298858494
@@ -219,7 +267,11 @@ from scipy import Special
 def show():
     print(f"{Special.lbeta(2.0, 3.0)} {Special.lbeta(0.5, 0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 -2.4849066497880004 1.1447298858494
@@ -235,7 +287,11 @@ from scipy import Special
 def show():
     print(f"{Special.factorial(5.0)} {Special.factorial(0.5)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 120.0 0.8862269254527579
@@ -251,7 +307,11 @@ from scipy import Special
 def show():
     print(f"{Special.factorial_exact(5)} {Special.factorial_exact(0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 120 1
@@ -267,7 +327,11 @@ from scipy import Special
 def show():
     print(f"{Special.comb(5.0, 2.0)} {Special.comb(5.0, 7.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 10.0 0.0
@@ -283,7 +347,11 @@ from scipy import Special
 def show():
     print(f"{Special.comb_exact(5, 2)} {Special.comb_exact(5, 7)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 10 0
@@ -299,7 +367,11 @@ from scipy import Special
 def show():
     print(f"{Special.perm(5.0, 2.0)} {Special.perm(2.0, 3.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 20.0 0.0
@@ -315,7 +387,11 @@ from scipy import Special
 def show():
     print(f"{Special.perm_exact(5, 2)} {Special.perm_exact(5, 6)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 20 0
@@ -331,7 +407,11 @@ from scipy import Special
 def show():
     print(f"{Special.binom(5.0, 2.0)} {Special.binom(0.5, 2.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 10.0 -0.125
@@ -347,7 +427,11 @@ from scipy import Special
 def show():
     print(f"{Special.poch(2.0, 3.0)} {Special.poch(5.0, 0.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 24.0 1.0
@@ -363,7 +447,11 @@ from scipy import Special
 def show():
     print(f"{Special.expit(0.0)} {Special.expit(2.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.5 0.8807970779778823
@@ -379,7 +467,11 @@ from scipy import Special
 def show():
     print(f"{Special.logit(0.5)} {Special.logit(0.25)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.0 -1.0986122886681098
@@ -395,7 +487,11 @@ from scipy import Special
 def show():
     print(f"{Special.log_expit(0.0)} {Special.log_expit(-10.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 -0.6931471805599453 -10.000045398899218
@@ -411,7 +507,11 @@ from scipy import Special
 def show():
     print(f"{Special.xlogy(2.0, 3.0)} {Special.xlogy(0.0, 0.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 2.1972245773362196 0.0
@@ -427,7 +527,11 @@ from scipy import Special
 def show():
     print(f"{Special.xlog1py(2.0, 0.5)} {Special.xlog1py(0.0, -1.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.8109302162163288 0.0
@@ -443,7 +547,11 @@ from scipy import Special
 def show():
     print(f"{Special.entr(0.5)} {Special.entr(0.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.34657359027997264 0.0
@@ -459,7 +567,11 @@ from scipy import Special
 def show():
     print(f"{Special.rel_entr(2.0, 1.0)} {Special.rel_entr(0.0, 3.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 1.3862943611198906 0.0
@@ -475,7 +587,11 @@ from scipy import Special
 def show():
     print(f"{Special.kl_div(2.0, 1.0)} {Special.kl_div(0.0, 3.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.3862943611198906 3.0
@@ -491,7 +607,11 @@ from scipy import Special
 def show():
     print(f"{Special.huber(1.0, 0.5)} {Special.huber(1.0, 2.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.125 1.5
@@ -507,7 +627,11 @@ from scipy import Special
 def show():
     print(f"{Special.pseudo_huber(1.0, 1.0)} {Special.pseudo_huber(1.0, 0.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.41421356237309503 0.0
@@ -523,7 +647,11 @@ from scipy import Special
 def show():
     print(f"{Special.logsumexp([0.0, 0.0])} {Special.logsumexp([1000.0, 1000.0])}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.6931471805599453 1000.6931471805599
@@ -539,7 +667,11 @@ from scipy import Special
 def show():
     print(f"{Special.logsumexp_b([0.0, 0.0], [1.0, 1.0])} {Special.logsumexp_b([1.0, 2.0], [0.0, 3.0])}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.6931471805599453 3.09861228866811
@@ -555,7 +687,11 @@ from scipy import Special
 def show():
     print(f"{Special.softmax([0.0, 1.0, 2.0])} {Special.softmax([0.0, 0.0])}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [0.09003057317038046, 0.24472847105479764, 0.6652409557748218] [0.5, 0.5]
@@ -571,7 +707,11 @@ from scipy import Special
 def show():
     print(f"{Special.log_softmax([0.0, 1.0, 2.0])} {Special.log_softmax([0.0, 0.0])}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [-2.4076059644443806, -1.4076059644443804, -0.4076059644443804] [-0.6931471805599453, -0.6931471805599453]
@@ -587,7 +727,11 @@ from scipy import Special
 def show():
     print(f"{Special.boxcox(4.0, 2.0)} {Special.boxcox(1.0, 0.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 7.499999999999999 0.0
@@ -603,7 +747,11 @@ from scipy import Special
 def show():
     print(f"{Special.inv_boxcox(7.5, 2.0)} {Special.inv_boxcox(0.0, 0.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 4.0 1.0

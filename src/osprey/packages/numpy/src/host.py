@@ -33,7 +33,11 @@ class on_host:
         b = Storage.lift([4.0, 5.0, 6.0])
         print(f"{perform(Storage.Buffer.device())} {Storage.lower(b)} {Storage.at(b, 1)}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     host [4.0, 5.0, 6.0] 5.0

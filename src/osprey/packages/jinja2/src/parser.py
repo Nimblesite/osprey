@@ -72,7 +72,11 @@ def blank(kind):
         n = blank("text")
         print(f"{n.kind} [{n.text}] {len(n.body)} {len(n.branches)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     text [] 0 0
@@ -136,7 +140,11 @@ def parse(chunks) -> Result[list[Node], str]:
         open = "{% if x %}"
         print(f"{show_parse(good)} {show_parse(open)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 output if 2 [ok] [a] [] [b] error: unexpected end of template, expected 'end of statement block'

@@ -409,7 +409,11 @@ def compile_pattern(pattern, flags):
                 print(f"error {message}")
             case Success():
                 print("compiled")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 groups, names ["first"], code: save 2 0; lit 97 0; save 3 0; split 4 7; save 4 0; lit 98 0; save 5 0; match 0 0

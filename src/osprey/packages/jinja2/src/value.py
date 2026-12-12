@@ -36,7 +36,11 @@ def map_indexed(xs, read):
     def show():
         print(f"{map_indexed([10, 20], lambda i: i + 1)} {map_indexed([], lambda i: i)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 2] []
@@ -53,7 +57,11 @@ K_NONE = "none"
 def show():
     print(f"{(none()).kind == K_NONE} {K_NONE}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true none
@@ -67,7 +75,11 @@ K_BOOL = "bool"
 def show():
     print(f"{(bool_(True)).kind == K_BOOL} {K_BOOL}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true bool
@@ -81,7 +93,11 @@ K_INT = "int"
 def show():
     print(f"{(int_(7)).kind == K_INT} {K_INT}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true int
@@ -95,7 +111,11 @@ K_FLOAT = "float"
 def show():
     print(f"{(float_(1.5)).kind == K_FLOAT} {K_FLOAT}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true float
@@ -109,7 +129,11 @@ K_STRING = "string"
 def show():
     print(f"{(text("x")).kind == K_STRING} {K_STRING}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true string
@@ -123,7 +147,11 @@ K_LIST = "list"
 def show():
     print(f"{(list_([int_(1)])).kind == K_LIST} {K_LIST}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true list
@@ -137,7 +165,11 @@ K_DICT = "dict"
 def show():
     print(f"{(dict_(["a"], [int_(1)])).kind == K_DICT} {K_DICT}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true dict
@@ -151,7 +183,11 @@ K_UNDEFINED = "undefined"
 def show():
     print(f"{(undefined("x")).kind == K_UNDEFINED} {K_UNDEFINED}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true undefined
@@ -165,7 +201,11 @@ K_PAIR = "pair"
 def show():
     print(f"{(pair("a", int_(1))).kind == K_PAIR} {K_PAIR}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true pair
@@ -179,7 +219,11 @@ K_FUNC = "func"
 def show():
     print(f"{(func("range")).kind == K_FUNC} {K_FUNC}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true func
@@ -193,7 +237,11 @@ K_MACRO = "macro"
 def show():
     print(f"{(macro_ref("greet")).kind == K_MACRO} {K_MACRO}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true macro
@@ -285,7 +333,11 @@ def none():
     def show():
         print(f"{none().kind} {truthy(none())} {concat_text(none())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     none false None
@@ -302,7 +354,11 @@ def bool_(b):
     def show():
         print(f"{bool_(True).bval} {concat_text(bool_(False))} {truthy(bool_(True))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true False true
@@ -319,7 +375,11 @@ def int_(n):
     def show():
         print(f"{int_(42).kind} {concat_text(int_(42))} {equal(int_(1), float_(1.0))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     int 42 true
@@ -336,7 +396,11 @@ def float_(x):
     def show():
         print(f"{float_(1.5).fval} {concat_text(float_(2.0))} {is_number(float_(0.5))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.5 2.0 true
@@ -353,7 +417,11 @@ def text(s):
     def show():
         print(f"[{text(\"hi\").sval}] [{concat_text(text(\"\"))}] {str_len(text(\"hé\").sval)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hi] [] 2
@@ -371,7 +439,11 @@ def list_(elems):
         xs = list_([int_(1), int_(2)])
         print(f"{concat_text(xs)} {truthy(list_([]))} {concat_text(dict_get(xs, int_(1)))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 2] false 2
@@ -389,7 +461,11 @@ def dict_(keys, vals):
         d = dict_(["a", "b"], [int_(1), text("x")])
         print(f"{concat_text(d)} {concat_text(key_of(d, \"b\"))} [{concat_text(key_of(d, \"zz\"))}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {'a': 1, 'b': 'x'} x []
@@ -407,7 +483,11 @@ def typed_dict(keys, vals):
         d = typed_dict([int_(1), text("k")], [text("one"), int_(2)])
         print(f"{concat_text(d)} {concat_text(dict_get(d, int_(1)))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {1: 'one', 'k': 2} one
@@ -424,7 +504,11 @@ def undefined(name):
     def show():
         print(f"{undefined(\"name\").sval} [{concat_text(undefined(\"name\"))}] {is_undefined(undefined(\"x\"))} {equal(undefined(\"x\"), undefined(\"y\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     name [] true true
@@ -442,7 +526,11 @@ def pair(key, value):
         p = pair("a", int_(1))
         print(f"{p.kind} {concat_text(p)} {concat_text(unwrap_or(listGet(p.elems, 0), none()))} {concat_text(unwrap_or(listGet(p.vals, 0), none()))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     pair ('a', 1) a 1
@@ -460,7 +548,11 @@ def typed_pair(key, value):
         p = typed_pair(int_(1), text("one"))
         print(f"{concat_text(p)} {concat_text(unwrap_or(listGet(p.elems, 0), none()))} {concat_text(unwrap_or(listGet(p.vals, 0), none()))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     (1, 'one') 1 one
@@ -477,7 +569,11 @@ def is_undefined(v):
     def show():
         print(f"{is_undefined(undefined(\"x\"))} {is_undefined(none())} {is_undefined(text(\"\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -494,7 +590,11 @@ def is_none(v):
     def show():
         print(f"{is_none(none())} {is_none(undefined(\"x\"))} {is_none(bool_(False))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -511,7 +611,11 @@ def is_string(v):
     def show():
         print(f"{is_string(text(\"\"))} {is_string(int_(1))} {is_string(undefined(\"s\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -528,7 +632,11 @@ def is_number(v):
     def show():
         print(f"{is_number(int_(1))} {is_number(float_(1.5))} {is_number(text(\"1\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -546,7 +654,11 @@ def truthy(v):
     def show():
         print(f"{truthy(int_(0))} {truthy(text(\"\"))} {truthy(list_([int_(1)]))} {truthy(dict_(["k"], [none()]))} {truthy(bool_(False))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     false false true true false
@@ -579,7 +691,11 @@ def num_of(v):
     def show():
         print(f"{num_of(int_(3))} {num_of(float_(2.5))} {num_of(text(\"7\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3.0 2.5 0.0
@@ -602,7 +718,11 @@ def equal(a, b):
     def show():
         print(f"{equal(int_(1), float_(1.0))} {equal(text(\"a\"), text(\"a\"))} {equal(none(), none())} {equal(undefined(\"u\"), none())} {equal(list_([int_(1)]), list_([int_(1)]))} {equal(dict_(["a"], [int_(1)]), dict_(["a"], [int_(1)]))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true true false true true
@@ -662,7 +782,11 @@ def less(a, b):
     def show():
         print(f"{less(int_(1), int_(2))} {less(float_(2.5), int_(3))} {less(text(\"a\"), text(\"b\"))} {less(text(\"a\"), int_(1))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true true false
@@ -684,7 +808,11 @@ def py_floordiv(a, b):
     def show():
         print(f"{py_floordiv(7, 2)} {py_floordiv(-7, 2)} {py_floordiv(7, -2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 -4 -4
@@ -708,7 +836,11 @@ def py_mod(a, b):
     def show():
         print(f"{py_mod(7, 3)} {py_mod(-7, 3)} {py_mod(7, -3)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 2 -2
@@ -725,7 +857,11 @@ def concat_text(v):
     def show():
         print(f"{concat_text(int_(3))} {concat_text(float_(1.5))} {concat_text(bool_(True))} {concat_text(none())} [{concat_text(undefined(\"u\"))}] {concat_text(list_([int_(1), text(\"a\")]))} {concat_text(dict_(["k"], [none()]))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 1.5 True None [] [1, 'a'] {'k': None}
@@ -771,7 +907,11 @@ def repr_text(v):
     def show():
         print(f"{repr_text(text("it's"))} {repr_text(text("a"))} {repr_text(none())} {repr_text(list_([int_(1), text("b")]))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     "it's" 'a' None [1, 'b']
@@ -822,7 +962,11 @@ def contains(container, item):
         d = dict_(["a"], [int_(1)])
         print(f"{contains(list_([int_(1)]), int_(1))} {contains(d, text(\"a\"))} {contains(d, int_(1))} {contains(text(\"hello\"), text(\"ell\"))} {contains(text(\"hello\"), int_(1))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false true false
@@ -858,7 +1002,11 @@ def dict_get(v, key):
         xs = list_([int_(7)])
         print(f"{concat_text(dict_get(d, text(\"a\")))} {concat_text(dict_get(xs, int_(0)))} [{concat_text(dict_get(xs, int_(5)))}] {concat_text(dict_get(text(\"hé\"), int_(1)))} {dict_get(undefined(\"u\"), int_(0)).sval}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 7 [] é 'u' is undefined
@@ -886,7 +1034,11 @@ def key_of(v, key):
         d = dict_(["a"], [int_(1)])
         print(f"{concat_text(key_of(d, \"a\"))} [{concat_text(key_of(d, \"zz\"))}] [{concat_text(key_of(int_(1), \"a\"))}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 [] []
@@ -917,7 +1069,11 @@ def attr_get(v, name):
         d = dict_(["a"], [int_(1)])
         print(f"{concat_text(attr_get(d, \"a\"))} [{concat_text(attr_get(int_(1), \"real\"))}] {attr_get(undefined(\"u\"), \"x\").sval}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 [] 'u' is undefined
@@ -940,7 +1096,11 @@ def chars(s):
     def show():
         print(f"{chars(\"hé\")} {chars(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["h", "é"] []
@@ -957,7 +1117,11 @@ def char_values(s):
     def show():
         print(f"{concat_text(list_(char_values(\"ab\")))} {concat_text(list_(char_values(\"\")))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ['a', 'b'] []
@@ -984,7 +1148,11 @@ def str_len(s):
     def show():
         print(f"{str_len(\"hé\")} {length(\"hé\")} {str_len(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 3 0
@@ -1010,7 +1178,11 @@ def str_get(s, key):
     def show():
         print(f"{concat_text(str_get(\"hé\", int_(1)))} {concat_text(str_get(\"abc\", int_(-1)))} [{concat_text(str_get(\"abc\", int_(9)))}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     é c []
@@ -1080,7 +1252,11 @@ def slice_list(elems, sl):
         back = Slice(start=0, stop=0, step=-1, has_start=False, has_stop=False, has_step=True)
         print(f"{concat_text(list_(slice_list(xs.elems, sl)))} {concat_text(list_(slice_list(xs.elems, back)))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 3] [4, 3, 2, 1, 0]
@@ -1100,7 +1276,11 @@ def slice_str(s, sl):
         back = Slice(start=0, stop=0, step=-1, has_start=False, has_stop=False, has_step=True)
         print(f"[{slice_str(\"hello\", sl)}] [{slice_str(\"hello\", back)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [el] [olleh]
@@ -1120,7 +1300,11 @@ def json_text(v, indent):
         d = dict_(["b", "a"], [int_(1), list_([text("é")])])
         print(f"[{json_text(d, 0)}] [{json_text(int_(1), 0)}] [{json_text(undefined("u"), 0)}]\\n{json_text(dict_(["k"], [int_(1)]), 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [{"b": 1, "a": ["é"]}] [1] [null]
@@ -1206,7 +1390,11 @@ def str_split(s):
     def show():
         print(f"{str_split(\"  a  b \")} {str_split(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", "b"] []
@@ -1238,7 +1426,11 @@ def str_split_sep(s, sep):
     def show():
         print(f"{str_split_sep(\"a,b,,c\", ",")} {str_split_sep(\"abc\", \"\")} {str_split_sep(\"\", ",")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", "b", "", "c"] ["abc"] [""]
@@ -1271,7 +1463,11 @@ def capitalize(s):
     def show():
         print(f"[{capitalize(\"hELLO\")}] [{capitalize(\"\")}] [{capitalize(\"éx\")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [Hello] [] [éx]
@@ -1295,7 +1491,11 @@ def lookup(env, name):
         env = Env(frames=[{"a": int_(1)}, {"b": text("x")}], macros=[])
         print(f"{concat_text(lookup(env, \"a\"))} {concat_text(lookup(env, \"b\"))} {lookup(env, \"zz\").sval} {lookup(env, \"zz\").kind} {lookup(bind_macro(env, Parser.blank(\"macro\")), \"\").kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 x zz undefined macro
@@ -1326,7 +1526,11 @@ def macro_ref(name):
     def show():
         print(f"{macro_ref(\"greet\").kind == K_MACRO} {macro_ref(\"greet\").sval}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true greet
@@ -1347,7 +1551,11 @@ def bind_macro(env, node):
         env2 = bind_macro(env, Parser.blank("macro"))
         print(f"{len(env.macros)} {len(env2.macros)} {unwrap_or(listGet(env2.macros, 0), no_macro()).node.kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 1 macro
@@ -1367,7 +1575,11 @@ def find_macro(env, i, name):
         env = bind_macro(bind_macro(Env(frames=[{}], macros=[]), Parser.blank("first")), Parser.blank("second"))
         print(f"{find_macro(env, 1, \"\").node.kind} [{find_macro(env, 1, \"missing\").node.kind}] [{find_macro(env, 1, \"missing\").node.name}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     second [] []
@@ -1402,7 +1614,11 @@ def bind(env, name, value):
         env2 = bind(env, "b", int_(2))
         print(f"{concat_text(lookup(env2, \"a\"))} {concat_text(lookup(env2, \"b\"))} [{concat_text(lookup(env, \"b\"))}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 2 []
@@ -1423,7 +1639,11 @@ def bind_found(env, name, value):
         env3 = bind_found(env, "c", int_(3))
         print(f"{concat_text(lookup(env2, \"a\"))} {mapKeys(unwrap_or(listGet(env2.frames, 0), {}))} {mapKeys(unwrap_or(listGet(env2.frames, 1), {}))} | {mapKeys(unwrap_or(listGet(env3.frames, 0), {}))} {mapKeys(unwrap_or(listGet(env3.frames, 1), {}))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     9 ["a"] [] | ["a"] ["c"]
@@ -1454,7 +1674,11 @@ def bind_at(env, i, name, value):
         env2 = bind_at(env, 0, "b", int_(2))
         print(f"{concat_text(lookup(env2, \"b\"))} {mapKeys(unwrap_or(listGet(env2.frames, 0), {}))} {mapKeys(unwrap_or(listGet(env2.frames, 1), {}))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 ["b", "a"] []
@@ -1475,7 +1699,11 @@ def env_with(env, frames):
         env2 = env_with(env, [{"a": int_(2)}])
         print(f"{concat_text(lookup(env2, \"a\"))} {len(env2.macros)} {len(env2.frames)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 1 1
@@ -1498,7 +1726,11 @@ def dict_of(pairs):
         d = dict_of([pair("a", int_(1)), pair("b", text("x"))])
         print(f"{concat_text(d)} {concat_text(dict_of([]))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {'a': 1, 'b': 'x'} {}
@@ -1521,7 +1753,11 @@ def dict_set(v, key, value):
         d = dict_set(dict_set(dict_(["a"], [int_(1)]), "a", int_(2)), "b", text("x"))
         print(f"{concat_text(d)} {len(d.keys)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {'a': 2, 'b': 'x'} 2
@@ -1547,7 +1783,11 @@ def func(name):
     def show():
         print(f"{func(\"range\").kind == K_FUNC} {func(\"range\").sval}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true range
@@ -1566,7 +1806,11 @@ def halt(message):
         e = halt("boom")
         print(f"{is_error(e)} {e.sval} {e.kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true boom error
@@ -1583,7 +1827,11 @@ def is_error(v):
     def show():
         print(f"{is_error(halt(\"x\"))} {is_error(undefined(\"x\"))} {is_error(none())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false

@@ -71,7 +71,11 @@ def scripted(name, replies):
         after_many = unwrap_or(provider.post(path, '{"messages":[{"role":"tool"},{"role":"tool"},{"role":"tool"}]}', ""), Providers.reply(0, "none"))
         print(f"{provider.name} {provider.base_url} {plain.body} {after_one.body} {after_many.body}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     openai scripted:// one two two

@@ -93,7 +93,11 @@ def model(model_name, system, profile, request):
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     test test hi

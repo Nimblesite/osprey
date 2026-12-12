@@ -30,4 +30,8 @@ def run():
 
 
 def main():
-    return Check.lenient(run)
+    match attempt(run):
+        case Success(_):
+            pass
+        case Failure(_):
+            pass

@@ -22,7 +22,11 @@ def boxcox(x: float, lmbda: float) -> float:
     def show():
         print(f"{boxcox(4.0, 2.0)} {boxcox(2.0, 0.5)} {boxcox(1.0, 0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     7.499999999999999 0.8284271247461901 0.0
@@ -45,7 +49,11 @@ def inv_boxcox(x: float, lmbda: float) -> float:
     def show():
         print(f"{inv_boxcox(7.5, 2.0)} {inv_boxcox(3.0, 0.5)} {inv_boxcox(0.0, 0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     4.0 6.250000000000001 1.0

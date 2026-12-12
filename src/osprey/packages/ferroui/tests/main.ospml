@@ -82,7 +82,7 @@ journal work =
         keepWindow window => shownWindow := window
         keepBar bar => shownBar := bar
         tick =>
-            ticks := ticks + 1
+            ticks := wrapAdd (ticks, 1)
             ticks
         saw found => journeyed := listConcat journeyed [found]
     work ()
@@ -141,12 +141,9 @@ onJourneyStart _token = journal (\() =>
     _ = ferroui::ferro_timer_start (50, onJourneyTick, 0)
     0)
 
-guarded work =
-    handle Arith
-        overflow _op _lhs _rhs wrapped => wrapped
-        divideByZero _op _lhs => 0.0
-        remainderByZero _lhs => 0
-    work ()
+guarded work = match (try (work ()))
+    Success _ => checkTrue ("ok", true)
+    Failure err => expect ("${err.kind}", "")
 
 isError result = match result
     Failure _ => true

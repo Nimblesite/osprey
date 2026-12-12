@@ -101,7 +101,11 @@ def zeta_q(x: float, q: float) -> float:
     def show():
         print(f"{zeta_q(2.0, 1.0)} {zeta_q(2.0, 2.0)} {zeta_q(1.0, 1.0)} {zeta_q(2.0, 0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.6449340668482264 0.6449340668482265 inf inf
@@ -190,7 +194,11 @@ def zetac(x: float) -> float:
     def show():
         print(f"{zetac(2.0)} {zetac(1.0)} {zetac(-1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.6449340668482264 inf nan
@@ -217,7 +225,11 @@ def zeta(x: float) -> float:
     def show():
         print(f"{zeta(2.0)} {zeta(-1.0)} {zeta(1.0)} {zeta(-0.005)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.6449340668482264 nan inf -0.4954302623133413

@@ -51,7 +51,11 @@ def scalar(value):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{ndim(scalar(5.0))} {Errors.checked_values(lambda: tolist(add(a, scalar(5.0))))} {Errors.checked_float(lambda: mean(a))} {Errors.checked_values(lambda: tolist(take(a, [5], 0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 Success([6.0, 7.0, 8.0, 9.0]) Success(2.5) Failure(index 5 is out of bounds for axis 0 with size 2)
@@ -71,7 +75,11 @@ def empty():
     def work():
         print(f"{size(empty())} {ndim(empty())} {Errors.checked_values(lambda: tolist(empty()))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 1 Success([])
@@ -92,7 +100,11 @@ def array(values, shape):
     def work():
         print(f"{array([1.0, 2.0, 3.0, 4.0], [2, 2]).shape} {Errors.checked_values(lambda: tolist(array([1.0, 2.0, 3.0, 4.0], [2, 2])))} {Errors.checked_values(lambda: tolist(array([1.0, 2.0], [2, 2])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 2] Success([1.0, 2.0, 3.0, 4.0]) Failure(cannot reshape array of size 2 into shape (2,2))
@@ -113,7 +125,11 @@ def array1(values):
         b = array1([1.0, 2.0, 3.0])
         print(f"{b.shape} {Errors.checked_values(lambda: tolist(b))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3] Success([1.0, 2.0, 3.0])
@@ -145,7 +161,11 @@ def array2(rows):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{a.shape} {Errors.checked_values(lambda: tolist(a))} {Errors.checked_values(lambda: tolist(array2([[1.0, 2.0], [3.0, 4.0, 5.0]])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 2] Success([1.0, 2.0, 3.0, 4.0]) Failure(setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part.)
@@ -168,7 +188,11 @@ def array3(blocks):
         c = array3([[[1.0, 2.0]], [[3.0, 4.0]]])
         print(f"{c.shape} {Errors.checked_values(lambda: tolist(c))} {Errors.checked_values(lambda: tolist(array3([[[1.0]], [[2.0, 3.0]]])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 1, 2] Success([1.0, 2.0, 3.0, 4.0]) Failure(setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part.)
@@ -200,7 +224,11 @@ def full(shape, value):
     def work():
         print(f"{full([2, 3], 7.0).shape} {Errors.checked_values(lambda: tolist(full([2, 3], 7.0)))} {full([], 2.5).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 3] Success([7.0, 7.0, 7.0, 7.0, 7.0, 7.0]) []
@@ -219,7 +247,11 @@ def zeros(shape):
     def work():
         print(f"{zeros([2, 2]).shape} {Errors.checked_values(lambda: tolist(zeros([2, 2])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 2] Success([0.0, 0.0, 0.0, 0.0])
@@ -238,7 +270,11 @@ def ones(shape):
     def work():
         print(f"{ones([3]).shape} {Errors.checked_values(lambda: tolist(ones([3])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3] Success([1.0, 1.0, 1.0])
@@ -258,7 +294,11 @@ def full_like(a, value):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{full_like(a, 9.0).shape} {Errors.checked_values(lambda: tolist(full_like(a, 9.0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 2] Success([9.0, 9.0, 9.0, 9.0])
@@ -278,7 +318,11 @@ def zeros_like(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_values(lambda: tolist(zeros_like(a)))} {zeros_like(a).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([0.0, 0.0, 0.0, 0.0]) [2, 2]
@@ -298,7 +342,11 @@ def ones_like(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_values(lambda: tolist(ones_like(a)))} {ones_like(a).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1.0, 1.0, 1.0, 1.0]) [2, 2]
@@ -323,7 +371,11 @@ def arange(start, stop, step):
     def work():
         print(f"{Errors.checked_values(lambda: tolist(arange(0.0, 10.0, 3.0)))} {Errors.checked_values(lambda: tolist(arange(5.0, 0.0, -2.0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([0.0, 3.0, 6.0, 9.0]) Success([5.0, 3.0, 1.0])
@@ -344,7 +396,11 @@ def linspace(start, stop, num):
     def work():
         print(f"{Errors.checked_values(lambda: tolist(linspace(0.0, 1.0, 5)))} {Errors.checked_values(lambda: tolist(linspace(2.0, 4.0, 1)))} {Errors.checked_values(lambda: tolist(linspace(0.0, 1.0, -1)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([0.0, 0.25, 0.5, 0.75, 1.0]) Success([2.0]) Failure(Number of samples, -1, must be non-negative.)
@@ -369,7 +425,11 @@ def eye(n):
     def work():
         print(f"{eye(3).shape} {Errors.checked_values(lambda: tolist(eye(2)))} {Errors.checked_values(lambda: tolist(eye(-1)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3, 3] Success([1.0, 0.0, 0.0, 1.0]) Failure(negative dimensions are not allowed)
@@ -388,7 +448,11 @@ def eye_m(n, m):
     def work():
         print(f"{eye_m(2, 3).shape} {Errors.checked_values(lambda: tolist(eye_m(2, 3)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 3] Success([1.0, 0.0, 0.0, 0.0, 1.0, 0.0])
@@ -408,7 +472,11 @@ def identity(n):
     def work():
         print(f"{identity(2).shape} {Errors.checked_values(lambda: tolist(identity(2)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 2] Success([1.0, 0.0, 0.0, 1.0])
@@ -429,7 +497,11 @@ def diag(a):
         b = array1([1.0, 2.0, 3.0])
         print(f"{diag(b).shape} {Errors.checked_values(lambda: tolist(diag(b)))} {Errors.checked_values(lambda: tolist(diag(array2([[1.0, 2.0], [3.0, 4.0]]))))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3, 3] Success([1.0, 0.0, 0.0, 0.0, 2.0, 0.0, 0.0, 0.0, 3.0]) Success([1.0, 4.0])
@@ -456,7 +528,11 @@ def tri(n):
     def work():
         print(f"{tri(3).shape} {Errors.checked_values(lambda: tolist(tri(3)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3, 3] Success([1.0, 0.0, 0.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0])
@@ -476,7 +552,11 @@ def tri_k(n, m, k):
     def work():
         print(f"{tri_k(3, 4, 1).shape} {Errors.checked_values(lambda: tolist(tri_k(3, 4, 1)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3, 4] Success([1.0, 1.0, 0.0, 0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0, 1.0, 1.0])
@@ -500,7 +580,11 @@ def tolist(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(a)}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0, 3.0, 4.0]
@@ -520,7 +604,11 @@ def flatten(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{flatten(a)} {len(flatten(a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0, 3.0, 4.0] 4
@@ -540,7 +628,11 @@ def size(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{size(a)} {size(scalar(1.0))} {size(empty())}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     4 1 0
@@ -560,7 +652,11 @@ def ndim(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{ndim(a)} {ndim(scalar(1.0))} {ndim(array3([[[1.0]]]))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 0 3
@@ -582,7 +678,11 @@ def reshape(a, shape):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{reshape(a, [4]).shape} {tolist(reshape(a, [4]))} {reshape(a, [1, -1]).shape} {Errors.checked_values(lambda: tolist(reshape(a, [5])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4] [1.0, 2.0, 3.0, 4.0] [1, 4] Failure(cannot reshape array of size 4 into shape (5,))
@@ -603,7 +703,11 @@ def ravel(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{ravel(a).shape} {tolist(ravel(a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4] [1.0, 2.0, 3.0, 4.0]
@@ -634,7 +738,11 @@ def transpose(a, axes):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{transpose(a, [1, 0]).shape} {tolist(transpose(a, [1, 0]))} {Errors.checked_values(lambda: tolist(transpose(a, [0, 0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 2] [1.0, 3.0, 2.0, 4.0] Failure(repeated axis in transpose)
@@ -654,7 +762,11 @@ def transpose_all(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(transpose_all(a))} {transpose_all(array3([[[1.0, 2.0]]])).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 3.0, 2.0, 4.0] [2, 1, 1]
@@ -680,7 +792,11 @@ def swapaxes(a, axis1, axis2):
         c = array3([[[1.0, 2.0]], [[3.0, 4.0]]])
         print(f"{swapaxes(c, 0, 2).shape} {tolist(swapaxes(c, 0, 2))} {Errors.checked_values(lambda: tolist(swapaxes(c, 0, 3)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 1, 2] [1.0, 3.0, 2.0, 4.0] Failure(axis2: axis 3 is out of bounds for array of dimension 3)
@@ -702,7 +818,11 @@ def moveaxis(a, source, dest):
         c = array3([[[1.0, 2.0]], [[3.0, 4.0]]])
         print(f"{moveaxis(c, [0], [2]).shape} {tolist(moveaxis(c, [0], [2]))} {Errors.checked_values(lambda: tolist(moveaxis(c, [0], [0, 1])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 2, 2] [1.0, 3.0, 2.0, 4.0] Failure(`source` and `destination` arguments must have the same number of elements)
@@ -722,7 +842,11 @@ def expand_dims(a, axis):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{expand_dims(a, 0).shape} {expand_dims(a, 1).shape} {expand_dims(a, 2).shape} {Errors.checked_values(lambda: tolist(expand_dims(a, 3)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 2, 2] [2, 1, 2] [2, 2, 1] Failure(axis 3 is out of bounds for array of dimension 3)
@@ -743,7 +867,11 @@ def squeeze(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{squeeze(expand_dims(a, 0)).shape} {squeeze(array3([[[1.0, 2.0]]])).shape} {squeeze(a).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 2] [2] [2, 2]
@@ -763,7 +891,11 @@ def squeeze_axis(a, axis):
         c = array3([[[1.0, 2.0]]])
         print(f"{squeeze_axis(c, 1).shape} {tolist(squeeze_axis(c, 1))} {Errors.checked_values(lambda: tolist(squeeze_axis(c, 2)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 2] [1.0, 2.0] Failure(cannot select an axis to squeeze out which has size not equal to one)
@@ -784,7 +916,11 @@ def broadcast_shapes(shapes):
     def work():
         print(f"{Errors.checked_ints(lambda: broadcast_shapes([[2, 1], [1, 3]]))} {Errors.checked_ints(lambda: broadcast_shapes([[2], [3]]))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([2, 3]) Failure(shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,))
@@ -804,7 +940,11 @@ def broadcast_to(a, shape):
         b = array1([1.0, 2.0, 3.0])
         print(f"{broadcast_to(b, [2, 3]).shape} {tolist(broadcast_to(b, [2, 3]))} {Errors.checked_values(lambda: tolist(broadcast_to(b, [2])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 3] [1.0, 2.0, 3.0, 1.0, 2.0, 3.0] Failure(operands could not be broadcast together with remapped shapes [original->remapped]: (3,)  and requested shape (2,))
@@ -857,7 +997,11 @@ def concatenate(arrays, axis):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{concatenate([a, a], 0).shape} {concatenate([a, a], 1).shape} {tolist(concatenate([a, a], 1))} {Errors.checked_values(lambda: tolist(concatenate([a, array1([1.0])], 0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4, 2] [2, 4] [1.0, 2.0, 1.0, 2.0, 3.0, 4.0, 3.0, 4.0] Failure(all the input arrays must have same number of dimensions, but the array at index 0 has 2 dimension(s) and the array at index 1 has 1 dimension(s))
@@ -914,7 +1058,11 @@ def stack(arrays, axis):
         b = array1([1.0, 2.0, 3.0])
         print(f"{stack([b, b], 0).shape} {tolist(stack([b, b], 0))} {tolist(stack([b, b], 1))} {Errors.checked_values(lambda: tolist(stack([b, array1([1.0])], 0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 3] [1.0, 2.0, 3.0, 1.0, 2.0, 3.0] [1.0, 1.0, 2.0, 2.0, 3.0, 3.0] Failure(all input arrays must have the same shape)
@@ -950,7 +1098,11 @@ def take(a, indices, axis):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(take(a, [1, 0], 0))} {tolist(take(a, [-1], 1))} {Errors.checked_values(lambda: tolist(take(a, [5], 0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.0, 4.0, 1.0, 2.0] [2.0, 4.0] Failure(index 5 is out of bounds for axis 0 with size 2)
@@ -1019,7 +1171,11 @@ def flip(a, axis):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(flip(a, 1))} {tolist(flip(array1([1.0, 2.0, 3.0]), 0))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, 1.0, 4.0, 3.0] [3.0, 2.0, 1.0]
@@ -1039,7 +1195,11 @@ def flip_all(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(flip_all(a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4.0, 3.0, 2.0, 1.0]
@@ -1065,7 +1225,11 @@ def roll(a, shift, axis):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(roll(a, 1, 1))} {tolist(roll(a, -1, 0))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, 1.0, 4.0, 3.0] [3.0, 4.0, 1.0, 2.0]
@@ -1085,7 +1249,11 @@ def repeat(a, repeats, axis):
         b = array1([1.0, 2.0, 3.0])
         print(f"{tolist(repeat(b, 3, 0))} {repeat(array2([[1.0, 2.0]]), 2, 0).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 3.0, 3.0, 3.0] [2, 2]
@@ -1114,7 +1282,11 @@ def tile(a, reps):
         b = array1([1.0, 2.0, 3.0])
         print(f"{tolist(tile(b, [3]))} {tile(b, [2, 2]).shape} {tolist(tile(b, [2, 2]))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0, 3.0, 1.0, 2.0, 3.0, 1.0, 2.0, 3.0] [2, 6] [1.0, 2.0, 3.0, 1.0, 2.0, 3.0, 1.0, 2.0, 3.0, 1.0, 2.0, 3.0]
@@ -1231,7 +1403,11 @@ def add(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(add(a, array1([10.0, 20.0])))} {tolist(add(a, scalar(1.0)))} {Errors.checked_values(lambda: tolist(add(a, array1([1.0, 2.0, 3.0]))))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [11.0, 22.0, 13.0, 24.0] [2.0, 3.0, 4.0, 5.0] Failure(operands could not be broadcast together with shapes (2,2) (3,) )
@@ -1251,7 +1427,11 @@ def subtract(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(subtract(a, scalar(1.0)))} {tolist(subtract(scalar(1.0), a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 1.0, 2.0, 3.0] [0.0, -1.0, -2.0, -3.0]
@@ -1271,7 +1451,11 @@ def multiply(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(multiply(a, a))} {tolist(multiply(a, array1([0.0, 1.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 4.0, 9.0, 16.0] [0.0, 2.0, 0.0, 4.0]
@@ -1291,7 +1475,11 @@ def divide(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(divide(a, array1([2.0, 4.0])))} {tolist(divide(scalar(1.0), a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.5, 0.5, 1.5, 1.0] [1.0, 0.5, 0.3333333333333333, 0.25]
@@ -1311,7 +1499,11 @@ def maximum(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(maximum(a, array1([3.5, 0.0])))} {tolist(maximum(array1([1.0, -1.0]), scalar(0.0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.5, 2.0, 3.5, 4.0] [1.0, 0.0]
@@ -1331,7 +1523,11 @@ def minimum(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(minimum(a, array1([3.5, 0.0])))} {tolist(minimum(array1([1.0, -1.0]), scalar(0.0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 0.0, 3.0, 0.0] [0.0, -1.0]
@@ -1351,7 +1547,11 @@ def where(cond, a, b):
     def work():
         print(f"{tolist(where(array1([1.0, 0.0, 1.0]), array1([1.0, 2.0, 3.0]), array1([-1.0, -2.0, -3.0])))} {tolist(where(scalar(0.0), array1([1.0, 2.0]), scalar(9.0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, -2.0, 3.0] [9.0, 9.0]
@@ -1375,7 +1575,11 @@ def equal(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(equal(a, array1([1.0, 5.0])))} {tolist(equal(a, a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 0.0, 0.0, 0.0] [1.0, 1.0, 1.0, 1.0]
@@ -1395,7 +1599,11 @@ def not_equal(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(not_equal(a, array1([1.0, 5.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 1.0, 1.0, 1.0]
@@ -1415,7 +1623,11 @@ def less(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(less(a, array1([2.0, 1.0])))} {tolist(less(array1([1.0, 2.0, 3.0]), scalar(2.0)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 0.0, 0.0, 0.0] [1.0, 0.0, 0.0]
@@ -1435,7 +1647,11 @@ def less_equal(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(less_equal(a, array1([1.0, 5.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 1.0, 0.0, 1.0]
@@ -1455,7 +1671,11 @@ def greater(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(greater(a, array1([3.0, 0.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 1.0, 0.0, 1.0]
@@ -1475,7 +1695,11 @@ def greater_equal(a, b):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(greater_equal(a, array1([3.0, 5.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.0, 1.0, 0.0]
@@ -1495,7 +1719,11 @@ def clip(a, lo, hi):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(clip(array1([-1.0, 0.5, 2.0]), 0.0, 1.0))} {tolist(clip(a, 2.0, 3.0))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.5, 1.0] [2.0, 2.0, 3.0, 3.0]
@@ -1550,7 +1778,11 @@ def negative(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(negative(a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [-1.0, -2.0, -3.0, -4.0]
@@ -1569,7 +1801,11 @@ def absolute(a):
     def work():
         print(f"{tolist(absolute(array1([-1.0, 2.0, -3.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0, 3.0]
@@ -1588,7 +1824,11 @@ def exp(a):
     def work():
         print(f"{tolist(exp(array1([0.0, 1.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.718281828459045]
@@ -1607,7 +1847,11 @@ def log(a):
     def work():
         print(f"{tolist(log(array1([1.0, 2.718281828459045])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 1.0]
@@ -1626,7 +1870,11 @@ def sqrt(a):
     def work():
         print(f"{tolist(sqrt(array1([4.0, 9.0, 2.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, 3.0, 1.4142135623730951]
@@ -1645,7 +1893,11 @@ def tanh(a):
     def work():
         print(f"{tolist(tanh(array1([0.0, 1.0, -1.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.7615941559557649, -0.7615941559557649]
@@ -1665,7 +1917,11 @@ def square(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(square(a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 4.0, 9.0, 16.0]
@@ -1684,7 +1940,11 @@ def reciprocal(a):
     def work():
         print(f"{tolist(reciprocal(array1([4.0, 0.5, 1.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.25, 2.0, 1.0]
@@ -1703,7 +1963,11 @@ def sign(a):
     def work():
         print(f"{tolist(sign(array1([-2.0, 0.0, 3.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [-1.0, 0.0, 1.0]
@@ -1805,7 +2069,11 @@ def sum(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_float(lambda: sum(a))} {Errors.checked_float(lambda: sum(scalar(2.5)))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(10.0) Success(2.5)
@@ -1825,7 +2093,11 @@ def sum_axis(a, axis, keepdims):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(sum_axis(a, 0, False))} {sum_axis(a, 1, True).shape} {tolist(sum_axis(a, 1, True))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4.0, 6.0] [2, 1] [3.0, 7.0]
@@ -1845,7 +2117,11 @@ def mean(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_float(lambda: mean(a))} {Errors.checked_float(lambda: mean(array1([1.0, 2.0, 4.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(2.5) Success(2.3333333333333335)
@@ -1865,7 +2141,11 @@ def mean_axis(a, axis, keepdims):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(mean_axis(a, 0, False))} {tolist(mean_axis(a, 1, False))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, 3.0] [1.5, 3.5]
@@ -1891,7 +2171,11 @@ def max(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_float(lambda: max(a))} {Errors.checked_float(lambda: max(array1([-1.0, -5.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(4.0) Success(-1.0)
@@ -1911,7 +2195,11 @@ def max_axis(a, axis, keepdims):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(max_axis(a, 1, False))} {max_axis(a, 0, True).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, 4.0] [1, 2]
@@ -1931,7 +2219,11 @@ def min(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_float(lambda: min(a))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(1.0)
@@ -1951,7 +2243,11 @@ def min_axis(a, axis, keepdims):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(min_axis(a, 0, False))} {tolist(min_axis(a, 1, True))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0] [1.0, 3.0]
@@ -1971,7 +2267,11 @@ def prod(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_float(lambda: prod(a))} {Errors.checked_float(lambda: prod(array1([2.0, 0.5, 4.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(24.0) Success(4.0)
@@ -1991,7 +2291,11 @@ def prod_axis(a, axis, keepdims):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(prod_axis(a, 0, False))} {tolist(prod_axis(a, 1, True))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.0, 8.0] [2.0, 12.0]
@@ -2011,7 +2315,11 @@ def var(a, ddof):
         b = array1([1.0, 2.0, 3.0])
         print(f"{Errors.checked_float(lambda: var(b, 0))} {Errors.checked_float(lambda: var(b, 1))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(0.6666666666666666) Success(1.0)
@@ -2033,7 +2341,11 @@ def var_axis(a, axis, keepdims, ddof):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(var_axis(a, 1, False, 0))} {tolist(var_axis(a, 0, True, 1))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.25, 0.25] [2.0, 2.0]
@@ -2056,7 +2368,11 @@ def std(a, ddof):
         b = array1([1.0, 2.0, 3.0])
         print(f"{Errors.checked_float(lambda: std(b, 0))} {Errors.checked_float(lambda: std(b, 1))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(0.816496580927726) Success(1.0)
@@ -2076,7 +2392,11 @@ def std_axis(a, axis, keepdims, ddof):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(std_axis(a, 0, False, 0))} {std_axis(a, 1, True, 1).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 1.0] [2, 1]
@@ -2101,7 +2421,11 @@ def argmax(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_int(lambda: argmax(a))} {Errors.checked_int(lambda: argmax(array1([3.0, 1.0, 3.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(3) Success(0)
@@ -2121,7 +2445,11 @@ def argmin(a):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_int(lambda: argmin(a))} {Errors.checked_int(lambda: argmin(array1([2.0, 1.0, 1.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(0) Success(1)
@@ -2146,7 +2474,11 @@ def argmax_axis(a, axis):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_ints(lambda: argmax_axis(a, 1))} {Errors.checked_ints(lambda: argmax_axis(a, 0))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1, 1]) Success([1, 1])
@@ -2167,7 +2499,11 @@ def argmin_axis(a, axis):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{Errors.checked_ints(lambda: argmin_axis(a, 1))} {Errors.checked_ints(lambda: argmin_axis(array2([[2.0, 1.0], [1.0, 2.0]]), 0))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([0, 0]) Success([1, 0])
@@ -2218,7 +2554,11 @@ def all(a):
         b = array1([1.0, 2.0, 3.0])
         print(f"{Errors.checked_bool(lambda: all(b))} {Errors.checked_bool(lambda: all(array1([1.0, 0.0])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(true) Success(false)
@@ -2238,7 +2578,11 @@ def all_axis(a, axis, keepdims):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(all_axis(a, 0, False))} {tolist(all_axis(array2([[1.0, 0.0]]), 1, False))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 1.0] [0.0]
@@ -2258,7 +2602,11 @@ def any(a):
         b = array1([1.0, 2.0, 3.0])
         print(f"{Errors.checked_bool(lambda: any(b))} {Errors.checked_bool(lambda: any(zeros([3])))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(true) Success(false)
@@ -2278,7 +2626,11 @@ def any_axis(a, axis, keepdims):
         a = array2([[1.0, 2.0], [3.0, 4.0]])
         print(f"{tolist(any_axis(array2([[0.0, 1.0], [0.0, 0.0]]), 1, False))} {any_axis(a, 0, True).shape}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 0.0] [1, 2]
@@ -2302,7 +2654,11 @@ def cumsum(a, axis):
         b = array1([1.0, 2.0, 3.0])
         print(f"{tolist(cumsum(b, 0))} {tolist(cumsum(array2([[1.0, 2.0], [3.0, 4.0]]), 1))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 3.0, 6.0] [1.0, 3.0, 3.0, 7.0]
@@ -2321,7 +2677,11 @@ def cumprod(a, axis):
     def work():
         print(f"{tolist(cumprod(array1([1.0, 2.0, 3.0, 4.0]), 0))} {tolist(cumprod(array2([[1.0, 2.0], [3.0, 4.0]]), 0))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0, 6.0, 24.0] [1.0, 2.0, 3.0, 8.0]

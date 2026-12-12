@@ -52,7 +52,11 @@ class Wire:
             tv = lab(lambda: perform(Wire.dial("192.168.1.20", 8009, 10000)))
             gone = lab(lambda: perform(Wire.dial("no-such-host.invalid", 8009, 10000)))
             print(f"{tv} {gone}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         1 -2
@@ -75,7 +79,11 @@ class Wire:
             sent = lab(lambda: perform(Wire.write(1, "0800")))
             refused = lab(lambda: perform(Wire.write(9, "0800")))
             print(f"{sent} {refused}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         sending 0800
@@ -103,7 +111,11 @@ class Wire:
             late = lab(lambda: perform(Wire.read(9, 4, 1000)))
             why = lab(lambda: perform(Wire.status(9)))
             print(f"[{header}] [{late}] {why}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         [00000055] [] 1
@@ -126,7 +138,11 @@ class Wire:
             closed = lab(lambda: perform(Wire.status(2)))
             unknown = lab(lambda: perform(Wire.status(99)))
             print(f"{ok} {closed} {unknown}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         0 2 -1
@@ -148,7 +164,11 @@ class Wire:
             closed = lab(lambda: perform(Wire.close(1)))
             stale = lab(lambda: perform(Wire.close(0)))
             print(f"{closed} {stale}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         0 -1
@@ -170,7 +190,11 @@ class Wire:
             tv = lab(lambda: perform(Wire.route("192.168.1.20")))
             remote = lab(lambda: perform(Wire.route("10.0.0.5")))
             print(f"[{tv}] [{remote}]")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         [192.168.1.20] []
@@ -193,7 +217,11 @@ class Wire:
             song = lab(lambda: perform(Wire.serve("/Users/me/Music/Blue Monday.mp3", "audio/mpeg", "192.168.1.20")))
             nothing = lab(lambda: perform(Wire.serve("", "audio/mpeg", "192.168.1.20")))
             print(f"{song} {nothing}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         sharing [/Users/me/Music/Blue Monday.mp3] as audio/mpeg on 192.168.1.20
@@ -217,7 +245,11 @@ class Wire:
             stopped = lab(lambda: perform(Wire.unserve(5123)))
             stale = lab(lambda: perform(Wire.unserve(0)))
             print(f"{stopped} {stale}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         0 -1
@@ -239,7 +271,11 @@ class Wire:
             song = lab(lambda: perform(Wire.render("/Users/me/Music/Blue Monday.mp3")))
             silence = lab(lambda: perform(Wire.render("/silence.mp3")))
             print(f"[{song}] [{silence}]")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         [/tmp/render-1] []
@@ -261,7 +297,11 @@ class Wire:
             dropped = lab(lambda: perform(Wire.unrender("/tmp/render-1")))
             stale = lab(lambda: perform(Wire.unrender("")))
             print(f"{dropped} {stale}")
-        wrappingArithmetic(show)
+        match attempt(show):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         0 -1
@@ -290,7 +330,11 @@ class Native:
         print(f"STATE {line}")
 
     living = Discovery.Device(name="Living Room", host="living-room.local", port=8009)
-    wrappingArithmetic(lambda: ended(Native(lambda: Cast.cast(living, "/Users/me/Music/Blue Monday.mp3", report))))
+    match attempt(lambda: ended(Native(lambda: Cast.cast(living, "/Users/me/Music/Blue Monday.mp3", report)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
 """
     def dial(host, port, timeout_ms):

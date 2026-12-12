@@ -36,7 +36,11 @@ class on_gpu:
         b = Storage.lift([4.0, 5.0, 6.0])
         print(f"{Storage.lower(b)} {Storage.at(b, 1)} {Storage.length_of(b)} {perform(Storage.Buffer.reduce(b, 0.0, Storage.add_f))}")
 
-    wrappingArithmetic(lambda: print(Device.on_gpu(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Device.on_gpu(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4.0, 5.0, 6.0] 5.0 3 Success(15.0)

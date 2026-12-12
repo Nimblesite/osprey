@@ -16,7 +16,7 @@ def unwrapped(text):
         return Success(value=text)
 
 def bad_character(text, original):
-    return andThen(checkedSub(len(original), len(text)), lambda offset: andThen(checkedAdd(offset, 1), lambda index: Failure(error="invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `" + take(text, 1) + f"` at {index}")))
+    return andThen(mapError(checkedSub(len(original), len(text)), lambda e: toString(e)), lambda offset: andThen(mapError(checkedAdd(offset, 1), lambda e: toString(e)), lambda index: Failure(error="invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `" + take(text, 1) + f"` at {index}")))
 
 
 def characters(text, original):

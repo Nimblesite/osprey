@@ -40,7 +40,11 @@ def show():
     pair = Bpe.pair_key("a", "b")
     print(f"{Unicode.code_points(Bpe.SEP)} {Bpe.key_char(255) == Bpe.SEP} {pair == "a" + Bpe.SEP + "b"}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [257] false true
@@ -58,7 +62,11 @@ def show():
     none = Bpe.Best(rank=Bpe.NO_RANK, index=-1)
     print(f"{Bpe.NO_RANK > 255} {none.rank == Bpe.NO_RANK} {none.index}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 true true -1
@@ -76,7 +84,11 @@ def key_char(b):
     def show():
         print(f"{Unicode.code_points(key_char(65))} {key_char(104)} {Unicode.code_points(key_char(0))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [66] i [1]
@@ -95,7 +107,11 @@ def key(bs):
     def show():
         print(f"[{Bpe.key([104, 105])}] [{Bpe.key([32])}] [{Bpe.key([])}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [ij] [!] []
@@ -115,7 +131,11 @@ def bytes_of_key(k):
         k = Bpe.key([104, 105])
         print(f"{Bpe.bytes_of_key(k)} {Bpe.bytes_of_key("")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [104, 105] []
@@ -135,7 +155,11 @@ def pair_key(a, b):
         pair = Bpe.pair_key("a", "b")
         print(f"{pair == "a" + Bpe.SEP + "b"} {Unicode.cp_len(pair)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true 3
@@ -155,7 +179,11 @@ def base_ranks():
         ranks = Bpe.base_ranks()
         print(f"{len(ranks)} {mapGet(ranks, Bpe.key_char(65))} {mapGet(ranks, "ij")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     256 Success(65) Failure(mapGet: key not found)
@@ -175,7 +203,11 @@ def ranks_with_merges(merges):
         ranks = Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]])
         print(f"{len(ranks)} {mapGet(ranks, Bpe.key([104, 105]))} {mapGet(ranks, Bpe.key([32, 116, 104, 101]))} {len(Bpe.ranks_with_merges([]))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     258 Success(256) Success(257) 256
@@ -202,7 +234,11 @@ def entries_by_rank(ranks):
         missing = Bpe.Ranked(key="", rank=-1)
         print(f"{len(entries)} {unwrap_or(listGet(entries, 65), missing)} {unwrap_or(listGet(entries, 256), missing)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     257 { key: "B", rank: 65 } { key: "ij", rank: 256 }
@@ -225,7 +261,11 @@ def key_of_rank(entries, rank, lo, hi) -> Result[str, str]:
         last = len(entries) - 1
         print(f"{Bpe.key_of_rank(entries, 65, 0, last)} {Bpe.key_of_rank(entries, 256, 0, last)} {Bpe.key_of_rank(entries, 257, 0, last)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(B) Success(ij) Failure(no token with rank 257)
@@ -256,7 +296,11 @@ def merges_of(ranks):
         ranks = Bpe.ranks_with_merges([[32, 116, 104, 101], [104, 105]])
         print(f"{Bpe.merges_of(ranks)} {Bpe.merges_of(Bpe.base_ranks())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[32, 116, 104, 101], [104, 105]] []
@@ -277,7 +321,11 @@ def bpe_encode(ranks, piece) -> Result[list[int], str]:
         ranks = Bpe.ranks_with_merges([[104, 105]])
         print(f"{Bpe.bpe_encode(ranks, [104, 105, 32])} {Bpe.bpe_encode(ranks, [])} {Bpe.bpe_encode({}, [104])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([256, 32]) Success([]) Failure(no token for byte sequence [104])
@@ -327,7 +375,11 @@ def merge_all(syms, first, second, i, acc) -> list[str]:
         syms = ["a", "b", "a", "b", "a"]
         print(f"{Bpe.merge_all(syms, "a", "b", 0, [])} {Bpe.merge_all([], "a", "b", 0, [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["ab", "ab", "a"] []
@@ -377,7 +429,11 @@ def earliest_special(tokens, cps, start):
         tokens = ["<|endoftext|>", "<|end|>"]
         print(f"{Bpe.earliest_special(tokens, cps, 0)} {Bpe.earliest_special(tokens, cps, 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { start: 1, token: "<|end|>", next: 8 } { start: -1, token: "", next: -1 }

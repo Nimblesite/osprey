@@ -134,7 +134,7 @@ def redirect_path(url):
     path = Urls.path_of(url)
     query = drop(url, len(path))
     if endsWith(path, "/"):
-        return B.mapped(checkedSub(len(path), 1), lambda size: take(path, size) + query)
+        return B.mapped(mapError(checkedSub(len(path), 1), lambda e: toString(e)), lambda size: take(path, size) + query)
     else:
         return Success(value=path + "/" + query)
 

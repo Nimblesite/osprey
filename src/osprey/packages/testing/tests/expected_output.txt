@@ -1,6 +1,6 @@
 probe 5
-probe stopped: integer overflow: 9223372036854775807 + 1
-suite stopped: integer overflow: 9223372036854775807 + 1
+probe stopped: integer overflow
+suite stopped: integer overflow
 ok near(1.000001, 1.0)
 ok near(1.001, 1.0)
 ok near(0.0, 1e-09)
@@ -25,8 +25,8 @@ ok near.special(inf, 1e+308)
 ok strictly.explicit_fault
 ok close.pair
 ok outcome.detail
-ok lenient.remainder
-ok lenient.overflow
+ok attempt.remainder
+ok attempt.overflow
 ok specials.infinities
 ok specials.nan
 ok close_all.lists
@@ -42,5 +42,5 @@ ok summary
 ok strictly.overflow
 ok strictly.division
 ok strictly.remainder
-ok lenient.division
+ok attempt.division
 42 passed, 0 failed

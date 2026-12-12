@@ -52,7 +52,11 @@ def request_usage():
         usage = Usage.request_usage()
         print(f"{usage.input_tokens} {usage.cache_read_tokens} {usage.output_tokens} {len(usage.details)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 0 0 0
@@ -72,7 +76,11 @@ def run_usage():
         usage = Usage.run_usage()
         print(f"{usage.requests} {usage.tool_calls} {usage.input_tokens} {usage.output_tokens} {len(usage.details)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 0 0 0 0
@@ -92,7 +100,11 @@ def total_tokens(usage) -> int:
         request = Usage.RequestUsage(input_tokens=3, cache_write_tokens=0, cache_read_tokens=0, output_tokens=4, input_audio_tokens=0, cache_audio_read_tokens=0, output_audio_tokens=0, details={})
         print(f"{Usage.total_tokens(request)} {Usage.total_tokens(Usage.request_usage())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     7 0
@@ -112,7 +124,11 @@ def run_total_tokens(usage) -> int:
         run = Usage.RunUsage(requests=1, tool_calls=0, input_tokens=10, cache_write_tokens=0, cache_read_tokens=0, output_tokens=5, input_audio_tokens=0, cache_audio_read_tokens=0, output_audio_tokens=0, details={})
         print(f"{Usage.run_total_tokens(run)} {Usage.run_total_tokens(Usage.run_usage())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     15 0
@@ -132,7 +148,11 @@ def details_merge(base, incoming):
         merged = Usage.details_merge({"a": 1}, {"a": 2, "b": 3})
         print(f"{toString(listSort(mapKeys(merged)))} {mapGet(merged, "a")} {mapGet(merged, "b")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", "b"] Success(3) Success(3)
@@ -157,7 +177,11 @@ def incr(run, request):
         counted = Usage.incr(Usage.run_usage(), request)
         print(f"{counted.requests} {counted.input_tokens} {counted.output_tokens} {mapGet(counted.details, "cached")} {len(mapKeys(counted.details))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 3 4 Success(2) 1

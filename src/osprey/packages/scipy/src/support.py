@@ -33,7 +33,11 @@ MACHEP = 1.1102230246251565e-16
 def show():
     print(f"[{MACHEP}] {1.0 + MACHEP == 1.0} {1.0 + 2.0 * MACHEP > 1.0}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [1.1102230246251565e-16] true true
@@ -47,7 +51,11 @@ PI = 3.141592653589793238462643
 def show():
     print(f"{PI} {PI / 2.0}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 3.141592653589793 1.5707963267948966
@@ -61,7 +69,11 @@ LOGPI_CEPHES = 1.144729885849400174143427351353058711647
 def show():
     print(f"{LOGPI_CEPHES} {SQRT2PI > 0.0}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 1.1447298858494002 true
@@ -75,7 +87,11 @@ SQRT2PI = 2.506628274631000502415765284811045253007
 def show():
     print(f"{SQRT2PI} {SQRT2PI * SQRT2PI / (2.0 * PI)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 2.5066282746310007 1.0000000000000002
@@ -89,7 +105,11 @@ LS2PI = 0.91893853320467274178
 def show():
     print(f"{LS2PI} {LS2PI < 1.0}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.9189385332046728 true
@@ -103,7 +123,11 @@ MAXGAM = 171.624376956302725
 def show():
     print(f"{MAXGAM} {MAXGAM > 171.0}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 171.6243769563027 true
@@ -117,7 +141,11 @@ MAXLOG = 709.7827128933839730962063185871
 def show():
     print(f"{MAXLOG} {exp_s(MAXLOG + 1.0)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 709.782712893384 inf
@@ -131,7 +159,11 @@ MAXLGM = 2.556348e305
 def show():
     print(f"{MAXLGM} {MAXLGM > 1.0e300}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 2.556348e+305 true
@@ -145,7 +177,11 @@ SCIPY_EULER = 0.577215664901532860606512090082402431
 def show():
     print(f"{SCIPY_EULER} {SCIPY_EULER - EULER16}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.5772156649015329 0.0
@@ -159,7 +195,11 @@ EULER16 = 0.5772156649015329
 def show():
     print(f"{EULER16} {EULER16 == SCIPY_EULER}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 0.5772156649015329 true
@@ -175,7 +215,11 @@ MAXSTIR = 143.01608
 def show():
     print(f"{MAXSTIR} {MAXSTIR > 100.0}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 143.01608 true
@@ -189,7 +233,11 @@ BETA_ASYMP_FACTOR = 1e6
 def show():
     print(f"{BETA_ASYMP_FACTOR} {2.0e6 / BETA_ASYMP_FACTOR}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 1000000.0 2.0
@@ -215,7 +263,11 @@ def nan() -> float:
     def show():
         print(f"{is_nan(nan())} {nan()}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true nan
@@ -232,7 +284,11 @@ def pos_inf() -> float:
     def show():
         print(f"{pos_inf()} {pos_inf() > 1.0e308}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     inf true
@@ -249,7 +305,11 @@ def neg_inf() -> float:
     def show():
         print(f"{neg_inf()} {neg_inf() < -1.0e308}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -inf true
@@ -266,7 +326,11 @@ def is_nan(x: float) -> bool:
     def show():
         print(f"{is_nan(nan())} {is_nan(1.0)} {is_nan(pos_inf())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -283,7 +347,11 @@ def is_inf(x: float) -> bool:
     def show():
         print(f"{is_inf(pos_inf())} {is_inf(neg_inf())} {is_inf(1.0)} {is_inf(nan())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false false
@@ -300,7 +368,11 @@ def is_neg_zero(x: float) -> bool:
     def show():
         print(f"{is_neg_zero(-0.0)} {is_neg_zero(0.0)} {is_neg_zero(-1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -317,7 +389,11 @@ def exp_s(x: float) -> float:
     def show():
         print(f"{exp_s(1.0)} {exp_s(1000.0)} {exp_s(-1000.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2.718281828459045 inf 0.0
@@ -339,7 +415,11 @@ def log_s(x: float) -> float:
     def show():
         print(f"{log_s(exp(2.0))} {log_s(0.0)} {log_s(-1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2.0 -inf nan
@@ -362,7 +442,11 @@ def floor(x: float) -> float:
     def show():
         print(f"{floor(2.5)} {floor(-2.5)} {floor(3.0)} {floor(nan())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2.0 -3.0 3.0 nan
@@ -387,7 +471,11 @@ def sign_f(x: float) -> float:
     def show():
         print(f"{sign_f(-2.0)} {sign_f(0.0)} {sign_f(3.0)} {sign_f(nan())}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -1.0 0.0 1.0 nan
@@ -411,7 +499,11 @@ def pow_pos(x: float, y: float) -> float:
     def show():
         print(f"{pow_pos(2.0, 10.0)} {pow_pos(4.0, 0.5)} {pow_pos(0.5, -1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1024.0 2.0 2.0
@@ -429,7 +521,11 @@ def pow_int_signed(x: float, y: float) -> float:
     def show():
         print(f"{pow_int_signed(-2.0, 3.0)} {pow_int_signed(-2.0, 2.0)} {pow_int_signed(3.0, 2.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -7.999999999999998 4.0 9.000000000000002
@@ -451,7 +547,11 @@ def even_f(f: float) -> bool:
     def show():
         print(f"{even_f(4.0)} {even_f(5.0)} {even_f(0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false true
@@ -469,7 +569,11 @@ def float_to_int(f: float) -> int:
     def show():
         print(f"{float_to_int(7.0)} {float_to_int(0.5)} {float_to_int(0.0) + 1}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     7 0 1
@@ -489,7 +593,11 @@ def polevl(x: float, coef) -> float:
     def show():
         print(f"{polevl(2.0, [1.0, 2.0, 3.0])} {polevl(0.5, [0.0, 1.0])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     11.0 1.0
@@ -514,7 +622,11 @@ def p1evl(x: float, coef) -> float:
     def show():
         print(f"{p1evl(2.0, [2.0, 3.0])} {p1evl(0.5, [0.0])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     11.0 0.5
@@ -538,7 +650,11 @@ def chbevl(x: float, coef, n: int) -> float:
     def show():
         print(f"{chbevl(0.5, [1.0, 2.0], 2)} {chbevl(1.0, [3.0, 1.0, 0.5], 3)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.25 -0.75
@@ -601,7 +717,11 @@ def sinpi(z: float) -> float:
     def show():
         print(f"{sinpi(0.5)} {sinpi(0.25)} {sinpi(-0.5)} {sinpi(2.5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.0 0.7071067811865475 -1.0 1.0
@@ -627,7 +747,11 @@ def cot_pi(r: float) -> float:
     def show():
         print(f"{cot_pi(-0.25)} {cot_pi(-0.75)} {cot_pi(-0.5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -1.0000000000000002 1.0000000000000002 -0.0
@@ -652,7 +776,11 @@ def log1p(x: float) -> float:
     def show():
         print(f"{log1p(1.0)} {log1p(1.0e-10)} {log1p(-0.5)} {log1p(0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.6931471805599453 9.999999999500001e-11 -0.6931471805599452 0.0
@@ -686,7 +814,11 @@ def expm1(x: float) -> float:
     def show():
         print(f"{expm1(1.0)} {expm1(1.0e-10)} {expm1(-0.5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.718281828459045 1.00000000005e-10 -0.3934693402873666
@@ -714,7 +846,11 @@ def list_max(xs) -> float:
     def show():
         print(f"{list_max([1.0, 3.0, 2.0])} {list_max([])} {list_max([-5.0, -2.0])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3.0 -inf -2.0

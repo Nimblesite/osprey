@@ -33,7 +33,11 @@ from tokenizers import Unicode
 def show():
     print(f"[{Unicode.cps_text([META_CP])}] {META_CP}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [▁] 9601
@@ -113,7 +117,11 @@ def bert_pretokenize(n):
     def show():
         print(mapList(bert_pretokenize(Normalizers.norm_of("Hello, world!")), Normalizers.norm_text))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["Hello", ",", "world", "!"]
@@ -133,7 +141,11 @@ def whitespace_pretokenize(n):
     def show():
         print(mapList(whitespace_pretokenize(Normalizers.norm_of("Hello, world!")), Normalizers.norm_text))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["Hello", ",", "world", "!"]
@@ -169,7 +181,11 @@ def whitespace_split(n):
     def show():
         print(mapList(whitespace_split(Normalizers.norm_of("a  b\tb")), Normalizers.norm_text))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", "b", "b"]
@@ -188,7 +204,11 @@ def punctuation_pretokenize(n):
     def show():
         print(mapList(punctuation_pretokenize(Normalizers.norm_of("a.b!")), Normalizers.norm_text))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", ".", "b", "!"]
@@ -207,7 +227,11 @@ def digits_pretokenize(n, individual):
     def show():
         print(f"{mapList(digits_pretokenize(Normalizers.norm_of("a12b"), False), Normalizers.norm_text)} {mapList(digits_pretokenize(Normalizers.norm_of("a12b"), True), Normalizers.norm_text)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", "12", "b"] ["a", "1", "2", "b"]
@@ -229,7 +253,11 @@ def char_delimiter_split(n, delim):
     def show():
         print(mapList(char_delimiter_split(Normalizers.norm_of("a|b|"), 124), Normalizers.norm_text))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a", "b"]
@@ -252,7 +280,11 @@ def metaspace_pretokenize(n, replacement, scheme, split):
     def show():
         print(f"{mapList(metaspace_pretokenize(Normalizers.norm_of("hello world"), META_CP, 0, True), Normalizers.norm_text)} {mapList(metaspace_pretokenize(Normalizers.norm_of("hello world"), META_CP, 2, False), Normalizers.norm_text)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["▁hello", "▁world"] ["hello▁world"]
@@ -293,7 +325,11 @@ wins, with greedy quantifiers backtracking exactly as the `regex` crate does.
 def show():
     print(f"{len(QWEN_PATTERN)} {startsWith(QWEN_PATTERN, \"(?i:\")}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 122 true
@@ -308,7 +344,11 @@ BYTE_CHARS = [256, 257, 258, 259, 260, 261, 262, 263, 264, 265, 266, 267, 268, 2
 def show():
     print(f"{len(BYTE_CHARS)} {unwrap_or(listGet(BYTE_CHARS, 32), -1)} {unwrap_or(listGet(BYTE_CHARS, 0), -1)} {unwrap_or(listGet(BYTE_CHARS, 65), -1)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 256 288 256 65
@@ -345,7 +385,11 @@ def qwen_split(n):
     def show():
         print(mapList(qwen_split(Normalizers.norm_of("Hello, world! It's")), Normalizers.norm_text))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["Hello", ",", " world", "!", " It", "'s"]
@@ -383,7 +427,11 @@ def qwen_piece_len(n, i):
         n = Normalizers.norm_of("Hello, world!")
         print(f"{qwen_piece_len(n, 0)} {qwen_piece_len(n, 5)} {qwen_piece_len(n, 7)} {qwen_piece_len(n, 99)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     5 1 5 0
@@ -569,7 +617,11 @@ def qwen_pretokenize(n):
     def show():
         print(mapList(qwen_pretokenize(Normalizers.norm_of("hé")), lambda p: p.chars))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[104, 195, 169]]
@@ -590,7 +642,11 @@ def bytelevel_piece(n):
     def show():
         print(bytelevel_piece(Normalizers.norm_of("é")).chars)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [195, 169]
@@ -620,7 +676,11 @@ def byte_of_char(cp):
     def show():
         print(f"{byte_of_char(326)} {byte_of_char(297)} {byte_of_char(65)} {byte_of_char(32)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -1 135 65 -1
@@ -645,7 +705,11 @@ def bytelevel_raw(text) -> Result[list[int], str]:
     def show():
         print(f"{bytelevel_raw(\"hi\")} {bytelevel_raw(\"é\")} {bytelevel_raw(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([104, 105]) Success([233]) Success([])
@@ -677,7 +741,11 @@ def bytelevel_text(octets):
     def show():
         print(f"[{bytelevel_text([104, 105])}] {Unicode.text_cps(bytelevel_text([195, 169]))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hi] [195, 169]

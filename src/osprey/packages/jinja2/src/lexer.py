@@ -287,7 +287,11 @@ def scan(template, trim_blocks, lstrip_blocks) -> Result[list[Chunk], str]:
         open = "{{ x"
         print(f"{show_scan(scan(plain, False, False))}\\n{show_scan(scan(trim, True, True))}\\n{show_scan(scan(open, False, False))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3: data=Hello  | variable=name | data=!

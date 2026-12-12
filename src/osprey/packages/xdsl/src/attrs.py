@@ -28,7 +28,11 @@ def items(ts, i, close, item, acc):
         parsed = unwrap_or(AttrParser.items(ts, 0, ")", AttrParser.parse_type, []), Ir.Parsed(value=[], next=0))
         print(f"{len(parsed.value)} {parsed.next}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 4
@@ -97,7 +101,11 @@ def string_contents(literal):
     def show():
         print(AttrParser.string_contents('"hello"'))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     hello
@@ -254,7 +262,11 @@ def parse_function_type(ts, i):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     FunctionType { inputs: [IntegerType { width: 32 }, IntegerType { width: 64 }], outputs: [IntegerType { width: 1 }] } 7
@@ -286,7 +298,11 @@ def parse_type(ts, i):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     IntegerType { width: 32 } 1
@@ -410,7 +426,11 @@ def parse_dictionary(ts, i):
         parsed = unwrap_or(AttrParser.parse_dictionary(ts, 0), Ir.Parsed(value=[], next=0))
         print(f"{len(parsed.value)} entries, next token {parsed.next}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     4 entries, next token 26
@@ -444,7 +464,11 @@ def parse_attr(ts, i):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     IntegerAttr { value: 42, type: IntegerType { width: 64 } } 3

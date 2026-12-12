@@ -32,7 +32,11 @@ from tokenizers import Unicode
 def show():
     print(f"[{Unicode.cps_text([HANGUL_SBASE])}] {HANGUL_SBASE}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [가] 44032
@@ -47,7 +51,11 @@ HANGUL_SCOUNT = 11172
 def show():
     print(f"{HANGUL_SCOUNT} {HANGUL_SBASE + HANGUL_SCOUNT - 1} {HANGUL_SCOUNT == 19 * 21 * 28}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 11172 55203 true
@@ -96,7 +104,11 @@ def combining_class(cp):
     def show():
         print(f"{combining_class(769)} {combining_class(65)} {combining_class(790) > 0}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     50 0 true
@@ -114,7 +126,11 @@ def decompose_cp(cp):
     def show():
         print(f"{decompose_cp(233)} {decompose_cp(44032)} {decompose_cp(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [101, 769] [4352, 4449] [65]
@@ -149,7 +165,11 @@ def decompose(cps):
     def show():
         print(f"{decompose([233, 65])} {decompose([])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [101, 769, 65] []
@@ -175,7 +195,11 @@ def canonical_order(cps):
     def show():
         print(f"{canonical_order([101, 790, 769])} {canonical_order([101, 776, 769])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [101, 790, 769] [101, 776, 769]
@@ -221,7 +245,11 @@ def composite(a, b):
     def show():
         print(f"{composite(65, 769)} {composite(4352, 4449)} {composite(65, 66)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     193 44032 -1
@@ -262,7 +290,11 @@ def compose(cps):
     def show():
         print(f"{compose([101, 769])} {compose([4352, 4449, 4519])} {compose([65])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [233] [44032, 4519] [65]
@@ -303,7 +335,11 @@ def nfd_cps(cps):
     def show():
         print(f"{nfd_cps([233])} {nfd_cps([44032])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [101, 769] [4352, 4449]
@@ -320,7 +356,11 @@ def nfc_cps(cps):
     def show():
         print(f"{nfc_cps([101, 769])} {nfc_cps([4352, 4449])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [233] [44032]
@@ -337,7 +377,11 @@ def nfd_text(text):
     def show():
         print(f"[{nfd_text(\"é\")}] {len(nfd_text(\"é\"))} {len(\"é\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [é] 3 2
@@ -356,7 +400,11 @@ def nfc_text(text):
     def show():
         print(f"[{nfc_text(Unicode.cps_text([101, 769]))}] {len(nfc_text(Unicode.cps_text([101, 769])))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [é] 2

@@ -27,7 +27,11 @@ BEAT_MS = 5000
     ```osprey
     def show():
         print(f"a device hears a PING every {BEAT_MS} ms while a player polls it")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     a device hears a PING every 5000 ms while a player polls it
@@ -76,7 +80,11 @@ def idle() -> Player:
     def show():
         idle_player = idle()
         print(f"{idle_player.phase} on handle {idle_player.session.handle}, serving port {idle_player.served.port}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ended on handle 0, serving port 0
@@ -189,7 +197,11 @@ def begin(device, path, now) -> Result[Player, str]:
         refused = outcome(unreachable(lambda: begin(tv, "/Users/me/Music/Blue Monday.mp3", 0)), phase)
         missing = outcome(unopenable(lambda: begin(tv, "/missing.mp3", 0)), phase)
         print(f"{started}\\n{refused}\\n{missing}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok launching Blue Monday at http://192.168.1.20:5123/media on handle 1
@@ -319,7 +331,11 @@ def poll(player, now, wait_ms) -> Result[Player, str]:
         phase = lambda p: p.phase
         lost = outcome(hung_up(lambda: poll(idle(), 0, 16)), phase)
         print(f"{fresh}\\n{lost}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets a PING
@@ -349,7 +365,11 @@ def elapsed(player, now):
         paused = update(playing, player_state="PAUSED")
         unbounded = update(playing, duration=0.0)
         print(f"{elapsed(playing, 500)} {elapsed(playing, 600000)} {elapsed(paused, 5000)} {elapsed(unbounded, 2000)} {elapsed(idle(), 9000)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     10.5 180.0 10.0 12.0 0.0
@@ -408,7 +428,11 @@ def pause(player) -> Result[Player, str]:
         sent = outcome(recording(lambda: pause(update(idle(), transport="web-7", media_session="1", request=3))), lambda p: f"request {p.request}")
         unloaded = outcome(recording(lambda: pause(idle())), phase)
         print(f"{sent}\\n{unloaded}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets {"type": "PAUSE", "mediaSessionId": 1, "requestId": 3}
@@ -444,7 +468,11 @@ def play(player) -> Result[Player, str]:
         sent = outcome(recording(lambda: play(update(idle(), transport="web-7", media_session="1", request=3))), lambda p: f"request {p.request}")
         unloaded = outcome(recording(lambda: play(idle())), phase)
         print(f"{sent}\\n{unloaded}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets {"type": "PLAY", "mediaSessionId": 1, "requestId": 3}
@@ -480,7 +508,11 @@ def seek(player, seconds) -> Result[Player, str]:
         sent = outcome(recording(lambda: seek(update(idle(), transport="web-7", media_session="1", request=3), 30.5)), lambda p: f"request {p.request}")
         unloaded = outcome(recording(lambda: seek(idle(), 30.5)), phase)
         print(f"{sent}\\n{unloaded}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets {"type": "SEEK", "mediaSessionId": 1, "currentTime": 30.5, "requestId": 3}
@@ -517,7 +549,11 @@ def rate(player, speed) -> Result[Player, str]:
         sent = outcome(recording(lambda: rate(update(idle(), transport="web-7", media_session="1", request=3), 1.5)), lambda p: f"request {p.request}")
         unloaded = outcome(recording(lambda: rate(idle(), 1.5)), phase)
         print(f"{sent}\\n{unloaded}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets {"type": "SET_PLAYBACK_RATE", "mediaSessionId": 1, "playbackRate": 1.5, "requestId": 3}
@@ -553,7 +589,11 @@ def stop(player) -> Result[Player, str]:
         sent = outcome(recording(lambda: stop(update(idle(), transport="web-7", media_session="1", request=3))), lambda p: f"request {p.request}")
         unloaded = outcome(recording(lambda: stop(idle())), phase)
         print(f"{sent}\\n{unloaded}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets {"type": "STOP", "mediaSessionId": 1, "requestId": 3}
@@ -587,7 +627,11 @@ def volume(player, level) -> Result[Player, str]:
 
         louder = outcome(recording(lambda: volume(update(idle(), transport="web-7", media_session="1", request=3), 0.25)), lambda p: f"request {p.request}")
         print(f"{louder}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets {"type": "SET_VOLUME", "volume": {"level": 0.25}, "requestId": 3}
@@ -637,7 +681,11 @@ def end(player):
         ended = lab(lambda: end(live))
         nothing = lab(lambda: end(idle()))
         print(f"{ended} {nothing}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 -1

@@ -49,7 +49,11 @@ def codepoints(s):
         accented = Text.codepoints("aé")
         print(f"[{toString(accented)}] [{toString(Text.codepoints(""))}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[97, 233]] [[]]
@@ -86,7 +90,11 @@ def map_codepoints(s, f):
         mapped = Text.map_codepoints("a1!", lambda cp: 120 if cp == 97 else cp)
         print(f"[{mapped}] [{Text.map_codepoints("", lambda cp: cp)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [x1!] []

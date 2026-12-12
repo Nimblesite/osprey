@@ -27,7 +27,11 @@ def factorial(x: float) -> float:
     def show():
         print(f"{factorial(5.0)} {factorial(0.5)} {factorial(-1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     120.0 0.8862269254527579 0.0
@@ -49,7 +53,11 @@ def factorial_exact(n):
     def show():
         print(f"{factorial_exact(5)} {factorial_exact(0)} {factorial_exact(-1)} {factorial_exact(20)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     120 1 0 2432902008176640000
@@ -73,7 +81,11 @@ def comb_exact(n, k):
     def show():
         print(f"{comb_exact(5, 2)} {comb_exact(5, 5)} {comb_exact(5, 7)} {comb_exact(-1, 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     10 1 0 0
@@ -90,7 +102,11 @@ def perm_exact(n, k):
     def show():
         print(f"{perm_exact(5, 2)} {perm_exact(5, 0)} {perm_exact(5, 6)} {perm_exact(-1, 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     20 1 0 0
@@ -183,7 +199,11 @@ def binom(n: float, k: float) -> float:
     def show():
         print(f"{binom(5.0, 2.0)} {binom(0.5, 2.0)} {binom(-2.0, 3.0)} {binom(5.0, 7.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     10.0 -0.125 nan 0.0
@@ -295,7 +315,11 @@ def poch(a: float, m: float) -> float:
     def show():
         print(f"{poch(2.0, 3.0)} {poch(5.0, 0.0)} {poch(2.0, -1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     24.0 1.0 1.0
@@ -314,7 +338,11 @@ def comb(n: float, k: float) -> float:
     def show():
         print(f"{comb(5.0, 2.0)} {comb(5.0, 0.0)} {comb(5.0, 7.0)} {comb(-1.0, 2.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     10.0 1.0 0.0 0.0
@@ -334,7 +362,11 @@ def perm(n: float, k: float) -> float:
     def show():
         print(f"{perm(5.0, 2.0)} {perm(5.0, 0.0)} {perm(2.0, 3.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     20.0 1.0 0.0

@@ -24,7 +24,11 @@ from tiktoken import Tables, Unicode
 def show():
     print(f"{len(Tables.LETTER_RANGES)} {Unicode.at_list(Tables.LETTER_RANGES, 0)} {Unicode.is_letter(233)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 365 [65, 90] true
@@ -41,7 +45,11 @@ from tiktoken import Tables, Unicode
 def show():
     print(f"{len(Tables.NUMBER_RANGES)} {Unicode.at_list(Tables.NUMBER_RANGES, 0)} {Unicode.is_number(1632)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 59 [48, 57] true
@@ -58,7 +66,11 @@ from tiktoken import Tables, Unicode
 def show():
     print(f"{len(Tables.SPACE_RANGES)} {Unicode.at_list(Tables.SPACE_RANGES, 0)} {Unicode.is_space(160)}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 10 [9, 13] true

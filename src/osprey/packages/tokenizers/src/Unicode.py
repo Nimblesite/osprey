@@ -30,7 +30,11 @@ def map_indexed(xs, read):
     def show():
         print(f"{map_indexed([10, 20], lambda i: i)} {map_indexed([], lambda i: i)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 1] []
@@ -298,7 +302,11 @@ def text_cps(s):
     def show():
         print(f"{text_cps(\"hé\")} {text_cps(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [104, 233] []
@@ -315,7 +323,11 @@ def text_cp_starts(s):
     def show():
         print(f"{text_cp_starts(\"hé\")} {text_cp_starts(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 1] []
@@ -332,7 +344,11 @@ def starts_cp(s, k):
     def show():
         print(f"{starts_cp(\"hé\", 0)} {starts_cp(\"é\", 1)} {starts_cp(\"é\", 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false true
@@ -350,7 +366,11 @@ def cps_text(cps):
     def show():
         print(f"[{cps_text([104, 233])}] [{cps_text([])}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hé] []
@@ -367,7 +387,11 @@ def in_ranges(ranges, cp):
     def show():
         print(f"{in_ranges([65, 90, 97, 122], 66)} {in_ranges([65, 90, 97, 122], 91)} {in_ranges([], 65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -393,7 +417,11 @@ def is_punctuation(cp):
     def show():
         print(f"{is_punctuation(33)} {is_punctuation(65)} {is_punctuation(171)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false true
@@ -410,7 +438,11 @@ def is_whitespace(cp):
     def show():
         print(f"{is_whitespace(32)} {is_whitespace(160)} {is_whitespace(9)} {is_whitespace(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true true false
@@ -428,7 +460,11 @@ def is_control(cp):
     def show():
         print(f"{is_control(0)} {is_control(9)} {is_control(173)} {is_control(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false true false
@@ -448,7 +484,11 @@ def is_chinese_char(cp):
     def show():
         print(f"{is_chinese_char(20013)} {is_chinese_char(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false
@@ -465,7 +505,11 @@ def is_numeric(cp):
     def show():
         print(f"{is_numeric(48)} {is_numeric(178)} {is_numeric(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -482,7 +526,11 @@ def is_word_char(cp):
     def show():
         print(f"{is_word_char(65)} {is_word_char(95)} {is_word_char(32)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -505,7 +553,11 @@ def lowercase(cp):
     def show():
         print(f"{lowercase(65)} {lowercase(304)} {lowercase(97)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [97] [105, 775] [97]
@@ -554,7 +606,11 @@ def strip_base(cp):
     def show():
         print(f"{strip_base(233)} {strip_base(768)} {strip_base(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [101] [] [65]

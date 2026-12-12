@@ -317,7 +317,11 @@ def encode_line(message) -> str:
         lines = Mcp.lines_of(Mcp.LineBuffer(pending=""), framed + Mcp.encode_line(Mcp.ping_request(JsonInt(10))))
         print(f"{len(framed)} {len(lines.lines)} [{lines.buffer.pending}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     37 2 []
@@ -487,7 +491,11 @@ def lines_of(buffer, chunk) -> Lines:
         third = Mcp.lines_of(second.buffer, "d")
         print(f"{toString(first.lines)} [{first.buffer.pending}]|{toString(second.lines)} [{second.buffer.pending}]|{toString(third.lines)} [{third.buffer.pending}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["a"] [b]|["bc"] []|[] [d]
@@ -524,7 +532,11 @@ def request_headers(session_id, extra) -> str:
         second = Mcp.lines_of(Mcp.LineBuffer(pending=""), Mcp.request_headers("s1", "Authorization: Bearer k") + lf).lines
         print(f"{toString(first)}|{toString(second)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["Accept: application/json, text/event-stream", "MCP-Protocol-Version: 2025-06-18"]|["Accept: application/json, text/event-stream", "MCP-Protocol-Version: 2025-06-18", "Mcp-Session-Id: s1", "Authorization: Bearer k"]
@@ -561,7 +573,11 @@ def reply_messages(content_type, body) -> list[Incoming]:
             case _:
                 print(f"other")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 1 0 1
@@ -721,7 +737,11 @@ def call_result(name, json) -> Result[str, str]:
         failed = Mcp.call_result("add", unwrap_or(JsonUtil.decode('{"content":[],"isError":true}'), JsonNull()))
         print(f"{text}|{structured}|{image}|{failed}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(3)|Success({"a":1})|Success([image: image/png, 3 bytes])|Failure(Tool 'add' returned an error)
@@ -852,7 +872,11 @@ def original_tool_name(prefix, name) -> str:
     def show():
         print(f"{Mcp.original_tool_name("fs", "fs_read_file")}|{Mcp.original_tool_name("fs", "read_file")}|{Mcp.original_tool_name("fs", "fsx_read")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     read_file|read_file|fsx_read
@@ -909,7 +933,11 @@ def parse_config(text, environment) -> ConfigLoad:
         missing = Mcp.parse_config('{"servers":{}}', {})
         print(f"{len(missing.servers)} {toString(missing.problems)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["fs", "remote"] ["MCP server config 'broken' must have either 'command' or 'url'"]
@@ -1029,7 +1057,11 @@ def merge_configs(global_servers, project_servers) -> list[MCPServerConfig]:
             case Mcp.HttpServer(name=name):
                 print(f"{name}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 db https://db

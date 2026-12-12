@@ -60,9 +60,9 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether `callee` is the ambient name `name`, not a local.
+    /// Whether `callee` is the ambient name `name`, not shadowed by any local or file-scope binding.
     fn ambient(&self, callee: &Expression<'_>, name: &str) -> bool {
-        matches!(callee, Expression::Identifier(id) if id.name.as_str() == name && !self.bound_in_function(name))
+        matches!(callee, Expression::Identifier(id) if id.name.as_str() == name && !self.bound_in_file(name))
     }
 
     fn attempt(&mut self, call: &CallExpression<'_>) -> Result<Expr> {

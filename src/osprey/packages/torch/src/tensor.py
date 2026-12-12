@@ -29,7 +29,11 @@ def pow_f(base, n):
     ```osprey
     def show():
         print(f"{pow_f(2.0, 3)} {pow_f(2.0, 0)} {pow_f(0.5, 4)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     8.0 1.0 0.0625
@@ -46,7 +50,11 @@ its dimensions.
 ```osprey
 def show():
     print(f"{flat([2, 3])} {flat([])} {flat([4])}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 6 1 4
@@ -61,7 +69,11 @@ strides = Layout.strides_of
 ```osprey
 def show():
     print(f"{strides([2, 3])} {strides([4])}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [3, 1] [1]
@@ -76,7 +88,11 @@ def src_offset(i, out_shape, src_shape):
     ```osprey
     def show():
         print(f"{src_offset(4, [2, 3], [1, 3])} {src_offset(3, [2, 3], [3])}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 0
@@ -93,7 +109,11 @@ compatible, as the port's ops keep them).
 ```osprey
 def show():
     print(f"{bcast_shapes2([2, 1], [3])} {bcast_shapes2([1, 4], [2, 1])}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [2, 3] [2, 4]
@@ -108,7 +128,11 @@ def combine_op(op, x: float, y: float):
     ```osprey
     def show():
         print(f"{toList(map(range(6), lambda op: combine_op(op, 5.0, 2.0)))} {combine_op(9, 5.0, 2.0)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [7.0, 3.0, 10.0, 2.5, 5.0, 2.0] 7.0
@@ -147,7 +171,11 @@ def show():
             pass
         case Failure(error=message):
             print(f"error: {message}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [3.0, 3.0] [2]
@@ -171,7 +199,11 @@ def show():
             pass
         case Failure(error=message):
             print(f"error: {message}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [5.0, 7.0]
@@ -195,7 +227,11 @@ def show():
             pass
         case Failure(error=message):
             print(f"error: {message}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [-1.0, 1.0]
@@ -219,7 +255,11 @@ def show():
             pass
         case Failure(error=message):
             print(f"error: {message}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [6.0, 12.0]
@@ -243,7 +283,11 @@ def show():
             pass
         case Failure(error=message):
             print(f"error: {message}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [1.5, 3.0]
@@ -267,7 +311,11 @@ def show():
             pass
         case Failure(error=message):
             print(f"error: {message}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [3.0, 4.0] [2.0, 1.0, 1.0, 4.0]
@@ -291,7 +339,11 @@ def show():
             pass
         case Failure(error=message):
             print(f"error: {message}")
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [2.0, 3.0] [1.0, 1.0, 0.0, 1.0]
@@ -316,7 +368,11 @@ def scale(a, c):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [6.0, 12.0] [1.0, 2.0]
@@ -341,7 +397,11 @@ def add_scalar(a, c):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [5.0, 7.0]
@@ -366,7 +426,11 @@ def sub_scalar(a, c):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [-1.0, 1.0]
@@ -391,7 +455,11 @@ def sub_from(c, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, -1.0] [-1.0, -2.0, -3.0, -4.0]
@@ -416,7 +484,11 @@ def max_scalar(a, c):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.0, 4.0] [0.0]
@@ -442,7 +514,11 @@ def div_scalar(a, c):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0]
@@ -467,7 +543,11 @@ def gt_zero(a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.0, 1.0]
@@ -483,7 +563,11 @@ def one_minus(x):
     ```osprey
     def show():
         print(f"{one_minus(0.25)} {one_minus(2.0)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.75 -1.0
@@ -509,7 +593,11 @@ def sum_axes(a, axes):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.0, 7.0] [4.0, 6.0] [1, 2]
@@ -537,7 +625,11 @@ def sum_to_size(g, shape):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.0, 7.0] [10.0] [1.0, 2.0, 3.0, 4.0]

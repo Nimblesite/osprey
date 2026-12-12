@@ -261,7 +261,11 @@ def eval_expr(s, env):
         env = Value.Env(frames=[ctx], macros=[])
         print(f"{Value.concat_text(eval_expr(\"1 + 2 * 3\", env))} {Value.concat_text(eval_expr(\"name | upper\", env))} {Value.concat_text(eval_expr(\"a if ok else c\", env))} [{eval_expr(\"1 +\", env).sval}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     7 ADA 1 [unexpected token `` in expression]
@@ -809,7 +813,11 @@ def type_name(v):
     def show():
         print(f"{type_name(Value.text(\"a\"))} {type_name(Value.int_(1))} {type_name(Value.float_(1.0))} {type_name(Value.list_([]))} {type_name(Value.dict_([], []))} {type_name(Value.none())} {type_name(Value.undefined(\"u\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     str int float list dict NoneType Undefined

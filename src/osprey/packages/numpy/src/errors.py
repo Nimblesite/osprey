@@ -43,7 +43,11 @@ class ValueError:
         def work():
             print(f"{Errors.checked_int(lambda: fail("bad shape"))} {Errors.checked_int(lambda: require(2 < 1, "two is not less than one"))} {Errors.checked_int(lambda: require(1 < 2, "never"))}")
 
-        wrappingArithmetic(lambda: print(Errors.checked(work)))
+        match attempt(lambda: print(Errors.checked(work))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         Failure(bad shape) Failure(two is not less than one) Success(0)
@@ -69,7 +73,11 @@ class raising:
     def work():
         print(f"{guarded(True)} {guarded(False)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(0) Failure(flag must hold)
@@ -94,7 +102,11 @@ def checked(work: Callable[[], None]) -> Result[None, str]:
     def work():
         print(f"{Errors.checked(lambda: square(3))} {Errors.checked(lambda: square(0))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 squared is 9
@@ -116,7 +128,11 @@ def checked_float(work: Callable[[], float]) -> Result[float, str]:
     def work():
         print(f"{Errors.checked_float(lambda: 1.5)} {Errors.checked_float(lambda: toFloat(Errors.require(False, "not a number")) + 1.0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(1.5) Failure(not a number)
@@ -137,7 +153,11 @@ def checked_int(work: Callable[[], int]) -> Result[int, str]:
     def work():
         print(f"{Errors.checked_int(lambda: 7)} {Errors.checked_int(lambda: Errors.require(2 < 1, "no"))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(7) Failure(no)
@@ -162,7 +182,11 @@ def checked_bool(work: Callable[[], bool]) -> Result[bool, str]:
     def work():
         print(f"{Errors.checked_bool(lambda: positive(3))} {Errors.checked_bool(lambda: positive(0))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(true) Failure(zero has no sign)
@@ -187,7 +211,11 @@ def checked_values(work: Callable[[], list[float]]) -> Result[list[float], str]:
     def work():
         print(f"{Errors.checked_values(lambda: squares([1, 2]))} {Errors.checked_values(lambda: squares([]))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1.0, 4.0]) Failure(empty input)
@@ -212,7 +240,11 @@ def checked_ints(work: Callable[[], list[int]]) -> Result[list[int], str]:
     def work():
         print(f"{Errors.checked_ints(lambda: shape_of([1.0, 2.0, 3.0, 4.0], 2))} {Errors.checked_ints(lambda: shape_of([1.0, 2.0, 3.0], 2))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([2, 2]) Failure(rows must divide the elements)
@@ -234,7 +266,11 @@ def fail(message):
     def work():
         print(f"{Errors.checked_int(lambda: fail("bad shape"))} {Errors.checked_float(lambda: toFloat(fail("x")) + 1.0)}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Failure(bad shape) Failure(x)
@@ -256,7 +292,11 @@ def require(cond, message):
     def work():
         print(f"{Errors.checked_int(lambda: require(1 < 2, "never"))} {Errors.checked_int(lambda: require(2 < 1, "two is not less than one"))}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(0) Failure(two is not less than one)
@@ -279,7 +319,11 @@ def product_lengths(side, has, needs):
     def work():
         print(f"{[product_lengths("left", 3, 4)]} {[product_lengths("right", 6, 9)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["gpuMatMul: left operand: has 3 elements, the stated shape needs 4"] ["gpuMatMul: right operand: has 6 elements, the stated shape needs 9"]
@@ -307,7 +351,11 @@ def shape_text(shape):
     def work():
         print(f"{[shape_text([2, 3])]} {[shape_text([4])]} {[shape_text([])]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["(2,3)"] ["(4,)"] ["()"]
@@ -328,7 +376,11 @@ def tuple_text(shape):
     def work():
         print(f"{[tuple_text([2, 3])]} {[tuple_text([4])]} {[tuple_text([])]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["(2, 3)"] ["(4,)"] ["()"]
@@ -348,7 +400,11 @@ def broadcast_failed(a, b):
     def work():
         print(f"{[broadcast_failed([2, 3], [4])]} {[broadcast_failed([], [2, 2])]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["operands could not be broadcast together with shapes (2,3) (4,) "] ["operands could not be broadcast together with shapes () (2,2) "]
@@ -369,7 +425,11 @@ def axis_out_of_bounds(axis, span, prefix):
     def work():
         print(f"{[axis_out_of_bounds(5, 2, "")]} {[axis_out_of_bounds(-3, 2, "source: ")]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["axis 5 is out of bounds for array of dimension 2"] ["source: : axis -3 is out of bounds for array of dimension 2"]
@@ -389,7 +449,11 @@ def reshape_failed(size, shape):
     def work():
         print(f"{[reshape_failed(6, [2, 4])]} {[reshape_failed(2, [2, 2])]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["cannot reshape array of size 6 into shape (2,4)"] ["cannot reshape array of size 2 into shape (2,2)"]
@@ -416,7 +480,11 @@ def reshape_unknown_text(size, requested, unknown):
     def work():
         print(f"{[reshape_unknown_text(6, [2, -1, 5], 1)]} {[reshape_unknown_text(6, [-1, 4], 0)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["cannot reshape array of size 6 into shape (2,newaxis,5)"] ["cannot reshape array of size 6 into shape (4)"]
@@ -443,7 +511,11 @@ def broadcast_to_failed(original, requested):
     def work():
         print(f"{[broadcast_to_failed([2, 1], [3, 5])]} {[broadcast_to_failed([3], [2])]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["operands could not be broadcast together with remapped shapes [original->remapped]: (2,1)  and requested shape (3,5)"] ["operands could not be broadcast together with remapped shapes [original->remapped]: (3,)  and requested shape (2,)"]
@@ -470,7 +542,11 @@ def concat_dims_failed(i, nd_i, j, nd_j):
     def work():
         print(f"{[concat_dims_failed(0, 2, 1, 3)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["all the input arrays must have same number of dimensions, but the array at index 0 has 2 dimension(s) and the array at index 1 has 3 dimension(s)"]
@@ -490,7 +566,11 @@ def concat_size_failed(d, i, s_i, j, s_j):
     def work():
         print(f"{[concat_size_failed(1, 0, 3, 1, 4)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["all the input array dimensions except for the concatenation axis must match exactly, but along dimension 1, the array at index 0 has size 3 and the array at index 1 has size 4"]
@@ -510,7 +590,11 @@ def squeeze_failed():
     def work():
         print(f"{[squeeze_failed()]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["cannot select an axis to squeeze out which has size not equal to one"]
@@ -530,7 +614,11 @@ def stack_shape_failed():
     def work():
         print(f"{[stack_shape_failed()]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["all input arrays must have the same shape"]
@@ -550,7 +638,11 @@ def matmul_mismatch(k_b, k_a):
     def work():
         print(f"{[matmul_mismatch(4, 3)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["matmul: Input operand 1 has a mismatch in its core dimension 0, with gufunc signature (n?,k),(k,m?)->(n?,m?) (size 4 is different from 3)"]
@@ -570,7 +662,11 @@ def index_out_of_bounds(index, axis, size):
     def work():
         print(f"{[index_out_of_bounds(5, 0, 3)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["index 5 is out of bounds for axis 0 with size 3"]
@@ -590,7 +686,11 @@ def negative_dimensions():
     def work():
         print(f"{[negative_dimensions()]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["negative dimensions are not allowed"]
@@ -610,7 +710,11 @@ def linspace_samples(num):
     def work():
         print(f"{[linspace_samples(-1)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["Number of samples, -1, must be non-negative."]
@@ -630,7 +734,11 @@ def moveaxis_len():
     def work():
         print(f"{[moveaxis_len()]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["`source` and `destination` arguments must have the same number of elements"]
@@ -650,7 +758,11 @@ def need_one_array(op):
     def work():
         print(f"{[need_one_array("concatenate")]} {[need_one_array("stack")]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["need at least one array to concatenate"] ["need at least one array to stack"]
@@ -670,7 +782,11 @@ def inhomogeneous(level, shape):
     def work():
         print(f"{[inhomogeneous(1, [2])]} {[inhomogeneous(2, [2, 1])]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["setting an array element with a sequence. The requested array has an inhomogeneous shape after 1 dimensions. The detected shape was (2,) + inhomogeneous part."] ["setting an array element with a sequence. The requested array has an inhomogeneous shape after 2 dimensions. The detected shape was (2, 1) + inhomogeneous part."]
@@ -691,7 +807,11 @@ def broadcast_to_dims():
     def work():
         print(f"{[broadcast_to_dims()]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["input operand has more dimensions than allowed by the axis remapping"]
@@ -711,7 +831,11 @@ def aligned_failed(a_shape, b_shape, ka, a_axis, kb, b_axis):
     def work():
         print(f"{[aligned_failed([2, 3], [4, 5], 3, 1, 4, 0)]} {[aligned_failed([2], [3], 2, 0, 3, 0)]}")
 
-    wrappingArithmetic(lambda: print(Errors.checked(work)))
+    match attempt(lambda: print(Errors.checked(work))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["shapes (2,3) and (4,5) not aligned: 3 (dim 1) != 4 (dim 0)"] ["shapes (2,) and (3,) not aligned: 2 (dim 0) != 3 (dim 0)"]

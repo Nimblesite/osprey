@@ -406,7 +406,11 @@ def parse(text):
         blank = describe(JsonParser.parse(""))
         print(f"[{obj}] [{number}] [{truncated}] [{blank}]")
 
-    wrappingArithmetic(run)
+    match attempt(run):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [obj] [float] [invalid JSON: expected ',' or ']'] [invalid JSON: unexpected character]

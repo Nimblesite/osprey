@@ -51,7 +51,11 @@ def agent(model, system_prompt):
         built = agent(ModelsTest.TestModel("hi", []), "be brief")
         print(f"{built.system_prompt} {len(built.tools)} {built.model.model_name}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     be brief 0 test
@@ -81,7 +85,11 @@ def tool_plain(a, t):
         again = tool_plain(tooled, Tools.tool("add", "Adds two numbers.", schema, add))
         print(f"{len(plain.tools)} {len(tooled.tools)} {toString(mapList(again.tools, lambda t: t.name))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 1 ["add", "add"]
@@ -113,7 +121,11 @@ def all_messages(result) -> list[M.ModelMessage]:
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 true true
@@ -146,7 +158,11 @@ def new_messages(result) -> list[M.ModelMessage]:
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 2|4 2 2
@@ -190,7 +206,11 @@ def run_sync(a, user_prompt, message_history) -> E.Outcome[AgentRunResult]:
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"add":"3"} 2 1 4

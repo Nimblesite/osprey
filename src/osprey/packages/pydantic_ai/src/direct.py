@@ -42,7 +42,11 @@ def model_request(model, messages, model_settings, model_request_parameters) -> 
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok hi there test
@@ -73,7 +77,11 @@ def events_of(response) -> list[M.ModelResponseStreamEvent]:
         events = Direct.events_of(response)
         print(f"{len(events)} {toString(mapList(events, described))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     4 ["start 0", "start 1", "end 0", "end 1"]
@@ -103,7 +111,11 @@ def model_request_stream(model, messages, model_settings, model_request_paramete
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 hi there hi there
@@ -129,7 +141,11 @@ def get(stream) -> M.ModelResponse:
         stream = Direct.StreamedResponse(events=Direct.events_of(response), response=response)
         print(f"{Messages.text(Direct.get(stream))} {len(stream.events)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     done 2

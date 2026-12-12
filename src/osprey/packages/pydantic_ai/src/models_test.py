@@ -65,7 +65,11 @@ def TestModel(custom_output_text, call_tools):
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     test done add {"a":0} []
@@ -92,7 +96,11 @@ def test_model(model_name, custom_output_text, call_tools, seed):
             case Exceptions.Failed(error=error):
                 print(f"error {Exceptions.message_of(error)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     fake test fake hello test 50
@@ -253,7 +261,11 @@ def gen_tool_args(schema, seed) -> Json:
         schema = unwrap_or(JsonUtil.decode('{"type":"object","properties":{"city":{"type":"string","minLength":2},"days":{"type":"integer","minimum":1,"maximum":3},"unit":{"enum":["c","f"]}},"required":["city","days","unit"]}'), JsonNull())
         print(f"{JsonUtil.encode(ModelsTest.gen_tool_args(schema, 0))}|{JsonUtil.encode(ModelsTest.gen_tool_args(schema, 5))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"city":"aa","days":1,"unit":"c"}|{"city":"ff","days":3,"unit":"f"}

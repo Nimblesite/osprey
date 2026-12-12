@@ -147,7 +147,11 @@ def gamma(x: float) -> float:
     def show():
         print(f"{gamma(5.0)} {gamma(0.5)} {gamma(0.0)} {gamma(-1.0)} {gamma(-2.5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     24.0 1.7724538509055159 inf nan -0.9453087204829419
@@ -231,7 +235,11 @@ def lgam_sgn(x: float) -> Signed:
     def show():
         print(f"{lgam_sgn(5.0)} {lgam_sgn(-2.5)} {lgam_sgn(0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { value: 3.1780538303479458, sign: 1.0 } { value: -0.05624371649767401, sign: -1.0 } { value: inf, sign: 1.0 }
@@ -263,7 +271,11 @@ def gammaln(x: float) -> float:
     def show():
         print(f"{gammaln(5.0)} {gammaln(0.5)} {gammaln(0.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3.1780538303479458 0.5723649429247 inf
@@ -280,7 +292,11 @@ def loggamma(x: float) -> float:
     def show():
         print(f"{loggamma(5.0)} {loggamma(-1.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3.1780538303479458 nan
@@ -362,7 +378,11 @@ def psi(x: float) -> float:
     def show():
         print(f"{psi(1.0)} {psi(0.5)} {psi(5.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -0.5772156649015329 -1.9635100260214235 1.5061176684318003
@@ -412,7 +432,11 @@ def digamma(z: float) -> float:
     def show():
         print(f"{digamma(1.0)} {digamma(0.5)} {digamma(-0.5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -0.5772156649015329 -1.9635100260214235 0.03648997397857651
@@ -432,7 +456,11 @@ def polygamma(n: int, x: float) -> float:
     def show():
         print(f"{polygamma(0, 1.0)} {polygamma(1, 1.0)} {polygamma(2, 2.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -0.5772156649015329 1.6449340668482264 -0.4041138063191886
@@ -471,7 +499,11 @@ def rgamma(x: float) -> float:
     def show():
         print(f"{rgamma(5.0)} {rgamma(0.0)} {rgamma(-1.5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.041666666666666664 0.0 0.42314218766081724

@@ -51,7 +51,11 @@ def build(name, mergeable_ranks, special_tokens, pattern):
         empty = Core.build("empty", {}, {}, Pattern.Gpt2())
         print(f"{enc.name} {enc.n_vocab} {enc.max_token_value} {len(enc.entries)} {empty.n_vocab}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     toy 258 257 257 1
@@ -85,7 +89,11 @@ def encode_ordinary(enc, text) -> Result[list[int], str]:
         enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]]), {}, Pattern.Gpt2())
         print(f"{Core.encode_ordinary(enc, "hi there")} {Core.encode_ordinary(enc, "")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([256, 32, 116, 104, 101, 114, 101]) Success([])
@@ -107,7 +115,11 @@ def encode_range(ranks, pattern, cps, start, stop) -> Result[list[int], str]:
         cps = Unicode.code_points("hi there")
         print(f"{Core.encode_range(enc.ranks, enc.pattern, cps, 0, 2)} {Core.encode_range(enc.ranks, enc.pattern, cps, 2, 8)} {Core.encode_range(enc.ranks, enc.pattern, cps, 8, 8)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([256]) Success([32, 116, 104, 101, 114, 101]) Success([])
@@ -150,7 +162,11 @@ def encode(enc, text, allowed_special):
         text = "hi<|endoftext|>"
         print(f"{Core.encode(enc, text, ["<|endoftext|>"])} {Core.encode(enc, text, [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([256, 257]) Failure(Encountered text corresponding to disallowed special token '<|endoftext|>'.)
@@ -212,7 +228,11 @@ def encode_single_token(enc, text):
         enc = Core.build("toy", ranks, {"<|endoftext|>": 257}, Pattern.Gpt2())
         print(f"{Core.encode_single_token(enc, "hi")} {Core.encode_single_token(enc, "<|endoftext|>")} {Core.encode_single_token(enc, "zz")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(256) Success(257) Failure(token zz not in vocabulary)
@@ -245,7 +265,11 @@ def decode(enc, tokens):
         enc = Core.build("toy", ranks, {"<|endoftext|>": 258}, Pattern.Gpt2())
         print(f"{Core.decode(enc, [256, 257])} {Core.decode(enc, [258])} {Core.decode(enc, [255])} {Core.decode(enc, [999])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(hi the) Success(<|endoftext|>) Success(�) Failure(Invalid token for decoding: 999)
@@ -265,7 +289,11 @@ def decode_errors(enc, tokens, errors):
         enc = Core.build("toy", Bpe.base_ranks(), {}, Pattern.Gpt2())
         print(f"{Core.decode_errors(enc, [255], "replace")} {Core.decode_errors(enc, [255], "ignore")} {Core.decode_errors(enc, [255], "strict")} {Core.decode_errors(enc, [255], "bogus")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(�) Success() Failure('utf-8' codec can't decode byte sequence at 0) Failure(unknown error handler name 'bogus')
@@ -289,7 +317,11 @@ def decode_bytes(enc, tokens):
         enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105]]), {"<|e|>": 257}, Pattern.Gpt2())
         print(f"{Core.decode_bytes(enc, [256, 257])} {Core.decode_bytes(enc, [])} {Core.decode_bytes(enc, [999])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([104, 105, 60, 124, 101, 124, 62]) Success([]) Failure(Invalid token for decoding: 999)
@@ -336,7 +368,11 @@ def decode_single_token_bytes(enc, token):
         enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105]]), {"<|e|>": 257}, Pattern.Gpt2())
         print(f"{Core.decode_single_token_bytes(enc, 256)} {Core.decode_single_token_bytes(enc, 257)} {Core.decode_single_token_bytes(enc, -1)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([104, 105]) Success([60, 124, 101, 124, 62]) Failure(Invalid token for decoding: -1)
@@ -356,7 +392,11 @@ def decode_tokens_bytes(enc, tokens):
         enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105], [32, 116, 104, 101]]), {}, Pattern.Gpt2())
         print(f"{Core.decode_tokens_bytes(enc, [256, 257])} {Core.decode_tokens_bytes(enc, [])} {Core.decode_tokens_bytes(enc, [258])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([[104, 105], [32, 116, 104, 101]]) Success([]) Failure(Invalid token for decoding: 258)
@@ -382,7 +422,11 @@ def token_byte_values(enc):
         values = Core.token_byte_values(enc)
         print(f"{len(values)} {unwrap_or(listGet(values, 0), [])} {unwrap_or(listGet(values, 105), [])} {unwrap_or(listGet(values, 256), [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     257 [0] [104, 105] [255]
@@ -403,7 +447,11 @@ def is_special_token(enc, token):
         enc = Core.build("toy", Bpe.ranks_with_merges([[104, 105]]), {"<|endoftext|>": 257}, Pattern.Gpt2())
         print(f"{Core.is_special_token(enc, 257)} {Core.is_special_token(enc, 256)} {Core.is_special_token(enc, 999)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -425,7 +473,11 @@ def special_tokens_set(enc):
         none = Core.build("none", Bpe.base_ranks(), {}, Pattern.Gpt2())
         print(f"{Core.special_tokens_set(enc)} {Core.special_tokens_set(none)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["<|endoftext|>", "<|fim_prefix|>"] []

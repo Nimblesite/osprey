@@ -40,7 +40,11 @@ from gguf import Quant
 def show():
     print(Quant.SUPPORTED)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 ["F32", "Q8_0", "Q3_K", "Q4_K", "Q5_K", "Q6_K", "IQ4_NL", "IQ4_XS", "IQ3_S"]
@@ -64,7 +68,11 @@ def decode(type_name, data):
     def show():
         print(f"{Quant.decode('F32', [0, 0, 128, 63, 0, 0, 0, 64])} {Quant.decode('Q2_K', [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1.0, 2.0]) Failure(gguf: no block decoder for tensor type Q2_K)

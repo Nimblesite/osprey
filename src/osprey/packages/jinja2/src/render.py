@@ -39,7 +39,11 @@ def chat_environment():
         env = chat_environment()
         print(f"{env.trim_blocks} {env.lstrip_blocks}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true
@@ -61,7 +65,11 @@ def render(env, template, context) -> Result[str, str]:
         broken = "{{ x.y }}"
         print(f"[{render(chat_environment(), t, ctx)}] [{render(chat_environment(), broken, {})}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [Success(Hi Ada: 3)] [Failure('x' is undefined)]
@@ -329,7 +337,11 @@ def expand_macro(caller, name, args, kwargs):
             case Failure(error=m):
                 print(f"error: {m}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Hello Ada! no macro named 'missing'

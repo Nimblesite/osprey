@@ -36,7 +36,11 @@ from gguf import Constants
 def show():
     print(Constants.MAGIC)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 1179993927
@@ -52,7 +56,11 @@ from gguf import Constants
 def show():
     print(Constants.VERSION)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 3
@@ -68,7 +76,11 @@ from gguf import Constants
 def show():
     print(Constants.SUPPORTED_VERSIONS)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 [2, 3]
@@ -84,7 +96,11 @@ from gguf import Constants
 def show():
     print(Constants.DEFAULT_ALIGNMENT)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 32
@@ -114,7 +130,11 @@ from gguf import Constants
 def show():
     print(f"{len(Constants.VALUE_TYPES)} types, the first {unwrap_or(listGet(Constants.VALUE_TYPES, 0), Constants.ValueType(id=-1, name='')).name}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 13 types, the first uint8
@@ -166,7 +186,11 @@ from gguf import Constants
 def show():
     print(f"{len(Constants.QUANT_TYPES)} types, the first {unwrap_or(listGet(Constants.QUANT_TYPES, 0), Constants.QuantType(id=-1, name='', block=1, size=1)).name}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 34 types, the first F32
@@ -219,7 +243,11 @@ from gguf import Constants
 def show():
     print(f"{len(Constants.TOKENIZER_KEYS)} keys, the first {unwrap_or(listGet(Constants.TOKENIZER_KEYS, 0), '')}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 35 keys, the first tokenizer.ggml.model
@@ -237,7 +265,11 @@ def value_type(id):
     def show():
         print(f"{Constants.value_type(8)} {Constants.value_type(99)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success({ id: 8, name: "string" }) Failure(99 is not a valid GGUFValueType)
@@ -268,7 +300,11 @@ def quant_type(id):
     def show():
         print(f"{Constants.quant_type(8)} {Constants.quant_type(99)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success({ id: 8, name: "Q8_0", block: 32, size: 34 }) Failure(99 is not a valid GGMLQuantizationType)

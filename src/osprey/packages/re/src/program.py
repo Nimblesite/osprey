@@ -27,7 +27,11 @@ I_BIT = 2
     ```osprey
     def show():
         print(f"IGNORECASE is bit {I_BIT}: has({I_BIT}, {I_BIT}) is {has(I_BIT, I_BIT)}, has(0, {I_BIT}) is {has(0, I_BIT)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     IGNORECASE is bit 2: has(2, 2) is true, has(0, 2) is false
@@ -40,7 +44,11 @@ M_BIT = 8
     ```osprey
     def show():
         print(f"MULTILINE is bit {M_BIT}: add_bit(2, {M_BIT}) is {add_bit(2, M_BIT)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     MULTILINE is bit 8: add_bit(2, 8) is 10
@@ -53,7 +61,11 @@ S_BIT = 16
     ```osprey
     def show():
         print(f"DOTALL is bit {S_BIT}: drop_bits({S_BIT}, {S_BIT}) is {drop_bits(S_BIT, S_BIT)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     DOTALL is bit 16: drop_bits(16, 16) is 0
@@ -66,7 +78,11 @@ X_BIT = 64
     ```osprey
     def show():
         print(f"VERBOSE is bit {X_BIT}: has({X_BIT} + 2, {X_BIT}) is {has(X_BIT + 2, X_BIT)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     VERBOSE is bit 64: has(64 + 2, 64) is true
@@ -125,7 +141,11 @@ def read_name(cps, j, n, term):
     def show():
         read = read_name(Unicode.code_points("year>\\\\d{4}"), 0, 10, 62)
         print(f"[{read.name}] ends at {read.next}; [{read_name([97, 98], 0, 2, 62).name}] ends at {read_name([97, 98], 0, 2, 62).next}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [year] ends at 4; [ab] ends at 2
@@ -149,7 +169,11 @@ def at(xs, i):
     ```osprey
     def show():
         print(f"{at([7, 9], 1)} {at([7], 1)} {at([], 0)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     9 0 0
@@ -165,7 +189,11 @@ def pair_value(pair):
     ```osprey
     def show():
         print(f"{pair_value([65, 2])} {pair_value([65])} {pair_value([])}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     65 65 0
@@ -181,7 +209,11 @@ def pair_next(pair, fallback):
     ```osprey
     def show():
         print(f"{pair_next([65, 2], 9)} {pair_next([65], 9)} {pair_next([], 9)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 9 9
@@ -207,7 +239,11 @@ def fail(msg, pos):
 
     def show():
         print(outcome(fail("missing ), unterminated subpattern", 0), same))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     error missing ), unterminated subpattern at position 0
@@ -223,7 +259,11 @@ def has(flags, bit):
     ```osprey
     def show():
         print(f"{has(10, 8)} {has(10, 2)} {has(10, 16)} {has(0, 2)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false false
@@ -239,7 +279,11 @@ def add_bit(flags, bit):
     ```osprey
     def show():
         print(f"{add_bit(8, 2)} {add_bit(10, 2)} {add_bit(8, 0)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     10 10 8
@@ -255,7 +299,11 @@ def drop_bits(flags, dele):
     ```osprey
     def show():
         print(f"{drop_bits(10, 2)} {drop_bits(10, 4)} {drop_bits(90, 82)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     8 10 8
@@ -277,7 +325,11 @@ def ins(op):
     def show():
         one = ins("match")
         print(f"{one.op} {one.a} {one.b} {toString(one.ranges)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     match 0 0 []
@@ -294,7 +346,11 @@ def ins_a(op, a):
     def show():
         one = ins_a("save", 2)
         print(f"{one.op} {one.a} {one.b}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     save 2 0
@@ -311,7 +367,11 @@ def ins_ab(op, a, b):
     def show():
         one = ins_ab("split", 1, 4)
         print(f"{one.op} {one.a} {one.b}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     split 1 4
@@ -328,7 +388,11 @@ def ins_class(negate, icase, ranges):
     def show():
         one = ins_class(1, 0, [range_piece(97, 122), cat_piece(3)])
         print(f"{one.op} negate={one.a} icase={one.b} {toString(one.ranges)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     class negate=1 icase=0 [[0, 97, 122], [3, 0, 0]]
@@ -345,7 +409,11 @@ def ins_lit(cp, icase):
     def show():
         one = ins_lit(97, 1)
         print(f"{one.op} cp={one.a} icase={one.b}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     lit cp=97 icase=1
@@ -364,7 +432,11 @@ def shift(frag, delta):
         moved = join(mapList(shift(branch, 5), lambda i: f"{i.op} {i.a} {i.b}"), "; ")
         kept = join(mapList(shift(branch, 0), lambda i: f"{i.op} {i.a} {i.b}"), "; ")
         print(f"{moved} | {kept}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     split 6 8; lit 97 0; jmp 5 0 | split 1 3; lit 97 0; jmp 0 0
@@ -393,7 +465,11 @@ def concat(left, right):
     ```osprey
     def show():
         print(join(mapList(concat([ins_a("jmp", 1)], [ins_ab("split", 0, 0)]), lambda i: f"{i.op} {i.a} {i.b}"), "; "))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     jmp 1 0; split 1 1
@@ -409,7 +485,11 @@ def append_match(frag):
     ```osprey
     def show():
         print(join(mapList(append_match([ins_lit(97, 0)]), lambda i: f"{i.op} {i.a} {i.b}"), "; "))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     lit 97 0; match 0 0
@@ -426,7 +506,11 @@ def groups_len(prog):
     def show():
         two = Program(code=[], groups=2, names={}, group_names=[])
         print(f"{groups_len(two)} slots for 2 groups, {groups_len(update(two, groups=0))} for the whole match alone")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     6 slots for 2 groups, 2 for the whole match alone
@@ -442,7 +526,11 @@ def range_piece(lo, hi):
     ```osprey
     def show():
         print(f"{toString(range_piece(97, 122))} {toString(range_piece(65, 65))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 97, 122] [0, 65, 65]
@@ -459,7 +547,11 @@ def cat_piece(code):
     ```osprey
     def show():
         print(f"{toString(cat_piece(1))} {toString(cat_piece(-2))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 0, 0] [-2, 0, 0]

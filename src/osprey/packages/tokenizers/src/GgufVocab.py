@@ -35,7 +35,11 @@ CONTROL = 3
 def show():
     print(f"{CONTROL} {CONTROL == 3} {USER_DEFINED - 1 == CONTROL}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 3 true true
@@ -49,7 +53,11 @@ USER_DEFINED = 4
 def show():
     print(f"{USER_DEFINED} {UNUSED - 1 == USER_DEFINED}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 4 true
@@ -63,7 +71,11 @@ UNUSED = 5
 def show():
     print(f"{UNUSED} {CONTROL < USER_DEFINED and USER_DEFINED < UNUSED}")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 5 true
@@ -102,7 +114,11 @@ def qwen_from_vocabulary(tokens, types, merges) -> Result[QwenTokenizer, str]:
         merges = [space + " t"]
         print(f"{describe(qwen_from_vocabulary(tokens, types, merges))} | {describe(qwen_from_vocabulary([], [], []))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     257 entries, added <|endoftext|> special=true | error: the vocabulary has no token for byte 0

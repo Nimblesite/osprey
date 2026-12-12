@@ -83,7 +83,11 @@ def read(data):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     v3 1 field, 0 tensors, align 32
@@ -111,7 +115,11 @@ def read_header(prefix, file_size):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 field, data at 64
@@ -135,7 +143,11 @@ def read_path(path, file_size, count):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     readFileBytes: /nonexistent/model.gguf: No such file or directory
@@ -282,7 +294,11 @@ def field(file, key):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(tiny)
@@ -305,7 +321,11 @@ def field_names(file):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["GGUF.version", "GGUF.tensor_count", "GGUF.kv_count", "general.name", "tokenizer.ggml.model"]
@@ -337,7 +357,11 @@ def tensor(file, index):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     w F32 [2] 8 bytes
@@ -377,7 +401,11 @@ def tensor_names(file):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["w"]
@@ -400,7 +428,11 @@ def tensor_types(file):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["F32"]
@@ -424,7 +456,11 @@ def distinct_tensor_types(file):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["F32"]
@@ -460,7 +496,11 @@ def tensor_bytes(file, name):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([0, 0, 128, 63, 0, 0, 0, 64])
@@ -494,7 +534,11 @@ def tokenizer_keys(file):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["tokenizer.ggml.model"]
@@ -532,7 +576,11 @@ def field_int(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(7)
@@ -555,7 +603,11 @@ def field_bool(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(true)
@@ -578,7 +630,11 @@ def field_float(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(0.5)
@@ -601,7 +657,11 @@ def field_string(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(tiny)
@@ -629,7 +689,11 @@ def field_ints(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1, 2, 3])
@@ -652,7 +716,11 @@ def field_bools(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([true, false])
@@ -675,7 +743,11 @@ def field_floats(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([0.5, 2.0])
@@ -698,7 +770,11 @@ def field_strings(field):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(["a", "b"])

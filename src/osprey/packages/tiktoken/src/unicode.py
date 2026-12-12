@@ -34,7 +34,11 @@ def map_indexed(xs, read):
     def show():
         print(f"{Unicode.map_indexed([10, 20], lambda i: i)} {Unicode.map_indexed([], lambda i: i)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 1] []
@@ -53,7 +57,11 @@ def at(xs, i):
     def show():
         print(f"{Unicode.at([5, 6], 1)} {Unicode.at([5, 6], 9)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     6 0
@@ -72,7 +80,11 @@ def at_str(xs, i):
     def show():
         print(f"[{Unicode.at_str(["a", "b"], 1)}] [{Unicode.at_str(["a"], 1)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [b] []
@@ -91,7 +103,11 @@ def at_list(xs, i):
     def show():
         print(f"{Unicode.at_list([[1]], 0)} {Unicode.at_list([[1]], 1)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1] []
@@ -110,7 +126,11 @@ def max_int(a, b):
     def show():
         print(f"{Unicode.max_int(3, 7)} {Unicode.max_int(-1, -5)} {Unicode.max_int(2, 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     7 -1 2
@@ -129,7 +149,11 @@ def min_int(a, b):
     def show():
         print(f"{Unicode.min_int(3, 7)} {Unicode.min_int(-1, -5)} {Unicode.min_int(2, 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 -5 2
@@ -148,7 +172,11 @@ def code_points(s):
     def show():
         print(f"{Unicode.code_points("hé")} {Unicode.code_points("")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [104, 233] []
@@ -175,7 +203,11 @@ def cp_len(s):
     def show():
         print(f"{Unicode.cp_len("hé")} {len("hé")} {Unicode.cp_len("")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 3 0
@@ -194,7 +226,11 @@ def text_of(cps):
     def show():
         print(f"[{Unicode.text_of([104, 233])}] [{Unicode.text_of([])}] [{Unicode.text_of([0])}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hé] [] [?]
@@ -228,7 +264,11 @@ def is_letter(cp):
     def show():
         print(f"{Unicode.is_letter(65)} {Unicode.is_letter(233)} {Unicode.is_letter(32)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -247,7 +287,11 @@ def is_number(cp):
     def show():
         print(f"{Unicode.is_number(48)} {Unicode.is_number(1632)} {Unicode.is_number(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -266,7 +310,11 @@ def is_space(cp):
     def show():
         print(f"{Unicode.is_space(32)} {Unicode.is_space(160)} {Unicode.is_space(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -285,7 +333,11 @@ def is_other(cp):
     def show():
         print(f"{Unicode.is_other(33)} {Unicode.is_other(32)} {Unicode.is_other(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -304,7 +356,11 @@ def class_of(cp):
     def show():
         print(f"{Unicode.class_of(65)} {Unicode.class_of(48)} {Unicode.class_of(32)} {Unicode.class_of(33)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 1 2 3
@@ -330,7 +386,11 @@ def utf8_of_cp(cp, acc):
     def show():
         print(f"{Unicode.utf8_of_cp(233, [104])} {Unicode.utf8_of_cp(65, [])} {Unicode.utf8_of_cp(128512, [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [104, 195, 169] [65] [240, 159, 152, 128]
@@ -364,7 +424,11 @@ def utf8_range(cps, start, stop):
         cps = Unicode.code_points("hé")
         print(f"{Unicode.utf8_range(cps, 0, 2)} {Unicode.utf8_range(cps, 1, 2)} {Unicode.utf8_range(cps, 0, 0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [104, 195, 169] [195, 169] []
@@ -383,7 +447,11 @@ def utf8_text(s):
     def show():
         print(f"{Unicode.utf8_text("h")} {Unicode.utf8_text("é")} {Unicode.utf8_text("")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [104] [195, 169] []
@@ -402,7 +470,11 @@ def ints_text(values):
     def show():
         print(f"{Unicode.ints_text([1, 2, 3])} {Unicode.ints_text([])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1, 2, 3] []
@@ -428,7 +500,11 @@ def decode_utf8(octets, errors):
     def show():
         print(f"{Unicode.decode_utf8([104, 195], "replace")} {Unicode.decode_utf8([104, 195], "ignore")}\\n{Unicode.decode_utf8([104, 195], "strict")} {Unicode.decode_utf8([104], "bogus")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(h�) Success(h)
@@ -566,7 +642,11 @@ def cmp_text(a, b):
     def show():
         print(f"{Unicode.cmp_text("a", "b")} {Unicode.cmp_text("b", "a")} {Unicode.cmp_text("ab", "ab")} {Unicode.cmp_text("ab", "abc")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -1 1 0 -1

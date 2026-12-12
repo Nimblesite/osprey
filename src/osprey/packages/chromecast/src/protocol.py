@@ -28,7 +28,11 @@ APP = "CC1AD845"
     ```osprey
     def show():
         print(f"LAUNCH {APP} asks the receiver to start it on {NS}receiver")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     LAUNCH CC1AD845 asks the receiver to start it on urn:x-cast:com.google.cast.receiver
@@ -41,7 +45,11 @@ NS = "urn:x-cast:com.google.cast."
     ```osprey
     def show():
         print(f"{NS}tp.heartbeat {NS}media")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     urn:x-cast:com.google.cast.tp.heartbeat urn:x-cast:com.google.cast.media
@@ -107,7 +115,11 @@ def varint(n):
     ```osprey
     def show():
         print(f"{varint(0)} {varint(127)} {varint(300)} {varint(16384)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     00 7f ac02 808001
@@ -130,7 +142,11 @@ def read_varint(hex, i) -> Varint:
         first = read_varint("ac02", 0)
         middle = read_varint("808001", 1)
         print(f"{first.value} ends at byte {first.next}; {middle.value} ends at byte {middle.next}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     300 ends at byte 2; 128 ends at byte 3
@@ -169,7 +185,11 @@ def frame(dst, ns, payload):
     def show():
         hex = frame("receiver-0", "tp.connection", connect())
         print(f"{take(hex, 8)} announces {Hex.byte_count(hex) - 4} body bytes of {Hex.byte_count(hex)} in all")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     00000059 announces 89 body bytes of 93 in all
@@ -187,7 +207,11 @@ def frame_length(header):
     def show():
         header = take(frame("receiver-0", "tp.heartbeat", ping()), 8)
         print(f"{header} {frame_length(header)} {frame_length("00000000")}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     00000055 85 0
@@ -209,7 +233,11 @@ def parse(body) -> Message:
     def show():
         message = parse(drop(frame("receiver-0", "receiver", launch(1)), 8))
         print(f"[{message.namespace}] {message.payload} [{parse("").namespace}]")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [urn:x-cast:com.google.cast.receiver] {"type": "LAUNCH", "appId": "CC1AD845", "requestId": 1} []
@@ -281,7 +309,11 @@ def quote(text):
     ```osprey
     def show():
         print(f"{quote("Say \\"hi\\" \\\\ bye")}\\n{quote("Café ☕")}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     "Say \\"hi\\" \\\\ bye"
@@ -298,7 +330,11 @@ def connect():
     ```osprey
     def show():
         print(connect())
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "CONNECT"}
@@ -314,7 +350,11 @@ def ping():
     ```osprey
     def show():
         print(ping())
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "PING"}
@@ -330,7 +370,11 @@ def pong():
     ```osprey
     def show():
         print(pong())
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "PONG"}
@@ -346,7 +390,11 @@ def launch(request_id):
     ```osprey
     def show():
         print(launch(1))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "LAUNCH", "appId": "CC1AD845", "requestId": 1}
@@ -362,7 +410,11 @@ def get_status(request_id):
     ```osprey
     def show():
         print(get_status(1))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "GET_STATUS", "requestId": 1}
@@ -378,7 +430,11 @@ def stop(session_id, request_id):
     ```osprey
     def show():
         print(stop("7E0C-1F2A", 2))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "STOP", "sessionId": "7E0C-1F2A", "requestId": 2}
@@ -394,7 +450,11 @@ def load(url, content_type, title, request_id):
     ```osprey
     def show():
         print(load("http://192.168.1.20:5123/media", "audio/mpeg", "Blue Monday", 2))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "LOAD", "requestId": 2, "autoplay": true, "currentTime": 0, "media": {"contentId": "http://192.168.1.20:5123/media", "contentType": "audio/mpeg", "streamType": "BUFFERED", "metadata": {"metadataType": 3, "title": "Blue Monday"}}}
@@ -413,7 +473,11 @@ def media(kind, media_session, extra, request_id):
     ```osprey
     def show():
         print(f"{media("PAUSE", "1", "", 3)}\\n{media("SEEK", "1", "\\"currentTime\\": 30.5", 6)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "PAUSE", "mediaSessionId": 1, "requestId": 3}
@@ -431,7 +495,11 @@ def set_volume(level, request_id):
     ```osprey
     def show():
         print(set_volume(0.25, 8))
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     {"type": "SET_VOLUME", "volume": {"level": 0.25}, "requestId": 8}
@@ -483,7 +551,11 @@ def read(payload) -> Reading:
         playing = read('{"requestId":0,"status":[{"mediaSessionId":1,"playerState":"PLAYING","currentTime":1.5}],"type":"MEDIA_STATUS"}')
         unreadable = read('{oops')
         print(f"{launched.kind} {launched.transport_id} {toString(launched.sessions)} {launched.volume}\\n{playing.kind} {playing.media_session} {playing.position} {toString(playing.states)} [{unreadable.kind}] [{unreadable.volume}]")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     RECEIVER_STATUS web-7 ["7E0C-1F2A"] 0.35
@@ -509,7 +581,11 @@ def launch_step(reading, payload) -> Step:
         refused = read('{"reason":"NOT_FOUND","requestId":1,"type":"LAUNCH_ERROR"}')
         beat = read(ping())
         print(f"{launch_step(launched, "").kind} {launch_step(launched, "").value} {launch_step(refused, "the payload").kind} {launch_step(beat, "").kind}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ready web-7 error wait
@@ -546,7 +622,11 @@ def media_step(reading, last) -> MediaStep:
         first = media_step(playing, "BUFFERING")
         last = media_step(finished, first.last)
         print(f"{toString(first.lines)} [{first.end}] {toString(last.lines)} [{last.end}] [{media_step(refused, "").end}]")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["STATE PLAYING"] [] ["STATE IDLE"] [DONE FINISHED] [ERROR]

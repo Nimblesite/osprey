@@ -32,7 +32,11 @@ NOTHING = Served(url="", port=0, folder="", content_type="")
     ```osprey
     def show():
         print(f"nothing served: port {NOTHING.port}, url [{NOTHING.url}], folder [{NOTHING.folder}]")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     nothing served: port 0, url [], folder []
@@ -59,7 +63,11 @@ def title(path):
     ```osprey
     def show():
         print(f"{title("/Users/me/Music/Blue Monday.mp3")} {title("/tmp/archive.tar.gz")} {title("/a/b/.hidden")} {title("song")}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Blue Monday archive.tar .hidden song
@@ -162,7 +170,11 @@ def media_url(path, host) -> Result[Served, str]:
         nowhere = outcome(unrouted(lambda: media_url(song, tv)), url)
         missing = outcome(unopenable(lambda: media_url("/missing.mp3", tv)), url)
         print(f"{audio}\\n{video}\\n{nowhere}\\n{missing}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok http://192.168.1.20:5123/media
@@ -207,7 +219,11 @@ def unserve(media):
         stopped = lab(lambda: unserve(served))
         stale = lab(lambda: unserve(NOTHING))
         print(f"{stopped} {stale}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 -1

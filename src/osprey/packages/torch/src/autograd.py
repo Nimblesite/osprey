@@ -82,7 +82,11 @@ def empty():
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 0
@@ -115,7 +119,11 @@ def value_of(tape, i):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 [4.0, 16.0]
@@ -152,7 +160,11 @@ def leaf(tape, value):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 1 [2.0, 4.0] [4.0, 16.0]
@@ -206,7 +218,11 @@ def backward(tape, loss_id, seed):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4.0, 8.0] [1.0, 1.0]
@@ -337,7 +353,11 @@ def grad(f, x):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4.0, 8.0]
@@ -368,7 +388,11 @@ def vjp(f, x, v):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4.0, 16.0] [4.0, 4.0] [2]
@@ -412,7 +436,11 @@ def add(tape, a, b):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [5.0, 7.0] [1.0, 1.0] [2.0]
@@ -443,7 +471,11 @@ def sub(tape, a, b):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [-1.0, 1.0] [1.0, 1.0] [-2.0]
@@ -474,7 +506,11 @@ def mul(tape, a, b):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [6.0, 12.0] [3.0, 3.0] [6.0]
@@ -505,7 +541,11 @@ def div(tape, a, b):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.0] [0.5, 0.5] [-1.5]
@@ -540,7 +580,11 @@ def neg(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 0.0, -4.0] [-1.0, -1.0, -1.0]
@@ -568,7 +612,11 @@ def exp(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.0, 2.718281828459045] [1.0, 2.718281828459045]
@@ -596,7 +644,11 @@ def log(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 1.3862943611198906] [1.0, 0.25]
@@ -624,7 +676,11 @@ def sqrt(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, 3.0] [0.25, 0.16666666666666666]
@@ -652,7 +708,11 @@ def square(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [4.0, 16.0] [4.0, 8.0]
@@ -680,7 +740,11 @@ def tanh(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.7615941559557649] [1.0, 0.41997434161402614]
@@ -708,7 +772,11 @@ def sigmoid(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.5, 0.8807970779778823] [0.25, 0.10499358540350662]
@@ -736,7 +804,11 @@ def relu(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.0, 4.0] [0.0, 0.0, 1.0]
@@ -765,7 +837,11 @@ def leaky_relu(tape, a, slope):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [-0.1, 0.0, 4.0] [0.1, 0.1, 1.0]
@@ -795,7 +871,11 @@ def gelu(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.841344746068543] [0.5, 1.0833154705876864]
@@ -823,7 +903,11 @@ def silu(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.0, 0.7310585786300049] [0.5, 0.9276705118714869]
@@ -857,7 +941,11 @@ def sum_all(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [10.0] [] [1.0, 1.0, 1.0, 1.0]
@@ -893,7 +981,11 @@ def sum_axis(tape, a, axis, keepdims):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [3.0, 7.0] [2, 1] [1.0, 1.0, 1.0, 1.0]
@@ -921,7 +1013,11 @@ def mean_all(tape, a):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.5] [] [0.25, 0.25, 0.25, 0.25]
@@ -949,7 +1045,11 @@ def mean_axis(tape, a, axis, keepdims):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, 3.0] [1, 2] [0.5, 0.5, 0.5, 0.5]
@@ -984,7 +1084,11 @@ def matmul(tape, a, b):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [19.0, 22.0, 43.0, 50.0]
@@ -1026,7 +1130,11 @@ def softmax(tape, a, dim):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.5, 0.5, 0.5, 0.5] [0.25, -0.25, -0.25, 0.25]
@@ -1055,7 +1163,11 @@ def log_softmax(tape, a, dim):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [-0.6931471805599453, -0.6931471805599453, -0.6931471805599453, -0.6931471805599453] [0.5, -0.5, -0.5, 0.5]

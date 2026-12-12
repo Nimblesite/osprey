@@ -124,7 +124,11 @@ def beta(a: float, b: float) -> float:
     def show():
         print(f"{beta(2.0, 3.0)} {beta(0.5, 0.5)} {beta(-2.0, 3.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.08333333333333333 3.1415926535897927 inf
@@ -162,7 +166,11 @@ def lbeta(a: float, b: float) -> float:
     def show():
         print(f"{lbeta(2.0, 3.0)} {lbeta(0.5, 0.5)} {lbeta(-2.5, 3.0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -2.4849066497880004 1.1447298858494 0.06453852113757116
@@ -179,7 +187,11 @@ def betaln(a: float, b: float) -> float:
     def show():
         print(f"{betaln(5.0, 2.0)} {betaln(0.5, 0.5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     -3.4011973816621555 1.1447298858494

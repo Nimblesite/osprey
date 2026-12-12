@@ -36,7 +36,11 @@ def byte_char_map(s):
     def show():
         print(f"{byte_char_map(\"hé\")} {byte_char_map(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 1, 1] []
@@ -54,7 +58,11 @@ def char_of(byte_char, nchars, b):
         m = byte_char_map("hé")
         print(f"{char_of(m, 2, 2)} {char_of(m, 2, 9)} {char_of(m, 2, 0)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 2 0
@@ -132,7 +140,11 @@ def wordpiece_encode(m, text, cls_id, sep_id):
         m = Models.build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
         print(wordpiece_encode(m, "Hello world", 101, 102))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { ids: [101, 1, 2, 102], tokens: ["[CLS]", "hello", "world", "[SEP]"], offsets: [{ start: 0, end: 0 }, { start: 0, end: 5 }, { start: 6, end: 11 }, { start: 0, end: 0 }], type_ids: [0, 0, 0, 0] }
@@ -153,7 +165,11 @@ def wordpiece_encode_pair(m, text_a, text_b, cls_id, sep_id):
         enc = wordpiece_encode_pair(m, "hello", "world", 101, 102)
         print(f"{enc.ids} {enc.type_ids}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [101, 1, 102, 2, 102] [0, 0, 0, 1, 1]
@@ -173,7 +189,11 @@ def unigram_encode_pipeline(m, text):
         u = Models.build_unigram(["<unk>", "un", "##believable", "▁"], [0.0, -2.0, -3.0, -1.0], 0, False)
         print(unigram_encode_pipeline(u, "unbelievable"))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { ids: [3, 0], tokens: ["▁", "unbelievable"], offsets: [{ start: 0, end: 1 }, { start: 0, end: 12 }], type_ids: [0, 0] }
@@ -193,7 +213,11 @@ def wordlevel_encode_pipeline(m, text):
         w = Models.build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
         print(wordlevel_encode_pipeline(w, "hello world"))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { ids: [1, 2], tokens: ["hello", "world"], offsets: [{ start: 0, end: 5 }, { start: 6, end: 11 }], type_ids: [0, 0] }
@@ -229,7 +253,11 @@ def wordpiece_decode_pipeline(m, ids):
         m = Models.build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
         print(f"[{wordpiece_decode_pipeline(m, [1, 3])}] [{wordpiece_decode_pipeline(m, [0])}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hellos] [[UNK]]
@@ -249,7 +277,11 @@ def unigram_decode_pipeline(m, ids, byte_fallback_mode):
         u = Models.build_unigram(["<unk>", "un", "##believable", "▁"], [0.0, -2.0, -3.0, -1.0], 0, False)
         print(f"[{unigram_decode_pipeline(u, [3, 1, 2], False)}] [{unigram_decode_pipeline(u, [3, 1, 2], True)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [un##believable] [un##believable]
@@ -273,7 +305,11 @@ def wordlevel_decode_pipeline(m, ids):
         w = Models.build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
         print(f"[{wordlevel_decode_pipeline(w, [1, 2])}] [{wordlevel_decode_pipeline(w, [])}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hello world] []
@@ -348,7 +384,11 @@ def qwen_encode(tok, text) -> Result[Encoding, str]:
     def show():
         print(f"{qwen_encode(loaded(), \"hi<eos>\")} {ids_of(qwen_encode(loaded(), \"<eos>hi t\"))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success({ ids: [104, 105, 300], tokens: ["h", "i", "<eos>"], offsets: [{ start: 0, end: 1 }, { start: 1, end: 2 }, { start: 2, end: 7 }], type_ids: [0, 0, 0] }) [300, 104, 105, 256]
@@ -575,7 +615,11 @@ def qwen_decode(tok, ids, skip_special) -> Result[str, str]:
         tok = loaded()
         print(f"{qwen_decode(tok, [104, 105, 300], False)} {qwen_decode(tok, [104, 105, 300], True)} {qwen_decode(tok, [999], False)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(hi<eos>) Success(hi) Failure(no token with id 999)

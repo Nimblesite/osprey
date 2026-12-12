@@ -214,6 +214,12 @@ fn attempt_reuses_the_try_handler_in_each_thunk_surface() {
     ] {
         assert_eq!(checked_body(source, flavor), expected, "{flavor:?}");
     }
+    // A hoisted TypeScript `function attempt(...)` shadows ambient `attempt`.
+    let shadowed = parse_program_with_flavor(
+        "function route(x: int) { return attempt(x, 1); }\nfunction attempt(a: int, b: int) { return a + b; }\n",
+        Flavor::TypeScript,
+    );
+    assert!(shadowed.errors.is_empty(), "{:?}", shadowed.errors);
 }
 
 fn checked_body(source: &str, flavor: Flavor) -> Option<String> {

@@ -57,7 +57,11 @@ def fmeasure(precision, recall):
         zero = fmeasure(0.0, 0.0)
         print(f"[{normal}] [{zero}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.6666666666666666] [0.0]
@@ -254,7 +258,11 @@ def score(scorer, target, prediction):
         empty = score(scorer, "", "")
         print(f"[{scores}] [{empty}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[{ name: "rouge1", precision: 1.0, recall: 0.8571428571428571, fmeasure: 0.923076923076923 }, { name: "rougeL", precision: 1.0, recall: 0.8571428571428571, fmeasure: 0.923076923076923 }]] [[{ name: "rouge1", precision: 0.0, recall: 0.0, fmeasure: 0.0 }, { name: "rougeL", precision: 0.0, recall: 0.0, fmeasure: 0.0 }]]
@@ -293,7 +301,11 @@ def score_multi(scorer, targets, prediction):
         no_targets = score_multi(scorer, [], "the cat")
         print(f"[{best}] [{no_targets}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [[{ name: "rouge1", precision: 1.0, recall: 1.0, fmeasure: 1.0 }]] [[{ name: "", precision: 0.0, recall: 0.0, fmeasure: -1.0 }]]

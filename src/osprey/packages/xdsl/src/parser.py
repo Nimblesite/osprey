@@ -145,7 +145,11 @@ def parse_operation(ts, i):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     test.op ["%0"] 10
@@ -243,7 +247,11 @@ def parse_module(source) -> Result[Ir.Operation, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     builtin.module 1

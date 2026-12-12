@@ -26,7 +26,11 @@ def at(xs, i):
     ```osprey
     def show():
         print(f"{at([65, 233], 1)} {at([65], 1)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     233 0
@@ -42,7 +46,11 @@ def at_str(xs, i):
     ```osprey
     def show():
         print(f"[{at_str(["a", "b"], 1)}] [{at_str(["a"], 1)}]")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [b] []
@@ -68,7 +76,11 @@ def code_points(s):
     ```osprey
     def show():
         print(f"{toString(code_points("Aé"))} {toString(code_points(""))}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [65, 233] []
@@ -85,7 +97,11 @@ def text_of(cps, start, end):
     def show():
         cps = code_points("héllo")
         print(f"[{text_of(cps, 1, 3)}] [{text_of(cps, 0, 0)}]")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [él] []
@@ -109,7 +125,11 @@ def utf8_of(cp):
     ```osprey
     def show():
         print(f"{utf8_of(233)} {utf8_of(128512)} {utf8_of(1114112)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     é 😀 �
@@ -125,7 +145,11 @@ def in_ranges(ranges, cp):
     ```osprey
     def show():
         print(f"{in_ranges([[48, 57], [1632, 1641]], 53)} {in_ranges([[48, 57]], 1633)} {in_ranges([], 53)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -166,7 +190,11 @@ def fold_lower(cp):
     ```osprey
     def show():
         print(f"{fold_lower(65)} {fold_lower(201)} {fold_lower(97)} {fold_lower(48)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     97 233 97 48
@@ -182,7 +210,11 @@ def fold_upper(cp):
     ```osprey
     def show():
         print(f"{fold_upper(97)} {fold_upper(233)} {fold_upper(65)} {fold_upper(46)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     65 201 65 46
@@ -198,7 +230,11 @@ def is_digit(cp):
     ```osprey
     def show():
         print(f"{is_digit(53)} {is_digit(1633)} {is_digit(65)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -214,7 +250,11 @@ def is_word(cp):
     ```osprey
     def show():
         print(f"{is_word(95)} {is_word(233)} {is_word(32)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -230,7 +270,11 @@ def is_space(cp):
     ```osprey
     def show():
         print(f"{is_space(32)} {is_space(160)} {is_space(65)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -246,7 +290,11 @@ def is_newline(cp):
     ```osprey
     def show():
         print(f"{is_newline(10)} {is_newline(13)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false

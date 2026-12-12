@@ -23,7 +23,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.BARE)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 bare-ident
@@ -39,7 +43,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.AT)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 at-ident
@@ -55,7 +63,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.HASH)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 hash-ident
@@ -71,7 +83,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.PERCENT)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 percent-ident
@@ -87,7 +103,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.CARET)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 caret-ident
@@ -103,7 +123,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.BANG)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 exclamation-ident
@@ -119,7 +143,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.INT)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 integer
@@ -135,7 +163,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.FLOAT)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 float
@@ -151,7 +183,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.STRING)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 string
@@ -167,7 +203,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.PUNCT)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 punctuation
@@ -183,7 +223,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.EOF)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 eof
@@ -200,7 +244,11 @@ from xdsl import Lexer
 def show():
     print(Lexer.UNCLOSED)
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 End of file reached before closing string literal.
@@ -225,7 +273,11 @@ def at(text, i):
     def show():
         print(f"{Lexer.at('ab', 0)} {Lexer.at('ab', 1)} {Lexer.at('ab', 5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     97 98 0
@@ -244,7 +296,11 @@ def cut(text, start, end):
     def show():
         print(f"[{Lexer.cut('builtin.module', 0, 7)}] [{Lexer.cut('abc', 2, 9)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [builtin] []
@@ -268,7 +324,11 @@ def is_digit(b):
     def show():
         print(f"{Lexer.is_digit(55)} {Lexer.is_digit(97)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false
@@ -462,7 +522,11 @@ def tokens(source) -> Result[list[Token], str]:
         ts = unwrap_or(Lexer.tokens('%0 = "test.op"() : () -> i32'), [])
         print(f"{len(ts)} tokens: {Ir.peek(ts, 0).kind} {Ir.peek(ts, 2).kind} {Ir.peek(ts, 10).kind}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     11 tokens: percent-ident string eof

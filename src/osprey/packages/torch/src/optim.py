@@ -114,7 +114,11 @@ def sgd(params, grads, state, lr, momentum, dampening, nesterov, weight_decay):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.99, -2.02, 0.53, 2.96] 2
@@ -159,7 +163,11 @@ def adam(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.900000009999999, -2.099999995, 0.5999999966666668, 2.9000000025] 1
@@ -212,7 +220,11 @@ def adamw(params, grads, state, lr, beta1, beta2, eps, weight_decay, amsgrad):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.890000009999999, -2.079999995, 0.5949999966666668, 2.8700000025] 1
@@ -243,7 +255,11 @@ def rmsprop(params, grads, state, lr, alpha, eps, weight_decay, momentum, center
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [9.999990003839443e-07, -2.9999995000002495, 1.4999996666667772, 2.000000249999938] 2
@@ -287,7 +303,11 @@ def adagrad(params, grads, state, lr, lr_decay, weight_decay, eps):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0.9000000000909091, -2.0999999999444445, 0.5999999999661016, 2.900000000023256] 1 2
@@ -331,7 +351,11 @@ def clip_grad_norm_(grads, max_norm, norm_type):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0.6224949798994367 [0.08032180385819909, 0.16064360771639818, -0.24096541157459728, 0.32128721543279637]
@@ -380,7 +404,11 @@ def clip_grad_value_(grads, clip_value):
                 pass
             case Failure(error=message):
                 print(f"error: {message}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2.0, -2.0, 0.5]

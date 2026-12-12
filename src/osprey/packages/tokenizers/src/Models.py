@@ -80,7 +80,11 @@ def char_starts(s):
     def show():
         print(f"{char_starts(\"hé\")} {char_starts(\"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [0, 1] []
@@ -97,7 +101,11 @@ def id_to_token(tokens, id):
     def show():
         print(f"[{id_to_token([\"[UNK]\", \"a\"], 1)}] [{id_to_token([\"[UNK]\", \"a\"], 9)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [a] []
@@ -119,7 +127,11 @@ def token_index(tokens):
         idx = token_index(["[UNK]", "a", "##b"])
         print(f"{mapGet(idx, \"##b\")} {mapGet(idx, \"zz\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(2) Failure(mapGet: key not found)
@@ -137,7 +149,11 @@ def build_wordpiece(vocab, unk_token, prefix, max_chars):
         m = build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
         print(f"{m.unk_token} {m.continuing_prefix} {m.max_chars} {mapGet(m.token_to_id, \"##s\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [UNK] ## 100 Success(3)
@@ -161,7 +177,11 @@ def wordpiece_tokenize(m, text):
         m = build_wordpiece(["[UNK]", "hello", "world", "##s"], "[UNK]", "##", 100)
         print(f"{wordpiece_tokenize(m, \"hellos\")} {wordpiece_tokenize(m, \"xyz\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [{ id: 1, value: "hello", start: 0, end: 5 }, { id: 3, value: "##s", start: 5, end: 6 }] [{ id: 0, value: "[UNK]", start: 0, end: 3 }]
@@ -227,7 +247,11 @@ def build_unigram(tokens, scores, unk_id, byte_fallback):
         u = build_unigram(["<unk>", "un", "##believable"], [0.0, -2.0, -3.0], 0, False)
         print(f"{u.unk_id} {u.min_score} {u.byte_fallback}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 -3.0 false
@@ -247,7 +271,11 @@ def unigram_tokenize(m, text):
         u = build_unigram(["<unk>", "un", "##believable"], [0.0, -2.0, -3.0], 0, False)
         print(f"{unigram_tokenize(u, \"unbelievable\")} {unigram_tokenize(u, \"zzz\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [{ id: 0, value: "unbelievable", start: 0, end: 12 }] [{ id: 0, value: "zzz", start: 0, end: 3 }]
@@ -314,7 +342,11 @@ def unigram_encode(m, text):
         u = build_unigram(["<unk>", "un", "##believable"], [0.0, -2.0, -3.0], 0, False)
         print(f"{unigram_encode(u, \"unbelievable\")} {unigram_encode(u, \"zzz\")} {unigram_encode(u, \"\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["unbelievable"] ["zzz"] []
@@ -401,7 +433,11 @@ def build_wordlevel(vocab, unk_token):
         w = build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
         print(f"{w.unk_token} {mapGet(w.token_to_id, \"world\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [UNK] Success(2)
@@ -420,7 +456,11 @@ def wordlevel_tokenize(m, text):
         w = build_wordlevel(["[UNK]", "hello", "world"], "[UNK]")
         print(f"{wordlevel_tokenize(w, \"hello\")} {wordlevel_tokenize(w, \"nope\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [{ id: 1, value: "hello", start: 0, end: 5 }] [{ id: 0, value: "[UNK]", start: 0, end: 4 }]
@@ -477,7 +517,11 @@ def build_bpe(byte_ids, merge_left, merge_right, merge_ids) -> Result[BpeModel, 
         good = build_bpe(byte_ids, [Unicode.cps_text([288])], ["t"], [256])
         print(f"{size(good)} {size(build_bpe([1, 2], [], [], []))} {size(build_bpe(byte_ids, [\"é\"], [\"t\"], [256]))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     257 entries error: a byte-level vocabulary needs 256 byte ids, got 2 257 entries
@@ -535,7 +579,11 @@ def bpe_tokenize(m, text) -> Result[list[Token], str]:
             case Failure(error=m):
                 print(f"error: {m}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([{ id: 256, value: "Ġt", start: 0, end: 2 }]) Success([{ id: 104, value: "h", start: 0, end: 1 }, { id: 105, value: "i", start: 1, end: 2 }]) Success([{ id: 233, value: "é", start: 0, end: 1 }])

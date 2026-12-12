@@ -33,7 +33,11 @@ def empty_norm():
     def show():
         print(empty_norm())
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { chars: [], starts: [], ends: [] }
@@ -50,7 +54,11 @@ def append_norm(cur, cp, s, e):
     def show():
         print(append_norm(empty_norm(), 65, 0, 1))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { chars: [65], starts: [0], ends: [1] }
@@ -67,7 +75,11 @@ def char_at(n, i):
     def show():
         print(f"{char_at(norm_of(\"ab\"), 1)} {char_at(norm_of(\"ab\"), 9)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     98 0
@@ -84,7 +96,11 @@ def start_at(n, i):
     def show():
         print(f"{start_at(norm_of(\"ab\"), 1)} {start_at(norm_of(\"ab\"), 9)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 0
@@ -101,7 +117,11 @@ def end_at(n, i):
     def show():
         print(f"{end_at(norm_of(\"ab\"), 0)} {end_at(norm_of(\"ab\"), 1)} {end_at(norm_of(\"ab\"), 9)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1 2 0
@@ -120,7 +140,11 @@ def norm_of(s):
     def show():
         print(norm_of("hé"))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { chars: [104, 233], starts: [0, 1], ends: [1, 3] }
@@ -144,7 +168,11 @@ def norm_text(n):
     def show():
         print(f"[{norm_text(norm_of(\"hé\"))}] [{norm_text(empty_norm())}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hé] []
@@ -177,7 +205,11 @@ def norm_each(n, step):
         lower = norm_each(n, lambda acc, i: append_norm(acc, char_at(n, i) + 32, start_at(n, i), end_at(n, i)))
         print(lower)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { chars: [129, 130], starts: [0, 1], ends: [1, 2] }
@@ -241,7 +273,11 @@ def replace_space(n, replacement):
     def show():
         print(f"[{norm_text(replace_space(norm_of(\"a b\"), 9601))}] [{norm_text(replace_space(norm_of(\"ab\"), 9601))}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [a▁b] [ab]
@@ -259,7 +295,11 @@ def prepend_cp(n, cp):
     def show():
         print(f"{prepend_cp(norm_of(\"hi\"), 32)} {prepend_cp(empty_norm(), 32)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { chars: [32, 104, 105], starts: [0, 0, 1], ends: [1, 1, 2] } { chars: [], starts: [], ends: [] }
@@ -283,7 +323,11 @@ def bert_normalize(text, clean, handle, strip, lower):
         b = bert_normalize("a中b", False, True, False, False)
         print(f"[{norm_text(a)}] [{norm_text(b)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [hello  world] [a 中 b]
@@ -312,7 +356,11 @@ def nfc_normalize(n) -> Norm:
     def show():
         print(nfc_normalize(norm_of(Unicode.cps_text([101, 769]))))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     { chars: [233], starts: [0], ends: [1] }

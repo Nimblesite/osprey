@@ -64,7 +64,11 @@ def run(prog, cps, n, start, endpos):
                 print(f"{hit} | {short} | {elsewhere}")
             case Failure(error=message):
                 print(message)
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ends at 2 saves [-1, -1, 0, 1] lastindex 1 | no match | no match

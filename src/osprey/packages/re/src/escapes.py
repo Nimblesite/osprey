@@ -26,7 +26,11 @@ def cat_frag(code):
     def show():
         one = cat_frag(1)
         print(f"{one.op} {one.a} {one.b} {toString(one.ranges)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     class 0 0 [[1, 0, 0]]
@@ -46,7 +50,11 @@ def lit_frag(cp, flags):
         exact = lit_frag(97, 0)
         folded = lit_frag(97, Program.I_BIT)
         print(f"{exact.op} {exact.a} {exact.b} {toString(exact.ranges)} | {folded.op} {folded.a} {folded.b} {toString(folded.ranges)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     lit 97 0 [] | class 0 1 [[0, 97, 97]]
@@ -85,7 +93,11 @@ def parse_escape(cps, i, n, flags, gs):
         missing = described(parse_escape(Unicode.code_points("(a)\\\\2"), 3, 6, 0, gs), shown)
         dangling = described(parse_escape(Unicode.code_points("a\\\\"), 1, 2, 0, gs), shown)
         print(f"{digit}\\n{boundary}\\n{again}\\n{missing}\\n{dangling}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     class 0 0 next 2

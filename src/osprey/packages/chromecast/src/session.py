@@ -25,7 +25,11 @@ QUIET_MS = 10000
     ```osprey
     def show():
         print(f"a device silent for {QUIET_MS} ms is sent a PING")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     a device silent for 10000 ms is sent a PING
@@ -91,7 +95,11 @@ def write(session, dst, ns, payload) -> Result[None, str]:
         sent = outcome(recording(lambda: write(session, "receiver-0", "tp.connection", Protocol.connect())), written)
         refused = outcome(refusing(lambda: write(session, "receiver-0", "tp.connection", Protocol.connect())), written)
         print(f"{sent}\\n{refused}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     handle 1 is sent {"type": "CONNECT"}
@@ -139,7 +147,11 @@ def open(host, port) -> Result[Session, str]:
         opened = outcome(reachable(lambda: open("192.168.1.20", 8009)), shown)
         refused = outcome(refusing(lambda: open("192.168.1.20", 8009)), shown)
         print(f"{opened}\\n{refused}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     dialing 192.168.1.20:8009
@@ -266,7 +278,11 @@ def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
         heard = outcome(talking(lambda: receive(session, 1000)), shown)
         lost = outcome(hung_up(lambda: receive(session, 1000)), shown)
         print(f"{heard}\\n{lost}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok [urn:x-cast:com.google.cast.receiver] {"requestId":1,"status":{"applications":[{"appId":"CC1AD845","displayName":"Default Media Receiver","sessionId":"7E0C-1F2A","transportId":"web-7"}],"volume":{"level":0.35,"muted":false}},"type":"RECEIVER_STATUS"}
@@ -348,7 +364,11 @@ def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
         silent = outcome(quiet(lambda: poll(session, 16)), listed)
         lost = outcome(hung_up(lambda: poll(session, 16)), listed)
         print(f"{silent}\\n{lost}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok []
@@ -379,7 +399,11 @@ def close(session):
         closed = lab(lambda: close(Session(handle=1)))
         stale = lab(lambda: close(Session(handle=0)))
         print(f"{closed} {stale}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0 -1

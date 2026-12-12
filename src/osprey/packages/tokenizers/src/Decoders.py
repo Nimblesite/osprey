@@ -59,7 +59,11 @@ def wordpiece_decode(tokens, prefix, cleanup):
     def show():
         print(f"[{wordpiece_decode([\"un\", \"##believable\"], \"##\", False)}] [{wordpiece_decode([\"do\", \"n't\"], \"##\", True)}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [unbelievable] [don't]
@@ -78,7 +82,11 @@ def metaspace_decode_chain(tokens, replacement, scheme):
         tokens = ["▁hello", "▁world"]
         print(f"{metaspace_decode_chain(tokens, 9601, 0)} {metaspace_decode_chain(tokens, 9601, 2)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["hello", " world"] [" hello", " world"]
@@ -112,7 +120,11 @@ def byte_fallback_decode_chain(tokens):
     def show():
         print(byte_fallback_decode_chain(["<0x68>", "<0xC3>", "<0xA9>", "x", "<0xC3>"]))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ["hé", "x", "�"]
@@ -230,7 +242,11 @@ def utf8_decode(bytes, i, acc) -> Result[str, str]:
     def show():
         print(f"{utf8_decode([104, 195], 0, \"\")} {utf8_decode([104, 195, 169], 0, \"\")} {utf8_decode([195, 169], 0, \"h\")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Failure(bad utf8 at byte 1) Success(hé) Success(hé)
@@ -290,7 +306,11 @@ def bytelevel_decode(tokens) -> Result[str, str]:
         space = Unicode.cps_text([288])
         print(f"[{bytelevel_decode([space + \"hello\", space + \"world\"])}] {bytelevel_decode([Unicode.cps_text([326])])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [Success( hello world)] Failure(character 326 is not a byte-level symbol)

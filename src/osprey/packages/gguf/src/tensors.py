@@ -83,7 +83,11 @@ def of(data, offs, count, swapped, alignment, file_size):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     gguf: tensor `w` data is truncated at offset 64
@@ -198,7 +202,11 @@ def alignment_of(fields):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(32)

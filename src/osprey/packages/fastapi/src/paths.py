@@ -9,7 +9,7 @@ NO_MATCH = 'Path does not match'
 """The refusal of a path that leaves segments over or contradicts the pattern."""
 
 def name_of(segment):
-    return B.mapped(checkedSub(len(segment), 2), lambda size: take(drop(segment, 1), size))
+    return B.mapped(mapError(checkedSub(len(segment), 2), lambda e: toString(e)), lambda size: take(drop(segment, 1), size))
 
 
 def parameter(segment):

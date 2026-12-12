@@ -27,7 +27,11 @@ def byte_hex(b):
     def show():
         print(f"{byte_hex(10)} {byte_hex(255)} {byte_hex(256)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0a ff 00
@@ -59,7 +63,11 @@ def of_text(s):
     def show():
         print(f"[{of_text("Aé☕")}] [{of_text("")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [41c3a9e29895] []
@@ -76,7 +84,11 @@ def byte_at(hex, i):
     def show():
         print(f"{byte_at("00ff7f", 1)} {byte_at("00FF", 1)} {byte_at("00ff", 5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     255 255 0
@@ -96,7 +108,11 @@ def byte_count(hex):
     def show():
         print(f"{byte_count("c3a9")} {byte_count("")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 0
@@ -153,7 +169,11 @@ def code_points(s):
     def show():
         print(toString(code_points("Aé☕")))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [65, 233, 9749]
@@ -170,7 +190,11 @@ def to_text(hex):
     def show():
         print(f"[{to_text("48690a")}] [{to_text(of_text("héllo"))}] [{to_text("")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [Hi

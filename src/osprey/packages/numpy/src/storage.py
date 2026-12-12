@@ -39,7 +39,11 @@ class Buffer[B]:
             squares = Storage.built(perform(Storage.Buffer.build(4, lambda i: toFloat(i) * toFloat(i))))
             print(f"{Storage.lower(squares)} {perform(Storage.Buffer.build(-1, lambda _i: 0.0))}")
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         [0.0, 1.0, 4.0, 9.0] Failure(Storage.Buffer.build: a negative element count)
@@ -58,7 +62,11 @@ class Buffer[B]:
             b = Storage.lift([4.0, 5.0, 6.0])
             print(f"{perform(Storage.Buffer.get(b, 1))} {perform(Storage.Buffer.get(b, 0))}")
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         5.0 4.0
@@ -76,7 +84,11 @@ class Buffer[B]:
         def work():
             print(f"{perform(Storage.Buffer.length(Storage.lift([1.0, 2.0, 3.0])))} {perform(Storage.Buffer.length(Storage.lift([])))}")
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         3 0
@@ -94,7 +106,11 @@ class Buffer[B]:
         def work():
             print(f"{perform(Storage.Buffer.zip_with(Storage.lift([1.0, 2.0]), Storage.lift([10.0, 20.0]), Storage.add_f))} {perform(Storage.Buffer.zip_with(Storage.lift([1.0, 2.0]), Storage.lift([10.0, 20.0, 30.0]), Storage.mul_f))}")
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         Success([11.0, 22.0]) Success([10.0, 40.0])
@@ -112,7 +128,11 @@ class Buffer[B]:
         def work():
             print(f"{perform(Storage.Buffer.reduce(Storage.lift([1.0, 2.0, 3.0, 4.0]), 0.0, Storage.add_f))} {perform(Storage.Buffer.reduce(Storage.lift([1.0, 2.0, 3.0, 4.0]), 1.0, Storage.mul_f))}")
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         Success(10.0) Success(24.0)
@@ -131,7 +151,11 @@ class Buffer[B]:
             a = Storage.lift([1.0, 2.0, 3.0, 4.0])
             print(f"{perform(Storage.Buffer.mat_mul(a, Storage.lift([5.0, 6.0, 7.0, 8.0]), 2, 2, 2))} {perform(Storage.Buffer.mat_mul(Storage.lift([1.0, 2.0, 3.0]), a, 2, 2, 2))}")
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         Success([19.0, 22.0, 43.0, 50.0]) Failure(gpuMatMul: left operand: has 3 elements, the stated shape needs 4)
@@ -149,7 +173,11 @@ class Buffer[B]:
         def work():
             print(perform(Storage.Buffer.from_list([1.5, 2.5])))
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         Success([1.5, 2.5])
@@ -167,7 +195,11 @@ class Buffer[B]:
         def work():
             print(perform(Storage.Buffer.to_list(Storage.lift([1.5, 2.5]))))
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         Success([1.5, 2.5])
@@ -185,7 +217,11 @@ class Buffer[B]:
         def work():
             print(perform(Storage.Buffer.device()))
 
-        wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+        match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+            case Success(_):
+                pass
+            case Failure(error=e):
+                print(e)
         ```
         ```output
         host
@@ -209,7 +245,11 @@ def built(result):
     def work():
         print(f"{Errors.checked_values(lambda: Storage.lower(Storage.built(Success(value=[1.0, 2.0]))))} {Errors.checked_values(lambda: Storage.lower(Storage.built(Failure(error="upload failed"))))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([1.0, 2.0]) Failure(upload failed)
@@ -237,7 +277,11 @@ def reduced(result):
     def work():
         print(f"{Errors.checked_float(lambda: Storage.reduced(Success(value=2.5)))} {Errors.checked_float(lambda: Storage.reduced(Failure(error="kernel failed")))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(2.5) Failure(kernel failed)
@@ -263,7 +307,11 @@ def at(buffer, index):
         b = Storage.lift([4.0, 5.0, 6.0])
         print(f"{Storage.at(b, 1)} {Storage.at(b, 2)}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     5.0 6.0
@@ -283,7 +331,11 @@ def length_of(buffer):
     def work():
         print(f"{Storage.length_of(Storage.lift([1.0, 2.0, 3.0]))} {Storage.length_of(Storage.lift([]))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 0
@@ -305,7 +357,11 @@ def lift(values):
         b = Storage.lift([4.0, 5.0, 6.0])
         print(f"{Storage.length_of(b)} {Storage.lower(b)} {Storage.length_of(Storage.lift([]))}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3 [4.0, 5.0, 6.0] 0
@@ -325,7 +381,11 @@ def lower(buffer):
     def work():
         print(Storage.lower(Storage.lift([1.5, 2.5])))
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [1.5, 2.5]
@@ -350,7 +410,11 @@ def add_f(a, b):
     def work():
         print(f"{Storage.add_f(1.0, 2.0)} {Storage.add_f(-1.5, 0.5)}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     3.0 -1.0
@@ -370,7 +434,11 @@ def mul_f(a, b):
     def work():
         print(f"{Storage.mul_f(3.0, 4.0)} {Storage.mul_f(-1.0, 0.5)}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     12.0 -0.5
@@ -390,7 +458,11 @@ def max_f(a, b):
     def work():
         print(f"{Storage.max_f(1.0, 2.0)} {Storage.max_f(2.0, 1.0)} {Storage.max_f(Storage.not_a_number(), 2.0)}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2.0 2.0 nan
@@ -410,7 +482,11 @@ def min_f(a, b):
     def work():
         print(f"{Storage.min_f(1.0, 2.0)} {Storage.min_f(2.0, 1.0)} {Storage.min_f(2.0, Storage.not_a_number())}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1.0 1.0 nan
@@ -430,7 +506,11 @@ def infinity():
     def work():
         print(f"{Storage.infinity()} {Storage.infinity() > 1.0e308}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     inf true
@@ -451,7 +531,11 @@ def not_a_number():
         nan = Storage.not_a_number()
         print(f"{nan} {nan == nan}")
 
-    wrappingArithmetic(lambda: print(Host.on_host(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     nan false

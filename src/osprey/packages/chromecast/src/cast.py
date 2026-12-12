@@ -103,7 +103,11 @@ def cast(device, path, report: Callable[[str], None]) -> Result[str, str]:
         dropped = outcome(hung_up(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)
         refused = outcome(unreachable(lambda: cast(tv, "/Users/me/Music/Blue Monday.mp3", lines)), shown)
         print(f"{dropped}\\n{refused}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     error device closed the connection
@@ -214,7 +218,11 @@ def status(device) -> Result[str, str]:
         level = outcome(talking(lambda: status(tv)), same)
         refused = outcome(refusing(lambda: status(tv)), same)
         print(f"{level}\\n{refused}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok 0.35
@@ -319,7 +327,11 @@ def stop_all(device) -> Result[list[str], str]:
         stopped = outcome(talking(lambda: stop_all(tv)), listed)
         refused = outcome(refusing(lambda: stop_all(tv)), listed)
         print(f"{stopped}\\n{refused}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     the device gets {"type": "CONNECT"}

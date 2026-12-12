@@ -36,7 +36,11 @@ def collect(items, convert, i, acc):
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     a! b!
@@ -74,7 +78,11 @@ def ty(attr) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     (.struct [(.int 64), .ptr])
@@ -125,7 +133,11 @@ def reg(scope, name) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     1
@@ -150,7 +162,11 @@ def regs(scope, names) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [2, 0]
@@ -179,7 +195,11 @@ def block(scope, name) -> Result[str, str]:
             case Failure(error=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     0

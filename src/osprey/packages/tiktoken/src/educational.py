@@ -35,7 +35,11 @@ def simple(pattern, mergeable_ranks):
         enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
         print(f"{enc.name} {enc.n_vocab} {len(enc.special_tokens)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     simple 257 0
@@ -55,7 +59,11 @@ def bpe_encode(mergeable_ranks, piece) -> Result[list[int], str]:
         ranks = Bpe.ranks_with_merges([[104, 105]])
         print(f"{Educational.bpe_encode(ranks, [104, 105, 33])} {Educational.bpe_encode(ranks, [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([256, 33]) Success([])
@@ -75,7 +83,11 @@ def encode(enc, text) -> Result[list[int], str]:
         enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
         print(f"{Educational.encode(enc, "hi!")} {Educational.encode(enc, "")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([256, 33]) Success([])
@@ -95,7 +107,11 @@ def decode_bytes(enc, tokens):
         enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
         print(f"{Educational.decode_bytes(enc, [256])} {Educational.decode_bytes(enc, [999])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([104, 105]) Failure(Invalid token for decoding: 999)
@@ -115,7 +131,11 @@ def decode(enc, tokens):
         enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
         print(f"{Educational.decode(enc, [256, 33])} {Educational.decode(enc, [255])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success(hi!) Success(�)
@@ -135,7 +155,11 @@ def decode_tokens_bytes(enc, tokens):
         enc = Educational.simple(Pattern.Gpt2(), Bpe.ranks_with_merges([[104, 105]]))
         print(f"{Educational.decode_tokens_bytes(enc, [256, 33])} {Educational.decode_tokens_bytes(enc, [])}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     Success([[104, 105], [33]]) Success([])
@@ -162,7 +186,11 @@ def train(data, vocab_size, pattern):
         trained = Educational.train("hi hi", 257, Pattern.Gpt2())
         print(f"{show_train(trained)} {show_train(Educational.train("hi", 255, Pattern.Gpt2()))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     simple [[104, 105]] error: vocab_size must be at least 256, so we can encode all bytes
@@ -194,7 +222,11 @@ def bpe_train(data, vocab_size, pattern):
         small = Educational.bpe_train("hi", 255, Pattern.Gpt2())
         print(f"{show_size(trained)} {show_size(small)} {show_size(Educational.bpe_train("ab", 258, Pattern.Gpt2()))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     vocab 257 error: vocab_size must be at least 256, so we can encode all bytes error: no pairs left to merge before the vocabulary filled

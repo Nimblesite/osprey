@@ -32,7 +32,11 @@ def is_alpha(cp):
     ```osprey
     def show():
         print(f"{is_alpha(65)} {is_alpha(122)} {is_alpha(48)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -48,7 +52,11 @@ def flag_bit(ch):
     ```osprey
     def show():
         print(f"{flag_bit(105)} {flag_bit(109)} {flag_bit(115)} {flag_bit(120)} {flag_bit(97)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     2 8 16 64 0
@@ -99,7 +107,11 @@ def parse_flag_group(cps, i, n):
         scoped_group = outcome(parse_flag_group(Unicode.code_points("(?i-m:x)"), 0, 7), shown)
         unknown = outcome(parse_flag_group(Unicode.code_points("(?a)"), 0, 4), shown)
         print(f"{whole}\\n{scoped_group}\\n{unknown}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     ok global add=2 dele=0 next=4
@@ -160,7 +172,11 @@ def scan_global_flags(cps, i, n, flags):
         leading = scan_global_flags(Unicode.code_points("(?i)(?m)ab"), 0, 10, 0)
         later = scan_global_flags(Unicode.code_points("a(?i)"), 0, 5, 0)
         print(f"{toString(leading)} {toString(later)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     [10, 8] [0, 0]

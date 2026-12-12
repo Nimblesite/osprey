@@ -127,16 +127,14 @@ fn writeChildren<M>(root, children: List<Element<M>>, tag) = match children {
 }
 
 // Commits `element` as the frame under `root` (0 for top-level windows, or a panel handle).
-fn renderInto<M>(root, element: Element<M>) = {
-    handle Arith {
-        overflow _op _lhs _rhs wrapped => wrapped
-        divideByZero _op _lhs => 0.0
-        remainderByZero _lhs => 0
-    }
+fn renderInto<M>(root, element: Element<M>) = match try {
     let _ = ferro_frame_begin()
     let _ = writeElement(root: root, element: element, tag: 1)
     let status = ferro_frame_commit(root: root)
     if toInt(status) == 0 { Success { value: "ok" } } else { failure() }
+} {
+    Success { value } => value
+    Failure { error } => Failure { error: "arithmetic fault: ${error.kind}" }
 }
 
 // Commits `window` (a window element) as the frame of the application: shown the first time,
@@ -177,16 +175,12 @@ fn seekChildren<M>(children: List<Element<M>>, target, tag) = match children {
 }
 
 // The message of the event attribute with the tag `tag` in `view`.
-fn messageAt<M>(view, tag) = {
-    handle Arith {
-        overflow _op _lhs _rhs wrapped => wrapped
-        divideByZero _op _lhs => 0.0
-        remainderByZero _lhs => 0
-    }
-    match seekElement(element: view, target: tag, tag: 1) {
+fn messageAt<M>(view, tag) = match try seekElement(element: view, target: tag, tag: 1) {
+    Success { value } => match value {
         SeekFound { seekMessage } => Success { value: seekMessage }
         SeekNext { seekTag: _ } => Failure { error: "no event attribute has the tag ${tag}" }
     }
+    Failure { error } => Failure { error: "arithmetic fault: ${error.kind}" }
 }
 
 // ---- driving an interface from a script -----------------------------------------------------

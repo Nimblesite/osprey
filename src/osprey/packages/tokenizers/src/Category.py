@@ -25,7 +25,11 @@ LETTER_RANGES = [65, 90, 97, 122, 170, 170, 181, 181, 186, 186, 192, 214, 216, 2
 def show():
     print(f"{len(LETTER_RANGES) // 2} unwrap_or(listGet(LETTER_RANGES, 0), 0)-unwrap_or(listGet(LETTER_RANGES, 1), 0) is_letter(233)")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 677 unwrap_or(listGet(LETTER_RANGES, 0), 0)-unwrap_or(listGet(LETTER_RANGES, 1), 0) is_letter(233)
@@ -40,7 +44,11 @@ MARK_RANGES = [768, 879, 1155, 1161, 1425, 1469, 1471, 1471, 1473, 1474, 1476, 1
 def show():
     print(f"{len(MARK_RANGES) // 2} unwrap_or(listGet(MARK_RANGES, 0), 0)-unwrap_or(listGet(MARK_RANGES, 1), 0) is_mark(768)")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 321 unwrap_or(listGet(MARK_RANGES, 0), 0)-unwrap_or(listGet(MARK_RANGES, 1), 0) is_mark(768)
@@ -55,7 +63,11 @@ NUMBER_RANGES = [48, 57, 178, 179, 185, 185, 188, 190, 1632, 1641, 1776, 1785, 1
 def show():
     print(f"{len(NUMBER_RANGES) // 2} unwrap_or(listGet(NUMBER_RANGES, 0), 0)-unwrap_or(listGet(NUMBER_RANGES, 1), 0) is_number(178)")
 
-wrappingArithmetic(show)
+match attempt(show):
+    case Success(_):
+        pass
+    case Failure(error=e):
+        print(e)
 ```
 ```output
 144 unwrap_or(listGet(NUMBER_RANGES, 0), 0)-unwrap_or(listGet(NUMBER_RANGES, 1), 0) is_number(178)
@@ -70,7 +82,11 @@ def is_letter(cp):
     def show():
         print(f"{is_letter(65)} {is_letter(233)} {is_letter(48)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
@@ -86,7 +102,11 @@ def is_mark(cp):
     def show():
         print(f"{is_mark(768)} {is_mark(65)} {is_mark(233)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true false false
@@ -102,7 +122,11 @@ def is_number(cp):
     def show():
         print(f"{is_number(48)} {is_number(178)} {is_number(65)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
     ```
     ```output
     true true false
