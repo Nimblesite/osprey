@@ -69,6 +69,7 @@ mod reachability;
 pub(crate) use data_shapes::data_types;
 mod bounded;
 mod invocation_depth;
+mod knots;
 mod recursion;
 mod scope_values;
 mod termination;
@@ -289,6 +290,8 @@ struct Index<'a> {
     deferred_errors: RefCell<BTreeMap<(u32, u32, String), TypeError>>,
     /// Recursive functions whose termination is unproved: they carry `div`.
     diverging: BTreeSet<usize>,
+    /// `mut` cells some assignment gives a lambda: Landin's knot ([`knots`]).
+    knot_cells: BTreeSet<String>,
 }
 
 #[derive(Clone)]

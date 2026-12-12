@@ -292,3 +292,59 @@ fn forwardedDiv() = {
     armWith(fn() => spin(1))
     wrapAdd(untimedRun(fn() => spin(1)), timedRun(fn() => spin(1)))
 }
+
+// Landin's knot through mutation (OF-12): a handler arm reassigns a `mut`
+// cell to a lambda that calls the cell, so no named function recurses.
+// `tieKnot` runs it under an untimed `spawn`, `knotFinally` in a `finally`
+// clause and `knotRelay` through a second lambda `relay` that reads the cell.
+// `steady` gives its cell a lambda that captures nothing, so it is accepted.
+effect Step { step: fn() -> int }
+
+fn tieKnot() -> int = {
+    mut f = fn() => 0
+    handle Step {
+        step => {
+            f = fn() => f()
+            0
+        }
+    }
+    let _ = perform Step.step()
+    f()
+}
+
+fn knotRelay() -> int = {
+    mut f = fn() => 0
+    let relay = fn() => f()
+    handle Step {
+        step => {
+            f = fn() => relay()
+            0
+        }
+    }
+    let _ = perform Step.step()
+    f()
+}
+
+fn steady() -> int = {
+    mut f = fn() => 0
+    handle Step {
+        step => {
+            f = fn() => 1
+            0
+        }
+    }
+    let _ = perform Step.step()
+    f()
+}
+
+fn knotFinally() = {
+    handle Note {
+        note line => print(line)
+        finally => print("closed ${toString(tieKnot())}")
+    }
+    perform Note.note("knot")
+}
+
+fn knotted() = await(spawn tieKnot())
+fn relayed() = await(spawn knotRelay())
+fn settled() = await(spawn steady())

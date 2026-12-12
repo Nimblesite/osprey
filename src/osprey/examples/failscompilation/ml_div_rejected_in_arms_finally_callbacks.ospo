@@ -170,3 +170,50 @@ forwardedDiv () =
     closedWith (\() => spin 1)
     armWith (\() => spin 1)
     wrapAdd (untimedRun (\() => spin 1)) (timedRun (\() => spin 1))
+
+(** Landin's knot through mutation (OF-12): a handler arm reassigns a `mut`
+    cell to a lambda that calls the cell, so no named function recurses.
+    `tieKnot` runs it under an untimed `spawn`, `knotFinally` in a `finally`
+    clause and `knotRelay` through a second lambda `relay` that reads the
+    cell. `steady` gives its cell a lambda that captures nothing, so it is
+    accepted. *)
+effect Step
+    step : Unit => int
+
+tieKnot () =
+    mut f = \() => 0
+    handle Step
+        step =>
+            f := \() => f ()
+            0
+    _ = perform Step.step ()
+    f ()
+
+knotRelay () =
+    mut f = \() => 0
+    relay = \() => f ()
+    handle Step
+        step =>
+            f := \() => relay ()
+            0
+    _ = perform Step.step ()
+    f ()
+
+steady () =
+    mut f = \() => 0
+    handle Step
+        step =>
+            f := \() => 1
+            0
+    _ = perform Step.step ()
+    f ()
+
+knotFinally () =
+    handle Note
+        note line => print line
+        finally => print "closed ${toString (tieKnot ())}"
+    perform Note.note "knot"
+
+knotted () = await (spawn (tieKnot ()))
+relayed () = await (spawn (knotRelay ()))
+settled () = await (spawn (steady ()))

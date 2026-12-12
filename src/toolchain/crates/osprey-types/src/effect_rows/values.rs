@@ -249,7 +249,8 @@ impl Analyzer<'_> {
             } => {
                 let names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
                 let mut local = env.enter_lambda(&names);
-                let (summary, returned) = self.lambda_body_model(body, scope, &mut local);
+                let (mut summary, returned) = self.lambda_body_model(body, scope, &mut local);
+                summary.diverges |= super::knots::captures_cell(expression, &self.index.knot_cells);
                 let returned = returned.map(Box::new);
                 Some(Value::from_callable(Callable::Known(Box::new(
                     KnownCallable {
