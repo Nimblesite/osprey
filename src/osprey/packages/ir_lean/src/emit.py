@@ -23,11 +23,13 @@ class Fn:
 
 
 class Symbols:
-    """A module's defined functions, its callable declarations, and the number
-    each symbol has in the Lean module."""
+    """A module's defined functions, its callable declarations, its globals,
+    and the number each symbol has in the Lean module."""
     fns: list[Fn]
     decls: list[Fn]
+    globs: list[Fn]
     funcs: dict[str, int]
+    globals: dict[str, int]
 
 
 def sym_name(op):
@@ -75,12 +77,12 @@ def const_of(op, consts):
 
 def scope_block(scope, blk):
     """`scope` after block `blk`: the block, its arguments and its operations' results."""
-    return Types.Scope(values=foldList(blk.ops, numbered(blk.args, scope.values), lambda acc, op: numbered(op.results, acc)), consts=foldList(blk.ops, scope.consts, lambda acc, op: const_of(op, acc)), blocks=mapSet(scope.blocks, blk.name, len(scope.blocks)), funcs=scope.funcs)
+    return Types.Scope(values=foldList(blk.ops, numbered(blk.args, scope.values), lambda acc, op: numbered(op.results, acc)), consts=foldList(blk.ops, scope.consts, lambda acc, op: const_of(op, acc)), blocks=mapSet(scope.blocks, blk.name, len(scope.blocks)), funcs=scope.funcs, globals=scope.globals)
 
 
-def scope_of(op, funcs):
+def scope_of(op, funcs, globals):
     """Everything the function `op` can name."""
-    return foldList(body_blocks(op), Types.Scope(values={}, consts={}, blocks={}, funcs=funcs), scope_block)
+    return foldList(body_blocks(op), Types.Scope(values={}, consts={}, blocks={}, funcs=funcs, globals=globals), scope_block)
 
 
 def located(op, translated) -> Result[str, str]:
@@ -130,9 +132,9 @@ def block_text(scope, blk):
             return Failure(error=f"block {blk.name} is empty")
 
 
-def function_text(fn, funcs):
+def function_text(fn, funcs, globals):
     """One function as a Lean `Func`."""
-    scope = scope_of(fn.op, funcs)
+    scope = scope_of(fn.op, funcs, globals)
     return andThen(Types.collect(body_blocks(fn.op), lambda blk: block_text(scope, blk), 0, []), lambda blocks: Success(value="⟨[\n  " + join(blocks, ",\n  ") + "]⟩"))
 
 
@@ -141,12 +143,12 @@ def selected(fn, wanted):
     return isEmpty(wanted) or foldList(wanted, False, lambda hit, prefix: hit or startsWith(fn.name, prefix))
 
 
-def definition(fn, funcs, wanted):
+def definition(fn, funcs, globals, wanted):
     """The Lean definition of `fn`: its body, or the empty function with the reason."""
     if not selected(fn, wanted):
         return f"-- @{fn.name}: not requested\ndef fn{fn.index} : Func := ⟨[]⟩"
     else:
-        match function_text(fn, funcs):
+        match function_text(fn, funcs, globals):
             case Success(value=text):
                 return f"/-- `@{fn.name}` -/\ndef fn{fn.index} : Func := {text}"
             case Failure(error=message):
@@ -196,12 +198,24 @@ def declared(op):
     return op.name == "llvm.func" and isEmpty(body_blocks(op)) and not listContains(Ops.EXTERNS, sym_name(op))
 
 
+def is_global(op):
+    """Whether `op` is a named `llvm.mlir.global`."""
+    return op.name == "llvm.mlir.global" and sym_name(op) != ""
+
+
+def numbered_globals(ops):
+    """Each module global assigned a distinct 64KiB-spaced non-null rodata address."""
+    return foldList(ops, [], lambda acc, op: listAppend(acc, Fn(name=sym_name(op), op=op, index=wrapMul(wrapAdd(len(acc), 1), 65536))))
+
+
 def symbols(module, allow_declared):
-    """The defined functions, the callable declarations, and every symbol's number."""
+    """The defined functions, callable declarations, globals, and their numbers."""
     fns = numbered_fns(module_funcs(module, defined), 0)
     decls = numbered_fns(module_funcs(module, declared), len(fns)) if allow_declared else []
+    globs = numbered_globals(module_funcs(module, is_global))
     funcs = foldList(listConcat(fns, decls), {}, lambda acc, fn: mapSet(acc, fn.name, fn.index))
-    return Symbols(fns=fns, decls=decls, funcs=funcs)
+    globals = foldList(globs, {}, lambda acc, g: mapSet(acc, g.name, g.index))
+    return Symbols(fns=fns, decls=decls, globs=globs, funcs=funcs, globals=globals)
 
 
 def instructions(fn):
@@ -210,10 +224,10 @@ def instructions(fn):
     return foldList(body_blocks(fn.op), 0, lambda n, blk: wrapAdd(n, len(filterList(blk.ops, lambda op: not startsWith(op.name, "llvm.mlir.")))))
 
 
-def coverage_row(fns, funcs, wanted, fn):
+def coverage_row(fns, funcs, globals, wanted, fn):
     """`IR-LEAN-COVERAGE`, the instruction count, 1 when translated else 0, the
     symbol, and the signature name when the function has one, tab-separated."""
-    done = "1" if translated(definition(fn, funcs, wanted)) else "0"
+    done = "1" if translated(definition(fn, funcs, globals, wanted)) else "0"
     sig = signature(fn) if signature_named(fns, fn) else ""
     return f"IR-LEAN-COVERAGE\t{instructions(fn)}\t{done}\t{fn.name}\t{sig}"
 
@@ -248,7 +262,7 @@ def coverage(source, wanted, allow_declared) -> Result[str, str]:
 
 def coverage_rows(syms, wanted):
     """Every defined function's coverage row, one per line."""
-    return join(mapList(syms.fns, lambda fn: coverage_row(syms.fns, syms.funcs, wanted, fn)), "\n")
+    return join(mapList(syms.fns, lambda fn: coverage_row(syms.fns, syms.funcs, syms.globals, wanted, fn)), "\n")
 
 
 def lean_module(source, namespace, wanted, allow_declared) -> Result[str, str]:
@@ -293,9 +307,11 @@ def lean_text(syms, namespace, wanted):
     """The Lean source for the module whose symbols are `syms`."""
     fns = syms.fns
     decls = syms.decls
+    globs = syms.globs
     funcs = syms.funcs
-    defs = mapList(fns, lambda fn: definition(fn, funcs, wanted))
+    defs = mapList(fns, lambda fn: definition(fn, funcs, syms.globals, wanted))
     listed = join(mapList(fns, lambda fn: f"fn{fn.index}"), ", ")
     decl_names = join(mapList(decls, lambda fn: f"def «{fn.name}» : Nat := {fn.index}"), "\n")
-    names = index_names(fns) + ("" if isEmpty(decls) else "\n" + decl_names)
+    glob_names = join(mapList(globs, lambda g: f"abbrev «global:{g.name}» : Int := {g.index}"), "\n")
+    names = index_names(fns) + ("" if isEmpty(decls) else "\n" + decl_names) + ("" if isEmpty(globs) else "\n" + glob_names)
     return f"import LlvmSubset\n/-! Generated by ir_lean. Translated {len(filterList(defs, translated))} of {len(fns)} defined functions. -/\nnamespace {namespace}\nopen LlvmSubset\n\n" + join(defs, "\n\n") + f"\n\ndef module : Module := ⟨[{listed}]⟩\n\n" + names + f"\n\nend {namespace}\n"

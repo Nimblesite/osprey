@@ -28,7 +28,7 @@ inductive CastOp where
   deriving Repr
 
 inductive BinOp where
-  | add | sub | mul | and | or | xor | shl | smax | sdiv
+  | add | sub | mul | and | or | xor | shl | lshr | ashr | smax | smin | saddSat | sdiv | srem
   deriving Repr
 
 /-- Signed arithmetic with overflow intrinsics (`llvm.intr.s{add,sub,mul}.with.overflow`). -/
@@ -60,6 +60,18 @@ inductive Ext where
   | osprey_list_length
   | osprey_list_in_bounds
   | osprey_list_get
+  | __osprey_owner_frame_push
+  | __osprey_owner_frame_pop
+  | osp_prof_boot
+  | osp_mem_boot
+  | osprey_list_empty
+  | osprey_list_elem_managed
+  | osprey_list_builder_new_of
+  | osprey_list_builder_push_borrowed
+  | osprey_list_builder_push_of
+  | osprey_list_builder_seal
+  | osprey_list_drop
+  | osprey_list_view
   | osprey_list_try_get
   deriving DecidableEq, Repr
 
@@ -131,25 +143,38 @@ inductive Fault where
   | unsupported | badArguments | freeOfStack | freeInside | movedFrom | undefinedDivision
   deriving DecidableEq, Repr
 
+def natMax (a b : Nat) : Nat := if Nat.ble a b then b else a
+
 mutual
-  /-- Alignment in bytes on a 64-bit target. -/
+  /-- Alignment in bytes on a 64-bit target (uses `Nat.ble` for fast kernel reduction). -/
   def Ty.align : Ty → Nat
-    | .int bits => if bits ≤ 8 then 1 else if bits ≤ 16 then 2 else if bits ≤ 32 then 4 else 8
+    | .int bits =>
+      if Nat.ble bits 8 then 1 else if Nat.ble bits 16 then 2 else if Nat.ble bits 32 then 4 else 8
     | .ptr => 8
     | .struct fields => Ty.alignAll fields
     | .array _ elem => elem.align
   def Ty.alignAll : List Ty → Nat
     | [] => 1
-    | field :: rest => max field.align (Ty.alignAll rest)
+    | field :: rest => natMax field.align (Ty.alignAll rest)
 end
 
+/-- Step up by `align` using only `Nat.ble` and `Nat.add` (both natively accelerated
+    in Osprey's proof kernel), falling back to division only past 32 steps. -/
+def roundUpLoop : Nat → Nat → Nat → Nat → Nat
+  | 0, offset, align, _ => (offset + align - 1) / align * align
+  | fuel + 1, offset, align, cur =>
+    if Nat.ble offset cur then cur else roundUpLoop fuel offset align (cur + align)
+
 /-- `offset` rounded up to a multiple of `align`. -/
-def roundUp (offset align : Nat) : Nat := (offset + align - 1) / align * align
+def roundUp (offset align : Nat) : Nat :=
+  if Nat.ble align 1 then offset
+  else roundUpLoop 32 offset align 0
 
 mutual
   /-- Allocation size in bytes, padded as clang lays a struct out. -/
   def Ty.size : Ty → Nat
-    | .int bits => if bits ≤ 8 then 1 else if bits ≤ 16 then 2 else if bits ≤ 32 then 4 else 8
+    | .int bits =>
+      if Nat.ble bits 8 then 1 else if Nat.ble bits 16 then 2 else if Nat.ble bits 32 then 4 else 8
     | .ptr => 8
     | .struct fields => roundUp (Ty.endOf fields 0) (Ty.alignAll fields)
     | .array count elem => count * elem.size

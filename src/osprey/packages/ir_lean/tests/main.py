@@ -45,7 +45,7 @@ def operation(name, results, operands, types):
 
 def scope():
     """Two values and one block, for calling the translator's parts directly."""
-    return Types.Scope(values=mapSet(mapSet({}, "%a", 0), "%r", 1), consts={}, blocks=mapSet({}, "^next", 0), funcs={})
+    return Types.Scope(values=mapSet(mapSet({}, "%a", 0), "%r", 1), consts={}, blocks=mapSet({}, "^next", 0), funcs={}, globals={})
 
 
 def direct_cases():
@@ -70,7 +70,7 @@ def direct_cases():
     expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): }) : () -> () }) : () -> ()', [], False, False), "-- @f: REFUSED: block ^bb0 is empty | def fn0 : Func := ⟨[]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0")
     expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "ext"}> : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], True, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | def «ext» : Nat := 1")
     expect(listContains(Ops.EXTERNS, "osprey_list_try_get"), True)
-    return expect(len(Ops.EXTERNS), 13)
+    return expect(len(Ops.EXTERNS), 25)
 
 
 RET = '"llvm.return"(%0) : (i64) -> ()'
@@ -152,10 +152,12 @@ def atomic(n):
 
 def binary_cases():
     """Every binary operation, then one outside the subset."""
-    kinds = ["add", "sub", "mul", "and", "or", "xor", "shl"]
+    kinds = ["add", "sub", "mul", "and", "or", "xor", "shl", "lshr", "ashr", "srem"]
     each(kinds, lambda k: lean('%0 = "llvm.' + k + '"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), lambda k: accepted("0, 1", [f".bin 2 .{k} (.int 64) 0 1"], ret(2), PAIR))
     expect(lean('%0 = "llvm.sdiv"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), accepted("0, 1", [".bin 2 .sdiv (.int 64) 0 1"], ret(2), PAIR))
-    expect(lean('%0 = "llvm.sdiv"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("exact signed division is outside the subset", PAIR))
+    expect(lean('%0 = "llvm.sdiv"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("exact sdiv is outside the subset", PAIR))
+    expect(lean('%0 = "llvm.lshr"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("exact lshr is outside the subset", PAIR))
+    expect(lean('%0 = "llvm.ashr"(%a, %b) <{isExact}> : (i64, i64) -> i64 ' + RET, PAIR), refused("exact ashr is outside the subset", PAIR))
     return expect(lean('%0 = "llvm.udiv"(%a, %b) : (i64, i64) -> i64 ' + RET, PAIR), refused("operation llvm.udiv is outside the subset", PAIR))
 
 
@@ -179,7 +181,8 @@ def constant_cases():
     expect(lean('%0 = "llvm.mlir.constant"() <{value = 1.5 : f64}> : () -> f64 "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a constant that is not an integer", PAIR))
     expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.ptr %1 = "llvm.mlir.zero"() : () -> i64 "llvm.return"(%1) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 0", ".const 3 0"], ret(3), PAIR))
     expect(lean('%0 = "llvm.mlir.zero"() : () -> !llvm.struct<(i64, i64)> "llvm.return"(%a) : (i64) -> ()', PAIR), refused("a zero of an aggregate type", PAIR))
-    return expect(lean('%0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), accepted("0, 1", [".const 2 1"], ret(0), PAIR))
+    expect(lean('%0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> ()', PAIR), refused("symbol @g is not declared in this module", PAIR))
+    return expect(translated('"builtin.module"() ({ "llvm.mlir.global"() <{sym_name = "g", global_type = i64}> ({}) : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): %0 = "llvm.mlir.addressof"() <{global_name = @g}> : () -> !llvm.ptr "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], False, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [ |     .const 1 65536], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | abbrev «global:g» : Int := 65536")
 
 
 def memory_cases():

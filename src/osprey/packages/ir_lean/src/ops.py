@@ -15,7 +15,7 @@ from xdsl import Ir
 
 __all__ = ["instr", "term", "is_term", "EXTERNS"]
 
-EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "osprey_list_try_get"]
+EXTERNS = ["osp_alloc", "osp_alloc_tagged", "osp_alloc_tagged_noinit", "osp_ownership_free", "osp_retain", "osp_release", "osp_release_unique", "osprey_list_append_of", "osprey_list_append_take", "osprey_list_length", "osprey_list_in_bounds", "osprey_list_get", "__osprey_owner_frame_push", "__osprey_owner_frame_pop", "osp_prof_boot", "osp_mem_boot", "osprey_list_empty", "osprey_list_elem_managed", "osprey_list_builder_new_of", "osprey_list_builder_push_borrowed", "osprey_list_builder_push_of", "osprey_list_builder_seal", "osprey_list_drop", "osprey_list_view", "osprey_list_try_get"]
 """The runtime entry points `LlvmSubset.Ext` models. The two lists change together.
 
 # Examples
@@ -25,12 +25,13 @@ from ir_lean import Ops
 print(f"{len(Ops.EXTERNS)} {unwrap_or(listGet(Ops.EXTERNS, 0), \"?\")}")
 ```
 ```output
-13 osp_alloc
+25 osp_alloc
 ```
 """
 
 CASTS = ["bitcast", "ptrtoint", "inttoptr", "zext", "sext", "trunc"]
-BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl"]
+BINARY = ["add", "sub", "mul", "and", "or", "xor", "shl", "srem"]
+EXACT_CHECKED = ["sdiv", "lshr", "ashr"]
 PREDICATES = ["eq", "ne", "slt", "sle", "sgt", "sge", "ult", "ule", "ugt", "uge"]
 RMW = ["xchg", "add", "sub"]
 """`llvm.atomicrmw`'s `bin_op` numbers `LlvmSubset.RmwOp` models, in order."""
@@ -96,9 +97,26 @@ def zero(scope: Types.Scope, op: Ir.Operation):
         return Failure(error="a zero of an aggregate type")
 
 
+def global_addr(scope: Types.Scope, op: Ir.Operation) -> Result[int, str]:
+    """Distinct address for a module global or function index; refuse unknown symbols."""
+    match Ir.symbol_attr(op.properties, "global_name"):
+        case Success(value=name):
+            match mapGet(scope.globals, name):
+                case Success(value=addr):
+                    return Success(value=addr)
+                case Failure:
+                    match mapGet(scope.funcs, name):
+                        case Success(value=index):
+                            return Success(value=index)
+                        case Failure:
+                            return Failure(error=f"symbol @{name} is not declared in this module")
+        case Failure:
+            return Failure(error="an addressof without global_name")
+
+
 def addressof(scope: Types.Scope, op: Ir.Operation):
-    """`llvm.mlir.addressof`: a non-null foreign rodata address (never freed)."""
-    return andThen(result(scope, op), lambda d: Success(value=f".const {d} 1"))
+    """`llvm.mlir.addressof`: distinct rodata address for module globals, function index for functions."""
+    return andThen(result(scope, op), lambda d: andThen(global_addr(scope, op), lambda addr: Success(value=f".const {d} {lean_int(addr)}")))
 
 
 def overflow_op(scope: Types.Scope, op: Ir.Operation, kind: str):
@@ -221,12 +239,12 @@ def named(scope, op, kind):
         return cast(scope, op, kind)
     elif listContains(BINARY, kind):
         return two(scope, op, lambda d: f".bin {d} .{kind}")
-    elif kind == "sdiv":
+    elif listContains(EXACT_CHECKED, kind):
         match Ir.get_attr(op.properties + op.attributes, "isExact"):
             case Success():
-                return Failure(error="exact signed division is outside the subset")
+                return Failure(error=f"exact {kind} is outside the subset")
             case Failure:
-                return two(scope, op, lambda d: f".bin {d} .sdiv")
+                return two(scope, op, lambda d: f".bin {d} .{kind}")
     else:
         return Failure(error=f"operation {op.name} is outside the subset")
 
@@ -253,7 +271,7 @@ def routedAt(scope, op, names, steps, otherwise, i) -> Result[str, str]:
 
 def memory(scope, op):
     """An operation that is not a constant, a call or a comparison."""
-    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax")], lambda scope, op: named(scope, op, drop(op.name, 5)))
+    return routed(scope, op, ["llvm.alloca", "llvm.store", "llvm.load", "llvm.getelementptr", "llvm.extractvalue", "llvm.intr.sadd.with.overflow", "llvm.intr.ssub.with.overflow", "llvm.intr.smul.with.overflow", "llvm.intr.smax", "llvm.intr.smin", "llvm.intr.sadd.sat"], [alloca, store, load, gep, extractvalue, lambda s, o: overflow_op(s, o, "sadd"), lambda s, o: overflow_op(s, o, "ssub"), lambda s, o: overflow_op(s, o, "smul"), lambda s, o: two(s, o, lambda d: f".bin {d} .smax"), lambda s, o: two(s, o, lambda d: f".bin {d} .smin"), lambda s, o: two(s, o, lambda d: f".bin {d} .saddSat")], lambda scope, op: named(scope, op, drop(op.name, 5)))
 
 
 def instr(scope, op) -> Result[str, str]:
@@ -265,7 +283,7 @@ def instr(scope, op) -> Result[str, str]:
     from xdsl import Ir
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Ops.instr(scope, Ir.Operation(name="llvm.add", results=["%0"], operands=["%a", "%b"], successors=[], properties=[], attributes=[], regions=[], operand_types=[Ir.IntegerType(width=64), Ir.IntegerType(width=64)], result_types=[Ir.IntegerType(width=64)], line=1)):
             case Success(value=text):
                 print(text)
@@ -355,7 +373,7 @@ def term(scope, op) -> Result[str, str]:
     from xdsl import Ir
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Ops.term(scope, Ir.Operation(name="llvm.return", results=[], operands=["%0"], successors=[], properties=[], attributes=[], regions=[], operand_types=[Ir.IntegerType(width=64)], result_types=[], line=1)):
             case Success(value=text):
                 print(text)

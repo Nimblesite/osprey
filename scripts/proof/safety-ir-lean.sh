@@ -33,7 +33,7 @@ translate() {
   "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
   "$mlir_bin/mlir-translate" --import-llvm "$dir/optimized.ll" 2> /dev/null |
     "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare tryMulAdd price quoteCode > "$dir/EmittedSafetyMod.lean"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare tryMulAdd price quoteCode osp.any.str.union.ArithKind > "$dir/EmittedSafetyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean" >&2
     return 1
@@ -44,7 +44,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedSafetyChecks.olean" EmittedSafetyChecks.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 7 of ' "$out/emitted/EmittedSafetyMod.lean"
+grep -m1 'Translated 8 of ' "$out/emitted/EmittedSafetyMod.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -59,10 +59,11 @@ for name in safeAdd_in_range safeAdd_overflow_pos safeAdd_overflow_neg \
             safeSquare_in_range safeSquare_overflow \
             tryMulAdd_in_range tryMulAdd_first_fault_wins tryMulAdd_add_overflow tryMulAdd_add_underflow \
             price_priced price_overflowed_keeps_operands price_out_of_stock \
-            quoteCode_priced quoteCode_overflowed quoteCode_out_of_stock; do
+            quoteCode_priced quoteCode_overflowed quoteCode_out_of_stock \
+            arithKind_name_overflow arithKind_name_div_zero arithKind_name_rem_zero; do
   spawn export_and_replay "$name" "none"
 done
-for name in safeAdd_ledger safeSub_ledger safeMul_ledger safeSquare_ledger tryMulAdd_ledger price_ledger quoteCode_ledger; do
+for name in safeAdd_ledger safeSub_ledger safeMul_ledger safeSquare_ledger tryMulAdd_ledger price_ledger quoteCode_ledger arithKind_name_ledger; do
   spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all
@@ -99,3 +100,5 @@ reject collapsed-error 's/store i64 2, (i64\* %r[0-9]+)$/store i64 1, \1/' price
 reject wrong-fault-disc 's/select i1 (%r[0-9]+), i8 2, i8 0/select i1 \1, i8 1, i8 0/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow
 # 6. Wrong ArithFault record tag (stores tag 9 instead of 0 on ArithFault).
 reject wrong-fault-tag 's/store i64 0, (i64\* %r6)$/store i64 9, \1/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow
+# 7. Wrong ArithKind singleton global (replaces @Overflow.sgl with @osp.any.desc.union.ArithKind).
+reject wrong-fault-kind 's/bitcast \(i64\* getelementptr inbounds \(\{ i64, i32, i32, i64 \}, \{ i64, i32, i32, i64 \}\* @Overflow\.sgl, i64 0, i32 3\) to i8\*\)/bitcast ({ i64, i8* }* @osp.any.desc.union.ArithKind to i8*)/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow

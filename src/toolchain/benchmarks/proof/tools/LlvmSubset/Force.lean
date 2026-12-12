@@ -26,6 +26,11 @@ def forceBool (b : Bool) (k : Bool → β) : β :=
   | true => k true
   | false => k false
 
+def forceInt (x : Int) (k : Int → β) : β :=
+  match x with
+  | .ofNat n => forceNat n fun n => k (.ofNat n)
+  | .negSucc n => forceNat n fun n => k (.negSucc n)
+
 def forceVal (v : Val) (k : Val → β) : β :=
   match v with
   | .int x => k (.int x)
@@ -50,14 +55,31 @@ def forceObj (obj : Obj) (k : Obj → β) : β :=
   | .list elems managed handedOver =>
     forceBool managed fun managed => forceBool handedOver fun handedOver =>
       k (.list elems managed handedOver)
+  | .builder elems managed =>
+    forceBool managed fun managed => k (.builder elems managed)
+  | .listView source skip =>
+    forceNat source fun source => forceNat skip fun skip => k (.listView source skip)
+
+def forceCellSpine : List (Nat × Val) → (List (Nat × Val) → β) → β
+  | [], k => k []
+  | (key, v) :: rest, k =>
+    forceNat key fun key => forceCellSpine rest fun rest => k ((key, v) :: rest)
+
+def forceWidths : List (Nat × Nat) → (List (Nat × Nat) → β) → β
+  | [], k => k []
+  | (key, w) :: rest, k =>
+    forceNat key fun key => forceNat w fun w => forceWidths rest fun rest => k ((key, w) :: rest)
 
 def forceBlk (blk : Blk) (k : Blk → β) : β :=
   match blk with
-  | ⟨live, heap, size, layout, cells, obj, rc⟩ =>
+  | ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩ =>
     forceBool live fun live => forceBool heap fun heap => forceNat size fun size =>
       forceNat layout fun layout => forceObj obj fun obj => forceNat rc fun rc =>
-        let finish := fun payload => k ⟨live, heap, size, layout, payload, obj, rc⟩
-        if heap then finish cells else forceCells cells finish
+        forceBool immortal fun immortal =>
+          if heap then k ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩
+          else forceWidths widths fun ws =>
+            forceCells cells fun payload =>
+              k ⟨live, heap, size, layout, payload, obj, rc, immortal, ws⟩
 
 def forceMem : Mem → (Mem → β) → β
   | [], k => k []
@@ -81,15 +103,41 @@ def forceLog : Log → (Log → β) → β
     forceNat address fun address => forceAction action fun action =>
       forceLog rest fun rest => k ((address, action) :: rest)
 
+/-- Force only the newest log entry; earlier entries were already forced on
+    preceding steps ([IR-LEAN-FORCE]). -/
+def forceLogHead : Log → (Log → β) → β
+  | [], k => k []
+  | (address, action) :: rest, k =>
+    forceNat address fun address => forceAction action fun action =>
+      k ((address, action) :: rest)
+
+def forceNats : List Nat → (List Nat → β) → β
+  | [], k => k []
+  | n :: rest, k => forceNat n fun n => forceNats rest fun rest => k (n :: rest)
+
+def forceOptNat : Option Nat → (Option Nat → β) → β
+  | none, k => k none
+  | some n, k => forceNat n fun n => k (some n)
+
+def forceMemLight : Mem → (Mem → β) → β
+  | [], k => k []
+  | blk :: rest, k => forceMemLight rest fun rest => k (blk :: rest)
+
 def forceSt (s : St) (k : St → β) : β :=
   match s with
-  | ⟨mem, log⟩ => forceMem mem fun mem => forceLog log fun log => k ⟨mem, log⟩
+  | ⟨mem, log, frames, emptyList⟩ =>
+    forceMemLight mem fun mem => forceLogHead log fun log =>
+      forceNats frames fun frames => forceOptNat emptyList fun emptyList =>
+        k ⟨mem, log, frames, emptyList⟩
 
 theorem forceNat_eq (n : Nat) (k : Nat → β) : forceNat n k = k n := by
   cases n <;> rfl
 
 theorem forceBool_eq (b : Bool) (k : Bool → β) : forceBool b k = k b := by
   cases b <;> rfl
+
+theorem forceInt_eq (x : Int) (k : Int → β) : forceInt x k = k x := by
+  cases x <;> simp [forceInt, forceNat_eq]
 
 theorem forceVal_eq (v : Val) (k : Val → β) : forceVal v k = k v := by
   cases v <;> simp [forceVal, forceNat_eq, forceBool_eq]
@@ -111,11 +159,23 @@ theorem forcePrefix_eq (count : Nat) :
     | cons head rest => cases head; simp [forcePrefix, forceVal_eq, ih]
 
 theorem forceObj_eq (obj : Obj) (k : Obj → β) : forceObj obj k = k obj := by
-  cases obj <;> simp [forceObj, forceBool_eq]
+  cases obj <;> simp [forceObj, forceBool_eq, forceNat_eq]
+
+theorem forceCellSpine_eq (cells : List (Nat × Val)) :
+    ∀ k : List (Nat × Val) → β, forceCellSpine cells k = k cells := by
+  induction cells with
+  | nil => intro k; rfl
+  | cons head rest ih => intro k; cases head; simp [forceCellSpine, forceNat_eq, ih]
+
+theorem forceWidths_eq (ws : List (Nat × Nat)) :
+    ∀ k : List (Nat × Nat) → β, forceWidths ws k = k ws := by
+  induction ws with
+  | nil => intro k; rfl
+  | cons head rest ih => intro k; cases head; simp [forceWidths, forceNat_eq, ih]
 
 theorem forceBlk_eq (blk : Blk) (k : Blk → β) : forceBlk blk k = k blk := by
-  obtain ⟨live, heap, size, layout, cells, obj, rc⟩ := blk
-  cases heap <;> simp [forceBlk, forceBool_eq, forceNat_eq, forceCells_eq, forceObj_eq]
+  obtain ⟨live, heap, size, layout, cells, obj, rc, immortal, widths⟩ := blk
+  cases heap <;> simp [forceBlk, forceBool_eq, forceNat_eq, forceCells_eq, forceWidths_eq, forceObj_eq]
 
 theorem forceMem_eq (mem : Mem) : ∀ k : Mem → β, forceMem mem k = k mem := by
   induction mem with
@@ -130,9 +190,27 @@ theorem forceLog_eq (log : Log) : ∀ k : Log → β, forceLog log k = k log := 
   | nil => intro k; rfl
   | cons head rest ih => intro k; cases head; simp [forceLog, forceNat_eq, forceAction_eq, ih]
 
+theorem forceLogHead_eq (log : Log) (k : Log → β) : forceLogHead log k = k log := by
+  cases log with
+  | nil => rfl
+  | cons head rest => cases head; simp [forceLogHead, forceNat_eq, forceAction_eq]
+
+theorem forceNats_eq (ns : List Nat) : ∀ k : List Nat → β, forceNats ns k = k ns := by
+  induction ns with
+  | nil => intro k; rfl
+  | cons head rest ih => intro k; simp [forceNats, forceNat_eq, ih]
+
+theorem forceOptNat_eq (o : Option Nat) (k : Option Nat → β) : forceOptNat o k = k o := by
+  cases o <;> simp [forceOptNat, forceNat_eq]
+
+theorem forceMemLight_eq (mem : Mem) : ∀ k : Mem → β, forceMemLight mem k = k mem := by
+  induction mem with
+  | nil => intro k; rfl
+  | cons head rest ih => intro k; simp [forceMemLight, ih]
+
 theorem forceSt_eq (s : St) (k : St → β) : forceSt s k = k s := by
   cases s
-  simp [forceSt, forceMem_eq, forceLog_eq]
+  simp [forceSt, forceMemLight_eq, forceLogHead_eq, forceNats_eq, forceOptNat_eq]
 
 /-- `m`, with the state it leaves brought to normal form. -/
 def settled {α : Type} (m : M α) : M α := fun s =>

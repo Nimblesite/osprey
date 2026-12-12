@@ -15,11 +15,13 @@ __all__ = ["Scope", "ty", "reg", "regs", "block", "collect"]
 
 class Scope:
     """What one function's operations can name: its values, the values that
-    are integer constants, its blocks, and the module's defined functions."""
+    are integer constants, its blocks, the module's defined functions, and its
+    module-level globals."""
     values: dict[str, int]
     consts: dict[str, int]
     blocks: dict[str, int]
     funcs: dict[str, int]
+    globals: dict[str, int]
 
 
 def collect(items, convert, i, acc):
@@ -121,7 +123,7 @@ def reg(scope, name) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.reg(scope, "%b"):
             case Success(value=text):
                 print(text)
@@ -155,7 +157,7 @@ def regs(scope, names) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.regs(scope, ["%0", "%a"]):
             case Success(value=text):
                 print(text)
@@ -183,7 +185,7 @@ def block(scope, name) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.block(scope, "^bb1"):
             case Success(value=text):
                 print(text)

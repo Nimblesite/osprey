@@ -7,7 +7,8 @@
    from `osprey --llvm --memory=arc`. Every theorem proves BOTH:
    - In-range inputs produce `Result.Success` (tag `0`) with the exact mathematical result.
    - Overflowing inputs (`INT64_MAX + 1`, `INT64_MIN - 1`, `2^32 * 2^32`) produce
-     `Result.Error` (tag `1`) with a non-null error message — zero silent wraparound UB.
+     typed `Result.Failure` (tag `2`) whose boxed `ArithFault` holds the exact
+     `@Overflow.sgl + 16` singleton address — zero silent wraparound UB.
    - Universal (`∀ a b : Int`) ledger soundness via `LlvmSubset.run_follows_ledger`. -/
 import LlvmSubset
 import EmittedSafetyMod
@@ -17,7 +18,8 @@ open LlvmSubset
 
 /-- Observable `Result<int, ArithFault>` struct `{ value : i64 @ 0, tag : i8 @ 8, err : ptr @ 16 }`.
     `hasFault` is `true` only when `err` points to a live `AnyBox` whose payload points to a live
-    `ArithFault` record (`tag = 0`) holding a non-null `ArithKind` singleton pointer. -/
+    `ArithFault` record (`tag = 0`) holding the EXACT `Overflow` singleton pointer
+    (`@Overflow.sgl + 16`), never an arbitrary non-zero word. -/
 structure ResultSeen where
   tag : Option Val
   value : Option Val
@@ -25,17 +27,19 @@ structure ResultSeen where
   liveHeap : Nat
   deriving DecidableEq, Repr
 
+def overflowSingletonAddr : Nat := (EmittedSafetyMod.«global:Overflow.sgl» + 16).toNat
+
 def hasArithFault (mem : List Blk) (slot : Option Val) : Bool :=
   match slot with
   | some (.ptr boxIdx 0) =>
     match mem[boxIdx]? with
     | some boxBlk =>
-      match boxBlk.cells.lookup 8 with
+      match lookupReg 8 boxBlk.cells with
       | some (.ptr faultIdx 0) =>
         match mem[faultIdx]? with
         | some faultBlk =>
-          match faultBlk.cells.lookup 0, faultBlk.cells.lookup 8 with
-          | some (.int 0), some (.int k) => k ≠ 0
+          match lookupReg 0 faultBlk.cells, lookupReg 8 faultBlk.cells with
+          | some (.int 0), some (.int (.ofNat k)) => Nat.beq k overflowSingletonAddr
           | _, _ => false
         | none => false
       | _ => false
@@ -46,9 +50,9 @@ def observeResultAt (fuel fnIdx : Nat) (args : List Val) : Option ResultSeen :=
   match runFn EmittedSafetyMod.module fuel fnIdx args St.empty with
   | .ok (.ptr blkIdx 0, after) => do
     let blk ← after.mem[blkIdx]?
-    let tag := blk.cells.lookup 8
-    let value := blk.cells.lookup 0
-    let hasFault := hasArithFault after.mem (blk.cells.lookup 16)
+    let tag := lookupReg 8 blk.cells
+    let value := lookupReg 0 blk.cells
+    let hasFault := hasArithFault after.mem (lookupReg 16 blk.cells)
     let liveHeap := (after.mem.filter fun b => b.heap && b.live).length
     return ⟨tag, value, hasFault, liveHeap⟩
   | _ => none
@@ -182,7 +186,7 @@ def observePrice (a b stock : Int) : Option QuoteSeen :=
       [.int a, .int b, .int stock] St.empty with
   | .ok (.ptr blkIdx 0, after) => do
     let blk ← after.mem[blkIdx]?
-    return ⟨blk.cells.lookup 0, blk.cells.lookup 8, blk.cells.lookup 16,
+    return ⟨lookupReg 0 blk.cells, lookupReg 8 blk.cells, lookupReg 16 blk.cells,
       (after.mem.filter fun b => b.heap && b.live).length⟩
   | _ => none
 
@@ -226,5 +230,35 @@ theorem quoteCode_ledger (a b stock : Int) (r : St) (v : Val)
     Good r ∧ OwnershipLedger.Safe (view r.mem) :=
   run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«quoteCode(i64,i64,i64)»
     [.int a, .int b, .int stock] St.empty r v St.empty_good done
+
+/-! ### `osp.any.str.union.ArithKind`: exact tag-to-name dispatch for `ArithKind` -/
+
+def oneTag (tag : Int) : St :=
+  St.empty.allocated false 8 0 [(0, .int tag)] .raw
+
+theorem oneTag_good (tag : Int) : Good (oneTag tag) :=
+  allocBlk_preserves false 8 0 [(0, .int tag)] .raw St.empty 0 _ rfl St.empty_good
+
+def observeArithKindName (tag : Int) : Option Val :=
+  match runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«osp.any.str.union.ArithKind(ptr,i64)»
+      [.int 0, .ptr 0 0] (oneTag tag) with
+  | .ok (v, _) => some v
+  | .error _ => none
+
+theorem arithKind_name_overflow :
+    observeArithKindName 0 = some (.int EmittedSafetyMod.«global:.str.0») := by kernel_rfl
+
+theorem arithKind_name_div_zero :
+    observeArithKindName 1 = some (.int EmittedSafetyMod.«global:.str.1») := by kernel_rfl
+
+theorem arithKind_name_rem_zero :
+    observeArithKindName 2 = some (.int EmittedSafetyMod.«global:.str.2») := by kernel_rfl
+
+theorem arithKind_name_ledger (tag : Int) (r : St) (v : Val)
+    (done : runFn EmittedSafetyMod.module 8 EmittedSafetyMod.«osp.any.str.union.ArithKind(ptr,i64)»
+        [.int 0, .ptr 0 0] (oneTag tag) = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedSafetyMod.module 8 EmittedSafetyMod.«osp.any.str.union.ArithKind(ptr,i64)»
+    [.int 0, .ptr 0 0] (oneTag tag) r v (oneTag_good tag) done
 
 end EmittedSafetyChecks
