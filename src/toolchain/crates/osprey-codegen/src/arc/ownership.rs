@@ -65,6 +65,11 @@ pub(crate) fn is_requested() -> bool {
 /// The symbol prefix of every helper function the compiler synthesises.
 const SYNTHESISED: &str = "osp.";
 
+/// The row boxer that erases a record to `any`: it stores each field of a
+/// record its caller still owns, so what it reports is a real second owner
+/// [TYPE-ANY].
+const ROW_BOXER: &str = "osp.any.boxrow.";
+
 /// Refuse, from the next compilation on, every program that needs a second
 /// owner for a managed value [MEM-OWNERSHIP-STATIC].
 pub fn set_ownership_check(on: bool) {
@@ -215,10 +220,10 @@ impl OwnershipCheck {
 
     /// The nested function `name` ended. A helper the compiler synthesises
     /// counts references among its own temporaries, which no source value
-    /// needs, so what it reported is dropped.
+    /// needs, so what it reported is dropped; the row boxer's are kept.
     pub(crate) fn leave_nested(&mut self, name: &str) {
         let start = self.nested.pop().unwrap_or(self.found.len());
-        if name.starts_with(SYNTHESISED) {
+        if name.starts_with(SYNTHESISED) && !name.starts_with(ROW_BOXER) {
             self.found.truncate(start);
         }
     }

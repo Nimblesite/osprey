@@ -6,7 +6,9 @@
 // [MEM-OWNERSHIP-STATIC-PATHS]. `latestText` returns what a file-scope cell
 // holds, which the next write to the cell frees; `held` would borrow it across
 // such a write. `missing` is a read out of a map, which only lends what it
-// found: the module can't hold a value the map still owns.
+// found: the module can't hold a value the map still owns. Erasing a `Box`
+// to `any` boxes each field while the record still owns it, so `erased`
+// would hold `text` twice [TYPE-ANY].
 type Box = { text: string }
 type Wrap = { inner: Box }
 
@@ -19,6 +21,8 @@ let stock = mapSet(Map(), "plum${toString(5)}", "ripe")
 let missing = stock["mango"]
 
 fn missingText() = "${missing}"
+
+fn erase(v) -> any = v
 
 fn latestText() = latest
 
@@ -44,5 +48,6 @@ fn main() = {
     }
     let held = latest
     let pushed = perform Feed.push("p${toString(4)}")
-    print("${reread(1).text}${firstOr(boxes, 0).text}${firstOr(boxes, 3).text}${toString(pushed)}${latestText()}${held}${missingText()}")
+    let erased = erase(Box { text: "e${toString(6)}" })
+    print("${reread(1).text}${firstOr(boxes, 0).text}${firstOr(boxes, 3).text}${toString(pushed)}${latestText()}${held}${missingText()}${erased}")
 }
