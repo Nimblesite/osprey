@@ -164,15 +164,17 @@ pub(super) fn gen_resuming_handler(
     for _ in arms {
         drop(cg.call("i32", "__osprey_handler_pop", "", &[]));
     }
+    // The region's end (free the continuation, drop the env and with it the
+    // captures) is a finalizer registered before the body starts, so it runs
+    // exactly once however the region ends: after its dispatcher answers, or
+    // when an outer region abandons this thread during the start or any
+    // resume (#470) [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
+    cg.call_void("__osprey_coro_region_guard", "i8*, i8*", &[&coro, &env]);
     cg.call_void(
         "__osprey_coro_start",
         "i8*, i64 (i8*)*, i8*, i8*",
         &[&coro, &format!("@{body_fn}"), &env, &snap],
     );
-    // The region's end (free the continuation, drop the env and with it the
-    // captures) is a finalizer, so it also runs when an outer region abandons
-    // this thread mid-dispatch (#470) [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
-    cg.call_void("__osprey_coro_region_guard", "i8*, i8*", &[&coro, &env]);
     let boxed = cg.emit_reg(format!("call i64 @{drive_fn}(i8* {env}, i8* {coro})"));
     cg.call_void("__osprey_finalizer_finish", "", &[]);
     let out = answer.restore(cg, &boxed);

@@ -89,15 +89,16 @@ typedef struct CoroStartArgs {
 } CoroStartArgs;
 
 static void abandon_body(void);
-void __osprey_coro_free(void *raw);
 
+// A body that ended abandoned takes this thread down with it. The region's
+// guard finalizer, registered before the body started, frees `coro` during the
+// unwind; freeing it here as well was a double free whenever an outer handler
+// dropped a continuation an inner arm had resumed. [MULTI-COST-ABORT]
 static void finish_wait(OspreyCoro *coro) {
     bool abandoned = coro->abandoned && coro->done;
     pthread_mutex_unlock(&coro->lock);
     if (abandoned) {
-        pthread_cleanup_push(__osprey_coro_free, coro);
         abandon_body();
-        pthread_cleanup_pop(1);
     }
 }
 
