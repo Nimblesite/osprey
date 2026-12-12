@@ -43,18 +43,22 @@ impl TypeError {
         self
     }
 
-    /// Build an error for two types that fail to unify. A `Result` met where
-    /// its own payload was expected, as programs written against the HTTP
-    /// externs' old `int` returns do, names how to decode it ([FAILURE-EXPLICIT]).
+    /// Build an error for two types that fail to unify. A `Result` or an
+    /// `Option` met where its own payload was expected, as programs written
+    /// against the HTTP externs' old `int` returns or a Dart `T?` read as `T`
+    /// do, names how to decode it ([FAILURE-EXPLICIT]).
     #[must_use]
     pub(crate) fn mismatch(a: &Type, b: &Type) -> TypeError {
         TypeError::mismatch_with(
             a,
             b,
             &match payload_of(b, a) {
-                Some(payload) => format!(
+                Some((names::RESULT, payload)) => format!(
                     "Decode the `Result` with `match` or `?:` before using it as `{payload}`."
                 ),
+                Some((wrapper, payload)) => {
+                    format!("Decode the `{wrapper}` with `match` before using it as `{payload}`.")
+                }
                 None => "Change one side so both have the same type.".to_owned(),
             },
         )
@@ -109,13 +113,14 @@ impl TypeError {
 }
 
 /// `wanted` when `result` is a `Result` whose success type is exactly it.
-fn payload_of<'t>(result: &Type, wanted: &'t Type) -> Option<&'t Type> {
-    match result {
-        Type::Con { name, args } if name == names::RESULT && args.first() == Some(wanted) => {
-            Some(wanted)
-        }
-        _ => None,
-    }
+fn payload_of<'t>(wrapped: &Type, wanted: &'t Type) -> Option<(&'static str, &'t Type)> {
+    let Type::Con { name, args } = wrapped else {
+        return None;
+    };
+    let wrapper = [names::RESULT, names::OPTION]
+        .into_iter()
+        .find(|wrapper| name == wrapper)?;
+    (args.first() == Some(wanted)).then_some((wrapper, wanted))
 }
 
 /// Restore source names in a message before it is stored.

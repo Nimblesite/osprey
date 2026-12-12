@@ -1,1 +1,1 @@
-7:2: The types `string` and `Result<string, Unit>` do not match. Decode the `Result` with `match` or `?:` before using it as `string`.
+7:2: The types `string` and `Option<string>` do not match. Decode the `Option` with `match` before using it as `string`.
