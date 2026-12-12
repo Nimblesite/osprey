@@ -55,9 +55,9 @@ fn showOutcome(o) = match o {
 }
 
 /// (1) Effect inside a fiber-run worker.
-fn runJob(weight) ![Logger, Arith] = {
+fn runJob(weight) !Logger = {
     perform Logger.log("weight " + toString(weight))
-    weight * weight 
+    wrapMul(weight, weight)
 }
 
 /// (1') Effect inside a list-processing helper.

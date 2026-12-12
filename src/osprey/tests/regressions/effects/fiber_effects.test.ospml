@@ -74,7 +74,7 @@ showOutcome o = match o
 (** (1) Effect inside a fiber-run worker. *)
 runJob weight =
     perform Logger.log ("weight " + toString weight)
-    weight * weight 
+    wrapMul weight weight
 
 (** (1') Effect inside a list-processing helper. *)
 report xs = perform Logger.log ("collected " + toString (listLength xs))

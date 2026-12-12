@@ -1,6 +1,7 @@
 // osprey: flavor=ml
 // [EFFECTS-FINALLY-TOTAL] A `finally` clause performs no control operation,
-// exactly as in Default: the unhandled `Ask.ask` is rejected.
+// exactly as in Default: the unhandled `Ask.ask` is rejected, also when a
+// helper's `finally` calls the function handed to it.
 effect Ask
     control ask : Unit => int
 
@@ -13,7 +14,14 @@ guarded () =
         finally => print "closed ${toString (perform Ask.ask ())}"
     perform Log.note "working"
 
+cleanedUp work =
+    handle Log
+        note line => print line
+        finally => print "closed ${toString (work ())}"
+    perform Log.note "forwarded"
+
 main () =
     handle Ask
         ask => resume 3
     guarded ()
+    cleanedUp (\() => perform Ask.ask ())

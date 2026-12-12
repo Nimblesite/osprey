@@ -1,6 +1,7 @@
 //! Effect row validate handlers.
 #[path = "callback_boundaries.rs"]
 mod callback_boundaries;
+use callback_boundaries::Boundary;
 pub(super) use callback_boundaries::BoundaryContext;
 
 use super::{
@@ -94,7 +95,14 @@ pub(super) fn validate_handler_arms(
                     TypeError::new(div_message("The `finally` clause")).with_pos(cleanup_pos),
                 );
             }
-            errors.extend(at.control_errors(&row, cleanup_pos, finally_message));
+            errors.extend(at.crossing_errors(&row, cleanup_pos, FINALLY));
+        }
+        return;
+    }
+    if let Expr::Match { value, arms } = expression {
+        validate_handler_arms(context, value, scope, env, errors);
+        for (arm, local) in analyzer.arm_environments(value, arms, scope, env) {
+            validate_handler_arms(context, &arm.body, scope, &local, errors);
         }
         return;
     }
@@ -109,13 +117,18 @@ pub(super) fn validate_handler_arms(
         if row.diverges && deadline.is_none() && !daemon_worker(body) {
             errors.push(TypeError::new(UNTIMED_DIV_SPAWN).with_pos(pos));
         }
-        errors.extend(at.control_errors(&row, pos, spawn_message));
+        errors.extend(at.crossing_errors(&row, pos, SPAWN));
     }
     for (row, pos) in context.callback_rows(expression, scope, env) {
         if row.diverges {
             errors.push(TypeError::new(div_message("The C callback")).with_pos(pos));
         }
         errors.extend(at.control_errors(&row, pos, callback_message));
+    }
+    for (boundary, place) in [(Boundary::Spawn, SPAWN), (Boundary::Finally, FINALLY)] {
+        for (row, pos) in context.forwarded_rows(boundary, expression, scope, env) {
+            errors.extend(at.crossing_errors(&row, pos, place));
+        }
     }
     walk_children(expression, |child| {
         validate_handler_arms(context, child, scope, env, errors);
@@ -152,6 +165,34 @@ impl Crossing<'_, '_> {
             .map(|need| TypeError::new(message(&need.effect, &need.operation)).with_pos(position))
             .collect()
     }
+
+    /// [`Self::control_errors`], failing closed on a call whose effects Osprey
+    /// cannot see, such as a function read out of a list ([ERR-FIBER]).
+    fn crossing_errors(
+        &self,
+        row: &Summary,
+        position: Option<osprey_ast::Position>,
+        (place, message): Place,
+    ) -> Vec<TypeError> {
+        let unseen = row
+            .unresolved_dynamic_call
+            .then(|| TypeError::new(unseen_message(place)).with_pos(position));
+        self.control_errors(row, position, message)
+            .into_iter()
+            .chain(unseen)
+            .collect()
+    }
+}
+
+/// A boundary's name in messages and its control-operation message.
+type Place = (&'static str, fn(&str, &str) -> String);
+const SPAWN: Place = ("The `spawn` body", spawn_message);
+const FINALLY: Place = ("The `finally` clause", finally_message);
+
+fn unseen_message(place: &str) -> String {
+    format!(
+        "{place} calls a function whose effects Osprey cannot see, so a control operation could cross it. Call a named function, or pass the function in as a parameter."
+    )
 }
 
 /// Handler arms, `finally` and C callbacks must finish: none may carry `div`

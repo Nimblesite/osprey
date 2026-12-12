@@ -1,7 +1,7 @@
 //! Effect row analyze.
 use super::{
-    bind_pattern, site_arguments, Analyzer, Callable, CallableEnv, Expr, ExprArgs, Function,
-    HashMap, HashSet, InterpolatedPart, Position, Requirement, Summary, Value,
+    site_arguments, Analyzer, Callable, CallableEnv, Expr, ExprArgs, Function, HashMap, HashSet,
+    InterpolatedPart, Position, Requirement, Summary, Value,
 };
 
 impl Analyzer<'_> {
@@ -302,10 +302,7 @@ impl Analyzer<'_> {
                 .map_or_default(|parts| self.method_call(expression, &parts, scope, env)),
             Expr::Match { value, arms } => {
                 let mut out = self.expression(value, scope, env);
-                let matched = self.value(value, scope, env);
-                for arm in arms {
-                    let mut local = env.clone();
-                    bind_pattern(&arm.pattern, matched.as_ref(), &self.field_owner(value), self.index, &mut local);
+                for (arm, local) in self.arm_environments(value, arms, scope, env) {
                     out.union(self.expression(&arm.body, scope, &local));
                 }
                 out

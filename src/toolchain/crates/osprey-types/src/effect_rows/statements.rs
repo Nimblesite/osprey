@@ -26,6 +26,32 @@ impl Analyzer<'_> {
         out
     }
 
+    /// Each arm of `match value` beside the environment its pattern binds, so
+    /// a function taken out of the matched value keeps its effects.
+    pub(super) fn arm_environments<'m>(
+        &self,
+        value: &Expr,
+        arms: &'m [osprey_ast::MatchArm],
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Vec<(&'m osprey_ast::MatchArm, CallableEnv)> {
+        let matched = self.value(value, scope, env);
+        let owner = self.field_owner(value);
+        arms.iter()
+            .map(|arm| {
+                let mut local = env.clone();
+                super::bind_pattern(
+                    &arm.pattern,
+                    matched.as_ref(),
+                    &owner,
+                    self.index,
+                    &mut local,
+                );
+                (arm, local)
+            })
+            .collect()
+    }
+
     /// Flow the bindings and assignments of every statement in `statements`
     /// without computing or discarding their immediate effect rows.
     pub(super) fn statement_environments(
