@@ -71,6 +71,13 @@ While checks run, review the diff (`git diff origin/main...HEAD`) yourself:
 - 🚫 Test weakening is a regression: deleted or skipped tests, dropped assertions, loosened goldens, lowered thresholds, relaxed gates.
 - 📢 Post confirmed regressions on TMC with file:line and owner; fix yours with a red test first.
 
+## 📈 Leave it better (no detours)
+
+All things being equal, and only where it costs no detour from green CI, nudge each fix toward:
+
+- 🧹 **Leaner code:** dead and duplicated code gone, static analysis one notch stricter, code reshaped to match [AGENTS.md](../../../AGENTS.md), tools and packages current.
+- ⚡ **Faster and cheaper:** profiled hot paths, shorter CI runs, smaller cloud, Supabase, GitHub and AI bills.
+
 ## Repo specifics
 
 - 🧾 A dirty tree never excuses a skipped check. `make ci`'s clean-checkout guard only protects the `target/ci-green` stamp. On a shared tree run `make preflight` and every recipe line of `make ci` directly (`make audit`, `make _ci-contracts`, `make lint`, `make test`, `make -C src/toolchain hawk`, bank, docs-html-test, inbox, bank-app). Re-read the `ci:` recipe each time.
