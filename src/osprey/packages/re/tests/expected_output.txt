@@ -7188,6 +7188,8 @@ ok error (?i
 ok error \1
 ok error \x4
 ok error a{3,2}
+ok error (a)\18
+ok error (a)\99
 ok error [\400]
 ok error [\777]
-6181 passed, 0 failed
+6183 passed, 0 failed
