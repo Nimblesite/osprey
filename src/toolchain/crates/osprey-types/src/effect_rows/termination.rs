@@ -58,7 +58,9 @@ fn descends(index: &Index<'_>, id: usize, instances: &Instances) -> bool {
             .collect(),
         guards: Vec::new(),
     };
-    walk.expression(body, &env, true) && !walk.slots.borrow().is_empty()
+    // A parameter named like the function hides it from the whole body.
+    let visible = !walk.parameters.iter().any(|name| walk.is_own_name(name));
+    walk.expression(body, &env, visible) && !walk.slots.borrow().is_empty()
 }
 
 /// Which parameter positions have an integer type; unknown types are not. A

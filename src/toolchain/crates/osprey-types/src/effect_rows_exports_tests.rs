@@ -354,3 +354,22 @@ fn assert_snapshot_rejected(flavor: osprey_syntax::Flavor, source: &str) {
         "{flavor:?}: {errors:?}"
     );
 }
+
+/// [ERR-DEADLINE] A name a parameter or local shadows is not a self-call, so
+/// `named` and `hidden` stay total; a dotted `n.dotted()` (ML: `n |> dotted`)
+/// is one, so it carries `div` like the direct `again`.
+#[test]
+fn shadowed_names_are_not_self_calls_and_dotted_calls_are() -> Result<(), String> {
+    use osprey_syntax::Flavor;
+    for (source, flavor) in [
+        ("fn named(named: int) -> int = match named {\n  0 => 0\n  _ => named\n}\nfn hidden(n: int) -> int = {\n  let hidden = fn(x) => x\n  hidden(n)\n}\nfn dotted(n: int) -> int = n.dotted()\nfn again(n: int) -> int = again(n)\n", Flavor::Default),
+        ("named : int -> int\nnamed named = match named\n    0 => 0\n    _ => named\nhidden : int -> int\nhidden n =\n    hidden = \\x => x\n    hidden n\ndotted : int -> int\ndotted n = n |> dotted\nagain : int -> int\nagain n = again n\n", Flavor::Ml),
+    ] {
+        let types = inferred_types(source, flavor);
+        for (name, diverges) in [("named", false), ("hidden", false), ("dotted", true), ("again", true)] {
+            let operations = &types.function_effects.get(name).ok_or(name)?.operations;
+            assert_eq!(operations.iter().any(|op| op == "div"), diverges, "{flavor}: {name} {operations:?}");
+        }
+    }
+    Ok(())
+}
