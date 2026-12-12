@@ -12,7 +12,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one reaches it ([PROOF-COVERAGE-IR]). Tick the box in the same commit.
 - Start implementation after all three TMC reviewers accept the same spec revision. Claim a section on TMC and start it when its listed dependencies are complete.
-- OspreyCodex1 (`42682efdc7067f26`), NeonFx (`b914b54c143f4c8f`) and OspreyClaude2 (`9e89c3f020110b99`) accepted plan `96c06c7a4` against spec tree `c2fccc59232c`. The structural recursion proof is in `e2d3c07b8` and its checked example in `4c3881a16`. Any change to a signed rule requires an audited proof, checked examples and unanimous approval before implementation.
+- OspreyCodex1 (`ae42e84cfe85f8cd`), NeonFx (`79896771ee16a1b7`) and OspreyClaude2 (`bb8a06f963249bec`) accepted plan `3de99c4ae` against spec tree `c2fccc59232c`. The structural recursion proof is in `e2d3c07b8` and its checked example in `4c3881a16`. Any change to a signed rule requires an audited proof, checked examples and unanimous approval before implementation.
 
 | Order | Section | Needs | Lead |
 | --- | --- | --- | --- |
