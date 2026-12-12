@@ -51,3 +51,34 @@ function relayed(): int {
 function settled(): int {
   return awaitFiber(spawn(() => steady()));
 }
+
+// [EFFECTS-DIV-POSITIVITY] A field that takes its own interface lets a stored
+// function be handed itself, so a call through it carries `div` whatever its
+// `Requires` row says. `Tool` takes only an `int` and stays total.
+interface Coil {
+  u(f: Coil): Requires<int, []>;
+}
+
+interface Tool {
+  apply(n: int): Requires<int, []>;
+}
+
+function unroll(f: Coil): int {
+  return f.u(f);
+}
+
+function bump(n: int): int {
+  return wrapAdd(n, 1);
+}
+
+function useTool(t: Tool): int {
+  return t.apply(2);
+}
+
+function coiled(): int {
+  return awaitFiber(spawn(() => unroll({ u: unroll })));
+}
+
+function tooled(): int {
+  return awaitFiber(spawn(() => useTool({ apply: bump })));
+}
