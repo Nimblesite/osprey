@@ -27,8 +27,9 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-17 | [#554](https://github.com/Nimblesite/osprey/issues/554) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / Silent Wrong Arm)** | `usefulness.rs:124` filters out `Space::Any` witness for open-scalar or-patterns (`1 | 2`, `"a" | "b"`) without `_` | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:122-125` | `NeonBehemoth` | **VERIFIED FIXED** (`0bd63442e`) — `int`/`string`/`float`/`uint8`/record or-patterns all rejected! |
 | OF-18 | [#555](https://github.com/Nimblesite/osprey/issues/555) | **CRITICAL (Silent Miscompile / Codegen Crash)** | `{ x: n: int }` on erased `any` row skips runtime type check → prints `typed=int:hello` on `Pt { x: "hello" }` & crashes codegen on `wrapAdd(n, 1)` | `src/toolchain/crates/osprey-codegen/src/pattern/erased.rs:24-35`, `pattern/structural.rs:140-156`, `osprey-types/src/pattern.rs` | `OspreyAntigravity2` | **VERIFIED FIXED** (`0ac39d2b6`) — all repros + multi-field + open row pass GC/ARC(0 live)/Wasm32! |
 | OF-19 | [#556](https://github.com/Nimblesite/osprey/issues/556) | **HIGH (C UB / Memory Safety)** | UBSan-confirmed signed `int64_t` overflow in `tensor_file.c:283` (`data_start + begin`) on untrusted safetensors input (`EXIT=134`) | `src/toolchain/compiler/runtime/tensor_file.c:283` | `OspreyAntigravity2` | **VERIFIED FIXED** (`6c64deb18`) — UBSan `EXIT=0` clean refusal! |
-| OF-20 | [#557](https://github.com/Nimblesite/osprey/issues/557) | **HIGH (Ported Library vs CPython Oracle — 5/5 Failures)** | `@osprey/re`: optional backref `(a)?\1` false-matches, `IGNORECASE` backref false-misses, 2-digit `\10` misparsed as `\1`+`'0'`, positive lookbehind `(?<=(a))b` drops capture | `src/osprey/packages/re/src/engine.py:231,239,282`, `re/src/escapes.py:132` | `OspreyFerroUI` | **FIXED** (`8c6c26a05`) — unset-group backreferences fail, IGNORECASE folds, `\\10` is group 10, three octal digits are a literal, positive lookbehind keeps captures; 13 CPython 3.12 oracle cases added, re 6181/6181 (red on the old engine). Awaiting live verification |
-| OF-21 | [#558](https://github.com/Nimblesite/osprey/issues/558) | **MODERATE (Ported Library vs CPython Oracle)** | `@osprey/jinja2`: `default('fallback', boolean=true)` & `map('default', ..., boolean=true)` silently ignore `boolean=true` kwarg (renders `""` instead of `"fallback"`) | `src/osprey/packages/jinja2/src/filters.py:124,251,296` | `OspreyFerroUI` | **FIXED** (`1fe9a5a9d`) — `default` binds `default_value`/`boolean` by keyword, `map` forwards keywords; the CPython oracle case `default keywords` (`e:z:m:|x,a`) passes, 359/359. Awaiting live verification |
+| OF-20 | [#557](https://github.com/Nimblesite/osprey/issues/557) | **HIGH (Ported Library vs CPython Oracle — 5/5 Failures)** | `@osprey/re`: optional backref `(a)?\1` false-matches, `IGNORECASE` backref false-misses, 2-digit `\10` misparsed as `\1`+`'0'`, positive lookbehind `(?<=(a))b` drops capture | `src/osprey/packages/re/src/engine.py:231,239,282`, `re/src/escapes.py:132` | `OspreyFerroUI` | **VERIFIED FIXED** (`8c6c26a05`) — all 5 original + 6 adversarial extras (`\12`, `\0` octal, inline `(?i)`, `(x)?\1`, alternation-in-lookbehind cap, `(a)*\1`) byte-identical to CPython 3.12 `re`! |
+| OF-21 | [#558](https://github.com/Nimblesite/osprey/issues/558) | **MODERATE (Ported Library vs CPython Oracle)** | `@osprey/jinja2`: `default('fallback', boolean=true)` & `map('default', ..., boolean=true)` silently ignore `boolean=true` kwarg (renders `""` instead of `"fallback"`) | `src/osprey/packages/jinja2/src/filters.py:124,251,296` | `OspreyFerroUI` | **VERIFIED FIXED** (`1fe9a5a9d`) — `default` binds `default_value`/`boolean` by keyword, `map` forwards keywords; the CPython oracle case `default keywords` (`e:z:m:|x,a`) passes, 359/359. 5/5 adversarial templates (`map('default', 'D', boolean=true)`, `n | default('fb', boolean=true)`, etc.) byte-identical to CPython jinja2 3.1.6 oracle! |
+| OF-22 | [#559](https://github.com/Nimblesite/osprey/issues/559) | **HIGH (TSan Data Race / Heap UAF)** | `websocket_send` reads `ws->is_connected` & locks `ws->mutex` after dropping `runtime_mutex` while `websocket_close` frees `ws` | `src/toolchain/compiler/runtime/websocket_client_runtime.c:130-178` | UNCLAIMED | **REPORTED** — awaiting owner |
 
 ---
 
@@ -777,15 +778,18 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
   - `{{ empty | default('fallback', true) }}` (positional) → `fallback`
   - `{{ empty | default('fallback', boolean=true) }}` (keyword, literally documented in `f_default`'s own docstring `|default(d, boolean=false)`) → **`""`** (silently dropped because `f_default` never receives `kwargs`, and `f_map` passes `[]` instead of `kwargs`!).
 
+---
 
+## OF-22 — HIGH ([#559](https://github.com/Nimblesite/osprey/issues/559)): `websocket_send` races `websocket_close` — TSan-confirmed data race on `ws->is_connected` + heap UAF on `ws->mutex`/`ws->socket_fd`
 
-
-
-
-
-
-
-
-
-
-
+- **File:** `src/toolchain/compiler/runtime/websocket_client_runtime.c:130-178`
+- **Overfitted code:** `websocket_send` drops `runtime_mutex` after the table lookup, then reads `ws->is_connected` (line 139) and locks `ws->mutex` with no lock held, while `websocket_close` sets `is_connected = false` and `free(ws)` under `runtime_mutex` only. The existing tests only ever close from the same fiber that sends.
+- **Verified Live Reproducer (`clang -fsanitize=thread`, 2 threads: tight `websocket_send` loop vs `websocket_close` after random delay, real loopback WS):**
+  ```
+  WARNING: ThreadSanitizer: data race (pid=47326)
+    Write of size 1 ... #0 websocket_close websocket_client_runtime.c:160
+    Previous read of size 1 ... #0 websocket_send websocket_client_runtime.c:139
+    Location is heap block of size 88 ... #1 ws_register websocket_client_runtime.c:78
+  SUMMARY: ThreadSanitizer: data race websocket_client_runtime.c:160 in websocket_close
+  EXIT=134
+  ```
