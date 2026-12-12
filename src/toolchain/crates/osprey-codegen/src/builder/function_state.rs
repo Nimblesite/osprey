@@ -126,6 +126,7 @@ impl Codegen {
             cell_slots: std::mem::take(&mut self.cell_slots),
             handler_value_captures: std::mem::take(&mut self.handler_value_captures),
             resume_ctx: self.resume_ctx.take(),
+            local_try: self.local_try.take(),
             arc: std::mem::take(&mut self.arc),
             arc_slot_count: self.arc_slot_count,
             tail: std::mem::take(&mut self.tail),
@@ -191,6 +192,7 @@ impl Codegen {
         self.cell_slots = saved.cell_slots;
         self.handler_value_captures = saved.handler_value_captures;
         self.resume_ctx = saved.resume_ctx;
+        self.local_try = saved.local_try;
         self.arc = saved.arc;
         self.arc_slot_count = saved.arc_slot_count;
         self.tail = saved.tail;
@@ -248,6 +250,7 @@ impl Codegen {
         self.cell_slots.clear();
         self.handler_value_captures.clear();
         self.resume_ctx = None;
+        self.local_try = None;
         self.arc = crate::arc::ArcLedger::new();
         self.arc_slot_count = 0;
         self.tail = crate::tco::TailState::default();

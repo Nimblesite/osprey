@@ -326,7 +326,7 @@ pub(crate) fn operation(expr: &Expr, ty: Option<&Type>) -> Option<&'static str> 
     }
     match expr {
         Expr::Binary { op, right, .. } if op == "/" || op == "%" => {
-            if nonzero_literal(right) {
+            if nonzero_literal(right, ty) {
                 return None;
             }
             Some(if op == "/" {
@@ -343,8 +343,14 @@ pub(crate) fn operation(expr: &Expr, ty: Option<&Type>) -> Option<&'static str> 
     }
 }
 
-fn nonzero_literal(expr: &Expr) -> bool {
-    matches!(expr, Expr::Integer(n) if *n != 0) || matches!(expr, Expr::Float(n) if *n != 0.0)
+fn nonzero_literal(expr: &Expr, ty: Option<&Type>) -> bool {
+    match expr {
+        Expr::Integer(n) => *n != 0,
+        Expr::Float(value) => ty
+            .and_then(Numeric::of_type)
+            .is_some_and(|numeric| numeric.is_nonzero_float_literal(*value)),
+        _ => false,
+    }
 }
 
 /// Discharge proven-total direct numeric builtin calls, retaining alias

@@ -81,6 +81,24 @@ impl Numeric {
         }
     }
 
+    /// Whether `value` stays nonzero after IEEE-754 round-to-nearest-even into
+    /// this float width (`1.0e-10` rounds to `0` in `float16`; `1.0e-46` rounds
+    /// to `0` in `float32`). Returns `false` for non-float widths and NaN.
+    #[must_use]
+    pub fn is_nonzero_float_literal(self, value: f64) -> bool {
+        if value.is_nan() || value == 0.0 {
+            return false;
+        }
+        match self {
+            Numeric::FLOAT => true,
+            // Smallest binary32 subnormal is 2^-149; values <= 2^-150 round to 0.
+            Numeric::FLOAT32 => value.abs() > f64::from_bits(0x3690_0000_0000_0000),
+            // Smallest binary16 subnormal is 2^-24; values <= 2^-25 round to 0.
+            Numeric::FLOAT16 => value.abs() > f64::from_bits(0x3e60_0000_0000_0000),
+            _ => false,
+        }
+    }
+
     /// The type's spelling in source and diagnostics.
     #[must_use]
     pub const fn name(self) -> &'static str {

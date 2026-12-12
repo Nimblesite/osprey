@@ -338,6 +338,14 @@ fn take_owner_anywhere(cg: &mut Codegen, v: &Value) -> bool {
     false
 }
 
+/// Remove an entry from the innermost frame and null its spill slot so closing
+/// that frame does not release a value transferring into an outer join phi.
+pub(crate) fn detach_entry(cg: &mut Codegen, operand: &str) {
+    if let Some(entry) = take_entry(cg, operand) {
+        cg.emit(format!("store i8* null, i8** {}", entry.slot));
+    }
+}
+
 /// Remove and return the innermost-frame entry registered under `operand`.
 fn take_entry(cg: &mut Codegen, operand: &str) -> Option<Entry> {
     let frame = cg.arc.frames.last_mut()?;
@@ -472,7 +480,7 @@ pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
 mod frames;
 pub(crate) use frames::{
     drop_frame_inline, leave_scope_preserving, pop_frame, push_frame, release_frames_from,
-    FrameKind,
+    release_slot_range, FrameKind,
 };
 use frames::{release_entries, release_exit_entries};
 mod last_use;

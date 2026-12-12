@@ -87,6 +87,9 @@ fn guard(cg: &mut Codegen, bad: &str, operation: &str) -> Result<()> {
     if bad == "false" {
         return Ok(());
     }
+    if crate::effects::try_branch_local_fault(cg, bad, operation)? {
+        return Ok(());
+    }
     let healthy = cg.open_guard(bad);
     crate::effects::gen_arithmetic_request(cg, operation)?;
     cg.start_block(&healthy);
@@ -105,10 +108,25 @@ fn is_not_neg_one_int_literal(operand: &str) -> bool {
     operand.parse::<i128>().is_ok_and(|value| value != -1)
 }
 
-fn is_nonzero_float_literal(operand: &str) -> bool {
-    operand
-        .parse::<f64>()
-        .is_ok_and(|value| value != 0.0 && !value.is_nan())
+fn parse_float_literal(operand: &str) -> Option<f64> {
+    if let Some(hex) = operand.strip_prefix("0x") {
+        u64::from_str_radix(hex, 16).ok().map(f64::from_bits)
+    } else {
+        operand.parse::<f64>().ok()
+    }
+}
+
+fn is_nonzero_float_literal(target: Numeric, operand: &str) -> bool {
+    parse_float_literal(operand).is_some_and(|value| target.is_nonzero_float_literal(value))
+}
+
+fn float_compute_operand(cg: &mut Codegen, value: Value, target: Numeric) -> Result<Value> {
+    let compute = target.float_compute();
+    if target == Numeric::FLOAT16 && value.ty != LType::Num(Numeric::FLOAT16) {
+        let narrowed = as_num(cg, value, Numeric::FLOAT16)?;
+        return as_num(cg, narrowed, compute);
+    }
+    as_num(cg, value, compute)
 }
 
 pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) -> Result<Value> {
@@ -118,17 +136,18 @@ pub(crate) fn division(cg: &mut Codegen, op: &str, left: Value, right: Value) ->
     } else {
         Numeric::FLOAT
     };
-    // The zero guard reads the divisor at the compute type: a binary16 zero
-    // widens to binary32 exactly, so the guard's zero is its own.
+    let known_nonzero = is_nonzero_float_literal(n, &right.operand);
+    // Round literal operands to `n` before widening to the compute type so a
+    // binary16 subnormal that underflows to zero actually trips the zero guard.
     let compute = n.float_compute();
-    let r = as_num(cg, right, compute)?;
-    let l = as_num(cg, left, compute)?;
+    let r = float_compute_operand(cg, right, n)?;
+    let l = float_compute_operand(cg, left, n)?;
     let (inst, fault) = if op == "/" {
         ("fdiv", "divideByZero")
     } else {
         ("frem", "remainderByZero")
     };
-    if !is_nonzero_float_literal(&r.operand) {
+    if !known_nonzero {
         let bad = cg.emit_reg(format!("fcmp oeq {} {}, 0.0", compute.llvm(), r.operand));
         guard(cg, &bad, fault)?;
     }

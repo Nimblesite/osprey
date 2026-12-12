@@ -101,6 +101,17 @@ pub(crate) fn release_frames_from(cg: &mut Codegen, start_depth: usize) {
     }
 }
 
+/// Release every hoisted spill slot in `start..end` (newest first), null-checked
+/// and re-nulled. Used on local `try` fault exits to drop every allocation made
+/// inside the `try` body regardless of inner block nesting [GC-ARC-PERCEUS].
+pub(crate) fn release_slot_range(cg: &mut Codegen, start: usize, end: usize) {
+    let slots: Vec<String> = (start..end)
+        .rev()
+        .map(|index| format!("%arc.s{index}"))
+        .collect();
+    release_exit_slots(cg, &slots);
+}
+
 fn release_exit_slots(cg: &mut Codegen, slots: &[String]) {
     for slot in slots {
         let live = cg.emit_reg(format!("load i8*, i8** {slot}"));

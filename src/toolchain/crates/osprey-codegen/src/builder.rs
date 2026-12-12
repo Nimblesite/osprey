@@ -243,6 +243,8 @@ pub(crate) struct Codegen {
     pub(crate) module_globals: BTreeMap<String, crate::globals::GlobalSlot>,
     /// Continuation lowering context while emitting a resuming handler arm.
     pub(crate) resume_ctx: Option<ResumeCodegenContext>,
+    /// Active local-exit `try` target in the current function [ARITH-CHECKED].
+    pub(crate) local_try: Option<crate::effects::LocalTryTarget>,
     /// Whether the expression currently being lowered sits in statement
     /// position, where its value is discarded. A `match` used purely for its
     /// side effects may then have arms of differing LLVM type — there is no
@@ -268,7 +270,7 @@ pub(crate) struct Codegen {
     /// Device emission of extracted kernels [GPU-BACKEND-DEVICE].
     pub(crate) device: crate::gpu_device::DeviceState,
     /// Monotonic id for hoisted ARC spill slots (`%arc.sN`), per function.
-    arc_slot_count: usize,
+    pub(crate) arc_slot_count: usize,
     /// Registers this function materialised from a `private constant` global
     /// (string literals). They address **rodata**, never the managed heap, so
     /// every dup/drop on one is a guaranteed registry probe-miss — a locked
@@ -320,6 +322,7 @@ pub(crate) struct SavedFn {
     cell_slots: HashMap<String, CellSlot>,
     handler_value_captures: HashSet<String>,
     resume_ctx: Option<ResumeCodegenContext>,
+    local_try: Option<crate::effects::LocalTryTarget>,
     /// Ownership is per-function: a nested function drops its own owners at
     /// its own epilogue, never the suspended function's [GC-ARC-PERCEUS].
     arc: crate::arc::ArcLedger,
@@ -404,6 +407,7 @@ impl Codegen {
             handler_value_captures: HashSet::new(),
             module_globals: BTreeMap::new(),
             resume_ctx: None,
+            local_try: None,
             lowered: Lowered::default(),
             debug: options.debug_source.map(DebugState::new),
             coverage: options

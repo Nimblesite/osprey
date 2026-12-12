@@ -23,6 +23,7 @@ mod captures;
 mod control;
 mod drive;
 mod finally;
+mod local_try;
 mod requests;
 mod return_clause;
 mod scope;
@@ -33,6 +34,7 @@ pub(crate) use captures::{captured_mut_vars, captured_mut_vars_in_stmts};
 pub(crate) use control::gen_resume;
 use control::{gen_resuming_handler, AnswerShape, DriveArm};
 use drive::emit_drive_fn;
+pub(crate) use local_try::{try_branch_local_fault, LocalTryTarget};
 pub(crate) use requests::{gen_arithmetic_request, gen_perform};
 pub(crate) use scope::{gen_instance, gen_mask};
 
@@ -283,12 +285,40 @@ pub(crate) fn gen_handler(
     position: Option<osprey_ast::Position>,
 ) -> Result<Value> {
     let [return_clause, cleanup] = clauses;
+    if let Some(value) = try_lower_local(cg, effect, body, cleanup, position)? {
+        return Ok(value);
+    }
     let activation =
         |cg: &mut Codegen| gen_activation(cg, effect, arms, body, return_clause, position);
     match cleanup {
         Some(cleanup) => finally::guarded(cg, cleanup, position, activation),
         None => activation(cg),
     }
+}
+
+fn try_lower_local(
+    cg: &mut Codegen,
+    effect: &str,
+    body: &Expr,
+    cleanup: Option<&Expr>,
+    position: Option<osprey_ast::Position>,
+) -> Result<Option<Value>> {
+    let target = scope::target(cg, effect, position)?;
+    if !local_try::can_lower_locally(cg, &target.effect, body, &target.instance) {
+        return Ok(None);
+    }
+    let site_ops = crate::effect_generics::site_handler_ops(cg, position)?;
+    let run = |cg: &mut Codegen| local_try::gen_local_try(cg, body, &site_ops);
+    let value = match cleanup {
+        Some(cleanup) if !local_try::body_has_outer_control(cg, body) => {
+            let result = run(cg)?;
+            drop(crate::expr::gen_body(cg, cleanup)?);
+            result
+        }
+        Some(cleanup) => finally::guarded(cg, cleanup, position, run)?,
+        None => run(cg)?,
+    };
+    Ok(Some(value))
 }
 
 /// Install a handler activation: capture its environment (the cells

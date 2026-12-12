@@ -146,14 +146,18 @@ pub(crate) fn index_out_of_bounds(cg: &mut Codegen, index: &str, length: &str) -
     Ok(record)
 }
 
-/// The built-in record an arithmetic fault holds: `ArithFault { kind }` for
-/// one of `ArithKind`'s nullary variants (`Overflow`, `DivideByZero`,
-/// `RemainderByZero`). Implements [ARITH-EFFECT-OPS].
-pub(crate) fn arith_fault(cg: &mut Codegen, kind: &str) -> Result<Value> {
-    let kind_view = cg
+/// The immortal singleton handle for an `ArithKind` nullary variant
+/// (`Overflow`, `DivideByZero`, `RemainderByZero`). Implements [ARITH-EFFECT-OPS].
+pub(crate) fn arith_kind_singleton(cg: &mut Codegen, kind: &str) -> Result<String> {
+    let view = cg
         .ctor_layout(kind)
         .ok_or_else(|| CodegenError::unknown(kind))?;
-    let kind_val = Value::handle(cg.nullary_singleton(kind, kind_view.tag), kind_view.owner);
+    Ok(cg.nullary_singleton(kind, view.tag))
+}
+
+/// Build `ArithFault { kind }` from a resolved `ArithKind` handle operand.
+pub(crate) fn arith_fault_with_kind(cg: &mut Codegen, kind_operand: String) -> Result<Value> {
+    let kind_val = Value::handle(kind_operand, osprey_types::names::ARITH_KIND.to_owned());
     let name = osprey_types::names::ARITH_FAULT;
     let view = cg
         .ctor_layout(name)
@@ -162,6 +166,14 @@ pub(crate) fn arith_fault(cg: &mut Codegen, kind: &str) -> Result<Value> {
     let mut record = materialize(cg, name, view, &fields, &[false])?;
     record.inferred_type = Some(Type::con(name, vec![]));
     Ok(record)
+}
+
+/// The built-in record an arithmetic fault holds: `ArithFault { kind }` for
+/// one of `ArithKind`'s nullary variants (`Overflow`, `DivideByZero`,
+/// `RemainderByZero`). Implements [ARITH-EFFECT-OPS].
+pub(crate) fn arith_fault(cg: &mut Codegen, kind: &str) -> Result<Value> {
+    let singleton = arith_kind_singleton(cg, kind)?;
+    arith_fault_with_kind(cg, singleton)
 }
 
 /// Build `Option<string>` from a nullable C string: `None` when `raw == null`,

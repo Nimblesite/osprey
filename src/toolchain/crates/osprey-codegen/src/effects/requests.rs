@@ -93,7 +93,7 @@ pub(crate) fn gen_arithmetic_request(cg: &mut Codegen, operation: &str) -> Resul
     if cg.arithmetic_faults.insert(name.clone()) {
         emit_arithmetic_fault(cg, &name, operation)?;
     }
-    cg.emit(format!("call void @{name}()"));
+    cg.emit(format!("notail call preserve_mostcc void @{name}()"));
     cg.emit("unreachable");
     Ok(())
 }
