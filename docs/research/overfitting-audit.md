@@ -1,0 +1,493 @@
+# Overfitting Audit (`ae_errors` & Toolchain)
+
+Auditor: `OspreyPi1`  
+Branch: `ae_errors`  
+Report policy: **Zero false positives.** Every finding below is verified live against `/Users/christianfindlay/Documents/Code/osprey/target/release/osprey` by changing input parameters/shapes away from the existing test suite and reproducing an actual failure (silent miscompilation, runtime crash/abort, codegen crash, soundness bypass, or false rejection).
+
+## Live Tracker
+
+| ID | Severity | Area | File:Line | Owner (TMC) | Status |
+|---|---|---|---|---|---|
+| OF-01 | **CRITICAL (Miscompile / Codegen Crash)** | Fused `Result` matching (`listGet`, `mapGet`, `try`) | `src/toolchain/crates/osprey-codegen/src/pattern/result.rs:161-166`, `src/toolchain/crates/osprey-codegen/src/pattern/result_fused.rs:30` | `NeonFx` | **VERIFIED FIXED** (`338e711e5`) — all 4 repros pass live (`str:hello`, `badList(int)=42`, `badList(str)=-1`) |
+| OF-02 | **CRITICAL (Soundness / Runtime Abort)** | Second-class capability escape (`[EFFECTS-INSTANCE]`) | `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73`, `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` | `OspreyAntigravity3` (MIA — UNCLAIMED!) | **UNACKNOWLEDGED (HOUND #4)** — ZERO ACK, DEMAND OWNER |
+| OF-03 | **MODERATE (Overfit Pattern/Arg Order)** | Bounded integer termination (`[ERR-DEADLINE]`) | `src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs:36-52`, `bounded.rs:152-158` | `OspreyClaude2` | **VERIFIED FIXED** (`4597fc7b2`) — all repros pass live |
+| OF-04 | **CRITICAL (Miscompile / Wrong Fault / Dropped Effects / Leak / IR Crash)** | Checked-add accumulator TCO (`collatz`/`digitSum` fast path) | `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381` | `NeonFx` (assigned by Claude2 — awaiting direct ACK!) | **REPORTED (HOUND #2)** — awaiting `NeonFx` ACK + ETA |
+| OF-05 | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/views.rs:36-50`, `src/toolchain/crates/osprey-codegen/src/pattern/list.rs:91-170`, `src/toolchain/crates/osprey-codegen/src/pattern/` | `OspreyClaude2` | **ACKNOWLEDGED & CLAIMED** — fix in progress |
+| OF-06 | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock)** | `spawn` & `finally` boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-112` | `OspreyFerroUI` | **ACKNOWLEDGED & CLAIMED** — fix in progress |
+| OF-07 | **P0 MEMORY SAFETY (ASan Heap Buffer Underflow `raw[-1]`)** | HTTP chunked framing scanner underflows `end - raw - 1` on `len == 0` | `src/toolchain/compiler/runtime/http_client_chunks.c:142` | UNCLAIMED (P0 MEMORY SAFETY!) | **REPORTED** — DEMAND IMMEDIATE OWNER |
+| OF-08 | **MODERATE (3× Dart Flavor Overfitting)** | Dart `switch` record literal-only, `double == -1`, generic `operator ==` | `src/toolchain/crates/osprey-syntax/src/dart/record_patterns.rs:53`, `src/toolchain/crates/osprey-syntax/src/dart/operators.rs:151,201` | UNCLAIMED | **REPORTED** — awaiting owner |
+
+---
+
+## OF-01 — CRITICAL: `fusible(arms)` hardcodes `erased = false` → silent wrong-arm execution & codegen crash on `any` payloads (`listGet`, `mapGet`, `try`)
+
+- **Files:**
+  - `src/toolchain/crates/osprey-codegen/src/pattern/result.rs:161-166`
+  - `src/toolchain/crates/osprey-codegen/src/pattern/result_fused.rs:30`
+- **Overfitted code:**
+  ```rust
+  pub(super) fn fusible(arms: &[MatchArm]) -> bool {
+      arms.iter().all(|arm| {
+          (is_result_arm(&arm.pattern) || matches!(arm.pattern, Pattern::Wildcard))
+              && refutable_payload(arm, false).is_none()
+      })
+  }
+  ```
+- **Why it is overfitted to tests:** Every fused `match listGet(...)`, `match mapGet(...)`, and `match try { ... }` test used concrete non-`any` payloads (`List<int>`, `Map<string, int>`, `try { a + b }`). Hardcoding `erased = false` assumes no fused `Result` ever carries an erased `any` payload. Contrast with unfused `emit_result_side` (`result.rs:153`), which checks `refutable_payload(arm, side.bound.ty == LType::Any)` so `Pattern::TypeAnnotated` (`Success { value: n: int }`) performs the runtime descriptor check and unboxes `n`.
+- **What breaks when you change the input element type from `int` to `any`:**
+  1. **Silent wrong-arm miscompilation:** The first `Success { value: n: int }` arm matches a `string` value inside `List<any>`, `Map<string, any>`, or `try { toAny("hello") }`, skipping the runtime descriptor check entirely and printing **`int:hello`** instead of **`str:hello`**.
+  2. **Codegen crash on valid typechecked code:** Using `n` as an `int` (`wrapAdd(n, 1)`) or `s` as a `string` (`length(s)`) crashes compilation with:
+     `This program cannot be compiled: cannot read through an erased any: match its structure instead.`
+  3. Binding `let r = listGet(xs, idx); match r { ... }` (bypassing fusion) produces the exact right output (`str:hello`, `goodList(str)=-1`, `goodList(int)=42`, `goodStr(int)=-1`, `goodStr(str)=5`).
+
+### Minimal Reproducers (Verified Live on `target/release/osprey --run`)
+
+#### Repro 1A — Silent miscompilation (`listGet`, `mapGet`, `try`)
+```osprey
+fn toAny(x: string) -> any = x
+fn toAnyInt(x: int) -> any = x
+fn checkVal(xs: List<any>, idx: int) -> string = match listGet(xs, idx) {
+    Success { value: n: int } => "int:" + toString(n)
+    Success { value: s: string } => "str:" + s
+    Success { value: _ } => "other"
+    Failure { error: _ } => "err"
+}
+let xs: List<any> = [toAny("hello"), toAnyInt(42)]
+print("idx0=" + checkVal(xs, 0) + " idx1=" + checkVal(xs, 1))
+```
+- **Observed (fused):** `idx0=int:hello idx1=int:42` (**WRONG!**)
+- **Observed (unfused `let r = listGet(xs, idx); match r { ... }`):** `idx0=str:hello idx1=int:42`
+- **Same bug reproduced for `match mapGet(m, "a") { ... }`:** prints `int:hello` instead of `str:hello`.
+- **Same bug reproduced for `match try { toAny("hello") } { ... }`:** prints `int:hello` instead of `str:hello`.
+
+#### Repro 1B — Codegen crash on valid typechecked program
+```osprey
+fn toAny(x: string) -> any = x
+fn badList(xs: List<any>) -> int = match listGet(xs, 0) {
+    Success { value: n: int } => wrapAdd(n, 1)
+    Success { value: _ } => -1
+    Failure { error: _ } => -2
+}
+print(toString(badList([toAny("hello")])))
+```
+- **Observed (fused):** Compiler error at codegen: `cannot read through an erased any: match its structure instead.`
+- **Observed (unfused `let r = listGet(xs, 0); match r { ... }`):** Compiles cleanly and prints `-1` for `[toAny("hello")]` and `42` for `[toAnyInt(41)]`.
+
+- **Required fix:** `fusible` must reject `Pattern::TypeAnnotated` payloads when the payload type is `any` (or conservatively whenever any `Success`/`Failure` arm uses `Pattern::TypeAnnotated` or `refutable_payload(arm, true).is_some()`), and add regression tests for `listGet<any>`, `mapGet<_, any>`, and `try { any }`.
+
+---
+
+## OF-02 — CRITICAL: Capability escape check inspects only `handler_body` → capability escapes via `return` clause or `control` arm → runtime abort `unhandled effect: Ping.ping`
+
+- **Files:**
+  - `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73` (`infer_region`)
+  - `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` (`block_carries_capability`)
+- **Overfitted code:**
+  ```rust
+  // capability_escape.rs:70-73
+  let answer = self.infer_expr(handler, &local);
+  let carried = handler_body(handler)
+      .and_then(|body| self.value_carries_capability(body, &local))
+      .filter(|(source, _)| source == capability);
+  ```
+  ```rust
+  // capability_escape_flow.rs:347-354
+  if let Some((capability, handler)) =
+      crate::capability_escape::region_capability(statements, value)
+  {
+      local.remove(capability);
+      return crate::capability_escape::handler_body(handler)
+          .and_then(|body| self.value_carries_capability(body, &local))
+          .map(|(cap, p)| (cap, p.or(position)));
+  }
+  ```
+- **Why it is overfitted to tests:** Every escape test in `capability_escape_tests.rs` returned the escaping closure/capability from the handler **body** (`handle Fail as h { die _m => 1 }; fn() => perform h.die("x")`). Both `infer_region` and `block_carries_capability` called `handler_body(handler)` directly instead of inspecting the full `Expr::Handler` (which includes `arms` and `return_clause`!).
+- **What breaks when you move the escaping closure from the handler body into the `return` clause or a `control` arm (or escape an outer capability through an inner `handle Inner as inn`'s arm/return clause):**
+  1. Zero type errors, zero capability escape errors, zero warnings.
+  2. Two activations of the same static `handle` site share one static identity (`Ping@4:8`), so the second activation wrongly discharges the dead first activation's effect — the **exact soundness bug** documented in `capability_escape.rs:1-8`.
+  3. At runtime, the compiled program **aborts with `unhandled effect: Ping.ping` (exit code 1)**, violating `[FAILURE-EXPLICIT]` and `[EFFECTS-INSTANCE]`.
+
+### Minimal Reproducers (Verified Live on `target/release/osprey --run`)
+
+#### Repro 2A — Escape via `return` clause → runtime crash `unhandled effect: Ping.ping` (EXIT=1)
+```osprey
+effect Ping { ping: fn() -> int }
+fn reenter(tag: int, escaped) -> int = {
+    let f = {
+        handle Ping as h {
+            ping => tag
+            return _v => fn() => perform h.ping()
+        }
+        match tag == 1 {
+            true => 0
+            false => escaped()
+        }
+    }
+    match tag == 1 {
+        true => reenter(999, f)
+        false => 42
+    }
+}
+print("exploit5=" + toString(reenter(1, fn() => 0)))
+```
+- **Observed:** Compiles cleanly (0 errors, 0 warnings); at runtime prints `unhandled effect: Ping.ping` and exits with `EXIT=1`.
+
+#### Repro 2B — Escape via `control` handler arm → runtime crash `unhandled effect: Ping.ping` (EXIT=1)
+```osprey
+effect Ping { control ping: fn() -> int }
+fn reenter(tag: int, escaped) -> int = {
+    let f = {
+        handle Ping as h {
+            ping => fn() => perform h.ping()
+        }
+        match tag == 1 {
+            true => {
+                let _ = perform h.ping()
+                fn() => 0
+            }
+            false => {
+                let v = escaped()
+                fn() => v
+            }
+        }
+    }
+    match tag == 1 {
+        true => reenter(999, f)
+        false => 42
+    }
+}
+print("exploit5_arm=" + toString(reenter(1, fn() => 0)))
+```
+- **Observed:** Compiles cleanly (0 errors, 0 warnings); at runtime prints `unhandled effect: Ping.ping` and exits with `EXIT=1`.
+
+#### Repro 2C — Outer capability escapes via inner `handle Inner as inn` arm or `return` clause
+```osprey
+effect Outer { ask: fn() -> int }
+effect Inner { control trig: fn() -> int }
+fn escapeOuter() = {
+    handle Outer as out { ask => 99 }
+    {
+        handle Inner as inn {
+            trig => fn() => perform out.ask()
+        }
+        let _ = perform inn.trig()
+        fn() => 0
+    }
+}
+print("ok")
+```
+- **Observed:** Passes typecheck with `ok (4 statements)` — `out` escapes through `inn`'s handler arm (and similarly via `return _v => fn() => perform out.ask()`).
+
+- **Required fix:** Both `infer_region` and `block_carries_capability` must analyze the full `Expr::Handler` (`body`, `arms`, and `return_clause`, reusing `handler_carries_capability`), and add regression tests for arm escape, return-clause escape, and nested outer-capability escape through inner `handle as` arms/return clauses.
+
+---
+
+## OF-03 — MODERATE: Bounded termination overfits to `_` wildcard and `[p, 1]` argument order
+
+- **File:** `src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs:36-52`, `bounded.rs:152-158`
+- **Overfitted code:**
+  1. `arm_truths` handles `Pattern::Wildcard` (`_`) as the complement of the earlier boolean literal arm, but returns `None` for `Pattern::Binding(name)` (e.g. `other => loop(i + 1, n)`).
+  2. `steps` handles commutative `1 + p` for `+`, but for `wrapAdd`/`satAdd` ONLY checks `matches!(arguments.as_slice(), [p, step] if is_p(p) && one(step))` — rejecting commutative `wrapAdd(1, i)` and `satAdd(1, i)`.
+- **Verified Live Repro (`target/release/osprey`):**
+  ```osprey
+  fn loopWild(i: int, n: int) -> int = match i < n { false => i, _ => loopWild(i + 1, n) }       // ACCEPTED as total
+  fn loopBind(i: int, n: int) -> int = match i < n { false => i, other => loopBind(i + 1, n) }   // REJECTED as div!
+  fn loopSatComm(i: int, n: int) -> int = match i < n { true => loopSatComm(satAdd(1, i), n), false => i }   // REJECTED as div!
+  fn loopWrapComm(i: int, n: int) -> int = match i < n { true => loopWrapComm(wrapAdd(1, i), n), false => i } // REJECTED as div!
+  ```
+  Passing `loopWild` to an `extern` C callback passes; renaming `_` to `other` or commuting `satAdd(i, 1)` to `satAdd(1, i)` fails with `The C callback may run forever: Osprey cannot prove that the code it calls terminates.`
+
+---
+
+## OF-04 — CRITICAL: Checked-add TCO (`tco.rs`) overfits to `collatz`/`digitSum` → invalid LLVM IR crash, silent wrong `ArithKind` fault, dropped side effects, AND 100% unbounded ARC/Ownership memory leak
+
+- **File:** `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381`
+- **Why it is overfitted to benchmarks:** `try_emit_checked_add_tco` was built to turn `1 + collatz(next)` into a tight `i64` accumulator loop. `eligible()` checks only that parameters/return are `i64` and that `k_expr` is `is_pure_nonneg`, NEVER checking:
+  1. The type of the `match` scrutinee (`emit_match` at `tco.rs:304` hardcodes `Expr::Integer(n) => ("i64", ...)`!).
+  2. Whether recursive `args` or the `match` scrutinee can fault (`DivideByZero`/`RemainderByZero`) or perform observable side effects (`perform Trace.log(...)`) BEFORE the outer addition runs!
+  3. Whether the `match` scrutinee or `args` allocate managed heap objects (`try_emit_checked_add_tco` emits ZERO per-iteration ARC scope frames and ZERO releases on loop back-edge or normal return!).
+
+### Verified Live Reproducers (`target/release/osprey`)
+
+#### Repro 4A — Invalid LLVM IR / Clang crash on ANY sized-integer `match` scrutinee
+```osprey
+fn steps32(n: int) -> int = match toInt32(n) {
+    0 => 0
+    _ => 1 + steps32(n - 1)
+}
+print(toString(try steps32(5) ?: -1))
+```
+- **Observed:** `error: '%r6' defined with type 'i32' but expected 'i64'` at `%r7 = icmp eq i64 %r6, 0` → Clang compilation failure (`EXIT=1`). Removing recursion compiles and prints `1`.
+
+#### Repro 4B — Silent miscompilation: WRONG `ArithKind` fault (`Overflow` instead of `DivideByZero`)
+```osprey
+fn withTco(n: int) -> int = match n == 0 {
+    true => 0
+    false => 5000000000000000000 + withTco(n - 1 + (0 * intDiv(1, n - 1)))
+}
+fn noTco(n: int) -> int = match n == 0 {
+    true => 0
+    false => {
+        let sub = noTco(n - 1 + (0 * intDiv(1, n - 1)))
+        5000000000000000000 + sub
+    }
+}
+```
+- **Observed:** `withTco=Overflow noTco=DivideByZero`!
+- **Why:** `withTco(3)` must evaluate `withTco(2)` → `withTco(1)` → `intDiv(1, 0)` (`DivideByZero`) BEFORE any `+` executes. `tco.rs` eagerly accumulates `5e18 + 5e18` on step 2 and traps with `Overflow` before step 3 ever runs.
+
+#### Repro 4C — Silent miscompilation: drops observable effect `perform`s on later steps
+```osprey
+effect Trace { log: fn(int) -> Unit }
+fn withTco(n: int) -> int ![Arith, Trace, div] = match n == 0 {
+    true => 0
+    false => 5000000000000000000 + withTco({ perform Trace.log(n); n - 1 })
+}
+fn noTco(n: int) -> int ![Arith, Trace, div] = match n == 0 {
+    true => 0
+    false => { let sub = noTco({ perform Trace.log(n); n - 1 }); 5000000000000000000 + sub }
+}
+```
+- **Observed:** `withTco_trace=3,2, noTco_trace=3,2,1,` — `perform Trace.log(1)` is silently dropped!
+
+#### Repro 4D — 100% unbounded heap memory leak in BOTH `--memory=arc` AND `--memory=ownership`
+```osprey
+fn leakLoop(n: int) -> int = match length(toString(n)) {
+    1 => 0
+    _ => 1 + leakLoop(n - 1)
+}
+```
+- **Observed LLVM IR (`--memory=arc` AND `--memory=ownership`):** Inside `L0:`, every iteration calls `@osp_alloc(i64 21)`, stores `%r4` into `%arc.s0` (clobbering the prior iteration's heap pointer without releasing it), jumps `br label %L0` with ZERO `@osp_release`/`@osp_ownership_free`, and on `L1:` returns with ZERO release of `%arc.s0`! Only `__abort.exit` ever releases `%arc.s0`.
+
+- **Required fix:** Restrict `tco.rs` `eligible()` to pure, non-allocating, non-faulting (or proven-same-order) scrutinees and arguments (or emit per-iteration ARC frames and require non-effectful/non-div-by-zero steps + match on `disc.ty` instead of hardcoding `i64`), with regression tests for all 4 cases.
+
+---
+
+## OF-05 — P0 MEMORY SAFETY: Live Heap Use-After-Free in BOTH `--memory=arc` AND `--memory=ownership` (borrowing list views & pattern matches over `mut` cells)
+
+- **Files:**
+  - `src/toolchain/crates/osprey-codegen/src/arc/views.rs:36-50` (`contains_effect_or_spawn`)
+  - `src/toolchain/crates/osprey-codegen/src/pattern/list.rs:91-170` (`can_stack_view`, `bind_list_arm_mode`)
+  - `src/toolchain/crates/osprey-codegen/src/pattern/` (borrowing union/record/list match scrutinees loaded from `mut` cells without retaining/owning)
+- **Why it is overfitted to tests:**
+  1. `arc/views.rs:36` (`contains_effect_or_spawn`) only walks the AST for literal `Expr::Perform`/`Handler`/`Spawn`/`Resume` nodes — it NEVER checks whether an `Expr::Call` (like a 1-line helper `fn doReset() = perform Reset.reset()`) performs an effect that reassigns the `mut` scrutinee! So `can_stack_view` emits a non-owning stack view (`osprey_list_view_into`) pointing into `mut xs`. When `doReset()` reassigns `xs`, `xs` and all its elements are freed while `tail` still points to them.
+  2. Under `--memory=ownership`, `pattern/list.rs:157-166` ALWAYS emits non-owning `osprey_list_view` even when `stack_view == false` (so even a direct `perform Reset.reset()` frees `mut xs` under a live `tail` view!).
+  3. Across BOTH `--memory=arc` AND `--memory=ownership`, matching a `mut` list (`[head, ..._]`) or `mut` union/record (`Held { text }`) borrows the scrutinee's current pointer without retaining it for the arm's lifetime — so reassigning the `mut` cell in a handler arm frees the backing container and strings while the arm's pattern bindings still hold dangling pointers! (By contrast, `let t = b.text` DOES retain under ARC and IS rejected by ownership.)
+
+### Verified Live Reproducers (Corrupted Freed Heap Output on `target/release/osprey --run`)
+
+#### Repro 5A — `arc/views.rs` helper bypass → `osprey_list_view_into` Heap UAF in ARC & Ownership
+```osprey
+effect Reset { reset: fn() -> Unit }
+fn doReset() -> Unit !Reset = perform Reset.reset()
+fn makeStrs(n: int, prefix: string) -> List<string> = match n <= 0 {
+    true => []
+    false => listAppend(makeStrs(wrapSub(n, 1), prefix), prefix + toString(n))
+}
+fn triggerUaf() -> string = {
+    mut xs = makeStrs(40, "ORIGINAL_")
+    handle Reset { reset => { xs = makeStrs(2, "NEW_") } }
+    match xs {
+        [_, ...tail] => {
+            doReset()
+            let a = makeStrs(40, "POISON_AAAA_")
+            let b = makeStrs(40, "POISON_BBBB_")
+            let c = makeStrs(40, "POISON_CCCC_")
+            let _ = listLength(a)
+            let _ = listLength(b)
+            let _ = listLength(c)
+            (listGet(tail, 0) ?: "miss") + "|" + (listGet(tail, 20) ?: "miss") + "|" + (listGet(tail, 35) ?: "miss")
+        }
+        _ => "empty"
+    }
+}
+print("uaf_str=" + triggerUaf())
+```
+- **Observed (`--memory=gc`):** `uaf_str=ORIGINAL_2|ORIGINAL_22|ORIGINAL_37`
+- **Observed (`--memory=arc`):** `uaf_str=po\x02\x01|q\x02\x01|\`u\x02\x01` (**FREED HEAP GARBAGE / UAF!**)
+- **Observed (`--memory=ownership`):** `uaf_str=o\x03\x01|\x10r\x03\x01|u\x03\x01` (**FREED HEAP GARBAGE / UAF!**)
+
+#### Repro 5B — Direct `perform` over `mut` list `...tail` → Heap UAF in `--memory=ownership`
+Replacing `doReset()` with direct `perform Reset.reset()`:
+- **Observed (`--memory=gc` / `--memory=arc`):** `direct_uaf=ORIGINAL_2|ORIGINAL_22|ORIGINAL_37`
+- **Observed (`--memory=ownership`):** `direct_uaf=P\t\x08|\x0b\x08|\r\x08` (**FREED HEAP GARBAGE / UAF!**)
+
+#### Repro 5C — `[head, ..._]` AND `Held { text }` union pattern over `mut` cell → Heap UAF in BOTH `--memory=arc` AND `--memory=ownership`
+```osprey
+type Holder = Held { text: string } | Empty
+effect Reset { reset: fn() -> Unit }
+fn churn(n: int, prefix: string) -> List<string> = match n <= 0 {
+    true => []
+    false => listAppend(churn(wrapSub(n, 1), prefix), prefix + toString(n))
+}
+fn triggerUnionUaf() -> string = {
+    mut h = Held { text: "ORIGINAL_" + toString(12345) }
+    handle Reset { reset => { h = Empty } }
+    match h {
+        Held { text } => {
+            perform Reset.reset()
+            let a = churn(40, "POISON_AAAA_")
+            let b = churn(40, "POISON_BBBB_")
+            let _ = listLength(a)
+            let _ = listLength(b)
+            "union=" + text
+        }
+        Empty => "empty"
+    }
+}
+print(triggerUnionUaf())
+```
+- **Observed (`--memory=gc`):** `union=ORIGINAL_12345`
+- **Observed (`--memory=arc`):** `union=\x02\x01` (**FREED HEAP GARBAGE / UAF!**)
+- **Observed (`--memory=ownership`):** `union=\x10&)\x02\x01` (**FREED HEAP GARBAGE / UAF!**)
+- Same UAF reproduced on `[head, ..._]` over `mut xs`: GC prints `val=ORIGINAL_1`; ARC prints `val=Ю\x04\x01`; Ownership prints `val=p\t\x07`!
+
+- **Required fix (P0 MEMORY SAFETY):**
+  1. Never allow stack views (`can_stack_view`) or unretained borrows over a `mut` cell (or when any callee in the arm has non-empty effects — `views.rs` must consult `function_effects`, not just AST `Expr::Perform`!).
+  2. When matching a `mut` cell whose payload is borrowed across an arm that can perform effects (directly or transitively), retain/own the loaded scrutinee (in ARC) or forbid/own-snapshot the borrow (in Ownership) so handler mutation of the cell cannot free the matched value out from under live pattern bindings.
+
+---
+
+## OF-06 — CRITICAL: `spawn` and `finally` boundary checks (`validate_handlers.rs`) ignore forwarded closure parameters & container-stored closures → runtime abort (`unhandled effect`), skipped `finally`, and infinite deadlock
+
+- **File:** `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-112` (`validate_handler_arms`, `Crossing::control_errors`)
+- **Overfitted code:**
+  ```rust
+  if let Some(cleanup) = finally {
+      let at = Crossing { context, scope, env };
+      let row = at.row(cleanup);
+      ...
+      errors.extend(at.control_errors(&row, cleanup_pos, finally_message));
+  }
+  if let Expr::Spawn { body, deadline } = expression {
+      let pos = crate::capability_escape::first_position(body);
+      let row = at.row(body);
+      if row.diverges && deadline.is_none() && !daemon_worker(body) {
+          errors.push(TypeError::new(UNTIMED_DIV_SPAWN).with_pos(pos));
+      }
+      errors.extend(at.control_errors(&row, pos, spawn_message));
+  }
+  ```
+- **Why it is overfitted to tests:** Unlike C callbacks (`callback_boundaries.rs`, which builds a fixed-point summary of parameter-forwarded callbacks and fails closed on `unresolved_dynamic_call`), `validate_handlers.rs` ONLY inspects `row.required` on the raw `spawn` / `finally` body! It completely ignores `row.parameter_uses` (forwarded closure parameters like `runTimed(work)` / `runUntimed(work)` / `withCleanup(work)`) AND `row.unresolved_dynamic_call` (closures fetched from `List<fn() -> int>` or records).
+- **What breaks when you move `perform Boom.fail(77)` from a direct expression inside `spawn`/`finally` into a closure argument `work` or a `List<fn() -> int>`:**
+  1. Direct `spawn (perform Boom.fail(77))` is properly rejected with `[ERR-FIBER]`.
+  2. Wrapping the exact same `spawn work()` in a helper `fn runUntimed(work)` OR `fn runTimed(work)` OR `List<fn() -> int>` **compiles with ZERO errors** and **ABORTS AT RUNTIME with `unhandled effect: Boom.fail` (EXIT=1)**!
+  3. Passing `fn() => perform Ask.ask()` (with an aborting `control once` handler `handle Ask { ask => 99 }`) into `spawn(deadline: 1000) work()` **compiles with ZERO errors** and **DEADLOCKS FOREVER** (hung 45s+ on a 1s deadline)!
+  4. Wrapping `finally { let _ = work(); print("CLEANUP_AFTER_WORK_NEVER_RAN") }` in `fn withCleanup(work)` **compiles with ZERO errors**, and at runtime **`work()` ABORTS STRAIGHT OUT OF `finally`**, skipping the rest of cleanup (`finally_res=77`), violating `[EFFECTS-FINALLY-TOTAL]`!
+
+### Minimal Reproducers (Verified Live on `target/release/osprey --run`)
+
+#### Repro 6A — Untimed `spawn work()` with `control abort` → runtime `unhandled effect: Boom.fail` (EXIT=1)
+```osprey
+effect Boom { control abort fail: fn(int) -> never }
+fn runUntimed(work: fn() -> int) -> int = {
+    let f = spawn work()
+    await(f)
+}
+fn trigger() -> int = {
+    handle Boom { fail code => code }
+    runUntimed(fn() => perform Boom.fail(77))
+}
+print("res=" + toString(trigger()))
+```
+- **Observed:** Compiles cleanly (0 errors); runtime prints `unhandled effect: Boom.fail` and exits with `EXIT=1`.
+- Same runtime abort `unhandled effect: Boom.fail` (`EXIT=1`) reproduced for timed `spawn(deadline: 1000) work()` AND for `List<fn() -> int>` (`match listGet(fs, 0) { Success { value: work } => work() ... }`)!
+
+#### Repro 6B — `finally { work() }` with `control abort` → aborts straight out of `finally`, skipping cleanup!
+```osprey
+effect Boom { control abort fail: fn(int) -> never }
+fn withCleanup(work: fn() -> int) -> int = {
+    try {
+        1
+    } finally {
+        let _ = work()
+        print("CLEANUP_AFTER_WORK_NEVER_RAN")
+    } ?: 0
+}
+fn trigger() -> int = {
+    handle Boom { fail code => code }
+    withCleanup(fn() => perform Boom.fail(77))
+}
+print("finally_res=" + toString(trigger()))
+```
+- **Observed:** Compiles cleanly (0 errors); prints `finally_res=77` — `CLEANUP_AFTER_WORK_NEVER_RAN` is NEVER printed!
+
+#### Repro 6C — `spawn(deadline: 1000) work()` with aborting `control once` → infinite hang past deadline!
+```osprey
+effect Ask { control ask: fn() -> int }
+fn runTask(work: fn() -> int) -> int = {
+    let f = spawn(deadline: 1000) work()
+    await(f) ?: -1
+}
+fn trigger() -> int = {
+    handle Ask { ask => 99 }
+    runTask(fn() => perform Ask.ask())
+}
+print("once_abort_res=" + toString(trigger()))
+```
+- **Observed:** Compiles cleanly (0 errors); hangs indefinitely (timed out after 45s on a 1000ms deadline).
+
+- **Required fix:** Apply the same forwarded-parameter boundary fixed-point and fail-closed `unresolved_dynamic_call` rule that `callback_boundaries.rs` uses for C callbacks to BOTH `spawn` (`[ERR-FIBER]`) AND `finally` (`[EFFECTS-FINALLY-TOTAL]`) (and handler arms for `div`/control), so no closure parameter or container-stored closure can smuggle a `control` effect across `spawn` or `finally`!
+
+---
+
+## OF-07 — P0 MEMORY SAFETY: ASan-confirmed Heap Buffer Underflow (`raw[-1]`) in `http_chunks_complete` (`http_client_chunks.c:142`)
+
+- **File:** `src/toolchain/compiler/runtime/http_client_chunks.c:137-145` (`next_line`)
+- **Overfitted code:**
+  ```c
+  static const char *next_line(ChunkWalk *w, const char *raw, const char *end) {
+    size_t from = w->searched > w->pos ? w->searched : w->pos;
+    const char *eol = http_find_crlf(raw + from, end);
+    if (!eol) {
+      w->searched = (size_t)(end - raw) - 1; // a CR at the end may yet start a CRLF
+    }
+    return eol;
+  }
+  ```
+- **Why it is overfitted to tests:** Contrast with sibling `http_client_framing.c:321` (`scan->searched = len > 3 ? len - 3 : 0;`), which guards against underflow. `http_client_chunks.c:142` assumes `end > raw` (`len >= 1`) because every test calls `http_chunks_complete` with non-empty data. When `http_chunks_complete(&w, buf, 0, &frame_end)` is called with `len == 0`:
+  1. `(size_t)(end - raw) - 1` underflows to `SIZE_MAX` (`18446744073709551615`).
+  2. On the next call with non-empty `len` (e.g. `15`), `from = w->searched` (`SIZE_MAX`), so `raw + from` wraps around to **`raw - 1`**, and `http_find_crlf(raw - 1, end)` **reads 1 byte BEFORE the start of the heap allocation (`raw[-1]`)**!
+- **Verified Live Repro (`clang -fsanitize=address`):**
+  ```c
+  ChunkWalk w = {0};
+  size_t frame_end = 0;
+  char *buf = malloc(16);
+  memcpy(buf, "5\r\nhello\r\n0\r\n\r\n", 15);
+  http_chunks_complete(&w, buf, 0, &frame_end);  // w.searched = SIZE_MAX
+  http_chunks_complete(&w, buf, 15, &frame_end); // READ of size 1 at buf[-1]
+  ```
+- **Observed (AddressSanitizer):**
+  ```
+  ERROR: AddressSanitizer: heap-buffer-overflow on address 0x6020000000cf
+  READ of size 1 at 0x6020000000cf thread T0
+      #0 in http_find_crlf http_client_chunks.c:16
+      #1 in next_line http_client_chunks.c:140
+      #2 in http_chunks_complete http_client_chunks.c:189
+  0x6020000000cf is located 1 bytes before 16-byte region [0x6020000000d0,0x6020000000e0)
+  EXIT=134
+  ```
+  *(Note: `http_frame_complete` passes `len >= header_len > 0` after headers arrive, so this triggers on any direct `http_chunks_complete` caller receiving `len == 0`.)*
+- **Required fix:** `w->searched = end > raw ? (size_t)(end - raw) - 1 : 0;` and add a `len == 0` unit test in `http_chunked_tests.c`.
+
+---
+
+## OF-08 — MODERATE: Dart flavor overfitting (`record_patterns.rs:53`, `operators.rs:151,201`)
+
+Three concrete places where Dart lowering matches only the exact literal/monomorphic AST shapes in existing tests and breaks when you bind a variable, negate a literal, or add a type parameter:
+
+1. **Inline record literal only (`dart/record_patterns.rs:53-55`):**
+   `lower_value_pattern` only matches `(DartPattern::Record(slots), DartExpr::Record(values))`.
+   - **Control (inline):** `switch ((a, b)) { (int x, 0) => x, _ => -1 }` → compiles and prints `42`.
+   - **Mutated (bound to variable):** `final pair = (a, b); switch (pair) { (int x, 0) => x, _ => -1 }` → FAILS: `Dart flavor: a typed pattern without a matching declared slot type is not supported yet`.
+2. **Positive int literal only in `double == int` (`dart/operators.rs:151`):**
+   `let is_int_lit = |e: &DartExpr| matches!(e, DartExpr::Int(_));` ignores negative literals and `int` variables.
+   - **Control:** `double x = -1.0; x == 1` → compiles!
+   - **Mutated:** `x == -1` and `x == n` (where `int n = -1`) → FAIL: `cannot compare float with int: == needs two operands of one type`.
+3. **Non-generic classes only in `operator ==` (`dart/operators.rs:201`):**
+   `if overrides && other == name && args.is_empty() && other_args.is_empty()` skips `operator ==` on every generic class.
+   - **Control:** `Plain(7) == Plain(7)` → compiles and prints `true`.
+   - **Mutated:** `Box<String>(7, "a") == Box<String>(7, "b")` (same `operator ==` comparing `id`) → FAILS: `Box<string> values cannot be compared with ==`.
+
+
+
