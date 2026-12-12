@@ -38,6 +38,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [x] `Option<T>` is the prelude type. Python flavor's `None` becomes `Option<T>.None` ([FLAVOR-PYTHON-FUNCTIONS]), and `input()` returns `Option<string>`.
 - [x] `checkedAdd/Sub/Mul` return `Result<int, ArithFault>`.
 - [x] Migrate Dart nullability (`[FLAVOR-DART-NULLABLE]`) from legacy `Result<T, Unit>` to `Option<T>` and Dart `throw`/`e!`/`assert` (`[FLAVOR-DART-THROW]`, `[FLAVOR-DART-NULL-CHECK]`, `[FLAVOR-DART-ASSERT]`) to declared `control abort -> never` effects (fixing ARC re-abort payload leak #470). Done: 9650c7e5d (throw), 1f93a02aa2 (Option).
+- [ ] Repair Dart callable-row resolution for `stateless_widget_subclass_builds_under_gc_and_arc` and keep its output assertions (OspreyClaude2).
 
 ## Abort lowering
 
@@ -100,8 +101,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 ## Docs and gate
 
 - [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) and delete their scope notes.
-- [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as specified on `gc`, `arc` and `wasm32`. Audit checked items against kernel proofs of actual compiler-emitted IR wherever `ir_lean` reaches the change. Replay the proofs and ratchet `proof-coverage-floor.json` from the gate's counts and exact proof set. Record any translator limitations with the affected item.
-- [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions in `outerRecovery`, `policySweep` and sized-integer `counting`. Keep unchanged goldens, require exact GPU fault kinds and share one fault-checking helper in the test prelude. Bring changed files within repository limits, including `effects_runtime.c` and `gpu_device_lib.metal`.
+- [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as specified on `gc`, `arc` and `wasm32`. Audit checked items against kernel proofs of actual compiler-emitted IR wherever `ir_lean` reaches the change. Aim for at least 5.00% emitted IR proved. Replay the proofs and ratchet `proof-coverage-floor.json` from the gate's counts and exact proof set. Record translator limitations with the affected item.
+- [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions in `outerRecovery`, `policySweep` and sized-integer `counting`. Keep unchanged goldens, require exact GPU fault kinds and share one fault-checking helper in the test prelude. Bring `effects_runtime.c` and `gpu_device_lib.metal` within the file limit and verify the repository's deslop headroom.
 - [ ] Exercise multishot rejection, explicit Failure matching, capability escape, forbidden boundary effects and sealed Arith through the LSP in each flavor that supports the corresponding surface. Check diagnostic severity, span and remedy.
 - [ ] Build the VSIX with migrated registry releases for the workbench and its dependencies and the migrated Native launcher. Verify the refreshed lock and release digests, build with the shipped compiler, and run the existing installed-VSIX workbench tests ([EDITOR-VSIX-WORKBENCH]).
 - [ ] Run the full `/ci-prep` gate after every implementation item is in. All tests must pass.
