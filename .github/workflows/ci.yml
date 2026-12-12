@@ -981,6 +981,12 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _check_error_model_proofs
 
+      # Every error-model probe behaves as its [PROBE-EXPECT] line says on GC,
+      # ARC, ownership and wasm32 (144 checks, under a minute).
+      - name: Error-model probes on every backend
+        if: ${{ matrix.part == 'Lean speed gate' }}
+        run: make _check_error_model_probes
+
       - name: Verify compiler ARC borrow, phi-join and effect-row proofs
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make _test_compiler_proofs

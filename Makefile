@@ -101,6 +101,7 @@ test: build _build_c_runtime_tests
 	$(MAKE) _conformance-ownership
 	$(MAKE) _test_proof_kernel
 	$(MAKE) _check_error_model_proofs
+	$(MAKE) _check_error_model_probes
 	$(MAKE) _test_ownership_proof
 	$(MAKE) _test_disciplines
 	$(MAKE) _test_profiler
