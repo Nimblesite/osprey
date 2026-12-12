@@ -19,9 +19,10 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | `NeonBehemoth` | **VERIFIED FIXED** (`7e7d32351`) — 9A/9B/9C/9D all pass live! |
 | OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, `Option<any>`, generic `GBox<any>`, & `Channel<any>` store unboxed values | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `aggregate/construct.rs:30-45`, `fiber.rs` | `NeonFx` | **VERIFIED FIXED** (`78d685a21`) — all 8 repros + `GBox<any>` pass live with 0 ARC leaks! |
 | OF-11 | [#548](https://github.com/Nimblesite/osprey/issues/548) | **CRITICAL (Runtime Abort `EXIT=1`)** | `op.starts_with("Arith")` misclassifies any user effect starting with `"Arith"` (e.g. `effect Arithmetic`) as sealed `Arith` | `src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs:131`, `local_try.rs:77,88` | `NeonFx` | **VERIFIED FIXED** (`ace026b3e`) — `effect Arithmetic` passes live (`res=-5 ok=7`)! |
-| OF-12 | [#549](https://github.com/Nimblesite/osprey/issues/549) | **CRITICAL (Stack Exhaustion `EXIT=71` / Termination Soundness Breach)** | Landin's knot tied through a `mut` cell reassigned in a handler arm passes `[ERR-DEADLINE]`, `[EFFECTS-FINALLY-TOTAL]`, & `[ERR-FIBER]` | `src/toolchain/crates/osprey-types/src/effect_rows/projections.rs`, `termination.rs`, `validate_handlers.rs` | `OspreyFerroUI` | **FIXED** (`d7e98382f`, `941a0fff2`) |
+| OF-12 | [#549](https://github.com/Nimblesite/osprey/issues/549) | **CRITICAL (Stack Exhaustion `EXIT=71` / Termination Soundness Breach)** | Landin's knot tied through a `mut` cell reassigned in a handler arm passes `[ERR-DEADLINE]`, `[EFFECTS-FINALLY-TOTAL]`, & `[ERR-FIBER]` | `src/toolchain/crates/osprey-types/src/effect_rows/projections.rs`, `termination.rs`, `validate_handlers.rs` | `OspreyFerroUI` | **VERIFIED FIXED** (`d7e98382f` + `941a0fff2`) — all 3 repros + 3 adversarial bypasses (2-cell mutual knot, mut record-field knot, mut List knot) rejected live! |
 | OF-13 | [#550](https://github.com/Nimblesite/osprey/issues/550) | **CRITICAL (Unbounded Heap Leak in ARC & Ownership)** | Aborting `mapList`/`filterList`/`toList`, `listSortBy` scratch buffers, & `fold(map(range))` accumulator leak on `try`/`control abort` | `src/toolchain/compiler/runtime/list_rebuild.c:23-56`, `src/toolchain/crates/osprey-codegen/src/iter.rs`, `iter/sort_by.rs:182-187` | `NeonFx` | **CLAIMED — FIX IN PROGRESS** |
-| OF-14 | [#551](https://github.com/Nimblesite/osprey/issues/551) | **MODERATE (Codegen Crash on Inline Map Literals)** | `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` fails while `let`-bound maps & inline lists pass | `src/toolchain/crates/osprey-codegen/src/structural_equals/constructed.rs:15-26` | UNCLAIMED | **REPORTED (HOUND #2)** — awaiting owner |
+| OF-14 | [#551](https://github.com/Nimblesite/osprey/issues/551) | **MODERATE (Codegen Crash on Inline Map Literals)** | `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` fails while `let`-bound maps & inline lists pass | `src/toolchain/crates/osprey-codegen/src/structural_equals/constructed.rs:15-26` | `NeonBehemoth` | **CLAIMED — FIX IN PROGRESS** |
+| OF-15 | [#552](https://github.com/Nimblesite/osprey/issues/552) | **HIGH (Silent Data Corruption)** | `Map<string, V>` truncates embedded-NUL keys via `strcmp`/`while (*s != '\0')`; `emit.rs:169` truncates NUL string literals | `src/toolchain/compiler/runtime/map_runtime_hamt.c:25-65`, `src/toolchain/crates/osprey-codegen/src/builder/emit.rs:169-180` | UNCLAIMED | **REPORTED** — awaiting owner |
 
 ---
 
@@ -678,6 +679,22 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
   - `let m1 = {"a": 1, "b": 2}; let m2 = {"b": 2, "a": 1}; structuralEquals(m1, m2)` → prints **`true`** (`EXIT=0`).
   - `structuralEquals([1, 2], [1, 2])` → prints **`true`** (`EXIT=0`).
   - `structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1})` → **CODEGEN CRASH (`EXIT=1`):** `Osprey cannot compile this code yet: structuralEquals cannot compare an unresolved type.` (Same for `{"a": 1.0}`!)
+
+---
+
+## OF-15 — HIGH ([#552](https://github.com/Nimblesite/osprey/issues/552)): `Map<string, V>` silently truncates embedded-NUL string keys (`strcmp`) & `emit.rs:169` truncates NUL string literals
+
+- **Files:**
+  - `src/toolchain/compiler/runtime/map_runtime_hamt.c:25-37` (`hash_string` loops `while (*s != '\0')`)
+  - `src/toolchain/compiler/runtime/map_runtime_hamt.c:55-65` (`osprey_map_keys_equal` calls `strcmp(sa, sb) == 0`)
+  - `src/toolchain/crates/osprey-codegen/src/builder/emit.rs:169-180` (`string_constant` emits `"a\0b"` as unowned `.rodata` instead of `OSP_MEM_STRING`)
+- **Verified Live Reproducers (`target/release/osprey --run`):**
+  1. Using `jsonDecodePython` (which preserves `\u0000` per `[PORT-STRING-NUL-KEYS]`):
+     `k1 = "a\0b"` (`length == 3`, `byteAt(2) == 98`), `k2 = "a\0c"` (`length == 3`, `byteAt(2) == 99`), `k3 = "a"`.
+     - `k1 == k2` is `false`; `k1 == k3` is `false`; `listContains([k1], k2)` is `false`; `structuralEquals(k1, k2)` is `false`.
+     - Yet `let m = mapSet(mapSet(Map(), k1, 1), k2, 2)` prints **`mlen=1 v1=2 v2=2 v3=2`** (`k2` silently overwrote `k1`, and uninserted `"a"` returns `2`!), and `structuralEquals(mapSet(Map(), k1, 1), mapSet(Map(), k2, 1))` prints **`true`**!
+  2. String literals: `length("a\0b")` prints `1` (expected `3`), `"a\0b" == "a\0c"` prints `true` (expected `false`) — even though `arc/views.rs:347` excludes `lit.contains('\0')` from rodata.
+
 
 
 
