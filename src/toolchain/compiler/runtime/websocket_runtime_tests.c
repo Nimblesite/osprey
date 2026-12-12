@@ -13,6 +13,7 @@
 #include "http_shared.h"
 #include "websocket_test_helpers.h"
 #include <assert.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <sys/wait.h>
 
@@ -249,9 +250,15 @@ static void test_listen_bind_conflict(void) {
   int64_t second = ws_serve("127.0.0.1", "/chat", -4); // bind() rejects the reuse
   assert(websocket_stop_server(second) == 0);
   assert(websocket_stop_server(first) == 0);
-  // An address the host cannot bind fails the same way.
+  // An address the host cannot bind fails the same way. The failed listen
+  // closed its socket, so the stop must not close the descriptor that a
+  // later socket reuses under the same number.
   int64_t unroutable = ws_serve("203.0.113.1", "/", -4);
+  int bystander = socket(AF_INET, SOCK_STREAM, 0);
+  assert(bystander >= 0);
   assert(websocket_stop_server(unroutable) == 0);
+  assert(fcntl(bystander, F_GETFD) != -1);
+  assert(close(bystander) == 0);
 }
 
 // ------------------------------------------------------------ live transport

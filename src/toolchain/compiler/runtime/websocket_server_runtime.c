@@ -377,6 +377,14 @@ static WebSocketServer *pinned_server(int64_t server_id) {
   return server;
 }
 
+// Closes a listen that failed and forgets its descriptor, so a later stop
+// cannot close whatever socket reuses the number. Returns `status`.
+static int64_t abandon_listen(WebSocketServer *server, int64_t status) {
+  close(server->socket_fd);
+  server->socket_fd = -1;
+  return status;
+}
+
 // Binds and starts the accept thread for a server whose mutex the caller holds.
 static int64_t listen_pinned(WebSocketServer *server) {
   // Create socket
@@ -390,8 +398,7 @@ static int64_t listen_pinned(WebSocketServer *server) {
   // optval is `const char *` on Winsock, `const void *` on POSIX.
   if (setsockopt(server->socket_fd, SOL_SOCKET, OSP_LISTEN_REUSE, (const char *)&opt,
                  sizeof(opt)) < 0) {
-    close(server->socket_fd);
-    return -3;
+    return abandon_listen(server, -3);
   }
 
   // Bind socket
@@ -402,14 +409,12 @@ static int64_t listen_pinned(WebSocketServer *server) {
 
   if (bind(server->socket_fd, (struct sockaddr *)&server_addr,
            sizeof(server_addr)) < 0) {
-    close(server->socket_fd);
-    return -4;
+    return abandon_listen(server, -4);
   }
 
   // Start listening
   if (listen(server->socket_fd, SOMAXCONN) < 0) {
-    close(server->socket_fd);
-    return -5;
+    return abandon_listen(server, -5);
   }
 
   server->is_listening = true;
@@ -419,9 +424,8 @@ static int64_t listen_pinned(WebSocketServer *server) {
   // Start server thread
   if (pthread_create(&server->server_thread, NULL, websocket_server_thread,
                      server) != 0) {
-    close(server->socket_fd);
     server->is_listening = false;
-    return -6;
+    return abandon_listen(server, -6);
   }
   server->thread_started = true;
 
