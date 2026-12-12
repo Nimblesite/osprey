@@ -445,12 +445,8 @@ pub(super) fn is_parameter_annotation(statement: &Stmt) -> bool {
 }
 
 pub(super) fn clear_verdicts(rows: &mut [Summary], returns: &mut [Option<Value>]) {
-    for row in rows.iter_mut() {
-        clear_summary_verdicts(row);
-    }
-    for returned in returns.iter_mut().flatten() {
-        clear_value_verdicts(returned);
-    }
+    rows.iter_mut().for_each(clear_summary_verdicts);
+    returns.iter_mut().flatten().for_each(clear_value_verdicts);
 }
 
 pub(super) fn clear_summary_verdicts(summary: &mut Summary) {
@@ -481,9 +477,7 @@ pub(super) fn clear_value_verdicts(value: &mut Value) {
     if let Some(Callable::Parameter { projection, .. }) = &mut value.callable {
         map_projection_values(projection, clear_value_verdicts);
     }
-    for nested in value.container_children_mut() {
-        clear_value_verdicts(nested);
-    }
+    value.container_children_mut().for_each(clear_value_verdicts);
 }
 
 #[cfg(test)]
@@ -493,39 +487,6 @@ mod settle_tests;
 #[cfg(test)]
 #[path = "solver_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[test]
-fn sparse_sweep_leaves_unread_return_trees_in_place() {
-    let parsed = osprey_syntax::parse_program("fn active()=1\nfn unused()=2\n");
-    assert_eq!(parsed.errors, []);
-    let index = Index::collect(&parsed.program);
-    let callees = super::recursion::Callees::of(&index);
-    let solve = Solve {
-        index: &index,
-        instances: &Instances::default(),
-        statements: &parsed.program.statements,
-        callees: &callees,
-    };
-    let trees = |unread| {
-        let mut rows = vec![Summary::default(); 2];
-        let mut returns = vec![None, Some(unread)];
-        let mut reads = super::worklist::Inputs::new(2);
-        super::provenance::measured_clones(|| {
-            solve.sweep(
-                BTreeSet::from([0]),
-                (&mut rows, &mut returns),
-                &mut ReturnHistory::default(),
-                &mut reads,
-                &mut None,
-            )
-        })
-    };
-    assert_eq!(
-        trees(Value::default()),
-        trees(super::model_values::snapshot_value())
-    );
-}
 
 #[cfg(test)]
 std::thread_local! {

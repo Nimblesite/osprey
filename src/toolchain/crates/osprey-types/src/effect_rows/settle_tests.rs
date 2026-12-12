@@ -1,6 +1,7 @@
 //! Fixed-program recursive provenance must settle without erasing finite chains.
-use super::{advance_return, ReturnHistory, Value};
-use crate::effect_rows::{Callable, KnownCallable, Summary};
+use super::{advance_return, ReturnHistory, Solve, Value};
+use crate::effect_rows::{Callable, Index, Instances, KnownCallable, Summary};
+use std::collections::BTreeSet;
 
 const FUNCTION: usize = 0;
 const SWEEPS: usize = 64;
@@ -354,4 +355,36 @@ fn c_callbacks_and_spawn_reject_control_across_aliases_forwards_and_builtins_wit
          }}\n"
     );
     crate::effect_rows_tests::assert_accepted(&clean);
+}
+
+#[test]
+fn sparse_sweep_leaves_unread_return_trees_in_place() {
+    let parsed = osprey_syntax::parse_program("fn active()=1\nfn unused()=2\n");
+    assert_eq!(parsed.errors, []);
+    let index = Index::collect(&parsed.program);
+    let callees = crate::effect_rows::recursion::Callees::of(&index);
+    let solve = Solve {
+        index: &index,
+        instances: &Instances::default(),
+        statements: &parsed.program.statements,
+        callees: &callees,
+    };
+    let trees = |unread| {
+        let mut rows = vec![Summary::default(); 2];
+        let mut returns = vec![None, Some(unread)];
+        let mut reads = crate::effect_rows::worklist::Inputs::new(2);
+        crate::effect_rows::provenance::measured_clones(|| {
+            solve.sweep(
+                BTreeSet::from([0]),
+                (&mut rows, &mut returns),
+                &mut ReturnHistory::default(),
+                &mut reads,
+                &mut None,
+            )
+        })
+    };
+    assert_eq!(
+        trees(Value::default()),
+        trees(crate::effect_rows::model_values::snapshot_value())
+    );
 }
