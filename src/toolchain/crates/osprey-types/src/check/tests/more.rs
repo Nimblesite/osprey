@@ -162,7 +162,7 @@ fn checker_rejects_each_rule_violation_with_its_pinned_wording() {
               }\n\
               go()\n\
           }\n",
-            "not at top level or in a lambda body",
+            "a lambda body and a `spawn` body run elsewhere, so they cannot resume",
         ),
         (
             "fn main() -> Unit = {\n  neverDeclared = 100\n}\n",

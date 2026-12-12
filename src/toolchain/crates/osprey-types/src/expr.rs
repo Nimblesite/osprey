@@ -345,7 +345,12 @@ impl Checker {
             let budget_type = self.infer_expr(budget, env);
             self.push_unify(&Type::int(), &budget_type);
         }
-        Type::fiber(self.infer_expr(body, env), deadline.is_some())
+        // A spawned body runs on another fiber, so no arm's continuation is
+        // live in it: `resume` is second-class [EFFECTS-CONTINUATION-OWNERSHIP].
+        let outer_resume = std::mem::take(&mut self.resume_ctx);
+        let answer = self.infer_expr(body, env);
+        self.resume_ctx = outer_resume;
+        Type::fiber(answer, deadline.is_some())
     }
 }
 

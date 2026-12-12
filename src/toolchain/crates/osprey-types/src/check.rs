@@ -311,7 +311,7 @@ impl ResumeSite {
             Some(Self::Value { effect, operation }) => format!(
                 "handler arm `{effect}.{operation}` cannot `resume`: `{operation}` is a value operation, so its arm supplies the operation's result and owns no continuation; `resume` requires the continuation of a control operation arm, so declare `{operation}` `control` to take it"
             ),
-            _ => "`resume` requires the continuation of a control operation arm, and none is live here: `resume` is only meaningful directly inside such an arm, not at top level or in a lambda body, which runs when called rather than where it is written"
+            _ => "`resume` works only directly inside a control operation arm, and none is live here. Move it into the arm itself: top-level code, a lambda body and a `spawn` body run elsewhere, so they cannot resume."
                 .to_owned(),
         }
     }

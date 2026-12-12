@@ -1,4 +1,5 @@
-// [EFFECTS-RESUME] A lambda inside an arm cannot capture its continuation.
+// [EFFECTS-RESUME] [EFFECTS-CONTINUATION-OWNERSHIP] `resume` is second-class:
+// neither a lambda nor a `spawn` body inside an arm can take its continuation.
 effect E {
     control op: fn() -> int
 }
@@ -14,4 +15,10 @@ let r = {
     }
     go()
 }
-print("r=${r}")
+let s = {
+    handle E {
+        op => await(spawn resume(4))
+    }
+    go()
+}
+print("r=${r} s=${s}")
