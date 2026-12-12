@@ -29,7 +29,6 @@ static bool ws_accept_ready(const WebSocketServer *server) {
 // Native text-frame server transport [BUILTIN-WEBSOCKET-SERVER]
 // (docs/specs/runtime/0015-WebSockets.md). Lifecycle: [BUILTIN-WEBSOCKET-LIFECYCLE].
 
-// Global variable for runtime lifecycle
 static volatile int keep_runtime_running = 1;
 
 static bool valid_websocket_server_id(int64_t server_id) {
@@ -296,7 +295,6 @@ int64_t websocket_create_server(int64_t port, char *address, char *path) {
   pthread_mutex_init(&server->mutex, NULL);
   pthread_cond_init(&server->handlers_gone, NULL);
 
-  // Initialize connections array
   for (int i = 0; i < MAX_CONNECTIONS_PER_SERVER; i++) {
     server->connections[i] = NULL;
   }
@@ -335,13 +333,11 @@ static int64_t abandon_listen(WebSocketServer *server, int64_t status) {
 
 // Binds and starts the accept thread for a server whose mutex the caller holds.
 static int64_t listen_pinned(WebSocketServer *server) {
-  // Create socket
   server->socket_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server->socket_fd < 0) {
     return -2;
   }
 
-  // Set socket options
   int opt = 1;
   // optval is `const char *` on Winsock, `const void *` on POSIX.
   if (setsockopt(server->socket_fd, SOL_SOCKET, OSP_LISTEN_REUSE, (const char *)&opt,
@@ -349,7 +345,6 @@ static int64_t listen_pinned(WebSocketServer *server) {
     return abandon_listen(server, -3);
   }
 
-  // Bind socket
   struct sockaddr_in server_addr;
   server_addr.sin_family = AF_INET;
   server_addr.sin_port = htons(server->port);
@@ -360,7 +355,6 @@ static int64_t listen_pinned(WebSocketServer *server) {
     return abandon_listen(server, -4);
   }
 
-  // Start listening
   if (listen(server->socket_fd, SOMAXCONN) < 0) {
     return abandon_listen(server, -5);
   }
@@ -369,7 +363,6 @@ static int64_t listen_pinned(WebSocketServer *server) {
 
   // The server thread accepts and dispatches concurrently with the caller.
   osp_mem_notify_multithreaded();
-  // Start server thread
   if (pthread_create(&server->server_thread, NULL, websocket_server_thread,
                      server) != 0) {
     server->is_listening = false;
