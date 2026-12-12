@@ -56,7 +56,13 @@ fn stmt_has_timed_spawn(stmt: &Stmt) -> bool {
 }
 
 fn expr_has_timed_spawn(expr: &Expr) -> bool {
-    if matches!(expr, Expr::Spawn { deadline: Some(_), .. }) {
+    if matches!(
+        expr,
+        Expr::Spawn {
+            deadline: Some(_),
+            ..
+        }
+    ) {
         return true;
     }
     let mut found = false;
