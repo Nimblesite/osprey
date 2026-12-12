@@ -36,6 +36,25 @@ fn file_scope_result_warning_marks_the_binding_name() {
 }
 
 #[test]
+fn unused_private_module_binding_warns_at_the_cli_span() {
+    // Starts where the CLI reports `2:4` and, like every warning, runs to the end of the line.
+    for (uri, source, end) in [
+        (OSP, "module Inner {\n    let hidden = 5\n    export fn shown() -> int = 1\n}\n\nfn main() = print(Inner::shown())\n", 18),
+        ("file:///a.ospml", "module Inner\n    hidden = 5\n    export shown () = 1\n\nmain () = print (Inner::shown ())\n", 14),
+    ] {
+        let diagnostics = compute(source, uri, U16);
+        let warning = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.code.as_deref() == Some("unused-private"))
+            .unwrap_or_else(|| panic!("{uri}: private module binding should warn: {diagnostics:?}"));
+        assert_eq!(warning.range, (1, 4, 1, end), "{uri}");
+        assert_eq!(warning.severity, Severity::Warning, "{uri}");
+        assert!(warning.message.contains("The private value `Inner::hidden` is never used. Delete it."), "{uri}: {}", warning.message);
+        assert_eq!(diagnostics.len(), 1, "{uri}: {diagnostics:?}");
+    }
+}
+
+#[test]
 fn inferred_program_is_clean_and_redundant_return_is_a_warning() {
     assert!(compute("fn main() = print(\"hi\")\n", OSP, U16).is_empty());
     let diags = compute("fn main() -> Unit = print(\"hi\")\n", OSP, U16);
