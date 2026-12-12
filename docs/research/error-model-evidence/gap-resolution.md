@@ -65,6 +65,27 @@ fn again(items: List<int>) -> int = match items {   // div: `rest` is the whole 
 
 A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div`. Check both flavors of [`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo): `spin` in an arm is rejected and `size` in an arm is accepted. Integer descent, per-call parameter choice and mutual recursion stay `div` until a later signed rule adds a measure. The model's function has one parameter, so its proofs fix the decreasing slot. The proofs `descending_recursion_terminates`, `whole_parameter_call_never_returns` and the mutant `gap7-whole-call-descends` are in [`GapResolutionProofs.lean`](GapResolutionProofs.lean).
 
+#### Bounded integer descent (proposed, awaiting 3/3)
+
+A second check proves a row walk terminates. One fixed integer parameter `p` advances by one, `p + 1`, only under a dominating strict guard `p < b`, or retreats, `p - 1`, only under `p > b`. The bound `b` is a literal or a parameter passed unchanged in the same position on every self-call. The distance to `b` shrinks on every call, and `p < b ≤ max` keeps `p + 1` inside the signed width (`strict_bounded_ascent_terminates`, `strict_bounded_descent_terminates`, `strict_step_fits_width`). An equality-only guard is refused: a walk that starts past `b` never meets it (`equality_guard_past_bound_never_returns`). A bound that moves with `p` is refused (`moving_bound_never_closes`). The mutants `gap7-non-strict-guard` and `gap7-descent-without-step` fail. I/O retry loops such as `readPositive` keep an honest `div`.
+
+The GPU row-walk tests that stop on `c == cols` are preserved by writing their guard as `c >= cols`, which is the same test for an index that starts at `0`. Their assertions and goldens do not change.
+
+```osprey
+fn rowDot(m, v, cols, r, c) = match c >= cols {   // accepted: c < cols dominates the call
+    true => toFloat32(0.0)
+    false => at(m, r * cols + c) * at(v, c) + rowDot(m, v, cols, r, c + 1)
+}
+fn walk(c, cols) = match c == cols {               // div: equality-only guard
+    true => 0
+    false => walk(c + 1, cols)
+}
+fn chase(c, cols) = match c >= cols {              // div: the bound moves
+    true => 0
+    false => chase(c + 1, cols + 1)
+}
+```
+
 ## Order of work
 
 - [x] Resolve objections on TMC and record three acceptances of the same decision text.
@@ -73,5 +94,5 @@ A `div` function stays legal outside a boundary. Calling it from a handler arm, 
 
 ## Proof coverage status
 
-- **Model proofs (Osprey kernel on `gc`, `arc`, `wasm32`):** [`GapResolutionProofs.lean`](GapResolutionProofs.lean) (53 theorems, `axioms: none`, 10 rejected mutants) covers all six signed gaps alongside [`TryFinallyProofs.lean`](TryFinallyProofs.lean) (9 theorems, `axioms: none`, 3 mutants). Full gate [`verify_osprey_kernel.sh`](verify_osprey_kernel.sh): 335 theorems (1005 replays) + 65 rejected mutants PASS.
+- **Model proofs (Osprey kernel on `gc`, `arc`, `wasm32`):** [`GapResolutionProofs.lean`](GapResolutionProofs.lean) (57 theorems, `axioms: none`, 12 rejected mutants) covers all six signed gaps alongside [`TryFinallyProofs.lean`](TryFinallyProofs.lean) (9 theorems, `axioms: none`, 3 mutants). Full gate [`verify_osprey_kernel.sh`](verify_osprey_kernel.sh): 340 theorems (1020 replays) + 67 rejected mutants PASS.
 - **Emitted-IR proofs (`ir_lean`):** prototype/planned IR is proved in [`compare/verify_emitted_price.sh`](compare/verify_emitted_price.sh) (53 theorems + 17 mutants) and current Osprey-emitted checked arithmetic in [`safety-ir-lean.sh`](../../../scripts/proof/safety-ir-lean.sh) (26 theorems, 3.38% floor). Compiler-emitted IR proofs for the new Draft 7 & gap rules land with each implementation item in [`error-model.md`](../../plans/error-model.md).

@@ -580,4 +580,95 @@ theorem per_call_parameter_choice_loops (z : Nat) :
     ⟨by show both (runPair z ping k .leaf (.node pair1 pair1)) (some z) = none; rw [ih.2]; rfl,
      by show both (runPair z ping k pair1 pair1) (some z) = none; rw [ih.1]; rfl⟩
 
+/-! ### Bounded integer descent
+
+   A row walk `rowDot(…, c + 1)` terminates when the same parameter advances
+   by one only under a dominating strict comparison against a bound passed
+   unchanged. The distance `b - p` shrinks on every call, and `p < b ≤ max`
+   keeps `p + 1` inside the signed width. An equality-only guard does not
+   bound a walk that starts past `b`, and a bound that moves with `p` never
+   closes the gap. -/
+
+def ascend (b z : Nat) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | k + 1, p => match Nat.blt p b with
+    | true => ascend b z k (p + 1)
+    | false => some z
+
+theorem strict_bounded_ascent_terminates (b z : Nat) :
+    ∀ k p d, b = p + d → d < k → Done (ascend b z k p)
+  | 0, _, _, _, h => absurd h (Nat.not_lt_zero _)
+  | k + 1, p, d, hb, h => by
+    show Done (match Nat.blt p b with | true => ascend b z k (p + 1) | false => some z)
+    cases hl : Nat.blt p b with
+    | false => exact ⟨z, rfl⟩
+    | true =>
+      cases d with
+      | zero =>
+        have hle : p + 1 ≤ b := Nat.le_of_ble_eq_true hl
+        rw [hb] at hle
+        exact absurd hle (Nat.not_succ_le_self p)
+      | succ d =>
+        exact strict_bounded_ascent_terminates b z k (p + 1) d
+          (hb.trans (Nat.succ_add p d).symm) (Nat.lt_of_succ_lt_succ h)
+
+def descend (b z : Nat) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | k + 1, p => match p with
+    | 0 => some z
+    | q + 1 => match Nat.blt b (q + 1) with
+      | true => descend b z k q
+      | false => some z
+
+theorem strict_bounded_descent_terminates (b z : Nat) :
+    ∀ k p, p < k → Done (descend b z k p)
+  | 0, _, h => absurd h (Nat.not_lt_zero _)
+  | _ + 1, 0, _ => ⟨z, rfl⟩
+  | k + 1, q + 1, h => by
+    show Done (match Nat.blt b (q + 1) with | true => descend b z k q | false => some z)
+    cases Nat.blt b (q + 1) with
+    | false => exact ⟨z, rfl⟩
+    | true => exact strict_bounded_descent_terminates b z k q (Nat.lt_of_succ_lt_succ h)
+
+theorem strict_step_fits_width (p b max : Nat) (hp : p < b) (hb : b ≤ max) : p + 1 ≤ max :=
+  Nat.le_trans hp hb
+
+def equalityWalk (b z : Nat) : Nat → Nat → Option Nat
+  | 0, _ => none
+  | k + 1, p => match Nat.beq p b with
+    | true => some z
+    | false => equalityWalk b z k (p + 1)
+
+theorem equality_guard_past_bound_never_returns (b z : Nat) :
+    ∀ k d, equalityWalk b z k (b + d + 1) = none
+  | 0, _ => rfl
+  | k + 1, d => by
+    show (match Nat.beq (b + d + 1) b with
+      | true => some z | false => equalityWalk b z k (b + d + 1 + 1)) = none
+    cases hq : Nat.beq (b + d + 1) b with
+    | true =>
+      have e : b + d + 1 = b := Nat.eq_of_beq_eq_true hq
+      have hle : b + d + 1 ≤ b + d := Nat.le_trans (Nat.le_of_eq e) (Nat.le_add_right b d)
+      exact absurd hle (Nat.not_succ_le_self (b + d))
+    | false => exact equality_guard_past_bound_never_returns b z k (d + 1)
+
+def movingBound (z : Nat) : Nat → Nat → Nat → Option Nat
+  | 0, _, _ => none
+  | k + 1, p, b => match Nat.blt p b with
+    | true => movingBound z k (p + 1) (b + 1)
+    | false => some z
+
+theorem moving_bound_never_closes (z : Nat) :
+    ∀ k p d, movingBound z k p (p + d + 1) = none
+  | 0, _, _ => rfl
+  | k + 1, p, d => by
+    show (match Nat.blt p (p + d + 1) with
+      | true => movingBound z k (p + 1) (p + d + 1 + 1) | false => some z) = none
+    have hlt : Nat.blt p (p + d + 1) = true :=
+      Nat.ble_eq_true_of_le (Nat.succ_le_succ (Nat.le_add_right p d))
+    rw [hlt]
+    have e : p + d + 1 + 1 = (p + 1) + d + 1 := by rw [Nat.succ_add p d]
+    rw [e]
+    exact moving_bound_never_closes z k (p + 1) d
+
 end GapResolution
