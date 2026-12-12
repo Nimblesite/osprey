@@ -73,7 +73,8 @@ impl Checker {
             return self.ctx.fresh();
         }
         let Some(target) = self.effect_target(effect, *position, env) else {
-            return self.ctx.fresh();
+            // The target was reported; the region's own errors still surface.
+            return self.infer_expr(body, env);
         };
         let answer =
             self.infer_handler(target, arms, body, return_clause.as_deref(), *position, env);
@@ -141,17 +142,23 @@ impl Checker {
         true
     }
 
-    /// `instance E` is a fresh capability identity typed
-    /// `Capability<E, #line:col>`: the site makes two unrelated instances
+    /// The capability `handle E as cap` binds is a fresh identity typed
+    /// `Capability<E, #line:col>`: the site makes two unrelated capabilities
     /// distinct types, so they never unify. Implements [EFFECTS-INSTANCE].
     pub(crate) fn infer_instance(&mut self, effect: &str, position: Option<Position>) -> Type {
+        let undeclared = || {
+            Type::con(
+                names::CAPABILITY,
+                vec![Type::con(effect, Vec::new()), Type::con(UNDECLARED, Vec::new())],
+            )
+        };
         if self.reject_sealed_arith(effect, "instantiated", position) {
-            return self.ctx.fresh();
+            return undeclared();
         }
         let Some((args, _)) = self.effect_instance_ops(effect) else {
             self.errors
                 .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")).with_pos(position));
-            return self.ctx.fresh();
+            return undeclared();
         };
         let base = osprey_ast::effect_name::base(effect);
         let identity = position.map_or_else(
@@ -184,13 +191,17 @@ impl Checker {
         let Some((effect, args, identity)) = capability_parts(&resolved) else {
             self.errors.push(
                 TypeError::new(format!(
-                    "`{name}` is not a capability: its type is `{resolved}`; an effect form \
-names an effect or a value created by `instance`"
+                    "`{name}` is not a capability: its type is `{resolved}`. An effect form \
+names an effect, or a capability bound by `handle E as {name}`."
                 ))
                 .with_pos(position),
             );
             return None;
         };
+        // Its effect was already reported as undeclared.
+        if identity == UNDECLARED {
+            return None;
+        }
         if let Some(at) = position {
             self.capability_sites
                 .push((at, effect.clone(), identity.clone()));
@@ -253,6 +264,10 @@ names an effect or a value created by `instance`"
             .or_else(|| self.effect_instance_ops(effect))
     }
 }
+
+/// The identity of a capability whose effect is not declared; that error is
+/// reported once, where the capability is bound.
+const UNDECLARED: &str = "#undeclared";
 
 /// `Capability<E<args>, #site>` as (E, args, #site).
 fn capability_parts(ty: &Type) -> Option<(String, Vec<Type>, String)> {

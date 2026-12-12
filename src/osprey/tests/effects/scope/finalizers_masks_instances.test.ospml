@@ -1,7 +1,7 @@
 // Handler lifetime and scope selection: a finalizer runs exactly once when its
 // activation ends, after the return clause and inner to outer; `mask` skips
-// one enclosing activation; an `instance` is a capability only its own
-// handlers answer. [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK]
+// one enclosing activation; a capability bound by `handle E as cap` is answered only by its own
+// handlers. [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK]
 // [EFFECTS-INSTANCE]
 
 (** Look up one integer by key. *)
@@ -115,23 +115,44 @@ maskCase () =
         layered (\() => wrapAdd (perform Store.get "k") (maskedOnce ())) == 11
     ]
 
-(** Named capabilities are answered only by their own handlers. *)
-instanceCase () =
-    left = instance Store
-    right = instance Store
-    leftAnswers = handler left
+(** `left` outside `right`: each capability reaches only its own region. *)
+leftOutside () =
+    handle Store as left
         get _ => 1
-    rightAnswers = handler right
+    handle Store as right
         get _ => 2
-    defaultAnswers = handler Store
+    wrapAdd (perform left.get "a") (wrapMul (perform right.get "b") 10)
+
+(** `right` outside `left`: the nesting order changes nothing. *)
+rightOutside () =
+    handle Store as right
+        get _ => 2
+    handle Store as left
+        get _ => 1
+    wrapAdd (perform left.get "a") (wrapMul (perform right.get "b") 10)
+
+(** The default `Store` outside `left`: `Store` skips the capability's region. *)
+defaultOutside () =
+    handle Store
         get _ => 50
-    both = \() => wrapAdd (perform left.get "a") (wrapMul (perform right.get "b") 10)
-    mixed = \() => wrapAdd (perform Store.get "x") (perform left.get "y")
-    checkAll "an instance is a capability only its own handlers answer" [
-        structuralEquals [leftAnswers (\() => rightAnswers both), rightAnswers (\() => leftAnswers both)] [21, 21],
-        defaultAnswers (\() => leftAnswers mixed) == 51,
-        leftAnswers (\() => defaultAnswers mixed) == 51
-    ]
+    handle Store as left
+        get _ => 1
+    wrapAdd (perform Store.get "x") (perform left.get "y")
+
+(** `left` outside the default `Store`: the inner default never answers `left`. *)
+defaultInside () =
+    handle Store as left
+        get _ => 1
+    handle Store
+        get _ => 50
+    wrapAdd (perform Store.get "x") (perform left.get "y")
+
+(** Named capabilities are answered only by their own handlers. *)
+instanceCase () = checkAll "an instance is a capability only its own handlers answer" [
+    structuralEquals [leftOutside (), rightOutside ()] [21, 21],
+    defaultOutside () == 51,
+    defaultInside () == 51
+]
 
 testCases [
     { name = "a finalizer runs exactly once when its activation ends", work = finalizerCase },

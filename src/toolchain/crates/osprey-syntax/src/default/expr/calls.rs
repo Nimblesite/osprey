@@ -275,10 +275,24 @@ impl Lowerer<'_> {
     }
 
     /// Install the handler over the remaining block items.
+    /// `handle E as cap` first binds `cap` for the region ([EFFECTS-INSTANCE]).
     fn handling_rest(&self, handler: Node<'_>, rest: &[Node<'_>]) -> Expr {
+        let capability = handler
+            .child_by_field_name("capability")
+            .map(|name| self.text(name));
+        let position = Some(self.pos(handler));
+        crate::desugar::capability_region(
+            capability,
+            self.mentioned_effect(handler),
+            position,
+            |effect| self.handler_over(handler, effect, rest),
+        )
+    }
+
+    fn handler_over(&self, handler: Node<'_>, effect: String, rest: &[Node<'_>]) -> Expr {
         Expr::Handler {
             stage: self.stage(handler),
-            effect: self.mentioned_effect(handler),
+            effect,
             arms: self.lower_handler_arms(handler),
             return_clause: self.lower_handler_return(handler),
             finally: self.lower_handler_finally(handler),

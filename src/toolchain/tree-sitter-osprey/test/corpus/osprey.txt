@@ -994,3 +994,50 @@ fn chain(n) = {
                           (primary_expression
                             (literal
                               (integer))))))))))))))))
+
+================================================================================
+A handle binds a capability for its region with `as` [EFFECTS-INSTANCE]
+================================================================================
+
+fn main() = {
+    handle Store as left {
+        get k => k
+    }
+    perform left.get("a")
+}
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (statement
+    (function_declaration
+      name: (identifier)
+      body: (expression
+        (primary_expression
+          (block
+            (statement
+              (expression_statement
+                (expression
+                  (handler_expression
+                    effect: (identifier)
+                    capability: (identifier)
+                    (handler_arm
+                      operation: (identifier)
+                      (handler_params
+                        (identifier))
+                      body: (expression
+                        (primary_expression
+                          (identifier))))))))
+            (statement
+              (expression_statement
+                (expression
+                  (primary_expression
+                    (perform_expression
+                      effect: (identifier)
+                      operation: (identifier)
+                      (argument_list
+                        (expression
+                          (primary_expression
+                            (literal
+                              (string
+                                (string_content)))))))))))))))))

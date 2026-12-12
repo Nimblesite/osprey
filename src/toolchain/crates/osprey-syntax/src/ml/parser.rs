@@ -317,6 +317,8 @@ pub(super) fn is_constructor(name: &str) -> bool {
 struct HandleHead {
     stage: Stage,
     effect: String,
+    /// `handle E as cap`: the capability the region binds ([EFFECTS-INSTANCE]).
+    capability: Option<String>,
     arms: Vec<MlHandleArm>,
     clauses: MlClauses,
     pos: Position,
@@ -327,6 +329,7 @@ impl HandleHead {
         MlExpr::Handle {
             stage: self.stage,
             effect: self.effect,
+            capability: self.capability,
             arms: self.arms,
             clauses: self.clauses,
             body: Box::new(body),

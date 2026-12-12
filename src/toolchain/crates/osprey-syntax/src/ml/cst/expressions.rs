@@ -203,6 +203,8 @@ pub(crate) enum MlExpr {
         stage: Stage,
         /// The handled effect name.
         effect: String,
+        /// `handle E as cap`: the capability the region binds ([EFFECTS-INSTANCE]).
+        capability: Option<String>,
         /// The per-operation handler arms.
         arms: Vec<MlHandleArm>,
         /// The `return` and `finally` clauses.
@@ -221,13 +223,6 @@ pub(crate) enum MlExpr {
         /// The masked body.
         body: Box<MlExpr>,
         /// Source position of the `mask` keyword.
-        pos: Position,
-    },
-    /// `instance Effect` — a fresh capability identity ([EFFECTS-INSTANCE]).
-    Instance {
-        /// The effect the capability performs.
-        effect: String,
-        /// Source position of the `instance` keyword.
         pos: Position,
     },
     /// `resume` or `resume value` — resume a suspended continuation

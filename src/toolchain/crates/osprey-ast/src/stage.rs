@@ -351,7 +351,7 @@ fn undeclared_region(stage: Stage, base: &str) -> String {
         )
     } else {
         format!(
-            "This `{region}` names `{base}`, which is not a declared effect. A compile-time handler needs a declared effect, not a capability made by `instance`; declare the effect, or handle it at run time."
+            "This `{region}` names `{base}`, which is not a declared effect. A compile-time handler needs a declared effect, not a capability bound with `as`. Declare the effect, or handle it at run time."
         )
     }
 }

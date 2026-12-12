@@ -1030,6 +1030,16 @@
     "type": "handler_expression",
     "named": true,
     "fields": {
+      "capability": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
       "effect": {
         "multiple": false,
         "required": true,
@@ -1367,36 +1377,6 @@
     "type": "inner_doc_comment",
     "named": true,
     "fields": {}
-  },
-  {
-    "type": "instance_expression",
-    "named": true,
-    "fields": {
-      "effect": {
-        "multiple": false,
-        "required": true,
-        "types": [
-          {
-            "type": "identifier",
-            "named": true
-          },
-          {
-            "type": "qualified_path",
-            "named": true
-          }
-        ]
-      },
-      "instantiation": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "type_arguments",
-            "named": true
-          }
-        ]
-      }
-    }
   },
   {
     "type": "interpolated_string",
@@ -2480,10 +2460,6 @@
         },
         {
           "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "instance_expression",
           "named": true
         },
         {
@@ -3889,10 +3865,6 @@
   },
   {
     "type": "in",
-    "named": false
-  },
-  {
-    "type": "instance",
     "named": false
   },
   {

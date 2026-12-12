@@ -67,7 +67,7 @@ module.exports = {
   // discharges the same region during compilation. Explicit computations use
   // callable handler values. Implements [EFFECTS-HANDLE-REST], [STAGE-HANDLE-STATIC].
   handler_expression: ($) =>
-    seq('handle', optional(field('stage', $.static_stage)), field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), '{', $._handler_clauses, '}'),
+    seq('handle', optional(field('stage', $.static_stage)), field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), optional(seq('as', field('capability', $.identifier))), '{', $._handler_clauses, '}'),
   // `handler E { arm… }` is the handler ITSELF, with no region attached: a
   // value that can be bound, passed and called. Calling it with a
   // zero-argument computation runs that computation under these arms, so one
@@ -211,7 +211,6 @@ module.exports = {
       $.recv_call,
       $.perform_expression,
       $.mask_expression,
-      $.instance_expression,
       $.resume_expression,
       $.type_constructor,
       $.update_expression,
@@ -240,9 +239,6 @@ module.exports = {
   // capability) while `body` runs. Implements [EFFECTS-MASK].
   mask_expression: ($) =>
     seq('mask', field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), field('body', $.block)),
-  // `instance E` creates a fresh capability identity. Implements [EFFECTS-INSTANCE].
-  instance_expression: ($) =>
-    prec.right(seq('instance', field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)))),
   perform_expression: ($) =>
     seq('perform', field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), '.', field('operation', $.identifier), '(', optional($.argument_list), ')'),
   // `resume(v)` resumes the performer's delimited continuation with `v`;

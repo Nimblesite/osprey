@@ -77,8 +77,6 @@ pub(crate) enum TokKind {
     KwResume,
     /// `mask` — skips one enclosing activation of an effect ([EFFECTS-MASK]).
     KwMask,
-    /// `instance` — creates a fresh capability identity ([EFFECTS-INSTANCE]).
-    KwInstance,
     /// `in` — kernel body separator and contravariant type-parameter marker.
     KwIn,
     /// `await` — block on a spawned fiber's result ([FLAVOR-ML-CONCURRENCY]).
@@ -181,7 +179,6 @@ const KEYWORDS: &[(&str, TokKind)] = &[
     ("use", TokKind::KwUse),
     ("resume", TokKind::KwResume),
     ("mask", TokKind::KwMask),
-    ("instance", TokKind::KwInstance),
     ("in", TokKind::KwIn),
     ("await", TokKind::KwAwait),
     ("yield", TokKind::KwYield),

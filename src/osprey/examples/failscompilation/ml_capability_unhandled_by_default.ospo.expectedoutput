@@ -1,1 +1,1 @@
-7:0: Nothing handles `Log@6:8.write` at program entry. Put the code that performs it inside a handler for `Log@6:8` with an arm for `write`.
+11:0: Nothing handles `Log@7:4.write` at program entry. Put the code that performs it inside a handler for `Log@7:4` with an arm for `write`.

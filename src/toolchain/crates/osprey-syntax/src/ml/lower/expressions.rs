@@ -96,18 +96,10 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             clauses,
             pos,
         } => lower_handler(stage, effect, arms, clauses, None, pos),
-        MlExpr::Handle {
-            stage,
-            effect,
-            arms,
-            clauses,
-            body,
-            pos,
-        } => lower_handler(stage, effect, arms, clauses, Some(*body), pos),
-        scope @ (MlExpr::Spawn { .. }
+        scope @ (MlExpr::Handle { .. }
+        | MlExpr::Spawn { .. }
         | MlExpr::Try { .. }
-        | MlExpr::Mask { .. }
-        | MlExpr::Instance { .. }) => lower_scope_form(scope),
+        | MlExpr::Mask { .. }) => lower_scope_form(scope),
         MlExpr::Resume(value) => Expr::Resume(value.map(|e| Box::new(lower_expr(*e)))),
         MlExpr::Await(inner) => Expr::Await(Box::new(lower_expr(*inner))),
         MlExpr::Yield(value) => Expr::Yield(value.map(|e| Box::new(lower_expr(*e)))),
@@ -169,13 +161,20 @@ fn lower_scope_form(expr: MlExpr) -> Expr {
             cleanup.map(|expr| lower_expr(*expr)),
             pos,
         ),
+        MlExpr::Handle {
+            stage,
+            effect,
+            capability,
+            arms,
+            clauses,
+            body,
+            pos,
+        } => crate::desugar::capability_region(capability, effect, Some(pos), |effect| {
+            lower_handler(stage, effect, arms, clauses, Some(*body), pos)
+        }),
         MlExpr::Mask { effect, body, pos } => Expr::Mask {
             effect,
             body: Box::new(lower_expr(*body)),
-            position: Some(pos),
-        },
-        MlExpr::Instance { effect, pos } => Expr::Instance {
-            effect,
             position: Some(pos),
         },
         other => lower_expr(other),

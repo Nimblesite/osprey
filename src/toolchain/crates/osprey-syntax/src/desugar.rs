@@ -264,3 +264,30 @@ pub(crate) fn field_type(ty: &TypeExpr) -> String {
     }
     osprey_ast::effect_name::instantiated(&ty.name, &ty.generic_params)
 }
+
+/// `handle E as cap { … }` over its region: `cap` names a fresh instance of
+/// `E` for that region only, and the handler answers that instance. The
+/// instance is internal: source has no free-standing `instance` expression
+/// ([EFFECTS-INSTANCE]). Without `as`, the handler answers `E` itself.
+pub(crate) fn capability_region(
+    capability: Option<String>,
+    effect: String,
+    position: Option<Position>,
+    handler: impl FnOnce(String) -> Expr,
+) -> Expr {
+    let Some(capability) = capability else {
+        return handler(effect);
+    };
+    Expr::Block {
+        statements: vec![Stmt::Let {
+            name: capability.clone(),
+            mutable: false,
+            ty: None,
+            value: Expr::Instance { effect, position },
+            doc: None,
+            position,
+        }],
+        value: Some(Box::new(handler(capability))),
+        position,
+    }
+}

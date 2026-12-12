@@ -25,6 +25,7 @@ fn nest(grouped: Vec<(String, Vec<MlHandleArm>)>, body: MlExpr, pos: Position) -
             clauses: super::cst::MlClauses::default(),
             stage: region_stage(index),
             effect,
+            capability: None,
             arms,
             body: Box::new(region),
             pos,

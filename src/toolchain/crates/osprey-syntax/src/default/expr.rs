@@ -79,12 +79,8 @@ impl Lowerer<'_> {
                     position: Some(self.pos(node)),
                 }
             }
-            // Implements [EFFECTS-MASK] and [EFFECTS-INSTANCE].
+            // Implements [EFFECTS-MASK].
             "mask_expression" => self.lower_mask(node),
-            "instance_expression" => Expr::Instance {
-                effect: self.mentioned_effect(node),
-                position: Some(self.pos(node)),
-            },
             "resume_expression" => {
                 Expr::Resume(self.first_named(node).map(|n| Box::new(self.lower_expr(n))))
             }

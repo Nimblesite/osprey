@@ -19,13 +19,13 @@ fn checks_arithmetic_and_let() {
           let y = try inc(base) ?: 0\n\
         }\n");
     // [ARITH-EFFECT-OPS]: `Arith` is sealed — direct handle, handler, perform,
-    // mask and instance forms are rejected.
+    // mask and `handle … as` forms are rejected.
     for source in [
         "fn main() = {\n  handle Arith { overflow f => 0 }\n  1 + 2\n}\n",
         "let h = handler Arith { overflow f => 0 }\n",
         "fn main() = perform Arith.overflow(ArithFault { kind: Overflow })\n",
         "fn main() = mask Arith { 1 + 2 }\n",
-        "fn main() = {\n  let cap = instance Arith\n  0\n}\n",
+        "fn main() = {\n  handle Arith as cap { overflow f => 0 }\n  0\n}\n",
     ] {
         bad_with(source, "`Arith` is a sealed effect");
     }

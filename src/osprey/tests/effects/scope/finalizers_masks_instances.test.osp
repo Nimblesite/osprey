@@ -1,7 +1,7 @@
 // Handler lifetime and scope selection: a finalizer runs exactly once when its
 // activation ends, after the return clause and inner to outer; `mask` skips
-// one enclosing activation; an `instance` is a capability only its own
-// handlers answer. [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK]
+// one enclosing activation; a capability bound by `handle E as cap` is answered only by its own
+// handlers. [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK]
 // [EFFECTS-INSTANCE]
 
 /// Look up one integer by key.
@@ -112,21 +112,40 @@ fn maskCase() = checkAll("mask skips exactly one enclosing activation", [
     layered(fn() => wrapAdd(perform Store.get("k"), maskedOnce())) == 11
 ])
 
-/// Named capabilities are answered only by their own handlers.
-fn instanceCase() = {
-    let left = instance Store
-    let right = instance Store
-    let leftAnswers = handler left { get _ => 1 }
-    let rightAnswers = handler right { get _ => 2 }
-    let defaultAnswers = handler Store { get _ => 50 }
-    let both = fn() => wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
-    let mixed = fn() => wrapAdd(perform Store.get("x"), perform left.get("y"))
-    checkAll("an instance is a capability only its own handlers answer", [
-        structuralEquals([leftAnswers(fn() => rightAnswers(both)), rightAnswers(fn() => leftAnswers(both))], [21, 21]),
-        defaultAnswers(fn() => leftAnswers(mixed)) == 51,
-        leftAnswers(fn() => defaultAnswers(mixed)) == 51
-    ])
+/// `left` outside `right`: each capability reaches only its own region.
+fn leftOutside() = {
+    handle Store as left { get _ => 1 }
+    handle Store as right { get _ => 2 }
+    wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
 }
+
+/// `right` outside `left`: the nesting order changes nothing.
+fn rightOutside() = {
+    handle Store as right { get _ => 2 }
+    handle Store as left { get _ => 1 }
+    wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
+}
+
+/// The default `Store` outside `left`: `Store` skips the capability's region.
+fn defaultOutside() = {
+    handle Store { get _ => 50 }
+    handle Store as left { get _ => 1 }
+    wrapAdd(perform Store.get("x"), perform left.get("y"))
+}
+
+/// `left` outside the default `Store`: the inner default never answers `left`.
+fn defaultInside() = {
+    handle Store as left { get _ => 1 }
+    handle Store { get _ => 50 }
+    wrapAdd(perform Store.get("x"), perform left.get("y"))
+}
+
+/// Named capabilities are answered only by their own handlers.
+fn instanceCase() = checkAll("an instance is a capability only its own handlers answer", [
+    structuralEquals([leftOutside(), rightOutside()], [21, 21]),
+    defaultOutside() == 51,
+    defaultInside() == 51
+])
 
 testCases([
     { name: "a finalizer runs exactly once when its activation ends", work: finalizerCase },

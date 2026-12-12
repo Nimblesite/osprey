@@ -1,14 +1,20 @@
-// [EFFECTS-INSTANCE]: a handler of the default identity does not answer a
-// capability, so the capability's operation reaches program entry unhandled.
+// [EFFECTS-INSTANCE]: a capability is answered only inside its own region, so
+// a closure that carries `audit.write` out of the region reaches entry unhandled.
 effect Log {
     /// Record one line.
     write: fn(string) -> Unit
 }
 
+fn leak() = {
+    handle Log as audit {
+        write m => print(m)
+    }
+    fn() => perform audit.write("hi")
+}
+
 fn main() = {
-    let audit = instance Log
     handle Log {
         write m => print(m)
     }
-    perform audit.write("hi")
+    leak()()
 }

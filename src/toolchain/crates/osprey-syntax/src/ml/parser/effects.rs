@@ -133,18 +133,18 @@ impl Parser<'_> {
         }
     }
 
-    /// `instance Effect` — a fresh capability. Implements [EFFECTS-INSTANCE].
-    pub(in crate::ml) fn instance_expr(&mut self) -> MlExpr {
-        let (pos, effect) = self.effect_head();
-        MlExpr::Instance { effect, pos }
-    }
-
     /// `handler Effect` + indented arms — the handler ITSELF, with no region
     /// attached: a value that can be bound, passed and called. Calling it with a
     /// zero-argument computation runs that computation under these arms.
     /// Implements [EFFECTS-HANDLER-VALUE].
     pub(in crate::ml) fn handler_value_expr(&mut self) -> MlExpr {
         let head = self.handle_head();
+        if head.capability.is_some() {
+            self.error_at(
+                head.pos,
+                "A handler value cannot name a capability with `as`. Write `handle E as cap` over the code that uses `cap`.",
+            );
+        }
         MlExpr::HandlerValue {
             stage: head.stage,
             effect: head.effect,
@@ -170,6 +170,9 @@ impl Parser<'_> {
         };
         let first = self.ident().unwrap_or_default();
         let effect = self.instantiated_effect(first);
+        let capability = self
+            .eat(&TokKind::KwAs)
+            .then(|| self.ident().unwrap_or_default());
         let mut arms = Vec::new();
         let mut clauses = MlClauses::default();
         if self.eat(&TokKind::Indent) {
@@ -192,6 +195,7 @@ impl Parser<'_> {
         HandleHead {
             stage,
             effect,
+            capability,
             arms,
             clauses,
             pos,
