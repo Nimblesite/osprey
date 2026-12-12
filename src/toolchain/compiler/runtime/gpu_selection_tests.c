@@ -399,10 +399,25 @@ static void stops_at_first_faulted_chunk(void) {
   inject_at_base = 0;
 }
 
+static void rejects_negative_launch_counts(void) {
+  void *out = osprey_gpu_alloc(1, 8);
+  assert(out);
+  static const int64_t counts[] = {-1, INT64_MIN};
+  unsigned before = dispatches;
+  for (size_t i = 0; i < sizeof counts / sizeof counts[0]; i++) {
+    osp_io_error_clear();
+    assert(osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, "", NULL,
+                            NULL, NULL, out, NULL, counts[i], 1) == -1);
+    assert(dispatches == before);
+    assert(strstr(osp_io_error(), "negative lane count"));
+  }
+}
+
 static void handled_launch_failure(void) {
   select_mode("auto");
   handled_device_faults();
   stops_at_first_faulted_chunk();
+  rejects_negative_launch_counts();
   osp_io_error_clear();
   assert(too_many_uniforms() == -1);
   assert(strstr(osp_io_error(), "too many kernel arguments") != NULL);

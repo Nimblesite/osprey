@@ -1139,6 +1139,20 @@ theorem gpu_atomic_min_dispatch_eq_host_sequential
 def u32ChunkMax : Nat := (1 <<< 30) - 1
 def u32Sentinel : UInt32 := 0xFFFFFFFF
 
+/-- `osprey_gpu_launch` admits a lane count before converting it to an unsigned dispatch word. -/
+def launchLaneCount (count : Int) : Option Nat :=
+  if count < 0 then none else some count.toNat
+
+theorem negative_lane_count_refuses_dispatch (count : Int) (negative : count < 0) :
+    launchLaneCount count = none := by
+  unfold launchLaneCount
+  exact if_pos negative
+
+theorem nonnegative_lane_count_is_preserved (count : Int) (nonnegative : 0 ≤ count) :
+    Option.map Int.ofNat (launchLaneCount count) = some count := by
+  rw [launchLaneCount, if_neg (Int.not_lt.mpr nonnegative)]
+  exact congrArg some (Int.toNat_of_nonneg nonnegative)
+
 def u32Pack (lane : Nat) (k : ArithKind) : UInt32 :=
   (UInt32.ofNat lane <<< 2) ||| UInt32.ofNat k.code
 

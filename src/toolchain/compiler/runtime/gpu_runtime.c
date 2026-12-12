@@ -248,6 +248,7 @@ static int32_t launch_chunks(OspreyGpuDispatch *dispatch, void *out, int64_t cou
 // kernels stay batched [LLM-DISPATCH-BATCH].
 int32_t osprey_gpu_launch(const char *kernel, const char *source, const char *kinds, const int64_t *uniforms,
                           void *in0, void *in1, void *out, int64_t *acc, int64_t count, int32_t may_fault) {
+  if (count < 0) return failed_launch(kernel, "negative lane count");
   uint32_t fault = OSPREY_GPU_NO_FAULT;
   OspreyGpuDispatch dispatch = {kernel, source, {{0, NULL, NULL, 0, NULL, 8, NULL, 0, 0}}, 0, 0};
   buffer_argument(&dispatch, OSPREY_GPU_INPUT, in0);
