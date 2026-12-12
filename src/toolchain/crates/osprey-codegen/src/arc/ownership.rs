@@ -9,10 +9,12 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static REQUESTED: AtomicBool = AtomicBool::new(false);
+static GC_MODE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
 thread_local! {
     static THREAD_REQUESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static THREAD_GC_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Run `body` with compile-time ownership checking enabled on the current thread
@@ -25,6 +27,31 @@ pub(crate) fn with_thread_ownership<T>(body: impl FnOnce() -> T) -> T {
         flag.set(prev);
         out
     })
+}
+
+/// Run `body` with tracing-GC mode enabled on the current thread only.
+#[cfg(test)]
+pub(crate) fn with_thread_gc_mode<T>(body: impl FnOnce() -> T) -> T {
+    THREAD_GC_MODE.with(|flag| {
+        let prev = flag.replace(true);
+        let out = body();
+        flag.set(prev);
+        out
+    })
+}
+
+pub(crate) fn is_gc_mode() -> bool {
+    #[cfg(test)]
+    if THREAD_GC_MODE.with(std::cell::Cell::get) {
+        return true;
+    }
+    GC_MODE.load(Ordering::Relaxed)
+}
+
+/// Inform codegen whether the tracing-GC backend is active so ARC-only unwind
+/// owner frames are omitted under `--memory=gc` ([MULTI-COST-ABORT]).
+pub fn set_gc_mode(on: bool) {
+    GC_MODE.store(on, Ordering::Relaxed);
 }
 
 fn is_requested() -> bool {
