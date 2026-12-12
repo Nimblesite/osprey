@@ -450,9 +450,12 @@ test('the Rust shards run every test: each name the rest skips, another shard se
   for (const name of corpus) assert.match(sources, new RegExp(`fn ${name}\\(\\)`), `${name} must be a test in a corpus binary`)
 })
 
-test('the Rust shard that renders a WAV installs its native tools before it runs', () => {
+test('the Rust shard that renders a WAV lays Perception and installs its native tools before it runs', () => {
+  const perception = rustJob.match(/- name: Lay Perception \(Nimblesite\/perception\)\n\s+if: \$\{\{ matrix\.shard == 'rest' \}\}\n\s+uses: \.\/\.github\/actions\/downstream/)
   const dependency = rustJob.match(/- name: Install DAW render tools\n\s+if: \$\{\{ matrix\.shard == 'rest' \}\}\n\s+run: sudo apt-get install -y ffmpeg xxd/)
+  assert.ok(perception)
   assert.ok(dependency)
+  assert.ok(perception.index < rustJob.indexOf('run: make _test_rust_shard'))
   assert.ok(dependency.index < rustJob.indexOf('run: make _test_rust_shard'))
 })
 
