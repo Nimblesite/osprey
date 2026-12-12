@@ -364,6 +364,45 @@ theorem top_level_wildcard_reaching_failure_rejected :
 theorem separate_ordinary_match_allows_wildcard :
     checkOrdinarySeparateMatch [.named .notFound, .wholeWild] = true := rfl
 
+/-! [ERR-MATCH] activation: the check runs only where an arm names a `Result` constructor.
+   A match whose arms are all wildcards or bindings forwards the whole `Result`. -/
+
+def namesResultCtor : List ResArm → Bool
+  | [] => false
+  | .topWild :: rest => namesResultCtor rest
+  | _ :: _ => true
+
+def checkResultMatch (arms : List ResArm) : Bool :=
+  if namesResultCtor arms then checkGap5Match arms else true
+
+theorem wildcard_only_match_is_inactive :
+    ∀ n, checkResultMatch (List.replicate (n + 1) .topWild) = true := by
+  intro n
+  have h : ∀ k, namesResultCtor (List.replicate k .topWild) = false := by
+    intro k
+    induction k with
+    | zero => rfl
+    | succ k ih => exact ih
+  unfold checkResultMatch
+  rw [h]
+  rfl
+
+theorem whole_result_forwarding_accepted : checkResultMatch [.topWild] = true := rfl
+
+theorem success_arm_activates_failure_check :
+    checkResultMatch [.successArm, .topWild] = false := rfl
+
+theorem failure_arm_activates_failure_check :
+    checkResultMatch [.failureArm (.named .notFound), .topWild] = false := rfl
+
+theorem every_named_case_activates_sibling_wildcard_rejection (c : LoadCase) :
+    checkResultMatch [.successArm, .failureArm (.named c), .failureArm .wholeWild] = false := by
+  cases c <;> rfl
+
+theorem every_unnamed_case_rejects_missing_arm (c : LoadCase) :
+    checkResultMatch [.successArm, .failureArm (.named c)] = false := by
+  cases c <;> rfl
+
 /-! ## 6. GPU kernel fault and `GpuBackend` abort — [ERR-MODEL-GAPS-GPU] -/
 
 inductive ArithKind where
