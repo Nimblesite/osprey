@@ -1106,8 +1106,9 @@ jobs:
           test "${#bundles[@]}" -eq 1
           bundle_dir=$(mktemp -d)
           trap 'rm -rf "$bundle_dir"' EXIT
-          # -W with `**`: the whole tree on every host, MSYS2 included, whose unzip stops `*` at `/`.
-          unzip -q -W "${bundles[0]}" 'extension/bin/**' -d "$bundle_dir"
+          # Python's zipfile, not unzip: Apple's unzip has no -W and MSYS2's stops `*` at `/`.
+          py=$(command -v python3 || command -v python)
+          "$py" -c 'import sys, zipfile; z = zipfile.ZipFile(sys.argv[1]); z.extractall(sys.argv[2], [n for n in z.namelist() if n.startswith("extension/bin/")])' "${bundles[0]}" "$bundle_dir"
           mkdir -p src/toolchain/vscode-extension/bin
           cp -R "$bundle_dir/extension/bin/." src/toolchain/vscode-extension/bin/
       - name: Restore artifact permissions
