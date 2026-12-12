@@ -1,7 +1,5 @@
 # Chapter 10 — Read, write, and call the web
 
-> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
-
 The Flight Log can describe a learning goal. Now let it remember that goal after the program ends. The result we want is small and visible: save `Build a small Osprey CLI`, read it back, and produce `Flight Log: Build a small Osprey CLI` again.
 
 A file brings new possibilities. It may be missing. Writing may fail. Reading may succeed while the contents are unsuitable. An effect gives us a place to choose how storage works; a `Result` gives us a way to describe what happened. We need both.
@@ -20,15 +18,15 @@ effect Store {
 
 fn load() = match perform Store.read() {
     Success { value } => decodeTitle(value)
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
 }
 ```
 
 `Store.read` asks for text. `Store.write` supplies text and, on success, receives a byte count. Neither operation takes a path. This application has one title to store, so the handler can own its location. The core does not need permission to select arbitrary files.
 
-The declared result has two routes. `Success` carries the requested value. `Error` carries information about a failure. The built-in file operations use the error type spelled `Error`, so this contract matches them directly. In a pattern such as `Error { message }`, `message` is the explanation that the program can retain or display.
+The declared result has two routes. `Success` carries the requested value. `Failure` carries information about a failure. The built-in file operations return `Result<T, string>`, whose failure case is spelled `Failure { error }`, so this contract matches them directly. In a pattern such as `Failure { error }`, `error` is the explanation that the program can retain or display.
 
-The effect and the result answer different questions. The effect asks, “Which implementation should perform this operation here?” The result asks, “Did that implementation succeed?” Installing a handler does not make the disk reliable. Returning an `Error` does not leave the effect unhandled: the handler answered the operation with a valid failure value.
+The effect and the result answer different questions. The effect asks, “Which implementation should perform this operation here?” The result asks, “Did that implementation succeed?” Installing a handler does not make the disk reliable. Returning a `Failure` does not leave the effect unhandled: the handler answered the operation with a valid failure value.
 
 Every operation in this chapter is a **value operation**. Its handler arm returns a value to the `perform` call. There is no `control` declaration and no `resume`. Expected file and request failures need ordinary branching over results.
 
@@ -46,9 +44,9 @@ type Entry = { title: string }
 fn decodeTitle(raw) = {
     let title = trim(raw)
     if title == "" {
-        Error { message: "title is empty" }
+        Failure { error: "title is empty" }
     } else if contains(title, "\n") || contains(title, "\r") {
-        Error { message: "title must be one line" }
+        Failure { error: "title must be one line" }
     } else {
         Success { value: Entry { title: title } }
     }
@@ -81,7 +79,7 @@ fn fixture(raw) = handler Store {
     write text => if text == "Build a small Osprey CLI" {
         Success { value: byteLength(text) }
     } else {
-        Error { message: "unexpected title" }
+        Failure { error: "unexpected title" }
     }
 }
 ```
@@ -116,7 +114,7 @@ An **adapter** translates one interface into another. The native storage handler
 fn saveAndLoad() =
     match perform Store.write("Build a small Osprey CLI") {
         Success { value } => "Saved ${value} bytes; ${preview()}"
-        Error { message } => "Cannot save: ${message}"
+        Failure { error } => "Cannot save: ${error}"
     }
 
 fn nativeExample() = {
@@ -164,7 +162,7 @@ effect Web {
 
 fn download() = match perform Web.title() {
     Success { value } => "Received title: ${value}"
-    Error { message } => "Cannot download: ${message}"
+    Failure { error } => "Cannot download: ${error}"
 }
 ```
 

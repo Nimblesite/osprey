@@ -1,7 +1,5 @@
 # Chapter 8 — Prove what the program does
 
-> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
-
 A compiler can tell you that a lesson title is text. It cannot tell you that the title still contains the learner's goal. Both `"Lesson: Read a match"` and `"Lesson: something else"` are valid strings. Only one is the answer we wanted.
 
 This chapter supplies a self-contained Flight Log checkpoint and turns its promises into checks you can run whenever you change it. We will test the words a learner sees, the progression of a lesson, and the limits on a session estimate.
@@ -101,19 +99,19 @@ fn summary(lesson) =
 fn parseEstimate(text) = match parseInt(text) {
     Success { value } => match value >= 1 && value <= 60 {
         true => Success { value: value }
-        false => Error { message: "estimate must be 1 to 60 minutes" }
+        false => Failure { error: "estimate must be 1 to 60 minutes" }
     }
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
 }
 
 fn accepts(text, expected) = match parseEstimate(text) {
     Success { value } => value == expected
-    Error => false
+    Failure { error: _ } => false
 }
 
 fn rejects(text, expected) = match parseEstimate(text) {
     Success => false
-    Error { message } => message == expected
+    Failure { error } => error == expected
 }
 
 test("each status has its own label", fn() => {
@@ -254,7 +252,7 @@ The message gives a file and the incompatible types; it does not provide a line 
 
 ### Compiler-feedback exercise
 
-Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Error { message }` arm, display the message. First predict what `"25"` prints, then try `"soon"`.
+Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Failure { error }` arm, display the error. First predict what `"25"` prints, then try `"soon"`.
 
 The answers are `true` and `parseInt: invalid integer`, respectively. The repair chooses behavior for both outcomes; changing an annotation would not extract the integer. Keep the stored rejection fixture unchanged: it records a program the compiler must continue to reject.
 

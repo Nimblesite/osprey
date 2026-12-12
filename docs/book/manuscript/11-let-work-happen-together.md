@@ -1,7 +1,5 @@
 # Chapter 11 — Let work happen together
 
-> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
-
 **Chapter outline.** The full lesson and Flight Log checkpoint are still to be written. The support notes below describe the current implementation rather than the planned concurrency design.
 
 ## Reader outcome
@@ -26,7 +24,7 @@ Independent entries are processed concurrently and return their values through e
 
 - A normal native fiber is backed one-to-one by a pthread. Do not describe the current runtime as a pool of lightweight tasks multiplexed onto fewer threads, or promise that spawning thousands of fibers is inexpensive.
 - `spawn expression` returns `Fiber<T>`; `await` blocks and returns the complete `T`, including a `Result` when the computation produces one. There is no separate `async` function declaration. Awaiting the same completed fiber again returns the same result value.
-- `Channel(capacity)` answers `Result<Channel<T>, string>`: a positive capacity gives `Success` with the channel, and a zero, negative or unallocatable one gives `Error`, so the program decodes it before sending. `send` blocks while its buffer is full and returns `Unit`; `recv` blocks while it is empty and returns the channel's element type. One channel has one inferred element type. Use the supported `send` and `recv` operations for this chapter.
+- `Channel(capacity)` answers `Result<Channel<T>, string>`: a positive capacity gives `Success` with the channel, and a zero, negative or unallocatable one gives `Failure`, so the program decodes it before sending. `send` blocks while its buffer is full and returns `Unit`; `recv` blocks while it is empty and returns the channel's element type. One channel has one inferred element type. Use the supported `send` and `recv` operations for this chapter.
 - Managed immutable values may be co-owned across fiber threads. “Send values” does not mean that every value is copied into an independent heap. The runtime handles ownership; this chapter must not teach shared-cell mutation as a coordination technique.
 - In normal execution, awaiting tasks in a chosen order gives a chosen order for collecting their results. It does not guarantee the order in which the workers run or print. The runtime's optional deterministic mode queues work and executes it sequentially when awaited; it does not simulate every possible interleaving.
 - Native `yield` offers the current thread's remaining time slice and returns its value. Native `sleep` blocks that thread. Neither operation provides the cancellation behavior described in the future structured-concurrency design.

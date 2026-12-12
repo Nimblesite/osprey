@@ -10,7 +10,7 @@ The current edition has **Chapters 1–4 and 8–10 complete**. The other chapte
 
 ## Error model
 
-Every example runs on the shipped compiler, so a failure is `Error { message }`, `checkedMul` answers `Result<int, string>`, and integer arithmetic takes an `Arith` handler with a per-region policy. The [target error model](../specs/language/0004-TypeSystem.md#resultt-e--err-result) spells a failure `Failure { error }`, gives `checkedMul` a `Result<int, ArithFault>` and seals `Arith` behind [`try`](../specs/language/0037-ArithmeticEffects.md#try--arith-checked). The chapters move when the compiler does ([plan](../plans/error-model.md)). Renaming `Error` to `Failure` is a bijection that changes no `match` result ([`port_preserves_match`](../research/error-model-evidence/SpecConsistencyProofs.lean)).
+Every example runs on the current compiler: a failure is `Failure { error }` ([`[ERR-RESULT]`](../specs/language/0004-TypeSystem.md#resultt-e--err-result)), `checkedMul` answers `Result<int, ArithFault>`, and integer arithmetic seals `Arith` behind [`try`](../specs/language/0037-ArithmeticEffects.md#try--arith-checked).
 
 ## Reader promise
 

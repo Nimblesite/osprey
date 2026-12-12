@@ -1,7 +1,5 @@
 # Chapter 7 — Keep failure in the open
 
-> **Error model.** This chapter runs on the shipped compiler, which spells a failure `Error { message }`. The target error model spells it `Failure { error }` ([why](../README.md#error-model)).
-
 **Chapter outline.** The teaching plan below has been checked against the current error and arithmetic contracts; the full lesson and checkpoint are still to be written.
 
 ## Reader outcome
@@ -15,9 +13,9 @@ The reader parses a text estimate. Invalid input becomes data the caller must ha
 ## Core sections
 
 1. Expected failure belongs in the result
-2. `Success` carries a value; `Error` carries information
+2. `Success` carries a value; `Failure` carries error information
 3. Match both routes explicitly
-4. `checkedAdd`, `checkedSub`, and `checkedMul` return explicit results; ordinary arithmetic uses `Arith`, with handlers explained in Chapter 9
+4. `checkedAdd`, `checkedSub`, and `checkedMul` return `Result<int, ArithFault>`; ordinary arithmetic uses sealed `Arith` caught with `try`
 5. Preserve the first failure while composing work
 6. Use `?:` only for an intentional fallback
 7. Why ordinary failure needs no exception or panic
