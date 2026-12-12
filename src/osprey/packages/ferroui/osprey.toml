@@ -12,6 +12,11 @@ license = "MIT"
 summary = "Complete raw Osprey bindings for FerroUI's C ABI: every class, property, event, enum, frame API, and C ABI entry point"
 keywords = ["ui"]
 
+# [PACKAGE-MANIFEST] The native library every extern here binds: FerroUI's C ABI, built from FerroUI's own source.
+[system.ferroui]
+capability = "ferroui/c-api"
+min_revision = 0
+
 [lints]
 unexampled-export = "deny"
 

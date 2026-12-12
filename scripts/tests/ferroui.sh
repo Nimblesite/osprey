@@ -4,7 +4,7 @@
 # FerroUI's own bindings/osprey and declare every ferroui.h function once, every C call it emits must have
 # the ABI Clang gives ferroui.h (C11), package and suite raise no warning, and the suite runs under GC and
 # ARC headless (FERROUI_HEADLESS=1, FerroUI's CPU renderer: its window's PNG must equal
-# tests/goldens/<os>/window.png byte for byte; FERROUI_UPDATE_GOLDENS=1 rewrites it) and, on a Mac, in a
+# tests/goldens/<os>/window.png byte for byte, <os> = linux, windows or darwin-<macOS major>; FERROUI_UPDATE_GOLDENS=1 rewrites it) and, on a Mac, in a
 # real window whose menus are read back from AppKit.
 # Usage: scripts/tests/ferroui.sh <osprey binary> <coverage dir>
 set -euo pipefail
@@ -26,7 +26,8 @@ ar rcs "$out/libferrouitest.a" "$out/appkit.o"
 export CPATH="$prefix/include" LIBRARY_PATH="$prefix/lib:$out" LD_LIBRARY_PATH="$prefix/lib" DYLD_LIBRARY_PATH="$prefix/lib"
 export PATH="$prefix/lib:$PATH"
 for project in "$root/src/osprey/packages/ferroui" "$suite"; do "$bin" "$project" --check --analyse --warnings-as-errors; done
-case "$(uname -s)" in Darwin) system=darwin ;; Linux) system=linux ;; *) system=windows ;; esac
+# macOS releases hint text differently, so a Mac compares against its own major version: goldens/darwin-<major>.
+case "$(uname -s)" in Darwin) system=darwin-$(sw_vers -productVersion | cut -d. -f1) ;; Linux) system=linux ;; *) system=windows ;; esac
 golden="$suite/goldens/$system/window.png"
 for memory in gc arc; do
     python3 "$root/scripts/tests/ferroui_abi.py" "$bin" "$suite" "$prefix/include/ferroui.h" "$memory"
