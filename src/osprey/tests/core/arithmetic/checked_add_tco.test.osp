@@ -93,7 +93,7 @@ test("checked-add TCO computes digsum and collatz accurately", fn() => {
     expect(try digsum(-7), Success { value: -7 })
     expect(try collatz(27), Success { value: 111 })
     expect(try overflowSum(1), Success { value: 5000000000000000000 })
-    expectError(try overflowSum(3), ArithFault { kind: Overflow })
+    expectFault(fn() => overflowSum(3), Overflow)
 })
 
 test("sized-integer scrutinee compiles and runs accurately", fn() => {
@@ -102,9 +102,9 @@ test("sized-integer scrutinee compiles and runs accurately", fn() => {
 })
 
 test("dynamic divisor faults beat outer checked-add overflow", fn() => {
-    expectError(try divStep(3), ArithFault { kind: DivideByZero })
-    expectError(try helperDivStep(3), ArithFault { kind: DivideByZero })
-    expectError(try remStep(3), ArithFault { kind: RemainderByZero })
+    expectFault(fn() => divStep(3), DivideByZero)
+    expectFault(fn() => helperDivStep(3), DivideByZero)
+    expectFault(fn() => remStep(3), RemainderByZero)
 })
 
 test("observable effects are not dropped by eager overflow", fn() => {

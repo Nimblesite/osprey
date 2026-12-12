@@ -16,9 +16,6 @@ fn caseSuffix(n) = "0${twoDigits(n)}"
 /// Asserts `try work()` succeeds with `want`.
 fn checkValue(work, want) = expect(try work(), Success { value: want })
 
-/// Asserts `try work()` aborts with `ArithFault { kind: wantKind }`.
-fn checkFault(work, wantKind) = expectError(try work(), ArithFault { kind: wantKind })
-
 /// A checked row for one plain negation, which never faults.
 fn negated(x, want) = checkValue(fn() => -(x), want)
 
@@ -32,11 +29,11 @@ fn magnitude(x, want) = checkValue(fn() => abs(x), want)
 fn magnitudeOfNegated(x, want) = checkValue(fn() => abs(-(x)), want)
 
 /// The ordered two-fault paths: the first fault in evaluation order aborts.
-fn overflowThenDivision(delta) = checkFault(fn() => (maxValue() + delta) + (delta / 0), Overflow)
-fn remainderThenOverflow(delta) = checkFault(fn() => (delta % 0) * (maxValue() + delta), RemainderByZero)
-fn multiplyThenRemainder() = checkFault(fn() => (maxValue() * 2) % 0, Overflow)
-fn divisionThenMultiply(delta) = checkFault(fn() => (delta / 0) + (maxValue() * 2), DivideByZero)
-fn lateOverflowThenRemainder(delta) = checkFault(fn() => (((maxValue() - delta) + delta) + 1) * (delta % 0), Overflow)
+fn overflowThenDivision(delta) = expectFault(fn() => (maxValue() + delta) + (delta / 0), Overflow)
+fn remainderThenOverflow(delta) = expectFault(fn() => (delta % 0) * (maxValue() + delta), RemainderByZero)
+fn multiplyThenRemainder() = expectFault(fn() => (maxValue() * 2) % 0, Overflow)
+fn divisionThenMultiply(delta) = expectFault(fn() => (delta / 0) + (maxValue() * 2), DivideByZero)
+fn lateOverflowThenRemainder(delta) = expectFault(fn() => (((maxValue() - delta) + delta) + 1) * (delta % 0), Overflow)
 
 fn choose(work, replacement) = try work() ?: replacement
 
@@ -134,10 +131,10 @@ test("policy observes arithmetic value and faults 002", fn() => checkValue(fn() 
 test("policy observes arithmetic value and faults 003", fn() => checkValue(fn() => (30 + 5), 35))
 test("policy observes arithmetic value and faults 004", fn() => checkValue(fn() => (40 + 6), 46))
 test("policy observes arithmetic value and faults 005", fn() => checkValue(fn() => (50 + 7), 57))
-test("policy observes arithmetic value and faults 006", fn() => checkFault(fn() => (6 / 0), DivideByZero))
-test("policy observes arithmetic value and faults 007", fn() => checkFault(fn() => (runtimeValue(9223372036854775807) + 7), Overflow))
-test("policy observes arithmetic value and faults 008", fn() => checkFault(fn() => (8 / 0), DivideByZero))
-test("policy observes arithmetic value and faults 009", fn() => checkFault(fn() => (runtimeValue(9223372036854775807) + 9), Overflow))
-test("policy observes arithmetic value and faults 010", fn() => checkFault(fn() => (10 / 0), DivideByZero))
+test("policy observes arithmetic value and faults 006", fn() => expectFault(fn() => (6 / 0), DivideByZero))
+test("policy observes arithmetic value and faults 007", fn() => expectFault(fn() => (runtimeValue(9223372036854775807) + 7), Overflow))
+test("policy observes arithmetic value and faults 008", fn() => expectFault(fn() => (8 / 0), DivideByZero))
+test("policy observes arithmetic value and faults 009", fn() => expectFault(fn() => (runtimeValue(9223372036854775807) + 9), Overflow))
+test("policy observes arithmetic value and faults 010", fn() => expectFault(fn() => (10 / 0), DivideByZero))
 test("literal negation is a plain int", fn() => checkValue(fn() => -(7), -7))
 test("runtime negation is a plain int", fn() => checkValue(fn() => negateValue(7), -7))

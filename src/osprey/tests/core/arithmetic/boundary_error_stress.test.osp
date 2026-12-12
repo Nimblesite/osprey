@@ -19,9 +19,6 @@ let integerOverflowText = "Failure({ kind: Overflow })"
 /// A test body asserting `try work()` succeeds with `expected`.
 fn checkingValue(work, expected) = fn() => expect(try work(), Success { value: expected })
 
-/// A test body asserting `try work()` aborts with `ArithFault { kind: expectedKind }`.
-fn checkingFault(work, expectedKind) = fn() => expectError(try work(), ArithFault { kind: expectedKind })
-
 /// A delta and the two boundary results that move with it.
 type DeltaCase = { delta: int, minus: int, plus: int }
 
@@ -53,7 +50,7 @@ fn deltaSweep() = {
         let suffix = caseSuffix(row.delta)
         test("maximum minus delta ${suffix}", checkingValue(fn() => maxMinus(row.delta), row.minus))
         test("maximum restored after subtraction ${suffix}", checkingValue(fn() => maxRestored(row.delta), maxValue()))
-        test("maximum intermediate then overflow ${suffix}", checkingFault(fn() => maxThenOverflow(row.delta), Overflow))
+        test("maximum intermediate then overflow ${suffix}", fn() => expectFault(fn() => maxThenOverflow(row.delta), Overflow))
         test("minimum plus delta ${suffix}", checkingValue(fn() => minPlus(row.delta), row.plus))
     })
 }
@@ -68,7 +65,7 @@ fn zeroDivisorRows(suffix, divided, remainder) = {
 fn intZeroDivisorSweep() = {
     let _ = forEachList(toList(range(1, 6)), fn(k) => {
         let numerator = satMul(k, 37)
-        zeroDivisorRows(caseSuffix(k), checkingFault(fn() => numerator / 0, DivideByZero), checkingFault(fn() => numerator % 0, RemainderByZero))
+        zeroDivisorRows(caseSuffix(k), fn() => expectFault(fn() => numerator / 0, DivideByZero), fn() => expectFault(fn() => numerator % 0, RemainderByZero))
     })
 }
 
@@ -77,7 +74,7 @@ fn floatZeroDivisorSweep() = {
     let divisors = [6.5, 7.5, 8.5, 9.5, 10.5]
     let _ = forEachList(toList(range(0, 5)), fn(k) => {
         let divisor = listGet(divisors, k) ?: 0.0
-        zeroDivisorRows(caseSuffix(satAdd(k, 6)), checkingFault(fn() => divisor / 0.0, DivideByZero), checkingFault(fn() => divisor % 0.0, RemainderByZero))
+        zeroDivisorRows(caseSuffix(satAdd(k, 6)), fn() => expectFault(fn() => divisor / 0.0, DivideByZero), fn() => expectFault(fn() => divisor % 0.0, RemainderByZero))
     })
 }
 
@@ -88,17 +85,17 @@ deltaSweep()
 intZeroDivisorSweep()
 floatZeroDivisorSweep()
 
-test("maximum plus one overflows", checkingFault(fn() => maxValue() + 1, Overflow))
-test("maximum times two overflows", checkingFault(fn() => maxValue() * 2, Overflow))
-test("square above signed root overflows", checkingFault(fn() => runtimeValue(3037000500) * runtimeValue(3037000500), Overflow))
-test("minimum minus one overflows", checkingFault(fn() => minValue() - 1, Overflow))
-test("minimum times negative one overflows", checkingFault(fn() => minValue() * -(1), Overflow))
-test("negating minimum overflows", checkingFault(fn() => -(minValue()), Overflow))
-test("absolute minimum overflows", checkingFault(fn() => abs(minValue()), Overflow))
+test("maximum plus one overflows", fn() => expectFault(fn() => maxValue() + 1, Overflow))
+test("maximum times two overflows", fn() => expectFault(fn() => maxValue() * 2, Overflow))
+test("square above signed root overflows", fn() => expectFault(fn() => runtimeValue(3037000500) * runtimeValue(3037000500), Overflow))
+test("minimum minus one overflows", fn() => expectFault(fn() => minValue() - 1, Overflow))
+test("minimum times negative one overflows", fn() => expectFault(fn() => minValue() * -(1), Overflow))
+test("negating minimum overflows", fn() => expectFault(fn() => -(minValue()), Overflow))
+test("absolute minimum overflows", fn() => expectFault(fn() => abs(minValue()), Overflow))
 test("minimum remainder negative one is representable", checkingValue(fn() => minValue() % -(1), 0))
 test("minimum remainder one is zero", checkingValue(fn() => minValue() % 1, 0))
 test("minimum float division by negative one is finite", checkingValue(fn() => minValue() / -(1), 9223372036854775808.0))
-test("integer division minimum by negative one overflows", checkingFault(fn() => intDiv(minValue(), (0 - 1)), Overflow))
+test("integer division minimum by negative one overflows", fn() => expectFault(fn() => intDiv(minValue(), (0 - 1)), Overflow))
 test("integer division minimum by one succeeds", checkingValue(fn() => intDiv(minValue(), 1), -9223372036854775808))
 
 assertRendered("checkedAdd success", fn() => checkedAdd(2, 3), "Success(5)")
