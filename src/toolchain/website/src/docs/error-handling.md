@@ -7,9 +7,7 @@ permalink: /docs/error-handling/
 tags: [error-handling, result, try, use]
 ---
 
-**Osprey has no panics, no `null`, and no hidden exceptions.** When an operation can fail, it returns a `Result`, and the compiler checks that you handle it. You get the safety of explicit errors without nested `if` blocks or boilerplate.
-
-> **Rollout note.** `Result`, `?:`, and `use` work in the current `0.39.2` release (which spells failures `Error { message }` and checks integer arithmetic per region). Typed `Failure { error }` payloads, `Option<T>`, `try` / `finally`, and fiber deadlines are in progress for the next release ([feature status](/status/)).
+`Result<T, E>` carries `Success { value }` or `Failure { error }`. Match both outcomes, forward the whole result to a caller, or choose a fallback with `?:`.
 
 ## Flat pipelines with `use` and `?:`
 
@@ -21,12 +19,12 @@ type Customer = { name: string, credit: int }
 fn findCustomer(id) = match id {
     1 => Success { value: Customer { name: "Ada", credit: 500 } }
     2 => Success { value: Customer { name: "Bob", credit: 50 } }
-    _ => Error { message: "no customer ${id}" }
+    _ => Failure { error: "no customer ${id}" }
 }
 
 fn checkCredit(c, amount) =
     if c.credit >= amount { Success { value: c } }
-    else { Error { message: "${c.name} needs ${amount}, has ${c.credit}" } }
+    else { Failure { error: "${c.name} needs ${amount}, has ${c.credit}" } }
 
 fn charge(id, amount) = {
     use customer <- andThen(findCustomer(id))
@@ -36,7 +34,7 @@ fn charge(id, amount) = {
 
 fn describe(result) = match result {
     Success { value } => value
-    Error { message } => "declined: ${message}"
+    Failure { error } => "declined: ${error}"
 }
 
 print("${describe(charge(1, 120))}\n${describe(charge(2, 120))}\n${charge(3, 120) ?: "fallback"}")
@@ -50,11 +48,11 @@ type Customer =
 findCustomer id = match id
     1 => Success(value = Customer(name = "Ada", credit = 500))
     2 => Success(value = Customer(name = "Bob", credit = 50))
-    _ => Error(message = "no customer ${id}")
+    _ => Failure(error = "no customer ${id}")
 
 checkCredit (c, amount) = match c.credit >= amount
     true => Success(value = c)
-    false => Error(message = "${c.name} needs ${amount}, has ${c.credit}")
+    false => Failure(error = "${c.name} needs ${amount}, has ${c.credit}")
 
 charge (id, amount) =
     use customer <- andThen (findCustomer id)
@@ -63,7 +61,7 @@ charge (id, amount) =
 
 describe result = match result
     Success value => value
-    Error message => "declined: ${message}"
+    Failure error => "declined: ${error}"
 
 print "${describe (charge (1, 120))}\n${describe (charge (2, 120))}\n${charge (3, 120) ?: "fallback"}"
 ```
@@ -78,7 +76,7 @@ The same `use <-` form works for resource cleanup (`use <- withLock(lock)`): no 
 
 ## Safe math with `try`
 
-Integer overflow and division by zero never crash or wrap silently. In the new error model (rolling out now), you write normal formulas and wrap the boundary in one `try` instead of checking every operator by hand:
+`try` evaluates an expression and returns `Result<T, ArithFault>`. Evaluation stops at the first arithmetic fault.
 
 ```osprey
 // One-line fallback:
@@ -86,13 +84,13 @@ fn evenlyDivisible(total, parts) = try total % parts == 0 ?: false
 fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
 
 // Inspect the exact fault across a whole calculation:
-fn settleLedger(entries: List<int>, feeBps: int) = {
+fn settleLedger(entries, feeBps) = {
     let gross = foldList(entries, 0, fn(acc, x) => acc + x)
     let fee   = intDiv(gross * feeBps, 10000)
     gross - fee
 }
 
-fn reportSettlement(entries: List<int>, feeBps: int) =
+fn reportSettlement(entries, feeBps) =
     match try settleLedger(entries, feeBps) {
         Success { value } => "settled ${value} cents"
         Failure { error } => match error.kind {
@@ -102,18 +100,17 @@ fn reportSettlement(entries: List<int>, feeBps: int) =
         }
     }
 
-// Cleanup that always runs once, on success or fault:
-let summary = try { work(conn) } finally { close(conn) }
+// The cleanup runs once on either path.
+fn auditedProduct(a, b) = try { a * b } finally { print("calculation finished") }
 ```
 
-In Python, TypeScript and Dart flavors, `try` is spelled `attempt(lambda: ...)` / `attempt(() => ...)`. When wraparound or clamping is intentional (hashes, audio), `wrapAdd` and `satAdd` need no `try`.
+In Python and TypeScript, write `attempt(lambda: ...)` or `attempt(() => ...)`, respectively. Use `wrapAdd` for intentional wraparound and `satAdd` for clamping.
 
-## Why this makes code easier
+## Typed failures and cleanup
 
-- **Typed failures, not just strings.** `Failure { error }` carries your own union or record type; adding a new error case flags every `match` that inspects it. Missing values use `Option<T>` (`Some` / `None`), separate from errors.
-- **No `unwrap()` crashes.** The compiler rejects forgotten or uninspected `Result` values before the program runs.
-- **Scoped cleanup and timeouts.** `finally` releases resources once on every exit, and `spawn(deadline: ms)` turns expired background work into a typed `DeadlineExceeded` failure instead of a hang.
-- **Effortless failure testing.** Plug a fake disk, network or clock into your tests to exercise rollbacks and outages without a mocking framework ([testing](/docs/testing/)).
+- Match the cases of a failure union explicitly when you inspect its cases. Use `Option<T>` (`Some` or `None`) for an optional value.
+- `finally` runs once on exit. Awaiting a worker started with `spawn(deadline: ms)` yields a typed `DeadlineExceeded` failure if its deadline expires.
+- Use a test handler for disk, network or clock operations to exercise rollback and outage paths. See the [testing guide](/docs/testing/).
 
 ## See also
 
