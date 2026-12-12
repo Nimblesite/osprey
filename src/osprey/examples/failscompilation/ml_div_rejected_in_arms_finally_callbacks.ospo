@@ -320,3 +320,19 @@ foreign : Kit<Coil> -> Coil -> int
 foreign t c = t.apply c
 
 foreigned () = await (spawn (foreign (Kit(apply = unroll)) (Coil(u = unroll))))
+
+(** Non-positive through a generic declaration: `Snarl` holds `Nest<Snarl>`,
+    whose `step` takes a `Snarl`. *)
+type Nest X =
+    step : (X) -> int ![]
+
+type Snarl =
+    nested : Nest<Snarl>
+
+snarled : Kit<Snarl> -> Snarl -> int
+snarled t s = t.apply s
+
+ignore : Snarl -> int
+ignore s = 0
+
+tangled () = await (spawn (snarled (Kit(apply = ignore)) (Snarl(nested = Nest(step = ignore)))))

@@ -3,38 +3,39 @@
 //! with `fn run(f) = f.u(f)` never returns, though every row says it is pure.
 //! The type may come back through other declared types, or through `any`,
 //! which can hold any of them. A call through such a row-declared field
-//! carries `div`, and so does a call that takes any other non-positive
-//! type ([EFFECTS-DIV-POSITIVITY]; Coquand and Paulin, *Inductively
-//! defined types*, COLOG-88; Mendler, APAL 51, 1991). Kernel-checked in
+//! carries `div`, and so does a call whose function type mentions any other
+//! non-positive type ([EFFECTS-DIV-POSITIVITY]; Coquand and Paulin,
+//! *Inductively defined types*, COLOG-88; Mendler, APAL 51, 1991). A generic
+//! head stands for its declaration at its arguments, so `Nest<Knot>` with
+//! `step: fn(X) -> int` takes a `Knot`. Kernel-checked in
 //! `docs/research/error-model-evidence/Positivity.lean`.
 use crate::ty::Type;
-use osprey_ast::{TypeExpr, TypeVariant};
+use osprey_ast::{TypeExpr, TypeParam, TypeVariant};
 use std::collections::{BTreeSet, HashMap};
 
 /// The erased type: it can hold a value of every declared type.
 const ANY: &str = "any";
 
-/// Which declared types mention which, so a parameter type can be followed
-/// back to the record that holds the function.
+/// Every declared type's written field and alias types, so a parameter type
+/// can be followed back to the record that holds the function.
 #[derive(Default)]
 pub(super) struct Positivity {
-    /// Each declared type to every type name its fields or alias mention.
-    mentions: HashMap<String, BTreeSet<String>>,
+    /// Each declared type to the types its fields or alias write.
+    written: HashMap<String, Vec<Type>>,
+    /// Each declared type's type parameter names, in order.
+    parameters: HashMap<String, Vec<String>>,
     /// Each constructor's declared type (`Roll` belongs to `Fix`).
     owners: HashMap<String, String>,
-    /// Each declared type to the type names left of an arrow in its fields.
-    taken: HashMap<String, BTreeSet<String>>,
 }
 
 impl Positivity {
     pub(super) fn collect(
         &mut self,
         name: &str,
+        parameters: &[TypeParam],
         variants: &[TypeVariant],
         alias: Option<&TypeExpr>,
     ) {
-        let mentioned = self.mentions.entry(name.to_owned()).or_default();
-        let taken = self.taken.entry(name.to_owned()).or_default();
         let written = alias
             .map(|alias| crate::convert::type_expr_to_type(alias, &HashMap::new()))
             .into_iter()
@@ -43,38 +44,39 @@ impl Positivity {
                     .iter()
                     .flat_map(|variant| variant.fields.iter().map(|field| field_type(&field.ty))),
             );
-        for ty in written {
-            names_in(&ty, mentioned);
-            arrow_parameters(&ty, taken);
-        }
+        self.written
+            .entry(name.to_owned())
+            .or_default()
+            .extend(written);
+        let names = parameters.iter().map(|parameter| parameter.name.clone());
+        drop(self.parameters.insert(name.to_owned(), names.collect()));
         for variant in variants {
             drop(self.owners.insert(variant.name.clone(), name.to_owned()));
         }
     }
 
-    /// Whether the field typed `ty` on `constructor` takes, left of an arrow,
-    /// a type that leads back to the constructor's own type or to `any`. A
-    /// type parameter there stands for its argument at this instance, so
-    /// `Holder<Knot>` with `hold: fn(X) -> int` takes a `Knot`.
+    /// Whether a call through the field typed `ty` on `constructor` can knot:
+    /// it takes, left of an arrow, a type leading back to the constructor's
+    /// own type or to `any`, or its type mentions a non-positive type. A type
+    /// parameter stands for its argument at this instance (`bindings`).
     pub(super) fn negative(
         &self,
         constructor: &str,
         ty: &str,
         bindings: &HashMap<&str, &str>,
     ) -> bool {
-        let mut written = BTreeSet::new();
-        arrow_parameters(&field_type(ty), &mut written);
+        let field = field_type(ty);
         let mut taken = BTreeSet::new();
-        for name in written {
-            match bindings.get(name.as_str()) {
-                Some(argument) => names_in(&field_type(argument), &mut taken),
-                None => drop(taken.insert(name)),
-            }
-        }
-        let reached = self.closure(taken);
+        self.taken(&field, &mut taken, &mut BTreeSet::new());
+        let mut mentioned = BTreeSet::new();
+        names_in(&field, &mut mentioned);
+        let reached = self.closure(bound(taken, bindings));
         reached.contains(self.owner(constructor))
             || reached.contains(ANY)
-            || reached.iter().any(|name| self.non_positive(name))
+            || self
+                .closure(bound(mentioned, bindings))
+                .iter()
+                .any(|name| self.non_positive(name))
     }
 
     /// Whether `name` occurs left of an arrow in a field of a type in its own
@@ -83,8 +85,60 @@ impl Positivity {
     fn non_positive(&self, name: &str) -> bool {
         self.closure(BTreeSet::from([name.to_owned()]))
             .iter()
-            .filter_map(|member| self.taken.get(member))
-            .any(|taken| self.closure(taken.clone()).contains(name))
+            .any(|member| self.closure(self.declared_taken(member)).contains(name))
+    }
+
+    /// The type names left of an arrow in the fields `name` declares.
+    fn declared_taken(&self, name: &str) -> BTreeSet<String> {
+        let mut taken = BTreeSet::new();
+        for ty in self.written.get(name).into_iter().flatten() {
+            self.taken(ty, &mut taken, &mut BTreeSet::new());
+        }
+        taken
+    }
+
+    /// Every type name in a parameter position of a function type inside
+    /// `ty`, including those a generic head takes at its arguments.
+    fn taken(&self, ty: &Type, taken: &mut BTreeSet<String>, visiting: &mut BTreeSet<String>) {
+        if let Type::Fun { params, ret } = ty {
+            for param in params {
+                names_in(param, taken);
+            }
+            return self.taken(ret, taken, visiting);
+        }
+        if let Type::Con { name, args } = ty {
+            self.instantiated(name, args, taken, visiting);
+        }
+        for part in parts(ty).1 {
+            self.taken(part, taken, visiting);
+        }
+    }
+
+    /// The arguments of `name<args>` that its declaration takes left of an
+    /// arrow: `Nest<X> = { step: fn(X) -> int }` takes its `X`.
+    fn instantiated(
+        &self,
+        name: &str,
+        args: &[Type],
+        taken: &mut BTreeSet<String>,
+        visiting: &mut BTreeSet<String>,
+    ) {
+        let Some(parameters) = self.parameters.get(name).filter(|names| !names.is_empty()) else {
+            return;
+        };
+        if !visiting.insert(name.to_owned()) {
+            return;
+        }
+        let mut inner = BTreeSet::new();
+        for ty in self.written.get(name).into_iter().flatten() {
+            self.taken(ty, &mut inner, visiting);
+        }
+        let _ = visiting.remove(name);
+        for (parameter, argument) in parameters.iter().zip(args) {
+            if inner.contains(parameter) {
+                names_in(argument, taken);
+            }
+        }
     }
 
     fn owner<'s>(&'s self, name: &'s str) -> &'s str {
@@ -97,13 +151,30 @@ impl Positivity {
         let mut pending: Vec<String> = start.into_iter().collect();
         while let Some(name) = pending.pop() {
             let name = self.owner(&name).to_owned();
-            if let Some(next) = self.mentions.get(&name).filter(|_| !seen.contains(&name)) {
-                pending.extend(next.iter().cloned());
+            if !seen.contains(&name) {
+                for ty in self.written.get(&name).into_iter().flatten() {
+                    let mut next = BTreeSet::new();
+                    names_in(ty, &mut next);
+                    pending.extend(next);
+                }
             }
             let _ = seen.insert(name);
         }
         seen
     }
+}
+
+/// `names` with each type parameter replaced by the names its argument at
+/// this instance writes.
+fn bound(names: BTreeSet<String>, bindings: &HashMap<&str, &str>) -> BTreeSet<String> {
+    let mut out = BTreeSet::new();
+    for name in names {
+        match bindings.get(name.as_str()) {
+            Some(argument) => names_in(&field_type(argument), &mut out),
+            None => drop(out.insert(name)),
+        }
+    }
+    out
 }
 
 fn field_type(ty: &str) -> Type {
@@ -129,18 +200,5 @@ fn names_in(ty: &Type, named: &mut BTreeSet<String>) {
     }
     for part in inner {
         names_in(part, named);
-    }
-}
-
-/// Every type name in a parameter position of a function type inside `ty`.
-fn arrow_parameters(ty: &Type, taken: &mut BTreeSet<String>) {
-    if let Type::Fun { params, ret } = ty {
-        for param in params {
-            names_in(param, taken);
-        }
-        return arrow_parameters(ret, taken);
-    }
-    for part in parts(ty).1 {
-        arrow_parameters(part, taken);
     }
 }

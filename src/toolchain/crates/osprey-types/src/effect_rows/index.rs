@@ -101,7 +101,8 @@ impl<'a> Index<'a> {
                     alias,
                     ..
                 } => {
-                    self.positivity.collect(name, variants, alias.as_ref());
+                    self.positivity
+                        .collect(name, type_params, variants, alias.as_ref());
                     self.collect_type(name, type_params, variants);
                 }
                 Stmt::Namespace { name, body, .. } => {

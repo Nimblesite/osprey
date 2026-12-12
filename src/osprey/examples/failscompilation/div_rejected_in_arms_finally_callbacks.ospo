@@ -476,3 +476,16 @@ fn kitted() = await(spawn useKit(Kit { apply: bump }))
 // itself, so the call carries `div`.
 fn foreign(t: Kit<Coil>, c: Coil) -> int = t.apply(c)
 fn foreigned() = await(spawn foreign(Kit { apply: unroll }, Coil { u: unroll }))
+
+// Non-positive through a generic declaration: `Snarl` holds `Nest<Snarl>`,
+// whose `step` takes a `Snarl`. A stored function that returns a `Coil` also
+// mentions a non-positive type, so both calls carry `div`.
+type Nest<X> = { step: fn(X) -> int ![] }
+type Snarl = { nested: Nest<Snarl> }
+type Maker<X> = { make: fn(int) -> X ![] }
+fn snarled(t: Kit<Snarl>, s: Snarl) -> int = t.apply(s)
+fn made(m: Maker<Coil>) = m.make(1)
+fn coil(n) = Coil { u: fn(c) => n }
+fn ignore(s: Snarl) -> int = 0
+fn tangled() = await(spawn snarled(Kit { apply: ignore }, Snarl { nested: Nest { step: ignore } }))
+fn madeCoil() = await(spawn made(Maker { make: coil }))
