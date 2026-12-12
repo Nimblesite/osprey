@@ -346,6 +346,14 @@ impl Value {
         self.fiber_elem_result_inner = elem.result_inner;
         self.fiber_elem_payload_owner
             .clone_from(&elem.payload_owner);
+        if self.inferred_type.is_none()
+            && let Some(ty) = &elem.inferred_type
+        {
+            self.inferred_type = Some(osprey_types::Type::con(
+                osprey_types::names::FIBER,
+                vec![ty.clone()],
+            ));
+        }
         self
     }
 

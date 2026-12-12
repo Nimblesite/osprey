@@ -1,23 +1,10 @@
-//! Fibers, channels, and `yield`, lowered to the same C fiber runtime
-//! every compiled Osprey program links (`fiber_runtime.c` in
-//! `libfiber_runtime.a`). `spawn e` lowers `e` as a zero-parameter closure
-//! (`crate::closure`): the thunk takes the closure cell as its env, reloads the
-//! captures `e` closes over, and is handed to `fiber_spawn_env_owned` together
-//! with its per-spawn heap cell — so two in-flight spawns from one site never share
-//! capture state (the runtime restores the spawner's effect-handler snapshot
-//! inside the fiber, so `perform` works there). `await`/`fiberDone` map to
-//! `fiber_await`/`fiber_done`, the non-blocking probe a foreground loop can
-//! animate against while the fiber works. A `Fiber<T>` is a managed handle
-//! the memory backend reclaims like any value, and the fiber dies with the
-//! last of its handle, its runner and its awaits
-//! ([CONCURRENCY-FIBER-LIFETIME]). Channels are
-//! `channel_create`/`channel_send`/`channel_recv` on a managed handle
-//! of the same kind, whose channel dies with it and releases whatever a
-//! program never received ([CONCURRENCY-CHANNEL-LIFETIME]).
-//! `yield e` performs the runtime's
-//! cooperative hand-off (`fiber_yield`) and evaluates to its operand.
-//! Implements [CONCURRENCY-SPAWN-AWAIT], [CONCURRENCY-CHANNEL], and
-//! [CONCURRENCY-YIELD].
+//! Fibers, channels, and `yield` lowered to `fiber_runtime.c`
+//! (`libfiber_runtime.a`). `spawn e` lowers `e` as a zero-parameter closure
+//! handed to `fiber_spawn_env_owned` with its per-spawn heap cell so concurrent
+//! spawns never share capture state and inherit the spawner's effect handlers.
+//! `Fiber<T>` and `Channel<T>` are managed handles reclaimed by the memory
+//! backend ([CONCURRENCY-FIBER-LIFETIME], [CONCURRENCY-CHANNEL-LIFETIME]).
+//! Implements [CONCURRENCY-SPAWN-AWAIT], [CONCURRENCY-CHANNEL], [CONCURRENCY-YIELD].
 
 use crate::builder::Codegen;
 use crate::conv::{as_i64, box_to_i64};
@@ -103,8 +90,18 @@ fn thunk_body(cg: &mut Codegen, e: &Expr, timed: bool) -> Result<Value> {
     // call's literal result before its pointer crosses the fiber boundary.
     let mut v = crate::listlit::escaping(cg, v);
     if timed {
+        let inner_ty = v.inferred_type.clone();
         let inner = v.ty;
         v = crate::result::make_ok(cg, v, inner)?;
+        if let Some(ty) = inner_ty {
+            v.inferred_type = Some(osprey_types::Type::con(
+                osprey_types::names::RESULT,
+                vec![
+                    ty,
+                    osprey_types::Type::con(osprey_types::names::DEADLINE_EXCEEDED, vec![]),
+                ],
+            ));
+        }
     }
     return_fiber_value(cg, v.clone());
     Ok(v)
@@ -198,9 +195,13 @@ fn adopt_word(cg: &mut Codegen, mut handle: Value, word: &str, missing: &str) ->
     let Some(elem) = handle.fiber_elem else {
         return Err(CodegenError::invalid(missing));
     };
+    let inferred = handle
+        .element_type(osprey_types::names::FIBER)
+        .or_else(|| handle.element_type(osprey_types::names::CHANNEL));
     let mut out = crate::effects::unbox_coro_value(cg, word, elem, handle.fiber_elem_result_inner)
         .with_owner(handle.fiber_elem_owner);
     out.payload_owner = handle.fiber_elem_payload_owner;
+    out.inferred_type = inferred;
     crate::arc::own(cg, &out);
     Ok(out)
 }
