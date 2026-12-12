@@ -176,5 +176,5 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
   assert.equal(gates.length, 6, 'each emitted-IR part runs its own gates across all three kernel backends')
-  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 9, 'every gate runs once')
+  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 10, 'every gate runs once')
 })
