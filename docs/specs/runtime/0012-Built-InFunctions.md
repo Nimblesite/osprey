@@ -501,8 +501,9 @@ A cryptographically-secure uniform random non-negative integer in `[0, 2^63-1]`,
 drawn fresh from the operating system's CSPRNG (`arc4random_buf` on macOS/BSD,
 `getrandom(2)` on Linux, falling back to `/dev/urandom`, `rand_s` on Windows,
 `getentropy` on wasm). It carries no userspace seed or state, so calls are not
-reproducible. When no source can fill the request it returns `Failure` naming
-the shortfall; it never returns zeros or a predictable value.
+reproducible. When no source can fill the request it returns
+`Failure("random: the OS entropy source failed")`; it never returns zeros or a
+predictable value, and it never stops the program.
 
 ```osprey
 let token = random() ?: 0   // e.g. 7240982340198 (varies every call)

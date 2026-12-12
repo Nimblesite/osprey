@@ -33,8 +33,9 @@ enum Ret {
     Unit,
     /// C `i64` status discarded by a language-level Unit function.
     StatusUnit,
-    /// `Result<int, _>`: the C `i64` is the success value; `< 0` ⇒ Error.
-    ResultInt,
+    /// `Result<int, _>`: the C `i64` is the success value; `< 0` ⇒ Error,
+    /// with the same fallback rule as `ResultStr`.
+    ResultInt(Option<&'static str>),
     /// `Result<string, _>`: the C `i8*` is the success value; `null` ⇒ Error.
     /// `Some(msg)` is the FALLBACK reason, used only when the call recorded
     /// none of its own on the failure channel [BUILTIN-FILE-ERRMSG].
@@ -71,8 +72,18 @@ fn lookup(name: &str) -> Option<Sig> {
         // [BUILTIN-RANDOM] uniform non-negative int; [BUILTIN-RANDOM-BELOW]
         // unbiased [0, n) (negative ⇒ Error per ResultInt); [BUILTIN-INPUT]
         // one stdin line as a string.
-        "random" => sig("osp_random", &[], Ret::ResultInt),
-        "randomBelow" => sig("osp_random_below", &[I64], Ret::ResultInt),
+        "random" => sig(
+            "osp_random",
+            &[],
+            Ret::ResultInt(Some("random: the OS entropy source failed")),
+        ),
+        "randomBelow" => sig(
+            "osp_random_below",
+            &[I64],
+            Ret::ResultInt(Some(
+                "randomBelow: the bound is not positive, or the OS entropy source failed",
+            )),
+        ),
         "input" => sig("osp_input", &[], Ret::OptionStr),
         // [BUILTIN-PROCESS-ARGS] [BUILTIN-PROCESS-ENV] (string_runtime_list.c)
         "args" => sig("osp_process_args", &[], Ret::Strs),
@@ -83,7 +94,7 @@ fn lookup(name: &str) -> Option<Sig> {
         ),
         // --- file I/O [BUILTIN-FILE] (system_runtime.c) ---
         "readFile" => sig("read_file", &[Str], Ret::ResultStr(Some("File read error"))),
-        "writeFile" => sig("write_file", &[Str, Str], Ret::ResultInt),
+        "writeFile" => sig("write_file", &[Str, Str], Ret::ResultInt(None)),
         // [BUILTIN-FILE-TENSOR] (tensor_file.c): host floats, no GpuBuffer.
         "loadTensor" => sig(
             "osprey_load_tensor",
@@ -97,9 +108,9 @@ fn lookup(name: &str) -> Option<Sig> {
             Ret::ResultInts(Some("readFileBytes: could not read the file")),
         ),
         // [BUILTIN-FILE-WRITE-BYTES] (tensor_list.c): a List<int> of 0..=255 as a binary file.
-        "writeFileBytes" => sig("osprey_write_file_bytes", &[Str, Ptr], Ret::ResultInt),
+        "writeFileBytes" => sig("osprey_write_file_bytes", &[Str, Ptr], Ret::ResultInt(None)),
         // [BUILTIN-FILE-SIZE] (tensor_list.c): a regular file's byte length.
-        "fileSize" => sig("osprey_file_size", &[Str], Ret::ResultInt),
+        "fileSize" => sig("osprey_file_size", &[Str], Ret::ResultInt(None)),
         // [BUILTIN-FILE-LISTDIR] (file_runtime.c): one directory's entries as
         // full child paths; directories carry a trailing separator.
         "listDir" => sig(
@@ -114,19 +125,19 @@ fn lookup(name: &str) -> Option<Sig> {
             Ret::ResultStr(Some("kindOf: could not state the path")),
         ),
         // [BUILTIN-FILE-MAKEDIR] (file_runtime.c): one directory, idempotent.
-        "makeDir" => sig("osprey_make_dir", &[Str], Ret::ResultInt),
+        "makeDir" => sig("osprey_make_dir", &[Str], Ret::ResultInt(None)),
         // --- shell-free path and host builtins (file_paths_*.h, host_info.h) [#519] ---
         "pathKind" => sig(
             "osprey_path_kind",
             &[Str],
             Ret::ResultStr(Some("pathKind: could not state the path")),
         ),
-        "fileMode" => sig("osprey_file_mode", &[Str], Ret::ResultInt),
-        "linkCount" => sig("osprey_link_count", &[Str], Ret::ResultInt),
-        "removeFile" => sig("osprey_remove_file", &[Str], Ret::ResultInt),
-        "removeTree" => sig("osprey_remove_tree", &[Str], Ret::ResultInt),
-        "renamePath" => sig("osprey_rename_path", &[Str, Str], Ret::ResultInt),
-        "makeDirExclusive" => sig("osprey_make_dir_exclusive", &[Str], Ret::ResultInt),
+        "fileMode" => sig("osprey_file_mode", &[Str], Ret::ResultInt(None)),
+        "linkCount" => sig("osprey_link_count", &[Str], Ret::ResultInt(None)),
+        "removeFile" => sig("osprey_remove_file", &[Str], Ret::ResultInt(None)),
+        "removeTree" => sig("osprey_remove_tree", &[Str], Ret::ResultInt(None)),
+        "renamePath" => sig("osprey_rename_path", &[Str, Str], Ret::ResultInt(None)),
+        "makeDirExclusive" => sig("osprey_make_dir_exclusive", &[Str], Ret::ResultInt(None)),
         "tempDir" => sig("osprey_temp_dir", &[], Ret::Str),
         "findOnPath" => sig(
             "osprey_find_on_path",
@@ -142,15 +153,19 @@ fn lookup(name: &str) -> Option<Sig> {
             Ret::ResultInts(Some("secureRandomBytes: no bytes drawn")),
         ),
         // --- processes [BUILTIN-PROCESS] (system_runtime.c); arg 2 is callback ---
-        "spawnProcess" => sig("spawn_process_with_handler", &[Str, Ptr], Ret::ResultInt),
+        "spawnProcess" => sig(
+            "spawn_process_with_handler",
+            &[Str, Ptr],
+            Ret::ResultInt(None),
+        ),
         "awaitProcess" => sig("fiber_await_process", &[I64], Ret::Int),
         "cleanupProcess" => sig("fiber_cleanup_process", &[I64], Ret::Unit),
         // [BUILTIN-PROCESS-ARGV] (process_capture.h): argv, no shell, captured.
-        "runArgv" => sig("osprey_run_argv", &[Str, Ptr, Str], Ret::ResultInt),
+        "runArgv" => sig("osprey_run_argv", &[Str, Ptr, Str], Ret::ResultInt(None)),
         "runStatus" => sig("osprey_run_status", &[I64], Ret::Int),
         "runStdout" => sig("osprey_run_stdout", &[I64], Ret::Str),
         "runStderr" => sig("osprey_run_stderr", &[I64], Ret::Str),
-        "runFree" => sig("osprey_run_free", &[I64], Ret::ResultInt),
+        "runFree" => sig("osprey_run_free", &[I64], Ret::ResultInt(None)),
         // `sleep(ms)` is milliseconds via the fiber runtime. Its native status
         // is discarded by the Unit language surface [CONCURRENCY-SLEEP].
         "sleep" => sig("fiber_sleep", &[I64], Ret::StatusUnit),
@@ -165,19 +180,23 @@ fn http_and_ws_lookup(name: &str) -> Option<Sig> {
     let sig = |cname, params, ret| Sig { cname, params, ret };
     Some(match name {
         // --- HTTP server/client (http_*_runtime.c); httpListen arg1 is the handler ---
-        "httpCreateServer" => sig("http_create_server", &[I64, Str], Ret::ResultInt),
-        "httpListen" => sig("http_listen", &[I64, Ptr], Ret::ResultInt),
-        "httpStopServer" => sig("http_stop_server", &[I64], Ret::ResultInt),
+        "httpCreateServer" => sig("http_create_server", &[I64, Str], Ret::ResultInt(None)),
+        "httpListen" => sig("http_listen", &[I64, Ptr], Ret::ResultInt(None)),
+        "httpStopServer" => sig("http_stop_server", &[I64], Ret::ResultInt(None)),
         "httpClientGone" => sig("http_client_gone", &[], Ret::Int),
-        "httpKeepAlive" => sig("http_keep_alive", &[I64], Ret::ResultInt),
-        "httpCreateClient" => sig("http_create_client", &[Str, I64], Ret::ResultInt),
-        "httpGet" => sig("http_get", &[I64, Str, Str], Ret::ResultInt),
-        "httpPost" => sig("http_post", &[I64, Str, Str, Str], Ret::ResultInt),
-        "httpPut" => sig("http_put", &[I64, Str, Str, Str], Ret::ResultInt),
-        "httpDelete" => sig("http_delete", &[I64, Str, Str], Ret::ResultInt),
-        "httpCloseClient" => sig("http_close_client", &[I64], Ret::ResultInt),
-        "httpGetResponse" => sig("http_get_response", &[I64, Str, Str], Ret::ResultInt),
-        "httpPostResponse" => sig("http_post_response", &[I64, Str, Str, Str], Ret::ResultInt),
+        "httpKeepAlive" => sig("http_keep_alive", &[I64], Ret::ResultInt(None)),
+        "httpCreateClient" => sig("http_create_client", &[Str, I64], Ret::ResultInt(None)),
+        "httpGet" => sig("http_get", &[I64, Str, Str], Ret::ResultInt(None)),
+        "httpPost" => sig("http_post", &[I64, Str, Str, Str], Ret::ResultInt(None)),
+        "httpPut" => sig("http_put", &[I64, Str, Str, Str], Ret::ResultInt(None)),
+        "httpDelete" => sig("http_delete", &[I64, Str, Str], Ret::ResultInt(None)),
+        "httpCloseClient" => sig("http_close_client", &[I64], Ret::ResultInt(None)),
+        "httpGetResponse" => sig("http_get_response", &[I64, Str, Str], Ret::ResultInt(None)),
+        "httpPostResponse" => sig(
+            "http_post_response",
+            &[I64, Str, Str, Str],
+            Ret::ResultInt(None),
+        ),
         "httpResponseStatus" => sig("http_response_status", &[I64], Ret::Int),
         "httpResponseBody" => sig("http_response_body", &[I64], Ret::ResultStr(None)),
         "httpResponseBodyBytes" => sig(
@@ -186,7 +205,7 @@ fn http_and_ws_lookup(name: &str) -> Option<Sig> {
             Ret::ResultInts(Some("httpResponseBodyBytes: no response with that handle")),
         ),
         "httpResponseHeader" => sig("http_response_header", &[I64, Str], Ret::ResultStr(None)),
-        "httpResponseFree" => sig("http_response_free", &[I64], Ret::ResultInt),
+        "httpResponseFree" => sig("http_response_free", &[I64], Ret::ResultInt(None)),
         // --- WebSocket text transport (websocket_*_runtime.c) [BUILTIN-WEBSOCKET] ---
         "websocketCreateServer" => sig("websocket_create_server", &[I64, Str, Str], Ret::Int),
         "websocketServerListen" => sig("websocket_server_listen", &[I64], Ret::Int),
@@ -207,14 +226,14 @@ fn json_and_term_lookup(name: &str) -> Option<Sig> {
     let sig = |cname, params, ret| Sig { cname, params, ret };
     Some(match name {
         // --- JSON document handles (json_runtime.c) ---
-        "jsonParse" => sig("json_parse", &[Str], Ret::ResultInt),
+        "jsonParse" => sig("json_parse", &[Str], Ret::ResultInt(None)),
         "jsonGet" => sig("json_get", &[I64, Str], Ret::ResultStr(None)),
         "jsonLength" => sig("json_length", &[I64, Str], Ret::Int),
-        "jsonFree" => sig("json_free", &[I64], Ret::ResultInt),
+        "jsonFree" => sig("json_free", &[I64], Ret::ResultInt(None)),
         // --- Json prelude primitives (json_codec.c) [BUILTIN-JSON-TYPED] ---
-        "__jsonDecodeOpen" => sig("json_decode_open", &[Str], Ret::ResultInt),
-        "__jsonDecodePythonOpen" => sig("json_decode_python_open", &[Str], Ret::ResultInt),
-        "__jsonDecodeClose" => sig("json_decode_close", &[I64], Ret::ResultInt),
+        "__jsonDecodeOpen" => sig("json_decode_open", &[Str], Ret::ResultInt(None)),
+        "__jsonDecodePythonOpen" => sig("json_decode_python_open", &[Str], Ret::ResultInt(None)),
+        "__jsonDecodeClose" => sig("json_decode_close", &[I64], Ret::ResultInt(None)),
         "__jsonNodeKind" => sig("json_node_kind", &[I64, I64], Ret::Int),
         "__jsonNodeFirst" => sig("json_node_first", &[I64, I64], Ret::Int),
         "__jsonNodeEnd" => sig("json_node_end", &[I64, I64], Ret::Int),
@@ -222,7 +241,7 @@ fn json_and_term_lookup(name: &str) -> Option<Sig> {
         "__jsonNodeText" => sig("json_node_text", &[I64, I64], Ret::Str),
         "__jsonNodeInt" => sig("json_node_int", &[I64, I64], Ret::Int),
         "__jsonNodeFloat" => sig("json_node_float", &[I64, I64], Ret::Float),
-        "__jsonWriterOpen" => sig("json_writer_open", &[], Ret::ResultInt),
+        "__jsonWriterOpen" => sig("json_writer_open", &[], Ret::ResultInt(None)),
         "__jsonWriteRaw" => sig("json_write_raw", &[I64, Str], Ret::StatusUnit),
         "__jsonWriteString" => sig("json_write_string", &[I64, Str], Ret::StatusUnit),
         "__jsonWriteInt" => sig("json_write_int", &[I64, I64], Ret::StatusUnit),
@@ -477,11 +496,11 @@ fn emit(cg: &mut Codegen, sig: &Sig, ops: &[String]) -> Result<Value> {
             crate::arc::own(cg, &v);
             Ok(v)
         }
-        Ret::ResultInt => {
+        Ret::ResultInt(err) => {
             clear_io_error(cg);
             let r = cg.call("i64", sig.cname, &params, &op_refs);
             let reason = take_io_error(cg);
-            result_from_i64(cg, &r, None, Some(&reason))
+            result_from_i64(cg, &r, err, Some(&reason))
         }
         Ret::ResultStr(err) => {
             clear_io_error(cg);
