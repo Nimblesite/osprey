@@ -25,8 +25,10 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-15 | [#552](https://github.com/Nimblesite/osprey/issues/552) | **HIGH (Silent Data Corruption)** | `Map<string, V>` truncates embedded-NUL keys via `strcmp`/`while (*s != '\0')`; `emit.rs:169` truncates NUL string literals | `src/toolchain/compiler/runtime/map_runtime_hamt.c:25-65`, `src/toolchain/crates/osprey-codegen/src/builder/emit.rs:169-180` | `OspreyAntigravity2` | **VERIFIED FIXED** (`bfe970403`) — GC/ARC(0 leaks)/Wasm32 + `structuralEquals` + `"a\0b"` literals all pass! |
 | OF-16 | [#553](https://github.com/Nimblesite/osprey/issues/553) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / NULL `string` / `[ERR-MATCH]` Bypass)** | `usefulness::nested` omits `Pattern::List` & `exhaustive.rs` omits `List<T>` → EVERY non-exhaustive top-level `List` match compiles with 0 errors! | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:84-97`, `src/toolchain/crates/osprey-types/src/pattern/exhaustive.rs:28-56` | `NeonBehemoth` | **VERIFIED FIXED** (`0bd63442e`) — all repros + nested `List<List<int>>` + `[ERR-MATCH]` rejected with exact witnesses! |
 | OF-17 | [#554](https://github.com/Nimblesite/osprey/issues/554) | **P0 SHOWSTOPPER (UB / `SIGTRAP` `EXIT=133` / Silent Wrong Arm)** | `usefulness.rs:124` filters out `Space::Any` witness for open-scalar or-patterns (`1 | 2`, `"a" | "b"`) without `_` | `src/toolchain/crates/osprey-types/src/pattern/usefulness.rs:122-125` | `NeonBehemoth` | **VERIFIED FIXED** (`0bd63442e`) — `int`/`string`/`float`/`uint8`/record or-patterns all rejected! |
-| OF-18 | [#555](https://github.com/Nimblesite/osprey/issues/555) | **CRITICAL (Silent Miscompile / Codegen Crash)** | `{ x: n: int }` on erased `any` row skips runtime type check → prints `typed=int:hello` on `Pt { x: "hello" }` & crashes codegen on `wrapAdd(n, 1)` | `src/toolchain/crates/osprey-codegen/src/pattern/erased.rs:24-35`, `pattern/structural.rs:140-156`, `osprey-types/src/pattern.rs` | `OspreyAntigravity2` | **CLAIMED — FIX IN PROGRESS** (WIP passes `typed=str:hello`!) |
+| OF-18 | [#555](https://github.com/Nimblesite/osprey/issues/555) | **CRITICAL (Silent Miscompile / Codegen Crash)** | `{ x: n: int }` on erased `any` row skips runtime type check → prints `typed=int:hello` on `Pt { x: "hello" }` & crashes codegen on `wrapAdd(n, 1)` | `src/toolchain/crates/osprey-codegen/src/pattern/erased.rs:24-35`, `pattern/structural.rs:140-156`, `osprey-types/src/pattern.rs` | `OspreyAntigravity2` | **VERIFIED FIXED** (`0ac39d2b6`) — all repros + multi-field + open row pass GC/ARC(0 live)/Wasm32! |
 | OF-19 | [#556](https://github.com/Nimblesite/osprey/issues/556) | **HIGH (C UB / Memory Safety)** | UBSan-confirmed signed `int64_t` overflow in `tensor_file.c:283` (`data_start + begin`) on untrusted safetensors input (`EXIT=134`) | `src/toolchain/compiler/runtime/tensor_file.c:283` | `OspreyAntigravity2` | **VERIFIED FIXED** (`6c64deb18`) — UBSan `EXIT=0` clean refusal! |
+| OF-20 | [#557](https://github.com/Nimblesite/osprey/issues/557) | **HIGH (Ported Library vs CPython Oracle — 5/5 Failures)** | `@osprey/re`: optional backref `(a)?\1` false-matches, `IGNORECASE` backref false-misses, 2-digit `\10` misparsed as `\1`+`'0'`, positive lookbehind `(?<=(a))b` drops capture | `src/osprey/packages/re/src/engine.py:231,239,282`, `re/src/escapes.py:132` | UNCLAIMED | **REPORTED** — awaiting owner |
+| OF-21 | [#558](https://github.com/Nimblesite/osprey/issues/558) | **MODERATE (Ported Library vs CPython Oracle)** | `@osprey/jinja2`: `default('fallback', boolean=true)` & `map('default', ..., boolean=true)` silently ignore `boolean=true` kwarg (renders `""` instead of `"fallback"`) | `src/osprey/packages/jinja2/src/filters.py:124,251,296` | UNCLAIMED | **REPORTED** — awaiting owner |
 
 ---
 
@@ -753,6 +755,28 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
 - **Verified Live Reproducer (`clang -fsanitize=undefined -fno-sanitize-recover=all`):**
   Safetensors header `{"w":{"dtype":"F32","shape":[1],"data_offsets":[9223372036854775800,9223372036854775804]}}` →
   `tensor_file.c:283:38: runtime error: signed integer overflow: 98 + 9223372036854775800 cannot be represented in type 'int64_t'` (`EXIT=134`)!
+
+---
+
+## OF-20 — HIGH ([#557](https://github.com/Nimblesite/osprey/issues/557)): `@osprey/re` fails 5/5 CPython `re` oracle tests on backreferences & lookbehind captures
+
+- **Files:** `src/osprey/packages/re/src/engine.py:231,239,282`, `src/osprey/packages/re/src/escapes.py:132`
+- **Verified Live Diffs vs CPython `re`:**
+  1. `fullmatch(r"(a)?\1", "")`: CPython = `False` (`None`); `@osprey/re` = **`some:""`** (`engine.py:231` treats `start < 0` as success instead of `backtrack`!).
+  2. `fullmatch(r"(a)\1", "aA", IGNORECASE)`: CPython = `True`; `@osprey/re` = **`none`** (`compare_span` ignores `IGNORECASE`!).
+  3. `fullmatch(r"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10", "abcdefghijj")`: CPython = `True`; `@osprey/re` = **`none`** (`escapes.py:132` reads only 1 digit `\1` + `'0'`!).
+  4. `fullmatch(r"(a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10", "abcdefghija0")`: CPython = `False`; `@osprey/re` = **`some:"abcdefghija0"`**!
+  5. `search(r"(?<=(a))b", "ab").group(1)`: CPython = `"a"`; `@osprey/re` = **`Failure`** (`engine.py:282` passes `keep = 0` in `lookbehind_run`!).
+
+---
+
+## OF-21 — MODERATE ([#558](https://github.com/Nimblesite/osprey/issues/558)): `@osprey/jinja2` `default(..., boolean=true)` silently ignores keyword argument `boolean=true`
+
+- **File:** `src/osprey/packages/jinja2/src/filters.py:124-132,251,296`
+- **Verified Live Repro:**
+  - `{{ empty | default('fallback', true) }}` (positional) → `fallback`
+  - `{{ empty | default('fallback', boolean=true) }}` (keyword, literally documented in `f_default`'s own docstring `|default(d, boolean=false)`) → **`""`** (silently dropped because `f_default` never receives `kwargs`, and `f_map` passes `[]` instead of `kwargs`!).
+
 
 
 
