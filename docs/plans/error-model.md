@@ -12,6 +12,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 - Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one reaches it ([PROOF-COVERAGE-IR]). Tick the box in the same commit.
 - Start implementation after all three TMC reviewers accept the same spec revision. Claim a section on TMC and start it when its listed dependencies are complete.
+- Implementation is paused for the Pi audit. All three reviewers must agree on the findings and fixes on TMC before work resumes. Any change to a signed rule needs a fresh proof and example audit and unanimous approval of the revised specs.
 
 | Order | Section | Needs | Lane |
 | --- | --- | --- | --- |
@@ -58,8 +59,8 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## Pattern checks and lints
 
-- [x] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: value-based check that no catch-all reaches a `Failure` (Maranget, JFP 2007), and within a single `match`, at any payload position where a `Failure` arm names a case of a closed union, require every reachable case there to be named explicitly (whole-payload `Failure { error: _ }` and separate matches on the bound payload remain ordinary; [`GapResolutionProofs.lean`](../research/error-model-evidence/GapResolutionProofs.lean)). Extend [`cross_module_exhaustiveness.sh`](../research/error-model-evidence/probes/cross_module_exhaustiveness.sh) for all four consumers. TypeScript `case "failure"` and Python `case Failure:` lower to `Failure { error: _ }`, not a binding (`statements.rs:461`).
-- [x] [ERR-LINT-UNUSED] (`unused-result` in [LINT-LEVELS](../specs/language/0026-DocumentationComments.md#lint-levels-lint-levels)), default `warn`.
+- [ ] [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN]: Where a match names a Result constructor, require explicit coverage of every reachable failure. Within a Failure payload, require every reachable closed-union case where an arm names one. Keep the cross-module cases and add an accepted whole-Result forwarding case. Resolve the audit finding on a wildcard-only match that discards a known Result against the signed rule and proofs before changing either the checker or the spec.
+- [ ] [ERR-LINT-UNUSED] Apply `unused-result` at file scope as well as inside functions. Cover unused named Result bindings, statements and Failure payloads under `warn` and `deny`. Pin the signed exception for an explicit `_` discard under both levels (`DocAuditProofs.explicit_discard_has_no_unused_result_lint`). Check LSP severity and ranges, including Dart. Split `unused.rs` below the repository's size limit.
 
 ## Effects
 
@@ -101,5 +102,6 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [ ] Port the book (`docs/book` chapters 2, 7, 8, 10, 11) and website docs and blog posts (`Error { message }`, `checkedMul`, `Arith` handlers) and delete their scope notes.
 - [ ] Every program in [probes](../research/error-model-evidence/probes/) behaves as specified on `gc`, `arc` and `wasm32`. Audit checked items against kernel proofs of actual compiler-emitted IR wherever `ir_lean` reaches the change. Replay the proofs and ratchet `proof-coverage-floor.json` from the gate's counts and exact proof set. Record any translator limitations with the affected item.
 - [ ] Review the mixed corpus commits `4564e268e` and `04dd3138a`. Restore weakened assertions and keep their goldens where output is unchanged. Require the exact typed GPU result and preserve arithmetic operand and first-fault coverage.
+- [ ] Exercise multishot rejection, explicit Failure matching, capability escape, forbidden boundary effects and sealed Arith through the LSP in each flavor that supports the corresponding surface. Check diagnostic severity, span and remedy.
 - [ ] Build the VSIX with migrated registry releases for the workbench and its dependencies and the migrated Native launcher. Verify the refreshed lock and release digests, build with the shipped compiler, and run the existing installed-VSIX workbench tests ([EDITOR-VSIX-WORKBENCH]).
 - [ ] Run the full `/ci-prep` gate after every implementation item is in. All tests must pass.
