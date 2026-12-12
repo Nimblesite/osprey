@@ -153,6 +153,10 @@ def hex_cases():
         Check.ints_equal("hex.code_points", Hex.code_points(text), [65, 233, 9749, 128512, 1]),
         Check.equal("quote.escapes", Protocol.quote("\"\\\n\r\t\b\f\x01é😀"), "\"\\\"\\\\\\n\\r\\t\\b\\f\\u0001\\u00e9\\ud83d\\ude00\""),
         Check.equal("quote.app", Protocol.APP + Protocol.NS, "CC1AD845urn:x-cast:com.google.cast."),
+        Check.ints_equal("varint.truncated", mapList(["ff", "8080", ""], lambda hex: Protocol.read_varint(hex, 0).value), [127, 0, 0]),
+        Check.ints_equal("varint.truncated.next", mapList(["ff", "8080", "", "ac02"], lambda hex: Protocol.read_varint(hex, 0).next), [2, 3, 1, 2]),
+        Check.equal("parse.truncated", mapList(["ff", "22", "0a05", ""], lambda body: Protocol.parse(body).namespace + "|" + Protocol.parse(body).payload), ["|", "|", "|", "|"]),
+        Check.equal("hex.truncated", Hex.to_text("41e2"), "A" + unwrap_or(fromCodePoint(8192), "")),
     ]
 
 

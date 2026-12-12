@@ -152,16 +152,20 @@ def read_varint(hex, i) -> Varint:
     300 ends at byte 2; 128 ends at byte 3
     ```
 """
-    return read_varint_from(hex, i, 0, 0)
+    return read_varint_from(hex, i, Hex.byte_count(hex), 0, 0)
 
 
-def read_varint_from(hex, i, acc, shift) -> Varint:
-    b = Hex.byte_at(hex, i)
-    value = bitOr(acc, shiftLeft(bitAnd(b, 127), shift))
-    if bitAnd(b, 128) == 0:
-        return Varint(value=value, next=i + 1)
+def read_varint_from(hex, i, n, acc, shift) -> Varint:
+    """Bytes past the end of `hex` end the varint, so the walk stops at `n`."""
+    if i < n:
+        b = Hex.byte_at(hex, i)
+        value = bitOr(acc, shiftLeft(bitAnd(b, 127), shift))
+        if bitAnd(b, 128) == 0:
+            return Varint(value=value, next=i + 1)
+        else:
+            return read_varint_from(hex, wrapAdd(i, 1), n, value, shift + 7)
     else:
-        return read_varint_from(hex, i + 1, value, shift + 7)
+        return Varint(value=acc, next=i + 1)
 
 
 def field(number, text):
@@ -243,20 +247,24 @@ def parse(body) -> Message:
     [urn:x-cast:com.google.cast.receiver] {"type": "LAUNCH", "appId": "CC1AD845", "requestId": 1} []
     ```
 """
-    return parse_fields(body, 0, Hex.byte_count(body), Message(namespace="", payload=""))
+    return parse_fields(body, 0, Hex.byte_count(body), 0, Message(namespace="", payload=""))
 
 
-def parse_fields(body, i, n, message) -> Message:
-    if i >= n:
-        return message
-    else:
-        key = read_varint(body, i)
-        if bitAnd(key.value, 7) == 0:
-            return parse_fields(body, read_varint(body, key.next).next, n, message)
+def parse_fields(body, i, n, fields, message) -> Message:
+    """Every field takes at least one byte, so at most `n` fields are read."""
+    if fields < n:
+        if i >= n:
+            return message
         else:
-            size = read_varint(body, key.next)
-            text = Hex.to_text(unwrap_or(substring(body, 2 * size.next, 2 * (size.next + size.value)), ""))
-            return parse_fields(body, size.next + size.value, n, keep(message, shiftRightLogical(key.value, 3), text))
+            key = read_varint(body, i)
+            if bitAnd(key.value, 7) == 0:
+                return parse_fields(body, read_varint(body, key.next).next, n, wrapAdd(fields, 1), message)
+            else:
+                size = read_varint(body, key.next)
+                text = Hex.to_text(unwrap_or(substring(body, 2 * size.next, 2 * (size.next + size.value)), ""))
+                return parse_fields(body, size.next + size.value, n, wrapAdd(fields, 1), keep(message, shiftRightLogical(key.value, 3), text))
+    else:
+        return message
 
 
 def keep(message, number, text):
