@@ -48,12 +48,12 @@ def public_theorems(src: pathlib.Path):
 
 ALLOWED_AXIOMS = {"none", "propext", "Quot.sound", "Classical.choice"}
 
-def check_module(mod: str, src: pathlib.Path, require_zero_axioms: bool, only=None, backends=("gc", "arc", "wasm")):
+def check_module(mod: str, src: pathlib.Path, require_zero_axioms: bool, backends=("gc", "arc", "wasm")):
     olean = build / f"{mod}.olean"
     compiled = subprocess.run(["lean", "-DwarningAsError=true", "-o", str(olean), str(src)], env=env, capture_output=True, text=True)
     if compiled.returncode != 0:
         sys.exit(compiled.stdout + compiled.stderr)
-    thms = list(only) if only is not None else public_theorems(src)
+    thms = public_theorems(src)
     assert thms, f"No public theorems in {src}"
 
     def export_one(thm):
@@ -110,99 +110,33 @@ t0 = time.perf_counter()
 total_thms = 0
 total_replays = 0
 
-# 1. ErrorModelKernelProofs: 100% axioms: none across gc, arc, wasm
-n, r = check_module("ErrorModelKernelProofs", here / "ErrorModelKernelProofs.lean", require_zero_axioms=True)
-total_thms += n; total_replays += r
-
-# 2. LossyCounterProofs: 100% across gc, arc, wasm (none / propext)
-n, r = check_module("LossyCounterProofs", here / "LossyCounterProofs.lean", require_zero_axioms=False)
-total_thms += n; total_replays += r
-
-# 3. Draft7AdversarialProofs: 100% across gc, arc, wasm (none / propext / Quot.sound)
-n, r = check_module("Draft7AdversarialProofs", here / "Draft7AdversarialProofs.lean", require_zero_axioms=False)
-total_thms += n; total_replays += r
-
-# 4. TrySurfaceProofs headline surface theorems across gc, arc, wasm
-n, r = check_module(
-    "TrySurfaceProofs",
-    here / "TrySurfaceProofs.lean",
-    require_zero_axioms=False,
-    only=[
-        "TrySurface.try_reifies_fault",
-        "TrySurface.try_reifies_value",
-        "TrySurface.try_never_faults",
-        "TrySurface.try_fault_is_not_a_success",
-        "TrySurface.try_passes_user_abort",
-        "TrySurface.elvis_lazy",
-        "TrySurface.try_elvis_passes_user_abort",
-        "TrySurface.A_limit_accepted",
-        "TrySurface.B_limit_rejected",
-        "TrySurface.precedence_dispute_never_runs_wrong",
-        "TrySurface.new_case_breaks_every_strict_match",
-        "TrySurface.catch_all_takes_the_new_case",
-        "TrySurface.strict_match_runs_the_named_arm",
-    ],
-)
-total_thms += n; total_replays += r
-
-# 5. GpuTryProofs headline pure theorems across gc, arc, wasm
-n, r = check_module(
-    "GpuTryProofs",
-    here / "GpuTryProofs.lean",
-    require_zero_axioms=False,
-    only=[
-        "GpuTryProofs.ArithKind.code_bounds",
-        "GpuTryProofs.ArithKind.code_injective",
-        "GpuTryProofs.gpu_try_never_swallows_user_abort",
-        "GpuTryProofs.unpack_pack_roundtrip",
-        "GpuTryProofs.reduceAtomicMin_swap",
-    ],
-)
-total_thms += n; total_replays += r
-
-# 6. ResumeAtDeadline: 100% axioms: none across gc, arc, wasm
+# Every public theorem of every proof file replays in all three kernels: no
+# lists, no skips. The bool says the file must need no axioms at all.
+MODULES = [
+    ("ErrorModelKernelProofs", True),
+    ("ErrorModelProofs", False),
+    ("LossyCounterProofs", False),
+    ("Draft7AdversarialProofs", False),
+    ("TrySurfaceProofs", False),
+    ("GpuTryProofs", False),
+    ("probes/ResumeAtDeadline", True),
+    ("EffectRowSoundness", False),
+    ("SpecConsistencyProofs", True),
+    ("DocAuditProofs", True),
+    ("TryFinallyProofs", True),
+    ("GapResolutionProofs", True),
+    ("WorkflowProofs", False),
+    ("MultiDeferredAndUseProofs", True),
+    ("Positivity", True),
+]
+on_disk = {str(p.relative_to(here))[:-5] for p in [*here.glob("*.lean"), *here.glob("probes/*.lean")]}
+missing = on_disk - {path for path, _ in MODULES}
+if missing:
+    sys.exit(f"Proof files the kernel replay does not check: {sorted(missing)}. Add them to MODULES.")
 subprocess.check_call(["lake", "build", "FiberDeadlineService"], cwd=tools, stdout=subprocess.DEVNULL)
-n, r = check_module("ResumeAtDeadline", here / "probes/ResumeAtDeadline.lean", require_zero_axioms=True)
-total_thms += n; total_replays += r
-
-n, r = check_module(
-    "EffectRowSoundness",
-    here / "EffectRowSoundness.lean",
-    require_zero_axioms=False,
-    only=[
-        "EffectRows.in_range_iff",
-        "EffectRows.each_branch_gets_its_own_result",
-        "EffectRows.both_is_accepted",
-        "EffectRows.both_keeps_the_failure_and_the_value",
-        "EffectRows.sweep_is_accepted",
-        "EffectRows.sweep_value",
-        "EffectRows.abort_in_branch_stops_the_later_branch",
-    ],
-)
-total_thms += n; total_replays += r
-
-# 7. SpecConsistencyProofs: spec-audit rules, 100% axioms: none across gc, arc, wasm
-n, r = check_module("SpecConsistencyProofs", here / "SpecConsistencyProofs.lean", require_zero_axioms=True)
-total_thms += n; total_replays += r
-
-# 8. DocAuditProofs: cross-spec doc-audit rules, 100% axioms: none across gc, arc, wasm
-n, r = check_module("DocAuditProofs", here / "DocAuditProofs.lean", require_zero_axioms=True)
-total_thms += n; total_replays += r
-
-# 9. TryFinallyProofs: `try { body } finally { cleanup }` exact-once cleanup, axioms: none
-n, r = check_module("TryFinallyProofs", here / "TryFinallyProofs.lean", require_zero_axioms=True)
-total_thms += n; total_replays += r
-
-# 10. GapResolutionProofs: all 6 signed Draft 7 gap resolutions, 100% axioms: none
-n, r = check_module("GapResolutionProofs", here / "GapResolutionProofs.lean", require_zero_axioms=True)
-total_thms += n; total_replays += r
-
-n, r = check_module("WorkflowProofs", here / "WorkflowProofs.lean", require_zero_axioms=False)
-total_thms += n; total_replays += r
-
-# 12. MultiDeferredAndUseProofs: [MULTI-DEFERRED] + [BLOCK-USE] + [EFFECTS-HANDLER-STATE], axioms: none
-n, r = check_module("MultiDeferredAndUseProofs", here / "MultiDeferredAndUseProofs.lean", require_zero_axioms=True)
-total_thms += n; total_replays += r
+for path, zero_axioms in MODULES:
+    n, r = check_module(path.rsplit("/", 1)[-1], here / f"{path}.lean", require_zero_axioms=zero_axioms)
+    total_thms += n; total_replays += r
 
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()

@@ -21,6 +21,7 @@ use std::collections::{BTreeMap, BTreeSet};
 /// own initializer.
 pub(crate) fn check(program: &Program) -> Vec<TypeError> {
     let mut errors = entry_conflicts(program);
+    errors.extend(crate::daemon_token::check(program));
     let bindings = file_scope_bindings(program);
     if !bindings.is_empty() {
         let functions = top_level_functions(program);

@@ -1,0 +1,2 @@
+3:0: `DaemonToken` is a built-in type only `main` receives. Rename this type.
+5:3: `main` takes no parameters, or exactly one `daemon: DaemonToken`. Remove the other parameters.

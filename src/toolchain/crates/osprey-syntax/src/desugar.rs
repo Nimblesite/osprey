@@ -240,6 +240,28 @@ pub(crate) fn block(
     }
 }
 
+/// `spawnDaemon(token) body` is an untimed `spawn` whose body first presents
+/// the token ([ERR-MODEL-GAPS-DAEMON]); no AST node of its own.
+pub(crate) fn spawn_daemon(token: Expr, body: Expr, position: Option<Position>) -> Expr {
+    let grant = Expr::Call {
+        function: Box::new(Expr::Identifier(osprey_ast::DAEMON_GRANT.to_owned())),
+        arguments: vec![token],
+        named_arguments: Vec::new(),
+    };
+    Expr::Spawn {
+        body: Box::new(Expr::Block {
+            statements: vec![Stmt::Expr {
+                value: grant,
+                doc: None,
+                position,
+            }],
+            value: Some(Box::new(body)),
+            position,
+        }),
+        deadline: None,
+    }
+}
+
 /// Preserve an executable expression's source anchor without adding work.
 /// Implements [TESTING-COVERAGE-CODEGEN]; position-blind rendering erases this scope.
 pub(crate) fn positioned(value: Expr, position: Option<Position>) -> Expr {

@@ -9,7 +9,7 @@ fn work(ch, x) = {
     intDiv(1, x)
 }
 
-fn make(ch, suffix) = {
+fn make(daemon: DaemonToken, ch, suffix) = {
     let msg = "LIVE_" + suffix
     handle Arith {
         divideByZero _ _ => 99.0
@@ -22,13 +22,13 @@ fn make(ch, suffix) = {
             777
         }
     }
-    spawn work(ch, 0)
+    spawnDaemon(daemon) work(ch, 0)
 }
 
-fn main() = {
+fn main(daemon: DaemonToken) = {
     match Channel(1) {
         Success { value: ch } => {
-            let f = make(ch, "HEAP_UAF")
+            let f = make(daemon, ch, "HEAP_UAF")
             send(ch, 1)
             print("result=${await(f)}")
         }

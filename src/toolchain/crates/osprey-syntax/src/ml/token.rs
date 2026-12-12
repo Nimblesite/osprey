@@ -62,6 +62,8 @@ pub(crate) enum TokKind {
     KwExtern,
     /// `spawn` — starts a fiber, evaluating its block/expr concurrently ([FLAVOR-ML-SPAWN]).
     KwSpawn,
+    /// `spawnDaemon` — starts an untimed worker `main`'s `DaemonToken` authorises ([ERR-MODEL-GAPS-DAEMON]).
+    KwSpawnDaemon,
     KwTry,
     /// `effect` — introduces an algebraic effect declaration ([FLAVOR-ML-EFFECT]).
     KwEffect,
@@ -171,6 +173,7 @@ const KEYWORDS: &[(&str, TokKind)] = &[
     ("type", TokKind::KwType),
     ("extern", TokKind::KwExtern),
     ("spawn", TokKind::KwSpawn),
+    ("spawnDaemon", TokKind::KwSpawnDaemon),
     ("try", TokKind::KwTry),
     ("effect", TokKind::KwEffect),
     ("perform", TokKind::KwPerform),

@@ -60,7 +60,7 @@ fn ltype_of_con(name: &str, args: &[Type]) -> LType {
         // are managed handles the memory backend reclaims
         // ([CONCURRENCY-FIBER-LIFETIME], [CONCURRENCY-CHANNEL-LIFETIME]): the
         // wildcard's pointer.
-        names::UNIT | names::CAPABILITY => LType::I64,
+        names::UNIT | names::CAPABILITY | names::DAEMON_TOKEN => LType::I64,
         // An erased `any` is a pointer to its shape-carrying box
         // ([`crate::anybox`], [TYPE-ANY]) — never a bare machine word.
         names::ANY => LType::Any,
@@ -149,6 +149,7 @@ pub(crate) fn owner_name(prog: &ProgramTypes, ty: &Type) -> Option<String> {
             | names::ITERATOR
             | names::FIBER
             | names::CHANNEL
+            | names::DAEMON_TOKEN
             | names::PTR => None,
             names::GPU_BUFFER => Some(crate::gpu::buffer_owner(prog, args.first())),
             // A `List<T>` handle carries its element the same way, so a float

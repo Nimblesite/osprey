@@ -207,6 +207,8 @@ fn strings(e: &mut TypeEnv) {
     mono(e, "take", vec![s(), i()], s());
     mono(e, "drop", vec![s(), i()], s());
     mono(e, "isEmpty", vec![any()], b());
+    // The grant a `spawnDaemon(token) body` worker opens with ([ERR-MODEL-GAPS-DAEMON]).
+    mono(e, osprey_ast::DAEMON_GRANT, vec![Type::prim(crate::names::DAEMON_TOKEN)], Type::unit());
     mono(e, "parseFloat", vec![s()], res(Type::float()));
     mono(e, "padStart", vec![s(), i(), s()], res(s()));
     mono(e, "padEnd", vec![s(), i(), s()], res(s()));

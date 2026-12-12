@@ -301,9 +301,9 @@ fn tallySums(amounts) = {
 /// from the region that installed the handler. The fiber that awaits never
 /// performs, so no round trip ever waits on another round trip.
 fn nestedFan(a, b) ![Gift, Arith, div] = {
-    let outer = spawn (try pairSum(a, b) ?: 0)
+    let outer = spawn(deadline: 600000) (try pairSum(a, b) ?: 0)
     let side = spawn (try ask(a + b ) ?: 0)
-    await(outer) + await(side) 
+    (await(outer) ?: 0) + await(side) 
 }
 
 /// Two operations, so a PARTIAL inner region can override one and leave the
@@ -695,7 +695,7 @@ fn channelHandoffKeepsFibersIsolatedCase() = {
     /// The producer performs for every value it sends, so the identity arm hands
     /// back exactly what goes into the buffer: 11, 22, 33, 44 in that order.
     let drained = tallyLedger(fn(amount, _total, _runs) => "${amount},", fn(amount, _total) => amount, fn() => {
-        let producer = spawn {
+        let producer = spawn(deadline: 600000) {
             forEachList([11, 22, 33, 44], fn(v) => send(ch, tallyJob(v)))
         }
         await(producer)
@@ -706,14 +706,14 @@ fn channelHandoffKeepsFibersIsolatedCase() = {
 
     /// Two fibers, no shared memory: every digit the consumer answers arrived
     /// through the buffer.
-    let prod2 = spawn {
+    let prod2 = spawn(deadline: 600000) {
         forEachList([5, 7, 9], fn(v) => send(ch2, v))
     }
-    let cons2 = spawn {
+    let cons2 = spawn(deadline: 600000) {
         try drainWeights(ch2, [100, 10, 1]) ?: 0
     }
     await(prod2)
-    let consumed = await(cons2)
+    let consumed = await(cons2) ?: 0
 
     /// A ONE-slot buffer reused three times, including a negative payload.
     let p1 = pingRound(ping, 1)

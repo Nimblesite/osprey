@@ -1,0 +1,5 @@
+// [ERR-MODEL-GAPS-DAEMON] `main` takes no parameters or exactly one
+// `daemon: DaemonToken`, and no program declares its own `DaemonToken`.
+type DaemonToken = Forged
+
+fn main(port: int) = print("${port}")

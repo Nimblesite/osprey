@@ -144,6 +144,51 @@ fn solve_fresh(
     Ok((lowered, prog))
 }
 
+type ModuleEntry<'a> = (Vec<&'a Stmt>, Option<(&'a Expr, Option<Position>)>, &'a [Parameter]);
+
+fn collect_module_entry(program: &Program) -> ModuleEntry<'_> {
+    let mut top_level: Vec<&Stmt> = Vec::new();
+    let mut user_main: Option<(&Expr, Option<Position>)> = None;
+    let mut main_parameters: &[Parameter] = &[];
+    for stmt in &program.statements {
+        match stmt {
+            Stmt::Function {
+                name,
+                parameters,
+                body,
+                position,
+                ..
+            } if name == "main" => {
+                user_main = Some((body, *position));
+                main_parameters = parameters;
+            }
+            Stmt::Let { .. } | Stmt::Assignment { .. } | Stmt::Expr { .. } => {
+                top_level.push(stmt);
+            }
+            _ => {}
+        }
+    }
+    (top_level, user_main, main_parameters)
+}
+
+fn emit_module_functions(cg: &mut Codegen, program: &Program) -> Result<()> {
+    for stmt in &program.statements {
+        if let Stmt::Function {
+            name,
+            parameters,
+            body,
+            position,
+            ..
+        } = stmt
+            && name != "main"
+            && !cg.fn_defs.contains_key(name)
+        {
+            gen_function(cg, name, parameters, body, *position)?;
+        }
+    }
+    Ok(())
+}
+
 fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> Result<String> {
     let reused = REUSED_CHECK.with(std::cell::Cell::take);
     reject_opaque_aliases(program)?;
@@ -171,22 +216,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     crate::arc::infer_non_escaping_params(&mut cg, program);
     crate::gpu_device::record(&mut cg, program);
 
-    let mut top_level: Vec<&Stmt> = Vec::new();
-    let mut user_main: Option<(&Expr, Option<Position>)> = None;
-    for stmt in &program.statements {
-        match stmt {
-            Stmt::Function {
-                name,
-                body,
-                position,
-                ..
-            } if name == "main" => user_main = Some((body, *position)),
-            Stmt::Let { .. } | Stmt::Assignment { .. } | Stmt::Expr { .. } => {
-                top_level.push(stmt);
-            }
-            _ => {}
-        }
-    }
+    let (top_level, user_main, main_parameters) = collect_module_entry(program);
     // File-scope bindings the functions read need module storage, declared
     // before the first function is emitted so a forward call that inlines a
     // generic body still finds the slot [MODULES-FILE-SCOPE-BINDING].
@@ -196,21 +226,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     // A binding with no runtime value resolves by name instead, so its tables
     // must be populated before the readers are emitted too ([`crate::stmt`]).
     crate::stmt::seed_name_bindings(&mut cg, program, &read_by_functions)?;
-    for stmt in &program.statements {
-        match stmt {
-            // A generic function is specialised by inlining at each call site
-            // (recorded in `fn_defs`), so it is not emitted as a monomorphic def.
-            Stmt::Function { name, .. } if name == "main" || cg.fn_defs.contains_key(name) => {}
-            Stmt::Function {
-                name,
-                parameters,
-                body,
-                position,
-                ..
-            } => gen_function(&mut cg, name, parameters, body, *position)?,
-            _ => {}
-        }
-    }
+    emit_module_functions(&mut cg, program)?;
 
     let main_position = user_main.and_then(|(_, position)| position).or_else(|| {
         top_level
@@ -238,6 +254,11 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
         cg.cov_hit(position);
         cg.cell_vars = crate::effects::captured_mut_vars(body);
         let result = cg.within_source_function("main", |cg| crate::expr::gen_body(cg, body))?;
+        // The checker admits only `main(daemon: DaemonToken)`: the token is an
+        // identity word no program can forge ([ERR-MODEL-GAPS-DAEMON]).
+        for parameter in main_parameters {
+            cg.bind(parameter.name.clone(), Value::new("0".to_owned(), LType::I64));
+        }
         exit_status = (!library && result.ty == LType::I64 && result.osp_ty.is_none())
             .then(|| cg.emit_reg(format!("trunc i64 {} to i32", result.operand)));
     }

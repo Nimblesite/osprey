@@ -3097,6 +3097,16 @@
           }
         ]
       },
+      "daemon": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
       "deadline": {
         "multiple": false,
         "required": false,
@@ -4050,6 +4060,10 @@
   },
   {
     "type": "spawn",
+    "named": false
+  },
+  {
+    "type": "spawnDaemon",
     "named": false
   },
   {

@@ -103,9 +103,13 @@ pub(super) fn validate_handler_arms(
         scope,
         env,
     };
-    if let Expr::Spawn { body, .. } = expression {
+    if let Expr::Spawn { body, deadline } = expression {
         let pos = crate::capability_escape::first_position(body);
-        errors.extend(at.control_errors(&at.row(body), pos, spawn_message));
+        let row = at.row(body);
+        if row.diverges && deadline.is_none() && !daemon_worker(body) {
+            errors.push(TypeError::new(UNTIMED_DIV_SPAWN).with_pos(pos));
+        }
+        errors.extend(at.control_errors(&row, pos, spawn_message));
     }
     for (row, pos) in context.callback_rows(expression, scope, env) {
         if row.diverges {
@@ -359,4 +363,18 @@ fn latent_operations(value: &super::Value) -> super::Requirements {
         operations.extend(latent_operations(nested));
     }
     operations
+}
+
+/// An untimed worker that may run forever needs a budget or the daemon
+/// token ([ERR-DEADLINE], [ERR-MODEL-GAPS-DAEMON]).
+const UNTIMED_DIV_SPAWN: &str = "This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.";
+
+/// Whether a spawn body is a `spawnDaemon(token) body` worker: it opens with
+/// the daemon grant, which only the token's holder can call.
+fn daemon_worker(body: &Expr) -> bool {
+    let Expr::Block { statements, .. } = body else {
+        return false;
+    };
+    matches!(statements.first(), Some(osprey_ast::Stmt::Expr { value: Expr::Call { function, .. }, .. })
+        if matches!(function.as_ref(), Expr::Identifier(name) if name == osprey_ast::DAEMON_GRANT))
 }

@@ -5,9 +5,9 @@ fn produce(box, n) = range(0, n) |> fold(0, fn(sum, i) => {
   send(box, i)
   wrapAdd(sum, 1)
 })
-fn relay(n) = {
+fn relay(daemon, n) = {
   use box <- andThen(Channel(8))
-  let made = await(spawn produce(box, n))
+  let made = await(spawnDaemon(daemon) produce(box, n))
   Success { value: wrapAdd(made, wrapAdd(recv(box), recv(box))) }
 }
 fn chosen() = {
@@ -21,12 +21,12 @@ fn chosen() = {
   }
   Success { value: picked }
 }
-fn summary() = {
-  use relayed <- andThen(relay(3))
+fn summary(daemon) = {
+  use relayed <- andThen(relay(daemon, 3))
   use picked <- andThen(chosen())
   Success { value: "${relayed} ${await(spawn wrapAdd(20, 22))} ${picked}" }
 }
-match summary() {
+fn main(daemon: DaemonToken) = match summary(daemon) {
   Success { value } => print(value)
   Failure { error: message } => print(message)
 }

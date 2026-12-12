@@ -442,6 +442,14 @@ pub(crate) fn gen_builtin(cg: &mut Codegen, name: &str, args: &[Expr]) -> Result
             crate::arc::own(cg, &Value::new(r.clone(), LType::Ptr));
             let failed = format!("icmp eq i8* {r}, null");
             crate::result::result_unless(cg, &r, LType::Ptr, &failed, Some(CHANNEL_REFUSED), None)?
+        // The daemon grant a `spawnDaemon(token) body` worker opens with: the
+        // token only authorises the worker, so nothing runs ([ERR-MODEL-GAPS-DAEMON]).
+        osprey_ast::DAEMON_GRANT => {
+            if let Some(token) = args.first() {
+                drop(gen_expr(cg, token)?);
+            }
+            Value::unit()
+        }
         }
         // `fiber_yield(v)` called as an ordinary function shares `yield`'s
         // lowering — the same runtime hand-off, forwarding `v`.

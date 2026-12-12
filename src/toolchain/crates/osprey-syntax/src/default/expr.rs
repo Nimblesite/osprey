@@ -84,12 +84,7 @@ impl Lowerer<'_> {
             "resume_expression" => {
                 Expr::Resume(self.first_named(node).map(|n| Box::new(self.lower_expr(n))))
             }
-            "spawn_expression" => Expr::Spawn {
-                body: Box::new(self.lower_expr_field(node, "body")),
-                deadline: node
-                    .child_by_field_name("deadline")
-                    .map(|value| Box::new(self.lower_expr(value))),
-            },
+            "spawn_expression" => self.lower_spawn(node),
             "try_expression" => crate::desugar::arithmetic_try(
                 self.lower_expr_field(node, "body"),
                 node.child_by_field_name("cleanup").map(|cleanup| {
@@ -319,6 +314,23 @@ impl Lowerer<'_> {
 
     // Interpolation splitting and escape resolution are flavor-neutral and live
     // in `crate::strings`; this frontend supplies its own fragment parser below.
+
+    /// `spawn body`, `spawn(deadline: ms) body` or `spawnDaemon(token) body`
+    /// ([CONCURRENCY-SPAWN-AWAIT], [ERR-MODEL-GAPS-DAEMON]).
+    fn lower_spawn(&self, node: Node<'_>) -> Expr {
+        let body = self.lower_expr_field(node, "body");
+        match node.child_by_field_name("daemon") {
+            Some(token) => {
+                crate::desugar::spawn_daemon(self.lower_expr(token), body, Some(self.pos(node)))
+            }
+            None => Expr::Spawn {
+                body: Box::new(body),
+                deadline: node
+                    .child_by_field_name("deadline")
+                    .map(|value| Box::new(self.lower_expr(value))),
+            },
+        }
+    }
 }
 
 /// Parse an interpolation fragment (`${ ... }` contents) into a single [`Expr`].

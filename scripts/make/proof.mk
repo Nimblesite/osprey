@@ -361,6 +361,7 @@ endef
 _check_error_model_proofs: $(PROOF_BATCH_TARGETS)
 	bash docs/research/error-model-evidence/verify_osprey_kernel.sh
 	bash docs/research/error-model-evidence/rule_coverage.sh
+	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash docs/research/error-model-evidence/compare/verify_emitted_price.sh
 	OSPREY_BIN="$(abspath $(BIN))" bash docs/research/error-model-evidence/probes/cross_module_exhaustiveness.sh
 
 .PHONY: _check_fiber_proofs

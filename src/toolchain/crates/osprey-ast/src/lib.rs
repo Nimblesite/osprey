@@ -20,6 +20,11 @@ pub use kernel::kernel_runtime_effects;
 mod lower_static;
 mod model;
 pub use model::*;
+
+/// The built-in a `spawnDaemon(token) body` worker opens with: it takes
+/// `main`'s `DaemonToken`, so only the token's holder can start a worker
+/// allowed to run forever ([ERR-MODEL-GAPS-DAEMON]).
+pub const DAEMON_GRANT: &str = "spawnDaemon";
 pub mod multiplicity;
 pub mod mutate;
 mod pattern;

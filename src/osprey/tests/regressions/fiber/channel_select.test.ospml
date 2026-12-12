@@ -92,14 +92,14 @@ timeoutsDecideOnlyWhenNothingIsReady () =
 aFiberWakesABlockedSelect () =
     use replies <- andThen (Channel 1)
     use idle <- andThen (Channel 1)
-    worker = spawn (send replies 42)
+    worker = spawn (deadline: 600000) send replies 42
     answer = select
         r = recv replies => r
         i = recv idle => i + 1000
     _ignored = await worker
     use drains <- andThen (Channel 1)
     send drains 1
-    blocked = spawn (send drains 2)
+    blocked = spawn (deadline: 600000) send drains 2
     freed = recv drains
     second = select
         d = recv drains => d

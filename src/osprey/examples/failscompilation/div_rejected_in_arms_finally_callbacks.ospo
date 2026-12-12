@@ -15,8 +15,11 @@
 // recursing with no self-call at all. `size` and `pairs` shrink the same list, and
 // `climb`, `fall` and `flipped` step toward a fixed bound under `<`, `0 < n`
 // and the false arm of `>=`, `countUp` steps by named arguments, and `Wrap::total` calls a different `total`, so
-// `Measure` is accepted.
+// `Measure` is accepted. An untimed `spawn` of `spin` needs a deadline or the
+// daemon token, and no `extern` may forge a `DaemonToken`.
 extern fn slowC() -> int
+
+extern fn forgeDaemon() -> DaemonToken ![]
 
 extern fn register_callback(callback: fn(int) -> int, token: int) -> int ![]
 
@@ -178,7 +181,7 @@ fn main() = {
         ask => slowC()
         finally => print("closed ${toString(slowC())}")
     }
-    print("${perform Ask.ask()} ${register_callback(slowly, 1)}")
+    print("${perform Ask.ask()} ${register_callback(slowly, 1)} ${await(spawn spin(1))}")
     handle Loop {
         spinning n => spin(n)
         counting n => countdown(n)

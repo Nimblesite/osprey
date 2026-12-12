@@ -63,12 +63,30 @@ impl Parser<'_> {
     /// `spawn body` — start a fiber. The body is an indented layout block or an
     /// inline expression, parsed exactly like a `=`/`=>` body ([FLAVOR-ML-SPAWN]).
     pub(in crate::ml) fn spawn_expr(&mut self) -> MlExpr {
-        self.advance(); // `spawn`
-        let deadline = self.spawn_deadline();
+        let daemon = matches!(self.peek(), TokKind::KwSpawnDaemon);
+        self.advance(); // `spawn` or `spawnDaemon`
+        let (deadline, daemon) = if daemon {
+            (None, Some(Box::new(self.daemon_token())))
+        } else {
+            (self.spawn_deadline(), None)
+        };
         MlExpr::Spawn {
             body: Box::new(self.body_after_eq()),
             deadline,
+            daemon,
         }
+    }
+
+    /// `(token)` after `spawnDaemon` ([ERR-MODEL-GAPS-DAEMON]).
+    fn daemon_token(&mut self) -> MlExpr {
+        if !self.eat(&TokKind::LParen) {
+            self.error(crate::missing("(", " after `spawnDaemon`"));
+        }
+        let token = self.expr(0);
+        if !self.eat(&TokKind::RParen) {
+            self.error(crate::missing(")", " after the daemon token"));
+        }
+        token
     }
 
     fn spawn_deadline(&mut self) -> Option<Box<MlExpr>> {

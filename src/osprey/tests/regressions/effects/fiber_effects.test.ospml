@@ -300,9 +300,9 @@ tallySums amounts =
     from the region that installed the handler. The fiber that awaits never
     performs, so no round trip ever waits on another round trip. *)
 nestedFan (a, b) =
-    outer = spawn (try pairSum (a, b) ?: 0)
+    outer = spawn (deadline: 600000) (try pairSum (a, b) ?: 0)
     side = spawn (try ask (a + b ) ?: 0)
-    (await outer) + (await side) 
+    ((await outer) ?: 0) + (await side) 
 
 (** Two operations, so a PARTIAL inner region can override one and leave the
     other to the enclosing region: "the innermost matching arm wins and an outer
@@ -680,7 +680,7 @@ channelHandoffKeepsFibersIsolatedCase () =
     (** The producer performs for every value it sends, so the identity arm hands
         back exactly what goes into the buffer: 11, 22, 33, 44 in that order. *)
     drained = tallyLedger (\(amount, _total, _runs) => "${amount},", \(amount, _total) => amount, \() =>
-        producer = spawn
+        producer = spawn (deadline: 600000)
             forEachList ([11, 22, 33, 44], \v => send ch (tallyJob v))
         await producer
         drainWeights (ch, [1000000, 10000, 100, 1]))
@@ -689,12 +689,12 @@ channelHandoffKeepsFibersIsolatedCase () =
 
     (** Two fibers, no shared memory: every digit the consumer answers arrived
         through the buffer. *)
-    prod2 = spawn
+    prod2 = spawn (deadline: 600000)
         forEachList ([5, 7, 9], \v => send ch2 v)
-    cons2 = spawn
+    cons2 = spawn (deadline: 600000)
         try drainWeights (ch2, [100, 10, 1]) ?: 0
     await prod2
-    consumed = await cons2
+    consumed = (await cons2) ?: 0
 
     (** A ONE-slot buffer reused three times, including a negative payload. *)
     p1 = pingRound (ping, 1)

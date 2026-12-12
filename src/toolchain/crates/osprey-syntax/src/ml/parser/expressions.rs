@@ -293,7 +293,7 @@ impl Parser<'_> {
             }
             TokKind::KwMatch => self.match_expr(),
             TokKind::KwIf => self.if_expr(),
-            TokKind::KwSpawn => self.spawn_expr(),
+            TokKind::KwSpawn | TokKind::KwSpawnDaemon => self.spawn_expr(),
             TokKind::KwTry => self.try_expr(),
             TokKind::KwPerform => self.perform_expr(),
             TokKind::KwHandler => self.handler_value_expr(),

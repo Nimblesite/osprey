@@ -226,10 +226,15 @@ module.exports = {
       seq('(', $.expression, ')'),
     ),
 
-  spawn_expression: ($) => prec.right(seq(
-    'spawn',
-    optional(seq('(', field('budget_name', $.identifier), ':', field('deadline', $.expression), ')')),
-    field('body', $.expression),
+  spawn_expression: ($) => prec.right(choice(
+    seq(
+      'spawn',
+      optional(seq('(', field('budget_name', $.identifier), ':', field('deadline', $.expression), ')')),
+      field('body', $.expression),
+    ),
+    // `spawnDaemon(token) body`: an untimed worker `main`'s `DaemonToken`
+    // authorises to run forever ([ERR-MODEL-GAPS-DAEMON]).
+    seq('spawnDaemon', '(', field('daemon', $.expression), ')', field('body', $.expression)),
   )),
   yield_expression: ($) => prec.right(seq('yield', optional($.expression))),
   await_call: ($) => seq('await', '(', $.expression, ')'),

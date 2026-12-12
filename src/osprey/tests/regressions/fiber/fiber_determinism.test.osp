@@ -106,8 +106,8 @@ test("deterministic fibers complete in spawn order", fn() => try checkAll("deter
 fn selectDrivesQueuedFibers() = {
     use first <- andThen(Channel(1))
     use second <- andThen(Channel(1))
-    let earlier = spawn(send(second, 2))
-    let later = spawn(send(first, 1))
+    let earlier = spawn(deadline: 600000) send(second, 2)
+    let later = spawn(deadline: 600000) send(first, 1)
     let woken = select { x = recv(first) => "first:${x}"  y = recv(second) => "second:${y}" }
     let next = select { x = recv(first) => "first:${x}"  y = recv(second) => "second:${y}" }
     use quiet <- andThen(Channel(1))

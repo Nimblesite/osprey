@@ -47,15 +47,15 @@ impl Lowerer<'_> {
         let Ok([work]) = <[Expr; 1]>::try_from(args) else {
             return self.unsupported(node);
         };
-        let deadline = match <[NamedArgument; 1]>::try_from(named) {
-            Err(named) if named.is_empty() => None,
-            Ok([budget]) if budget.name == "deadline" => Some(Box::new(budget.value)),
-            _ => return self.unsupported(node),
-        };
-        Ok(Expr::Spawn {
-            body: Box::new(apply(work, Vec::new())),
-            deadline,
-        })
+        let body = apply(work, Vec::new());
+        match <[NamedArgument; 1]>::try_from(named) {
+            Err(named) if named.is_empty() => Ok(spawn_with(body, None)),
+            Ok([budget]) if budget.name == "deadline" => Ok(spawn_with(body, Some(budget.value))),
+            Ok([token]) if token.name == "daemon" => {
+                Ok(crate::desugar::spawn_daemon(token.value, body, None))
+            }
+            _ => self.unsupported(node),
+        }
     }
 
     /// `unwrap_or(result, fallback)` is Default `result ?: fallback`: the
@@ -106,5 +106,13 @@ impl Lowerer<'_> {
             })),
             Some(position(node)),
         )
+    }
+}
+
+/// `spawn(work)` or `spawn(work, deadline=ms)`: the plain fiber forms.
+fn spawn_with(body: Expr, deadline: Option<Expr>) -> Expr {
+    Expr::Spawn {
+        body: Box::new(body),
+        deadline: deadline.map(Box::new),
     }
 }

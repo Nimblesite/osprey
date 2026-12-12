@@ -5,7 +5,8 @@ use super::context::{Lowerer, Result};
 use osprey_ast::Expr;
 use oxc_ast::ast::{ArrowFunctionBody, CallExpression, Expression, ObjectPropertyKind};
 
-const SPAWN: &str = "`spawn` takes a function of no parameters and an optional `{ deadline }`";
+const SPAWN: &str =
+    "`spawn` takes a function of no parameters and an optional `{ deadline }` or `{ daemon }`";
 const UNWRAP_OR: &str = "`unwrapOr(result, fallback)` takes a result and its fallback";
 
 impl Lowerer<'_> {
@@ -51,49 +52,65 @@ impl Lowerer<'_> {
         Ok(Some(lowered))
     }
 
-    /// `spawn(() => work(x))` spawns `work(x)`; `spawn(work)` spawns `work()`.
+    /// `spawn(() => work(x))` spawns `work(x)`; `spawn(work)` spawns `work()`;
+    /// `{ deadline: ms }` budgets it and `{ daemon: token }` starts a daemon worker.
     fn spawn(&mut self, call: &CallExpression<'_>) -> Result<Expr> {
         let [argument, options @ ..] = call.arguments.as_slice() else {
             return Err(self.error(call.span, SPAWN));
         };
-        let deadline = match options {
-            [] => None,
-            [options] => Some(Box::new(
-                self.spawn_deadline(options.as_expression(), call)?,
-            )),
-            _ => return Err(self.error(call.span, SPAWN)),
-        };
-        let work = match argument.as_expression() {
-            Some(Expression::ArrowFunctionExpression(arrow)) => {
-                let body = match &arrow.body {
-                    ArrowFunctionBody::FunctionBody(_) => None,
-                    other => other.as_expression(),
-                };
-                match (arrow.params.items.is_empty() && !arrow.r#async, body) {
-                    (true, Some(body)) => self.expr(body)?,
-                    (true, None) => apply_lambda(self.arrow(arrow)?),
-                    (false, _) => return Err(self.error(call.span, SPAWN)),
-                }
-            }
-            Some(work) => apply_lambda(self.expr(work)?),
-            None => return Err(self.error(call.span, SPAWN)),
-        };
-        Ok(Expr::Spawn {
-            body: Box::new(work),
-            deadline,
-        })
+        let work = self.spawn_work(argument.as_expression(), call)?;
+        match options {
+            [] => Ok(Expr::Spawn {
+                body: Box::new(work),
+                deadline: None,
+            }),
+            [options] => self.spawn_option(options.as_expression(), work, call),
+            _ => Err(self.error(call.span, SPAWN)),
+        }
     }
 
-    fn spawn_deadline(
+    fn spawn_work(
+        &mut self,
+        argument: Option<&Expression<'_>>,
+        call: &CallExpression<'_>,
+    ) -> Result<Expr> {
+        let Some(Expression::ArrowFunctionExpression(arrow)) = argument else {
+            return match argument {
+                Some(work) => Ok(apply_lambda(self.expr(work)?)),
+                None => Err(self.error(call.span, SPAWN)),
+            };
+        };
+        let body = match &arrow.body {
+            ArrowFunctionBody::FunctionBody(_) => None,
+            other => other.as_expression(),
+        };
+        match (arrow.params.items.is_empty() && !arrow.r#async, body) {
+            (true, Some(body)) => self.expr(body),
+            (true, None) => Ok(apply_lambda(self.arrow(arrow)?)),
+            (false, _) => Err(self.error(call.span, SPAWN)),
+        }
+    }
+
+    fn spawn_option(
         &mut self,
         options: Option<&Expression<'_>>,
+        work: Expr,
         call: &CallExpression<'_>,
     ) -> Result<Expr> {
         if let Some(Expression::ObjectExpression(object)) = options
             && let [ObjectPropertyKind::ObjectProperty(property)] = object.properties.as_slice()
-            && self.property_name(property)? == "deadline"
         {
-            return self.expr(&property.value);
+            let value = self.expr(&property.value)?;
+            match self.property_name(property)?.as_str() {
+                "deadline" => {
+                    return Ok(Expr::Spawn {
+                        body: Box::new(work),
+                        deadline: Some(Box::new(value)),
+                    })
+                }
+                "daemon" => return Ok(crate::desugar::spawn_daemon(value, work, None)),
+                _ => {}
+            }
         }
         Err(self.error(call.span, SPAWN))
     }

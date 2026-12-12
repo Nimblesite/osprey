@@ -75,6 +75,9 @@ pub mod names {
     pub const FIBER: &str = "Fiber";
     /// The typed failure of a timed fiber ([ERR-DEADLINE]).
     pub const DEADLINE_EXCEEDED: &str = "DeadlineExceeded";
+    /// The opaque authority `main(daemon: DaemonToken)` receives to start an
+    /// untimed worker with `spawnDaemon(token)` ([ERR-MODEL-GAPS-DAEMON]).
+    pub const DAEMON_TOKEN: &str = "DaemonToken";
     /// The inter-fiber message-passing channel type.
     pub const CHANNEL: &str = "Channel";
     /// The opaque foreign pointer type used for C interop.

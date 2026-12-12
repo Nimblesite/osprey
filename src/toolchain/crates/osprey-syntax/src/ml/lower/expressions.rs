@@ -152,7 +152,19 @@ fn lower_select(arms: Vec<MlSelectArm>) -> Expr {
 /// [EFFECTS-INSTANCE].
 fn lower_scope_form(expr: MlExpr) -> Expr {
     match expr {
-        MlExpr::Spawn { body, deadline } => Expr::Spawn {
+        MlExpr::Spawn {
+            body,
+            deadline,
+            daemon: Some(token),
+        } => {
+            debug_assert!(deadline.is_none());
+            crate::desugar::spawn_daemon(lower_expr(*token), lower_expr(*body), None)
+        }
+        MlExpr::Spawn {
+            body,
+            deadline,
+            daemon: None,
+        } => Expr::Spawn {
             body: Box::new(lower_expr(*body)),
             deadline: deadline.map(|budget| Box::new(lower_expr(*budget))),
         },

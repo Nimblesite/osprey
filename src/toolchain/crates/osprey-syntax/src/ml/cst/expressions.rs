@@ -161,6 +161,8 @@ pub(crate) enum MlExpr {
     Spawn {
         body: Box<MlExpr>,
         deadline: Option<Box<MlExpr>>,
+        /// `spawnDaemon(token)`: the token authorising an untimed worker.
+        daemon: Option<Box<MlExpr>>,
     },
     Try {
         body: Box<MlExpr>,
