@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1000" viewBox="0 0 1600 1000" role="img" aria-labelledby="title description">
   <title id="title">A checked integer expression has two possible results</title>
-  <desc id="description">Session count and minutes per session flow into checkedMul. Inputs 3 and 25 produce Success with 75; inputs whose product overflows produce Error with integer overflow.</desc>
+  <desc id="description">Session count and minutes per session flow into checkedMul. Inputs 3 and 25 produce Success with 75; inputs whose product overflows produce Failure with an Overflow fault.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto">
       <path d="M0 0 L10 5 L0 10 Z" fill="#77d7f4"/>
@@ -45,8 +45,8 @@
     <g transform="translate(1214 630)">
       <rect width="314" height="176" rx="16" fill="#332329" stroke="#ffb4ab"/>
       <text x="26" y="54" fill="#ffb4ab" font-family="JetBrains Mono, monospace" font-size="18">IF INPUTS OVERFLOW</text>
-      <text x="26" y="112" fill="#dce1fb" font-size="25">Error</text>
-      <text x="26" y="146" fill="#bdc8cd" font-size="20">&quot;integer overflow&quot;</text>
+      <text x="26" y="112" fill="#dce1fb" font-size="25">Failure</text>
+      <text x="26" y="146" fill="#bdc8cd" font-size="20">{ kind: Overflow }</text>
     </g>
   </g>
 </svg>

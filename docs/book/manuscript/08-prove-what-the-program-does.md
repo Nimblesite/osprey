@@ -63,7 +63,7 @@ There are three useful kinds of evidence in this book. Type checking rejects inc
 
 A **golden file** is that stored expected output. The book's `make check-examples` command compares each runnable example with its sibling `.expectedoutput` file. It also checks separate examples that must fail compilation. Changing a golden file is changing the expected behavior; read the difference before accepting it.
 
-`expect` and `check` compare rendered strings, not typed structural equality. They accept integers, booleans, floats, strings, and `Result` values with supported scalar payloads. Integer `5` and string `"5"` render alike and compare equal; a successful `parseInt("5")` also compares equal to plain integer `5`, because success renders as its payload. An error renders as `Error(<message>)`. The assertions do not require both operands to have the same type, so use compatible types deliberately. When the `Result` variant matters, match it explicitly, as the checkpoint below does.
+`expect` and `check` compare rendered strings, not typed structural equality. They accept integers, booleans, floats, strings, and `Result` values with supported scalar payloads. A successful `parseInt("5")` compares equal to plain integer `5`, because success renders as its payload, and a failure renders as `Failure(<error>)`. Otherwise both operands must have the same type: `expect(5, "5")` is a type error. When the `Result` variant matters, match it explicitly, as the checkpoint below does.
 
 Lists, maps, and records are rejected as direct assertion operands during code generation. A successful `--check` alone does not establish that such an assertion can run. Compare relevant scalar fields or elements instead.
 

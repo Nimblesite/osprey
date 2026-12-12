@@ -148,9 +148,9 @@ Immutability does not mean an application can never represent change. Later the 
 The call `checkedMul(3, 25)` checks whether the product fits in an integer. It returns a `Result` with one of two shapes:
 
 - `Success(75)` when the answer fits in an integer;
-- `Error(integer overflow)` when it does not.
+- `Failure({ kind: Overflow })` when it does not.
 
-![Two integer inputs flow through checkedMul; 3 and 25 produce Success(75), while inputs whose product overflows produce Error.](assets/diagrams/02-expression-flow.png)
+![Two integer inputs flow through checkedMul; 3 and 25 produce Success(75), while inputs whose product overflows produce Failure.](assets/diagrams/02-expression-flow.png)
 
 *Figure 2.2 — Checked arithmetic refuses to replace an impossible answer with a plausible wrapped number.*
 
@@ -158,7 +158,7 @@ The full summary prints the successful result as `Mika | goal: Build a small Osp
 
 For now, leave the result visible. Chapter 7 will open both branches with `match` and decide what the Flight Log should do on failure. Here, `checkedMul` reports overflow instead of wrapping to a different number.
 
-The name `checkedMul` selects this explicit `Result` contract. Plain integer `*` produces an integer and requires an `Arith` handler for overflow; Chapter 9 introduces handlers. Floating-point arithmetic has different machine rules. For this count of minutes, `checkedMul` makes both success and failure visible without an effect handler.
+The name `checkedMul` selects this explicit `Result` contract. Plain integer `*` produces an integer, and its overflow is caught by wrapping the arithmetic in `try`, which Chapter 7 introduces. Floating-point arithmetic has different machine rules. For this count of minutes, `checkedMul` makes both success and failure visible without `try`.
 
 ### Try it: follow the expression
 
