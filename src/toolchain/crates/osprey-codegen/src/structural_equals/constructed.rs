@@ -6,7 +6,7 @@
 
 use crate::builder::Codegen;
 use osprey_ast::{Expr, FieldAssignment};
-use osprey_types::Type;
+use osprey_types::{names, Type};
 use std::collections::BTreeMap;
 
 /// The concrete type `expr` has before it is generated, or `None` when
@@ -20,6 +20,11 @@ pub(crate) fn operand_type(cg: &Codegen, expr: &Expr) -> Option<Type> {
             .lookup(name)
             .and_then(|value| value.inferred_type)
             .or_else(|| constructed_type(cg, name, &[])),
+        // A map literal's keys are strings; its values fix the rest (#551).
+        Expr::Map(entries) => entries
+            .iter()
+            .find_map(|entry| operand_type(cg, &entry.value))
+            .map(|value| Type::con(names::MAP, vec![Type::con(names::STRING, Vec::new()), value])),
         other => crate::expr::static_type(cg, other),
     }?;
     (!osprey_types::has_type_var(&ty)).then_some(ty)
