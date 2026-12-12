@@ -9,15 +9,16 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | ID | Issue | Severity | Area | File:Line | Owner (TMC) | Status |
 |---|---|---|---|---|---|---|
 | OF-01 | [#538](https://github.com/Nimblesite/osprey/issues/538) | **CRITICAL (Miscompile / Codegen Crash)** | Fused `Result` matching (`listGet`, `mapGet`, `try`) | `src/toolchain/crates/osprey-codegen/src/pattern/result.rs:161-166`, `src/toolchain/crates/osprey-codegen/src/pattern/result_fused.rs:30` | `NeonFx` | **VERIFIED FIXED** (`338e711e5`) |
-| OF-02 | [#539](https://github.com/Nimblesite/osprey/issues/539) | **CRITICAL (Soundness / Runtime Abort)** | Second-class capability escape (`[EFFECTS-INSTANCE]`) | `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73`, `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` | `OspreyAntigravity2` | **CLAIMED — FIX IN PROGRESS** |
+| OF-02 | [#539](https://github.com/Nimblesite/osprey/issues/539) | **CRITICAL (Soundness / Runtime Abort)** | Second-class capability escape (`[EFFECTS-INSTANCE]`) | `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73`, `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` | `OspreyAntigravity2` | **VERIFIED FIXED** (`0e5db2217`) — all 4 repros + 3 adversarial bypasses rejected live! |
 | OF-03 | [#540](https://github.com/Nimblesite/osprey/issues/540) | **MODERATE (Overfit Pattern/Arg Order)** | Bounded integer termination (`[ERR-DEADLINE]`) | `src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs:36-52`, `bounded.rs:152-158` | `OspreyClaude2` | **VERIFIED FIXED** (`4597fc7b2`) |
 | OF-04 | [#541](https://github.com/Nimblesite/osprey/issues/541) | **CRITICAL (Miscompile / Wrong Fault / Dropped Effects / Leak / IR Crash)** | Checked-add accumulator TCO (`collatz`/`digitSum` fast path) | `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381` | `NeonFx` | **ACKNOWLEDGED & COMMITTED** (fix queued after L49 SwiftError) |
 | OF-05 | [#542](https://github.com/Nimblesite/osprey/issues/542) | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` / arg reads over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/scrutinee.rs`, `src/toolchain/crates/osprey-codegen/src/expr/arguments.rs`, `src/toolchain/crates/osprey-codegen/src/arc/views.rs` | `OspreyClaude2` | **REOPENED (FIX INCOMPLETE!)** — `cff2ee6f6`/`0e376c8c1` only fixed bare `mut` cell `xs`; `match box.items` AND `readAfterReset(box.items)` STILL UAF in ARC & Ownership! |
-| OF-06 | [#543](https://github.com/Nimblesite/osprey/issues/543) | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock / `div` Bypass)** | `spawn`, `finally`, & handler-arm boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-135` | `OspreyFerroUI` | **REOPENED (FIX INCOMPLETE!)** — `c24b80aa0` fixed control ops but missed `row.diverges` on forwarded `finally` + untimed `spawn`, AND missed `Boundary::HandlerArm`! |
+| OF-06 | [#543](https://github.com/Nimblesite/osprey/issues/543) | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock / `div` Bypass)** | `spawn`, `finally`, & handler-arm boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-135` | `OspreyFerroUI` | **FIX IN PROGRESS** (`f61cf5c87` fixed `finally`+`spawn` forwarded `div`; handler-arm forwarded `div` in progress) |
 | OF-07 | [#544](https://github.com/Nimblesite/osprey/issues/544) | **P0 MEMORY SAFETY (ASan Heap Buffer Underflow `raw[-1]`)** | HTTP chunked framing scanner underflows `end - raw - 1` on `len == 0` | `src/toolchain/compiler/runtime/http_client_chunks.c:142` | `NeonBehemoth` | **VERIFIED FIXED** (`8ef5f051d`) — ASan `EXIT=0` |
 | OF-08 | [#545](https://github.com/Nimblesite/osprey/issues/545) | **MODERATE (3× Dart Flavor Overfitting)** | Dart `switch` record literal-only, `double == -1`, generic `operator ==` | `src/toolchain/crates/osprey-syntax/src/dart/record_patterns.rs:53`, `src/toolchain/crates/osprey-syntax/src/dart/operators.rs:151,201` | Deferred (non-goal on `ae_errors`) | LOGGED (#545) |
 | OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | `NeonBehemoth` | **CLAIMED — FIX IN PROGRESS** |
-| OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, & `Channel<any>` store unboxed concrete values (`listAppend`/`listPrepend`/`mapSet`/literals) | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `fiber.rs` | UNCLAIMED (P0 `SIGSEGV`!) | **REPORTED** — DEMAND IMMEDIATE OWNER |
+| OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, `Option<any>`, generic `GBox<any>`, & `Channel<any>` store unboxed values | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `aggregate/construct.rs:30-45`, `fiber.rs` | UNCLAIMED (P0 `SIGSEGV`!) | **REPORTED (HOUND #2)** — ZERO OWNER YET |
+| OF-11 | [#548](https://github.com/Nimblesite/osprey/issues/548) | **CRITICAL (Runtime Abort `EXIT=1`)** | `op.starts_with("Arith")` misclassifies any user effect starting with `"Arith"` (e.g. `effect Arithmetic`) as sealed `Arith` | `src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs:131`, `local_try.rs:77,88` | `NeonFx` | **REPORTED** — awaiting ACK + fix |
 
 ---
 
@@ -592,6 +593,34 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
   3. `fn makeMap() -> Map<string, any> = {"a": "hello", "b": toAnyInt(42)}; toString(mapGet(makeMap(), "a") ?: toAnyInt(-1))` → **`EXIT=139` (`SIGSEGV`)!** (Same `SIGSEGV` for `{"a": 42, "b": toAny("hello")}`! And `showAny` silently prints `a=other b=int:42` in BOTH entry orders!)
   4. `List<any>` literal order bug: `[toAnyInt(42), "hello"]` prints `0=int:42 1=str:hello`; `["hello", toAnyInt(42)]` crashes codegen (`cannot read through an erased any`); `[42, toAny("hello")]` prints raw heap address `0=int:42 1=int:51212604784`!
   5. `Channel<any>`: `send(chAny, toAny("hi")); send(chAny, 42); toString(recv(chAny)) + "|" + toString(recv(chAny))` → prints **`chan_mixed=44770219376|42`** (raw 64-bit heap address)!
+  6. **Generic union/record constructors instantiated at `any` (`aggregate/construct.rs:30-45`):**
+     - `let o: Option<any> = Some { value: 42 }; match o { Some { value } => toString(value), None => "none" }` → **`EXIT=139` (`SIGSEGV`)!**
+     - `type GBox<T> = { item: T }; let b1: GBox<any> = GBox { item: 42 }; toString(b1.item)` → **`EXIT=139` (`SIGSEGV`)!** (While non-generic `Wrap { v: any }` works and prints `42`!)
+
+---
+
+## OF-11 — CRITICAL ([#548](https://github.com/Nimblesite/osprey/issues/548)): `op.starts_with("Arith")` misclassifies any user effect starting with `"Arith"` (e.g. `effect Arithmetic`) as sealed `Arith` → runtime abort `unhandled effect: Arithmetic.fail` (`EXIT=1`)
+
+- **Files:**
+  - `src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs:131`
+  - `src/toolchain/crates/osprey-codegen/src/effects/local_try.rs:77,88`
+- **Overfitted code:** `op.starts_with(osprey_ast::ARITH_EFFECT)` checks `"Arith"` without a trailing `"."`!
+- **Verified Live Reproducer (`target/debug/osprey --run`):**
+  ```osprey
+  effect Arithmetic { control abort fail: fn(int) -> never }
+  fn trigger(x: int) -> int !Arithmetic = match x < 0 {
+      true => perform Arithmetic.fail(x)
+      false => x
+  }
+  fn run(x: int) -> int = {
+      handle Arithmetic { fail code => code }
+      trigger(x)
+  }
+  print("res=" + toString(run(-5)))
+  ```
+  - **Observed (`effect Arithmetic`):** compiles cleanly (0 errors) → runtime aborts with **`unhandled effect: Arithmetic.fail` (`EXIT=1`)**!
+  - **Control (`sed 's/Arithmetic/MyEff/g'` — identical program renamed):** prints **`res=-5` (`EXIT=0`)**!
+
 
 
 
