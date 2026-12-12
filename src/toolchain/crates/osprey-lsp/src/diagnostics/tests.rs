@@ -24,15 +24,20 @@ fn unused_result_statement_warns_in_each_flavor() {
 
 #[test]
 fn file_scope_result_warning_marks_the_binding_name() {
-    let source = "let dropped = parseInt(\"bad\")\nlet _ = parseInt(\"ignored\")\nprint(\"ok\")\n";
-    let diagnostics = compute(source, OSP, U16);
-    let warning = diagnostics
-        .iter()
-        .find(|diagnostic| diagnostic.code.as_deref() == Some("unused-result"))
-        .expect("file-scope Result should warn");
-    assert_eq!(warning.range, (0, 4, 0, 11));
-    assert_eq!(warning.severity, Severity::Warning);
-    assert_eq!(diagnostics.len(), 1, "{diagnostics:?}");
+    for (uri, source, line, column) in [
+        (OSP, "let dropped = parseInt(\"bad\")\nlet _ = parseInt(\"ignored\")\nprint(\"ok\")\n", 0, 4),
+        ("file:///a.ospml", "dropped = parseInt \"bad\"\n_ = parseInt \"ignored\"\nprint \"ok\"\n", 0, 0),
+        ("file:///a.py", "# osprey: flavor=python\ndropped = parseInt(\"bad\")\n_ = parseInt(\"ignored\")\nprint(\"ok\")\n", 1, 0),
+        ("file:///a.ts", "// osprey: flavor=typescript\nconst dropped = parseInt(\"bad\");\nconst _ = parseInt(\"ignored\");\nprint(\"ok\");\n", 1, 6),
+    ] {
+        let diagnostics = compute(source, uri, U16);
+        let [warning] = diagnostics.as_slice() else {
+            panic!("{uri}: expected one unused Result warning: {diagnostics:?}");
+        };
+        assert_eq!(warning.code.as_deref(), Some("unused-result"), "{uri}");
+        assert_eq!(warning.range, (line, column, line, column + 7), "{uri}");
+        assert_eq!(warning.severity, Severity::Warning, "{uri}");
+    }
 }
 
 #[test]

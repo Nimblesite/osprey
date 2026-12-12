@@ -166,6 +166,17 @@ impl Analysis {
             }) && let Some(span) = byte_span(source, &range.range, encoding)
             {
                 diagnostic.range = span;
+            } else if flavor == osprey_syntax::Flavor::TypeScript
+                && symbol.kind == osprey_types::UnusedKind::Variable
+                && source
+                    .lines()
+                    .nth(diagnostic.range.0 as usize)
+                    .and_then(|line| line.get(position.column as usize..))
+                    .and_then(|binding| binding.strip_prefix(&symbol.name))
+                    .is_some_and(|rest| rest.trim_start().starts_with(['=', ':']))
+            {
+                // TypeScript variable positions already start at the binding identifier.
+                diagnostic.range.3 = diagnostic.range.1 + crate::text::measure(&symbol.name, encoding);
             }
             self.diagnostics.push(diagnostic);
         }
