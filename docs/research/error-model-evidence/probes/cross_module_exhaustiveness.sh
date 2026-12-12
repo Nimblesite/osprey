@@ -130,6 +130,11 @@ EOF_MANIFEST
 # osprey: flavor=python
 from catalog import Provider
 
+def forwardResult(res: Result[int, Provider.LoadError]) -> Result[int, Provider.LoadError]:
+    match res:
+        case whole:
+            return whole
+
 def describeResult(res: Result[int, Provider.LoadError]) -> str:
     match res:
         case Success(value=v):
@@ -137,28 +142,34 @@ def describeResult(res: Result[int, Provider.LoadError]) -> str:
 $arms
 
 def main() -> None:
-    print(describeResult(Provider.fetch()))
+    print(describeResult(forwardResult(Provider.fetch())))
 EOF_PY_RES
     elif [[ $entry == *.ospml ]]; then
       cat > "$project/src/$entry" <<EOF_ML_RES
 import catalog::Provider
 
+forwardResult (res: Result<int, Provider::LoadError>) = match res
+    whole => whole
+
 describeResult (res: Result<int, Provider::LoadError>) = match res
     Success value => toString value
 $arms
 
-main () = print (describeResult (Provider::fetch ()))
+main () = print (describeResult (forwardResult (Provider::fetch ())))
 EOF_ML_RES
     else
       cat > "$project/src/$entry" <<EOF_DEF_RES
 import catalog::Provider
+
+fn forwardResult(res: Result<int, Provider::LoadError>) -> Result<int, Provider::LoadError> =
+    match res { whole => whole }
 
 fn describeResult(res: Result<int, Provider::LoadError>) -> string = match res {
     Success { value } => toString(value)
 $arms
 }
 
-fn main() = print(describeResult(Provider::fetch()))
+fn main() = print(describeResult(forwardResult(Provider::fetch())))
 EOF_DEF_RES
     fi
   }
@@ -273,7 +284,9 @@ $2
   }
 }
 
-function main() { print(describeResult(fetch())); }
+function forwardResult(res: Result<int, LoadError>): Result<int, LoadError> { return res; }
+
+function main() { print(describeResult(forwardResult(fetch()))); }
 EOF_TS_RES
 }
 
@@ -286,4 +299,23 @@ write_ts_result_consumer ", NotFound, Parse" '    case "failure": return describ
 expect_diagnostic "has no arm for catalog::Provider::Timeout"
 write_ts_result_consumer ", NotFound, Parse, Timeout" '    case "failure": return describe(res.error);' '    case "timeout": return "timeout";'
 expect_output timeout
+
+nested_failure=$(cat <<'EOF_NESTED'
+    case "failure": {
+      const error = res.error;
+      switch (error.kind) {
+        case "notFound": print("not found"); break;
+        case "parse": print("parse"); break;
+        PAYLOAD_CASE
+      }
+      return "checked";
+    }
+EOF_NESTED
+)
+named_timeout='case "timeout": print("timeout"); break;'
+catch_all='default: print("swallowed"); break;'
+write_ts_result_consumer ", NotFound, Parse, Timeout" "${nested_failure/PAYLOAD_CASE/$named_timeout}" '    case "timeout": return "timeout";'
+expect_output $'timeout\nchecked'
+write_ts_result_consumer ", NotFound, Parse, Timeout" "${nested_failure/PAYLOAD_CASE/$catch_all}" '    case "timeout": return "timeout";'
+expect_diagnostic 'List every `kind` with its own `case`.'
 printf 'main.ts PASS [ERR-MATCH]: case "failure" accepted, default rejected, nested Timeout named\n'
