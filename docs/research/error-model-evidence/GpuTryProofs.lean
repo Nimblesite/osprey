@@ -1274,26 +1274,30 @@ theorem u32ChunkAux_bound (bufs : BufEnv) (fStep : Int → Int → Int) (k : KEx
       left; rfl
   | cons x xs ih =>
       simp only [List.length_cons] at hFit
-      have hLane : startLane < u32ChunkMax := by omega
-      have hNext : startLane + 1 + xs.length ≤ u32ChunkMax := by omega
+      have hNext : startLane + 1 + xs.length ≤ u32ChunkMax := by
+        rw [Nat.add_assoc, Nat.add_comm 1]
+        exact hFit
+      have hLane : startLane < u32ChunkMax :=
+        Nat.lt_of_lt_of_le (Nat.lt_succ_self _)
+          (Nat.le_trans (Nat.le_add_right _ _) hNext)
       simp only [u32ChunkAux]
       cases hrun : runLaneGpu bufs fStep k x with
       | ok v =>
           simp only
           cases ih (startLane + 1) hNext with
           | inl hSent => left; exact hSent
-          | inr hGe => right; omega
+          | inr hGe => right; exact Nat.le_trans (first_word_increases startLane) hGe
       | fault err =>
           simp only
           right
           have hPack := u32_pack_toNat_eq startLane err hLane
-          have hk := err.code_bounds
           have hltS := u32_pack_lt_sentinel startLane err hLane
           unfold u32AtomicMin
           cases hCmp : decide (u32Pack startLane err ≤ (u32ChunkAux bufs fStep k (startLane + 1) xs).2) with
           | true =>
               simp only [of_decide_eq_true hCmp, ite_true]
-              omega
+              rw [hPack]
+              exact first_word_le_pack startLane err
           | false =>
               have hNotLe : ¬ (u32Pack startLane err ≤ (u32ChunkAux bufs fStep k (startLane + 1) xs).2) :=
                 of_decide_eq_false hCmp
@@ -1303,7 +1307,7 @@ theorem u32ChunkAux_bound (bufs : BufEnv) (fStep : Int → Int → Int) (k : KEx
                   rw [hSent] at hNotLe
                   exfalso; apply hNotLe
                   exact Nat.le_of_lt hltS
-              | inr hGe => omega
+              | inr hGe => exact Nat.le_trans (first_word_increases startLane) hGe
 
 theorem u32ChunkAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int) (k : KExpr)
     (startLane : Nat) (xs : List Int) (hFit : startLane + xs.length ≤ u32ChunkMax) :
