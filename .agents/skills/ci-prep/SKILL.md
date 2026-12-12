@@ -79,6 +79,12 @@ For each command extracted from the CI workflow:
 4. Move to the next step only after the current one succeeds.
 
 **Repo-specific context:**
+- ❌ **A dirty tree is never a reason to skip a check.** `make ci`'s clean-checkout
+  guard only protects the `target/ci-green` push stamp. On a dirty or shared tree,
+  run `make preflight` AND every recipe line of `make ci` directly (`make audit`,
+  `make _ci-contracts`, `make lint`, `make test`, `make -C src/toolchain hawk`, the
+  bank, docs-html-test, inbox and bank-app suites). Re-read the `ci:` recipe in the
+  `Makefile` each time. Only the stamp waits for a clean checkout.
 - Everything runs from the repo root: `make lint` / `make test` / `make build`
   (cargo clippy + extension lint; cargo test + coverage thresholds +
   differential harness + extension tests; C runtime archives + cargo release
