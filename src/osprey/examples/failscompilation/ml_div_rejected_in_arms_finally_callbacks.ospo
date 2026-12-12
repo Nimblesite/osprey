@@ -272,3 +272,23 @@ named named = match named
 
 pipedWorker () = await (spawn (piped 1))
 namedWorker () = await (spawn (named 1))
+
+(** [EFFECTS-DIV-POSITIVITY] A field that takes its own record lets a stored
+    function be handed itself, so a call through it carries `div` whatever row
+    it declares. `Tool` takes only an `int` and stays total. *)
+type Coil =
+    u : (Coil) -> int ![]
+
+type Tool =
+    apply : (int) -> int ![]
+
+unroll : Coil -> int
+unroll f = f.u f
+
+bump n = wrapAdd n 1
+
+useTool : Tool -> int
+useTool t = t.apply 2
+
+coiled () = await (spawn (unroll (Coil(u = unroll))))
+tooled () = await (spawn (useTool (Tool(apply = bump))))

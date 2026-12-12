@@ -422,3 +422,26 @@ fn drained(c) = select {
 }
 
 fn selectWorkers(c) = "${await(spawn polled(c))} ${await(spawn drained(c))}"
+
+// [EFFECTS-DIV-POSITIVITY] A field that takes its own record, a record that
+// leads back to it, or `any` lets a stored function be handed itself, so a
+// call through it carries `div` whatever row it declares. `Tool` takes only
+// an `int` and stays total.
+type Coil = { u: fn(Coil) -> int ![] }
+type Ring = { next: Link }
+type Link = { step: fn(Ring) -> int ![] }
+type Crate = { payload: any }
+type Holder = { hold: fn(Crate) -> int ![] }
+type Tool = { apply: fn(int) -> int ![] }
+fn unroll(f: Coil) -> int = f.u(f)
+fn turn(r: Ring) -> int = r.next.step(r)
+fn unpack(c: Crate) -> int = match c.payload {
+    h: Holder => h.hold(c)
+    _ => 0
+}
+fn bump(n) = wrapAdd(n, 1)
+fn useTool(t: Tool) -> int = t.apply(2)
+fn coiled() = await(spawn unroll(Coil { u: unroll }))
+fn ringed() = await(spawn turn(Ring { next: Link { step: turn } }))
+fn crated() = await(spawn unpack(Crate { payload: Holder { hold: unpack } }))
+fn tooled() = await(spawn useTool(Tool { apply: bump }))

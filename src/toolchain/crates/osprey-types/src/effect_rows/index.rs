@@ -98,8 +98,12 @@ impl<'a> Index<'a> {
                     name,
                     variants,
                     type_params,
+                    alias,
                     ..
-                } => self.collect_type(name, type_params, variants),
+                } => {
+                    self.positivity.collect(name, variants, alias.as_ref());
+                    self.collect_type(name, type_params, variants);
+                }
                 Stmt::Namespace { name, body, .. } => {
                     let mut nested = scope.to_vec();
                     nested.push(name.label().to_string());

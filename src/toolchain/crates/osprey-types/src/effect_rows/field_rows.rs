@@ -116,7 +116,9 @@ impl Index<'_> {
         match self
             .field_rows
             .of(&owner.name, field)
-            .and_then(|row| self.row_summary(row, owner).map(Self::known_value))
+            .and_then(|row| self.row_summary(row, owner))
+            .map(|summary| self.knotted(owner, field, summary))
+            .map(Self::known_value)
         {
             Some(trusted) if self.field_rows.optional(&owner.name, field) => {
                 Some(optional_row_value(trusted, projected))
@@ -124,6 +126,16 @@ impl Index<'_> {
             Some(trusted) => Some(trusted_row_value(trusted, projected)),
             None => projected,
         }
+    }
+
+    /// The row's summary, plus `div` when the field takes a type that leads
+    /// back to its own record ([`super::positivity`]).
+    fn knotted(&self, owner: &FieldInstance, field: &str, mut summary: Summary) -> Summary {
+        summary.diverges |= self
+            .field_rows
+            .declared(&owner.name, field)
+            .is_some_and(|declared| self.positivity.negative(&owner.name, &declared.ty));
+        summary
     }
 
     fn known_value(summary: Summary) -> Value {

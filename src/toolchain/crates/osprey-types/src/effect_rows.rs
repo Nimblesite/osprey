@@ -70,6 +70,7 @@ pub(crate) use data_shapes::data_types;
 mod bounded;
 mod invocation_depth;
 mod knots;
+mod positivity;
 mod recursion;
 mod scope_values;
 mod termination;
@@ -292,6 +293,8 @@ struct Index<'a> {
     diverging: BTreeSet<usize>,
     /// `mut` cells some assignment gives a lambda: Landin's knot ([`knots`]).
     knot_cells: BTreeSet<String>,
+    /// Declared types followed through their fields, for knots through data.
+    positivity: positivity::Positivity,
     /// File- and module-scope `let` bindings (qualified), so top-level bindings
     /// shadowing step builtins (`let wrapAdd = ...`) are never mistaken for builtins.
     bindings: BTreeSet<String>,
