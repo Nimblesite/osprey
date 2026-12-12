@@ -107,23 +107,28 @@ module Ledger
     export countSql db = Sqlite::queryScalar db "SELECT COUNT(*) FROM accounts"
 
     // Walk the journal newest-first with the library's cursor API and render
-    // it as the JSON the API serves. SQLITE_ROW is 100.
-    feedRows cursor sep =
-        stepped = Sqlite::step cursor
-        match stepped == 100
+    // it as the JSON the API serves. SQLITE_ROW is 100; `remaining` mirrors
+    // the query's LIMIT 50 so the handler arm is provably total.
+    feedRows (cursor, sep, remaining) =
+        match remaining > 0
             false => ""
             true =>
-                id = Sqlite::intAt cursor 0
-                account = Sqlite::intAt cursor 1
-                kind = Sqlite::textAt cursor 2
-                cents = Sqlite::intAt cursor 3
-                note = Sqlite::textAt cursor 4
-                who = Sqlite::textAt cursor 5
-                entry = Json::obj (Json::numField "id" id + "," + Json::numField "account" account + "," + Json::strField "kind" kind + "," + Json::numField "cents" cents + "," + Json::strField "note" note + "," + Json::strField "owner" who)
-                "${sep}${entry}${feedRows cursor ","}"
+                stepped = Sqlite::step cursor
+                match stepped == 100
+                    false => ""
+                    true =>
+                        id = Sqlite::intAt cursor 0
+                        account = Sqlite::intAt cursor 1
+                        kind = Sqlite::textAt cursor 2
+                        cents = Sqlite::intAt cursor 3
+                        note = Sqlite::textAt cursor 4
+                        who = Sqlite::textAt cursor 5
+                        entry = Json::obj (Json::numField "id" id + "," + Json::numField "account" account + "," + Json::strField "kind" kind + "," + Json::numField "cents" cents + "," + Json::strField "note" note + "," + Json::strField "owner" who)
+                        rest = feedRows (cursor, ",", wrapSub (remaining, 1))
+                        "${sep}${entry}${rest}"
 
     export activitySql db =
         cursor = Sqlite::query db "SELECT e.id, e.account, e.kind, e.cents, e.note, a.owner FROM entries e JOIN accounts a ON a.id = e.account ORDER BY e.id DESC LIMIT 50"
-        listing = feedRows cursor ""
+        listing = feedRows (cursor, "", 50)
         _closed = Sqlite::closeQuery cursor
         "[${listing}]"

@@ -13,24 +13,26 @@
 namespace bank
 
 // --- SQLite C API (https://sqlite.org/cintro.html) ---
-extern sqlite3_open (filename : string) (ppDb : Ptr) -> int
-extern sqlite3_exec (db : Ptr) (sql : string) (cb : Ptr) (arg : Ptr) (errmsg : Ptr) -> int
-extern sqlite3_prepare_v2 (db : Ptr) (sql : string) (nByte : int) (ppStmt : Ptr) (tail : Ptr) -> int
-extern sqlite3_bind_int (stmt : Ptr) (idx : int) (val : int) -> int
-extern sqlite3_bind_text (stmt : Ptr) (idx : int) (val : string) (nByte : int) (destructor : Ptr) -> int
-extern sqlite3_step (stmt : Ptr) -> int
-extern sqlite3_column_int (stmt : Ptr) (col : int) -> int
-extern sqlite3_column_text (stmt : Ptr) (col : int) -> string
-extern sqlite3_last_insert_rowid (db : Ptr) -> int
-extern sqlite3_finalize (stmt : Ptr) -> int
-extern sqlite3_close (db : Ptr) -> int
+// Local embedded database calls without a busy handler return synchronously
+// with a bounded status or row code, so each is declared total (`![]`).
+extern sqlite3_open (filename : string) (ppDb : Ptr) -> int ![]
+extern sqlite3_exec (db : Ptr) (sql : string) (cb : Ptr) (arg : Ptr) (errmsg : Ptr) -> int ![]
+extern sqlite3_prepare_v2 (db : Ptr) (sql : string) (nByte : int) (ppStmt : Ptr) (tail : Ptr) -> int ![]
+extern sqlite3_bind_int (stmt : Ptr) (idx : int) (val : int) -> int ![]
+extern sqlite3_bind_text (stmt : Ptr) (idx : int) (val : string) (nByte : int) (destructor : Ptr) -> int ![]
+extern sqlite3_step (stmt : Ptr) -> int ![]
+extern sqlite3_column_int (stmt : Ptr) (col : int) -> int ![]
+extern sqlite3_column_text (stmt : Ptr) (col : int) -> string ![]
+extern sqlite3_last_insert_rowid (db : Ptr) -> int ![]
+extern sqlite3_finalize (stmt : Ptr) -> int ![]
+extern sqlite3_close (db : Ptr) -> int ![]
 
 // --- generic FFI pointer helpers (src/toolchain/compiler/runtime/ffi_runtime.c) ---
-extern osprey_ffi_cell -> Ptr
-extern osprey_ffi_deref (cell : Ptr) -> Ptr
-extern osprey_ffi_free (cell : Ptr) -> int
-extern osprey_ffi_null -> Ptr
-extern osprey_ffi_transient -> Ptr
+extern osprey_ffi_cell -> Ptr ![]
+extern osprey_ffi_deref (cell : Ptr) -> Ptr ![]
+extern osprey_ffi_free (cell : Ptr) -> int ![]
+extern osprey_ffi_null -> Ptr ![]
+extern osprey_ffi_transient -> Ptr ![]
 
 module Sqlite
     // prepare is PRIVATE: callers never see statement pointers, only values.
