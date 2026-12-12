@@ -273,7 +273,7 @@ pub(crate) struct Checker {
     /// Every `perform`, `handler` and `mask` site that names a capability
     /// rather than an effect: its position, the capability's effect and its
     /// identity. Implements [EFFECTS-INSTANCE].
-    pub(crate) capability_sites: Vec<(Position, String, String)>,
+    pub(crate) capability_sites: Vec<(Position, String, Type)>,
     /// Function name → its declared type parameters bound to fresh inference
     /// variables (empty for undeclared). Implements [TYPE-GENERICS-FN].
     fn_typarams: HashMap<String, HashMap<String, Type>>,

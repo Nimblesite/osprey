@@ -72,9 +72,7 @@ fn constructor_pattern_with_payload_fields_lowers() {
         }
         other => panic!("expected a match, got {other:?}"),
     }
-    match let_value(
-        "r =\n    match res\n        Success _ => 1\n        Failure _ => 0\n",
-    ) {
+    match let_value("r =\n    match res\n        Success _ => 1\n        Failure _ => 0\n") {
         Expr::Match { arms, .. } => {
             assert_eq!(
                 arms[0].pattern,

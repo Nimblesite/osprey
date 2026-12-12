@@ -147,11 +147,37 @@ defaultInside () =
         get _ => 50
     wrapAdd (perform Store.get "x") (perform left.get "y")
 
+(** A capability passed down: `fetch` performs on whichever capability it gets. *)
+fetch : instance Store -> string -> int
+fetch cap key = perform cap.get key
+
+(** Two capability parameters, each answered by its own region. *)
+both : instance Store -> instance Store -> int
+both first second = wrapAdd (perform first.get "a") (wrapMul (perform second.get "b") 10)
+
+(** One function serves two capabilities: each call reaches its own region. *)
+passedDown () =
+    handle Store as left
+        get _ => 1
+    handle Store as right
+        get _ => 2
+    structuralEquals [wrapAdd (fetch left "a") (wrapMul (fetch right "b") 10), both left right, both right left] [21, 21, 12]
+
+(** Under an inner default `Store`, a passed capability still reaches its own region. *)
+passedPastDefault () =
+    handle Store as left
+        get _ => 1
+    handle Store
+        get _ => 50
+    wrapAdd (perform Store.get "x") (fetch left "y")
+
 (** Named capabilities are answered only by their own handlers. *)
 instanceCase () = checkAll "an instance is a capability only its own handlers answer" [
     structuralEquals [leftOutside (), rightOutside ()] [21, 21],
     defaultOutside () == 51,
-    defaultInside () == 51
+    defaultInside () == 51,
+    passedDown (),
+    passedPastDefault () == 51
 ]
 
 testCases [

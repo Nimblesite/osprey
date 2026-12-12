@@ -180,6 +180,19 @@ impl Checker {
         )
     }
 
+    /// A written capability type, `cap: instance E`: a capability of `E` at
+    /// any identity, so one function serves every `handle E as cap` that
+    /// passes it its capability. Implements [EFFECTS-INSTANCE].
+    pub(crate) fn capability_parameter(&mut self, effect: &Type) -> Type {
+        let effect = match effect {
+            Type::Con { name, args } if args.is_empty() => self
+                .effect_instance_ops(name)
+                .map_or_else(|| effect.clone(), |(args, _)| Type::con(name.clone(), args)),
+            other => other.clone(),
+        };
+        Type::con(names::CAPABILITY, vec![effect, self.ctx.fresh()])
+    }
+
     /// Resolve the target of an effect form. A local binding names a
     /// capability; anything else names an effect declaration. `None` means
     /// the binding is not a capability, which has been reported.
@@ -208,12 +221,11 @@ names an effect, or a capability bound by `handle E as {name}`."
             return None;
         };
         // Its effect was already reported as undeclared.
-        if identity == UNDECLARED {
+        if identity.is_named(UNDECLARED) {
             return None;
         }
         if let Some(at) = position {
-            self.capability_sites
-                .push((at, effect.clone(), identity.clone()));
+            self.capability_sites.push((at, effect.clone(), identity));
         }
         Some(Target {
             effect: name,
@@ -279,7 +291,7 @@ names an effect, or a capability bound by `handle E as {name}`."
 const UNDECLARED: &str = "#undeclared";
 
 /// `Capability<E<args>, #site>` as (E, args, #site).
-fn capability_parts(ty: &Type) -> Option<(String, Vec<Type>, String)> {
+fn capability_parts(ty: &Type) -> Option<(String, Vec<Type>, Type)> {
     let Type::Con { name, args } = ty else {
         return None;
     };
@@ -289,7 +301,7 @@ fn capability_parts(ty: &Type) -> Option<(String, Vec<Type>, String)> {
             [Type::Con {
                 name: effect,
                 args: effect_args,
-            }, Type::Con { name: identity, .. }],
+            }, identity],
         ) => Some((effect.clone(), effect_args.clone(), identity.clone())),
         _ => None,
     }

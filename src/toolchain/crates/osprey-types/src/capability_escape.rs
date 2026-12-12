@@ -11,13 +11,23 @@ use crate::error::TypeError;
 use crate::ty::{names, Type};
 use osprey_ast::{Expr, Position, Stmt};
 
-/// One region answer, checked once resolved: it must not hold the capability
-/// the region binds (`capability`, of static `identity`).
+/// A value that must not hold a capability, checked once resolved.
 pub(crate) struct EscapeSite {
     ty: Type,
-    capability: String,
-    identity: String,
+    owner: Owner,
     position: Option<Position>,
+}
+
+/// Whose value a capability would escape through.
+enum Owner {
+    /// The `handle E as capability` region, whose own capability (of static
+    /// `identity`) must stay inside it.
+    Region {
+        capability: String,
+        identity: String,
+    },
+    /// A function, which returns no capability at all.
+    Function(String),
 }
 
 /// The capability a `handle E as cap` desugar binds, when `statements` and
@@ -61,8 +71,10 @@ impl Checker {
         if let Some(identity) = self.capability_identity(capability, &local) {
             self.escapes.push(EscapeSite {
                 ty: answer.clone(),
-                capability: capability.to_owned(),
-                identity,
+                owner: Owner::Region {
+                    capability: capability.to_owned(),
+                    identity,
+                },
                 position: handler_position(handler),
             });
         }
@@ -134,15 +146,42 @@ impl Checker {
         }
     }
 
-    /// Report every region whose resolved answer holds its own capability.
+    /// Bank a function's return type: no function returns a capability.
+    pub(crate) fn note_function_return(
+        &mut self,
+        name: &str,
+        ret: &Type,
+        position: Option<Position>,
+    ) {
+        self.escapes.push(EscapeSite {
+            ty: ret.clone(),
+            owner: Owner::Function(name.to_owned()),
+            position,
+        });
+    }
+
+    /// Report every banked value that resolved to hold a capability, once
+    /// per capability: a region's escape is not reported again where its
+    /// function returns it.
     pub(crate) fn validate_escapes(&mut self) {
+        let mut reported = Vec::new();
         for site in std::mem::take(&mut self.escapes) {
-            if holds_capability(&self.ctx.apply(&site.ty), &site.identity) {
-                let capability = site.capability;
-                self.errors.push(TypeError::new(format!(
-                    "The capability `{capability}` escapes the `handle` that binds it in that handle's value. Return a plain value, and use `{capability}` only inside its `handle`."
-                )).with_pos(site.position));
-            }
+            let mut held = Vec::new();
+            capability_identities(&self.ctx.apply(&site.ty), &mut held);
+            let message = match site.owner {
+                Owner::Region { capability, identity } if held.contains(&identity) => {
+                    reported.push(identity);
+                    format!(
+                        "The capability `{capability}` escapes the `handle` that binds it in that handle's value. Return a plain value, and use `{capability}` only inside its `handle`."
+                    )
+                }
+                Owner::Function(name) if held.iter().any(|id| !reported.contains(id)) => format!(
+                    "The function `{name}` returns a capability, but a capability never leaves the code it is passed to. Return a plain value instead."
+                ),
+                _ => continue,
+            };
+            self.errors
+                .push(TypeError::new(message).with_pos(site.position));
         }
     }
 
@@ -152,7 +191,7 @@ impl Checker {
     fn capability_identity(&self, name: &str, env: &TypeEnv) -> Option<String> {
         match self.ctx.apply(&env.get(name)?.ty) {
             Type::Con { name, args } if name == names::CAPABILITY => match args.as_slice() {
-                [_, Type::Con { name: identity, .. }] => Some(identity.clone()),
+                [_, identity] => Some(identity.to_string()),
                 _ => None,
             },
             _ => None,
@@ -160,18 +199,22 @@ impl Checker {
     }
 }
 
-/// Whether `ty` holds the capability of static `identity`.
-fn holds_capability(ty: &Type, identity: &str) -> bool {
-    let any = |types: &[Type]| types.iter().any(|t| holds_capability(t, identity));
+/// Collect the identity of every capability `ty` holds into `out`.
+fn capability_identities(ty: &Type, out: &mut Vec<String>) {
+    let mut all = |types: &[Type]| types.iter().for_each(|t| capability_identities(t, out));
     match ty {
         Type::Con { name, args } if name == names::CAPABILITY => {
-            matches!(args.as_slice(), [_, Type::Con { name: found, .. }] if found == identity)
+            if let [_, identity] = args.as_slice() {
+                out.push(identity.to_string());
+            }
         }
-        Type::Con { args, .. } => any(args),
-        Type::Fun { params, ret } => any(params) || holds_capability(ret, identity),
-        Type::Record { fields, .. } => fields.values().any(|t| holds_capability(t, identity)),
-        Type::Union { variants, .. } => any(variants),
-        Type::Var(_) => false,
+        Type::Con { args, .. } => all(args),
+        // A function that takes a capability holds none; one that returns
+        // one does (ML curries `f a b` into exactly the first kind).
+        Type::Fun { ret, .. } => capability_identities(ret, out),
+        Type::Record { fields, .. } => fields.values().for_each(|t| capability_identities(t, out)),
+        Type::Union { variants, .. } => all(variants),
+        Type::Var(_) => {}
     }
 }
 

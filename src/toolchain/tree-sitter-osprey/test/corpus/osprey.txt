@@ -996,6 +996,40 @@ fn chain(n) = {
                               (integer))))))))))))))))
 
 ================================================================================
+A capability parameter is typed `instance E` [EFFECTS-INSTANCE]
+================================================================================
+
+fn parseWith(cap: instance ParseFail, raw: string) -> int = perform cap.die(raw)
+
+--------------------------------------------------------------------------------
+
+(source_file
+  (statement
+    (function_declaration
+      (identifier)
+      (parameter_list
+        (parameter
+          (identifier)
+          (instance_type
+            (type_identifier
+              (identifier))))
+        (parameter
+          (identifier)
+          (type_identifier
+            (identifier))))
+      (type_identifier
+        (identifier))
+      (expression
+        (primary_expression
+          (perform_expression
+            (identifier)
+            (identifier)
+            (argument_list
+              (expression
+                (primary_expression
+                  (identifier))))))))))
+
+================================================================================
 A handle binds a capability for its region with `as` [EFFECTS-INSTANCE]
 ================================================================================
 

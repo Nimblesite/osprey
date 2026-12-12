@@ -32,6 +32,24 @@ detachClosure () =
     boom = \() => perform h.die "x"
     await (spawn (boom ()))
 
+(** A capability parameter is second-class too. *)
+pass : instance Fail -> instance Fail
+pass c = c
+
+stashParam : instance Fail -> int
+stashParam c =
+    mut slot = c
+    perform slot.die "x"
+
+spawnParam : instance Fail -> int
+spawnParam c = await (spawn (perform c.die "x"))
+
+rehandleParam : instance Fail -> int
+rehandleParam c =
+    handle c
+        die _m => 7
+    perform c.die "x"
+
 answer =
     h1 = make ()
     h2 = make ()

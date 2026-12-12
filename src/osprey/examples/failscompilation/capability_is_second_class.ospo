@@ -48,6 +48,23 @@ fn detachClosure() = {
     await(spawn boom())
 }
 
+/// A capability parameter is second-class too.
+fn pass(c: instance Fail) = c
+
+fn stashParam(c: instance Fail) = {
+    mut slot = c
+    perform slot.die("x")
+}
+
+fn spawnParam(c: instance Fail) = await(spawn perform c.die("x"))
+
+fn rehandleParam(c: instance Fail) = {
+    handle c {
+        die _m => 7
+    }
+    perform c.die("x")
+}
+
 fn main() = {
     let h1 = make()
     let h2 = make()

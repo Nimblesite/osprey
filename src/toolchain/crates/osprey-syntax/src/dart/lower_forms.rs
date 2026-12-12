@@ -116,7 +116,13 @@ impl Lowerer<'_> {
             nullable::some_expr(Expr::Identifier("value".to_owned())),
             nullable::null_expr(),
         );
-        nullable::match_maybe_some(src_nullable, map_expr, typed, wrapped, nullable::null_expr())
+        nullable::match_maybe_some(
+            src_nullable,
+            map_expr,
+            typed,
+            wrapped,
+            nullable::null_expr(),
+        )
     }
 
     pub(super) fn lower_shift(
@@ -1369,7 +1375,10 @@ impl Lowerer<'_> {
         arms.iter().any(|arm| {
             matches!(arm.body, DartExpr::Null)
                 || self.with_pattern_bindings(&arm.pattern, |lowerer| {
-                    matches!(lowerer.expression_type_hint(&arm.body), Some(DartType::Nullable(_)))
+                    matches!(
+                        lowerer.expression_type_hint(&arm.body),
+                        Some(DartType::Nullable(_))
+                    )
                 })
         })
     }
@@ -1651,13 +1660,18 @@ fn rewrite_switch_wildcard_arm(arms: &mut [MatchArm]) {
     let Some((last, earlier)) = arms.split_last_mut() else {
         return;
     };
-    let Some(mentioned) = earlier.iter().find(|arm| pattern_mentions_result(&arm.pattern)) else {
+    let Some(mentioned) = earlier
+        .iter()
+        .find(|arm| pattern_mentions_result(&arm.pattern))
+    else {
         return;
     };
     if !matches!(last.pattern, Pattern::Wildcard) {
         return;
     }
-    let covered = earlier.iter().find_map(|arm| is_irrefutable_case(&arm.pattern));
+    let covered = earlier
+        .iter()
+        .find_map(|arm| is_irrefutable_case(&arm.pattern));
     last.pattern = match covered.and_then(other_case) {
         Some(other) => case_wildcard(other),
         None => either_wildcard(&mentioned.pattern),

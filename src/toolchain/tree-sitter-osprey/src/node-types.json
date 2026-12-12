@@ -54,6 +54,10 @@
           "named": true
         },
         {
+          "type": "instance_type",
+          "named": true
+        },
+        {
           "type": "type_identifier",
           "named": true
         }
@@ -597,6 +601,10 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -652,6 +660,10 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
             "named": true
           },
           {
@@ -761,6 +773,10 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
             "named": true
           },
           {
@@ -902,6 +918,10 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -947,6 +967,10 @@
         },
         {
           "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "instance_type",
           "named": true
         },
         {
@@ -1379,6 +1403,26 @@
     "fields": {}
   },
   {
+    "type": "instance_type",
+    "named": true,
+    "fields": {
+      "effect": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "type_identifier",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "interpolated_string",
     "named": true,
     "fields": {},
@@ -1521,6 +1565,10 @@
           "named": true
         },
         {
+          "type": "instance_type",
+          "named": true
+        },
+        {
           "type": "parameter_list",
           "named": true
         },
@@ -1573,6 +1621,10 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
             "named": true
           },
           {
@@ -2129,6 +2181,10 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2194,6 +2250,10 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
             "named": true
           },
           {
@@ -2275,6 +2335,10 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
             "named": true
           },
           {
@@ -2429,6 +2493,10 @@
         },
         {
           "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "instance_type",
           "named": true
         },
         {
@@ -2788,6 +2856,10 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2883,6 +2955,10 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2948,6 +3024,10 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
             "named": true
           },
           {
@@ -3254,6 +3334,10 @@
           "named": true
         },
         {
+          "type": "instance_type",
+          "named": true
+        },
+        {
           "type": "type_identifier",
           "named": true
         }
@@ -3419,6 +3503,10 @@
         },
         {
           "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "instance_type",
           "named": true
         },
         {
@@ -3865,6 +3953,10 @@
   },
   {
     "type": "in",
+    "named": false
+  },
+  {
+    "type": "instance",
     "named": false
   },
   {

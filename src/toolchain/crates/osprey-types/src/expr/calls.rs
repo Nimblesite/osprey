@@ -145,6 +145,11 @@ impl Checker {
     /// [COMPILER-RED-FAILS].
     fn applied_constructors(&mut self, written: &Type) -> Type {
         match written {
+            Type::Con { name, args }
+                if let (true, [effect]) = (name == names::CAPABILITY, args.as_slice()) =>
+            {
+                self.capability_parameter(effect)
+            }
             Type::Con { name, args } if args.is_empty() => {
                 let arity = crate::variance::constructor_arity(&self.ctx, name);
                 let args = (0..arity).map(|_| self.ctx.fresh()).collect();

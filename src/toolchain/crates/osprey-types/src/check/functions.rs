@@ -237,6 +237,7 @@ impl Checker {
         self.handler_scopes
             .truncate(self.handler_scopes.len().saturating_sub(pushed));
         self.unify_or_err(&ret, &body_ty, &format!("In the body of `{name}`"), pos);
+        self.note_function_return(name, &ret, pos);
         // Generalize the now-constrained signature so later call sites can use
         // the function polymorphically (HM let-generalization for top-level fns).
         // Remove the function's own monomorphic entry first, else its signature

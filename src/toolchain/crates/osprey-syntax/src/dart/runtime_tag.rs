@@ -247,11 +247,17 @@ impl TaggedRecovery {
                 ty: osprey_ast::TypeExpr::named(*scalar),
             };
             let read = Expr::Identifier(slot(index));
-            built = super::lower_forms::match_or_default(read, typed, built, super::nullable::null_expr());
+            built = super::lower_forms::match_or_default(
+                read,
+                typed,
+                built,
+                super::nullable::null_expr(),
+            );
         }
         let tag = Expr::Identifier(TAG_BINDER.to_owned());
         let named = Pattern::Literal(Box::new(Expr::Str(self.class)));
-        let checked = super::lower_forms::match_or_default(tag, named, built, super::nullable::null_expr());
+        let checked =
+            super::lower_forms::match_or_default(tag, named, built, super::nullable::null_expr());
         let row = Pattern::Structural {
             fields: row,
             open: false,

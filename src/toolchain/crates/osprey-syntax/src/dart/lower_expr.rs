@@ -860,9 +860,15 @@ impl Lowerer<'_> {
         match nullable::null_test(op, left, right) {
             Some((operand, present)) => nullable::presence(self.lower_expr(operand), present),
             None if op == "??" => {
-                let fallback_nullable =
-                    matches!(self.expression_type_hint(right), Some(super::ast::DartType::Nullable(_)));
-                nullable::or_default(self.lower_expr(left), self.lower_expr(right), fallback_nullable)
+                let fallback_nullable = matches!(
+                    self.expression_type_hint(right),
+                    Some(super::ast::DartType::Nullable(_))
+                );
+                nullable::or_default(
+                    self.lower_expr(left),
+                    self.lower_expr(right),
+                    fallback_nullable,
+                )
             }
             None => {
                 let lh = self.expression_type_hint(left);

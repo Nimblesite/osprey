@@ -202,7 +202,11 @@ module.exports = {
       $.generic_type,
       $.array_type,
       $.type_identifier,
+      $.instance_type,
     ),
+
+  // `cap: instance E`: a capability of `E` passed down [EFFECTS-INSTANCE].
+  instance_type: ($) => seq('instance', field('effect', choice($.generic_type, $.type_identifier))),
 
   function_type: ($) =>
     choice(

@@ -2,6 +2,10 @@
 20:4: `h` is a capability, so only the `handle E as h` that binds it can handle it. Handle the effect itself instead.
 25:4: The `spawn` uses `h`, which carries a capability, but a spawned task runs outside the `handle` that binds it. Use the capability before spawning, or handle the effect inside the task.
 33:4: The `spawn` uses `boom`, which carries a capability, but a spawned task runs outside the `handle` that binds it. Use the capability before spawning, or handle the effect inside the task.
-38:4: `h1` is a capability, so only the `handle E as h1` that binds it can handle it. Handle the effect itself instead.
+41:4: The `mut` binding `slot` holds `c`, which carries a capability that must not outlive its `handle`. Use the capability directly instead of storing it.
+45:0: The `spawn` uses `c`, which carries a capability, but a spawned task runs outside the `handle` that binds it. Use the capability before spawning, or handle the effect inside the task.
+49:4: `c` is a capability, so only the `handle E as c` that binds it can handle it. Handle the effect itself instead.
+56:4: `h1` is a capability, so only the `handle E as h1` that binds it can handle it. Handle the effect itself instead.
 7:4: The capability `h` escapes the `handle` that binds it in that handle's value. Return a plain value, and use `h` only inside its `handle`.
-35:0: Nothing handles `Fail@7:4.die` at program entry. Put the code that performs it inside a handler for `Fail@7:4` with an arm for `die`.
+37:0: The function `pass` returns a capability, but a capability never leaves the code it is passed to. Return a plain value instead.
+53:0: Nothing handles `Fail@7:4.die` at program entry. Put the code that performs it inside a handler for `Fail@7:4` with an arm for `die`.

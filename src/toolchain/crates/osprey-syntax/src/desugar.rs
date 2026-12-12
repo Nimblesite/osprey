@@ -269,6 +269,14 @@ pub(crate) fn field_type(ty: &TypeExpr) -> String {
 /// `E` for that region only, and the handler answers that instance. The
 /// instance is internal: source has no free-standing `instance` expression
 /// ([EFFECTS-INSTANCE]). Without `as`, the handler answers `E` itself.
+/// `instance E`, the type of a capability parameter: `Capability<E>`, whose
+/// identity the checker leaves open so any `handle E as cap` may pass one.
+pub(crate) fn capability_type(effect: TypeExpr) -> TypeExpr {
+    let mut capability = TypeExpr::named("Capability");
+    capability.generic_params = vec![effect];
+    capability
+}
+
 pub(crate) fn capability_region(
     capability: Option<String>,
     effect: String,

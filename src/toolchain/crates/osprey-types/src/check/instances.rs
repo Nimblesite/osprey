@@ -146,6 +146,9 @@ pub(super) fn effect_instances(checker: &mut Checker) -> crate::effect_rows::Ins
 /// Implements [EFFECTS-INSTANCE].
 fn tag_capabilities(checker: &Checker, instances: &mut crate::effect_rows::Instances) {
     for (position, effect, identity) in &checker.capability_sites {
+        // Rendered under the final substitution: a capability parameter's
+        // identity is a variable that unification may since have renamed.
+        let identity = effect_type_key(&checker.ctx, &checker.ctx.apply(identity));
         let key = (position.line, position.column);
         for candidate in instances.performs.get_mut(&key).into_iter().flatten() {
             candidate.push(identity.clone());

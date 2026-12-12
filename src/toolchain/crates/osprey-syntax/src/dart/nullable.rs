@@ -80,14 +80,23 @@ const PAYLOAD_BINDER: &str = "__dart#some";
 /// else `absent`.
 /// A refutable `sub` tests the bound payload in a match of its own, so a
 /// type test reads an erased payload as a whole `any` ([TYPE-ANY-REIFIED]).
-pub(super) fn match_present(value: Expr, sub: Option<Pattern>, present: Expr, absent: Expr) -> Expr {
+pub(super) fn match_present(
+    value: Expr,
+    sub: Option<Pattern>,
+    present: Expr,
+    absent: Expr,
+) -> Expr {
     let (pattern, present) = match sub {
         None => (some_value_pat(), present),
         Some(sub) if super::lower_forms::pattern_is_irrefutable(&sub) => (some_pat(sub), present),
         Some(sub) => {
             let payload = Expr::Identifier(PAYLOAD_BINDER.to_owned());
-            let tested = super::lower_forms::match_or_default(payload, sub, present, absent.clone());
-            (some_pat(Pattern::Binding(PAYLOAD_BINDER.to_owned())), tested)
+            let tested =
+                super::lower_forms::match_or_default(payload, sub, present, absent.clone());
+            (
+                some_pat(Pattern::Binding(PAYLOAD_BINDER.to_owned())),
+                tested,
+            )
         }
     };
     super::lower_forms::match_or_default(value, pattern, present, absent)
@@ -100,7 +109,9 @@ pub(super) fn match_present(value: Expr, sub: Option<Pattern>, present: Expr, ab
 pub(super) fn match_some(value: Expr, binder: &str, present: Expr, absent: Expr) -> Expr {
     match value {
         Expr::Identifier(name) if name == NONE => absent,
-        Expr::TypeConstructor { name, mut fields, .. } if name == SOME && fields.len() == 1 => {
+        Expr::TypeConstructor {
+            name, mut fields, ..
+        } if name == SOME && fields.len() == 1 => {
             let bound = fields.remove(0).value;
             Expr::Block {
                 statements: vec![super::lower_forms::let_stmt(binder, bound, None)],
@@ -216,7 +227,12 @@ pub(super) fn lift(value: Expr, hint: Option<&DartType>) -> Expr {
 
 /// `target?.rest`: `rest` with `binder` bound to the present value, else
 /// `null`; `rest`'s own `T?` is flattened into one layer.
-pub(super) fn null_aware(target: Expr, binder: &str, rest: Expr, rest_hint: Option<&DartType>) -> Expr {
+pub(super) fn null_aware(
+    target: Expr,
+    binder: &str,
+    rest: Expr,
+    rest_hint: Option<&DartType>,
+) -> Expr {
     match_some(target, binder, lift(rest, rest_hint), null_expr())
 }
 
@@ -228,7 +244,6 @@ pub(super) fn display(value: Expr) -> Expr {
     ))]);
     match_some(value, SHOWN, shown, Expr::Str("null".to_owned()))
 }
-
 
 /// Dart's one exception channel ([FLAVOR-DART-THROW]): every library throws
 /// through this shared non-resuming effect, so a `catch` anywhere sees what

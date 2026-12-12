@@ -406,11 +406,13 @@ impl Lowerer<'_> {
                 )
             }),
             "fold" => {
-                let init_hint = args.first().and_then(|a| self.expression_type_hint(&a.value));
+                let init_hint = args
+                    .first()
+                    .and_then(|a| self.expression_type_hint(&a.value));
                 let init = args.first().map(|a| self.lower_expr(&a.value))?;
-                let combine = args.get(1).map(|a| {
-                    self.lower_fold_combine(&a.value, init_hint, elem_ty.cloned())
-                })?;
+                let combine = args
+                    .get(1)
+                    .map(|a| self.lower_fold_combine(&a.value, init_hint, elem_ty.cloned()))?;
                 Some(positional_call(
                     "foldList",
                     vec![self.lower_expr(target), init, combine],

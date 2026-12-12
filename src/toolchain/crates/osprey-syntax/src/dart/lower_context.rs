@@ -162,7 +162,9 @@ impl Lowerer<'_> {
 
     /// A switch with a `null` arm is a `T?` of its first typed arm.
     fn nullable_switch_type(&self, arms: &[super::ast::DartSwitchArm]) -> DartType {
-        let plain = arms.iter().find_map(|arm| self.expression_type_hint(&arm.body));
+        let plain = arms
+            .iter()
+            .find_map(|arm| self.expression_type_hint(&arm.body));
         match plain {
             Some(nullable @ DartType::Nullable(_)) => nullable,
             plain => DartType::Nullable(Box::new(
@@ -209,25 +211,36 @@ impl Lowerer<'_> {
     fn ternary_type_hint(&self, then_expr: &DartExpr, else_expr: &DartExpr) -> Option<DartType> {
         let hints = [then_expr, else_expr].map(|branch| self.expression_type_hint(branch));
         let has_null = matches!(then_expr, DartExpr::Null) || matches!(else_expr, DartExpr::Null);
-        let nullable = hints.iter().flatten().find(|ty| matches!(ty, DartType::Nullable(_)));
+        let nullable = hints
+            .iter()
+            .flatten()
+            .find(|ty| matches!(ty, DartType::Nullable(_)));
         let plain = hints.iter().flatten().next().cloned();
         match (nullable, has_null) {
             (Some(ty), _) => Some(ty.clone()),
-            (None, true) => Some(DartType::Nullable(Box::new(plain.unwrap_or_else(|| {
-                named_dart_type("dynamic", Position::default())
-            })))),
+            (None, true) => {
+                Some(DartType::Nullable(Box::new(plain.unwrap_or_else(|| {
+                    named_dart_type("dynamic", Position::default())
+                }))))
+            }
             (None, false) => plain,
         }
     }
 
     /// Which branches of a `T?` conditional are plain and lift into `Some`.
     pub(super) fn ternary_lifts(&self, then_expr: &DartExpr, else_expr: &DartExpr) -> (bool, bool) {
-        if !matches!(self.ternary_type_hint(then_expr, else_expr), Some(DartType::Nullable(_))) {
+        if !matches!(
+            self.ternary_type_hint(then_expr, else_expr),
+            Some(DartType::Nullable(_))
+        ) {
             return (false, false);
         }
         let plain = |branch: &DartExpr| {
             !matches!(branch, DartExpr::Null)
-                && !matches!(self.expression_type_hint(branch), Some(DartType::Nullable(_)))
+                && !matches!(
+                    self.expression_type_hint(branch),
+                    Some(DartType::Nullable(_))
+                )
         };
         (plain(then_expr), plain(else_expr))
     }
