@@ -1,5 +1,5 @@
 // Explicit checked builtins preserve Result data across direct value handlers.
-// Ordinary operators dispatch their faults to a region's Arith policy.
+// Plain operators abort on a fault, while explicit wrapping can continue.
 
 effect ArithmeticFailure {
     /// Decide what a failed calculation yields, preserving the original `ArithFault`.
@@ -40,11 +40,12 @@ fn recoverWith(a, b, fallback) = {
 
 /// Renders `work` through `toString` and asserts the exact Result text.
 fn assertRendered(label, work, expected) = test(label, fn() => expect(toString(work()), expected))
+fn overflowText() = "Failure({ kind: Overflow })"
 
 assertRendered("success can be rendered without contextual coercion", fn() => renderSum(1, 1), "Success(2)")
-assertRendered("rendering preserves the overflow error Result", fn() => renderSum(9223372036854775807, 1), "Failure({ kind: Overflow })")
+assertRendered("rendering preserves the overflow error Result", fn() => renderSum(9223372036854775807, 1), overflowText())
 assertRendered("effect policy bypasses its handler on success", fn() => preserveFailure(20, 22), "Success(42)")
-assertRendered("effect policy can preserve the exact overflow Result", fn() => preserveFailure(9223372036854775807, 1), "Failure({ kind: Overflow })")
+assertRendered("effect policy can preserve the exact overflow Result", fn() => preserveFailure(9223372036854775807, 1), overflowText())
 assertRendered("effect policy may deliberately recover from known overflow", fn() => recoverWith(9223372036854775807, 1, 7), "Success(7)")
 assertRendered("healthy arithmetic never invokes the recovery decision", fn() => recoverWith(19, 23, 7), "Success(42)")
 
@@ -58,28 +59,49 @@ fn maskedSquare(x) = match try x * x {
     }
 }
 
-test("masked square preserves the mathematical answer", fn() =>
-    expect(maskedSquare(4000000000), 16000000000000000000.0))
+test("masked square preserves the mathematical answer", fn() => {
+    let x = 4000000000
+    expectError(try x * x, ArithFault { kind: Overflow })
+    expect(wrapMul(x, x), -2446744073709551616)
+    expect(maskedSquare(x), 16000000000000000000.0)
+    expect(maskedSquare(3), 9.0)
+})
 
 fn posting(i) = match i == 0 { true => 1 false => -1 }
+fn foldPostings() = range(0, 2) |> map(posting) |> fold(9223372036854775807, fn(a, b) => a + b)
 
-fn foldPostings() = {
-    let postings = range(0, 2) |> map(posting)
-    postings |> fold(9223372036854775807, fn(a, b) => a + b)
+fn keepPosting(outcome, wrapped, faults) = match outcome {
+    Success { value } => { balance: value, faults: faults }
+    Failure { error } => {
+        expect(error.kind, Overflow)
+        { balance: wrapped, faults: wrapAdd(faults, 1) }
+    }
 }
 
-test("overflow must not reset the fold accumulator", fn() =>
-    expectError(try foldPostings(), ArithFault { kind: Overflow }))
+test("overflow must not reset the fold accumulator", fn() => {
+    let max = 9223372036854775807
+    expectError(try foldPostings(), ArithFault { kind: Overflow })
+    let tally = range(0, 2) |> map(posting) |> fold({ balance: max, faults: 0 }, fn(acc, amount) =>
+        keepPosting(checkedAdd(acc.balance, amount), wrapAdd(acc.balance, amount), acc.faults))
+    expect(tally.balance, max)
+    expect(tally.faults, 2)
+})
 
-fn ledgerPostings() = {
-    let balance = 9000000000000000000
-    let deposit = 1000000000000000000
+fn ledgerPostings(balance, deposit, withdrawal) = {
     let credited = balance + deposit
-    credited - 2000000000000000000
+    credited - withdrawal
 }
 
-test("overflow must not make a ledger deposit vanish", fn() =>
-    expectError(try ledgerPostings(), ArithFault { kind: Overflow }))
+test("overflow must not make a ledger deposit vanish", fn() => {
+    let opening = 9000000000000000000
+    let deposit = 1000000000000000000
+    let withdrawal = 2000000000000000000
+    expectError(try ledgerPostings(opening, deposit, withdrawal), ArithFault { kind: Overflow })
+    let credit = keepPosting(checkedAdd(opening, deposit), wrapAdd(opening, deposit), 0)
+    let tally = keepPosting(checkedSub(credit.balance, withdrawal), wrapSub(credit.balance, withdrawal), credit.faults)
+    expect(tally.balance, 8000000000000000000)
+    expect(tally.faults, 2)
+})
 
 /// #163's intentional return annotation is checked across all memory backends
 /// in `redundant_annotations.rs`; the corpus keeps the same value assertions.
@@ -88,9 +110,10 @@ fn annotatedSum(a, b) = a + b
 
 fn annotationParity() = {
     checkAll("annotation preserves arithmetic values", [
-        (try inferredSum(20, 22) ?: 0) == (try annotatedSum(20, 22) ?: 0),
-        toString(try inferredSum(9223372036854775807, 1)) == "Failure({ kind: Overflow })",
-        toString(try annotatedSum(9223372036854775807, 1)) == "Failure({ kind: Overflow })"
+        (try inferredSum(20, 22) ?: 0) == 42,
+        (try annotatedSum(20, 22) ?: 0) == 42,
+        toString(try inferredSum(9223372036854775807, 1)) == overflowText(),
+        toString(try annotatedSum(9223372036854775807, 1)) == overflowText()
     ])
 }
 
@@ -183,7 +206,7 @@ fn haltOnFault() = {
     }
     let outcome = try frames(0, 0)
     checkAll("an arithmetic fault aborts the loop immediately", [
-        toString(outcome) == "Failure({ kind: Overflow })",
+        toString(outcome) == overflowText(),
         count == 2
     ])
 }
