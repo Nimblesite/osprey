@@ -13,6 +13,7 @@ namespace catalog {
     module Provider {
         export type LoadError = NotFound { reason: string } | Parse { reason: string }$1
         export fn sample() -> LoadError = $2 { reason: "diagnostic" }
+        export fn fetch() -> Result<int, LoadError> = Failure { error: $2 { reason: "diagnostic" } }
     }
 }
 EOF_PROVIDER
@@ -120,6 +121,82 @@ EOF_MANIFEST
   fi
   expect_output timeout
   printf '%s PASS: old match rejected, old wildcard swallowed Timeout, named Timeout ran\n' "$entry"
+
+  # [ERR-MATCH] & [ERR-MODEL-GAPS-PATTERN] Result<int, LoadError> checks.
+  write_result_consumer() {
+    local arms=$1
+    if [[ $entry == *.py ]]; then
+      cat > "$project/src/$entry" <<EOF_PY_RES
+# osprey: flavor=python
+from catalog import Provider
+
+def describeResult(res: Result[int, Provider.LoadError]) -> str:
+    match res:
+        case Success(value=v):
+            return toString(v)
+$arms
+
+def main() -> None:
+    print(describeResult(Provider.fetch()))
+EOF_PY_RES
+    elif [[ $entry == *.ospml ]]; then
+      cat > "$project/src/$entry" <<EOF_ML_RES
+import catalog::Provider
+
+describeResult (res: Result<int, Provider::LoadError>) = match res
+    Success value => toString value
+$arms
+
+main () = print (describeResult (Provider::fetch ()))
+EOF_ML_RES
+    else
+      cat > "$project/src/$entry" <<EOF_DEF_RES
+import catalog::Provider
+
+fn describeResult(res: Result<int, Provider::LoadError>) -> string = match res {
+    Success { value } => toString(value)
+$arms
+}
+
+fn main() = print(describeResult(Provider::fetch()))
+EOF_DEF_RES
+    fi
+  }
+
+  write_provider ' | Timeout { reason: string }' Timeout
+  if [[ $entry == *.py ]]; then
+    write_result_consumer $'        case Failure:\n            return "failed"'
+    expect_output failed
+    write_result_consumer $'        case _:\n            return "swallowed"'
+    expect_diagnostic "Failure"
+    write_result_consumer $'        case Failure(error=Provider.NotFound()):\n            return "not found"\n        case Failure:\n            return "swallowed"'
+    expect_diagnostic "Failure"
+    write_result_consumer $'        case Failure(error=Provider.NotFound()):\n            return "not found"\n        case Failure(error=Provider.Parse()):\n            return "parse"'
+    expect_diagnostic "Failure { error: catalog::Provider::Timeout"
+    write_result_consumer $'        case Failure(error=Provider.NotFound()):\n            return "not found"\n        case Failure(error=Provider.Parse()):\n            return "parse"\n        case Failure(error=Provider.Timeout()):\n            return "timeout"'
+  elif [[ $entry == *.ospml ]]; then
+    write_result_consumer '    Failure _ => "failed"'
+    expect_output failed
+    write_result_consumer '    _ => "swallowed"'
+    expect_diagnostic "Failure"
+    write_result_consumer $'    Failure(error = Provider::NotFound _) => "not found"\n    Failure _ => "swallowed"'
+    expect_diagnostic "Failure"
+    write_result_consumer $'    Failure(error = Provider::NotFound _) => "not found"\n    Failure(error = Provider::Parse _) => "parse"'
+    expect_diagnostic "Failure { error: catalog::Provider::Timeout"
+    write_result_consumer $'    Failure(error = Provider::NotFound _) => "not found"\n    Failure(error = Provider::Parse _) => "parse"\n    Failure(error = Provider::Timeout _) => "timeout"'
+  else
+    write_result_consumer '    Failure { error: _ } => "failed"'
+    expect_output failed
+    write_result_consumer '    _ => "swallowed"'
+    expect_diagnostic "Failure"
+    write_result_consumer $'    Failure { error: Provider::NotFound { _ } } => "not found"\n    Failure { error: _ } => "swallowed"'
+    expect_diagnostic "Failure"
+    write_result_consumer $'    Failure { error: Provider::NotFound { _ } } => "not found"\n    Failure { error: Provider::Parse { _ } } => "parse"'
+    expect_diagnostic "Failure { error: catalog::Provider::Timeout"
+    write_result_consumer $'    Failure { error: Provider::NotFound { _ } } => "not found"\n    Failure { error: Provider::Parse { _ } } => "parse"\n    Failure { error: Provider::Timeout { _ } } => "timeout"'
+  fi
+  expect_output timeout
+  printf '%s PASS [ERR-MATCH]: whole Failure accepted, outer/nested catch-all rejected, Timeout named\n' "$entry"
   unlink "$project/src/$entry"
 done
 
@@ -138,6 +215,7 @@ write_ts_provider() {
 // osprey: module=Provider
 export type LoadError = { kind: "notFound" } | { kind: "parse" }$1;
 export function sample(): LoadError { return { kind: "$2" }; }
+export function fetch(): Result<int, LoadError> { return Failure({ kind: "$2" }); }
 EOF_PROVIDER
 }
 
@@ -173,3 +251,39 @@ expect_diagnostic 'List every `kind` with its own `case`.'
 write_ts_consumer ", NotFound, Parse, Timeout" '    case "timeout": return "timeout";'
 expect_output timeout
 printf 'main.ts PASS: explicit case imports work, old match and default rejected, named Timeout ran\n'
+
+# [ERR-MATCH] TypeScript Result<int, LoadError> checks (`case "failure":` -> `Failure { error: _ }`).
+write_ts_result_consumer() {
+  cat > "$project/src/main.ts" <<EOF_TS_RES
+// osprey: namespace=catalog
+import { LoadError, fetch$1 } from "./provider";
+
+function describe(error: LoadError): string {
+  switch (error.kind) {
+    case "notFound": return "not found";
+    case "parse": return "parse";
+$3
+  }
+}
+
+function describeResult(res: Result<int, LoadError>): string {
+  switch (res.kind) {
+    case "success": return toString(res.value);
+$2
+  }
+}
+
+function main() { print(describeResult(fetch())); }
+EOF_TS_RES
+}
+
+write_ts_provider ' | { kind: "timeout" }' timeout
+write_ts_result_consumer ", NotFound, Parse, Timeout" '    case "failure": return "failed";' '    case "timeout": return "timeout";'
+expect_output failed
+write_ts_result_consumer ", NotFound, Parse, Timeout" '    default: return "swallowed";' '    case "timeout": return "timeout";'
+expect_diagnostic 'List every `kind` with its own `case`.'
+write_ts_result_consumer ", NotFound, Parse" '    case "failure": return describe(res.error);' ''
+expect_diagnostic "has no arm for catalog::Provider::Timeout"
+write_ts_result_consumer ", NotFound, Parse, Timeout" '    case "failure": return describe(res.error);' '    case "timeout": return "timeout";'
+expect_output timeout
+printf 'main.ts PASS [ERR-MATCH]: case "failure" accepted, default rejected, nested Timeout named\n'

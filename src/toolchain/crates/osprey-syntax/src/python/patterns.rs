@@ -152,10 +152,7 @@ impl Lowerer<'_> {
         } else if matches!(binder.kind(), "identifier" | "dotted_name") {
             self.capture(binder)?
         } else {
-            return Err(Self::error(
-                binder,
-                "A nested pattern cannot match a variant field directly. Bind the field to a name first.",
-            ));
+            self.pattern(binder)?
         };
         Ok((self.text(field).to_owned(), pattern))
     }

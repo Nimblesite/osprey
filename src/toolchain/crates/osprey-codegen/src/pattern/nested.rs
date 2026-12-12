@@ -287,7 +287,7 @@ fn field_patterns(fields: &[String], patterns: &[Pattern]) -> (Vec<Pattern>, uni
     let named = fields
         .iter()
         .map(|name| {
-            if name.is_empty() {
+            if name.is_empty() || name == "_" {
                 Pattern::Wildcard
             } else {
                 Pattern::Binding(name.clone())
@@ -307,6 +307,9 @@ fn constructor_fields(
     let (patterns, mode) = field_patterns(fields, patterns);
     let mut captures = Vec::new();
     for (column, pattern) in patterns.iter().enumerate() {
+        if matches!(pattern, Pattern::Wildcard) {
+            continue;
+        }
         let binder = fields.get(column).map_or("", String::as_str);
         let index = union::slot_of(payload.view, column, binder, mode)
             .ok_or_else(|| CodegenError::invalid("missing nested pattern field"))?;
