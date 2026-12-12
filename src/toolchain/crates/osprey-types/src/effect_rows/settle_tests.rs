@@ -358,6 +358,74 @@ fn c_callbacks_and_spawn_reject_control_across_aliases_forwards_and_builtins_wit
 }
 
 #[test]
+fn c_callbacks_reject_lambda_wrapped_params_and_unresolved_dynamic_callbacks() {
+    assert_boundary_control(
+        "lambda wrapper around parameter",
+        "fn wrap(cb) = c_run(fn(x) => cb(x))\nfn main() = {\n    handle Boom { stop => 0 }\n    wrap(fn(_x) => perform Boom.stop())\n}\n",
+        "C callback",
+        6,
+    );
+    assert_boundary_control(
+        "two-level lambda wrapper around parameter",
+        "fn wrap1(cb) = c_run(fn(x) => cb(x))\nfn wrap2(f) = wrap1(fn(y) => f(y))\nfn main() = {\n    handle Boom { stop => 0 }\n    wrap2(fn(_x) => perform Boom.stop())\n}\n",
+        "C callback",
+        7,
+    );
+    assert_boundary_control(
+        "record-field callback invoked inside C wrapper",
+        "type Hooks = { onTick: fn(int) -> int }\nfn register(h: Hooks) = c_run(fn(x) => h.onTick(x))\nfn main() = {\n    handle Boom { stop => 0 }\n    register(Hooks { onTick: fn(_x) => perform Boom.stop() })\n}\n",
+        "C callback",
+        7,
+    );
+    assert_boundary_control(
+        "piped callback to extern",
+        "fn main() = {\n    handle Boom { stop => 0 }\n    (fn(_x) => perform Boom.stop()) |> c_run\n}\n",
+        "C callback",
+        5,
+    );
+
+    let dynamic_from_list = format!(
+        "{C_BOUNDARY_HEADER}\
+         fn id(x: int) -> int = x\n\
+         fn main() = {{\n\
+             handle Boom {{ stop => 0 }}\n\
+             let cbs = [fn(_x) => perform Boom.stop()]\n\
+             c_run(listGet(cbs, 0) ?: id)\n\
+         }}\n"
+    );
+    let errors = crate::testutil::check(&dynamic_from_list);
+    assert!(
+        errors.iter().any(|e| e.message.contains("C callback")),
+        "expected C callback rejection for dynamic listGet callback, got: {errors:?}"
+    );
+
+    let unknown_from_extern = format!(
+        "{C_BOUNDARY_HEADER}\
+         extern fn foreign_cb() -> fn(int) -> int ![]\n\
+         fn main() = c_run(foreign_cb())\n"
+    );
+    let errors = crate::testutil::check(&unknown_from_extern);
+    assert!(
+        errors.iter().any(|e| e.message.contains("C callback")),
+        "expected C callback rejection for opaque extern callback, got: {errors:?}"
+    );
+
+    let clean_wrapped = format!(
+        "{C_BOUNDARY_HEADER}\
+         fn wrap(cb) = c_run(fn(x) => cb(x))\n\
+         fn wrapHandled(cb) = c_run(fn(x) => {{\n\
+             handle Boom {{ stop => 0 }}\n\
+             cb(x)\n\
+         }})\n\
+         fn main() = {{\n\
+             let _ = wrap(fn(x) => wrapAdd(x, 1))\n\
+             wrapHandled(fn(_x) => perform Boom.stop())\n\
+         }}\n"
+    );
+    crate::effect_rows_tests::assert_accepted(&clean_wrapped);
+}
+
+#[test]
 fn sparse_sweep_leaves_unread_return_trees_in_place() {
     let parsed = osprey_syntax::parse_program("fn active()=1\nfn unused()=2\n");
     assert_eq!(parsed.errors, []);
