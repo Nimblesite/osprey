@@ -518,9 +518,14 @@ fn element_equals(cg: &mut Codegen, elem: &str, needle: &Value, boxed: &str) -> 
 }
 
 /// Start a runtime list builder with a literal or inherited element flag.
-/// Use `"0"` when the first push will supply the element kind.
+/// Use `"0"` when the first push will supply the element kind. Owned in the
+/// enclosing ARC frame so aborting before [`list_builder_seal`] releases the
+/// builder, its trie nodes, and its pushed elements without touching any outer
+/// live builder [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
 pub(crate) fn list_builder_new_of(cg: &mut Codegen, managed: &str) -> String {
-    cg.call("i8*", "osprey_list_builder_new_of", "i32", &[managed])
+    let bld = cg.call("i8*", "osprey_list_builder_new_of", "i32", &[managed]);
+    crate::arc::own(cg, &Value::new(bld.clone(), LType::Ptr));
+    bld
 }
 
 /// Push an element the builder TAKES OVER (the caller already dup'd it),
@@ -545,6 +550,7 @@ pub(crate) fn list_builder_push_borrowed(cg: &mut Codegen, bld: &str, elem: &str
 }
 
 pub(crate) fn list_builder_seal(cg: &mut Codegen, bld: &str) -> Value {
+    crate::arc::detach_entry(cg, bld);
     let v = Value::handle(
         cg.call("i8*", "osprey_list_builder_seal", "i8*", &[bld]),
         LIST_OWNER,

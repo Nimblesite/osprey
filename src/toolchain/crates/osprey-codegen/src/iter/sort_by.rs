@@ -10,7 +10,7 @@ use super::{invoke, list_arg, nth, Callback};
 use crate::builder::Codegen;
 use crate::conv::as_i64;
 use crate::error::Result;
-use crate::llty::Value;
+use crate::llty::{LType, Value};
 use crate::loops::{close_range_loop, close_range_loop_by, open_range_loop};
 use osprey_ast::Expr;
 
@@ -23,6 +23,8 @@ struct Sort<'a> {
     compare: &'a Callback,
     src: String,
     dst: String,
+    src_raw: String,
+    dst_raw: String,
     n: String,
     left: String,
     right: String,
@@ -158,8 +160,8 @@ fn take(
 /// of the same size to merge into.
 fn copied_words<'a>(cg: &mut Codegen, list: &'a Value, compare: &'a Callback) -> Sort<'a> {
     let n = cg.call("i64", "osprey_list_length", "i8*", &[&list.operand]);
-    let src = word_buffer(cg, &n);
-    let dst = word_buffer(cg, &n);
+    let (src_raw, src) = word_buffer(cg, &n);
+    let (dst_raw, dst) = word_buffer(cg, &n);
     let lp = open_range_loop(cg, "0", &n);
     let word = cg.call(
         "i64",
@@ -174,6 +176,8 @@ fn copied_words<'a>(cg: &mut Codegen, list: &'a Value, compare: &'a Callback) ->
         compare,
         src: buffer_slot(cg, &src),
         dst: buffer_slot(cg, &dst),
+        src_raw,
+        dst_raw,
         n,
         left: cg.hoist_slot("i64"),
         right: cg.hoist_slot("i64"),
@@ -181,13 +185,16 @@ fn copied_words<'a>(cg: &mut Codegen, list: &'a Value, compare: &'a Callback) ->
 }
 
 /// A raw block of `n` words plus one spare, which keeps an empty list's
-/// buffer non-null. It holds borrowed words only: no backend ever walks it
-/// for children, and it is released, uniquely owned, once the sort is built.
-fn word_buffer(cg: &mut Codegen, n: &str) -> String {
+/// buffer non-null. Owned in the enclosing ARC frame so a comparator abort
+/// releases both scratch buffers, and detached before [`release_buffers`]
+/// frees them on normal completion [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
+fn word_buffer(cg: &mut Codegen, n: &str) -> (String, String) {
     let words = cg.emit_reg(format!("add i64 {n}, 1"));
     let bytes = cg.emit_reg(format!("mul i64 {words}, 8"));
     let raw = cg.heap_alloc(&bytes);
-    cg.emit_reg(format!("bitcast i8* {raw} to i64*"))
+    crate::arc::own(cg, &Value::new(raw.clone(), LType::Ptr));
+    let typed = cg.emit_reg(format!("bitcast i8* {raw} to i64*"));
+    (raw, typed)
 }
 
 fn buffer_slot(cg: &mut Codegen, words: &str) -> String {
@@ -242,9 +249,8 @@ fn sorted_list(cg: &mut Codegen, sort: &Sort<'_>) -> Value {
 }
 
 fn release_buffers(cg: &mut Codegen, sort: &Sort<'_>) {
-    for slot in [&sort.src, &sort.dst] {
-        let words = buffer(cg, slot);
-        let raw = cg.emit_reg(format!("bitcast i64* {words} to i8*"));
-        crate::arc::release_unique(cg, &raw);
+    for raw in [&sort.src_raw, &sort.dst_raw] {
+        crate::arc::detach_entry(cg, raw);
+        crate::arc::release_unique(cg, raw);
     }
 }

@@ -279,7 +279,6 @@ static void abandon_body(void) {
     __osprey_finalizer_unwind();
     __osprey_owner_frames_unwind();
     held_mail_retire_all();
-    osprey_list_builders_discard();
     pthread_exit(NULL);
 }
 
