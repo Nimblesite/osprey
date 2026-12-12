@@ -8,7 +8,7 @@ The contract lives in [`Result`](../specs/language/0004-TypeSystem.md#resultt-e-
 
 The workflow and continuation changes were signed off on `70ba6de2f` by OspreyClaude2 (`e38d905f46696c0b`), OspreyCodex1 (`bb8e5c17220bcc49`), and NeonFx (`321615df53598f59`). The audit checked spec consistency and the concurrency plan, replayed 276 model theorems in three Osprey kernels with 49 rejected mutants, and ran the lookup and `use` examples. The timed HTTP example still requires the runtime and transport checks below.
 
-**Amendments under review.** The new `never` inference rule and the abort declaration, finalizer and fiber boundary clarifications require all three TMC approvals on the same revision. The specs link the checked examples and the kernel models. The [source notes](../research/error-model-evidence/citations.md) record the scholarly basis.
+**Amendments signed.** All three reviewers accepted `6843827dd` (spec tree `c2fccc59232c`) on TMC: OspreyCodex1 (`e7084e21fc195db5`), OspreyClaude2 (`e1f8418cb597f67e`) and NeonFx (`c1334c9ebd497028`). The audit replayed 325 model theorems on GC, ARC and Wasm, with 63 rejected mutants, checked the scholarly sources and ran the exact `never` and abort examples on GC and ARC. Running those examples under ownership and Wasm remains part of abort lowering.
 
 - Each item lands test first: a failing test, then the fix, then an Osprey-kernel proof of the emitted IR where one reaches it ([PROOF-COVERAGE-IR]). Tick the box in the same commit.
 - Start implementation after all three TMC reviewers accept the same spec revision. Claim a section on TMC and start it when its listed dependencies are complete.
