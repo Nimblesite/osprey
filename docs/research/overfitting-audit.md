@@ -803,3 +803,11 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
 - **Why it is overfitted to tests:** every `select` test calls `send(ch, v)` before `select { a = recv(ch) }`, which fixes `T` from the sent value. A pure-consumer channel (the canonical producer/consumer shape) never works in `select`, while a bare `recv(ch)` on the same channel infers `T` fine and the spec says `T` is inferred from use.
 - **Verified Live:** `match Channel(4) { Success { value: ch } => select { v = recv(ch) => ..., timeout(10) => ... } }` typechecks `ok`, then fails with *"this channel's element type did not reach `recv` … report it as a compiler bug if the checker accepted it."* (EXIT=1). Controls: bare `recv(ch)` compiles; `send` first compiles; `let ch: Channel<int>` annotation compiles.
 - **Status:** logged only, per the user order to stop opening non-P0 findings during finish mode.
+
+---
+
+## Final regression sweep (23:50 AEDT, HEAD `db7fcb286`, `target/release/osprey` 23:02)
+
+All 22 verified-fixed findings re-run against the current binary with every original reproducer plus adversarial extras (`/tmp/overfit_probes/sweep.sh`, 45 checks): **45/45 pass, 0 regressions.** Covers OF-01…OF-18, OF-20…OF-22 across GC, ARC (`OSPREY_ARC_DEBUG` 0 live objects) and ownership (`OSPREY_OWNERSHIP_DEBUG` 0 live objects), plus the L87 deadline polls (try-wrapped spin, mutual recursion, generic monofn). OF-07 (ASan) and OF-19 (UBSan) were verified at the C level earlier tonight.
+
+**Scoreboard: 23 findings filed as #538–#560. 22 verified fixed and regression-clean. 1 (`OF-08` Dart flavor) deferred by user order as a non-goal on `ae_errors`. 1 (`OF-23` `select`-arm `recv` codegen crash, #560) logged in finish mode without an owner.**
