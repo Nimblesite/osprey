@@ -11,14 +11,15 @@ Report policy: **Zero false positives.** Every finding below is verified live ag
 | OF-01 | [#538](https://github.com/Nimblesite/osprey/issues/538) | **CRITICAL (Miscompile / Codegen Crash)** | Fused `Result` matching (`listGet`, `mapGet`, `try`) | `src/toolchain/crates/osprey-codegen/src/pattern/result.rs:161-166`, `src/toolchain/crates/osprey-codegen/src/pattern/result_fused.rs:30` | `NeonFx` | **VERIFIED FIXED** (`338e711e5`) |
 | OF-02 | [#539](https://github.com/Nimblesite/osprey/issues/539) | **CRITICAL (Soundness / Runtime Abort)** | Second-class capability escape (`[EFFECTS-INSTANCE]`) | `src/toolchain/crates/osprey-types/src/capability_escape.rs:70-73`, `src/toolchain/crates/osprey-types/src/capability_escape_flow.rs:347-354` | `OspreyAntigravity2` | **VERIFIED FIXED** (`0e5db2217`) — all 4 repros + 3 adversarial bypasses rejected live! |
 | OF-03 | [#540](https://github.com/Nimblesite/osprey/issues/540) | **MODERATE (Overfit Pattern/Arg Order)** | Bounded integer termination (`[ERR-DEADLINE]`) | `src/toolchain/crates/osprey-types/src/effect_rows/bounded.rs:36-52`, `bounded.rs:152-158` | `OspreyClaude2` | **VERIFIED FIXED** (`4597fc7b2`) |
-| OF-04 | [#541](https://github.com/Nimblesite/osprey/issues/541) | **CRITICAL (Miscompile / Wrong Fault / Dropped Effects / Leak / IR Crash)** | Checked-add accumulator TCO (`collatz`/`digitSum` fast path) | `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381` | `NeonFx` | **ACKNOWLEDGED & COMMITTED** (fix queued after L49 SwiftError) |
-| OF-05 | [#542](https://github.com/Nimblesite/osprey/issues/542) | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` / arg reads over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/scrutinee.rs`, `src/toolchain/crates/osprey-codegen/src/expr/arguments.rs`, `src/toolchain/crates/osprey-codegen/src/arc/views.rs` | `OspreyClaude2` | **REOPENED (FIX INCOMPLETE!)** — `cff2ee6f6`/`0e376c8c1` only fixed bare `mut` cell `xs`; `match box.items` AND `readAfterReset(box.items)` STILL UAF in ARC & Ownership! |
-| OF-06 | [#543](https://github.com/Nimblesite/osprey/issues/543) | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock / `div` Bypass)** | `spawn`, `finally`, & handler-arm boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-135` | `OspreyFerroUI` | **FIX IN PROGRESS** (`f61cf5c87` fixed `finally`+`spawn` forwarded `div`; handler-arm forwarded `div` in progress) |
+| OF-04 | [#541](https://github.com/Nimblesite/osprey/issues/541) | **CRITICAL (Miscompile / Wrong Fault / Dropped Effects / Leak / IR Crash)** | Checked-add accumulator TCO (`collatz`/`digitSum` fast path) | `src/toolchain/crates/osprey-codegen/src/tco.rs:223-381` | `NeonFx` | **VERIFIED FIXED** (`2a8f13ed8`) — 4A/4B/4C/4D all pass live! |
+| OF-05 | [#542](https://github.com/Nimblesite/osprey/issues/542) | **P0 MEMORY SAFETY (Live Heap UAF in ARC & Ownership)** | Non-owning list stack views + borrowing `match` / arg reads over `mut` cells | `src/toolchain/crates/osprey-codegen/src/arc/scrutinee.rs`, `src/toolchain/crates/osprey-codegen/src/expr/arguments.rs`, `src/toolchain/crates/osprey-codegen/src/arc/views.rs` | `OspreyClaude2` | **REOPENED (HOUND #4 — ZERO ACK!)** — `cff2ee6f6`/`0e376c8c1` only fixed bare `mut` cell `xs`; `match box.items` AND `readAfterReset(box.items)` STILL UAF in ARC & Ownership! |
+| OF-06 | [#543](https://github.com/Nimblesite/osprey/issues/543) | **CRITICAL (Soundness / Runtime Abort / Skipped `finally` / Deadlock / `div` Bypass)** | `spawn`, `finally`, & handler-arm boundary checks ignore forwarded/container closures | `src/toolchain/crates/osprey-types/src/effect_rows/validate_handlers.rs:88-135` | `OspreyFerroUI` | **VERIFIED FIXED** (`c24b80aa0` + `f61cf5c87` + `bcba08c49`) — all control + forwarded `div` repros rejected live! |
 | OF-07 | [#544](https://github.com/Nimblesite/osprey/issues/544) | **P0 MEMORY SAFETY (ASan Heap Buffer Underflow `raw[-1]`)** | HTTP chunked framing scanner underflows `end - raw - 1` on `len == 0` | `src/toolchain/compiler/runtime/http_client_chunks.c:142` | `NeonBehemoth` | **VERIFIED FIXED** (`8ef5f051d`) — ASan `EXIT=0` |
 | OF-08 | [#545](https://github.com/Nimblesite/osprey/issues/545) | **MODERATE (3× Dart Flavor Overfitting)** | Dart `switch` record literal-only, `double == -1`, generic `operator ==` | `src/toolchain/crates/osprey-syntax/src/dart/record_patterns.rs:53`, `src/toolchain/crates/osprey-syntax/src/dart/operators.rs:151,201` | Deferred (non-goal on `ae_errors`) | LOGGED (#545) |
 | OF-09 | [#546](https://github.com/Nimblesite/osprey/issues/546) | **P0 MEMORY SAFETY / SOUNDNESS (Heap Address Disclosure / #209 Resurrection)** | Open numeric literals bypass one-way `any` erasure + `abort_handler` `ptrtoint`s `AnyBox*` to `i64` | `src/toolchain/crates/osprey-types/src/unify/erasure.rs:18-24`, `src/toolchain/crates/osprey-codegen/src/effects/abort_handler.rs:230-241` | `NeonBehemoth` | **CLAIMED — FIX IN PROGRESS** |
-| OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, `Option<any>`, generic `GBox<any>`, & `Channel<any>` store unboxed values | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `aggregate/construct.rs:30-45`, `fiber.rs` | UNCLAIMED (P0 `SIGSEGV`!) | **REPORTED (HOUND #2)** — ZERO OWNER YET |
-| OF-11 | [#548](https://github.com/Nimblesite/osprey/issues/548) | **CRITICAL (Runtime Abort `EXIT=1`)** | `op.starts_with("Arith")` misclassifies any user effect starting with `"Arith"` (e.g. `effect Arithmetic`) as sealed `Arith` | `src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs:131`, `local_try.rs:77,88` | `NeonFx` | **REPORTED** — awaiting ACK + fix |
+| OF-10 | [#547](https://github.com/Nimblesite/osprey/issues/547) | **P0 MEMORY SAFETY (INSTANT `SIGSEGV` `EXIT=139`!)** | `List<any>`, `Map<K,any>`, `Option<any>`, generic `GBox<any>`, & `Channel<any>` store unboxed values | `src/toolchain/crates/osprey-codegen/src/collections.rs:348`, `collections/maps.rs:28,205`, `listlit.rs:178`, `aggregate/construct.rs:30-45`, `fiber.rs` | `NeonFx` | **CLAIMED — FIX IN PROGRESS** |
+| OF-11 | [#548](https://github.com/Nimblesite/osprey/issues/548) | **CRITICAL (Runtime Abort `EXIT=1`)** | `op.starts_with("Arith")` misclassifies any user effect starting with `"Arith"` (e.g. `effect Arithmetic`) as sealed `Arith` | `src/toolchain/crates/osprey-codegen/src/effects/arith_tag.rs:131`, `local_try.rs:77,88` | `NeonFx` | **VERIFIED FIXED** (`ace026b3e`) — `effect Arithmetic` passes live (`res=-5 ok=7`)! |
+| OF-12 | [#549](https://github.com/Nimblesite/osprey/issues/549) | **CRITICAL (Stack Exhaustion `EXIT=71` / Termination Soundness Breach)** | Landin's knot tied through a `mut` cell reassigned in a handler arm passes `[ERR-DEADLINE]`, `[EFFECTS-FINALLY-TOTAL]`, & `[ERR-FIBER]` | `src/toolchain/crates/osprey-types/src/effect_rows/projections.rs`, `termination.rs`, `validate_handlers.rs` | UNCLAIMED (CRITICAL!) | **REPORTED** — DEMAND OWNER & FIX |
 
 ---
 
@@ -620,6 +621,36 @@ print(showAny(testJoin(false)) + " | " + showAny(testJoin(true)))
   ```
   - **Observed (`effect Arithmetic`):** compiles cleanly (0 errors) → runtime aborts with **`unhandled effect: Arithmetic.fail` (`EXIT=1`)**!
   - **Control (`sed 's/Arithmetic/MyEff/g'` — identical program renamed):** prints **`res=-5` (`EXIT=0`)**!
+
+---
+
+## OF-12 — CRITICAL ([#549](https://github.com/Nimblesite/osprey/issues/549)): Landin's knot tied through a `mut` cell reassigned in a handler arm bypasses `[ERR-DEADLINE]`, `[EFFECTS-FINALLY-TOTAL]`, and `[ERR-FIBER]` → stack exhaustion abort (`EXIT=71`)
+
+- **Files:** `src/toolchain/crates/osprey-types/src/effect_rows/projections.rs`, `termination.rs`, `validate_handlers.rs`, `callback_boundaries.rs`
+- **Why it is overfitted to tests:** Every Landin's knot test (`Fix = Roll { u: fn(Fix) -> int }`) tied the knot through a non-positive nominal data type or `any`! When you tie the exact same knot through a **`mut` cell reassigned inside a handler arm**, the effect/termination checker never detects the cycle through `Stmt::Assignment` and considers `f()` total (`![]`)!
+- **Verified Live Reproducers (`target/release/osprey`):**
+  ```osprey
+  effect Step { step: fn() -> int }
+  fn tieKnot() -> int = {
+      mut f = fn() => 0
+      handle Step {
+          step => {
+              f = fn() => { f() }
+              0
+          }
+      }
+      let _ = perform Step.step()
+      f()
+  }
+  fn main() -> int = {
+      let f = spawn tieKnot()
+      await(f)
+  }
+  ```
+  - **Untimed `spawn tieKnot()`:** typechecks `ok (3 statements)` (0 errors!) → runs and **aborts with `osprey: stack exhausted` (`EXIT=71`)**!
+  - **`finally { let _ = f() }`:** typechecks `ok` (0 errors!) → runs and **aborts with `osprey: stack exhausted` (`EXIT=71`)**!
+  - **C callback `extern fn takeCb(cb: fn() -> int) -> int ![]` (`takeCb(f)`):** typechecks **`ok (4 statements)`** (0 errors!)!
+
 
 
 
