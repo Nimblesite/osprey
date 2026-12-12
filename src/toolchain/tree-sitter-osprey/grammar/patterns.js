@@ -16,7 +16,7 @@ module.exports = {
       seq(field('name', choice($.qualified_path, $.identifier)), '{', $.slot_pattern, '}'), // Ok { value }
       seq(field('name', choice($.qualified_path, $.identifier)), '(', sep1(',', $.pattern), ')'), // Some(x)
       seq(field('name', $.identifier), ':', '{', $.slot_pattern, '}'), // p: { x, y }
-      seq(field('name', $.identifier), ':', field('type', $._type)), // value: Int
+      seq(field('name', $.identifier), ':', field('type', $._named_type)), // value: Int
       seq(field('name', $.identifier), optional(field('binding', $.identifier))), // bare var / capture
       $.structural_pattern, // { name, age } / { name, .. }
       $.tuple_pattern, // (a, b) — positional row [PATTERN-TUPLE]

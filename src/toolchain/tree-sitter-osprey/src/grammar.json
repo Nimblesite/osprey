@@ -1067,7 +1067,7 @@
       "value": -1,
       "content": {
         "type": "SYMBOL",
-        "name": "_type"
+        "name": "_named_type"
       }
     },
     "variant": {
@@ -1708,6 +1708,19 @@
       ]
     },
     "_type": {
+      "type": "CHOICE",
+      "members": [
+        {
+          "type": "SYMBOL",
+          "name": "_named_type"
+        },
+        {
+          "type": "SYMBOL",
+          "name": "record_type"
+        }
+      ]
+    },
+    "_named_type": {
       "type": "CHOICE",
       "members": [
         {
@@ -4938,7 +4951,7 @@
               "name": "type",
               "content": {
                 "type": "SYMBOL",
-                "name": "_type"
+                "name": "_named_type"
               }
             }
           ]

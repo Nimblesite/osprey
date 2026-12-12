@@ -83,7 +83,7 @@ module.exports = {
     seq(optional(field('variance', choice('in', 'out'))), field('name', $.identifier)),
 
   union_type: ($) => prec.right(sep1('|', $.variant)),
-  type_alias: ($) => prec.dynamic(-1, $._type),
+  type_alias: ($) => prec.dynamic(-1, $._named_type),
   // A variant's payload is named (`Node { l: Tree }`) or POSITIONAL
   // (`Node(Tree, Tree)`), the latter having no field names to supply and so
   // resolved by slot. Implements [TYPE-UNION-POSITIONAL].
@@ -196,7 +196,10 @@ module.exports = {
   effect_ref: ($) => seq(field('name', choice($.qualified_path, $.identifier)), optional($.type_arguments)),
 
   // ---------- TYPES ----------
-  _type: ($) =>
+  // `p: { x: int, y: int }` writes an anonymous record type in any annotation
+  // [TYPE-RECORD-ANON]; `type P = { ... }` stays a record declaration.
+  _type: ($) => choice($._named_type, $.record_type),
+  _named_type: ($) =>
     choice(
       $.function_type,
       $.generic_type,

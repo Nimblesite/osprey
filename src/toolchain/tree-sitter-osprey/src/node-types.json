@@ -58,6 +58,10 @@
           "named": true
         },
         {
+          "type": "record_type",
+          "named": true
+        },
+        {
           "type": "type_identifier",
           "named": true
         }
@@ -605,6 +609,10 @@
             "named": true
           },
           {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -664,6 +672,10 @@
           },
           {
             "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -777,6 +789,10 @@
           },
           {
             "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -922,6 +938,10 @@
             "named": true
           },
           {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -971,6 +991,10 @@
         },
         {
           "type": "instance_type",
+          "named": true
+        },
+        {
+          "type": "record_type",
           "named": true
         },
         {
@@ -1573,6 +1597,10 @@
           "named": true
         },
         {
+          "type": "record_type",
+          "named": true
+        },
+        {
           "type": "type_identifier",
           "named": true
         }
@@ -1625,6 +1653,10 @@
           },
           {
             "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -2185,6 +2217,10 @@
             "named": true
           },
           {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2254,6 +2290,10 @@
           },
           {
             "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -2497,6 +2537,10 @@
         },
         {
           "type": "instance_type",
+          "named": true
+        },
+        {
+          "type": "record_type",
           "named": true
         },
         {
@@ -2860,6 +2904,10 @@
             "named": true
           },
           {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2959,6 +3007,10 @@
             "named": true
           },
           {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -3028,6 +3080,10 @@
           },
           {
             "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -3517,6 +3573,10 @@
         },
         {
           "type": "instance_type",
+          "named": true
+        },
+        {
+          "type": "record_type",
           "named": true
         },
         {

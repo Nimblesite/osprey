@@ -175,6 +175,16 @@ fn nestedAnonymousCapture() = {
     read(1) == 43 && box.child.count == 42 && box.label == "hi"
 }
 
+/// [TYPE-RECORD-ANON] An anonymous row is written as a parameter and a return
+/// annotation, and its layout survives updates through them.
+fn anonymousDescribe(p: { x: int, y: int }) = "${p.x},${p.y}"
+fn anonymousShift(p) -> { x: int, y: int } = p { x: wrapAdd(p.x, 1) }
+fn annotatedAnonymousCase() = {
+    let origin = { y: 0, x: 0 }
+    let moved = anonymousShift(anonymousShift(origin))
+    anonymousDescribe(origin) == "0,0" && anonymousDescribe(moved) == "2,0" && anonymousDescribe({ x: 3, y: 4 }) == "3,4" && moved.y == origin.y
+}
+
 /// [TYPE-RECORD-UPDATE] Result fields retain their whole value across every record path.
 type Outcome = { answer: Result<int, string>, note: string }
 type GenericOutcome<T> = { answer: Result<T, string>, note: string }
@@ -279,6 +289,7 @@ fn flowUpdateCase() = {
         structuralEquals([walked.y, start.x, steeredPoint.x, steeredPoint.y], [6, 0, 11, 6]),
         describe(start { y: 9, x: 8 }) == "8,9",
         structuralEquals([nestedAnonymousCapture(), httpRecordLayout(), resultRecordCase()], [true, true, true]),
+        annotatedAnonymousCase(),
         structuralEquals([genericResultRecordCase(), anonymousResultRecordCase()], [true, true]),
         structuralEquals([resultTransportCase(), genericUnionResultCase(), recursiveShowCase()], [true, true, true])
     ])

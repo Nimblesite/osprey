@@ -223,7 +223,12 @@ impl Lowerer<'_> {
     pub(crate) fn is_type_kind(kind: &str) -> bool {
         matches!(
             kind,
-            "type_identifier" | "generic_type" | "array_type" | "function_type" | "instance_type"
+            "type_identifier"
+                | "generic_type"
+                | "array_type"
+                | "function_type"
+                | "instance_type"
+                | "record_type"
         )
     }
 }
