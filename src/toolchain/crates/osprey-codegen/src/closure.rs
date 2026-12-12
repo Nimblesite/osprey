@@ -548,22 +548,6 @@ pub(crate) fn lower_fn_body(cg: &mut Codegen, body: &Expr, own: Option<&FnSig>) 
 /// callee's +1 — callee epilogues transfer +1 on every return
 /// [GC-ARC-PERCEUS]. The one direct call-by-symbol: extracted GPU kernels and
 /// monomorphised instantiations.
-pub(crate) fn call_symbol(
-    cg: &mut Codegen,
-    symbol: &str,
-    sig: &FnSig,
-    leading: &[Value],
-    args: Vec<Value>,
-    takes_ctx: bool,
-) -> Result<Value> {
-    let abi = if takes_ctx {
-        crate::effects::FnAbortAbi::CtxParam
-    } else {
-        crate::effects::FnAbortAbi::None
-    };
-    call_symbol_abi(cg, symbol, sig, leading, args, abi)
-}
-
 pub(crate) fn call_symbol_abi(
     cg: &mut Codegen,
     symbol: &str,
