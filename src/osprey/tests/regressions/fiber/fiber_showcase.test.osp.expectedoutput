@@ -24,5 +24,6 @@ ok 3 - a fiber recurses as deep as the main thread
 budget
 worker
 ok 4 - timed fiber outcomes
-1..4
-# tests=4 passed=4 failed=0 skipped=0
+ok 5 - bounded untimed spawns
+1..5
+# tests=5 passed=5 failed=0 skipped=0

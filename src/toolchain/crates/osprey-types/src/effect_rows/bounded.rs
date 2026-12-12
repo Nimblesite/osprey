@@ -34,7 +34,8 @@ pub(super) struct Guard {
 }
 
 /// The truth of the condition in each arm of a boolean `match`: `true`,
-/// `false`, or a wildcard that takes the value the earlier arms left.
+/// `false`, or a catch-all (`_` or a lowercase binder) that takes the value the
+/// earlier arms left.
 pub(super) fn arm_truths(arms: &[MatchArm]) -> Vec<Option<bool>> {
     let mut seen = None;
     let mut truths = Vec::with_capacity(arms.len());
@@ -45,6 +46,9 @@ pub(super) fn arm_truths(arms: &[MatchArm]) -> Vec<Option<bool>> {
                 _ => None,
             },
             Pattern::Wildcard => seen.map(|value: bool| !value),
+            Pattern::Binding(_) if !arm.pattern.slot_binder().is_empty() => {
+                seen.map(|value: bool| !value)
+            }
             _ => None,
         };
         seen = seen.or(truth);
@@ -119,7 +123,7 @@ fn bound(
 }
 
 /// Whether `argument` is the guarded parameter stepped by one in `direction`:
-/// `p + 1`, `1 + p`, `wrapAdd(p, 1)` or `satAdd(p, 1)` up, and `p - 1`,
+/// `p + 1`, `1 + p`, `wrapAdd`/`satAdd` of `p` and 1 in either order up, and `p - 1`,
 /// `wrapSub(p, 1)` or `satSub(p, 1)` down. Below a strict bound the step fits
 /// the width (`signed_step_fits_width`), so wrapping and saturating agree with
 /// `p + 1`.
@@ -156,8 +160,12 @@ pub(super) fn steps(
                 Direction::Up => &["wrapAdd", "satAdd"],
                 Direction::Down => &["wrapSub", "satSub"],
             };
+            let commutes = direction == Direction::Up;
             name(function).is_some_and(|called| wanted.contains(&called) && builtin(called))
-                && matches!(arguments.as_slice(), [p, step] if is_p(p) && one(step))
+                && match arguments.as_slice() {
+                    [p, step] => is_p(p) && one(step) || commutes && one(p) && is_p(step),
+                    _ => false,
+                }
         }
         _ => false,
     }

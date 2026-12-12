@@ -217,3 +217,29 @@ deadlineCases () =
         readHandle (spawn (deadline: longBudget ()) 23) == 23
     ]
 test "timed fiber outcomes" deadlineCases
+
+// [ERR-DEADLINE] An untimed spawn needs a body that provably ends. The guard
+// arm may be `_` or a named binder, and the step may put the 1 on either side.
+upWild (i, n) = match i < n
+    false => i
+    _ => upWild (wrapAdd (i, 1), n)
+upNamed (i, n) = match i < n
+    false => i
+    _stillBelow => upNamed (wrapAdd (i, 1), n)
+upSatLeft (i, n) = match i < n
+    true => upSatLeft (satAdd (1, i), n)
+    false => i
+upWrapLeft (i, n) = match i < n
+    true => upWrapLeft (wrapAdd (1, i), n)
+    false => i
+boundedSpawnCases () = checkAll "bounded untimed spawns" [
+    await (spawn (upWild (0, 5))) == 5,
+    await (spawn (upWild (9, 5))) == 9,
+    await (spawn (upNamed (0, 6))) == 6,
+    await (spawn (upNamed (6, 6))) == 6,
+    await (spawn (upSatLeft (1, 7))) == 7,
+    await (spawn (upSatLeft (0 - 3, 2))) == 2,
+    await (spawn (upWrapLeft (2, 8))) == 8,
+    await (spawn (upWrapLeft (8, 2))) == 8
+]
+test "bounded untimed spawns" boundedSpawnCases

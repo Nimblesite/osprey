@@ -9,7 +9,8 @@
 // integer may step by one toward a fixed bound only under a strict guard:
 // `walk` stops on equality, `chase` moves its bound, `loosen` guards with
 // `<=` and `drift` steps a float. `bounce` steps up and down under two
-// guards, so no single bound holds. `shadowed` and `shadowing` call a local
+// guards, so no single bound holds. `backstep` computes `1 - p`, which moves
+// away from the bound, so only an increment may put the 1 first. `shadowed` and `shadowing` call a local
 // named `wrapAdd`, not the builtin. `Knot::spin` calls itself by path past a
 // local that shadows its name. `selfApply` ties Landin's knot through `Fix`,
 // recursing with no self-call at all. `size` and `pairs` shrink the same list, and
@@ -35,6 +36,7 @@ effect Loop {
     loosening: fn(int) -> int
     drifting: fn(float) -> float
     bouncing: fn(int) -> int
+    backstepping: fn(int) -> int
     shadowing: fn(int) -> int
     hiding_step: fn(int) -> int
     knotting: fn(int) -> int
@@ -109,6 +111,11 @@ fn bounce(p: int) -> int = match p < 10 {
         true => bounce(wrapSub(p, 1))
         false => bounce(wrapAdd(p, 1))
     }
+    false => p
+}
+
+fn backstep(p: int) -> int = match p > 0 {
+    true => backstep(wrapSub(1, p))
     false => p
 }
 
@@ -193,6 +200,7 @@ fn main() = {
         loosening n => loosen(n, 3)
         drifting x => drift(x)
         bouncing n => bounce(n)
+        backstepping n => backstep(n)
         shadowing n => shadowed(n, |a: int, b: int| => a)
         hiding_step n => shadowing(n)
         knotting n => Knot::spin(n)
@@ -207,7 +215,7 @@ fn main() = {
         wrapping n => Wrap::total(n)
         naming n => countUp(n: n, limit: 3)
     }
-    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Loop.tying(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)} ${perform Measure.naming(1)}")
+    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.backstepping(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Loop.tying(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)} ${perform Measure.naming(1)}")
 }
 
 // A local `spin` hides only the bare name: `try`, a lambda and a handler arm
