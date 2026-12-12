@@ -8,6 +8,7 @@ type Measurement =
 (** The fault an overflow records. *)
 overflowFault = "integer overflow"
 divideByZeroFault = "division by zero"
+remainderByZeroFault = "remainder by zero"
 
 observed work = match try work ()
     Success value => Measurement(value = value, fault = "")
@@ -15,7 +16,7 @@ observed work = match try work ()
         why = match error.kind
             Overflow => overflowFault
             DivideByZero => divideByZeroFault
-            RemainderByZero => divideByZeroFault
+            RemainderByZero => remainderByZeroFault
         Measurement(value = 0, fault = why)
 
 // Plain arithmetic with explicit observation policies and checked Result builtins.
@@ -146,6 +147,8 @@ comprehensiveMathCase () =
             RemainderByZero => false
     zero = observed (\() => intDiv 5 0)
     zeroDivisionRejected = zero.fault == divideByZeroFault && zero.value == 0
+    zeroRem = observed (\() => 7 % 0)
+    zeroRemainderRejected = zeroRem.fault == remainderByZeroFault && zeroRem.value == 0
     boundedRandom = match randomBelow 100
         Success value => (value >= 0) && (value < 100)
         Failure _ => false
@@ -184,6 +187,7 @@ comprehensiveMathCase () =
         (abs ((0 - 5000000000) ) ) == 5000000000,
         overflowRejected,
         zeroDivisionRejected,
+        zeroRemainderRejected,
         minimumAbs.fault == overflowFault, minimumAbs.value == 0,
         minimumDivision.fault == overflowFault, minimumDivision.value == 0,
         boundedRandom,
