@@ -24,7 +24,12 @@ pub(crate) fn operand_type(cg: &Codegen, expr: &Expr) -> Option<Type> {
         Expr::Map(entries) => entries
             .iter()
             .find_map(|entry| operand_type(cg, &entry.value))
-            .map(|value| Type::con(names::MAP, vec![Type::con(names::STRING, Vec::new()), value])),
+            .map(|value| {
+                Type::con(
+                    names::MAP,
+                    vec![Type::con(names::STRING, Vec::new()), value],
+                )
+            }),
         other => crate::expr::static_type(cg, other),
     }?;
     (!osprey_types::has_type_var(&ty)).then_some(ty)
