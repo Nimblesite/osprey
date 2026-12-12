@@ -97,6 +97,7 @@ ok empty capitalize
 ok count alias
 ok default alias
 ok default boolean
+ok default keywords
 ok string methods
 ok string methods 2
 ok string subscript
@@ -356,4 +357,4 @@ ok chat bad effort
 ok vision picture numbering is call scoped (known divergence)
 ok namespace write inside a macro (known divergence)
 ok tuple literal prints as a list (known divergence)
-358 passed, 0 failed
+359 passed, 0 failed

@@ -118,11 +118,20 @@ def f_replace(v, args):
         return v
 
 
-def f_default(v, args):
-    """`|default(d, boolean=false)`: `d` when the value is undefined (or falsy
-    when `boolean`), else the value itself."""
-    d = V.text("") if len(args) == 0 else arg(args, 0)
-    boolean = len(args) > 1 and V.truthy(arg(args, 1))
+def param(args, kwargs, i, name, fallback):
+    """Parameter `name` at position `i`: its keyword, else its positional
+    argument, else `fallback`, as Jinja2 binds a filter's signature."""
+    if has_kw(kwargs, name):
+        return kw_get(kwargs, name)
+    else:
+        return arg(args, i) if len(args) > i else fallback
+
+
+def f_default(v, args, kwargs):
+    """`|default(default_value='', boolean=false)`: the default when the value is
+    undefined (or falsy when `boolean`), else the value itself."""
+    d = param(args, kwargs, 0, "default_value", V.text(""))
+    boolean = V.truthy(param(args, kwargs, 1, "boolean", V.bool_(False)))
     if boolean:
         return d if not V.truthy(v) else v
     else:
@@ -254,7 +263,7 @@ def f_map(v, args, kwargs):
     else:
         name = arg(args, 0).sval
         rest = drop(args, 1)
-        return list_result(mapList(elems, lambda item: dynamic_lookup(apply_filter(name, item, rest, []), "filter", name)), 0)
+        return list_result(mapList(elems, lambda item: dynamic_lookup(apply_filter(name, item, rest, kwargs), "filter", name)), 0)
 
 
 def attr_default(item, attr, default):
@@ -311,9 +320,9 @@ def dispatch_filter(name, value, args, kwargs):
         case "replace":
             return f_replace(value, args)
         case "default":
-            return f_default(value, args)
+            return f_default(value, args, kwargs)
         case "d":
-            return f_default(value, args)
+            return f_default(value, args, kwargs)
         case "first":
             return f_first(value)
         case "last":
