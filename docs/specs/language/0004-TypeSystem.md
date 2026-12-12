@@ -416,7 +416,7 @@ Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that i
 
 ### The `never` type — [TYPE-NEVER-BOTTOM]
 
-A `never` expression fits any expected type and leaves an open type variable undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. The [kernel model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) checks this with `never_elements_change_nothing`, `bottom_only_returned_is_never` and `bottom_in_a_parameter_generalizes`. For the bottom type and algorithmic typing, see [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
+A `never` expression fits any expected type. An expected type of `never` accepts only `never`, so `fn impossible() -> never = 42` is a compile error. Assigning `never` to an open type variable leaves it undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. See the [kernel model](../../research/error-model-evidence/MultiDeferredAndUseProofs.lean) and [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
 
 Here `7` fixes `choose`'s shared argument type to `int`. Evaluating the abort argument leaves the call and the handler supplies `-1`.
 

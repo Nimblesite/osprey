@@ -531,15 +531,22 @@ A value arm returns the operation result and implicitly continues on normal retu
 An abort is also a non-failure early exit; the return clause answers normal completion:
 
 ```osprey
-effect Found<T> { control abort hit: fn(T) -> never }
+effect Found { control abort hit: fn(int) -> never }
 
-fn firstMatch<T>(xs: List<T>, pred: fn(T) -> bool) -> Option<T> = {
-    handle Found<T> {
+fn firstPositive(first, second) = {
+    handle Found {
         hit item => Some { value: item }
         return _ => None
     }
-    foldList(xs, {}, fn(_, x) => if pred(x) { perform Found.hit(x) } else {})
+    if first > 0 {
+        perform Found.hit(first)
+    } else if second > 0 {
+        perform Found.hit(second)
+    } else { 0 }
 }
+
+print("${firstPositive(4, 6)}, ${firstPositive(0, 6)}, ${firstPositive(0, 0)}")
+// Some { value: 4 }, Some { value: 6 }, None
 ```
 
 `[MULTI-HANDLE-ABORT-MODE]` The operation declaration determines its arm mode as specified in [Effect declarations](#effect-declarations). Unreachable branches cannot change an arm from value interpretation to continuation control.
