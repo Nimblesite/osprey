@@ -280,7 +280,7 @@ fn handler_assignments_do_not_keep_stale_callback_absence() {
 fn arm_local_mutations_do_not_escape_their_scope() {
     assert_accepted(&format!(
         "{EMPTY_GATE}\
-        type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
+        type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair ![]\n\
         effect Replace {{ replace: fn() -> Unit }}\n\
         let answer = {{ mut gate = Open\n\
             handle Replace {{ replace => {{ mut gate = Open\ngate = makeBox().gate }} }}\n\
