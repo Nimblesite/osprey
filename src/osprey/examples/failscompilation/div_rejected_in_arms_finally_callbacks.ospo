@@ -297,6 +297,8 @@ fn forwardedDiv() = {
 // cell to a lambda that calls the cell, so no named function recurses.
 // `tieKnot` runs it under an untimed `spawn`, `knotFinally` in a `finally`
 // clause and `knotRelay` through a second lambda `relay` that reads the cell.
+// `knotCallback` hands its knotted cell to C and `spinCallback` hands C a
+// cell an arm set to call `spin`: the handled code sees each arm's write.
 // `steady` gives its cell a lambda that captures nothing, so it is accepted.
 effect Step { step: fn() -> int }
 
@@ -348,3 +350,27 @@ fn knotFinally() = {
 fn knotted() = await(spawn tieKnot())
 fn relayed() = await(spawn knotRelay())
 fn settled() = await(spawn steady())
+
+fn knotCallback() = {
+    mut g = fn(n: int) => n
+    handle Step {
+        step => {
+            g = fn(n: int) => g(n)
+            0
+        }
+    }
+    let _ = perform Step.step()
+    register_callback(g, 1)
+}
+
+fn spinCallback() = {
+    mut g = fn(n: int) => n
+    handle Step {
+        step => {
+            g = fn(n: int) => spin(n)
+            0
+        }
+    }
+    let _ = perform Step.step()
+    register_callback(g, 2)
+}

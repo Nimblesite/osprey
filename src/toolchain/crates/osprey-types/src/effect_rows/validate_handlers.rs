@@ -72,7 +72,8 @@ fn validate_handler_site(
     } = expression
     {
         let site = super::handlers::HandlerSite::new(effect, arms, body, *position, *stage);
-        let arm_envs = analyzer.handler_arm_envs(&site, scope, env);
+        // The body sees every cell an arm reassigns, as the row analysis does.
+        let (flowed, arm_envs) = analyzer.handler_body_env(&site, scope, env);
         for (arm, local) in arms.iter().zip(arm_envs) {
             errors.extend(crate::multiplicity::arm_errors(axis, effect, arm));
             let row = analyzer.expression(&arm.body, scope, &local);
@@ -104,7 +105,7 @@ fn validate_handler_site(
         if stage.is_compile_time() {
             validate_static_escape(analyzer, expression, scope, env, errors);
         }
-        let body_env = env.under_handler(effect, arms, *stage);
+        let body_env = flowed.under_handler(effect, arms, *stage);
         validate_handler_arms(context, body, scope, &body_env, errors);
         for clause in return_clause.iter().chain(finally) {
             validate_handler_arms(context, clause, scope, env, errors);

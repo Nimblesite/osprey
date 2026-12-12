@@ -175,7 +175,9 @@ forwardedDiv () =
     cell to a lambda that calls the cell, so no named function recurses.
     `tieKnot` runs it under an untimed `spawn`, `knotFinally` in a `finally`
     clause and `knotRelay` through a second lambda `relay` that reads the
-    cell. `steady` gives its cell a lambda that captures nothing, so it is
+    cell. `knotCallback` hands its knotted cell to C and `spinCallback` hands
+    C a cell an arm set to call `spin`: the handled code sees each arm's
+    write. `steady` gives its cell a lambda that captures nothing, so it is
     accepted. *)
 effect Step
     step : Unit => int
@@ -217,3 +219,21 @@ knotFinally () =
 knotted () = await (spawn (tieKnot ()))
 relayed () = await (spawn (knotRelay ()))
 settled () = await (spawn (steady ()))
+
+knotCallback () =
+    mut g = \n => wrapAdd n 0
+    handle Step
+        step =>
+            g := \n => g n
+            0
+    _ = perform Step.step ()
+    register_callback g 1
+
+spinCallback () =
+    mut g = \n => wrapAdd n 0
+    handle Step
+        step =>
+            g := \n => spin n
+            0
+    _ = perform Step.step ()
+    register_callback g 2
