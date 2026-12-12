@@ -15,7 +15,9 @@ use crate::builder::{Codegen, ParamSig};
 use crate::error::Result;
 use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
-use arith::{guard_nonneg, is_int_type, is_pure_nonneg};
+use arith::{
+    guard_nonneg, is_arith_only_effects, is_int_type, is_pure_nonneg, is_pure_overflow_only,
+};
 use osprey_ast::{Expr, MatchArm, Parameter, Pattern};
 use std::collections::BTreeSet;
 
@@ -91,6 +93,7 @@ fn supported_pattern(pat: &Pattern) -> bool {
 
 struct Analysis<'a> {
     has_accum: bool,
+    int_params: BTreeSet<String>,
     unproven_base_params: BTreeSet<String>,
     rec_calls: Vec<(BTreeSet<String>, &'a [Expr])>,
 }
@@ -129,7 +132,10 @@ fn analyze_expr<'a>(
     if let Some((k_expr, args)) = split_checked_add_self(cg, expr, name, parameters.len()) {
         if !is_pure_nonneg(k_expr, nonneg, &cg.arith_summaries)
             || references_name(k_expr, name)
-            || !args.iter().all(|a| !references_name(a, name))
+            || !args.iter().all(|a| {
+                !references_name(a, name)
+                    && is_pure_overflow_only(a, &state.int_params, &cg.arith_summaries)
+            })
         {
             return false;
         }
@@ -138,7 +144,10 @@ fn analyze_expr<'a>(
         return true;
     }
     if let Some(args) = as_self_call(expr, name, parameters.len()) {
-        if !args.iter().all(|a| !references_name(a, name)) {
+        if !args.iter().all(|a| {
+            !references_name(a, name)
+                && is_pure_overflow_only(a, &state.int_params, &cg.arith_summaries)
+        }) {
             return false;
         }
         state.rec_calls.push((nonneg.clone(), args));
@@ -156,7 +165,10 @@ fn analyze_match<'a>(
     nonneg: &BTreeSet<String>,
     state: &mut Analysis<'a>,
 ) -> bool {
-    if references_name(value, name) || arms.is_empty() {
+    if references_name(value, name)
+        || arms.is_empty()
+        || !is_pure_overflow_only(value, &state.int_params, &cg.arith_summaries)
+    {
         return false;
     }
     let guard = guard_nonneg(value);
@@ -169,6 +181,7 @@ fn analyze_match<'a>(
         let mut arm_nonneg = nonneg.clone();
         if let (Some((param, on_true)), Some(branch)) = (guard, arm_bool)
             && branch == on_true
+            && state.int_params.contains(param)
         {
             let _ = arm_nonneg.insert(param.to_owned());
         }
@@ -227,7 +240,12 @@ fn eligible(
     body: &Expr,
     param_sig: &[(ParamSig, Option<String>)],
 ) -> bool {
-    if parameters.is_empty() || cg.value_discarded || !cg.cell_vars.is_empty() {
+    if parameters.is_empty()
+        || cg.value_discarded
+        || !cg.cell_vars.is_empty()
+        || cg.abort_mod.arith_trace_file.is_some()
+        || !is_arith_only_effects(cg, name, true)
+    {
         return false;
     }
     if !cg.prog.return_type(name).is_some_and(is_int_type) {
@@ -241,6 +259,7 @@ fn eligible(
     }
     let mut state = Analysis {
         has_accum: false,
+        int_params: parameters.iter().map(|p| p.name.clone()).collect(),
         unproven_base_params: BTreeSet::new(),
         rec_calls: Vec::new(),
     };
@@ -254,6 +273,7 @@ struct LoopCtx<'a> {
     name: &'a str,
     arity: usize,
     loop_label: String,
+    loop_frame_depth: usize,
     acc_slot: String,
     param_slots: Vec<String>,
 }
@@ -280,6 +300,7 @@ fn emit_step(
     for (slot, v) in ctx.param_slots.iter().zip(vals) {
         cg.emit(format!("store i64 {}, i64* {slot}", v.operand));
     }
+    crate::arc::release_frames_from(cg, ctx.loop_frame_depth);
     cg.emit(format!("br label %{}", ctx.loop_label));
     Ok(())
 }
@@ -295,6 +316,7 @@ fn emit_base(cg: &mut Codegen, ctx: &LoopCtx<'_>, expr: &Expr) -> Result<()> {
         let base = gen_expr(cg, expr)?;
         crate::arithmetic::binary(cg, "add", acc, base)?
     };
+    crate::arc::release_frames_from(cg, ctx.loop_frame_depth);
     crate::effects::emit_fn_return(cg, "i64", &res.operand);
     Ok(())
 }
@@ -310,8 +332,12 @@ fn emit_match(cg: &mut Codegen, ctx: &LoopCtx<'_>, value: &Expr, arms: &[MatchAr
             }
             Pattern::Literal(lit) => {
                 let (ty, rhs) = match lit.as_ref() {
-                    Expr::Integer(n) => ("i64", n.to_string()),
-                    Expr::Bool(b) => ("i1", if *b { "1" } else { "0" }.to_string()),
+                    Expr::Integer(n) if matches!(disc.ty, LType::Num(num) if !num.is_float()) => {
+                        (disc.ty.as_str(), n.to_string())
+                    }
+                    Expr::Bool(b) if disc.ty == LType::I1 => {
+                        ("i1", if *b { "1" } else { "0" }.to_string())
+                    }
                     _ => return Err(unsupported_arm()),
                 };
                 let cmp = cg.emit_reg(format!("icmp eq {ty} {}, {rhs}", disc.operand));
@@ -376,6 +402,8 @@ pub(crate) fn try_emit_checked_add_tco(
     let loop_label = cg.fresh_label();
     cg.emit(format!("br label %{loop_label}"));
     cg.start_block(&loop_label);
+    crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
+    let loop_frame_depth = cg.arc.frame_depth();
     for (p, slot) in parameters.iter().zip(&param_slots) {
         let loaded = cg.emit_reg(format!("load i64, i64* {slot}"));
         cg.bind(p.name.clone(), Value::new(loaded, LType::I64));
@@ -384,10 +412,12 @@ pub(crate) fn try_emit_checked_add_tco(
         name,
         arity: parameters.len(),
         loop_label,
+        loop_frame_depth,
         acc_slot,
         param_slots,
     };
     emit_tco_expr(cg, &ctx, body)?;
+    crate::arc::leave_scope_preserving(cg, None, true);
     let emit_name = crate::effects::callee_symbol(cg, name);
     cg.finish_function("i64", &emit_name, llvm_params);
     if emit_name != name {
@@ -397,102 +427,4 @@ pub(crate) fn try_emit_checked_add_tco(
 }
 
 #[cfg(test)]
-mod tests {
-    fn compile(source: &str) -> String {
-        let parsed = osprey_syntax::parse_program(source);
-        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
-        crate::compile_program(&parsed.program).expect("codegen")
-    }
-
-    fn function_body<'a>(ir: &'a str, header: &str) -> &'a str {
-        ir.split_once(header)
-            .and_then(|(_, rest)| rest.split_once("\n}\n"))
-            .map(|(body, _)| body)
-            .expect("function present and closes")
-    }
-
-    #[test]
-    fn checked_add_recursion_lowers_to_loop_with_overflow_check() {
-        let ir = compile(
-            "fn add(a, b) = a + b\n\
-             fn steps(n) = match n {\n\
-                 1 => 0\n\
-                 _ => add(1, steps(n - 1))\n\
-             }\n\
-             fn main() = print(\"${steps(10)}\")\n",
-        );
-        let body = function_body(&ir, "define internal i64 @steps(");
-        assert!(
-            !body.contains("call i64 @steps("),
-            "expected loop without recursive self-call:\n{body}"
-        );
-        assert!(
-            body.contains("@llvm.sadd.with.overflow.i64"),
-            "expected checked overflow add in accumulator loop:\n{body}"
-        );
-    }
-
-    #[test]
-    fn negative_summand_does_not_trigger_checked_add_tco() {
-        let ir = compile(
-            "fn down(n) = match n {\n\
-                 0 => 0\n\
-                 _ => -1 + down(n - 1)\n\
-             }\n\
-             fn main() = print(\"${down(5)}\")\n",
-        );
-        let body = function_body(&ir, "define internal i64 @down(");
-        assert!(
-            body.contains("call i64 @down("),
-            "negative summand must stay recursive to preserve overflow semantics:\n{body}"
-        );
-    }
-
-    #[test]
-    fn guarded_nonneg_mod_div_lowers_to_checked_add_loop() {
-        let ir = compile(
-            "fn add(a, b) = a + b\n\
-             fn modp(a, b) = a % b\n\
-             fn div10(n) = intDiv(n, 10)\n\
-             fn digsum(n) = match (n < 10) {\n\
-                 true  => n\n\
-                 false => add(modp(n, 10), digsum(div10(n)))\n\
-             }\n\
-             fn main() = print(\"${digsum(12345)}\")\n",
-        );
-        let body = function_body(&ir, "define internal i64 @digsum(");
-        assert!(
-            !body.contains("call i64 @digsum("),
-            "expected guarded mod/div recursion to lower to loop:\n{body}"
-        );
-        assert!(
-            body.contains("@llvm.sadd.with.overflow.i64"),
-            "expected checked overflow add in digsum loop:\n{body}"
-        );
-    }
-
-    #[test]
-    fn unguarded_base_or_negative_step_stays_recursive() {
-        let ir = compile(
-            "fn badStep(n) = match (n < 10) {\n\
-                 true  => n\n\
-                 false => 1 + badStep(n - 20)\n\
-             }\n\
-             fn badBase(n, m) = match (n < 10) {\n\
-                 true  => m\n\
-                 false => 1 + badBase(intDiv(n, 10), m)\n\
-             }\n\
-             fn main() = print(\"${badStep(15) + badBase(15, -5)}\")\n",
-        );
-        let step_ir = function_body(&ir, "define internal i64 @badStep(");
-        assert!(
-            step_ir.contains("call i64 @badStep("),
-            "negative step stays recursive"
-        );
-        let base_ir = function_body(&ir, "define internal i64 @badBase(");
-        assert!(
-            base_ir.contains("call i64 @badBase("),
-            "unguarded base stays recursive"
-        );
-    }
-}
+mod tests;

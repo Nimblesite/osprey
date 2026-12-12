@@ -1,0 +1,7 @@
+ok 1 - checked-add TCO computes digsum and collatz accurately
+ok 2 - sized-integer scrutinee compiles and runs accurately
+ok 3 - dynamic divisor faults beat outer checked-add overflow
+ok 4 - observable effects are not dropped by eager overflow
+ok 5 - allocating match scrutinee frees temporaries across steps
+1..5
+# tests=5 passed=5 failed=0 skipped=0

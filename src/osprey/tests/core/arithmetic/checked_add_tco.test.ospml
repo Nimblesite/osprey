@@ -1,0 +1,95 @@
+// Checked-add accumulator TCO preserves sized scrutinees, exact fault kinds,
+// observable effects, and ARC/ownership memory safety (OF-04, #541).
+
+effect Trace
+    (** Record each recursive step before the outer addition runs. *)
+    log : int => Unit
+
+(** Pure helpers used by checked-add TCO fast paths. *)
+add (a, b) = a + b
+mul (a, b) = a * b
+modp (a, b) = a % b
+half n = intDiv n 2
+div10 n = intDiv n 10
+next3 n = add (mul (3, n), 1)
+helperDiv x = intDiv 1 x
+
+(** Positive checked-add TCO loops: digit sum, Collatz, and terminating overflow. *)
+digsum n = match (n < 10)
+    true => n
+    false => add (modp (n, 10), digsum (div10 n))
+
+collatz n = match n
+    1 => 0
+    _ => match modp (n, 2)
+        0 => add (1, collatz (half n))
+        _ => add (1, collatz (next3 n))
+
+overflowSum n = match (n == 0)
+    true => 0
+    false => 5000000000000000000 + overflowSum (n - 1)
+
+(** Repro 4A: sized-integer match scrutinee compares at i32, never i64. *)
+steps32 n = match toInt32 n
+    0 => 0
+    _ => 1 + steps32 (n - 1)
+
+(** Repro 4B: dynamic divisors fault with DivideByZero / RemainderByZero before +. *)
+divStep n = match (n == 0)
+    true => 0
+    false => 5000000000000000000 + divStep (n - 1 + (0 * intDiv 1 (n - 1)))
+
+helperDivStep n = match (n == 0)
+    true => 0
+    false => 5000000000000000000 + helperDivStep (n - 1 + (0 * helperDiv (n - 1)))
+
+remStep n = match (n == 0)
+    true => 0
+    false => 5000000000000000000 + remStep (n - 1 + (0 * (1 % (n - 1))))
+
+(** Repro 4C: observable effects run at every step before outer + overflows. *)
+logDec n =
+    perform Trace.log n
+    n - 1
+
+withPerform n = match (n == 0)
+    true => 0
+    false => 5000000000000000000 + withPerform (logDec n)
+
+(** Repro 4D: heap-allocating scrutinee releases every temporary string. *)
+leakLoop n = match length (toString n)
+    1 => 0
+    _ => 1 + leakLoop (n - 1)
+
+(** Run `withPerform` and return `"<trace>|<outcome>"`. *)
+runPerformTrace n =
+    mut trace = ""
+    handle Trace
+        log x =>
+            trace := "${trace}${x},"
+    outcome = match try (withPerform n)
+        Success value => "ok:${value}"
+        Failure error => "err:${error.kind}"
+    "${trace}|${outcome}"
+
+test "checked-add TCO computes digsum and collatz accurately" (\() =>
+    expect (try (digsum 12345)) (Success(value = 15))
+    expect (try (digsum (-7))) (Success(value = -7))
+    expect (try (collatz 27)) (Success(value = 111))
+    expect (try (overflowSum 1)) (Success(value = 5000000000000000000))
+    expectError (try (overflowSum 3)) (ArithFault(kind = Overflow)))
+
+test "sized-integer scrutinee compiles and runs accurately" (\() =>
+    expect (try (steps32 0)) (Success(value = 0))
+    expect (try (steps32 5)) (Success(value = 5)))
+
+test "dynamic divisor faults beat outer checked-add overflow" (\() =>
+    expectError (try (divStep 3)) (ArithFault(kind = DivideByZero))
+    expectError (try (helperDivStep 3)) (ArithFault(kind = DivideByZero))
+    expectError (try (remStep 3)) (ArithFault(kind = RemainderByZero)))
+
+test "observable effects are not dropped by eager overflow" (\() =>
+    expect (runPerformTrace 3) "3,2,1,|err:Overflow")
+
+test "allocating match scrutinee frees temporaries across steps" (\() =>
+    expect (try (leakLoop 45)) (Success(value = 36)))

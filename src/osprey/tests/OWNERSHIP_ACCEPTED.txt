@@ -1,5 +1,7 @@
 core/arithmetic/calculator.test.osp
 core/arithmetic/calculator.test.ospml
+core/arithmetic/checked_add_tco.test.osp
+core/arithmetic/checked_add_tco.test.ospml
 core/arithmetic/deep_integer_expressions.test.osp
 core/arithmetic/deep_integer_expressions.test.ospml
 core/arithmetic/precedence_associativity_stress.test.osp
