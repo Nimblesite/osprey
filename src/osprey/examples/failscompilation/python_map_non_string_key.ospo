@@ -1,0 +1,5 @@
+# osprey: flavor=python
+# The Python twin of `map_non_string_key.ospo` [TYPE-MAP]: a dict literal is a
+# map literal, so each non-string key is reported with its type.
+literal = {1: "one", "two": "2", False: "three"}
+print(f"{mapLength(literal)}")

@@ -307,11 +307,26 @@ impl Checker {
         for entry in entries {
             let kt = self.infer_expr(&entry.key, env);
             let vt = self.infer_expr(&entry.value, env);
-            self.push_unify(&Type::string(), &kt);
+            self.require_string_key(&entry.key, &kt);
             vals.push(vt);
         }
         let v = self.join_elements(v, vals);
         Type::map(Type::string(), v)
+    }
+
+    /// A map literal's keys are strings, as its builder stores them; any
+    /// other key is reported with its type.
+    fn require_string_key(&mut self, key: &Expr, ty: &Type) {
+        if crate::unify::unify(&mut self.ctx, &Type::string(), ty).is_err() {
+            let found = self.ctx.apply(ty);
+            let pos = crate::capability_escape::first_position(key).or(self.expr_position);
+            self.errors.push(
+                TypeError::new(format!(
+                    "This map literal key is `{found}`, but map literal keys must be strings. Write the key as a string, or build the map with `mapSet`."
+                ))
+                .with_pos(pos),
+            );
+        }
     }
 
     /// Infer an anonymous object literal as an unnamed record of its fields.
