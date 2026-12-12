@@ -438,7 +438,7 @@ impl Analyzer<'_> {
                 stage,
             } => {
                 let site = super::handlers::HandlerSite::new(effect, arms, body, *position, *stage);
-                let local = self.handler_body_env(&site, scope, env);
+                let (local, arm_envs) = self.handler_body_env(&site, scope, env);
                 let normal = self
                     .value(body, scope, &local)
                     .map(|value| Self::resolve_handled_value(value, &local.handler_returns));
@@ -454,7 +454,7 @@ impl Analyzer<'_> {
                     normal
                 };
                 let _ = merged.get_or_insert_with(Value::unknown_value);
-                for arm in arms {
+                for (arm, arm_env) in arms.iter().zip(&arm_envs) {
                     if !self
                         .index
                         .operations
@@ -463,10 +463,9 @@ impl Analyzer<'_> {
                     {
                         continue;
                     }
-                    let local = self.handler_arm_env(effect, arm, body, *stage, scope, env);
                     merge_optional_value(
                         &mut merged,
-                        self.value(&arm.body, scope, &local)
+                        self.value(&arm.body, scope, arm_env)
                             .unwrap_or_else(Value::unknown_value),
                     );
                 }
@@ -481,7 +480,7 @@ impl Analyzer<'_> {
                 statements, value, ..
             } => {
                 let mut local = env.clone();
-                drop(self.statements(statements, scope, &mut local));
+                self.statement_environments(statements, scope, &mut local);
                 value
                     .as_deref()
                     .and_then(|value| self.value(value, scope, &local))

@@ -26,6 +26,19 @@ impl Analyzer<'_> {
         out
     }
 
+    /// Flow the bindings and assignments of every statement in `statements`
+    /// without computing or discarding their immediate effect rows.
+    pub(super) fn statement_environments(
+        &self,
+        statements: &[Stmt],
+        scope: &[String],
+        env: &mut CallableEnv,
+    ) {
+        for statement in statements {
+            self.statement_environment(statement, scope, env);
+        }
+    }
+
     /// Flow the bindings and assignments a statement executes. Constructing the
     /// file environment needs these values, while its discarded effect row is
     /// checked separately after convergence. A standalone call therefore need

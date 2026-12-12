@@ -174,3 +174,113 @@ fn long_recursive_spines_keep_their_precise_provenance() {
         );
     }
 }
+
+fn nested_try(depth: usize, inner: &str) -> String {
+    (0..depth).fold(inner.to_owned(), |acc, _| {
+        format!(
+            "(match try ({acc}) {{ Success {{ value }} => value  Failure {{ error: _ }} => 0 }})"
+        )
+    })
+}
+
+fn nested_try_let(depth: usize, inner: &str) -> String {
+    (0..depth).fold(inner.to_owned(), |acc, _| {
+        format!(
+            "match try {{\nlet r = {acc}\nr\n}} {{ Success {{ value }} => value  Failure {{ error: _ }} => 0 }}"
+        )
+    })
+}
+
+#[test]
+fn nested_try_scales_without_exponential_blowup() {
+    for depth in [8, 16, 24] {
+        let accepted = format!(
+            "fn f(x: int) -> int = {}\nlet answer = f(1)\n",
+            nested_try(depth, "x + 1")
+        );
+        crate::effect_rows_tests::assert_accepted(&accepted);
+    }
+    for depth in [8, 16] {
+        let accepted = format!(
+            "fn f(x: int) -> int = {}\nlet answer = f(1)\n",
+            nested_try_let(depth, "x + 1")
+        );
+        crate::effect_rows_tests::assert_accepted(&accepted);
+    }
+    for source in [
+        nested_try(16, "x + perform Alarm.ring()"),
+        nested_try_let(16, "x + perform Alarm.ring()"),
+    ] {
+        let unhandled = format!(
+            "effect Alarm {{ ring: fn() -> int }}\nfn f(x: int) -> int = {source}\nlet answer = f(1)\n"
+        );
+        crate::effect_rows_tests::assert_rejected_with(&unhandled, &["Alarm.ring"]);
+    }
+}
+
+#[test]
+fn return_clause_callback_and_block_assignment_keep_exact_provenance() {
+    let return_calls_param = "\
+        effect Alarm { ring: fn() -> int }\n\
+        effect Ask { control abort stop: fn() -> never }\n\
+        let answer = {\n\
+            handle Ask {\n\
+                stop => 0\n\
+                return cb => cb()\n\
+            }\n\
+            fn() => perform Alarm.ring()\n\
+        }\n";
+    crate::effect_rows_tests::assert_rejected_with(return_calls_param, &["Alarm.ring"]);
+    let nested_send = "\
+        effect Alarm { ring: fn() -> int }\n\
+        let answer = match Channel(1) {\n\
+            Success { value: channel } => {\n\
+                let _ = try {\n\
+                    let inner = {\n\
+                        send(channel, fn() => perform Alarm.ring())\n\
+                        1\n\
+                    }\n\
+                    inner + 1\n\
+                }\n\
+                let received = recv(channel)\n\
+                received()\n\
+            }\n\
+            Failure { error: _ } => 0\n\
+        }\n";
+    crate::effect_rows_tests::assert_rejected_with(nested_send, &["Alarm.ring"]);
+}
+
+#[test]
+fn resuming_and_aborting_arms_keep_exact_continuation_and_parameter_provenance() {
+    let via_param = "\
+        effect Alarm { ring: fn() -> int }\n\
+        effect Ask { control get: fn(fn() -> int) -> int  control abort stop: fn() -> never }\n\
+        let answer = {\n\
+            handle Ask {\n\
+                get cb => resume(cb())\n\
+                stop => 0\n\
+            }\n\
+            perform Ask.get(fn() => perform Alarm.ring())\n\
+        }\n";
+    crate::effect_rows_tests::assert_rejected_with(via_param, &["Alarm.ring"]);
+    let via_resume = "\
+        effect Alarm { ring: fn() -> int }\n\
+        effect Ask { control first: fn() -> int  control second: fn() -> int  control abort stop: fn() -> never }\n\
+        let answer = {\n\
+            handle Ask {\n\
+                first => {\n\
+                    let after = resume(1)\n\
+                    after()\n\
+                }\n\
+                second => {\n\
+                    let after = resume(2)\n\
+                    after()\n\
+                }\n\
+                stop => 0\n\
+            }\n\
+            let _ = perform Ask.first()\n\
+            let _ = perform Ask.second()\n\
+            fn() => perform Alarm.ring()\n\
+        }\n";
+    crate::effect_rows_tests::assert_rejected_with(via_resume, &["Alarm.ring"]);
+}

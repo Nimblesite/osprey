@@ -35,9 +35,10 @@ pub(super) fn validate_handler_arms(
         ..
     } = expression
     {
-        for arm in arms {
+        let site = super::handlers::HandlerSite::new(effect, arms, body, *position, *stage);
+        let arm_envs = analyzer.handler_arm_envs(&site, scope, env);
+        for (arm, local) in arms.iter().zip(arm_envs) {
             errors.extend(crate::multiplicity::arm_errors(axis, effect, arm));
-            let local = analyzer.handler_arm_env(effect, arm, body, *stage, scope, env);
             let row = analyzer.expression(&arm.body, scope, &local);
             if row.diverges {
                 let place = format!("The handler arm `{effect}.{}`", arm.operation);

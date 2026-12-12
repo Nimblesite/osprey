@@ -113,10 +113,9 @@ impl Analyzer<'_> {
             statements, value, ..
         } = expression
         {
-            // Bind value provenance in execution order, but do not confuse the
-            // statements' immediate effects with the trailing value's latent
-            // callable/deferred row.
-            drop(self.statements(statements, scope, env));
+            // Bind value provenance in execution order, without re-walking
+            // every statement's immediate effect row.
+            self.statement_environments(statements, scope, env);
             return value
                 .as_deref()
                 .and_then(|value| self.value(value, scope, env));
@@ -382,7 +381,7 @@ impl Analyzer<'_> {
                 );
                 let site =
                     super::handlers::HandlerSite::new(effect, arms, body, *position, *stage);
-                let local = self.handler_body_env(&site, scope, env);
+                let (local, arm_envs) = self.handler_body_env(&site, scope, env);
                 let body_summary = self.expression(body, scope, &local);
                 let effect = osprey_ast::effect_name::base(effect);
                 if let Some(position) = position {
@@ -399,13 +398,18 @@ impl Analyzer<'_> {
                     &handled,
                     stage.is_compile_time(),
                 );
-                for arm in arms {
-                    let local = self.handler_arm_env(effect, arm, body, *stage, scope, env);
-                    out.union(self.expression(&arm.body, scope, &local));
+                for (arm, arm_env) in arms.iter().zip(&arm_envs) {
+                    out.union(self.expression(&arm.body, scope, arm_env));
                 }
                 if let Some(clause) = return_clause {
                     let callee = self.callable(clause, scope, env).unwrap_or(Callable::Unknown);
-                    out.union(self.invoke_with_values(callee, &[self.value(body, scope, &local)]));
+                    let summary = match callee {
+                        Callable::Known(known) if known.summary.parameter_uses.is_empty() => {
+                            known.summary
+                        }
+                        callee => self.invoke_with_values(callee, &[self.value(body, scope, &local)]),
+                    };
+                    out.union(summary);
                 }
                 // Cleanup runs outside this activation, so its requirements
                 // belong to the enclosing row ([EFFECTS-FINALIZATION]).
