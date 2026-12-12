@@ -25,6 +25,7 @@ handlers obey the same request options ([LLM-TOKENIZER], [LLM-WEIGHTS-MAPPED]).
 """
 
 from qwen import Qwen3_5Cache, Qwen3_5Gguf, Qwen3_5Model, Qwen3_5Vocab
+from qwen_server import Bounded
 from qwen_server import Inference
 from qwen_server import Lists
 from qwen_server import Sampler
@@ -35,6 +36,8 @@ __all__ = ["CHECKPOINTS", "Mark", "State", "Session", "Real", "open"]
 
 CHECKPOINTS = 4
 """How many prompt checkpoints a session keeps behind its live cache."""
+ENCODE_BUDGET_MS = 60000
+STEP_BUDGET_MS = 300000
 
 
 class Mark:
@@ -77,16 +80,16 @@ class Real:
     """The `Generator` handler over a `Session`."""
 
     def encode(session, text):
-        return typed(Qwen3_5Vocab.ids_of(session.tok, text))
+        return andThen(Channel(1), lambda ch: Bounded.finishResult(ch, spawn(lambda: send(ch, Bounded.pack(Bounded.attemptResult("encode", lambda: typed(Qwen3_5Vocab.ids_of(session.tok, text))))), deadline=ENCODE_BUDGET_MS), ENCODE_BUDGET_MS, "encode timed out"))
 
     def decode(session, token):
-        return typed(qwen_decode(session.tok, [token], False))
+        return andThen(Channel(1), lambda ch: Bounded.finishResult(ch, spawn(lambda: send(ch, Bounded.pack(Bounded.attemptResult("decode", lambda: typed(qwen_decode(session.tok, [token], False))))), deadline=ENCODE_BUDGET_MS), ENCODE_BUDGET_MS, "decode timed out"))
 
     def eos(session):
         return session.eos
 
     def step(session, history, sampling):
-        return typed(exchanged(session, recv(session.slot), history, sampling))
+        return andThen(Channel(1), lambda ch: Bounded.finishResult(ch, spawn(lambda: send(ch, Bounded.pack(Bounded.attemptResult("step", lambda: typed(exchanged(session, recv(session.slot), history, sampling))))), deadline=STEP_BUDGET_MS), STEP_BUDGET_MS, "step timed out"))
 
 
 def typed(result):

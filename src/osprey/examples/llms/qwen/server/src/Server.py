@@ -14,14 +14,19 @@ the `Generator` effect: a GGUF path installs `RealModel.Real` over the mapped
 weights, and a file that is missing or invalid ends startup with its error
 instead of serving anything; no route knows which handler answers it.
 """
+from qwen_server import Bounded
 from qwen_server import Numeric
 from qwen_server import RealModel
 from qwen_server import Routes
 from qwen_server import TableModel
+from qwen_server import Wire
 
 DEFAULT_PORT = 11435
 LOOPBACK = "127.0.0.1"
 LIFETIME = 86400000
+REQUEST_BUDGET_MS = 300000
+JSON_MEDIA_TYPE = "application/json"
+TIMEOUT_BODY = "{\"error\":\"request timed out\"}"
 
 
 def read_line():
@@ -61,20 +66,41 @@ def serve(server, weights):
 
 def served(server, weights):
     """The fixture table, or the real weights at `weights`; a model that cannot load ends startup."""
-    if weights == "":
-        match TableModel.installed():
-            case Success(value=model):
-                with TableModel.Table:
-                    return listen(server, model, "fixture table")
-            case Failure(error=message):
-                return refused(message)
-    else:
-        match RealModel.open(weights):
-            case Success(value=session):
-                with RealModel.Real:
-                    return listen(server, session, weights)
-            case Failure(error=message):
-                return refused(message)
+    return serve_table(server) if weights == "" else serve_real(server, weights)
+
+
+def await_spawned(ch, _worker):
+    return Bounded.awaitChannel(ch, REQUEST_BUDGET_MS, timeout_reply())
+
+
+def channel_error():
+    return Wire.text_reply(500, "request channel failed")
+
+
+def serve_table(server):
+    match TableModel.installed():
+        case Failure(error=message):
+            return refused(message)
+        case Success(value=model):
+            print("serving fixture table")
+            on_request = lambda method, url, _headers, body: unwrap_or(
+                andThen(Channel(1), lambda ch: Success(value=await_spawned(ch, spawn(lambda: send(ch, TableModel.Table(lambda: attempted_dispatch(model, method, url, body))), deadline=REQUEST_BUDGET_MS)))),
+                channel_error(),
+            )
+            return hold_listener(server, httpListen(server, on_request))
+
+
+def serve_real(server, weights):
+    match RealModel.open(weights):
+        case Failure(error=message):
+            return refused(message)
+        case Success(value=session):
+            print(f"serving {weights}")
+            on_request = lambda method, url, _headers, body: unwrap_or(
+                andThen(Channel(1), lambda ch: Success(value=await_spawned(ch, spawn(lambda: send(ch, RealModel.Real(lambda: attempted_dispatch(session, method, url, body))), deadline=REQUEST_BUDGET_MS)))),
+                channel_error(),
+            )
+            return hold_listener(server, httpListen(server, on_request))
 
 
 def refused(message):
@@ -82,10 +108,20 @@ def refused(message):
     return 1
 
 
-def listen(server, model, served_from):
-    """Start the listener over `model` and hold the fiber the runtime's loop runs on."""
-    print(f"serving {served_from}")
-    match httpListen(server, lambda method, url, _headers, body: Routes.dispatch(method, url, body, model)):
+def attempted_dispatch(model, method, url, body):
+    match attempt(lambda: Routes.dispatch(method, url, body, model)):
+        case Success(value=reply):
+            return reply
+        case Failure(error=fault):
+            return Wire.failed(500, f"arithmetic fault: {toString(fault)}")
+
+
+def timeout_reply():
+    return Wire.reply(504, JSON_MEDIA_TYPE, TIMEOUT_BODY)
+
+
+def hold_listener(server, started):
+    match started:
         case Success():
             sleep(LIFETIME)
             return stopped(server)
