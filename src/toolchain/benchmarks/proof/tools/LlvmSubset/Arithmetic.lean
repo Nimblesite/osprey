@@ -100,7 +100,7 @@ theorem subPrefix_eq_sub (bits a b partialDiff : Nat)
     subPrefix bits a b partialDiff = a - b := by
   induction bits generalizing partialDiff with
   | zero =>
-    simp at low high
+    rw [Nat.pow_zero, Nat.mul_one] at low high
     exact Nat.le_antisymm low (Nat.le_of_lt_succ high)
   | succ bit ih =>
     have lowEven : (partialDiff * 2) * 2 ^ bit ≤ a - b := by
@@ -112,7 +112,7 @@ theorem subPrefix_eq_sub (bits a b partialDiff : Nat)
         rw [Nat.add_mul, Nat.one_mul, Nat.add_assoc]
       exact twice ▸ high
     unfold subPrefix
-    simp only [forceNat_eq]
+    rw [forceNat_eq, forceNat_eq]
     split
     next fits =>
       have hle : b + (partialDiff * 2 + 1) * 2 ^ bit ≤ a := Nat.le_of_ble_eq_true fits

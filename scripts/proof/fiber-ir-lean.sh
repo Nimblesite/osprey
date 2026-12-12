@@ -49,7 +49,7 @@ export_and_replay() {
   LEAN_PATH="$out/emitted:$lean_path" "$exporter" EmittedFiberLifetime -- "EmittedFiberLifetime.$name" > "$out/emitted/$name.ndjson"
   replay "$name.ndjson" "EmittedFiberLifetime.$name" "$axioms" "$out/emitted"
 }
-for name in hold release_last release_more release_null release_last_is_step hold_is_step; do spawn export_and_replay "$name" "none"; done
+for name in hold hold_raw release_raw split_release release_last release_more release_null release_last_is_step hold_is_step; do spawn export_and_replay "$name" "none"; done
 spawn export_and_replay release_more_is_step "propext"
 await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach its
@@ -75,6 +75,6 @@ reject() {
 }
 # A release that counts up never frees; one that frees unless it is the last
 # frees under the other holders; a hold that overwrites the count loses them.
-reject leak 's/atomicrmw sub /atomicrmw add /' release_last release_more
-reject early-free 's/icmp eq i64 (%[0-9]+), 1$/icmp ne i64 \1, 1/' release_last release_more
-reject lost-hold 's/atomicrmw add /atomicrmw xchg /' hold
+reject leak 's/atomicrmw sub /atomicrmw add /' release_last split_release
+reject early-free 's/icmp eq i64 (%[0-9]+), 1$/icmp ne i64 \1, 1/' release_last split_release
+reject lost-hold 's/atomicrmw add /atomicrmw xchg /' hold hold_raw
