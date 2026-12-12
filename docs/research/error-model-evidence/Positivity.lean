@@ -54,9 +54,11 @@ def atoms : Ty → List Atom
   | .app h a => atoms h ++ atoms a
 
 /-- A type argument is negative when its head uses some parameter negatively, judged by
-the previous approximation `prev`. Unknown heads are treated as negative. -/
+the previous approximation `prev`. A head applied to earlier arguments (`Map<K, V>`) is
+judged by its declaration; any other head is treated as negative. -/
 def headNeg (env : Env) (prev : Ty → List Atom) : Ty → Bool
   | .ref n => (fields env n).any fun t => (prev t).any Atom.isPar
+  | .app h _ => headNeg env prev h
   | _ => true
 
 /-- One step of the negative-occurrence analysis: everything left of an arrow, plus
@@ -103,6 +105,19 @@ def callCarriesDiv (env : Env) (named : Bool) (callee : Ty) : Bool :=
     | .name n => nonPositive env n
     | .par _ => false
 
+/-- Substitutes a generic function's instantiation for its type parameters. -/
+def inst (args : List Ty) : Ty → Ty
+  | .base => .base
+  | .ref n => .ref n
+  | .par i => args.getD i .base
+  | .arrow d c => .arrow (inst args d) (inst args c)
+  | .app h a => .app (inst args h) (inst args a)
+
+/-- The rule after instantiation: a value call inside a generic function carries `div` at
+every call site whose instantiation makes the callee's type mention a non-positive type. -/
+def instCallCarriesDiv (env : Env) (named : Bool) (args : List Ty) (callee : Ty) : Bool :=
+  callCarriesDiv env named (inst args callee)
+
 /-! Rejected examples. -/
 
 /-- `type Fix = Roll { u: fn(Fix) -> int }` -/
@@ -123,6 +138,18 @@ def aliasEnv : Env := [[.arrow (.ref 1) .base], [.ref 0]]
 theorem alias_knot_rejected : nonPositive aliasEnv 1 = true := rfl
 
 theorem alias_itself_rejected : nonPositive aliasEnv 0 = true := rfl
+
+/-- Pi8's bypass: `fn app<T>(h: fn(T) -> int, x: T) = h(x)` called as `app(u, f)` with
+`T := Fix`. Judged generically the callee `fn(T) -> int` mentions no declared type, but
+at the instantiation the call is the knot's value call. -/
+theorem generic_value_call_judged_generically_misses :
+    callCarriesDiv fixEnv false (.arrow (.par 0) .base) = false := rfl
+
+theorem generic_value_call_at_fix_carries_div :
+    instCallCarriesDiv fixEnv false [.ref 0] (.arrow (.par 0) .base) = true := rfl
+
+theorem generic_value_call_at_int_total :
+    instCallCarriesDiv fixEnv false [.base] (.arrow (.par 0) .base) = false := rfl
 
 /-- `type A = A1 { b: B }` (index 0) with `type B = B1 { g: fn(A) -> int }` (index 1). -/
 def mutualEnv : Env := [[.ref 1], [.arrow (.ref 0) .base]]
@@ -146,6 +173,20 @@ def treeEnv : Env := [[.par 0, .app (.ref 0) (.par 0)], [.app (.ref 0) (.ref 1)]
 theorem tree_accepted : nonPositive treeEnv 1 = false := rfl
 
 theorem list_accepted : nonPositive treeEnv 0 = false := rfl
+
+/-- A two-argument head: `type Map<K, V> = Empty | Entry { key: K, value: V, rest: Map<K, V> }`
+(index 0) with `type Forest = Forest { trees: Map<int, Forest> }` (index 1). -/
+def mapEnv : Env :=
+  [[.par 0, .par 1, .app (.app (.ref 0) (.par 0)) (.par 1)],
+   [.app (.app (.ref 0) .base) (.ref 1)]]
+
+theorem two_argument_head_accepted : nonPositive mapEnv 1 = false := rfl
+
+/-- The same two-argument head over a negative parameter still rejects:
+`type Pair<A, B> = P { f: fn(B) -> A }` (index 0) with `type W = W1 { p: Pair<int, W> }`. -/
+def pairEnv : Env := [[.arrow (.par 1) (.par 0)], [.app (.app (.ref 0) .base) (.ref 1)]]
+
+theorem two_argument_negative_rejected : nonPositive pairEnv 1 = true := rfl
 
 /-- `type Cb = Cb { on: fn(int) -> Cb }`: the type appears only right of the arrow. -/
 def cbEnv : Env := [[.arrow .base (.ref 0)]]
@@ -187,6 +228,22 @@ theorem ranked_chain_bounded (step : Nat → Nat → Bool) (rank : Nat → Nat)
   | b :: rest, a, ⟨edge, tail⟩ =>
     Nat.succ_le_of_lt
       (Nat.lt_of_le_of_lt (ranked_chain_bounded step rank lowers rest b tail) (lowers a b edge))
+
+/-- The link to the rule: when every call the checker leaves without `div` lowers a rank
+(named calls by the acyclic call graph, value calls by positive type depth), every chain of
+such calls is bounded. Calls flagged `div` are exactly the ones left out, among them the
+knot's self edge (`fix_value_call_carries_div`). -/
+theorem total_calls_bounded (edge carriesDiv : Nat → Nat → Bool) (rank : Nat → Nat)
+    (lowers : ∀ a b, edge a b = true → carriesDiv a b = false → rank b < rank a) :
+    ∀ (rest : List Nat) (a : Nat),
+      Chain (fun x y => edge x y && !carriesDiv x y) (a :: rest) → rest.length ≤ rank a :=
+  ranked_chain_bounded _ rank fun a b h => by
+    revert h
+    cases he : edge a b <;> cases hd : carriesDiv a b <;> intro h
+    · exact absurd h (by decide)
+    · exact absurd h (by decide)
+    · exact lowers a b he hd
+    · exact absurd h (by decide)
 
 /-- The knot's self edge admits no rank, so no termination measure covers it. -/
 theorem self_edge_has_no_rank (step : Nat → Nat → Bool) (rank : Nat → Nat) (a : Nat)
