@@ -233,15 +233,16 @@ static int32_t launch_chunks(OspreyGpuDispatch *dispatch, void *out, int64_t cou
     int status = settled(osprey_gpu_device_dispatch(dispatch), out);
     if (status < 0) return failed_launch(dispatch->kernel, osp_io_error());
     if (status == 0) return 0;
-    if (*fault != OSPREY_GPU_NO_FAULT)
-      return failed_launch(dispatch->kernel, fault_message(*fault & UINT32_C(3)));
+    if (*fault != OSPREY_GPU_NO_FAULT) {
+      uint32_t kind = *fault & UINT32_C(3);
+      return failed_launch(dispatch->kernel, fault_message(kind)) - (int32_t)kind;
+    }
     base += lanes;
     if (base == count) return status;
   }
 }
 
-// A compiled kernel's launch site [GPU-BACKEND-DEVICE]: 1 when the device ran
-// the kernel, 0 when the host loop must run, -1 with a recorded failure. A map runs one thread per
+// A compiled kernel's launch site [GPU-BACKEND-DEVICE]. A map runs one thread per
 // element into `out`, a buffer left on the device [GPU-BUFFER-RESIDENT]; a
 // fold runs one thread over `count` elements seeded from and reducing into
 // `acc`, the host's accumulator. `may_fault` controls fault readback, so total

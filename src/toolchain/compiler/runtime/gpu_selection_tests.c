@@ -360,22 +360,22 @@ static int32_t device_failure_on_launch(void) {
 }
 
 // [FAILURE-EXPLICIT] [GPU-DEVICE-FAULT] A recorded device fault, a refused
-// decline and a dispatch failure are failures the caller handles: -1 with the
-// reason on the io_error channel, never an abort. The same launch works again
-// once the device recovers, so a failure leaves nothing to retry behind.
+// decline and a dispatch failure are handled by the caller. Arithmetic kinds
+// keep distinct statuses; a malformed word is a backend failure. The same
+// launch works again once the device recovers.
 static void handled_device_faults(void) {
-  static const struct { uint32_t code; const char *reason; } faults[] = {
-    {OSPREY_GPU_FAULT_DIVIDE_BY_ZERO, "division by zero"},
-    {OSPREY_GPU_FAULT_REMAINDER_BY_ZERO, "remainder by zero"},
-    {OSPREY_GPU_FAULT_OVERFLOW, "integer overflow"},
-    {4, "unknown fault"},
+  static const struct { uint32_t code; int32_t status; const char *reason; } faults[] = {
+    {OSPREY_GPU_FAULT_DIVIDE_BY_ZERO, -3, "division by zero"},
+    {OSPREY_GPU_FAULT_REMAINDER_BY_ZERO, -4, "remainder by zero"},
+    {OSPREY_GPU_FAULT_OVERFLOW, -2, "integer overflow"},
+    {4, -1, "unknown fault"},
   };
   void *out = osprey_gpu_alloc(1, 8);
   assert(out && osprey_gpu_len(out) == 1);
   for (size_t i = 0; i < sizeof faults / sizeof faults[0]; i++) {
     injected_fault = faults[i].code;
     osp_io_error_clear();
-    assert(launch(out, "", NULL) == -1);
+    assert(launch(out, "", NULL) == faults[i].status);
     const char *error = osp_io_error();
     assert(error && strstr(error, "kernel: osprey_kernel_1") && strstr(error, faults[i].reason));
     injected_fault = OSPREY_GPU_NO_FAULT;
@@ -391,7 +391,7 @@ static void stops_at_first_faulted_chunk(void) {
   injected_fault = OSPREY_GPU_FAULT_REMAINDER_BY_ZERO;
   unsigned before = dispatches;
   assert(osprey_gpu_launch("osprey_kernel_1", FAULTING_KERNEL, "", NULL,
-                          NULL, NULL, out, NULL, 2 * chunk + 1, 1) == -1);
+                          NULL, NULL, out, NULL, 2 * chunk + 1, 1) == -4);
   assert(dispatches == before + 2 && last_chunk_base == (uint64_t)chunk);
   assert(last_chunk_lanes == (uint64_t)chunk && last_threads == (uint64_t)chunk);
   assert(strstr(osp_io_error(), "remainder by zero"));
@@ -466,7 +466,8 @@ int main(void) {
   select_mode("metal");
   quant_product_forms();
   mapped_input_and_refused_product();
-  fails(faulting_launch(), "kernel: osprey_kernel_1: integer overflow");
+  assert(faulting_launch() == -2);
+  assert(strstr(osp_io_error(), "kernel: osprey_kernel_1: integer overflow"));
   fails(declined_on_device(), "gpuScan over a kernel the device cannot run; a selected device cannot run it");
   fails(too_many_uniforms(), "too many kernel arguments");
   fails(device_failure_on_launch(), "kernel: osprey_kernel_1:");

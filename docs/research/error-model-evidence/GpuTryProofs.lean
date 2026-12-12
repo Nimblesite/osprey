@@ -35,6 +35,22 @@ def ArithKind.code : ArithKind → Nat
   | .divideByZero => 2
   | .remainderByZero => 3
 
+/-- The `osprey_gpu_launch` error status retains the packed word's kind. -/
+def launchArithStatus (kind : ArithKind) : Int := -1 - Int.ofNat kind.code
+
+def launchArithKind : Int → Option ArithKind
+  | -2 => some .overflow
+  | -3 => some .divideByZero
+  | -4 => some .remainderByZero
+  | _ => none
+
+theorem launch_status_preserves_arith_kind (kind : ArithKind) :
+    launchArithKind (launchArithStatus kind) = some kind := by
+  cases kind <;> rfl
+
+theorem launch_status_disjoint_from_success_and_backend_failure :
+    (launchArithKind 0, launchArithKind 1, launchArithKind (-1)) = (none, none, none) := rfl
+
 theorem ArithKind.code_bounds (k : ArithKind) : 1 ≤ k.code ∧ k.code ≤ 3 := by
   cases k <;> decide
 

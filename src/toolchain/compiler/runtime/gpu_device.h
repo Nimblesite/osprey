@@ -2,6 +2,8 @@
 #define OSPREY_GPU_DEVICE_H
 #include <stdint.h>
 
+// 0 selects host, 1 completes on device, -1 reports a backend failure.
+// A device arithmetic fault returns -1 minus its OSPREY_GPU_FAULT_* kind.
 int32_t osprey_gpu_launch(const char *kernel, const char *source, const char *kinds,
                           const int64_t *uniforms, void *in0, void *in1, void *out,
                           int64_t *acc, int64_t count, int32_t may_fault);
