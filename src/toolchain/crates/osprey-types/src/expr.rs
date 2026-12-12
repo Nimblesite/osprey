@@ -260,6 +260,7 @@ impl Checker {
         );
         self.push_assign(&element_ty, &value_ty);
         self.reject_result_channel(&value_ty, "handle the Result before sending");
+        self.reject_sent_capabilities(value, env);
         Type::unit()
     }
 

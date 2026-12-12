@@ -228,6 +228,7 @@ impl Checker {
         self.expr_position = pos.or(outer_position);
         let reported = self.errors.len();
         let body_ty = self.infer_expr(body, &local);
+        let returned_capability = self.value_carries_capability(body, &local);
         self.settle_located(reported);
         // Release the body's snapshot before publishing into the parent scope.
         drop(local);
@@ -237,7 +238,7 @@ impl Checker {
         self.handler_scopes
             .truncate(self.handler_scopes.len().saturating_sub(pushed));
         self.unify_or_err(&ret, &body_ty, &format!("In the body of `{name}`"), pos);
-        self.note_function_return(name, &ret, pos);
+        self.note_function_return(name, &ret, returned_capability, pos);
         // Generalize the now-constrained signature so later call sites can use
         // the function polymorphically (HM let-generalization for top-level fns).
         // Remove the function's own monomorphic entry first, else its signature

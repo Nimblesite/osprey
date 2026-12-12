@@ -1,1 +1,2 @@
+12:4: The capability `audit` escapes the `handle` that binds it in that handle's value. Return a plain value, and use `audit` only inside its `handle`.
 15:3: Nothing handles `Log@9:4.write` at program entry. Put the code that performs it inside a handler for `Log@9:4` with an arm for `write`.

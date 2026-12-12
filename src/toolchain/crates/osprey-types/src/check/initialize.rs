@@ -47,7 +47,7 @@ impl Checker {
             resume_ctx: Vec::new(),
             sanctioned_region: None,
             escapes: Vec::new(),
-            capability_carriers: HashSet::new(),
+            extern_fns: HashSet::new(),
             handler_scopes: Vec::new(),
             perform_tys: Vec::new(),
             perform_actual_tys: Vec::new(),

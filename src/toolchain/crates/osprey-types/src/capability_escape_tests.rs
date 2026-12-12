@@ -1,0 +1,214 @@
+//! [EFFECTS-INSTANCE] Second-class capability escape, lexical carrier scoping,
+//! shadowing, assignment, channel send, C callback, spawn and return tests.
+use crate::testutil::{bad, ok};
+
+const FAIL_EFFECT: &str = "effect Fail { die: fn(string) -> int }\n";
+
+fn assert_escape(source: &str, capability: &str, line: u32, site_word: &str) {
+    let errors = bad(source);
+    let found = errors.iter().find(|error| {
+        error.message.contains(&format!("`{capability}`")) && error.message.contains(site_word)
+    });
+    let Some(error) = found else {
+        panic!(
+            "expected `{capability}` / `{site_word}` escape error in:\n{source}\ngot: {errors:?}"
+        );
+    };
+    assert_eq!(
+        error.position.map(|pos| pos.line),
+        Some(line),
+        "wrong escape line for `{capability}` ({site_word}): {error:?}\nsource:\n{source}"
+    );
+}
+
+#[test]
+fn lexical_carriers_do_not_leak_across_scopes_or_shadowing_or_plain_results() {
+    let sibling_scopes = format!(
+        "{FAIL_EFFECT}\
+         fn first() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             let boom = fn() => perform h.die(\"x\")\n\
+             boom()\n\
+         }}\n\
+         fn second() = {{\n\
+             let boom = fn() => 42\n\
+             await(spawn boom())\n\
+         }}\n\
+         fn shadowed() = {{\n\
+             handle Fail as h {{ die _m => 2 }}\n\
+             let boom = fn() => perform h.die(\"x\")\n\
+             let used = boom()\n\
+             let inner = {{\n\
+                 let boom = fn() => 7\n\
+                 await(spawn boom())\n\
+             }}\n\
+             wrapAdd(used, inner)\n\
+         }}\n\
+         fn plainResult() = {{\n\
+             handle Fail as h {{ die _m => 3 }}\n\
+             let n = perform h.die(\"x\")\n\
+             await(spawn wrapAdd(n, 1))\n\
+         }}\n\
+         let total = wrapAdd(wrapAdd(first(), second()), wrapAdd(shadowed(), plainResult()))\n"
+    );
+    ok(&sibling_scopes);
+}
+
+#[test]
+fn capability_storage_by_declaration_or_handler_arm_assignment_reports_source_name() {
+    let mut_carrier = format!(
+        "{FAIL_EFFECT}\
+         fn stash() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             let boom = fn() => perform h.die(\"x\")\n\
+             mut slot = boom\n\
+             slot()\n\
+         }}\n"
+    );
+    assert_escape(&mut_carrier, "h", 5, "`mut`");
+
+    let arm_assign = format!(
+        "{FAIL_EFFECT}\
+         effect Save {{ save: fn() -> Unit }}\n\
+         fn stashInArm() = {{\n\
+             mut stolen = fn() => 0\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             let boom = fn() => perform h.die(\"x\")\n\
+             handle Save {{\n\
+                 save => {{ stolen = boom }}\n\
+             }}\n\
+             perform Save.save()\n\
+             stolen()\n\
+         }}\n"
+    );
+    assert_escape(&arm_assign, "h", 8, "assignment");
+}
+
+#[test]
+fn capability_carrying_closures_cannot_escape_regions_or_functions() {
+    let region_lambda = format!(
+        "{FAIL_EFFECT}\
+         fn makeClosure() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             fn() => perform h.die(\"x\")\n\
+         }}\n"
+    );
+    assert_escape(&region_lambda, "h", 4, "escapes");
+
+    let region_carrier = format!(
+        "{FAIL_EFFECT}\
+         fn makeCarrier() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             let boom = fn() => perform h.die(\"x\")\n\
+             boom\n\
+         }}\n"
+    );
+    assert_escape(&region_carrier, "h", 5, "escapes");
+
+    let fn_closure = format!(
+        "{FAIL_EFFECT}\
+         type Box = {{ run: fn() -> int !Fail }}\n\
+         fn leak(c: instance Fail) = fn() => perform c.die(\"x\")\n\
+         fn leakBox(c: instance Fail) = {{\n\
+             let f = fn() => perform c.die(\"x\")\n\
+             Box {{ run: f }}\n\
+         }}\n"
+    );
+    assert_escape(&fn_closure, "c", 3, "returns");
+    let box_only = format!(
+        "{FAIL_EFFECT}\
+         type Box = {{ run: fn() -> int !Fail }}\n\
+         fn leakBox(c: instance Fail) = {{\n\
+             let f = fn() => perform c.die(\"x\")\n\
+             Box {{ run: f }}\n\
+         }}\n"
+    );
+    assert_escape(&box_only, "c", 5, "returns");
+}
+
+#[test]
+fn spawn_channel_send_and_c_callbacks_reject_capabilities_at_escape_site() {
+    let spawn_direct = format!(
+        "{FAIL_EFFECT}\
+         fn detach() = {{\n\
+             handle Fail as h {{ die _m => 5 }}\n\
+             await(spawn perform h.die(\"x\"))\n\
+         }}\n"
+    );
+    assert_escape(&spawn_direct, "h", 4, "`spawn`");
+
+    let spawn_carrier = format!(
+        "{FAIL_EFFECT}\
+         fn detachCarrier() = {{\n\
+             handle Fail as h {{ die _m => 5 }}\n\
+             let boom = fn() => perform h.die(\"x\")\n\
+             await(spawn boom())\n\
+         }}\n"
+    );
+    assert_escape(&spawn_carrier, "h", 5, "`spawn`");
+
+    let send_carrier = format!(
+        "{FAIL_EFFECT}\
+         fn sendCarrier() = match Channel(1) {{\n\
+             Success {{ value: ch }} => {{\n\
+                 handle Fail as h {{ die _m => 1 }}\n\
+                 let boom = fn() => perform h.die(\"x\")\n\
+                 send(ch, boom)\n\
+             }}\n\
+             Failure {{ error: _ }} => {{}}\n\
+         }}\n"
+    );
+    assert_escape(&send_carrier, "h", 6, "`send`");
+
+    let extern_cb = format!(
+        "{FAIL_EFFECT}\
+         extern fn run_cb(cb: fn(int) -> int) -> int\n\
+         fn toC() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             let boom = fn(_n) => perform h.die(\"x\")\n\
+             run_cb(boom)\n\
+         }}\n"
+    );
+    assert_escape(&extern_cb, "h", 6, "C callback");
+
+    let builtin_cb = format!(
+        "{FAIL_EFFECT}\
+         fn toProcess() = {{\n\
+             handle Fail as h {{ die _m => 1 }}\n\
+             let cb = fn(_p, _k, _d) => {{ let _ = perform h.die(\"x\") }}\n\
+             spawnProcess(\"echo hi\", cb)\n\
+         }}\n"
+    );
+    assert_escape(&builtin_cb, "h", 5, "C callback");
+
+    let select_send = format!(
+        "{FAIL_EFFECT}\
+         fn selectSend() = match Channel(1) {{\n\
+             Success {{ value: ch }} => {{\n\
+                 handle Fail as h {{ die _m => 1 }}\n\
+                 let boom = fn() => perform h.die(\"x\")\n\
+                 select {{ send(ch, boom) => 0 }}\n\
+             }}\n\
+             Failure {{ error: _ }} => 0\n\
+         }}\n"
+    );
+    assert_escape(&select_send, "h", 6, "`send`");
+}
+
+#[test]
+fn ml_flavor_enforces_capability_escape_rules_with_source_names() {
+    let source = r#"effect Fail
+    die : string => int
+makeClosure () =
+    handle Fail as h
+        die _m => 1
+    \() => perform h.die "x"
+"#;
+    let errors = crate::testutil::typecheck(osprey_syntax::Flavor::Ml, source);
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.message.contains("`h`") && e.message.contains("escapes")),
+        "{errors:?}"
+    );
+}

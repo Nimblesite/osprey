@@ -250,9 +250,8 @@ pub(crate) struct Checker {
     pub(crate) sanctioned_region: Option<String>,
     /// Values that must not hold a capability, checked once resolved.
     pub(crate) escapes: Vec<crate::capability_escape::EscapeSite>,
-    /// `let` bindings whose value names a capability, such as a closure that
-    /// performs on one: second-class like the capability itself.
-    pub(crate) capability_carriers: HashSet<String>,
+    /// Declared `extern fn` names, used to reject capability-carrying C callbacks.
+    pub(crate) extern_fns: HashSet<String>,
     /// Stack of in-scope effect instantiations — one entry per enclosing
     /// `handle` body or declared effect-row entry — resolved innermost-first
     /// by `perform` sites, matching the runtime's innermost-wins handler

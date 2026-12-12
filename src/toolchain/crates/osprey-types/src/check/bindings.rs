@@ -15,7 +15,7 @@ impl Checker {
         pos: Option<Position>,
     ) {
         let value_ty = self.infer_expr(value, env);
-        self.note_binding(name, value, mutable, env, pos);
+        let carried = self.note_binding(name, value, mutable, env, pos);
         let binding_ty = if let Some(te) = ty {
             let binder = self.current_fn_typarams.clone();
             let annotated = self.annotation_type(te, &binder, te.position.or(pos));
@@ -64,6 +64,9 @@ impl Checker {
             env.insert_mutable(name, scheme);
         } else {
             env.insert(name, scheme);
+        }
+        if let Some(capability) = carried {
+            env.set_carrier(name, capability);
         }
     }
 
@@ -141,6 +144,7 @@ impl Checker {
         pos: Option<Position>,
     ) {
         let value_ty = self.infer_expr(value, env);
+        self.note_assignment(name, value, env, pos);
         match env.get(name).cloned() {
             Some(scheme) => {
                 if !env.is_mutable(name) {
