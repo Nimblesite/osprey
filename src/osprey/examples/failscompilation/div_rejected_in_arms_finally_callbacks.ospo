@@ -11,7 +11,8 @@
 // `<=` and `drift` steps a float. `bounce` steps up and down under two
 // guards, so no single bound holds. `shadowed` and `shadowing` call a local
 // named `wrapAdd`, not the builtin. `Knot::spin` calls itself by path past a
-// local that shadows its name. `size` and `pairs` shrink the same list, and
+// local that shadows its name. `selfApply` ties Landin's knot through `Fix`,
+// recursing with no self-call at all. `size` and `pairs` shrink the same list, and
 // `climb`, `fall` and `flipped` step toward a fixed bound under `<`, `0 < n`
 // and the false arm of `>=`, and `Wrap::total` calls a different `total`, so
 // `Measure` is accepted.
@@ -34,6 +35,7 @@ effect Loop {
     shadowing: fn(int) -> int
     hiding_step: fn(int) -> int
     knotting: fn(int) -> int
+    tying: fn(int) -> int
 }
 effect Measure {
     measure: fn(List<int>) -> int
@@ -119,6 +121,12 @@ fn shadowing(n: int) -> int = {
     }
 }
 
+type Fix = Roll { u: fn(Fix) -> int }
+
+fn selfApply(x: Fix) -> int = match x {
+    Roll { u } => u(x)
+}
+
 module Knot {
     export fn spin(x: int) -> int = {
         let spin = 0
@@ -179,6 +187,7 @@ fn main() = {
         shadowing n => shadowed(n, |a: int, b: int| => a)
         hiding_step n => shadowing(n)
         knotting n => Knot::spin(n)
+        tying n => selfApply(Roll { u: selfApply })
     }
     handle Measure {
         measure items => size(items)
@@ -188,5 +197,5 @@ fn main() = {
         flipping n => flipped(n, 3)
         wrapping n => Wrap::total(n)
     }
-    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)}")
+    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Loop.tying(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)}")
 }

@@ -69,6 +69,7 @@ mod reachability;
 pub(crate) use data_shapes::data_types;
 mod recursion;
 mod bounded;
+mod invocation_depth;
 mod termination;
 mod scope_values;
 mod worklist;
