@@ -1447,11 +1447,14 @@ impl Lowerer<'_> {
     }
 
     fn lower_attempt(&mut self, args: &[DartArg], pos: Position) -> Expr {
-        match args {
-            [DartArg { name: None, value }] => {
-                crate::desugar::arithmetic_attempt(self.lower_expr(value), pos)
-            }
-            _ => self.unlowered("attempt without one zero-argument function", pos),
+        if let [DartArg { name: None, value }] = args {
+            crate::desugar::arithmetic_attempt(self.lower_expr(value), pos)
+        } else {
+            self.errors.push(crate::SyntaxError {
+                message: crate::desugar::ATTEMPT_ARITY_MESSAGE.to_owned(),
+                position: pos,
+            });
+            unit_expr()
         }
     }
 

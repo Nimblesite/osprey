@@ -222,6 +222,63 @@ fn attempt_reuses_the_try_handler_in_each_thunk_surface() {
     assert!(shadowed.errors.is_empty(), "{:?}", shadowed.errors);
 }
 
+#[test]
+fn attempt_arity_errors_use_uniform_issue_and_remedy_across_flavors() {
+    let expected =
+        "`attempt` expects one zero-argument function. Pass a single thunk to `attempt`.";
+    for (flavor, source, line) in [
+        (Flavor::Python, "x = 1\noutcome = attempt()\n", 2),
+        (
+            Flavor::Python,
+            "outcome = attempt(lambda: 1, lambda: 2)\n",
+            1,
+        ),
+        (Flavor::Python, "outcome = attempt(work=lambda: 1)\n", 1),
+        (
+            Flavor::TypeScript,
+            "const x = 1;\nconst outcome = attempt();\n",
+            2,
+        ),
+        (
+            Flavor::TypeScript,
+            "const outcome = attempt(() => 1, () => 2);\n",
+            1,
+        ),
+        (
+            Flavor::Dart,
+            "void main() {\n  final outcome = attempt();\n}\n",
+            2,
+        ),
+        (
+            Flavor::Dart,
+            "void main() {\n  final outcome = attempt(() => 1, () => 2);\n}\n",
+            2,
+        ),
+        (
+            Flavor::Dart,
+            "void main() {\n  final outcome = attempt(work: () => 1);\n}\n",
+            2,
+        ),
+    ] {
+        let parsed = parse_program_with_flavor(source, flavor);
+        let [error] = parsed.errors.as_slice() else {
+            panic!("{flavor:?} {source}: {:?}", parsed.errors);
+        };
+        assert_eq!(error.message, expected, "{flavor:?} {source}");
+        assert_eq!(error.position.line, line, "{flavor:?} {source}");
+    }
+}
+
+#[test]
+fn try_block_form_matches_between_default_and_ml() {
+    let default = "let outcome = try {\n    let y = 1 + 2\n    y\n}\n";
+    let ml = "outcome =\n    try\n        y = 1 + 2\n        y\n";
+    assert_eq!(
+        canonical(default, Flavor::Default),
+        canonical(ml, Flavor::Ml)
+    );
+}
+
 fn checked_body(source: &str, flavor: Flavor) -> Option<String> {
     use osprey_ast::{Program, Stmt};
     let parsed = parse_program_with_flavor(source, flavor);

@@ -170,6 +170,11 @@ pub(crate) fn arithmetic_try(body: Expr, cleanup: Option<Expr>, position: Positi
     }
 }
 
+/// Uniform issue+remedy diagnostic when `attempt(...)` receives the wrong
+/// arguments in Python, TypeScript or Dart flavors ([ARITH-CHECKED]).
+pub(crate) const ATTEMPT_ARITY_MESSAGE: &str =
+    "`attempt` expects one zero-argument function. Pass a single thunk to `attempt`.";
+
 /// `attempt(work)` runs the thunk under the same sealed handler as `try`.
 pub(crate) fn arithmetic_attempt(work: Expr, position: Position) -> Expr {
     let body = match work {

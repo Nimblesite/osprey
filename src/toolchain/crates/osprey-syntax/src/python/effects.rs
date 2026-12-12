@@ -240,10 +240,7 @@ impl Lowerer<'_> {
         let (args, named) = self.arguments(Self::field(node, "arguments")?)?;
         match (<[Expr; 1]>::try_from(args), named.is_empty()) {
             (Ok([work]), true) => Ok(crate::desugar::arithmetic_attempt(work, position(node))),
-            _ => Err(Self::error(
-                node,
-                "Pass one zero-argument function to `attempt`.",
-            )),
+            _ => Err(Self::error(node, crate::desugar::ATTEMPT_ARITY_MESSAGE)),
         }
     }
 

@@ -67,7 +67,7 @@ impl Lowerer<'_> {
 
     fn attempt(&mut self, call: &CallExpression<'_>) -> Result<Expr> {
         let Ok([work]) = <[Expr; 1]>::try_from(self.arguments(&call.arguments)?) else {
-            return Err(self.error(call.span, "Pass one zero-argument function to `attempt`."));
+            return Err(self.error(call.span, crate::desugar::ATTEMPT_ARITY_MESSAGE));
         };
         Ok(crate::desugar::arithmetic_attempt(work, self.at(call.span)))
     }
