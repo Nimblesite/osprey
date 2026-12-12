@@ -69,13 +69,6 @@ impl CheckedProgram {
             .result_warnings
     }
 
-    /// Read the source's unused symbols after its effects have been proved,
-    /// reusing the source solve directly when available ([ANALYZER-PERF-BASELINE]).
-    #[must_use]
-    pub fn unused_symbols(&self) -> Vec<crate::UnusedSymbol> {
-        self.unused_symbols_for(&|_| false)
-    }
-
     /// Unused bindings, exempting exported file-scope names in an assembled project.
     #[must_use]
     pub fn unused_symbols_for(&self, contract: &dyn Fn(&str) -> bool) -> Vec<crate::UnusedSymbol> {
