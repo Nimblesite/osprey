@@ -44,7 +44,7 @@ Check two different lane faults in both orders on host and device, `Success(Fail
 
 ### Recursion termination [ERR-DEADLINE] (proposed, awaiting 3/3)
 
-[ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) gives `div` to recursion whose termination the checker cannot establish. The checker establishes it by structural descent only (Abel and Altenkirch, JFP 2002; Koka's `div` inference, Leijen, MSFP 2014). A function on a reference cycle by itself terminates when every self-call passes, at some parameter's position, a name that a `match` bound inside a pattern on that parameter or on a part of it. A `let` alias of a tracked name keeps its origin. Any other self-reference is `div`: a call on the parameter itself, on arithmetic such as `n - 1`, a function value naming itself, or mutual recursion. Inside a handler or `select` body tracking stops. The spec text does not change.
+[ERR-DEADLINE](../../specs/language/0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline) gives `div` to recursion whose termination the checker cannot establish. The checker establishes it by structural descent on one fixed parameter (Abel and Altenkirch, JFP 2002; Koka's `div` inference, Leijen, MSFP 2014). A function that is a reference cycle by itself terminates when some parameter position `p` exists such that every self-call passes, at `p`, a name an immutable lexical binding took strictly inside a constructor, record, tuple or list pattern on the parameter at `p` or on a part of it. A `let` alias of such a name keeps its origin. A list rest binder is a strict part only after a nonempty prefix: `[_, ...rest]` descends, `[...rest]` does not. Self-calls anywhere in an arm count. Everything else is `div`: a self-call on the parameter itself or on arithmetic such as `n - 1`, a function value naming itself, any self-reference inside a handler or `select` body, and mutual recursion. Choosing a different decreasing parameter per call is unsound: `ping(true, [1], [])` calls `ping(false, [], [1])` on its left tail, whose false branch calls `ping(true, [1], [])` on its right tail, and the two calls loop (NeonFx and OspreyCodex1 counterexample). The spec text does not change.
 
 ```osprey
 fn size(items: List<int>) -> int = match items {   // accepted: total
@@ -56,9 +56,12 @@ fn countdown(n: int) -> int = match n {             // div: `n - 1` is not a par
     0 => 0
     _ => countdown(n - 1)
 }
+fn again(items: List<int>) -> int = match items {   // div: `[...rest]` is the whole list
+    [...rest] => again(rest)
+}
 ```
 
-A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div`. Check both flavors of [`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo): `spin` in an arm is rejected and `size` in an arm is accepted. Integer descent and mutual recursion stay `div` until a later signed rule adds a measure. The proofs `descending_recursion_terminates`, `whole_parameter_call_never_returns` and the mutant `gap7-whole-call-descends` are in [`GapResolutionProofs.lean`](GapResolutionProofs.lean).
+A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div`. Check both flavors of [`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo): `spin` in an arm is rejected and `size` in an arm is accepted. Integer descent, per-call parameter choice and mutual recursion stay `div` until a later signed rule adds a measure. The model's function has one parameter, so its proofs fix the decreasing slot. The proofs `descending_recursion_terminates`, `whole_parameter_call_never_returns` and the mutant `gap7-whole-call-descends` are in [`GapResolutionProofs.lean`](GapResolutionProofs.lean).
 
 ## Order of work
 
