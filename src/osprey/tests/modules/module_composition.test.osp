@@ -86,8 +86,8 @@ fn resultChannelCase() = checkAll("module Results keep both branches", [
 
 try print("${compute::Adder::apply(1)} ${compute::Scaler::Inner::apply(2)} ${report::Adder::apply("x")} ${compute::Runner::spawned(4)} ${rendered(compute::Runner::checkedSum(compute::Runner::halve(10), 0))}") ?: expectTrue(false)
 
-testCases([
-    { name: "identical simple names keep distinct identities", work: fn() => try linkageIdentityCase() ?: expectTrue(false) },
-    { name: "modules compose with fibers and iterators", work: fn() => try concurrencyAndIterationCase() ?: expectTrue(false) },
-    { name: "module results keep their error channel", work: fn() => try resultChannelCase() ?: expectTrue(false) }
-])
+forEachList([
+    { name: "identical simple names keep distinct identities", work: linkageIdentityCase },
+    { name: "modules compose with fibers and iterators", work: concurrencyAndIterationCase },
+    { name: "module results keep their error channel", work: resultChannelCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

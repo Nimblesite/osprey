@@ -73,10 +73,10 @@ fn receiptInteraction() = {
 
 // Register the catalog lookup interaction.
 
-testCases([
-    { name: "catalogue lookup drives prices and fallbacks", work: fn() => try catalogueInteraction() ?: expectTrue(false) },
+forEachList([
+    { name: "catalogue lookup drives prices and fallbacks", work: catalogueInteraction },
     // Register the pricing-policy interaction.
-    { name: "pricing combines maps, matches, Results and arithmetic", work: fn() => try pricingInteraction() ?: expectTrue(false) },
+    { name: "pricing combines maps, matches, Results and arithmetic", work: pricingInteraction },
     // Register the complete receipt workflow.
-    { name: "receipts compose normalization, totals and pipelines", work: fn() => try receiptInteraction() ?: expectTrue(false) }
-])
+    { name: "receipts compose normalization, totals and pipelines", work: receiptInteraction }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

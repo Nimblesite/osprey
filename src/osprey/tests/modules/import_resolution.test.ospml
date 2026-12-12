@@ -72,8 +72,8 @@ resolutionOrderCase () = checkAll ("resolution prefers the nearest binding", [
 
 try (print "${pack 2} ${bigCrate 1} ${Metric::grams 2} ${U::each} ${cents 3}") ?: expectTrue false
 
-testCases [
-    { name = "member imports bind selected exports", work = \() => try memberImportCase () ?: expectTrue false },
-    { name = "whole-module imports bind a module name", work = \() => try wholeModuleImportCase () ?: expectTrue false },
-    { name = "nearer declarations outrank imported ones", work = \() => try resolutionOrderCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "member imports bind selected exports", work = memberImportCase },
+    { name = "whole-module imports bind a module name", work = wholeModuleImportCase },
+    { name = "nearer declarations outrank imported ones", work = resolutionOrderCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

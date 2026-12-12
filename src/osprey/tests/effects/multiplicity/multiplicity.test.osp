@@ -277,11 +277,11 @@ fn abortLeavesACallbackCase() = checkAll("a generic abort stops the search at th
     firstNamed(["ada", "grace"], "z") == "nobody"
 ])
 
-testCases([
-    { name: "a once arm retrying internally sends exactly one receipt", work: fn() => try retrySendsOneReceiptCase() ?: expectTrue(false) },
-    { name: "a once arm that declines to resume sends no receipt", work: fn() => try declineSendsNoReceiptCase() ?: expectTrue(false) },
-    { name: "one unannotated function serves both multiplicities", work: fn() => try sharedAcrossMultiplicitiesCase() ?: expectTrue(false) },
-    { name: "abort, once, many and replayable stay legal identifiers", work: fn() => try contextualKeywordCase() ?: expectTrue(false) },
-    { name: "an abort arm answers the region from any depth", work: fn() => try abortAbandonsTheRegionCase() ?: expectTrue(false) },
-    { name: "a generic abort leaves a callback at the first hit", work: fn() => try abortLeavesACallbackCase() ?: expectTrue(false) }
-])
+forEachList([
+    { name: "a once arm retrying internally sends exactly one receipt", work: retrySendsOneReceiptCase },
+    { name: "a once arm that declines to resume sends no receipt", work: declineSendsNoReceiptCase },
+    { name: "one unannotated function serves both multiplicities", work: sharedAcrossMultiplicitiesCase },
+    { name: "abort, once, many and replayable stay legal identifiers", work: contextualKeywordCase },
+    { name: "an abort arm answers the region from any depth", work: abortAbandonsTheRegionCase },
+    { name: "a generic abort leaves a callback at the first hit", work: abortLeavesACallbackCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

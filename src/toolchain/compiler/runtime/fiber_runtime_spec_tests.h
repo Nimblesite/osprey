@@ -47,6 +47,29 @@ static void test_timed_channel_waits(void) {
   assert(fiber_set_deterministic_mode(false) == 0);
 }
 
+static int64_t join_blocked_fiber(void *handle) {
+  atomic_store(&deadline_test_live_since, osprey_monotonic_millis());
+  assert(fiber_await(handle) == 0 && fiber_deadline_reached());
+  return 17;
+}
+
+static int64_t receive_before_return(void *channel) { return channel_recv(channel); }
+
+static void test_timed_threaded_await(void) {
+  void *channel = channel_create(1);
+  assert(channel != NULL);
+  void *child = spawn_fiber(receive_before_return, channel);
+  assert(child != NULL);
+  atomic_store(&deadline_test_tick, 20);
+  void *worker = fiber_spawn_env_timed(join_blocked_fiber, child, 0, 15, deadline_failure_value);
+  assert(worker != NULL && fiber_await(worker) == INT64_MIN);
+  assert(atomic_exchange(&deadline_test_live_since, -1) >= 0);
+  atomic_store(&deadline_test_tick, -1);
+  assert(!fiber_done(child));
+  assert(channel_send(channel, 52, 0) == 1);
+  assert(fiber_await(child) == 52);
+}
+
 // (size budget): [CONCURRENCY-SPAWN-AWAIT] (every word, a pointer and a float
 // come back from every await), [CONCURRENCY-YIELD] (every word, in both
 // modes), [CONCURRENCY-SLEEP] (every sign and magnitude), [MEM-FIBER-ISOLATION]

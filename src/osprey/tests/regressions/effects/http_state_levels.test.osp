@@ -132,46 +132,49 @@ mut requests = 0      // Metrics layer  (server runtime)
 mut tasks = ""        // Db layer       (application data)
 mut taskCount = 0     // Db layer
 
-let _ = try {
-    handle Persist {
-        flush snap => {
-            /// Relative, so it lands in the temporary working directory the test run
-            /// gets. What the assertions need is a name no other case writes.
-            /// [BUILTIN-FILE-ERRMSG] [TESTING-CLI-RUN-SCRATCH]
-            let saved = writeFile("osprey_http_state_levels.db", snap)
-            diskBytes = match saved {
-                Success => length(snap)
-                // Say WHY [BUILTIN-FILE-ERRMSG]. Storing a bare -1 here is how a
-                // failed persist reached the assertions as "expected true, got
-                // false", with the operating system's own explanation discarded.
-                Failure { error: message } => {
-                    print("[persist] ${message}")
-                    0 - 1 
+let _ = {
+    let tried = try {
+        handle Persist {
+            flush snap => {
+                /// Relative, so it lands in the temporary working directory the test run
+                /// gets. What the assertions need is a name no other case writes.
+                /// [BUILTIN-FILE-ERRMSG] [TESTING-CLI-RUN-SCRATCH]
+                let saved = writeFile("osprey_http_state_levels.db", snap)
+                diskBytes = match saved {
+                    Success => length(snap)
+                    // Say WHY [BUILTIN-FILE-ERRMSG]. Storing a bare -1 here is how a
+                    // failed persist reached the assertions as "expected true, got
+                    // false", with the operating system's own explanation discarded.
+                    Failure { error: message } => {
+                        print("[persist] ${message}")
+                        0 - 1 
+                    }
                 }
+                diskBytes
             }
-            diskBytes
+            bytes => diskBytes
         }
-        bytes => diskBytes
-    }
-    handle Metrics {
-        hit _p      => { requests = requests + 1  }
-        served     => requests
-    }
-    handle Db {
-        add t => {
-            taskCount = taskCount + 1 
-            tasks = "${tasks}#${toString(taskCount)} ${t}\n"
-            taskCount
+        handle Metrics {
+            hit _p      => { requests = requests + 1  }
+            served     => requests
         }
-        list  => tasks
-        count => taskCount
+        handle Db {
+            add t => {
+                taskCount = taskCount + 1 
+                tasks = "${tasks}#${toString(taskCount)} ${t}\n"
+                taskCount
+            }
+            list  => tasks
+            count => taskCount
+        }
+        handle Log {
+            info m => print("[client] ${m}")
+        }
+        runDemo()
+        0
     }
-    handle Log {
-        info m => print("[client] ${m}")
-    }
-    runDemo()
-    0
-} ?: 0
+    tried ?: 0
+}
 
 // Verifies state mutated through the live server, client, and background fiber.
 

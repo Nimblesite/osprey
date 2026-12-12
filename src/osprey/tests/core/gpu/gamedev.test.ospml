@@ -481,29 +481,29 @@ raggedCaseUploaded (input0, input1, input2, input3) =
         at(stepped, 2, negFp(1)) == negFp(1), gpuLengthIs(swapped, 2), totalIs(swapped, 333), gpuLengthIs(doubled, 5), gpuLengthIs(shortest, 1)
     ])
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
-testCases [
-    { name = "q10 fixed-point scalars and scale kernels truncate toward zero", work = \() => try fixedPointCase () ?: expectTrue false },
-    { name = "vector algebra combines four component buffers", work = \() => try vectorCase () ?: expectTrue false },
-    { name = "octagonal distance estimates length without a root", work = \() => try magnitudeCase () ?: expectTrue false },
-    { name = "particles integrate velocity over ticks", work = \() => try integrationCase () ?: expectTrue false },
-    { name = "semi-implicit euler advances three buffers together", work = \() => try eulerCase () ?: expectTrue false },
-    { name = "drag damps velocity monotonically", work = \() => try dragCase () ?: expectTrue false },
-    { name = "folds build a bounding box and survive an empty world", work = \() => try aabbCase () ?: expectTrue false },
-    { name = "aabb overlap zips four interval buffers", work = \() => try overlapCase () ?: expectTrue false },
-    { name = "circle broadphase combines six buffers", work = \() => try circleCase () ?: expectTrue false },
-    { name = "culling keeps in-range entities in draw order", work = \() => try cullCase () ?: expectTrue false },
-    { name = "damage resolves and survivors compact", work = \() => try damageCase () ?: expectTrue false },
-    { name = "easing and clamping normalize float buffers", work = \() => try easingCase () ?: expectTrue false },
-    { name = "three channel buffers pack, unpack and clamp", work = \() => try packCase () ?: expectTrue false },
-    { name = "alpha blending composites through a coverage buffer", work = \() => try blendCase () ?: expectTrue false },
-    { name = "palette gathers paint magenta where the index misses", work = \() => try paletteCase () ?: expectTrue false },
-    { name = "a strided gather de-interleaves a vertex stream", work = \() => try gatherCase () ?: expectTrue false },
-    { name = "transposing a tile grid twice is the identity", work = \() => try transposeCase () ?: expectTrue false },
-    { name = "an edge-clamped stencil blurs a heightfield", work = \() => try stencilCase () ?: expectTrue false },
-    { name = "scan accumulates a running frame budget", work = \() => try budgetCase () ?: expectTrue false },
-    { name = "every combinator survives an empty world", work = \() => try emptyWorldCase () ?: expectTrue false },
-    { name = "ragged entity streams truncate to the shortest", work = \() => try raggedCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "q10 fixed-point scalars and scale kernels truncate toward zero", work = fixedPointCase },
+    { name = "vector algebra combines four component buffers", work = vectorCase },
+    { name = "octagonal distance estimates length without a root", work = magnitudeCase },
+    { name = "particles integrate velocity over ticks", work = integrationCase },
+    { name = "semi-implicit euler advances three buffers together", work = eulerCase },
+    { name = "drag damps velocity monotonically", work = dragCase },
+    { name = "folds build a bounding box and survive an empty world", work = aabbCase },
+    { name = "aabb overlap zips four interval buffers", work = overlapCase },
+    { name = "circle broadphase combines six buffers", work = circleCase },
+    { name = "culling keeps in-range entities in draw order", work = cullCase },
+    { name = "damage resolves and survivors compact", work = damageCase },
+    { name = "easing and clamping normalize float buffers", work = easingCase },
+    { name = "three channel buffers pack, unpack and clamp", work = packCase },
+    { name = "alpha blending composites through a coverage buffer", work = blendCase },
+    { name = "palette gathers paint magenta where the index misses", work = paletteCase },
+    { name = "a strided gather de-interleaves a vertex stream", work = gatherCase },
+    { name = "transposing a tile grid twice is the identity", work = transposeCase },
+    { name = "an edge-clamped stencil blurs a heightfield", work = stencilCase },
+    { name = "scan accumulates a running frame budget", work = budgetCase },
+    { name = "every combinator survives an empty world", work = emptyWorldCase },
+    { name = "ragged entity streams truncate to the shortest", work = raggedCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))
 
 (** Pairwise GPU steps, each buffer freed when `next` returns. *)
 added (a, b, next) = withBuffer(gpuZipWith(a, b, sumInts), next)

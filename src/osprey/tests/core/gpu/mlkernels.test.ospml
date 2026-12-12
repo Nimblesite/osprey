@@ -332,25 +332,25 @@ trainCase () =
     checkAll("gradient descent", [
     w - toFloat32(2.0) < toFloat32(0.01), toFloat32(2.0) - w < toFloat32(0.01), w > toFloat32(1.0), hi - toFloat32(2.0) < toFloat32(0.01), toFloat32(2.0) - hi < toFloat32(0.01), hi < toFloat32(3.0), trainOf(toFloat32(2.0), input0, input1, 0, \start => start == toFloat32(2.0)), trainOf(toFloat32(2.0), input0, input1, 10, \settled => settled == toFloat32(2.0)), gradStepOf(toFloat32(2.0), input0, input1, \stepped => stepped == toFloat32(2.0)), mseOf(toFloat32(2.0), input0, input1, \loss => loss == toFloat32(0.0)), mseOf(toFloat32(3.0), input0, input1, \above => mseOf(toFloat32(1.0), input0, input1, \below => above == below)), mseOf(toFloat32(0.0), input0, input1, \unfit => mseOf(w, input0, input1, \fitted => unfit > fitted))
     ])
-testCases [
-{ name = "dot product fuses zip and fold", work = \() => try dotCase () ?: expectTrue false },
-{ name = "saxpy runs elementwise over buffer pairs", work = \() => try saxpyCase () ?: expectTrue false },
-{ name = "a kernel closes over one host scalar", work = \() => try captureScalarCase () ?: expectTrue false },
-{ name = "one kernel closes over several distinct scalars", work = \() => try captureManyCase () ?: expectTrue false },
-{ name = "one capture is spent by every combinator", work = \() => try captureSharedCase () ?: expectTrue false },
-{ name = "a capture folded from one buffer drives a kernel over another", work = \() => try captureFoldedCase () ?: expectTrue false },
-{ name = "captures survive gather, nesting, branching and shadowing", work = \() => try captureShapeCase () ?: expectTrue false },
-{ name = "degenerate captures stay total on empty and ragged buffers", work = \() => try captureDegenerateCase () ?: expectTrue false },
-{ name = "weighted sums normalise through a captured weight total", work = \() => try weightedSumCase () ?: expectTrue false },
-{ name = "mean centering pipes a scalar back into a kernel", work = \() => try meanCase () ?: expectTrue false },
-{ name = "variance and z-scores normalise a feature column", work = \() => try varianceCase () ?: expectTrue false },
-{ name = "min-max rescaling captures both folded extremes", work = \() => try normalizeCase () ?: expectTrue false },
-{ name = "relu clamps, leaks and counts active units", work = \() => try reluCase () ?: expectTrue false },
-{ name = "a softmax-shaped pipeline is a shift-invariant distribution", work = \() => try softmaxCase () ?: expectTrue false },
-{ name = "matrix-vector product gathers rows via iota", work = \() => try matVecCase () ?: expectTrue false },
-{ name = "dense layers stack bias and activation over gathered rows", work = \() => try layerCase () ?: expectTrue false },
-{ name = "gradient descent converges on the true weight", work = \() => try trainCase () ?: expectTrue false }
-]
+forEachList [
+{ name = "dot product fuses zip and fold", work = dotCase },
+{ name = "saxpy runs elementwise over buffer pairs", work = saxpyCase },
+{ name = "a kernel closes over one host scalar", work = captureScalarCase },
+{ name = "one kernel closes over several distinct scalars", work = captureManyCase },
+{ name = "one capture is spent by every combinator", work = captureSharedCase },
+{ name = "a capture folded from one buffer drives a kernel over another", work = captureFoldedCase },
+{ name = "captures survive gather, nesting, branching and shadowing", work = captureShapeCase },
+{ name = "degenerate captures stay total on empty and ragged buffers", work = captureDegenerateCase },
+{ name = "weighted sums normalise through a captured weight total", work = weightedSumCase },
+{ name = "mean centering pipes a scalar back into a kernel", work = meanCase },
+{ name = "variance and z-scores normalise a feature column", work = varianceCase },
+{ name = "min-max rescaling captures both folded extremes", work = normalizeCase },
+{ name = "relu clamps, leaks and counts active units", work = reluCase },
+{ name = "a softmax-shaped pipeline is a shift-invariant distribution", work = softmaxCase },
+{ name = "matrix-vector product gathers rows via iota", work = matVecCase },
+{ name = "dense layers stack bias and activation over gathered rows", work = layerCase },
+{ name = "gradient descent converges on the true weight", work = trainCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))
 
 (** Folded GPU reductions, each buffer freed when `next` returns. *)
 summed (xs, next) = withBuffer(gpuFold(xs, toFloat32(0.0), addF), next)

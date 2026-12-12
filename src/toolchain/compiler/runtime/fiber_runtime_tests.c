@@ -485,6 +485,7 @@ void run_all_fiber_tests(void) {
   test_inline_fiber_handler_isolation();
   test_timed_fiber_commit_and_expiry();
   test_timed_channel_waits();
+  test_timed_threaded_await();
   test_cleanup_results();
   test_fiber_process_bridge();
   test_channel_fifo_and_wraparound();

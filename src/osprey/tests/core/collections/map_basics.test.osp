@@ -242,17 +242,17 @@ fn literalsAndDispatchCase() = {
 }
 
 // Register empty, set, overwrite, and source-isolation behavior.
-testCases([
-    { name: "maps construct, overwrite, and retain source bindings", work: fn() => try constructionAndOverwriteCase() ?: expectTrue(false) },
+forEachList([
+    { name: "maps construct, overwrite, and retain source bindings", work: constructionAndOverwriteCase },
     // Register generation-chain and sibling-branch persistence behavior.
-    { name: "map generations and sibling branches remain isolated", work: fn() => try generationsAndBranchesCase() ?: expectTrue(false) },
+    { name: "map generations and sibling branches remain isolated", work: generationsAndBranchesCase },
     // Register persistent removal and right-biased merge behavior.
-    { name: "map removal and merge preserve values and bias", work: fn() => try removalAndMergeCase() ?: expectTrue(false) },
+    { name: "map removal and merge preserve values and bias", work: removalAndMergeCase },
     // Register key/value views beside independent persistent lists.
-    { name: "map views and list interactions preserve both collections", work: fn() => try viewsAndCrossCollectionCase() ?: expectTrue(false) },
+    { name: "map views and list interactions preserve both collections", work: viewsAndCrossCollectionCase },
     // Register literal lookup, duplicate keys, and receiver-directed dispatch.
-    { name: "map literals and receiver dispatch preserve lookup semantics", work: fn() => try literalsAndDispatchCase() ?: expectTrue(false) }
-])
+    { name: "map literals and receiver dispatch preserve lookup semantics", work: literalsAndDispatchCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
 
 /// [BUILTIN-MAP-GET] declares `mapGet(map: Map<string, V>, key: string) -> Result<V, string>`,
 /// equivalent to `map[key]`, with a missing key returning `Error`. `V` is the

@@ -150,9 +150,9 @@ stringInteractions () =
 
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
 
-testCases [
-    { name = "unions, Results and scalar operations compose", work = \() => try unionsResultsAndScalars () ?: expectTrue false },
-    { name = "functions, forward calls, booleans and pipes compose", work = \() => try functionsPipesAndBooleans () ?: expectTrue false },
-    { name = "effects mutate handled state beside persistent collections", work = \() => try effectsAndCollections () ?: expectTrue false },
-    { name = "string transformations consume values from other features", work = \() => try stringInteractions () ?: expectTrue false }
-]
+forEachList [
+    { name = "unions, Results and scalar operations compose", work = unionsResultsAndScalars },
+    { name = "functions, forward calls, booleans and pipes compose", work = functionsPipesAndBooleans },
+    { name = "effects mutate handled state beside persistent collections", work = effectsAndCollections },
+    { name = "string transformations consume values from other features", work = stringInteractions }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

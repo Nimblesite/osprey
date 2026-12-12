@@ -11,9 +11,21 @@
 // generation; a waiter records it BEFORE trying its arms, so a change made while
 // it tried wakes it at once. [CONCURRENCY-SELECT]
 static pthread_mutex_t select_mutex = PTHREAD_MUTEX_INITIALIZER;
-static pthread_cond_t select_changed = PTHREAD_COND_INITIALIZER;
+static pthread_cond_t select_changed;
 static uint64_t select_generation = 0;
 static atomic_int select_waiters = 0;
+
+// Called under select_mutex before the first waiter becomes visible.
+static void select_register(void) {
+  static bool initialized;
+  pthread_mutex_lock(&select_mutex);
+  if (!initialized) {
+    osp_monotonic_cond_init(&select_changed);
+    initialized = true;
+  }
+  atomic_fetch_add(&select_waiters, 1);
+  pthread_mutex_unlock(&select_mutex);
+}
 
 static void select_notify(void) {
   if (atomic_load(&select_waiters) == 0) {
@@ -53,8 +65,8 @@ static Channel *channel_new(int64_t capacity) {
   *channel = (Channel){.capacity = (int)capacity, .buffer = buffer};
   held_init(&channel->held, 1, channel_free);
   pthread_mutex_init(&channel->mutex, NULL);
-  pthread_cond_init(&channel->not_empty, NULL);
-  pthread_cond_init(&channel->not_full, NULL);
+  osp_monotonic_cond_init(&channel->not_empty);
+  osp_monotonic_cond_init(&channel->not_full);
   return channel;
 }
 
@@ -105,12 +117,13 @@ static void channel_wait(Channel *channel, pthread_cond_t *changed, const void *
     }
   }
   OspChannelWait wait = {.handle = handle, .record = thread_fiber};
-  osp_mem_wait_enter(&wait);
+  int64_t remaining = deadline_remaining();
+  if (remaining < 0) osp_mem_wait_enter(&wait);
   // Counted only once the wait is registered: the count then reads as the
   // fibers parked on a channel right now, which tests wait on.
   atomic_fetch_add_explicit(&channel_waits, 1, memory_order_relaxed);
-  (void)osp_parked_wait(changed, &channel->mutex, NULL);
-  osp_mem_wait_exit(&wait);
+  (void)osp_parked_wait_ms(changed, &channel->mutex, remaining);
+  if (remaining < 0) osp_mem_wait_exit(&wait);
   atomic_fetch_sub_explicit(&channel_waits, 1, memory_order_relaxed);
 }
 
@@ -123,16 +136,17 @@ int64_t channel_send(void *handle, int64_t value, int64_t managed) {
     return channel_send_rejected(value, managed);
 
   pthread_mutex_lock(&channel->mutex);
-  if (managed) {
-    channel->elem_managed = true;
-  }
-
-  // Wait while channel is full
-  while (channel->count == channel->capacity) {
+  while (channel->count == channel->capacity && !fiber_deadline_reached()) {
     channel_wait(channel, &channel->not_full, handle);
+  }
+  if (fiber_deadline_reached()) {
+    pthread_mutex_unlock(&channel->mutex);
+    held_release(&channel->held);
+    return channel_send_rejected(value, managed);
   }
 
   // Add value to buffer
+  channel->elem_managed = channel->elem_managed || managed;
   channel->buffer[channel->tail] = value;
   channel->tail = (channel->tail + 1) % channel->capacity;
   channel->count++;
@@ -156,8 +170,13 @@ int64_t channel_recv(void *handle) {
   pthread_mutex_lock(&channel->mutex);
 
   // Wait while channel is empty
-  while (channel->count == 0) {
+  while (channel->count == 0 && !fiber_deadline_reached()) {
     channel_wait(channel, &channel->not_empty, handle);
+  }
+  if (fiber_deadline_reached()) {
+    pthread_mutex_unlock(&channel->mutex);
+    held_release(&channel->held);
+    return 0;
   }
 
   // Get value from buffer
@@ -211,6 +230,7 @@ static bool select_try(int64_t kind, void *handle, int64_t word, int64_t *receiv
 static int64_t select_scan(int64_t count, const int64_t *kinds, void *const *channels,
                            const int64_t *words, int64_t *received) {
   for (int64_t arm = 0; arm < count; arm++) {
+    if (fiber_deadline_reached()) return count;
     if (select_try(kinds[arm], channels[arm], words[arm], received)) {
       return arm;
     }
@@ -218,19 +238,23 @@ static int64_t select_scan(int64_t count, const int64_t *kinds, void *const *cha
   return count;
 }
 
-// Sleep until a channel changes or the deadline passes; false once it has passed.
-static bool select_wait(uint64_t seen, bool bounded, const struct timespec *deadline) {
-  bool in_time = true;
+static int64_t select_remaining(const int64_t *cutoff) {
+  int64_t worker = deadline_remaining();
+  if (!cutoff) return worker;
+  int64_t local = fiber_ms_left(fiber_clock_millis(), *cutoff);
+  return worker < 0 || local < worker ? local : worker;
+}
+
+// Sleep until a channel changes or either deadline passes.
+static bool select_wait(uint64_t seen, const int64_t *cutoff) {
   pthread_mutex_lock(&select_mutex);
-  while (select_generation == seen && in_time) {
-    if (bounded) {
-      in_time = osp_parked_wait(&select_changed, &select_mutex, deadline) != ETIMEDOUT;
-    } else {
-      (void)osp_parked_wait(&select_changed, &select_mutex, NULL);
-    }
+  int64_t remaining = select_remaining(cutoff);
+  while (select_generation == seen && remaining != 0) {
+    (void)osp_parked_wait_ms(&select_changed, &select_mutex, remaining);
+    remaining = select_remaining(cutoff);
   }
   pthread_mutex_unlock(&select_mutex);
-  return in_time;
+  return remaining != 0;
 }
 
 // [CONCURRENCY-SELECT] Deterministic mode: with nothing ready, queued fibers run
@@ -239,7 +263,7 @@ static bool select_wait(uint64_t seen, bool bounded, const struct timespec *dead
 static int64_t select_deterministic(int64_t count, const int64_t *kinds, void *const *channels,
                                     const int64_t *words, int64_t *received) {
   int64_t chosen = select_scan(count, kinds, channels, words, received);
-  while (chosen == count && run_queued(INT64_MAX)) {
+  while (chosen == count && !fiber_deadline_reached() && run_queued(INT64_MAX)) {
     chosen = select_scan(count, kinds, channels, words, received);
   }
   return chosen;
@@ -248,15 +272,8 @@ static int64_t select_deterministic(int64_t count, const int64_t *kinds, void *c
 static int64_t select_until_ready(int64_t count, const int64_t *kinds, void *const *channels,
                                   const int64_t *words, int64_t *received,
                                   int64_t timeout_ms) {
-  struct timespec deadline;
-  clock_gettime(CLOCK_REALTIME, &deadline);
-  if (timeout_ms > 0) {
-    deadline.tv_sec += timeout_ms / 1000;
-    deadline.tv_nsec += (timeout_ms % 1000) * 1000000;
-    deadline.tv_sec += deadline.tv_nsec / 1000000000;
-    deadline.tv_nsec %= 1000000000;
-  }
-  atomic_fetch_add(&select_waiters, 1);
+  int64_t deadline = timeout_ms > 0 ? fiber_cutoff_ms(fiber_clock_millis(), timeout_ms) : 0;
+  select_register();
   int64_t chosen = count;
   for (bool waiting = true; waiting;) {
     pthread_mutex_lock(&select_mutex);
@@ -264,7 +281,7 @@ static int64_t select_until_ready(int64_t count, const int64_t *kinds, void *con
     pthread_mutex_unlock(&select_mutex);
     chosen = select_scan(count, kinds, channels, words, received);
     waiting = chosen == count && timeout_ms != 0 &&
-              select_wait(seen, timeout_ms > 0, &deadline);
+              select_wait(seen, timeout_ms > 0 ? &deadline : NULL);
   }
   atomic_fetch_sub(&select_waiters, 1);
   return chosen;
@@ -281,7 +298,8 @@ int64_t channel_select(int64_t count, const int64_t *kinds, void *const *channel
   int64_t chosen = deterministic_mode
                        ? select_deterministic(count, kinds, channels, words, received)
                        : count;
-  if (!deterministic_mode || (chosen == count && timeout_ms < 0)) {
+  bool can_wait = timeout_ms < 0 || (timeout_ms > 0 && deadline_remaining() >= 0);
+  if (!deterministic_mode || (chosen == count && can_wait)) {
     chosen = select_until_ready(count, kinds, channels, words, received, timeout_ms);
   }
   for (int64_t arm = 0; arm < count; arm++) {

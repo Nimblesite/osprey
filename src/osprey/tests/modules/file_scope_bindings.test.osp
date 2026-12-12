@@ -62,8 +62,8 @@ fn initializationOrderCase() = checkAll("initializers run in source order", [
 
 try print("${summary()} ${scaled()} ${trace}") ?: expectTrue(false)
 
-testCases([
-    { name: "file-scope constants are readable from functions", work: fn() => try constantReadCase() ?: expectTrue(false) },
-    { name: "a handler-owned cell is one shared storage", work: fn() => try handlerOwnedCellCase() ?: expectTrue(false) },
-    { name: "file-scope initializers run in source order", work: fn() => try initializationOrderCase() ?: expectTrue(false) }
-])
+forEachList([
+    { name: "file-scope constants are readable from functions", work: constantReadCase },
+    { name: "a handler-owned cell is one shared storage", work: handlerOwnedCellCase },
+    { name: "file-scope initializers run in source order", work: initializationOrderCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

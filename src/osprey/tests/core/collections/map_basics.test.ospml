@@ -239,13 +239,13 @@ literalsAndDispatchCase () =
     ]
 
 // Register empty, set, overwrite, and source-isolation behavior.
-testCases [
-    { name = "maps construct, overwrite, and retain source bindings", work = \() => try constructionAndOverwriteCase () ?: expectTrue false },
-    { name = "map generations and sibling branches remain isolated", work = \() => try generationsAndBranchesCase () ?: expectTrue false },
-    { name = "map removal and merge preserve values and bias", work = \() => try removalAndMergeCase () ?: expectTrue false },
-    { name = "map views and list interactions preserve both collections", work = \() => try viewsAndCrossCollectionCase () ?: expectTrue false },
-    { name = "map literals and receiver dispatch preserve lookup semantics", work = \() => try literalsAndDispatchCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "maps construct, overwrite, and retain source bindings", work = constructionAndOverwriteCase },
+    { name = "map generations and sibling branches remain isolated", work = generationsAndBranchesCase },
+    { name = "map removal and merge preserve values and bias", work = removalAndMergeCase },
+    { name = "map views and list interactions preserve both collections", work = viewsAndCrossCollectionCase },
+    { name = "map literals and receiver dispatch preserve lookup semantics", work = literalsAndDispatchCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))
 
 (** [BUILTIN-MAP-GET] declares `mapGet(map: Map<string, V>, key: string) -> Result<V, string>`,
     equivalent to `map[key]`, with a missing key returning `Error`. `V` is the

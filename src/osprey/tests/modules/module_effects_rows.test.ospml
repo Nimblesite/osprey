@@ -84,8 +84,8 @@ transcript () = "${feeding (7, Source::pair)} ${feeding (3, \() => Stage::run (\
 
 try (print (transcript ())) ?: expectTrue false
 
-testCases [
-    { name = "effects cross module boundaries to caller handlers", work = \() => try crossBoundaryCase () ?: expectTrue false },
-    { name = "effect rows survive higher-order module calls", work = \() => try higherOrderCase () ?: expectTrue false },
-    { name = "effects from separate modules nest independently", work = \() => try nestedHandlerCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "effects cross module boundaries to caller handlers", work = crossBoundaryCase },
+    { name = "effect rows survive higher-order module calls", work = higherOrderCase },
+    { name = "effects from separate modules nest independently", work = nestedHandlerCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

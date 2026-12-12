@@ -23,46 +23,57 @@ fn feedsLine(count, value) = print("attempt ${toString(count)}: handler feeds ${
 
 /// Resume with -3, 0, then 7.
 mut attempt = 0
-let accepted = try {
-    handle Prompt {
-        ask _label => {
-            attempt = attempt + 1 
-            let script = feed([(0 - 3), 0], 7)
-            let value = script(attempt)
-            feedsLine(attempt, value)
-            resume(value)
+let accepted = {
+    let tried = try {
+        handle Prompt {
+            ask _label => {
+                attempt = attempt + 1 
+                let script = feed([(0 - 3), 0], 7)
+                let value = script(attempt)
+                feedsLine(attempt, value)
+                resume(value)
+            }
         }
+        readPositive("age")
     }
-    readPositive("age")
-} ?: 0
+    tried ?: 0
+}
 print("SCENARIO 1 accepted=${toString(accepted)} after ${toString(attempt)} attempts")
 
 /// After three invalid values, return a sentinel without resuming.
 mut tries = 0
-let outcome = try {
-    handle Prompt {
-        ask _label => {
-            tries = tries + 1 
-            match tries > 3 {
-                true => {
-                    print("attempt ${toString(tries)}: handler GIVES UP, aborting with sentinel")
-                    let sentinel = (0 - 999) 
-                    sentinel
-                }
-                false => {
-                    let value = (0 - tries) 
-                    feedsLine(tries, value)
-                    resume(value)
+let outcome = {
+    let tried = try {
+        handle Prompt {
+            ask _label => {
+                tries = tries + 1 
+                match tries > 3 {
+                    true => {
+                        print("attempt ${toString(tries)}: handler GIVES UP, aborting with sentinel")
+                        let sentinel = (0 - 999) 
+                        sentinel
+                    }
+                    false => {
+                        let value = (0 - tries) 
+                        feedsLine(tries, value)
+                        resume(value)
+                    }
                 }
             }
         }
+        readPositive("quota")
     }
-    readPositive("quota")
-} ?: 0
-let verdict = try (match outcome > 0 {
-    true => "valid ${toString(outcome)}"
-    false => "gave up (sentinel ${toString(outcome)}) after ${toString(tries - 1)} bad answers"
-}) ?: ""
+    tried ?: 0
+}
+let verdict = {
+    let triedVerdict = try {
+        match outcome > 0 {
+            true => "valid ${toString(outcome)}"
+            false => "gave up (sentinel ${toString(outcome)}) after ${toString(tries - 1)} bad answers"
+        }
+    }
+    triedVerdict ?: ""
+}
 print("SCENARIO 2 outcome: ${verdict}")
 
 // Verifies successful retries and the non-resuming early-exit policy.

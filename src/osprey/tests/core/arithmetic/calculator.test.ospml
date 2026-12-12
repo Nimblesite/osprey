@@ -66,8 +66,8 @@ patternCase () =
         parity 3 != parity 4
     ]
 
-testCases [
-    { name = "arithmetic composes across calls", work = \() => try additionCase () ?: expectTrue false },
-    { name = "pipes and lambdas compose", work = \() => try pipelineCase () ?: expectTrue false },
-    { name = "matching, interpolation and calls interact", work = \() => try patternCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "arithmetic composes across calls", work = additionCase },
+    { name = "pipes and lambdas compose", work = pipelineCase },
+    { name = "matching, interpolation and calls interact", work = patternCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

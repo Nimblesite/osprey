@@ -51,12 +51,12 @@ emptyTypedLiteralCase () =
         gpuSatisfies (toGpu (emptyRead), \uploaded8 => gpuSatisfies (fromGpu (uploaded8), \checked0 => listLength (checked0) == 0))
     ]
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
-testCases [
-    { name = "runtime list values retain float and bool GPU element tags", work = \() => try listValueTagsCase () ?: expectTrue false },
-    { name = "fromGpu reads float and bool elements at their source types", work = \() => try fromGpuScalarCase () ?: expectTrue false },
-    { name = "repeated List and GpuBuffer crossings preserve scalar types", work = \() => try repeatedCrossingCase () ?: expectTrue false },
-    { name = "empty GPU literals retain contextual scalar types", work = \() => try emptyTypedLiteralCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "runtime list values retain float and bool GPU element tags", work = listValueTagsCase },
+    { name = "fromGpu reads float and bool elements at their source types", work = fromGpuScalarCase },
+    { name = "repeated List and GpuBuffer crossings preserve scalar types", work = repeatedCrossingCase },
+    { name = "empty GPU literals retain contextual scalar types", work = emptyTypedLiteralCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))
 (** [FLOAT-IEEE-RESULTS]: host kernels obey the scalar arithmetic contract. *)
 squareScalar value = value * value
 subtractSelf value = value - value

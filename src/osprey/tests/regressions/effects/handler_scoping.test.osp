@@ -96,27 +96,33 @@ fn askBoth(n) ![Ask, Tell] = {
     perform Tell.tell(a)
 }
 
-let nested = try {
-    handle Ask {
-        ask v => resume((v + 1) )
+let nested = {
+    let tried = try {
+        handle Ask {
+            ask v => resume((v + 1) )
+        }
+        handle Tell {
+            tell v => resume((v * 2) )
+        }
+        askBoth(4)
     }
-    handle Tell {
-        tell v => resume((v * 2) )
-    }
-    askBoth(4)
-} ?: 0
+    tried ?: 0
+}
 
 fn askOnce(n) !Ask = perform Ask.ask(n)
 
-let shadowed = try {
-    handle Ask {
-        ask v => resume((v + 100) )
+let shadowed = {
+    let tried = try {
+        handle Ask {
+            ask v => resume((v + 100) )
+        }
+        handle Ask {
+            ask v => resume((v + 1) )
+        }
+        askOnce(1)
     }
-    handle Ask {
-        ask v => resume((v + 1) )
-    }
-    askOnce(1)
-} ?: 0
+    tried ?: 0
+}
 print("nested resuming " + toString(nested) + " shadowed resume " + toString(shadowed) + "\n=== resume scoping done ===")
 
 /// (4) RESUME carrying an ERASED operand — the box must survive the captured
@@ -149,12 +155,15 @@ fn auditWork() = {
     (a + b) 
 }
 
-let audited = try {
-    handle Audit {
-        note item => resume(length(describeErased(item)))
+let audited = {
+    let tried = try {
+        handle Audit {
+            note item => resume(length(describeErased(item)))
+        }
+        auditWork()
     }
-    auditWork()
-} ?: 0
+    tried ?: 0
+}
 
 /// Runs the forward-referenced chain under a quiet handler.
 fn forwardResultForTest() = {
@@ -198,17 +207,20 @@ fn deeplyNested(n) ![Counter, Arith] = bumpTwice(n)
 /// function does — the spec's own example installs the handler at top level.
 mut topCell = 0
 mut topBumps = 0
-let topSum = try {
-    handle Counter {
-        bump amount => {
-            topBumps = topBumps + 1 
-            topCell = topCell + amount 
-            topCell
+let topSum = {
+    let tried = try {
+        handle Counter {
+            bump amount => {
+                topBumps = topBumps + 1 
+                topCell = topCell + amount 
+                topCell
+            }
+            snapshot offset => topCell + offset 
         }
-        snapshot offset => topCell + offset 
+        deeplyNested(2)
     }
-    deeplyNested(2)
-} ?: 0
+    tried ?: 0
+}
 
 /// [EFFECTS-HANDLER-STATE] promotes a captured `mut` to a shared heap cell so
 /// "every arm, the handled body, and code after the region observe the same

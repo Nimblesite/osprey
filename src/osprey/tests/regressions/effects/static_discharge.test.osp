@@ -63,15 +63,18 @@ fn pairTotal() = {
 
 /// The inner partial handler discharges only `first`; `second` reaches the
 /// complementary outer handler.
-let partialValue = try {
-    handle Pair {
-        second => 22
+let partialValue = {
+    let tried = try {
+        handle Pair {
+            second => 22
+        }
+        handle Pair {
+            first => 20
+        }
+        pairTotal()
     }
-    handle Pair {
-        first => 20
-    }
-    pairTotal()
-} ?: 0
+    tried ?: 0
+}
 
 /// [PATTERN-OR-BODY] A staged operation reads the payload of either variant.
 fn stagedPair(input) = match input {
@@ -88,28 +91,31 @@ fn firstOnly() = {
 /// A partial runtime handler shadows only `first`; `second` still reaches the
 /// enclosing static interpretation directly, through a helper called under the
 /// runtime handler, and through a helper installing that handler itself.
-let stagedValue = try {
-    handle static Pair {
-        first => 1
-        second => 40
-    }
-    let direct = {
-        handle Pair {
-            first => 2
+let stagedValue = {
+    let tried = try {
+        handle static Pair {
+            first => 1
+            second => 40
         }
-        (perform Pair.first() + perform Pair.second()) 
-    }
-    let helper = {
-        handle Pair {
-            first => 2
+        let direct = {
+            handle Pair {
+                first => 2
+            }
+            (perform Pair.first() + perform Pair.second()) 
         }
-        pairTotal()
+        let helper = {
+            handle Pair {
+                first => 2
+            }
+            pairTotal()
+        }
+        let installer = firstOnly()
+        let left = stagedPair(Success { value: 3 })
+        let right = stagedPair(Failure { error: 9 })
+        "${direct}|${helper}|${installer}|${left}|${right}"
     }
-    let installer = firstOnly()
-    let left = stagedPair(Success { value: 3 })
-    let right = stagedPair(Failure { error: 9 })
-    "${direct}|${helper}|${installer}|${left}|${right}"
-} ?: ""
+    tried ?: ""
+}
 
 effect Stash<T> {
     /// Store `value` in the stash for a later `take`.

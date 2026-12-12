@@ -1052,18 +1052,18 @@ linesIndexCase () =
 
 // Register every scenario, in TAP order, under the exact-arithmetic policy the
 // testing prelude supplies beside every program that names it.
-testCases [
-    { name = "lists construct, reverse, prepend, concatenate, and retain contents", work = \() => try constructionAndIdentityCase () ?: expectTrue false },
-    { name = "list iteration and persistent branches retain order and isolation", work = \() => try iterationAndPersistenceCase () ?: expectTrue false },
-    { name = "lists preserve content across the 32-element tail boundary", work = \() => try tailBoundaryCase () ?: expectTrue false },
-    { name = "list indexing, patterns, recursion, and receiver dispatch compose", work = \() => try indexingPatternsAndDispatchCase () ?: expectTrue false },
-    { name = "listGet returns the element type for every element type", work = \() => try typedElementRetrievalCase () ?: expectTrue false },
-    { name = "string lists destructure, iterate, and rebuild through list patterns", work = \() => try stringListPatternCase () ?: expectTrue false },
-    { name = "float and bool lists destructure and recombine through list patterns", work = \() => try floatAndBoolListPatternCase () ?: expectTrue false },
-    { name = "record lists destructure whole through list patterns", work = \() => try recordListPatternCase () ?: expectTrue false },
-    { name = "nested lists index, destructure, and stay isolated", work = \() => try nestedListCase () ?: expectTrue false },
-    { name = "forEachList and range pipelines visit every element type in order", work = \() => try typedIterationOrderCase () ?: expectTrue false },
-    { name = "list index boundaries are checked on every element type", work = \() => try boundaryIndexCase () ?: expectTrue false },
-    { name = "fold rebuilds a list-literal seed once before the loop", work = \() => try foldSeedCase () ?: expectTrue false },
-    { name = "a bound string list is read by index in constant time", work = \() => try linesIndexCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "lists construct, reverse, prepend, concatenate, and retain contents", work = constructionAndIdentityCase },
+    { name = "list iteration and persistent branches retain order and isolation", work = iterationAndPersistenceCase },
+    { name = "lists preserve content across the 32-element tail boundary", work = tailBoundaryCase },
+    { name = "list indexing, patterns, recursion, and receiver dispatch compose", work = indexingPatternsAndDispatchCase },
+    { name = "listGet returns the element type for every element type", work = typedElementRetrievalCase },
+    { name = "string lists destructure, iterate, and rebuild through list patterns", work = stringListPatternCase },
+    { name = "float and bool lists destructure and recombine through list patterns", work = floatAndBoolListPatternCase },
+    { name = "record lists destructure whole through list patterns", work = recordListPatternCase },
+    { name = "nested lists index, destructure, and stay isolated", work = nestedListCase },
+    { name = "forEachList and range pipelines visit every element type in order", work = typedIterationOrderCase },
+    { name = "list index boundaries are checked on every element type", work = boundaryIndexCase },
+    { name = "fold rebuilds a list-literal seed once before the loop", work = foldSeedCase },
+    { name = "a bound string list is read by index in constant time", work = linesIndexCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

@@ -95,4 +95,48 @@ static inline int osp_parked_wait(pthread_cond_t *cond, pthread_mutex_t *lock, c
 }
 #endif
 
+// Conditions that can be subject to a fiber deadline use monotonic time.
+static inline void osp_monotonic_cond_init(pthread_cond_t *cond) {
+#if OSP_ONE_THREAD || defined(__APPLE__) || defined(_WIN32)
+  pthread_cond_init(cond, NULL);
+#else
+  pthread_condattr_t attr;
+  pthread_condattr_init(&attr);
+  pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+  pthread_cond_init(cond, &attr);
+  pthread_condattr_destroy(&attr);
+#endif
+}
+
+// A negative budget waits indefinitely. Cap a single wait to keep the time
+// conversion in range even for very large budgets. Callers recheck the clock.
+static inline int osp_parked_wait_ms(pthread_cond_t *cond, pthread_mutex_t *lock,
+                                     int64_t milliseconds) {
+  if (milliseconds < 0) return osp_parked_wait(cond, lock, NULL);
+  if (milliseconds == 0) return ETIMEDOUT;
+  const int64_t day_ms = 86400000;
+  if (milliseconds > day_ms) milliseconds = day_ms;
+#if OSP_ONE_THREAD
+  osp_one_thread_sleep(milliseconds * 1000000);
+  return ETIMEDOUT;
+#else
+  struct timespec span = {(time_t)(milliseconds / 1000), (long)(milliseconds % 1000) * 1000000L};
+#if defined(__APPLE__) || defined(_WIN32)
+  OspRegisters registers;
+  OSP_SPILL_REGISTERS(registers);
+  osp_mem_baton_park(&registers);
+  int result = pthread_cond_timedwait_relative_np(cond, lock, &span);
+  osp_mem_baton_unpark();
+  return result;
+#else
+  struct timespec until;
+  if (clock_gettime(CLOCK_MONOTONIC, &until) != 0) return ETIMEDOUT;
+  until.tv_nsec += span.tv_nsec;
+  until.tv_sec += span.tv_sec + until.tv_nsec / 1000000000L;
+  until.tv_nsec %= 1000000000L;
+  return osp_parked_wait(cond, lock, &until);
+#endif
+#endif
+}
+
 #endif // OSPREY_MEMORY_PARKED_WAIT_H

@@ -46,7 +46,7 @@ static void sleep_for(int64_t milliseconds) {
 // A sleeping fiber holds up no collection.
 int64_t fiber_sleep(int64_t milliseconds) {
   int64_t remaining = deadline_remaining();
-  if (milliseconds > remaining) milliseconds = remaining;
+  if (remaining >= 0 && milliseconds > remaining) milliseconds = remaining;
   if (milliseconds <= 0) {
     return 0;
   }

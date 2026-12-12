@@ -127,10 +127,10 @@ fn resultsStateHigherOrderCase() = {
 
 // Register the broad curry-tour interaction scenario.
 
-testCases([
-    { name: "curry tour retains all closure match and pipe outputs", work: fn() => try curryTourCase() ?: expectTrue(false) },
+forEachList([
+    { name: "curry tour retains all closure match and pipe outputs", work: curryTourCase },
     // Register the concise mixed-feature interaction scenario.
-    { name: "mixed workflow composes closure match pipe and interpolation", work: fn() => try mixedFeaturesCase() ?: expectTrue(false) },
+    { name: "mixed workflow composes closure match pipe and interpolation", work: mixedFeaturesCase },
     // Register the Result and higher-order interaction scenario.
-    { name: "Result workflow covers success error HOF and partial application", work: fn() => try resultsStateHigherOrderCase() ?: expectTrue(false) }
-])
+    { name: "Result workflow covers success error HOF and partial application", work: resultsStateHigherOrderCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

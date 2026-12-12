@@ -79,16 +79,19 @@ print("=== Result -> effect rescue pipeline ===")
 /// [EFFECTS-HANDLER-STATE] The handler owns its rescue count; each arm value is
 /// substituted at the perform site because this region contains no `resume`.
 mut rescues = 0
-let total = try {
-    handle Rescue {
-        onErr message => {
-            rescues = rescues + 1 
-            print("  RESCUE #${toString(rescues)}: original error \"${message}\" -> using ${toString(RESCUED_DEFAULT)}")
-            RESCUED_DEFAULT
+let total = {
+    let tried = try {
+        handle Rescue {
+            onErr message => {
+                rescues = rescues + 1 
+                print("  RESCUE #${toString(rescues)}: original error \"${message}\" -> using ${toString(RESCUED_DEFAULT)}")
+                RESCUED_DEFAULT
+            }
         }
+        pipeline()
     }
-    pipeline()
-} ?: 0
+    tried ?: 0
+}
 
 print("rescued ${toString(rescues)} failing step(s); healthy + rescued total = ${toString(total)}")
 

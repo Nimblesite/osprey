@@ -306,13 +306,13 @@ fn untypedMapRecordsCase() = {
 
 // Register every scenario, in TAP order, under the exact-arithmetic policy the
 // testing prelude supplies beside every program that names it.
-testCases([
-    { name: "mapGet match hits and misses over int values on every key kind", work: fn() => try intHitAndMissCase() ?: expectTrue(false) },
-    { name: "mapGet match hands string values back whole with computed keys", work: fn() => try stringValueCase() ?: expectTrue(false) },
-    { name: "mapGet match hands record values back whole", work: fn() => try recordValueCase() ?: expectTrue(false) },
-    { name: "values bound from mapGet outlive further lookups", work: fn() => try boundValuesCase() ?: expectTrue(false) },
-    { name: "mapGet match arm shapes agree and the message is the spec's string", work: fn() => try bothArmShapesCase() ?: expectTrue(false) },
-    { name: "mapGet match reads every map producer's generation", work: fn() => try derivedMapsCase() ?: expectTrue(false) },
-    { name: "mapGet match misses on an empty map and looks through nested maps", work: fn() => try emptyAndNestedCase() ?: expectTrue(false) },
-    { name: "mapGet match reads shared-name fields of records in an untyped map", work: fn() => try untypedMapRecordsCase() ?: expectTrue(false) }
-])
+forEachList([
+    { name: "mapGet match hits and misses over int values on every key kind", work: intHitAndMissCase },
+    { name: "mapGet match hands string values back whole with computed keys", work: stringValueCase },
+    { name: "mapGet match hands record values back whole", work: recordValueCase },
+    { name: "values bound from mapGet outlive further lookups", work: boundValuesCase },
+    { name: "mapGet match arm shapes agree and the message is the spec's string", work: bothArmShapesCase },
+    { name: "mapGet match reads every map producer's generation", work: derivedMapsCase },
+    { name: "mapGet match misses on an empty map and looks through nested maps", work: emptyAndNestedCase },
+    { name: "mapGet match reads shared-name fields of records in an untyped map", work: untypedMapRecordsCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

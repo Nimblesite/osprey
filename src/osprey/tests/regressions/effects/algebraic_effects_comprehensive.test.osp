@@ -288,13 +288,16 @@ let words = {
     }
     relabel()
 }
-let count = try {
-    handle Stash {
-        take => 41
-        put v => print("📦 Stash<int> put: ${v}")
+let count = {
+    let tried = try {
+        handle Stash {
+            take => 41
+            put v => print("📦 Stash<int> put: ${v}")
+        }
+        bumped()
     }
-    bumped()
-} ?: 0
+    tried ?: 0
+}
 print("Generic Stash: <string> gave ${words}, <int> gave ${count}")
 
 // Verifies the values produced by every effect family and generic instance.

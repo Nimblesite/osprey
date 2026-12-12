@@ -826,13 +826,13 @@ third"
     ]
 
 // Registration order fixes the TAP order in the shared golden.
-testCases [
-    { name = "interpolation renders every printable scalar", work = \() => try interpolationScalarCase () ?: expectTrue false },
-    { name = "a Result is never unwrapped at an interpolation hole", work = \() => try interpolationResultCase () ?: expectTrue false },
-    { name = "escape sequences resolve to their exact bytes", work = \() => try escapeSequenceCase () ?: expectTrue false },
-    { name = "search builtins scan every substring position", work = \() => try substringPositionCase () ?: expectTrue false },
-    { name = "ASCII case folding is total and round-trips", work = \() => try caseFoldingCase () ?: expectTrue false },
-    { name = "concatenation and length arithmetic hold", work = \() => try concatLengthCase () ?: expectTrue false },
-    { name = "interpolation composes expressions and preserves text", work = \() => try interpolationCompositionCase () ?: expectTrue false },
-    { name = "a byte count never splits a UTF-8 character", work = \() => try utf8CutCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "interpolation renders every printable scalar", work = interpolationScalarCase },
+    { name = "a Result is never unwrapped at an interpolation hole", work = interpolationResultCase },
+    { name = "escape sequences resolve to their exact bytes", work = escapeSequenceCase },
+    { name = "search builtins scan every substring position", work = substringPositionCase },
+    { name = "ASCII case folding is total and round-trips", work = caseFoldingCase },
+    { name = "concatenation and length arithmetic hold", work = concatLengthCase },
+    { name = "interpolation composes expressions and preserves text", work = interpolationCompositionCase },
+    { name = "a byte count never splits a UTF-8 character", work = utf8CutCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

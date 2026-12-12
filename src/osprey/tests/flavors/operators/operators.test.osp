@@ -66,11 +66,11 @@ fn booleanOperatorsCase() = {
 
 // Register the arithmetic documentation scenario.
 
-testCases([
-    { name: "operator precedence retains every arithmetic golden", work: fn() => try arithmeticOperatorsCase() ?: expectTrue(false) },
+forEachList([
+    { name: "operator precedence retains every arithmetic golden", work: arithmeticOperatorsCase },
     // Register the boolean documentation scenario.
-    { name: "boolean composition retains every logical golden", work: fn() => try booleanOperatorsCase() ?: expectTrue(false) }
-])
+    { name: "boolean composition retains every logical golden", work: booleanOperatorsCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
 
 /// [FLOAT-OPERANDS] One constrained helper accepts int and float callers.
 fn numericScale(x) = x * 1.5

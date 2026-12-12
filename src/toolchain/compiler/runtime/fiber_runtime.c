@@ -104,7 +104,7 @@ extern int64_t osprey_monotonic_millis(void);
 
 static int64_t deadline_remaining(void) {
   Fiber *fiber = thread_fiber;
-  if (!fiber || !fiber->timed || fiber->committed) return INT64_MAX;
+  if (!fiber || !fiber->timed || fiber->committed) return -1;
   if (fiber->expired) return 0;
   return fiber_ms_left(fiber_clock_millis(), fiber->cutoff_ms);
 }
@@ -302,7 +302,7 @@ static Fiber *fiber_new(int64_t (*env_fn)(void *), void *env, bool result_manage
                    .handler_snapshot = snapshot};
   held_init(&fiber->held, 2, fiber_free);
   pthread_mutex_init(&fiber->mutex, NULL);
-  pthread_cond_init(&fiber->cond, NULL);
+  osp_monotonic_cond_init(&fiber->cond);
   return fiber;
 }
 
@@ -413,19 +413,12 @@ static bool run_queued(int64_t last) {
   return next != NULL;
 }
 
-// A fiber with no thread of its own finishes here, through every fiber queued before
-// it. One that can't is waiting on this very stack, so no await can ever answer it.
-static int64_t await_on_this_stack(Fiber *fiber) {
-  while (run_queued(fiber->id)) {
-  }
-  if (!fiber->completed) {
-    return -1;
-  }
+// Once a wait ends, transfer a separate result reference to each await.
+// The caller holds the fiber's mutex while reading its completion.
+static int64_t joined_result(Fiber *fiber) {
+  if (fiber_deadline_reached()) return 0;
+  if (!fiber->completed) return -1;
   int64_t result = fiber->result;
-  // The runtime keeps the thunk's transferred +1 until final cleanup. Every
-  // await receives an independent +1 so repeated awaits cannot observe a
-  // result reclaimed by an earlier caller [MEM-FIBER-ISOLATION]. Scalars and
-  // foreign words are safe no-ops in every memory backend.
   if (fiber->result_managed) {
     osp_retain((void *)(uintptr_t)result);
   }
@@ -438,17 +431,16 @@ int64_t fiber_join(Fiber *fiber) {
   if (!fiber) {
     return -1;
   }
-  if (!fiber->uses_thread) {
-    return await_on_this_stack(fiber);
+  while (!fiber->uses_thread && !fiber_deadline_reached() && run_queued(fiber->id)) {
   }
   pthread_mutex_lock(&fiber->mutex);
   while (!fiber->completed) {
-    (void)osp_parked_wait(&fiber->cond, &fiber->mutex, NULL);
+    int64_t remaining = deadline_remaining();
+    // With nothing queued, a target on this stack will only wake at a cutoff.
+    if (remaining == 0 || (!fiber->uses_thread && remaining < 0)) break;
+    (void)osp_parked_wait_ms(&fiber->cond, &fiber->mutex, remaining);
   }
-  int64_t result = fiber->result;
-  if (fiber->result_managed) {
-    osp_retain((void *)(uintptr_t)result);
-  }
+  int64_t result = joined_result(fiber);
   pthread_mutex_unlock(&fiber->mutex);
   return result;
 }

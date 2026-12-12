@@ -61,10 +61,10 @@ booleanOperatorsCase () =
         (t && !f) == true
     ]
 
-testCases [
-    { name = "operator precedence retains every arithmetic golden", work = \() => try arithmeticOperatorsCase () ?: expectTrue false },
-    { name = "boolean composition retains every logical golden", work = \() => try booleanOperatorsCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "operator precedence retains every arithmetic golden", work = arithmeticOperatorsCase },
+    { name = "boolean composition retains every logical golden", work = booleanOperatorsCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))
 
 (** [FLOAT-OPERANDS] One constrained helper accepts int and float callers. *)
 numericScale x = x * 1.5

@@ -230,9 +230,9 @@ fn effectCompositionCase() = {
     checkAll("effect-managed function state", [counter == 3, rb(2) == 42])
 }
 
-testCases([
-    { name: "functions compose across scalar and string values", work: fn() => try basicCompositionCase() ?: expectTrue(false) },
-    { name: "closures retain captures through higher-order consumers", work: fn() => try closureCompositionCase() ?: expectTrue(false) },
-    { name: "capturing callbacks preserve iterator results", work: fn() => try iteratorCompositionCase() ?: expectTrue(false) },
-    { name: "effects own mutation and closure rebinding", work: fn() => try effectCompositionCase() ?: expectTrue(false) }
-])
+forEachList([
+    { name: "functions compose across scalar and string values", work: basicCompositionCase },
+    { name: "closures retain captures through higher-order consumers", work: closureCompositionCase },
+    { name: "capturing callbacks preserve iterator results", work: iteratorCompositionCase },
+    { name: "effects own mutation and closure rebinding", work: effectCompositionCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

@@ -249,21 +249,21 @@ floatChurnCase () =
     checkAll("400-pass float churn", [
     total > 1627.8, total < 1627.9, lengthIs (mixed, 8), (gpuGet (mixed, 0) ?: 0.0) > 0.0, (gpuGet (mixed, 7) ?: 0.0) > (gpuGet (mixed, 0) ?: 0.0), gpuLengthIs(gpuFilter(mixed, isPositiveF), 8), gpuSatisfies(gpuMap(indices0, toFloat), \emptyFloat => gpuLengthIs(mix (emptyFloat, 50), 0)), gpuSatisfies(gpuMap(indices8, toFloat), \canonical => gpuSatisfies(mix (canonical, 0), \same => floatSumsTo (same, 0.0, 28.0)))
 ])
-testCases [
-    { name = "a million elements map, fold, filter and scan in one pipeline", work = \() => try megaPipelineCase () ?: expectTrue false },
-    { name = "a 100k prefix scan matches its closed form", work = \() => try scanScaleCase () ?: expectTrue false },
-    { name = "twenty-four dependent map passes stay exact", work = \() => try longChainCase () ?: expectTrue false },
-    { name = "a buffer rebuilt from its own output six times stays exact", work = \() => try rebuildCase () ?: expectTrue false },
-    { name = "half a million elements compact and compact again", work = \() => try compactionScaleCase () ?: expectTrue false },
-    { name = "quarter-million-element zips multiply, truncate and cancel", work = \() => try zipScaleCase () ?: expectTrue false },
-    { name = "five hundred simulation passes stay exact", work = \() => try simulationCase () ?: expectTrue false },
-    { name = "checked arithmetic marks the exact overflow boundary", work = \() => try overflowBoundaryCase () ?: expectTrue false },
-    { name = "a saturating accumulation freezes instead of wrapping", work = \() => try saturationCase () ?: expectTrue false },
-    { name = "negative buffers survive every combinator", work = \() => try negativeCase () ?: expectTrue false },
-    { name = "alternating signs telescope through fold, scan and filter", work = \() => try alternatingCase () ?: expectTrue false },
-    { name = "zero and empty buffers are defined everywhere", work = \() => try zeroDegenerateCase () ?: expectTrue false },
-    { name = "gathers report every out-of-range index as an error", work = \() => try gatherBoundaryCase () ?: expectTrue false },
-    { name = "float buffers keep their bits at scale", work = \() => try floatScaleCase () ?: expectTrue false },
-    { name = "float accumulation order changes the sum", work = \() => try floatOrderCase () ?: expectTrue false },
-    { name = "float churn keeps double words through 400 passes", work = \() => try floatChurnCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "a million elements map, fold, filter and scan in one pipeline", work = megaPipelineCase },
+    { name = "a 100k prefix scan matches its closed form", work = scanScaleCase },
+    { name = "twenty-four dependent map passes stay exact", work = longChainCase },
+    { name = "a buffer rebuilt from its own output six times stays exact", work = rebuildCase },
+    { name = "half a million elements compact and compact again", work = compactionScaleCase },
+    { name = "quarter-million-element zips multiply, truncate and cancel", work = zipScaleCase },
+    { name = "five hundred simulation passes stay exact", work = simulationCase },
+    { name = "checked arithmetic marks the exact overflow boundary", work = overflowBoundaryCase },
+    { name = "a saturating accumulation freezes instead of wrapping", work = saturationCase },
+    { name = "negative buffers survive every combinator", work = negativeCase },
+    { name = "alternating signs telescope through fold, scan and filter", work = alternatingCase },
+    { name = "zero and empty buffers are defined everywhere", work = zeroDegenerateCase },
+    { name = "gathers report every out-of-range index as an error", work = gatherBoundaryCase },
+    { name = "float buffers keep their bits at scale", work = floatScaleCase },
+    { name = "float accumulation order changes the sum", work = floatOrderCase },
+    { name = "float churn keeps double words through 400 passes", work = floatChurnCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

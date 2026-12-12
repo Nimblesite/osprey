@@ -314,23 +314,23 @@ getWith (indices3) =
 deviceCase () = checkAll("device", [
         gpuDevice() == "host", length(gpuDevice()) == 4, gpuDevice() != "cuda:0"
 ])
-testCases [
-    { name = "every combinator over an empty buffer stays empty", work = \() => try emptyShapeCase () ?: expectTrue false },
-    { name = "gpuFold over an empty buffer is the initial value", work = \() => try emptyFoldCase () ?: expectTrue false },
-    { name = "every combinator handles a one-element buffer", work = \() => try singletonCase () ?: expectTrue false },
-    { name = "gpuZipWith truncates to the shorter operand in both orders", work = \() => try raggedCase () ?: expectTrue false },
-    { name = "gpuZipWith produces the kernel's element type", work = \() => try zipTypeCase () ?: expectTrue false },
-    { name = "gpuFilter keeps all, none, or alternates in source order", work = \() => try filterKeepCase () ?: expectTrue false },
-    { name = "gpuFilter predicates compose comparisons and boolean operators", work = \() => try filterPredicateCase () ?: expectTrue false },
-    { name = "gpuScan is an inclusive prefix element by element", work = \() => try scanPrefixCase () ?: expectTrue false },
-    { name = "gpuScan seeds element zero with the initial value", work = \() => try scanSeedCase () ?: expectTrue false },
-    { name = "non-commutative combines pin the traversal order", work = \() => try orderCase () ?: expectTrue false },
-    { name = "five-stage and longer chains stay exact", work = \() => try deepChainCase () ?: expectTrue false },
-    { name = "shape-changing combinators compose", work = \() => try mixedChainCase () ?: expectTrue false },
-    { name = "kernels move elements between all three scalar types", work = \() => try typeChangeCase () ?: expectTrue false },
-    { name = "an iterator pipeline fuses into a buffer with no list", work = \() => try fusionSourceCase () ?: expectTrue false },
-    { name = "a fused buffer feeds every combinator", work = \() => try fusionStageCase () ?: expectTrue false },
-    { name = "gpuIota builds the index buffer", work = \() => try iotaCase () ?: expectTrue false },
-    { name = "gpuGet reads typed elements and errors out of bounds", work = \() => try getCase () ?: expectTrue false },
-    { name = "gpuDevice names the active backend", work = \() => try deviceCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "every combinator over an empty buffer stays empty", work = emptyShapeCase },
+    { name = "gpuFold over an empty buffer is the initial value", work = emptyFoldCase },
+    { name = "every combinator handles a one-element buffer", work = singletonCase },
+    { name = "gpuZipWith truncates to the shorter operand in both orders", work = raggedCase },
+    { name = "gpuZipWith produces the kernel's element type", work = zipTypeCase },
+    { name = "gpuFilter keeps all, none, or alternates in source order", work = filterKeepCase },
+    { name = "gpuFilter predicates compose comparisons and boolean operators", work = filterPredicateCase },
+    { name = "gpuScan is an inclusive prefix element by element", work = scanPrefixCase },
+    { name = "gpuScan seeds element zero with the initial value", work = scanSeedCase },
+    { name = "non-commutative combines pin the traversal order", work = orderCase },
+    { name = "five-stage and longer chains stay exact", work = deepChainCase },
+    { name = "shape-changing combinators compose", work = mixedChainCase },
+    { name = "kernels move elements between all three scalar types", work = typeChangeCase },
+    { name = "an iterator pipeline fuses into a buffer with no list", work = fusionSourceCase },
+    { name = "a fused buffer feeds every combinator", work = fusionStageCase },
+    { name = "gpuIota builds the index buffer", work = iotaCase },
+    { name = "gpuGet reads typed elements and errors out of bounds", work = getCase },
+    { name = "gpuDevice names the active backend", work = deviceCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

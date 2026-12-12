@@ -57,8 +57,8 @@ initializationOrderCase () = checkAll ("initializers run in source order", [
 
 try (print "${summary ()} ${scaled ()} ${trace}") ?: expectTrue false
 
-testCases [
-    { name = "file-scope constants are readable from functions", work = \() => try constantReadCase () ?: expectTrue false },
-    { name = "a handler-owned cell is one shared storage", work = \() => try handlerOwnedCellCase () ?: expectTrue false },
-    { name = "file-scope initializers run in source order", work = \() => try initializationOrderCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "file-scope constants are readable from functions", work = constantReadCase },
+    { name = "a handler-owned cell is one shared storage", work = handlerOwnedCellCase },
+    { name = "file-scope initializers run in source order", work = initializationOrderCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

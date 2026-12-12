@@ -73,10 +73,15 @@ let mixed = try processAll("a=1;bad_entry_no_equals;c=3") ?: 0
 
 // Direct error-path proof: a lone malformed entry yields an Error payload.
 print("Direct parsePair on 'bad_entry_no_equals':")
-try (match parsePair(entryWithoutEquals) {
-    Success { value } => print("  unexpected ${value}")
-    Failure { error: message } => print("  rejected: ${message}")
-}) ?: expectTrue(false)
+let _ = {
+    let outcome = try {
+        match parsePair(entryWithoutEquals) {
+            Success { value } => print("  unexpected ${value}")
+            Failure { error: message } => print("  rejected: ${message}")
+        }
+    }
+    outcome ?: expectTrue(false)
+}
 
 /// Cursor proof: findEq returns the byte index of '=' for a good entry,
 /// and the sentinel for a malformed one.

@@ -83,8 +83,8 @@ fn effectMediatedCase() = checkAll("all access is effect-mediated", [
 
 let _ = try print("${Tally::withTally(threeAdds)} ${Tally::withTally(addThenCount)} ${Tally::withTally(addThenReset)}")
 
-testCases([
-    { name: "owned cells accumulate inside one installer scope", work: fn() => try accumulationCase() ?: expectTrue(false) },
-    { name: "installer calls do not share cells", work: fn() => try freshCellsCase() ?: expectTrue(false) },
-    { name: "owned state is reachable only through the effect", work: fn() => try effectMediatedCase() ?: expectTrue(false) }
-])
+forEachList([
+    { name: "owned cells accumulate inside one installer scope", work: accumulationCase },
+    { name: "installer calls do not share cells", work: freshCellsCase },
+    { name: "owned state is reachable only through the effect", work: effectMediatedCase }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))

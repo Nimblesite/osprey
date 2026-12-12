@@ -29,47 +29,56 @@ let batch = listAppend(listAppend(listAppend(listAppend(listAppend(List(), 6), 3
 mut skipCount = 0
 mut skipReason = ""
 print("=== POLICY A: SKIP (substitute 0, preserve stock) ===")
-let skipFinal = try {
-    handle Recover {
-        overdraw requested available => {
-            skipCount = skipCount + 1 
-            skipReason = skipReason + "skipped ${requested} (only ${available} left); "
-            0
+let skipFinal = {
+    let tried = try {
+        handle Recover {
+            overdraw requested available => {
+                skipCount = skipCount + 1 
+                skipReason = skipReason + "skipped ${requested} (only ${available} left); "
+                0
+            }
         }
+        fulfill(batch)(start)
     }
-    fulfill(batch)(start)
-} ?: 0
+    tried ?: 0
+}
 let skipFilled = try start - skipFinal ?: 0
 print("SKIP done: recovered ${skipCount} orders, fulfilled ${skipFilled} units, ${skipFinal} left in stock\nSKIP log: [${skipReason}]")
 
 mut capCount = 0
 mut capReason = ""
 print("=== POLICY B: CAP (substitute available, drain to fit) ===")
-let capFinal = try {
-    handle Recover {
-        overdraw requested available => {
-            capCount = capCount + 1 
-            capReason = capReason + "capped ${requested} to ${available}; "
-            available
+let capFinal = {
+    let tried = try {
+        handle Recover {
+            overdraw requested available => {
+                capCount = capCount + 1 
+                capReason = capReason + "capped ${requested} to ${available}; "
+                available
+            }
         }
+        fulfill(batch)(start)
     }
-    fulfill(batch)(start)
-} ?: 0
+    tried ?: 0
+}
 let capFilled = try start - capFinal ?: 0
 print("CAP done: recovered ${capCount} orders, fulfilled ${capFilled} units, ${capFinal} left in stock\nCAP log: [${capReason}]")
 
 mut happyCount = 0
 let happyBatch = listAppend(listAppend(listAppend(listAppend(List(), 3), 5), 2), 4)
 print("=== HAPPY PATH: SKIP handler, no over-draws ===")
-let happyFinal = try {
-    handle Recover {
-        overdraw _requested _available => {
-            happyCount = happyCount + 1 
-            0
+let happyFinal = {
+    let tried = try {
+        handle Recover {
+            overdraw _requested _available => {
+                happyCount = happyCount + 1 
+                0
+            }
         }
+        fulfill(happyBatch)(start)
     }
-    fulfill(happyBatch)(start)
-} ?: 0
+    tried ?: 0
+}
 let happyFilled = try start - happyFinal ?: 0
 print("HAPPY done: recovered ${happyCount} orders, fulfilled ${happyFilled} units, ${happyFinal} left in stock\n=== all three batches completed ===")
 

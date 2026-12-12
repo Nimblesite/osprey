@@ -66,8 +66,8 @@ crossModuleCase () = checkAll ("cross-module consumption", [
 
 try (print "${Tax::add 100} ${Tax::Rounding::down 13} ${Tax::addRounded 37} ${Ledger::label 200}") ?: expectTrue false
 
-testCases [
-    { name = "module exports expose only marked items", work = \() => try exportedSurfaceCase () ?: expectTrue false },
-    { name = "nested plain modules nest their boundaries", work = \() => try nestedModuleCase () ?: expectTrue false },
-    { name = "modules consume each other through exports", work = \() => try crossModuleCase () ?: expectTrue false }
-]
+forEachList [
+    { name = "module exports expose only marked items", work = exportedSurfaceCase },
+    { name = "nested plain modules nest their boundaries", work = nestedModuleCase },
+    { name = "modules consume each other through exports", work = crossModuleCase }
+] (\c => test c.name (\() => try c.work () ?: expectTrue false))

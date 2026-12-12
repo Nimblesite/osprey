@@ -147,12 +147,12 @@ fn stringInteractions() = {
 }
 
 // Register the union, Result, and scalar interaction.
-testCases([
-    { name: "unions, Results and scalar operations compose", work: fn() => try unionsResultsAndScalars() ?: expectTrue(false) },
+forEachList([
+    { name: "unions, Results and scalar operations compose", work: unionsResultsAndScalars },
     // Register the function, boolean, and pipeline interaction.
-    { name: "functions, forward calls, booleans and pipes compose", work: fn() => try functionsPipesAndBooleans() ?: expectTrue(false) },
+    { name: "functions, forward calls, booleans and pipes compose", work: functionsPipesAndBooleans },
     // Register the effect and persistent-collection interaction.
-    { name: "effects mutate handled state beside persistent collections", work: fn() => try effectsAndCollections() ?: expectTrue(false) },
+    { name: "effects mutate handled state beside persistent collections", work: effectsAndCollections },
     // Register the cross-feature string interaction.
-    { name: "string transformations consume values from other features", work: fn() => try stringInteractions() ?: expectTrue(false) }
-])
+    { name: "string transformations consume values from other features", work: stringInteractions }
+], fn(c) => test(c.name, fn() => try c.work() ?: expectTrue(false)))
