@@ -527,4 +527,57 @@ theorem whole_parameter_call_never_returns (z : Nat) (l r : Tree) :
   | 0 => rfl
   | k + 1 => whole_parameter_call_never_returns z l r k
 
+/-! ### Fixed decreasing parameter
+
+   `calls a b` lists the argument pairs a two-parameter body calls itself
+   with. When the first parameter shrinks on every call the recursion ends;
+   letting each call pick its own shrinking parameter does not: `ping` shrinks
+   `a` on one call and `b` on the next, and loops. -/
+
+def sumAll (z : Nat) : List (Option Nat) → Option Nat
+  | [] => some z
+  | o :: rest => both o (sumAll z rest)
+
+def runPair (z : Nat) (calls : Tree → Tree → List (Tree × Tree)) :
+    Nat → Tree → Tree → Option Nat
+  | 0, _, _ => none
+  | k + 1, a, b => sumAll z ((calls a b).map (fun c => runPair z calls k c.1 c.2))
+
+theorem every_result_done (z : Nat) (f : Tree × Tree → Option Nat) :
+    ∀ l : List (Tree × Tree), (∀ c, List.Mem c l → Done (f c)) → Done (sumAll z (l.map f))
+  | [], _ => ⟨z, rfl⟩
+  | c :: rest, h =>
+    have ⟨x, hx⟩ := h c (List.Mem.head rest)
+    have ⟨y, hy⟩ := every_result_done z f rest (fun d hd => h d (List.Mem.tail c hd))
+    ⟨x + y, by show both (f c) (sumAll z (rest.map f)) = some (x + y); rw [hx, hy]; rfl⟩
+
+theorem fixed_parameter_descent_terminates (z : Nat) (calls : Tree → Tree → List (Tree × Tree))
+    (shrinks : ∀ a b c, List.Mem c (calls a b) → size c.1 < size a) :
+    ∀ k a b, size a < k → Done (runPair z calls k a b)
+  | 0, _, _, h => absurd h (Nat.not_lt_zero _)
+  | k + 1, a, b, h =>
+    every_result_done z (fun c => runPair z calls k c.1 c.2) (calls a b) (fun c hc =>
+      fixed_parameter_descent_terminates z calls shrinks k c.1 c.2
+        (Nat.lt_of_lt_of_le (shrinks a b c hc) (Nat.le_of_lt_succ h)))
+
+def ping : Tree → Tree → List (Tree × Tree)
+  | .node al _, b => [(al, .node b b)]
+  | .leaf, .node bl _ => [(.node .leaf .leaf, bl)]
+  | .leaf, .leaf => []
+
+def pair1 : Tree := .node .leaf .leaf
+
+theorem ping_first_call_shrinks_a : size (.leaf : Tree) < size pair1 := Nat.lt_succ_self 0
+
+theorem ping_second_call_shrinks_b : size pair1 < size (.node pair1 pair1 : Tree) :=
+  Nat.lt_succ_of_le (Nat.le_add_left 1 1)
+
+theorem per_call_parameter_choice_loops (z : Nat) :
+    ∀ k, runPair z ping k pair1 pair1 = none ∧ runPair z ping k .leaf (.node pair1 pair1) = none
+  | 0 => ⟨rfl, rfl⟩
+  | k + 1 =>
+    have ih := per_call_parameter_choice_loops z k
+    ⟨by show both (runPair z ping k .leaf (.node pair1 pair1)) (some z) = none; rw [ih.2]; rfl,
+     by show both (runPair z ping k pair1 pair1) (some z) = none; rw [ih.1]; rfl⟩
+
 end GapResolution
