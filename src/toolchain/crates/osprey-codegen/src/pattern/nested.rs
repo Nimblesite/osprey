@@ -90,6 +90,9 @@ pub(super) fn elements(
 ) -> Result<Vec<Capture>> {
     let mut captures = Vec::new();
     for (index, pattern) in patterns.iter().enumerate() {
+        if matches!(pattern, Pattern::Wildcard) {
+            continue;
+        }
         let element = list::element(cg, value, index);
         captures.extend(capture(cg, element, pattern, failed)?);
     }

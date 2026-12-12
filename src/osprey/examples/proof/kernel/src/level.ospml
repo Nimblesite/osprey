@@ -20,6 +20,11 @@ module Levels
         IMax left right => closed left && closed right
         Param _name => false
 
+    (** Whether any level in `levels` mentions a universe parameter. *)
+    export anyOpen levels = match levels
+        [] => false
+        [first, ...rest] => !closed first || anyOpen rest
+
     (** Whether every parameter of `level` is one of `params`. *)
     export declared (level, params) = match level
         Zero => true

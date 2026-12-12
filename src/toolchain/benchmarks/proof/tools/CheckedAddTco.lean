@@ -106,6 +106,23 @@ theorem tco_checked_add_sound (ks : List Nat) (base : Nat) :
   rw [foldAcc_spec, foldR_spec]
   simp
 
+def I64_MIN : Int := -9223372036854775808
+
+/-- Signed checked `i64` addition: `some (a + b)` iff `I64_MIN ≤ a + b ≤ I64_MAX`. -/
+def checkedAddSigned (a b : Int) : Option Int :=
+  if I64_MIN ≤ a + b ∧ a + b ≤ (I64_MAX : Int) then some (a + b) else none
+
+/-- Guarded negative base soundness (for functions like `digsum(n)` where `n < C`
+returns `n` directly on iteration 0 with `acc = 0`, while every recursive step
+requires `n ≥ 0` and preserves `n' ≥ 0`): for EVERY signed 64-bit integer `base`
+(including negative values and `I64_MIN`), `checkedAddSigned 0 base = some base`. -/
+theorem tco_checked_add_zero_base_signed (base : Int)
+    (hlo : I64_MIN ≤ base) (hhi : base ≤ (I64_MAX : Int)) :
+    checkedAddSigned 0 base = some base := by
+  unfold checkedAddSigned
+  simp [hlo, hhi]
+
 #print axioms tco_checked_add_sound
+#print axioms tco_checked_add_zero_base_signed
 
 end Osprey.CheckedAddTco

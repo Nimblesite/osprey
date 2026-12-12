@@ -96,7 +96,7 @@ module Recursors
     familyAt (spec, e, offset) = Terms::apps (Const (formerName (spec, e)) spec.specLevels, listConcat (Terms::vars (offset, paramCount spec), Terms::vars (0, indexCount (spec, e))))
 
     (** `∀ indices, family params indices → Sort elim` for family `e`. *)
-    motiveType (spec, e) = Telescope::piOver (formerIndices (spec, e), Pi "t" (familyAt (spec, e, indexCount (spec, e))) (Sort spec.specElim))
+    motiveType (spec, e) = Telescope::piOver (formerIndices (spec, e), Terms::pi ("t", familyAt (spec, e, indexCount (spec, e)), Sort spec.specElim))
 
     (** Every motive of the group in family order, each under the
         motives before it. *)
@@ -114,7 +114,7 @@ module Recursors
 
     (** The target family's indices and major premise, under the shared
         parameters, every motive and every minor. *)
-    majorPart (spec, d) = Telescope::piOver (Telescope::shifted (formerIndices (spec, d), 0, satAdd (familyCount spec) (minorCount spec)), Pi "t" (familyAt (spec, d, satAdd (indexCount (spec, d)) (satAdd (familyCount spec) (minorCount spec)))) (motiveResult (spec, d)))
+    majorPart (spec, d) = Telescope::piOver (Telescope::shifted (formerIndices (spec, d), 0, satAdd (familyCount spec) (minorCount spec)), Terms::pi ("t", familyAt (spec, d, satAdd (indexCount (spec, d)) (satAdd (familyCount spec) (minorCount spec))), motiveResult (spec, d)))
 
     motiveResult (spec, d) = Terms::apps (motiveVar (spec, d, minorCount spec, satAdd (indexCount (spec, d)) 1), listAppend (Terms::vars (1, indexCount (spec, d)), BVar 0))
 

@@ -45,6 +45,14 @@ fn is_catch_all(pattern: &Pattern) -> bool {
     )
 }
 
+/// The identifier named by a scrutinee expression, peeling empty single-value blocks.
+fn scrutinee_ident(expr: &Expr) -> Option<&str> {
+    match crate::tco::unwrap_block(expr) {
+        Expr::Identifier(name) => Some(name.as_str()),
+        _ => None,
+    }
+}
+
 /// End a pattern chain: a catch-all binds the whole scrutinee and stops the
 /// chain, and every other shape is one this chain cannot lower.
 fn close_chain(
@@ -115,7 +123,7 @@ fn gen_match_arms(
         return erased::gen_erased_match(cg, &disc, arms);
     }
     if any_arm(arms, |p| matches!(p, Pattern::List { .. })) {
-        return gen_list_match(cg, &disc, arms);
+        return gen_list_match(cg, &disc, scrutinee_ident(value), arms);
     }
     if any_arm(arms, |p| matches!(p, Pattern::Structural { .. })) {
         return gen_structural_match(cg, &disc, arms);

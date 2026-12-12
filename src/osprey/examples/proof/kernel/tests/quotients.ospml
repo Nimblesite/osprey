@@ -105,7 +105,7 @@ module QuotientTests
 
     forgedEquality env = replacedEquality (env, declOf "Eq")
 
-    replacedEquality (env, original) = Env(decls = mapSet (env.decls, "Eq", Decl(name = original.name, params = original.params, ty = original.ty, body = Axiom)), order = env.order)
+    replacedEquality (env, original) = Environment::withPins (mapSet (env.decls, "Eq", Decl(name = original.name, params = original.params, ty = original.ty, body = Axiom)), env.order)
 
     (** What `exportedDeclaring` says about `name`: `declared`, or the
         kernel's own refusal text. *)
@@ -196,7 +196,7 @@ module QuotientTests
 
     without name = removed (base (), name)
 
-    removed (env, name) = Env(decls = mapRemove (env.decls, name), order = filterList (env.order, \entry => entry != name))
+    removed (env, name) = Environment::withPins (mapRemove (env.decls, name), filterList (env.order, \entry => entry != name))
 
     freshName (index, text) = "{\"in\":${toString index},\"str\":{\"pre\":0,\"str\":\"${text}\"}}\n"
 
@@ -212,26 +212,26 @@ module QuotientTests
     recordedLift () = declOf ("Quot.lift")
 
     (** `QuotientCases.zeroOnQuotient (@Quot.mk Nat related 0)`. *)
-    computed () = App (Const "QuotientCases.zeroOnQuotient" []) (constructed ())
+    computed () = Terms::app (Const "QuotientCases.zeroOnQuotient" [], constructed ())
 
     constructed () = Terms::apps (Const "Quot.mk" [Succ Zero], [Const "Nat" [], Const relatedName [], Const "Nat.zero" []])
 
     (** `@Quot.lift Nat r (Nat → Nat) (fun x y => 0) h (mk 0) 0`, whose own
         result is `f 0` applied to the extra `0`: Lean's `quot_reduce_rec`
         appends every argument past the eliminator's arity. *)
-    extraApplied () = App (lifted ()) (Const "Nat.zero" [])
+    extraApplied () = Terms::app (lifted (), Const "Nat.zero" [])
 
     lifted () = Terms::apps (Const "Quot.lift" [Succ Zero, Succ Zero], [Const "Nat" [], Const relatedName [], arrow (), constantly (), respects (), constructed ()])
 
-    arrow () = Pi "y" (Const "Nat" []) (Const "Nat" [])
+    arrow () = Terms::pi ("y", Const "Nat" [], Const "Nat" [])
 
-    constantly () = Lam "x" (Const "Nat" []) (Lam "y" (Const "Nat" []) (Const "Nat.zero" []))
+    constantly () = Terms::lam ("x", Const "Nat" [], Terms::lam ("y", Const "Nat" [], Const "Nat.zero" []))
 
     (** `fun a b h => @Eq.refl (Nat → Nat) (fun y => 0)`: `f a` and `f b`
         both β-reduce to that function. *)
-    respects () = Lam "a" (Const "Nat" []) (Lam "b" (Const "Nat" []) (Lam "h" (App (App (Const relatedName []) (BVar 1)) (BVar 0)) (refl ())))
+    respects () = Terms::lam ("a", Const "Nat" [], Terms::lam ("b", Const "Nat" [], Terms::lam ("h", Terms::app (Terms::app (Const relatedName [], BVar 1), BVar 0), refl ())))
 
-    refl () = App (App (Const "Eq.refl" [Succ Zero]) (arrow ())) (Lam "y" (Const "Nat" []) (Const "Nat.zero" []))
+    refl () = Terms::app (Terms::app (Const "Eq.refl" [Succ Zero], arrow ()), Terms::lam ("y", Const "Nat" [], Const "Nat.zero" []))
 
     (** Implements [PROOF-KERNEL-AXIOMS]: names alone do not authenticate the standard choice basis. *)
     export choiceBasis () =
@@ -250,14 +250,14 @@ module QuotientTests
 
     choiceFamily constructorType = Inductive::declare (Environment::empty (), nonemptyFormer (), [Decl(name = "Nonempty.intro", params = ["u"], ty = constructorType, body = Axiom)], 1)
 
-    nonemptyFormer () = Decl(name = "Nonempty", params = ["u"], ty = Pi "a" (Sort (Param "u")) (Sort Zero), body = Axiom)
+    nonemptyFormer () = Decl(name = "Nonempty", params = ["u"], ty = Terms::pi ("a", Sort (Param "u"), Sort Zero), body = Axiom)
 
-    nonemptyAt index = App (Const "Nonempty" [Param "u"]) (BVar index)
+    nonemptyAt index = Terms::app (Const "Nonempty" [Param "u"], BVar index)
 
-    choiceType () = Pi "a" (Sort (Param "u")) (Pi "h" (nonemptyAt 0) (BVar 1))
+    choiceType () = Terms::pi ("a", Sort (Param "u"), Terms::pi ("h", nonemptyAt 0, BVar 1))
 
-    witnessIntro () = Pi "a" (Sort (Param "u")) (Pi "value" (BVar 0) (nonemptyAt 1))
+    witnessIntro () = Terms::pi ("a", Sort (Param "u"), Terms::pi ("value", BVar 0, nonemptyAt 1))
 
-    emptyIntro () = Pi "a" (Sort (Param "u")) (nonemptyAt 0)
+    emptyIntro () = Terms::pi ("a", Sort (Param "u"), nonemptyAt 0)
 
-    functionIntro () = Pi "a" (Sort (Param "u")) (Pi "identity" (Pi "x" (BVar 0) (BVar 1)) (nonemptyAt 1))
+    functionIntro () = Terms::pi ("a", Sort (Param "u"), Terms::pi ("identity", Terms::pi ("x", BVar 0, BVar 1), nonemptyAt 1))

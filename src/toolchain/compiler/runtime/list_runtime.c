@@ -29,6 +29,10 @@
 
 #include "list_trie.h"
 
+_Static_assert(sizeof(OspreyList) <= 56, "OspreyList exceeds stack view slot");
+_Static_assert(offsetof(OspreyList, length) == 0,
+               "OspreyList length must sit at offset 0");
+
 static OspreyList *singleton_empty = NULL;
 
 OspreyList *osprey_list_empty(void) {
@@ -72,21 +76,19 @@ static int in_front(OspreyList *l, int64_t j) {
          (j >> OSPREY_LIST_BITS) == (l->offset >> OSPREY_LIST_BITS);
 }
 
-/* Extraction hands back a BORROWED element: the list keeps its reference, so
- * every reader must keep the source alive and dup before storing it elsewhere.
- * Out-of-range indices return 0 rather than walking the trie with garbage
- * shifts (codegen's paired in-bounds call picks Error). */
-int64_t osprey_list_get(OspreyList *l, int64_t i) {
+static inline int list_try_get_inline(OspreyList *l, int64_t i, int64_t *out) {
   if (l == NULL || i < 0 || i >= l->length) {
     return 0;
   }
   int64_t j = l->offset + i;
   int64_t off = tail_offset(l);
   if (j >= off) {
-    return l->tail->slots[j - off];
+    *out = l->tail->slots[j - off];
+    return 1;
   }
   if (in_front(l, j)) {
-    return l->front->slots[j & OSPREY_LIST_MASK];
+    *out = l->front->slots[j & OSPREY_LIST_MASK];
+    return 1;
   }
   OspreyListNode *node = l->root;
   int32_t s = l->shift;
@@ -95,7 +97,24 @@ int64_t osprey_list_get(OspreyList *l, int64_t i) {
     node = (OspreyListNode *)(uintptr_t)node->slots[slot];
     s -= OSPREY_LIST_BITS;
   }
-  return node->slots[j & OSPREY_LIST_MASK];
+  *out = node->slots[j & OSPREY_LIST_MASK];
+  return 1;
+}
+
+/* Single-call bounds-checked extraction (#520): writes a BORROWED element to
+ * `*out` and returns 1 when `0 <= i < l->length`, else 0. */
+int osprey_list_try_get(OspreyList *l, int64_t i, int64_t *out) {
+  return list_try_get_inline(l, i, out);
+}
+
+/* Extraction hands back a BORROWED element: the list keeps its reference, so
+ * every reader must keep the source alive and dup before storing it elsewhere.
+ * Out-of-range indices return 0 rather than walking the trie with garbage
+ * shifts. */
+int64_t osprey_list_get(OspreyList *l, int64_t i) {
+  int64_t out = 0;
+  (void)list_try_get_inline(l, i, &out);
+  return out;
 }
 
 /* Copy one path from its leaf back to the root. Each parent takes the
@@ -111,12 +130,14 @@ static OspreyListNode *replace_path(OspreyListNode *src, int32_t shift,
   return replace_slot(src, node_layout(shift, em), OSPREY_LIST_BRANCH, slot, value);
 }
 
-/* A fresh single-element leaf chunk holding a TRANSFERRED `v`. */
-static OspreyListNode *leaf_of(int64_t v, int em) {
+/* A fresh single-element leaf chunk holding a TRANSFERRED `v` at `slot`. */
+static OspreyListNode *leaf_at(int32_t slot, int64_t v, int em) {
   OspreyListNode *n = alloc_node(node_layout(0, em));
-  n->slots[0] = v;
+  n->slots[slot] = v;
   return n;
 }
+
+static OspreyListNode *leaf_of(int64_t v, int em) { return leaf_at(0, v, em); }
 
 /* Prepend TRANSFERRED `v` into the tail or front chunk covering index `j`.
    The copied chunk holds the new element. The untouched nodes are retained. */
@@ -203,7 +224,11 @@ static OspreyList *prepend_new_front(OspreyList h, int64_t v) {
    too, cons-style `[head, ...tail]` rebuilding is linear. */
 OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int em) {
   if (l == NULL || l->length == 0) {
-    return alloc_list(1, 0, 1, NULL, leaf_of(v, em), 0, em, NULL);
+    /* Place the first prepended element at slot 31 so prepends 2..32 fill
+     * slots 30..0 in place without allocating an extra root and front node. */
+    return alloc_list(1, 0, OSPREY_LIST_BRANCH, NULL,
+                      leaf_at(OSPREY_LIST_MASK, v, em), OSPREY_LIST_MASK, em,
+                      NULL);
   }
   OspreyList h = *l; /* a borrowed copy stamped with the caller's element kind */
   h.elem_managed = em;
@@ -331,6 +356,34 @@ OspreyList *osprey_list_drop(OspreyList *l, int64_t n) {
                     l->offset + n, l->elem_managed, front);
 }
 
+/* Populate `dst` as a non-owning view over `l` after its first `n` elements.
+ * Alias-safe when `dst == l` (self-TCO borrowed-view loops). */
+OspreyList *osprey_list_view_into(OspreyList *dst, OspreyList *l, int64_t n) {
+  int64_t skip = n < 0 ? 0 : n;
+  if (l == NULL || skip >= l->length) {
+    dst->length = 0;
+    dst->shift = 0;
+    dst->tail_count = 0;
+    dst->root = NULL;
+    dst->tail = NULL;
+    dst->front = NULL;
+    dst->offset = 0;
+    dst->elem_managed = l ? l->elem_managed : 0;
+    return dst;
+  }
+  int64_t new_offset = l->offset + skip;
+  OspreyListNode *front = in_front(l, new_offset) ? l->front : NULL;
+  dst->length = l->length - skip;
+  dst->shift = l->shift;
+  dst->tail_count = l->tail_count;
+  dst->root = l->root;
+  dst->tail = l->tail;
+  dst->front = front;
+  dst->offset = new_offset;
+  dst->elem_managed = l->elem_managed;
+  return dst;
+}
+
 /* [MEM-OWNERSHIP-STATIC-SHARING] The list after its first `n` elements, lent
  * rather than owned: the header points into `l`'s nodes without taking a
  * reference to any of them, and its layout names no child, so releasing it
@@ -341,9 +394,6 @@ OspreyList *osprey_list_view(OspreyList *l, int64_t n) {
   if (l == NULL || skip >= l->length) {
     return osprey_list_empty();
   }
-  OspreyListNode *front = in_front(l, l->offset + skip) ? l->front : NULL;
-  OspreyList *view = alloc_list(l->length - skip, l->shift, l->tail_count, l->root, l->tail,
-                                l->offset + skip, l->elem_managed, front);
-  osp_mem_set_layout(view, OSP_MEM_RAW);
-  return view;
+  OspreyList *view = alloc_trie_storage(sizeof(*view), OSP_MEM_RAW, 0);
+  return osprey_list_view_into(view, l, skip);
 }

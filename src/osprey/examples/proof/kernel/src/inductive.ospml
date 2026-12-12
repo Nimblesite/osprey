@@ -204,7 +204,7 @@ module Inductive
         true => positiveAt (env, group, family, ctor, depth, ty)
 
     positiveAt (env, group, family, ctor, depth, ty) = match ty
-        Pi _ domain body => positivePi (env, group, family, ctor, depth, domain, body)
+        Pi _ domain body _ => positivePi (env, group, family, ctor, depth, domain, body)
         other => positiveEnd (family, ctor, occurrence (group, depth, other))
 
     positivePi (env, group, family, ctor, depth, domain, body) = match mentionsGroup (group, domain)

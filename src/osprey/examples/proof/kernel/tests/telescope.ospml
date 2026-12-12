@@ -19,36 +19,36 @@ module TelescopeTests
         lowering ()
 
     identities () =
-        test ("recursor binders remove unary identity type annotations", \() => expectAll [stripped (unary ("outParam", Definition (Lam "A" (universe ()) (BVar 0))), annotated ("outParam")) == "Prop", stripped (unary ("semiOutParam", Definition (Lam "A" (universe ()) (BVar 0))), annotated ("semiOutParam")) == "Prop"])
+        test ("recursor binders remove unary identity type annotations", \() => expectAll [stripped (unary ("outParam", Definition (Terms::lam ("A", universe (), BVar 0))), annotated ("outParam")) == "Prop", stripped (unary ("semiOutParam", Definition (Terms::lam ("A", universe (), BVar 0))), annotated ("semiOutParam")) == "Prop"])
 
         test ("recursor binders remove default argument identity annotations", \() => expectAll [stripped (binary "optParam", defaulted "optParam") == "Prop", stripped (binary "autoParam", defaulted "autoParam") == "Prop"])
 
         test ("recursor binders consume repeated identity annotations", \() =>
-            expect (stripped (unary ("outParam", Definition (Lam "A" (universe ()) (BVar 0))), App (Const "outParam" []) (annotated "outParam")), "Prop"))
+            expect (stripped (unary ("outParam", Definition (Terms::lam ("A", universe (), BVar 0))), Terms::app (Const "outParam" [], annotated "outParam")), "Prop"))
 
     refusals () =
         test ("a same-named annotation axiom is never stripped", \() =>
             expect (Terms::equal (domain (unary ("outParam", Axiom), annotated "outParam"), annotated "outParam"), true))
 
         test ("a same-named nonidentity definition is never stripped", \() =>
-            expect (Terms::equal (domain (unary ("outParam", Definition (Lam "A" (universe ()) (Sort Zero))), annotated "outParam"), annotated "outParam"), true))
+            expect (Terms::equal (domain (unary ("outParam", Definition (Terms::lam ("A", universe (), Sort Zero))), annotated "outParam"), annotated "outParam"), true))
 
         test ("an arbitrary identity alias is not a type annotation", \() =>
-            expect (Terms::equal (domain (unary ("Identity", Definition (Lam "A" (universe ()) (BVar 0))), annotated "Identity"), annotated "Identity"), true))
+            expect (Terms::equal (domain (unary ("Identity", Definition (Terms::lam ("A", universe (), BVar 0))), annotated "Identity"), annotated "Identity"), true))
 
     universe () = Sort (Succ Zero)
 
-    annotated (name) = App (Const name []) (Sort Zero)
+    annotated (name) = Terms::app (Const name [], Sort Zero)
 
     defaulted (name) = Terms::apps (Const name [], [Sort Zero, Const "p" []])
 
-    unary (name, body) = Support::envWithDecl (Decl(name = name, params = [], ty = Pi "A" (universe ()) (universe ()), body = body))
+    unary (name, body) = Support::envWithDecl (Decl(name = name, params = [], ty = Terms::pi ("A", universe (), universe ()), body = body))
 
-    binary (name) = Support::envWithDecl (Decl(name = name, params = [], ty = Pi "A" (universe ()) (Pi "default" (BVar 0) (universe ())), body = Definition (Lam "A" (universe ()) (Lam "default" (BVar 0) (BVar 1)))))
+    binary (name) = Support::envWithDecl (Decl(name = name, params = [], ty = Terms::pi ("A", universe (), Terms::pi ("default", BVar 0, universe ())), body = Definition (Terms::lam ("A", universe (), Terms::lam ("default", BVar 0, BVar 1)))))
 
     stripped (env, ty) = Terms::show (domain (env, ty), [])
 
-    domain (env, ty) = firstDomain (Telescope::peel (env, Pi "x" ty (Sort Zero)))
+    domain (env, ty) = firstDomain (Telescope::peel (env, Terms::pi ("x", ty, Sort Zero)))
 
     firstDomain (peeled) = match peeled.peeledBinders
         [first, ..._] => first.ty
@@ -60,10 +60,10 @@ module TelescopeTests
         the scratch environment. Implements [PROOF-KERNEL-THEORY]. *)
     formerTypes () =
         test ("an inductive former with an unknown binder domain is refused", \() =>
-            expect (formerOutcome (Pi "index" (Const "Missing" []) (universe ())), "unknown constant `Missing`"))
+            expect (formerOutcome (Terms::pi ("index", Const "Missing" [], universe ())), "unknown constant `Missing`"))
 
         test ("an inductive former with a loose binder domain is refused", \() =>
-            expect (formerOutcome (Pi "index" (BVar 0) (universe ())), "unbound variable #0"))
+            expect (formerOutcome (Terms::pi ("index", BVar 0, universe ())), "unbound variable #0"))
 
     formerOutcome (ty) = match Inductive::declare (Environment::empty (), Decl(name = "InvalidFormer", params = [], ty = ty, body = Axiom), [], 0)
         Success _ => "accepted"
@@ -78,12 +78,12 @@ module TelescopeTests
             expect (nestMatches (childBox (pair (BVar 1, BVar 0)), pair (BVar 1, BVar 0)), true))
 
         test ("nested lowering lifts a variable under an inner binder", \() =>
-            expect (nestMatches (childBox (Pi "p" (Sort Zero) (pair (BVar 2, BVar 1))), Pi "p" (Sort Zero) (pair (BVar 2, BVar 1))), true))
+            expect (nestMatches (childBox (Terms::pi ("p", Sort Zero, pair (BVar 2, BVar 1))), Terms::pi ("p", Sort Zero, pair (BVar 2, BVar 1))), true))
 
         test ("nested lowering refuses a loose family argument", \() =>
             expect (nestVerdict (childBox (pair (BVar 2, BVar 0))), "invalid nested inductive datatype `Box`, nested inductive datatype parameters cannot contain local variables"))
 
-    childBox (arg) = App (Const "Box" []) arg
+    childBox (arg) = Terms::app (Const "Box" [], arg)
 
     pair (left, right) = Terms::apps (Const "Nest" [], [left, right])
 
@@ -107,10 +107,10 @@ module TelescopeTests
             check "the Box family declares" "no error" message
             Environment::empty ()
 
-    boxFormer () = Decl(name = "Box", params = [], ty = Pi "A" (universe ()) (universe ()), body = Axiom)
+    boxFormer () = Decl(name = "Box", params = [], ty = Terms::pi ("A", universe (), universe ()), body = Axiom)
 
-    boxCtor () = Decl(name = "Box.mk", params = [], ty = Pi "A" (universe ()) (Pi "value" (BVar 0) (App (Const "Box" []) (BVar 1))), body = Axiom)
+    boxCtor () = Decl(name = "Box.mk", params = [], ty = Terms::pi ("A", universe (), Terms::pi ("value", BVar 0, Terms::app (Const "Box" [], BVar 1))), body = Axiom)
 
-    nestFormer () = Decl(name = "Nest", params = [], ty = Pi "A" (universe ()) (Pi "B" (universe ()) (universe ())), body = Axiom)
+    nestFormer () = Decl(name = "Nest", params = [], ty = Terms::pi ("A", universe (), Terms::pi ("B", universe (), universe ())), body = Axiom)
 
-    nestCtor (child) = Decl(name = "Nest.mk", params = [], ty = Pi "A" (universe ()) (Pi "B" (universe ()) (Pi "child" child (pair (BVar 2, BVar 1)))), body = Axiom)
+    nestCtor (child) = Decl(name = "Nest.mk", params = [], ty = Terms::pi ("A", universe (), Terms::pi ("B", universe (), Terms::pi ("child", child, pair (BVar 2, BVar 1)))), body = Axiom)

@@ -108,7 +108,8 @@ impl Codegen {
     /// then one frame slot, not a fresh stack allocation every iteration.
     pub(crate) fn hoist_slot(&mut self, ty: &str) -> String {
         let reg = self.fresh_reg();
-        self.cur_lines.insert(1, format!("  {reg} = alloca {ty}"));
+        let at = self.cur_lines.len().min(1);
+        self.cur_lines.insert(at, format!("  {reg} = alloca {ty}"));
         reg
     }
 

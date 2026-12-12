@@ -38,19 +38,27 @@ lake build lean4export
 lake env lean -DwarningAsError=true --root="$out" -o "$out/OwnershipLowering.olean" "$out/OwnershipLowering.lean"
 exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
+export_and_replay() {
+  LEAN_PATH="$out:$lean_path" "$exporter" OwnershipLowering -- "$2" > "$out/$1.ndjson"
+  replay "$1.ndjson" "$2" "$3"
+}
+# Each theorem exports and replays on its own: run them as bounded parallel jobs.
 for name in compiledGrow compiledGrowWhen runtimeRootOrigins renderedStringOrigin stringResultOrigins compiledFreeNull compiledPairFields compiledChildDrop compiledWorklistPush compiledPairQueue compiledGrowthBytes compiledPop compiledBodyReclaim compiledPushPop compiledLiveDebit compiledReclaimPrefix compiledLiveCredit compiledAccountingRoundTrip compiledResultTake compiledResultBorrow compiledResultBorrowUses compiledCompatibilityReturns compiledMapMissFrame compiledSlotRetains compiledSlotWrite compiledCollisionRanges compiledCollisionWrite; do
   theorem="OwnershipLowering.$name"
   axioms=none
   if [[ $name == compiledAccountingRoundTrip ]]; then axioms=propext; fi
-  LEAN_PATH="$out:$lean_path" "$exporter" OwnershipLowering -- "$theorem" > "$out/$name.ndjson"
-  replay "$name.ndjson" "$theorem" "$axioms"
+  spawn export_and_replay "$name" "$theorem" "$axioms"
 done
+await_all
 # The mutants are valid instructions in the supported fragment. Refuse them
 # at the theorem itself, independently of reflection or LLVM syntax checks.
 mkdir -p "$out/mutations"
-reject() {
+# Each refusal checks its own mutant file in Lean: run them as bounded parallel
+# jobs. A mutant refused at two theorems keeps one log per theorem.
+reject() { spawn check_rejected "$@"; }
+check_rejected() {
   local fault=$1 theorem=$2
-  local file="$out/mutations/$fault.lean" log="$out/mutations/$fault.log"
+  local file="$out/mutations/$fault.lean" log="$out/mutations/$fault.$theorem.log"
   validate_ir "$out/mutations/$fault.ll"
   if lake env lean "$file" > "$log" 2>&1; then
     echo "accepted $fault" >&2
@@ -272,3 +280,4 @@ for fault in collision-prefix collision-offset collision-value; do
   if [[ $fault == collision-value ]]; then theorem=compiledCollisionWrite; fi
   reject "$fault" "$theorem"
 done
+await_all

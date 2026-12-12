@@ -326,3 +326,38 @@ fn unit_ffi_callbacks_reach_c_as_void_functions() {
     shows(&osp, &["bitcast i64 (i8*)* @count to i8*"]);
     assert!(!osp.contains("@count$void"));
 }
+
+/// [FFI-CALLBACKS] The `void` thunk C calls must keep the callback's C scalar
+/// extensions (`signext`/`zeroext` on sub-word integers, per host ABI): a thunk
+/// that drops them hands the callee, which assumes an extended register, its
+/// garbage upper bits.
+#[test]
+fn unit_ffi_callback_thunks_keep_the_c_scalar_extensions() {
+    let ir = module(
+        "extern fn onByte(callback: fn(int8, uint8, int) -> Unit) -> int32\n\
+         let a = onByte(callback: fn(_s, _u, _n) => print(\"byte\"))\n",
+    );
+    // The attributes of each parameter of the first line starting with `prefix`.
+    let attrs = |prefix: &str| -> Vec<String> {
+        let line = ir
+            .lines()
+            .find(|line| line.trim_start().starts_with(prefix));
+        let params = line
+            .and_then(|line| line.split_once('('))
+            .and_then(|(_, rest)| rest.split_once(')'));
+        params.map_or_else(Vec::new, |(params, _)| {
+            params
+                .split(", ")
+                .map(|p| p.split('%').next().unwrap_or_default().trim().to_owned())
+                .collect()
+        })
+    };
+    let callee = attrs("define internal i64 @__callback_0(");
+    assert_eq!(callee.len(), 3, "{ir}");
+    assert_eq!(
+        attrs("define internal void @__callback_0$void("),
+        callee,
+        "{ir}"
+    );
+    assert_eq!(attrs("%r = call i64 @__callback_0("), callee, "{ir}");
+}

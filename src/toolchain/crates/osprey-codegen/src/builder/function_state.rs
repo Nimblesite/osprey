@@ -281,10 +281,17 @@ impl Codegen {
 
     /// Render the in-progress function and append it to the module. `ret` is the
     /// already-rendered LLVM return type (`i64`, `{ i1, i8 }*`, …).
-    /// Keep the function just finished out of line and off the hot path.
+    /// Keep the function just finished out of line, off the hot path, and
+    /// preserving caller registers (`preserve_mostcc`) so hot arithmetic loops
+    /// do not spill callee-saved registers around cold fault calls.
     pub(crate) fn mark_last_function_cold(&mut self) {
         if let Some(function) = self.funcs.last_mut() {
-            *function = function.replacen(" #0", " cold noinline #0", 1);
+            let with_cc = if function.starts_with("define internal ") {
+                function.replacen("define internal ", "define internal preserve_mostcc ", 1)
+            } else {
+                function.replacen("define ", "define preserve_mostcc ", 1)
+            };
+            *function = with_cc.replacen(" #0", " cold noinline #0", 1);
         }
     }
 

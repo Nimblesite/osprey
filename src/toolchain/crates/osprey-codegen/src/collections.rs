@@ -412,27 +412,24 @@ pub(crate) fn list_get_operands(cg: &mut Codegen, args: &[Expr]) -> Result<(Valu
     Ok((l, i))
 }
 
-/// The `i32` answer of the runtime predicate `gate` and the `i64` word `read`
-/// returns, both called on the collection `handle` and the boxed `key`.
-fn gated_read(
-    cg: &mut Codegen,
-    handle: &Value,
-    key: &Value,
-    gate: &str,
-    read: &str,
-) -> (String, String) {
-    let args = [handle.operand.as_str(), key.operand.as_str()];
-    let open = cg.call("i32", gate, "i8*, i64", &args);
-    let word = cg.call("i64", read, "i8*, i64", &args);
+/// Single-call runtime read (`osprey_list_try_get` / `osprey_map_try_get`):
+/// zero-initializes the out-slot so the Error path never loads undef, calls
+/// `try_fn(handle, key, &slot)`, and returns `(found_i32, loaded_word)`.
+fn try_read(cg: &mut Codegen, handle: &Value, key: &Value, try_fn: &str) -> (String, String) {
+    let slot = cg.hoist_slot("i64");
+    cg.emit(format!("store i64 0, i64* {slot}"));
+    let args = [handle.operand.as_str(), key.operand.as_str(), slot.as_str()];
+    let open = cg.call("i32", try_fn, "i8*, i64, i64*", &args);
+    let word = cg.emit_reg(format!("load i64, i64* {slot}"));
     (open, word)
 }
 
-/// Shared runtime list read → `Result<T, _>`, gated on `osprey_list_in_bounds`.
+/// Shared runtime list read → `Result<T, _>` via single-call `osprey_list_try_get` (#520).
 /// Both spellings of [BUILTIN-LIST-GET] land here — `listGet(xs, i)` and the
 /// `xs[i]` form once its target turns out to be a runtime handle rather than a
 /// flat literal — so the two cannot drift apart.
 pub(crate) fn runtime_list_get(cg: &mut Codegen, l: &Value, i: &Value) -> Result<Value> {
-    let (inb, raw) = gated_read(cg, l, i, "osprey_list_in_bounds", "osprey_list_get");
+    let (inb, raw) = try_read(cg, l, i, "osprey_list_try_get");
     // The success payload is the ELEMENT's type, not the storage word's, so a
     // `List<float>` yields `Result<float, _>` [`LIST_TAG`].
     let value = elem_value(cg, l, &raw);

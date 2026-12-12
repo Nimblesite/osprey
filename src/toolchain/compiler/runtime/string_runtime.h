@@ -38,6 +38,7 @@ int64_t osp_string_is_empty(const char *s);
 int64_t osp_string_starts_with(const char *s, const char *prefix);
 int64_t osp_string_ends_with(const char *s, const char *suffix);
 int64_t osp_string_index_of(const char *s, const char *needle);
+int64_t osp_string_index_of_byte(const char *s, int32_t byte);
 char *osp_string_take(const char *s, int64_t n);
 char *osp_string_drop(const char *s, int64_t n);
 char *osp_string_substring(const char *s, int64_t start, int64_t end);

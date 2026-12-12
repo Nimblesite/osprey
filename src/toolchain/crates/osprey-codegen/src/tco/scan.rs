@@ -48,17 +48,24 @@ pub(super) fn match_call_args<'a>(
         .collect()
 }
 
-/// Scan `body` for tail-position self-calls; returns `Some(varying_flags)`
-/// when at least one self-tail call exists.
+/// Scan `body` for tail-position self-calls; returns `Some((varying, view_only))`
+/// when at least one self-tail call exists. `view_only[i]` is true when every
+/// self-tail call passes either parameter `i` itself or a `...rest` pattern tail
+/// derived directly from parameter `i`.
 pub(super) fn scan_self_tail(
     cg: &Codegen,
     name: &str,
     param_names: &[String],
     body: &Expr,
-) -> Option<Vec<bool>> {
+) -> Option<(Vec<bool>, Vec<bool>)> {
     let mut scan = TailScan::new(cg, name, param_names);
-    scan.visit(body, &BTreeSet::new());
-    scan.found_tail_call.then_some(scan.varying)
+    let views: Vec<BTreeSet<String>> = param_names
+        .iter()
+        .map(|p| BTreeSet::from([p.clone()]))
+        .collect();
+    scan.visit(body, &BTreeSet::new(), &views);
+    scan.found_tail_call
+        .then_some((scan.varying, scan.view_only))
 }
 
 struct TailScan<'a> {
@@ -67,6 +74,7 @@ struct TailScan<'a> {
     param_names: &'a [String],
     found_tail_call: bool,
     varying: Vec<bool>,
+    view_only: Vec<bool>,
     visited_helpers: BTreeSet<String>,
 }
 
@@ -78,11 +86,12 @@ impl<'a> TailScan<'a> {
             param_names,
             found_tail_call: false,
             varying: vec![false; param_names.len()],
+            view_only: vec![true; param_names.len()],
             visited_helpers: BTreeSet::new(),
         }
     }
 
-    fn visit(&mut self, expr: &Expr, shadowed: &BTreeSet<String>) {
+    fn visit(&mut self, expr: &Expr, shadowed: &BTreeSet<String>, views: &[BTreeSet<String>]) {
         if shadowed.contains(self.name) {
             return;
         }
@@ -91,35 +100,104 @@ impl<'a> TailScan<'a> {
                 statements,
                 value: Some(tail),
                 ..
-            } => self.visit_block(statements, tail, shadowed),
-            Expr::Match { arms, .. } => self.visit_match(arms, shadowed),
+            } => self.visit_block(statements, tail, shadowed, views),
+            Expr::Match { value, arms } => self.visit_match(value, arms, shadowed, views),
             Expr::Call {
                 function,
                 arguments,
                 named_arguments,
-            } => self.visit_call(function, arguments, named_arguments, shadowed),
+            } => self.visit_call(function, arguments, named_arguments, shadowed, views),
             _ => {}
         }
     }
 
-    fn visit_block(&mut self, stmts: &[Stmt], tail: &Expr, shadowed: &BTreeSet<String>) {
+    fn visit_block(
+        &mut self,
+        stmts: &[Stmt],
+        tail: &Expr,
+        shadowed: &BTreeSet<String>,
+        views: &[BTreeSet<String>],
+    ) {
         let mut inner = shadowed.clone();
+        let mut next_views = views.to_vec();
         for stmt in stmts {
             match stmt {
                 Stmt::Let { name, .. } | Stmt::Function { name, .. } => {
                     let _ = inner.insert(name.clone());
+                    for set in &mut next_views {
+                        let _ = set.remove(name);
+                    }
                 }
                 _ => {}
             }
         }
-        self.visit(tail, &inner);
+        self.visit(tail, &inner, &next_views);
     }
 
-    fn visit_match(&mut self, arms: &[osprey_ast::MatchArm], shadowed: &BTreeSet<String>) {
+    fn visit_match(
+        &mut self,
+        value: &Expr,
+        arms: &[osprey_ast::MatchArm],
+        shadowed: &BTreeSet<String>,
+        views: &[BTreeSet<String>],
+    ) {
+        let scrut = match unwrap_block(value) {
+            Expr::Identifier(id) if !shadowed.contains(id) => Some(id.as_str()),
+            _ => None,
+        };
         for arm in arms {
             let mut inner = shadowed.clone();
-            inner.extend(osprey_ast::freevars::pattern_bindings(&arm.pattern));
-            self.visit(&arm.body, &inner);
+            let mut next_views = views.to_vec();
+            let bound = osprey_ast::freevars::pattern_bindings(&arm.pattern);
+            for b in &bound {
+                for set in &mut next_views {
+                    let _ = set.remove(b);
+                }
+            }
+            if let (
+                Some(s),
+                osprey_ast::Pattern::List {
+                    rest: Some(tail), ..
+                },
+            ) = (scrut, &arm.pattern)
+                && tail != "_"
+            {
+                self.record_list_tail(s, tail, &bound, &arm.body, views, &mut next_views);
+            }
+            inner.extend(bound);
+            self.visit(&arm.body, &inner, &next_views);
+        }
+    }
+
+    fn record_list_tail(
+        &mut self,
+        scrut: &str,
+        tail: &str,
+        bound: &[String],
+        body: &Expr,
+        views: &[BTreeSet<String>],
+        next_views: &mut [BTreeSet<String>],
+    ) {
+        let mut free = BTreeSet::new();
+        osprey_ast::freevars::free_idents(body, &mut free);
+        let uses_tail = free.contains(tail);
+        let uses_scrut = !bound.iter().any(|b| b == scrut) && free.contains(scrut);
+        for (i, ((param, orig), next)) in self
+            .param_names
+            .iter()
+            .zip(views.iter())
+            .zip(next_views.iter_mut())
+            .enumerate()
+        {
+            if param == scrut && orig.contains(scrut) {
+                if uses_tail && uses_scrut {
+                    if let Some(slot) = self.view_only.get_mut(i) {
+                        *slot = false;
+                    }
+                } else if !uses_scrut {
+                    let _ = next.insert(tail.to_owned());
+                }
+            }
         }
     }
 
@@ -129,9 +207,10 @@ impl<'a> TailScan<'a> {
         arguments: &[Expr],
         named_arguments: &[NamedArgument],
         shadowed: &BTreeSet<String>,
+        views: &[BTreeSet<String>],
     ) {
         if callee_ident(function) == Some(self.name) {
-            self.record_self_call(arguments, named_arguments, shadowed);
+            self.record_self_call(arguments, named_arguments, shadowed, views);
         } else {
             self.visit_inline_helper_tail(function, arguments, named_arguments, shadowed);
         }
@@ -142,6 +221,7 @@ impl<'a> TailScan<'a> {
         arguments: &[Expr],
         named_arguments: &[NamedArgument],
         shadowed: &BTreeSet<String>,
+        views: &[BTreeSet<String>],
     ) {
         let Some(args) = match_call_args(self.param_names, arguments, named_arguments) else {
             return;
@@ -152,6 +232,11 @@ impl<'a> TailScan<'a> {
                 && matches!(unwrap_block(arg), Expr::Identifier(id) if id == param);
             if !same && let Some(slot) = self.varying.get_mut(i) {
                 *slot = true;
+            }
+            let is_view = matches!(unwrap_block(arg), Expr::Identifier(id)
+                if views.get(i).is_some_and(|set| set.contains(id)));
+            if !is_view && let Some(slot) = self.view_only.get_mut(i) {
+                *slot = false;
             }
         }
     }
@@ -205,7 +290,8 @@ impl<'a> TailScan<'a> {
             {
                 let mut inner = shadowed.clone();
                 inner.extend(parameters.iter().map(|p| p.name.clone()));
-                self.visit(body, &inner);
+                let empty_views = vec![BTreeSet::new(); self.param_names.len()];
+                self.visit(body, &inner, &empty_views);
             }
         }
     }

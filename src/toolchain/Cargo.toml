@@ -335,10 +335,10 @@ inherits = "dev"
 opt-level = 1
 codegen-units = 16
 lto = false
-debug = 2
+debug = 0
 incremental = false
 
 # Keep the coverage-instrumented checker within the Agent's normal check budget.
 [profile.ci.package.osprey-types]
 opt-level = 3
-codegen-units = 1
+codegen-units = 16

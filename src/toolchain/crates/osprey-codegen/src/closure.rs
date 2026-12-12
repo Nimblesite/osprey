@@ -204,7 +204,7 @@ pub(crate) fn c_callback(
 ) -> Value {
     let returns_unit = sig.5.as_ref() == Some(&osprey_types::Type::unit());
     let target = if returns_unit {
-        void_thunk(cg, symbol, ret, plist)
+        void_thunk(cg, symbol, (ret, plist), sig)
     } else {
         symbol.to_owned()
     };
@@ -213,14 +213,17 @@ pub(crate) fn c_callback(
     Value::new(reg, LType::Ptr)
 }
 
-fn void_thunk(cg: &mut Codegen, symbol: &str, ret: &str, plist: &str) -> String {
+/// The thunk keeps each parameter's C scalar extension (`signext`/`zeroext` on a
+/// sub-word integer): C extends the register, and the callee may rely on it.
+fn void_thunk(cg: &mut Codegen, symbol: &str, (ret, plist): (&str, &str), sig: &FnSig) -> String {
     let name = format!("{symbol}$void");
     if cg.void_callbacks.insert(name.clone()) {
         let params: Vec<String> = plist
             .split(", ")
             .filter(|p| !p.is_empty())
+            .zip(&sig.0)
             .enumerate()
-            .map(|(i, ty)| format!("{ty} %a{i}"))
+            .map(|(i, (ty, param))| format!("{ty} {}%a{i}", cg.c_scalar_extension(param.ty)))
             .collect();
         let params = params.join(", ");
         cg.add_global(format!(

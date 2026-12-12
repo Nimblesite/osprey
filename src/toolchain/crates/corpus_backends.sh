@@ -78,8 +78,8 @@ run_apple() {
   # [IOS-TARGET-MACOS] [GPU-DEVICE]
   local -a frameworks=()
   if [[ $TARGET == macos ]]; then frameworks=(-framework Foundation -framework Metal); fi
-  xcrun --sdk "$APPLE_SDK_NAME" clang -target "$APPLE_TRIPLE" \
-    -isysroot "$APPLE_SDK" -O2 -std=c11 -I"$work" \
+  "$APPLE_CLANG" -target "$APPLE_TRIPLE" \
+    -isysroot "$APPLE_SDK" -O0 -std=c11 -I"$work" \
     "$work/host.c" "$work/golden.a" "${frameworks[@]}" -o "$work/host" >>"$err" 2>&1 || return 1
   if [[ $TARGET == macos ]]; then
     "$work/host" "$work" >"$out" 2>>"$err" </dev/null
@@ -123,14 +123,16 @@ backend_setup() {
     IOS_DEVICE=${OSPREY_IOS_DEVICE:-$(bash "$ROOT/scripts/mobile/ios-simulator.sh")} || exit 1
     APPLE_SDK_NAME=iphonesimulator APPLE_TRIPLE=arm64-apple-ios15.0-simulator
     APPLE_SDK=${OSPREY_IOS_SDK:-$(xcrun --sdk iphonesimulator --show-sdk-path)} || exit 1
-    [[ -n $IOS_DEVICE && -d $APPLE_SDK ]] || { echo "no iPhone simulator or simulator SDK available" >&2; exit 1 }
-    export IOS_DEVICE APPLE_SDK_NAME APPLE_TRIPLE APPLE_SDK
+    APPLE_CLANG=$(xcrun --sdk iphonesimulator --find clang) || exit 1
+    [[ -n $IOS_DEVICE && -d $APPLE_SDK && -x $APPLE_CLANG ]] || { echo "no iPhone simulator or simulator SDK available" >&2; exit 1 }
+    export IOS_DEVICE APPLE_SDK_NAME APPLE_TRIPLE APPLE_SDK APPLE_CLANG
   fi
   if [[ $TARGET == macos ]]; then
     APPLE_SDK_NAME=macosx APPLE_TRIPLE=arm64-apple-macos12.0
     APPLE_SDK=$(xcrun --sdk macosx --show-sdk-path) || exit 1
-    [[ -d $APPLE_SDK && $(uname -m) == arm64 ]] || { echo "the macos slice needs an Apple silicon Mac with the macOS SDK" >&2; exit 1 }
-    export APPLE_SDK_NAME APPLE_TRIPLE APPLE_SDK
+    APPLE_CLANG=$(xcrun --sdk macosx --find clang) || exit 1
+    [[ -d $APPLE_SDK && -x $APPLE_CLANG && $(uname -m) == arm64 ]] || { echo "the macos slice needs an Apple silicon Mac with the macOS SDK" >&2; exit 1 }
+    export APPLE_SDK_NAME APPLE_TRIPLE APPLE_SDK APPLE_CLANG
   fi
 
   # One device, toolchain and remote directory resolved ONCE, then inherited by

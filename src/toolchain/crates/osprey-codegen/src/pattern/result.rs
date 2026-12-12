@@ -266,12 +266,13 @@ fn fused_list_get(
     payload: Option<&osprey_types::Type>,
 ) -> Result<Value> {
     let (list, index) = crate::collections::list_get_operands(cg, arguments)?;
-    let operands = [list.operand.as_str(), index.operand.as_str()];
-    let in_bounds = cg.call("i32", "osprey_list_in_bounds", "i8*, i64", &operands);
-    let cond = cg.emit_reg(format!("icmp ne i32 {in_bounds}, 0"));
+    let slot = cg.hoist_slot("i64");
+    let operands = [list.operand.as_str(), index.operand.as_str(), slot.as_str()];
+    let has = cg.call("i32", "osprey_list_try_get", "i8*, i64, i64*", &operands);
+    let cond = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
     let (sl, el, end, mark, mut phi_in) = split_state(cg, &cond);
     cg.start_block(&sl);
-    let raw = cg.call("i64", "osprey_list_get", "i8*, i64", &operands);
+    let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
     let element = typed_element(crate::collections::elem_value(cg, &list, &raw), payload);
     emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
     cg.start_block(&el);

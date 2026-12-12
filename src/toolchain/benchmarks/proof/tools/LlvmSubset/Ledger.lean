@@ -142,6 +142,25 @@ theorem getAt_preserves (source : Nat) (idx : Int) : Preserves (getAt source idx
     · split <;> exact Preserves.pure _
     · exact Preserves.pure _
 
+theorem tryGetAt_preserves (source : Nat) (idx : Int) (out : Val) :
+    Preserves (tryGetAt source idx out) := by
+  have stored := storeAt_preserves
+  unfold tryGetAt
+  apply Preserves.bind (liveBlk_preserves _ _)
+  intro blk
+  cases blk.obj with
+  | raw => exact Preserves.fault _
+  | list _ _ _ =>
+    apply Preserves.bind (touch_preserves _ _ _)
+    intro _
+    split
+    · split
+      · apply Preserves.bind (stored _ _ _)
+        intro _
+        exact Preserves.pure _
+      · exact Preserves.pure _
+    · exact Preserves.pure _
+
 theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
     Preserves (callExt fuel name args) := by
   have free := freeVal_preserves fuel
@@ -152,6 +171,7 @@ theorem callExt_preserves (fuel : Nat) (name : Ext) (args : List Val) :
   have counted := lengthOf_preserves
   have bounded := inBoundsOf_preserves
   have indexed := getAt_preserves
+  have tried := tryGetAt_preserves
   unfold callExt; preserve
 
 theorem rmwAt_preserves (op : RmwOp) (ty : Ty) (p operand : Val) :

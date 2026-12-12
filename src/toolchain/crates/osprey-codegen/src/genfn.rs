@@ -233,20 +233,44 @@ fn inline_body(
     rest: &[crate::curry::ArgGroup<'_>],
     is_tail: bool,
 ) -> Result<Value> {
+    let own_scope = cg.ownership.on && rest.is_empty() && crate::arc::owns_a_parameter(cg, name);
+    if own_scope {
+        for (index, argument) in lowered.iter().enumerate() {
+            if crate::arc::owns_parameter(cg, name, index)
+                && let InlineArg::Value(v, _) = argument
+            {
+                crate::arc::give_one_argument(cg, v);
+            }
+        }
+    }
     let mut groups = crate::curry::Groups::file_scoped(cg, rest);
     cg.cell_vars = crate::effects::captured_mut_vars(body);
     let _ = cg.inlining.insert(name.to_string());
+    if own_scope {
+        crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
+    }
     let result = crate::arc::sealed_moves(cg, |cg| {
         cg.within_source_function(name, |cg| {
-            for (parameter, argument) in params.iter().zip(lowered) {
-                bind_inline_arg(cg, parameter, argument);
+            let lower = |cg: &mut Codegen| {
+                for (index, (parameter, argument)) in params.iter().zip(lowered).enumerate() {
+                    let owned = own_scope && crate::arc::owns_parameter(cg, name, index);
+                    bind_inline_arg(cg, parameter, argument, owned);
+                }
+                cg.tail.position = is_tail;
+                let out = eval_inline_body(cg, body, &mut groups, own_scope);
+                cg.tail.position = false;
+                out
+            };
+            if own_scope {
+                crate::arc::with_unscoped_parameters(cg, lower)
+            } else {
+                lower(cg)
             }
-            cg.tail.position = is_tail;
-            let out = crate::curry::apply_groups(cg, body, &mut groups);
-            cg.tail.position = false;
-            out
         })
     });
+    if own_scope {
+        crate::arc::leave_scope_preserving(cg, result.as_ref().ok(), cg.tail.jumped);
+    }
     groups.restore(cg);
     result.and_then(|value| {
         if cg.tail.jumped {
@@ -255,6 +279,23 @@ fn inline_body(
             inline_result(cg, name, value, rest.is_empty())
         }
     })
+}
+
+fn eval_inline_body(
+    cg: &mut Codegen,
+    body: &Expr,
+    groups: &mut crate::curry::Groups<'_>,
+    own_scope: bool,
+) -> Result<Value> {
+    if own_scope && !matches!(body, Expr::Block { .. }) {
+        crate::arc::scope_parameters(cg);
+        crate::arc::begin_moves(cg, body, &std::collections::BTreeSet::new());
+        let out = crate::curry::apply_groups(cg, body, groups);
+        crate::arc::end_moves(cg);
+        out
+    } else {
+        crate::curry::apply_groups(cg, body, groups)
+    }
 }
 
 fn inline_result(cg: &mut Codegen, name: &str, value: Value, final_group: bool) -> Result<Value> {
@@ -409,7 +450,7 @@ fn string_word(cg: &mut Codegen, v: Value, declared: Option<&osprey_types::Type>
 
 /// Bind one already-lowered argument to its parameter inside the inlined body's
 /// scope.
-fn bind_inline_arg(cg: &mut Codegen, p: &Parameter, arg: InlineArg) {
+fn bind_inline_arg(cg: &mut Codegen, p: &Parameter, arg: InlineArg, owned: bool) {
     match arg {
         InlineArg::Alias(callee) => {
             drop(cg.call_aliases.insert(p.name.clone(), callee));
@@ -420,6 +461,9 @@ fn bind_inline_arg(cg: &mut Codegen, p: &Parameter, arg: InlineArg) {
         InlineArg::Value(v, fn_ty) => {
             if let Some(ty) = fn_ty {
                 cg.bind_fn_local(&p.name, ty);
+            }
+            if owned {
+                crate::arc::own_named_in_current_frame(cg, &p.name, &v);
             }
             cg.bind(p.name.clone(), *v);
         }

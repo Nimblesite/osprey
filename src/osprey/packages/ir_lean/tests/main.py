@@ -69,7 +69,8 @@ def direct_cases():
     expect(shown(Types.block(scope(), "^next")), "0")
     expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): }) : () -> () }) : () -> ()', [], False, False), "-- @f: REFUSED: block ^bb0 is empty | def fn0 : Func := ⟨[]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0")
     expect(translated('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "ext"}> : () -> () "llvm.func"() <{function_type = !llvm.func<i64 (i64)>, sym_name = "f"}> ({ ^bb0(%a: i64): "llvm.return"(%a) : (i64) -> () }) : () -> () }) : () -> ()', [], True, False), "/-- `@f` -/ | def fn0 : Func := ⟨[ |   ⟨[0], [], |     .ret (some 0)⟩]⟩ | def module : Module := ⟨[fn0]⟩ | def «f» : Nat := 0 | def «f(i64)» : Nat := 0 | def «ext» : Nat := 1")
-    return expect(len(Ops.EXTERNS), 12)
+    expect(listContains(Ops.EXTERNS, "osprey_list_try_get"), True)
+    return expect(len(Ops.EXTERNS), 13)
 
 
 RET = '"llvm.return"(%0) : (i64) -> ()'

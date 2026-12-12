@@ -196,24 +196,25 @@ static void arc_remove(uintptr_t *slot) {
   arc_bitmap_update(body, 0);
 }
 
-static OspArcHdr *arc_lookup_body(uintptr_t body) {
+static inline OspArcHdr *arc_lookup_body(uintptr_t body) {
+  // Reject NULL, tombstones, rodata, and addresses outside the managed span in
+  // two compares before touching the 32 KiB recent/missed caches.
+  if (body < g_arc_lowest || body > g_arc_highest) {
+    return NULL;
+  }
 #if defined(__wasm32__)
   if (g_arc_bitmap_enabled)
     return arc_bitmap_contains(body) ? arc_hdr((void *)body) : NULL;
 #endif
-  if (body <= OSP_ARC_TOMB) {
-    return NULL;
-  }
   uintptr_t *recent = arc_recent(body);
-  if (*recent == body) {
+  if (__builtin_expect(*recent == body, 1)) {
     return arc_hdr((void *)body);
   }
   uintptr_t *missed = arc_missed(body);
   if (*missed == body) {
     return NULL;
   }
-  // No block was ever placed outside [lowest, highest]: skip the probe there.
-  if (body < g_arc_lowest || body > g_arc_highest || !arc_find(body)) {
+  if (!arc_find(body)) {
     *missed = body;
     return NULL;
   }

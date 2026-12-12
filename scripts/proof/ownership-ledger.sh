@@ -15,10 +15,14 @@ exporter=$(lake env which lean4export)
 lean_path=$(lake env printenv LEAN_PATH)
 # Each theorem with the axioms its proof term may use: Lean's three standard
 # ones at most. A new axiom, `sorryAx` included, fails the comparison.
-while read -r name axioms; do
-  theorem="OwnershipLedger.$name"
+export_and_replay() {
+  local name=$1 axioms=$2 theorem="OwnershipLedger.$1"
   LEAN_PATH="$out:$lean_path" "$exporter" OwnershipLedger -- "$theorem" > "$out/ledger-$name.ndjson"
   replay "ledger-$name.ndjson" "$theorem" "$axioms"
+}
+# Each theorem exports and replays on its own: run them as bounded parallel jobs.
+while read -r name axioms; do
+  spawn export_and_replay "$name" "$axioms"
 done <<'THEOREMS'
 step_preserves propext, Quot.sound
 from_empty propext, Quot.sound
@@ -49,6 +53,7 @@ mixed_join_frees_once propext, Quot.sound, Classical.choice
 cell_write_frees_old propext, Quot.sound, Classical.choice
 lent_element_not_given propext
 THEOREMS
+await_all
 # A model that frees or moves a value while it is lent, or frees through a
 # slot that does not own it, must lose its proofs.
 mutate() {
@@ -65,9 +70,10 @@ mutate() {
     "$out/mutations/ledger-$1.log"
   echo "REJECT ledger $1 at $4"
 }
-mutate free-while-lent 'if c = owned owner then some { c with live' \
+spawn mutate free-while-lent 'if c = owned owner then some { c with live' \
   'if c.live \&\& c.owners == [owner] then' lent_pins_owner
-mutate move-while-lent 'if c = owned source then some (owned destination)' \
+spawn mutate move-while-lent 'if c = owned source then some (owned destination)' \
   'if c.live \&\& c.owners == [source] then' lent_pins_owner
-mutate free-by-any-slot 'if c = owned owner then some { c with live' \
+spawn mutate free-by-any-slot 'if c = owned owner then some { c with live' \
   'if c.live then' taken_field_not_freed
+await_all

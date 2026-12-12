@@ -35,14 +35,6 @@ fn statement_value(stmt: &Stmt) -> Option<&Expr> {
     }
 }
 
-/// Whether `value` reads `name` at most once on every path, counting a read
-/// of anything that borrows from it: its first read is then its last.
-pub(crate) fn read_at_most_once(cg: &Codegen, value: &Expr, name: &str) -> bool {
-    reads_of(cg, value)
-        .counted()
-        .all(|(read, many)| read != name || !many)
-}
-
 /// The reads `value` makes, with each read of a borrower counted against every
 /// binding it borrows from: storing the borrower stores their value.
 fn reads_of(cg: &Codegen, value: &Expr) -> Reads {

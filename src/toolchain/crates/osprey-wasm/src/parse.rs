@@ -24,6 +24,7 @@ const NOISE: &[&str] = &[
     "musttail",
     "notail",
     "fastcc",
+    "preserve_mostcc",
     "ccc",
     "internal",
     "private",

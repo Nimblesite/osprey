@@ -163,7 +163,7 @@ static void check_interim_headers_are_not_kept(void) {
   assert(http_response_header(handle, (char *)(uintptr_t) "content-length") == NULL);
   char *kept = http_response_header(handle, (char *)(uintptr_t) "x");
   assert(kept != NULL && strcmp(kept, "y") == 0);
-  free(kept);
+  osp_release(kept);
   assert(http_response_free(handle) == 0);
   assert(test_alloc_live() == live && osp_io_error() == NULL);
 }

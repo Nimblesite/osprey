@@ -42,12 +42,6 @@ jobs:
       # No duplication gate here. Deslop measures source text, so its verdict is
       # platform-independent, so running it on a second OS would only duplicate
       # ci.yml's required `ci` job. The gate lives there.
-
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Install Rust
         id: rust
         uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
@@ -259,15 +253,8 @@ jobs:
         with:
           toolchain: 1.100.1
 
-      - name: FerroUI's C library at the pinned revision
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/osprey/ferroui-capi
-          key: ${{ runner.os }}-${{ runner.arch }}-ferroui-capi-${{ hashFiles('scripts/ferroui-capi-version', 'scripts/fetch-ferroui-capi.sh') }}
-
-      - name: Build FerroUI's C library (MSVC)
-        shell: bash
-        run: echo "FERROUI_CAPI_PREFIX=$(cygpath -m "$(bash scripts/fetch-ferroui-capi.sh)")" >> "$GITHUB_ENV"
+      - name: FerroUI's C library at the pinned revision (MSVC)
+        uses: ./.github/actions/ferroui-capi
 
       - name: "@osprey/ferroui suite"
         shell: msys2 {0}

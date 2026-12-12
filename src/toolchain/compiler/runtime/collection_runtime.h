@@ -81,6 +81,8 @@ int osprey_list_elem_managed(OspreyList *l);
 int osprey_list_in_bounds(OspreyList *l, int64_t i);
 /* Caller must ensure osprey_list_in_bounds(l, i) before calling. BORROWED. */
 int64_t osprey_list_get(OspreyList *l, int64_t i);
+/* Single-call bounds-checked read: returns 1 and writes *out when in bounds, else 0. BORROWED. */
+int osprey_list_try_get(OspreyList *l, int64_t i, int64_t *out);
 /* The element kind comes from the call site. */
 OspreyList *osprey_list_append_of(OspreyList *l, int64_t v, int elem_managed);
 OspreyList *osprey_list_prepend_of(OspreyList *l, int64_t v, int elem_managed);
@@ -91,6 +93,9 @@ OspreyList *osprey_list_prepend_take(OspreyList *l, int64_t v, int elem_managed)
 OspreyList *osprey_list_concat(OspreyList *a, OspreyList *b);
 OspreyList *osprey_list_drop(OspreyList *l, int64_t n);
 OspreyList *osprey_list_view(OspreyList *l, int64_t n);
+/* Populate caller-owned storage (at least 56 bytes, 8-byte aligned) as a
+ * non-escaping view over `l` after its first `n` elements; alias-safe when dst == l. */
+OspreyList *osprey_list_view_into(OspreyList *dst, OspreyList *l, int64_t n);
 OspreyList *osprey_list_reverse(OspreyList *l);
 /* Stable ascending sort of a List<int> or List<string> [BUILTIN-LIST-SORT].
    Codegen rejects every other element type before this can be reached. */

@@ -14,6 +14,25 @@ inputs:
       pipeline. `compiler-path` is empty when this is "false".
     required: false
     default: "true"
+  rust:
+    description: >-
+      "true" (default) installs Rust and restores the 1.1 GB Cargo cache. Pass
+      "false" for jobs that run the prebuilt `osprey` binary without Cargo.
+    required: false
+    default: "true"
+  lldb:
+    description: >-
+      "true" adds apt.llvm.org, installs lldb-21 and runs the lldb-dap preflight.
+      Only the VS Code debugger E2E job needs it; default "false" keeps ~25 s of
+      debugger setup off every other Linux job.
+    required: false
+    default: "false"
+  llvm-apt:
+    description: >-
+      "true" adds the apt.llvm.org LLVM 21 repository without installing lldb-21,
+      for jobs that install clang-21 or mlir-21-tools.
+    required: false
+    default: "false"
 
 outputs:
   compiler-path:
@@ -24,6 +43,7 @@ runs:
   using: "composite"
   steps:
     - name: Set up Rust
+      if: inputs.build == 'true' || inputs.rust == 'true'
       id: rust
       uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc
       with:
@@ -31,6 +51,7 @@ runs:
         components: rustfmt, clippy
 
     - name: Cache cargo registry + target
+      if: inputs.build == 'true' || inputs.rust == 'true'
       uses: actions/cache@v6
       with:
         path: |
@@ -49,16 +70,19 @@ runs:
       uses: actions/cache@v6
       with:
         path: ~/.cache/osprey-apt
-        key: ${{ runner.os }}-${{ runner.arch }}-apt-${{ hashFiles('.github/actions/setup-osprey-compiler/action.yml') }}
-        restore-keys: ${{ runner.os }}-${{ runner.arch }}-apt-
+        key: ${{ runner.os }}-${{ runner.arch }}-apt-${{ inputs.lldb }}-${{ hashFiles('.github/actions/setup-osprey-compiler/action.yml') }}
+        restore-keys: |
+          ${{ runner.os }}-${{ runner.arch }}-apt-${{ inputs.lldb }}-
+          ${{ runner.os }}-${{ runner.arch }}-apt-
 
-    - name: Install clang/LLVM, lldb-dap, OpenSSL and SQLite (Linux)
+    - name: Install clang/LLVM, OpenSSL and SQLite (Linux)
       if: runner.os == 'Linux'
       shell: bash
       # clang links the osprey-emitted IR; libssl-dev/libsqlite3-dev satisfy the
       # HTTP and FFI-database runtimes the assertion corpus links; zsh runs the
-      # memory-backend harness. lldb-dap backs the VS Code debugger end-to-end
-      # tests (osprey --debug -> lldb-dap).
+      # memory-backend harness. lldb-dap (inputs.lldb == 'true') backs the VS Code
+      # debugger end-to-end tests (osprey --debug -> lldb-dap), and inputs.llvm-apt
+      # adds the LLVM 21 channel for clang-21 / mlir-21-tools.
       #
       # The distro lldb on ubuntu-latest is lldb 18,
       # whose lldb-dap *DAP server* (NOT the DWARF reader — liblldb reads the
@@ -89,30 +113,34 @@ runs:
         bash scripts/ci/apt-update.sh
         apt_install clang llvm libssl-dev libsqlite3-dev pkg-config zsh wget gnupg
         clang --version
-        LLVM_VER=21
-        . /etc/os-release
-        wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
-          | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
-        echo "deb https://apt.llvm.org/${VERSION_CODENAME}/ llvm-toolchain-${VERSION_CODENAME}-${LLVM_VER} main" \
-          | sudo tee /etc/apt/sources.list.d/llvm-${LLVM_VER}.list >/dev/null
-        bash scripts/ci/apt-update.sh
-        # No fallback to the distro lldb: 18's DAP server is the known-broken
-        # one above, so falling back to it trades a loud install failure for
-        # eight silent test failures.
-        apt_install "lldb-${LLVM_VER}"
+        if [ "${{ inputs.lldb }}" = "true" ] || [ "${{ inputs.llvm-apt }}" = "true" ]; then
+          LLVM_VER=21
+          . /etc/os-release
+          wget -qO- https://apt.llvm.org/llvm-snapshot.gpg.key \
+            | sudo tee /etc/apt/trusted.gpg.d/apt.llvm.org.asc >/dev/null
+          echo "deb https://apt.llvm.org/${VERSION_CODENAME}/ llvm-toolchain-${VERSION_CODENAME}-${LLVM_VER} main" \
+            | sudo tee /etc/apt/sources.list.d/llvm-${LLVM_VER}.list >/dev/null
+          bash scripts/ci/apt-update.sh
+        fi
+        if [ "${{ inputs.lldb }}" = "true" ]; then
+          # No fallback to the distro lldb: 18's DAP server is the known-broken
+          # one above, so falling back to it trades a loud install failure for
+          # eight silent test failures.
+          apt_install "lldb-${LLVM_VER}"
+          # Resolve the pinned build by name so the extension's PATH//usr/bin
+          # resolver finds it. Taking "the newest lldb-dap on the box" instead is
+          # how an unrelated toolchain won this slot before; the debugger tests
+          # must run against the version this file names.
+          DAP="/usr/lib/llvm-${LLVM_VER}/bin/lldb-dap"
+          test -x "$DAP"
+          sudo ln -sf "$DAP" /usr/bin/lldb-dap
+          lldb-dap --version | head -2
+        fi
         # The cache action runs as the runner user; apt left the packages owned by root.
         sudo chown -R "$(id -u):$(id -g)" "$APT_CACHE"
-        # Resolve the pinned build by name so the extension's PATH//usr/bin
-        # resolver finds it. Taking "the newest lldb-dap on the box" instead is
-        # how an unrelated toolchain won this slot before; the debugger tests
-        # must run against the version this file names.
-        DAP="/usr/lib/llvm-${LLVM_VER}/bin/lldb-dap"
-        test -x "$DAP"
-        sudo ln -sf "$DAP" /usr/bin/lldb-dap
-        lldb-dap --version | head -2
 
     - name: Keep the debugger off the network (Linux)
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && inputs.lldb == 'true'
       shell: bash
       # Ubuntu's /etc/profile.d/debuginfod.sh, which the ubuntu-24.04 image
       # ships from 20261018, points DEBUGINFOD_URLS at
@@ -129,7 +157,7 @@ runs:
         echo "DEBUGINFOD_URLS=" >> "$GITHUB_ENV"
 
     - name: Verify lldb-dap can start a debug session
-      if: runner.os == 'Linux'
+      if: runner.os == 'Linux' && inputs.lldb == 'true'
       shell: bash
       # A broken adapter is otherwise invisible until the debugger E2E suite
       # times out eight times over, which reads as an Osprey regression. This

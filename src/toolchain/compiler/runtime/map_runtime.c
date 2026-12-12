@@ -91,16 +91,21 @@ int osprey_map_try_get(OspreyMap *m, int64_t key, int64_t *out) {
   return osprey_map_node_lookup(m->root, 0, h, key, m->key_type, out);
 }
 
-/* Insertion TRANSFERS both key and value (codegen dups each before erasing it
- * into the i64 element ABI). [GC-ARC-PERCEUS] */
-OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
-                             int value_managed) {
-  uint32_t h = osprey_map_hash_key(m->key_type, key);
+static OspreyMap *map_set_of_hashed(OspreyMap *m, uint32_t h, int64_t key,
+                                    int64_t value, int value_managed) {
   int grew = 0;
   OspreyMapNode *new_root = osprey_map_node_assoc(
       m->root, 0, h, key, value, policy_of(m, value_managed), &grew);
   return alloc_map(m->key_type, m->length + (grew ? 1 : 0), new_root,
                    value_managed);
+}
+
+/* Insertion TRANSFERS both key and value (codegen dups each before erasing it
+ * into the i64 element ABI). [GC-ARC-PERCEUS] */
+OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
+                             int value_managed) {
+  return map_set_of_hashed(m, osprey_map_hash_key(m->key_type, key), key, value,
+                           value_managed);
 }
 
 /* osprey_map_set_of on a map the caller gives up [GC-ARC-PERCEUS]: an entry
@@ -110,13 +115,13 @@ OspreyMap *osprey_map_set_of(OspreyMap *m, int64_t key, int64_t value,
 OspreyMap *osprey_map_set_take(OspreyMap *m, int64_t key, int64_t value,
                                int value_managed) {
   OspreyMapPolicy pol = policy_of(m, value_managed);
+  uint32_t h = osprey_map_hash_key(m->key_type, key);
   OspreyMapNode *leaf = NULL;
   if (value_managed == m->value_managed && osp_mem_sole_owner(m, MAP_HDR_LAYOUT)) {
-    leaf = osprey_map_node_sole_leaf(m->root, osprey_map_hash_key(m->key_type, key),
-                                     key, pol);
+    leaf = osprey_map_node_sole_leaf(m->root, h, key, pol);
   }
   if (leaf == NULL) {
-    OspreyMap *next = osprey_map_set_of(m, key, value, value_managed);
+    OspreyMap *next = map_set_of_hashed(m, h, key, value, value_managed);
     osp_release(m);
     return next;
   }

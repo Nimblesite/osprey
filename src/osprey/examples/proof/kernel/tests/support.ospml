@@ -14,19 +14,19 @@ import proof
     so a broken kernel can never read as a pass. *)
 module Support
     (** `name` applied to the innermost bound variable. *)
-    export applied (name) = App (Const name []) (BVar 0)
+    export applied (name) = Terms::app (Const name [], BVar 0)
 
     (** The refusal `Infer::infer` gives `term` under `env` and `context`. *)
     export inferMessage (env, context, term) = messageOf (Infer::infer (env, context, term))
 
     (** `fun (x : Prop) => x`. *)
-    export selfLam () = Lam "x" (Sort Zero) (BVar 0)
+    export selfLam () = Terms::lam ("x", Sort Zero, BVar 0)
 
     (** `fun (x : Prop) => #1`: an identity lambda under one more binder. *)
-    export selfLamOuter () = Lam "x" (Sort Zero) (BVar 1)
+    export selfLamOuter () = Terms::lam ("x", Sort Zero, BVar 1)
 
     (** `∀ (x : Prop), x`. *)
-    export selfPi () = Pi "x" (Sort Zero) (BVar 0)
+    export selfPi () = Terms::pi ("x", Sort Zero, BVar 0)
 
     (** The level `max u v`. *)
     export maxUV () = Max (Param "u") (Param "v")
@@ -65,11 +65,11 @@ module Support
 
     (** The `Hidden` Prop family: one constructor of one data field, declared
         with `indices` indices. *)
-    export hiddenIn (env, indices) = Inductive::declare (env, axiomOf ("Hidden", Pi "A" (Sort (Succ Zero)) (Sort Zero)), [axiomOf ("Hidden.mk", Pi "A" (Sort (Succ Zero)) (Pi "w" (BVar 0) (App (Const "Hidden" []) (BVar 1))))], indices)
+    export hiddenIn (env, indices) = Inductive::declare (env, axiomOf ("Hidden", Terms::pi ("A", Sort (Succ Zero), Sort Zero)), [axiomOf ("Hidden.mk", Terms::pi ("A", Sort (Succ Zero), Terms::pi ("w", BVar 0, Terms::app (Const "Hidden" [], BVar 1))))], indices)
 
     (** The `Packed` dependent family: `Packed : Type 1` with one constructor
         of two fields, the second of them in the first's type. *)
-    export packedIn (env) = Inductive::declare (env, axiomOf ("Packed", Sort (Succ (Succ Zero))), [axiomOf ("Packed.mk", Pi "A" (Sort (Succ Zero)) (Pi "x" (BVar 0) (Const "Packed" [])))], 0)
+    export packedIn (env) = Inductive::declare (env, axiomOf ("Packed", Sort (Succ (Succ Zero))), [axiomOf ("Packed.mk", Terms::pi ("A", Sort (Succ Zero), Terms::pi ("x", BVar 0, Const "Packed" [])))], 0)
 
     (** The payload of a checked outcome; a failure fails the enclosing case
         with `expected` before falling back to `fallback`. *)

@@ -112,9 +112,11 @@ int64_t osp_string_is_empty(const char *s) {
 
 int64_t osp_string_starts_with(const char *s, const char *prefix) {
     if (!s || !prefix) return 0;
-    if (prefix[0] != '\0' && s[0] != prefix[0]) return 0;
-    size_t n = (size_t)osp_strlen(prefix);
-    return (size_t)osp_strlen(s) >= n && memcmp(s, prefix, n) == 0;
+    const unsigned char *a = (const unsigned char *)s, *p = (const unsigned char *)prefix;
+    while (*p && *a == *p) { a++; p++; }
+    if (*p) return 0;
+    int64_t plen = osp_mem_string_length(prefix);
+    return plen < 0 ? 1 : (size_t)osp_strlen(s) >= (size_t)plen && memcmp(s, prefix, (size_t)plen) == 0;
 }
 
 int64_t osp_string_ends_with(const char *s, const char *suffix) {
@@ -127,6 +129,14 @@ int64_t osp_string_ends_with(const char *s, const char *suffix) {
 int64_t osp_string_index_of(const char *s, const char *needle) {
     if (!s || !needle) return -1;
     const char *hit = osp_string_find_internal(s, (size_t)osp_strlen(s), needle, (size_t)osp_strlen(needle));
+    return hit ? (int64_t)(hit - s) : -1;
+}
+
+/* Single non-NUL byte search: uses strchr directly on C/rodata text, memchr on owned text. */
+int64_t osp_string_index_of_byte(const char *s, int32_t byte) {
+    if (!s) return -1;
+    int64_t owned = osp_mem_string_length(s);
+    const char *hit = owned < 0 ? strchr(s, byte) : (const char *)memchr(s, byte, (size_t)owned);
     return hit ? (int64_t)(hit - s) : -1;
 }
 

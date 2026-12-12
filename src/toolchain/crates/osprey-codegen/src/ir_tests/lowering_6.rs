@@ -275,12 +275,12 @@ fn matching_a_list_lookup_allocates_no_result() {
         "define internal i8* @named(i8* %$p0, i64 %$p1)",
     ] {
         let body = function_body(&ir, header);
-        let bounds = body.find("@osprey_list_in_bounds").unwrap_or(usize::MAX);
-        let read = body.find("@osprey_list_get").unwrap_or(0);
-        let in_bounds = body.get(read.min(body.len())..).expect("char boundary");
-        let branch_at = in_bounds.find("br label").unwrap_or(0);
-        let in_bounds = in_bounds.get(..branch_at).expect("char boundary");
-        testkit::contents(in_bounds, &["@osprey_list_get"], &["@osp_alloc"]);
+        testkit::contents(
+            &body,
+            &["@osprey_list_try_get"],
+            &["@osprey_list_in_bounds", "@osprey_list_get"],
+        );
+        let lookup = body.find("@osprey_list_try_get").unwrap_or(usize::MAX);
         let built = body.find("@osp_alloc").unwrap_or(usize::MAX);
         assert_eq!(
             built != usize::MAX,
@@ -288,17 +288,162 @@ fn matching_a_list_lookup_allocates_no_result() {
             "only a bound failure builds its record:\n{body}"
         );
         assert!(
-            built == usize::MAX || built > bounds,
-            "{header} builds the failure before the bounds check:\n{body}"
-        );
-        let branch = body
-            .get(bounds.min(body.len())..)
-            .expect("char boundary")
-            .find("br i1")
-            .map(|at| at + bounds);
-        assert!(
-            branch.is_some_and(|at| at < read),
-            "{header} reads before the bounds branch:\n{body}"
+            built == usize::MAX || built > lookup,
+            "{header} builds the failure before the lookup:\n{body}"
         );
     }
+}
+
+#[test]
+fn fold_moves_accumulator_after_earlier_borrow_and_keeps_same_stmt_alias_safe() {
+    let ir = module(
+        "fn countWords(n) = range(0, n) |> fold({ \"a\": 0 }, |m, i| => {\n\
+             let seen = (mapGet(m, \"a\") ?: 0) + i\n\
+             mapSet(m, \"a\", seen)\n\
+         })\n\
+         fn conditional(n) = range(0, n) |> fold([], |acc, i| => if i > 0 { listAppend(acc, i) } else { acc })\n\
+         fn either(c, a, b) = if c { a } else { b }\n\
+         fn keepOld(n) = range(0, n) |> fold([], |acc, i| => either(i > 0, listAppend(acc, i), acc))\n\
+         print(toString(length(countWords(3))))\n\
+         print(toString(listLength(conditional(3))))\n\
+         print(toString(listLength(keepOld(3))))\n",
+    );
+    let count = function_body(&ir, "define internal i8* @countWords(i64 %$p0)");
+    testkit::contents(&count, &["@osprey_map_set_take"], &["@osprey_map_set_of"]);
+    let cond = function_body(&ir, "define internal i8* @conditional(i64 %$p0)");
+    testkit::contents(
+        &cond,
+        &["@osprey_list_append_take"],
+        &["@osprey_list_append_of"],
+    );
+    let keep = function_body(&ir, "define internal i8* @keepOld(i64 %$p0)");
+    testkit::contents(
+        &keep,
+        &["@osprey_list_append_of"],
+        &["@osprey_list_append_take"],
+    );
+}
+
+#[test]
+fn non_escaping_list_tails_use_stack_views_and_skip_wildcard_heads() {
+    let ir = module(
+        "fn sumL(xs: List<int>) -> int = match xs { [] => 0  [h, ...t] => h + sumL(t) }\n\
+         fn skipOdd(xs: List<int>) -> int = match xs { [] => 0  [_, ...t] => sumL(t) }\n\
+         fn tailOf(xs: List<int>) -> List<int> = match xs { [] => []  [_, ...t] => t }\n\
+         fn below(p: int, xs: List<int>) -> List<int> = match xs {\n\
+             [] => []\n\
+             [h, ...t] => if h < p { listPrepend(below(p, t), h) } else { below(p, t) }\n\
+         }\n\
+         print(toString(skipOdd([1, 2, 3]) + listLength(tailOf([1, 2])) + listLength(below(2, [1, 2, 3]))))\n",
+    );
+    let sum = function_body(&ir, "define internal i64 @sumL(i8* %$p0)");
+    testkit::contents(
+        &sum,
+        &["@osprey_list_view_into"],
+        &["@osprey_list_drop", "@osp_release("],
+    );
+    let skip = function_body(&ir, "define internal i64 @skipOdd(i8* %$p0)");
+    testkit::contents(
+        &skip,
+        &["@osprey_list_view_into"],
+        &["@osprey_list_get", "@osprey_list_drop"],
+    );
+    let tail = function_body(&ir, "define internal i8* @tailOf(i8* %$p0)");
+    testkit::contents(&tail, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
+    let below = function_body(&ir, "define internal i8* @below(i64 %$p0, i8* %$p1)");
+    testkit::contents(
+        &below,
+        &["@osprey_list_view_into"],
+        &["@osprey_list_drop", "@osp_retain("],
+    );
+}
+
+#[test]
+fn string_byte_literals_specialize_and_rodata_returns_skip_release() {
+    let ir = module(
+        "fn pickWord(k: int) -> string = match k { 0 => \"the\"  _ => \"other\" }\n\
+         fn score(w: string) -> int = (if contains(w, \"o\") { 7 } else { 0 }) + (if startsWith(w, \"t\") { 3 } else { 0 })\n\
+         fn run(k: int) -> int = score(pickWord(k))\n\
+         print(toString(run(0)))\n",
+    );
+    let score = function_body(&ir, "define internal i64 @score(i8* %$p0)");
+    testkit::contents(
+        &score,
+        &["@osp_string_index_of_byte", "load i8, i8*"],
+        &["@osp_string_index_of(", "@osp_string_starts_with"],
+    );
+    let run = function_body(&ir, "define internal i64 @run(i64 %$p0)");
+    testkit::contents(&run, &["@pickWord"], &["@osp_release(", "@osp_retain("]);
+}
+
+#[test]
+fn inlined_generic_owned_param_moves_empty_list_under_ownership() {
+    let source = "fn addThree(x) = wrapAdd(x, 3)\n\
+                  fn restWith(n, step, acc) = match n <= 0 {\n\
+                      true => acc\n\
+                      false => restWith(wrapSub(n, 1), step, listAppend(acc, step(n)))\n\
+                  }\n\
+                  fn walkWith(n, step, acc) = match n <= 0 {\n\
+                      true => acc\n\
+                      false => restWith(wrapSub(n, 1), step, listAppend(acc, step(n)))\n\
+                  }\n\
+                  fn main() = print(toString(listLength(walkWith(3, addThree, []))))\n";
+    let parsed = parse_program(source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let result = arc::with_thread_ownership(|| compile_program(&parsed.program));
+    let ir = result.expect("inlined generic with owned list accumulator must pass ownership");
+    testkit::contents(
+        &ir,
+        &["@osprey_list_append_take"],
+        &["@osprey_list_append_of"],
+    );
+}
+
+#[test]
+fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
+    let ir = module(
+        "fn readCurried(xs: List<int>) -> fn(int) -> int = fn(n: int) => listLength(xs) + n\n\
+         fn captureTail(xs: List<int>) -> fn(int) -> int = match xs {\n\
+             [] => fn(n: int) => n\n\
+             [_, ...rest] => readCurried(rest)\n\
+         }\n\
+         fn staticText() -> string = \"hi\"\n\
+         fn viaParam(staticText: fn() -> string) -> string = staticText()\n\
+         fn useViaParam(n: int) -> int = length(viaParam(fn() => \"dyn:${n}\"))\n\
+         fn pairLen(xs: List<int>, acc: int) -> int = match xs {\n\
+             [] => acc\n\
+             [h, ...rest] => pairLen(rest, acc + h + listLength(xs))\n\
+         }\n\
+         fn leakViaParamName(xs: List<int>, y: int) -> List<int> = match xs { y => y }\n\
+         fn callerLeak(xs: List<int>) -> List<int> = match xs {\n\
+             [] => []\n\
+             [_, ...rest] => leakViaParamName(rest, 0)\n\
+         }\n\
+         let f = captureTail([1, 2, 3])\n\
+         print(toString(f(4) + useViaParam(7) + pairLen([10, 20, 30], 0) + listLength(callerLeak([1, 2, 3]))))\n",
+    );
+    let capture = function_body(&ir, "define internal i8* @captureTail(i8* %$p0)");
+    testkit::contents(
+        &capture,
+        &["@osprey_list_drop"],
+        &["@osprey_list_view_into"],
+    );
+    let use_via = function_body(&ir, "define internal i64 @useViaParam(i64 %$p0)");
+    testkit::contents(&use_via, &["@viaParam", "@osp_release("], &[]);
+    let pair = function_body(&ir, "define internal i64 @pairLen(i8* %$p0, i64 %$p1)");
+    testkit::contents(&pair, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
+    let caller_leak = function_body(&ir, "define internal i8* @callerLeak(i8* %$p0)");
+    testkit::contents(
+        &caller_leak,
+        &["@osprey_list_drop"],
+        &["@osprey_list_view_into"],
+    );
+    testkit::contents(
+        &ir,
+        &[
+            "declare i64 @osprey_list_length(i8*) readonly nounwind willreturn",
+            "declare i64 @osp_strlen(i8*) nounwind willreturn",
+        ],
+        &["declare i64 @osp_strlen(i8*) readonly"],
+    );
 }

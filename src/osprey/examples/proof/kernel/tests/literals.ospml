@@ -29,7 +29,7 @@ module NaturalLiteralTests
         test ("malformed internal natural representations cannot acquire a type", \() => expectAll [Support::messageOf (Infer::infer (natEnv (), [], NatLit (Natural(naturalLimbs = [-1])))) == noNatDeclaration, Support::messageOf (Infer::infer (natEnv (), [], NatLit (Natural(naturalLimbs = [0])))) == noNatDeclaration, Support::messageOf (Infer::infer (natEnv (), [], NatLit (Natural(naturalLimbs = [1000000000])))) == noNatDeclaration])
 
     reduction () =
-        test ("natural literals compare exactly with zero and successor constructors", \() => expectAll [Reduce::defeq (natEnv (), literal "0", Const "Nat.zero" []) == true, Reduce::defeq (natEnv (), literal "2", App (Const "Nat.succ" []) (literal "1")) == true, Reduce::defeq (natEnv (), literal "18446744073709551616", literal "18446744073709551617") == false])
+        test ("natural literals compare exactly with zero and successor constructors", \() => expectAll [Reduce::defeq (natEnv (), literal "0", Const "Nat.zero" []) == true, Reduce::defeq (natEnv (), literal "2", Terms::app (Const "Nat.succ" [], literal "1")) == true, Reduce::defeq (natEnv (), literal "18446744073709551616", literal "18446744073709551617") == false])
 
         test ("the checked Nat recursor computes on compact natural literals", \() => expectAll [Reduce::defeq (natEnv (), repeated ("0"), literal "0") == true, Reduce::defeq (natEnv (), repeated ("2"), literal "2") == true])
 
@@ -63,4 +63,4 @@ module NaturalLiteralTests
 
     shadowNat () = Support::envWithDecl (Decl(name = "Nat", params = [], ty = Sort (Succ Zero), body = Axiom))
 
-    repeated (text) = Terms::apps (Const "Nat.rec" [Succ Zero], [Lam "n" (Const "Nat" []) (Const "Nat" []), literal "0", Lam "n" (Const "Nat" []) (Lam "ih" (Const "Nat" []) (Support::applied ("Nat.succ"))), literal text])
+    repeated (text) = Terms::apps (Const "Nat.rec" [Succ Zero], [Terms::lam ("n", Const "Nat" [], Const "Nat" []), literal "0", Terms::lam ("n", Const "Nat" [], Terms::lam ("ih", Const "Nat" [], Support::applied ("Nat.succ"))), literal text])

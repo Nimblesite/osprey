@@ -25,6 +25,56 @@ pub(crate) fn pop_frame(cg: &mut Codegen) {
     }
 }
 
+/// Close an inlined function's `Scope` frame, transferring ownership of its
+/// result value back to the caller's frame (matching `epilogue` return transfer).
+pub(crate) fn leave_scope_preserving(
+    cg: &mut Codegen,
+    ret: Option<&crate::llty::Value>,
+    jumped: bool,
+) {
+    if jumped {
+        let _ = cg.arc.kinds.pop();
+        drop(cg.arc.frames.pop());
+        return;
+    }
+    let kept = ret.and_then(|v| preserve_from_top_frame(cg, v));
+    pop_frame(cg);
+    if let Some(entry) = kept
+        && let Some(caller) = cg.arc.frames.last_mut()
+    {
+        caller.push(entry);
+    }
+}
+
+fn preserve_from_top_frame(cg: &mut Codegen, v: &crate::llty::Value) -> Option<Entry> {
+    if !super::managed(cg, v) {
+        return None;
+    }
+    let root = super::aliases::root(cg, &v.operand).to_owned();
+    if let Some(mut entry) = super::take_entry(cg, &root) {
+        entry.name = None;
+        entry.binding_scope = None;
+        return Some(entry);
+    }
+    if super::takes::take_returned(cg, &v.operand) {
+        super::own(cg, v);
+        return cg.arc.frames.last_mut().and_then(Vec::pop);
+    }
+    super::second_owner_of(cg, v, None, super::Need::Returned);
+    super::retain_val(cg, v);
+    let ptr = super::as_i8ptr(cg, v);
+    let slot = cg.hoist_arc_slot();
+    cg.emit(format!("store i8* {ptr}, i8** {slot}"));
+    Some(Entry {
+        operand: v.operand.clone(),
+        name: None,
+        binding_scope: None,
+        slot,
+        pure_scalar: false,
+        lent: false,
+    })
+}
+
 /// Drop the innermost region's owners on an edge that LEAVES the region early,
 /// without closing it — a `filter` rejecting an element branches straight to
 /// the loop increment, past the fall-through region close, so the values the

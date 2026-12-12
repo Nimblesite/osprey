@@ -172,7 +172,8 @@ OspreyList *http_response_body_bytes(int64_t handle) {
 // The value of the first field named `name` in a head, a fresh copy: the names
 // read in any case and the value trimmed, as RFC 9110 5.1 and 5.5 read them
 // [HTTP-FIELDS]. NULL when there is none or the copy cannot be had.
-static char *find_header_value(const char *headers, const char *name) {
+static char *find_header_value(const char *headers, const char *name,
+                               size_t *out_len) {
   if (!headers || !name) {
     return NULL;
   }
@@ -184,6 +185,7 @@ static char *find_header_value(const char *headers, const char *name) {
       if (out) {
         memcpy(out, field.value, field.value_len);
         out[field.value_len] = '\0';
+        *out_len = field.value_len;
       }
       return out;
     }
@@ -196,12 +198,18 @@ char *http_response_header(int64_t handle, char *name) {
     return NULL;
   }
   pthread_mutex_lock(&g_http_resp_mutex);
-  char *value = NULL;
+  char *raw = NULL;
+  size_t raw_len = 0;
   if (g_http_responses[handle].in_use) {
-    value = find_header_value(g_http_responses[handle].raw_headers, name);
+    raw = find_header_value(g_http_responses[handle].raw_headers, name, &raw_len);
   }
   pthread_mutex_unlock(&g_http_resp_mutex);
-  return value;
+  if (!raw) {
+    return NULL;
+  }
+  char *out = osp_string_dup_internal(raw, raw_len);
+  free(raw);
+  return out;
 }
 
 // Frees a response slot. Returns 0 on success, -1 on invalid/double free.

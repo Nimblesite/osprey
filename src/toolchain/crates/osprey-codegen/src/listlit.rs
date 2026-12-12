@@ -137,25 +137,11 @@ pub(crate) fn gen_list(
     let sized = sized_elem(cg, position);
     if elements.is_empty() {
         let elem = inferred_elem(cg, position);
-        // A still-polymorphic `[]` stays a runtime list under every memory
-        // model: a flat block needs a spelling, and guessing `i8*` typed a
-        // lambda over it as taking a string (#466).
-        let Some(spelling) = elem.as_deref().filter(|_| cg.ownership.on) else {
-            let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
-            let mut v = crate::collections::derived_list(cg, obj, elem.as_deref());
-            // A `[]` whose element is still open becomes an `any` by its
-            // partial type ([TYPE-ANY-REIFIED]).
-            v.reified = elem.is_none().then(open_list_type);
-            return Ok(v);
-        };
-        // No data block, no elements: nothing for the drop walk to release.
-        let obj = cg.malloc_struct(LIST_STRUCT, crate::meta::list_hdr_meta(false));
-        crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 0, LType::I64, "0");
-        crate::aggregate::store_field(cg, LIST_STRUCT, &obj, 1, LType::Str, "null");
-        // An empty literal has no element to read a spelling off, so inference
-        // supplies one.
-        let v = Value::handle(obj, lit_owner_of(spelling));
-        crate::arc::own(cg, &v);
+        let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
+        let mut v = crate::collections::derived_list(cg, obj, elem.as_deref());
+        // A `[]` whose element is still open becomes an `any` by its
+        // partial type ([TYPE-ANY-REIFIED]).
+        v.reified = elem.is_none().then(open_list_type);
         return Ok(v);
     }
     // Evaluate elements; the first fixes the slot type. A nested literal
