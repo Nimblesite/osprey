@@ -123,13 +123,12 @@ int send_websocket_message(int socket_fd, unsigned char opcode, const char *payl
   if (!payload || len > WS_SEND_LIMIT) {
     return -1;
   }
-  unsigned char *frame = malloc(len + WS_HEADER_MAX);
-  if (!frame) {
-    return -1;
-  }
   unsigned char key[WS_KEY_LEN];
   if (masked && osp_random_bytes(key, sizeof key) < sizeof key) {
-    free(frame);
+    return -1;
+  }
+  unsigned char *frame = malloc(len + WS_HEADER_MAX);
+  if (!frame) {
     return -1;
   }
   size_t frame_len = ws_encode_frame(frame, opcode, payload, len, masked ? key : NULL);
