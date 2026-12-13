@@ -214,13 +214,15 @@ module WhatIfPlanCases {
     export fn planFourItemsCase() = {
         let seeds = planSeeds(1, ["10", "2", "1", "20"], ["2"])
         let plan = planOneList("Digits", "#4CAF50", seeds)
-        let rows = planRowsFrom([3, 1, 2, 4], ["1", "10", "2", "20"], "2")
+        let ids = [3, 1, 2, 4]
+        let titles = ["1", "10", "2", "20"]
+        let rows = planRowsFrom(ids, titles, "2")
         // sorted 1(id3), 10(id1), 2(id2, done), 20(id4); N=4: (2,5) empty, all hasNext false
         expect(plan.answers, planWhole(rows, 4))
         checkAll("title order 1,10,2,20 on pages 1 of 5/10/50; page 2 of 5 plans nothing", [
                 planCalm(plan),
-                planTitlesFour(plan, ["1", "10", "2", "20"], [], ["1", "10", "2", "20"]),
-                structuralEquals(planIds(plan.answers, 0), [3, 1, 2, 4]), structuralEquals(planIds(plan.answers, 2), [3, 1, 2, 4]),
+                planTitlesFour(plan, titles, [], titles),
+                structuralEquals(planIds(plan.answers, 0), ids), structuralEquals(planIds(plan.answers, 2), ids),
                 planShaped(plan.answers, 4, [4, 0, 4, 4], nextNone),
                 planRowIs(plan.answers, 0, 2, planSpec(2, "2", true)), planRowIs(plan.answers, 3, 0, planSpec(3, "1", false)),
                 structuralEquals(plan.items, seeds), structuralEquals(authzTitlesOf(plan.items), ["10", "2", "1", "20"]),
@@ -235,12 +237,13 @@ module WhatIfPlanCases {
     export fn planExactlyFiveCase() = {
         let seeds = planSeeds(1, ["m", "k", "i", "g", "e"], [])
         let plan = planOneList("Five", "#E05C4D", seeds)
-        let rows = planRowsFrom(descendingFive, ["e", "g", "i", "k", "m"], "")
+        let titles = ["e", "g", "i", "k", "m"]
+        let rows = planRowsFrom(descendingFive, titles, "")
         // sorted e(id5), g(id4), i(id3), k(id2), m(id1); N=5: (1,5) full with hasNext 5 < 5 false
         expect(plan.answers, planWhole(rows, 5))
         checkAll("five rows on pages 1 of 5/10/50 and an empty page 2; the page boundary holds", [
                 planCalm(plan), length(plan.items) == 5,
-                planTitlesFour(plan, ["e", "g", "i", "k", "m"], [], ["e", "g", "i", "k", "m"]),
+                planTitlesFour(plan, titles, [], titles),
                 structuralEquals(planIds(plan.answers, 0), descendingFive), structuralEquals(planIds(plan.answers, 2), descendingFive),
                 structuralEquals(planIds(plan.answers, 3), descendingFive),
                 planTotal(plan.answers, 0) == 5, planTotal(plan.answers, 1) == 5, planTotal(plan.answers, 2) == 5, planTotal(plan.answers, 3) == 5,
