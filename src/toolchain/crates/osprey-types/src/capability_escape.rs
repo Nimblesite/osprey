@@ -134,8 +134,7 @@ impl Checker {
         if let Some(carrier) = env.carrier(name) {
             return Some(carrier.to_owned());
         }
-        self.capability_identity(name, env)
-            .map(|_| name.to_owned())
+        self.capability_identity(name, env).map(|_| name.to_owned())
     }
 
     /// The source capability name any free variable of `expression` refers to.
@@ -220,8 +219,8 @@ impl Checker {
             _ => return None,
         };
         let resolved = env.c_callee(&name).unwrap_or(&name);
-        let is_target = self.extern_fns.contains(resolved)
-            || crate::builtins::is_c_callback_slot(resolved, 1);
+        let is_target =
+            self.extern_fns.contains(resolved) || crate::builtins::is_c_callback_slot(resolved, 1);
         is_target.then(|| resolved.to_owned())
     }
 

@@ -64,11 +64,7 @@ impl TypeEnv {
 
     /// Record that `name` aliases a C-callback callee (`extern` or builtin slot).
     pub(crate) fn set_c_callee(&mut self, name: &str, target: String) {
-        drop(
-            self.frame()
-                .c_callees
-                .insert(name.to_owned(), Some(target)),
-        );
+        drop(self.frame().c_callees.insert(name.to_owned(), Some(target)));
     }
 
     /// The C-callback callee `name` aliases in this lexical scope, if any.

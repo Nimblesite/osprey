@@ -145,7 +145,10 @@ fn write_sources(
     write(&bridge, &bridge_source(abi)?)?;
     write(&scratch.path.join("python_bridge.h"), BRIDGE_HEADER)?;
     write(&scratch.path.join("memory_hooks.h"), MEMORY_HEADER)?;
-    write(&scratch.path.join("memory_refused.h"), MEMORY_REFUSED_HEADER)?;
+    write(
+        &scratch.path.join("memory_refused.h"),
+        MEMORY_REFUSED_HEADER,
+    )?;
     Ok((ll, bridge))
 }
 

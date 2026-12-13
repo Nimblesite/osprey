@@ -31,15 +31,26 @@ struct ScanSpec<'a> {
     banner: &'a str,
 }
 
-fn collect_sources(dir: &Path, spec: &ScanSpec<'_>, found: &mut Vec<PathBuf>) -> std::io::Result<()> {
+fn collect_sources(
+    dir: &Path,
+    spec: &ScanSpec<'_>,
+    found: &mut Vec<PathBuf>,
+) -> std::io::Result<()> {
     for entry in std::fs::read_dir(dir)? {
         let path = entry?.path();
-        let name = path.file_name().and_then(|n| n.to_str()).unwrap_or_default();
-        if path.is_dir() && !SKIPPED_DIRECTORIES.contains(&name) && !spec.extra_skip.contains(&name) {
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        if path.is_dir() && !SKIPPED_DIRECTORIES.contains(&name) && !spec.extra_skip.contains(&name)
+        {
             collect_sources(&path, spec, found)?;
         } else if path.is_file()
             && (spec.include_file)(name)
-            && path.extension().and_then(|e| e.to_str()).is_some_and(|e| spec.extensions.contains(&e))
+            && path
+                .extension()
+                .and_then(|e| e.to_str())
+                .is_some_and(|e| spec.extensions.contains(&e))
         {
             found.push(path);
         }
@@ -56,8 +67,17 @@ fn assert_no_violations(spec: &ScanSpec<'_>) -> std::io::Result<()> {
     for path in &found {
         violations.extend((spec.scan)(path, &std::fs::read_to_string(path)?));
     }
-    assert!(found.len() > spec.min_files, "scanned only {} files", found.len());
-    assert!(violations.is_empty(), "{}:\n{}", spec.banner, violations.join("\n"));
+    assert!(
+        found.len() > spec.min_files,
+        "scanned only {} files",
+        found.len()
+    );
+    assert!(
+        violations.is_empty(),
+        "{}:\n{}",
+        spec.banner,
+        violations.join("\n")
+    );
     Ok(())
 }
 
