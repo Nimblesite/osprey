@@ -242,6 +242,7 @@ test.describe("mobile interactions", () => {
       await page.goto("/docs/");
       if (viewport.font) await page.addStyleTag({ content: `:root { --font-sans: ${viewport.font}; }` });
       await page.locator("#mobile-menu-toggle").click();
+      await page.locator("#site-navigation").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
       const controls = page.locator("#site-navigation > li > a");
       await expect(controls).toHaveText(["Docs", "Playground", "Blog", "GitHub"]);
       await expectNavigationFits(controls);
