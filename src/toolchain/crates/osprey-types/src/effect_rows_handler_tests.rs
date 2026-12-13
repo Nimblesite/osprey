@@ -280,3 +280,47 @@ fn mutually_recursive_fold_accumulators_reach_a_fixed_point() {
          fn main() = print(toString(listLength(all(Node { kids: [Leaf { item: 1 }, Leaf { item: 2 }] }))))",
     );
 }
+
+#[test]
+fn forwarded_c_callback_registrars_reject_div_through_blocks_lambdas_paths_and_named_args() {
+    let head = "extern fn reg(cb: fn() -> int) -> int\nfn spin() -> int = spin()\nfn okCb() -> int = 1\n";
+    let rejected = [
+        "fn relay(r, cb) = { let f = r\n let _ = 0\n f(cb) }\nlet _ = relay(reg, spin)",
+        "fn viaNamed(r) = { let f = r\n f(cb: spin) }\nlet _ = viaNamed(reg)",
+        "let _ = (fn(r) => r(spin))(reg)",
+        "module Bridge {\n  fn wire(r, cb) = { let h = r\n h(cb) }\n}\nlet _ = Bridge::wire(reg, spin)",
+    ];
+    for body in rejected {
+        assert_rejected_with(&format!("{head}{body}\n"), &["may run forever"]);
+    }
+    assert_accepted(&format!("{head}let _ = reg(cb: okCb)\n"));
+    let deep = format!(
+        "{head}fn apply(f, r) = f(r)\nfn d1(r, c) = d2(r, c)\nfn d2(r, c) = d3(r, c)\n\
+         fn d3(r, c) = d4(r, c)\nfn d4(r, c) = d5(r, c)\nfn d5(r, c) = d6(r, c)\n\
+         fn d6(r, c) = d7(r, c)\nfn d7(r, c) = d8(r, c)\nfn d8(r, c) = d9(r, c)\n\
+         fn d9(r, c) = r(c)\nlet _ = apply(fn(r) => r(okCb), reg)\nlet _ = d1(reg, okCb)\n"
+    );
+    assert_rejected_with(&deep, &["cannot be tracked"]);
+}
+
+#[test]
+fn optional_function_fields_and_joined_row_closures_preserve_declared_rows() {
+    let decl = "effect Ping { go: fn() -> int }\n\
+                type Hook = { onTick: Option<fn() -> int> ![] }\n\
+                type Runner = { run: fn() -> int ![] }\n";
+    assert_accepted(&format!(
+        "{decl}fn runHook(h: Hook) -> int = match h.onTick {{\n\
+             Some {{ value }} => value()\n None => 0\n}}\n\
+         fn pick(flag: bool) -> Runner = Runner {{ run: if flag {{ fn() => 1 }} else {{ fn() => 2 }} }}\n\
+         let a = runHook(Hook {{ onTick: None }})\n\
+         let b = runHook(Hook {{ onTick: Some {{ value: fn() => 4 }} }})\n\
+         let c = pick(true).run()\n"
+    ));
+    assert_rejected_with(
+        &format!(
+            "{decl}fn bad() = Hook {{ onTick: Some {{ value: fn() => perform Ping.go() }} }}\n\
+             let _ = bad()\n"
+        ),
+        &["Ping.go"],
+    );
+}

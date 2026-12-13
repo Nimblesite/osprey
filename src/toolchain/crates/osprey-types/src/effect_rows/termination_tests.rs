@@ -68,3 +68,18 @@ fn top_level_let_and_extern_shadowing_step_builtins_retain_div() {
         let b = spawn realDown(10)\n",
     );
 }
+
+#[test]
+fn structural_recursion_tracks_aliases_named_args_assignments_and_local_handlers() {
+    use crate::testutil::{bad_with, ok};
+    ok("fn count(xs: List<int>) -> int = match xs {\n\
+            [_, ...tail] => { type Tag = Marked\n let next = tail\n wrapAdd(1, count(xs: next)) }\n\
+            _ => 0\n}\nlet f = spawn count([1, 2, 3])\n");
+    bad_with(
+        "fn stall(xs: List<int>) -> int = {\n\
+            mut cur = xs\n\
+            match xs {\n[_, ...tail] => { cur = tail\n stall(cur) }\n_ => 0\n}\n}\n\
+         let f = spawn stall([1, 2])\n",
+        "may run forever",
+    );
+}
