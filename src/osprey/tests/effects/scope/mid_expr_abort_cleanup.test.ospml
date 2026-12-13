@@ -29,7 +29,7 @@ caseListLit i =
     isFail (try [mk ("l1", i), mk ("l2", i), failArith i])
 
 caseMapLit i =
-    isFail (try mapSet (mapSet (Map(), mk ("k1", i), mk ("v1", i)), mk ("k2", i), failArith i))
+    isFail (try [mk ("k1", i) => mk ("v1", i), mk ("k2", i) => failArith i])
 
 caseInterp i =
     isFail (try "${mk ("s1", i)}-${mk ("s2", i)}-${failArith i}")
@@ -131,20 +131,20 @@ runSweep (n, step) =
 
 checkAllMidExprAborts () =
     results = [
-        runSweep (10, caseRecordLit),
-        runSweep (10, caseListLit),
-        runSweep (10, caseMapLit),
-        runSweep (10, caseInterp),
-        runSweep (10, caseCallArgs),
-        runSweep (10, caseClosureCap),
-        runSweep (10, caseUnfusedTry),
-        runSweep (10, caseMatchScrutinee),
-        runSweep (10, caseTryFinally),
-        runSweep (8, caseDeepRec),
-        runSweep (10, caseListAppend),
-        runSweep (10, caseMapSet),
-        runSweep (10, caseUserAbort),
-        runSweep (6, caseDeadlineAbort)
+    runSweep (10, caseRecordLit),
+    runSweep (10, caseListLit),
+    runSweep (10, caseMapLit),
+    runSweep (10, caseInterp),
+    runSweep (10, caseCallArgs),
+    runSweep (10, caseClosureCap),
+    runSweep (10, caseUnfusedTry),
+    runSweep (10, caseMatchScrutinee),
+    runSweep (10, caseTryFinally),
+    runSweep (8, caseDeepRec),
+    runSweep (10, caseListAppend),
+    runSweep (10, caseMapSet),
+    runSweep (10, caseUserAbort),
+    runSweep (6, caseDeadlineAbort)
     ]
     expect (toString results, "[10, 10, 10, 10, 10, 10, 10, 10, 10, 8, 10, 10, 10, 6]")
 

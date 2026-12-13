@@ -37,12 +37,15 @@ fn caseInterp(i) = isFail(try "${mk("s1", i)}-${mk("s2", i)}-${failArith(i)}")
 fn caseCallArgs(i) = isFail(try joinThree(mk("a1", i), mk("a2", i), failArith(i)))
 
 // A6: closure capturing heap value built before aborting in same frame.
-fn caseClosureCap(i) = isFail(try {
-    let held = mk("cap", i)
-    let reader = fn() => length(held)
-    let _ = reader()
-    failArith(i)
-})
+fn caseClosureCap(i) = {
+    let r = try {
+        let held = mk("cap", i)
+        let reader = fn() => length(held)
+        let _ = reader()
+        failArith(i)
+    }
+    isFail(r)
+}
 
 // A7: unfused `let r = try { ... }; match r` across both Success and Failure.
 fn caseUnfusedTry(i) = {
@@ -52,18 +55,27 @@ fn caseUnfusedTry(i) = {
         "${tmp}:${failArith(i)}"
     }
     let a = match ok {
-        Success { value: s } => if length(s) > 0 { 1 } else { 0 }
+        Success { value: s } => match length(s) > 0 {
+            true => 1
+            false => 0
+        }
         Failure { error: _ } => 0
     }
-    if a == 1 && isFail(fail) == 1 { 1 } else { 0 }
+    match a == 1 && isFail(fail) == 1 {
+        true => 1
+        false => 0
+    }
 }
 
 // A8: match scrutinee and matched binding aborting mid-arm.
-fn caseMatchScrutinee(i) = isFail(try {
-    match Pair { first: mk("m1", i), second: mk("m2", i) } {
-        Pair { first, second } => "${first}:${second}:${failArith(i)}"
+fn caseMatchScrutinee(i) = {
+    let r = try {
+        match Pair { first: mk("m1", i), second: mk("m2", i) } {
+            Pair { first, second } => "${first}:${second}:${failArith(i)}"
+        }
     }
-})
+    isFail(r)
+}
 
 // A10: `try..finally` allocating heap values in both aborting body and cleanup.
 fn caseTryFinally(i) = {
@@ -88,16 +100,22 @@ fn deepAbort(depth, i) = {
 fn caseDeepRec(i) = isFail(try deepAbort(12, i))
 
 // A13: `listAppend` chain aborting after building transient heap list nodes.
-fn caseListAppend(i) = isFail(try {
-    let xs = listAppend(listAppend(List(), mk("la1", i)), mk("la2", i))
-    listAppend(xs, failArith(i))
-})
+fn caseListAppend(i) = {
+    let r = try {
+        let xs = listAppend(listAppend(List(), mk("la1", i)), mk("la2", i))
+        listAppend(xs, failArith(i))
+    }
+    isFail(r)
+}
 
 // A14: `mapSet` chain aborting after building transient HAMT nodes.
-fn caseMapSet(i) = isFail(try {
-    let m = mapSet(mapSet(Map(), mk("mk1", i), mk("mv1", i)), mk("mk2", i), mk("mv2", i))
-    mapSet(m, mk("mk3", i), failArith(i))
-})
+fn caseMapSet(i) = {
+    let r = try {
+        let m = mapSet(mapSet(Map(), mk("mk1", i), mk("mv1", i)), mk("mk2", i), mk("mv2", i))
+        mapSet(m, mk("mk3", i), failArith(i))
+    }
+    isFail(r)
+}
 
 // A15: user `control abort` carrying a fresh heap payload out of nested frames.
 fn abortNested(depth, i) = {
@@ -113,7 +131,10 @@ fn caseUserAbort(i) = {
         handle Halt { stop msg => msg }
         abortNested(6, i)
     }
-    if out == "uframe_${i}:boom" { 1 } else { 0 }
+    match out == "uframe_${i}:boom" {
+        true => 1
+        false => 0
+    }
 }
 
 // A16: timed worker expiring at deadline 0 while holding heap allocations.
