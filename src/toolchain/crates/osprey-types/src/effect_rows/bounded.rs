@@ -5,7 +5,7 @@
 //! strict guard (`p < b` for `p + 1`, `p > b` for `p - 1`). The distance to the
 //! bound shrinks on every call (`strict_bounded_ascent_terminates`,
 //! `signed_bounded_ascent_terminates`, `signed_bounded_descent_terminates` in
-//! `GapResolutionProofs.lean`). Equality-only guards, moving bounds and floats
+//! `src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean`). Equality-only guards, moving bounds and floats
 //! stay `div`.
 use super::Expr;
 use osprey_ast::{MatchArm, Pattern};

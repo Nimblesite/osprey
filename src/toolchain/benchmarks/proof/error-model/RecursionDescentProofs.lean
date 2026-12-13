@@ -1,5 +1,6 @@
 /- [ERR-DEADLINE] Osprey-kernel proofs that recursion is `div` unless it descends
-   (signed 3/3 on TMC, specified in `docs/specs`). Every theorem is `axioms: none`,
+   (structural descent signed 3/3 as [ERR-DEADLINE-RECURSION]; the bounded-integer theorems
+   below back a proposal that is not yet signed). Every theorem is `axioms: none`,
    replayed on `check-batch.{gc,arc,wasm}` via `verify_osprey_kernel.sh`, using only `rfl`,
    `cases`, `injection` and structural induction. Moved out of `GapResolutionProofs.lean` unchanged.
 -/
