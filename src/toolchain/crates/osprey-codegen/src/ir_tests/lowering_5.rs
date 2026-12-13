@@ -420,3 +420,26 @@ fn matching_checked_arithmetic_allocates_no_result() {
         "ArithFault must build after overflow:\n{bound}"
     );
 }
+
+#[test]
+fn long_immediate_f64_lists_copy_into_fresh_storage() {
+    let constants = vec!["0.1"; 31].join(", ");
+    let source = |init: &str| module(&format!("let words = [{init}]\nprint(length(words))\n"));
+    let bulk = source(&format!("{constants}, 2.0"));
+    assert_eq!(bulk.matches("call void @llvm.memcpy.").count(), 1);
+    shows(
+        &bulk,
+        &[
+            "private unnamed_addr constant [32 x double]",
+            "double 0x3FB999999999999A",
+            "call i8* @osp_alloc(i64 256)",
+            "i64 256, i1 false)",
+        ],
+    );
+    for plain in [
+        source(&constants),
+        source(&format!("{constants}, toFloat(monotonicMillis())")),
+    ] {
+        testkit::contents(&plain, &["store double "], &["call void @llvm.memcpy."]);
+    }
+}

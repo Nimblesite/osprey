@@ -124,6 +124,49 @@ fn gen_singleton_scalar(cg: &mut Codegen, only: Value) -> Value {
     crate::collections::derived_list(cg, obj, elem.as_deref())
 }
 
+fn store_list_elements(
+    cg: &mut Codegen,
+    data: &str,
+    vals: Vec<Value>,
+    elem: LType,
+    sized: Option<Numeric>,
+    lent: bool,
+) -> Result<()> {
+    let arr = cg.emit_reg(format!("bitcast i8* {data} to {}*", elem.as_str()));
+    for (i, v) in vals.into_iter().enumerate() {
+        let v = if elem == LType::Any {
+            v
+        } else {
+            crate::cast::erase_result(cg, v)
+        };
+        // [TYPE-NUMERIC-WORD] coerce to the published element BEFORE boxing: a
+        // float literal arrives as its `double` default spelling and would
+        // otherwise box as double bits, to be read back as `float32` bits.
+        let v = match sized {
+            Some(n) => crate::conv::as_num(cg, v, n)?,
+            None => v,
+        };
+        let v = coerce_to(cg, v, elem)?;
+        // The header's drop releases pointer elements, so each store is a new
+        // reference [GC-ARC-PERCEUS].
+        if !lent {
+            crate::arc::store_owned(cg, elem.as_str(), &v.operand);
+        }
+        let slot = cg.emit_reg(format!(
+            "getelementptr {}, {}* {arr}, i64 {i}",
+            elem.as_str(),
+            elem.as_str()
+        ));
+        cg.emit(format!(
+            "store {} {}, {}* {slot}",
+            elem.as_str(),
+            v.operand,
+            elem.as_str()
+        ));
+    }
+    Ok(())
+}
+
 /// `[e0, e1, …]` → a flat `{ length, data }` block. `position` is the literal's
 /// own source position, which an EMPTY literal needs: with no element to lower,
 /// the element type inference published there is the only thing that can tag
@@ -200,41 +243,12 @@ pub(crate) fn gen_list(
     let half_known = vals.iter().find_map(|v| v.half_known().cloned());
     let n = elements.len();
     let data = cg.heap_alloc(&(n * 8).to_string());
-    let arr = cg.emit_reg(format!("bitcast i8* {data} to {}*", elem.as_str()));
     // A list passed straight to a checked callee holds its elements without
     // owning them [MEM-OWNERSHIP-STATIC-CLOSURES].
     // Only pointers have owners to borrow from.
     let lent = elem.is_managed_ptr() && crate::arc::lends_list(cg, position);
-    for (i, v) in vals.into_iter().enumerate() {
-        let v = if elem == LType::Any {
-            v
-        } else {
-            crate::cast::erase_result(cg, v)
-        };
-        // [TYPE-NUMERIC-WORD] coerce to the published element BEFORE boxing: a
-        // float literal arrives as its `double` default spelling and would
-        // otherwise box as double bits, to be read back as `float32` bits.
-        let v = match sized {
-            Some(n) => crate::conv::as_num(cg, v, n)?,
-            None => v,
-        };
-        let v = coerce_to(cg, v, elem)?;
-        // The header's drop releases pointer elements, so each store is a new
-        // reference [GC-ARC-PERCEUS].
-        if !lent {
-            crate::arc::store_owned(cg, elem.as_str(), &v.operand);
-        }
-        let slot = cg.emit_reg(format!(
-            "getelementptr {}, {}* {arr}, i64 {i}",
-            elem.as_str(),
-            elem.as_str()
-        ));
-        cg.emit(format!(
-            "store {} {}, {}* {slot}",
-            elem.as_str(),
-            v.operand,
-            elem.as_str()
-        ));
+    if elem != LType::F64 || sized.is_some() || !cg.copy_f64_list_constants(&data, &vals) {
+        store_list_elements(cg, &data, vals, elem, sized, lent)?;
     }
     // The header's kind tells the ARC drop walk whether data[0..len) holds
     // managed pointers (string/handle elements) or scalars ([`crate::meta`]).

@@ -1,5 +1,5 @@
 //! Emitter emit.
-use super::{escape_c_string, Codegen, DebugState, LType, Value, FRAME_POINTER_ATTRS};
+use super::{Codegen, DebugState, FRAME_POINTER_ATTRS, LType, Value, escape_c_string};
 use std::fmt::Write as _;
 
 impl Codegen {
@@ -164,6 +164,28 @@ impl Codegen {
         handle
     }
 
+    /// Write the exact constant words to the existing fresh list allocation.
+    pub(crate) fn copy_f64_list_constants(&mut self, data: &str, values: &[Value]) -> bool {
+        const MIN_BULK_WORDS: usize = 32;
+        if values.len() < MIN_BULK_WORDS || !values.iter().all(is_f64_immediate) {
+            return false;
+        }
+        let name = format!("@.f64.list.{}", self.globals.len());
+        let array = format!("[{} x double]", values.len());
+        let words = values
+            .iter()
+            .map(|value| format!("double {}", value.operand))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.add_global(format!(
+            "{name} = private unnamed_addr constant {array} [{words}], align 8"
+        ));
+        self.add_extern("declare void @llvm.memcpy.p0i8.p0i8.i64(i8*, i8*, i64, i1)");
+        let bytes = values.len() * 8;
+        self.emit(format!("call void @llvm.memcpy.p0i8.p0i8.i64(i8* {data}, i8* bitcast ({array}* {name} to i8*), i64 {bytes}, i1 false)"));
+        true
+    }
+
     /// Intern a string literal as a private global and return an `i8*` pointing
     /// at its first byte. Literals containing embedded NUL bytes are copied
     /// into an `OSP_MEM_STRING` allocation so `osp_mem_string_length` preserves
@@ -261,4 +283,13 @@ impl Codegen {
         }
         out
     }
+}
+
+fn is_f64_immediate(value: &Value) -> bool {
+    value.ty == LType::F64
+        && value.result_inner.is_none()
+        && (value.operand.parse::<f64>().is_ok_and(f64::is_finite)
+            || value.operand.strip_prefix("0x").is_some_and(|bits| {
+                bits.len() == 16 && bits.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }))
 }

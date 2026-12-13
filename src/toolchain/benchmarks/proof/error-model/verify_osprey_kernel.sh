@@ -133,6 +133,7 @@ MODULES = [
     ("MultiDeferredAndUseProofs", True),
     ("Positivity", True),
     ("ServerDeadline", True),
+    ("LiteralCopyProofs", True),
     ("KnotProofs", True),
 ]
 on_disk = {str(p.relative_to(here))[:-5] for p in [*here.glob("*.lean"), *here.glob("probes/*.lean")]}
@@ -548,6 +549,7 @@ workflow_txt = (here / "WorkflowProofs.lean").read_text()
 multi_use_txt = (here / "MultiDeferredAndUseProofs.lean").read_text()
 positivity_txt = (here / "Positivity.lean").read_text()
 server_txt = (here / "ServerDeadline.lean").read_text()
+literal_copy_txt = (here / "LiteralCopyProofs.lean").read_text()
 server_mutants = [
     ("server-early-release",
      "w.phase = .done exit → ServerStep K C d",
@@ -577,6 +579,9 @@ mutant_cases = (
     + [(multi_use_txt, *m) for m in multi_use_mutants]
     + [(positivity_txt, *m) for m in positivity_mutants]
     + [(server_txt, *m) for m in server_mutants]
+    + [(literal_copy_txt, "literal-copy-drops-suffix",
+        "| [], rest => front ++ rest", "| [], _ => front",
+        "sequential_stores_equal_copy", "the copy discards untouched slots")]
 )
 def check_mutant(item):
     src_txt, mname, old, new, theorem, why = item
