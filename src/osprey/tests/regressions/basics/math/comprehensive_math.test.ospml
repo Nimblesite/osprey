@@ -116,13 +116,12 @@ print "classify ${classify 0} / ${classify 1} / ${classify n}"
 (** Cryptographic RNG + stdin reader. The drawn values vary every run, so only
     the invariants are deterministic — assert those. stdin is empty under the
     harness. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW], [BUILTIN-INPUT]. *)
-nonNegative value =
-    match value >= 0
-        true => "yes"
-        false => "no"
 rNonNeg =
     match random ()
-        Success value => nonNegative value
+        Success value =>
+            match value >= 0
+                true => "yes"
+                false => "no"
         Failure _ => "err"
 rBounded =
     match randomBelow 100

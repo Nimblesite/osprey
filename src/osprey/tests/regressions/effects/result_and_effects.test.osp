@@ -28,7 +28,7 @@ fn integerDefault(value, work) = try work() ?: value
 fn floatDefault(work) = try work() ?: -1.0
 
 /// checkedAdd is overflow-checked: MAX_INT + 1 => Failure({ kind: Overflow }).
-fn addRescue(a, b) = match checkedAdd(a: a, b: b) {
+fn addRescue(a, b) = match checkedAdd(a, b) {
     Success { value } => value
     Failure { error } => perform Rescue.onErr(faultLabel(error))
 }

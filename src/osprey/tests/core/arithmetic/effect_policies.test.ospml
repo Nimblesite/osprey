@@ -68,16 +68,13 @@ keepPosting (outcome, wrapped, faults) = match outcome
         expect error.kind Overflow
         { balance = wrapped, faults = wrapAdd faults 1 }
 
-overflowFold () =
+test "overflow must not reset the fold accumulator" (\() =>
     max = 9223372036854775807
     expectError (try foldPostings ()) (ArithFault(kind = Overflow))
-    initial = { balance = max, faults = 0 }
-    tally = range (0, 2) |> map posting |> fold initial (\(acc, amount) =>
+    tally = range (0, 2) |> map posting |> fold ({ balance = max, faults = 0 }, \(acc, amount) =>
         keepPosting (checkedAdd acc.balance amount, wrapAdd acc.balance amount, acc.faults))
     expect tally.balance max
-    expect tally.faults 2
-
-test "overflow must not reset the fold accumulator" overflowFold
+    expect tally.faults 2)
 
 ledgerPostings (balance, deposit, withdrawal) =
     credited = balance + deposit
