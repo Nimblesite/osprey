@@ -286,20 +286,22 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
     let py_manifest = py.with_file_name("osprey.toml");
     std::fs::write(
         &py,
-        "# osprey: flavor=python\n\
-         def check_named(r: Result[int, str]) -> int:\n\
-             match r:\n\
-                 case Success(value=v):\n\
-                     return v\n\
-                 case Failure(error=e):\n\
-                     return 0\n\
-         def check_discard(r: Result[int, str]) -> int:\n\
-             match r:\n\
-                 case Success(value=v):\n\
-                     return v\n\
-                 case Failure:\n\
-                     return 0\n\
-         print(f\"{check_named(parseInt('1'))} {check_discard(parseInt('1'))}\")\n",
+        concat!(
+            "# osprey: flavor=python\n",
+            "def check_named(r: Result[int, str]) -> int:\n",
+            "    match r:\n",
+            "        case Success(value=v):\n",
+            "            return v\n",
+            "        case Failure(error=e):\n",
+            "            return 0\n",
+            "def check_discard(r: Result[int, str]) -> int:\n",
+            "    match r:\n",
+            "        case Success(value=v):\n",
+            "            return v\n",
+            "        case Failure:\n",
+            "            return 0\n",
+            "print(f\"{check_named(parseInt('1'))} {check_discard(parseInt('1'))}\")\n",
+        ),
     )
     .expect("write Python unused-result example");
     run_file(&py, &["--check"]).expect_stderr(
@@ -324,20 +326,22 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
     let ts_manifest = ts.with_file_name("osprey.toml");
     std::fs::write(
         &ts,
-        "// osprey: flavor=typescript\n\
-         function checkAlias(r: Result<int, string>): int {\n\
-           switch (r.kind) {\n\
-             case \"success\": return r.value;\n\
-             case \"failure\": { const msg = r.error; return 0; }\n\
-           }\n\
-         }\n\
-         function checkDiscard(r: Result<int, string>): int {\n\
-           switch (r.kind) {\n\
-             case \"success\": return r.value;\n\
-             case \"failure\": return 0;\n\
-           }\n\
-         }\n\
-         print(`${checkAlias(parseInt(\"1\"))} ${checkDiscard(parseInt(\"1\"))}`);\n",
+        concat!(
+            "// osprey: flavor=typescript\n",
+            "function checkAlias(r: Result<int, string>): int {\n",
+            "  switch (r.kind) {\n",
+            "    case \"success\": return r.value;\n",
+            "    case \"failure\": { const msg = r.error; return 0; }\n",
+            "  }\n",
+            "}\n",
+            "function checkDiscard(r: Result<int, string>): int {\n",
+            "  switch (r.kind) {\n",
+            "    case \"success\": return r.value;\n",
+            "    case \"failure\": return 0;\n",
+            "  }\n",
+            "}\n",
+            "print(`${checkAlias(parseInt(\"1\"))} ${checkDiscard(parseInt(\"1\"))}`);\n",
+        ),
     )
     .expect("write TypeScript unused-result example");
     run_file(&ts, &["--check"]).expect_stderr(
