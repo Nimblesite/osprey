@@ -63,6 +63,9 @@ RUST_WORKSPACE_MEMBERS = sed -n '/^members = \[/,/^\]/p' src/toolchain/Cargo.tom
 # imports, which cannot execute outside Zed; its launch policy (command.rs) is
 # unit-tested and its real stdio coverage belongs to the osprey-lsp suite.
 RUST_COV_EXEMPT ?= zed-extension
+# Dart is out of CI by the owner's order until it is finished: its suites need `--features dart`,
+# so the Dart frontend's own sources are not measured either. Shared code stays gated.
+RUST_COV_DART := /osprey-syntax/src/dart/|/osprey-project/src/dart_packages[.]rs
 # Portable to Windows: `jq -j` keeps a native jq's CRLF out of the values, and an
 # `SF:` path may carry a drive colon and backslashes, so it is normalized, not split on `:`.
 _coverage_check_rust:
@@ -79,7 +82,7 @@ _coverage_check_rust:
 	  jq -e --arg c "$$crate" '.projects.rust | has($$c)' "$(COVERAGE_THRESHOLDS_FILE)" >/dev/null || { \
 	    echo "[rust] $$crate FAIL: workspace member $$member is neither gated in $(COVERAGE_THRESHOLDS_FILE) nor in RUST_COV_EXEMPT -- an ungated crate cannot regress visibly"; fail=1; continue; }; \
 	  threshold=$$(jq -ej --arg c "$$crate" '.projects.rust[$$c].threshold | if type == "number" and . >= 95 and . <= 100 and floor == . then . else error("Rust coverage threshold must be an integer in 95..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
-	  set -- $$(awk -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{p=substr($$0,4); gsub(/\\/,"/",p); in_c=index(p,c)>0; next} in_c{split($$0,kv,":"); t[kv[1]]+=kv[2]} END{printf "%d %d %d %d",t["LH"],t["LF"],t["FNH"],t["FNF"]}' $(RUST_LCOV)); \
+	  set -- $$(awk -v c="/src/toolchain/$$member/" -v dart="$(RUST_COV_DART)" 'index($$0,"SF:")==1{p=substr($$0,4); gsub(/\\/,"/",p); in_c=index(p,c)>0 && p !~ dart; next} in_c{split($$0,kv,":"); t[kv[1]]+=kv[2]} END{printf "%d %d %d %d",t["LH"],t["LF"],t["FNH"],t["FNF"]}' $(RUST_LCOV)); \
 	  lh=$$1; lf=$$2; fh=$$3; ff=$$4; \
 	  if [ "$$lf" -eq 0 ]; then echo "[rust] $$crate FAIL: no lines found in $(RUST_LCOV)"; fail=1; continue; fi; \
 	  pct=$$(awk "BEGIN{printf \"%.1f\", $$lh/$$lf*100}"); \
