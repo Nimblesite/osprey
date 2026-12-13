@@ -333,6 +333,9 @@ suite("package workspace component renderer", () => {
     assert.ok(picked.includes('<option value="a">A</option><option value="b" selected>B</option>'), picked);
     const alert = draw({ kind: "alert", visible: true, title: "Careful", message: "<now>", event: 10 });
     assert.ok(alert.includes('role="alert"') && alert.includes("<strong>Careful</strong><p>&lt;now&gt;</p>"), alert);
+    const waiting = renderWorkspace({ regions: new Map() });
+    assert.ok(waiting.includes('<div class="osp-loading"><span class="osp-spinner" aria-hidden="true"></span><p>Loading your packages…</p></div>'), waiting);
+    assert.ok(!waiting.includes("osp-root"), waiting);
   });
 
   test("a meter fills its share of the total, clamped, in its tone", () => {
