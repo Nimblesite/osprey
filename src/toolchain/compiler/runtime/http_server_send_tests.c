@@ -411,9 +411,11 @@ static void test_listen_publication_and_double_listen_are_serialized(void) {
   expect_registry_lock = true;
   int64_t server_id = http_create_server(19002, "127.0.0.1");
   assert(server_id == 1);
-  assert(http_listen(server_id, NULL) == 0);
+  assert(http_listen_timed(server_id, NULL, 73) == 0);
   assert(socket_calls == 1 && spawn_calls == 1);
   assert(http_listen(server_id, NULL) == -7);
+  assert(http_listen_timed(server_id, NULL, 101) == -7);
+  assert(servers[server_id]->has_deadline && servers[server_id]->request_deadline_ms == 73);
   assert(socket_calls == 1 && spawn_calls == 1);
   assert(http_stop_server(server_id) == 0);
   assert(awaited_fiber == (Fiber *)&spawned_fiber);
