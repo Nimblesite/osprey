@@ -421,6 +421,8 @@ fn answers_project_layouts_are_path_spelling_independent() {
     drop(std::fs::remove_dir_all(directory));
 }
 
+#[path = "cases/project_assembly.rs"]
+mod project_assembly;
 #[path = "cases/project_diagnostics.rs"]
 mod project_diagnostics;
 

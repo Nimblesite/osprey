@@ -1,97 +1,10 @@
-//! Active project-assembly coverage for constant hoisting/purity ([MODULES-INIT]),
-//! generic function-type text rewriting, record updates on inlined constants
-//! ([TYPE-RECORD-UPDATE]), state-cell module isolation ([MODULES-STATE]), and
-//! flavor-conflict loading errors.
+//! State-cell isolation and flavor-conflict loading errors.
 
 use super::support;
 
 use osprey_ast::{Expr, ModuleKind, Stmt, SymbolPath, Visibility};
 use osprey_project::{assemble, load};
-use osprey_syntax::Flavor;
-use support::{
-    assembles_cleanly, ast, config, function, handler, item, parsed, path, state_module,
-};
-
-fn ml_and_default(
-    lib_path: &str,
-    lib_src: &str,
-    main_src: &str,
-) -> [osprey_project::SourceFile; 2] {
-    [
-        parsed(lib_path, Flavor::Ml, lib_src),
-        parsed("src/main.osp", Flavor::Default, main_src),
-    ]
-}
-
-#[test]
-fn pure_block_interpolated_and_inlined_record_update_constants_assemble() {
-    let sources = ml_and_default(
-        "src/consts.ospml",
-        concat!(
-            "namespace app\n\nmodule Consts\n",
-            "    export type GBox T =\n        item : T\n",
-            "    export type Entry =\n        tag : string\n        count : int\n",
-            "    export base = Entry (tag = \"k\", count = 1)\n",
-            "    export greeting = \"hello \" + \"world\"\n",
-            "    export formatted = \"tag=${base.tag}\"\n",
-            "    export indexed =\n        nums = [10, 20]\n        first = nums[0]\n",
-            "        { tag = \"blk\", value = first }\n",
-            "    export updated = base(count = 2)\n",
-            "    export baseCount = base.count\n",
-            "    export polyBlock =\n        empty = []\n        empty\n",
-            "    export genericDefault = GBox (item = 1)\n",
-            "    export bumpedBox () = genericDefault(item = 2)\n",
-        ),
-        concat!(
-            "namespace app;\n",
-            "import app::Consts::{greeting, formatted, indexed, updated, baseCount, polyBlock, bumpedBox}\n",
-            "fn main() = {\n",
-            "    let empty: List<int> = polyBlock\n",
-            "    let c = indexed\n",
-            "    let d = updated\n",
-            "    let g = bumpedBox()\n",
-            "    print(\"${greeting}|${formatted}|${c.tag}:${c.value ?: 0}|${d.count}|${baseCount}|${listLength(empty)}|${g.item}\")\n",
-            "}\n",
-        ),
-    );
-    assembles_cleanly(&config("src/main.osp"), &sources);
-}
-
-#[test]
-fn impure_block_constants_are_rejected_as_module_initializers() {
-    let sources = ml_and_default(
-        "src/impure.ospml",
-        concat!(
-            "namespace app\n\nmodule Impure\n",
-            "    export mutBlock =\n        mut x = 1\n        x\n",
-            "    export effectBlock =\n        _ = print \"side\"\n        1\n",
-        ),
-        "namespace app;\nimport app::Impure::{mutBlock, effectBlock}\nfn main() = print(\"${mutBlock}|${effectBlock}\")\n",
-    );
-    let assembled = assemble(&config("src/main.osp"), &sources);
-    assert!(assembled.is_err(), "impure blocks must fail: {assembled:?}");
-}
-
-#[test]
-fn generic_function_type_fields_rewrite_cross_module_types() {
-    let sources = ml_and_default(
-        "src/domain.ospml",
-        concat!(
-            "namespace app\n\nmodule Domain\n",
-            "    export type Item =\n        value : int\n",
-            "    export effect Tick\n        ping : Unit => int\n",
-        ),
-        concat!(
-            "namespace app;\nimport app::Domain::{Item, Tick}\n",
-            "type Registry = { combine: Option<fn(Item, List<Item>) -> Item>, make: Option<fn() -> Item>, ticking: fn(Item) -> Item !Tick }\n",
-            "fn emptyRegistry() -> Registry = Registry { combine: None, make: None, ticking: fn(item: Item) => { let _ = perform Tick.ping()\n item } }\n",
-            "fn main() = {\n",
-            "    let has = match emptyRegistry().make { Some { value: _ } => 1\n None => 0 }\n",
-            "    print(\"${has}\")\n}\n",
-        ),
-    );
-    assembles_cleanly(&config("src/main.osp"), &sources);
-}
+use support::{ast, config, function, handler, item, path, state_module};
 
 #[test]
 fn state_cell_cannot_escape_its_owning_module() {
