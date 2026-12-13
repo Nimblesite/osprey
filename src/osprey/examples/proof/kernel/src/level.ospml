@@ -125,7 +125,11 @@ module Levels
         both `p := 0` and `p := p+1` must agree; the successor case makes that
         `imax` a `max`. Then both sides are max-plus levels, equal exactly when
         their canonical forms are. Printed names never decide equality. *)
-    export equal left right = decided (left, right, 32)
+    export equal left right = match same left right
+        true => true
+        false => match closed left && closed right
+            true => height left == height right
+            false => decided (left, right, 32)
 
     decided (left, right, budget) = split (left, right, budget, firstOf (pending left, pending right))
 

@@ -310,54 +310,52 @@ module Reduce
         _ => term
 
     contextualBody (env, context, term, spine, decl, levels, body) = match body
-        Recursor elim => match listGet (spine.spineArgs, majorIndex elim)
-            Success major => contextualMajor (env, context, term, spine, decl, levels, elim, major, Infer::infer (env, context, major))
-            Failure _ => term
-        _ => term
-
-    contextualMajor (env, context, term, spine, decl, levels, elim, major, inferred) = match inferred
-        Success ty => contextualSort (env, context, term, spine, decl, levels, elim, major, ty, Infer::sort (env, context, ty))
-        Failure _ => term
-
-    contextualSort (env, context, term, spine, decl, levels, elim, major, ty, sorted) = match sorted
-        Failure _ => term
-        Success level => match (Levels::equal level Zero)
-            true => term
-            false => contextualType (env, context, term, spine, decl, levels, elim, major, ty, Terms::spine (whnf (env, ty)))
-
-    contextualType (env, context, term, spine, decl, levels, elim, major, ty, target) = match target.spineHead
-        Const name universes => match name == elim.elimFamily && elim.elimIndices == 0 && listLength target.spineArgs == elim.elimParams
+        Recursor elim => match elim.elimIndices == 0
             false => term
-            true => match Environment::find (env, name)
-                Success family => contextualFamily (env, context, term, spine, decl, levels, elim, major, ty, target, universes, family.body)
+            true => match listGet (spine.spineArgs, majorIndex elim)
+                Success major => contextualCheckFamily (env, context, term, spine, decl, levels, elim, major)
                 Failure _ => term
         _ => term
 
-    contextualFamily (env, context, term, spine, decl, levels, elim, major, ty, target, universes, body) = match body
+    contextualCheckFamily (env, context, term, spine, decl, levels, elim, major) = match Environment::find (env, elim.elimFamily)
+        Success family => contextualFamily (env, context, term, spine, decl, levels, elim, major, family.body)
+        Failure _ => term
+
+    contextualFamily (env, context, term, spine, decl, levels, elim, major, body) = match body
         TypeFormer family => match family.familyParams == elim.elimParams && family.familyIndices == 0 && !family.familyRecursive && !family.familyReflexive
             false => term
             true => match family.familyCtors
                 [name] => match Environment::find (env, name)
-                    Success ctor => contextualConstructor (env, context, term, spine, decl, levels, elim, major, ty, target, universes, ctor, ctor.body)
+                    Success ctor => contextualConstructor (env, context, term, spine, decl, levels, elim, major, ctor, ctor.body)
                     Failure _ => term
                 _ => term
         _ => term
 
-    contextualConstructor (env, context, term, spine, decl, levels, elim, major, ty, target, universes, ctor, body) = match body
+    contextualConstructor (env, context, term, spine, decl, levels, elim, major, ctor, body) = match body
         Constructor info => match info.ctorFamily == elim.elimFamily && info.ctorParams == elim.elimParams && info.ctorFields >= 0
-            true => contextualCandidate (env, context, term, spine, decl, levels, elim, ty, Terms::apps (Const ctor.name universes, listConcat (target.spineArgs, etaFields (elim.elimFamily, major, info.ctorFields, 0))))
+            true => contextualMajor (env, context, term, spine, decl, levels, elim, major, ctor, info, Infer::inferOnly (env, context, major))
             false => term
+        _ => term
+
+    contextualMajor (env, context, term, spine, decl, levels, elim, major, ctor, info, inferred) = match inferred
+        Success ty => contextualSort (env, context, term, spine, decl, levels, elim, major, ctor, info, ty, Infer::sortOnly (env, context, ty))
+        Failure _ => term
+
+    contextualSort (env, context, term, spine, decl, levels, elim, major, ctor, info, ty, sorted) = match sorted
+        Failure _ => term
+        Success level => match (Levels::equal level Zero)
+            true => term
+            false => contextualType (env, context, term, spine, decl, levels, elim, major, ctor, info, Terms::spine (whnf (env, ty)))
+
+    contextualType (env, context, term, spine, decl, levels, elim, major, ctor, info, target) = match target.spineHead
+        Const name universes => match name == elim.elimFamily && listLength universes == listLength ctor.params && listLength target.spineArgs == elim.elimParams
+            false => term
+            true => contextualStep (env, context, term, settled (env, iotaCtor (env, term, spine, decl, elim, levels, majorIndex elim, Spine(spineHead = Const ctor.name universes, spineArgs = listConcat (target.spineArgs, etaFields (elim.elimFamily, major, info.ctorFields, 0))))))
         _ => term
 
     etaFields (family, major, count, index) = match index >= count
         true => []
         false => listPrepend (etaFields (family, major, count, satAdd index 1), Terms::proj (family, index, major))
-
-    contextualCandidate (env, context, term, spine, decl, levels, elim, ty, candidate) = match Infer::check (env, context, candidate, ty)
-        Failure _ => term
-        Success _ => match Infer::infer (env, context, term)
-            Failure _ => term
-            Success _ => contextualStep (env, context, term, settled (env, iotaCtor (env, term, spine, decl, elim, levels, majorIndex elim, Terms::spine candidate)))
 
     contextualStep (env, context, term, next) = match Terms::equal (term, next)
         true => term
@@ -399,9 +397,9 @@ module Reduce
             _ => false
         _ => false
 
-    structureTypes (env, context, other, constructed, proofs, family, fields) = match Infer::infer (env, context, other)
+    structureTypes (env, context, other, constructed, proofs, family, fields) = match Infer::inferOnly (env, context, other)
         Failure _ => false
-        Success expected => match Infer::infer (env, context, constructed)
+        Success expected => match Infer::inferOnly (env, context, constructed)
             Failure _ => false
             Success found => conversion (env, context, found, expected, proofs) && structureFields (env, context, other, proofs, family, fields, 0)
 
@@ -409,7 +407,7 @@ module Reduce
         [] => true
         [field, ...rest] => structureProjection (env, context, field, Terms::proj (family, index, other), proofs) && structureFields (env, context, other, proofs, family, rest, satAdd index 1)
 
-    structureProjection (env, context, field, projected, proofs) = match Infer::infer (env, context, projected)
+    structureProjection (env, context, field, projected, proofs) = match Infer::inferOnly (env, context, projected)
         Success _ => conversion (env, context, field, projected, proofs)
         Failure _ => false
 

@@ -11,15 +11,15 @@ build="$(mktemp -d "${TMPDIR:-/tmp}/osprey-kernel-replay.XXXXXX")"
 trap 'rm -rf "$build"' EXIT
 
 for bin in check-batch.gc check-batch.arc check-batch.wasm; do
-  if [[ ! -f "$root/target/proof/openai/$bin" ]]; then
-    echo "Missing $root/target/proof/openai/$bin — building proof batch checkers..."
-    make -C "$root" _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm >/dev/null
+  if [[ ! -f "$root/target/proof/openai/$bin" ]] || [[ -n "$(find "$root/src/osprey/examples/proof/kernel/src" "$root/src/osprey/examples/proof/batch/src" -name '*.ospml' -newer "$root/target/proof/openai/$bin" 2>/dev/null | head -n 1)" ]]; then
+    echo "Building proof batch checkers ($bin missing or stale)..."
+    make -C "$root" -j3 _test_proof_batch_gc _test_proof_batch_arc _test_proof_batch_wasm >/dev/null
     break
   fi
 done
 
 python3 -u - "$root" "$tools" "$here" "$build" <<'PY'
-import os, re, subprocess, sys, pathlib, time
+import concurrent.futures, os, re, subprocess, sys, pathlib, time
 
 root = pathlib.Path(sys.argv[1])
 tools = pathlib.Path(sys.argv[2])
@@ -47,49 +47,66 @@ def public_theorems(src: pathlib.Path):
 
 ALLOWED_AXIOMS = {"none", "propext", "Quot.sound", "Classical.choice"}
 
+def replay_backend(mod: str, certificate: pathlib.Path, thms: list[str], require_zero_axioms: bool, backend: str):
+    if backend == "wasm":
+        command = ["node", "--stack-size=4096", str(root / "scripts/proof/proof-batch-wasm.mjs"),
+                   str(root / "target/proof/openai/check-batch.wasm"), str(build)]
+        path = certificate.name
+    else:
+        command = [str(root / f"target/proof/openai/check-batch.{backend}")]
+        path = certificate
+    request = f"batch\t{path}\t{','.join(thms)}\n"
+    t_b = time.perf_counter()
+    try:
+        completed = subprocess.run(command, input=request, capture_output=True, text=True, timeout=300)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError(f"FAIL [{backend}] {mod}: proof replay exceeded 300 seconds")
+    dt_b = time.perf_counter() - t_b
+    lines = completed.stdout.splitlines()
+    if completed.returncode != 0 or len(lines) != len(thms):
+        raise RuntimeError(f"FAIL [{backend}] {mod}: expected {len(thms)} theorem results, got {len(lines)}\n"
+                           f"{completed.stdout}{completed.stderr}")
+    axioms_seen = set()
+    for thm, line in zip(thms, lines, strict=True):
+        prefix = f"PASS {thm} | axioms: "
+        if not line.startswith(prefix):
+            raise RuntimeError(f"FAIL [{backend}] {thm}: {line}")
+        axioms = line[len(prefix):]
+        if require_zero_axioms and axioms != "none":
+            raise RuntimeError(f"FAIL [{backend}] {thm}: expected axioms: none, got: {axioms}")
+        if not set(axioms.split(", ")).issubset(ALLOWED_AXIOMS):
+            raise RuntimeError(f"FAIL [{backend}] {thm}: disallowed axiom: {axioms}")
+        axioms_seen.add(axioms)
+    return backend, dt_b, completed.stdout, axioms_seen
+
 def check_module(mod: str, src: pathlib.Path, require_zero_axioms: bool, backends=("gc", "arc", "wasm")):
     olean = build / f"{mod}.olean"
+    t_l = time.perf_counter()
     compiled = subprocess.run(["lean", "-DwarningAsError=true", "-o", str(olean), str(src)], env=env, capture_output=True, text=True)
     if compiled.returncode != 0:
-        sys.exit(compiled.stdout + compiled.stderr)
+        raise RuntimeError(compiled.stdout + compiled.stderr)
+    dt_lean = time.perf_counter() - t_l
     thms = public_theorems(src)
     assert thms, f"No public theorems in {src}"
 
     certificate = build / f"{mod}.ndjson"
+    t_e = time.perf_counter()
     with certificate.open("w") as output:
         subprocess.run([exporter, mod, "--", *thms], env=env, stdout=output, check=True, timeout=300)
+    dt_exp = time.perf_counter() - t_e
 
-    axioms_seen = set()
-    for backend in backends:
-        if backend == "wasm":
-            command = ["node", "--stack-size=4096", str(root / "scripts/proof/proof-batch-wasm.mjs"),
-                       str(root / "target/proof/openai/check-batch.wasm"), str(build)]
-            path = certificate.name
-        else:
-            command = [str(root / f"target/proof/openai/check-batch.{backend}")]
-            path = certificate
-        request = f"batch\t{path}\t{','.join(thms)}\n"
-        try:
-            completed = subprocess.run(command, input=request, capture_output=True, text=True, timeout=300)
-        except subprocess.TimeoutExpired:
-            sys.exit(f"FAIL [{backend}] {mod}: proof replay exceeded 300 seconds")
-        lines = completed.stdout.splitlines()
-        if completed.returncode != 0 or len(lines) != len(thms):
-            sys.exit(f"FAIL [{backend}] {mod}: expected {len(thms)} theorem results, got {len(lines)}\n"
-                     f"{completed.stdout}{completed.stderr}")
-        for thm, line in zip(thms, lines, strict=True):
-            prefix = f"PASS {thm} | axioms: "
-            if not line.startswith(prefix):
-                sys.exit(f"FAIL [{backend}] {thm}: {line}")
-            axioms = line[len(prefix):]
-            if require_zero_axioms and axioms != "none":
-                sys.exit(f"FAIL [{backend}] {thm}: expected axioms: none, got: {axioms}")
-            if not set(axioms.split(", ")).issubset(ALLOWED_AXIOMS):
-                sys.exit(f"FAIL [{backend}] {thm}: disallowed axiom: {axioms}")
-            axioms_seen.add(axioms)
+    axioms_seen, outputs, btimes = set(), {}, {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=len(backends)) as bpool:
+        for backend, dt_b, out_txt, ax in bpool.map(lambda b: replay_backend(mod, certificate, thms, require_zero_axioms, b), backends):
+            btimes[backend] = dt_b
+            outputs[backend] = out_txt
+            axioms_seen.update(ax)
+    if len(set(outputs.values())) != 1:
+        raise RuntimeError(f"FAIL {mod}: GC/ARC/Wasm kernel outputs diverged")
     total_replays = len(thms) * len(backends)
-    print(f"PASS {mod:28s}: {len(thms):2d}/{len(thms):2d} theorems x {len(backends)} Osprey kernels ({total_replays:3d} replays) | axioms={sorted(axioms_seen)}")
-    return len(thms), total_replays
+    msg = (f"PASS {mod:28s}: {len(thms):2d}/{len(thms):2d} theorems x {len(backends)} Osprey kernels ({total_replays:3d} replays)"
+           f" | lean={dt_lean:.2f}s exp={dt_exp:.2f}s gc={btimes['gc']:.2f}s arc={btimes['arc']:.2f}s wasm={btimes['wasm']:.2f}s | axioms={sorted(axioms_seen)}")
+    return len(thms), total_replays, msg, dt_lean, dt_exp, btimes
 
 t0 = time.perf_counter()
 total_thms = 0
@@ -123,9 +140,21 @@ missing = on_disk - {path for path, _ in MODULES}
 if missing:
     sys.exit(f"Proof files the kernel replay does not check: {sorted(missing)}. Add them to MODULES.")
 subprocess.check_call(["lake", "build", "FiberDeadlineService"], cwd=tools, stdout=subprocess.DEVNULL)
-for path, zero_axioms in MODULES:
-    n, r = check_module(path.rsplit("/", 1)[-1], here / f"{path}.lean", require_zero_axioms=zero_axioms)
-    total_thms += n; total_replays += r
+workers = max(1, min(4, os.cpu_count() or 2))
+t_mods = time.perf_counter()
+sum_lean = sum_exp = sum_gc = sum_arc = sum_wasm = 0.0
+try:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as mpool:
+        futs = [mpool.submit(check_module, path.rsplit("/", 1)[-1], here / f"{path}.lean", zero_axioms) for path, zero_axioms in MODULES]
+        for fut in futs:
+            n, r, msg, dl, de, bt = fut.result()
+            print(msg)
+            total_thms += n; total_replays += r
+            sum_lean += dl; sum_exp += de
+            sum_gc += bt["gc"]; sum_arc += bt["arc"]; sum_wasm += bt["wasm"]
+except RuntimeError as err:
+    sys.exit(str(err))
+dt_mods = time.perf_counter() - t_mods
 
 # Reject broken mutants of ErrorModelKernelProofs.lean
 src_txt = (here / "ErrorModelKernelProofs.lean").read_text()
@@ -549,22 +578,36 @@ mutant_cases = (
     + [(positivity_txt, *m) for m in positivity_mutants]
     + [(server_txt, *m) for m in server_mutants]
 )
-for src_txt, mname, old, new, theorem, why in mutant_cases:
+def check_mutant(item):
+    src_txt, mname, old, new, theorem, why = item
     assert old in src_txt, f"mutant needle missing: {mname}"
-    mf = build / f"mutant_{mname}.lean"
+    mdir = build / f"mut_{mname}"
+    mdir.mkdir(exist_ok=True)
+    mf = mdir / f"mutant_{mname}.lean"
     mf.write_text(src_txt.replace(old, new, 1))
-    result = subprocess.run(["lean", str(mf)], cwd=build, env=env, capture_output=True, text=True)
-    log = build / f"{mname}.log"
+    result = subprocess.run(["lean", str(mf)], cwd=mdir, env=env, capture_output=True, text=True)
+    log = mdir / f"{mname}.log"
     log.write_text(result.stdout + result.stderr)
     rejection = subprocess.run(
         ["bash", "-c", 'source "$1"; rejected_at "$2" "$3" "$4"', "verify-mutant",
          str(root / "scripts/proof/replay.sh"), str(mf), theorem, str(log)]
     )
     if result.returncode == 0 or rejection.returncode != 0:
-        print(f"FAIL: mutant {mname} did not break {theorem}\n{log.read_text()}", file=sys.stderr)
-        sys.exit(1)
-    print(f"REJECTED mutant {mname:26s} ({why})")
+        raise RuntimeError(f"FAIL: mutant {mname} did not break {theorem}\n{log.read_text()}")
+    return f"REJECTED mutant {mname:26s} ({why})"
+
+t_mut = time.perf_counter()
+mut_workers = max(1, min(6, os.cpu_count() or 2))
+try:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=mut_workers) as pool:
+        for msg in pool.map(check_mutant, mutant_cases):
+            print(msg)
+except RuntimeError as err:
+    print(str(err), file=sys.stderr)
+    sys.exit(1)
+dt_mut = time.perf_counter() - t_mut
 
 dt = time.perf_counter() - t0
+print(f"TIMING phases: replay_wall={dt_mods:.1f}s (cpu lean={sum_lean:.1f}s exp={sum_exp:.1f}s gc={sum_gc:.1f}s arc={sum_arc:.1f}s wasm={sum_wasm:.1f}s) mutants_wall={dt_mut:.1f}s")
 print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {len(mutant_cases)} mutants rejected in {dt:.1f}s")
 PY
