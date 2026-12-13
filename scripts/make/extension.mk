@@ -56,66 +56,15 @@ _vsix_clean:
 # time version check either shipped a stale manifest or silently skipped. Local
 # builds report 0.0.0-dev, exactly what the committed manifest expects, so the
 # root manifest is the truthful local copy. [EDITOR-VERSIONING]
-# The package manager is Nimblesite/osprey-packages' to build and ship [REPO-SPLIT]: the VSIX
-# bundles no client, registry server or package workspace, and the extension reads them from
-# osprey.packages.frontendPath, osprey.packages.appPath and osprey.packages.localRegistry.serverPath.
-# The targets below build them with osprey-packages' own Makefile in `make downstream`'s checkout
-# (target/downstream/osprey-packages), with this compiler and scripts/ci/package-sources.sh's sources
-# for the @osprey packages not yet pinned, for the extension's CI tests only, which
-# `_vsix_bundle_packages` stages beside the bundled compiler.
-PACKAGES_CHECKOUT := target/downstream/osprey-packages
-.PHONY: _downstream_packages
-_downstream_packages: $(BIN) | _runtime_wasm
-	@test -f $(PACKAGES_CHECKOUT)/Makefile || { echo "The package manager is not checked out: run make downstream" >&2; exit 1; }
-	$(MAKE) -C $(PACKAGES_CHECKOUT) _registry-package-sources BIN=$(abspath $(BIN))
-	bash scripts/ci/package-sources.sh $(PACKAGES_CHECKOUT)
-	$(MAKE) -C $(PACKAGES_CHECKOUT) build BIN=$(abspath $(BIN)) -o _registry-package-sources
-target/osprey-pkg target/osprey-registry target/package-workspace.wasm: _downstream_packages
-	cp $(PACKAGES_CHECKOUT)/$@ $@
-
-# The local package registry ([PACKAGE-LOCAL-REGISTRY]): this repository's own packages published
-# into a folder registry with osprey-packages' client and `publish --folder`, for the extension's CI
-# tests. The VSIX carries no packages: building it never publishes them. The stamp sits outside the
-# tree, where a stray file would be refused by the catalog walk.
-# Second expansion lists the sources only when the stamp is built: every other
-# target, such as the MSYS shell's `_runtime` where git is not on the PATH, runs
-# no git.
-.SECONDEXPANSION:
-LOCAL_REGISTRY_SOURCES = $(shell git ls-files src/osprey/packages)
-target/local-registry.stamp: target/osprey-pkg $$(LOCAL_REGISTRY_SOURCES)
-	bash scripts/ci/local-registry.sh target/osprey-pkg target/local-registry src/osprey/packages
-	@touch $@
-
-# The proof workbench is Osprey Native's: every bundle builds its locked registry package,
-# @osprey/workbench (scripts/ci/workbench/osprey.lock), with this compiler into bin/<platform>/apps/
-# [WORKBENCH-VSIX-PICKUP].
-NATIVE_APPS := osprey.workbench.open
-.PHONY: _vsix_bundle_workbench
-_vsix_bundle_workbench: $(BIN) | _runtime_wasm
-	bash scripts/ci/workbench-bundle.sh $(BIN) "$(EXT_DIR)/bin/$(EXT_PLATFORM)/apps"
-
-_vsix_bundle: _vsix_bundle_workbench
+# CIRCUIT BREAKER (#561): the proof workbench (Osprey Native's) and the package manager
+# (Nimblesite/osprey-packages) are out of the VSIX and its CI tests until both build with the new
+# error model. Restore their bundle and test rules when #561 closes.
+_vsix_bundle: $(BIN)
 	@set -e; DEST="$(EXT_DIR)/bin/$(EXT_PLATFORM)"; $(MKDIR) "$$DEST"; \
 	cp $(BIN) "$$DEST/osprey$(EXE)"; \
 	cp $(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES)) "$$DEST/"; \
 	cp .github/shipwright.json $(EXT_DIR)/shipwright.json; \
 	echo "  bundled $(BIN) + all native runtime archives -> $$DEST/"
-
-# The package panel's stylesheet and mark, from the laid registry's design tokens. CI tests only.
-.PHONY: _vsix_package_design
-_vsix_package_design:
-	cd $(EXT_DIR) && node scripts/sync-package-design.mjs
-
-# The extension's CI tests drive the package features against the laid package manager: its
-# client, registry server and package workspace go beside the bundled compiler. CI tests only.
-.PHONY: _vsix_bundle_packages
-_vsix_bundle_packages: _vsix_bundle _vsix_package_design target/osprey-pkg target/local-registry.stamp target/package-workspace.wasm target/osprey-registry
-	@set -e; DEST="$(EXT_DIR)/bin/$(EXT_PLATFORM)"; \
-	cp target/osprey-pkg "$$DEST/osprey-pkg$(EXE)"; \
-	cp target/osprey-registry "$$DEST/osprey-registry$(EXE)"; \
-	rm -rf "$$DEST/registry"; \
-	cp target/package-workspace.wasm "$$DEST/package-workspace.wasm"; \
-	echo "  staged the laid package manager's client, registry server and workspace -> $$DEST/"
 
 # The native ABI constants the bundle verifier reads, from the tracked layout header. The
 # extension test job never compiles, so it generates them here. CI tests only.
@@ -128,32 +77,24 @@ _vsix_abi:
 .PHONY: _vsix_verify
 _vsix_verify:
 	@test -n "$(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES))"
-	@set -e; for INPUT in "$(BIN):osprey$(EXE)" "target/osprey-pkg:osprey-pkg$(EXE)" "target/osprey-registry:osprey-registry$(EXE)" "target/package-workspace.wasm:package-workspace.wasm" \
+	@set -e; for INPUT in "$(BIN):osprey$(EXE)" \
 	    $(foreach ARCHIVE,$(filter $(RTB)/%,$(NATIVE_RUNTIME_ARCHIVES)),"$(ARCHIVE):$(notdir $(ARCHIVE))"); do \
 	  cmp -s "$${INPUT%:*}" "$(EXT_DIR)/bin/$(EXT_PLATFORM)/$${INPUT#*:}" || \
-	    { echo "FAIL: missing or stale bundled $${INPUT#*:}; run make _vsix_bundle_packages"; exit 1; }; \
+	    { echo "FAIL: missing or stale bundled $${INPUT#*:}; run make _vsix_bundle"; exit 1; }; \
 	done
-	cd $(EXT_DIR) && node scripts/verify-package-client.mjs --packages --apps $(NATIVE_APPS)
+	cd $(EXT_DIR) && node scripts/verify-package-client.mjs
 
 # Package, then prove the VSIX carries the bundled compiler: `vsce` ships
 # whatever `.vscodeignore` leaves behind and reports success either way, so a
 # packaging regression is invisible until the installed extension quietly falls
 # back to whatever `osprey` is on PATH. Same assertion as the `vsix` job in
-# .github/workflows/release.yml. VSIX_PACKAGES=1 packages the extension's CI test VSIX, which also
-# carries the laid package manager `_vsix_bundle_packages` staged [REPO-SPLIT].
-VSIX_PACKAGES ?=
+# .github/workflows/release.yml.
 _vsix_package: $(EXT_NODE_DEPS)
-	cd $(EXT_DIR) && npm run compile && node scripts/verify-package-client.mjs --apps $(NATIVE_APPS) && npm run package
+	cd $(EXT_DIR) && npm run compile && node scripts/verify-package-client.mjs && npm run package
 	@set -e; VSIX=$$(ls -t $(EXT_DIR)/osprey-*.vsix 2>/dev/null | head -1); \
 	if [ -z "$$VSIX" ]; then echo "FAIL: npm run package produced no osprey-*.vsix"; exit 1; fi; \
 	unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/osprey" || \
 	  { echo "FAIL: $$VSIX carries no extension/bin/$(EXT_PLATFORM)/osprey"; exit 1; }; \
-	for PART in workbench.wasm vscode-host.json bundle.json workbench/lessons/catalogue.json; do \
-	  unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/apps/workbench/$$PART" || \
-	    { echo "FAIL: $$VSIX carries no apps/workbench/$$PART; run make _vsix_bundle"; exit 1; }; done; \
-	if [ -n "$(VSIX_PACKAGES)" ]; then for PART in osprey-pkg package-workspace.wasm osprey-registry; do \
-	  unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/$$PART" || \
-	    { echo "FAIL: the CI test VSIX $$VSIX carries no $$PART"; exit 1; }; done; fi; \
 	! unzip -l "$$VSIX" | grep -qF "extension/bin/$(EXT_PLATFORM)/registry/" || \
 	  { echo "FAIL: $$VSIX bundles registry packages; the VSIX carries no packages"; exit 1; }; \
 	unzip -l "$$VSIX" | grep -qF "extension/out/client/src/extension.js" || \

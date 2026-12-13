@@ -13,7 +13,7 @@
 _test_rust: _runtime_wasm_direct
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
-	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) 2>&1 | tee $(RUST_LOG)
+	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
 
 # CI's shards of _test_rust: the slowest tests by name, each in its own job, and everything else.
 # The corpus shard takes the whole-corpus compile checks (RUST_SHARD_CORPUS), which pushed rest past its 25-minute budget.
@@ -22,9 +22,12 @@ RUST_SHARD_PACKAGES := every_ported_package_matches_its_cpython_oracle_under_eve
 # fiber_lifetime's 96 s of whole-program runs left rest the longest shard; packages had the slack.
 RUST_SHARD_FIBERS := finished_fibers_are_reclaimed_in_every_backend finished_channels_are_reclaimed_in_every_backend shared_channels_end_with_their_last_sharer fibers_blocked_for_ever_are_named_by_the_collector a_wasm_wait_nothing_can_wake_reports_once_and_diverges
 RUST_SHARD_CORPUS := no_corpus_program_emits_a_reference_to_an_undefined_symbol every_language_test_and_benchmark_source_compiles_to_ir failscompilation_corpus_drives_rejection_paths failscompilation_corpus_matches_its_expected_diagnostics ml_and_default_twins_emit_identical_ir shipped_sources_have_no_unused_bindings default_corpus_formats_idempotently ml_corpus_formats_idempotently ml_clause_and_match_surface_forms_are_preserved no_corpus_program_carries_a_removable_parameter_annotation no_corpus_program_carries_a_removable_return_annotation no_ml_corpus_program_carries_a_removable_signature
+# CIRCUIT BREAKER (#561): these read the split repositories' checkouts, which are out of CI until each
+# migrates to the new error model. Empty this list when #561 closes.
+RUST_SKIP_DOWNSTREAM := registry_classifies_the_compilers_ambient_builtin_inventory a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes assembled_native_app_type_checks
 RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS)
 RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- $(RUST_SHARD_CORPUS)
-RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS))
+RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_SKIP_DOWNSTREAM))
 
 .PHONY: _test_rust_shard
 _test_rust_shard: _runtime_wasm_direct
@@ -475,7 +478,7 @@ _test_profiler:
 # exactly the kind of failure a developer cannot reproduce from a green CI run.
 # Restaging keeps `make test` honest about which compiler it just tested.
 # CI consumes the exact stage-1 bundle; public `make test` builds it first.
-_test_vscode_extension: _vsix_package_design _vsix_abi _vsix_verify $(EXT_NODE_DEPS)
+_test_vscode_extension: _vsix_abi _vsix_verify $(EXT_NODE_DEPS)
 	@echo "==> [vscode-extension] staging osprey as 'osprey' for LSP integration..."
 	$(MKDIR) target/path-bin
 	cp $(BIN) target/path-bin/osprey$(EXE)
@@ -489,7 +492,7 @@ _test_vscode_extension: _vsix_package_design _vsix_abi _vsix_verify $(EXT_NODE_D
 	    --coverage-reporter text-summary --coverage-reporter json-summary --coverage-reporter html 2>&1 | tee -a test.log
 # The VS Code CLI otherwise waits for an interactive install prompt on WSL.
 	@echo "==> [vscode-extension] testing the installed VSIX and its bundled compiler..."
-	$(MAKE) _vsix_package VSIX_PACKAGES=1
+	$(MAKE) _vsix_package
 	cd $(EXT_DIR) && set -o pipefail && DONT_PROMPT_WSL_INSTALL=1 npm run test:vsix 2>&1 | tee -a test.log
 
 # Gates EVERY metric the summary reports, not lines alone. Lines-only was the
