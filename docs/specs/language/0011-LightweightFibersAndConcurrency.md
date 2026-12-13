@@ -102,7 +102,7 @@ The checker establishes termination of recursion by structural descent on one fi
 
 - A `let` alias of such a name keeps its origin. Self-calls anywhere in an arm count.
 - A list rest binder is a strict part only after a nonempty prefix: `[_, ...rest]` descends; a rest pattern with no prefix binds the whole list.
-- Everything else is `div`: a self-call on the parameter itself or on arithmetic such as `n - 1`, a function value naming itself, any self-reference inside a handler or `select` body, and mutual recursion.
+- This rule proves nothing else: a self-call on the parameter itself or on arithmetic such as `n - 1`, a function value naming itself, any self-reference inside a handler or `select` body, and mutual recursion are `div` unless another termination check proves them. The only other check, bounded integer steps under a strict guard, is implemented but not yet signed ([plan](../../plans/error-model.md)); `countdown` below has no strict guard and is `div` under both.
 - The decreasing parameter is fixed. Choosing one per call is unsound: `ping(true, [1], [])` calls `ping(false, [], [1])` on its left tail, whose false branch calls `ping(true, [1], [])` on its right tail, and the two loop.
 - A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div` ([`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo)).
 
