@@ -8,15 +8,18 @@ test.describe("desktop interactions", () => {
 
   test("nav links navigate to the right pages", async ({ page }) => {
     await page.goto("/");
-    // Docs, Playground, Blog, GitHub; Discord is the button beside them.
-    await expect(page.locator("#site-navigation > li")).toHaveCount(4);
+    const menu = page.locator("#site-navigation");
+    await expect(menu.locator("li a")).toHaveText(["Docs", "Error handling", "Playground", "Blog", "GitHub"]);
+    await menu.getByRole("link", { name: "Error handling" }).click();
+    await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
+    await expect(menu.locator('[aria-current="page"]')).toHaveText("Error handling");
     await page.locator("#site-navigation").getByRole("link", { name: "Docs", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/$/);
     await page.locator("#site-navigation").getByRole("link", { name: "Blog", exact: true }).click();
     await expect(page).toHaveURL(/\/blog\/$/);
   });
 
-  test("Docs is one link, active on every documentation page, and Discord is the header's button", async ({ page }) => {
+  test("Docs is one link, active on pages listed only in the docs sidebar, and Discord is the header's button", async ({ page }) => {
     for (const url of ["/docs/", "/spec/language/", "/docs/releases/", "/credits/", "/benchmarks/"]) {
       await page.goto(url);
       await expect(page.locator(".nav-group, #site-navigation summary")).toHaveCount(0);
