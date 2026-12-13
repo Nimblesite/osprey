@@ -361,6 +361,11 @@ try_finally_mutants = [
      "  ⟨_worker.targetGlobal, saved.memoryFields⟩",
      "wasm_split_restores_parent_record",
      "worker leaves its own target in the restored parent context"),
+    ("wasm-unguarded-primitive-drops-pending",
+     "  | some value => observeWasmReturn ⟨value, incoming⟩",
+     "  | some value => observeWasmReturn ⟨value, none⟩",
+     "wasm_unguarded_primitive_preserves_pending",
+     "primitive success discards an unchecked parent abort"),
 ]
 gap_mutants = [
     ("gap1-extern-omitted-total",

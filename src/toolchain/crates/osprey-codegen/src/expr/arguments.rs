@@ -170,6 +170,12 @@ fn call_with_values_tail(
     };
     crate::arc::give_arguments(cg, name, &coerced);
     let abi = crate::effects::user_fn_abort_abi(cg, name);
+    if abi == crate::effects::FnAbortAbi::WasmGlobal
+        && !is_tail
+        && let Some(value) = crate::effects::wasm_primitive::call(cg, name, &coerced)?
+    {
+        return Ok(value);
+    }
     let typed = crate::llty::comma_join(&coerced, Value::typed);
     // A function declared `-> Result<T, E>` hands back a Result block pointer.
     if let Some(inner) = cg.fn_ret_result_inner(name) {

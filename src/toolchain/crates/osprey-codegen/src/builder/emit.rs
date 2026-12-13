@@ -45,6 +45,10 @@ impl Codegen {
         &self.cur_block
     }
 
+    pub(crate) fn emission_position(&self) -> usize {
+        self.cur_lines.len()
+    }
+
     // ---- emission ----
 
     pub(crate) fn emit(&mut self, line: impl Into<String>) {

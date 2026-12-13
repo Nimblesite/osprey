@@ -96,6 +96,87 @@ fn wasm_targets_preserve_nested_cleanup_and_forwarded_aborts() {
 }
 
 #[cfg(unix)]
+fn llvm_wasm(path: &std::path::Path, action: &str) -> String {
+    let result = super::finish(super::osprey().arg(path).args(["--target=wasm32", action]));
+    assert_eq!(
+        result.code,
+        Some(0),
+        "{}: {}",
+        path.display(),
+        result.stderr
+    );
+    result.stdout
+}
+
+#[cfg(unix)]
+fn wasm_abort_guards(llvm: &str, symbol: &str) -> Option<usize> {
+    let (_, body) = llvm.split_once(&format!("@{symbol}("))?;
+    let (body, _) = body.split_once("\n}")?;
+    Some(
+        body.matches("load i64, i64 addrspace(1)* @__osprey_abort_target")
+            .count(),
+    )
+}
+
+#[cfg(unix)]
+#[test]
+fn llvm_wasm_keeps_only_the_required_arithmetic_abort_guards() {
+    let cases = super::repo_root().join("src/toolchain/benchmarks/cases");
+    for (name, symbol) in [
+        ("pascal", "__osp_6x70617363616c_5x62696e6f6d"),
+        ("coins", "__osp_5x636f696e73_4x77617973"),
+    ] {
+        let project = cases.join(name);
+        assert_eq!(
+            wasm_abort_guards(&llvm_wasm(&project, "--llvm"), symbol),
+            Some(3),
+            "{name}"
+        );
+        let expected =
+            std::fs::read_to_string(project.join("expected.txt")).expect("benchmark golden");
+        assert_eq!(
+            llvm_wasm(&project, "--run").trim(),
+            expected.trim(),
+            "{name}"
+        );
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn inlined_wasm_arithmetic_preserves_overflow_and_recovery() {
+    let directory = super::temp_dir("wasm_guarded_primitive");
+    let source = directory.join("guarded.osp");
+    std::fs::write(
+        &source,
+        r"
+fn sub(a, b) = a - b
+fn warm(x) = x + 1
+fn guarded(x, y) = {
+    let first = warm(5)
+    let next = sub(x, y)
+    first + next
+}
+fn report(x, y) = match try guarded(x, y) {
+    Success { value } => print(value)
+    Failure { error } => print(error.kind)
+}
+report(10, 4)
+report(9223372036854775807, -1)
+report(-9223372036854775807, 2)
+report(-2, -2)
+",
+    )
+    .expect("guarded primitive fixture");
+    assert_eq!(
+        wasm_abort_guards(&llvm_wasm(&source, "--llvm"), "guarded"),
+        Some(1)
+    );
+    assert_eq!(llvm_wasm(&source, "--run"), "12\nOverflow\nOverflow\n6\n");
+    drop(std::fs::remove_dir_all(directory));
+}
+
+#[cfg(unix)]
 #[test]
 fn wasm_ackermann_fits_the_default_host_stack() {
     let project = super::repo_root().join("src/toolchain/benchmarks/cases/ackermann");

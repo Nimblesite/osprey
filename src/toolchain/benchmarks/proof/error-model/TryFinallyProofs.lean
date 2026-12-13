@@ -163,4 +163,23 @@ theorem wasm_split_restores_parent_record (parent : WasmAbortRecord Fields)
   cases parent
   rfl
 
+def observeWasmPrimitive (incoming operand : Option Nat) (onFault : Seen) : Seen :=
+  match operand with
+  | none => onFault
+  | some value => observeWasmReturn ⟨value, incoming⟩
+
+def observeWasmGuardedPrimitive (operand : Option Nat) (onFault : Seen) : Seen :=
+  match operand with
+  | none => onFault
+  | some value => .answer (.success value)
+
+/-- A dominating zero guard and an unchanged target justify the inlined
+primitive's direct success edge. The observable fault path stays identical. -/
+theorem wasm_guarded_primitive (operand : Option Nat) (onFault : Seen) :
+    observeWasmPrimitive none operand onFault = observeWasmGuardedPrimitive operand onFault := by
+  cases operand <;> rfl
+
+theorem wasm_unguarded_primitive_preserves_pending (pending value : Nat) (onFault : Seen) :
+    observeWasmPrimitive (some pending) (some value) onFault = .unwinding pending := rfl
+
 end TryFinally

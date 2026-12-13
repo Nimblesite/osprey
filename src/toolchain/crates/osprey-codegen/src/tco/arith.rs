@@ -11,6 +11,8 @@ pub(crate) struct ArithSummaries {
     pub(crate) add_wrappers: HashSet<String>,
     /// Monomorphic `(int, int) -> int` wrappers `fn f(a, b) = a % b`.
     pub(crate) rem_wrappers: HashSet<String>,
+    /// Checked, monomorphic arithmetic wrappers that can be inlined on a Wasm guard's success edge.
+    pub(crate) wasm_primitives: HashMap<String, &'static str>,
     /// Pure `(int) -> int` functions proven to preserve `x >= 0 => f(x) >= 0`
     /// without faulting (for example `fn div10(n) = intDiv(n, 10)`).
     pub(crate) nonneg_preservers: HashSet<String>,
@@ -104,11 +106,7 @@ pub(crate) fn record_arith_summary(
     body: &Expr,
 ) {
     if params.len() == 2 && has_all_int_sig(cg, name, 2) {
-        if is_binary_wrapper(params, body, "+", true) {
-            let _ = cg.arith_summaries.add_wrappers.insert(name.to_owned());
-        } else if is_binary_wrapper(params, body, "%", false) {
-            let _ = cg.arith_summaries.rem_wrappers.insert(name.to_owned());
-        }
+        record_binary_wrapper(cg, name, params, body);
     } else if let [only] = params
         && has_all_int_sig(cg, name, 1)
     {
@@ -124,6 +122,30 @@ pub(crate) fn record_arith_summary(
                 .pure_candidates
                 .insert(name.to_owned(), (int_vars, body.clone())),
         );
+    }
+}
+
+fn record_binary_wrapper(cg: &mut Codegen, name: &str, params: &[Parameter], body: &Expr) {
+    let is_add = is_binary_wrapper(params, body, "+", true);
+    if is_add {
+        let _ = cg.arith_summaries.add_wrappers.insert(name.to_owned());
+    } else if is_binary_wrapper(params, body, "%", false) {
+        let _ = cg.arith_summaries.rem_wrappers.insert(name.to_owned());
+    }
+    if cg.abort_mod.wasm_abort_target_global {
+        let stem = if is_add {
+            "add"
+        } else if is_binary_wrapper(params, body, "-", false) {
+            "sub"
+        } else if is_binary_wrapper(params, body, "*", true) {
+            "mul"
+        } else {
+            return;
+        };
+        let _ = cg
+            .arith_summaries
+            .wasm_primitives
+            .insert(name.to_owned(), stem);
     }
 }
 

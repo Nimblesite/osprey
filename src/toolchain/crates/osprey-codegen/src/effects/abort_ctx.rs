@@ -36,7 +36,7 @@ pub(crate) struct AbortModuleState {
     pub(crate) mutually_recursive: std::collections::HashSet<String>,
     pub(crate) has_timed_spawn: bool,
     pub(crate) blocking_fns: std::collections::HashSet<String>,
-    pub(super) wasm_abort_target_global: bool,
+    pub(crate) wasm_abort_target_global: bool,
 }
 
 impl AbortModuleState {
@@ -76,6 +76,7 @@ pub(crate) struct AbortFnState {
     pub(crate) regions: Vec<AbortRegion>,
     pub(crate) tco_owned_slots: Vec<String>,
     pub(crate) arith_exit_edges: Vec<(String, String)>,
+    pub(super) wasm_clear_at: Option<usize>,
     /// Entry-block register holding `osp_fiber_poll_armed_ptr()` [ERR-DEADLINE].
     pub(crate) poll_armed: Option<String>,
 }
@@ -201,6 +202,9 @@ pub(crate) fn check_after_call(cg: &mut Codegen) {
         ));
     }
     cg.start_block(&cont);
+    if cg.abort_mod.wasm_abort_target_global {
+        cg.abort.wasm_clear_at = Some(cg.emission_position());
+    }
 }
 
 pub(crate) fn call_arith_fault(cg: &mut Codegen, operation: &str) -> Result<()> {
