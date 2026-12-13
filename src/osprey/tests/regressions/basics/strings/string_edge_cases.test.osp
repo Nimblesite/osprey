@@ -432,7 +432,7 @@ fn interpolationResultCase() = {
         startsWith("${parseInt("oops")}", "Error("),
         contains("${parseInt("oops")}", "invalid integer"),
         !contains("${parseInt("oops")}", "Success"),
-        (indexOf("${parseInt("oops")}", "(") ?: negOne()) == 7,
+        (indexOf("${parseInt("oops")}", "(") ?: negOne()) == 5,
         (indexOf("${intDiv(10, 5)}", "(") ?: negOne()) == negOne()
     ])
 }
