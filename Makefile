@@ -38,7 +38,6 @@ downstream:
 ## canaries: Two smoke journeys of each split repository's app against this compiler: Osprey Native's
 ##           casting player, Perception Studio and the package manager's CLI. Expect two
 ##           "# tests=1 passed=1" lines per app; each app's full suite runs in its own CI. [REPO-SPLIT-CANARY]
-##           CIRCUIT BREAKER: out of CI until #561 closes; run by hand against migrated downstream branches.
 canaries: build downstream
 	$(MAKE) _canaries
 
@@ -73,12 +72,14 @@ audit:
 ##       Projects listed in coverage-thresholds.json are each tested + checked.
 test: build _build_c_runtime_tests
 	@echo "==> Testing (fail-fast + coverage + per-project thresholds)..."
+	$(MAKE) downstream
 	$(MAKE) _test_runtime_incremental
 	$(MAKE) _test_rust
 	$(MAKE) _coverage_check_rust
 	$(MAKE) _check_programs
 	$(MAKE) _test_packages
 	$(MAKE) _coverage_check_packages
+	$(MAKE) _canaries
 	$(MAKE) _test_python_app_ports
 	$(MAKE) _test_c_runtime
 	$(MAKE) _test_hunt_mock
@@ -104,7 +105,7 @@ test: build _build_c_runtime_tests
 	$(MAKE) _test_ownership_proof
 	$(MAKE) _test_disciplines
 	$(MAKE) _test_profiler
-	$(MAKE) _vsix_bundle
+	$(MAKE) _vsix_bundle_packages
 	$(MAKE) _test_vscode_extension
 	$(MAKE) _test_zed_stdio
 	$(MAKE) _coverage_check_vscode_extension

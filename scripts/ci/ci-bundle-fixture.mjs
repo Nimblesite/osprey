@@ -35,7 +35,9 @@ const wasiCommand = Buffer.from([0, 97, 115, 109, 1, 0, 0, 0,
   ...section(7, [boundaryExports.length + 1, ...exportEntries]), ...section(10, [1, 2, 0, 11])])
 
 function writeExecutablePayloads(root, platform) {
-  const payloads = [['target/release/osprey', `osprey${exe}`],
+  const payloads = [['target/release/osprey', `osprey${exe}`], ['target/osprey-pkg', `osprey-pkg${exe}`],
+    ['target/osprey-registry', `osprey-registry${exe}`],
+    ['target/package-workspace.wasm', 'package-workspace.wasm'],
     ...nativeArchives.map(name => [`src/toolchain/compiler/bin/${name}`, name])]
   for (const dir of ['target/release', 'src/toolchain/compiler/bin', platform, 'src/toolchain/vscode-extension/scripts', 'src/toolchain/vscode-extension/out/client/src/osprey-ui']) mkdirSync(join(root, dir), { recursive: true })
   writeFileSync(join(root, 'src/toolchain/vscode-extension/scripts/verify-package-client.mjs'), readFileSync('src/toolchain/vscode-extension/scripts/verify-package-client.mjs'))

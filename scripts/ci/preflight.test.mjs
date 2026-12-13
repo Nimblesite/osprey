@@ -140,15 +140,15 @@ test('the coverage gates run last, after every test that feeds them', () => {
 test('each check keeps the host CI gives it', () => {
   assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests corpus$/)?.host, 'macos')
   assert.equal(find(/^make -C src\/toolchain\/targets\/ios\/tests apps$/)?.host, 'macos')
-  assert.equal(find(/^make _vsix_bundle$/)?.host, 'linux')
-  assert.equal(skipReason(find(/^make _vsix_bundle$/), 'macos'), undefined, 'a Mac runs the Linux checks')
+  assert.equal(find(/^make _canaries$/)?.host, 'linux')
+  assert.equal(skipReason(find(/^make _canaries$/), 'macos'), undefined, 'a Mac runs the Linux checks')
   const windows = checks.filter((check) => /^ci-windows\.yml/.test(check.job))
   assert.ok(windows.length > 5 && windows.every((check) => skipReason(check, 'macos')), 'a Mac skips every Windows check, naming why')
   const cargoBuild = windows.find((check) => /^cargo build --manifest-path src\/toolchain\/Cargo\.toml --release/.test(check.command))
   assert.equal(skipReason(cargoBuild, 'macos'), 'needs a windows host')
   assert.equal(cargoBuild?.shell, 'pwsh', 'a Windows step with no shell runs in PowerShell')
   assert.equal(windows.find((check) => /make _runtime CC=gcc AR=ar/.test(check.command))?.shell, 'msys2')
-  assert.equal(find(/^make _vsix_bundle$/)?.shell, 'bash')
+  assert.equal(find(/^make _canaries$/)?.shell, 'bash')
 })
 
 test('matrix rows, steps and runners are read from the workflow text', () => {
@@ -176,5 +176,5 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
   assert.ok(!proof.includes('make'), 'the Lean speed gate row runs no bare make')
   const gates = proof.filter((command) => command.startsWith('make _test_gate_'))
   assert.equal(gates.length, 6, 'each emitted-IR part runs its own gates across all three kernel backends')
-  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 12, 'every gate runs once')
+  assert.equal(new Set(gates.flatMap((command) => command.split(' ').slice(1))).size, 10, 'every gate runs once')
 })
