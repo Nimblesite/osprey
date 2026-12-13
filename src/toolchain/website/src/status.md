@@ -11,6 +11,8 @@ Osprey is actively evolving. Try it on your own projects and see how it fits you
 builds native executables, `wasm32-wasip1` modules, and app-logic libraries for
 iOS, macOS and Android. Each target has an explicit runtime boundary.
 
+Real apps already run on it. [Osprey Native](https://ospreynative.dev) apps draw with SwiftUI, WinUI and Android widgets or on a GPU canvas, and [Perception](https://perceptionsynth.studio/), a modular synth DAW built on Osprey, is nearing production readiness.
+
 Current version: **{% if releases.latest %}{{ releases.latest.tag }}{% else %}development build{% endif %}**.
 
 ## Algebraic effects
@@ -34,7 +36,7 @@ Every published version is listed on the [Releases](/docs/releases/) page. For h
 
 ## Implemented foundations
 
-- Open [syntax flavors](/docs/flavors/): Default (`.osp`), ML (`.ospml`), Python (`.py`), TypeScript (`.ts`) and Dart (`.dart`) today — all parsed into the same syntax tree
+- Open [syntax flavors](/docs/flavors/): Default (`.osp`), ML (`.ospml`), Python (`.py`) and TypeScript (`.ts`) today, all parsed into the same syntax tree. Dart is next
 - Hindley–Milner type inference, algebraic data types and exhaustive pattern
   matching for supported patterns
 - User-defined generics, declaration-site variance, generic effects and explicit
@@ -43,8 +45,8 @@ Every published version is listed on the [Releases](/docs/releases/) page. For h
 - [Dense computation buffers](/spec/0034-gpucomputation/) with typed kernels and explicit arithmetic policies. Kernels and matrix products run on Metal or OpenCL when `OSPREY_GPU` selects a device, and on the CPU otherwise; buffers stay on the device between kernels. Known let-bound kernels retain their original captures when extracted.
 - Isolated native fibers and channels; the current runtime uses one OS thread per fiber
 - Native HTTP, WebSocket, binary file and HTTP body (`writeFileBytes`, `httpResponseBodyBytes`), process and C FFI runtime APIs
-- Tracing GC by default, ARC (`--memory=arc`) and compile-time ownership (`--memory=ownership`)
-- Emitted-IR formal verification via `@osprey/ir-lean` and Osprey's own proof kernel across GC, ARC and WebAssembly (ratcheted in CI over bounds checks, fiber lifetime, ownership/ARC runtime and checked arithmetic)
+- Three [memory models](/docs/memory/), all memory safe: tracing GC by default, Perceus ARC (`--memory=arc`) and compile-time ownership (`--memory=ownership`)
+- [Formal verification](/docs/proofs/) of the compiler's own output: Osprey's proof kernel checks emitted code for bounds checks, checked arithmetic, `try`/`finally` cleanup, fiber deadlines and lifetimes, and the ARC and ownership runtimes. CI fails any change that lowers the share of proved code
 - Native and `wasm32-wasip1` compilation, iOS, macOS and Android C ABI targets, and [Python-hosted native libraries](/spec/0042-pythoninterop/) with scalar calls, exception results and opaque object handles
 - Compiler-backed formatting, documentation generation, testing, profiling and
   language-server commands
@@ -91,7 +93,7 @@ The current development build rejects these older forms:
 
 ## Current limits
 
-- Tail-call optimisation is not implemented.
+- A function that calls itself in tail position runs as a loop. Other tail calls are not guaranteed to reuse the stack.
 - Package management lives in [Osprey Packages](https://packages.ospreylang.dev/), which tracks its own limits. Working project/module examples do not imply every module-system feature is complete.
 - A project is assembled from source, so a signature item with no implementation is an error. A module constant of an opaque type reaches a client as a bare literal; export a function instead.
 - Native builds default to `gc` and also support `arc` and compile-time ownership (`--memory=ownership`); WebAssembly and hosted libraries default to `arc` (with `ownership` available on `wasm32` and Apple hosts) and reject tracing GC. Managed archive availability depends on the target runtime build. The old `--memory=default` spelling is rejected.
@@ -99,6 +101,10 @@ The current development build rejects these older forms:
 - `float` GPU kernels run in software binary64 and `float32` kernels in the device's native binary32, with no kernel fusion, so small kernels are launch-bound: GPT-2 trains about three times faster on an M4 Max GPU than on its CPU and generates no faster. `gpuScan` and `gpuFilter` have no device form; a selected device stops the run on them. Recorded hardware acceptance covers Apple GPUs. iOS, Android and WebAssembly support the CPU buffer backend; an explicit device selection fails because these targets carry no GPU adapter.
 - C integrations are outside Osprey's memory-safety guarantee.
 - Symbolic bug hunting ships as [`osprey hunt`](/docs/hunt/) (symbolic execution by KLEE) with symbolic stdin and files and native replay; the typed function harness, `libkleeRuntest` replay, regression-test generation, Windows and the comparison benchmarks are not built. See the symbolic bug hunting section of [the memory safety plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/memory-safety-and-compile-time-ownership.md#symbolic-bug-hunting).
+
+## Performance
+
+The [benchmarks](/benchmarks/) time 24 small programs in Osprey, Rust, C and seven other languages. Early results put Osprey with ARC in Rust's ballpark and about 1.2× C on the geometric mean, with several programs within 10% of C. The programs are small and the figures come from different machines, so treat them as an early signal.
 
 For detailed intended behavior and chapter-specific implementation notes, read
 the [specifications](/spec/). For compiler-generated built-in signatures, use
