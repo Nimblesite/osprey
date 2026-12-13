@@ -189,7 +189,9 @@ fn giftTally(work) = {
     mut tagProduct = 1
     handle Gift {
         get tag => {
-            turns = turns + 1
+            let previousTurns = turns
+            let _ = yield 0
+            turns = previousTurns + 1
             tagSum = tagSum + tag
             tagProduct = tagProduct * tag
             tag * 10
