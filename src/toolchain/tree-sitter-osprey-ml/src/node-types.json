@@ -1,5 +1,51 @@
 [
   {
+    "type": "array_type",
+    "named": true,
+    "fields": {
+      "name": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          },
+          {
+            "type": "qualified_path",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": false,
+      "required": true,
+      "types": [
+        {
+          "type": "function_type",
+          "named": true
+        },
+        {
+          "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "ml_type_application",
+          "named": true
+        },
+        {
+          "type": "tuple_type",
+          "named": true
+        },
+        {
+          "type": "type_identifier",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "assignment",
     "named": true,
     "fields": {
@@ -17,6 +63,10 @@
         "multiple": false,
         "required": true,
         "types": [
+          {
+            "type": "block",
+            "named": true
+          },
           {
             "type": "expression",
             "named": true
@@ -439,6 +489,10 @@
           "named": true
         },
         {
+          "type": "ml_effect_row",
+          "named": true
+        },
+        {
           "type": "ml_type_application",
           "named": true
         },
@@ -813,7 +867,18 @@
   {
     "type": "handler_expression",
     "named": true,
-    "fields": {},
+    "fields": {
+      "instance": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": true,
       "required": true,
@@ -1230,7 +1295,7 @@
     }
   },
   {
-    "type": "instance_expression",
+    "type": "instance_type",
     "named": true,
     "fields": {
       "effect": {
@@ -1238,21 +1303,11 @@
         "required": true,
         "types": [
           {
-            "type": "identifier",
+            "type": "generic_type",
             "named": true
           },
           {
-            "type": "qualified_path",
-            "named": true
-          }
-        ]
-      },
-      "instantiation": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "type_arguments",
+            "type": "type_identifier",
             "named": true
           }
         ]
@@ -2322,6 +2377,10 @@
         "required": false,
         "types": [
           {
+            "type": "array_type",
+            "named": true
+          },
+          {
             "type": "function_type",
             "named": true
           },
@@ -2330,11 +2389,7 @@
             "named": true
           },
           {
-            "type": "ml_type_application",
-            "named": true
-          },
-          {
-            "type": "tuple_type",
+            "type": "instance_type",
             "named": true
           },
           {
@@ -2466,10 +2521,6 @@
         },
         {
           "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "instance_expression",
           "named": true
         },
         {
@@ -2825,7 +2876,18 @@
   {
     "type": "spawn_expression",
     "named": true,
-    "fields": {},
+    "fields": {
+      "deadline": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      }
+    },
     "children": {
       "multiple": false,
       "required": true,
@@ -3552,6 +3614,10 @@
     "type": "block_comment",
     "named": true,
     "extra": true
+  },
+  {
+    "type": "deadline:",
+    "named": false
   },
   {
     "type": "discipline_text",
