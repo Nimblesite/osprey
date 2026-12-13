@@ -4,10 +4,14 @@
 //! record-field callbacks, pipes, and fails closed on unresolved dynamic
 //! callbacks crossing a C frame. The same fixed point finds a function handed
 //! through helper parameters into a `spawn` body or a `finally` clause.
+#[path = "registrar_aliases.rs"]
+mod registrar_aliases;
 use super::super::{
     expression_name, ordered_values, type_can_call, walk_children, Analyzer, Callable, CallableEnv,
     Expr, ExprArgs, HashMap, NamedArgument, Position, Summary,
 };
+pub(in crate::effect_rows) use registrar_aliases::extern_callable_value;
+use registrar_aliases::{forwarded_registrar_callbacks, registrar_callbacks};
 
 /// A place no handler follows a function into: a C frame or a new fiber
 /// ([ERR-FIBER]), or cleanup that must finish ([EFFECTS-FINALLY-TOTAL]).
@@ -284,7 +288,14 @@ fn call_callbacks(
             return builtin_rows;
         }
     }
-    forwarded_call_rows(crossing, site)
+    if let Some(val) = analyzer.value(site.callee, site.scope, site.env)
+        && !val.c_registrar.is_empty()
+    {
+        return registrar_callbacks(analyzer, site, &val.c_registrar);
+    }
+    let mut rows = forwarded_call_rows(crossing, site);
+    rows.extend(forwarded_registrar_callbacks(crossing, site, 0));
+    rows
 }
 
 fn extern_callbacks(

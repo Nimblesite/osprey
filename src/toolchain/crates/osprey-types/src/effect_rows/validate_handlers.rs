@@ -2,7 +2,7 @@
 #[path = "callback_boundaries.rs"]
 mod callback_boundaries;
 use callback_boundaries::Boundary;
-pub(super) use callback_boundaries::BoundaryContext;
+pub(super) use callback_boundaries::{extern_callable_value, BoundaryContext};
 
 use super::{
     validate_gpu_kernel, validate_statement_handlers, walk_children, Analyzer, CallableEnv, Expr,

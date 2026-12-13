@@ -7,20 +7,8 @@ use super::{
 };
 
 impl Analyzer<'_> {
-    fn scalar_extern_value(&self, scope: &[String], name: &str) -> Option<Value> {
-        let parameters = self.index.extern_parameters(scope, name)?;
-        let diverges = !self.index.extern_totality(scope, name)?;
-        let (params, ret) = self.extern_signature(scope, name)?;
-        (params.iter().all(scalar_type) && scalar_type(ret)).then(|| {
-            Value::from_callable(Callable::Known(Box::new(KnownCallable {
-                parameters: parameters.clone(),
-                summary: super::Summary {
-                    diverges,
-                    ..super::Summary::default()
-                },
-                returned: super::value_shapes::value_shape(ret).map(Box::new),
-            })))
-        })
+    fn extern_callable_value(&self, scope: &[String], name: &str) -> Option<Value> {
+        super::validate_handlers::extern_callable_value(self, scope, name, scalar_type)
     }
 
     pub(super) fn extern_signature(
@@ -230,7 +218,7 @@ impl Analyzer<'_> {
                 self.index
                     .resolve(scope, name)
                     .map(|id| self.function_value(id))
-                    .or_else(|| self.scalar_extern_value(scope, name))
+                    .or_else(|| self.extern_callable_value(scope, name))
                     .or_else(|| {
                         if self.index.extern_parameters(scope, name).is_some() {
                             return None;
@@ -243,7 +231,7 @@ impl Analyzer<'_> {
                 .index
                 .resolve(scope, &path.to_string())
                 .map(|id| self.function_value(id))
-                .or_else(|| self.scalar_extern_value(scope, &path.to_string())),
+                .or_else(|| self.extern_callable_value(scope, &path.to_string())),
             Expr::Lambda {
                 parameters, body, ..
             } => {

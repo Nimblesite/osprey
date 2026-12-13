@@ -395,3 +395,48 @@ fn a_variant_named_like_a_non_positive_type_keeps_div() {
         );
     }
 }
+
+// [ERR-FIBER]: aliased/forwarded callback registrars (`let reg = c_reg`,
+// `let listen = httpListen`, `invokeReg(c_reg, bad)`) and callback type aliases
+// (`type Cb<T> = fn(T) -> int`) must all report exact C-callback errors + spans.
+#[test]
+fn aliased_callback_registrars_and_type_aliases_rejected_with_exact_spans() {
+    let control_cases = [
+        (DEF, "effect Ask { control ask: fn() -> int }\nextern fn reg(cb: fn(int) -> int, t: int) -> int ![]\nfn bad(n: int) -> int = wrapAdd(n, perform Ask.ask())\nfn main() -> int = {\n    handle Ask { ask => resume(3) }\n    let r = reg\n    let x = r(bad, 1)\n    x\n}\n", 6),
+        (DEF, "effect Ask { control ask: fn() -> int }\nextern fn reg(cb: fn(int) -> int, t: int) -> int ![]\nfn bad(n: int) -> int = wrapAdd(n, perform Ask.ask())\nfn invokeReg(r, f) = r(f, 1)\nfn main() -> int = {\n    handle Ask { ask => resume(3) }\n    let x = invokeReg(reg, bad)\n    x\n}\n", 6),
+        (DEF, "effect Ask { control ask: fn() -> int }\nfn onReq(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {\n    let _ = perform Ask.ask()\n    HttpResponse { status: 200, headers: \"\", body: \"ok\" }\n}\nfn main() -> Unit = {\n    handle Ask { ask => resume(3) }\n    let listen = httpListen\n    let _ = listen(0, onReq)\n}\n", 8),
+        (DEF, "effect Ask { control ask: fn() -> int }\ntype Cb<T> = fn(T) -> int\nextern fn reg(cb: Cb<int>, t: int) -> int ![]\nfn bad(n: int) -> int = wrapAdd(n, perform Ask.ask())\nfn main() -> int = {\n    handle Ask { ask => resume(3) }\n    let x = reg(bad, 1)\n    x\n}\n", 6),
+        (ML, "effect Ask\n    control ask : Unit => int\nextern reg (cb : int -> int) (t : int) -> int ![]\nbad n = wrapAdd n (perform Ask.ask ())\nmain () =\n    handle Ask\n        ask => resume 3\n    r = reg\n    x = r bad 1\n    x\n", 8),
+        (PY, "# osprey: flavor=python\nfrom typing import Callable\n@effect\nclass Ask:\n    @control\n    def ask() -> int: ...\n@extern\ndef reg(cb: Callable[[int], int]) -> int: ...\ndef bad(n: int) -> int:\n    return wrapAdd(n, perform(Ask.ask()))\ndef main() -> int:\n    r = reg\n    return r(bad)\n", 12),
+        (TS, "// osprey: flavor=typescript\ninterface Ask extends Effect { ask(): Control<int>; }\nfunction main(): Unit {\n  const listen = httpListen;\n  const _ = listen(0, (_m: string, _p: string, _h: string, _b: string) => {\n    const _ = perform<Ask>().ask();\n    return HttpResponse({ status: 200, headers: \"\", body: \"ok\" });\n  });\n}\n", 4),
+    ];
+    for (uri, source, line) in control_cases {
+        assert_error_at(
+            uri,
+            source,
+            "type-error",
+            line,
+            &["C callback", "Ask.ask", "inside the callback"],
+        );
+    }
+    let div_cases = [
+        (DEF, "extern fn reg(cb: fn(int) -> int, t: int) -> int ![]\nfn spin(n: int) -> int = spin(n)\nfn main() -> int = {\n    let r = reg\n    let x = r(spin, 1)\n    x\n}\n", 4),
+        (DEF, "fn spin(n: int) -> int = spin(n)\nfn onReq(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {\n    let _ = spin(1)\n    HttpResponse { status: 200, headers: \"\", body: \"ok\" }\n}\nfn main() -> Unit = {\n    let listen = httpListen\n    let _ = listen(0, onReq)\n}\n", 7),
+        (DEF, "type Cb = fn(int) -> int\nextern fn reg(cb: Cb, t: int) -> int ![]\nfn spin(n: int) -> int = spin(n)\nfn main() -> int = {\n    let x = reg(spin, 1)\n    x\n}\n", 4),
+    ];
+    for (uri, source, line) in div_cases {
+        assert_error_at(
+            uri,
+            source,
+            "type-error",
+            line,
+            &["C callback", "may run forever"],
+        );
+    }
+    let ok = "type Cb = fn(int) -> int\nextern fn reg(cb: Cb, t: int) -> int ![]\nfn pureCb(n: int) -> int = wrapAdd(n, 1)\nfn main() -> int = reg(pureCb, 1)\n";
+    let diags = compute(ok, DEF, U16);
+    assert!(
+        diags.iter().all(|d| d.severity != Severity::Error),
+        "pure type-aliased extern rejected: {diags:?}"
+    );
+}

@@ -172,6 +172,18 @@ struct ParameterUse {
     scopes: Vec<Scope>,
 }
 
+impl ParameterUse {
+    fn direct(index: usize) -> Self {
+        Self {
+            level: 0,
+            index,
+            projection: Vec::new(),
+            arguments: CallArguments::default(),
+            scopes: Vec::new(),
+        }
+    }
+}
+
 /// One layer a callback invocation sits under.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Scope {
@@ -329,6 +341,18 @@ enum Callable {
     },
 }
 
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct CCallbackRegistrar {
+    slots: BTreeSet<usize>,
+    named: BTreeSet<String>,
+}
+
+impl CCallbackRegistrar {
+    fn is_empty(&self) -> bool {
+        self.slots.is_empty() && self.named.is_empty()
+    }
+}
+
 /// The callable-bearing portion of a value. This is deliberately a mergeable
 /// lattice instead of an enum: a control-flow join may produce a callable in
 /// one arm and a record/list in another, and discarding either provenance
@@ -356,6 +380,7 @@ struct Value {
     result_payload: Option<Box<Value>>,
     fiber_payload: Option<Box<Value>>,
     channel_sites: BTreeSet<usize>,
+    c_registrar: CCallbackRegistrar,
     deferred: Summary,
 }
 

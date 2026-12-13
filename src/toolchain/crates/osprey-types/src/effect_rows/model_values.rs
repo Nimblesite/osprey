@@ -67,6 +67,7 @@ impl Value {
             || self.result_payload.is_some()
             || self.fiber_payload.is_some()
             || !self.channel_sites.is_empty()
+            || !self.c_registrar.is_empty()
             || self.deferred != Summary::default()
     }
 
@@ -135,6 +136,8 @@ impl Value {
             merge_boxed_value(&mut self.fiber_payload, *value);
         }
         self.channel_sites.extend(other.channel_sites);
+        self.c_registrar.slots.extend(other.c_registrar.slots);
+        self.c_registrar.named.extend(other.c_registrar.named);
         self.deferred.union(other.deferred);
     }
 
