@@ -69,7 +69,7 @@ compiler-rt archive.
 
 ## Direct emitter [WASM-TARGET-DIRECT]
 
-Status: specified, not built ([the targets plan](../../plans/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
+Status: specified, not built ([the targets plan](../../plans/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in [WASM-TARGET-DIRECT-WHY](#why-direct-wasm-wasm-target-direct-why).
 
 `--target=wasm32-direct` produces the same kind of module as `wasm32` with no LLVM, clang, `wasm-ld` or WASI sysroot on the machine. It is a second target beside `wasm32`, not a replacement: the two rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)) differ only in emitter and steps.
 
@@ -87,6 +87,18 @@ Status: specified, not built ([the targets plan](../../plans/compile-targets-and
 - `[WASM-TARGET-DIRECT-RUN]` **Run.** `--run` executes the module in an engine built into `osprey`, with no external runner, and with the stack depth of [WASM-TARGET-NODE](#verification). Compiling and running need nothing but `osprey`: Node is only a second host that CI tests the module under, never a tool the user needs.
 - `[WASM-TARGET-DIRECT-PROOF]` **Proof.** The emitter has its own translator to Lean, its own figure and its own floor ([PROOF-COVERAGE-EMITTER](../tooling/ProofCoverage.md#emitters-and-targets-proof-coverage-emitter)). The figure is about the module the emitter wrote, before `wasm-opt`, as the `ir` figure is about LLVM IR before clang.
 - `[WASM-TARGET-DIRECT-VERIFY]` **Verification.** The corpus runs under `wasm32-direct` against the native goldens in the CI `wasm` job, once with `wasm-opt` and once without. A differential test holds `wasm32` and `wasm32-direct` to the same bytes of output for every program both accept.
+
+### Why direct wasm [WASM-TARGET-DIRECT-WHY]
+
+A browser compiler, a script runner and a one-file install all mean running a program with no other tool on the machine. WebAssembly is the only output that runs unchanged in a browser, on a laptop and on a small device. Sources were checked on 2026-12-04.
+
+- **Not QBE.** It writes assembly and still needs `cc` ([QBE](https://c9x.me/compile/)). It has no wasm output, four base types and no aggregates ([IL reference](https://c9x.me/compile/doc/il.html)), and its author scopes it to "amateur language designers" ([QBE vs LLVM](https://c9x.me/compile/doc/llvm.html)).
+- **Not Cranelift IR.** It cannot emit wasm ([wasmtime#2566](https://github.com/bytecodealliance/wasmtime/issues/2566), open since 2021). It has no 32-bit targets ([platform support](https://docs.wasmtime.dev/stability-platform-support.html)) and no aggregate or pointer types ([compared to LLVM](https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/docs/compare-llvm.md)). Osprey still gets its hardening, because Wasmtime compiles the emitted wasm with it ([cranelift.dev](https://cranelift.dev/)).
+- **Continuations.** Stack switching is one-shot only ([explainer](https://github.com/WebAssembly/stack-switching/blob/main/proposals/stack-switching/Explainer.md)), so `many` stays heap closures. Those need indirect calls and tail calls, which [Wasm 3.0](https://webassembly.org/news/2025-09-17-wasm-3.0/) standardises.
+- **Safety and proof.** Modules are validated and sandboxed, with no undefined behaviour ([core spec](https://webassembly.github.io/spec/core/intro/introduction.html), [Wasmtime security](https://docs.wasmtime.dev/security.html)). A mechanised semantics exists ([WasmCert-Coq](https://github.com/WasmCert/WasmCert-Coq)), so a Lean model of the emitted subset is tractable ([WASM-TARGET-DIRECT-PROOF]).
+- **Tools.** [`wasm-encoder`](https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-encoder) is a pure-Rust writer. [Binaryen](https://github.com/WebAssembly/binaryen)'s `wasm-opt` is the optional optimiser; the release ships a pinned, checksum-verified executable and never commits it.
+- **Embedded stays on LLVM** ([TARGET-EMBEDDED](EmbeddedTargets.md)). Nothing else has 32-bit ARM, Clang's `nonblocking` effect or RealtimeSanitizer. Interpreted wasm on a device ([Wasmi](https://github.com/wasmi-labs/wasmi), [Wasmtime minimal](https://docs.wasmtime.dev/examples-minimal.html)) runs control code, not audio.
+- **Costs accepted.** The emitter needs a target-neutral lowered program ([TARGET-LOWERED](Targets.md#lowered-program-target-lowered)). Wasmtime adds megabytes to `osprey`. Cranelift-run wasm is slower than LLVM `-O2`, so release builds stay on LLVM.
 
 ## Portable Runtime Archive [WASM-TARGET-RUNTIME]
 

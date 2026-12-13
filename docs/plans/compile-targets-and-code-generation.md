@@ -33,7 +33,7 @@ Not started. It follows the lowered-program model and the emitter contract above
 
 ## Direct wasm target [WASM-TARGET-DIRECT]
 
-Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct); the reasoning is in the [backend toolkit research](../research/backend-toolkits/README.md). The LLVM `wasm32` target stays as it is.
+Contract: [the direct emitter](../specs/compiler/0022-WebAssemblyTarget.md#direct-emitter-wasm-target-direct); the reasoning is [WASM-TARGET-DIRECT-WHY](../specs/compiler/0022-WebAssemblyTarget.md#why-direct-wasm-wasm-target-direct-why). The LLVM `wasm32` target stays as it is.
 
 - [x] Failing CLI test first: `--target=wasm32-direct` builds and runs the hello fixture with no clang, `wasm-ld` or WASI sysroot on the machine. Done: three tests at the end of `osprey-cli/tests/cases/compile_run.rs` run `osprey` with a `PATH` holding only `wasmtime`; the tour matches its golden under ARC and ownership, `--compile` writes one module exporting only `memory` and `_start` with no `osprey_web` import, and `--memory=gc` and `--llvm` are refused by name.
 - [x] The `wasm32-direct` row and its driver [TARGET-ADD]: `Emitter::Wasm` in `target.td`, one row in `target/table.rs` that differs from `wasm32` only in emitter, steps and runtime, and the `Direct` driver (`osprey-cli/src/wasm_direct.rs`). No other CLI code names the target. `src/toolchain/crates/osprey-cli/src/target/` was hidden by the `.gitignore` rule `target/` and never committed; it is un-ignored.

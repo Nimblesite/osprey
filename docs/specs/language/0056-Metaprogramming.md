@@ -1,6 +1,6 @@
 # Compile-time metaprogramming [META]
 
-**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [the metaprogramming plan](../../plans/compile-time-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are the [research basis](../../research/metaprogramming/README.md).
+**Status:** **specified, not implemented.** Nothing in this document is built. Delivery is [the metaprogramming plan](../../plans/compile-time-metaprogramming.md), which starts only when stabilization mode is lifted for it. The engine that runs expansions is [the expansion engine](../compiler/ExpansionEngine.md); editor and diagnostic behaviour is [macro tooling](../tooling/MacroTooling.md); the sources are its [references](#references).
 
 ## Aim `[META-AIM]`
 
@@ -23,6 +23,15 @@ Each rule names its source and the rule that implements it.
 7. `[META-PRINCIPLES-INCREMENTAL]` **Expansion is a cached query with recorded dependencies.** [Mokhov et al. 2018]. A macro that inspects arbitrary semantics defeats the cache. Osprey: [META-ORDER], [EXPAND-CACHE](../compiler/ExpansionEngine.md#cache-expand-cache).
 8. `[META-PRINCIPLES-ADD]` **Macros add code; they do not rewrite code they were not given.** Osprey: [META-KERNEL-ADDITIVE].
 9. `[META-PRINCIPLES-EFFECT]` **What a compile-time program may do is an effect.** Generation-time effects must not let code escape its binder [Kiselyov 2014; Kameyama et al. 2011], and compiler services are best offered as a typed effect [Christiansen and Brady 2016]. Osprey: [META-EFFECTS-EXPANDER].
+
+Shipped systems teach the same rules from the other side:
+
+- Racket and Lean 4 cannot parse a file without expanding it; Rust's token trees keep files parseable ([META-KERNEL-PARSE]).
+- Rust's unsandboxed procedural macros are a supply-chain risk and the hardest part of rust-analyzer ([META-SECURITY]).
+- Swift macros declare their role and the names they add, run sandboxed and only add code ([SE-0382](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0382-expression-macros.md), [SE-0389](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0389-attached-macros.md); [META-KERNEL-ADDITIVE]).
+- Dart cancelled its macros in January 2025: deep semantic introspection missed editor and hot-reload latency, so a macro asks only for what caches per declaration ([META-ORDER]).
+- D's string mixins lose locations and hygiene; Osprey macros compute on syntax, never on text.
+- No published system yet combines hygienic macros, typed staging and declaration macros behind one incremental engine with measured editor latency, and hygiene is proved for pattern macros only [Herman and Wand 2008; Adams 2015]. The plan measures and proves within those limits.
 
 ## Definitions `[META-DEF]`
 
@@ -228,26 +237,33 @@ A program with no invocation and no level-1 import produces the same output and 
 
 ## References
 
-Every address below was tested on 2026-11-27: a PDF address returns the same bytes as the downloaded copy, and a DOI resolves to the work's record, whose title Crossref confirms. The [research basis](../../research/metaprogramming/README.md) says what each work establishes and what Osprey takes from it.
+Every address below was tested on 2026-11-27: a PDF address returns the same bytes as the downloaded copy, and a DOI resolves to the work's record, whose title Crossref confirms.
 
 - [Adams 2015, *Towards the essence of hygiene*, POPL](https://michaeldadams.org/papers/hygiene/hygiene-2015-popl-authors-copy.pdf)
 - [Christiansen and Brady 2016, *Elaborator reflection: extending Idris in Idris*, ICFP](https://doi.org/10.1145/2951913.2951932)
 - [Culpepper and Felleisen 2010, *Fortifying macros*, ICFP](https://www2.ccs.neu.edu/racket/pubs/icfp10-cf.pdf)
 - [Davies and Pfenning 2001, *A modal analysis of staged computation*, JACM](https://www.cs.cmu.edu/~fp/papers/jacm00.pdf)
+- [DeVito et al. 2013, *Terra: a multi-stage language for high-performance computing*, PLDI](https://cs.stanford.edu/~zdevito/pldi071-devito.pdf): types as compile-time values ([META-REFLECT])
 - [Erdweg, Rendel, Kästner and Ostermann 2011, *SugarJ: library-based syntactic language extensibility*, OOPSLA](https://www.pl.informatik.uni-mainz.de/files/2019/04/sugarj.pdf)
 - [Flatt 2002, *Composable and compilable macros: you want it when?*, ICFP](https://www.cs.utah.edu/plt/publications/macromod.pdf)
 - [Flatt 2016, *Binding as sets of scopes*, POPL](https://www.cs.utah.edu/plt/publications/popl16-f.pdf)
 - [Flatt et al. 2023, *Rhombus: a new spin on macros without all the parentheses*, OOPSLA](https://kirancodes.me/pdfs/rhombus-oopsla23.pdf)
 - [Ganz, Sabry and Taha 2001, *Macros as multi-stage computations*, ICFP](https://doi.org/10.1145/507635.507646)
+- [Herman and Wand 2008, *A theory of hygienic macros*, ESOP](https://doi.org/10.1007/978-3-540-78739-6_4)
+- [Hu and Pientka 2024, *Layered modal type theories*](https://arxiv.org/pdf/2305.06548): typed code inspection ([META-STAGE-ANALYSE])
 - [Jang, Gélineau, Monnier and Pientka 2022, *Mœbius: metaprogramming using contextual types*, POPL](https://arxiv.org/pdf/2111.08099)
 - [Kameyama, Kiselyov and Shan 2011, *Shifting the stage*, JFP](https://doi.org/10.1017/S0956796811000256)
 - [Kiselyov 2014, *The design and implementation of BER MetaOCaml*, FLOPS](https://okmij.org/ftp/meta-programming/ber-design.pdf)
+- [Kohlbecker, Friedman, Felleisen and Duba 1986, *Hygienic macro expansion*, LFP](https://doi.org/10.1145/319838.319859): the hygiene requirement ([META-KERNEL-HYGIENE])
 - [Kovács 2022, *Staged compilation with two-level type theory*, ICFP](https://arxiv.org/pdf/2209.09729)
 - [Magalhães, Dijkstra, Jeuring and Löh 2010, *A generic deriving mechanism for Haskell*, Haskell Symposium](https://dreixel.net/research/pdf/gdmh.pdf)
 - [Mokhov, Mitchell and Peyton Jones 2018, *Build systems à la carte*, ICFP](https://www.microsoft.com/en-us/research/uploads/prod/2018/03/build-systems.pdf)
 - [Omar and Aldrich 2018, *Reasonably programmable literal notation*, ICFP](https://doi.org/10.1145/3236801)
+- [Parreaux, Voizard, Shaikhha and Koch 2018, *Unifying analytic and statically-typed quasiquotes*, POPL](https://doi.org/10.1145/3158101): typed code inspection ([META-STAGE-ANALYSE])
 - [Pombrio and Krishnamurthi 2014, *Resugaring: lifting evaluation sequences through syntactic sugar*, PLDI](https://cs.brown.edu/~sk/Publications/Papers/Published/pk-resuarging/paper.pdf)
+- [Sheard and Peyton Jones 2002, *Template meta-programming for Haskell*](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/meta-haskell.pdf): untyped quotes and declaration reflection, re-checked after splicing ([META-REFLECT])
 - [Stucki, Biboudis and Odersky 2018, *A practical unification of multi-stage programming and macros*, GPCE](https://biboudis.github.io/papers/pcp-gpce18.pdf)
+- [Syme et al. 2012, *Strongly-typed language support for internet-scale information sources*, Microsoft Research](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/02/information-rich-themes-v4.pdf): type providers ([META-PROVIDER])
 - [Taha and Sheard 2000, *MetaML and multi-stage programming with explicit annotations*, TCS](https://doi.org/10.1016/S0304-3975(00)00053-0)
 - [Xie, Pickering, Löh, Wu, Yallop and Wang 2022, *Staging with class*, POPL](https://www.cl.cam.ac.uk/~jdy22/papers/staging-with-class.pdf)
 - [Xie, White, Nicole and Yallop 2023, *MacoCaml: staging composable and compilable macros*, ICFP](https://www.cl.cam.ac.uk/~jdy22/papers/macocaml-staging-composable-and-compilable-macros.pdf)

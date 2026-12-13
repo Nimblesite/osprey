@@ -95,7 +95,7 @@ Every rule here has a language-server test in `src/toolchain/crates/osprey-lsp` 
 
 ## References
 
-Every address below was tested on 2026-11-27: a PDF address returns the same bytes as the downloaded copy, and a DOI resolves to the work's record, whose title Crossref confirms. The [research basis](../../research/metaprogramming/README.md) says what each work establishes and what Osprey takes from it.
+Every address below was tested on 2026-11-27: a PDF address returns the same bytes as the downloaded copy, and a DOI resolves to the work's record, whose title Crossref confirms.
 
 - [Ballantyne, *Building domain-specific languages with multi-language macros*, dissertation, Northeastern University (extends Ballantyne, King and Felleisen 2020, *Macros for domain-specific languages*, OOPSLA)](https://www2.ccs.neu.edu/racket/pubs/dissertation-ballantyne.pdf)
 - [Culpepper and Felleisen 2007, *Debugging macros*, GPCE](https://www2.ccs.neu.edu/racket/pubs/gpce07-cf.pdf)

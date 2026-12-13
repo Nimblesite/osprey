@@ -1,6 +1,6 @@
 # Targets [TARGET]
 
-Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
+Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in [WASM-TARGET-DIRECT-WHY](0022-WebAssemblyTarget.md#why-direct-wasm-wasm-target-direct-why).
 
 A **target** decides where a program runs, what file is produced and which output language the compiler writes. This is the one contract every target meets. Each target's own rules stay in its own document ([WebAssembly](0022-WebAssemblyTarget.md), [iOS](iOSCodegen.md), [Android](AndroidCodegen.md), [embedded](EmbeddedTargets.md), [KLEE](KleeCodegen.md)).
 
