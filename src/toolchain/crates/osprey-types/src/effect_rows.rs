@@ -100,9 +100,10 @@ pub(crate) struct Instances {
     /// names ([`data_shapes::data_types`]).
     pub(crate) data_types: data_shapes::DataTypes,
     pub(crate) methods: crate::methods::Targets,
-    /// A type error already proved a call target is not callable. It cannot
-    /// also be an effectful dynamic callable in the accepted-program proof.
-    pub(crate) non_callable_call_error: bool,
+    /// A type error already refused a call (its target is not callable, or it
+    /// passes the wrong argument count), so its missing callback cannot also
+    /// be reported as an untracked dynamic call.
+    pub(crate) refused_call_error: bool,
     /// A source position can identify more than one interpolation fragment.
     /// Preserve every independently inferred candidate instead of letting the
     /// final fragment overwrite the others.

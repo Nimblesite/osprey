@@ -8,6 +8,10 @@ use osprey_ast::Position;
 /// The effect checker reads it back to learn such a call was refused.
 pub(crate) const NOT_CALLABLE: &str = " is not a function, so it cannot be called.";
 
+/// How a call with the wrong argument count reads, before the expected count.
+/// The effect checker reads it back to learn such a call was refused.
+pub(crate) const ARITY_MISMATCH: &str = ", but the function takes ";
+
 /// A single type error with an optional source position.
 #[derive(Debug, Clone, PartialEq)]
 pub struct TypeError {
@@ -98,7 +102,7 @@ impl TypeError {
     #[must_use]
     pub(crate) fn arity(expected: usize, got: usize) -> TypeError {
         TypeError::new(format!(
-            "This call passes {}, but the function takes {expected}. Pass exactly {expected}.",
+            "This call passes {}{ARITY_MISMATCH}{expected}. Pass exactly {expected}.",
             counted(got, "argument")
         ))
     }

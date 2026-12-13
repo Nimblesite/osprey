@@ -264,7 +264,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     errors.extend(entry_errors(
         &entry,
         "program entry",
-        !instances.non_callable_call_error,
+        !instances.refused_call_error,
         instances,
         &|fault| {
             statement_rows
@@ -287,7 +287,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
             |(function, row)| {
                 let name = &function.qualified;
                 let context = format!("library export `{name}`");
-                let dynamic = !instances.non_callable_call_error;
+                let dynamic = !instances.refused_call_error;
                 let locate = |_| function.position;
                 (
                     name.clone(),

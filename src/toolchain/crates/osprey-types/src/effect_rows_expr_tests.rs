@@ -416,7 +416,8 @@ fn invoking_what_an_idle_channel_yields_fails_closed() {
     // provenance. Invoking it must be refused rather than assumed pure.
     assert_rejected_with(
         &format!(
-            "{ALARM}let idle = Channel()\nlet received = recv(idle)\nlet answer = received()\n"
+            "{ALARM}fn invokeIdle(idle) = {{\n    let received = recv(idle)\n    received()\n}}\n\
+             let answer = match Channel(1) {{\n    Success {{ value }} => invokeIdle(value)\n    Failure {{ error: _ }} => 0\n}}\n"
         ),
         &["whose effects cannot be tracked"],
     );

@@ -101,10 +101,10 @@ pub(super) fn effect_instances(checker: &mut Checker) -> crate::effect_rows::Ins
         expression_types: resolved_expression_types(checker).into(),
         data_types: crate::effect_rows::data_types(&checker.ctors),
         methods: checker.methods.clone(),
-        non_callable_call_error: checker
-            .errors
-            .iter()
-            .any(|error| error.message.contains(crate::error::NOT_CALLABLE)),
+        refused_call_error: checker.errors.iter().any(|error| {
+            error.message.contains(crate::error::NOT_CALLABLE)
+                || error.message.contains(crate::error::ARITY_MISMATCH)
+        }),
         performs,
         handlers: dedupe_sites(handler_tys.into_iter().map(|(position, site)| {
             (
