@@ -507,7 +507,7 @@
   },
   "error-handling": {
     "name": "Error handling in Osprey",
-    "description": "Learn error handling in Osprey with runnable code. Match a Result, stop work with a typed handler, or resume a continuation with a missing value and carry on.",
+    "description": "Learn how to match a Result, chain steps with use, check arithmetic with try, run cleanup with finally, handle deadlines and resume a continuation in Osprey.",
     "kind": "intro",
     "content": "/assets/videos/osprey-error-handling.mp4",
     "poster": "/assets/videos/osprey-error-handling-poster.jpg",
@@ -520,11 +520,11 @@
     "tags": [
       "Osprey",
       "error handling",
-      "exceptions",
+      "checked arithmetic",
       "Result",
       "effect handlers",
       "continuations"
     ],
-    "durationSeconds": 86.895
+    "durationSeconds": 109.148
   }
 }

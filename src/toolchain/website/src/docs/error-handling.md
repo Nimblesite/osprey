@@ -11,7 +11,7 @@ tags: [error-handling, result, try, use, handlers, video]
 
 {% from "native-capture.njk" import capture %}
 
-Osprey makes failure part of a function’s type. A `Result` tells you what can come back. An effect after `!` tells you which operations need a handler.
+Osprey makes failure part of a function’s type. A `Result` tells you what can come back. When you `match` on it, the compiler checks that you cover both outcomes. An effect after `!` tells you which operations need a handler.
 
 - **Return a value or an error** with `Success` and `Failure`. Inspect both with `match`, chain steps with `use` and `andThen`, or choose a default with `?:`.
 - **Check arithmetic** with `try`. A fault becomes a `Failure` that identifies what went wrong. Add `finally` to run cleanup on either path.
@@ -21,7 +21,7 @@ Osprey makes failure part of a function’s type. A `Result` tells you what can 
 
 ## Return a Result and match both cases
 
-Use `Result<T, E>` when the caller should decide how to recover. The first type is the value on success. The second is the error on failure. The compiler checks that a `match` covers both outcomes.
+Use `Result<T, E>` when the caller should decide how to recover. The first type is the value on success. The second is the error on failure.
 
 A badge printer needs a name. Here `checkName` returns either the name or a reason it can’t print. Both are strings, so the constructor tells them apart.
 

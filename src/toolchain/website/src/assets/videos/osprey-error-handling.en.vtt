@@ -1,61 +1,76 @@
 WEBVTT
 
-00:00.400 --> 00:04.318
-You're printing badges for a conference. Someone left their name blank.
+00:00.400 --> 00:03.509
+When a function fails, who decides what happens next?
 
-00:04.478 --> 00:07.390
-Should the printer stop, or should it print a guest badge?
+00:03.619 --> 00:08.260
+In Osprey, you can return a Result. The caller gets either a value or an error.
 
-00:07.960 --> 00:12.062
-In Python, if checking the name raises an exception, you can catch it.
+00:08.370 --> 00:12.759
+When you match on that result, the compiler checks that you cover both outcomes.
 
-00:12.222 --> 00:17.034
-But the rest of the try block gets skipped. That includes the line that prints the badge.
+00:12.869 --> 00:17.329
+A function can also ask a handler for help. The handler can stop the work.
 
-00:17.604 --> 00:22.673
-In Osprey, start with a Result. You can see both possibilities in the return type.
+00:17.439 --> 00:22.864
+Or it can supply a value and resume. The work left to do is called a continuation.
 
-00:22.833 --> 00:27.044
+00:23.434 --> 00:27.049
+Let's see how that works. A conference badge is missing a name.
+
+00:27.159 --> 00:31.371
 If checkName succeeds, we get a name. If it fails, we get a reason.
 
-00:27.614 --> 00:30.104
+00:31.941 --> 00:34.431
 Use match to decide what goes on the badge.
 
-00:30.264 --> 00:34.839
+00:34.541 --> 00:39.116
 Leave out the failure case, and the compiler catches it before you run the program.
 
-00:34.999 --> 00:37.597
+00:39.226 --> 00:41.824
 Add it back, and the caller can show the reason.
 
-00:38.167 --> 00:42.616
-Now suppose the registration desk has a rule. No name, no badge.
+00:42.394 --> 00:47.310
+Now lay out twelve badges. Use try to turn the calculation into a Result.
 
-00:42.776 --> 00:48.065
-That's where abort comes in. Like throwing an exception, it passes control to a handler.
+00:47.420 --> 00:50.662
+Even if we divide by zero, finally runs once.
 
-00:48.635 --> 00:52.243
-The exclamation mark tells you which effect this function needs.
+00:51.232 --> 00:56.574
+Use andThen to pass the count along on success. Four per sheet gives us three sheets.
 
-00:52.403 --> 00:56.308
+00:56.684 --> 01:01.525
+On failure, we skip that step. The question mark and colon supply a fallback.
+
+01:02.095 --> 01:05.386
+Back at the desk, the rule is simple. No name, no badge.
+
+01:05.496 --> 01:11.315
+Control abort sends the problem to a handler. The word never means this call cannot return.
+
+01:11.885 --> 01:15.567
+The compiler checks that someone handles the Registration effect.
+
+01:15.677 --> 01:19.582
 The handler gives us the error message. We never reach the greeting.
 
-00:56.878 --> 01:00.038
+01:20.152 --> 01:23.311
 For a preview, we'd like to fill in the blank and keep going.
 
-01:00.198 --> 01:05.829
+01:23.421 --> 01:29.053
 This time, leave off abort. Give the operation a return type so it can ask for a string.
 
-01:06.399 --> 01:08.729
+01:29.623 --> 01:31.953
 The handler calls resume with the word Guest.
 
-01:08.889 --> 01:13.278
+01:32.063 --> 01:36.452
 Watch where that value goes. Right back to the spot where we asked for a name.
 
-01:13.438 --> 01:16.504
-The work still waiting there is called a continuation.
+01:36.562 --> 01:39.855
+Our continuation takes that name and builds the greeting.
 
-01:17.074 --> 01:20.228
-It runs once, and there's our badge. Hello, Guest!
+01:40.425 --> 01:42.555
+And there's our badge. Hello, Guest!
 
-01:20.388 --> 01:25.047
+01:42.665 --> 01:47.324
 Change Guest to Visitor in the handler, and the same code prints a different badge.

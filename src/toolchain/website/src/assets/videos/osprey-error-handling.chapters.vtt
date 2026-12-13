@@ -1,19 +1,22 @@
 WEBVTT
 
-00:00.000 --> 00:07.680
-A blank badge
+00:00.000 --> 00:23.154
+How Osprey handles errors
 
-00:07.680 --> 00:17.324
-What an exception skips
-
-00:17.324 --> 00:37.887
+00:23.154 --> 00:42.114
 Return a Result
 
-00:37.887 --> 00:56.598
+00:42.114 --> 00:50.952
+Checked arithmetic with try and finally
+
+00:50.952 --> 01:01.815
+Chain results with use and ?:
+
+01:01.815 --> 01:19.872
 Stop at a handler
 
-00:56.598 --> 01:16.794
+01:19.872 --> 01:40.145
 Resume a continuation
 
-01:16.794 --> 01:26.947
+01:40.145 --> 01:49.224
 Try a different name
