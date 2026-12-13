@@ -215,7 +215,7 @@ fn control_abort_non_never_return_rejected_in_all_four_flavors() {
 fn assert_unused_result_suite(
     uri: &str,
     source: &str,
-    lines: (u32, u32, u32, u32),
+    lines: (u32, u32, u32),
     payload_needle: &str,
     expected_range: (u32, u32, u32, u32),
 ) {
@@ -233,14 +233,6 @@ fn assert_unused_result_suite(
         Severity::Warning,
         "unused-result",
         lines.1,
-        &["ignores a `Result`"],
-    );
-    assert_diag_at(
-        uri,
-        source,
-        Severity::Warning,
-        "unused-result",
-        lines.2,
         &["Result `saved`"],
     );
     let payload = find_diag_at(
@@ -248,46 +240,46 @@ fn assert_unused_result_suite(
         source,
         Severity::Warning,
         "unused-result",
-        lines.3,
+        lines.2,
         &[payload_needle],
     );
     assert_eq!(payload.range, expected_range);
 }
 
 #[test]
-fn unused_result_parameter_binding_statement_and_failure_payload_in_all_four_flavors() {
-    let def_src = "fn ignore(r: Result<int, string>) -> int = 0\nfn check() -> int = {\n    parseInt(\"bad\")\n    let saved = parseInt(\"bad\")\n    match parseInt(\"bad\") {\n        Success { value } => value\n        Error { message: msg } => 0\n    }\n}\nlet out = wrapAdd(ignore(parseInt(\"1\")), check())\n";
+fn unused_result_parameter_binding_and_failure_payload_in_all_four_flavors() {
+    let def_src = "fn ignore(r: Result<int, string>) -> int = 0\nfn check() -> int = {\n    print(\"bad\")\n    let saved = parseInt(\"bad\")\n    match parseInt(\"bad\") {\n        Success { value } => value\n        Error { message: msg } => 0\n    }\n}\nlet out = wrapAdd(ignore(parseInt(\"1\")), check())\n";
     assert_unused_result_suite(
         DEF,
         def_src,
-        (0, 2, 3, 6),
+        (0, 3, 6),
         "failure payload `msg`",
         (6, 25, 6, 28),
     );
 
-    let ml_src = "ignore (r: Result<int, string>) = 0\ncheck () =\n    parseInt \"bad\"\n    saved = parseInt \"bad\"\n    match parseInt \"bad\"\n        Success value => value\n        Error(message = msg) => 0\nout = wrapAdd (ignore (parseInt \"1\"), check ())\n";
+    let ml_src = "ignore (r: Result<int, string>) = 0\ncheck () =\n    print \"bad\"\n    saved = parseInt \"bad\"\n    match parseInt \"bad\"\n        Success value => value\n        Error(message = msg) => 0\nout = wrapAdd (ignore (parseInt \"1\"), check ())\n";
     assert_unused_result_suite(
         ML,
         ml_src,
-        (0, 2, 3, 6),
+        (0, 3, 6),
         "failure payload `msg`",
         (6, 24, 6, 27),
     );
 
-    let py_src = "# osprey: flavor=python\ndef ignore(r: Result[int, str]) -> int:\n    return 0\ndef check() -> int:\n    parseInt(\"bad\")\n    saved = parseInt(\"bad\")\n    match parseInt(\"bad\"):\n        case Success(value=v):\n            return v\n        case Error(message=e):\n            return 0\nout = wrapAdd(ignore(parseInt(\"1\")), check())\n";
+    let py_src = "# osprey: flavor=python\ndef ignore(r: Result[int, str]) -> int:\n    return 0\ndef check() -> int:\n    print(\"bad\")\n    saved = parseInt(\"bad\")\n    match parseInt(\"bad\"):\n        case Success(value=v):\n            return v\n        case Error(message=e):\n            return 0\nout = wrapAdd(ignore(parseInt(\"1\")), check())\n";
     assert_unused_result_suite(
         PY,
         py_src,
-        (1, 4, 5, 9),
+        (1, 5, 9),
         "failure payload `e`",
         (9, 27, 9, 28),
     );
 
-    let ts_src = "// osprey: flavor=typescript\nfunction ignore(r: Result<int, string>): int {\n  return 0;\n}\nfunction check(): int {\n  parseInt(\"bad\");\n  const saved = parseInt(\"bad\");\n  const r = parseInt(\"bad\");\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": { const msg = r.error; return 0; }\n  }\n}\nconst out = wrapAdd(ignore(parseInt(\"1\")), check());\n";
+    let ts_src = "// osprey: flavor=typescript\nfunction ignore(r: Result<int, string>): int {\n  return 0;\n}\nfunction check(): int {\n  print(\"bad\");\n  const saved = parseInt(\"bad\");\n  const r = parseInt(\"bad\");\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": { const msg = r.error; return 0; }\n  }\n}\nconst out = wrapAdd(ignore(parseInt(\"1\")), check());\n";
     assert_unused_result_suite(
         TS,
         ts_src,
-        (1, 5, 6, 10),
+        (1, 6, 10),
         "failure payload `msg`",
         (10, 26, 10, 29),
     );
@@ -301,4 +293,33 @@ fn unused_result_parameter_binding_statement_and_failure_payload_in_all_four_fla
             .all(|d| d.code.as_deref() != Some("unused-result")),
         "unexpected unused-result in deliberate discard: {clean_diags:?}"
     );
+}
+
+/// [ERROR-RESULT-DISCARD]: a `Result` dropped bare or through `_` is a compile
+/// error in every flavor, as in v0.40.2, pointing at each discard.
+#[test]
+fn discarded_result_is_an_error_bare_or_through_underscore_in_all_four_flavors() {
+    let cases = [
+        (DEF, "fn check() -> int = {\n    parseInt(\"bad\")\n    let _ = parseInt(\"bad\")\n    0\n}\nlet out = check()\n", [1, 2]),
+        (ML, "check () =\n    parseInt \"bad\"\n    _ = parseInt \"bad\"\n    0\nout = check ()\n", [1, 2]),
+        (PY, "# osprey: flavor=python\ndef check() -> int:\n    parseInt(\"bad\")\n    _ = parseInt(\"bad\")\n    return 0\nout = check()\n", [2, 3]),
+        (TS, "// osprey: flavor=typescript\nfunction check(): int {\n  parseInt(\"bad\");\n  const _ = parseInt(\"bad\");\n  return 0;\n}\nconst out = check();\n", [2, 3]),
+    ];
+    for (uri, source, lines) in cases {
+        let diags = compute(source, uri, U16);
+        let found: Vec<u32> = diags
+            .iter()
+            .filter(|d| d.severity == Severity::Error && d.message.contains("is thrown away"))
+            .map(|d| {
+                assert_eq!(d.code.as_deref(), Some("type-error"), "{uri}: {d:?}");
+                assert!(d.message.contains("Handle it with `match` or `?:`"), "{uri}: {d:?}");
+                d.range.0
+            })
+            .collect();
+        assert_eq!(found, lines, "{uri}: {diags:?}");
+        assert!(
+            diags.iter().all(|d| d.code.as_deref() != Some("unused-result")),
+            "{uri}: a discard is an error, never the lint: {diags:?}"
+        );
+    }
 }

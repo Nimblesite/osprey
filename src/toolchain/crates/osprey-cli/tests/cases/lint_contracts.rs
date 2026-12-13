@@ -127,7 +127,6 @@ fn unused_results_follow_the_configured_lint_level() {
         &script,
         "fn ignore(result: Result<int, string>) = 0\n\
          fn main() = {\n\
-             parseInt(\"bad\")\n\
              let saved = parseInt(\"bad\")\n\
              let seen = match parseInt(\"bad\") {\n\
                  Success { value } => value\n\
@@ -142,16 +141,15 @@ fn unused_results_follow_the_configured_lint_level() {
     advisory.expect_stderr(
         0,
         &[
-            "This statement ignores a `Result`.",
             "The Result `result` is never checked.",
             "The Result `saved` is never checked.",
             "The failure payload `message` is never read.",
-            "4 warnings (unused-result)",
+            "3 warnings (unused-result)",
         ],
-        &[],
+        &["thrown away"],
     );
     run_file(&script, &["--check", "--warnings-as-errors"])
-        .expect_rejected(&["4 warnings (unused-result)"]);
+        .expect_rejected(&["3 warnings (unused-result)"]);
 
     for (level, code) in [("allow", 0), ("deny", 1)] {
         std::fs::write(
@@ -166,31 +164,47 @@ fn unused_results_follow_the_configured_lint_level() {
 }
 
 #[test]
-fn file_scope_result_discard_obeys_the_lint_level() {
+fn file_scope_result_binding_obeys_the_lint_level_and_discards_never_compile() {
     let path = lint_project("unused_file_result", "[project]\nname = \"app\"\n");
-    std::fs::write(
-        &path,
-        "let dropped = parseInt(\"bad\")\n\
+    let lint_cases = "let dropped = parseInt(\"bad\")\n\
          let retained = parseInt(\"42\")\n\
-         let _ = parseInt(\"ignored\")\n\
          let incidental = 7\n\
-         parseInt(\"statement\")\n\
-         print(toString(retained ?: 0))\n",
-    )
-    .expect("write file-scope lint cases");
+         print(toString(retained ?: 0))\n";
+    std::fs::write(&path, lint_cases).expect("write file-scope lint cases");
     let binding = "The Result `dropped` is never checked.";
-    let statement = "This statement ignores a `Result`.";
     run_file(&path, &["--check"]).expect_stderr(
         0,
-        &[binding, statement, "2 warnings (unused-result)"],
-        &["`retained`", "`incidental`", "`_`"],
+        &[binding, "1 warning (unused-result)"],
+        &["`retained`", "`incidental`"],
     );
+    // [ERROR-RESULT-DISCARD]: a dropped Result is a compile error at every lint
+    // level, bare or through `let _ =`, exactly as in v0.40.2.
+    let discard = "This `Result` is thrown away, so its error is never checked.";
+    std::fs::write(
+        &path,
+        format!("{lint_cases}let _ = parseInt(\"ignored\")\nparseInt(\"statement\")\n"),
+    )
+    .expect("write file-scope discards");
+    for level in ["allow", "warn", "deny"] {
+        std::fs::write(
+            path.with_file_name("osprey.toml"),
+            format!("[project]\nname = \"app\"\n[lints]\nunused-result = \"{level}\"\n"),
+        )
+        .expect("configure the unused-result lint");
+        let rejected = run_file(&path, &["--check"]);
+        assert_eq!(rejected.code, Some(1), "{level}: {}", rejected.stderr);
+        assert_eq!(rejected.stderr.matches(discard).count(), 2, "{level}: {}", rejected.stderr);
+        for line in [":5:0: ", ":6:0: "] {
+            assert!(rejected.stderr.contains(line), "{level} {line}: {}", rejected.stderr);
+        }
+    }
     std::fs::write(
         path.with_file_name("osprey.toml"),
         "[project]\nname = \"app\"\n[lints]\nunused-result = \"deny\"\n",
     )
-    .expect("make Result discards errors");
-    run_file(&path, &["--check"]).expect_rejected(&[binding, statement, "2 errors"]);
+    .expect("make Result bindings errors");
+    std::fs::write(&path, lint_cases).expect("restore file-scope lint cases");
+    run_file(&path, &["--check"]).expect_rejected(&[binding, "1 error"]);
 }
 
 #[test]
