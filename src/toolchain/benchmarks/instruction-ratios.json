@@ -1,10 +1,10 @@
 {
-  "collatz": 1.453,
-  "coprime": 1.797,
-  "digitsum": 1.538,
-  "fib": 1.327,
-  "gcdsum": 1.138,
-  "hanoi": 1.437,
-  "isqrt": 1.409,
-  "tak": 1.222
+  "collatz": 0.745,
+  "coprime": 1.746,
+  "digitsum": 0.812,
+  "fib": 1.0,
+  "gcdsum": 0.737,
+  "hanoi": 1.219,
+  "isqrt": 1.052,
+  "tak": 1.148
 }
