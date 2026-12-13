@@ -6,43 +6,36 @@ description: Opens or updates the pull request for the current branch once /ci-p
 
 # Submit PR
 
-🎯 A PR whose description matches its diff exactly, green CI, merged. Everything except writing the description is [/ci-prep](../ci-prep/SKILL.md).
+🎯 A PR whose description matches its diff, green CI, merged. Everything except the write-up is [/ci-prep](../ci-prep/SKILL.md). 🤝 **Every step starts and ends with a TMC post; no agent moves on until all agree.**
 
 ## Step 0 — 🤝 Plan on TMC
 
-Follow [/ci-prep Step 0](../ci-prep/SKILL.md#step-0--coordinate-on-tmc). In addition:
-
-- 📢 Post that a PR is going up and agree the plan with every active agent: who holds `PUSH-<branch>`, what still lands first, when the tree freezes.
-- ✂️ Divide the write-up too: each agent summarises the diff areas it owns (with test names) and posts them on TMC; the lock holder assembles the body.
+[/ci-prep](../ci-prep/SKILL.md) Step 0, plus: announce the PR, agree who holds `PUSH-<branch>`, what lands first and when the tree freezes.
 
 ## Step 1 — ✅ /ci-prep
 
-Run [/ci-prep](../ci-prep/SKILL.md) to the end. Skip it only if you've already checked the ci checks have passed
+Run [/ci-prep](../ci-prep/SKILL.md) to the end, unless the CI checks already passed on this `HEAD`. 📢 Post the green `HEAD`.
 
 ## Step 2 — 📝 Write up the diff
 
-1. `git fetch origin main && git diff origin/main...HEAD > target/pr-diff.txt`. Large? Read it by file (`git diff --stat`, then per path).
-2. Derive title and body **only from the diff**: ❌ commit messages, branch names or plans as sources.
-3. Fill [`.github/pull_request_template.md`](../../../.github/pull_request_template.md):
-   - **TL;DR:** one sentence.
-   - **Details:** new files, behaviour changes, dependencies, removals (say why each deleted test went).
-   - **How the tests prove it:** named tests, suites and gates with what each asserts. ❌ "tests pass".
-4. Link related issues by number. ❌ closing keywords (`fixes #n`): issues close only after release verification.
+1. `git fetch origin main && git diff origin/main...HEAD > target/pr-diff.txt`; large → read per path.
+2. ✂️ Each agent posts on TMC a summary of the diff areas it owns, with test names; the lock holder assembles the body.
+3. Source **only the diff** (❌ commit messages, branch names, plans) into [`.github/pull_request_template.md`](../../../.github/pull_request_template.md): **TL;DR** in one sentence; **Details** (behaviour changes, deps, removals, why each deleted test went); **How the tests prove it** (named tests and what each asserts, ❌ "tests pass").
+4. Issues by number; ❌ closing keywords (`fixes #n`).
 
 ## Step 3 — 🚀 Open or update the PR
 
-The `PUSH-<branch>` holder pushes, then `gh pr create --body-file <body>` (or `gh pr edit` if one exists).
+The lock holder pushes, then `gh pr create --body-file <body>` (or `gh pr edit`). 📢 Post the PR URL.
 
 ## Step 4 — 👀 Watch to green
 
-`gh pr checks <pr> --watch`. Red → back to [/ci-prep Step 1](../ci-prep/SKILL.md#step-1--is-the-pr-red), with the failures divided on TMC. Update the body if the diff changes.
+`gh pr checks <pr> --watch`. Red → 📢 divide the failures on TMC and go back to [/ci-prep](../ci-prep/SKILL.md) Step 1. Diff changed → update the body.
 
 ## Step 5 — 🔀 Merge
 
-Green on every required check: `gh pr merge <pr> --squash --delete-branch`. ❌ merging red, pending or skipped checks; ❌ admin overrides; ❌ weakened tests or gates.
+All required checks green: `gh pr merge <pr> --squash --delete-branch`. ❌ red, pending or skipped checks; ❌ admin overrides. 📢 Post the merge commit, release the lock, unfreeze.
 
 ## ✅ Success criteria
 
-- /ci-prep passed on the pushed `HEAD`.
-- The body describes the diff, names the tests that prove it, and closes no issue.
-- CI green and the PR merged. Report the PR URL and merge commit.
+- /ci-prep green on the pushed `HEAD`; the body matches the diff and names its tests.
+- PR merged; every agent saw each step on TMC. Report the PR URL and merge commit.
