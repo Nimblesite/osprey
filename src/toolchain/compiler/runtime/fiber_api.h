@@ -26,6 +26,8 @@ void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_man
 int64_t fiber_deadline_reached(void);
 int64_t fiber_deadline_expired(void);
 int64_t fiber_commit_result(void);
+int fiber_run_with_deadline(int64_t budget_ms, int64_t (*fn)(void *), void *env,
+                            int64_t *out_result);
 
 // [ERR-MODEL-GAPS-CLOCK] Nonpositive budgets have no time left at the first poll.
 static inline int64_t fiber_cutoff_ms(int64_t now, int64_t budget) {

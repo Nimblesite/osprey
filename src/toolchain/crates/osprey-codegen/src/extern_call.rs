@@ -317,12 +317,23 @@ pub(crate) fn r#gen(
     Ok(Some(emit(cg, &sig, &ops)?))
 }
 
+fn is_timed_http_listen(name: &str, named: &[NamedArgument]) -> bool {
+    name == "httpListen" && named.iter().any(|arg| arg.name == "deadline")
+}
+
 fn callback_signature(
     cg: &Codegen,
     name: &str,
     args: &[Expr],
     named: &[NamedArgument],
 ) -> Option<Sig> {
+    if is_timed_http_listen(name, named) {
+        return Some(Sig {
+            cname: "http_listen_closure_timed",
+            params: &[LType::I64, LType::Ptr, LType::I64],
+            ret: Ret::ResultInt(None),
+        });
+    }
     let mut sig = lookup(name)?;
     let closure = crate::expr::arg_exprs(args, named)
         .get(1)
@@ -364,12 +375,17 @@ fn eval_args(
     args: &[Expr],
     named: &[NamedArgument],
 ) -> Result<Vec<String>> {
+    let timed_http = is_timed_http_listen(name, named);
     sig.params
         .iter()
         .zip(crate::expr::arg_exprs(args, named))
         .enumerate()
         .map(|(index, (want, e))| {
-            let v = argument_value(cg, e, *want, name, index)?;
+            let v = if timed_http && index == 1 {
+                timed_http_handler(cg, e)?
+            } else {
+                argument_value(cg, e, *want, name, index)?
+            };
             // Flat list literals hold `{ length, data }*`, not `OspreyList*`;
             // runtime builtins expecting `Ptr` read the trie layout.
             let v = if *want == LType::Ptr {
@@ -380,6 +396,22 @@ fn eval_args(
             Ok(crate::cast::coerce_to(cg, v, *want)?.operand)
         })
         .collect()
+}
+
+/// Lower any `httpListen(..., deadline: ms)` handler (named function, generic
+/// inferred function, or closure) through one uniform timed closure trampoline
+/// that absorbs sealed `OSP_ABORT_DEADLINE` ([ERR-FIBER-SERVER-DEADLINE]).
+fn timed_http_handler(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
+    let v = gen_expr(cg, expr)?;
+    if crate::effects::is_wasm(cg) {
+        Ok(v)
+    } else {
+        Ok(crate::effects::wrap_c_closure_cell(
+            cg,
+            &v,
+            "httpListen_timed",
+        ))
+    }
 }
 
 fn argument_value(

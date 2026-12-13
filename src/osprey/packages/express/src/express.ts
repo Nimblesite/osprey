@@ -387,7 +387,11 @@ function start(app, port) {
 /** As in Node.js, an open server keeps the process alive after the entry returns. */
 function serving(server, app) {
   const listening = andThen(
-    httpListen(server, (method, url, headers, body) => native(settled(dispatch(app, method, url, headers, body)))),
+    httpListen(
+      server,
+      (method, url, headers, body) => native(settled(dispatch(app, method, url, headers, body))),
+      { deadline: 30000 },
+    ),
     (_listening) => httpKeepAlive(server),
   );
   switch (listening.kind) {

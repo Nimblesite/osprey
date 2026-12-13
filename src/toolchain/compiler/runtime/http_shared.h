@@ -55,6 +55,8 @@ typedef struct {
   bool thread_known;
   bool destroy_on_exit;
   bool keeps_process_alive; // [HTTP-SERVER-KEEPALIVE]
+  bool has_deadline;        // [ERR-FIBER-SERVER-DEADLINE]
+  int64_t request_deadline_ms;
   Fiber *server_fiber; // the accept loop, held until the server is destroyed
   pthread_t server_thread;
   pthread_mutex_t mutex;

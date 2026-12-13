@@ -151,10 +151,12 @@ fn validate_crossings(
         errors.extend(at.crossing_errors(&row, pos, SPAWN));
     }
     for (row, pos) in context.callback_rows(expression, scope, env) {
+        errors.extend(at.control_errors(&row, pos, callback_message));
+    }
+    for (row, pos) in context.untimed_callback_rows(expression, scope, env) {
         if row.diverges {
             errors.push(TypeError::new(div_message("The C callback")).with_pos(pos));
         }
-        errors.extend(at.control_errors(&row, pos, callback_message));
     }
     for (boundary, place) in [(Boundary::Spawn, SPAWN), (Boundary::Finally, FINALLY)] {
         for (row, pos) in context.forwarded_rows(boundary, expression, scope, env) {

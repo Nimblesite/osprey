@@ -440,3 +440,53 @@ fn aliased_callback_registrars_and_type_aliases_rejected_with_exact_spans() {
         "pure type-aliased extern rejected: {diags:?}"
     );
 }
+
+// [ERR-FIBER-SERVER-DEADLINE]: httpListen rejects untimed div handlers in all
+// four flavors, accepts timed div handlers and untimed total handlers, and
+// still rejects unhandled control even with a deadline.
+#[test]
+fn server_deadline_four_flavors_accept_timed_div_and_reject_untimed_or_control() {
+    let untimed_div = [
+        (DEF, "fn spin(n: int) -> int = spin(n)\nfn h(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {\n    let _ = spin(1)\n    HttpResponse { status: 200, headers: \"\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" }\n}\nfn main() -> Unit = {\n    let _ = httpListen(0, h)\n}\n", 6),
+        (ML, "spin n = spin n\nh (_m, _p, _h, _b) =\n    _ = spin 1\n    HttpResponse(status = 200, headers = \"\", contentType = \"text/plain\", streamFd = (0 - 1), isComplete = true, partialBody = \"ok\")\nmain () = httpListen 0 h\n", 4),
+        (PY, "# osprey: flavor=python\ndef spin(n: int) -> int:\n    return spin(n)\ndef h(m: str, p: str, hd: str, b: str) -> HttpResponse:\n    spin(1)\n    return HttpResponse(status=200, headers=\"\", contentType=\"text/plain\", streamFd=-1, isComplete=True, partialBody=\"ok\")\ndef main():\n    return httpListen(0, h)\n", 7),
+        (TS, "// osprey: flavor=typescript\nfunction spin(n: int): int { return spin(n); }\nfunction main() {\n  return httpListen(0, (_m: string, _p: string, _h: string, _b: string) => {\n    const _ = spin(1);\n    return { status: 200, headers: \"\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" } satisfies HttpResponse;\n  });\n}\n", 3),
+    ];
+    for (uri, source, line) in untimed_div {
+        assert_error_at(
+            uri,
+            source,
+            "type-error",
+            line,
+            &["C callback", "may run forever"],
+        );
+    }
+    let accepted = [
+        (DEF, "fn spin(n: int) -> int = spin(n)\nfn h(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {\n    let _ = spin(1)\n    HttpResponse { status: 200, headers: \"\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" }\n}\nfn main() = httpListen(0, h, deadline: 30000)\n"),
+        (ML, "spin n = spin n\nh (_m, _p, _h, _b) =\n    _ = spin 1\n    HttpResponse(status = 200, headers = \"\", contentType = \"text/plain\", streamFd = (0 - 1), isComplete = true, partialBody = \"ok\")\nmain () = httpListen 0 h (deadline: 30000)\n"),
+        (PY, "# osprey: flavor=python\ndef spin(n: int) -> int:\n    return spin(n)\ndef h(m: str, p: str, hd: str, b: str) -> HttpResponse:\n    _ = spin(1)\n    return HttpResponse(status=200, headers=\"\", contentType=\"text/plain\", streamFd=-1, isComplete=True, partialBody=\"ok\")\ndef main():\n    return httpListen(0, h, deadline=30000)\n"),
+        (TS, "// osprey: flavor=typescript\nfunction spin(n: int): int { return spin(n); }\nfunction main() {\n  return httpListen(0, (_m: string, _p: string, _h: string, _b: string) => {\n    const _ = spin(1);\n    return { status: 200, headers: \"\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" } satisfies HttpResponse;\n  }, { deadline: 30000 });\n}\n"),
+        (DEF, "fn h(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = HttpResponse { status: 200, headers: \"\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" }\nfn main() = httpListen(0, h)\n"),
+    ];
+    for (uri, source) in accepted {
+        let diags = compute(source, uri, U16);
+        assert!(
+            diags.iter().all(|d| d.severity != Severity::Error),
+            "{uri}: {diags:?}"
+        );
+    }
+    assert_error_at(
+        DEF,
+        "effect Ask { control ask: fn() -> int }\nfn h(_m: string, _p: string, _h: string, _b: string) -> HttpResponse = {\n    let _ = perform Ask.ask()\n    HttpResponse { status: 200, headers: \"\", contentType: \"text/plain\", streamFd: -1, isComplete: true, partialBody: \"ok\" }\n}\nfn main() = httpListen(0, h, deadline: 30000)\n",
+        "type-error",
+        5,
+        &["C callback", "Ask.ask"],
+    );
+    assert_error_at(
+        DEF,
+        "fn add(a: int, b: int) -> int = a + b\nfn main() = add(1, b: 2)\n",
+        "syntax-error",
+        1,
+        &["cannot be mixed"],
+    );
+}

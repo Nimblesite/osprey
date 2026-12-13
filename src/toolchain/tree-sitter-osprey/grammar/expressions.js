@@ -197,7 +197,7 @@ module.exports = {
   argument_list: ($) =>
     choice(
       $.named_argument_list,
-      sep1(',', $.expression),
+      seq(sep1(',', $.expression), optional(seq(',', $.named_argument_list))),
     ),
   named_argument_list: ($) => sep1(',', $.named_argument),
   named_argument: ($) => seq(field('name', $.identifier), ':', field('value', $.expression)),

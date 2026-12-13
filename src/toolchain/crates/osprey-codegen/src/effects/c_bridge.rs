@@ -19,23 +19,39 @@ fn ensure_ctx_die_fn(cg: &mut Codegen) -> &'static str {
     CTX_DIE_FN
 }
 
-fn ctx_checked_return(ret: &str, returns_void: bool, call_instr: &str, die: &str) -> String {
+fn ctx_checked_return(
+    ret: &str,
+    returns_void: bool,
+    call_instr: &str,
+    die: &str,
+    allow_deadline: bool,
+) -> String {
     let ret_line = if returns_void || ret == "void" {
         String::from("  ret void")
     } else {
         format!("  ret {ret} %r")
     };
-    format!(
+    let head = format!(
         "{call_instr}\n\
   %__tgt_p = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %__ctx.mem, i32 0, i32 0\n\
-  %__tgt = load i64, i64* %__tgt_p\n\
+  %__tgt = load i64, i64* %__tgt_p"
+    );
+    let check = if allow_deadline {
+        format!(
+            "  %__is_dl = icmp eq i64 %__tgt, 1\n\
+  br i1 %__is_dl, label %expired, label %check_bad\n\
+expired:\n\
+  store i64 0, i64* %__tgt_p\n\
+  ret {ret} null\n\
+check_bad:\n\
   %__bad = icmp ne i64 %__tgt, 0\n\
-  br i1 %__bad, label %die, label %ok\n\
-die:\n\
-  notail call preserve_mostcc void @{die}()\n\
-  unreachable\n\
-ok:\n\
-{ret_line}"
+  br i1 %__bad, label %die, label %ok"
+        )
+    } else {
+        String::from("  %__bad = icmp ne i64 %__tgt, 0\n  br i1 %__bad, label %die, label %ok")
+    };
+    format!(
+        "{head}\n{check}\ndie:\n  notail call preserve_mostcc void @{die}()\n  unreachable\nok:\n{ret_line}"
     )
 }
 
@@ -83,7 +99,7 @@ pub(crate) fn emit_library_wrapper(
     call_args.extend(params.iter().map(|(ty, n)| format!("{ty} %{n}")));
     let call_instr = call_instr_for(ret, &format!("@{name}$osp"), &call_args.join(", "));
     let die = ensure_ctx_die_fn(cg);
-    let tail = ctx_checked_return(ret, ret == "void", &call_instr, die);
+    let tail = ctx_checked_return(ret, ret == "void", &call_instr, die, false);
     cg.add_global(format!(
         "define {ret} @{name}({plist}) #0 {{\n\
 entry:\n\
@@ -205,7 +221,7 @@ pub(crate) fn emit_c_entry_thunk(
         let call_instr = call_instr_for(ret, &format!("@{callee}"), &call_args.join(", "));
         let body = if has_ctx {
             let die = ensure_ctx_die_fn(cg);
-            let tail = ctx_checked_return(ret, returns_unit, &call_instr, die);
+            let tail = ctx_checked_return(ret, returns_unit, &call_instr, die, false);
             format!(
                 "  %__ctx.mem = alloca {ABORT_CTX_TY}\n\
   store {ABORT_CTX_TY} zeroinitializer, {ABORT_CTX_TY}* %__ctx.mem\n\
@@ -232,13 +248,22 @@ pub(crate) fn emit_c_entry_thunk(
 /// `{ @thunk(wrap, args...), inner }` for C bridges (`http_listen_closure`,
 /// `spawn_process_with_closure`) that invoke slot 0 without `%__ctx`.
 pub(crate) fn wrap_c_closure_cell(cg: &mut Codegen, inner: &Value, builtin: &str) -> Value {
-    let (thunk, ret, c_params, inner_ret, call_args) = match builtin {
+    let (thunk, ret, c_params, inner_ret, call_args, allow_deadline) = match builtin {
         "httpListen" => (
             "__c_closure_httpListen",
             "i8*",
             "i8* %wrap, i8* %a0, i8* %a1, i8* %a2, i8* %a3",
             "i8*",
             "i8* %__ctx, i8* %inner, i8* %a0, i8* %a1, i8* %a2, i8* %a3",
+            false,
+        ),
+        "httpListen_timed" => (
+            "__c_closure_httpListen_timed",
+            "i8*",
+            "i8* %wrap, i8* %a0, i8* %a1, i8* %a2, i8* %a3",
+            "i8*",
+            "i8* %__ctx, i8* %inner, i8* %a0, i8* %a1, i8* %a2, i8* %a3",
+            true,
         ),
         _ => (
             "__c_closure_spawnProcess",
@@ -246,16 +271,17 @@ pub(crate) fn wrap_c_closure_cell(cg: &mut Codegen, inner: &Value, builtin: &str
             "i8* %wrap, i64 %a0, i64 %a1, i8* %a2",
             "i64",
             "i8* %__ctx, i8* %inner, i64 %a0, i64 %a1, i8* %a2",
+            false,
         ),
     };
     if cg.void_callbacks.insert(thunk.to_owned()) {
         let inner_tys = match builtin {
-            "httpListen" => "i8*, i8*, i8*, i8*, i8*, i8*",
+            "httpListen" | "httpListen_timed" => "i8*, i8*, i8*, i8*, i8*, i8*",
             _ => "i8*, i8*, i64, i64, i8*",
         };
         let die = ensure_ctx_die_fn(cg);
         let call_instr = call_instr_for(inner_ret, "%fp", call_args);
-        let tail = ctx_checked_return(inner_ret, ret == "void", &call_instr, die);
+        let tail = ctx_checked_return(inner_ret, ret == "void", &call_instr, die, allow_deadline);
         cg.add_global(format!(
             "define internal {ret} @{thunk}({c_params}) #0 {{\n\
 entry:\n\
@@ -282,7 +308,7 @@ entry:\n\
     let meta = cg.struct_meta(&[crate::meta::MetaField::PtrOpaque, slot1]);
     let cell = cg.malloc_struct("{ i8*, i8* }", meta);
     let fp_ty = match builtin {
-        "httpListen" => "i8* (i8*, i8*, i8*, i8*, i8*)*",
+        "httpListen" | "httpListen_timed" => "i8* (i8*, i8*, i8*, i8*, i8*)*",
         _ => "void (i8*, i64, i64, i8*)*",
     };
     let s0 = cg.emit_reg(format!(

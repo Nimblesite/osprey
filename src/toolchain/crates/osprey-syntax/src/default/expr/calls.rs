@@ -69,18 +69,19 @@ impl Lowerer<'_> {
         let Some(list) = self.named_of_kind(node, "argument_list").into_iter().next() else {
             return (Vec::new(), Vec::new());
         };
-        if let Some(nal) = self.first_child_of_kind(list, "named_argument_list") {
-            let nodes = self.named_of_kind(nal, "named_argument");
-            let named = self.lower_name_value(&nodes, |name, value| NamedArgument { name, value });
-            return (Vec::new(), named);
-        }
         let mut cursor = list.walk();
-        let positional = list
+        let positional: Vec<Expr> = list
             .named_children(&mut cursor)
             .filter(|c| c.kind() == "expression")
             .map(|c| self.lower_expr(c))
             .collect();
-        (positional, Vec::new())
+        let named = self
+            .first_child_of_kind(list, "named_argument_list")
+            .map_or_else(Vec::new, |nal| {
+                let nodes = self.named_of_kind(nal, "named_argument");
+                self.lower_name_value(&nodes, |name, value| NamedArgument { name, value })
+            });
+        (positional, named)
     }
 
     /// A match or `select` arm's body, carrying the arm's own source position,

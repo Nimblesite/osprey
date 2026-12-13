@@ -18,6 +18,9 @@ use registrar_aliases::{forwarded_registrar_callbacks, registrar_callbacks};
 #[derive(Clone, Copy)]
 pub(super) enum Boundary {
     Callback,
+    /// A C callback without a per-request deadline: it may not `div`
+    /// ([ERR-FIBER], [ERR-FIBER-SERVER-DEADLINE]).
+    UntimedCallback,
     Spawn,
     /// A `spawn` with no deadline that is no daemon worker: it may not `div`.
     UntimedSpawn,
@@ -35,6 +38,7 @@ pub(in crate::effect_rows) struct BoundaryContext<'a> {
     pub(in crate::effect_rows) analyzer: &'a Analyzer<'a>,
     pub(super) axis: &'a crate::multiplicity::OperationAxis,
     forwarded: Forwarded,
+    untimed_callbacks: Forwarded,
     spawned: Forwarded,
     untimed: Forwarded,
     finally: Forwarded,
@@ -59,6 +63,7 @@ impl<'a> BoundaryContext<'a> {
             analyzer,
             axis,
             forwarded: forwarded_summaries(analyzer, Boundary::Callback),
+            untimed_callbacks: forwarded_summaries(analyzer, Boundary::UntimedCallback),
             spawned: forwarded_summaries(analyzer, Boundary::Spawn),
             untimed: forwarded_summaries(analyzer, Boundary::UntimedSpawn),
             finally: forwarded_summaries(analyzer, Boundary::Finally),
@@ -81,6 +86,7 @@ impl<'a> BoundaryContext<'a> {
             Boundary::Finally => &self.finally,
             Boundary::Arm => &self.arms,
             Boundary::Callback => &self.forwarded,
+            Boundary::UntimedCallback => &self.untimed_callbacks,
         };
         let crossing = Crossing {
             analyzer: self.analyzer,
@@ -104,6 +110,22 @@ impl<'a> BoundaryContext<'a> {
             analyzer: self.analyzer,
             forwarded: &self.forwarded,
             boundary: Boundary::Callback,
+        };
+        collect_expression_callbacks(&crossing, expression, scope, env)
+    }
+
+    /// Callbacks crossing C without a per-request deadline budget: these must
+    /// prove termination ([ERR-FIBER], [ERR-FIBER-SERVER-DEADLINE]).
+    pub(super) fn untimed_callback_rows(
+        &self,
+        expression: &Expr,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Vec<(Summary, Option<Position>)> {
+        let crossing = Crossing {
+            analyzer: self.analyzer,
+            forwarded: &self.untimed_callbacks,
+            boundary: Boundary::UntimedCallback,
         };
         collect_expression_callbacks(&crossing, expression, scope, env)
     }
@@ -200,7 +222,7 @@ fn boundary_rows(
     env: &CallableEnv,
 ) -> Vec<(Summary, Option<Position>)> {
     let crossed = match (crossing.boundary, expression) {
-        (Boundary::Callback, _) => {
+        (Boundary::Callback | Boundary::UntimedCallback, _) => {
             return collect_expression_callbacks(crossing, expression, scope, env);
         }
         (Boundary::Spawn, Expr::Spawn { body, .. }) => vec![body.as_ref()],
@@ -274,6 +296,12 @@ fn call_callbacks(
     if let Some(name) = expression_name(site.callee)
         && matches!(site.callee, Expr::Identifier(id) if !site.env.shadowed.contains(id))
     {
+        if name == "httpListen"
+            && matches!(crossing.boundary, Boundary::UntimedCallback)
+            && site.named.iter().any(|arg| arg.name == "deadline")
+        {
+            return Vec::new();
+        }
         let builtin_rows: Vec<_> = site
             .arguments
             .iter()

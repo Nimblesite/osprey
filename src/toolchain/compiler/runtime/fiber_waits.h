@@ -93,6 +93,31 @@ int64_t fiber_sleep(int64_t milliseconds) {
   return 0;
 }
 
+// Runs one synchronous request callback under a per-request deadline
+// ([ERR-FIBER-SERVER-DEADLINE]). Returns 1 when committed before expiry,
+// 0 when expired; `*out_result` still carries any returned pointer so the
+// caller can release it before answering 503.
+int fiber_run_with_deadline(int64_t budget_ms, int64_t (*fn)(void *), void *env,
+                            int64_t *out_result) {
+  Fiber worker;
+  memset(&worker, 0, sizeof(worker));
+  worker.timed = true;
+  worker.cutoff = fiber_deadline_from_budget(budget_ms);
+  Fiber *caller = thread_fiber;
+  thread_fiber = &worker;
+  int committed = 0;
+  int64_t result = 0;
+  if (fiber_deadline_reached()) {
+    worker.expired = true;
+  } else {
+    result = fn(env);
+    committed = fiber_commit_result() != 0;
+  }
+  thread_fiber = caller;
+  if (out_result) *out_result = result;
+  return committed;
+}
+
 // Non-blocking completion probe. Returns 1 if the fiber has finished, 0 if it
 // is still running, -1 for no fiber. Lets a caller animate (sleep + redraw)
 // while a fiber does real work, then `fiber_await` it the instant it reports

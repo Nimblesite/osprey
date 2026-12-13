@@ -102,6 +102,9 @@ fn collect_errors(node: Node<'_>, src: &[u8], out: &mut Vec<SyntaxError>) {
         out.push(error);
         return;
     }
+    if let Some(error) = mixed_argument_list_error(node, src) {
+        out.push(error);
+    }
     if node.is_error() {
         out.push(error_node_message(node, src));
     } else if node.is_missing() {
@@ -205,6 +208,46 @@ fn call_variance_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
             "Variance markers belong only on type and effect declarations, not on the call to `{callee}`. Remove the marker from `{argument}`."
         ),
         position: position_from_point(node.start_position()),
+    })
+}
+
+/// Only `httpListen(server, handle, deadline: ms)` permits a trailing named
+/// budget after positional arguments ([CALL-ARGUMENTS], [ERR-FIBER-SERVER-DEADLINE]).
+fn mixed_argument_list_error(node: Node<'_>, src: &[u8]) -> Option<SyntaxError> {
+    if node.kind() != "argument_list" {
+        return None;
+    }
+    let mut cursor = node.walk();
+    let mut has_positional = false;
+    let mut named_list = None;
+    for child in node.named_children(&mut cursor) {
+        has_positional |= child.kind() == "expression";
+        if child.kind() == "named_argument_list" {
+            named_list = Some(child);
+        }
+    }
+    let nal = named_list.filter(|_| has_positional)?;
+    let callee = node
+        .parent()
+        .filter(|p| p.kind() == "call_expression")
+        .and_then(|p| p.child_by_field_name("callee"))
+        .and_then(|c| c.utf8_text(src).ok());
+    if callee != Some("httpListen") {
+        return Some(SyntaxError {
+            message: "Positional and named arguments cannot be mixed in one argument list."
+                .to_owned(),
+            position: position_from_point(nal.start_position()),
+        });
+    }
+    let ok = nal.named_child_count() == 1
+        && nal
+            .named_child(0)
+            .and_then(|n| n.child_by_field_name("name"))
+            .and_then(|n| n.utf8_text(src).ok())
+            == Some("deadline");
+    (!ok).then(|| SyntaxError {
+        message: "Use `deadline:` to give `httpListen` a per-request time budget.".to_owned(),
+        position: position_from_point(nal.start_position()),
     })
 }
 

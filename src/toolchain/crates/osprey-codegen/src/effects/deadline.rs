@@ -55,6 +55,18 @@ fn stmt_has_timed_spawn(stmt: &Stmt) -> bool {
     found
 }
 
+fn is_timed_http_listen(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Call {
+            function,
+            named_arguments,
+            ..
+        } if matches!(function.as_ref(), Expr::Identifier(name) if name == "httpListen")
+            && named_arguments.iter().any(|arg| arg.name == "deadline")
+    )
+}
+
 fn expr_has_timed_spawn(expr: &Expr) -> bool {
     if matches!(
         expr,
@@ -62,7 +74,8 @@ fn expr_has_timed_spawn(expr: &Expr) -> bool {
             deadline: Some(_),
             ..
         }
-    ) {
+    ) || is_timed_http_listen(expr)
+    {
         return true;
     }
     let mut found = false;

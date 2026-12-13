@@ -44,6 +44,7 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
         // multi-argument `Call`, byte-identical to the Default `func(a, b, …)`
         // ([FLAVOR-ML-CALL]).
         MlExpr::AppMulti { func, args } => lower_multi_application(*func, args),
+        MlExpr::NamedArg { value, .. } => lower_expr(*value),
         MlExpr::UnitApp { func } => call(lower_expr(*func), Vec::new()),
         MlExpr::List(items, pos) => {
             Expr::List(items.into_iter().map(lower_expr).collect(), Some(pos))
@@ -232,8 +233,26 @@ pub(in crate::ml) fn lower_handler(
 }
 
 pub(in crate::ml) fn lower_multi_application(func: MlExpr, args: Vec<MlExpr>) -> Expr {
-    positional_construction(&func, &args)
-        .unwrap_or_else(|| call(lower_expr(func), args.into_iter().map(lower_expr).collect()))
+    positional_construction(&func, &args).unwrap_or_else(|| call_with_named(lower_expr(func), args))
+}
+
+fn call_with_named(function: Expr, args: Vec<MlExpr>) -> Expr {
+    let mut arguments = Vec::new();
+    let mut named_arguments = Vec::new();
+    for arg in args {
+        match arg {
+            MlExpr::NamedArg { name, value } => named_arguments.push(osprey_ast::NamedArgument {
+                name,
+                value: lower_expr(*value),
+            }),
+            other => arguments.push(lower_expr(other)),
+        }
+    }
+    Expr::Call {
+        function: Box::new(function),
+        arguments,
+        named_arguments,
+    }
 }
 
 /// Uppercase heads construct a type; lowercase heads update a bound record.
@@ -450,7 +469,7 @@ pub(in crate::ml) fn lower_application(func: MlExpr, arg: MlExpr) -> Expr {
         args.into_iter()
             .fold(lower_expr(head), |acc, a| call(acc, vec![lower_expr(a)]))
     } else {
-        call(lower_expr(head), args.into_iter().map(lower_expr).collect())
+        call_with_named(lower_expr(head), args)
     }
 }
 

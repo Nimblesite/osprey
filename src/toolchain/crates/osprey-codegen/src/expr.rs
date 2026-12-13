@@ -349,11 +349,7 @@ pub(crate) fn first_arg<'a>(arguments: &'a [Expr], named: &'a [NamedArgument]) -
 /// order — for callees with a fixed parameter list (runtime builtins, indirect
 /// calls) that bind by position rather than reordering by parameter name.
 pub(crate) fn arg_exprs<'a>(args: &'a [Expr], named: &'a [NamedArgument]) -> Vec<&'a Expr> {
-    if named.is_empty() {
-        args.iter().collect()
-    } else {
-        named.iter().map(|n| &n.value).collect()
-    }
+    args.iter().chain(named.iter().map(|n| &n.value)).collect()
 }
 
 fn describe(expr: &Expr) -> String {

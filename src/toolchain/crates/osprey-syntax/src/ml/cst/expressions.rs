@@ -71,6 +71,14 @@ pub(crate) enum MlExpr {
         /// Callee position.
         pos: Position,
     },
+    /// Named call option such as `(deadline: 30000)` on `httpListen`
+    /// ([ERR-FIBER-SERVER-DEADLINE]).
+    NamedArg {
+        /// Option label.
+        name: String,
+        /// Option value.
+        value: Box<MlExpr>,
+    },
     /// Zero-argument application `func ()`.
     UnitApp {
         /// The applied expression.

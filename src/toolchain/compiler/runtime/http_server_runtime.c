@@ -54,6 +54,31 @@ static struct HttpResponse *call_handler(HttpServer *server,
                          : NULL;
 }
 
+typedef struct {
+  HttpServer *server;
+  HttpRequestBuffer *request;
+} TimedHttpCall;
+
+static int64_t run_timed_handler(void *raw) {
+  TimedHttpCall *call = (TimedHttpCall *)raw;
+  struct HttpResponse *response = call_handler(call->server, call->request);
+  return (int64_t)(uintptr_t)response;
+}
+
+static bool invoke_handler(HttpServer *server, HttpRequestBuffer *request,
+                           struct HttpResponse **out_response) {
+  if (!server->has_deadline) {
+    *out_response = call_handler(server, request);
+    return true;
+  }
+  TimedHttpCall call = {.server = server, .request = request};
+  int64_t raw = 0;
+  int committed =
+      fiber_run_with_deadline(server->request_deadline_ms, run_timed_handler, &call, &raw);
+  *out_response = (struct HttpResponse *)(uintptr_t)raw;
+  return committed != 0;
+}
+
 static bool serve_request(int client_fd, HttpServer *server,
                           HttpRequestBuffer *request) {
   // The borrowed body normally already has a terminator at its exact length.
@@ -70,9 +95,18 @@ static bool serve_request(int client_fd, HttpServer *server,
   }
   http_pool_enter_handler(server);
   http_serving_client(client_fd);
-  struct HttpResponse *response = call_handler(server, request);
+  struct HttpResponse *response = NULL;
+  bool committed = invoke_handler(server, request, &response);
   http_serving_client(-1);
   http_pool_leave_handler(server);
+  if (!committed) {
+    static const char unavailable[] = "Service Unavailable";
+    osp_release(response);
+    (void)http_send_response(client_fd, 503, "Content-Type: text/plain\r\n",
+                             unavailable, sizeof(unavailable) - 1, false);
+    osp_release(managed_body);
+    return false;
+  }
   bool has_response = response && response->partialBody;
   int64_t status = has_response ? response->status : 200;
   const char *headers = response && response->headers
@@ -319,22 +353,44 @@ static int listen_registered_server(HttpServer *server,
   return 0;
 }
 
-int64_t http_listen(int64_t server_id, HttpRequestHandler handler) {
-  if (!http_valid_server_id(server_id)) {
-    return -1;
-  }
+static int64_t listen_with_deadline(int64_t server_id, HttpRequestHandler handler,
+                                    bool has_deadline, int64_t deadline_ms) {
+  if (!http_valid_server_id(server_id)) return -1;
   pthread_mutex_lock(&runtime_mutex);
   HttpServer *server = servers[server_id];
-  int status = server ? listen_registered_server(server, handler) : -1;
+  int status = !server ? -1 : (!server_can_listen(server) ? -7 : 0);
+  if (status == 0) {
+    server->has_deadline = has_deadline;
+    server->request_deadline_ms = deadline_ms;
+    status = listen_registered_server(server, handler);
+    if (status < 0) {
+      server->has_deadline = false;
+      server->request_deadline_ms = 0;
+    }
+  }
   pthread_mutex_unlock(&runtime_mutex);
   return status;
 }
 
-static int listen_with_closure(HttpServer *server, void *closure) {
+int64_t http_listen(int64_t server_id, HttpRequestHandler handler) {
+  return listen_with_deadline(server_id, handler, false, 0);
+}
+
+int64_t http_listen_timed(int64_t server_id, HttpRequestHandler handler,
+                          int64_t deadline_ms) {
+  return listen_with_deadline(server_id, handler, true, deadline_ms);
+}
+
+static int listen_with_closure(HttpServer *server, void *closure,
+                               bool has_deadline, int64_t deadline_ms) {
   osp_retain(closure);
   handler_closures[server->id] = closure;
+  server->has_deadline = has_deadline;
+  server->request_deadline_ms = deadline_ms;
   int status = listen_registered_server(server, NULL);
   if (status < 0) {
+    server->has_deadline = false;
+    server->request_deadline_ms = 0;
     handler_closures[server->id] = NULL;
     osp_release(closure);
   }
@@ -343,7 +399,8 @@ static int listen_with_closure(HttpServer *server, void *closure) {
 
 // Closure-aware bridge for Osprey function values. Raw C callbacks keep the
 // existing bridge, including their compile-time specialised ABI.
-int64_t http_listen_closure(int64_t server_id, void *closure) {
+static int64_t listen_closure_with_deadline(int64_t server_id, void *closure,
+                                            bool has_deadline, int64_t deadline_ms) {
   if (!http_valid_server_id(server_id) || !closure) return -1;
   pthread_mutex_lock(&runtime_mutex);
   HttpServer *server = servers[server_id];
@@ -351,9 +408,18 @@ int64_t http_listen_closure(int64_t server_id, void *closure) {
     pthread_mutex_unlock(&runtime_mutex);
     return -1;
   }
-  int status = listen_with_closure(server, closure);
+  int status = listen_with_closure(server, closure, has_deadline, deadline_ms);
   pthread_mutex_unlock(&runtime_mutex);
   return status;
+}
+
+int64_t http_listen_closure(int64_t server_id, void *closure) {
+  return listen_closure_with_deadline(server_id, closure, false, 0);
+}
+
+int64_t http_listen_closure_timed(int64_t server_id, void *closure,
+                                  int64_t deadline_ms) {
+  return listen_closure_with_deadline(server_id, closure, true, deadline_ms);
 }
 
 static bool stop_is_from_server(HttpServer *server) {

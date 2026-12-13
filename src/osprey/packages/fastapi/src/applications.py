@@ -154,7 +154,11 @@ def serve(port, host, app):
         case Failure(error=message):
             return Failure(error=message)
         case Success(value=server):
-            listening = httpListen(server, lambda method, url, headers, body: native_request(app, method, url, headers, body))
+            listening = httpListen(
+                server,
+                lambda method, url, headers, body: native_request(app, method, url, headers, body),
+                deadline=30000,
+            )
             match listening:
                 case Success():
                     return Success(value=server)
