@@ -415,11 +415,13 @@ test('the Rust shards run every test: each name the rest skips, another shard se
   for (const name of corpus) assert.match(sources, new RegExp(`fn ${name}\\(\\)`), `${name} must be a test in a corpus binary`)
 })
 
-test('CIRCUIT BREAKER (#561): the Rust tests that read split repositories are skipped by name', () => {
+test('CIRCUIT BREAKER (#561): Rust reads the registry inventory and skips only downstream builds by name', () => {
   const skipped = testsMk.match(/^RUST_SKIP_DOWNSTREAM := (.+)$/m)[1].split(' ')
-  assert.deepEqual(skipped, ['registry_classifies_the_compilers_ambient_builtin_inventory',
-    'a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary',
+  assert.deepEqual(skipped, ['a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary',
     'the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes', 'assembled_native_app_type_checks'])
+  assert.match(testsMk, /^_checkout_registry_inventory:\n\tbash scripts\/ci\/downstream\.sh --checkout-only osprey-packages$/m)
+  assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory$/m)
+  assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
   assert.match(testsMk, /^RUST_SHARD_ARGS_rest := .*\$\(RUST_SKIP_DOWNSTREAM\)\)$/m)
   assert.doesNotMatch(rustJob, /actions\/downstream|Install DAW render tools/)
 })

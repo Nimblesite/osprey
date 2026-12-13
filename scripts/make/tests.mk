@@ -10,7 +10,7 @@
 # floor. Without this line the archive is whatever an earlier target happened to
 # leave behind, so a plain `make clean && make ci` fails on a coverage number
 # that says nothing about the code that changed. Build what the gate measures.
-_test_rust: _runtime_wasm_direct
+_test_rust: _runtime_wasm_direct _checkout_registry_inventory
 	@echo "==> [rust] running tests with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) -- $(addprefix --skip ,$(RUST_SKIP_DOWNSTREAM)) 2>&1 | tee $(RUST_LOG)
@@ -22,15 +22,17 @@ RUST_SHARD_PACKAGES := every_ported_package_matches_its_cpython_oracle_under_eve
 # fiber_lifetime's 96 s of whole-program runs left rest the longest shard; packages had the slack.
 RUST_SHARD_FIBERS := finished_fibers_are_reclaimed_in_every_backend finished_channels_are_reclaimed_in_every_backend shared_channels_end_with_their_last_sharer fibers_blocked_for_ever_are_named_by_the_collector a_wasm_wait_nothing_can_wake_reports_once_and_diverges
 RUST_SHARD_CORPUS := no_corpus_program_emits_a_reference_to_an_undefined_symbol every_language_test_and_benchmark_source_compiles_to_ir failscompilation_corpus_drives_rejection_paths failscompilation_corpus_matches_its_expected_diagnostics ml_and_default_twins_emit_identical_ir shipped_sources_have_no_unused_bindings default_corpus_formats_idempotently ml_corpus_formats_idempotently ml_clause_and_match_surface_forms_are_preserved no_corpus_program_carries_a_removable_parameter_annotation no_corpus_program_carries_a_removable_return_annotation no_ml_corpus_program_carries_a_removable_signature
-# CIRCUIT BREAKER (#561): these read the split repositories' checkouts, which are out of CI until each
-# migrates to the new error model. Empty this list when #561 closes.
-RUST_SKIP_DOWNSTREAM := registry_classifies_the_compilers_ambient_builtin_inventory a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes assembled_native_app_type_checks
+# CIRCUIT BREAKER (#561): these build split repositories that still need the error model migration.
+RUST_SKIP_DOWNSTREAM := a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes assembled_native_app_type_checks
 RUST_SHARD_ARGS_packages := --test python_packages --test fiber_lifetime -- $(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS)
 RUST_SHARD_ARGS_corpus := --test emitted_ir_is_wellformed --test examples_compile --test cross_flavor_ir_equiv --test example_warning_hygiene --test corpus --test annotations_suite -- $(RUST_SHARD_CORPUS)
 RUST_SHARD_ARGS_rest := -- $(addprefix --skip ,$(RUST_SHARD_PACKAGES) $(RUST_SHARD_FIBERS) $(RUST_SHARD_CORPUS) $(RUST_SKIP_DOWNSTREAM))
 
-.PHONY: _test_rust_shard
-_test_rust_shard: _runtime_wasm_direct
+.PHONY: _checkout_registry_inventory _test_rust_shard
+_checkout_registry_inventory:
+	bash scripts/ci/downstream.sh --checkout-only osprey-packages
+
+_test_rust_shard: _runtime_wasm_direct $(if $(filter rest,$(RUST_SHARD)),_checkout_registry_inventory)
 	@echo "==> [rust] running shard $(RUST_SHARD) with coverage..."
 	@$(MKDIR) $(COVERAGE_DIR) $(LOG_DIR)
 	set -o pipefail && RUST_TEST_THREADS=$${RUST_TEST_THREADS:-4} cargo llvm-cov --manifest-path src/toolchain/Cargo.toml --workspace --profile ci --lcov --output-path $(RUST_LCOV) $(RUST_SHARD_ARGS_$(RUST_SHARD)) 2>&1 | tee $(RUST_LOG)
