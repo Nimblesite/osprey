@@ -15,8 +15,8 @@
   <filter id="ig-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
   <radialGradient id="ig-sky" cx="50%" cy="0%" r="90%"><stop class="ig-sky-top" offset="0"/><stop class="ig-sky-bottom" offset="1"/></radialGradient>
 {% for c in scene.clusters %}
-  <radialGradient id="ig-halo{{ c.index }}" class="g{{ c.index }}"><stop class="ig-halo-in" offset="0"/><stop class="ig-halo-mid" offset="0.72"/><stop class="ig-halo-out" offset="1"/></radialGradient>
-  <radialGradient id="ig-sphere{{ c.index }}" class="g{{ c.index }}" cx="38%" cy="32%" r="70%"><stop class="ig-sphere-light" offset="0"/><stop class="ig-sphere-body" offset="0.55"/><stop class="ig-sphere-shade" offset="1"/></radialGradient>
+  <radialGradient id="ig-halo{{ c.index }}" class="g{{ c.index % 8 }}"><stop class="ig-halo-in" offset="0"/><stop class="ig-halo-mid" offset="0.72"/><stop class="ig-halo-out" offset="1"/></radialGradient>
+  <radialGradient id="ig-sphere{{ c.index }}" class="g{{ c.index % 8 }}" cx="38%" cy="32%" r="70%"><stop class="ig-sphere-light" offset="0"/><stop class="ig-sphere-body" offset="0.55"/><stop class="ig-sphere-shade" offset="1"/></radialGradient>
 {% endfor %}
 {% for kind in ["blocks", "sub_issue", "reference"] %}
   <marker id="ig-arrow-{{ kind }}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ig-arrow ig-arrow--{{ kind }}" d="M0 1 L9 5 L0 9 z"/></marker>
@@ -36,7 +36,7 @@
 </g>
 <g class="ig-clusters">
 {% for c in scene.clusters %}
-  <g class="ig-cluster g{{ c.index }}">
+  <g class="ig-cluster g{{ c.index % 8 }}">
     <circle class="ig-halo" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.radius }}" fill="url(#ig-halo{{ c.index }})"/>
     <circle class="ig-orbit" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.radius }}"/>
     <text class="ig-cluster-name" x="{{ c.cx }}" y="{{ c.label_y }}">{{ c.name }}<tspan class="ig-cluster-count" dx="8">{{ c.count }}</tspan></text>
@@ -50,7 +50,7 @@
 </g>
 <g class="ig-nodes">
 {% for n in scene.nodes %}
-  <a id="ig-n{{ n.number }}" class="ig-node g{{ n.group_index }} p{{ n.priority_rank }}" href="{{ n.url }}" target="_top" transform="translate({{ n.x }} {{ n.y }})">
+  <a id="ig-n{{ n.number }}" class="ig-node g{{ n.group_index % 8 }} p{{ n.priority_rank }}" href="{{ n.url }}" target="_top" transform="translate({{ n.x }} {{ n.y }})">
     <title>#{{ n.number }} · {{ n.priority_name }} · {{ n.title }}{% if n.excerpt %} — {{ n.excerpt }}{% endif %}{% if n.labels %} [{{ n.labels }}]{% endif %}</title>
     <circle class="ig-node-glow" r="{{ n.r + 7 }}" filter="url(#ig-blur)"/>
     {% if n.priority_rank == 0 %}<circle class="ig-node-ring" r="{{ n.r + 4 }}"/>{% endif %}
@@ -59,14 +59,14 @@
   </a>
 {% endfor %}
 </g>
-<g class="ig-legend" transform="translate(56 {{ scene.height - 52 }})">
+<g class="ig-legend">
 {% for c in scene.clusters %}
-  <g class="g{{ c.index }}" transform="translate({{ loop.index0 * 150 }} 0)"><circle class="ig-swatch" r="6" cy="-4"/><text class="ig-legend-text" x="14">{{ c.name }}</text></g>
+  <g class="g{{ c.index % 8 }}" transform="translate({{ 56 + (loop.index0 % 8) * 140 }} {{ scene.height - 48 - (((scene.clusters | length) - 1) // 8 - loop.index0 // 8) * 26 }})"><circle class="ig-swatch" r="6" cy="-4"/><text class="ig-legend-text" x="14">{{ c.name }}</text></g>
 {% endfor %}
-  <g transform="translate({{ (scene.clusters | length) * 150 }} 0)">
+  <g transform="translate({{ scene.width - 474 }} 152)">
     <path class="ig-link ig-link--blocks" d="M0 -4 H28" marker-end="url(#ig-arrow-blocks)"/><text class="ig-legend-text" x="38">blocks</text>
-    <path class="ig-link ig-link--sub_issue" d="M110 -4 H138" marker-end="url(#ig-arrow-sub_issue)"/><text class="ig-legend-text" x="148">sub-issue</text>
-    <path class="ig-link ig-link--reference" d="M236 -4 H264"/><text class="ig-legend-text" x="274">mentions</text>
+    <path class="ig-link ig-link--sub_issue" d="M128 -4 H156" marker-end="url(#ig-arrow-sub_issue)"/><text class="ig-legend-text" x="166">sub-issue</text>
+    <path class="ig-link ig-link--reference" d="M268 -4 H296"/><text class="ig-legend-text" x="306">mentions</text>
   </g>
 </g>
 </svg>

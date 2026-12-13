@@ -56,5 +56,5 @@ def with_relations(repo, issue) -> Result[Models.RawIssue, str]:
 
 def fetch(repo) -> Result[list[Models.RawIssue], str]:
     """Every open issue in `repo` with its sub-issues and dependencies."""
-    listed = andThen(api(f"repos/{repo}/issues?state=open&per_page=100"), Raw.issues)
+    listed = andThen(mapError(api(f"repos/{repo}/issues?state=open&per_page=100"), lambda e: f"Could not list the open issues of {repo}: {e}. Check the repository name and run gh auth status."), Raw.issues)
     return andThen(listed, lambda xs: all_ok(mapList(xs, lambda issue: with_relations(repo, issue))))

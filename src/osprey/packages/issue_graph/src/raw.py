@@ -22,7 +22,7 @@ def pages(text) -> Result[list[Json], str]:
     """Every element of a `gh api --paginate --slurp` response, pages flattened."""
     match jsonDecode(text):
         case Success(value=doc):
-            return Success(value=foldList(Doc.items(doc), [], lambda acc, page: listConcat(acc, page_items(page))))
+            return Success(value=foldList(Doc.items(doc), [], lambda acc, page: listConcat(acc, page_items(page)))) if Doc.kind(doc) == "list" else Failure(error=f"GitHub's response is a {Doc.kind(doc)}, not a list of issues")
         case Failure(error=e):
             return Failure(error=f"GitHub's response is not JSON: {e}")
 

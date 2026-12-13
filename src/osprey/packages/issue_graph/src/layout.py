@@ -129,6 +129,8 @@ GAP = 56
 TOP = 168
 LABEL = 44
 BOTTOM = 96
+LEGEND_ROW = 26
+LEGEND_PER_ROW = 8
 HALO = 34
 
 
@@ -141,7 +143,8 @@ def cluster(group: Models.Group) -> Models.Cluster:
 
 
 def span(row):
-    return foldList(row, 0, lambda acc, c: acc + 2 * c.radius) + GAP * (len(row) - 1)
+    """The width of `row`: its clusters and the gaps between them."""
+    return 0 if len(row) == 0 else foldList(row, 0, lambda acc, c: acc + 2 * c.radius) + GAP * (len(row) - 1)
 
 
 def last_row(rows):
@@ -187,6 +190,6 @@ def scene(graph) -> Models.Scene:
     placed = placed_rows(balanced(mapList(graph.groups, cluster)))
     nodes = foldList(placed.clusters, [], lambda acc, c: listConcat(acc, nodes(graph, c)))
     return Models.Scene(
-        width=WIDTH, height=placed.top - GAP + BOTTOM, repo=graph.repo, source_url=graph.source_url,
+        width=WIDTH, height=placed.top - GAP + BOTTOM + LEGEND_ROW * ((len(graph.groups) - 1) // LEGEND_PER_ROW), repo=graph.repo, source_url=graph.source_url,
         published_at=graph.published_at, summary=graph.summary, priorities=graph.priorities, clusters=placed.clusters,
         nodes=nodes, links=links(graph.edges, nodes))
