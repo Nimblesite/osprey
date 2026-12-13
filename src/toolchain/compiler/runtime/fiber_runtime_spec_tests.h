@@ -172,8 +172,95 @@ static void test_select_rechecks_cutoff_under_channel_lock(void) {
   }
 }
 
+static _Atomic int select_clock_reads;
+static void count_select_clock_read(void) { atomic_fetch_add(&select_clock_reads, 1); }
+
+typedef struct {
+  void *channels[4];
+  int64_t tick_on_entry;
+  int64_t expected_chosen;
+  int64_t expected_received;
+  int expected_reads;
+  bool expect_expired;
+} SelectClockCase;
+
+static int64_t run_timed_select_clock_case(void *raw) {
+  SelectClockCase *c = raw;
+  atomic_store(&deadline_test_tick, c->tick_on_entry);
+  atomic_store(&select_clock_reads, 0);
+  atomic_store(&deadline_test_hook, (void *)(uintptr_t)count_select_clock_read);
+  const int64_t kinds[4] = {0, 0, 0, 0};
+  const int64_t words[4] = {0, 0, 0, 0};
+  int64_t received = 42;
+  int64_t chosen = channel_select(4, kinds, c->channels, words, &received, 60000);
+  int reads = atomic_load(&select_clock_reads);
+  atomic_store(&deadline_test_hook, NULL);
+  assert(chosen == c->expected_chosen);
+  assert(received == c->expected_received);
+  assert(reads == c->expected_reads);
+  assert((fiber_deadline_expired() != 0) == c->expect_expired);
+  return 17;
+}
+
+static void test_qpc_ticks_fast_path(void) {
+  assert(fiber_qpc_ms_to_ticks(60000, 24000000ULL) == 1440000000ULL);
+  assert(fiber_qpc_ms_to_ticks(60000, 10000000ULL) == 600000000ULL);
+  assert(fiber_qpc_ms_to_ticks(1000, 3579545ULL) == 3579545ULL);
+  assert(fiber_qpc_ms_to_ticks(INT64_MAX, 24000000ULL) == UINT64_MAX);
+  assert(fiber_qpc_ms_to_ticks(INT64_MAX, 10000000ULL) == UINT64_MAX);
+}
+
+static void test_select_uncontended_clock_reads(void *ch[4]) {
+  assert(channel_send(ch[3], 88, 0) == 1);
+  atomic_store(&deadline_test_tick, 20);
+  atomic_store(&select_clock_reads, 0);
+  atomic_store(&deadline_test_hook, (void *)(uintptr_t)count_select_clock_read);
+  const int64_t kinds[4] = {0, 0, 0, 0}, words[4] = {0, 0, 0, 0};
+  int64_t received = 0;
+  assert(channel_select(4, kinds, ch, words, &received, 60000) == 3 && received == 88);
+  assert(atomic_load(&select_clock_reads) == 0);
+  atomic_store(&deadline_test_hook, NULL);
+  assert(channel_send(ch[3], 91, 0) == 1);
+  SelectClockCase live = {{ch[0], ch[1], ch[2], ch[3]}, 25, 3, 91, 1, false};
+  void *f_live = fiber_spawn_env_timed(run_timed_select_clock_case, &live, 0, 10,
+                                       deadline_failure_value);
+  assert(f_live != NULL && fiber_await(f_live) == 17);
+  assert(channel_send(ch[3], 92, 0) == 1);
+  SelectClockCase expired = {{ch[0], ch[1], ch[2], ch[3]}, 30, 4, 42, 1, true};
+  atomic_store(&deadline_test_tick, 20);
+  void *f_exp = fiber_spawn_env_timed(run_timed_select_clock_case, &expired, 0, 10,
+                                      deadline_failure_value);
+  assert(f_exp != NULL && fiber_await(f_exp) == INT64_MIN);
+  assert(channel_recv(ch[3]) == 92 && "expired uncontended select must not pop");
+}
+
+static void test_select_worker_over_local_priority(void *channel) {
+  assert(channel_send(channel, 93, 0) == 1);
+  SelectCutoffRace both = {.channel = channel, .mode = 0, .kind = 0, .word = 0, .timeout_ms = 10};
+  atomic_store(&deadline_test_tick, 20);
+  void *holder = spawn_fiber(select_race_holder, &both);
+  while (!atomic_load(&both.holder_locked)) sched_yield();
+  void *victim = fiber_spawn_env_timed(select_race_victim, &both, 0, 10, deadline_failure_value);
+  assert(victim != NULL && fiber_await(victim) == INT64_MIN && fiber_await(holder) == 0);
+  atomic_store(&deadline_test_tick, -1);
+  assert(both.chosen == 1 && both.received == 42 && channel_recv(channel) == 93);
+}
+
+// [ERR-DEADLINE] Verify uncontended ready `select` skips local-cutoff clock
+// reads on untimed fibers, reads the clock once (not 3x) on timed fibers,
+// refuses already-expired worker deadlines without mutating the channel, and
+// prioritizes worker expiry when both cutoffs expire under lock contention.
+static void test_select_clock_reads_and_cutoff_priority(void) {
+  test_qpc_ticks_fast_path();
+  void *ch[4] = {channel_create(2), channel_create(2), channel_create(2), channel_create(2)};
+  for (int i = 0; i < 4; i++) assert(ch[i] != NULL);
+  test_select_uncontended_clock_reads(ch);
+  test_select_worker_over_local_priority(ch[3]);
+}
+
 static void test_timed_channel_waits(void) {
   test_select_rechecks_cutoff_under_channel_lock();
+  test_select_clock_reads_and_cutoff_priority();
   for (unsigned sequential = 0; sequential < 2; sequential++) {
     assert(fiber_set_deterministic_mode(sequential != 0) == 0);
     for (int operation = DEADLINE_RECV; operation <= DEADLINE_SELECT_BOUNDED; operation++) {

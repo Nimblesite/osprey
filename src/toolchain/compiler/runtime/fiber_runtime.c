@@ -65,6 +65,8 @@ typedef struct Channel {
   // ([CONCURRENCY-CHANNEL]) — so teardown knows whether what is still buffered
   // has references to release. [GC-ARC-PERCEUS]
   bool elem_managed;
+  int not_empty_waiters;
+  int not_full_waiters;
   pthread_mutex_t mutex;
   pthread_cond_t not_empty;
   pthread_cond_t not_full;

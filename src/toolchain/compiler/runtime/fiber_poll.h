@@ -16,20 +16,22 @@ static inline void enter_fiber(Fiber *f) {
   osp_fiber_poll_armed = f && f->timed && !f->committed;
 }
 
-static inline bool fiber_deadline_expired_fast(void) {
-  Fiber *f = thread_fiber;
+static inline bool fiber_expired_fast(Fiber *f) {
   return f && f->timed && !f->committed && f->expired;
 }
+
+static inline bool fiber_is_expired(Fiber *f) {
+  return f && fiber_state_reached(f->timed, f->committed, &f->expired, f->cutoff) != 0;
+}
+
+static inline bool fiber_deadline_expired_fast(void) { return fiber_expired_fast(thread_fiber); }
 
 static int64_t deadline_remaining(void) {
   Fiber *f = thread_fiber;
   return f ? fiber_state_remaining_ms(f->timed, f->committed, &f->expired, f->cutoff) : -1;
 }
 
-int64_t fiber_deadline_reached(void) {
-  Fiber *f = thread_fiber;
-  return f ? fiber_state_reached(f->timed, f->committed, &f->expired, f->cutoff) : 0;
-}
+int64_t fiber_deadline_reached(void) { return fiber_is_expired(thread_fiber) ? 1 : 0; }
 
 int64_t fiber_deadline_expired(void) { return fiber_deadline_expired_fast() ? 1 : 0; }
 
