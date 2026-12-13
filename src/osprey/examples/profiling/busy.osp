@@ -30,5 +30,8 @@ fn roundTo(k) -> int = {
 }
 
 fn main() = {
-    let _ = try roundTo(1)
+    match try roundTo(1) {
+        Success { value } => print("stopped after round ${value}")
+        Error { message } => print("round failed: ${message}")
+    }
 }

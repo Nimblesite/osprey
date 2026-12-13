@@ -77,6 +77,7 @@ impl Checker {
                 self.discards.push(Discard {
                     ty: inferred,
                     position: *position,
+                    explicit: false,
                 });
             }
             _ => {}

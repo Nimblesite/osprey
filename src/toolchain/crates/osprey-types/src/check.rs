@@ -132,7 +132,13 @@ pub(crate) struct EffectInfo {
 struct Discard {
     ty: Type,
     position: Option<Position>,
+    /// Written as `let _ = e` rather than left bare in statement position.
+    explicit: bool,
 }
+
+/// The binding name that means "throw this away": the one spelling that opts
+/// an ordinary value out of [BLOCK-DISCARD]. A `Result` is refused either way.
+const DISCARD_BINDING: &str = "_";
 
 /// Generated wildcard binders still name the source `_` in diagnostics.
 pub(crate) fn annotation_name(name: &str) -> String {
@@ -229,9 +235,9 @@ pub(crate) struct Checker {
     pub(crate) use_sites: HashMap<String, String>,
     /// Generalized constraints remain part of each source binding's contract.
     scheme_obligations: HashMap<String, Vec<(String, Type)>>,
-    /// Bare statement values, checked against the final substitution.
+    /// Every discarded value, where it was written, and whether the author said
+    /// so with `let _ =`. Validated after inference. Implements [BLOCK-DISCARD].
     discards: Vec<Discard>,
-    result_warnings: Vec<crate::TypeWarning>,
     pub(crate) pattern_arm: Option<Position>,
     pub(crate) failure_binders: Vec<(Position, String, Type)>,
     pub(crate) result_patterns: HashSet<usize>,

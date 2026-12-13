@@ -341,7 +341,7 @@ theorem dead_wait_not_early : ∀ (k t : Nat),
   | 0, _ => rfl
   | k + 1, t => dead_wait_not_early k (t + 1)
 
-/-! ## 8. Discarded `Result` warns — [ERR-LINT-UNUSED] -/
+/-! ## 8. Discarded `Result` is rejected — [ERROR-RESULT-DISCARD], [ERR-LINT-UNUSED] -/
 
 /-- [LINT-LEVELS] (0026): the one level vocabulary every lint uses. -/
 inductive Severity where
@@ -351,12 +351,20 @@ inductive Severity where
 inductive DiscardedTy where
   | unit | result | other
 
-/-- The default lint level for a discarded value, shared by every flavor. -/
-def discardSeverity : DiscardedTy → Severity
-  | .result => .warn
-  | .unit | .other => .allow
+/-- The outcome of discarding a value, bare or through `let _ =` (`explicit`),
+shared by every flavor. `deny` is a compile error. -/
+def discardSeverity (explicit : Bool) : DiscardedTy → Severity
+  | .result => .deny
+  | .unit => .allow
+  | .other => if explicit then .allow else .deny
 
-theorem discarded_result_warns : discardSeverity .result = .warn := rfl
+theorem discarded_result_rejected (explicit : Bool) :
+    discardSeverity explicit .result = .deny := rfl
+
+/-- [ERR-LINT-UNUSED]: the default level for an unused `Result` binding or parameter. -/
+def unusedResultSeverity : Severity := .warn
+
+theorem unused_result_binding_warns : unusedResultSeverity = .warn := rfl
 
 /-! ## 9. Cancellation crosses await edges up to `main` — [CANCEL-JOIN] -/
 

@@ -55,9 +55,16 @@ block without one yields `Unit`.
 
 ## Discarded values [BLOCK-DISCARD]
 
-A statement in a block, lambda or file scope must have type `Unit`. **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint
-(`allow`, `warn` or `deny` as in [LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels), default `warn` ([`discarded_result_warns`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))) reports an unused `Result` binding,
-parameter or statement, and an unused `Error` payload binding.
+A statement in a block, lambda or file scope must have type `Unit`.
+**[ERROR-RESULT-DISCARD]** A discarded `Result`, bare or through `let _ =`, is a
+compile error, as in v0.40.2: `_` cannot consent to losing the error channel.
+
+```
+This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.
+```
+
+**[ERR-LINT-UNUSED]** One lint (`allow`, `warn` or `deny` as in [LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels), default `warn` ([`unused_result_binding_warns`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))) reports an unused `Result` binding or
+parameter, and an unused `Error` payload binding.
 For other known types, report a compile error at the statement:
 
 ```
@@ -67,7 +74,7 @@ a `int` value cannot be discarded; bind it with `let _ =` if that is deliberate,
 ### Discarding on purpose
 
 Bind to `_` when a value genuinely has no use at the call site. The binding is
-the author saying the loss is intended:
+the author saying the loss is intended. It drops any value except a `Result`:
 
 ```osprey
 fn record(sale) ![Db] = {

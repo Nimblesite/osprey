@@ -59,16 +59,6 @@ impl CheckedProgram {
         &self.types
     }
 
-    /// Bare `Result` statements in the checked source ([ERR-LINT-UNUSED]).
-    #[must_use]
-    pub fn unused_result_statements(&self) -> &[crate::TypeWarning] {
-        &self
-            .source_types
-            .as_ref()
-            .unwrap_or(&self.types)
-            .result_warnings
-    }
-
     /// Unused bindings, exempting exported file-scope names in an assembled project.
     #[must_use]
     pub fn unused_symbols_for(&self, contract: &dyn Fn(&str) -> bool) -> Vec<crate::UnusedSymbol> {

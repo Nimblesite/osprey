@@ -74,7 +74,9 @@ effectMediatedCase () = checkAll ("all access is effect-mediated", [
     Tally::withTally (\() => "${perform Tally::Counter.add 2}") == "2"
 ])
 
-_ = try (print "${Tally::withTally threeAdds} ${Tally::withTally addThenCount} ${Tally::withTally addThenReset}")
+match try (print "${Tally::withTally threeAdds} ${Tally::withTally addThenCount} ${Tally::withTally addThenReset}")
+    Success value => value
+    Error(message = m) => print "tally failed: ${m}"
 
 testTrying ("owned cells accumulate inside one installer scope", accumulationCase)
 testTrying ("installer calls do not share cells", freshCellsCase)

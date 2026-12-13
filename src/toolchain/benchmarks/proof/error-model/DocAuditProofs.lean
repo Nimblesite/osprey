@@ -244,11 +244,12 @@ def lintFailsBuild (lvl : LintLevel) (warningsAsErrors : Bool) : Bool :=
   | .warn => warningsAsErrors
   | .deny => true
 
-def discardVerdict (ty : StmtTy) (unusedResultLvl : LintLevel) : DiscardVerdict :=
+/-- A discard is a bare statement, or `let _ =` when `explicit`. -/
+def discardVerdict (ty : StmtTy) (explicit : Bool) : DiscardVerdict :=
   match ty with
   | .unit => .ok
-  | .result => .lint unusedResultLvl
-  | .nonUnitOther => .compileError
+  | .result => .compileError
+  | .nonUnitOther => if explicit then .ok else .compileError
 
 theorem unused_result_defaults_to_warn : unusedResultDefault = .warn := rfl
 
@@ -258,11 +259,14 @@ theorem allow_never_fails_build (w : Bool) : lintFailsBuild .allow w = false := 
 
 theorem warn_fails_iff_warnings_as_errors (w : Bool) : lintFailsBuild .warn w = w := rfl
 
-theorem non_unit_non_result_discard_always_errors (lvl : LintLevel) :
-    discardVerdict .nonUnitOther lvl = .compileError := rfl
+theorem non_unit_non_result_bare_discard_errors :
+    discardVerdict .nonUnitOther false = .compileError := rfl
 
-theorem discarded_result_uses_lint_level (lvl : LintLevel) :
-    discardVerdict .result lvl = .lint lvl := rfl
+theorem explicit_discard_drops_non_result :
+    discardVerdict .nonUnitOther true = .ok := rfl
+
+theorem discarded_result_always_errors (explicit : Bool) :
+    discardVerdict .result explicit = .compileError := rfl
 
 inductive BindingRole where
   | ordinary | result | failurePayload

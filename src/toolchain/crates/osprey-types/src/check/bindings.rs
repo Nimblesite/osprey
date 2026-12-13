@@ -1,7 +1,7 @@
 //! Type checking: bindings.
 use super::{
-    annotation_name, names, unify_assignable, BTreeSet, Checker, Expr, Position, Type, TypeEnv,
-    TypeError, TypeExpr, VarId,
+    annotation_name, names, unify_assignable, BTreeSet, Checker, Discard, Expr, Position, Type,
+    TypeEnv, TypeError, TypeExpr, VarId, DISCARD_BINDING,
 };
 
 impl Checker {
@@ -15,6 +15,16 @@ impl Checker {
         pos: Option<Position>,
     ) {
         let value_ty = self.infer_expr(value, env);
+        if name == DISCARD_BINDING {
+            // `let _ = e` answers to the bare-statement rule: an ordinary value
+            // passes, a `Result` is refused because `_` cannot consent to losing
+            // its error channel. Implements [BLOCK-DISCARD], [ERROR-RESULT-DISCARD].
+            self.discards.push(Discard {
+                ty: value_ty.clone(),
+                position: pos,
+                explicit: true,
+            });
+        }
         let carried = self.note_binding(name, value, mutable, env, pos);
         let c_callee = self.c_callee_target(value, env);
         let binding_ty = if let Some(te) = ty {

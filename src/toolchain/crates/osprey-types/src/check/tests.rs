@@ -107,18 +107,50 @@ fn module_bodies_are_checked_in_a_child_scope() {
     );
 }
 
+/// Every way a `Result` can be thrown away, bare or through `let _ =`. Each
+/// orphan lands on [`ORPHAN_LINE`] inside [`in_block`].
+const DISCARDED_RESULTS: &[(&str, &str)] = &[
+    ("bare checked call", "checkedAdd(1, 2)"),
+    ("bare parse", "parseInt(\"7\")"),
+    ("bare user function", "risky(1)"),
+    ("bare match yielding a Result", "match 1 { 1 => risky(1) _ => risky(2) }"),
+    ("let _ checked call", "let _ = checkedAdd(1, 2)"),
+    ("let _ parse", "let _ = parseInt(\"7\")"),
+    ("let _ user function", "let _ = risky(1)"),
+    ("let _ match yielding a Result", "let _ = match 1 { 1 => risky(1) _ => risky(2) }"),
+];
+
+/// What `let _ =` may legally drop: anything that is not a `Result`.
+const LEGAL_EXPLICIT_DISCARDS: &[&str] = &[
+    "let _ = 42",
+    "let _ = \"orphan\"",
+    "let _ = Point { x: 1, y: 2 }",
+    "let _ = risky(1) ?: 0",
+];
+
+/// v0.40.2 behaviour, restored: dropping a `Result` drops its error channel,
+/// and `_` cannot consent to that ([BLOCK-DISCARD], [ERROR-RESULT-DISCARD]).
 #[test]
-fn a_discarded_result_statement_passes_type_checking() {
-    ok("fn risky(n: int) = checkedAdd(n, 1)\n\
-         fn go() -> int = {\n\
-           risky(1)\n\
-           0\n\
-         }\n");
-    ok("fn risky(n: int) = checkedAdd(n, 1)\n\
-        fn go() -> int = {\n\
-          let handled = risky(1) ?: 0\n\
-          handled\n\
-        }\n");
+fn a_discarded_result_is_rejected_bare_or_through_let_underscore() {
+    let expected =
+        "This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.";
+    for (label, orphan) in DISCARDED_RESULTS {
+        let src = format!("fn risky(n: int) = checkedAdd(n, 1)\n{}", in_block(orphan));
+        let found: Vec<_> = check(&src)
+            .into_iter()
+            .filter(|e| e.message == expected)
+            .collect();
+        assert_eq!(found.len(), 1, "{label}: {:?}\n{src}", messages(&src));
+        assert_eq!(
+            found[0].position.map(|p| p.line),
+            Some(ORPHAN_LINE + 1),
+            "{label} must point at the discard"
+        );
+    }
+    for discard in LEGAL_EXPLICIT_DISCARDS {
+        let src = format!("fn risky(n: int) = checkedAdd(n, 1)\n{}", in_block(discard));
+        assert_eq!(messages(&src), Vec::<String>::new(), "{discard}\n{src}");
+    }
 }
 
 /// The fixed prelude every discard case is wrapped in. The orphan

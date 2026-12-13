@@ -48,9 +48,6 @@ pub(crate) fn collect(
     } else {
         of(input.program(), &contract, &owned, analyse, checked)
     };
-    if let Some(checked) = checked {
-        warnings.extend_from_slice(checked.unused_result_statements());
-    }
     warnings.extend(input.source_warnings());
     in_source_order(&mut warnings);
     warnings

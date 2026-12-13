@@ -718,7 +718,10 @@ fn channelHandoffKeepsFibersIsolatedCase() = {
         let producer = spawn(deadline: 600000) {
             forEachList([11, 22, 33, 44], fn(v) => send(ch, tallyJob(v)))
         }
-        let _ = await(producer)
+        match await(producer) {
+            Success { value } => value
+            Error { message } => print("producer missed its deadline: ${message}")
+        }
         drainWeights(ch, [1000000, 10000, 100, 1])
     })
     let sent = drained.total
@@ -732,7 +735,10 @@ fn channelHandoffKeepsFibersIsolatedCase() = {
     let cons2 = spawn(deadline: 600000) {
         try drainWeights(ch2, [100, 10, 1]) ?: 0
     }
-    let _ = await(prod2)
+    match await(prod2) {
+        Success { value } => value
+        Error { message } => print("prod2 missed its deadline: ${message}")
+    }
     let consumed = await(cons2) ?: 0
 
     /// A ONE-slot buffer reused three times, including a negative payload.

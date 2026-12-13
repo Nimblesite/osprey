@@ -33,19 +33,15 @@ impl Checker {
         }
     }
 
-    /// Check bare statement values after inference ([BLOCK-DISCARD], [ERR-LINT-UNUSED]).
+    /// Reject every discarded value that is not `Unit`: a bare statement runs
+    /// for its effects, and `let _ =` may drop anything but a `Result`. A type
+    /// variable that never resolved is left alone, since nothing proves it is
+    /// not `Unit`. Implements [BLOCK-DISCARD], [ERROR-RESULT-DISCARD].
     pub(super) fn validate_discards(&mut self) {
         let discards = std::mem::take(&mut self.discards);
         for d in discards {
             let resolved = self.ctx.apply(&d.ty);
-            if matches!(&resolved, Type::Con { name, .. } if name == names::RESULT) {
-                self.result_warnings.push(crate::TypeWarning {
-                    rule: crate::lint_level::UNUSED_RESULT,
-                    message: "This statement ignores a `Result`. Handle it with `match` or `?:`."
-                        .to_owned(),
-                    position: d.position,
-                });
-            } else if let Some(message) = discard_error(&resolved) {
+            if let Some(message) = discard_error(&resolved, d.explicit) {
                 self.record_err(TypeError::new(message), d.position);
             }
         }
@@ -129,12 +125,20 @@ impl Checker {
         Some((args, fields, owner, is_record))
     }
 }
-/// The type error for a bare statement other than a `Result`.
-fn discard_error(ty: &Type) -> Option<String> {
+/// The diagnostic for discarding a value of type `ty`, or `None` when that is
+/// legal. `explicit` marks a `let _ =`, which needs no advice about binding it.
+fn discard_error(ty: &Type, explicit: bool) -> Option<String> {
     match ty {
         // Never constrained, so nothing here proves it is not `Unit`.
         Type::Var(_) => None,
         Type::Con { name, .. } if matches!(name.as_str(), names::UNIT | names::NEVER) => None,
+        // Dropping a `Result` drops its error channel, the one thing the type
+        // exists to make visible.
+        Type::Con { name, .. } if name == names::RESULT => Some(
+            "This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`."
+                .to_owned(),
+        ),
+        _ if explicit => None,
         other => Some(format!(
             "This statement computes a value of type `{other}` and throws it away. Use the value, or \
              remove the statement. Only if it must run for its side effects, write `let _ =` before it."

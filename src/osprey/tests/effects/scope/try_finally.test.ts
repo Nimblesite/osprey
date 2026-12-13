@@ -165,10 +165,13 @@ test("nested try finally closes inner before outer on return, Arith fault, and a
   const arith = recording(() =>
     formatResult(
       withConnection("outer", (o) => {
-        const _ = withConnection("inner", (i) => {
-          perform<Log>().note(`in:${i.name}`);
-          return `${intDiv(1, zero)}`;
-        });
+        const _ = unwrapOr(
+          withConnection("inner", (i) => {
+            perform<Log>().note(`in:${i.name}`);
+            return `${intDiv(1, zero)}`;
+          }),
+          "",
+        );
         return `${o.name}:${intDiv(1, zero)}`;
       }),
     ),
@@ -181,8 +184,11 @@ test("nested try finally closes inner before outer on return, Arith fault, and a
       () => {
         return formatResult(
           withConnection("outer", (o) => {
-            const _ = withConnection("inner", (i) =>
-              perform<Bail>().stop(`${o.name}->${i.name}`),
+            const _ = unwrapOr(
+              withConnection("inner", (i) =>
+                perform<Bail>().stop(`${o.name}->${i.name}`),
+              ),
+              "",
             );
             return "unreachable";
           }),

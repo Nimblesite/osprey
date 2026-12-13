@@ -57,7 +57,10 @@ fn report(y) = match gpuGet(y, 0) {
 }
 fn main() = {
     handle GpuBackend { fail fault => print("${fault.operation}: ${fault.message}") }
-    let _ = try run()
+    match try run() {
+        Success { value } => value
+        Error { message } => print("run failed: ${message}")
+    }
 }
 fn run() = match inputs() {
     Error { message: message } => print(message)
