@@ -6,7 +6,6 @@
 namespace app
 
 import ui::Views
-import ui::Runtime
 import ui::Hosting
 import tally::Screen
 
@@ -43,7 +42,9 @@ touched (held, kind, ordinal, words) = match kind == Hosting::control
 hosted work =
     handle Keep
         keep next => live := next
-    Runtime::guarded (\() => Views::shared work)
+    match try (Views::shared work)
+        Success(value = status) => status
+        Failure(error = _) => 1
 
 (** Tally takes no launch arguments. *)
 argument (_ : string) = 0
