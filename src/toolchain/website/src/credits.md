@@ -14,6 +14,8 @@ these ports possible, they retain ownership of it, and none of this is an
 endorsement by them. The package audit that pins every fact is
 [`src/osprey/packages/license-audit.json`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/license-audit.json).
 
+The website navigation uses [Lucide](https://github.com/lucide-icons/lucide) icons by the Lucide contributors and [Feather](https://github.com/feathericons/feather) icons by Cole Bemis under the ISC and MIT licences.
+
 ## Announcements
 
 The latest posts from the [blog](/blog/), newest first:

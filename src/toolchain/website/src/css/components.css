@@ -12,6 +12,8 @@
   border-bottom: 1px solid rgba(62, 72, 76, 0.4);
 }
 .nav { height: var(--header-height); }
+.nav-icon { flex: none; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.nav-link .nav-icon { display: none; }
 
 .logo {
   display: inline-flex;
@@ -46,7 +48,7 @@
 .nav-link.active {
   color: var(--primary);
   font-weight: 600;
-  border-bottom-color: var(--primary);
+  border-bottom-color: var(--primary-container);
 }
 .nav-cta { display: inline-flex; align-items: center; min-height: 40px; padding: 0 1rem; border-radius: var(--radius-sm); background: var(--primary-container); color: var(--on-primary); font-weight: 600; text-decoration: none; white-space: nowrap; }
 .nav-cta:hover { background: var(--primary); color: var(--on-primary); }
@@ -57,9 +59,7 @@
 
 .mobile-menu-toggle {
   color: var(--on-surface);
-  min-width: 44px;
-  min-height: 44px;
-  border: 1px solid var(--outline-variant);
+  width: 48px; height: 48px; border: 0;
   border-radius: var(--radius-sm);
   align-items: center;
   justify-content: center;

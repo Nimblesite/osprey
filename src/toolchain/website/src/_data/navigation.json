@@ -2,22 +2,27 @@
   "main": [
     {
       "text": "Docs",
+      "icon": "book-open",
       "url": "/docs/"
     },
     {
       "text": "Error handling",
+      "icon": "circle-alert",
       "url": "/docs/error-handling/"
     },
     {
       "text": "Playground",
+      "icon": "play",
       "url": "/playground/"
     },
     {
       "text": "Blog",
+      "icon": "newspaper",
       "url": "/blog/"
     },
     {
       "text": "GitHub",
+      "icon": "github",
       "url": "https://github.com/Nimblesite/osprey",
       "external": true
     },
@@ -31,6 +36,7 @@
   "docs": [
     {
       "title": "Start",
+      "icon": "rocket",
       "items": [
         {
           "text": "Documentation home",
@@ -56,6 +62,7 @@
     },
     {
       "title": "Flavors",
+      "icon": "layers",
       "items": [
         {
           "text": "Flavors",
@@ -69,6 +76,7 @@
     },
     {
       "title": "Build applications",
+      "icon": "box",
       "items": [
         {
           "text": "What runs on Osprey",
@@ -86,6 +94,7 @@
     },
     {
       "title": "Language",
+      "icon": "code-xml",
       "items": [
         {
           "text": "Error handling",
@@ -105,7 +114,8 @@
         },
         {
           "text": "Specification",
-          "url": "/spec/language/"
+          "url": "/spec/language/",
+          "also": ["/spec/"]
         },
         {
           "text": "Feature status",
@@ -115,6 +125,7 @@
     },
     {
       "title": "Profiling",
+      "icon": "chart-no-axes-combined",
       "items": [
         {
           "text": "CPU profiler and leaks",
@@ -124,6 +135,7 @@
     },
     {
       "title": "Test and ship",
+      "icon": "flask-conical",
       "items": [
         {
           "text": "Testing",
@@ -141,6 +153,7 @@
     },
     {
       "title": "Proofs",
+      "icon": "shield-check",
       "items": [
         {
           "text": "Formal verification",
@@ -158,6 +171,7 @@
     },
     {
       "title": "Reference",
+      "icon": "book-text",
       "items": [
         {
           "text": "API reference",

@@ -233,8 +233,12 @@ test.describe("mobile interactions", () => {
       const controls = page.locator("#site-navigation > li > a");
       await expect(controls).toHaveText(["Docs", "Error handling", "Playground", "Blog", "GitHub"]);
       await expectNavigationFits(controls);
-      const rows = await controls.evaluateAll(links => links.map(link => link.getBoundingClientRect()));
+      const rows = await controls.evaluateAll(links => links.map(link => ({
+        ...link.getBoundingClientRect().toJSON(), icon: link.querySelector("svg").getBoundingClientRect().x,
+      })));
       rows.forEach((row, i) => {
+        expect(row.icon).toBe(rows[0].icon);
+        expect(row.icon - row.left).toBeLessThan(24);
         expect(row.width).toBeGreaterThan(viewport.width * 0.8);
         expect(row.height).toBeGreaterThanOrEqual(48);
         if (i) expect(row.top).toBeGreaterThanOrEqual(rows[i - 1].bottom);

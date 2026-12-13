@@ -18,6 +18,23 @@ function dismissMenu(event) {
   if (event.key === "Escape" && isMenuOpen()) setMenu(false, true);
 }
 
+// Wide benchmark pages also have a docs menu, but no article outline script.
+function initProseMenus() {
+  const menus = document.querySelector(".toc-aside");
+  if (!menus) return;
+  const openPanel = () => menus.querySelector(':scope > details[open]');
+  function close(event) {
+    const panel = openPanel();
+    if (!panel || !panel.querySelector("summary").getClientRects().length) return;
+    if (event.type === "keydown") {
+      if (event.key !== "Escape") return;
+      panel.querySelector("summary").focus();
+    } else if (menus.contains(event.target)) return;
+    panel.open = false;
+  }
+  for (const type of ["keydown", "click", "focusin"]) document.addEventListener(type, close);
+}
+
 function initMobileMenu() {
   if (!toggle || !links) return;
   toggle.addEventListener("click", () => setMenu(!isMenuOpen(), !isMenuOpen()));
@@ -35,3 +52,4 @@ function initMobileMenu() {
 initThemeToggle();
 initLanguageSwitcher();
 initMobileMenu();
+initProseMenus();

@@ -20,7 +20,7 @@ test.describe("desktop interactions", () => {
   });
 
   test("Docs is one link, active on pages listed only in the docs sidebar, and Discord is the header's button", async ({ page }) => {
-    for (const url of ["/docs/", "/spec/language/", "/docs/releases/", "/credits/", "/benchmarks/"]) {
+    for (const url of ["/docs/", "/spec/language/", "/spec/0001-introduction/", "/docs/releases/", "/credits/", "/benchmarks/"]) {
       await page.goto(url);
       await expect(page.locator(".nav-group, #site-navigation summary")).toHaveCount(0);
       const docs = page.locator("#site-navigation").getByRole("link", { name: "Docs", exact: true });

@@ -227,6 +227,7 @@ test("long-form pages share an outline and only documentation pages include the 
       await expect(page.locator(".toc-aside"), url).toHaveCount(1);
       await expect(page.locator(".toc, .toc-title"), url).toHaveCount(0);
       await expect(page.locator(`${panel} .docs-nav-section-title`).filter({ hasText: "Reference" }), url).toHaveCount(1);
+      await expect(page.locator(`${panel} .docs-nav-list a[aria-current]`), url).toHaveCount(1);
     }
     for (const url of ["/blog/2026-11-03-osprey-agent-and-pydantic-ai-port/", "/blog/2026-10-05-effect-handlers-you-can-call/", "/blog/2026-10-25-python-packages-osprey-uv/"]) {
       await page.goto(url);
@@ -343,6 +344,15 @@ test.describe("mobile documentation menu", () => {
     await outline.click();
     await page.mouse.click(10, 550);
     await expect(headings).toBeHidden();
+    await page.goto("/docs/proofs/dependent-types/");
+    await docs.click();
+    const current = pages.locator("a[aria-current]");
+    await expect(current).toHaveText("Dependent types");
+    await expect(current).toBeInViewport({ ratio: 1 });
+    await page.setViewportSize({ width: 1250, height: 640 });
+    await expect(page.locator(".docs-nav-desktop .active")).toBeInViewport();
+    await page.setViewportSize({ width: 320, height: 568 });
+    await expect(pages).toBeHidden();
   });
 
   test("WebKit covers both menu layouts", () => {

@@ -14,7 +14,7 @@ import { renderToString as renderTypeDiagram } from "typediagram-core";
 // studio page — one grammar, one colour scheme for the language.
 import { ospreyGrammar } from "./src/js/osprey-grammar.mjs";
 import videos from "./lib/videos.mjs";
-import { renderNavigation } from "./lib/navigation.mjs";
+import { currentDoc, navIcon, renderNavigation } from "./lib/navigation.mjs";
 import { versionAssets } from "./lib/asset-versions.mjs";
 
 const SITE_URL = "https://www.ospreylang.dev";
@@ -223,6 +223,8 @@ export default function (eleventyConfig) {
   });
 
   // Keep the dependency's shell, but use one site-owned menu controller.
+  eleventyConfig.addFilter("navIcon", navIcon);
+  eleventyConfig.addFilter("currentDoc", currentDoc);
   eleventyConfig.addTransform("site-navigation", function (content, outputPath) {
     if (!outputPath?.endsWith(".html")) return content;
     return renderNavigation(content, this.page.url)

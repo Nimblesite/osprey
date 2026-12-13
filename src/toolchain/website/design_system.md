@@ -32,6 +32,12 @@ Use Geist for prose and headlines, JetBrains Mono for code, labels, and output. 
 
 Use an 8px spacing rhythm, a 1200px website container, and 24px gutters. Give each section one headline and one idea. Cards use fine outlines and the existing 10–14px radii. Buttons use the site's primary and secondary styles; visible focus uses cyan with an offset. At small widths, stack the content without shrinking the type to fit a desktop composition.
 
+## Navigation [WEBSITE-PROSE-NAVIGATION]
+
+Follow the [desktop and phone drawings](../../../docs/designs/website/README.md). Documentation uses up to 1380px for three columns. A filled row marks the current page on the left. A cyan line tracks the current heading on the right. Blog posts keep only the heading list.
+
+At 1024px and below, the article fills the reading column. Docs and On this page open independently from a sticky bar and share the space below it. At 900px and below, the site menu opens in a single column under the header. Keep links at least 48px tall and allow each menu to scroll on short screens.
+
 ## Motion
 
 The decorative bird starts automatically, muted and looping, without a playback button. Pause it when it leaves the viewport or the tab is hidden. Reduced-motion and data-saving preferences show the poster instead.
