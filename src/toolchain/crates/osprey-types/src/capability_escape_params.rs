@@ -34,87 +34,60 @@ struct Known<'a> {
 }
 
 /// Every top-level function's escaping parameters, to a fixpoint: forwarding a
-/// parameter to an escaping one makes it escape too.
+/// parameter to an escaping one makes it escape too. A program that binds no
+/// capability has nothing to let escape and skips the pass. Each slot's nodes,
+/// carriers and renames are found once; each round only re-tests the sinks of
+/// slots not yet known to escape, and collects every new escape at once.
 pub(crate) fn escaping_params(
     statements: &[Stmt],
     externs: &HashSet<String>,
     builtins: &HashSet<String>,
 ) -> EscapingParams {
-    let helpers = helpers(statements);
     let mut escaping = EscapingParams::new();
-    while let Some((name, index, parameter)) = next_escape(&helpers, &escaping, (externs, builtins))
-    {
-        drop(escaping.entry(name).or_default().insert(index, parameter));
+    if !binds_capability(statements) {
+        return escaping;
     }
-    escaping
-}
-
-fn helpers(statements: &[Stmt]) -> HashMap<String, Helper<'_>> {
-    statements
-        .iter()
-        .filter_map(|statement| match statement {
-            Stmt::Function {
-                name,
-                parameters,
-                body,
-                ..
-            } => Some((
-                name.clone(),
-                Helper {
-                    parameters: parameters.iter().map(|p| p.name.clone()).collect(),
-                    body,
-                },
-            )),
-            _ => None,
-        })
-        .collect()
-}
-
-/// The first parameter not yet known to escape that does.
-fn next_escape(
-    helpers: &HashMap<String, Helper<'_>>,
-    escaping: &EscapingParams,
-    (externs, builtins): (&HashSet<String>, &HashSet<String>),
-) -> Option<(String, usize, String)> {
-    let known = Known {
-        helpers,
-        escaping,
+    let helpers = helpers(statements);
+    let setup = Known {
+        helpers: &helpers,
+        escaping: &escaping,
         externs,
         builtins,
     };
-    helpers.iter().find_map(|(name, helper)| {
-        helper
-            .parameters
-            .iter()
-            .enumerate()
-            .find_map(|(index, parameter)| {
-                let fresh = !escaping
-                    .get(name)
-                    .is_some_and(|known| known.contains_key(&index));
-                (fresh && escapes(helper.body, parameter, &known))
-                    .then(|| (name.clone(), index, parameter.clone()))
-            })
-    })
+    let mut pending: Vec<Slot<'_>> = helpers
+        .iter()
+        .flat_map(|helper| slots(helper, &setup))
+        .collect();
+    loop {
+        let known = Known {
+            helpers: &helpers,
+            escaping: &escaping,
+            externs,
+            builtins,
+        };
+        let (found, rest): (Vec<_>, Vec<_>) =
+            pending.into_iter().partition(|slot| slot.escapes(&known));
+        if found.is_empty() {
+            return escaping;
+        }
+        pending = rest;
+        for slot in found {
+            drop(
+                escaping
+                    .entry(slot.name.clone())
+                    .or_default()
+                    .insert(slot.index, slot.parameter.clone()),
+            );
+        }
+    }
 }
 
-/// One helper body under analysis: the names carrying the parameter, the
-/// local names that merely rename a helper or built-in, and the program.
-struct Scope<'a> {
-    carriers: BTreeSet<String>,
-    renames: HashMap<String, String>,
-    known: &'a Known<'a>,
-}
-
-/// Whether `parameter` escapes `body`, through itself or any local alias.
-fn escapes(body: &Expr, parameter: &str, known: &Known<'_>) -> bool {
-    let scope = Scope {
-        carriers: carriers(body, parameter),
-        renames: renames(body, known),
-        known,
-    };
-    let mut pending = vec![AstNode::Expression(body)];
+/// Whether any statement binds a capability (`handle E as cap` desugars to an
+/// `Expr::Instance`): without one, no argument can carry a capability.
+fn binds_capability(statements: &[Stmt]) -> bool {
+    let mut pending: Vec<_> = statements.iter().map(AstNode::Statement).collect();
     while let Some(node) = pending.pop() {
-        if is_sink(node, &scope) {
+        if matches!(node, AstNode::Expression(Expr::Instance { .. })) {
             return true;
         }
         node.for_each_child(|child| pending.push(child));
@@ -122,39 +95,104 @@ fn escapes(body: &Expr, parameter: &str, known: &Known<'_>) -> bool {
     false
 }
 
+/// One parameter of one helper, with everything about its body that does not
+/// change between rounds.
+struct Slot<'a> {
+    name: &'a String,
+    index: usize,
+    parameter: &'a String,
+    nodes: Vec<AstNode<'a>>,
+    scope: Scope,
+}
+
+impl Slot<'_> {
+    fn escapes(&self, known: &Known<'_>) -> bool {
+        self.nodes
+            .iter()
+            .any(|node| is_sink(*node, &self.scope, known))
+    }
+}
+
+/// Every parameter slot of a helper, sharing one walk of its body.
+fn slots<'a>((name, helper): (&'a String, &'a Helper<'a>), known: &Known<'_>) -> Vec<Slot<'a>> {
+    let nodes = nodes(helper.body);
+    let renames = renames(&nodes, known);
+    let slot = |(index, parameter): (usize, &'a String)| Slot {
+        name,
+        index,
+        parameter,
+        scope: Scope {
+            carriers: carriers(&nodes, parameter),
+            renames: renames.clone(),
+        },
+        nodes: nodes.clone(),
+    };
+    helper.parameters.iter().enumerate().map(slot).collect()
+}
+
+fn helpers(statements: &[Stmt]) -> HashMap<String, Helper<'_>> {
+    statements.iter().filter_map(helper).collect()
+}
+
+fn helper(statement: &Stmt) -> Option<(String, Helper<'_>)> {
+    let Stmt::Function {
+        name,
+        parameters,
+        body,
+        ..
+    } = statement
+    else {
+        return None;
+    };
+    let parameters = parameters.iter().map(|p| p.name.clone()).collect();
+    Some((name.clone(), Helper { parameters, body }))
+}
+
+/// One parameter slot's view of its helper body: the names carrying the
+/// parameter and the local names that merely rename a helper or built-in.
+struct Scope {
+    carriers: BTreeSet<String>,
+    renames: HashMap<String, String>,
+}
+
+/// Every statement and expression in `body`, preorder.
+fn nodes(body: &Expr) -> Vec<AstNode<'_>> {
+    let (mut all, mut pending) = (Vec::new(), vec![AstNode::Expression(body)]);
+    while let Some(node) = pending.pop() {
+        all.push(node);
+        node.for_each_child(|child| pending.push(child));
+    }
+    all
+}
+
+/// Local `let name = helper` bindings, resolved to what they rename.
+fn renames(nodes: &[AstNode<'_>], known: &Known<'_>) -> HashMap<String, String> {
+    nodes.iter().fold(HashMap::new(), |mut renames, node| {
+        if let Some((name, target)) = renamed(*node, &renames, known) {
+            drop(renames.insert(name, target));
+        }
+        renames
+    })
+}
+
 /// `parameter` and every local name bound to a value mentioning it, to a fixpoint.
-fn carriers(body: &Expr, parameter: &str) -> BTreeSet<String> {
+fn carriers(nodes: &[AstNode<'_>], parameter: &str) -> BTreeSet<String> {
     let mut carriers = BTreeSet::from([parameter.to_owned()]);
     loop {
+        let found: Vec<String> = nodes
+            .iter()
+            .filter_map(|node| alias_of(*node, &carriers))
+            .collect();
         let before = carriers.len();
-        let mut pending = vec![AstNode::Expression(body)];
-        while let Some(node) = pending.pop() {
-            if let Some(name) = alias_of(node, &carriers) {
-                let _ = carriers.insert(name);
-            }
-            node.for_each_child(|child| pending.push(child));
-        }
+        carriers.extend(found);
         if carriers.len() == before {
             return carriers;
         }
     }
 }
 
-/// Local `let name = helper` bindings, resolved to the helper or built-in they
-/// rename, so a call through one is judged by that function's own slots.
-fn renames(body: &Expr, known: &Known<'_>) -> HashMap<String, String> {
-    let mut renames = HashMap::new();
-    let mut pending = vec![AstNode::Expression(body)];
-    while let Some(node) = pending.pop() {
-        if let Some((name, target)) = renamed(node, &renames, known) {
-            drop(renames.insert(name, target));
-        }
-        node.for_each_child(|child| pending.push(child));
-    }
-    renames
-}
-
-/// `let name = target` naming a helper or built-in (or a rename of one).
+/// `let name = target` naming a helper or built-in (or a rename of one), so a
+/// call through it is judged by that function's own slots.
 fn renamed(
     node: AstNode<'_>,
     renames: &HashMap<String, String>,
@@ -192,15 +230,8 @@ fn mentions(expression: &Expr, carriers: &BTreeSet<String>) -> bool {
     !free.is_disjoint(carriers)
 }
 
-fn any_mentions<'a>(
-    mut values: impl Iterator<Item = &'a Expr>,
-    carriers: &BTreeSet<String>,
-) -> bool {
-    values.any(|value| mentions(value, carriers))
-}
-
 /// Whether `node` lets a carrier out of the helper's frame.
-fn is_sink(node: AstNode<'_>, scope: &Scope<'_>) -> bool {
+fn is_sink(node: AstNode<'_>, scope: &Scope, known: &Known<'_>) -> bool {
     match node {
         AstNode::Statement(
             Stmt::Let {
@@ -210,19 +241,21 @@ fn is_sink(node: AstNode<'_>, scope: &Scope<'_>) -> bool {
             }
             | Stmt::Assignment { value, .. },
         ) => mentions(value, &scope.carriers),
-        AstNode::Expression(expression) => expression_is_sink(expression, scope),
+        AstNode::Expression(expression) => expression_is_sink(expression, scope, known),
         AstNode::Statement(_) => false,
     }
 }
 
-fn expression_is_sink(expression: &Expr, scope: &Scope<'_>) -> bool {
+fn expression_is_sink(expression: &Expr, scope: &Scope, known: &Known<'_>) -> bool {
     match expression {
         Expr::Call {
             function,
             arguments,
             named_arguments,
-        } => call_is_sink(function, arguments, named_arguments, scope),
-        Expr::Pipe { left, right } => call_is_sink(right, std::slice::from_ref(left), &[], scope),
+        } => call_is_sink(function, arguments, named_arguments, scope, known),
+        Expr::Pipe { left, right } => {
+            call_is_sink(right, std::slice::from_ref(left), &[], scope, known)
+        }
         _ => releases(expression).any(|value| mentions(value, &scope.carriers)),
     }
 }
@@ -257,36 +290,48 @@ fn call_is_sink(
     function: &Expr,
     arguments: &[Expr],
     named: &[NamedArgument],
-    scope: &Scope<'_>,
+    scope: &Scope,
+    known: &Known<'_>,
 ) -> bool {
-    let (carriers, known) = (&scope.carriers, scope.known);
-    let Expr::Identifier(written) = function else {
-        return any_mentions(
-            arguments.iter().chain(named.iter().map(|n| &n.value)),
-            carriers,
-        );
-    };
-    let callee = scope.renames.get(written).unwrap_or(written);
-    let unseen = !known.helpers.contains_key(callee) && !known.builtins.contains(callee);
-    let opaque = unseen || known.externs.contains(callee);
-    let escaping = known.escaping.get(callee);
-    let escapes_at = |index: usize| {
-        opaque
-            || crate::builtins::is_c_callback_slot(callee, index)
-            || escaping.is_some_and(|params| params.contains_key(&index))
-    };
-    let positional = arguments
-        .iter()
-        .enumerate()
-        .any(|(index, a)| escapes_at(index) && mentions(a, carriers));
+    let callee = callee(function, scope);
     let parameters = known
         .helpers
         .get(callee)
-        .map_or(&[][..], |helper| helper.parameters.as_slice());
-    positional
-        || named.iter().any(|argument| {
-            let index = parameters.iter().position(|p| *p == argument.name);
-            (opaque || index.is_some_and(escapes_at)) && mentions(&argument.value, carriers)
+        .map_or(&[][..], |h| h.parameters.as_slice());
+    let by_name = named
+        .iter()
+        .map(|a| (parameters.iter().position(|p| *p == a.name), &a.value));
+    arguments
+        .iter()
+        .enumerate()
+        .map(|(index, a)| (Some(index), a))
+        .chain(by_name)
+        .any(|(index, argument)| {
+            releases_slot(callee, index, known) && mentions(argument, &scope.carriers)
+        })
+}
+
+/// The helper or built-in a call names, through local renames; "" otherwise.
+fn callee<'a>(function: &'a Expr, scope: &'a Scope) -> &'a str {
+    match function {
+        Expr::Identifier(written) => scope.renames.get(written).unwrap_or(written),
+        _ => "",
+    }
+}
+
+/// Whether `callee`'s parameter at `index` lets its argument out: the callee
+/// is opaque (extern, or neither a helper nor a built-in), the slot is a C
+/// callback, or the helper is already known to let that parameter escape.
+fn releases_slot(callee: &str, index: Option<usize>, known: &Known<'_>) -> bool {
+    let opaque = known.externs.contains(callee)
+        || !known.helpers.contains_key(callee) && !known.builtins.contains(callee);
+    opaque
+        || index.is_some_and(|index| {
+            crate::builtins::is_c_callback_slot(callee, index)
+                || known
+                    .escaping
+                    .get(callee)
+                    .is_some_and(|params| params.contains_key(&index))
         })
 }
 
@@ -300,46 +345,25 @@ impl Checker {
         named: &[NamedArgument],
         env: &TypeEnv,
     ) {
-        let Some(params) = callee
-            .and_then(|name| self.escaping_params.get(name))
-            .cloned()
-        else {
-            return;
-        };
         let callee = callee.unwrap_or_default();
-        for (index, parameter) in &params {
-            let argument = arguments
-                .get(*index)
-                .or_else(|| named_value(named, parameter));
-            if let Some(argument) = argument {
-                self.reject_escaping_argument(callee, parameter, argument, env);
+        for (index, parameter) in self
+            .escaping_params
+            .get(callee)
+            .cloned()
+            .unwrap_or_default()
+        {
+            let by_name = || named.iter().find(|a| a.name == parameter).map(|a| &a.value);
+            let carried = arguments
+                .get(index)
+                .or_else(by_name)
+                .and_then(|a| self.value_carries_capability(a, env));
+            if let Some((capability, site)) = carried {
+                self.errors.push(TypeError::new(format!(
+                    "`{callee}` lets its parameter `{parameter}` outlive the call (it performs, sends, spawns, stores or hands it to C), so `{capability}`, a capability, would escape its `handle`. Use `{capability}` inside the `handle`, or pass `{callee}` a value without it."
+                )).with_pos(site.or(self.expr_position)));
             }
         }
     }
-
-    fn reject_escaping_argument(
-        &mut self,
-        callee: &str,
-        parameter: &str,
-        argument: &Expr,
-        env: &TypeEnv,
-    ) {
-        if let Some((capability, site)) = self.value_carries_capability(argument, env) {
-            self.errors.push(
-                TypeError::new(format!(
-                    "`{callee}` lets its parameter `{parameter}` outlive the call (it performs, sends, spawns, stores or hands it to C), so `{capability}`, a capability, would escape its `handle`. Use `{capability}` inside the `handle`, or pass `{callee}` a value without it."
-                ))
-                .with_pos(site.or(self.expr_position)),
-            );
-        }
-    }
-}
-
-fn named_value<'a>(named: &'a [NamedArgument], parameter: &str) -> Option<&'a Expr> {
-    named
-        .iter()
-        .find(|argument| argument.name == parameter)
-        .map(|argument| &argument.value)
 }
 
 #[cfg(test)]

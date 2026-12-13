@@ -132,13 +132,21 @@ fn helpers_that_only_call_or_inline_the_parameter_keep_accepting_capabilities() 
 
 #[test]
 fn the_analysis_names_exactly_the_escaping_slots_and_reaches_a_fixpoint() {
-    let source = format!("{LOG}{STASH}fn relay(f: fn() -> Unit) !Stash = perform Stash.put(f)\nfn mixed(a: fn() -> Unit, b: fn() -> Unit, c: int) !Stash = {{\n    a()\n    relay(b)\n}}\nfn far(x: fn() -> Unit, y: fn() -> Unit) !Stash = mixed(y, x, 1)\nfn named(p: fn() -> Unit) !Stash = mixed(a: p, b: fn() => print(\"\"), c: 2)\nfn apply(f: fn() -> Unit) = f()\nfn main() = print(\"m\")\n");
-    let program = parses(Flavor::Default, &source);
-    let escaping = escaping_params(
-        &program.statements,
-        &HashSet::new(),
-        &HashSet::from(["print".to_owned()]),
+    let helpers = "fn relay(f: fn() -> Unit) !Stash = perform Stash.put(f)\nfn mixed(a: fn() -> Unit, b: fn() -> Unit, c: int) !Stash = {\n    a()\n    relay(b)\n}\nfn far(x: fn() -> Unit, y: fn() -> Unit) !Stash = mixed(y, x, 1)\nfn named(p: fn() -> Unit) !Stash = mixed(a: p, b: fn() => print(\"\"), c: 2)\nfn apply(f: fn() -> Unit) = f()\n";
+    let analyse = |source: &str| {
+        let program = parses(Flavor::Default, source);
+        escaping_params(
+            &program.statements,
+            &HashSet::new(),
+            &HashSet::from(["print".to_owned()]),
+        )
+    };
+    let source = format!("{LOG}{STASH}{helpers}fn main() = print(\"m\")\n");
+    assert!(
+        analyse(&source).is_empty(),
+        "no capability bound, so the pass is skipped"
     );
+    let escaping = analyse(&region(helpers, "apply(fn() => perform cap.write(\"m\"))"));
     let slots = |name: &str| -> Vec<(usize, String)> {
         escaping.get(name).map_or_else(Vec::new, |m| {
             m.iter().map(|(i, p)| (*i, p.clone())).collect()
