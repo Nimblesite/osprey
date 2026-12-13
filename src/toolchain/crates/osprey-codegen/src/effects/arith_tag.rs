@@ -407,11 +407,15 @@ fn call_arith_tag_callee(
         }
     }
     cg.start_block(&ok);
-    Some(if ret_ty == "void" {
+    let out = if ret_ty == "void" {
         String::new()
     } else {
         cg.emit_reg(format!("extractvalue {pair_ty} {pair}, 0"))
-    })
+    };
+    if cg.abort_mod.wasm_abort_target_global {
+        cg.abort.wasm_clear_at = Some(cg.emission_position());
+    }
+    Some(out)
 }
 
 fn emit_arith_fault_by_tag(cg: &mut Codegen, tag: &str) {
@@ -488,10 +492,9 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     cg.mark_last_function_cold();
 }
 
-/// Declared LLVM return spelling of a top-level user function before its body is lowered.
 pub(crate) fn declared_user_ret_spelling(cg: &Codegen, name: &str) -> String {
-    if let Some(inner) = cg.fn_ret_result_inner(name) {
-        return Value::result(String::new(), inner).llvm_ty();
-    }
-    cg.fn_ret_spelling(name)
+    cg.fn_ret_result_inner(name).map_or_else(
+        || cg.fn_ret_spelling(name),
+        |i| Value::result(String::new(), i).llvm_ty(),
+    )
 }

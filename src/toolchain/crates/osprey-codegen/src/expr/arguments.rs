@@ -175,8 +175,10 @@ fn call_with_values_tail(
     {
         return crate::arithmetic::remainder(cg, left.clone(), right.clone());
     }
-    if abi == crate::effects::FnAbortAbi::WasmGlobal
-        && !is_tail
+    if matches!(
+        abi,
+        crate::effects::FnAbortAbi::WasmGlobal | crate::effects::FnAbortAbi::ArithTag
+    ) && !is_tail
         && let Some(value) = crate::effects::wasm_primitive::call(cg, name, &coerced)?
     {
         return Ok(value);
