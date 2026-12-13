@@ -177,7 +177,9 @@ define check_ci_source
 		echo 'CI approval requires a clean checkout of the starting commit' >&2; exit 1; }
 endef
 
-## ci: dependency audit + lint + test + build + hawk + the bank, docs and inbox suites (full CI simulation)
+## ci: dependency audit + lint + test + build + hawk + the bank and docs suites (full CI simulation)
+##     CIRCUIT BREAKER (#561, critical): the Osprey Native web bank, inbox and bank-app canaries are out
+##     until #561 closes; put them back here then.
 ci: _invalidate_ci_stamp
 	$(MAKE) audit
 	$(MAKE) _ci-contracts
