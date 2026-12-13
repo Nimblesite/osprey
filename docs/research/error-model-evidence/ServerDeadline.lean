@@ -173,6 +173,26 @@ theorem awaited_timed_worker_bounded {quantum t left m : Nat} {last : World}
     last.phase = .done .deadlineExceeded ∧ last.clock ≤ t + ((C + 2) + m + K + K) * quantum :=
   ⟨service_finishes run expired rfl (fuel_at_most inBudget), service_elapsed run⟩
 
+/-- A run served within `q` per step is served within any larger `Q`: the
+    service bound may take `Q` as the longest single blocking call (an
+    `extern` is one step), and every faster call still meets it. -/
+theorem service_widen {q Q n : Nat} {w last : World} (wider : q ≤ Q)
+    (run : ServiceRun K C d q w n last) : ServiceRun K C d Q w n last := by
+  induction run with
+  | stop => exact .stop
+  | done finished => exact .done finished
+  | step tick within step _ ih =>
+    exact .step tick (Nat.le_trans within (Nat.add_le_add_left wider _)) step ih
+
+/-- The 503 wall-clock bound with blocking calls: if each step, including its
+    longest blocking call, is served within `q ≤ Q`, an expired request's
+    worker is done by the deadline exit within the step budget times `Q`. -/
+theorem expired_request_within_blocking_bound {q Q t left m : Nat} {last : World}
+    (wider : q ≤ Q) (inBudget : left ≤ K) (expired : d ≤ t)
+    (run : ServiceRun K C d q ⟨t, .running true left, m⟩ ((C + 2) + m + K + K) last) :
+    last.phase = .done .deadlineExceeded ∧ last.clock ≤ t + ((C + 2) + m + K + K) * Q :=
+  awaited_timed_worker_bounded inBudget expired (service_widen wider run)
+
 /-- The two responses differ: a 503 is never mistaken for the handler's answer. -/
 theorem unavailable_is_not_handler : answer .deadlineExceeded ≠ answer .returned :=
   fun same => nomatch same

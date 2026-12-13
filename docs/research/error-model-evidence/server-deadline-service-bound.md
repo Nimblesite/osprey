@@ -27,7 +27,7 @@ This makes `quantum` in `ServiceRun` an explicit, per-call fact instead of an as
 
 ## Evidence still owed before the vote
 
-1. A Lean corollary that instantiates `ServiceRun` with `quantum := Q_call` for the bounded built-ins, checked on the GC, ARC and Wasm kernels like the existing 10 theorems.
+1. ~~A Lean corollary~~ Done: `service_widen` (a run served within `q` per step is served within any `Q ≥ q`) and `expired_request_within_blocking_bound` (the 503 arrives within the step budget × `Q`) are in `ServerDeadline.lean`. Osprey's GC, ARC and Wasm proof kernels check all 13 theorems in that file with no axioms. `GpuTryProofs` timed out in the full replay; that file is another agent's uncommitted work.
 2. Runtime tests on GC, ARC and Wasm:
    - a `div` handler that only sleeps or polls answers 503 within `deadline + Q`;
    - an extern `usleep(500 ms)` handler answers 503 after the call returns (about 500 ms), never earlier, and runs its cleanup once;
