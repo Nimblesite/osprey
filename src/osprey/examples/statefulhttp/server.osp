@@ -60,7 +60,7 @@ fn badge(method) = match method {
 
 // A bar of N filled blocks (capped) — a live gauge of how many tasks exist.
 fn blocks(i, n) = match i < n {
-    true  => "▰" + blocks(inc(i), n)
+    true  => "▰" + blocks(satAdd(i, 1), n)
     false => ""
 }
 fn gauge(n) = c256("213", blocks(0, mn(n, 28)))
