@@ -133,6 +133,7 @@ MODULES = [
     ("MultiDeferredAndUseProofs", True),
     ("Positivity", True),
     ("ServerDeadline", True),
+    ("LogicalTurn", True),
     ("LiteralCopyProofs", True),
     ("KnotProofs", True),
 ]
@@ -606,6 +607,10 @@ mutant_cases = (
     + [(multi_use_txt, *m) for m in multi_use_mutants]
     + [(positivity_txt, *m) for m in positivity_mutants]
     + [(server_txt, *m) for m in server_mutants]
+    + [((here / "LogicalTurn.lean").read_text(), "turn-admits-foreign-owner",
+        "then some (owner, depth + 1) else none",
+        "then some (owner, depth + 1) else some (caller, 0)",
+        "independent_waits", "an independent caller overwrites a held turn")]
     + [((here / "Draft7AdversarialProofs.lean").read_text(), "capability-drops-forwarding",
         "  marked candidate || (forwards candidate downstream && marked downstream)",
         "  marked candidate",
