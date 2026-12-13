@@ -183,18 +183,24 @@ test('the coverage gate only compares collected reports and never builds or test
   assert.match(coverageJob, /^    runs-on: ubuntu-latest$/m)
 })
 
-test('failed coverage producers block CI while complete Rust coverage remains visible', () => {
-  assert.match(coverageJob, /name: Require successful coverage producers[^\n]*\n\s+id: producers/)
+test('failed coverage producers block CI while independent coverage remains visible', () => {
+  assert.match(coverageJob, /name: Require successful coverage producers\b/)
   assert.match(coverageJob, /if \[ -n "\$failed" \]; then echo "\$failed"; exit 1; fi/)
   assert.match(rustJob, /name: Recover Rust coverage after a test failure\n\s+id: recover-rust-coverage\n\s+if: \$\{\{ failure\(\) && steps\.rust-tests\.outcome == 'failure' \}\}/)
   assert.match(rustJob, /name: Upload Rust coverage\n\s+if: .*steps\.recover-rust-coverage\.outcome == 'success'/)
   assert.match(coverageJob, /id: download-rust\n\s+if: \$\{\{ !cancelled\(\) \}\}/)
   assert.match(coverageJob, /id: merge-rust\n\s+if: .*steps\.download-rust\.outcome == 'success'/)
   assert.match(coverageJob, /name: Rust per-crate thresholds\n\s+if: .*steps\.merge-rust\.outcome == 'success'/)
-  for (const gate of ['VS Code extension thresholds', 'Package thresholds', 'C runtime thresholds', '"@osprey/ferroui threshold"']) {
-    assert.ok(coverageJob.includes(`- name: ${gate}\n        if: \${{ !cancelled() && steps.producers.outcome == 'success' }}`))
+  for (const [gate, report, producers] of [
+    ['VS Code extension thresholds', 'extension-report', ['test-extension']],
+    ['Package thresholds', 'package-report', ['test-packages']],
+    ['C runtime thresholds', 'c-runtime-report', ['test-c-runtime']],
+    ['"@osprey/ferroui threshold"', 'ferroui-report', ['test-ferroui-linux', 'test-ferroui-macos']],
+  ]) {
+    const needs = producers.map((producer) => `needs.${producer}.result == 'success'`).join(' && ')
+    assert.ok(coverageJob.includes(`id: ${report}\n        if: \${{ !cancelled() && ${needs} }}`), report)
+    assert.ok(coverageJob.includes(`- name: ${gate}\n        if: \${{ !cancelled() && steps.${report}.outcome == 'success' }}`), gate)
   }
-  assert.equal([...coverageJob.matchAll(/uses: actions\/download-artifact@v8\n\s+if: \$\{\{ !cancelled\(\) && steps\.producers\.outcome == 'success' \}\}/g)].length, 4)
 })
 
 // [REPO-SPLIT-CANARY] Each split repository's app gets two smoke journeys on each platform; its full suite runs in its CI.

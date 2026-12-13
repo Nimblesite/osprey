@@ -1635,7 +1635,6 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Require successful coverage producers
-        id: producers
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
@@ -1657,23 +1656,27 @@ jobs:
           python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: extension-report
+        if: ${{ !cancelled() && needs.test-extension.result == 'success' }}
         with:
           name: coverage-extension
           path: src/toolchain/vscode-extension/coverage/
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: package-report
+        if: ${{ !cancelled() && needs.test-packages.result == 'success' }}
         with:
           name: coverage-packages
           path: target/coverage/packages/
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: c-runtime-report
+        if: ${{ !cancelled() && needs.test-c-runtime.result == 'success' }}
         with:
           name: coverage-c-runtime
           path: src/toolchain/compiler/bin/cov/
 
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: ferroui-report
+        if: ${{ !cancelled() && needs.test-ferroui-linux.result == 'success' && needs.test-ferroui-macos.result == 'success' }}
         with:
           # One directory per OS: both runs write headless-gc.json, so merging them would clobber one.
           pattern: coverage-ferroui-*
@@ -1684,19 +1687,19 @@ jobs:
         run: make _coverage_check_rust
 
       - name: VS Code extension thresholds
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.extension-report.outcome == 'success' }}
         run: make _coverage_check_vscode_extension
 
       - name: Package thresholds
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.package-report.outcome == 'success' }}
         run: make _coverage_check_packages
 
       - name: C runtime thresholds
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.c-runtime-report.outcome == 'success' }}
         run: make _coverage_check_c_runtime
 
       - name: "@osprey/ferroui threshold"
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ferroui-report.outcome == 'success' }}
         run: make _coverage_check_ferroui
 
       - name: Upload combined coverage
