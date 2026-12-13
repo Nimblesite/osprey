@@ -77,7 +77,7 @@ def execute(argv, repo, published_at) -> Result[str, str]:
     `published_at` the fallback for --published-at.
 
     # Examples
-    ```osprey
+    ```osprey native
     match attempt(lambda: execute(["render"], "acme/app", "2026-01-01T00:00:00Z")):
         case Success(value=result):
             print(result)
