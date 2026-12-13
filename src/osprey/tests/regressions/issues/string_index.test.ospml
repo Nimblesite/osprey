@@ -1,0 +1,13 @@
+(** #506: The ML twin of string_index.test.osp. `s[i]` on a string passed --check
+    but codegen refused it. Postfix indexing reads one byte as a string,
+    `Result<string, string>` [SYNTAX-INDEX]: an index before the start or past
+    the end is a Failure, never a crash. *)
+
+word = "abc"
+two = 2
+
+letter (s, i) = match s[i]
+    Success value => value
+    Failure why => "(${why})"
+
+print "first ${word[0]} middle ${word[1]} last ${word[two]} past ${word[3]} negative ${word[-1]} empty ${""[0]} param ${letter ("xyz", 2)} missing ${letter ("xyz", 9)}"

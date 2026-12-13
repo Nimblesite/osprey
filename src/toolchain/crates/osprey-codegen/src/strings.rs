@@ -352,6 +352,19 @@ fn substring(cg: &mut Codegen, args: &[Expr], _named: &[NamedArgument]) -> Resul
     owned_nullable_str(cg, &ptr, "substring: index out of range")
 }
 
+/// `s[i]` — byte `i` of `s` as a one-byte string, [BUILTIN-STRING-SUBSTRING]'s
+/// `substring(s, i, i + 1)`: `Result<string, string>`, Failure outside the string.
+pub(crate) fn byte_string_at(cg: &mut Codegen, s: &Value, index: &Value) -> Result<Value> {
+    let end = cg.emit_reg(format!("add i64 {}, 1", index.operand));
+    let ptr = cg.call(
+        "i8*",
+        "osp_string_substring",
+        "i8*, i64, i64",
+        &[&s.operand, &index.operand, &end],
+    );
+    owned_nullable_str(cg, &ptr, "string index out of range")
+}
+
 /// A fallible string transform returning a runtime `char*` that is NULL on
 /// failure, wrapped into `Result<string, _>` with `errmsg` as the Error reason.
 /// `argtys` lists each argument's LLVM type in order.

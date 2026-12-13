@@ -321,8 +321,8 @@ pub(crate) fn settled_list(cg: &mut Codegen, v: Value) -> Value {
     v
 }
 
-/// `target[index]` — flat list-literal access (bounds-checked `Result<T, _>`) or
-/// runtime-map lookup.
+/// `target[index]` — flat list-literal access (bounds-checked `Result<T, _>`),
+/// runtime list or map lookup, or one byte of a string.
 pub(crate) fn gen_index(cg: &mut Codegen, target: &Expr, index: &Expr) -> Result<Value> {
     let tv = gen_expr(cg, target)?;
     crate::arc::guard_cell_before_effect(cg, target, &tv, &[index]);
@@ -350,6 +350,12 @@ pub(crate) fn gen_index(cg: &mut Codegen, target: &Expr, index: &Expr) -> Result
     {
         let index = crate::conv::as_i64(cg, iv)?;
         return crate::collections::runtime_list_get(cg, &tv, &index);
+    }
+
+    // A string reads one byte as a string ([SYNTAX-INDEX], #506).
+    if tv.ty == LType::Str {
+        let index = crate::conv::as_i64(cg, iv)?;
+        return crate::strings::byte_string_at(cg, &tv, &index);
     }
 
     let (elem, elem_owner) = lit_elem(tv.osp_ty.as_deref())

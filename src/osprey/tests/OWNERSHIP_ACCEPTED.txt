@@ -162,6 +162,8 @@ regressions/issues/map_and_list_element_types.test.osp
 regressions/issues/reperform_reaches_outer_handler.test.ospml
 regressions/issues/self_tail_recursion_constant_stack.test.osp
 regressions/issues/self_tail_recursion_constant_stack.test.ospml
+regressions/issues/string_index.test.osp
+regressions/issues/string_index.test.ospml
 regressions/issues/string_interpolation_concat_parts.test.osp
 regressions/issues/unannotated_record_string_payload.test.ts
 regressions/ownership/inherited_handler_env.test.osp

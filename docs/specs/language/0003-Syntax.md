@@ -264,7 +264,7 @@ is [FLAVOR-ML-GENERICS](0024-MLFlavorSyntax.md#generics-flavor-ml-generics).
 
 ## Indexing
 
-Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)), `Result<V, string>` for maps, and `Result<string, string>` for strings (proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `list_index_is_structured_string_and_map_are_text`).
+Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)), `Result<V, string>` for maps, and `Result<string, string>` for strings (proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `list_index_is_structured_string_and_map_are_text`). A string index counts bytes, like [BUILTIN-STRING-SUBSTRING](../runtime/0012-Built-InFunctions.md#substrings-string-start-int-end-int---resultstring-string--builtin-string-substring): `s[i]` is `substring(s, i, i + 1)`, byte `i` as a one-byte string, and an index before the start or past the end is `Failure("string index out of range")` ([`string_index.test.osp`](../../../src/osprey/tests/regressions/issues/string_index.test.osp), #506).
 
 ```osprey
 match values[0] {
