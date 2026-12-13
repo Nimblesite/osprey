@@ -51,7 +51,7 @@ use provenance::{
 mod patterns;
 use patterns::bind_pattern;
 mod solver;
-use solver::{clear_verdicts, converge, file_scope_env, full_application};
+use solver::{converge, file_scope_env, full_application};
 mod specialize;
 use specialize::{specialize_argument, specialize_summary, specialize_value};
 mod check;

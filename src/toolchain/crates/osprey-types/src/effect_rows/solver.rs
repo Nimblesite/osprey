@@ -1,7 +1,7 @@
 //! Effect row solver.
 use super::{
-    map_parameter_use_values, map_projection_values, Analyzer, BTreeSet, Callable, CallableEnv,
-    Expr, Function, HashMap, Index, Instances, Stmt, Summary, Value,
+    Analyzer, BTreeSet, Callable, CallableEnv, Expr, Function, HashMap, Index, Instances, Stmt,
+    Summary, Value,
 };
 
 /// Advance one function's inferred row and return provenance by a single
@@ -250,17 +250,17 @@ pub(super) fn initial_rows(index: &Index<'_>) -> Vec<Summary> {
 
 pub(super) fn converge(
     index: &Index<'_>,
+    callees: &super::recursion::Callees,
     instances: &Instances,
     statements: &[Stmt],
     rows: &mut Vec<Summary>,
     returns: &mut Vec<Option<Value>>,
 ) {
-    let callees = super::recursion::Callees::of(index);
     let solve = Solve {
         index,
         instances,
         statements,
-        callees: &callees,
+        callees,
     };
     let mut history = ReturnHistory::new(callees.recursive());
     let mut reads = super::worklist::Inputs::new(index.functions.len());
@@ -442,44 +442,6 @@ pub(super) fn is_parameter_annotation(statement: &Stmt) -> bool {
         value: Expr::Identifier(bound),
         ..
     } if name == bound)
-}
-
-pub(super) fn clear_verdicts(rows: &mut [Summary], returns: &mut [Option<Value>]) {
-    rows.iter_mut().for_each(clear_summary_verdicts);
-    returns.iter_mut().flatten().for_each(clear_value_verdicts);
-}
-
-pub(super) fn clear_summary_verdicts(summary: &mut Summary) {
-    summary.unresolved_dynamic_call = false;
-    summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
-        .into_iter()
-        .map(|mut use_| {
-            map_parameter_use_values(&mut use_, clear_value_verdicts);
-            use_
-        })
-        .collect();
-}
-
-pub(super) fn clear_value_verdicts(value: &mut Value) {
-    if let Some(Callable::Alternatives(choices)) = &mut value.callable {
-        super::provenance::map_alternatives(choices, clear_value_verdicts);
-    }
-    clear_summary_verdicts(&mut value.deferred);
-    // `Callable::Unknown` is deliberately left in place: it is the SHAPE that
-    // makes an invocation unresolvable, so the next sweep raises the verdict
-    // again wherever the callable is actually called.
-    if let Some(Callable::Known(known)) = &mut value.callable {
-        clear_summary_verdicts(&mut known.summary);
-        if let Some(returned) = &mut known.returned {
-            clear_value_verdicts(returned);
-        }
-    }
-    if let Some(Callable::Parameter { projection, .. }) = &mut value.callable {
-        map_projection_values(projection, clear_value_verdicts);
-    }
-    value
-        .container_children_mut()
-        .for_each(clear_value_verdicts);
 }
 
 #[cfg(test)]

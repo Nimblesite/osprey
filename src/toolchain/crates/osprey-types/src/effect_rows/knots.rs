@@ -11,41 +11,29 @@
 use super::{BTreeSet, Callable, Expr, Stmt, Value};
 use osprey_ast::{freevars::free_idents, AstNode, Program};
 
-/// The cells some assignment writes a lambda into, by name.
-pub(super) fn knot_cells(program: &Program) -> BTreeSet<String> {
-    let mut cells = BTreeSet::new();
+/// Collect both `(knot_cells, opaque_cells)` in one AST walk:
+/// - `knot_cells`: cells some assignment writes a lambda into.
+/// - `opaque_cells`: cells some assignment gives anything other than a
+///   non-performing lambda.
+pub(super) fn assigned_cells(program: &Program) -> (BTreeSet<String>, BTreeSet<String>) {
+    let mut knot = BTreeSet::new();
+    let mut opaque = BTreeSet::new();
     for statement in &program.statements {
-        visit(AstNode::Statement(statement), &mut cells);
+        visit_assigned(AstNode::Statement(statement), &mut knot, &mut opaque);
     }
-    cells
+    (knot, opaque)
 }
 
-fn visit(node: AstNode<'_>, cells: &mut BTreeSet<String>) {
-    if let AstNode::Statement(Stmt::Assignment { name, value, .. }) = node
-        && builds_lambda(AstNode::Expression(value))
-    {
-        let _ = cells.insert(name.clone());
+fn visit_assigned(node: AstNode<'_>, knot: &mut BTreeSet<String>, opaque: &mut BTreeSet<String>) {
+    if let AstNode::Statement(Stmt::Assignment { name, value, .. }) = node {
+        if builds_lambda(AstNode::Expression(value)) {
+            let _ = knot.insert(name.clone());
+        }
+        if !is_plain_lambda(value) {
+            let _ = opaque.insert(name.clone());
+        }
     }
-    node.for_each_child(|child| visit(child, cells));
-}
-
-/// The cells some assignment gives a value whose calls the checker cannot
-/// follow back to the cell: anything but a lambda that performs nothing.
-pub(super) fn opaque_cells(program: &Program) -> BTreeSet<String> {
-    let mut cells = BTreeSet::new();
-    for statement in &program.statements {
-        visit_opaque(AstNode::Statement(statement), &mut cells);
-    }
-    cells
-}
-
-fn visit_opaque(node: AstNode<'_>, cells: &mut BTreeSet<String>) {
-    if let AstNode::Statement(Stmt::Assignment { name, value, .. }) = node
-        && !is_plain_lambda(value)
-    {
-        let _ = cells.insert(name.clone());
-    }
-    node.for_each_child(|child| visit_opaque(child, cells));
+    node.for_each_child(|child| visit_assigned(child, knot, opaque));
 }
 
 fn is_plain_lambda(value: &Expr) -> bool {
@@ -57,7 +45,11 @@ fn performs(node: AstNode<'_>) -> bool {
         return true;
     }
     let mut found = false;
-    node.for_each_child(|child| found |= performs(child));
+    node.for_each_child(|child| {
+        if !found {
+            found = performs(child);
+        }
+    });
     found
 }
 
@@ -66,7 +58,11 @@ fn builds_lambda(node: AstNode<'_>) -> bool {
         return true;
     }
     let mut found = false;
-    node.for_each_child(|child| found |= builds_lambda(child));
+    node.for_each_child(|child| {
+        if !found {
+            found = builds_lambda(child);
+        }
+    });
     found
 }
 

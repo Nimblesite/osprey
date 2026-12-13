@@ -1,11 +1,10 @@
 //! A sweep re-analyses exactly the functions whose inputs moved.
 use super::{affected, invalidate_scope, record_read, recording, scope_recording};
+use crate::effect_rows::check::clear_verdicts;
 use crate::effect_rows::expr_args::{assert_metadata_written, assert_model_metadata_matches};
 use crate::effect_rows::field_rows::tests::analyzer as empty_analyzer;
 use crate::effect_rows::recursion::Callees;
-use crate::effect_rows::solver::{
-    advance_function, clear_verdicts, converge, file_scope_env, ReturnHistory,
-};
+use crate::effect_rows::solver::{advance_function, converge, file_scope_env, ReturnHistory};
 use crate::effect_rows::{
     Analyzer, Callable, CallableEnv, Index, Instances, Requirement, Summary, Value,
 };
@@ -164,7 +163,7 @@ fn model(
         vec![None; count],
     );
     pass(index, instances, statements, &mut state);
-    clear_verdicts(&mut state.0, &mut state.1);
+    let _ = clear_verdicts(&mut state.0, &mut state.1);
     pass(index, instances, statements, &mut state);
     state
 }
@@ -175,7 +174,15 @@ fn worklist_pass(
     statements: &[Stmt],
     state: &mut SolverState,
 ) {
-    converge(index, instances, statements, &mut state.0, &mut state.1);
+    let callees = Callees::of(index);
+    converge(
+        index,
+        &callees,
+        instances,
+        statements,
+        &mut state.0,
+        &mut state.1,
+    );
 }
 
 // Keep the old all-function Jacobi schedule as the independent reference;
@@ -428,6 +435,38 @@ fn worklist_matches_full_sweeps_for_mutually_recursive_callback_records() {
     compare_models(
         &format!("{ALIAS_PROGRAM}{payload}"),
         assert_callback_payload,
+    );
+}
+
+#[test]
+fn clean_program_skips_redundant_second_sweep_while_recursive_currying_still_resweeps() {
+    use crate::effect_rows::solver::BODY_MODELS;
+    use std::fmt::Write as _;
+
+    let mut clean = String::new();
+    for i in 0..20 {
+        writeln!(clean, "fn p{i}(x: int) -> int = x").expect("write to string");
+    }
+    clean.push_str("fn entry() = p0(1)\n");
+    let parsed = osprey_syntax::parse_program(&clean);
+    BODY_MODELS.set(0);
+    assert_eq!(crate::check_program(&parsed.program), Vec::new());
+    let clean_models = BODY_MODELS.get();
+    assert_eq!(
+        clean_models, 42,
+        "a clean 21-function program must skip Sweep 2 (42 models instead of 63), got {clean_models}"
+    );
+
+    // Recursive curried function: Sweep 1 sees transient unresolved_dynamic_call on self-call,
+    // so clear_verdicts must return true and trigger Sweep 2 to discharge the spurious verdict.
+    let curried = "fn step(n) !div = match n <= 0 { true => fn(x) => x  false => fn(x) => step(wrapSub(n, 1))(x) }\n\
+                   fn run() !div = step(3)(42)\n";
+    let parsed_curried = osprey_syntax::parse_program(curried);
+    let curried_errors = crate::check_program(&parsed_curried.program);
+    assert_eq!(
+        curried_errors,
+        Vec::new(),
+        "recursive curried function must keep zero errors after Sweep 2 clears transient verdict"
     );
 }
 

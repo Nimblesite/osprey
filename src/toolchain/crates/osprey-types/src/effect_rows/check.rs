@@ -1,10 +1,11 @@
 //! Effect row check.
 use super::reports::{CheckedEffects, LibraryExports};
 use super::{
-    anchor_since, clear_verdicts, converge, entry_errors, file_scope_env, full_application,
-    requirement_name, specialize_argument, validate_arithmetic_initializers, validate_handler_arms,
-    validate_statement_handlers, Analyzer, BTreeSet, CallableEnv, Expr, Function, Index, Instances,
-    Position, Program, Summary, TypeError,
+    anchor_since, converge, entry_errors, file_scope_env, full_application,
+    map_parameter_use_values, map_projection_values, requirement_name, specialize_argument,
+    validate_arithmetic_initializers, validate_handler_arms, validate_statement_handlers, Analyzer,
+    BTreeSet, Callable, CallableEnv, Expr, Function, Index, Instances, Position, Program, Summary,
+    TypeError, Value,
 };
 
 /// Check inferred rows and entry discharge. Implements
@@ -51,8 +52,9 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     let mut index = Index::collect(program);
     let callees = super::recursion::Callees::of(&index);
     index.diverging = super::termination::diverging(&index, &callees, instances);
-    index.knot_cells = super::knots::knot_cells(program);
-    index.opaque_cells = super::knots::opaque_cells(program);
+    let (knot_cells, opaque_cells) = super::knots::assigned_cells(program);
+    index.knot_cells = knot_cells;
+    index.opaque_cells = opaque_cells;
     for function in &mut index.functions {
         let entries = function.position.and_then(|position| {
             instances
@@ -109,22 +111,31 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     // converged provenance. Nothing genuine is lost: every verdict is
     // recomputed from the body, from a stored `Callable::Unknown`, or from a
     // callee whose own verdict the second sweep raises first and propagates.
+    // Re-sweep only when the first sweep actually raised a dynamic-call verdict
+    // or a deferred error. Otherwise `clear_verdicts` leaves every row and
+    // return bit-for-bit unchanged at the converged fixed point, so a second
+    // sweep would repeat identical work for identical output.
     converge(
         &index,
+        &callees,
         instances,
         &program.statements,
         &mut rows,
         &mut returns,
     );
-    clear_verdicts(&mut rows, &mut returns);
-    index.deferred_errors.borrow_mut().clear();
-    converge(
-        &index,
-        instances,
-        &program.statements,
-        &mut rows,
-        &mut returns,
-    );
+    let cleared = clear_verdicts(&mut rows, &mut returns);
+    let had_deferred = !index.deferred_errors.borrow().is_empty();
+    if cleared || had_deferred {
+        index.deferred_errors.borrow_mut().clear();
+        converge(
+            &index,
+            &callees,
+            instances,
+            &program.statements,
+            &mut rows,
+            &mut returns,
+        );
+    }
 
     let analyzer = Analyzer {
         index: &index,
@@ -327,4 +338,55 @@ fn body_rows(analyzer: &Analyzer<'_>, function: &Function<'_>) -> Vec<(Option<Po
             .map(|value| (*position, analyzer.expression(value, &function.scope, &env))),
     );
     rows
+}
+
+pub(super) fn clear_verdicts(rows: &mut [Summary], returns: &mut [Option<Value>]) -> bool {
+    let rows_cleared = rows
+        .iter_mut()
+        .fold(false, |acc, summary| acc | clear_summary_verdicts(summary));
+    let returns_cleared = returns
+        .iter_mut()
+        .flatten()
+        .fold(false, |acc, value| acc | clear_value_verdicts(value));
+    rows_cleared || returns_cleared
+}
+
+fn clear_summary_verdicts(summary: &mut Summary) -> bool {
+    let mut cleared = std::mem::replace(&mut summary.unresolved_dynamic_call, false);
+    if !summary.parameter_uses.is_empty() {
+        summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
+            .into_iter()
+            .map(|mut use_| {
+                map_parameter_use_values(&mut use_, |value| {
+                    cleared |= clear_value_verdicts(value);
+                });
+                use_
+            })
+            .collect();
+    }
+    cleared
+}
+
+fn clear_value_verdicts(value: &mut Value) -> bool {
+    let mut cleared = clear_summary_verdicts(&mut value.deferred);
+    // Keep `Callable::Unknown` intact so the second sweep re-derives real verdicts.
+    match &mut value.callable {
+        Some(Callable::Alternatives(choices)) => {
+            super::provenance::map_alternatives(choices, |v| cleared |= clear_value_verdicts(v));
+        }
+        Some(Callable::Known(known)) => {
+            cleared |= clear_summary_verdicts(&mut known.summary);
+            if let Some(returned) = &mut known.returned {
+                cleared |= clear_value_verdicts(returned);
+            }
+        }
+        Some(Callable::Parameter { projection, .. }) => {
+            map_projection_values(projection, |v| cleared |= clear_value_verdicts(v));
+        }
+        Some(Callable::Unknown) | None => {}
+    }
+    value
+        .container_children_mut()
+        .for_each(|v| cleared |= clear_value_verdicts(v));
+    cleared
 }
