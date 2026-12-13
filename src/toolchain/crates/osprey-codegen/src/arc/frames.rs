@@ -122,20 +122,38 @@ pub(crate) fn release_frames_from(cg: &mut Codegen, start_depth: usize) {
     }
 }
 
-/// Release every hoisted spill slot in `start..end` (newest first), null-checked
-/// and re-nulled. Used on local `try` fault exits to drop every allocation made
-/// inside the `try` body regardless of inner block nesting [GC-ARC-PERCEUS].
+/// Release every hoisted spill slot in `start..end` (newest first), straight-line
+/// and re-nulled. Used on abort and local `try` fault exits (never tail-call
+/// exits), where `osp_release(null)` / `osp_ownership_free(null)` is already a
+/// no-op. Under tracing GC, drops the no-op load/release while keeping the
+/// `store null` so conservative stack scanning never retains dead roots across
+/// caught `try` exits [GC-ARC-PERCEUS].
 pub(crate) fn release_slot_range(cg: &mut Codegen, start: usize, end: usize) {
-    let slots: Vec<String> = (start..end)
-        .rev()
-        .map(|index| format!("%arc.s{index}"))
-        .collect();
-    release_exit_slots(cg, &slots);
+    for index in (start..end).rev() {
+        release_abort_slot(cg, &format!("%arc.s{index}"));
+    }
 }
 
-/// Release a list of hoisted `i8**` slots (null-checked and re-nulled).
+/// Release a list of hoisted `i8**` slots (straight-line, re-nulled) on abort
+/// exits; under tracing GC only clears the spill slot for stack root scanning.
 pub(crate) fn release_named_slots(cg: &mut Codegen, slots: &[String]) {
-    release_exit_slots(cg, slots);
+    for slot in slots {
+        release_abort_slot(cg, slot);
+    }
+}
+
+fn release_abort_slot(cg: &mut Codegen, slot: &str) {
+    if super::is_gc_mode() {
+        cg.emit(format!("store i8* null, i8** {slot}"));
+    } else {
+        release_slot_straight(cg, slot);
+    }
+}
+
+fn release_slot_straight(cg: &mut Codegen, slot: &str) {
+    let live = cg.emit_reg(format!("load i8*, i8** {slot}"));
+    release_operand(cg, &live);
+    cg.emit(format!("store i8* null, i8** {slot}"));
 }
 
 /// Runtime release hook symbol for `OspAbortCtx::drop_fn` (`None` under GC).
@@ -177,8 +195,6 @@ pub(super) fn release_exit_entries(cg: &mut Codegen, entries: &[Entry]) {
 /// (loop bodies reuse slots across iterations).
 pub(super) fn release_entries(cg: &mut Codegen, entries: &[Entry]) {
     for e in entries.iter().rev() {
-        let live = cg.emit_reg(format!("load i8*, i8** {}", e.slot));
-        release_operand(cg, &live);
-        cg.emit(format!("store i8* null, i8** {}", e.slot));
+        release_slot_straight(cg, &e.slot);
     }
 }

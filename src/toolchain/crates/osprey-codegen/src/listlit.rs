@@ -9,6 +9,10 @@
 //! `get(list, index)` equivalent) and [BUILTIN-MAP-GET] (`map[key]`, which
 //! delegates to the map runtime) — docs/specs/runtime/0012-Built-InFunctions.md.
 
+mod runtime;
+#[cfg(test)]
+mod tests;
+
 use crate::builder::Codegen;
 use crate::cast::coerce_to;
 use crate::error::{CodegenError, Result};
@@ -110,20 +114,6 @@ fn sized_elem(cg: &Codegen, position: Option<osprey_ast::Position>) -> Option<Nu
     crate::llty::sized_of_spelling(&tag)
 }
 
-/// Emit a 1-element runtime list directly via `osprey_list_append_of(null, v, 0)`,
-/// skipping flat `{ 1, data }` allocation and builder conversion.
-fn gen_singleton_scalar(cg: &mut Codegen, only: Value) -> Value {
-    let elem = crate::llty::elem_spelling(&only);
-    let word = crate::conv::box_to_i64(cg, only);
-    let obj = cg.call(
-        "i8*",
-        "osprey_list_append_of",
-        "i8*, i64, i32",
-        &["null", &word.operand, "0"],
-    );
-    crate::collections::derived_list(cg, obj, elem.as_deref())
-}
-
 fn store_list_elements(
     cg: &mut Codegen,
     data: &str,
@@ -134,19 +124,7 @@ fn store_list_elements(
 ) -> Result<()> {
     let arr = cg.emit_reg(format!("bitcast i8* {data} to {}*", elem.as_str()));
     for (i, v) in vals.into_iter().enumerate() {
-        let v = if elem == LType::Any {
-            v
-        } else {
-            crate::cast::erase_result(cg, v)
-        };
-        // [TYPE-NUMERIC-WORD] coerce to the published element BEFORE boxing: a
-        // float literal arrives as its `double` default spelling and would
-        // otherwise box as double bits, to be read back as `float32` bits.
-        let v = match sized {
-            Some(n) => crate::conv::as_num(cg, v, n)?,
-            None => v,
-        };
-        let v = coerce_to(cg, v, elem)?;
+        let v = runtime::coerce_element(cg, v, elem, sized)?;
         // The header's drop releases pointer elements, so each store is a new
         // reference [GC-ARC-PERCEUS].
         if !lent {
@@ -189,58 +167,22 @@ pub(crate) fn gen_list(
         v.reified = elem.is_none().then(open_list_type);
         return Ok(v);
     }
-    // Evaluate elements; the first fixes the slot type. A nested literal
-    // ESCAPES into its slot: the flat layout is a codegen-local optimization
-    // whose tag rides on the value, and the container it lands in may later be
-    // described only by its TYPE — `List<List<int>>` promises runtime lists, so
-    // a slot holding a `{ length, data }` block would be handed to
-    // `osprey_list_*` as an `OspreyList` and segfault ([`escaping`]).
+    if runtime::can_stream_nested(cg, elements, position, sized, any_inferred) {
+        return runtime::gen_list_of_lists(cg, elements, true);
+    }
+    // Evaluate elements; the first fixes the slot type. Nested list literals
+    // escape into their slots and build directly as runtime `OspreyList`s.
     let mut vals = Vec::with_capacity(elements.len());
     for e in elements {
-        let v = gen_expr(cg, e)?;
-        vals.push(escaping(cg, v));
+        vals.push(runtime::eval_escaping_element(cg, e)?);
     }
-    if vals.len() == 1
-        && sized.is_none()
-        && !any_inferred
-        && vals.first().is_some_and(|v| {
-            v.result_inner.is_none() && matches!(v.ty, LType::I64 | LType::F64 | LType::I1)
-        })
+    if runtime::is_singleton_plain_scalar(&vals, sized, any_inferred)
         && let Some(only) = vals.pop()
     {
-        return Ok(gen_singleton_scalar(cg, only));
+        return Ok(runtime::gen_singleton_scalar_raw(cg, only, true));
     }
-    // Any erased element (or inferred `List<any>`) boxes the entire list to
-    // `LType::Any`; otherwise the first element fixes the slot type [TYPE-ANY].
-    let Some(first) = vals.first() else {
-        return Err(CodegenError::unsupported("empty list literal"));
-    };
-    let any_elem = any_inferred || vals.iter().any(|v| v.ty == LType::Any);
-    let elem = if any_elem {
-        LType::Any
-    } else {
-        match sized {
-            // The published sized element also fixes the slot type, so the
-            // literal's block and its runtime conversion agree on the width.
-            Some(n) => LType::Num(n),
-            None => match first.ty {
-                LType::F64 => LType::F64,
-                LType::I1 => LType::I1,
-                LType::Str | LType::Ptr => LType::Str,
-                // An erased box keeps its own slot type: folding it into `I64` here
-                // turned the box POINTER into an integer word, tagged the block an
-                // integer list and marked its slots unmanaged, so the element neither
-                // rendered through its descriptor nor was ever released.
-                LType::Any => LType::Any,
-                LType::Num(_) => LType::I64,
-            },
-        }
-    };
-    // A handle element (nested list / record) carries its own owner so access can
-    // recover it; scalars and erased `any` boxes carry none.
-    let elem_owner = if any_elem { None } else { first.osp_ty.clone() };
-    // A list of half-known elements is half-known itself ([TYPE-ANY-REIFIED]).
-    let half_known = vals.iter().find_map(|v| v.half_known().cloned());
+    let spec = runtime::classify_elements(&vals, sized, any_inferred)?;
+    let (elem, elem_owner, half_known) = (spec.elem, spec.owner, spec.half_known);
     let n = elements.len();
     let data = cg.heap_alloc(&(n * 8).to_string());
     // A list passed straight to a checked callee holds its elements without

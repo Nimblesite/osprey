@@ -104,13 +104,21 @@ reject() {
   done
 }
 
+# Locate the cleanup-store registers inside `tryNestedCleanup` so mutations
+# stay anchored to the exact cleanup instructions across SSA renumbering.
+inner_reg=$(awk '/^define internal.*@tryNestedCleanup\(/,/^}/' "$out/emitted.ll" |
+  sed -nE 's/^[[:space:]]*(%r[0-9]+) = add i64 %r[0-9]+, 1$/\1/p')
+outer_reg=$(awk '/^define internal.*@tryNestedCleanup\(/,/^}/' "$out/emitted.ll" |
+  sed -nE 's/^[[:space:]]*(%r[0-9]+) = add i64 %r[0-9]+, 2$/\1/p')
+[ -n "$inner_reg" ] && [ -n "$outer_reg" ] || { echo "could not locate cleanup registers" >&2; exit 1; }
+
 # 1. Drop single/inner `finally` cleanup store.
-reject skip-cleanup 's/store i64 %r49, i64\* %r4/; skipped cleanup store/' \
+reject skip-cleanup "s/store i64 ${inner_reg}, i64\\* %r4/; skipped cleanup store/" \
   tryWithCleanup_normal tryWithCleanup_div_zero tryWithCleanup_overflow \
   tryNestedCleanup_normal tryNestedCleanup_div_zero tryNestedCleanup_outer_overflow
 # 2. Drop outer nested `finally` cleanup store.
-reject skip-outer-cleanup 's/store i64 %r125, i64\* %r4/; skipped outer cleanup store/' \
+reject skip-outer-cleanup "s/store i64 ${outer_reg}, i64\\* %r4/; skipped outer cleanup store/" \
   tryNestedCleanup_normal tryNestedCleanup_div_zero tryNestedCleanup_outer_overflow
 # 3. Corrupt outer cleanup marker (`mark(2)` -> `mark(9)`).
-reject corrupt-cleanup-order 's/add i64 %r124, 2/add i64 %r124, 9/' \
+reject corrupt-cleanup-order "s/(${outer_reg} = add i64 %r[0-9]+), 2/\\1, 9/" \
   tryNestedCleanup_normal tryNestedCleanup_div_zero tryNestedCleanup_outer_overflow
