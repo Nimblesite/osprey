@@ -64,6 +64,32 @@ replay_batch() {
   done
 }
 
+# Export one Lean module's named theorems in a single lean4export call and
+# replay them as one batch across every backend in parallel.
+# Usage: export_and_replay_batch <dir> <module> <stem> <theorem=axioms>...
+export_and_replay_batch() {
+  local dir=$1 module=$2 stem=$3 spec theorems=()
+  shift 3
+  (( $# > 0 ))
+  for spec in "$@"; do theorems+=("${spec%%=*}"); done
+  LEAN_PATH="$dir:$lean_path" "$exporter" "$module" -- "${theorems[@]}" > "$dir/$stem.ndjson"
+  replay_batch "$stem.ndjson" "$dir" "$@"
+}
+
+# Spawn chunked export_and_replay_batch jobs so large theorem sets spread across
+# cores without repeating lean4export per theorem or piling all checks on one GC core.
+# Usage: spawn_replay_chunks <dir> <module> <stem> <chunk_size> <theorem=axioms>...
+spawn_replay_chunks() {
+  local dir=$1 module=$2 stem=$3 size=$4 idx=0
+  shift 4
+  local all=("$@") total=$#
+  while (( idx < total )); do
+    local chunk=("${all[@]:idx:size}")
+    spawn export_and_replay_batch "$dir" "$module" "${stem}_${idx}" "${chunk[@]}"
+    idx=$((idx + size))
+  done
+}
+
 # The certificate's traversal order does not change its axiom dependencies.
 axiom_names() {
   printf '%s\n' "$1" | tr ',' '\n' | sed 's/^ //' | LC_ALL=C sort

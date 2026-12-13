@@ -37,35 +37,46 @@ prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.
 
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated 33 of ' "$out/emitted/EmittedArcCodegenMod.lean"
-prove_module "$out/emitted" EmittedArcCodegen
-prove_module "$out/emitted" EmittedArcCodegenStrings
+spawn prove_module "$out/emitted" EmittedArcCodegen
+spawn prove_module "$out/emitted" EmittedArcCodegenStrings
+await_all
 
-export_and_replay() {
-  local module=$1 name=$2 axioms=$3
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" "$module" -- "$module.$name" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "$module.$name" "$axioms" "$out/emitted"
-}
-
-for name in compiledArcFoeNameLedger compiledArcPairUpLedger compiledArcRelabelLedger; do
-  spawn export_and_replay EmittedArcCodegen "$name" "propext, Quot.sound"
+# Schedule the six heaviest reduction theorems solo first (with gc/arc/wasm in
+# parallel) so they keep minimal GC live heaps and never serialize behind one
+# another; batch the remaining fast theorems to amortize lean4export & loading.
+for name in compiledArcUpdates compiledArcTakes compiledArcStoresZero \
+  compiledArcBorrows compiledArcPaths compiledArcErrors; do
+  spawn export_and_replay_batch "$out/emitted" EmittedArcCodegenStrings "$name" \
+    "EmittedArcCodegenStrings.$name=none"
 done
-spawn export_and_replay EmittedArcCodegen compiledArcFoeNameOrder "none"
+
+arc_specs=()
+for name in compiledArcFoeNameLedger compiledArcPairUpLedger compiledArcRelabelLedger; do
+  arc_specs+=("EmittedArcCodegen.$name=propext, Quot.sound")
+done
+arc_specs+=("EmittedArcCodegen.compiledArcFoeNameOrder=none")
+spawn export_and_replay_batch "$out/emitted" EmittedArcCodegen EmittedArcCodegen "${arc_specs[@]}"
+
+arc_string_none=()
 for name in compiledArcSpans compiledArcSpanDot compiledArcElements compiledArcLastUses \
   compiledArcPickZero compiledArcPickNonZero compiledArcWrappedZero compiledArcWrappedNonZero \
-  compiledArcPaths compiledArcLiterals compiledArcFindZero compiledArcDivideZero compiledArcErrors \
-  compiledArcBorrows compiledArcFoe compiledArcFoeBox compiledArcVerdictZero compiledArcToldZero \
-  compiledArcDetailedZero compiledArcTakes compiledArcWide compiledArcUpdates compiledArcStoresZero \
+  compiledArcLiterals compiledArcFindZero compiledArcDivideZero \
+  compiledArcFoe compiledArcFoeBox compiledArcVerdictZero compiledArcToldZero \
+  compiledArcDetailedZero compiledArcWide \
   compiledArcLinkTextSolo compiledArcHeldText compiledArcMissingZero compiledArcMissingKeptZero \
   compiledArcMissingKeptPos compiledArcJoinerMoves compiledArcTaggerMoves compiledArcFoldedZero \
   compiledArcFoldedThree; do
-  spawn export_and_replay EmittedArcCodegenStrings "$name" "none"
+  arc_string_none+=("EmittedArcCodegenStrings.$name=none")
 done
+arc_string_ledger=()
 for name in compiledArcSpansLedger compiledArcElementsLedger compiledArcLastUsesLedger \
   compiledArcPathsLedger compiledArcLiteralsLedger compiledArcErrorsLedger compiledArcBorrowsLedger \
   compiledArcTakesLedger compiledArcUpdatesLedger compiledArcStoresLedger compiledArcMissingKeptLedger \
   compiledArcJoinerLedger compiledArcTaggerLedger compiledArcFoldedLedger; do
-  spawn export_and_replay EmittedArcCodegenStrings "$name" "propext, Quot.sound"
+  arc_string_ledger+=("EmittedArcCodegenStrings.$name=propext, Quot.sound")
 done
+spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.none 13 "${arc_string_none[@]}"
+spawn_replay_chunks "$out/emitted" EmittedArcCodegenStrings EmittedArcCodegenStrings.ledger 7 "${arc_string_ledger[@]}"
 await_all
 
 # Mutate `foeName` or `spans` in the compiler's `--memory=arc` IR to inject ARC bugs.
@@ -95,8 +106,9 @@ reject() {
   echo "REJECT $fault at $theorem"
 }
 
-reject missing-retain EmittedArcCodegen compiledArcFoeName
-reject leak-release EmittedArcCodegen compiledArcFoeName
-reject double-release EmittedArcCodegen compiledArcFoeName
-reject early-release EmittedArcCodegen compiledArcFoeName
-reject spans-leak-release EmittedArcCodegenStrings compiledArcSpans
+spawn reject missing-retain EmittedArcCodegen compiledArcFoeName
+spawn reject leak-release EmittedArcCodegen compiledArcFoeName
+spawn reject double-release EmittedArcCodegen compiledArcFoeName
+spawn reject early-release EmittedArcCodegen compiledArcFoeName
+spawn reject spans-leak-release EmittedArcCodegenStrings compiledArcSpans
+await_all

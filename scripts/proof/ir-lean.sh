@@ -34,15 +34,10 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/$2.olean" "$2.lean"; }
 translate "$out/emitted.ll" "$out/emitted"
 grep -m1 'Translated' "$out/emitted/Emitted.lean"
-prove_module "$out/emitted" EmittedOwnership
-prove_module "$out/emitted" OwnershipRecord
-prove_module "$out/emitted" EmittedOwnershipStrings
-# Osprey's kernel replays each theorem; the axioms are pinned.
-export_and_replay() {
-  local module=$1 theorem=$2 name=${2##*.} axioms=${3:-none}
-  LEAN_PATH="$out/emitted:$lean_path" "$exporter" "$module" -- "$theorem" > "$out/emitted/$name.ndjson"
-  replay "$name.ndjson" "$theorem" "$axioms" "$out/emitted"
-}
+spawn prove_module "$out/emitted" EmittedOwnership
+spawn prove_module "$out/emitted" OwnershipRecord
+spawn prove_module "$out/emitted" EmittedOwnershipStrings
+await_all
 reject_module() {
   local fault=$1 module=$2 dir="$out/mutations/$1"
   shift 2
@@ -58,8 +53,20 @@ reject_module() {
   done
 }
 source "$root/scripts/proof/ownership-record.sh"
-check_record_update
-spawn export_and_replay LlvmSubset LlvmSubset.run_follows_ledger "propext, Quot.sound"
+# Schedule the six heaviest reduction theorems solo first (gc/arc/wasm in
+# parallel per theorem) to keep GC heaps small and maximize core utilization.
+for name in compiledUpdates compiledTakes compiledStoresZero \
+  compiledBorrows compiledPaths compiledErrors; do
+  spawn export_and_replay_batch "$out/emitted" EmittedOwnershipStrings "$name" \
+    "EmittedOwnershipStrings.$name=none"
+done
+spawn export_and_replay_batch "$out/emitted" OwnershipRecord OwnershipRecord \
+  "OwnershipRecord.compiledRelabelLedger=propext, Quot.sound" \
+  "OwnershipRecord.compiledIdentity=none" \
+  "OwnershipRecord.compiledFieldTransfer=none"
+spawn export_and_replay_batch "$out/emitted" LlvmSubset LlvmSubset \
+  "LlvmSubset.run_follows_ledger=propext, Quot.sound"
+soundness_specs=()
 for name in srem_i8_min_neg1_is_ub srem_i64_zero_is_ub srem_i8_normal \
   shl_i8_at_width_is_poison lshr_i8_at_width_is_poison ashr_i8_at_width_is_poison \
   smax_i8_wraps_signed_operands smin_i8_wraps_signed_operands \
@@ -82,32 +89,42 @@ for name in srem_i8_min_neg1_is_ub srem_i64_zero_is_ub srem_i8_normal \
   sprintf_i64_min_and_concat sprintf_i64_small_buf_faults_oob sprintf_bad_format_faults \
   concat_parts_freed_part_faults_uaf view_into_alias_and_release_succeeds \
   view_into_small_dst_faults_oob str_compare_and_len_sound; do
-  spawn export_and_replay LlvmSubset.Soundness "LlvmSubset.$name" "none"
+  soundness_specs+=("LlvmSubset.$name=none")
 done
+spawn_replay_chunks "$out/emitted" LlvmSubset.Soundness LlvmSubset.Soundness 20 "${soundness_specs[@]}"
+arith_specs=()
 for name in quotientPrefix_eq_div quotientAt_eq_div truncatedQuotient_eq_tdiv \
   truncatedRem_eq_tmod parityFast_eq_emod2 fastBmod_eq_bmod; do
-  spawn export_and_replay LlvmSubset.Arithmetic "LlvmSubset.$name" "propext, Quot.sound"
+  arith_specs+=("LlvmSubset.$name=propext, Quot.sound")
 done
 for name in subPrefix_eq_sub natSubAt_eq_sub subNatNatFast_eq \
   signedAddFast_eq_add signedSubFast_eq_sub signedAdd_eq_add \
   intLe_iff intLt_iff; do
-  spawn export_and_replay LlvmSubset.Arithmetic "LlvmSubset.$name" "propext"
+  arith_specs+=("LlvmSubset.$name=propext")
 done
-for name in growScalar growManaged growWhen; do spawn export_and_replay EmittedOwnership "EmittedOwnership.$name"; done
+spawn export_and_replay_batch "$out/emitted" LlvmSubset.Arithmetic LlvmSubset.Arithmetic "${arith_specs[@]}"
+spawn export_and_replay_batch "$out/emitted" EmittedOwnership EmittedOwnership \
+  "EmittedOwnership.growScalar=none" \
+  "EmittedOwnership.growManaged=none" \
+  "EmittedOwnership.growWhen=none"
+strings_none=()
 for name in compiledSpans compiledSpanDot compiledElements compiledLastUses \
   compiledPickZero compiledPickNonZero compiledWrappedZero compiledWrappedNonZero \
-  compiledPaths compiledLiterals compiledFindZero compiledDivideZero compiledErrors \
-  compiledBorrows compiledFoe compiledFoeBox compiledVerdictZero compiledToldZero \
-  compiledDetailedZero compiledTakes compiledWide compiledUpdates compiledStoresZero \
+  compiledLiterals compiledFindZero compiledDivideZero \
+  compiledFoe compiledFoeBox compiledVerdictZero compiledToldZero \
+  compiledDetailedZero compiledWide \
   compiledLinkTextSolo compiledHeldText compiledMissingZero compiledMissingKeptZero \
   compiledMissingKeptPos compiledPairUpOwned; do
-  spawn export_and_replay EmittedOwnershipStrings "EmittedOwnershipStrings.$name" "none"
+  strings_none+=("EmittedOwnershipStrings.$name=none")
 done
+strings_ledger=()
 for name in compiledSpansLedger compiledElementsLedger compiledLastUsesLedger \
   compiledPathsLedger compiledLiteralsLedger compiledErrorsLedger compiledBorrowsLedger \
   compiledTakesLedger compiledUpdatesLedger compiledStoresLedger compiledMissingKeptLedger; do
-  spawn export_and_replay EmittedOwnershipStrings "EmittedOwnershipStrings.$name" "propext, Quot.sound"
+  strings_ledger+=("EmittedOwnershipStrings.$name=propext, Quot.sound")
 done
+spawn_replay_chunks "$out/emitted" EmittedOwnershipStrings EmittedOwnershipStrings.none 12 "${strings_none[@]}"
+spawn_replay_chunks "$out/emitted" EmittedOwnershipStrings EmittedOwnershipStrings.ledger 6 "${strings_ledger[@]}"
 await_all
 # Semantics mutants [IR-LEAN-SOUNDNESS]: breaking a guard, frame pop check,
 # builder seal consumption, view source liveness, sprintf size check or string
@@ -146,11 +163,12 @@ spawn reject_semantics drop-view-into-size-guard StringRuntime.lean 's/!(Nat.ble
 await_all
 # Each mutant is valid LLVM IR in the supported subset. It must reach the
 # theorem and be refused there by Lean's kernel.
+check_record_update
 for fault in leak double-free early-free stale-phi; do
   grow_mutation "$fault" "$out/emitted.ll" "$out/mutations/$fault.ll"
   theorem=growScalar
   if [[ $fault == stale-phi ]]; then theorem=growWhen; fi
-  reject_module "$fault" EmittedOwnership "$theorem"
+  spawn reject_module "$fault" EmittedOwnership "$theorem"
 done
 awk '
   /^define / {in_fn = /@spans\(/}
@@ -158,5 +176,6 @@ awk '
   {print}
   END {exit changed != 1}
 ' "$out/emitted.ll" > "$out/mutations/spans-leak.ll"
-reject_module spans-leak EmittedOwnershipStrings compiledSpans
+spawn reject_module spans-leak EmittedOwnershipStrings compiledSpans
+await_all
 
