@@ -159,7 +159,7 @@ Read the first half before reading the tests. `Status` lists the three possibili
 
 `summary` accepts one lesson and returns one string. It does not print. This keeps the decision about wording separate from the decision about where to display it. A test can inspect the returned text directly.
 
-`parseEstimate` makes two decisions in order. First, `parseInt` tries to read an integer. On success, the inner match checks the allowed range. A valid value is returned in `Success`; an out-of-range integer gets our application message. If parsing fails, the outer `Error` arm preserves the parser's message.
+`parseEstimate` makes two decisions in order. First, `parseInt` tries to read an integer. On success, the inner match checks the allowed range. A valid value is returned in `Success`; an out-of-range integer gets our application message. If parsing fails, the outer `Failure` arm preserves the parser's message.
 
 The `accepts` and `rejects` helpers belong to the tests. Both inspect the actual `Result` variant. `accepts` requires a successful value equal to the expected minutes. `rejects` requires an error with the expected message. A result with the wrong variant makes either check return `false`.
 
