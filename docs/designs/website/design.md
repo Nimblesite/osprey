@@ -1,4 +1,4 @@
-The palette and screenshots are visual references. Use `src/toolchain/website/src/` and the [messaging guide](../../messaging/osprey.md) for current copy, runnable examples and supported behavior. Screenshots record earlier design studies.
+The palette and screenshots are visual references. Use `src/toolchain/website/src/` and the [messaging guide](../../messaging/osprey.md) for current copy, runnable examples and supported behavior. See the [desktop and mobile designs](README.md) for layout and artwork.
 
 ![Colors](design.png)
 

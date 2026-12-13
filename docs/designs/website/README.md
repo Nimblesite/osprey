@@ -8,10 +8,14 @@ The [palette](design.md) and [design system](../../../src/toolchain/website/desi
 
 [Mobile site menu](navigation/mobile-site.png) keeps Discord and the close control in the header. Each destination gets one row. The menu fits below the header and scrolls on short screens.
 
-[Mobile documentation](navigation/mobile-docs.png) puts Docs and On this page within reach as the reader scrolls. Opening either closes the other. The current group starts expanded. Choosing a heading closes the panel and leaves the heading below the sticky controls.
+[Mobile documentation](navigation/mobile-docs.png) puts Docs and On this page within reach as the reader scrolls. Opening either closes the other. The current group starts expanded. Choosing a [heading](navigation/mobile-headings.png) closes the panel and leaves the heading below the sticky controls.
 
-## Earlier studies
+## Page designs
 
 - Homepage on [desktop](home/desktop/screen.png) and [mobile](home/mobile/screen.png)
-- [Long-form typography](prose/screen.png)
+- Prose on [desktop](prose/screen.png) and [mobile](prose/mobile.png)
 - Blog on [desktop](blog/desktop/screen.png) and [mobile](blog/mobile/screen.png), [header studies](blog/blog-headers.md) and [art direction](blog/blog-image-generation.md)
+
+## Osprey artwork
+
+These PNG studies use flight illustrations and sample covers to show scale and cropping. They live only in the designs folder. Keep the pale crown, dark eye stripe, short hooked beak, bent wings and barred flight feathers legible. Render the markings in midnight navy, ice blue and cyan. Reserve brown for exceptional cases.
