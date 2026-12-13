@@ -43,7 +43,7 @@ All I/O is a `Wire` effect. `Wire.Native(work)` answers it with real TLS, routin
 | `Discovery.Device` | device dictionary | Friendly name, `.local` host and CAST v2 port |
 | `Dns.discover(seconds)` | `discover()` | Spawns `dns-sd -Z _googlecast._tcp local` for `seconds`; returns the devices that answer |
 | `Discovery.browse(text)` | the parsing half of `discover()` | Pure: SRV gives port and host, TXT's `fn=` gives the name |
-| `Discovery.named(devices, name)` | `devs[name]` | `Error` naming the missing device |
+| `Discovery.named(devices, name)` | `devs[name]` | `Failure` naming the missing device |
 | `Protocol.varint(n)` / `Protocol.read_varint(hex, i)` | `varint` / `read_varint` | Hex text instead of `bytes` |
 | `Protocol.frame(dst, ns, payload)` | `frame(dst, ns, payload)` | Takes the JSON text; the builders below write it |
 | `Protocol.parse(body)` | `parse(body)` | Returns a `Message` with the full namespace and the raw payload text |
