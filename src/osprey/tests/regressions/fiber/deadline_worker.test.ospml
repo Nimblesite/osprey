@@ -40,16 +40,15 @@ blockingSummary (chEmpty, chFull) =
     _ = await slow
     "${r1}:${r2}:${r3}"
 
-main () =
-    a = expiredTag (await (spawn (deadline: 15) (spinManaged (0, "seed"))), "tco")
-    b = expiredTag (await (spawn (deadline: 15) (ping 0)), "mut")
-    c = expiredTag (await (spawn (deadline: 15) (try checkedSpin 0 ?: -1)), "chk")
-    ok = match await (spawn (deadline: 60000) "fast_${42}")
-        Success value => value
-        Failure(error = DeadlineExceeded) => "UNEXPECTED_ok"
-    blocking = match Channel 1
+a = expiredTag (await (spawn (deadline: 15) (spinManaged (0, "seed"))), "tco")
+b = expiredTag (await (spawn (deadline: 15) (ping 0)), "mut")
+c = expiredTag (await (spawn (deadline: 15) (try checkedSpin 0 ?: -1)), "chk")
+ok = match await (spawn (deadline: 60000) "fast_${42}")
+    Success value => value
+    Failure(error = DeadlineExceeded) => "UNEXPECTED_ok"
+blocking = match Channel 1
+    Failure _ => "ch_err"
+    Success chEmpty => match Channel 1
         Failure _ => "ch_err"
-        Success chEmpty => match Channel 1
-            Failure _ => "ch_err"
-            Success chFull => blockingSummary (chEmpty, chFull)
-    print "deadline ${a}:${b}:${c}:${ok}|${blocking}"
+        Success chFull => blockingSummary (chEmpty, chFull)
+print "deadline ${a}:${b}:${c}:${ok}|${blocking}"
