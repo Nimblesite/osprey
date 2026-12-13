@@ -48,9 +48,8 @@ static size_t heap_limit_default(void) {
   return SIZE_MAX;
 }
 
-#if defined(_WIN32) && !defined(OSP_SYMBOLIC)
-size_t osp_win_heap_limit(void);
-size_t osp_win_heap_limit(void) { return g_heap_limit; }
+#if defined(_WIN32) && !defined(OSP_SYMBOLIC) && defined(OSP_WIN_SPAWN_SEAMS)
+#include "tests/memory_win_heap_limit_seam.h"
 #endif
 
 // Read the knob. Each backend calls this once, before its first allocation.

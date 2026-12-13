@@ -3,13 +3,14 @@ use super::{osprey, temp_osp};
 
 #[test]
 fn an_omitted_memory_flag_links_the_gc_runtime() {
+    // osp_gc_free is a shipped GC-only symbol (absent from ARC and ownership).
     let source = temp_osp(
         "managed_default",
-        "extern fn osp_gc_collections() -> int\nprint(osp_gc_collections())\n",
+        "extern fn osp_gc_free(p: int) -> unit\nlet _ = osp_gc_free(0)\nprint(\"gc\")\n",
     );
     let out = super::finish(osprey().arg(source).args(["--run", "--quiet"]));
     assert_eq!(out.code, Some(0), "{}", out.stderr);
-    assert_eq!(out.stdout, "0\n");
+    assert_eq!(out.stdout, "gc\n");
 }
 
 #[test]

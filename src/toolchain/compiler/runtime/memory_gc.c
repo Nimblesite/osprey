@@ -137,7 +137,9 @@ static size_t g_min_heap = OSP_GC_MIN_HEAP_BYTES;   // floor for the adaptive bu
 static size_t g_thresh = OSP_GC_MIN_HEAP_BYTES;     // next-collection budget
 static int g_debug = 0;      // OSPREY_GC_DEBUG: print per-collection stats
 static size_t g_ncollect = 0;
+#ifdef OSP_TEST_MEMORY_SEAMS
 static size_t g_slow_allocs = 0;
+#endif
 
 #include "memory_finalizers.h"
 
@@ -312,7 +314,9 @@ static void gc_init_main(void) {
 // block past the largest class, or any block when no page can be had, is a libc
 // block of its own in the table, freed by the sweep. [MEM-BACKENDS]
 static void *gc_managed_alloc(size_t size, uint32_t flags) {
+#ifdef OSP_TEST_MEMORY_SEAMS
   g_slow_allocs++;
+#endif
   if (!g_init) {
     gc_init_main();
   } else if (!g_off && gc_my_baton() == NULL) {

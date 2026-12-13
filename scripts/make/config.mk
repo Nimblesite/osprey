@@ -157,7 +157,7 @@ OSSL ?= -DOPENSSL_SUPPRESS_DEPRECATED -DOPENSSL_API_COMPAT=30000 -Wno-deprecated
 # C unit-test flag profile: the archive hardening core, but linking an
 # executable (no -c/-fPIC/-fPIE). Named once so _test_c_runtime does not repeat
 # the flag list per suite.
-T    ?= -O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN) -ftrapv -std=c11 -D_GNU_SOURCE
+T    ?= -O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN) -ftrapv -std=c11 -D_GNU_SOURCE -DOSP_TEST_MEMORY_SEAMS
 # Object lists for the archives (paths relative to src/toolchain/compiler/, where `ar` runs).
 # The profiler's objects, linked into every native runtime archive
 # [PROF-ACTIVATE-ENV] [PROF-ATTACH-ENDPOINT].

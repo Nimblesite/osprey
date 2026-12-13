@@ -387,23 +387,9 @@ size_t osp_arc_live_bytes(void) {
   return n;
 }
 
-// High-water mark of live bytes since arming (or the last reset). A memory
-// spike between two checkpoints is visible here even when the live set has
-// already returned to baseline — the property RSS assertions cannot give.
-size_t osp_arc_peak_bytes(void) {
-  heap_lock();
-  size_t n = g_peak_bytes;
-  heap_unlock();
-  return n;
-}
-
-// Restart the high-water mark at the current live level, so a test can bound
-// one workload's transient footprint in isolation.
-void osp_arc_peak_reset(void) {
-  heap_lock();
-  g_peak_bytes = g_live_bytes;
-  heap_unlock();
-}
+#ifdef OSP_TEST_MEMORY_SEAMS
+#include "tests/memory_arc_test_seams.h"
+#endif
 
 // --- allocation shim for the C runtime units (osp_arc_shim.h)
 // --------------------- Value-producing units (list/map/string/json) are
