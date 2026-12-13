@@ -12,7 +12,7 @@ import { OFFICIAL_REGISTRY, registryFor, resolveRegistry } from "../../client/sr
 import { activateWithServer, lspClient, waitFor } from "./profiler-kit";
 import { withRegistrySetting } from "./real-registry-kit";
 import { present, resolveBuiltOsprey } from "./osprey-test-env";
-import { inWorkspace } from "../../client/src/client-config";
+import { inWorkspace, resolveServerCommand } from "../../client/src/client-config";
 
 const roots = ["one", "two"].map((name, index) => ({ name, index, uri: Uri.file(`/work/${name}`) }));
 
@@ -245,7 +245,18 @@ suite("package registry setting", () => {
 // checked-in settings; the language server must run that build, not the
 // bundled release that predates the branch's language changes. [EDITOR-VERSIONING]
 suite("workspace-relative compiler path", () => {
-  test("a relative compiler path names the workspace's own build, and every other shape passes through", async () => {
+  const unbundled = { asAbsolutePath: (rel: string) => path.join("/no-bundle-570", rel) } as ExtensionContext;
+
+  /** Resolve the server command under `compiler`/`server` settings, collecting warnings. */
+  async function resolveUnder(compiler: string, server: string): Promise<{ command: string; warnings: string[] }> {
+    const config = workspace.getConfiguration("osprey");
+    await config.update("server.compilerPath", compiler, ConfigurationTarget.Global);
+    await config.update("server.path", server, ConfigurationTarget.Global);
+    const warnings: string[] = [];
+    return { command: resolveServerCommand(unbundled, (m) => warnings.push(m)), warnings };
+  }
+
+  test("every shape of compiler setting resolves to the right binary, and the server runs the workspace build", async () => {
     await activateWithServer();
     const client = lspClient();
     const spawned = (): string | undefined =>
@@ -259,19 +270,39 @@ suite("workspace-relative compiler path", () => {
     fs.mkdirSync(path.dirname(local), { recursive: true });
     fs.copyFileSync(built, local);
     fs.chmodSync(local, 0o755);
-    assert.strictEqual(inWorkspace(`build-570/${exe}`), local, "a relative path resolves in the first folder");
-    assert.strictEqual(inWorkspace(`./build-570/${exe}`), local, "so does one that leads with ./");
-    assert.strictEqual(inWorkspace(built), built, "an absolute path is left alone");
-    assert.strictEqual(inWorkspace("osprey"), "osprey", "a bare command stays for PATH lookup");
-    assert.strictEqual(inWorkspace(""), "", "no setting stays no setting");
+    const shapes: ReadonlyArray<[string, string, string]> = [
+      [`build-570/${exe}`, local, "a relative path resolves in the first folder"],
+      [`./build-570/${exe}`, local, "so does one that leads with ./"],
+      [`nested/../build-570/${exe}`, local, "and one that walks back up"],
+      [`../outside-570/${exe}`, path.join(path.dirname(root), "outside-570", exe), "a path above the folder is still anchored at it"],
+      [built, built, "an absolute path is left alone"],
+      ["osprey", "osprey", "a bare command stays for PATH lookup"],
+      ["osprey.exe", "osprey.exe", "so does a bare Windows command"],
+      ["", "", "no setting stays no setting"],
+    ];
+    for (const [value, expected, why] of shapes) assert.strictEqual(inWorkspace(value), expected, `${why}: ${value}`);
     const config = workspace.getConfiguration("osprey");
     const before = config.inspect<string>("server.compilerPath")?.globalValue || built;
+    const beforeServer = config.inspect<string>("server.path")?.globalValue ?? "";
     try {
-      await config.update("server.compilerPath", `build-570/${exe}`, ConfigurationTarget.Global);
+      let got = await resolveUnder(`build-570/${exe}`, "");
+      assert.deepStrictEqual(got, { command: local, warnings: [] }, "compilerPath: the workspace build, silently");
+      got = await resolveUnder("", `./build-570/${exe}`);
+      assert.deepStrictEqual(got, { command: local, warnings: [] }, "the legacy server.path resolves the same way");
+      got = await resolveUnder(built, `build-570/${exe}`);
+      assert.strictEqual(got.command, built, "compilerPath wins over server.path");
+      got = await resolveUnder("missing-570/osprey", "");
+      assert.strictEqual(got.command, "osprey", "a missing workspace build falls back, never fails to spawn");
+      assert.strictEqual(got.warnings.length, 1, "with exactly one warning");
+      assert.ok(got.warnings[0].includes(path.join(root, "missing-570", "osprey")), `naming the resolved path: ${got.warnings[0]}`);
+      assert.ok(got.warnings[0].includes("make build"), "and how to produce it");
+      await resolveUnder(`build-570/${exe}`, "");
       await waitFor(spawned, (file) => file === local, 30_000, "the server restarted on the workspace build");
-      assert.ok(client.isRunning(), "and it serves");
+      const document = await workspace.openTextDocument({ language: "osprey", content: "fn answer() = 42\nprint(answer())\n" });
+      const symbols = await client.sendRequest<unknown[]>("textDocument/documentSymbol", { textDocument: { uri: document.uri.toString() } });
+      assert.ok(Array.isArray(symbols) && symbols.length > 0, "the workspace build answers real requests");
     } finally {
-      await config.update("server.compilerPath", before, ConfigurationTarget.Global);
+      await resolveUnder(before, beforeServer);
       await waitFor(spawned, (file) => file === before, 30_000, "the server back on the original compiler");
       fs.rmSync(path.dirname(local), { recursive: true, force: true });
     }
