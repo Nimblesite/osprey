@@ -1079,13 +1079,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "osprey-runtime-sys"
-version = "0.0.0-dev"
-dependencies = [
- "cc",
-]
-
-[[package]]
 name = "osprey-syntax"
 version = "0.0.0-dev"
 dependencies = [

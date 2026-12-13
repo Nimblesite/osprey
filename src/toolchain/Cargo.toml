@@ -14,7 +14,6 @@ members = [
     "crates/osprey-types",
     "crates/osprey-debug",
     "crates/osprey-codegen",
-    "crates/osprey-runtime-sys",
     "crates/osprey-fmt",
     "crates/osprey-lsp",
     "crates/osprey-profiler",

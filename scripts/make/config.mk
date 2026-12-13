@@ -136,8 +136,8 @@ RUST_LOG     = $(LOG_DIR)/rust-test.log
 # applies to the archives only; the unit-test profile uses WARN.
 # -Wimplicit-fallthrough, -Wswitch-enum and -Wunreachable-code: every case
 # falls through only on purpose, every enum switch names every member, and no
-# dead code survives in the shipped runtime. -Wunused-macros (in WARN, WASM_CFLAGS
-# and osprey-runtime-sys) rejects a #define no line of its file uses.
+# dead code survives in the shipped runtime. -Wunused-macros (in WARN and WASM_CFLAGS)
+# rejects a #define no line of its file uses.
 # EVERY flag here MUST be understood by BOTH clang (macOS/dev) and gcc (Linux
 # CI + the web-compiler Docker builder). clang-only spellings such as
 # -Wmissing-variable-declarations break `make _runtime` under gcc — keep the set

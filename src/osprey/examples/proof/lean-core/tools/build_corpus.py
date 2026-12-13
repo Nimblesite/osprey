@@ -225,10 +225,6 @@ def probe_all(export_path, names):
     return [timed_probe(export_path, name) for name in names]
 
 
-def group_by_id(gid):
-    return next(g for g in GROUPS if g["id"] == gid)
-
-
 def new_report(kind):
     return {"toolchain": "leanprover/lean4:v4.25.0", "toolchain_path": TOOLCHAIN_LABEL,
             "exporter": EXPORTER_LABEL, "probe_binary": CHECKER_LABEL, "kind": kind, "groups": []}
