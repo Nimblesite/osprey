@@ -197,4 +197,72 @@ theorem expired_request_within_blocking_bound {q Q t left m : Nat} {last : World
 theorem unavailable_is_not_handler : answer .deadlineExceeded ≠ answer .returned :=
   fun same => nomatch same
 
+/-- Bounded response handoff: once the worker is done, the server ticks at most
+    `handoff` (scheduler slack plus the bounded socket write timeout
+    `HTTP_WRITE_TIMEOUT_MS`) and releases the connection with `answer exit`. -/
+inductive HandoffRun (K C d handoff : Nat) : Request → Request → Prop
+  | release {w ready : World} {exit : Exit} :
+      w.phase = .done exit → Tick w ready → ready.clock ≤ w.clock + handoff →
+      HandoffRun K C d handoff ⟨w, .live⟩ ⟨ready, .released (answer exit)⟩
+
+/-- Every bounded handoff is an ordinary `Serve` sequence, so `serve_keeps_safe`
+    holds across the handoff without any extra trust assumption. -/
+theorem handoff_run_is_serve {handoff : Nat} {req sent : Request}
+    (h : HandoffRun K C d handoff req sent) : Serve K C d req sent := by
+  cases h with
+  | @release w ready exit finished tick _ =>
+    cases tick with
+    | tick le =>
+      exact .step (.tick (.tick le)) (.step (.release finished) .stop)
+
+/-- A handoff served within `r` is served within any larger `R ≥ r`. -/
+theorem handoff_widen {r R : Nat} {req sent : Request} (wider : r ≤ R)
+    (h : HandoffRun K C d r req sent) : HandoffRun K C d R req sent := by
+  cases h with
+  | release finished tick within =>
+    exact .release finished tick (Nat.le_trans within (Nat.add_le_add_left wider _))
+
+/-- Counterexample: `deadline + Q` alone is false; with expiry at 20 and `Q = 1`,
+    cancel and finish take 2 steps and complete at 22. -/
+theorem one_quantum_is_insufficient :
+    ServiceRun 0 0 20 1 ⟨20, .running true 0, 0⟩ 2 ⟨22, .done .deadlineExceeded, 0⟩ ∧
+      ¬ (22 ≤ 20 + 1) := by
+  refine ⟨?_, by decide⟩
+  exact .step (.tick (show 20 ≤ 21 by decide)) (show 21 ≤ 20 + 1 by decide)
+    (.cancel (show 20 ≤ 21 by decide) (Nat.le_refl 0))
+    (.step (.tick (show 21 ≤ 22 by decide)) (show 22 ≤ 21 + 1 by decide)
+      .finish .stop)
+
+/-- Counterexample: without `HandoffRun`'s pre-declared bound `R`, an unbounded
+    `Serve` can delay releasing 503 by any `delay` after worker completion. -/
+theorem sending_after_completion_can_be_delayed (delay : Nat) :
+    Serve 0 0 20 ⟨⟨22, .done .deadlineExceeded, 0⟩, .live⟩
+      ⟨⟨22 + delay, .done .deadlineExceeded, 0⟩, .released .unavailable⟩ :=
+  .step (.tick (.tick (Nat.le_add_right 22 delay))) (.step (.release rfl) .stop)
+
+/-- Full 503 wall-clock and safety bound: if each unfinished worker step is served
+    within `q ≤ Q` and response handoff completes within `r ≤ R`, an expired
+    request finishes by the deadline exit, releases its connection safely with
+    503 (`unavailable`), and sends within `t + ((C + 2) + m + 2K) * Q + R`. -/
+theorem expired_request_answers_within_bounded_handoff {q Q r R t left m : Nat}
+    {last : World} {sent : Request}
+    (widerQ : q ≤ Q) (widerR : r ≤ R) (inBudget : left ≤ K) (expired : d ≤ t)
+    (run : ServiceRun K C d q ⟨t, .running true left, m⟩ ((C + 2) + m + K + K) last)
+    (handoff : HandoffRun K C d r ⟨last, .live⟩ sent) :
+    sent.worker.phase = .done .deadlineExceeded ∧
+      sent.conn = .released .unavailable ∧
+      Safe sent ∧
+      sent.worker.clock ≤ t + ((C + 2) + m + K + K) * Q + R := by
+  obtain ⟨finished, elapsed⟩ :=
+    expired_request_within_blocking_bound widerQ inBudget expired run
+  have hWide := handoff_widen widerR handoff
+  have safe : Safe sent := serve_keeps_safe (handoff_run_is_serve hWide) trivial
+  cases hWide with
+  | @release w ready exit hDone tick within =>
+    rw [finished] at hDone
+    cases hDone
+    cases tick with
+    | tick _ =>
+      exact ⟨finished, rfl, safe, Nat.le_trans within (Nat.add_le_add_right elapsed R)⟩
+
 end ServerDeadline
