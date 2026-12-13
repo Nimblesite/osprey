@@ -21,7 +21,7 @@ effect Log { info: fn(string) -> Unit }
 // Deep in the app: no disk or logger is passed in.
 fn writeLock(lock) = match perform Files.write("osprey.lock", lock) {
     Success _ => "installed"
-    Failure { error: message } => "rolled back: ${message}"
+    Error { error: message } => "rolled back: ${message}"
 }
 fn install(name) = {
     perform Log.info("resolving ${name}")
@@ -38,7 +38,7 @@ print(shipped)
 
 // A test swaps in a full disk. The app code does not change.
 test("a full disk rolls back", fn() => {
-    handle Files { write _ _ => Failure { error: "disk full" } }
+    handle Files { write _ _ => Error { error: "disk full" } }
     handle Log { info text => expect(text, "resolving serde") }
     expect(install("serde"), "rolled back: disk full")
 })
@@ -52,7 +52,7 @@ ok 1 - a full disk rolls back
 # tests=1 passed=1 failed=0 skipped=0
 ```
 
-The program's edge installs the real disk and logger once, and every function below it uses them. The test installs a disk that is always full and a logger that checks what was logged; the app code is unchanged and no file is touched. Types are inferred, the `match` must cover both `Success` and `Failure`, and removing a handler is a compile error.
+The program's edge installs the real disk and logger once, and every function below it uses them. The test installs a disk that is always full and a logger that checks what was logged; the app code is unchanged and no file is touched. Types are inferred, the `match` must cover both `Success` and `Error`, and removing a handler is a compile error.
 
 Read the [effects guide, including the ML version](https://www.ospreylang.dev/docs/effects/), or [try Osprey online](https://www.ospreylang.dev/playground/).
 

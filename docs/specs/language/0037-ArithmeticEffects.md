@@ -32,7 +32,7 @@ fn quotient(total, parts) = try intDiv(total, parts)
 fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
 ```
 
-`evenlyDivisible(10, 0)` deliberately defaults to `false`; `quotient(10, 0)` is a `Failure` with `DivideByZero`, distinct from a quotient of zero. `price(5, 4, -5, 2)` is `18`, and any failed intermediate operation gives the fallback even when the final sum would fit. One `try` covers a formula of any size:
+`evenlyDivisible(10, 0)` deliberately defaults to `false`; `quotient(10, 0)` is a `Error` with `DivideByZero`, distinct from a quotient of zero. `price(5, 4, -5, 2)` is `18`, and any failed intermediate operation gives the fallback even when the final sum would fit. One `try` covers a formula of any size:
 
 ```osprey
 fn monster(a, b, c, d, e, f) =
@@ -54,7 +54,7 @@ fn settleLedger(entries: List<int>, feeBps: int) = {
 fn reportSettlement(entries: List<int>, feeBps: int) =
     match try settleLedger(entries, feeBps) {
         Success { value } => "settled ${value} cents"
-        Failure { error } => match error.kind {
+        Error { error } => match error.kind {
             Overflow        => "rejected: ledger overflow"
             DivideByZero    => "rejected: zero divisor"
             RemainderByZero => "rejected: zero modulus"
@@ -150,7 +150,7 @@ A kernel's output buffer holds plain numbers; a `Result` is consumed inside the 
 fn notional(prices: GpuBuffer<int>, shares: GpuBuffer<int>) =
     gpuZipWith(prices, shares, fn(p, s) => try (p * s) ?: 0)   // Result<GpuBuffer<int>, ArithFault> ! GpuBackend
 
-// A lane fault outside every `try` becomes the combinator's Failure; the lowest lane wins.
+// A lane fault outside every `try` becomes the combinator's Error; the lowest lane wins.
 fn strictScale(xs: GpuBuffer<int>, factor: int, denom: int) =
     gpuMap(xs, fn(x) => intDiv(x * factor, denom))             // Result<GpuBuffer<int>, ArithFault> ! GpuBackend
 ```

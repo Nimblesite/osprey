@@ -96,7 +96,7 @@ def model(model_name, system, profile, request):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

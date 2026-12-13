@@ -7,7 +7,7 @@
    from `osprey --llvm --memory=arc`. Every theorem proves BOTH:
    - In-range inputs produce `Result.Success` (tag `0`) with the exact mathematical result.
    - Overflowing inputs (`INT64_MAX + 1`, `INT64_MIN - 1`, `2^32 * 2^32`) produce
-     typed `Result.Failure` (tag `2`) whose boxed `ArithFault` holds the exact
+     typed `Result.Error` (tag `2`) whose boxed `ArithFault` holds the exact
      `@Overflow.sgl + 16` singleton address — zero silent wraparound UB.
    - Universal (`∀ a b : Int`) ledger soundness via `LlvmSubset.run_follows_ledger`. -/
 import LlvmSubset
@@ -16,7 +16,7 @@ import EmittedSafetyMod
 namespace EmittedSafetyChecks
 open LlvmSubset
 
-/-- Which exact `ArithKind` singleton address a live `Result.Failure(ArithFault { kind })`
+/-- Which exact `ArithKind` singleton address a live `Result.Error(ArithFault { kind })`
     holds (`@Overflow.sgl + 16`, `@DivideByZero.sgl + 16`, `@RemainderByZero.sgl + 16`),
     never an arbitrary non-zero word. -/
 inductive FaultKindSeen where

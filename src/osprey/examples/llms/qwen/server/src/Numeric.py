@@ -37,6 +37,6 @@ def guarded(work):
         match attempt(work):
             case Success(value=code):
                 return code
-            case Failure(error=fault):
+            case Error(error=fault):
                 print(f"arithmetic fault: {toString(fault)}")
                 return 1

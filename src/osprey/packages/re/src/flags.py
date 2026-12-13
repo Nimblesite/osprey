@@ -35,7 +35,7 @@ def is_alpha(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -55,7 +55,7 @@ def flag_bit(ch):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -98,7 +98,7 @@ def parse_flag_group(cps, i, n):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -110,7 +110,7 @@ def parse_flag_group(cps, i, n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -175,7 +175,7 @@ def scan_global_flags(cps, i, n, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

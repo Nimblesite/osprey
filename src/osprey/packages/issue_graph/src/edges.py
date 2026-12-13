@@ -77,7 +77,7 @@ def edges(raws) -> list[Models.Edge]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -104,7 +104,7 @@ def inbound(edges_found):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

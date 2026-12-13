@@ -13,7 +13,7 @@ namespace catalog {
     module Provider {
         export type LoadError = NotFound { reason: string } | Parse { reason: string }$1
         export fn sample() -> LoadError = $2 { reason: "diagnostic" }
-        export fn fetch() -> Result<int, LoadError> = Failure { error: $2 { reason: "diagnostic" } }
+        export fn fetch() -> Result<int, LoadError> = Error { error: $2 { reason: "diagnostic" } }
     }
 }
 EOF_PROVIDER
@@ -176,38 +176,38 @@ EOF_DEF_RES
 
   write_provider ' | Timeout { reason: string }' Timeout
   if [[ $entry == *.py ]]; then
-    write_result_consumer $'        case Failure:\n            return "failed"'
+    write_result_consumer $'        case Error:\n            return "failed"'
     expect_output failed
     write_result_consumer $'        case _:\n            return "swallowed"'
-    expect_diagnostic "Failure"
-    write_result_consumer $'        case Failure(error=Provider.NotFound()):\n            return "not found"\n        case Failure:\n            return "swallowed"'
-    expect_diagnostic "Failure"
-    write_result_consumer $'        case Failure(error=Provider.NotFound()):\n            return "not found"\n        case Failure(error=Provider.Parse()):\n            return "parse"'
-    expect_diagnostic "Failure { error: catalog::Provider::Timeout"
-    write_result_consumer $'        case Failure(error=Provider.NotFound()):\n            return "not found"\n        case Failure(error=Provider.Parse()):\n            return "parse"\n        case Failure(error=Provider.Timeout()):\n            return "timeout"'
+    expect_diagnostic "Error"
+    write_result_consumer $'        case Error(error=Provider.NotFound()):\n            return "not found"\n        case Error:\n            return "swallowed"'
+    expect_diagnostic "Error"
+    write_result_consumer $'        case Error(error=Provider.NotFound()):\n            return "not found"\n        case Error(error=Provider.Parse()):\n            return "parse"'
+    expect_diagnostic "Error { error: catalog::Provider::Timeout"
+    write_result_consumer $'        case Error(error=Provider.NotFound()):\n            return "not found"\n        case Error(error=Provider.Parse()):\n            return "parse"\n        case Error(error=Provider.Timeout()):\n            return "timeout"'
   elif [[ $entry == *.ospml ]]; then
-    write_result_consumer '    Failure _ => "failed"'
+    write_result_consumer '    Error _ => "failed"'
     expect_output failed
     write_result_consumer '    _ => "swallowed"'
-    expect_diagnostic "Failure"
-    write_result_consumer $'    Failure(error = Provider::NotFound _) => "not found"\n    Failure _ => "swallowed"'
-    expect_diagnostic "Failure"
-    write_result_consumer $'    Failure(error = Provider::NotFound _) => "not found"\n    Failure(error = Provider::Parse _) => "parse"'
-    expect_diagnostic "Failure { error: catalog::Provider::Timeout"
-    write_result_consumer $'    Failure(error = Provider::NotFound _) => "not found"\n    Failure(error = Provider::Parse _) => "parse"\n    Failure(error = Provider::Timeout _) => "timeout"'
+    expect_diagnostic "Error"
+    write_result_consumer $'    Error(error = Provider::NotFound _) => "not found"\n    Error _ => "swallowed"'
+    expect_diagnostic "Error"
+    write_result_consumer $'    Error(error = Provider::NotFound _) => "not found"\n    Error(error = Provider::Parse _) => "parse"'
+    expect_diagnostic "Error { error: catalog::Provider::Timeout"
+    write_result_consumer $'    Error(error = Provider::NotFound _) => "not found"\n    Error(error = Provider::Parse _) => "parse"\n    Error(error = Provider::Timeout _) => "timeout"'
   else
-    write_result_consumer '    Failure { error: _ } => "failed"'
+    write_result_consumer '    Error { error: _ } => "failed"'
     expect_output failed
     write_result_consumer '    _ => "swallowed"'
-    expect_diagnostic "Failure"
-    write_result_consumer $'    Failure { error: Provider::NotFound { _ } } => "not found"\n    Failure { error: _ } => "swallowed"'
-    expect_diagnostic "Failure"
-    write_result_consumer $'    Failure { error: Provider::NotFound { _ } } => "not found"\n    Failure { error: Provider::Parse { _ } } => "parse"'
-    expect_diagnostic "Failure { error: catalog::Provider::Timeout"
-    write_result_consumer $'    Failure { error: Provider::NotFound { _ } } => "not found"\n    Failure { error: Provider::Parse { _ } } => "parse"\n    Failure { error: Provider::Timeout { _ } } => "timeout"'
+    expect_diagnostic "Error"
+    write_result_consumer $'    Error { error: Provider::NotFound { _ } } => "not found"\n    Error { error: _ } => "swallowed"'
+    expect_diagnostic "Error"
+    write_result_consumer $'    Error { error: Provider::NotFound { _ } } => "not found"\n    Error { error: Provider::Parse { _ } } => "parse"'
+    expect_diagnostic "Error { error: catalog::Provider::Timeout"
+    write_result_consumer $'    Error { error: Provider::NotFound { _ } } => "not found"\n    Error { error: Provider::Parse { _ } } => "parse"\n    Error { error: Provider::Timeout { _ } } => "timeout"'
   fi
   expect_output timeout
-  printf '%s PASS [ERR-MATCH]: whole Failure accepted, outer/nested catch-all rejected, Timeout named\n' "$entry"
+  printf '%s PASS [ERR-MATCH]: whole Error accepted, outer/nested catch-all rejected, Timeout named\n' "$entry"
   unlink "$project/src/$entry"
 done
 
@@ -226,7 +226,7 @@ write_ts_provider() {
 // osprey: module=Provider
 export type LoadError = { kind: "notFound" } | { kind: "parse" }$1;
 export function sample(): LoadError { return { kind: "$2" }; }
-export function fetch(): Result<int, LoadError> { return Failure({ kind: "$2" }); }
+export function fetch(): Result<int, LoadError> { return Error({ kind: "$2" }); }
 EOF_PROVIDER
 }
 
@@ -263,7 +263,7 @@ write_ts_consumer ", NotFound, Parse, Timeout" '    case "timeout": return "time
 expect_output timeout
 printf 'main.ts PASS: explicit case imports work, old match and default rejected, named Timeout ran\n'
 
-# [ERR-MATCH] TypeScript Result<int, LoadError> checks (`case "failure":` -> `Failure { error: _ }`).
+# [ERR-MATCH] TypeScript Result<int, LoadError> checks (`case "error":` -> `Error { error: _ }`).
 write_ts_result_consumer() {
   cat > "$project/src/main.ts" <<EOF_TS_RES
 // osprey: namespace=catalog
@@ -291,17 +291,17 @@ EOF_TS_RES
 }
 
 write_ts_provider ' | { kind: "timeout" }' timeout
-write_ts_result_consumer ", NotFound, Parse, Timeout" '    case "failure": return "failed";' '    case "timeout": return "timeout";'
+write_ts_result_consumer ", NotFound, Parse, Timeout" '    case "error": return "failed";' '    case "timeout": return "timeout";'
 expect_output failed
 write_ts_result_consumer ", NotFound, Parse, Timeout" '    default: return "swallowed";' '    case "timeout": return "timeout";'
 expect_diagnostic 'List every `kind` with its own `case`.'
-write_ts_result_consumer ", NotFound, Parse" '    case "failure": return describe(res.error);' ''
+write_ts_result_consumer ", NotFound, Parse" '    case "error": return describe(res.error);' ''
 expect_diagnostic "has no arm for catalog::Provider::Timeout"
-write_ts_result_consumer ", NotFound, Parse, Timeout" '    case "failure": return describe(res.error);' '    case "timeout": return "timeout";'
+write_ts_result_consumer ", NotFound, Parse, Timeout" '    case "error": return describe(res.error);' '    case "timeout": return "timeout";'
 expect_output timeout
 
 nested_failure=$(cat <<'EOF_NESTED'
-    case "failure": {
+    case "error": {
       const error = res.error;
       switch (error.kind) {
         case "notFound": print("not found"); break;
@@ -318,4 +318,4 @@ write_ts_result_consumer ", NotFound, Parse, Timeout" "${nested_failure/PAYLOAD_
 expect_output $'timeout\nchecked'
 write_ts_result_consumer ", NotFound, Parse, Timeout" "${nested_failure/PAYLOAD_CASE/$catch_all}" '    case "timeout": return "timeout";'
 expect_diagnostic 'List every `kind` with its own `case`.'
-printf 'main.ts PASS [ERR-MATCH]: case "failure" accepted, default rejected, nested Timeout named\n'
+printf 'main.ts PASS [ERR-MATCH]: case "error" accepted, default rejected, nested Timeout named\n'

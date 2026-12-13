@@ -38,7 +38,7 @@ fn formatKind(kind) = match kind {
 
 fn formatResult(res: Result<string, ArithFault>) = match res {
     Success { value } => "ok:${value}"
-    Failure { error } => "err:${formatKind(error.kind)}"
+    Error { error } => "err:${formatKind(error.kind)}"
 }
 
 fn recording(work) = {

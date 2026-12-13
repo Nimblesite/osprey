@@ -1492,7 +1492,7 @@ pub(super) fn match_result(
             },
             MatchArm {
                 pattern: Pattern::Constructor {
-                    name: "Failure".to_owned(),
+                    name: "Error".to_owned(),
                     fields: vec!["error".to_owned()],
                     sub_patterns: vec![Pattern::Wildcard],
                 },
@@ -1557,7 +1557,7 @@ pub(super) fn match_or_default(
 
 pub(super) fn failure_wildcard() -> Pattern {
     Pattern::Constructor {
-        name: "Failure".to_owned(),
+        name: "Error".to_owned(),
         fields: vec!["error".to_owned()],
         sub_patterns: vec![Pattern::Wildcard],
     }
@@ -1581,7 +1581,7 @@ pub(super) fn pattern_is_irrefutable(pattern: &Pattern) -> bool {
 
 /// The two cases of `Result` and of `Option` (Dart's `T?`): a fallback
 /// covers the other case of whichever a pattern names.
-const CASE_PAIRS: [(&str, &str); 2] = [("Success", "Failure"), ("Some", "None")];
+const CASE_PAIRS: [(&str, &str); 2] = [("Success", "Error"), ("Some", "None")];
 
 fn other_case(name: &str) -> Option<&'static str> {
     CASE_PAIRS.iter().find_map(|(a, b)| {
@@ -1598,7 +1598,7 @@ fn other_case(name: &str) -> Option<&'static str> {
 fn case_wildcard(name: &str) -> Pattern {
     match name {
         "Success" => success_wildcard(),
-        "Failure" => failure_wildcard(),
+        "Error" => failure_wildcard(),
         "Some" => nullable::some_pat(Pattern::Wildcard),
         _ => nullable::none_pat(),
     }
@@ -2011,7 +2011,7 @@ fn build_list_set_helper_fn(
             },
             MatchArm {
                 pattern: Pattern::Constructor {
-                    name: "Failure".to_owned(),
+                    name: "Error".to_owned(),
                     fields: vec!["error".to_owned()],
                     sub_patterns: vec![Pattern::Wildcard],
                 },

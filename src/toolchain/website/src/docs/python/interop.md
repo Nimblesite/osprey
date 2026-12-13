@@ -56,7 +56,7 @@ Python is a capability, so it is an effect. Code performs `Python.call(module, f
 {{ pythonInterop.osprey | safe }}
 ```
 
-`squareRootText` runs `squareRoot` under `live`; `mockedSquareRoot` runs it under `fake`, a [test double](/docs/effects/#test-doubles-are-just-handlers). Python exceptions come back as `Failure` values. The program runs inside a Python process, started as shown next.
+`squareRootText` runs `squareRoot` under `live`; `mockedSquareRoot` runs it under `fake`, a [test double](/docs/effects/#test-doubles-are-just-handlers). Python exceptions come back as `Error` values. The program runs inside a Python process, started as shown next.
 
 ## Call Osprey from Python (native speed, no C extension)
 

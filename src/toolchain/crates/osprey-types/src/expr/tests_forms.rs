@@ -54,7 +54,7 @@ fn covers_every_simple_expression_form() {
               send(value, 42)\n\
               print(toString(recv(value)))\n\
             }\n\
-            Failure { error: message } => print(message)\n\
+            Error { error: message } => print(message)\n\
           }\n\
           yield\n\
           perform Logger.log(\"hello\")\n\

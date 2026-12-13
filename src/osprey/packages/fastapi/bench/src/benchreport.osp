@@ -45,7 +45,7 @@ type Found = Absent | Present { workload: Workload }
 /// Threads a Result through the next decoding step so chains stay linear.
 fn then(result, next) = match result {
     Success { value } => next(value)
-    Failure { error: message } => Failure { error: message }
+    Error { error: message } => Error { error: message }
 }
 
 /// Decodes every element, or fails with the first element's error.
@@ -68,7 +68,7 @@ fn then4(first, second, third, fourth, build) = {
 // --- edge: results.json -> Report — the only code that touches Json ---------
 
 fn decodeReport(source) = match jsonDecode(source) {
-    Failure { error: message } => Failure { error: "${benchmarkPaths().input} is not valid JSON: ${message}" }
+    Error { error: message } => Error { error: "${benchmarkPaths().input} is not valid JSON: ${message}" }
     Success { value } => then(decodeMeta(value), fn(meta) =>
         then(decodeRuntimes(value), fn(runtimes) =>
             Success { value: Report { meta: meta, runtimes: runtimes } }))
@@ -99,14 +99,14 @@ fn decodeNotes(m) = then4(stringAt(m, "platform"), stringAt(m, "scope"), stringA
 
 fn decodeRuntimes(doc) = then(fieldAt(doc, "results"), fn(items) => match items {
         JsonArray(values) => collectDecode(values, decodeRuntime)
-        _ => Failure { error: "results is not a runtime array" }
+        _ => Error { error: "results is not a runtime array" }
 })
 
 fn decodeRuntime(json) = then(stringAt(json, "runtime"), fn(key) =>
     then(fieldAt(json, "workloads"), fn(items) => match items {
             JsonArray(values) => then(collectDecode(values, decodeWorkload), fn(workloads) =>
                 Success { value: Runtime { key: key, workloads: workloads } })
-            _ => Failure { error: "workloads of ${key} is not an array" }
+            _ => Error { error: "workloads of ${key} is not an array" }
 }))
 
 fn decodeWorkload(json) = {
@@ -122,10 +122,10 @@ fn decodeWorkload(json) = {
 /// The median of every trial's p95, so tail latency is one honest number.
 fn medianP95(json) = then(fieldAt(json, "trials"), fn(items) => match items {
         JsonArray(values) => match length(values) {
-            0 => Failure { error: "trials is empty" }
+            0 => Error { error: "trials is empty" }
             _ => then(collectDecode(values, trialP95), fn(p95s) => Success { value: median(p95s) })
         }
-        _ => Failure { error: "trials is not an array" }
+        _ => Error { error: "trials is not an array" }
 })
 
 fn trialP95(json) = floatAt(json, "p95_latency_ms")
@@ -134,18 +134,18 @@ fn trialP95(json) = floatAt(json, "p95_latency_ms")
 
 fn fieldAt(json, key) = match jsonField(json, key) {
     Success { value } => Success { value: value }
-    Failure { error: _ } => Failure { error: "missing ${key}" }
+    Error { error: _ } => Error { error: "missing ${key}" }
 }
 
 fn stringAt(json, key) = then(fieldAt(json, key), fn(value) => match value {
         JsonString(text) => Success { value: text }
-        _ => Failure { error: "${key} is not text" }
+        _ => Error { error: "${key} is not text" }
 })
 
 /// One numeric field, converted or failing with the field's own name.
 fn numberAt(json, key, convert, kind) = then(fieldAt(json, key), fn(value) => match convert(value) {
         Success { value } => Success { value: value }
-        Failure { error: _ } => Failure { error: "${key} is not ${kind}" }
+        Error { error: _ } => Error { error: "${key} is not ${kind}" }
 })
 
 fn intAt(json, key) = numberAt(json, key, jsonInt, "an integer")
@@ -157,7 +157,7 @@ fn floatAt(json, key) = numberAt(json, key, jsonFloat, "a number")
 /// The middle value; the upper middle for even counts.
 fn median(xs) = match listGet(listSortBy(xs, byAsc), floatToInt(toFloat(length(xs)) / 2.0) ?: 0) {
     Success { value } => value
-    Failure { error: _ } => 0.0
+    Error { error: _ } => 0.0
 }
 
 fn byAsc(a, b) = match a >= b {
@@ -172,21 +172,21 @@ fn entryOf(r, key) = filterList(r.runtimes, fn(entry) => entry.key == key)
 /// first runtime's when no baseline was recorded.
 fn rowsOf(r) = match listGet(entryOf(r, baselineKey), 0) {
     Success { value } => value.workloads
-    Failure { error: _ } => match listGet(r.runtimes, 0) {
+    Error { error: _ } => match listGet(r.runtimes, 0) {
         Success { value } => value.workloads
-        Failure { error: _ } => []
+        Error { error: _ } => []
     }
 }
 
 fn workloadOf(entry, name) = match listGet(filterList(entry.workloads, fn(w) => w.name == name), 0) {
     Success { value } => Present { workload: value }
-    Failure { error: _ } => Absent
+    Error { error: _ } => Absent
 }
 
 /// One runtime's measurement of one workload.
 fn runtimeWorkload(r, key, name) = match listGet(entryOf(r, key), 0) {
     Success { value } => workloadOf(value, name)
-    Failure { error: _ } => Absent
+    Error { error: _ } => Absent
 }
 
 /// Throughput ratio vs the baseline as a whole percent. A zero baseline is a
@@ -461,7 +461,7 @@ fn main() = match renderFile() {
         print("report: ${value}")
         0
     }
-    Failure { error: message } => {
+    Error { error: message } => {
         print("benchreport: ${message}")
         1
     }
@@ -472,18 +472,18 @@ fn main() = match renderFile() {
 fn renderFile() = {
     let paths = benchmarkPaths()
     match readFile(paths.input) {
-        Failure { error: message } => Failure { error: "cannot read ${paths.input}: ${message}" }
+        Error { error: message } => Error { error: "cannot read ${paths.input}: ${message}" }
         Success { value } => match decodeReport(value) {
-            Failure { error: message } => Failure { error: message }
+            Error { error: message } => Error { error: message }
             Success { value } => match try render(value) {
                 Success { value: html } => writeReport(html, paths.output)
-                Failure { error } => Failure { error: "arithmetic fault (${error.kind}) while rendering; ${paths.output} not written" }
+                Error { error } => Error { error: "arithmetic fault (${error.kind}) while rendering; ${paths.output} not written" }
             }
         }
     }
 }
 
 fn writeReport(html, outputPath) = match writeFile(outputPath, html) {
-    Failure { error: message } => Failure { error: "cannot write ${outputPath}: ${message}" }
+    Error { error: message } => Error { error: "cannot write ${outputPath}: ${message}" }
     Success => Success { value: outputPath }
 }

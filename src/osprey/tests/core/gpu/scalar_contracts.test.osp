@@ -86,10 +86,10 @@ fn gpuIeeeNaN(infinityBuffer, infinity, nanBuffer) = {
 }
 /// gpuOpError turns a refused GPU operation into the failed check that names it.
 fn gpuOpError(message) = check("GPU operation", "success", toString(message))
-/// [ERR-MODEL-GAPS-GPU] Kernel arithmetic faults return `Failure { error: ArithFault { kind } }` on host and device.
+/// [ERR-MODEL-GAPS-GPU] Kernel arithmetic faults return `Error { error: ArithFault { kind } }` on host and device.
 fn gpuFaulted(outcome, kind) = match outcome {
     Success _ => false
-    Failure { error } => error.kind == kind
+    Error { error } => error.kind == kind
 }
 fn gpuFloatZeroCase() = {
     match toGpu([1.0, 0.0, -1.0]) { Success { input } => {
@@ -97,7 +97,7 @@ fn gpuFloatZeroCase() = {
                 gpuFaulted(gpuMap(input, divideZero), DivideByZero),
                 gpuFaulted(gpuMap(input, remainderZero), RemainderByZero)
             ])
-        } Failure { error: message } => gpuOpError(message) }
+        } Error { error: message } => gpuOpError(message) }
 }
 testGpuCases([
     { name: "host GPU arithmetic preserves IEEE non-finite values", work: gpuIeeeCase },
@@ -113,9 +113,9 @@ fn gpuAbsoluteCase() = {
                                 gpuFaulted(gpuMap(value, abs), Overflow),
                                 gpuSatisfies(toGpu([-3, 4]), fn(safe) => gpuSatisfies(gpuMap(safe, abs), fn(integers) => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
                             ])
-                        } Failure { error: message } => gpuOpError(message) }
-                } Failure { error: message } => gpuOpError(message) }
-        } Failure { error: message } => gpuOpError(message) }
+                        } Error { error: message } => gpuOpError(message) }
+                } Error { error: message } => gpuOpError(message) }
+        } Error { error: message } => gpuOpError(message) }
 }
 testGpu("host GPU abs callbacks retain numeric types and recovery", gpuAbsoluteCase)
 /// Shared element probes: per-width bit words behind one shape.

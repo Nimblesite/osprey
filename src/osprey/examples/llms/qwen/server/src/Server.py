@@ -45,7 +45,7 @@ def main():
     match httpCreateServer(port, LOOPBACK):
         case Success(value=server):
             return serve(server, weights)
-        case Failure(error=message):
+        case Error(error=message):
             print(f"create error: {message}")
             return 1
 
@@ -55,7 +55,7 @@ def chosen_port():
     match parseInt(read_line()):
         case Success(value=port):
             return port if port > 0 else DEFAULT_PORT
-        case Failure:
+        case Error:
             return DEFAULT_PORT
 
 
@@ -79,7 +79,7 @@ def channel_error():
 
 def serve_table(server):
     match TableModel.installed():
-        case Failure(error=message):
+        case Error(error=message):
             return refused(message)
         case Success(value=model):
             print("serving fixture table")
@@ -92,7 +92,7 @@ def serve_table(server):
 
 def serve_real(server, weights):
     match RealModel.open(weights):
-        case Failure(error=message):
+        case Error(error=message):
             return refused(message)
         case Success(value=session):
             print(f"serving {weights}")
@@ -112,7 +112,7 @@ def attempted_dispatch(model, method, url, body):
     match attempt(lambda: Routes.dispatch(method, url, body, model)):
         case Success(value=reply):
             return reply
-        case Failure(error=fault):
+        case Error(error=fault):
             return Wire.failed(500, f"arithmetic fault: {toString(fault)}")
 
 
@@ -125,7 +125,7 @@ def hold_listener(server, started):
         case Success():
             sleep(LIFETIME)
             return stopped(server)
-        case Failure(error=message):
+        case Error(error=message):
             print(f"listen error: {message}")
             return 1
 
@@ -136,6 +136,6 @@ def stopped(server):
         case Success():
             print("stopped")
             return 0
-        case Failure(error=message):
+        case Error(error=message):
             print(f"stop error: {message}")
             return 1

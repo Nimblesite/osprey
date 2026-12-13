@@ -16,7 +16,7 @@ A boolean type that can be either true or false. Used for logical operations and
 
 ## Float
 
-A 64-bit IEEE-754 floating-point number. Arithmetic can produce infinity, NaN, subnormal values and signed zero. Division and remainder by zero raise `Arith`; `try` returns the fault as a `Failure`. See [floating-point results](/spec/0037-arithmeticeffects/#floating-point-results--float-ieee-results).
+A 64-bit IEEE-754 floating-point number. Arithmetic can produce infinity, NaN, subnormal values and signed zero. Division and remainder by zero raise `Arith`; `try` returns the fault as a `Error`. See [floating-point results](/spec/0037-arithmeticeffects/#floating-point-results--float-ieee-results).
 
 ## [HttpResponse](httpresponse/)
 

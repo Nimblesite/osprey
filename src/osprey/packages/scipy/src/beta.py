@@ -127,7 +127,7 @@ def beta(a: float, b: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -169,7 +169,7 @@ def lbeta(a: float, b: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -190,7 +190,7 @@ def betaln(a: float, b: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

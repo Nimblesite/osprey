@@ -176,7 +176,7 @@ type IntPair = { first: int, second: int }
 
 fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
     handle ParseFail as cap {
-        die err => Failure { error: err }
+        die err => Error { error: err }
         return pair => Success { value: pair }
     }
     IntPair { first: parseWith(cap, a), second: parseWith(cap, b) }
@@ -184,7 +184,7 @@ fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
 
 fn parseWith(cap: instance ParseFail, raw: string) -> int ! ParseFail = match parseInt(raw) {
     Success { value } => value
-    Failure { error: _ } => perform cap.die(BadSyntax { offset: 0 })
+    Error { error: _ } => perform cap.die(BadSyntax { offset: 0 })
 }
 ```
 
@@ -298,7 +298,7 @@ only when every declaration writes a row; the call performs their union. A field
 row has no open tail. Each entry names a declared effect, and a generic effect
 names its instance (`![Signal<Query>]`). A field of type `Result<F, E>`
 with `F` a function type may write a row too: a construction stores a function
-that fits the row or a `Failure` value, which holds no function. A row on a field
+that fits the row or a `Error` value, which holds no function. A row on a field
 that holds no function is rejected. `[EFFECTS-DIV-POSITIVITY]` A row never vouches
 for termination when a parameter of the field's function type leads back to the
 record itself, through declared fields and aliases, or to `any`, which can hold
@@ -586,7 +586,7 @@ fn both() = {
     handle Choose { pick => listConcat(resume(true), resume(false)) }
     [try intDiv(10, divisor())]
 }
-// [Failure { error: { kind: DivideByZero } }, Success { value: 5 }]
+// [Error { error: { kind: DivideByZero } }, Success { value: 5 }]
 ```
 
 A `try` outside the `many` handler ends every branch at the first fault, which leaves through `resume`:
@@ -596,7 +596,7 @@ fn outer() = try {
     handle Choose { pick => wrapAdd(wrapMul(resume(true), 100), resume(false)) }
     intDiv(10, divisor())
 }
-// Failure { error: { kind: DivideByZero } }; resume(false) never runs
+// Error { error: { kind: DivideByZero } }; resume(false) never runs
 ```
 
 A `many` request answered outside a `finally` region is rejected; a `many` handler inside it cleans up once:

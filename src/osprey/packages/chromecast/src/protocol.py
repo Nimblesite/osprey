@@ -31,7 +31,7 @@ APP = "CC1AD845"
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -48,7 +48,7 @@ NS = "urn:x-cast:com.google.cast."
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -118,7 +118,7 @@ def varint(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -145,7 +145,7 @@ def read_varint(hex, i) -> Varint:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -192,7 +192,7 @@ def frame(dst, ns, payload):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -214,7 +214,7 @@ def frame_length(header):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -240,7 +240,7 @@ def parse(body) -> Message:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -320,7 +320,7 @@ def quote(text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -341,7 +341,7 @@ def connect():
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -361,7 +361,7 @@ def ping():
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -381,7 +381,7 @@ def pong():
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -401,7 +401,7 @@ def launch(request_id):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -421,7 +421,7 @@ def get_status(request_id):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -441,7 +441,7 @@ def stop(session_id, request_id):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -461,7 +461,7 @@ def load(url, content_type, title, request_id):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -484,7 +484,7 @@ def media(kind, media_session, extra, request_id):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -506,7 +506,7 @@ def set_volume(level, request_id):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -562,7 +562,7 @@ def read(payload) -> Reading:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -575,7 +575,7 @@ def read(payload) -> Reading:
             reading = reading_of(doc)
             _freed = unwrap_or(jsonFree(doc), 0)
             return reading
-        case Failure:
+        case Error:
             return empty_reading()
 
 
@@ -592,7 +592,7 @@ def launch_step(reading, payload) -> Step:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -633,7 +633,7 @@ def media_step(reading, last) -> MediaStep:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

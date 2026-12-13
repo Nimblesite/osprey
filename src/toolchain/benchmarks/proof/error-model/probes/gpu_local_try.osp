@@ -17,10 +17,10 @@ fn main() = {
         Success { value: input } => match gpuMap(input, lane) {
             Success { value: output } => match fromGpu(output) {
                 Success { value: values } => print(join(mapList(values, toString), ","))
-                Failure { error } => print("readback failed: ${error}")
+                Error { error } => print("readback failed: ${error}")
             }
-            Failure { error } => print("map failed: ${error}")
+            Error { error } => print("map failed: ${error}")
         }
-        Failure { error } => print("upload failed: ${error}")
+        Error { error } => print("upload failed: ${error}")
     }
 }

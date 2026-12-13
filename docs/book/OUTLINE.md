@@ -158,7 +158,7 @@ No chapter introduces more than four conceptual families. Every factual visual i
 **Reader outcome:** Read and produce `Result`, handle both branches with `match`, and use `?:` only when a real fallback policy exists.
 
 - Expected failure is an outcome, not a surprise exit
-- `Success` and `Failure`
+- `Success` and `Error`
 - Parsing and checked integer arithmetic
 - Preserve the original error value
 - Exhaustive recovery versus an explicit fallback

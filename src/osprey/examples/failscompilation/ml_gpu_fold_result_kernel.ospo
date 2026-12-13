@@ -5,4 +5,4 @@ main () =
         fail f => f.message
     match toGpu [1, 2]
         Success buffer => toString (gpuFold (buffer, 0, \(a, v) => checkedAdd (a, v)))
-        Failure message => message
+        Error message => message

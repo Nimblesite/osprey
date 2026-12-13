@@ -17,7 +17,7 @@ fn formatTaggedList(xs: List<any>) =
 fn formatTaggedKeys(m: Map<string, any>, keys) =
     join(mapList(keys, fn(k) => match mapGet(m, k) {
         Success { value } => tagOf(value)
-        Failure { error: _ } => "missing"
+        Error { error: _ } => "missing"
     }), "|")
 
 fn formatTaggedOpt(o: Option<any>) = match o {
@@ -73,7 +73,7 @@ test("Channel<any> boxes concrete sends and never downgrades element type", fn()
             let _ = send(chAny, "bye")
             formatTaggedList([recv(chAny), recv(chAny), recv(chAny)])
         }
-        Failure { error: _ } => "channel-failed"
+        Error { error: _ } => "channel-failed"
     }
     expect(firstSummary, "hi=str:hi|42=int:42|bye=str:bye")
 
@@ -84,7 +84,7 @@ test("Channel<any> boxes concrete sends and never downgrades element type", fn()
             let _ = send(chAny, boxAny("ok"))
             formatTaggedList([recv(chAny), recv(chAny)])
         }
-        Failure { error: _ } => "channel-failed"
+        Error { error: _ } => "channel-failed"
     }
     expect(secondSummary, "7=int:7|ok=str:ok")
 })

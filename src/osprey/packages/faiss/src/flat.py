@@ -149,7 +149,7 @@ def search(index, xq, k):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -200,7 +200,7 @@ def range_search(index, xq, radius):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -224,7 +224,7 @@ def reconstruct(index, i):
         match result:
             case Success(value=row):
                 return toString(row)
-            case Failure(error=m):
+            case Error(error=m):
                 return m
 
     def show():
@@ -238,7 +238,7 @@ def reconstruct(index, i):
     ```
     """
     if i < 0 or i >= len(index.vectors):
-        return Failure(error=f"IndexFlat reconstruct: index {i} out of range (ntotal={len(index.vectors)})")
+        return Error(error=f"IndexFlat reconstruct: index {i} out of range (ntotal={len(index.vectors)})")
     else:
         return Success(value=unwrap_or(listGet(index.vectors, i), []))
 
@@ -254,7 +254,7 @@ def reconstruct_n(index, i0, ni0):
         match result:
             case Success(value=rows):
                 return toString(rows)
-            case Failure(error=m):
+            case Error(error=m):
                 return m
 
     def show():
@@ -264,7 +264,7 @@ def reconstruct_n(index, i0, ni0):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -272,7 +272,7 @@ def reconstruct_n(index, i0, ni0):
     ```
     """
     if i0 < 0 or i0 + ni0 > len(index.vectors):
-        return Failure(error=f"IndexFlat reconstruct_n: range [{i0}, {i0 + ni0}) out of range (ntotal={len(index.vectors)})")
+        return Error(error=f"IndexFlat reconstruct_n: range [{i0}, {i0 + ni0}) out of range (ntotal={len(index.vectors)})")
     else:
         return Success(value=toList(map(range(ni0), lambda i: unwrap_or(listGet(index.vectors, i0 + i), []))))
 
@@ -330,7 +330,7 @@ def search_rows(metric, rows, xq, k):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

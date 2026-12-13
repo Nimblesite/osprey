@@ -11,7 +11,7 @@ type Box =
 
 shown box = match listGet box.items 0
     Success item => "${item.name}:${item.size}"
-    Failure _ => "none"
+    Error _ => "none"
 
 store box = box(items = [Item(name = "notes", size = 3)])
 

@@ -92,7 +92,7 @@ print("${(onlySuccess("a")) ?: 0}")
 /// The same shape with the error side pinned BY CONTEXT instead: `parseInt`
 /// returns `Result<int, string>` and the `Error` arm carries a `string`, so
 /// the checker proves the whole type on its own.
-const PINNED_ERROR_SIDE: &str = r#"fn fromBuiltin(f) = if f { parseInt("7") } else { Failure { error: "e" } }
+const PINNED_ERROR_SIDE: &str = r#"fn fromBuiltin(f) = if f { parseInt("7") } else { Error { error: "e" } }
 print("${(fromBuiltin(true)) ?: 0}")
 "#;
 
@@ -200,7 +200,7 @@ fn inferredSum(a, b) = a + b
 fn annotatedSum(a, b) -> int = a + b
 fn show(r) = match r {
     Success { value } => toString(value)
-    Failure { error } => toString(error.kind)
+    Error { error } => toString(error.kind)
 }
 fn parity() = print("${show(try inferredSum(20, 22))}:${show(try inferredSum(9223372036854775807, 1))}:${show(try annotatedSum(9223372036854775807, 1))}")
 parity()
@@ -211,7 +211,7 @@ annotatedSum : (int, int) -> int
 annotatedSum (a, b) = a + b
 show r = match r
     Success value => toString value
-    Failure error => toString error.kind
+    Error error => toString error.kind
 parity () = print "${show (try inferredSum (20, 22))}:${show (try inferredSum (9223372036854775807, 1))}:${show (try annotatedSum (9223372036854775807, 1))}"
 parity ()
 "#;

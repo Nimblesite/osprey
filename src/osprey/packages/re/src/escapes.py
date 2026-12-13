@@ -30,7 +30,7 @@ def cat_frag(code):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -54,7 +54,7 @@ def lit_frag(cp, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -79,7 +79,7 @@ def parse_escape(cps, i, n, flags, gs):
         match result:
             case Success(value=value):
                 return show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def same(text):
@@ -97,7 +97,7 @@ def parse_escape(cps, i, n, flags, gs):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -159,8 +159,8 @@ def backref(i, gs, gid, width, flags):
 def literal_escape(cps, i, n, flags, gs):
     """An escape that decodes to one literal code point."""
     match Charset.escape_cp(cps, i, n):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             cp = Program.pair_value(value)
             nxt = Program.pair_next(value, n)

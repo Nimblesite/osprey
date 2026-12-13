@@ -387,12 +387,12 @@ fn pureFormat(s: string) -> string = if s == \"\" { \"\" } else { \"[${s}]\" }\n
             (
                 "fused listGet int return",
                 "b",
-                "fn f() -> int = {\n mut b = makeOuter(\"A\", 3)\n handle Reset { reset => { b = makeOuter(\"B\", 1) } }\n match listGet(b.items, 0) { Success { value: s } => { doReset()\n length(s) }\n Failure { error: _ } => 0 }\n}\nprint(toString(f()))\n",
+                "fn f() -> int = {\n mut b = makeOuter(\"A\", 3)\n handle Reset { reset => { b = makeOuter(\"B\", 1) } }\n match listGet(b.items, 0) { Success { value: s } => { doReset()\n length(s) }\n Error { error: _ } => 0 }\n}\nprint(toString(f()))\n",
             ),
             (
                 "fused mapGet field",
                 "b",
-                "fn f() -> int = {\n mut b = makeOuter(\"A\", 3)\n handle Reset { reset => { b = makeOuter(\"B\", 1) } }\n match mapGet(b.entries, \"k\") { Success { value: s } => { doReset()\n length(s) }\n Failure { error: _ } => 0 }\n}\nprint(toString(f()))\n",
+                "fn f() -> int = {\n mut b = makeOuter(\"A\", 3)\n handle Reset { reset => { b = makeOuter(\"B\", 1) } }\n match mapGet(b.entries, \"k\") { Success { value: s } => { doReset()\n length(s) }\n Error { error: _ } => 0 }\n}\nprint(toString(f()))\n",
             ),
             (
                 "direct call field arg",
@@ -427,7 +427,7 @@ fn pureFormat(s: string) -> string = if s == \"\" { \"\" } else { \"[${s}]\" }\n
             (
                 "index expression later effect",
                 "b",
-                "fn f() -> int = {\n mut b = makeOuter(\"A\", 3)\n handle Reset { reset => { b = makeOuter(\"B\", 1) } }\n match b.items[resetZero()] { Success { value: s } => length(s)\n Failure { error: _ } => 0 }\n}\nprint(toString(f()))\n",
+                "fn f() -> int = {\n mut b = makeOuter(\"A\", 3)\n handle Reset { reset => { b = makeOuter(\"B\", 1) } }\n match b.items[resetZero()] { Success { value: s } => length(s)\n Error { error: _ } => 0 }\n}\nprint(toString(f()))\n",
             ),
             (
                 "self-resetting mut closure cell",

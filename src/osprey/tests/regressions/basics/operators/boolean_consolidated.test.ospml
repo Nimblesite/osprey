@@ -186,8 +186,8 @@ nonFiniteDivisionCase () =
 zeroDivisorCase () =
     infinity = floatIdentity largeFinite * largeFinite
     nan = infinity - infinity
-    divErr = "Failure({ kind: DivideByZero })"
-    remErr = "Failure({ kind: RemainderByZero })"
+    divErr = "Error({ kind: DivideByZero })"
+    remErr = "Error({ kind: RemainderByZero })"
     checkAll "zero divisors fault before IEEE division or remainder" [
         toString (try (1.0 / 0.0)) == divErr, toString (try (1.0 / -0.0)) == divErr,
         toString (try (0.0 / 0.0)) == divErr, toString (try (infinity / -0.0)) == divErr, toString (try (nan / 0.0)) == divErr,
@@ -240,8 +240,8 @@ test "float absolute values survive return and aggregate transport" absoluteTran
 integerAbsoluteCase () =
     magnitude = abs
     checkAll "integer abs function values retain overflow faults" [
-        toString (try magnitude (-9223372036854775808)) == "Failure({ kind: Overflow })",
-        toString (try applyAbsolute (abs, -9223372036854775808)) == "Failure({ kind: Overflow })",
+        toString (try magnitude (-9223372036854775808)) == "Error({ kind: Overflow })",
+        toString (try applyAbsolute (abs, -9223372036854775808)) == "Error({ kind: Overflow })",
         (try magnitude (-27) ?: 0) == 27
     ]
 test "integer absolute function values keep overflow recovery" integerAbsoluteCase

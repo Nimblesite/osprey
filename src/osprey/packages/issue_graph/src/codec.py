@@ -65,7 +65,7 @@ def encode(graph) -> Result[str, str]:
     match andThen(decode('{"repo": "acme/app", "issues": []}'), encode):
         case Success(value=text):
             print(take(text, 52))
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -110,7 +110,7 @@ def decode(text) -> Result[Models.IssueGraph, str]:
     match decode('{"repo": "acme/app", "issues": [{"number": 4, "title": "Slow"}], "summary": {"open": 1}}'):
         case Success(value=g):
             print(f"{g.repo} {g.summary.open} {join(mapList(g.issues, lambda i: f'#{i.number} {i.title}'), ',')}")
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -119,6 +119,6 @@ def decode(text) -> Result[Models.IssueGraph, str]:
     """
     match jsonDecode(text):
         case Success(value=d):
-            return Success(value=read(d)) if Doc.kind(d) == "object" and Doc.has(d, "issues") else Failure(error="The data file is not an issue graph: it has no issues list.")
-        case Failure(error=e):
-            return Failure(error=f"The data file is not JSON: {e}")
+            return Success(value=read(d)) if Doc.kind(d) == "object" and Doc.has(d, "issues") else Error(error="The data file is not an issue graph: it has no issues list.")
+        case Error(error=e):
+            return Error(error=f"The data file is not JSON: {e}")

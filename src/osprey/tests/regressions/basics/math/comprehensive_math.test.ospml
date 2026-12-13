@@ -12,7 +12,7 @@ remainderByZeroFault = "remainder by zero"
 
 observed work = match try work ()
     Success value => Measurement(value = value, fault = "")
-    Failure error =>
+    Error error =>
         why = match error.kind
             Overflow => overflowFault
             DivideByZero => divideByZeroFault
@@ -122,18 +122,18 @@ rNonNeg =
             match value >= 0
                 true => "yes"
                 false => "no"
-        Failure _ => "err"
+        Error _ => "err"
 rBounded =
     match randomBelow 100
         Success value =>
             match (value >= 0) && (value < 100)
                 true => "in-range"
                 false => "OOB"
-        Failure _ => "err"
+        Error _ => "err"
 rGuard =
     match randomBelow 0
         Success => "no-error"
-        Failure _ => "rejected"
+        Error _ => "rejected"
 stdinLabel =
     match input ()
         Some value => value
@@ -144,7 +144,7 @@ print "random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGua
 comprehensiveMathCase () =
     overflowRejected = match checkedAdd (9223372036854775807, 1)
         Success => false
-        Failure error => match error.kind
+        Error error => match error.kind
             Overflow => true
             DivideByZero => false
             RemainderByZero => false
@@ -154,10 +154,10 @@ comprehensiveMathCase () =
     zeroRemainderRejected = zeroRem.fault == remainderByZeroFault && zeroRem.value == 0
     boundedRandom = match randomBelow 100
         Success value => (value >= 0) && (value < 100)
-        Failure _ => false
+        Error _ => false
     invalidRandomBound = match randomBelow 0
         Success => false
-        Failure message => message != ""
+        Error message => message != ""
     eofInput = match input ()
         Some _ => false
         None => true

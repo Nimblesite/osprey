@@ -46,7 +46,7 @@ function editable(config: Config, path) {
   switch (checked.kind) {
     case "success":
       return true;
-    case "failure":
+    case "error":
       return false;
   }
 }

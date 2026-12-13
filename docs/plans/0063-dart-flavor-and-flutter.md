@@ -31,7 +31,7 @@ Contracts: [spec 0057](../specs/language/0057-DartFlavorSyntax.md), [Language Fl
 ## Phase 4: Basic Flutter App E2E & Verification
 
 - [x] `[FLAVOR-DART-FLUTTER]` Write E2E test suite (`src/osprey/packages/flutter/tests/main.dart` + `osprey.toml`) running a complete Flutter counter app (`MaterialApp`, `Scaffold`, `AppBar`, `Center`, `Column`, `Text`, `FloatingActionButton`, `ElevatedButton`, `Icons.add`, `ThemeData`)
-- [x] Verify initial render, layout geometry (`Size`, `Offset`, `BoxConstraints`, `EdgeInsets`), multiple interactive taps (`0 -> 1 -> 2 -> 3 -> reset -> 0`), theme switching, and invalid control ordinal refusal (`Failure`)
+- [x] Verify initial render, layout geometry (`Size`, `Offset`, `BoxConstraints`, `EdgeInsets`), multiple interactive taps (`0 -> 1 -> 2 -> 3 -> reset -> 0`), theme switching, and invalid control ordinal refusal (`Error`)
 - [x] Compile and run the Flutter E2E suite under both GC and ARC via `osprey`
 - [x] Run `cargo clippy --workspace --all-targets` and `cargo test` for touched crates; commit cleanly after each step
 

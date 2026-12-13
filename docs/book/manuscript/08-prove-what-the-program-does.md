@@ -63,7 +63,7 @@ There are three useful kinds of evidence in this book. Type checking rejects inc
 
 A **golden file** is that stored expected output. The book's `make check-examples` command compares each runnable example with its sibling `.expectedoutput` file. It also checks separate examples that must fail compilation. Changing a golden file is changing the expected behavior; read the difference before accepting it.
 
-`expect` and `check` compare rendered strings, not typed structural equality. They accept integers, booleans, floats, strings, and `Result` values with supported scalar payloads. A successful `parseInt("5")` compares equal to plain integer `5`, because success renders as its payload, and a failure renders as `Failure(<error>)`. Otherwise both operands must have the same type: `expect(5, "5")` is a type error. When the `Result` variant matters, match it explicitly, as the checkpoint below does.
+`expect` and `check` compare rendered strings, not typed structural equality. They accept integers, booleans, floats, strings, and `Result` values with supported scalar payloads. A successful `parseInt("5")` compares equal to plain integer `5`, because success renders as its payload, and a failure renders as `Error(<error>)`. Otherwise both operands must have the same type: `expect(5, "5")` is a type error. When the `Result` variant matters, match it explicitly, as the checkpoint below does.
 
 Lists, maps, and records are rejected as direct assertion operands during code generation. A successful `--check` alone does not establish that such an assertion can run. Compare relevant scalar fields or elements instead.
 
@@ -99,19 +99,19 @@ fn summary(lesson) =
 fn parseEstimate(text) = match parseInt(text) {
     Success { value } => match value >= 1 && value <= 60 {
         true => Success { value: value }
-        false => Failure { error: "estimate must be 1 to 60 minutes" }
+        false => Error { error: "estimate must be 1 to 60 minutes" }
     }
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
 }
 
 fn accepts(text, expected) = match parseEstimate(text) {
     Success { value } => value == expected
-    Failure { error: _ } => false
+    Error { error: _ } => false
 }
 
 fn rejects(text, expected) = match parseEstimate(text) {
     Success => false
-    Failure { error } => error == expected
+    Error { error } => error == expected
 }
 
 test("each status has its own label", fn() => {
@@ -159,7 +159,7 @@ Read the first half before reading the tests. `Status` lists the three possibili
 
 `summary` accepts one lesson and returns one string. It does not print. This keeps the decision about wording separate from the decision about where to display it. A test can inspect the returned text directly.
 
-`parseEstimate` makes two decisions in order. First, `parseInt` tries to read an integer. On success, the inner match checks the allowed range. A valid value is returned in `Success`; an out-of-range integer gets our application message. If parsing fails, the outer `Failure` arm preserves the parser's message.
+`parseEstimate` makes two decisions in order. First, `parseInt` tries to read an integer. On success, the inner match checks the allowed range. A valid value is returned in `Success`; an out-of-range integer gets our application message. If parsing fails, the outer `Error` arm preserves the parser's message.
 
 The `accepts` and `rejects` helpers belong to the tests. Both inspect the actual `Result` variant. `accepts` requires a successful value equal to the expected minutes. `rejects` requires an error with the expected message. A result with the wrong variant makes either check return `false`.
 
@@ -252,7 +252,7 @@ The message gives a file and the incompatible types; it does not provide a line 
 
 ### Compiler-feedback exercise
 
-Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Failure { error }` arm, display the error. First predict what `"25"` prints, then try `"soon"`.
+Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Error { error }` arm, display the error. First predict what `"25"` prints, then try `"soon"`.
 
 The answers are `true` and `parseInt: invalid integer`, respectively. The repair chooses behavior for both outcomes; changing an annotation would not extract the integer. Keep the stored rejection fixture unchanged: it records a program the compiler must continue to reject.
 

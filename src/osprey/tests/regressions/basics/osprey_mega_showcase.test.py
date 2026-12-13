@@ -171,7 +171,7 @@ def run_checked(work):
     match attempt(work):
         case Success(value=v):
             return v
-        case Failure(error=_):
+        case Error(error=_):
             return expectTrue(False)
 
 

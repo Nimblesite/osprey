@@ -37,7 +37,7 @@ def map_indexed(xs, read):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -62,7 +62,7 @@ def flat_size(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -86,7 +86,7 @@ def second_dim(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -110,7 +110,7 @@ def diag_extent(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -137,7 +137,7 @@ def strides_of(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -163,7 +163,7 @@ def offset_of(i, shape, strides):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -188,7 +188,7 @@ def coords_of(i, shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -212,7 +212,7 @@ def ravel_index(coords, shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -255,11 +255,11 @@ def broadcast_two(a, b):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([2, 3]) Success([2, 2]) Failure(operands could not be broadcast together with shapes (2,3) (4,) )
+    Success([2, 3]) Success([2, 2]) Error(operands could not be broadcast together with shapes (2,3) (4,) )
     Success(0)
     ```
     """
@@ -280,7 +280,7 @@ def compatible(a, b):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -335,11 +335,11 @@ def broadcast_shapes(shapes):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([2, 3]) Success([3, 2]) Failure(shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,))
+    Success([2, 3]) Success([3, 2]) Error(shape mismatch: objects cannot be broadcast to a single shape.  Mismatch is between arg 0 with shape (2,) and arg 1 with shape (3,))
     Success(0)
     ```
     """
@@ -361,7 +361,7 @@ def broadcast_strides(shape, out_shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -389,11 +389,11 @@ def normalize_axis(axis, span, prefix):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(2) Success(1) Failure(axis1: : axis 3 is out of bounds for array of dimension 3)
+    Success(2) Success(1) Error(axis1: : axis 3 is out of bounds for array of dimension 3)
     Success(0)
     ```
     """
@@ -415,11 +415,11 @@ def axis_of(a, axis):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(1) Success(0) Failure(axis 1 is out of bounds for array of dimension 0)
+    Success(1) Success(0) Error(axis 1 is out of bounds for array of dimension 0)
     Success(0)
     ```
     """
@@ -443,7 +443,7 @@ def contains(xs, x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -473,11 +473,11 @@ def normalize_axes(axes, ndim):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([1, 0]) Failure(axes don't match array) Failure(repeated axis in transpose)
+    Success([1, 0]) Error(axes don't match array) Error(repeated axis in transpose)
     Success(0)
     ```
     """
@@ -500,7 +500,7 @@ def drop_at(xs, i):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -524,7 +524,7 @@ def insert_at(xs, i, x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -548,7 +548,7 @@ def set_at(xs, i, x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -572,7 +572,7 @@ def permuted(shape, axes):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -596,7 +596,7 @@ def swap_perm(ndim, a, b):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -633,11 +633,11 @@ def moveaxis_perm(ndim, sources, dests):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([1, 2, 0]) Success([1, 2, 3, 0]) Failure(`source` and `destination` arguments must have the same number of elements) Failure(repeated axis in `source` argument)
+    Success([1, 2, 0]) Success([1, 2, 3, 0]) Error(`source` and `destination` arguments must have the same number of elements) Error(repeated axis in `source` argument)
     Success(0)
     ```
     """
@@ -686,11 +686,11 @@ def resolve_reshape(size, requested):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([2, 3]) Success([3, 2]) Failure(cannot reshape array of size 6 into shape (2,4)) Failure(can only specify one unknown dimension) Failure(cannot reshape array of size 6 into shape (2,newaxis,5))
+    Success([2, 3]) Success([3, 2]) Error(cannot reshape array of size 6 into shape (2,4)) Error(can only specify one unknown dimension) Error(cannot reshape array of size 6 into shape (2,newaxis,5))
     Success(0)
     ```
     """

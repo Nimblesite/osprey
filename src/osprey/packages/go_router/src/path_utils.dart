@@ -11,7 +11,7 @@
 List<String> _nonEmptySegments(String path) {
   final parts = switch (split(path, '/')) {
     Success(value: final segs) => segs,
-    Failure(error: _) => [],
+    Error(error: _) => [],
   };
   return filterList(parts, (segment) => length(segment) > 0);
 }
@@ -39,7 +39,7 @@ String concatenatePaths(String parentPath, String childPath) {
 /// Returns `Error` on empty location (Osprey never panics, [FAILURE-EXPLICIT]).
 Result<String, String> canonicalUri(String loc) {
   if (length(loc) == 0) {
-    return Failure(error: 'Location cannot be empty.');
+    return Error(error: 'Location cannot be empty.');
   }
   final segments = _nonEmptySegments(loc);
   return Success(value: _joinSegments(segments));
@@ -67,13 +67,13 @@ PathMatch _matchAt(
   List<String> matchedSegs,
 ) {
   return switch (listGet(patSegs, index)) {
-    Failure(error: _) => PathMatch(
+    Error(error: _) => PathMatch(
       matched: true,
       matchedLocation: _joinSegments(matchedSegs),
       pathParameters: params,
     ),
     Success(value: final pat) => switch (listGet(locSegs, index)) {
-      Failure(error: _) => _noMatch(),
+      Error(error: _) => _noMatch(),
       Success(value: final seg) => _matchSegment(patSegs, locSegs, index, pat, seg, params, matchedSegs),
     },
   };
@@ -91,7 +91,7 @@ PathMatch _matchSegment(
   if (startsWith(pat, ':')) {
     final paramName = switch (substring(pat, 1, length(pat))) {
       Success(value: final name) => name,
-      Failure(error: _) => pat,
+      Error(error: _) => pat,
     };
     final nextParams = mapSet(params, paramName, seg);
     return _matchAt(patSegs, locSegs, satAdd(index, 1), nextParams, listAppend(matchedSegs, seg));
@@ -124,11 +124,11 @@ String patternToPath(String pattern, Map<String, String> pathParameters) {
     if (startsWith(seg, ':')) {
       final key = switch (substring(seg, 1, length(seg))) {
         Success(value: final name) => name,
-        Failure(error: _) => seg,
+        Error(error: _) => seg,
       };
       return switch (mapGet(pathParameters, key)) {
         Success(value: final val) => val,
-        Failure(error: _) => seg,
+        Error(error: _) => seg,
       };
     }
     return seg;

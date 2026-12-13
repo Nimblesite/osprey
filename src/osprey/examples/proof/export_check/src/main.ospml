@@ -15,8 +15,8 @@ namespace proof
 
 report (outcome) = match outcome
     Success _ => print "checked: id_imp (export)"
-    Failure message => print "rejected: id_imp (export): ${message}"
+    Error message => print "rejected: id_imp (export): ${message}"
 
 main () = match readFile "id_imp.ndjson"
     Success text => report (Checked::exportedDeclaring (Environment::empty (), text, "id_imp"))
-    Failure message => print "rejected: id_imp (export): ${message}"
+    Error message => print "rejected: id_imp (export): ${message}"

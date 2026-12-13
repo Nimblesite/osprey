@@ -227,7 +227,7 @@ class Account:
 def withdraw(account, amount):
     perform(Log.write(f"{account.owner} withdraws {amount}"))
     if amount > account.balance:
-        return Failure(error=f"{account.owner} has only {account.balance}")
+        return Error(error=f"{account.owner} has only {account.balance}")
     else:
         return Success(value=update(account, balance=account.balance - amount))
 
@@ -236,7 +236,7 @@ def report(result):
     match result:
         case Success(value=value):
             return f"{value.owner} now has {value.balance}"
-        case Failure(error=message):
+        case Error(error=message):
             return f"declined: {message}"
 
 
@@ -310,5 +310,5 @@ A converter is planned: it will print a file in another flavor and refuse to wri
 
 - [Language flavors](/spec/0023-languageflavors/): how every flavor lowers into the shared syntax tree.
 - [ML](/spec/0024-mlflavorsyntax/), [Python](/spec/0041-pythonflavorsyntax/) and [TypeScript](/spec/0054-typescriptflavorsyntax/) syntax.
-- [Error handling](/docs/error-handling/): `Result`, `Failure` and `try`.
+- [Error handling](/docs/error-handling/): `Result`, `Error` and `try`.
 - [Osprey for AI agents](/docs/for-ai/): directives, commands and rejected constructs for coding agents.

@@ -8,7 +8,7 @@
 effect Fault { control halt: fn(string) -> int }
 
 let halting = handler Fault {
-    halt fault => Failure { error: fault }
+    halt fault => Error { error: fault }
 }
 
 fn checked(work) = halting(fn() => Success { value: work() })

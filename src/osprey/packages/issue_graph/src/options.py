@@ -37,15 +37,15 @@ def flags(o, rest) -> Result[Models.Options, str]:
     value = listGet(rest, 1)
     match value:
         case Success(value=v):
-            return flags(set_flag(o, flag, v), listDrop(rest, 2)) if listContains(FLAGS, flag) else Failure(error=f"The flag '{flag}' is not one this tool knows. {USAGE}")
-        case Failure:
-            return Success(value=o) if flag == "" else Failure(error=f"The flag '{flag}' needs a value. {USAGE}")
+            return flags(set_flag(o, flag, v), listDrop(rest, 2)) if listContains(FLAGS, flag) else Error(error=f"The flag '{flag}' is not one this tool knows. {USAGE}")
+        case Error:
+            return Success(value=o) if flag == "" else Error(error=f"The flag '{flag}' needs a value. {USAGE}")
 
 
 def checked(o) -> Result[Models.Options, str]:
-    return (Failure(error=f"No repository given. Pass --repo OWNER/NAME or set GITHUB_REPOSITORY.") if o.command != "render" and o.repo == ""
-            else Failure(error=f"render needs --data FILE, the graph.json that data wrote.") if o.command == "render" and o.data == ""
-            else Failure(error=f"--width must be a whole number of pixels, at least {MIN_WIDTH}.") if o.width < MIN_WIDTH
+    return (Error(error=f"No repository given. Pass --repo OWNER/NAME or set GITHUB_REPOSITORY.") if o.command != "render" and o.repo == ""
+            else Error(error=f"render needs --data FILE, the graph.json that data wrote.") if o.command == "render" and o.data == ""
+            else Error(error=f"--width must be a whole number of pixels, at least {MIN_WIDTH}.") if o.width < MIN_WIDTH
             else Success(value=o))
 
 
@@ -57,7 +57,7 @@ def parse(argv, repo, published_at, theme) -> Result[Models.Options, str]:
     match parse(["build", "--group-labels", "bug, docs", "--out", "site"], "acme/app", "2026-01-01T00:00:00Z", "themes"):
         case Success(value=o):
             print(f"{o.command} {o.repo} {o.out} {o.group_labels} {o.css}")
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -65,4 +65,4 @@ def parse(argv, repo, published_at, theme) -> Result[Models.Options, str]:
     ```
     """
     command = unwrap_or(listGet(argv, 0), "")
-    return andThen(flags(defaults(command, repo, published_at, theme), listDrop(argv, 1)), checked) if listContains(COMMANDS, command) else Failure(error=f"The command '{command}' is not data, render or build. {USAGE}")
+    return andThen(flags(defaults(command, repo, published_at, theme), listDrop(argv, 1)), checked) if listContains(COMMANDS, command) else Error(error=f"The command '{command}' is not data, render or build. {USAGE}")

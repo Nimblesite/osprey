@@ -18,7 +18,7 @@ fn joinThree(a, b, c) = "${a}:${b}:${c}"
 
 fn isFail(res) = match res {
     Success { value: _ } => 0
-    Failure { error: _ } => 1
+    Error { error: _ } => 1
 }
 
 /// A1: mid-record-literal abort (heap field 1 allocated before field 2 aborts).
@@ -47,7 +47,7 @@ fn caseClosureCap(i) = {
     isFail(r)
 }
 
-/// A7: unfused `let r = try { ... }; match r` across both Success and Failure.
+/// A7: unfused `let r = try { ... }; match r` across both Success and Error.
 fn caseUnfusedTry(i) = {
     let ok = try mk("ok", i)
     let fail = try {
@@ -59,7 +59,7 @@ fn caseUnfusedTry(i) = {
             true => 1
             false => 0
         }
-        Failure { error: _ } => 0
+        Error { error: _ } => 0
     }
     match a == 1 && isFail(fail) == 1 {
         true => 1
@@ -148,7 +148,7 @@ fn caseDeadlineAbort(i) = {
     let worker = spawn(deadline: 0) timedAllocWorker(i)
     match await(worker) {
         Success { value: _ } => 0
-        Failure { error: DeadlineExceeded } => 1
+        Error { error: DeadlineExceeded } => 1
     }
 }
 

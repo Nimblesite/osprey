@@ -35,7 +35,7 @@ NOTHING = Served(url="", port=0, folder="", content_type="")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -66,7 +66,7 @@ def title(path):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -113,7 +113,7 @@ def media_url(path, host) -> Result[Served, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -173,7 +173,7 @@ def media_url(path, host) -> Result[Served, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -187,10 +187,10 @@ def media_url(path, host) -> Result[Served, str]:
     folder = perform(Wire.Wire.render(path)) if address != "" else ""
     port = perform(Wire.Wire.serve(folder if folder != "" else path, "audio/mpeg", address)) if address != "" else -1
     if address == "":
-        return Failure(error=f"{host}: no route to the device")
+        return Error(error=f"{host}: no route to the device")
     elif port < 1:
         _dropped = perform(Wire.Wire.unrender(folder)) if folder != "" else 0
-        return Failure(error=serve_failure(path, port))
+        return Error(error=serve_failure(path, port))
     else:
         return Success(value=served(address, port, folder))
 
@@ -204,7 +204,7 @@ def unserve(media):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -222,7 +222,7 @@ def unserve(media):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

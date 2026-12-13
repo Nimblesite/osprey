@@ -4,12 +4,12 @@ type Customer = { name: string, credit: int }
 fn findCustomer(id) = match id {
     1 => Success { value: Customer { name: "Ada", credit: 500 } }
     2 => Success { value: Customer { name: "Bob", credit: 50 } }
-    _ => Failure { error: "no customer ${id}" }
+    _ => Error { error: "no customer ${id}" }
 }
 
 fn checkCredit(c, amount) =
     if c.credit >= amount { Success { value: c } }
-    else { Failure { error: "${c.name} needs ${amount}, has ${c.credit}" } }
+    else { Error { error: "${c.name} needs ${amount}, has ${c.credit}" } }
 
 fn charge(id, amount) = {
     use customer <- andThen(findCustomer(id))
@@ -19,7 +19,7 @@ fn charge(id, amount) = {
 
 fn describe(result) = match result {
     Success { value } => value
-    Failure { error } => "declined: ${error}"
+    Error { error } => "declined: ${error}"
 }
 
 print("${describe(charge(1, 120))}\n${describe(charge(2, 120))}\n${charge(3, 120) ?: "fallback"}")

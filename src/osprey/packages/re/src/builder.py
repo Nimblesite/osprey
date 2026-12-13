@@ -30,7 +30,7 @@ def repeat_frag(body, mn, mx, greedy):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -97,7 +97,7 @@ def alt_frag(l, r):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

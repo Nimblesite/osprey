@@ -31,7 +31,7 @@ function expiredTag(res, label: string) {
   switch (res.kind) {
     case "success":
       return `UNEXPECTED_${label}`;
-    case "failure":
+    case "error":
       return `${label}_ok`;
   }
 }
@@ -41,7 +41,7 @@ function awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>) {
   switch (inner.kind) {
     case "success":
       return inner.value;
-    case "failure":
+    case "error":
       return "inner";
   }
 }
@@ -72,7 +72,7 @@ function unwrapOk(res: Result<string, DeadlineExceeded>) {
   switch (res.kind) {
     case "success":
       return res.value;
-    case "failure":
+    case "error":
       return "UNEXPECTED_ok";
   }
 }
@@ -80,7 +80,7 @@ function unwrapOk(res: Result<string, DeadlineExceeded>) {
 function runSecondChannel(chEmpty) {
   const second = Channel(1);
   switch (second.kind) {
-    case "failure":
+    case "error":
       return "ch_err";
     case "success":
       return blockingSummary(chEmpty, second.value);
@@ -90,7 +90,7 @@ function runSecondChannel(chEmpty) {
 function runChannels() {
   const first = Channel(1);
   switch (first.kind) {
-    case "failure":
+    case "error":
       return "ch_err";
     case "success":
       return runSecondChannel(first.value);

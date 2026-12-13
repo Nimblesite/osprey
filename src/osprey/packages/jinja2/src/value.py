@@ -39,7 +39,7 @@ def map_indexed(xs, read):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -60,7 +60,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -78,7 +78,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -96,7 +96,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -114,7 +114,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -132,7 +132,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -150,7 +150,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -168,7 +168,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -186,7 +186,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -204,7 +204,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -222,7 +222,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -240,7 +240,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -336,7 +336,7 @@ def none():
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -357,7 +357,7 @@ def bool_(b):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -378,7 +378,7 @@ def int_(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -399,7 +399,7 @@ def float_(x):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -420,7 +420,7 @@ def text(s):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -442,7 +442,7 @@ def list_(elems):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -464,7 +464,7 @@ def dict_(keys, vals):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -486,7 +486,7 @@ def typed_dict(keys, vals):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -507,7 +507,7 @@ def undefined(name):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -529,7 +529,7 @@ def pair(key, value):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -551,7 +551,7 @@ def typed_pair(key, value):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -572,7 +572,7 @@ def is_undefined(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -593,7 +593,7 @@ def is_none(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -614,7 +614,7 @@ def is_string(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -635,7 +635,7 @@ def is_number(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -657,7 +657,7 @@ def truthy(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -694,7 +694,7 @@ def num_of(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -721,7 +721,7 @@ def equal(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -785,7 +785,7 @@ def less(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -811,7 +811,7 @@ def py_floordiv(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -839,7 +839,7 @@ def py_mod(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -860,7 +860,7 @@ def concat_text(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -910,7 +910,7 @@ def repr_text(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -965,7 +965,7 @@ def contains(container, item):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1005,7 +1005,7 @@ def dict_get(v, key):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1037,7 +1037,7 @@ def key_of(v, key):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1072,7 +1072,7 @@ def attr_get(v, name):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1099,7 +1099,7 @@ def chars(s):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1120,7 +1120,7 @@ def char_values(s):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1151,7 +1151,7 @@ def str_len(s):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1181,7 +1181,7 @@ def str_get(s, key):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1255,7 +1255,7 @@ def slice_list(elems, sl):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1279,7 +1279,7 @@ def slice_str(s, sl):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1303,7 +1303,7 @@ def json_text(v, indent):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1393,7 +1393,7 @@ def str_split(s):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1429,7 +1429,7 @@ def str_split_sep(s, sep):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1466,7 +1466,7 @@ def capitalize(s):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1494,7 +1494,7 @@ def lookup(env, name):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1529,7 +1529,7 @@ def macro_ref(name):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1554,7 +1554,7 @@ def bind_macro(env, node):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1578,7 +1578,7 @@ def find_macro(env, i, name):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1617,7 +1617,7 @@ def bind(env, name, value):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1642,7 +1642,7 @@ def bind_found(env, name, value):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1677,7 +1677,7 @@ def bind_at(env, i, name, value):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1702,7 +1702,7 @@ def env_with(env, frames):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1729,7 +1729,7 @@ def dict_of(pairs):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1756,7 +1756,7 @@ def dict_set(v, key, value):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1786,7 +1786,7 @@ def func(name):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1809,7 +1809,7 @@ def halt(message):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1830,7 +1830,7 @@ def is_error(v):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

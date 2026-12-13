@@ -50,7 +50,7 @@ def finished(name, result, compare):
     match result:
         case Success(value=value):
             return compare(name, value)
-        case Failure(error=message):
+        case Error(error=message):
             return Check.failed(name, f"error: {message}")
 
 

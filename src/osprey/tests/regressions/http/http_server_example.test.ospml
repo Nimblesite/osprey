@@ -44,7 +44,7 @@ slowRoute () =
                 send value waits => "sent"
                 timeout 1000 => "full"
             check "gone report sent" "sent" report
-        Failure message => check "setup refused" "none" message
+        Error message => check "setup refused" "none" message
     jsonResponse (200, "{\"late\": true}")
 
 port = testPort 0
@@ -115,10 +115,10 @@ print "=== Testing Client Gone ==="
 impatient = httpCreateClient "http://127.0.0.1:${port}" 300 ?: -1
 slowResult = match httpGet impatient "/slow" ""
     Success value => value
-    Failure _ => -2
+    Error _ => -2
 waited = match goneAfter
     Success value => recv value
-    Failure message =>
+    Error message =>
         check "setup refused" "none" message
         -1
 print "GET /slow result: ${slowResult}, handler saw the client leave: ${waited > 0}"

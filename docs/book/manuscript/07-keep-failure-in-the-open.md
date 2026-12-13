@@ -13,7 +13,7 @@ The reader parses a text estimate. Invalid input becomes data the caller must ha
 ## Core sections
 
 1. Expected failure belongs in the result
-2. `Success` carries a value; `Failure` carries error information
+2. `Success` carries a value; `Error` carries error information
 3. Match both routes explicitly
 4. `checkedAdd`, `checkedSub`, and `checkedMul` return `Result<int, ArithFault>`; ordinary arithmetic uses sealed `Arith` caught with `try`
 5. Preserve the first failure while composing work

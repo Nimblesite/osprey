@@ -14,7 +14,7 @@ tags: [ai-agents, reference]
 1. **Compile with `osprey`.** Never run Osprey source with `python`, `node`, `tsc` or another language's runtime, even when the file ends in `.py` or `.ts`.
 2. **Check before you finish.** `osprey <file-or-project>` type-checks. Fix every error and every warning, then run it with `--run` or `osprey test`.
 3. **Omit inferable type annotations.** Types are inferred (Hindley-Milner). A redundant annotation is a warning. Annotate only empty literals with no context, `extern` declarations and effect operation signatures.
-4. **Model expected failure as `Result<T, E>`.** Return `Success { value }` or `Failure { error }` and match each reachable outcome explicitly when decoding the result.
+4. **Model expected failure as `Result<T, E>`.** Return `Success { value }` or `Error { error }` and match each reachable outcome explicitly when decoding the result.
 5. **Keep data immutable.** Build new values; `update` returns a changed copy of a record. Mutable state lives only inside handlers.
 6. **Put I/O behind effects.** Declare an `effect`, `perform` its operations, and answer them with a handler. Tests install a fake handler ([testing](/docs/testing/)). The compiler rejects any operation no handler answers.
 7. **Handle arithmetic faults at the expression boundary.** Use `try` in Default and ML or `attempt` in Python and TypeScript. See [arithmetic policy](#arithmetic-policy).

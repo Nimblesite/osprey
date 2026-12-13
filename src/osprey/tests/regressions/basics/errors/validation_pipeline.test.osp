@@ -12,9 +12,9 @@ fn maxAge() = 150
 
 /// User-constructed Result variants, one per validation outcome. Each carries a
 /// specific, human-readable Error message that must survive to the match arm.
-fn rejectNonNumber()   -> Result<int, string> = Failure { error: "not a number" }
-fn rejectNegative()    -> Result<int, string> = Failure { error: "age must be non-negative" }
-fn rejectTooLarge()    -> Result<int, string> = Failure { error: "age unrealistically large" }
+fn rejectNonNumber()   -> Result<int, string> = Error { error: "not a number" }
+fn rejectNegative()    -> Result<int, string> = Error { error: "age must be non-negative" }
+fn rejectTooLarge()    -> Result<int, string> = Error { error: "age unrealistically large" }
 fn acceptAge(n)   -> Result<int, string> = Success { value: n }
 
 /// Range-check an already-parsed integer, returning a SPECIFIC Error per mode.
@@ -30,19 +30,19 @@ fn checkAgeRange(n) = match n < minAge() {
 /// range-check it. parseInt's failure becomes our own "not a number" reason.
 fn parseAge(s) = match parseInt(s) {
     Success { value }   => checkAgeRange(value)
-    Failure { error: _ } => rejectNonNumber()
+    Error { error: _ } => rejectNonNumber()
 }
 
 /// Validate one input: print either the accepted value or the threaded reason.
 fn validate(s) = match parseAge(s) {
     Success { value }   => print("input \"${s}\" -> accepted age ${value}")
-    Failure { error: message } => print("input \"${s}\" -> rejected: ${message}")
+    Error { error: message } => print("input \"${s}\" -> rejected: ${message}")
 }
 
 /// The inputs to drive the validator over, indexed by position.
 fn inputAt(i) = match ["30", "-4", "999", "abc"][i] {
     Success { value }   => value
-    Failure { error: _ } => ""
+    Error { error: _ } => ""
 }
 
 /// No loop construct: walk the inputs by index via tail recursion.
@@ -61,9 +61,9 @@ let topRun = try runAll(0, 4) ?: -999
 // match distinguishes the two distinct rejection reasons.
 match parseAge("abc") {
     Success   => print("unexpected success")
-    Failure { error: message } => match parseAge("999") {
+    Error { error: message } => match parseAge("999") {
         Success  => print("unexpected success")
-        Failure { error: reason2 } => print("threaded reasons = \"${message}\" / \"${reason2}\"")
+        Error { error: reason2 } => print("threaded reasons = \"${message}\" / \"${reason2}\"")
     }
 }
 print("=== Validation Pipeline Complete ===")
@@ -71,13 +71,13 @@ print("=== Validation Pipeline Complete ===")
 /// Checks the accepted payload of a validated age.
 fn accepts(s, expected) = match parseAge(s) {
     Success { value } => value == expected
-    Failure { error: _ } => false
+    Error { error: _ } => false
 }
 
 /// Checks the exact rejection reason threaded through the pipeline.
 fn rejects(s, expected) = match parseAge(s) {
     Success => false
-    Failure { error: message } => message == expected
+    Error { error: message } => message == expected
 }
 
 /// Exercises parsing, both range branches, boundaries, and recursive driving.

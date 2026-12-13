@@ -36,7 +36,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -54,7 +54,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -72,7 +72,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -90,7 +90,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -108,7 +108,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -126,7 +126,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -144,7 +144,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -162,7 +162,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -180,7 +180,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -198,7 +198,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -218,7 +218,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -236,7 +236,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -266,7 +266,7 @@ def nan() -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -287,7 +287,7 @@ def pos_inf() -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -308,7 +308,7 @@ def neg_inf() -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -329,7 +329,7 @@ def is_nan(x: float) -> bool:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -350,7 +350,7 @@ def is_inf(x: float) -> bool:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -371,7 +371,7 @@ def is_neg_zero(x: float) -> bool:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -392,7 +392,7 @@ def exp_s(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -418,7 +418,7 @@ def log_s(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -445,7 +445,7 @@ def floor(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -474,7 +474,7 @@ def sign_f(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -502,7 +502,7 @@ def pow_pos(x: float, y: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -524,7 +524,7 @@ def pow_int_signed(x: float, y: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -550,7 +550,7 @@ def even_f(f: float) -> bool:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -572,7 +572,7 @@ def float_to_int(f: float) -> int:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -596,7 +596,7 @@ def polevl(x: float, coef) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -625,7 +625,7 @@ def p1evl(x: float, coef) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -653,7 +653,7 @@ def chbevl(x: float, coef, n: int) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -720,7 +720,7 @@ def sinpi(z: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -750,7 +750,7 @@ def cot_pi(r: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -779,7 +779,7 @@ def log1p(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -817,7 +817,7 @@ def expm1(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -849,7 +849,7 @@ def list_max(xs) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

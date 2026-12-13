@@ -79,14 +79,14 @@ fn compile_in_flavor(source: &str, flavor: Flavor, label: &str) -> String {
 const STATIC_SOURCE: &str = r#"
 static effect Alloc { scratch: fn(int) -> int }
 fn scratchFor(input) = match input {
-    Success { value: size } | Failure { error: size } => perform Alloc.scratch(size)
+    Success { value: size } | Error { error: size } => perform Alloc.scratch(size)
 }
 fn main() = {
     let used = {
         handle static Alloc {
             scratch bytes => satMul(bytes, 4)
         }
-        satAdd(scratchFor(Success { value: 7 }), scratchFor(Failure { error: 9 }))
+        satAdd(scratchFor(Success { value: 7 }), scratchFor(Error { error: 9 }))
     }
     print("scratch=${used}")
 }
@@ -275,20 +275,20 @@ static effect Tile { size: fn() -> int }
 fn shade(px) = satMul(px, perform Tile.size())
 fn main() = {
     let out = {
-        handle GpuBackend { fail fault => Failure { error: fault.message } }
+        handle GpuBackend { fail fault => Error { error: fault.message } }
         @inside@
         match toGpu([1, 2, 3]) {
             Success { value } => match gpuMap(value, shade) {
                 Success { value } => fromGpu(value)
-                Failure { error } => Failure { error: toString(error) }
+                Error { error } => Error { error: toString(error) }
             }
-            Failure { error: message } => Failure { error: message }
+            Error { error: message } => Error { error: message }
         }
     }
     @outside@
     match out {
         Success { value } => print(listLength(value))
-        Failure { error: message } => print(toString(message))
+        Error { error: message } => print(toString(message))
     }
 }
 ";

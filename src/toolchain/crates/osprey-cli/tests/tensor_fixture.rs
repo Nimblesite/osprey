@@ -110,7 +110,7 @@ fn both_flavors_read_the_safetensors_fixture_exactly() {
 const INDEX_FAILURE_SOURCE: &str = r#"
 fn describe(result: Result<GpuBuffer<int>, string>) = match result {
     Success { value } => "length ${gpuLength(value)}"
-    Failure { error: message } => toString(message)
+    Error { error: message } => toString(message)
 }
 fn copied(xs) = toGpu(xs)
 print("${describe(gpuIota(0))}\n${describe(gpuIota(3))}\n${describe(gpuIota(-1))}\n${describe(gpuIota(9223372036854775807))}\n${describe(gpuIota(1152921504606846975))}\n${describe(toGpu(range(0, 9223372036854775807)))}\n${describe(toGpu(range(-9223372036854775807, 9223372036854775807)))}\n${describe(toGpu(range(3, 0)))}\n${describe(toGpu(range(-2, 2)))}\n${describe(toGpu([7, 8]))}\n${describe(copied([4, 5, 6]))}\n${describe(toGpu([]))}\n${describe(copied([]))}\n${describe(toGpu(range(9223372036854775807, -9223372036854775807)))}")
@@ -119,7 +119,7 @@ const INDEX_FAILURE_ML: &str = r#"
 describe : Result<GpuBuffer<int>, string> -> string
 describe result = match result
     Success value => "length ${gpuLength value}"
-    Failure message => toString message
+    Error message => toString message
 copied xs = toGpu xs
 print "${describe (gpuIota 0)}\n${describe (gpuIota 3)}\n${describe (gpuIota (-1))}\n${describe (gpuIota 9223372036854775807)}\n${describe (gpuIota 1152921504606846975)}\n${describe (toGpu (range (0, 9223372036854775807)))}\n${describe (toGpu (range (-9223372036854775807, 9223372036854775807)))}\n${describe (toGpu (range (3, 0)))}\n${describe (toGpu (range (-2, 2)))}\n${describe (toGpu [7, 8])}\n${describe (copied [4, 5, 6])}\n${describe (toGpu [])}\n${describe (copied [])}\n${describe (toGpu (range (9223372036854775807, -9223372036854775807)))}"
 "#;
@@ -140,8 +140,8 @@ fn buffer_allocation_errors_reach_the_caller() {
         std::fs::remove_file(path).expect("remove allocation fixture");
     }
 }
-const DISPATCH_SOURCE: &str = "fn runStep(work) = {\n    handle GpuBackend { fail fault => \"${fault.operation}: ${fault.message}\" }\n    match work() { Success _ => \"ok\" Failure { error } => toString(error) }\n}\nmatch toGpu([1, 2]) { Success { value } => {\nlet input = value\nprint(\"${runStep(fn() => gpuMap(input, fn(x) => wrapAdd(x, 1)))}\\n${runStep(fn() => gpuFold(input, 0, wrapAdd))}\\n${runStep(fn() => gpuZipWith(input, input, wrapAdd))}\\n${runStep(fn() => gpuScan(input, 0, wrapAdd))}\\n${runStep(fn() => gpuFilter(input, fn(x) => x == 1))}\")\n} Failure { error: message } => print(message) }\n";
-const DISPATCH_ML: &str = "runStep work =\n    handle GpuBackend\n        fail fault => \"${fault.operation}: ${fault.message}\"\n    match work ()\n        Success _ => \"ok\"\n        Failure error => toString error\nrun () = match toGpu [1, 2]\n    Success value =>\n        input = value\n        print \"${runStep (\\() => gpuMap (input, \\x => wrapAdd (x, 1)))}\\n${runStep (\\() => gpuFold (input, 0, wrapAdd))}\\n${runStep (\\() => gpuZipWith (input, input, wrapAdd))}\\n${runStep (\\() => gpuScan (input, 0, wrapAdd))}\\n${runStep (\\() => gpuFilter (input, \\x => x == 1))}\"\n    Failure message => print message\nrun ()\n";
+const DISPATCH_SOURCE: &str = "fn runStep(work) = {\n    handle GpuBackend { fail fault => \"${fault.operation}: ${fault.message}\" }\n    match work() { Success _ => \"ok\" Error { error } => toString(error) }\n}\nmatch toGpu([1, 2]) { Success { value } => {\nlet input = value\nprint(\"${runStep(fn() => gpuMap(input, fn(x) => wrapAdd(x, 1)))}\\n${runStep(fn() => gpuFold(input, 0, wrapAdd))}\\n${runStep(fn() => gpuZipWith(input, input, wrapAdd))}\\n${runStep(fn() => gpuScan(input, 0, wrapAdd))}\\n${runStep(fn() => gpuFilter(input, fn(x) => x == 1))}\")\n} Error { error: message } => print(message) }\n";
+const DISPATCH_ML: &str = "runStep work =\n    handle GpuBackend\n        fail fault => \"${fault.operation}: ${fault.message}\"\n    match work ()\n        Success _ => \"ok\"\n        Error error => toString error\nrun () = match toGpu [1, 2]\n    Success value =>\n        input = value\n        print \"${runStep (\\() => gpuMap (input, \\x => wrapAdd (x, 1)))}\\n${runStep (\\() => gpuFold (input, 0, wrapAdd))}\\n${runStep (\\() => gpuZipWith (input, input, wrapAdd))}\\n${runStep (\\() => gpuScan (input, 0, wrapAdd))}\\n${runStep (\\() => gpuFilter (input, \\x => x == 1))}\"\n    Error message => print message\nrun ()\n";
 const COMBINATOR_OPS: [&str; 5] = ["gpuMap", "gpuFold", "gpuZipWith", "gpuScan", "gpuFilter"];
 /// [GPU-KERNEL-FAILURE] All five combinators abort through `GpuBackend.fail`
 /// with their operation name and runtime reason; they succeed on the host
@@ -172,8 +172,8 @@ fn every_combinator_preserves_the_dispatch_failure_reason() {
         std::fs::remove_file(path).expect("remove dispatch failure fixture");
     }
 }
-const READBACK_SOURCE: &str = "\nextern fn osprey_gpu_alloc(count: int, bytes: int) -> GpuBuffer<int>\nfn describe(buffer) = match fromGpu(buffer) {\n    Success { value } => \"${listLength(value)}:${listGet(value, 0) ?: -1}\"\n    Failure { error: message } => toString(message)\n}\nfn uploaded(result) = match result { Success { value } => describe(value) Failure { error: message } => toString(message) }\nprint(\"${describe(osprey_gpu_alloc(-1, 8))}\\n${uploaded(toGpu([]))}\\n${uploaded(toGpu([7, 8]))}\")\n";
-const READBACK_ML: &str = "\nextern osprey_gpu_alloc (count: int) (bytes: int) -> GpuBuffer<int>\ndescribe buffer = match fromGpu buffer\n    Success value => \"${listLength value}:${listGet (value, 0) ?: -1}\"\n    Failure message => toString message\nuploaded result = match result\n    Success value => describe value\n    Failure message => toString message\nprint \"${describe (osprey_gpu_alloc (-1) 8)}\\n${uploaded (toGpu [])}\\n${uploaded (toGpu [7, 8])}\"\n";
+const READBACK_SOURCE: &str = "\nextern fn osprey_gpu_alloc(count: int, bytes: int) -> GpuBuffer<int>\nfn describe(buffer) = match fromGpu(buffer) {\n    Success { value } => \"${listLength(value)}:${listGet(value, 0) ?: -1}\"\n    Error { error: message } => toString(message)\n}\nfn uploaded(result) = match result { Success { value } => describe(value) Error { error: message } => toString(message) }\nprint(\"${describe(osprey_gpu_alloc(-1, 8))}\\n${uploaded(toGpu([]))}\\n${uploaded(toGpu([7, 8]))}\")\n";
+const READBACK_ML: &str = "\nextern osprey_gpu_alloc (count: int) (bytes: int) -> GpuBuffer<int>\ndescribe buffer = match fromGpu buffer\n    Success value => \"${listLength value}:${listGet (value, 0) ?: -1}\"\n    Error message => toString message\nuploaded result = match result\n    Success value => describe value\n    Error message => toString message\nprint \"${describe (osprey_gpu_alloc (-1) 8)}\\n${uploaded (toGpu [])}\\n${uploaded (toGpu [7, 8])}\"\n";
 #[test]
 fn readback_preserves_lists_and_refuses_a_missing_buffer() {
     // [FAILURE-EXPLICIT] The raw ABI makes NULL reachable without faking OOM.
@@ -201,11 +201,11 @@ fn main() = {
     let pair = loaded()
     let wide = match pair.wide {
         Success { value } => "wide ${gpuLength(value)} ${gpuGet(value, 0) ?: toFloat32(0.0)} ${gpuGet(value, 3) ?: toFloat32(0.0)}"
-        Failure { error: message } => "wrong wide: ${message}"
+        Error { error: message } => "wrong wide: ${message}"
     }
     let small = match pair.small {
         Success { value } => "small ${gpuLength(value)} ${gpuGet(value, 0) ?: toFloat16(0.0)} ${gpuGet(value, 1) ?: toFloat16(0.0)}"
-        Failure { error: message } => "wrong small: ${message}"
+        Error { error: message } => "wrong small: ${message}"
     }
     print("${wide}\n${small}")
 }
@@ -237,7 +237,7 @@ extern fn osp_arc_live_bytes() -> int
 effect UploadFailure { control stop: fn(string) -> GpuBuffer<uint8> }
 fn upload(byte) = match range(0, 1000000) |> map(fn(_index) => byte) |> toGpu() {
     Success { value } => value
-    Failure { error: message } => perform UploadFailure.stop(toString(message))
+    Error { error: message } => perform UploadFailure.stop(toString(message))
 }
 fn main() = {
     handle UploadFailure { stop reason => print(reason) }
@@ -247,7 +247,7 @@ fn main() = {
     let used = wrapSub(osp_arc_live_bytes(), before)
     match gpuGet(buffer, 999999) {
         Success { value } => print("${used} ${gpuLength(buffer)} ${value}")
-        Failure { error: message } => print(toString(message))
+        Error { error: message } => print(toString(message))
     }
 }
 "#;
@@ -349,7 +349,7 @@ fn device_inline_depth_diagnostics_preserve_distinct_helpers_without_repetition(
         (chain, "step26"),
     ] {
         let source = format!(
-            "{helpers}fn main() = {{\n    handle GpuBackend {{ fail fault => print(fault.message) }}\n    match toGpu([1]) {{ Success {{ value }} => match gpuMap(value, {entry}) {{ Success {{ value }} => print(gpuLength(value)) Failure {{ error }} => print(toString(error)) }} Failure {{ error: message }} => print(message) }}\n}}\n"
+            "{helpers}fn main() = {{\n    handle GpuBackend {{ fail fault => print(fault.message) }}\n    match toGpu([1]) {{ Success {{ value }} => match gpuMap(value, {entry}) {{ Success {{ value }} => print(gpuLength(value)) Error {{ error }} => print(toString(error)) }} Error {{ error: message }} => print(message) }}\n}}\n"
         );
         let path = program("inline_depth", "osp", &source).expect("write depth fixture");
         let output = Command::new(env!("CARGO_BIN_EXE_osprey"))

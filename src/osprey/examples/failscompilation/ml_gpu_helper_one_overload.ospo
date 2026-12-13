@@ -8,9 +8,9 @@ main () =
     ints = try
         match toGpu [1, 2, 3]
             Success value => toString (gpuFold (value, 0, plus))
-            Failure message => message
+            Error message => message
     floats = try
         match toGpu [1.5, 2.5]
             Success value => toString (gpuFold (value, 0.0, plus))
-            Failure message => message
+            Error message => message
     print "${ints} ${floats}"

@@ -8,15 +8,15 @@
 use crate::builtin_docs::BuiltinDoc;
 use crate::builtin_docs_lang::builtin_doc;
 
-const JSON_DECODE_EXAMPLE: &str = "fn encode(value) = match jsonEncode(value) {\n    Success { value } => value\n    Failure { error } => error\n}\nmatch jsonDecode(\"[1]\") {\n    Success { value } => print(encode(value))\n    Failure { error } => print(error)\n}";
+const JSON_DECODE_EXAMPLE: &str = "fn encode(value) = match jsonEncode(value) {\n    Success { value } => value\n    Error { error } => error\n}\nmatch jsonDecode(\"[1]\") {\n    Success { value } => print(encode(value))\n    Error { error } => print(error)\n}";
 
-const JSON_ENCODE_EXAMPLE: &str = "match jsonEncode(JsonArray([JsonInt(1)])) {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}";
+const JSON_ENCODE_EXAMPLE: &str = "match jsonEncode(JsonArray([JsonInt(1)])) {\n    Success { value } => print(value)\n    Error { error } => print(error)\n}";
 
-const JSON_DOCUMENT_EXAMPLE: &str = "fn inspect(document) = {\n    let summary = \"name=${jsonGet(document, \"name\")}; items=${jsonLength(document, \"items\")}\"\n    let released = jsonFree(document)\n    \"${summary}; released=${released}\"\n}\nmatch jsonParse(\"{\\\"name\\\":\\\"osprey\\\",\\\"items\\\":[1,2]}\") {\n    Success { value } => print(inspect(value))\n    Failure { error } => print(error)\n}";
+const JSON_DOCUMENT_EXAMPLE: &str = "fn inspect(document) = {\n    let summary = \"name=${jsonGet(document, \"name\")}; items=${jsonLength(document, \"items\")}\"\n    let released = jsonFree(document)\n    \"${summary}; released=${released}\"\n}\nmatch jsonParse(\"{\\\"name\\\":\\\"osprey\\\",\\\"items\\\":[1,2]}\") {\n    Success { value } => print(inspect(value))\n    Error { error } => print(error)\n}";
 
-const PROCESS_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: ${trim(data)}\")\nmatch spawnProcess(\"echo hello\", onEvent) {\n    Success { value } => {\n        let exitCode = awaitProcess(value)\n        cleanupProcess(value)\n        print(\"exit: ${exitCode}\")\n    }\n    Failure { error } => print(\"Process failed: ${error}\")\n}";
+const PROCESS_EXAMPLE: &str = "fn onEvent(_pid, kind, data) = print(\"${kind}: ${trim(data)}\")\nmatch spawnProcess(\"echo hello\", onEvent) {\n    Success { value } => {\n        let exitCode = awaitProcess(value)\n        cleanupProcess(value)\n        print(\"exit: ${exitCode}\")\n    }\n    Error { error } => print(\"Process failed: ${error}\")\n}";
 
-const HTTP_CLIENT_EXAMPLE: &str = "let port = testPort(2)\nprint(match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Failure { error } => \"client error: ${error}\"\n})";
+const HTTP_CLIENT_EXAMPLE: &str = "let port = testPort(2)\nprint(match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => \"closed: ${httpCloseClient(value) ?: -1}\"\n    Error { error } => \"client error: ${error}\"\n})";
 
 const RAW_KEY_EXAMPLE: &str = "// Run in an interactive terminal; raw mode is restored before printing.\ntermRawMode(1)\nlet key = termReadKey()\ntermRawMode(0)\nprint(key)";
 
@@ -27,16 +27,16 @@ const WEBSOCKET_EXAMPLE: &str = "fn communicate(server, connection) = {\n    let
 const FIBER_EXAMPLE: &str = "fn work() = \"done\"\nlet worker = spawn work()\nlet result = await(worker)\nprint(\"${result}; finished=${fiberDone(worker)}\")";
 
 const DAEMON_EXAMPLE: &str = "fn serve(n) = serve(wrapAdd(n, 1))\nfn main(daemon: DaemonToken) = {\n    let server = spawnDaemon(daemon) serve(0)\n    print(\"serving: ${fiberDone(server)}\")\n}";
-const CHANNEL_EXAMPLE: &str = "fn receive(channel) = recv(channel)\nfn deliver(channel) = {\n    let worker = spawn(deadline: 1000) receive(channel)\n    send(channel, 42)\n    print(\"${await(worker) ?: 0}\")\n}\nmatch Channel(1) {\n    Success { value } => deliver(value)\n    Failure { error } => print(\"no channel: ${error}\")\n}";
+const CHANNEL_EXAMPLE: &str = "fn receive(channel) = recv(channel)\nfn deliver(channel) = {\n    let worker = spawn(deadline: 1000) receive(channel)\n    send(channel, 42)\n    print(\"${await(worker) ?: 0}\")\n}\nmatch Channel(1) {\n    Success { value } => deliver(value)\n    Error { error } => print(\"no channel: ${error}\")\n}";
 
 macro_rules! http_example {
     ($action:literal) => { http_example!("", $action) };
     ($helpers:literal, $action:literal) => {
-        concat!($helpers, "fn reply(_method, _path, _headers, _body) = HttpResponse {\n    status: 200, headers: \"X-Demo: hi\\r\\n\", contentType: \"text/plain\",\n    streamFd: -1, isComplete: true, partialBody: \"hello\"\n}\nfn runRequest(client) = {\n    let result = ", $action, "\n    let closed = httpCloseClient(client) ?: -1\n    \"${result}; client close=${closed}\"\n}\nfn request(port) = match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => runRequest(value)\n    Failure { error } => \"client error: ${error}\"\n}\nfn serve(server, port) = {\n    let result = match httpListen(server, reply) {\n        Success => request(port)\n        Failure { error } => \"listen error: ${error}\"\n    }\n    let stopped = httpStopServer(server) ?: -1\n    \"${result}; server stop=${stopped}\"\n}\nlet port = testPort(2)\nprint(match httpCreateServer(port, \"127.0.0.1\") {\n    Success { value } => serve(value, port)\n    Failure { error } => \"server error: ${error}\"\n})")
+        concat!($helpers, "fn reply(_method, _path, _headers, _body) = HttpResponse {\n    status: 200, headers: \"X-Demo: hi\\r\\n\", contentType: \"text/plain\",\n    streamFd: -1, isComplete: true, partialBody: \"hello\"\n}\nfn runRequest(client) = {\n    let result = ", $action, "\n    let closed = httpCloseClient(client) ?: -1\n    \"${result}; client close=${closed}\"\n}\nfn request(port) = match httpCreateClient(\"http://127.0.0.1:${port}\", 1000) {\n    Success { value } => runRequest(value)\n    Error { error } => \"client error: ${error}\"\n}\nfn serve(server, port) = {\n    let result = match httpListen(server, reply) {\n        Success => request(port)\n        Error { error } => \"listen error: ${error}\"\n    }\n    let stopped = httpStopServer(server) ?: -1\n    \"${result}; server stop=${stopped}\"\n}\nlet port = testPort(2)\nprint(match httpCreateServer(port, \"127.0.0.1\") {\n    Success { value } => serve(value, port)\n    Error { error } => \"server error: ${error}\"\n})")
     };
 }
 macro_rules! http_response_example {
-    () => { http_example!("fn inspect(response) = {\n    let summary = \"status=${httpResponseStatus(response)}; body=${httpResponseBody(response)}; header=${httpResponseHeader(response, \"X-Demo\")}\"\n    let released = httpResponseFree(response)\n    \"${summary}; released=${released}\"\n}\n", "match httpGetResponse(client, \"/\", \"\") {\n        Success { value } => inspect(value)\n        Failure { error } => error\n    }") };
+    () => { http_example!("fn inspect(response) = {\n    let summary = \"status=${httpResponseStatus(response)}; body=${httpResponseBody(response)}; header=${httpResponseHeader(response, \"X-Demo\")}\"\n    let released = httpResponseFree(response)\n    \"${summary}; released=${released}\"\n}\n", "match httpGetResponse(client, \"/\", \"\") {\n        Success { value } => inspect(value)\n        Error { error } => error\n    }") };
 }
 
 /// `files` built-in documentation. Prose only — types come from the
@@ -46,51 +46,51 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         "readFile",
         "Reads a text file into a `Result<string, string>`. The NUL-terminated string ABI is not a binary-buffer interface.",
         ["filename" => "Path to the file to read"],
-        "match readFile(\"input.txt\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}",
+        "match readFile(\"input.txt\") {\n    Success { value } => print(value)\n    Error { error } => print(error)\n}",
     ),
     builtin_doc!(
         "writeFile",
         "Writes text, creating the file if needed. Returns `Result<int, string>` containing the number of bytes written.",
         ["filename" => "Path to the file to write", "content" => "Content to write to the file"],
-        "match writeFile(\"output.txt\", \"Hello, World!\") {\n    Success { value } => print(\"${value} bytes written\")\n    Failure { error } => print(error)\n}",
+        "match writeFile(\"output.txt\", \"Hello, World!\") {\n    Success { value } => print(\"${value} bytes written\")\n    Error { error } => print(error)\n}",
     ),
     builtin_doc!(
         "readFileBytes",
         "Reads at most `count` bytes from byte `offset` of a binary file as a `List<int>` of 0 to 255; NUL is an ordinary byte. The list is shorter only when the file ends first.",
         ["path" => "Path to the file", "offset" => "First byte to read", "count" => "Most bytes to read"],
-        "match readFileBytes(\"model.gguf\", 0, 4) {\n    Success { value } => print(\"${listLength(value)} bytes\")\n    Failure { error } => print(error)\n}"
+        "match readFileBytes(\"model.gguf\", 0, 4) {\n    Success { value } => print(\"${listLength(value)} bytes\")\n    Error { error } => print(error)\n}"
     ),
     builtin_doc!(
         "writeFileBytes",
         "Writes a `List<int>` of bytes 0 to 255 to a binary file, replacing any file there; NUL is an ordinary byte. An element outside 0 to 255 is refused before the file is touched. Returns `Result<int, string>` with the number of bytes written.",
         ["path" => "Path to the file", "bytes" => "Bytes to write, each 0 to 255"],
-        "match writeFileBytes(\"logo.png\", [137, 80, 78, 71]) {\n    Success { value } => print(\"${value} bytes written\")\n    Failure { error } => print(error)\n}"
+        "match writeFileBytes(\"logo.png\", [137, 80, 78, 71]) {\n    Success { value } => print(\"${value} bytes written\")\n    Error { error } => print(error)\n}"
     ),
     builtin_doc!(
         "listDir",
         "Lists one directory's entries as full child paths; directories carry a trailing `/`, and `.` and `..` never appear. Returns `Result<List<string>, string>`.",
         ["path" => "Path to the directory"],
-        "match listDir(\"src\") {\n    Success { value } => forEachList(value, print)\n    Failure { error } => print(error)\n}"
+        "match listDir(\"src\") {\n    Success { value } => forEachList(value, print)\n    Error { error } => print(error)\n}"
     ),
     builtin_doc!(
         "kindOf",
-        "Classifies one path as `\"dir\"`, `\"file\"` or `\"other\"` as `stat` reports it. A path that cannot be stated is a `Failure` naming the reason.",
+        "Classifies one path as `\"dir\"`, `\"file\"` or `\"other\"` as `stat` reports it. A path that cannot be stated is a `Error` naming the reason.",
         ["path" => "Path to classify"],
-        "match kindOf(\"src\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}"
+        "match kindOf(\"src\") {\n    Success { value } => print(value)\n    Error { error } => print(error)\n}"
     ),
     builtin_doc!(
         "makeDir",
         "Creates one directory, idempotently: an existing directory is success. Returns `Result<int, string>`.",
         ["path" => "Path of the directory to create"],
-        "match makeDir(\"out/notes\") {\n    Success { value } => print(\"ready\")\n    Failure { error } => print(error)\n}"
+        "match makeDir(\"out/notes\") {\n    Success { value } => print(\"ready\")\n    Error { error } => print(error)\n}"
     ),
     builtin_doc!(
         "pathKind",
-        "Classifies one path without following a symlink: `\"missing\"`, `\"dir\"`, `\"file\"`, `\"symlink\"` or `\"other\"`. An absent path is `\"missing\"`; only a path that cannot be checked (an unreadable parent) is a `Failure` naming the reason.",
+        "Classifies one path without following a symlink: `\"missing\"`, `\"dir\"`, `\"file\"`, `\"symlink\"` or `\"other\"`. An absent path is `\"missing\"`; only a path that cannot be checked (an unreadable parent) is a `Error` naming the reason.",
         ["path" => "Path to classify"],
         "match pathKind(\"osprey.lock\") {
     Success { value } => print(value)
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -99,7 +99,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path to inspect"],
         "match fileMode(\"run.sh\") {
     Success { value } => print(\"executable: ${value % 128 >= 64}\")
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -108,16 +108,16 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path to inspect"],
         "match linkCount(\"data.bin\") {
     Success { value } => print(\"${value} links\")
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
         "removeFile",
-        "Deletes one file or symlink, idempotently: an absent path is success. A directory or a permission failure is a `Failure` naming the reason.",
+        "Deletes one file or symlink, idempotently: an absent path is success. A directory or a permission failure is a `Error` naming the reason.",
         ["path" => "Path of the file to delete"],
         "match removeFile(\"out/stale.txt\") {
     Success { value } => print(\"gone\")
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -126,7 +126,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path of the tree to delete"],
         "match removeTree(\"build\") {
     Success { value } => print(\"clean\")
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -135,7 +135,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["from" => "Current path", "to" => "New path"],
         "match renamePath(\"lock.tmp\", \"osprey.lock\") {
     Success { value } => print(\"published\")
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -144,7 +144,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
         ["path" => "Path of the directory to claim"],
         "match makeDirExclusive(\"${tempDir()}/login-${random() ?: 0}\") {
     Success { value } => print(\"claimed\")
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
@@ -155,24 +155,24 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "findOnPath",
-        "The first runnable program called `name` along `PATH`, as `command -v` finds it (Windows also tries `.exe`, `.cmd`, `.bat` and `.com`). A missing program is a `Failure`.",
+        "The first runnable program called `name` along `PATH`, as `command -v` finds it (Windows also tries `.exe`, `.cmd`, `.bat` and `.com`). A missing program is a `Error`.",
         ["name" => "Bare program name, with no separator"],
         "match findOnPath(\"git\") {
     Success { value } => print(value)
-    Failure { error } => print(error)
+    Error { error } => print(error)
 }"
     ),
     builtin_doc!(
         "fileSize",
-        "The byte length of a regular file, as `stat` reports it. A missing path or a path that is not a regular file is a `Failure` naming the reason.",
+        "The byte length of a regular file, as `stat` reports it. A missing path or a path that is not a regular file is a `Error` naming the reason.",
         ["path" => "Path to the file"],
-        "match fileSize(\"model.gguf\") {\n    Success { value } => print(\"${value} bytes\")\n    Failure { error } => print(error)\n}"
+        "match fileSize(\"model.gguf\") {\n    Success { value } => print(\"${value} bytes\")\n    Error { error } => print(error)\n}"
     ),
     builtin_doc!(
         "loadTensor",
         "Reads one named F64, F32, F16 or BF16 tensor out of a safetensors file as a `List<float>`, every element widened exactly. Nothing touches the GPU surface.",
         ["path" => "Path to the .safetensors file", "name" => "Tensor name in its header, e.g. \"wte.weight\""],
-        "// Supply a safetensors file containing the named tensor.\nmatch loadTensor(\"model.safetensors\", \"wte.weight\") {\n  Success { value } => print(\"${listLength(value)} floats\")\n  Failure { error } => print(error)\n}",
+        "// Supply a safetensors file containing the named tensor.\nmatch loadTensor(\"model.safetensors\", \"wte.weight\") {\n  Success { value } => print(\"${listLength(value)} floats\")\n  Error { error } => print(error)\n}",
     ),
 ];
 
@@ -181,19 +181,19 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
 pub(crate) static HTTP: &[BuiltinDoc] = &[
     builtin_doc!(
         "httpCreateClient",
-        "Creates an HTTP client and answers its handle, or a Failure.",
+        "Creates an HTTP client and answers its handle, or a Error.",
         ["base_url" => "Base URL for requests (e.g., \"http://api.example.com\")", "timeout" => "Request timeout in milliseconds"],
         HTTP_CLIENT_EXAMPLE,
     ),
     builtin_doc!(
         "httpCloseClient",
-        "Closes the HTTP client and answers 0, or a Failure.",
+        "Closes the HTTP client and answers 0, or a Error.",
         ["clientID" => "Client identifier to close"],
         HTTP_CLIENT_EXAMPLE,
     ),
     builtin_doc!(
         "httpGet",
-        "Makes an HTTP GET request and answers its status code, or a Failure on transport failure.",
+        "Makes an HTTP GET request and answers its status code, or a Error on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path (e.g., \"/api/users\")", "headers" => "Additional headers (e.g., \"Authorization: Bearer token\")"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
@@ -207,23 +207,23 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
         "httpPostResponse",
         "Sends an HTTP POST request and returns a response handle as Result<int, string>; inspect and free it like a GET response.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "body" => "Request body", "headers" => "Additional request headers"],
-        http_example!("match httpPostResponse(client, \"/\", \"hello\", \"Content-Type: text/plain\") {\n        Success { value } => {\n            let status = httpResponseStatus(value)\n            let released = httpResponseFree(value)\n            \"status=${status}; released=${released}\"\n        }\n        Failure { error } => error\n    }"),
+        http_example!("match httpPostResponse(client, \"/\", \"hello\", \"Content-Type: text/plain\") {\n        Success { value } => {\n            let status = httpResponseStatus(value)\n            let released = httpResponseFree(value)\n            \"status=${status}; released=${released}\"\n        }\n        Error { error } => error\n    }"),
     ),
     builtin_doc!(
         "httpResponseBody",
-        "Returns a copy of the response body as `Result<string, string>`. An invalid or released handle returns Failure; the copied body survives httpResponseFree.",
+        "Returns a copy of the response body as `Result<string, string>`. An invalid or released handle returns Error; the copied body survives httpResponseFree.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
     builtin_doc!(
         "httpResponseBodyBytes",
-        "Returns a copy of the response body as `Result<List<int>, string>` of bytes 0 to 255, so a binary body arrives exactly, NUL included. An invalid or released handle returns Failure.",
+        "Returns a copy of the response body as `Result<List<int>, string>` of bytes 0 to 255, so a binary body arrives exactly, NUL included. An invalid or released handle returns Error.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
     builtin_doc!(
         "httpResponseFree",
-        "Releases a response handle; an invalid handle or double free returns Failure.",
+        "Releases a response handle; an invalid handle or double free returns Error.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
@@ -235,43 +235,43 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "httpResponseHeader",
-        "Returns the named header as `Result<string, string>`, matching its name without case sensitivity. A missing header or invalid handle returns Failure.",
+        "Returns the named header as `Result<string, string>`, matching its name without case sensitivity. A missing header or invalid handle returns Error.",
         ["responseID" => "Handle returned by httpGetResponse", "name" => "Header name, e.g. \"Content-Type\""],
         http_response_example!(),
     ),
     builtin_doc!(
         "httpPost",
-        "Makes an HTTP POST request and answers its status code, or a Failure on transport failure.",
+        "Makes an HTTP POST request and answers its status code, or a Error on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "body" => "Request body data", "headers" => "Additional headers"],
         http_example!("toString(httpPost(client, \"/\", \"hello\", \"Content-Type: text/plain\") ?: -1)"),
     ),
     builtin_doc!(
         "httpPut",
-        "Makes an HTTP PUT request and answers its status code, or a Failure on transport failure.",
+        "Makes an HTTP PUT request and answers its status code, or a Error on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "body" => "Request body data", "headers" => "Additional headers"],
         http_example!("toString(httpPut(client, \"/\", \"updated\", \"Content-Type: text/plain\") ?: -1)"),
     ),
     builtin_doc!(
         "httpDelete",
-        "Makes an HTTP DELETE request and answers its status code, or a Failure on transport failure.",
+        "Makes an HTTP DELETE request and answers its status code, or a Error on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "headers" => "Additional headers"],
         http_example!("toString(httpDelete(client, \"/\", \"\") ?: -1)"),
     ),
     builtin_doc!(
         "httpCreateServer",
-        "Creates an HTTP server bound to the specified port and address, and answers its handle or a Failure.",
+        "Creates an HTTP server bound to the specified port and address, and answers its handle or a Error.",
         ["port" => "Port number to bind to (1-65535)", "address" => "IP address to bind to (e.g., \"127.0.0.1\", \"0.0.0.0\")"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
     builtin_doc!(
         "httpListen",
-        "Starts the HTTP server with a request handler and answers 0, or a Failure when it cannot bind.",
+        "Starts the HTTP server with a request handler and answers 0, or a Error when it cannot bind.",
         ["serverID" => "Server identifier from httpCreateServer", "handler" => "Request handler function"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
     builtin_doc!(
         "httpStopServer",
-        "Stops the HTTP server and answers 0, or a Failure.",
+        "Stops the HTTP server and answers 0, or a Error.",
         ["serverID" => "Server identifier to stop"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
@@ -283,9 +283,9 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "httpKeepAlive",
-        "Makes the server hold the process open after the program's entry returns, until the server stops; answers 0, or a Failure for an unknown server.",
+        "Makes the server hold the process open after the program's entry returns, until the server stops; answers 0, or a Error for an unknown server.",
         ["serverID" => "Server identifier from httpCreateServer"],
-        "fn held(server) = {\n    let kept = httpKeepAlive(server) ?: -1\n    let stopped = httpStopServer(server) ?: -1\n    \"kept=${kept}; server stop=${stopped}\"\n}\nlet port = testPort(0)\nprint(match httpCreateServer(port, \"127.0.0.1\") {\n    Success { value } => held(value)\n    Failure { error } => \"server error: ${error}\"\n})",
+        "fn held(server) = {\n    let kept = httpKeepAlive(server) ?: -1\n    let stopped = httpStopServer(server) ?: -1\n    \"kept=${kept}; server stop=${stopped}\"\n}\nlet port = testPort(0)\nprint(match httpCreateServer(port, \"127.0.0.1\") {\n    Success { value } => held(value)\n    Error { error } => \"server error: ${error}\"\n})",
     ),
 ];
 
@@ -300,7 +300,7 @@ pub(crate) static JSON: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "jsonGet",
-        "Returns a JSON scalar at the given path as a string. Arrays, objects, invalid paths, and invalid handles return Failure.",
+        "Returns a JSON scalar at the given path as a string. Arrays, objects, invalid paths, and invalid handles return Error.",
         ["document" => "Handle returned by jsonParse", "path" => "Dotted keys and bracketed indices, e.g. \"user.items[0].name\""],
         JSON_DOCUMENT_EXAMPLE,
     ),
@@ -449,7 +449,7 @@ pub(crate) static CONCURRENCY: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "Channel",
-        "Creates a buffered channel with a positive capacity, or a Failure for a capacity it cannot honour.",
+        "Creates a buffered channel with a positive capacity, or a Error for a capacity it cannot honour.",
         ["capacity" => "Positive number of buffered values"],
         CHANNEL_EXAMPLE,
     ),
@@ -585,7 +585,7 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "runArgv",
-        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is a `Failure` naming the reason.",
+        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is a `Error` naming the reason.",
         ["program" => "Program name or path", "args" => "Arguments, passed through unchanged", "cwd" => "Working directory, or \"\" for the current one"],
         RUN_EXAMPLE,
     ),
@@ -609,10 +609,10 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "runFree",
-        "Releases a `runArgv` handle and its captured output. Returns `Result<int, string>`; an unknown handle is a `Failure`.",
+        "Releases a `runArgv` handle and its captured output. Returns `Result<int, string>`; an unknown handle is a `Error`.",
         ["handle" => "Handle from runArgv"],
         RUN_EXAMPLE,
     ),
 ];
 
-const RUN_EXAMPLE: &str = "match runArgv(\"git\", [\"rev-parse\", \"HEAD\"], \"\") {\n    Success { value } => {\n        print(\"${runStatus(value)}: ${trim(runStdout(value))}${runStderr(value)}\")\n        let _freed = runFree(value)\n    }\n    Failure { error } => print(error)\n}";
+const RUN_EXAMPLE: &str = "match runArgv(\"git\", [\"rev-parse\", \"HEAD\"], \"\") {\n    Success { value } => {\n        print(\"${runStatus(value)}: ${trim(runStdout(value))}${runStderr(value)}\")\n        let _freed = runFree(value)\n    }\n    Error { error } => print(error)\n}";

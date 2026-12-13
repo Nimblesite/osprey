@@ -20,7 +20,7 @@ joinThree (a, b, c) = "${a}:${b}:${c}"
 isFail res =
     match res
         Success _ => 0
-        Failure _ => 1
+        Error _ => 1
 
 caseRecordLit i =
     isFail (try Pair(first = mk ("rec", i), second = failArith i))
@@ -57,7 +57,7 @@ caseUnfusedTry i =
                 match length s > 0
                     true => 1
                     false => 0
-            Failure _ => 0
+            Error _ => 0
     match a == 1 && isFail fail == 1
         true => 1
         false => 0
@@ -124,7 +124,7 @@ caseDeadlineAbort i =
     worker = spawn (deadline: 0) (timedAllocWorker i)
     match await worker
         Success _ => 0
-        Failure DeadlineExceeded => 1
+        Error DeadlineExceeded => 1
 
 runSweep (n, step) =
     fold (range (0, n), 0, \(acc, i) => wrapAdd (acc, step i))

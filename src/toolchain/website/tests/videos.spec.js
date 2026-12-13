@@ -391,8 +391,8 @@ test("find the error handling film on a phone and run all three badge policies",
   const run = (source, name) => executeExample(source, testInfo.outputPath(name + ".osp"));
   const result = await code("fn checkName(");
   expect(await run(result, "check")).toBe("Hello, Ada!\nMissing name\n");
-  const missing = result.replace(/^ +Failure .*$/m, "");
-  expect(await exampleResult(missing, testInfo.outputPath("missing.osp"))).toContain("no arm for Failure");
+  const missing = result.replace(/^ +Error .*$/m, "");
+  expect(await exampleResult(missing, testInfo.outputPath("missing.osp"))).toContain("no arm for Error");
   const sheets = await code("fn sheets(");
   expect(sheets).toContain("12 / size");
   expect(await run(sheets, "sheets")).toBe("Count finished\n3.0 sheets\nCount finished\nCheck sheet size\n");

@@ -20,10 +20,10 @@ fn collectLost(work) = {
 
 fn risky(r) = match r {
     Success { value } => value
-    Failure { error: message } => {
+    Error { error: message } => {
         perform LossyStr.lost(message)
         0
     }
 }
 
-fn main() = collectLost(fn() => wrapAdd(risky(Success { value: 40 }), risky(Failure { error: "bad" })))
+fn main() = collectLost(fn() => wrapAdd(risky(Success { value: 40 }), risky(Error { error: "bad" })))

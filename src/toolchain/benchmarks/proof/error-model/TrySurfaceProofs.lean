@@ -193,7 +193,7 @@ inductive HasTy : Val → Ty → Prop
 
 /-! ## Rule 2: what `try` does -/
 
-/-- `try` turns an `Arith` fault into a `Failure` value carrying the kind. -/
+/-- `try` turns an `Arith` fault into a `Error` value carrying the kind. -/
 theorem try_reifies_fault (ρ : Nat → Val) (e : Ex) (k : Kind) (h : eval ρ e = .fault k) :
     eval ρ (.try_ e) = .val (.failure k) := by
   simp [eval, h]
@@ -214,7 +214,7 @@ theorem try_passes_user_abort (ρ : Nat → Val) (e : Ex) (n : Nat) (h : eval ρ
     eval ρ (.try_ e) = .abort n := by
   simp [eval, h]
 
-/-- A `Failure` made by `try` is never a `Success`: no value is faked. -/
+/-- A `Error` made by `try` is never a `Success`: no value is faked. -/
 theorem try_fault_is_not_a_success (ρ : Nat → Val) (e : Ex) (k : Kind) (v : Val)
     (h : eval ρ e = .fault k) : eval ρ (.try_ e) ≠ .val (.success v) := by
   simp [eval, h]
@@ -227,7 +227,7 @@ theorem elvis_lazy (ρ : Nat → Val) (l r : Ex) (v : Val) (h : eval ρ l = .val
     eval ρ (.elvis l r) = .val v := by
   simp [eval, h]
 
-/-- On `Failure` the result is exactly the fallback. -/
+/-- On `Error` the result is exactly the fallback. -/
 theorem elvis_failure_is_fallback (ρ : Nat → Val) (l r : Ex) (k : Kind)
     (h : eval ρ l = .val (.failure k)) : eval ρ (.elvis l r) = eval ρ r := by
   simp [eval, h]
@@ -309,7 +309,7 @@ theorem first_fault_wins (ρ : Nat → Val) (a : Int) :
   simp [eval, binVal]
 
 /-- The fault value carries the kind and nothing else: two different faulting
-    divisions under one `try` give equal `Failure` values (the site is not in it). -/
+    divisions under one `try` give equal `Error` values (the site is not in it). -/
 theorem two_sites_one_value (ρ : Nat → Val) (a b : Int) :
     eval ρ (.try_ (.bin .div (.lit a) (.lit 0))) = eval ρ (.try_ (.bin .div (.lit b) (.lit 0))) := by
   simp [eval, binVal]

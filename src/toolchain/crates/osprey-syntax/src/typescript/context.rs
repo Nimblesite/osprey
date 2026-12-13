@@ -359,6 +359,10 @@ fn reads_word(text: &str, word: &str) -> bool {
         let after = text
             .get(at + word.len()..)
             .and_then(|tail| tail.chars().next());
-        !before.is_some_and(|c| identifier(c) || c == '.') && !after.is_some_and(identifier)
+        // A quoted word (the case's own `"error"` tag) is a string, not a read.
+        let quoted = before.is_some_and(|c| matches!(c, '"' | '\'' | '`')) && before == after;
+        !quoted
+            && !before.is_some_and(|c| identifier(c) || c == '.')
+            && !after.is_some_and(identifier)
     })
 }

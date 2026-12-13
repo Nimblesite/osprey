@@ -84,7 +84,7 @@ conversions () =
 (** Unwrap a `Result` and adjust its value, or answer with `fallback`. *)
 unboxed (result, fallback, adjust) = match result
     Success value => adjust value
-    Failure _ => fallback
+    Error _ => fallback
 
 journeys () =
     small = [1, 200, u8High]
@@ -145,7 +145,7 @@ u8Step = 10
 
 counted (seen, work) = match try work ()
     Success _ => seen
-    Failure _ => wrapAdd seen u8Step
+    Error _ => wrapAdd seen u8Step
 
 counting () =
     start : uint8

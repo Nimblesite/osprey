@@ -14,7 +14,7 @@ maxThenOverflow delta = maxRestored delta + 1
 minPlus delta = minValue () + delta
 
 (** The text a faulted checked op renders as, which the overflow cases assert on. *)
-integerOverflowText = "Failure({ kind: Overflow })"
+integerOverflowText = "Error({ kind: Overflow })"
 
 (** A test body asserting `try work()` succeeds with `expected`. *)
 checkingValue (work, expected) = \() => expect (try work ()) (Success(value = expected))

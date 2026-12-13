@@ -147,15 +147,15 @@ const RECURSIVE_RESULT_PROJECT: &str = concat!(
     "    (** The other half of the group: `join` calls `label` back. *)\n",
     "    join (left, right) = match left\n",
     "        Success a => wrap (a, right)\n",
-    "        Failure error => Failure(error = error)\n",
+    "        Error error => Error(error = error)\n",
     "\n",
     "    wrap (a, right) = match right\n",
     "        Success b => Success(value = \"(${a} ${b})\")\n",
-    "        Failure error => Failure(error = error)\n",
+    "        Error error => Error(error = error)\n",
     "\n",
     "main () = match Trees::label (Node (Leaf 1) (Leaf 2))\n",
     "    Success text => print text\n",
-    "    Failure message => print \"error: ${message}\"\n",
+    "    Error message => print \"error: ${message}\"\n",
 );
 
 /// The retained refusal: here the SUCCESS payload is the open slot, so the
@@ -172,7 +172,7 @@ const RECURSIVE_OPEN_PAYLOAD_PROJECT: &str = concat!(
     "\n",
     "render (outcome) = match outcome\n",
     "    Success xs => print \"ok\"\n",
-    "    Failure message => print message\n",
+    "    Error message => print message\n",
     "\n",
     "main () = render (collect Zero)\n",
 );

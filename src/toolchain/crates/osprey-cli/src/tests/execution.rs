@@ -667,7 +667,7 @@ fn divFail2(a: int, b: int) = try intDiv(a, b)
 fn addFail(a: int, b: int) = try (a + b)
 fn faultOf(r: Result<int, ArithFault>) -> ArithFault = match r {
     Success { value: _ } => ArithFault { kind: Overflow }
-    Failure { error } => error
+    Error { error } => error
 }
 fn main() = {
     let f1 = faultOf(divFail(10, 0))

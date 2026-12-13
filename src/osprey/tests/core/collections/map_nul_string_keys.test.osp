@@ -8,7 +8,7 @@ fn decodeStr(raw) = match jsonDecodePython(raw) {
         JsonString { text } => text
         _ => "not-str"
     }
-    Failure { error: _ } => "decode-err"
+    Error { error: _ } => "decode-err"
 }
 
 fn nulLit() = "a\0b"

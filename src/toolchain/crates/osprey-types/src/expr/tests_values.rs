@@ -391,7 +391,7 @@ fn comparison_over_results_requires_explicit_handling() {
     }));
     ok("fn cmp(a: int, b: int) -> bool = (checkedAdd(a, b) ?: 0) == (checkedAdd(b, a) ?: 0)\n");
     // [ARITH-CHECKED]: `try` binds below `==`/`!=`, so comparing directly with
-    // `Success`/`Failure` emits the targeted precedence diagnostic.
+    // `Success`/`Error` emits the targeted precedence diagnostic.
     for (flavor, source) in [
         (
             osprey_syntax::Flavor::Default,
@@ -399,7 +399,7 @@ fn comparison_over_results_requires_explicit_handling() {
         ),
         (
             osprey_syntax::Flavor::Default,
-            "fn main() = try 1 + 2 != Failure { error: ArithFault { kind: Overflow } }\n",
+            "fn main() = try 1 + 2 != Error { error: ArithFault { kind: Overflow } }\n",
         ),
         (
             osprey_syntax::Flavor::Ml,

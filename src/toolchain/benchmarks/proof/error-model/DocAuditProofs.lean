@@ -39,7 +39,7 @@ theorem nat_beq_false_of_ne : ∀ (u t : Nat), (u = t → False) → Nat.beq u t
   | _ + 1, 0, _ => rfl
   | u + 1, t + 1, h => nat_beq_false_of_ne u t (fun e => h (congrArg (· + 1) e))
 
-/-! ## 1. Failure drops & Result helpers — [ERR-DROP], [BUILTIN-RESULT], [BLOCK-USE-RESULT] -/
+/-! ## 1. Error drops & Result helpers — [ERR-DROP], [BUILTIN-RESULT], [BLOCK-USE-RESULT] -/
 
 def orDefault {T E : Type} (r : Res T E) (d : T) : T :=
   match r with
@@ -420,7 +420,7 @@ inductive FreeErr where
 def dropHandle (t : LiveTable) (h : Nat) : LiveTable :=
   LiveTable.mk (fun k => if Nat.beq k h then false else t.live k)
 
-/-- Strict free (`httpResponseFree`, `jsonFree`, `runFree`: 0014, 0012): double free is `Failure`. -/
+/-- Strict free (`httpResponseFree`, `jsonFree`, `runFree`: 0014, 0012): double free is `Error`. -/
 def freeStrict (t : LiveTable) (h : Nat) : LiveTable × Res Nat FreeErr :=
   match t.live h with
   | true => (dropHandle t h, .success 0)

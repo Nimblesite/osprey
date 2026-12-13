@@ -100,7 +100,7 @@ module Reduce
         compact while allowing the ordinary checked Nat recursor to fire. *)
     naturalHead (value) = match Naturals::predecessor value
         Success previous => Terms::app (Const "Nat.succ" [], NatLit previous)
-        Failure _ => Const "Nat.zero" []
+        Error _ => Const "Nat.zero" []
 
     (** A checked projection reduces only at its own constructor's field.
         Implements [PROOF-KERNEL-THEORY]. *)
@@ -110,7 +110,7 @@ module Reduce
 
     projectionFound (env, term, family, index, args, found) = match found
         Success decl => projectionBody (env, term, family, index, args, decl.body)
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     projectionBody (env, term, family, index, args, body) = match body
         Constructor ctor => projectionField (env, term, args, satAdd ctor.ctorParams index, ctor.ctorFamily == family && index >= 0 && index < ctor.ctorFields && listLength args == satAdd ctor.ctorParams ctor.ctorFields)
@@ -119,7 +119,7 @@ module Reduce
     projectionField (_env, term, args, at, valid) = match valid
         true => match listGet (args, at)
             Success field => Again field
-            Failure _ => Whnf term
+            Error _ => Whnf term
         false => Whnf term
 
     appliedSpine (_env, original, spine) = Suspend spine.spineHead (AwaitApply original spine)
@@ -163,7 +163,7 @@ module Reduce
 
     iotaConst (env, term, spine, found, levels) = match found
         Success decl => iotaDecl (env, term, spine, decl, levels)
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     (** The spine position of `elim`'s major premise: its parameters and
         motives, then its minor premises and indices. *)
@@ -184,12 +184,12 @@ module Reduce
 
     quotientMajor (_env, term, args, at) = match listGet (args, at)
         Success major => Suspend major (AwaitQuotientMajor term args at)
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     quotientHead (env, term, args, at, major) = match major.spineHead
         Const name _ => match Environment::find (env, name)
             Success decl => quotientBody (env, term, args, at, major.spineArgs, decl.body)
-            Failure _ => Whnf term
+            Error _ => Whnf term
         _ => Whnf term
 
     quotientBody (env, term, args, at, parts, body) = match body
@@ -203,12 +203,12 @@ module Reduce
         true => match listGet (args, 3)
             Success function => match listGet (parts, 2)
                 Success representative => Again (Terms::apps (Terms::app (function, representative), Terms::suffix (args, satAdd at 1)))
-                Failure _ => Whnf term
-            Failure _ => Whnf term
+                Error _ => Whnf term
+            Error _ => Whnf term
 
     iotaMajor (_env, term, spine, decl, elim, levels, at) = match listGet (spine.spineArgs, at)
         Success major => Suspend major (AwaitIotaMajor term spine decl elim levels at)
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     iotaCtor (env, term, spine, decl, elim, levels, at, major) = match major.spineHead
         Const name _ => iotaRule (env, term, spine, decl, elim, levels, at, major, filterList (elim.elimRules, \rule => rule.ruleCtor == name))
@@ -222,7 +222,7 @@ module Reduce
         Success arity => match listLength major.spineArgs == arity
             true => iotaStep (env, term, spine, elim, at, major, rule, arity, Environment::instantiated (decl, rule.ruleRhs, levels))
             false => Whnf term
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     (** The major premise's constructor applied to its own parameters and
         the rule's fields: the constructor's parameter count, not the
@@ -231,12 +231,12 @@ module Reduce
     majorArity (env, rule) = match Environment::find (env, rule.ruleCtor)
         Success ctor => match ctor.body
             Constructor info => Success(value = satAdd info.ctorParams rule.ruleFields)
-            _ => Failure(error = "not a constructor")
-        Failure message => Failure(error = message)
+            _ => Error(error = "not a constructor")
+        Error message => Error(error = message)
 
     iotaStep (_env, term, spine, elim, at, major, rule, arity, rhs) = match rhs
         Success body => Again (Terms::apps (Terms::apps (Terms::apps (body, Terms::prefix (spine.spineArgs, satAdd (satAdd elim.elimParams elim.elimMotives) elim.elimMinors)), Terms::suffix (major.spineArgs, satSub arity rule.ruleFields)), Terms::suffix (spine.spineArgs, satAdd at 1)))
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     (** K uses only a checked subsingleton recursor with no constructor
         fields, and only when its supplied indices match that constructor.
@@ -251,7 +251,7 @@ module Reduce
         false => Whnf term
         true => match Environment::find (env, rule.ruleCtor)
             Success ctor => kConstructor (env, term, spine, decl, elim, levels, at, rule, ctor, ctor.body)
-            Failure _ => Whnf term
+            Error _ => Whnf term
 
     kConstructor (env, term, spine, decl, elim, levels, at, rule, ctor, body) = match body
         Constructor info => match info.ctorFields == 0 && info.ctorParams == elim.elimParams && info.ctorFamily == elim.elimFamily
@@ -265,19 +265,19 @@ module Reduce
         candidate = Spine(spineHead = Const ctor.name ctorLevels, spineArgs = parameters)
         match Environment::instantiated (ctor, ctor.ty, ctorLevels)
             Success ty => kTyped (env, term, spine, decl, elim, levels, at, rule, candidate, appliedType (ty, parameters))
-            Failure _ => Whnf term
+            Error _ => Whnf term
 
     appliedType (ty, args) = match args
         [] => Success(value = ty)
         [arg, ...rest] => match ty
             Pi _ _ body _ => appliedType (Terms::instantiate (body, arg), rest)
-            _ => Failure(error = "constructor parameters do not match its type")
+            _ => Error(error = "constructor parameters do not match its type")
 
     kTyped (env, term, spine, decl, elim, levels, at, rule, candidate, result) = match result
         Success ty => match kIndices (env, spine.spineArgs, elim, Terms::spine ty)
             true => iotaFire (env, term, spine, decl, elim, levels, at, candidate, rule)
             false => Whnf term
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     kIndices (env, args, elim, result) = match result.spineHead
         Const name _ => name == elim.elimFamily && listLength result.spineArgs == satAdd elim.elimParams elim.elimIndices && sameIndices (env, Terms::suffix (result.spineArgs, elim.elimParams), Terms::prefix (Terms::suffix (args, satAdd (satAdd elim.elimParams 1) elim.elimMinors), elim.elimIndices))
@@ -291,7 +291,7 @@ module Reduce
 
     whnfConst (env, term, name, levels) = match Environment::unfold (env, name, levels)
         Success value => Again value
-        Failure _ => Whnf term
+        Error _ => Whnf term
 
     (** Lean's recursor-major structure eta needs the binder context: a
         checked structure-valued major becomes its constructor applied to
@@ -306,7 +306,7 @@ module Reduce
     contextualSpine (env, context, term, spine) = match spine.spineHead
         Const name levels => match Environment::find (env, name)
             Success decl => contextualBody (env, context, term, spine, decl, levels, decl.body)
-            Failure _ => term
+            Error _ => term
         _ => term
 
     contextualBody (env, context, term, spine, decl, levels, body) = match body
@@ -314,12 +314,12 @@ module Reduce
             false => term
             true => match listGet (spine.spineArgs, majorIndex elim)
                 Success major => contextualCheckFamily (env, context, term, spine, decl, levels, elim, major)
-                Failure _ => term
+                Error _ => term
         _ => term
 
     contextualCheckFamily (env, context, term, spine, decl, levels, elim, major) = match Environment::find (env, elim.elimFamily)
         Success family => contextualFamily (env, context, term, spine, decl, levels, elim, major, family.body)
-        Failure _ => term
+        Error _ => term
 
     contextualFamily (env, context, term, spine, decl, levels, elim, major, body) = match body
         TypeFormer family => match family.familyParams == elim.elimParams && family.familyIndices == 0 && !family.familyRecursive && !family.familyReflexive
@@ -327,7 +327,7 @@ module Reduce
             true => match family.familyCtors
                 [name] => match Environment::find (env, name)
                     Success ctor => contextualConstructor (env, context, term, spine, decl, levels, elim, major, ctor, ctor.body)
-                    Failure _ => term
+                    Error _ => term
                 _ => term
         _ => term
 
@@ -339,10 +339,10 @@ module Reduce
 
     contextualMajor (env, context, term, spine, decl, levels, elim, major, ctor, info, inferred) = match inferred
         Success ty => contextualSort (env, context, term, spine, decl, levels, elim, major, ctor, info, ty, Infer::sortOnly (env, context, ty))
-        Failure _ => term
+        Error _ => term
 
     contextualSort (env, context, term, spine, decl, levels, elim, major, ctor, info, ty, sorted) = match sorted
-        Failure _ => term
+        Error _ => term
         Success level => match (Levels::equal level Zero)
             true => term
             false => contextualType (env, context, term, spine, decl, levels, elim, major, ctor, info, Terms::spine (whnf (env, ty)))
@@ -380,7 +380,7 @@ module Reduce
     structureHead (env, context, other, constructed, proofs, spine) = match spine.spineHead
         Const name _ => match Environment::find (env, name)
             Success decl => structureConstructor (env, context, other, constructed, proofs, spine.spineArgs, decl.name, decl.body)
-            Failure _ => false
+            Error _ => false
         _ => false
 
     structureConstructor (env, context, other, constructed, proofs, args, name, body) = match body
@@ -388,7 +388,7 @@ module Reduce
             false => false
             true => match Environment::find (env, ctor.ctorFamily)
                 Success family => structureFamily (env, context, other, constructed, proofs, args, name, ctor, family.body)
-                Failure _ => false
+                Error _ => false
         _ => false
 
     structureFamily (env, context, other, constructed, proofs, args, name, ctor, body) = match body
@@ -398,9 +398,9 @@ module Reduce
         _ => false
 
     structureTypes (env, context, other, constructed, proofs, family, fields) = match Infer::inferOnly (env, context, other)
-        Failure _ => false
+        Error _ => false
         Success expected => match Infer::inferOnly (env, context, constructed)
-            Failure _ => false
+            Error _ => false
             Success found => conversion (env, context, found, expected, proofs) && structureFields (env, context, other, proofs, family, fields, 0)
 
     structureFields (env, context, other, proofs, family, fields, index) = match fields
@@ -409,7 +409,7 @@ module Reduce
 
     structureProjection (env, context, field, projected, proofs) = match Infer::inferOnly (env, context, projected)
         Success _ => conversion (env, context, field, projected, proofs)
-        Failure _ => false
+        Error _ => false
 
     structural (env, context, left, right, proofs) = match left
         NatLit value => naturalEqual (env, context, value, right, proofs)

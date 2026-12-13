@@ -172,7 +172,7 @@ resumeBoxText values = match values
 resumeBoxWork () = resumeBoxText (perform ErasedBoxAsk.value ())
 resumeResultBoxWork () = match perform ErasedBoxResultAsk.value ()
     Success value => resumeBoxText value
-    Failure message => message
+    Error message => message
 
 plainBoxResume = handler ErasedBoxAsk
     value => resume (resumeBoxValues ())
@@ -181,7 +181,7 @@ promotedBoxResume = handler ErasedBoxResultAsk
 wrappedBoxResume = handler ErasedBoxResultAsk
     value => resume (Success(value = resumeBoxValues ()))
 errorBoxResume = handler ErasedBoxResultAsk
-    value => resume (Failure(error = join ["resume", "error"] " "))
+    value => resume (Error(error = join ["resume", "error"] " "))
 
 effect NestedBoxAsk
     control value : Unit => List<List<any>>
@@ -195,7 +195,7 @@ nestedResumeText values = match values
 nestedResumeWork () = nestedResumeText (perform NestedBoxAsk.value ())
 nestedResultResumeWork () = match perform NestedBoxResultAsk.value ()
     Success value => nestedResumeText value
-    Failure message => message
+    Error message => message
 
 plainNestedResume = handler NestedBoxAsk
     value => resume (nestedResumeValues ())
@@ -204,7 +204,7 @@ promotedNestedResume = handler NestedBoxResultAsk
 wrappedNestedResume = handler NestedBoxResultAsk
     value => resume (Success(value = nestedResumeValues ()))
 errorNestedResume = handler NestedBoxResultAsk
-    value => resume (Failure(error = join ["nested", "error"] " "))
+    value => resume (Error(error = join ["nested", "error"] " "))
 
 nestedResumeChecks () = checkAll "nested lists preserve erased resume payloads" [
     nestedResumeText (nestedResumeValues ()) == "boxed",
@@ -221,7 +221,7 @@ type Denial =
 (** A control arm can supply the checked error type of the handler's answer. *)
 denialResult (accepted, kind) =
     handle ControlAsk
-        value => Failure(error = Denial(kind = kind))
+        value => Error(error = Denial(kind = kind))
         return n => Success(value = n)
     match accepted
         true => 5
@@ -229,7 +229,7 @@ denialResult (accepted, kind) =
 
 denialAnswer (accepted, kind) = match denialResult (accepted, kind)
     Success value => toString value
-    Failure error => toString error.kind
+    Error error => toString error.kind
 
 (** A resumed branch answer is already transformed; an abandoned one never is. *)
 controlAnswerCase () =

@@ -7,4 +7,4 @@ main () =
         Success buffer =>
             _ = gpuFilter (buffer, \v => checkedMul (v, 2))
             0
-        Failure _ => 0
+        Error _ => 0

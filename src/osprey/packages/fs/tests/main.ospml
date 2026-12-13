@@ -74,7 +74,7 @@ shapeOf p = match p
 
 shell command = match spawnProcess (command) quiet
     Success pid => awaitProcess pid
-    Failure _ => -1
+    Error _ => -1
 
 quiet (_pid, _event, _data) = cleanupProcess 0
 
@@ -82,4 +82,4 @@ FIXTURE = "src/osprey/tests/regressions/basics/files/list_dir_fixture"
 
 walked root = match Walk::tree root
     Success files => join (files, ",")
-    Failure _ => "error"
+    Error _ => "error"

@@ -41,7 +41,7 @@ module Checker
         problems => Replies::rejected (request.version, problems, judgement.reads)
 
     decoded (line) = match jsonDecode line
-        Failure _ => Words::NotRequest
+        Error _ => Words::NotRequest
         Success document => requestOf document
 
     requestOf (document) =

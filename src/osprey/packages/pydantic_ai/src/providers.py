@@ -74,7 +74,7 @@ def scripted(name, replies):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -90,5 +90,5 @@ def scripted_post(replies, body) -> Result[HttpReply, str]:
     match listGet(replies, index):
         case Success(value=r):
             return Success(value=r)
-        case Failure(error=_m):
-            return Failure(error="scripted provider has no replies")
+        case Error(error=_m):
+            return Error(error="scripted provider has no replies")

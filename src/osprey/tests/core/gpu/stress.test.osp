@@ -4,7 +4,7 @@
 /// [FAILURE-EXPLICIT] Allocation errors fail the case before its consumer runs.
 fn withIndices(n, work) = match gpuIota(n) {
     Success { value } => work(value)
-    Failure { error: message } => check("index allocation", "success", toString(message))
+    Error { error: message } => check("index allocation", "success", toString(message))
 }
 /// iota1 through iota4 allocate the index buffers a case needs and hand them to its work function.
 fn iota1(n, work) = withIndices(n, fn(idx) => work(idx))
@@ -255,7 +255,7 @@ fn floatOrderCase() = {
     use tenthSources <- withBuffer(gpuMap(indices100000, tenthOf))
     use tenths <- withBuffer(gpuFold(tenthSources, 0.0, addF))
     checkAll("float accumulation order is observable", [
-    absorbed == hugeFloat(), survived == hugeFloat() + 1000.0, survived > absorbed, survived - absorbed == 1000.0, uploadFloatSumsTo([hugeFloat(), 1.0, 1.0, 1.0], 0.0, hugeFloat()), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total > hugeFloat())), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total - hugeFloat() == 4.0)), elementsAt(leading, 0.0, [0, 1000], [hugeFloat(), 1.0]), elementIs(trailing, 1000, 0.0, hugeFloat()), gpuSatisfies(gpuScan(leading, 0.0, addF), fn(scanned) => elementIs(scanned, 1000, 0.0, hugeFloat())), tenths > 10000.0, tenths < 10000.001, toString(try (1.0 / 0.0)) == "Failure({ kind: DivideByZero })"
+    absorbed == hugeFloat(), survived == hugeFloat() + 1000.0, survived > absorbed, survived - absorbed == 1000.0, uploadFloatSumsTo([hugeFloat(), 1.0, 1.0, 1.0], 0.0, hugeFloat()), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total > hugeFloat())), gpuSatisfies(toGpu([1.0, 1.0, 1.0, hugeFloat()]), fn(ascending) => gpuSatisfies(gpuFold(ascending, 0.0, addF), fn(total) => total - hugeFloat() == 4.0)), elementsAt(leading, 0.0, [0, 1000], [hugeFloat(), 1.0]), elementIs(trailing, 1000, 0.0, hugeFloat()), gpuSatisfies(gpuScan(leading, 0.0, addF), fn(scanned) => elementIs(scanned, 1000, 0.0, hugeFloat())), tenths > 10000.0, tenths < 10000.001, toString(try (1.0 / 0.0)) == "Error({ kind: DivideByZero })"
     ])
 }
 /// floatChurnCase runs 400 float passes over the canonical [GPU-CONVERT] seed.

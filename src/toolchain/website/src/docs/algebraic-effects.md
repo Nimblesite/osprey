@@ -33,16 +33,16 @@ effect Files {
 // lock write fails, put the old manifest back. It never touches a disk.
 fn commitLock(previous, lock) = match perform Files.write("osprey.lock", lock) {
     Success _ => "installed"
-    Failure { error: message } => match perform Files.write("osprey.toml", previous) {
+    Error { error: message } => match perform Files.write("osprey.toml", previous) {
         Success _ => "rolled back: ${message}"
-        Failure { error: _ } => "manifest left changed: ${message}"
+        Error { error: _ } => "manifest left changed: ${message}"
     }
 }
 
 fn install(manifest, lock) = match perform Files.read("osprey.toml") {
-    Failure { error: message } => "no manifest: ${message}"
+    Error { error: message } => "no manifest: ${message}"
     Success { value } => match perform Files.write("osprey.toml", manifest) {
-        Failure { error: message } => "manifest not written: ${message}"
+        Error { error: message } => "manifest not written: ${message}"
         Success _ => commitLock(value, lock)
     }
 }
@@ -64,7 +64,7 @@ fn memory(full) = {
             let denied = full && path == "osprey.lock"
             manifest = if path == "osprey.toml" { text } else { manifest }
             written = if denied { written } else { "${written}${path} " }
-            if denied { Failure { error: "disk full" } } else { Success { value: byteLength(text) } }
+            if denied { Error { error: "disk full" } } else { Success { value: byteLength(text) } }
         }
         return outcome => "${outcome} | ${written}| ${manifest}"
     }
@@ -97,7 +97,7 @@ You don't need a mocking library, dependency injection or an interface threaded 
 - **Stub:** return canned answers, for example a fixed manifest from `read`.
 - **Fake:** keep working state in the handler, like the in-memory `manifest` above.
 - **Spy:** record what the code asked for, like `written` above. The test can then check the order of the writes.
-- **Failure injection:** return `Failure` from the operation you want to break. That's how the first test checks the rollback.
+- **Error injection:** return `Error` from the operation you want to break. That's how the first test checks the rollback.
 
 The code under test is the same code that runs in production. If someone breaks the rollback (for example, by restoring the manifest to the wrong path), the test reports it:
 
@@ -142,21 +142,21 @@ def commit_lock(previous, lock):
     match perform(Files.write("osprey.lock", lock)):
         case Success():
             return "installed"
-        case Failure(error=message):
+        case Error(error=message):
             match perform(Files.write("osprey.toml", previous)):
                 case Success():
                     return f"rolled back: {message}"
-                case Failure(error=_):
+                case Error(error=_):
                     return f"manifest left changed: {message}"
 
 
 def install(manifest, lock):
     match perform(Files.read("osprey.toml")):
-        case Failure(error=message):
+        case Error(error=message):
             return f"no manifest: {message}"
         case Success(value=previous):
             match perform(Files.write("osprey.toml", manifest)):
-                case Failure(error=message):
+                case Error(error=message):
                     return f"manifest not written: {message}"
                 case Success():
                     return commit_lock(previous, lock)
@@ -188,7 +188,7 @@ class full_disk:
         return Success(value="version = 1")
 
     def write(path, text):
-        return Failure(error="disk full") if path == "osprey.lock" else Success(value=byteLength(text))
+        return Error(error="disk full") if path == "osprey.lock" else Success(value=byteLength(text))
 
 
 @handler(Files)
@@ -197,7 +197,7 @@ class read_only_disk:
         return Success(value="version = 1")
 
     def write(_path, _text):
-        return Failure(error="read-only")
+        return Error(error="read-only")
 
 
 def upgrade():
@@ -236,14 +236,14 @@ effect Files
 // lock write fails, put the old manifest back. It never touches a disk.
 commitLock previous lock = match perform Files.write "osprey.lock" lock
     Success _ => "installed"
-    Failure message => match perform Files.write "osprey.toml" previous
+    Error message => match perform Files.write "osprey.toml" previous
         Success _ => "rolled back: ${message}"
-        Failure _ => "manifest left changed: ${message}"
+        Error _ => "manifest left changed: ${message}"
 
 install manifest lock = match perform Files.read "osprey.toml"
-    Failure message => "no manifest: ${message}"
+    Error message => "no manifest: ${message}"
     Success value => match perform Files.write "osprey.toml" manifest
-        Failure message => "manifest not written: ${message}"
+        Error message => "manifest not written: ${message}"
         Success _ => commitLock value lock
 
 // Production: the real disk.
@@ -263,7 +263,7 @@ memory full =
                 true => text
                 false => manifest
             match full && path == "osprey.lock"
-                true => Failure(error = "disk full")
+                true => Error(error = "disk full")
                 false =>
                     written := "${written}${path} "
                     Success(value = byteLength text)
@@ -371,7 +371,7 @@ stopped: another install holds osprey.toml
 - `busy` does not resume. The install stops at its first line, nothing is written, and the caller gets the reason as an ordinary value. There is no exception to catch.
 - A test installs `busy` to check the "already running" path without starting two processes.
 
-[`@osprey/numpy`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/numpy/src/errors.py) stops work the same way: its `ValueError.fail` is a control operation, so a shape mismatch deep inside a matrix product stops the whole calculation and the caller receives numpy's error message as a `Failure`.
+[`@osprey/numpy`](https://github.com/Nimblesite/osprey/blob/main/src/osprey/packages/numpy/src/errors.py) stops work the same way: its `ValueError.fail` is a control operation, so a shape mismatch deep inside a matrix product stops the whole calculation and the caller receives numpy's error message as a `Error`.
 
 {{ capture("/assets/images/guides/effects-resume.png", "The Playground running the project-lock example: locked osprey.toml, writing osprey.lock, unlocked osprey.toml, installed, then stopped: another install holds osprey.toml.", "The lock example in the Playground: free resumes the install and unlocks after it; busy stops it.", 1440, 780) }}
 

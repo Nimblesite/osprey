@@ -16,7 +16,7 @@ use osprey_ast::{
 /// column, so they are the one constructor pattern whose binders stay in
 /// `fields` in both flavors.
 const RESULT_OK: &str = "Success";
-const RESULT_ERR: &str = "Failure";
+const RESULT_ERR: &str = "Error";
 
 pub(crate) fn is_result_ctor(name: &str) -> bool {
     name == RESULT_OK || name == RESULT_ERR

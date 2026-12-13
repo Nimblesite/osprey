@@ -392,7 +392,7 @@ fn failing(tag) = {
         get => 1
         finally => match (try intDiv(10, 0)) {
             Success { value } => print("bad ${value}")
-            Failure { error: _ } => print("recovered ${tag}")
+            Error { error: _ } => print("recovered ${tag}")
         }
     }
     let _ = perform Store.get()
@@ -452,7 +452,7 @@ failing tag =
         get => 1
         finally => match (try intDiv 10 0)
             Success value => print "bad ${value}"
-            Failure _ => print "recovered ${tag}"
+            Error _ => print "recovered ${tag}"
     _ = perform Store.get ()
     perform Ask.ask tag
 

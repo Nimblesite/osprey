@@ -17,21 +17,21 @@ def released(out, handle) -> Result[str, str]:
     match runFree(handle):
         case Success(_):
             return out
-        case Failure(error=e):
-            return Failure(error=e)
+        case Error(error=e):
+            return Error(error=e)
 
 
 def captured(handle, status):
     """stdout when `gh` exited 0, else its stderr as the reason."""
-    return Success(value=runStdout(handle)) if status == 0 else Failure(error=f"gh exited with status {status}: {trim(runStderr(handle))}")
+    return Success(value=runStdout(handle)) if status == 0 else Error(error=f"gh exited with status {status}: {trim(runStderr(handle))}")
 
 
 def gh(arguments):
     match runArgv("gh", arguments, ""):
         case Success(value=handle):
             return released(captured(handle, runStatus(handle)), handle)
-        case Failure(error=e):
-            return Failure(error=f"Could not run gh: {e}. Install the GitHub CLI and run gh auth login.")
+        case Error(error=e):
+            return Error(error=f"Could not run gh: {e}. Install the GitHub CLI and run gh auth login.")
 
 
 def api(endpoint):
@@ -62,7 +62,7 @@ def fetch(repo) -> Result[list[Models.RawIssue], str]:
     match fetch("Nimblesite/osprey"):
         case Success(value=found):
             print(f"{len(found)} open issues")
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     """

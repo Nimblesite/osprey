@@ -43,7 +43,7 @@ fn ml_generic_slice_fold_specializes_its_callback() {
         r#"kept<T> : (List<T>, List<T>, int) -> List<T>
 kept (out, items, index) = match listGet items index
     Success item => listAppend out item
-    Failure _ => out
+    Error _ => out
 slice<T> : (List<T>, int, int) -> List<T>
 slice (items, start, stop) = range (start, stop) |> fold [] (\(out, index) => kept (out, items, index))
 main () = print "${slice ([1, 2, 3], 1, 3)} ${slice (["a", "b"], 0, 1)}"
@@ -364,21 +364,21 @@ fn unit_ffi_callback_thunks_keep_the_c_scalar_extensions() {
 
 /// Matching `checkedAdd`/`checkedSub`/`checkedMul` (or `?:`) branches on the
 /// overflow intrinsic without allocating a `Result` or `AnyBox`; a bound
-/// `Failure` arm builds `ArithFault` only past the branch ([ARITH-EFFECT-OPS]).
+/// `Error` arm builds `ArithFault` only past the branch ([ARITH-EFFECT-OPS]).
 #[test]
 fn matching_checked_arithmetic_allocates_no_result() {
     let ir = module(
         "fn addPlain(a: int, b: int) -> int = match checkedAdd(a, b) {\n\
-             Success { value } => value  Failure { error: _ } => 0\n\
+             Success { value } => value  Error { error: _ } => 0\n\
          }\n\
          fn subDefault(a: int, b: int) -> int = checkedSub(a, b) ?: -1\n\
          fn mulBound(a: int, b: int) -> string = match checkedMul(a, b) {\n\
              Success { value } => toString(value)\n\
-             Failure { error: fault } => match fault.kind { Overflow => \"ov\"  DivideByZero => \"dz\"  RemainderByZero => \"rz\" }\n\
+             Error { error: fault } => match fault.kind { Overflow => \"ov\"  DivideByZero => \"dz\"  RemainderByZero => \"rz\" }\n\
          }\n\
          fn addByte(a: uint8, b: uint8) -> uint8 = checkedAdd(a, b) ?: 0\n\
          fn sumLoop(n: int, acc: int) -> int = if n <= 0 { acc } else {\n\
-             match checkedAdd(acc, 1) { Success { value } => sumLoop(n - 1, value)  Failure { error: _ } => 0 }\n\
+             match checkedAdd(acc, 1) { Success { value } => sumLoop(n - 1, value)  Error { error: _ } => 0 }\n\
          }\n\
          print(\"${addPlain(1, 2) + subDefault(5, 3)} ${mulBound(9223372036854775807, 2)} ${addByte(200, 100)} ${sumLoop(10, 0)}\")\n",
     );

@@ -21,7 +21,7 @@ fn counted(start) = {
 }
 fn outcome(result) = match result {
     Success { value: _ } => "finished"
-    Failure { error: DeadlineExceeded } => "timed out"
+    Error { error: DeadlineExceeded } => "timed out"
 }
 let spun = outcome(await(spawn(deadline: 20) cleanedSpin(0)))
 let bare = outcome(await(spawn(deadline: 20) spin(0)))

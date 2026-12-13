@@ -141,7 +141,7 @@ fn spawn_channel_send_and_c_callbacks_reject_capabilities_at_escape_site() {
             "`spawn`",
         ),
         (
-            "fn sendCarrier() = match Channel(1) {\n    Success { value: ch } => {\n        handle Fail as h { die _m => 1 }\n        let boom = fn() => perform h.die(\"x\")\n        send(ch, boom)\n    }\n    Failure { error: _ } => {}\n}\n",
+            "fn sendCarrier() = match Channel(1) {\n    Success { value: ch } => {\n        handle Fail as h { die _m => 1 }\n        let boom = fn() => perform h.die(\"x\")\n        send(ch, boom)\n    }\n    Error { error: _ } => {}\n}\n",
             "h",
             6,
             "`send`",
@@ -159,7 +159,7 @@ fn spawn_channel_send_and_c_callbacks_reject_capabilities_at_escape_site() {
             "C callback",
         ),
         (
-            "fn selectSend() = match Channel(1) {\n    Success { value: ch } => {\n        handle Fail as h { die _m => 1 }\n        let boom = fn() => perform h.die(\"x\")\n        select { send(ch, boom) => 0 }\n    }\n    Failure { error: _ } => 0\n}\n",
+            "fn selectSend() = match Channel(1) {\n    Success { value: ch } => {\n        handle Fail as h { die _m => 1 }\n        let boom = fn() => perform h.die(\"x\")\n        select { send(ch, boom) => 0 }\n    }\n    Error { error: _ } => 0\n}\n",
             "h",
             6,
             "`send`",
@@ -249,7 +249,7 @@ fn matches_local_fns_pipes_and_masks_cannot_smuggle_capabilities() {
             "escapes",
         ),
         (
-            "type Box = Box { run: fn() -> int !Fail }\nfn escapeBoxSend() = match Channel(1) {\n    Success { value: ch } => {\n        handle Fail as h { die _m => 1 }\n        send(ch, Box(fn() => perform h.die(\"x\")))\n    }\n    Failure { error: _ } => {}\n}\n",
+            "type Box = Box { run: fn() -> int !Fail }\nfn escapeBoxSend() = match Channel(1) {\n    Success { value: ch } => {\n        handle Fail as h { die _m => 1 }\n        send(ch, Box(fn() => perform h.die(\"x\")))\n    }\n    Error { error: _ } => {}\n}\n",
             "h",
             6,
             "`send`",

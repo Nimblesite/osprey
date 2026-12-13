@@ -64,7 +64,7 @@ fn is_string_error(ty: &osprey_types::Type) -> bool {
     ty.is_named(osprey_types::names::STRING)
 }
 
-/// What an `Error { message }` arm binds: the payload at the Result's own
+/// What an `Error { error }` arm binds: the payload at the Result's own
 /// error type. An error type the backend cannot see binds the payload's
 /// rendering, never a blind read. Implements [ERR-PAYLOAD].
 pub(crate) fn load_error_payload(cg: &mut Codegen, v: &Value) -> Value {
@@ -186,7 +186,7 @@ pub(crate) fn make_result_if_err(
 /// [`make_result_if_err`] with a RUNTIME reason: `reason` is an `i8*` operand
 /// (null when the producer recorded none) that outranks the static `msg`. This
 /// is how a failed builtin's real cause — "writeFile: out/x.db: No such file or
-/// directory" — reaches `Error { message }` instead of the placeholder the
+/// directory" — reaches `Error { error }` instead of the placeholder the
 /// static fallback carries. Implements [BUILTIN-FILE-ERRMSG].
 pub(crate) fn make_result_if_err_because(
     cg: &mut Codegen,
@@ -257,7 +257,7 @@ pub(crate) fn result_unless(
 /// NULL ⇒ Error, else Success. The success slot keeps the pointer itself. The
 /// errmsg slot takes `reason` — what the runtime recorded about THIS call —
 /// falling back to the static `err` text only when the producer recorded
-/// nothing, so `Error { message }` and `toString` never show a placeholder for
+/// nothing, so `Error { error }` and `toString` never show a placeholder for
 /// a failure whose real cause is known.
 pub(crate) fn result_from_nullable(
     cg: &mut Codegen,
@@ -349,12 +349,12 @@ pub(crate) fn load_errmsg(cg: &mut Codegen, v: &Value) -> Value {
 }
 
 /// The error message as a non-null string for `${message}` interpolation in an
-/// `Error { message }` arm — substituting the bare `"Error"` constant when the
+/// `Error { error }` arm — substituting the bare `"Error"` constant when the
 /// producer stored no message, so interpolation never reads a null pointer.
 pub(crate) fn load_errmsg_str(cg: &mut Codegen, v: &Value) -> Value {
     let raw = load_errmsg(cg, v);
     let isnull = cg.emit_reg(format!("icmp eq i8* {}, null", raw.operand));
-    let fallback = cg.string_constant("Failure");
+    let fallback = cg.string_constant("Error");
     let msg = cg.emit_reg(format!(
         "select i1 {isnull}, i8* {}, i8* {}",
         fallback.operand, raw.operand

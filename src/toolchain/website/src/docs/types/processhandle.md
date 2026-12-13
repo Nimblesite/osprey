@@ -17,7 +17,7 @@ match spawnProcess("echo hello", onEvent) {
         cleanupProcess(value)
         print("exit: ${exitCode}")
     }
-    Failure { error: message } => print("Process failed: ${message}")
+    Error { error: message } => print("Process failed: ${message}")
 }
 ```
 
@@ -28,7 +28,7 @@ match spawnProcess "echo hello" onEvent
         exitCode = awaitProcess value
         cleanupProcess value
         print "exit: ${exitCode}"
-    Failure message => print "Process failed: ${message}"
+    Error message => print "Process failed: ${message}"
 ```
 
 The callback prints output and exit events; the final line reports the status returned by `awaitProcess`. Call `cleanupProcess` after waiting. The ML callback uses a flat three-argument signature to match the runtime slot.

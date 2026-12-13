@@ -43,7 +43,7 @@ impl Checker {
         local: &mut TypeEnv,
     ) {
         if let Some(at) = self.pattern_arm
-            && name == names::FAILURE
+            && name == names::ERROR
             && self.is_result_pattern(name, disc)
         {
             self.record_failure_binders(at, fields, sub_patterns, disc);
@@ -56,7 +56,7 @@ impl Checker {
             self.bind_named_aliases(name, fields, sub_patterns, disc, local);
             return;
         }
-        // `Success { value }` / `Error { message }` over a real `Result` always
+        // `Success { value }` / `Error { error }` over a real `Result` always
         // bind the built-in variant's fields, even when a user union shadows
         // those constructor names.
         if is_result_variant(name) && is_result(&self.ctx.expose(disc)) {
@@ -284,7 +284,7 @@ impl Checker {
             // `Success`/`Error` bind by ROLE, not by spelling
             // ([FLAVOR-ML-MATCH], [PATTERN-RESULT-BINDERS]): `Success section` binds the success payload
             // under `section` exactly as `Success value` binds it under `value`,
-            // and `Error message` binds the error payload. Binding a renamed
+            // and `Error error` binds the error payload. Binding a renamed
             // positional binder to a fresh variable detached it from the
             // payload, so a generic callee reached through it (`find` in a
             // nested match) kept an unconstrained element type and codegen

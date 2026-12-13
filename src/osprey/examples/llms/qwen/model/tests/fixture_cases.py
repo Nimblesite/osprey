@@ -91,7 +91,7 @@ def model_layer_cases(parameters):
     stage, the first cached token every layer hook, the final cache every state tensor,
     and the loader refuses a missing or mis-sized parameter."""
     match Qwen3_5Hf.load(parameters, model_config()):
-        case Failure(error=message):
+        case Error(error=message):
             return [Check.failed("model_load", message)]
         case Success(value=model):
             return flatten([[Check.passed("model_load")], model_geometry_cases(model), checkpoint_conversion_cases(), checked_device_cases(model.config), single_cases(model), model_interface_cases(model), cached_cases(model), prefill_cases(model), tiled_cases(model, parameters), refusal_cases(), model_fault_cases(model)])
@@ -127,7 +127,7 @@ def guarded_cases(label, run):
     match run():
         case Success(value=checks):
             return checks
-        case Failure(error=message):
+        case Error(error=message):
             return [Check.failed(label, message)]
 
 
@@ -213,7 +213,7 @@ def single_cases(model):
 
 def single_run(model, cache):
     match Qwen3_5Model.decode(model, cache, token_in(input_tokens(0), 0)):
-        case Failure(error=message):
+        case Error(error=message):
             return [Check.failed(SINGLE_CASE, message)]
         case Success(value=next):
             return listConcat(stage_cases(SINGLE_CASE, next, SINGLE, 0), [greedy_case(SINGLE_CASE, next), public_greedy_case(model, next)])
@@ -223,7 +223,7 @@ def public_greedy_case(model, next):
     match public_greedy(model, next.logits):
         case Success(value=best):
             return Check.equal("model.Next.greedy", best, next.best)
-        case Failure(error=message):
+        case Error(error=message):
             return Check.failed("model.Next.greedy", message)
 
 
@@ -242,7 +242,7 @@ def run_model_interfaces(model):
 def model_interface_run(model, cache):
     row = Qwen3_5Model.embed(model, token_in(input_tokens(2), 0))
     match Qwen3_5Model.forward(model, cache, row, 1):
-        case Failure(error=message):
+        case Error(error=message):
             return [Check.failed("model.Walk.forward", message)]
         case Success(value=walk):
             return listConcat([compare("model.Embedding.row", row, hidden_row(CACHED, 0)), compare("model.Walk.forward", walk.hidden, hook_row("layers.3", 0, Expected.MODEL_HIDDEN))], flatten(toList(map(range(Expected.MODEL_LAYERS), lambda index: layer_interface_cases(model, cache, layer_input(row, index), index)))))
@@ -256,11 +256,11 @@ def layer_input(row, index):
 
 def layer_interface_cases(model, cache, row, index):
     match listGet(model.layers, index):
-        case Failure:
+        case Error:
             return [Check.failed(f"model.Layer.{index}", "index out of bounds")]
         case Success(value=layer):
             match Qwen3_5Cache.slot_at(cache, index):
-                case Failure(error=message):
+                case Error(error=message):
                     return [Check.failed(f"model.Slot.{index}", toString(message))]
                 case Success(value=slot):
                     return layer_hook_cases(model, row, index, layer, slot)
@@ -333,7 +333,7 @@ def walk_tokens(model, tokens, t, cache, acc):
         return listConcat(acc, cache_tensor_cases(model, cache))
     else:
         match Qwen3_5Model.decode(model, cache, token_in(tokens, t)):
-            case Failure(error=message):
+            case Error(error=message):
                 return listAppend(acc, Check.failed(f"model_cached{t}", message))
             case Success(value=next):
                 return walk_tokens(model, tokens, t + 1, next.walk.cache, listConcat(acc, listConcat(stage_cases(f"model_cached{t}", next, CACHED, t), listConcat(hook_cases(next, t), [logits_case(next, t)]))))
@@ -351,7 +351,7 @@ def cache_tensor_cases(model, cache):
 
 def slot_cases(model, cache, i):
     match Qwen3_5Cache.slot_at(cache, i):
-        case Failure(error=message):
+        case Error(error=message):
             return [Check.failed(f"model_cache_slot{i}", toString(message))]
         case Success(value=slot):
             return held_cases(model, slot, i)

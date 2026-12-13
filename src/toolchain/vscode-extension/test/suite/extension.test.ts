@@ -1978,7 +1978,7 @@ suite("Osprey Language Features Tests", () => {
 
     await rewrite(
       doc,
-      'square x = x * x\nshown = match try (square 4)\n    Success v => "${v}"\n    Failure f => "overflow: ${f.kind}"\nprint shown\n',
+      'square x = x * x\nshown = match try (square 4)\n    Success v => "${v}"\n    Error f => "overflow: ${f.kind}"\nprint shown\n',
     );
     await assertClean(
       doc.uri,

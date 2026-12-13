@@ -30,6 +30,6 @@ fn main(daemon: DaemonToken) = {
             send(ch, 1)
             print("result=${await(f)}")
         }
-        Failure { error } => print(error)
+        Error { error } => print(error)
     }
 }

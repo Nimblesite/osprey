@@ -1,9 +1,9 @@
-// Live probe for Rule 7 (5 osprey-ast Pattern forms that silently drop Failure -> 0 on 0.39.1):
+// Live probe for Rule 7 (5 osprey-ast Pattern forms that silently drop Error -> 0 on 0.39.1):
 // 1. Structural { open: true } (`{ flag: false, .. }`) — ZERO warnings!
 // 2. TypeAnnotated (`other: Result<int, string>`)
 // 3. Constructor ADT wrapper (`Full { inner: Success { value } }`; `_ => 0`) — ZERO warnings!
 // 4. List rest (`[head, ...tail]`)
-// 5. Bare constructor (`Failure => 0`) — ZERO warnings!
+// 5. Bare constructor (`Error => 0`) — ZERO warnings!
 type Box = Full { inner: Result<int, string> } | Empty
 type Rec = { r: Result<int, string>, flag: bool }
 
@@ -31,7 +31,7 @@ fn caseList(xs) = match xs {
 
 fn caseBare(r) = match r {
     Success { value } => value
-    Failure => 0
+    Error => 0
 }
 
 fn main() = {

@@ -275,7 +275,7 @@ pub struct Value {
     /// block. Every fallible producer in the backend builds this exact shape.
     pub(crate) result_inner: Option<LType>,
     /// Whether `result_inner` is only the semantic placeholder type chosen
-    /// by a bare `Error { message }` constructor.  An Error has no success
+    /// by a bare `Error { error }` constructor.  An Error has no success
     /// payload from which to discover `T`, so joins and contextual boundaries
     /// must adapt it to the concrete success type before the Result escapes.
     pub(crate) result_inner_is_placeholder: bool,

@@ -23,24 +23,24 @@ def rewrap(result, wrap):
 
     def show():
         doubled = JsonUtil.rewrap(Success(value=2), lambda n: n * 3)
-        kept = JsonUtil.rewrap(Failure(error="bad"), lambda n: n * 3)
+        kept = JsonUtil.rewrap(Error(error="bad"), lambda n: n * 3)
         print(f"{doubled} {kept}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(6) Failure(bad)
+    Success(6) Error(bad)
     ```
     """
     match result:
         case Success(value=value):
             return Success(value=wrap(value))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def is_null(value) -> bool:
@@ -343,14 +343,14 @@ def decode(text) -> Result[Json, str]:
     print(f"{parsed}|{JsonUtil.decode('{bad')}")
     ```
     ```output
-    Success({"a":[1]})|Failure(jsonDecode: byte 1: expected a string)
+    Success({"a":[1]})|Error(jsonDecode: byte 1: expected a string)
     ```
     """
     match jsonDecode(text):
         case Success(value=value):
             return Success(value=value)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def member_name(m) -> str:

@@ -87,7 +87,7 @@ fn channelRoundTrips() = {
 }
 match channelRoundTrips() {
     Success { value } => value
-    Failure { error: message } => check("setup refused", "none", message)
+    Error { error: message } => check("setup refused", "none", message)
 }
 
 /// --- Lambdas inline ---
@@ -231,7 +231,7 @@ fn deadlineWork() = {
 fn completed() = await(spawn(deadline: callerBudget()) deadlineWork())
 fn expiredBeforeEntry() = match expired() {
     Success { value: _ } => false
-    Failure { error: DeadlineExceeded } => true
+    Error { error: DeadlineExceeded } => true
 }
 fn readHandle(fiber: Fiber<Result<int, DeadlineExceeded>>) = await(fiber) ?: 0
 fn ordinaryWork() -> Result<int, DeadlineExceeded> = Success { value: 17 }

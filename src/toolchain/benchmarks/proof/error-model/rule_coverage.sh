@@ -19,7 +19,7 @@ rule() {
   printf 'Rule %-2s %-46s %-28s %s\n' "$number" "$title" "$file" "${names[*]}"
 }
 
-rule 1  "Result is Success or Failure"                  TrySurfaceProofs.lean        try_fault_is_not_a_success try_reifies_value
+rule 1  "Result is Success or Error"                  TrySurfaceProofs.lean        try_fault_is_not_a_success try_reifies_value
 rule 1  "the two cases never collapse"                  LossyCounterProofs.lean      distinct_constructors_never_collapse
 rule 2  "Arith is sealed; try is its one handler"       TrySurfaceProofs.lean        try_reifies_fault try_never_faults bare_arithmetic_is_rejected try_passes_user_abort sound
 rule 2  "try precedence"                                TrySurfaceProofs.lean        A_limit_accepted B_limit_rejected precedence_dispute_never_runs_wrong operand_needs_parens
@@ -35,9 +35,9 @@ rule 5  "instances are second-class"                    Draft7AdversarialProofs.
 rule 6  "?: is lazy and local"                          TrySurfaceProofs.lean        elvis_lazy elvis_failure_is_fallback try_elvis_literal_never_faults try_elvis_passes_user_abort
 rule 6  "?: on planned IR"                          compare/PlannedChecks.lean  or_zero_success or_zero_failure
 rule 7  "wildcard-free sum match breaks on new case"    TrySurfaceProofs.lean        new_case_breaks_every_strict_match catch_all_takes_the_new_case strict_match_runs_the_named_arm
-rule 7  "no catch-all reaching Failure; ordinary E"     ErrorModelKernelProofs.lean  whole_result_forwarding_allowed result_match_rejects_catch_all_reaching_failure guarded_failure_does_not_discharge_catch_all partial_failure_does_not_discharge_catch_all result_match_allows_wildcard_after_whole_failure ordinary_match_preserves_separate_compilation adding_case_breaks_wildcard_free_match
+rule 7  "no catch-all reaching Error; ordinary E"     ErrorModelKernelProofs.lean  whole_result_forwarding_allowed result_match_rejects_catch_all_reaching_failure guarded_failure_does_not_discharge_catch_all partial_failure_does_not_discharge_catch_all result_match_allows_wildcard_after_whole_failure ordinary_match_preserves_separate_compilation adding_case_breaks_wildcard_free_match
 rule 7  "Result sum payload on planned IR"              compare/PlannedChecks.lean   load_parse_keeps_position load_wraps_divide_by_zero describe_parse describe_ledger
-rule 7  "single-match closed-union check in Failure"    FailurePatternProofs.lean    whole_failure_discard_accepted partial_failure_wildcard_rejected explicit_exhaustive_failure_accepted adding_timeout_breaks_missing_arm separate_ordinary_match_allows_wildcard wildcard_only_match_is_inactive whole_result_forwarding_accepted success_arm_activates_failure_check failure_arm_activates_failure_check every_named_case_activates_sibling_wildcard_rejection every_unnamed_case_rejects_missing_arm
+rule 7  "single-match closed-union check in Error"    FailurePatternProofs.lean    whole_failure_discard_accepted partial_failure_wildcard_rejected explicit_exhaustive_failure_accepted adding_timeout_breaks_missing_arm separate_ordinary_match_allows_wildcard wildcard_only_match_is_inactive whole_result_forwarding_accepted success_arm_activates_failure_check failure_arm_activates_failure_check every_named_case_activates_sibling_wildcard_rejection every_unnamed_case_rejects_missing_arm
 rule 8  "nothing crosses a fiber or a C call"           EffectRowSoundness.lean      nothing_crosses_a_fiber_boundary nothing_crosses_a_c_call faulting_fiber_body_is_rejected fiber_body_cannot_use_spawners_choice
 rule 9  "wrapAdd, satAdd, checkedAdd stay"              EffectRowSoundness.lean      wrapAdd_in_range wrapAdd_exact_when_it_fits satAdd_in_range satAdd_exact_when_it_fits checkedAdd_never_faults checkedAdd_is_try_add
 rule 10 "device equals host, first fault, early stop"   GpuTryProofs.lean            gpu_try_exact_host_equivalence gpu_atomic_min_dispatch_eq_host_sequential u32_chunked_dispatch_eq_host_sequential gpuFold_with_break_eq_hostFold gpuScan_with_break_eq_hostScan gpuFilter_with_break_eq_hostFilter

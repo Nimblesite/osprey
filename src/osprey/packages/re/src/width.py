@@ -43,7 +43,7 @@ def sub_width(cps, i, n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

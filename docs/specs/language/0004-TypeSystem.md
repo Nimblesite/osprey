@@ -79,7 +79,7 @@ A tool reports every part of a type the checker proved, and writes `_` for a
 part it proved nothing about.
 
 ```osprey
-fn bothArms(f) = if f { Success { value: 1 } } else { Failure { error: "e" } }
+fn bothArms(f) = if f { Success { value: 1 } } else { Error { error: "e" } }
 // reported: fn bothArms(f: bool) -> Result<int, string>
 
 fn onlySuccess() = Success { value: 1 }
@@ -89,7 +89,7 @@ fn onlySuccess() = Success { value: 1 }
 Reporting is a property of the canonical AST, so both surfaces report the same
 signature for the same program ([FLAVOR-IR-EQUIV]).
 
-`onlySuccess` builds no `Failure`, so its `E` is undecided
+`onlySuccess` builds no `Error`, so its `E` is undecided
 ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)) and is reported as `_`.
 
 A declared record is reported by its **name and its row** together:
@@ -524,19 +524,19 @@ follow the [LLVM conversion contract](https://llvm.org/docs/LangRef.html#llvm-fp
 ## `Result<T, E>` — [ERR-RESULT]
 
 ```osprey
-type Result<T, E> = Success { value: T } | Failure { error: E }
+type Result<T, E> = Success { value: T } | Error { error: E }
 type Option<T> = Some { value: T } | None
 ```
 
 `Option<T>` is an absent value, not a failure: `discardError` and `input()` return it.
 
-`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Failure { error }` binds the exact value the producer built, on every backend and memory mode.
+`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { error }` binds the exact value the producer built, on every backend and memory mode.
 
 A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or a user-written `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
 ### Formatting — [ERR-RESULT-FORMAT]
 
-A `Result` prints as `Success(<value>)` or `Failure(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values ([`render_injective`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
+A `Result` prints as `Success(<value>)` or `Error(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values ([`render_injective`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
 
 ## Function Types
 
@@ -579,7 +579,7 @@ A lambda (`fn(...) => expr` or `|x| => expr`) captures every free identifier fro
 
 The same holds for a lambda whose type is still generic. It has no single closure value and is specialised at each call site, but it reads the bindings it captured where it was written, whether it is called there, from a nested lambda, from a handler arm or from a fiber, and it keeps them alive for as long as it can be called.
 
-Every `Result` has one block shape whatever its `T` and `E` ([TYPE-RECORD-RESULT](#result-fields--type-record-result)). A closure whose only undecided type is the `E` of a `Result` it builds no `Failure` for is therefore concrete, and a generic `with`-suite handler value needs no `Result` annotation to compile.
+Every `Result` has one block shape whatever its `T` and `E` ([TYPE-RECORD-RESULT](#result-fields--type-record-result)). A closure whose only undecided type is the `E` of a `Result` it builds no `Error` for is therefore concrete, and a generic `with`-suite handler value needs no `Result` annotation to compile.
 
 ```osprey
 fn makeAdder(n: int) -> (int) -> int = fn(x: int) => x + n
@@ -698,7 +698,7 @@ The contexts are declared types, never inferred ones: an annotated binding, a fu
 
 ### Result fields — [TYPE-RECORD-RESULT]
 
-A field of type `Result<T, E>`, in any record or union, stores the whole `Success` or `Failure`. Every way of moving the value — a field read, a pattern, an argument, a closure capture, a shared cell, a permitted conversion to `any` ([TYPE-ANY](#the-any-type--type-any)), an update of another field — MUST keep which case it is and its payload.
+A field of type `Result<T, E>`, in any record or union, stores the whole `Success` or `Error`. Every way of moving the value — a field read, a pattern, an argument, a closure capture, a shared cell, a permitted conversion to `any` ([TYPE-ANY](#the-any-type--type-any)), an update of another field — MUST keep which case it is and its payload.
 
 The native and wasm32 backends use one Result block for every `T` and `E`: a 64-bit success payload word, a byte discriminant and an error payload slot. Each payload keeps its exact value: floats their IEEE bits, booleans their truth value, pointers their ownership and concrete type. An aggregate field holds a pointer to the block.
 
@@ -810,7 +810,7 @@ let n = person.name        // ok
 // Result: match before access
 match personResult {
     Success { value }   => print(value.name)
-    Failure   { error } => print(error)
+    Error   { error } => print(error)
 }
 
 // Union: discriminate first
@@ -826,7 +826,7 @@ n = person.name        // ok
 // Result: match before access
 match personResult
     Success value => print value.name
-    Failure error => print error
+    Error error => print error
 
 // Union: discriminate first
 area =
@@ -974,7 +974,7 @@ let total = sumOfInts([])                // ok if sumOfInts: (List<int>) -> int
 
 match numbers[0] {
     Success { value }   => print(value)
-    Failure   { error } => print("no element ${error.index} in ${error.length}")
+    Error   { error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 
@@ -1037,7 +1037,7 @@ Index lookup returns `Result<V, string>`:
 ```osprey
 match ages["Alice"] {
     Success { value }   => print(toString(value))
-    Failure   { error } => print(error)
+    Error   { error } => print(error)
 }
 ```
 
@@ -1169,7 +1169,7 @@ does selects it:
   `Opt<int>` arm selects none of them.
 
 A partly known `Result` is selected by its known type argument. For example,
-`Success { value: 7 }` matches `Result<int, E>` and a `Failure` with payload
+`Success { value: 7 }` matches `Result<int, E>` and a `Error` with payload
 type `Fault` matches `Result<T, Fault>`. A fully known `Result` matches on
 both arguments. Partly known non-string failures are tracked in the
 [type-matching plan](../../plans/any-type-matching.md#semantics-still-open).
@@ -1264,7 +1264,7 @@ Leave the parameter to inference, or write its element type
 `print` and `toString` render an `any` to the same text as the typed value
 ([BUILTIN-PRINT-FORM](../runtime/0012-Built-InFunctions.md#printvalue-printable---unit--builtin-print)):
 records as their row (`{ x: 1, y: "a" }`), unions by variant, lists by
-element and a `Result` as `Success(…)` or `Failure(…)`. A map renders as
+element and a `Result` as `Success(…)` or `Error(…)`. A map renders as
 `<map>` and a function or foreign handle as `<handle>`.
 
 > **Status: implemented** on the GC and ARC memory backends in both flavors.
@@ -1504,7 +1504,7 @@ Write each step as `use a <- andThen(step(1, n))` on its own line. Deeply nested
 
 ## Unused symbols `[TYPE-WARNINGS-UNUSED]`
 
-A program that passes type checking reports a Warning for each unread lexical binding below. Unused `Result` bindings, parameters, statements and `Failure` payload bindings are reported by [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard) (`allow`, `warn`, `deny`, default `warn`). Ordinary warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
+A program that passes type checking reports a Warning for each unread lexical binding below. Unused `Result` bindings, parameters, statements and `Error` payload bindings are reported by [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard) (`allow`, `warn`, `deny`, default `warn`). Ordinary warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
 
 | Rule | Binding | Message |
 | --- | --- | --- |

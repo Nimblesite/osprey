@@ -12,4 +12,4 @@ main () =
         fail f => f.message
     match toGpu [1, 2, 3]
         Success value => toString (gpuFold (value, Pair(lo = 0, hi = 0), widen))
-        Failure message => message
+        Error message => message

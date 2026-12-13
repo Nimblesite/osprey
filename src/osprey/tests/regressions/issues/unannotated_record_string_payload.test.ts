@@ -9,7 +9,7 @@ function known(req, key) {
 function checked(req) {
   const key = mapGet(req.query, "api-key");
   switch (key.kind) {
-    case "failure":
+    case "error":
       return `${req.name}: no key`;
     case "success":
       return known(req, key.value);

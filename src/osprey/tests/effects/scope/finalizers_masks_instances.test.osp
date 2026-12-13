@@ -214,7 +214,7 @@ fn fiberCase() = match Channel(4) {
             length(churn) == 43
         ])
     }
-    Failure { error: _ } => checkAll(fiberCaseName(), [false])
+    Error { error: _ } => checkAll(fiberCaseName(), [false])
 }
 
 testCases([

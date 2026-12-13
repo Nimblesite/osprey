@@ -10,5 +10,5 @@ main () =
             Success value =>
                 _ = gpuMap (value, \i => spin i)
                 0
-            Failure _ => 0
+            Error _ => 0
     0

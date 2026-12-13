@@ -37,7 +37,7 @@ IGNORECASE = 2
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -56,7 +56,7 @@ MULTILINE = 8
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -75,7 +75,7 @@ DOTALL = 16
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -94,7 +94,7 @@ VERBOSE = 64
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -112,7 +112,7 @@ I = 2
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -130,7 +130,7 @@ M = 8
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -148,7 +148,7 @@ S = 16
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -166,7 +166,7 @@ X = 64
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -232,10 +232,10 @@ def compile(pattern, flags):
         match compile("(a)(b)?", 0):
             case Success(value=pattern):
                 print(f"compiled {pattern.pattern} with flags {pattern.flags}: {pattern.prog.groups} groups in {len(pattern.prog.code)} instructions")
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
         match compile("(", 0):
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
             case Success():
                 print("compiled")
@@ -243,7 +243,7 @@ def compile(pattern, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -252,8 +252,8 @@ def compile(pattern, flags):
     ```
     """
     match Parser.compile_pattern(pattern, flags):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             return Success(value=Pattern(prog=value, pattern=pattern, flags=flags))
 
@@ -301,7 +301,7 @@ def search_at(prog, cps, n, i):
     match Engine.run(prog, cps, n, i, -1):
         case Success(value=value):
             return MatchResult(kind="some", match=match_record(prog, cps, i, value))
-        case Failure:
+        case Error:
             return search_from(prog, cps, n, i + 1)
 
 
@@ -317,7 +317,7 @@ def match(pattern, text, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -339,11 +339,11 @@ def fullmatch(pattern, text, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    hello none Failure(missing ), unterminated subpattern at position 0)
+    hello none Error(missing ), unterminated subpattern at position 0)
     ```
     """
     return run_one(pattern, text, flags, "fullmatch")
@@ -361,7 +361,7 @@ def search(pattern, text, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -374,8 +374,8 @@ def search(pattern, text, flags):
 def run_one(pattern, text, flags, op):
     """One match/search/fullmatch verdict."""
     match compile(pattern, flags):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -391,7 +391,7 @@ def run_fixed(pat, cps, n, op):
     match Engine.run(pat.prog, cps, n, 0, endpos):
         case Success(value=value):
             return MatchResult(kind="some", match=match_record(pat.prog, cps, 0, value))
-        case Failure:
+        case Error:
             return none_match()
 
 
@@ -405,18 +405,18 @@ def findall(pattern, text, flags):
         match findall("[a-z]+", "a1 b22 c333", 0):
             case Success(value=flat):
                 print(f"{flat.kind} {flat.texts}")
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
         match findall("([a-z]+)([0-9]+)", "a1 b22 c333", 0):
             case Success(value=grouped):
                 print(f"{grouped.kind} {grouped.rows}")
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -425,8 +425,8 @@ def findall(pattern, text, flags):
     ```
     """
     match compile(pattern, flags):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -453,13 +453,13 @@ def finditer(pattern, text, flags):
         match finditer("[0-9]+", "a1 b22 c333", 0):
             case Success(value=matches):
                 print(f"{len(matches)} matches, texts {mapList(matches, lambda m: m.text)} spans {mapList(matches, span)}")
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -467,8 +467,8 @@ def finditer(pattern, text, flags):
     ```
     """
     match compile(pattern, flags):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -497,7 +497,7 @@ def split(pattern, text, maxsplit, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -505,8 +505,8 @@ def split(pattern, text, maxsplit, flags):
     ```
     """
     match compile(pattern, flags):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -541,7 +541,7 @@ def sub(pattern, repl, text, count, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -549,8 +549,8 @@ def sub(pattern, repl, text, count, flags):
     ```
     """
     match subn(pattern, repl, text, count, flags):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             return Success(value=value.text)
 
@@ -564,7 +564,7 @@ def subn(pattern, repl, text, count, flags):
         match subn("(o)", template, "foo", 0, 0):
             case Success(value=result):
                 return f"{result.text} {result.count}"
-            case Failure(error=message):
+            case Error(error=message):
                 return f"error: {message}"
 
     def show():
@@ -573,7 +573,7 @@ def subn(pattern, repl, text, count, flags):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -581,8 +581,8 @@ def subn(pattern, repl, text, count, flags):
     ```
     """
     match compile(pattern, flags):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             return build_subn(value, repl, text, count)
 
@@ -590,8 +590,8 @@ def subn(pattern, repl, text, count, flags):
 def build_subn(p, repl, text, count):
     """Expand `repl` into a template and substitute over the text."""
     match parse_template(repl, p.prog):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=value):
             cps = Unicode.code_points(text)
             n = len(cps)
@@ -668,7 +668,7 @@ def template_escape(cps, n, prog, i, acc):
     elif c == 92:
         return template_literal(cps, n, prog, i, acc, "\\")
     elif c >= 65 and c <= 122:
-        return Failure(error="bad escape \\" + Unicode.utf8_of(c) + f" at position {i}")
+        return Error(error="bad escape \\" + Unicode.utf8_of(c) + f" at position {i}")
     else:
         return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=0, text="\\" + Unicode.utf8_of(c), gid=0)))
 
@@ -677,7 +677,7 @@ def template_digit_ref(cps, n, prog, i, acc, gid):
     """A `\\1`..`\\9` reference: a group the pattern has, else CPython's error
     naming the digit's position."""
     if gid > prog.groups:
-        return Failure(error=f"invalid group reference {gid} at position {i + 1}")
+        return Error(error=f"invalid group reference {gid} at position {i + 1}")
     else:
         return parse_template_at(cps, n, prog, i + 2, listAppend(acc, TplPiece(kind=1, text="", gid=gid)))
 
@@ -690,7 +690,7 @@ def template_literal(cps, n, prog, i, acc, text):
 def template_group(cps, n, prog, i, acc):
     """A `\\g<name>` or `\\g<number>` template group reference."""
     if Unicode.at(cps, i + 2) != 60:
-        return Failure(error="bad escape \\g at position 0")
+        return Error(error="bad escape \\g at position 0")
     else:
         return template_group_name(cps, n, prog, i + 3, acc)
 
@@ -701,21 +701,21 @@ def template_group_name(cps, n, prog, j, acc):
     text = name.name
     after = name.next
     if after >= n:
-        return Failure(error="missing group name")
+        return Error(error="missing group name")
     elif text == "":
-        return Failure(error="missing group name")
+        return Error(error="missing group name")
     elif is_digits(text):
         return template_number_ref(cps, n, prog, after, acc, parse_int(text))
     elif mapContains(prog.names, text):
         return parse_template_at(cps, n, prog, after + 1, listAppend(acc, TplPiece(kind=1, text="", gid=unwrap_or(mapGet(prog.names, text), 0))))
     else:
-        return Failure(error=f"unknown group name '{text}'")
+        return Error(error=f"unknown group name '{text}'")
 
 
 def template_number_ref(cps, n, prog, after, acc, gid):
     """A numeric `\\g<1>` reference, validated against the group count."""
     if gid > prog.groups:
-        return Failure(error=f"invalid group reference {gid}")
+        return Error(error=f"invalid group reference {gid}")
     else:
         return parse_template_at(cps, n, prog, after + 1, listAppend(acc, TplPiece(kind=1, text="", gid=gid)))
 
@@ -750,7 +750,7 @@ def escape(text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -786,7 +786,7 @@ def purge():
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -808,11 +808,11 @@ def group(m, i):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(10-x) Success(10) Failure() Failure(no such group)
+    Success(10-x) Success(10) Error() Error(no such group)
     ```
     """
     if i == 0:
@@ -820,9 +820,9 @@ def group(m, i):
     elif i >= 1 and i < len(m.group_texts) and unwrap_or(listGet(m.group_set, i), False):
         return Success(value=unwrap_or(listGet(m.group_texts, i), ""))
     elif i >= 1 and i < len(m.group_texts):
-        return Failure(error="")
+        return Error(error="")
     else:
-        return Failure(error="no such group")
+        return Error(error="no such group")
 
 
 def groups(m, default):
@@ -837,7 +837,7 @@ def groups(m, default):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -868,7 +868,7 @@ def groupdict(m, default):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -899,7 +899,7 @@ def lastindex(m):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -921,7 +921,7 @@ def span(m):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

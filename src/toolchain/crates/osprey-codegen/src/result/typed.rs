@@ -94,7 +94,7 @@ fn join_error_slot(
 }
 
 /// A list read's `Result`: `Success(value)` when `in_bounds` (an `i1`) holds,
-/// else `Failure(IndexOutOfBounds { index, length })`, the record built on the
+/// else `Error(IndexOutOfBounds { index, length })`, the record built on the
 /// failing path alone. Both list layouts land here. Implements
 /// [BUILTIN-LIST-GET].
 pub(crate) fn make_list_read(
@@ -126,7 +126,7 @@ pub(crate) fn make_list_read(
 }
 
 /// A checked integer arithmetic `Result`: `Success(wrapped)` when `!bad`, else
-/// `Failure(ArithFault { kind: Overflow })` built on the failing path alone.
+/// `Error(ArithFault { kind: Overflow })` built on the failing path alone.
 /// Implements [ARITH-EFFECT-OPS].
 pub(crate) fn make_checked_arith(
     cg: &mut Codegen,

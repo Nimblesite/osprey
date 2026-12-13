@@ -196,11 +196,11 @@ fn try_result_arms(arms: &[MatchArm]) -> Option<TryArms<'_>> {
     };
     let (ok, err) = match (
         result_ctor(&first.pattern, "Success"),
-        result_ctor(&second.pattern, "Failure"),
+        result_ctor(&second.pattern, "Error"),
     ) {
         (Some(ok_bind), Some(err_bind)) => ((ok_bind, &first.body), (err_bind, &second.body)),
         _ => match (
-            result_ctor(&first.pattern, "Failure"),
+            result_ctor(&first.pattern, "Error"),
             result_ctor(&second.pattern, "Success"),
         ) {
             (Some(err_bind), Some(ok_bind)) => ((ok_bind, &second.body), (err_bind, &first.body)),

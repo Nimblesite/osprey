@@ -9,7 +9,7 @@ main () = match input ()
     None => fail "" "malformed input, expected \"<path><TAB><name>\""
     Some line => match split (line, "\t")
         Success parts => fields parts
-        Failure message => fail "" "input: ${message}"
+        Error message => fail "" "input: ${message}"
 
 fields parts = match parts
     ["batch", path, names] => batch (path, names)
@@ -28,15 +28,15 @@ named parts = match parts
 
 run (path, name) = match readFile path
     Success text => checked (name, text)
-    Failure message => fail name "read: ${message}"
+    Error message => fail name "read: ${message}"
 
 checked (name, text) = match Checked::exportedDeclaring (Environment::empty (), text, name)
     Success env => print (declared (env, name))
-    Failure message => fail name "kernel: ${message}"
+    Error message => fail name "kernel: ${message}"
 
 declared (env, name) = match Environment::find (env, name)
     Success decl => theoremish (env, name, decl.body)
-    Failure message => failureText name "missing: ${message}"
+    Error message => failureText name "missing: ${message}"
 
 theoremish (env, name, body) = match body
     Theorem _ => assumptions (env, name)
@@ -60,12 +60,12 @@ failureText name reason = "FAIL ${name}: ${reason}"
 // harness; this line reports only the requested theorem's dependencies.
 assumptions (env, name) = match Trust::described (Trust::axioms (env, name))
     Success names => "PASS ${name} | axioms: ${names}"
-    Failure message => failureText name "trust: ${message}"
+    Error message => failureText name "trust: ${message}"
 
 batch (path, names) = match split (names, ",")
-    Failure message => fail "" "input: ${message}"
+    Error message => fail "" "input: ${message}"
     Success roots => match readFile path
-        Failure message => fail "" "read: ${message}"
+        Error message => fail "" "read: ${message}"
         Success text => match Checked::exported (Environment::empty (), text)
-            Failure message => fail "" "kernel: ${message}"
+            Error message => fail "" "kernel: ${message}"
             Success env => print (join (mapList (roots, \name => declared (env, name)), "\n"))

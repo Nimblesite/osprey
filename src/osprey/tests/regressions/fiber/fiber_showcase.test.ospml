@@ -73,7 +73,7 @@ channelRoundTrips () =
 
 match channelRoundTrips ()
     Success value => value
-    Failure message => check "setup refused" "none" message
+    Error message => check "setup refused" "none" message
 
 dbl   = \x => x * 2 
 tri   = \x => x * 3 
@@ -202,7 +202,7 @@ deadlineWork () =
 completed () = await (spawn (deadline: callerBudget ()) (deadlineWork ()))
 expiredBeforeEntry () = match expired ()
     Success _ => false
-    Failure DeadlineExceeded => true
+    Error DeadlineExceeded => true
 readHandle (fiber : Fiber<Result<int, DeadlineExceeded>>) = await fiber ?: 0
 ordinaryWork : Unit -> Result<int, DeadlineExceeded>
 ordinaryWork () = Success(value = 17)

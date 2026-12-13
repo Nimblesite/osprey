@@ -22,7 +22,7 @@ fn checkedSpin(n) = match n == -1 {
 
 fn expiredTag(res, label: string) = match res {
     Success { value: _ } => "UNEXPECTED_${label}"
-    Failure { error: DeadlineExceeded } => "${label}_ok"
+    Error { error: DeadlineExceeded } => "${label}_ok"
 }
 
 fn sendPayload(chFull) = {
@@ -32,7 +32,7 @@ fn sendPayload(chFull) = {
 
 fn awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>) = match await(slow) {
     Success { value } => value
-    Failure { error: DeadlineExceeded } => "inner"
+    Error { error: DeadlineExceeded } => "inner"
 }
 
 fn blockingSummary(chEmpty, chFull) = {
@@ -51,12 +51,12 @@ let b = expiredTag(await(spawn(deadline: 15) ping(0)), "mut")
 let c = expiredTag(await(spawn(deadline: 15) (try checkedSpin(0) ?: -1)), "chk")
 let ok = match await(spawn(deadline: 60000) "fast_${42}") {
     Success { value } => value
-    Failure { error: DeadlineExceeded } => "UNEXPECTED_ok"
+    Error { error: DeadlineExceeded } => "UNEXPECTED_ok"
 }
 let blocking = match Channel(1) {
-    Failure { error: _ } => "ch_err"
+    Error { error: _ } => "ch_err"
     Success { value: chEmpty } => match Channel(1) {
-        Failure { error: _ } => "ch_err"
+        Error { error: _ } => "ch_err"
         Success { value: chFull } => blockingSummary(chEmpty, chFull)
     }
 }

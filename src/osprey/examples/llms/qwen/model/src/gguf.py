@@ -67,16 +67,16 @@ class refusing:
     """The refusal becomes the `Error` of the load's `Result`."""
 
     def info(message):
-        return Failure(error=message)
+        return Error(error=message)
 
     def number(message):
-        return Failure(error=message)
+        return Error(error=message)
 
     def real(message):
-        return Failure(error=message)
+        return Error(error=message)
 
     def blocks(message):
-        return Failure(error=message)
+        return Error(error=message)
 
 
 # --- the file -------------------------------------------------------------
@@ -84,16 +84,16 @@ class refusing:
 def open_file(path) -> Result[Source, str]:
     """The parsed header of the `qwen35` file at `path`, or what is wrong with it."""
     match fileSize(path):
-        case Failure(error=message):
-            return Failure(error=f"qwen gguf: {path}: {toString(message)}")
+        case Error(error=message):
+            return Error(error=f"qwen gguf: {path}: {toString(message)}")
         case Success(value=size):
             return parsed(path, Reader.read_path(path, size, HEADER_READ))
 
 
 def parsed(path, read) -> Result[Source, str]:
     match read:
-        case Failure(error=message):
-            return Failure(error=f"qwen gguf: {path}: {message}")
+        case Error(error=message):
+            return Error(error=f"qwen gguf: {path}: {message}")
         case Success(value=file):
             return andThen(architecture(file), lambda _name: Success(value=Source(path=path, file=file)))
 
@@ -101,10 +101,10 @@ def parsed(path, read) -> Result[Source, str]:
 def architecture(file):
     """The file's architecture when it is `qwen35`."""
     match andThen(Reader.field(file, "general.architecture"), Reader.field_string):
-        case Failure(error=message):
-            return Failure(error=f"qwen gguf: {message}")
+        case Error(error=message):
+            return Error(error=f"qwen gguf: {message}")
         case Success(value=name):
-            return Success(value=name) if name == ARCHITECTURE else Failure(error=f"qwen gguf: architecture `{name}` is not `{ARCHITECTURE}`")
+            return Success(value=name) if name == ARCHITECTURE else Error(error=f"qwen gguf: architecture `{name}` is not `{ARCHITECTURE}`")
 
 
 # --- the config -----------------------------------------------------------
@@ -113,7 +113,7 @@ def int_of(read):
     match read:
         case Success(value=value):
             return value
-        case Failure(error=message):
+        case Error(error=message):
             return perform(Refuse.number(f"qwen gguf: {message}"))
 
 
@@ -125,7 +125,7 @@ def key_int(file, key):
 def key_int_or(file, key, fallback):
     """The integer under `key`, or `fallback` when the file has no such key."""
     match Reader.field(file, key):
-        case Failure:
+        case Error:
             return fallback
         case Success(value=field):
             return int_of(Reader.field_int(field))
@@ -135,7 +135,7 @@ def key_float(file, key):
     match andThen(Reader.field(file, key), Reader.field_float):
         case Success(value=value):
             return value
-        case Failure(error=message):
+        case Error(error=message):
             return perform(Refuse.real(f"qwen gguf: {message}"))
 
 
@@ -199,7 +199,7 @@ def info_of(file, name):
     match listGet(filterList(file.tensors, lambda info: info.name == name), 0):
         case Success(value=info):
             return info
-        case Failure:
+        case Error:
             return perform(Refuse.info(f"qwen gguf: missing tensor `{name}`"))
 
 
@@ -232,7 +232,7 @@ def mapped_bytes(source, info):
     match gpuMapFile(source.path, info.data_offset, info.n_bytes):
         case Success(value=blocks):
             return blocks
-        case Failure(error=message):
+        case Error(error=message):
             return perform(Refuse.blocks(toString(message)))
 
 

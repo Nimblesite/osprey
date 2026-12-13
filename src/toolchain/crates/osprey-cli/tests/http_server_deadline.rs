@@ -59,12 +59,12 @@ fn fetch(port: int, path: string) -> string = {
                     let _ = httpResponseFree(resp)
                     "${st}:${body}"
                 }
-                Failure { error } => "req-err:${error}"
+                Error { error } => "req-err:${error}"
             }
             let _ = httpCloseClient(client)
             out
         }
-        Failure { error } => "client-err:${error}"
+        Error { error } => "client-err:${error}"
     }
 }
 
@@ -78,7 +78,7 @@ fn main() = {
                     print("ok=${r1}")
                     let dup = match httpListen(server, route, deadline: 5000) {
                         Success => "unexpected-ok"
-                        Failure { error: _ } => "refused"
+                        Error { error: _ } => "refused"
                     }
                     print("dup=${dup}")
                     let r2 = fetch(port, "/app503")
@@ -95,11 +95,11 @@ fn main() = {
                     let r6 = fetch(port, "/ok")
                     print("after=${r6}")
                 }
-                Failure { error } => print("listen-err:${error}")
+                Error { error } => print("listen-err:${error}")
             }
             let _ = httpStopServer(server)
         }
-        Failure { error } => print("create-err:${error}")
+        Error { error } => print("create-err:${error}")
     }
 }
 "#;
@@ -138,10 +138,10 @@ fetch (port, path) = match httpCreateClient ("http://127.0.0.1:${port}", 5000)
                 body = httpResponseBody resp ?: "err"
                 _ = httpResponseFree resp
                 "${st}:${body}"
-            Failure error => "req-err:${error}"
+            Error error => "req-err:${error}"
         _ = httpCloseClient client
         out
-    Failure error => "client-err:${error}"
+    Error error => "client-err:${error}"
 
 main () =
     p1 = testPort 2
@@ -153,9 +153,9 @@ main () =
                     print "ml-ok=${r1}"
                     r2 = fetch (p1, "/spin")
                     print "ml-spin=${r2}"
-                Failure error => print "ml-listen-err:${error}"
+                Error error => print "ml-listen-err:${error}"
             _ = httpStopServer s1
-        Failure error => print "ml-create-err:${error}"
+        Error error => print "ml-create-err:${error}"
     p2 = testPort 3
     match httpCreateServer (p2, "127.0.0.1")
         Success s2 =>
@@ -163,9 +163,9 @@ main () =
                 Success _ =>
                     r3 = fetch (p2, "/any")
                     print "total=${r3}"
-                Failure error => print "total-listen-err:${error}"
+                Error error => print "total-listen-err:${error}"
             _ = httpStopServer s2
-        Failure error => print "total-create-err:${error}"
+        Error error => print "total-create-err:${error}"
 "#;
 
 fn run_program(name: &str, source: &str, memory: &str) -> std::io::Result<(String, String)> {

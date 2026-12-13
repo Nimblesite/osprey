@@ -73,7 +73,7 @@ fn classifyResult(v: Result<any, string>) = match v {
     Success { value: { x: s: string } } => "ok-str:${s}:${length(s)}"
     Success { value: { inner: p: PtStr } } => "ok-deep:${p.x}"
     Success { value: _ } => "ok-other"
-    Failure { error: msg } => "err:${msg}"
+    Error { error: msg } => "err:${msg}"
 }
 
 fn okErase(v) -> Result<any, string> = Success { value: v }
@@ -135,7 +135,7 @@ fn resultCase() = {
     expect(classifyResult(okErase(PtStr { x: dynHello() })), "ok-str:hello:5")
     expect(classifyResult(okErase(WrapStr { inner: PtStr { x: dynWorld() } })), "ok-deep:world")
     expect(classifyResult(okErase(PtBool { x: true })), "ok-other")
-    expect(classifyResult(Failure { error: "bad" }), "err:bad")
+    expect(classifyResult(Error { error: "bad" }), "err:bad")
 }
 
 test("single typed erased row fields narrow by runtime descriptor", singleCase)

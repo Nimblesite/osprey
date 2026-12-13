@@ -28,7 +28,7 @@ shown store =
 
 (** `held`'s control numbered `ordinal`, delivered with its edited `words`; anything else is drawn again and refused. *)
 delivered (held, ordinal, words) = match listGet held.bound ordinal
-    Failure(error = _) => refused held
+    Error(error = _) => refused held
     Success(value = action) => shown (Screen::update (held.store, action, words))
 
 refused held = satAdd (shown held.store) 1
@@ -44,7 +44,7 @@ hosted work =
         keep next => live := next
     match try (Views::shared work)
         Success(value = status) => status
-        Failure(error = _) => 1
+        Error(error = _) => 1
 
 (** Tally takes no launch arguments. *)
 argument (_ : string) = 0

@@ -4,7 +4,7 @@
    ([EFFECTS-FINALIZATION]); it adds no AST node. The model runs the body to one of its
    three outcomes, then the handler, and counts cleanup runs. Proved:
    1. cleanup runs exactly once on success, on an `Arith` fault and on any other abort;
-   2. an `Arith` fault becomes `Failure { error: ArithFault { kind } }`, success becomes `Success`;
+   2. an `Arith` fault becomes `Error { error: ArithFault { kind } }`, success becomes `Success`;
    3. another effect's abort passes through unchanged, after cleanup;
    4. cleanup runs after the body's last step and before the handler's answer is visible;
    5. without `finally` the form is exactly `try { body }`. -/
@@ -38,7 +38,7 @@ inductive Ev where
   | cleanup
   deriving DecidableEq
 
-/-- The sealed `Arith` handler: the return clause wraps, the abort arm builds `Failure`. -/
+/-- The sealed `Arith` handler: the return clause wraps, the abort arm builds `Error`. -/
 def handleArith : Outcome → Seen
   | .value v => .answer (.success v)
   | .arith k => .answer (.failure k)

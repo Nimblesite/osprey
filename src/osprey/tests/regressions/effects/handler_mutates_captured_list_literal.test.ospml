@@ -156,13 +156,13 @@ fieldProjectionsAfterReset () =
             resetThrough ()
             _ = poisoned ()
             value
-        Failure _ => "miss"
+        Error _ => "miss"
     matchedMapGet = match mapGet b.entries "k"
         Success value =>
             resetThrough ()
             _ = poisoned ()
             value
-        Failure _ => "miss"
+        Error _ => "miss"
     "${matchedTail} ${matchedNested} ${matchedListGet} ${matchedMapGet}"
 
 fieldCallsAndOperatorsAfterReset () =

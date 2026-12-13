@@ -55,7 +55,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -82,7 +82,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -114,7 +114,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -141,7 +141,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -167,7 +167,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -193,7 +193,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -220,7 +220,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -248,7 +248,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -274,7 +274,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -300,7 +300,7 @@ class Wire:
         match attempt(show):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
@@ -323,7 +323,7 @@ class Native:
         match result:
             case Success(value=ending):
                 print(f"ended {ending}")
-            case Failure(error=failure):
+            case Error(error=failure):
                 print(failure)
 
     def report(line):
@@ -333,7 +333,7 @@ class Native:
     match attempt(lambda: ended(Native(lambda: Cast.cast(living, "/Users/me/Music/Blue Monday.mp3", report)))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
 """

@@ -46,7 +46,7 @@ def generate(next_logits, tokens, processors, stoppers, sampler, max_new_tokens)
         match result:
             case Success(value=tokens):
                 return f"produced {toString(tokens)}"
-            case Failure(error=message):
+            case Error(error=message):
                 return message
 
     def show():
@@ -55,12 +55,12 @@ def generate(next_logits, tokens, processors, stoppers, sampler, max_new_tokens)
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     """
     if max_new_tokens < 0:
-        return Failure(error="generate: negative token budget")
+        return Error(error="generate: negative token budget")
     else:
         return step(next_logits, tokens, processors, stoppers, sampler, max_new_tokens, 1)
 
@@ -81,11 +81,11 @@ def step(next_logits, tokens, processors, stoppers, sampler, remaining, number):
     else:
         scored = next_logits(tokens)
         if len(scored) == 0:
-            return Failure(error=f"generate: step {number}: empty logits")
+            return Error(error=f"generate: step {number}: empty logits")
         elif finite(scored):
             return select(next_logits, tokens, processors, stoppers, sampler, remaining, number, apply_list(processors, tokens, scored))
         else:
-            return Failure(error=f"generate: step {number}: logits are not finite")
+            return Error(error=f"generate: step {number}: logits are not finite")
 
 
 def selectable(scores):
@@ -100,9 +100,9 @@ def valid_scores(scores):
 
 def select(next_logits, tokens, processors, stoppers, sampler, remaining, number, scores):
     if not valid_scores(scores):
-        return Failure(error=f"generate: step {number}: invalid processed logits")
+        return Error(error=f"generate: step {number}: invalid processed logits")
     elif not selectable(scores):
-        return Failure(error=f"generate: step {number}: no selectable logits")
+        return Error(error=f"generate: step {number}: no selectable logits")
     else:
         chosen = sampler(scores)
         match listGet(scores, chosen):
@@ -110,9 +110,9 @@ def select(next_logits, tokens, processors, stoppers, sampler, remaining, number
                 if finite_one(score):
                     return advance(next_logits, listAppend(tokens, chosen), processors, stoppers, sampler, remaining, number)
                 else:
-                    return Failure(error=f"generate: step {number}: invalid sampled token")
-            case Failure:
-                return Failure(error=f"generate: step {number}: invalid sampled token")
+                    return Error(error=f"generate: step {number}: invalid sampled token")
+            case Error:
+                return Error(error=f"generate: step {number}: invalid sampled token")
 
 
 def advance(next_logits, grown, processors, stoppers, sampler, remaining, number):

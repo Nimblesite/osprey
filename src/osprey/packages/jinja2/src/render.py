@@ -42,7 +42,7 @@ def chat_environment():
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -68,11 +68,11 @@ def render(env, template, context) -> Result[str, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    [Success(Hi Ada: 3)] [Failure('x' is undefined)]
+    [Success(Hi Ada: 3)] [Error('x' is undefined)]
     ```
     """
     return render_internal(env, template, context)
@@ -83,8 +83,8 @@ def render_internal(env, template, context):
     match L.scan(template, env.trim_blocks, env.lstrip_blocks):
         case Success(value=value):
             return parse_and_render(value, env, context)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def parse_and_render(chunks, _env, context):
@@ -92,8 +92,8 @@ def parse_and_render(chunks, _env, context):
     match P.parse(chunks):
         case Success(value=value):
             return render_result(value, V.Env(frames=[context], macros=[]))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def render_result(nodes, env):
@@ -101,8 +101,8 @@ def render_result(nodes, env):
     match render_nodes(nodes, env):
         case Success(value=value):
             return Success(value=value.text)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def render_nodes(nodes, env):
@@ -118,8 +118,8 @@ def render_nodes_from(nodes, i, env, acc) -> Result[Out, str]:
         match render_node(unwrap_or(listGet(nodes, i), P.blank("text")), env):
             case Success(value=value):
                 return render_nodes_from(nodes, i + 1, value.env, acc + value.text)
-            case Failure(error=message):
-                return Failure(error=message)
+            case Error(error=message):
+                return Error(error=message)
 
 
 def render_node(node, env) -> Result[Out, str]:
@@ -138,14 +138,14 @@ def render_node(node, env) -> Result[Out, str]:
         case "macro":
             return Success(value=Out(text="", env=V.bind_macro(env, node)))
         case _:
-            return Failure(error="unknown node kind `" + node.kind + "`")
+            return Error(error="unknown node kind `" + node.kind + "`")
 
 
 def eval_ok(s, env) -> Result[V.Value, str]:
     """Evaluate expression `s`, surfacing an error Value as `Error`."""
     v = E.eval_expr(s, env)
     if V.is_error(v):
-        return Failure(error=v.sval)
+        return Error(error=v.sval)
     else:
         return Success(value=v)
 
@@ -155,8 +155,8 @@ def render_output(node, env) -> Result[Out, str]:
     match eval_ok(node.text, env):
         case Success(value=value):
             return Success(value=Out(text=V.concat_text(value), env=env))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def render_set(node, env) -> Result[Out, str]:
@@ -164,8 +164,8 @@ def render_set(node, env) -> Result[Out, str]:
     match eval_ok(node.text, env):
         case Success(value=value):
             return Success(value=Out(text="", env=set_binding(env, node, value)))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def set_binding(env, node, v):
@@ -200,8 +200,8 @@ def render_branch_cond(b, branches, i, env):
                 return render_nodes(b.body, env)
             else:
                 return render_branches(branches, i + 1, env)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def render_for(node, env) -> Result[Out, str]:
@@ -215,10 +215,10 @@ def render_for(node, env) -> Result[Out, str]:
                         return render_nodes(node.else_body, env)
                     else:
                         return for_loop(node, elems, 0, env, "")
-                case Failure(error=message):
-                    return Failure(error=message)
-        case Failure(error=message):
-            return Failure(error=message)
+                case Error(error=message):
+                    return Error(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def for_elements(v):
@@ -234,9 +234,9 @@ def for_elements(v):
         case "undefined":
             return Success(value=[])
         case "error":
-            return Failure(error=v.sval)
+            return Error(error=v.sval)
         case _:
-            return Failure(error="'" + E.type_name(v) + "' object is not iterable")
+            return Error(error="'" + E.type_name(v) + "' object is not iterable")
 
 
 def for_loop(node, elems, i, env, acc):
@@ -259,8 +259,8 @@ def for_loop_cond(node, elems, i, env, acc, loop_env):
                 return for_loop_body(node, elems, i, env, acc, loop_env)
             else:
                 return for_loop(node, elems, i + 1, env, acc)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def for_loop_body(node, elems, i, _env, acc, loop_env) -> Result[Out, str]:
@@ -268,8 +268,8 @@ def for_loop_body(node, elems, i, _env, acc, loop_env) -> Result[Out, str]:
     match render_nodes(node.body, loop_env):
         case Success(value=value):
             return for_loop(node, elems, i + 1, pop_frame(value.env), acc + value.text)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def push_loop(env, node, elems, i):
@@ -332,15 +332,15 @@ def expand_macro(caller, name, args, kwargs):
                     case Success(value=nodes):
                         env = Value.bind_macro(caller, unwrap_or(listGet(nodes, 0), Parser.blank("")))
                         print(f"{Value.concat_text(expand_macro(env, \"greet\", [Value.text(\"Ada\")], []))} {expand_macro(env, \"missing\", [], []).sval}")
-                    case Failure(error=m):
+                    case Error(error=m):
                         print(f"error: {m}")
-            case Failure(error=m):
+            case Error(error=m):
                 print(f"error: {m}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -359,7 +359,7 @@ def macro_value(m, caller, args, kwargs):
     match bind_args(m.node, caller, args, kwargs, 0, {}):
         case Success(value=frame):
             return macro_text(m, caller, frame)
-        case Failure(error=message):
+        case Error(error=message):
             return V.halt(message)
 
 
@@ -368,7 +368,7 @@ def macro_text(m, caller, frame):
     match render_nodes(m.node.body, macro_env(m, caller, frame)):
         case Success(value=value):
             return V.text(value.text)
-        case Failure(error=message):
+        case Error(error=message):
             return V.halt(message)
 
 
@@ -389,7 +389,7 @@ def bind_args(node, caller, args, kwargs, i, frame):
     if i >= len(args):
         return bind_keywords(node, caller, kwargs, 0, frame)
     elif i >= len(node.params):
-        return Failure(error="macro '" + node.name + "' takes not more than " + toString(len(node.params)) + " argument(s)")
+        return Error(error="macro '" + node.name + "' takes not more than " + toString(len(node.params)) + " argument(s)")
     else:
         name = unwrap_or(listGet(node.params, i), "")
         return bind_args(node, caller, args, kwargs, i + 1, mapSet(frame, name, unwrap_or(listGet(args, i), V.none())))
@@ -408,7 +408,7 @@ def bind_keyword(node, caller, kwargs, i, frame, kw):
     """One keyword argument against the declared parameters. Jinja's `Macro` only
     accepts a keyword for a parameter no positional argument has taken."""
     if not is_param(node, kw.name) or mapContains(frame, kw.name):
-        return Failure(error="macro '" + node.name + "' takes no keyword argument '" + kw.name + "'")
+        return Error(error="macro '" + node.name + "' takes no keyword argument '" + kw.name + "'")
     else:
         return bind_keywords(node, caller, kwargs, i + 1, mapSet(frame, kw.name, kw.value))
 
@@ -430,8 +430,8 @@ def bind_defaults(node, caller, i, frame):
             match default_of(node, caller, i):
                 case Success(value=value):
                     return bind_defaults(node, caller, i + 1, mapSet(frame, name, value))
-                case Failure(error=message):
-                    return Failure(error=message)
+                case Error(error=message):
+                    return Error(error=message)
 
 
 def default_of(node, caller, i):

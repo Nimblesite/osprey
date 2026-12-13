@@ -25,9 +25,9 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "env",
-        "Reads one environment variable; a Failure when it is not set.",
+        "Reads one environment variable; a Error when it is not set.",
         ["name" => "The variable's name"],
-        "match env(\"HOME\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}",
+        "match env(\"HOME\") {\n    Success { value } => print(value)\n    Error { error } => print(error)\n}",
     ),
     builtin_doc!(
         "toString",
@@ -397,9 +397,9 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "floatToInt",
-        "Checked truncation toward zero: Success(n) when x is finite and inside the int range, Failure for NaN, infinities and out-of-range magnitudes.",
+        "Checked truncation toward zero: Success(n) when x is finite and inside the int range, Error for NaN, infinities and out-of-range magnitudes.",
         ["x" => "The float to truncate"],
-        "fn describe(x) = match floatToInt(x) {\n    Success { value } => toString(value)\n    Failure { error } => error\n}\nprint(\"${describe(-2.9)}\\n${describe(sqrt(-1.0))}\")",
+        "fn describe(x) = match floatToInt(x) {\n    Success { value } => toString(value)\n    Error { error } => error\n}\nprint(\"${describe(-2.9)}\\n${describe(sqrt(-1.0))}\")",
     ),
     builtin_doc!(
         "bitAnd",
@@ -463,19 +463,19 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "random",
-        "A cryptographically-secure uniform random non-negative integer (0 .. 2^63-1), drawn fresh from the OS entropy source. Unseeded and unpredictable. Returns Result<int, string>: Failure when the entropy source fails, never a predictable value.",
+        "A cryptographically-secure uniform random non-negative integer (0 .. 2^63-1), drawn fresh from the OS entropy source. Unseeded and unpredictable. Returns Result<int, string>: Error when the entropy source fails, never a predictable value.",
         [],
         "let big = random() ?: 0  // e.g. 7240982340198",
     ),
     builtin_doc!(
         "randomBelow",
-        "A cryptographically-secure uniform random integer in [0, n), unbiased by rejection sampling. Returns Result<int, string> when n is positive and Failure otherwise.",
+        "A cryptographically-secure uniform random integer in [0, n), unbiased by rejection sampling. Returns Result<int, string> when n is positive and Error otherwise.",
         ["n" => "Exclusive upper bound; must be positive"],
         "let d = randomBelow(6) ?: 0  // a fair die face 0..5",
     ),
     builtin_doc!(
         "secureRandomBytes",
-        "Draws `n` bytes (0 to 65536) from the OS entropy source as a `List<int>` of 0 to 255, for keys, nonces and login state. Returns `Result<List<int>, string>`; a count outside the range is a `Failure`.",
+        "Draws `n` bytes (0 to 65536) from the OS entropy source as a `List<int>` of 0 to 255, for keys, nonces and login state. Returns `Result<List<int>, string>`; a count outside the range is a `Error`.",
         ["n" => "How many bytes to draw, 0 to 65536"],
         "let nonce = secureRandomBytes(16) ?: []",
     ),

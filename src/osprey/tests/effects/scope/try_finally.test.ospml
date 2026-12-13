@@ -36,7 +36,7 @@ formatKind kind = match kind
 formatResult : Result string ArithFault -> string
 formatResult res = match res
     Success(value = v) => "ok:${v}"
-    Failure(error = err) => "err:${formatKind err.kind}"
+    Error(error = err) => "err:${formatKind err.kind}"
 
 recording work =
     mut trail = ""

@@ -75,18 +75,18 @@ def read(data):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0]):
             case Success(value=f):
                 print(f"v{f.version} {f.kv_count} field, {f.tensor_count} tensors, align {f.alignment}")
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
         match Reader.read([71, 71, 85, 70]):
             case Success():
                 print("read")
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -112,13 +112,13 @@ def read_header(prefix, file_size):
         match Reader.read_header(data, len(data)):
             case Success(value=f):
                 print(f"{f.kv_count} field, data at {f.data_offset}")
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -140,13 +140,13 @@ def read_path(path, file_size, count):
         match Reader.read_path("/nonexistent/model.gguf", 64, 64):
             case Success():
                 print("read")
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -161,14 +161,14 @@ def read_prefix(path, file_size, count, prefix):
     match read_header(prefix, file_size):
         case Success(value=file):
             return Success(value=file)
-        case Failure(error=message):
+        case Error(error=message):
             return retry_longer(path, file_size, count, message)
 
 
 def retry_longer(path, file_size, count, message):
     """Another read at twice the size, or `message` once the whole file has been seen."""
     if count >= file_size:
-        return Failure(error=message)
+        return Error(error=message)
     else:
         return read_path(path, file_size, count * 2)
 
@@ -176,7 +176,7 @@ def retry_longer(path, file_size, count, message):
 def fields_of(data, head):
     """Every metadata entry in file order, or the first entry that cannot be read."""
     if head.kv_count < 0 or head.kv_count > len(data) - head.offs:
-        return Failure(error=Values.truncated(head.offs))
+        return Error(error=Values.truncated(head.offs))
     else:
         return checked_walk(data, head)
 
@@ -215,7 +215,7 @@ def read_field(data, acc, swapped):
     match field_at(data, acc.offs, swapped):
         case Success(value=value):
             return place_field(acc, value)
-        case Failure(error=message):
+        case Error(error=message):
             return FieldWalk(offs=acc.offs, items=acc.items, problem=message)
 
 
@@ -291,13 +291,13 @@ def field(file, key):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0]):
             case Success(value=f):
                 print(f"{andThen(Reader.field(f, 'general.name'), Reader.field_string)}")
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -318,13 +318,13 @@ def field_names(file):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 20, 0, 0, 0, 0, 0, 0, 0, 116, 111, 107, 101, 110, 105, 122, 101, 114, 46, 103, 103, 109, 108, 46, 109, 111, 100, 101, 108, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 103, 112, 116, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]):
             case Success(value=f):
                 print(Reader.field_names(f))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -352,15 +352,15 @@ def tensor(file, index):
                 match Reader.tensor(f, 0):
                     case Success(value=t):
                         print(f"{t.name} {t.type} {t.dims} {t.n_bytes} bytes")
-                    case Failure(error=m):
+                    case Error(error=m):
                         print(m)
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -368,7 +368,7 @@ def tensor(file, index):
     ```
     """
     if index < 0:
-        return Failure(error=no_tensor(index))
+        return Error(error=no_tensor(index))
     else:
         return tensor_at(file.tensors, index)
 
@@ -378,8 +378,8 @@ def tensor_at(tensors, index):
     match listGet(tensors, index):
         case Success(value=value):
             return Success(value=value)
-        case Failure:
-            return Failure(error=no_tensor(index))
+        case Error:
+            return Error(error=no_tensor(index))
 
 
 def no_tensor(index):
@@ -398,13 +398,13 @@ def tensor_names(file):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 1, 0, 0, 0, 0, 0, 0, 0, 119, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 64]):
             case Success(value=f):
                 print(Reader.tensor_names(f))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -425,13 +425,13 @@ def tensor_types(file):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 1, 0, 0, 0, 0, 0, 0, 0, 119, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 64]):
             case Success(value=f):
                 print(Reader.tensor_types(f))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -453,13 +453,13 @@ def distinct_tensor_types(file):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 1, 0, 0, 0, 0, 0, 0, 0, 119, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 64]):
             case Success(value=f):
                 print(Reader.distinct_tensor_types(f))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -493,13 +493,13 @@ def tensor_bytes(file, name):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 1, 0, 0, 0, 0, 0, 0, 0, 119, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 63, 0, 0, 0, 64]):
             case Success(value=f):
                 print(Reader.tensor_bytes(f, "w"))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -531,13 +531,13 @@ def tokenizer_keys(file):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 20, 0, 0, 0, 0, 0, 0, 0, 116, 111, 107, 101, 110, 105, 122, 101, 114, 46, 103, 103, 109, 108, 46, 109, 111, 100, 101, 108, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 103, 112, 116, 50, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]):
             case Success(value=f):
                 print(Reader.tokenizer_keys(f))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -559,7 +559,7 @@ def holds(field, ok, label, value):
     if ok:
         return Success(value=value)
     else:
-        return Failure(error=kind_error(field, label))
+        return Error(error=kind_error(field, label))
 
 
 def field_int(field):
@@ -573,13 +573,13 @@ def field_int(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 99, 111, 117, 110, 116, 4, 0, 0, 0, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "count"), Reader.field_int))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -600,13 +600,13 @@ def field_bool(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 102, 108, 97, 103, 7, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "flag"), Reader.field_bool))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -627,13 +627,13 @@ def field_float(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 114, 97, 116, 105, 111, 6, 0, 0, 0, 0, 0, 0, 63, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "ratio"), Reader.field_float))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -654,13 +654,13 @@ def field_string(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 12, 0, 0, 0, 0, 0, 0, 0, 103, 101, 110, 101, 114, 97, 108, 46, 110, 97, 109, 101, 8, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 105, 110, 121, 0, 0, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "general.name"), Reader.field_string))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -686,13 +686,13 @@ def field_ints(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 105, 100, 115, 9, 0, 0, 0, 5, 0, 0, 0, 3, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 2, 0, 0, 0, 3, 0, 0, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "ids"), Reader.field_ints))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -713,13 +713,13 @@ def field_bools(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 5, 0, 0, 0, 0, 0, 0, 0, 109, 97, 114, 107, 115, 9, 0, 0, 0, 7, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "marks"), Reader.field_bools))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -740,13 +740,13 @@ def field_floats(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 6, 0, 0, 0, 0, 0, 0, 0, 115, 99, 97, 108, 101, 115, 9, 0, 0, 0, 6, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 63, 0, 0, 0, 64, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "scales"), Reader.field_floats))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -767,13 +767,13 @@ def field_strings(field):
         match Reader.read([71, 71, 85, 70, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 4, 0, 0, 0, 0, 0, 0, 0, 116, 97, 103, 115, 9, 0, 0, 0, 8, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 97, 1, 0, 0, 0, 0, 0, 0, 0, 98, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]):
             case Success(value=f):
                 print(andThen(Reader.field(f, "tags"), Reader.field_strings))
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

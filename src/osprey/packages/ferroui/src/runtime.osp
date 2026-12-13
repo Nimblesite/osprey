@@ -134,7 +134,7 @@ fn renderInto<M>(root, element: Element<M>) = match try {
     if toInt(status) == 0 { Success { value: "ok" } } else { failure() }
 } {
     Success { value } => value
-    Failure { error } => Failure { error: "arithmetic fault: ${error.kind}" }
+    Error { error } => Error { error: "arithmetic fault: ${error.kind}" }
 }
 
 // Commits `window` (a window element) as the frame of the application: shown the first time,
@@ -178,9 +178,9 @@ fn seekChildren<M>(children: List<Element<M>>, target, tag) = match children {
 fn messageAt<M>(view, tag) = match try seekElement(element: view, target: tag, tag: 1) {
     Success { value } => match value {
         SeekFound { seekMessage } => Success { value: seekMessage }
-        SeekNext { seekTag: _ } => Failure { error: "no event attribute has the tag ${tag}" }
+        SeekNext { seekTag: _ } => Error { error: "no event attribute has the tag ${tag}" }
     }
-    Failure { error } => Failure { error: "arithmetic fault: ${error.kind}" }
+    Error { error } => Error { error: "arithmetic fault: ${error.kind}" }
 }
 
 // ---- driving an interface from a script -----------------------------------------------------

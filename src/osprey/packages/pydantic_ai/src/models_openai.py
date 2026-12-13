@@ -96,7 +96,7 @@ def chat_request(model_name, provider, profile, messages, settings, parameters) 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -111,7 +111,7 @@ def chat_request(model_name, provider, profile, messages, settings, parameters) 
                 return E.Failed(error=E.status_error(reply.status, model_name, reply.body))
             else:
                 return process_response(model_name, provider.name, profile, reply.body)
-        case Failure(error=message):
+        case Error(error=message):
             return E.Failed(error=E.ModelAPIError(model_name=model_name, message=message))
 
 
@@ -254,9 +254,9 @@ def split_thinking(content):
                 match indexOf(rest, THINK_END):
                     case Success(value=end):
                         return listConcat(listAppend(head, M.ThinkingPart(content=take(rest, end))), split_thinking(drop(rest, end + length(THINK_END))))
-                    case Failure(error=_m):
+                    case Error(error=_m):
                         return listAppend(head, M.TextPart(content=rest))
-            case Failure(error=_m):
+            case Error(error=_m):
                 return [M.TextPart(content=content)]
 
 
@@ -310,7 +310,7 @@ def map_messages(profile, messages, parameters) -> list[Json]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -362,7 +362,7 @@ def setting_member(settings, key, name):
     match mapGet(settings, key):
         case Success(value=value):
             return [J.member(name, value)]
-        case Failure(error=_m):
+        case Error(error=_m):
             return []
 
 
@@ -393,7 +393,7 @@ def completions_body(model_name, profile, messages, settings, parameters) -> Jso
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -440,7 +440,7 @@ def resolved_thinking(profile, settings):
     `JsonNull()` when it does not — a model that cannot think ignores the setting, and `false` on a model
     that always thinks is dropped rather than sent."""
     match mapGet(settings, "thinking"):
-        case Failure(error=_m):
+        case Error(error=_m):
             return JsonNull()
         case Success(value=value):
             always = Profiles.profile_bool(profile, "thinking_always_enabled", False)
@@ -528,7 +528,7 @@ def zai_clear_members(profile, settings):
                     return [J.member("clear_thinking", JsonBool(clear))]
                 case _:
                     return []
-        case Failure(error=_m):
+        case Error(error=_m):
             return [J.member("clear_thinking", JsonBool(False))] if Profiles.profile_bool(profile, "supports_thinking", False) else []
 
 
@@ -591,7 +591,7 @@ def int_member_step(acc, m):
             match jsonInt(value):
                 case Success(value=i):
                     return mapSet(acc, name, i)
-                case Failure(error=_e):
+                case Error(error=_e):
                     return acc
 
 
@@ -611,7 +611,7 @@ def map_usage(response) -> Usage.RequestUsage:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -678,7 +678,7 @@ def process_response(model_name, provider_name, profile, body) -> E.Outcome[M.Mo
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -706,5 +706,5 @@ def process_response(model_name, provider_name, profile, body) -> E.Outcome[M.Mo
                     provider_response_id=J.text_at(data, "id", ""),
                     finish_reason=map_finish_reason(finish),
                 ))
-        case Failure(error=message):
+        case Error(error=message):
             return E.Failed(error=E.UnexpectedModelBehavior(message=f"Invalid response from {provider_name} chat completions endpoint, expected JSON data: {message}", body=body))

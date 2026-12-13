@@ -402,19 +402,19 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Failure` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Error` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
 
 ```osprey-ml
 label result =
     match result
         Success value => value
-        Failure error => error.kind
+        Error error => error.kind
 ```
 
 Patterns include `_`, literals, bindings, constructor patterns, rows, tuples and
 list patterns such as `[]`, `[one]`, and `[head, ...tail]`. A constructor's
 slots nest as its construction does: `Node (Node l _) Leaf` positionally, and
-`Failure(error = Fault f)` by field
+`Error(error = Fault f)` by field
 ([PATTERN-NESTED](0007-PatternMatching.md#nested-patterns--pattern-nested)).
 `A | B => body` is an or-pattern; a nested one in a juxtaposed slot takes parentheses, as in
 `Digit (0 | 1)` ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)).
@@ -422,7 +422,7 @@ slots nest as its construction does: `Node (Node l _) Leaf` positionally, and
 A constructor payload binder takes its **column**, not the field that shares its
 spelling, so `Node l r` may rename freely against a named payload as well as a
 positional one — ML's one form is Default's `Node(l, r)`
-([Union patterns](0007-PatternMatching.md#union-patterns)). `Success`/`Failure` are
+([Union patterns](0007-PatternMatching.md#union-patterns)). `Success`/`Error` are
 the exception, binding by role.
 
 `[FLAVOR-ML-PATTERN-GROUP]` Parentheses around a **single** pattern group it and
@@ -599,7 +599,7 @@ total (a, b) =
 | `namespace`, `module`, `state`, `signature`, `import` | shared project AST nodes |
 | `extern f (x : T) -> U` | `Stmt::Extern` |
 | `type`, inline unions | `Stmt::Type` and `TypeVariant` |
-| `try e`, `r ?: d` | sealed `Arith` handler, lazy `Failure { error: _ }` match |
+| `try e`, `r ?: d` | sealed `Arith` handler, lazy `Error { error: _ }` match |
 | `match` and equational clauses | `Expr::Match` |
 | `if c => a else b`, `else if`, multi-way `if` | Boolean `Expr::Match` |
 | uppercase record head / lowercase update head | `Expr::TypeConstructor` / `Expr::Update` |

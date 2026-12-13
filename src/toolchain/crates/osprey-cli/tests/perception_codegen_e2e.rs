@@ -176,7 +176,7 @@ module Extra
     export opaque type Secret =
         code : int
     export empty = []
-    export bad = Failure(error = "boom")
+    export bad = Error(error = "boom")
     base = Config(label = "ok", scale = 3)
     derived = base(scale = 9)
     nested = [base, derived]
@@ -194,10 +194,10 @@ checkPoly () =
     strs = listAppend Extra::empty "z"
     a = match Extra::bad
         Success n => satAdd n 1
-        Failure _ => 1
+        Error _ => 1
     b = match Extra::bad
         Success s => "${s}!"
-        Failure e => e
+        Error e => e
     "${toString (listLength ints)}:${toString (listLength strs)}:${toString a}:${b}"
 
 main () =
@@ -281,7 +281,7 @@ fn issue_507_self_tail_recursion_with_live_locals_lowers_to_constant_stack_loop(
                 false => "ffffffff"
             frame = "${tag}${tag}"
             match l == l && r == r
-                false => Failure(error = "nonfinite")
+                false => Error(error = "nonfinite")
                 true => encode (left, right, satAdd i 1, frames, listAppend parts frame)
 
 main () =
@@ -289,7 +289,7 @@ main () =
     side = toList (map (range (0, frames), \_ => 0.0))
     match Wave::encode (side, side, 0, frames, [])
         Success text => print "${toString (length text)}"
-        Failure why => print why
+        Error why => print why
     0
 "#;
     with_fixture("issue_507_tco", "packet.ospml", src, |_, file| {
@@ -325,7 +325,7 @@ earlyErr (xs: List<int>, i: int, acc: List<string>) = match i >= listLength xs
         v = listGet xs i ?: 0
         item = "n=${toString v}"
         match v < 0
-            true => Failure(error = "neg:${item}")
+            true => Error(error = "neg:${item}")
             false => earlyErr (xs, satAdd i 1, listAppend acc item)
 
 main () =
@@ -333,7 +333,7 @@ main () =
     a = aliasLoop ("same", "drop", 5000)
     e = match earlyErr ([1, 2, -5, 4], 0, [])
         Success ok => ok
-        Failure why => why
+        Error why => why
     print "${s}|${a}|${e}"
     0
 "#;
@@ -387,11 +387,11 @@ main () =
 #[test]
 fn issue_512_carried_lambda_beta_reduces_without_closure_and_loops_via_tco() {
     let src = r#"carried (outcome, step) = match outcome
-    Failure why => Failure(error = why)
+    Error why => Error(error = why)
     Success value => step value
 
 checked value = match value == value && abs value <= 1000000.0
-    false => Failure(error = "bad")
+    false => Error(error = "bad")
     true => Success(value = value)
 
 viaClosure (xs, i, n) = match i >= n
@@ -405,7 +405,7 @@ shadowCheck (v: int) =
 
 count outcome = match outcome
     Success n => n
-    Failure _ => 0
+    Error _ => 0
 
 main () =
     xs = mapList (toList (range (0, 65536)), \i => toFloat i * 0.001)

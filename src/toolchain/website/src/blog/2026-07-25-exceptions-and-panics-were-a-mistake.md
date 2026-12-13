@@ -77,7 +77,7 @@ Roughly **eight out of nine** functions that might throw did not create the exce
 
 > “the use of C++ EH can add subtle complexity to the design of the system”
 
-{% figure "/assets/images/blog/exceptions-missing-failure-arm-error.png", "Osprey Playground compile error rejecting a match on parseInt that omits the Failure arm", "When failure is part of the return type, omitting a Failure arm stops compilation before the program runs." %}
+{% figure "/assets/images/blog/exceptions-missing-failure-arm-error.png", "Osprey Playground compile error rejecting a match on parseInt that omits the Error arm", "When failure is part of the return type, omitting a Error arm stops compilation before the program runs." %}
 
 Roy Maxion and Robert Olszewski tested how well people handle exceptional cases in [*Eliminating Exception Handling Errors with Dependability Cases*](https://doi.org/10.1109/32.877848). Their experiment involved 119 participants. Giving them a structured way to work through exceptional cases improved the robustness of their error handling by **34%** (`p < .01`).
 
@@ -142,7 +142,7 @@ fn describePort(text) = match parseInt(text) {
 print(describePort("8080"))
 ```
 
-`parseInt` returns either `Success` or `Error` (renamed `Failure` in [the target type system](/spec/0004-typesystem/#resultt-e--err-result)). When Osprey knows that a value is a `Result`, a match has to cover both. Code also cannot simply grab the success value: it must match the result, use an explicit `?:` fallback, or use the rules in [the type system specification](/spec/0004-typesystem/#resultt-e--err-result).
+`parseInt` returns either `Success` or `Error` (renamed `Error` in [the target type system](/spec/0004-typesystem/#resultt-e--err-result)). When Osprey knows that a value is a `Result`, a match has to cover both. Code also cannot simply grab the success value: it must match the result, use an explicit `?:` fallback, or use the rules in [the type system specification](/spec/0004-typesystem/#resultt-e--err-result).
 
 Failure is now ordinary data. Code can return it, store it, test it or transform it. The caller decides what to do because the failure is right there in the return value. If another outcome is added later, existing matches fail to compile until they handle it.
 

@@ -58,7 +58,7 @@ function formatResult(res: Result<string, ArithFault>) {
   switch (res.kind) {
     case "success":
       return `ok:${res.value}`;
-    case "failure": {
+    case "error": {
       const fault = res.error;
       return `err:${formatKind(fault.kind)}`;
     }

@@ -21,8 +21,8 @@ The vocabulary is a string-keyed map: token bytes become one canonical key by sh
 | `Core.Encoding` (record) | `tiktoken.Encoding` | `name`, `ranks` (canonical keys), `special_tokens`, `pattern`, `max_token_value`, `n_vocab`, `entries` |
 | `Core.build(name, ranks, specials, pattern)` | `tiktoken.Encoding(...)` | Derives `max_token_value`, `n_vocab` and the rank-sorted entries |
 | `Core.encode_ordinary(enc, text)` | `Encoding.encode_ordinary` | Returns `Result[list[int], str]` (the original returns a plain list) |
-| `Core.encode(enc, text, allowed)` | `Encoding.encode` | A disallowed special token is a `Failure`, not `ValueError` |
-| `Core.encode_single_token(enc, text)` | `Encoding.encode_single_token` | `Failure` instead of `KeyError` |
+| `Core.encode(enc, text, allowed)` | `Encoding.encode` | A disallowed special token is a `Error`, not `ValueError` |
+| `Core.encode_single_token(enc, text)` | `Encoding.encode_single_token` | `Error` instead of `KeyError` |
 | `Core.decode(enc, tokens)` | `Encoding.decode` | `errors="replace"`; `Result[str, str]` instead of raising |
 | `Core.decode_errors(enc, tokens, errors)` | `Encoding.decode(errors=...)` | `replace`, `ignore`, `strict` |
 | `Core.decode_bytes(enc, tokens)` | `Encoding.decode_bytes` | `Result[list[int], str]` |
@@ -42,8 +42,8 @@ The `Unicode` and `Bpe` modules are internal helpers (code point classification,
 
 ## Divergences
 
-- **`Result` instead of exceptions.** tiktoken raises `ValueError` (disallowed special), `KeyError` (unknown token) and `UnicodeDecodeError` (`strict`); the port returns `Result[T, str]`. `encode_ordinary` returns `Result[list[int], str]` where the original returns `list[int]` — the broken-vocabulary case that panics in the Rust core is a `Failure` here.
-- **NUL.** U+0000 cannot appear in an Osprey string (NUL-terminated), so decoding token byte 0 returns `Failure` where tiktoken returns `"\x00"`.
+- **`Result` instead of exceptions.** tiktoken raises `ValueError` (disallowed special), `KeyError` (unknown token) and `UnicodeDecodeError` (`strict`); the port returns `Result[T, str]`. `encode_ordinary` returns `Result[list[int], str]` where the original returns `list[int]` — the broken-vocabulary case that panics in the Rust core is a `Error` here.
+- **NUL.** U+0000 cannot appear in an Osprey string (NUL-terminated), so decoding token byte 0 returns `Error` where tiktoken returns `"\x00"`.
 - **Unicode class tables cover a fixed block set.** Code points outside the blocks in `Tables` classify as punctuation; the corpus and battery stay inside, and the suite pins the divergence for a few outsiders. Regenerate with `src/osprey/packages/tiktoken/oracle/tiktoken.cpython`.
 - **No regex engine.** `\p{L}`, `\p{N}`, `\s` and the two patterns are hand-written scanners over code points, pinned against the real `regex` module's `findall` on a multilingual battery.
 - **cl100k contraction case-folding** implements simple case folding for ASCII and U+017F (long s); the suite pins it against the real `(?i:...)`.

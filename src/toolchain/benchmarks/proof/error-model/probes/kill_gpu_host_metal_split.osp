@@ -1,6 +1,6 @@
 // Live probe for Rule 10 ([ERR-MODEL-GAPS-GPU]): kernel `Arith` becomes
-// `Failure { error: ArithFault { kind } }` on host and Metal alike, so an outer
-// `try` observes `Success { value: Failure { error: ArithFault { kind } } }`.
+// `Error { error: ArithFault { kind } }` on host and Metal alike, so an outer
+// `try` observes `Success { value: Error { error: ArithFault { kind } } }`.
 // [PROBE-GPU] host metal
 // [PROBE-EXPECT] run: GPU_FAULT Overflow
 fn main() = {
@@ -8,9 +8,9 @@ fn main() = {
     match toGpu([9223372036854775807]) {
         Success { value: buf } => match try gpuMap(buf, fn(x) => x + 1) {
             Success { value: Success { value: out } } => print("GPU_OK len=${gpuLength(out)}")
-            Success { value: Failure { error: ArithFault { kind } } } => print("GPU_FAULT ${toString(kind)}")
-            Failure { error: ArithFault { kind } } => print("GPU_OUTER ${toString(kind)}")
+            Success { value: Error { error: ArithFault { kind } } } => print("GPU_FAULT ${toString(kind)}")
+            Error { error: ArithFault { kind } } => print("GPU_OUTER ${toString(kind)}")
         }
-        Failure { error } => print("ALLOC_ERR ${error}")
+        Error { error } => print("ALLOC_ERR ${error}")
     }
 }

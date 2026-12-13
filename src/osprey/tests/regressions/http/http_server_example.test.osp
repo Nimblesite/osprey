@@ -43,7 +43,7 @@ fn slowRoute() = {
             let report = select { send(value, waits) => "sent" timeout(1000) => "full" }
             check("gone report sent", "sent", report)
         }
-        Failure { error: message } => check("setup refused", "none", message)
+        Error { error: message } => check("setup refused", "none", message)
     }
     jsonResponse(200, "{\"late\": true}")
 }
@@ -122,11 +122,11 @@ print("=== Testing Client Gone ===")
 let impatient = (httpCreateClient("http://127.0.0.1:${port}", 300) ?: -1)
 let slowResult = match httpGet(impatient, "/slow", "") {
     Success { value } => value
-    Failure { error: _ } => -2
+    Error { error: _ } => -2
 }
 let waited = match goneAfter {
     Success { value } => recv(value)
-    Failure { error: message } => {
+    Error { error: message } => {
         check("setup refused", "none", message)
         -1
     }

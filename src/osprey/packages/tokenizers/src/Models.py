@@ -83,7 +83,7 @@ def char_starts(s):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -104,7 +104,7 @@ def id_to_token(tokens, id):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -130,11 +130,11 @@ def token_index(tokens):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(2) Failure(mapGet: key not found)
+    Success(2) Error(mapGet: key not found)
     ```
     """
     return fold(range(len(tokens)), {}, lambda m, i: mapSet(m, unwrap_or(listGet(tokens, i), ""), i))
@@ -152,7 +152,7 @@ def build_wordpiece(vocab, unk_token, prefix, max_chars):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -180,7 +180,7 @@ def wordpiece_tokenize(m, text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -250,7 +250,7 @@ def build_unigram(tokens, scores, unk_id, byte_fallback):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -274,7 +274,7 @@ def unigram_tokenize(m, text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -297,7 +297,7 @@ def tokens_for(m, s, offset):
     match mapGet(m.token_to_id, s):
         case Success(value=value):
             return [Token(id=value, value=s, start=offset, end=offset + len(s))]
-        case Failure:
+        case Error:
             if m.byte_fallback:
                 return byte_tokens(m, s, offset)
             else:
@@ -345,7 +345,7 @@ def unigram_encode(m, text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -436,7 +436,7 @@ def build_wordlevel(vocab, unk_token):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -459,7 +459,7 @@ def wordlevel_tokenize(m, text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -469,7 +469,7 @@ def wordlevel_tokenize(m, text):
     match mapGet(m.token_to_id, text):
         case Success(value=value):
             return [Token(id=value, value=text, start=0, end=len(text))]
-        case Failure:
+        case Error:
             return [Token(id=unk_id(m, m.unk_token), value=m.unk_token, start=0, end=len(text))]
 
 
@@ -509,7 +509,7 @@ def build_bpe(byte_ids, merge_left, merge_right, merge_ids) -> Result[BpeModel, 
         match result:
             case Success(value=m):
                 return f"{len(m.entries)} entries"
-            case Failure(error=m):
+            case Error(error=m):
                 return f"error: {m}"
 
     def show():
@@ -520,7 +520,7 @@ def build_bpe(byte_ids, merge_left, merge_right, merge_ids) -> Result[BpeModel, 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -528,9 +528,9 @@ def build_bpe(byte_ids, merge_left, merge_right, merge_ids) -> Result[BpeModel, 
     ```
     """
     if len(byte_ids) != 256:
-        return Failure(error="a byte-level vocabulary needs 256 byte ids, got " + toString(len(byte_ids)))
+        return Error(error="a byte-level vocabulary needs 256 byte ids, got " + toString(len(byte_ids)))
     elif len(merge_left) != len(merge_right) or len(merge_left) != len(merge_ids):
-        return Failure(error="the merge lists disagree in length")
+        return Error(error="the merge lists disagree in length")
     else:
         return checked_bpe(fold(range(256), {}, lambda acc, b: mapSet(acc, Bpe.key([b]), at(byte_ids, b))), merge_left, merge_right, merge_ids)
 
@@ -538,7 +538,7 @@ def build_bpe(byte_ids, merge_left, merge_right, merge_ids) -> Result[BpeModel, 
 def checked_bpe(base, merge_left, merge_right, merge_ids) -> Result[BpeModel, str]:
     built = fold(range(len(merge_left)), Built(ranks=base, last=-1, bad=-1), lambda acc, i: add_merge(acc, merge_left, merge_right, merge_ids, i))
     if built.bad >= 0:
-        return Failure(error="merge " + toString(built.bad) + " is unusable: its halves must be byte-level text and its id must exceed every earlier merge's")
+        return Error(error="merge " + toString(built.bad) + " is unusable: its halves must be byte-level text and its id must exceed every earlier merge's")
     else:
         return Success(value=BpeModel(ranks=built.ranks, entries=Bpe.entries_by_rank(built.ranks)))
 
@@ -558,7 +558,7 @@ def merge_step(state, i, left, right, id):
                 return Built(ranks=state.ranks, last=state.last, bad=i)
             else:
                 return Built(ranks=mapSet(state.ranks, Bpe.key(octets), id), last=id, bad=-1)
-        case Failure(error=_message):
+        case Error(error=_message):
             return Built(ranks=state.ranks, last=state.last, bad=i)
 
 
@@ -576,13 +576,13 @@ def bpe_tokenize(m, text) -> Result[list[Token], str]:
             case Success(value=m):
                 space = Unicode.cps_text([288])
                 print(f"{bpe_tokenize(m, space + \"t\")} {bpe_tokenize(m, \"hi\")} {bpe_tokenize(m, \"é\")}")
-            case Failure(error=m):
+            case Error(error=m):
                 print(f"error: {m}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -604,7 +604,7 @@ def tokens_by_id(m, ids):
     """Each id as the token whose bytes it names, with its byte span in the piece."""
     st = fold(range(len(ids)), Spans(tokens=[], offset=0, bad=-1), lambda acc, i: span_step(m, ids, acc, i))
     if st.bad >= 0:
-        return Failure(error="no token with id " + toString(at(ids, st.bad)))
+        return Error(error="no token with id " + toString(at(ids, st.bad)))
     else:
         return Success(value=st.tokens)
 
@@ -621,7 +621,7 @@ def span_at(m, ids, acc, i):
         case Success(value=key):
             octets = Bpe.bytes_of_key(key)
             return Spans(tokens=listAppend(acc.tokens, Token(id=at(ids, i), value=bytelevel_text(octets), start=acc.offset, end=acc.offset + len(octets))), offset=acc.offset + len(octets), bad=-1)
-        case Failure(error=_message):
+        case Error(error=_message):
             return Spans(tokens=acc.tokens, offset=acc.offset, bad=i)
 
 

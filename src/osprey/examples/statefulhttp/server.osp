@@ -91,7 +91,7 @@ fn banner() =
 // Persist effect and the access log) writes through it and reads the outcome.
 fn saveFile(path, contents) = match writeFile(path, contents) {
     Success => length(contents)
-    Failure { error: _ } => -1
+    Error { error: _ } => -1
 }
 
 fn textResp(status, bodyText) = HttpResponse {
@@ -177,7 +177,7 @@ fn main() {
             serveForever()
             0
         }
-        Failure { error: message } => {
+        Error { error: message } => {
             print("cannot listen on 127.0.0.1:8080: ${message}")
             1
         }

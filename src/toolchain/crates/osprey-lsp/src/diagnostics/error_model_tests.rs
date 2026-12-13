@@ -1,5 +1,5 @@
 //! [ERR-MODEL-SEVEN] L110: end-to-end LSP diagnostic tests covering multishot
-//! rejection, explicit `Failure` matching, capability escape, forbidden
+//! rejection, explicit `Error` matching, capability escape, forbidden
 //! boundary effects, and sealed `Arith` across every flavor supporting each
 //! surface, asserting severity, exact source span, and remedy text.
 
@@ -100,24 +100,24 @@ fn multishot_once_resuming_twice_and_abort_resuming_rejected_in_all_effect_flavo
     }
 }
 
-// 2. Explicit Failure matching ([ERR-MATCH], [ERR-MODEL-GAPS-PATTERN])
+// 2. Explicit Error matching ([ERR-MATCH], [ERR-MODEL-GAPS-PATTERN])
 
 #[test]
 fn explicit_failure_matching_rejected_in_all_match_flavors() {
     let wildcard_cases = [
-        (DEF, "fn read(r: Result<int, string>) -> int = match r {\n    Success { value } => value\n    _ => 0\n}\n", "type-error", 2, "Failure", "Match the failure explicitly"),
-        (ML, "read (r: Result<int, string>) = match r\n    Success value => value\n    _ => 0\n", "type-error", 2, "Failure", "Match the failure explicitly"),
-        (PY, "# osprey: flavor=python\ndef read(r: Result[int, str]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case _:\n            return 0\n", "type-error", 5, "Failure", "Match the failure explicitly"),
+        (DEF, "fn read(r: Result<int, string>) -> int = match r {\n    Success { value } => value\n    _ => 0\n}\n", "type-error", 2, "Error", "Match the failure explicitly"),
+        (ML, "read (r: Result<int, string>) = match r\n    Success value => value\n    _ => 0\n", "type-error", 2, "Error", "Match the failure explicitly"),
+        (PY, "# osprey: flavor=python\ndef read(r: Result[int, str]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case _:\n            return 0\n", "type-error", 5, "Error", "Match the failure explicitly"),
         (TS, "// osprey: flavor=typescript\nfunction read(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    default: return 0;\n  }\n}\n", "syntax-error", 4, "default", "List every `kind` with its own `case`."),
     ];
     for (uri, source, code, line, issue, remedy) in wildcard_cases {
         assert_error_at(uri, source, code, line, &[issue, remedy]);
     }
     let union_cases = [
-        (DEF, "type LoadErr = NotFound | Timeout\nfn read(r: Result<int, LoadErr>) -> int = match r {\n    Success { value } => value\n    Failure { error: NotFound } => 1\n    Failure { error: _ } => 2\n}\n", 4, "Timeout", "Name each reachable case"),
-        (ML, "type LoadErr = NotFound | Timeout\nread (r: Result<int, LoadErr>) = match r\n    Success value => value\n    Failure(error = NotFound) => 1\n    Failure _ => 2\n", 4, "Timeout", "Name each reachable case"),
-        (PY, "# osprey: flavor=python\n@union\nclass LoadErr:\n    class NotFound:\n        pass\n    class Timeout:\n        pass\ndef read(r: Result[int, LoadErr]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case Failure(error=NotFound()):\n            return 1\n        case Failure:\n            return 2\n", 13, "Timeout", "Name each reachable case"),
-        (TS, "// osprey: flavor=typescript\ntype LoadErr = { kind: \"notFound\" } | { kind: \"timeout\" };\nfunction describe(error: LoadErr): int {\n  switch (error.kind) {\n    case \"notFound\": return 1;\n  }\n}\nfunction read(r: Result<int, LoadErr>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"failure\": return describe(r.error);\n  }\n}\n", 3, "Timeout", "has no arm for"),
+        (DEF, "type LoadErr = NotFound | Timeout\nfn read(r: Result<int, LoadErr>) -> int = match r {\n    Success { value } => value\n    Error { error: NotFound } => 1\n    Error { error: _ } => 2\n}\n", 4, "Timeout", "Name each reachable case"),
+        (ML, "type LoadErr = NotFound | Timeout\nread (r: Result<int, LoadErr>) = match r\n    Success value => value\n    Error(error = NotFound) => 1\n    Error _ => 2\n", 4, "Timeout", "Name each reachable case"),
+        (PY, "# osprey: flavor=python\n@union\nclass LoadErr:\n    class NotFound:\n        pass\n    class Timeout:\n        pass\ndef read(r: Result[int, LoadErr]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case Error(error=NotFound()):\n            return 1\n        case Error:\n            return 2\n", 13, "Timeout", "Name each reachable case"),
+        (TS, "// osprey: flavor=typescript\ntype LoadErr = { kind: \"notFound\" } | { kind: \"timeout\" };\nfunction describe(error: LoadErr): int {\n  switch (error.kind) {\n    case \"notFound\": return 1;\n  }\n}\nfunction read(r: Result<int, LoadErr>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": return describe(r.error);\n  }\n}\n", 3, "Timeout", "has no arm for"),
     ];
     for (uri, source, line, issue, remedy) in union_cases {
         assert_error_at(uri, source, "type-error", line, &[issue, remedy]);

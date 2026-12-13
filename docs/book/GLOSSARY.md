@@ -108,7 +108,7 @@ A type or value with named fields that belong together, such as a project with a
 
 ## Result
 
-A value that is either `Success { value }` with a useful value or `Failure { error }` with failure information. `Result` keeps expected failure visible in the type.
+A value that is either `Success { value }` with a useful value or `Error { error }` with failure information. `Result` keeps expected failure visible in the type.
 
 ## Type
 

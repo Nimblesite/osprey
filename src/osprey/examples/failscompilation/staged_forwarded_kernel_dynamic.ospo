@@ -18,14 +18,14 @@ fn loud(i) = {
 fn twice(n) = perform Build.build(n, loud)
 
 let out = {
-    handle GpuBackend { fail f => Failure { error: f.message } }
+    handle GpuBackend { fail f => Error { error: f.message } }
     handle Log {
         write m => print(m)
     }
     handle static Build {
         build n f => match gpuIota(n) {
             Success { value } => mapError(gpuMap(value, f), fn(e) => toString(e))
-            Failure { error: message } => Failure { error: message }
+            Error { error: message } => Error { error: message }
         }
     }
     twice(3)
@@ -33,7 +33,7 @@ let out = {
 match out {
     Success { value } => match gpuGet(value, 2) {
         Success { value } => print(value)
-        Failure { error: message } => print(message)
+        Error { error: message } => print(message)
     }
-    Failure { error: message } => print(message)
+    Error { error: message } => print(message)
 }

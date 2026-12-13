@@ -69,7 +69,7 @@ runPerformTrace n =
             trace := "${trace}${x},"
     outcome = match try (withPerform n)
         Success value => "ok:${value}"
-        Failure error => "err:${error.kind}"
+        Error error => "err:${error.kind}"
     "${trace}|${outcome}"
 
 test "checked-add TCO computes digsum and collatz accurately" (\() =>

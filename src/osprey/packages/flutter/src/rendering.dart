@@ -107,7 +107,7 @@ double _estimateTextWidth(String text, double fontSize) {
 RenderNode _layoutOptional(Widget? child, BuildContext ctx, BoxConstraints constraints) {
   return switch (child) {
     Success(value: final w) => layoutWidget(w, ctx, constraints),
-    Failure(error: _) => _emptyNode(constraints),
+    Error(error: _) => _emptyNode(constraints),
   };
 }
 
@@ -166,24 +166,24 @@ double _clampRange(double v, double lo, double hi) => v < lo ? lo : (v > hi ? hi
 RenderNode _layoutSizedBox(Widget w, double? width, double? height, Widget? child, BuildContext ctx, BoxConstraints constraints) {
   final minW = switch (width) {
     Success(value: final v) => _clampRange(v, constraints.minWidth, constraints.maxWidth),
-    Failure(error: _) => constraints.minWidth,
+    Error(error: _) => constraints.minWidth,
   };
   final maxW = switch (width) {
     Success(value: final v) => _clampRange(v, constraints.minWidth, constraints.maxWidth),
-    Failure(error: _) => constraints.maxWidth,
+    Error(error: _) => constraints.maxWidth,
   };
   final minH = switch (height) {
     Success(value: final v) => _clampRange(v, constraints.minHeight, constraints.maxHeight),
-    Failure(error: _) => constraints.minHeight,
+    Error(error: _) => constraints.minHeight,
   };
   final maxH = switch (height) {
     Success(value: final v) => _clampRange(v, constraints.minHeight, constraints.maxHeight),
-    Failure(error: _) => constraints.maxHeight,
+    Error(error: _) => constraints.maxHeight,
   };
   final box = BoxConstraints(minWidth: minW, maxWidth: maxW, minHeight: minH, maxHeight: maxH);
   return switch (child) {
     Success(value: final c) => _wrapSized(w, layoutWidget(c, ctx, box), constraints),
-    Failure(error: _) => RenderNode(
+    Error(error: _) => RenderNode(
       widget: w,
       kind: 'SizedBox',
       size: constrainSize(constraints, Size(width: width ?? 0.0, height: height ?? 0.0)),
@@ -242,7 +242,7 @@ List<RenderNode> _layoutChildrenList(
   List<RenderNode> acc,
 ) {
   return switch (listGet(items, index)) {
-    Failure(error: _) => acc,
+    Error(error: _) => acc,
     Success(value: final item) => _layoutNextChild(items, item, ctx, childBox, vertical, cursor, index, acc),
   };
 }
@@ -738,9 +738,9 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     IndexedStack(index: final idx, children: final chs) => switch (idx) {
       Success(value: final i) => switch (listGet(chs, i)) {
         Success(value: final shown) => layoutWidget(shown, ctx, constraints),
-        Failure(error: _) => _emptyNode(constraints),
+        Error(error: _) => _emptyNode(constraints),
       },
-      Failure(error: _) => _emptyNode(constraints),
+      Error(error: _) => _emptyNode(constraints),
     },
     MaterialApp(title: _, theme: final th, home: final h, routerConfig: _) => RenderNode(
       widget: widget,
@@ -750,7 +750,7 @@ RenderNode layoutWidget(Widget widget, BuildContext ctx, BoxConstraints constrai
     ),
     _ => switch (unwrapMaterial(widget)) {
       Success(value: final mp) => _wrapMaterial(widget, mp, ctx, constraints),
-      Failure(error: _) => _emptyNode(constraints),
+      Error(error: _) => _emptyNode(constraints),
     },
   };
 }
@@ -770,7 +770,7 @@ RenderNode _layoutLinearProgress(
   final bgColor = backgroundColor ?? ctx.theme.colorScheme.surfaceContainerHighest;
   final clamped = switch (value) {
     Success(value: final v) => v < 0.0 ? 0.0 : (v > 1.0 ? 1.0 : v),
-    Failure(error: _) => 0.5,
+    Error(error: _) => 0.5,
   };
   final bar = RenderNode(
     widget: widget,

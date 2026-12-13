@@ -12,7 +12,7 @@ pub(super) fn is_result_arm(p: &Pattern) -> bool {
 fn result_variant(pattern: &Pattern) -> Option<&str> {
     match pattern {
         Pattern::Constructor { name, .. } | Pattern::Binding(name)
-            if name == "Success" || name == "Failure" =>
+            if name == "Success" || name == "Error" =>
         {
             Some(name)
         }
@@ -76,7 +76,7 @@ pub(super) fn gen_result_match(cg: &mut Codegen, disc: &Value, arms: &[MatchArm]
     emit_result_side(cg, arms, success, disc, &mut phi_in)?;
     let error = Side {
         label: &el,
-        variant: "Failure",
+        variant: "Error",
         bound: err_val,
     };
     emit_result_side(cg, arms, error, disc, &mut phi_in)?;
@@ -172,7 +172,7 @@ pub(super) fn fusible(arms: &[MatchArm]) -> bool {
 /// `match` over a builtin `Result` constructor (`listGet`, `mapGet`,
 /// `checkedAdd`, `checkedSub`, `checkedMul`) without building the `Result`
 /// block: branch directly on the lookup/overflow bit and construct the failure
-/// record only on the `Failure` path when that arm reads it [BUILTIN-LIST-GET]
+/// record only on the `Error` path when that arm reads it [BUILTIN-LIST-GET]
 /// [ARITH-EFFECT-OPS].
 ///
 /// `None` when the scrutinee is not one of those builtins, or when an arm
@@ -278,7 +278,7 @@ fn emit_fused_split(
     let value = on_success(cg)?;
     emit_result_body(cg, result_arm(arms, "Success"), value, None, &mut phi_in)?;
     cg.start_block(&el);
-    let error = result_arm(arms, "Failure");
+    let error = result_arm(arms, "Error");
     let reason = on_failure(cg, error)?;
     emit_result_body(cg, error, reason, None, &mut phi_in)?;
     finish_phi(cg, &phi_in, &end, mark)

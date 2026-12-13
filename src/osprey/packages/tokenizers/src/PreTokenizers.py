@@ -36,7 +36,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -120,7 +120,7 @@ def bert_pretokenize(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -144,7 +144,7 @@ def whitespace_pretokenize(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -184,7 +184,7 @@ def whitespace_split(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -207,7 +207,7 @@ def punctuation_pretokenize(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -230,7 +230,7 @@ def digits_pretokenize(n, individual):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -256,7 +256,7 @@ def char_delimiter_split(n, delim):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -283,7 +283,7 @@ def metaspace_pretokenize(n, replacement, scheme, split):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -328,7 +328,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -347,7 +347,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -388,7 +388,7 @@ def qwen_split(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -430,7 +430,7 @@ def qwen_piece_len(n, i):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -620,7 +620,7 @@ def qwen_pretokenize(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -645,7 +645,7 @@ def bytelevel_piece(n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -679,7 +679,7 @@ def byte_of_char(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -708,7 +708,7 @@ def bytelevel_raw(text) -> Result[list[int], str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -718,7 +718,7 @@ def bytelevel_raw(text) -> Result[list[int], str]:
     cps = text_cps(text)
     st = fold(range(len(cps)), Octets(octets=[], bad=-1), lambda acc, i: octet_step(acc, cps, i))
     if st.bad >= 0:
-        return Failure(error="character " + toString(unwrap_or(listGet(cps, st.bad), -1)) + " is not a byte-level symbol")
+        return Error(error="character " + toString(unwrap_or(listGet(cps, st.bad), -1)) + " is not a byte-level symbol")
     else:
         return Success(value=st.octets)
 
@@ -744,7 +744,7 @@ def bytelevel_text(octets):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

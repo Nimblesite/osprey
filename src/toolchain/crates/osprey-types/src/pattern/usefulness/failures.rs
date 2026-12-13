@@ -17,7 +17,7 @@ struct Slot {
 
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 enum Required {
-    Failure,
+    Error,
     NamedCases(Vec<(String, usize)>),
 }
 
@@ -68,7 +68,7 @@ impl Checker {
                 .map(|witness| (required, witness))
         })?;
         let remedy = match required {
-            Required::Failure => "Match the failure explicitly, with a payload field.",
+            Required::Error => "Match the failure explicitly, with a payload field.",
             Required::NamedCases(_) => "Name each reachable case of the inspected failure payload.",
         };
         let position = match &arm.body {
@@ -127,12 +127,12 @@ impl Checker {
             }
             Space::Ctor(name, fields, slot) => {
                 if *slot != ResultSlot::Other {
-                    let _ = required.insert((path.clone(), Required::Failure));
+                    let _ = required.insert((path.clone(), Required::Error));
                 } else if inside_failure && let Some(cases) = self.named_cases(name) {
                     let _ = required.insert((path.clone(), Required::NamedCases(cases)));
                 }
                 let inside_failure =
-                    inside_failure || (name == names::FAILURE && *slot != ResultSlot::Other);
+                    inside_failure || (name == names::ERROR && *slot != ResultSlot::Other);
                 for (field, space) in fields.iter().enumerate() {
                     path.push(Slot {
                         constructor: name.clone(),
@@ -173,7 +173,7 @@ fn unacknowledged(space: &Space, path: &[Slot], required: &Required) -> Vec<Cand
             unacknowledged_slot(name, args, *slot, step, rest, required).unwrap_or_default()
         }
         Space::Ctor(name, _, ResultSlot::Omitted)
-            if matches!(required, Required::Failure) && name == names::FAILURE =>
+            if matches!(required, Required::Error) && name == names::ERROR =>
         {
             vec![Candidate {
                 space: space.clone(),
@@ -239,7 +239,7 @@ fn unacknowledged_slot(
 
 fn restrict_missing(path: &[Slot], required: &Required) -> Space {
     let leaf = match required {
-        Required::Failure => Space::ctor(names::FAILURE.to_owned(), vec![Space::Any]),
+        Required::Error => Space::ctor(names::ERROR.to_owned(), vec![Space::Any]),
         Required::NamedCases(cases) => Space::Or(
             cases
                 .iter()
@@ -291,7 +291,7 @@ mod tests {
 
     #[test]
     fn wildcards_may_cover_only_values_left_by_explicit_failure_arms() {
-        let error = crate::ty::names::FAILURE;
+        let error = crate::ty::names::ERROR;
         let field = "error";
         let prefix = "type LoadError = NotFound | Corrupt\n";
         for arms in [

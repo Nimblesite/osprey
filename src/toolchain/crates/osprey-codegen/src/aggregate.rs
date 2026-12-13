@@ -205,7 +205,7 @@ fn own_struct_handle(
 }
 
 /// Build a `Success`/`Error` value in the Result ABI. `Success { value }`
-/// stores its field as the payload (slot 0, disc `0`); `Error { message }`
+/// stores its field as the payload (slot 0, disc `0`); `Error { error }`
 /// stores its field — of any type — as the error payload
 /// ([`crate::result::make_error`]), so the matching arm and `toString` read
 /// exactly what was written. Implements [ERR-PAYLOAD].
@@ -226,7 +226,7 @@ fn gen_result_ctor(cg: &mut Codegen, name: &str, fields: &[FieldAssignment]) -> 
     // field, so a list literal takes the runtime layout before it is stored.
     let v = gen_expr(cg, &fa.value)?;
     let v = crate::listlit::escaping(cg, v);
-    if name == "Failure" {
+    if name == "Error" {
         let untyped = untyped_error_type(&v);
         let mut made = crate::result::make_error(cg, v)?.with_result_inner_placeholder();
         made.reified = untyped;

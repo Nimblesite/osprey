@@ -214,7 +214,7 @@ theorem many_finally_runs_exact_once_with_abort_hook (e : ManyExit) :
 
 /-- Models `attempt` / `control abort` handler INSIDE a `many` region (`regions.rs:183-226`):
     each resumed branch `x ∈ [0, 2]` runs a fresh reinstalled abort handler over `10 / x`.
-    The abort branch bypasses `return_clause` (giving `Failure`), while the next branch
+    The abort branch bypasses `return_clause` (giving `Error`), while the next branch
     starts clean and runs `return_clause` (giving `Success 5`). -/
 inductive BranchRes where
   | success (v : Nat)

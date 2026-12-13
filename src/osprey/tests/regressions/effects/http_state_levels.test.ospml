@@ -43,7 +43,7 @@ handleReq (method, path, _headers, body) =
 
 bodyOf h = match httpResponseBody h
     Success value => value
-    Failure _message => "(no body)"
+    Error _message => "(no body)"
 
 readAndFree h =
     b = bodyOf h
@@ -52,7 +52,7 @@ readAndFree h =
 
 fetch (clientId, path) = match httpGetResponse clientId path ""
     Success value => readAndFree value
-    Failure _message => "GET failed"
+    Error _message => "GET failed"
 
 postTask (clientId, text) =
     perform Log.info "POST /tasks <- ${text}"
@@ -65,7 +65,7 @@ runDemo () =
     serverId = httpCreateServer port "127.0.0.1" ?: -1
     listening = match httpListen serverId handleReq
         Success _ => "server up on loopback"
-        Failure message => "cannot listen on loopback: ${message}"
+        Error message => "cannot listen on loopback: ${message}"
     clientId = httpCreateClient "http://127.0.0.1:${port}" 5000 ?: -1
     print listening
     seeded = await (spawn (seedTask "welcome to osprey"))
@@ -94,7 +94,7 @@ _ =
                     // Say WHY [BUILTIN-FILE-ERRMSG]. Storing a bare -1 here is how a
                     // failed persist reached the assertions as "expected true, got
                     // false", with the operating system's own explanation discarded.
-                    Failure message =>
+                    Error message =>
                         print "[persist] ${message}"
                         0 - 1 
                 diskBytes

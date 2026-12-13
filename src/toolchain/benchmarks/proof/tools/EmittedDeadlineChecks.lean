@@ -14,7 +14,7 @@
      LLVM IR: loop expiry sets `ctx.target = 1` (`OSP_ABORT_DEADLINE`), commit
      at `now < cutoff` builds `Success` and frees locals, tie expiry at
      `now = cutoff` frees locals (`liveHeap = 0`) and returns `0`, failure
-     thunks build `Failure` (`tag = 2`), post-await expiry aborts without
+     thunks build `Error` (`tag = 2`), post-await expiry aborts without
      unboxing and frees the handle, and `timedBoxed` forwards `(budget, thunk,
      deadline_failure)` to `fiber_spawn_env_timed`. -/
 import EmittedDeadlineHarness
@@ -84,12 +84,12 @@ theorem thunk_boxed_tie_expires_and_frees_box :
     runThunkBoxed 41 0 = some (false, 0, -1, 1, 0) := by
   kernel_rfl
 
-/-- `@__fiber_deadline_0` constructs `Failure { error: DeadlineExceeded }` (`tag = 2`). -/
+/-- `@__fiber_deadline_0` constructs `Error { error: DeadlineExceeded }` (`tag = 2`). -/
 theorem deadline_failure_0_builds_failure :
     runDeadlineFailure EmittedDeadlineMod.«__fiber_deadline_0» = some 2 := by
   kernel_rfl
 
-/-- `@__fiber_deadline_1` constructs `Failure { error: DeadlineExceeded }` (`tag = 2`). -/
+/-- `@__fiber_deadline_1` constructs `Error { error: DeadlineExceeded }` (`tag = 2`). -/
 theorem deadline_failure_1_builds_failure :
     runDeadlineFailure EmittedDeadlineMod.«__fiber_deadline_1» = some 2 := by
   kernel_rfl

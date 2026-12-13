@@ -114,7 +114,7 @@ def peek(ts, i):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -138,7 +138,7 @@ def is_punct(ts, i, text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -162,7 +162,7 @@ def is_word(ts, i, word):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -182,7 +182,7 @@ def fail(ts, i, expected):
     def show():
         ts = unwrap_or(Lexer.tokens("x = 1"), [])
         match Ir.fail(ts, 2, "a type"):
-            case Failure(error=m):
+            case Error(error=m):
                 print(m)
             case Success():
                 print("parsed")
@@ -190,14 +190,14 @@ def fail(ts, i, expected):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
     line 1: expected a type, found '1'
     ```
     """
-    return Failure(error=f"line {peek(ts, i).line}: expected {expected}, found '{peek(ts, i).text}'")
+    return Error(error=f"line {peek(ts, i).line}: expected {expected}, found '{peek(ts, i).text}'")
 
 
 def expect(ts, i, text) -> Result[int, str]:
@@ -214,7 +214,7 @@ def expect(ts, i, text) -> Result[int, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -238,13 +238,13 @@ def done(value, next):
         match Ir.done("value", 3):
             case Success(value=p):
                 print(f"{p.value} {p.next}")
-            case Failure:
+            case Error:
                 print("failed")
 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -259,8 +259,8 @@ def attr_at(entries, name, i):
     match listGet(entries, i):
         case Success(value=entry):
             return Success(value=entry.value) if entry.name == name else attr_at(entries, name, wrapAdd(i, 1))
-        case Failure:
-            return Failure(error=f"no attribute '{name}'")
+        case Error:
+            return Error(error=f"no attribute '{name}'")
 
 
 def get_attr(entries, name) -> Result[Attribute, str]:
@@ -278,11 +278,11 @@ def get_attr(entries, name) -> Result[Attribute, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(IntegerAttr { value: 32, type: IntegerType { width: 64 } }) Failure(no attribute 'missing')
+    Success(IntegerAttr { value: 32, type: IntegerType { width: 64 } }) Error(no attribute 'missing')
     ```
     """
     return attr_at(entries, name, 0)
@@ -294,7 +294,7 @@ def as_int(attr):
         case IntegerAttr(value=value):
             return Success(value=value)
         case _:
-            return Failure(error="not an integer attribute")
+            return Error(error="not an integer attribute")
 
 
 def as_string(attr):
@@ -303,7 +303,7 @@ def as_string(attr):
         case StringAttr(data=data):
             return Success(value=data)
         case _:
-            return Failure(error="not a string attribute")
+            return Error(error="not a string attribute")
 
 
 def as_symbol(attr):
@@ -312,7 +312,7 @@ def as_symbol(attr):
         case SymbolRefAttr(name=name):
             return Success(value=name)
         case _:
-            return Failure(error="not a symbol reference")
+            return Error(error="not a symbol reference")
 
 
 def as_dense(attr):
@@ -321,7 +321,7 @@ def as_dense(attr):
         case DenseArrayBase(data=data):
             return Success(value=data)
         case _:
-            return Failure(error="not a dense array")
+            return Error(error="not a dense array")
 
 
 def int_attr(entries, name) -> Result[int, str]:
@@ -335,7 +335,7 @@ def int_attr(entries, name) -> Result[int, str]:
     print(f"{Ir.int_attr(width, 'w')} {Ir.int_attr(width, 'h')}")
     ```
     ```output
-    Success(32) Failure(no attribute 'h')
+    Success(32) Error(no attribute 'h')
     ```
     """
     return andThen(get_attr(entries, name), as_int)
@@ -351,7 +351,7 @@ def string_attr(entries, name) -> Result[str, str]:
     print(f"{Ir.string_attr([Ir.NamedAttr(name='n', value=Ir.StringAttr(data='x'))], 'n')} {Ir.string_attr([Ir.NamedAttr(name='n', value=Ir.UnitAttr())], 'n')}")
     ```
     ```output
-    Success(x) Failure(not a string attribute)
+    Success(x) Error(not a string attribute)
     ```
     """
     return andThen(get_attr(entries, name), as_string)
@@ -368,7 +368,7 @@ def symbol_attr(entries, name) -> Result[str, str]:
     print(f"{Ir.symbol_attr(entries, 'sym')} {Ir.symbol_attr(entries, 'other')}")
     ```
     ```output
-    Success(main) Failure(no attribute 'other')
+    Success(main) Error(no attribute 'other')
     ```
     """
     return andThen(get_attr(entries, name), as_symbol)

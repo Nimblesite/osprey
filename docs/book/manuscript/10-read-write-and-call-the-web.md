@@ -18,15 +18,15 @@ effect Store {
 
 fn load() = match perform Store.read() {
     Success { value } => decodeTitle(value)
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
 }
 ```
 
 `Store.read` asks for text. `Store.write` supplies text and, on success, receives a byte count. Neither operation takes a path. This application has one title to store, so the handler can own its location. The core does not need permission to select arbitrary files.
 
-The declared result has two routes. `Success` carries the requested value. `Failure` carries information about a failure. The built-in file operations return `Result<T, string>`, whose failure case is spelled `Failure { error }`, so this contract matches them directly. In a pattern such as `Failure { error }`, `error` is the explanation that the program can retain or display.
+The declared result has two routes. `Success` carries the requested value. `Error` carries information about a failure. The built-in file operations return `Result<T, string>`, whose failure case is spelled `Error { error }`, so this contract matches them directly. In a pattern such as `Error { error }`, `error` is the explanation that the program can retain or display.
 
-The effect and the result answer different questions. The effect asks, “Which implementation should perform this operation here?” The result asks, “Did that implementation succeed?” Installing a handler does not make the disk reliable. Returning a `Failure` does not leave the effect unhandled: the handler answered the operation with a valid failure value.
+The effect and the result answer different questions. The effect asks, “Which implementation should perform this operation here?” The result asks, “Did that implementation succeed?” Installing a handler does not make the disk reliable. Returning a `Error` does not leave the effect unhandled: the handler answered the operation with a valid failure value.
 
 Every operation in this chapter is a **value operation**. Its handler arm returns a value to the `perform` call. There is no `control` declaration and no `resume`. Expected file and request failures need ordinary branching over results.
 
@@ -44,9 +44,9 @@ type Entry = { title: string }
 fn decodeTitle(raw) = {
     let title = trim(raw)
     if title == "" {
-        Failure { error: "title is empty" }
+        Error { error: "title is empty" }
     } else if contains(title, "\n") || contains(title, "\r") {
-        Failure { error: "title must be one line" }
+        Error { error: "title must be one line" }
     } else {
         Success { value: Entry { title: title } }
     }
@@ -79,7 +79,7 @@ fn fixture(raw) = handler Store {
     write text => if text == "Build a small Osprey CLI" {
         Success { value: byteLength(text) }
     } else {
-        Failure { error: "unexpected title" }
+        Error { error: "unexpected title" }
     }
 }
 ```
@@ -114,7 +114,7 @@ An **adapter** translates one interface into another. The native storage handler
 fn saveAndLoad() =
     match perform Store.write("Build a small Osprey CLI") {
         Success { value } => "Saved ${value} bytes; ${preview()}"
-        Failure { error } => "Cannot save: ${error}"
+        Error { error } => "Cannot save: ${error}"
     }
 
 fn nativeExample() = {
@@ -162,7 +162,7 @@ effect Web {
 
 fn download() = match perform Web.title() {
     Success { value } => "Received title: ${value}"
-    Failure { error } => "Cannot download: ${error}"
+    Error { error } => "Cannot download: ${error}"
 }
 ```
 

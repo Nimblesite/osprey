@@ -81,7 +81,7 @@ def requested(decoded, handler, fail):
     match decoded:
         case Success(value=request):
             return handler(request)
-        case Failure(error=message):
+        case Error(error=message):
             return fail(400, message)
 
 

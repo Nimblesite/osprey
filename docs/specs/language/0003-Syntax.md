@@ -227,7 +227,7 @@ cannot. `xs [0]` is rejected: [LEX-STATEMENT-BREAK](0002-LexicalStructure.md#the
 9. Prefix `try` (`try e`, `try { ... }`, `try { ... } finally { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler (and its `finally` clause when written, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`). Precedence, `try … finally` cleanup and Result comparison are proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`), [`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean) (`cleanup_exactly_once`, `cleanup_runs_last`), and [`SpecConsistencyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean) (`eq_rejects_result`, `seqRes_sound`)
 10. Ternary `? :` and Result default `?:`, both right-associative
 
-`?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Failure { error: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.
+`?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Error { error: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.
 
 `x |> f(a)` lowers to `f(x, a)`. The two Default lambda spellings lower to
 `Expr::Lambda`:
@@ -264,12 +264,12 @@ is [FLAVOR-ML-GENERICS](0024-MLFlavorSyntax.md#generics-flavor-ml-generics).
 
 ## Indexing
 
-Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)), `Result<V, string>` for maps, and `Result<string, string>` for strings (proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `list_index_is_structured_string_and_map_are_text`). A string index counts bytes, like [BUILTIN-STRING-SUBSTRING](../runtime/0012-Built-InFunctions.md#substrings-string-start-int-end-int---resultstring-string--builtin-string-substring): `s[i]` is `substring(s, i, i + 1)`, byte `i` as a one-byte string, and an index before the start or past the end is `Failure("string index out of range")` ([`string_index.test.osp`](../../../src/osprey/tests/regressions/issues/string_index.test.osp), #506).
+Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)), `Result<V, string>` for maps, and `Result<string, string>` for strings (proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `list_index_is_structured_string_and_map_are_text`). A string index counts bytes, like [BUILTIN-STRING-SUBSTRING](../runtime/0012-Built-InFunctions.md#substrings-string-start-int-end-int---resultstring-string--builtin-string-substring): `s[i]` is `substring(s, i, i + 1)`, byte `i` as a one-byte string, and an index before the start or past the end is `Error("string index out of range")` ([`string_index.test.osp`](../../../src/osprey/tests/regressions/issues/string_index.test.osp), #506).
 
 ```osprey
 match values[0] {
     Success { value } => print(value)
-    Failure { error } => print("no element ${error.index} in ${error.length}")
+    Error { error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 

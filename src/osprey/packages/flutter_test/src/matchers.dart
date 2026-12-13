@@ -48,19 +48,19 @@ Result<String, String> matchCount(int count, WidgetMatcher matcher) {
   };
   return matches
       ? Success(value: 'Matched $count widget(s)')
-      : Failure(error: 'Widget count $count did not satisfy matcher');
+      : Error(error: 'Widget count $count did not satisfy matcher');
 }
 
 Result<String, String> checkBool(bool actual, bool expected) {
   return actual == expected
       ? Success(value: 'Boolean matched')
-      : Failure(error: 'Expected bool $expected, got $actual');
+      : Error(error: 'Expected bool $expected, got $actual');
 }
 
 Result<String, String> checkInt(int actual, int expected) {
   return actual == expected
       ? Success(value: 'Integer matched')
-      : Failure(error: 'Expected int $expected, got $actual');
+      : Error(error: 'Expected int $expected, got $actual');
 }
 
 double _absDouble(double value) => value < 0.0 ? 0.0 - value : value;
@@ -69,20 +69,20 @@ double _absDouble(double value) => value < 0.0 ? 0.0 - value : value;
 Result<String, String> checkDouble(double actual, double expected, double epsilon) {
   return _absDouble(actual - expected) <= epsilon
       ? Success(value: 'Double matched')
-      : Failure(error: 'Expected double $expected ±$epsilon, got $actual');
+      : Error(error: 'Expected double $expected ±$epsilon, got $actual');
 }
 
 Result<String, String> checkString(String actual, String expected) {
   return actual == expected
       ? Success(value: 'String matched')
-      : Failure(error: "Expected string '$expected', got '$actual'");
+      : Error(error: "Expected string '$expected', got '$actual'");
 }
 
 Result<String, String> checkSize(Size actual, Size expected) {
   return switch (checkDouble(actual.width, expected.width, 0.0001)) {
-    Failure(error: final message) => Failure(error: 'Size width: $message'),
+    Error(error: final message) => Error(error: 'Size width: $message'),
     Success(value: _) => switch (checkDouble(actual.height, expected.height, 0.0001)) {
-      Failure(error: final message) => Failure(error: 'Size height: $message'),
+      Error(error: final message) => Error(error: 'Size height: $message'),
       Success(value: _) => Success(value: 'Size matched'),
     },
   };
@@ -90,9 +90,9 @@ Result<String, String> checkSize(Size actual, Size expected) {
 
 Result<String, String> checkOffset(Offset actual, Offset expected) {
   return switch (checkDouble(actual.dx, expected.dx, 0.0001)) {
-    Failure(error: final message) => Failure(error: 'Offset dx: $message'),
+    Error(error: final message) => Error(error: 'Offset dx: $message'),
     Success(value: _) => switch (checkDouble(actual.dy, expected.dy, 0.0001)) {
-      Failure(error: final message) => Failure(error: 'Offset dy: $message'),
+      Error(error: final message) => Error(error: 'Offset dy: $message'),
       Success(value: _) => Success(value: 'Offset matched'),
     },
   };

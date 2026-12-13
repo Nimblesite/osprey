@@ -68,7 +68,7 @@ def browse(text) -> list[Device]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -88,7 +88,7 @@ def browse(text) -> list[Device]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -110,7 +110,7 @@ def named(devices, name) -> Result[Device, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -122,7 +122,7 @@ def named(devices, name) -> Result[Device, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -133,5 +133,5 @@ def named(devices, name) -> Result[Device, str]:
     match listGet(filterList(devices, lambda d: d.name == name), 0):
         case Success(value=device):
             return Success(value=device)
-        case Failure:
-            return Failure(error=f"no Cast device named {name}")
+        case Error:
+            return Error(error=f"no Cast device named {name}")

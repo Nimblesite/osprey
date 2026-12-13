@@ -49,8 +49,8 @@ def decode_f64(data, name):
     match SafeTensors.load(data):
         case Success(value=file):
             return tensor_float_list(file, name)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def tensor_float_list(file, name):
@@ -58,5 +58,5 @@ def tensor_float_list(file, name):
     match SafeTensors.get_tensor(file, name):
         case Success(value=tensor):
             return Success(value=tensor.floats)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)

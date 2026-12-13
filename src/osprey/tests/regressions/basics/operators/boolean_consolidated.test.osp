@@ -192,8 +192,8 @@ fn nonFiniteDivisionCase() = {
 fn zeroDivisorCase() = {
     let infinity = floatIdentity(largeFinite) * largeFinite
     let nan = infinity - infinity
-    let divErr = "Failure({ kind: DivideByZero })"
-    let remErr = "Failure({ kind: RemainderByZero })"
+    let divErr = "Error({ kind: DivideByZero })"
+    let remErr = "Error({ kind: RemainderByZero })"
     checkAll("zero divisors fault before IEEE division or remainder", [
         toString(try (1.0 / 0.0)) == divErr, toString(try (1.0 / -0.0)) == divErr,
         toString(try (0.0 / 0.0)) == divErr, toString(try (infinity / -0.0)) == divErr, toString(try (nan / 0.0)) == divErr,
@@ -246,8 +246,8 @@ test("float absolute values survive return and aggregate transport", absoluteTra
 fn integerAbsoluteCase() = {
     let magnitude = abs
     checkAll("integer abs function values retain overflow faults", [
-        toString(try magnitude(-9223372036854775808)) == "Failure({ kind: Overflow })",
-        toString(try applyAbsolute(abs, -9223372036854775808)) == "Failure({ kind: Overflow })",
+        toString(try magnitude(-9223372036854775808)) == "Error({ kind: Overflow })",
+        toString(try applyAbsolute(abs, -9223372036854775808)) == "Error({ kind: Overflow })",
         (try magnitude(-27) ?: 0) == 27
     ])
 }

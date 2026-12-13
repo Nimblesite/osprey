@@ -104,7 +104,7 @@ def zeta_q(x: float, q: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -197,7 +197,7 @@ def zetac(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -228,7 +228,7 @@ def zeta(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

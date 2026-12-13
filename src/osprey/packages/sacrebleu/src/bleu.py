@@ -168,7 +168,7 @@ def compute_bleu(correct, total, sys_len, ref_len, smooth_method, smooth_value, 
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -257,7 +257,7 @@ def score_sentence(bleu, hypothesis, references):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -287,7 +287,7 @@ def score_corpus(bleu, hypotheses, references):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -320,7 +320,7 @@ def sentence_bleu(hypothesis, references, smooth_method, smooth_value, lowercase
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -348,7 +348,7 @@ def corpus_bleu(hypotheses, references, smooth_method, smooth_value, force, lowe
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -375,7 +375,7 @@ def raw_corpus_bleu(hypotheses, references, smooth_value):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

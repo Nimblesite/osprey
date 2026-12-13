@@ -8,17 +8,17 @@ effect ArithmeticFailure
 (** Convert a successful sum to text while preserving the exact error branch. *)
 renderSum (a, b) = match checkedAdd a b
     Success value => Success(value = toString value)
-    Failure message => Failure(error = message)
+    Error message => Error(error = message)
 
-(** Raise only after checked addition has produced an explicit Failure value. *)
+(** Raise only after checked addition has produced an explicit Error value. *)
 addThroughPolicy (a, b) = match checkedAdd a b
     Success value => Success(value = value)
-    Failure message => perform ArithmeticFailure.decide message
+    Error message => perform ArithmeticFailure.decide message
 
 (** This handler preserves failure and its diagnostic verbatim. *)
 preserveFailure (a, b) =
     handle ArithmeticFailure
-        decide message => Failure(error = message)
+        decide message => Error(error = message)
     addThroughPolicy (a, b)
 
 (** This handler deliberately recovers, but still receives the exact reason. *)
@@ -26,13 +26,13 @@ recoverWith (a, b, fallback) =
     handle ArithmeticFailure
         decide fault => match fault.kind
             Overflow => Success(value = fallback)
-            DivideByZero => Failure(error = fault)
-            RemainderByZero => Failure(error = fault)
+            DivideByZero => Error(error = fault)
+            RemainderByZero => Error(error = fault)
     addThroughPolicy (a, b)
 
 (** Renders `work` through `toString` and asserts the exact Result text. *)
 assertRendered (label, work, expected) = test label (\() => expect (toString (work ())) expected)
-overflowText () = "Failure({ kind: Overflow })"
+overflowText () = "Error({ kind: Overflow })"
 
 assertRendered ("success can be rendered without contextual coercion", (\() => renderSum (1, 1)), "Success(2)")
 assertRendered ("rendering preserves the overflow error Result", (\() => renderSum (9223372036854775807, 1)), overflowText ())
@@ -44,7 +44,7 @@ assertRendered ("healthy arithmetic never invokes the recovery decision", (\() =
 (** #230: preserve the mathematical answer in a wider numeric representation. *)
 maskedSquare x = match try (x * x)
     Success value => toFloat value
-    Failure error => match error.kind
+    Error error => match error.kind
         Overflow => toFloat x * toFloat x
         DivideByZero => 0.0
         RemainderByZero => 0.0
@@ -64,7 +64,7 @@ foldPostings () = range (0, 2) |> map posting |> fold 9223372036854775807 (\(a, 
 
 keepPosting (outcome, wrapped, faults) = match outcome
     Success value => { balance = value, faults = faults }
-    Failure error =>
+    Error error =>
         expect error.kind Overflow
         { balance = wrapped, faults = wrapAdd faults 1 }
 
@@ -133,7 +133,7 @@ test "nonzero literal divisors need no policy" (\() => literalDivisors (-9223372
 outerRecovery () =
     answer = match try inferredSum (9223372036854775807, 1)
         Success value => Success(value = value)
-        Failure _ => try inferredSum (9223372036854775807, 1)
+        Error _ => try inferredSum (9223372036854775807, 1)
     expectError answer (ArithFault(kind = Overflow))
 
 test "recovery arithmetic forwards to the outer policy" outerRecovery
@@ -155,9 +155,9 @@ resultRelay () =
         fraction value => value
     checkAll "direct handler Result payloads" [
         renderedInteger (Success(value = 42)) == "Success(42)",
-        renderedInteger (Failure(error = "kept")) == "Failure(kept)",
+        renderedInteger (Error(error = "kept")) == "Error(kept)",
         renderedFraction (Success(value = 1.25)) == "Success(1.25)",
-        renderedFraction (Failure(error = "fraction")) == "Failure(fraction)"
+        renderedFraction (Error(error = "fraction")) == "Error(fraction)"
     ]
 
 test "direct handler calls preserve Result operation values" resultRelay

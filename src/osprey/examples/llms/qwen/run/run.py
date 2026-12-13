@@ -39,7 +39,7 @@ def stepped(model, state, token, pos):
         case Success(value=next):
             print(f"{pos} {token} -> {next.best}")
             return Run(cache=next.walk.cache, best=next.best, added=listAppend(state.added, next.best), failed="")
-        case Failure(error=message):
+        case Error(error=message):
             return Run(cache=state.cache, best=state.best, added=state.added, failed=f"step {pos}: {message}")
 
 
@@ -47,8 +47,8 @@ def generated(model, prompt, count):
     """`count` greedy tokens after `prompt`, the prompt taken in by one prefill
     ([LLM-PREFILL]), or the step that failed."""
     match andThen(Qwen3_5Cache.empty(model.config, model.shapes), lambda cache: Qwen3_5Model.prefill(model, cache, prompt)):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=next):
             print(f"prefill {len(prompt)} -> {next.best}")
             start = Run(cache=next.walk.cache, best=next.best, added=[next.best], failed="")
@@ -58,15 +58,15 @@ def generated(model, prompt, count):
 def probed(model, prompt, ids):
     """The prompt's next-token argmax and its raw logits at `ids`, after one prefill."""
     match andThen(Qwen3_5Cache.empty(model.config, model.shapes), lambda cache: Qwen3_5Model.prefill(model, cache, prompt)):
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
         case Success(value=next):
             print(f"logits best {next.best} {join(mapList(ids, lambda id: f'{id}={gpuGet(next.logits, id)}'), ' ')}")
             return Success(value=[next.best])
 
 
 def finished(run):
-    return Success(value=run.added) if run.failed == "" else Failure(error=run.failed)
+    return Success(value=run.added) if run.failed == "" else Error(error=run.failed)
 
 
 def spelled(ids):
@@ -83,16 +83,16 @@ def nth_count(found, i):
     match listGet(found, i):
         case Success(value=word):
             return count_of(word)
-        case Failure:
-            return Failure(error="ids: index out of bounds")
+        case Error:
+            return Error(error="ids: index out of bounds")
 
 
 def count_of(text):
     match parseInt(text):
         case Success(value=n):
             return Success(value=n)
-        case Failure(error=message):
-            return Failure(error=f"token count: {toString(message)}")
+        case Error(error=message):
+            return Error(error=f"token count: {toString(message)}")
 
 
 class Job:
@@ -152,6 +152,6 @@ def main():
         case Success(value=text):
             print(text)
             return 0
-        case Failure(error=message):
+        case Error(error=message):
             print(f"failed: {message}")
             return 1

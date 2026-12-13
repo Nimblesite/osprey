@@ -11,7 +11,7 @@
    9. [CANCEL-JOIN]: cancellation unwinds every awaiter to `main`, running each finalizer once.
   10. [ERR-RESULT]/[BUILTIN-STRING-REPEAT]: `Option<out T>` variance; `repeat(s, 0)` is `Success ""`.
   11. [ARITH-EFFECT]/[BUILTIN-INTDIV]: int `/` answers `float` (never overflows); `intDiv` overflows at `MIN / -1`.
-  12. [ERR-RESULT]: renaming `Error { message }` to `Failure { error }` is a match-preserving bijection. -/
+  12. [ERR-RESULT]: renaming the field of `Error { message }` to `Error { error }` is a match-preserving bijection. -/
 
 namespace SpecConsistency
 
@@ -27,12 +27,12 @@ inductive Opt (T : Type) where
 
 /-! ## 1. Rendering is injective — [ERR-RESULT-FORMAT], [TESTING-EQUALITY] -/
 
-/-- Rendered text as tokens: `0` = `Success(`, `1` = `Failure(`, `2` = `)`. -/
+/-- Rendered text as tokens: `0` = `Success(`, `1` = `Error(`, `2` = `)`. -/
 def tokSuccess : Nat := 0
 def tokFailure : Nat := 1
 def tokClose : Nat := 2
 
-/-- `Success(<value>)` / `Failure(<error>)`, each payload at its own type. -/
+/-- `Success(<value>)` / `Error(<error>)`, each payload at its own type. -/
 def render {T E : Type} (rt : T → List Nat) (re : E → List Nat) : Res T E → List Nat
   | .success v => tokSuccess :: (rt v ++ [tokClose])
   | .failure e => tokFailure :: (re e ++ [tokClose])
@@ -152,7 +152,7 @@ inductive HandleFault where
 def openH (s : Handles) : Handles × Nat :=
   ({ live := fun h => if Nat.beq h s.next then true else s.live h, next := s.next + 1 }, s.next)
 
-/-- `websocketSend` / `httpListen`: `Success 0` on a live handle, else `Failure`. -/
+/-- `websocketSend` / `httpListen`: `Success 0` on a live handle, else `Error`. -/
 def useH (s : Handles) (h : Nat) : Res Nat HandleFault :=
   if s.live h then .success 0 else .failure .invalidHandle
 
@@ -182,7 +182,7 @@ theorem close_is_idempotent (s : Handles) (h : Nat) :
   ⟨rfl, use_after_close_fails _ h⟩
 
 /-- No `Success` value can be confused with a failure: the old `-1` sentinel
-    is gone because a `Failure` is a different constructor, not an integer. -/
+    is gone because a `Error` is a different constructor, not an integer. -/
 theorem failure_is_no_integer (n : Nat) :
     (Res.success n : Res Nat HandleFault) ≠ .failure .invalidHandle :=
   fun h => Res.noConfusion h
@@ -329,7 +329,7 @@ theorem dead_wait_diverges : ∀ (fuel t : Nat), waitFor (fun _ => false) .none 
   | fuel + 1, t => dead_wait_diverges fuel (t + 1)
 
 /-- Under `spawn(deadline: d)` the same wait is
-    `Failure { error: DeadlineExceeded }` exactly when the deadline arrives. -/
+    `Error { error: DeadlineExceeded }` exactly when the deadline arrives. -/
 theorem dead_wait_reaches_deadline : ∀ (k t : Nat),
     waitFor (fun _ => false) (.some k) (k + 1) t = .some (.failure .deadlineExceeded)
   | 0, _ => rfl
@@ -404,7 +404,7 @@ theorem option_coerce_id {A : Type} : ∀ (o : Opt A), optMap (fun a => a) o = o
   | .some _ => rfl
   | .none => rfl
 
-/-- `repeat(s, n)`: `Failure` when `n < 0`, else `s` concatenated `n` times. -/
+/-- `repeat(s, n)`: `Error` when `n < 0`, else `s` concatenated `n` times. -/
 def repeatPos {C : Type} (s : List C) : Nat → List C
   | 0 => []
   | n + 1 => s ++ repeatPos s n
@@ -458,7 +458,7 @@ inductive ShippedRes (T E : Type) where
   | success : T → ShippedRes T E
   | error : E → ShippedRes T E
 
-/-- The port: `Error { message }` becomes `Failure { error }`. -/
+/-- The port: `Error { message }` becomes `Error { error }`. -/
 def port {T E : Type} : ShippedRes T E → Res T E
   | .success v => .success v
   | .error m => .failure m

@@ -307,7 +307,7 @@ mod tests {
                           fn main() -> Unit = {\n\
                               let out = {\n\
                                   handle Fail { fail c => \"f=${c}\" }\n\
-                                  match try risky(1, 2) { Success { value } => value Failure { error: _ } => \"err\" }\n\
+                                  match try risky(1, 2) { Success { value } => value Error { error: _ } => \"err\" }\n\
                               }\n\
                               print(out)\n\
                           }\n";

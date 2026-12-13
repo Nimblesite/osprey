@@ -123,7 +123,7 @@ def answered(model, request, turn_of, tools):
     match Completions.complete(model, request.prompt, request.sampling, tools):
         case Success(value=turn):
             return turn_of(request, turn)
-        case Failure(error=message):
+        case Error(error=message):
             return Wire.failed(400, message)
 
 

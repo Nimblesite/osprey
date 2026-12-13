@@ -54,7 +54,7 @@ def build(name, mergeable_ranks, special_tokens, pattern):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -92,7 +92,7 @@ def encode_ordinary(enc, text) -> Result[list[int], str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -118,7 +118,7 @@ def encode_range(ranks, pattern, cps, start, stop) -> Result[list[int], str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -138,8 +138,8 @@ def each_item(items, step, i, acc, combine) -> Result[list, str]:
         match step(i):
             case Success(value=value):
                 return each_item(items, step, i + 1, combine(acc, value), combine)
-            case Failure(error=message):
-                return Failure(error=message)
+            case Error(error=message):
+                return Error(error=message)
 
 
 def encode_pieces(ranks, pieces, i, acc):
@@ -165,18 +165,18 @@ def encode(enc, text, allowed_special):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([256, 257]) Failure(Encountered text corresponding to disallowed special token '<|endoftext|>'.)
+    Success([256, 257]) Error(Encountered text corresponding to disallowed special token '<|endoftext|>'.)
     ```
     """
     cps = Unicode.code_points(text)
     disallowed = specials_except(enc.special_tokens, allowed_special)
     hit = Bpe.earliest_special(disallowed, cps, 0)
     if hit.start >= 0:
-        return Failure(error=f"Encountered text corresponding to disallowed special token '{hit.token}'.")
+        return Error(error=f"Encountered text corresponding to disallowed special token '{hit.token}'.")
     else:
         return encode_specials(enc, cps, allowed_special, 0, [])
 
@@ -190,15 +190,15 @@ def encode_specials(enc, cps, allowed_special, i, acc):
         match encode_range(enc.ranks, enc.pattern, cps, i, len(cps)):
             case Success(value=value):
                 return Success(value=listConcat(acc, value))
-            case Failure(error=message):
-                return Failure(error=message)
+            case Error(error=message):
+                return Error(error=message)
     else:
         id = unwrap_or(mapGet(enc.special_tokens, hit.token), -1)
         match encode_range(enc.ranks, enc.pattern, cps, i, hit.start):
             case Success(value=value):
                 return encode_specials(enc, cps, allowed_special, hit.next, listAppend(listConcat(acc, value), id))
-            case Failure(error=message):
-                return Failure(error=message)
+            case Error(error=message):
+                return Error(error=message)
 
 
 def specials_except(specials, allowed):
@@ -231,17 +231,17 @@ def encode_single_token(enc, text):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(256) Success(257) Failure(token zz not in vocabulary)
+    Success(256) Success(257) Error(token zz not in vocabulary)
     ```
     """
     match mapGet(enc.ranks, Bpe.key(Unicode.utf8_text(text))):
         case Success(value=value):
             return Success(value=value)
-        case Failure:
+        case Error:
             return single_special(enc, text)
 
 
@@ -249,8 +249,8 @@ def single_special(enc, text):
     match mapGet(enc.special_tokens, text):
         case Success(value=value):
             return Success(value=value)
-        case Failure:
-            return Failure(error=f"token {text} not in vocabulary")
+        case Error:
+            return Error(error=f"token {text} not in vocabulary")
 
 
 def decode(enc, tokens):
@@ -268,11 +268,11 @@ def decode(enc, tokens):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(hi the) Success(<|endoftext|>) Success(�) Failure(Invalid token for decoding: 999)
+    Success(hi the) Success(<|endoftext|>) Success(�) Error(Invalid token for decoding: 999)
     ```
     """
     return decode_errors(enc, tokens, "replace")
@@ -292,18 +292,18 @@ def decode_errors(enc, tokens, errors):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(�) Success() Failure('utf-8' codec can't decode byte sequence at 0) Failure(unknown error handler name 'bogus')
+    Success(�) Success() Error('utf-8' codec can't decode byte sequence at 0) Error(unknown error handler name 'bogus')
     ```
     """
     match decode_bytes(enc, tokens):
         case Success(value=value):
             return Unicode.decode_utf8(value, errors)
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def decode_bytes(enc, tokens):
@@ -320,11 +320,11 @@ def decode_bytes(enc, tokens):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([104, 105, 60, 124, 101, 124, 62]) Success([]) Failure(Invalid token for decoding: 999)
+    Success([104, 105, 60, 124, 101, 124, 62]) Success([]) Error(Invalid token for decoding: 999)
     ```
     """
     return bytes_of_tokens(enc, tokens, 0, [])
@@ -339,7 +339,7 @@ def token_bytes(enc, token):
     match Bpe.key_of_rank(enc.entries, token, 0, len(enc.entries) - 1):
         case Success(value=value):
             return Success(value=Bpe.bytes_of_key(value))
-        case Failure:
+        case Error:
             return special_bytes(enc, token)
 
 
@@ -348,7 +348,7 @@ def special_bytes(enc, token):
     keys = mapKeys(enc.special_tokens)
     hit = fold(range(len(keys)), "", lambda acc, i: special_at(enc, token, acc, Unicode.at_str(keys, i)))
     if hit == "":
-        return Failure(error=f"Invalid token for decoding: {token}")
+        return Error(error=f"Invalid token for decoding: {token}")
     else:
         return Success(value=Unicode.utf8_text(hit))
 
@@ -371,11 +371,11 @@ def decode_single_token_bytes(enc, token):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([104, 105]) Success([60, 124, 101, 124, 62]) Failure(Invalid token for decoding: -1)
+    Success([104, 105]) Success([60, 124, 101, 124, 62]) Error(Invalid token for decoding: -1)
     ```
     """
     return token_bytes(enc, token)
@@ -395,11 +395,11 @@ def decode_tokens_bytes(enc, tokens):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([[104, 105], [32, 116, 104, 101]]) Success([]) Failure(Invalid token for decoding: 258)
+    Success([[104, 105], [32, 116, 104, 101]]) Success([]) Error(Invalid token for decoding: 258)
     ```
     """
     return tokens_bytes_of(enc, tokens, 0, [])
@@ -425,7 +425,7 @@ def token_byte_values(enc):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -450,7 +450,7 @@ def is_special_token(enc, token):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -476,7 +476,7 @@ def special_tokens_set(enc):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

@@ -161,7 +161,7 @@ fn reduce(a, b) = match b {
 }
 fn report(work) = match try work() {
     Success { value } => print(value)
-    Failure { error } => print(error.kind)
+    Error { error } => print(error.kind)
 }
 report(|| => reduce(128, 0))
 report(|| => reduce(54, 24))
@@ -224,7 +224,7 @@ fn guarded(x, y) = {
 }
 fn report(x, y) = match try guarded(x, y) {
     Success { value } => print(value)
-    Failure { error } => print(error.kind)
+    Error { error } => print(error.kind)
 }
 report(10, 4)
 report(9223372036854775807, -1)

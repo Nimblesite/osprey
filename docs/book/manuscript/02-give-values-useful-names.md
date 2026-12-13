@@ -148,9 +148,9 @@ Immutability does not mean an application can never represent change. Later the 
 The call `checkedMul(3, 25)` checks whether the product fits in an integer. It returns a `Result` with one of two shapes:
 
 - `Success(75)` when the answer fits in an integer;
-- `Failure({ kind: Overflow })` when it does not.
+- `Error({ kind: Overflow })` when it does not.
 
-![Two integer inputs flow through checkedMul; 3 and 25 produce Success(75), while inputs whose product overflows produce Failure.](assets/diagrams/02-expression-flow.png)
+![Two integer inputs flow through checkedMul; 3 and 25 produce Success(75), while inputs whose product overflows produce Error.](assets/diagrams/02-expression-flow.png)
 
 *Figure 2.2 — Checked arithmetic refuses to replace an impossible answer with a plausible wrapped number.*
 

@@ -11,7 +11,7 @@ switch (config.kind) {
     });
     break;
   }
-  case "failure":
+  case "error":
     console.log(`Osprey CMS cannot start: ${config.message}`);
     break;
 }

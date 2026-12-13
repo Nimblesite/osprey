@@ -24,40 +24,40 @@ entryWithoutEquals = "bad_entry_no_equals"
 findEq (seg, i) =
     match byteAt seg i
         Success value => stepEq (seg, i, value)
-        Failure _message => notFound ()
+        Error _message => notFound ()
 stepEq (seg, i, b) =
     match b == eqByte ()
         true  => i
         false => findEq (seg, ((i + 1) ))
 
 (** --- Parse one entry into a "key=value" report. The cursor scan locates '=';
-        a missing '=' becomes a Result Failure carrying which entry was malformed. *)
+        a missing '=' becomes a Result Error carrying which entry was malformed. *)
 parsePair seg =
     match findEq (seg, 0) == notFound ()
         true  =>
-            Failure
+            Error
                 error = "no '=' in entry '${seg}'"
         false => buildPair (seg, (findEq (seg, 0)))
 buildPair (seg, eq) =
     match substring seg 0 eq
         Success value => buildValue (value, seg, eq)
-        Failure message =>
-            Failure
+        Error message =>
+            Error
                 error = message
 buildValue (k, seg, eq) =
     match substring seg ((eq + 1) ) (length seg)
         Success value =>
             Success
                 value = "key='${k}' value='${value}'"
-        Failure message =>
-            Failure
+        Error message =>
+            Error
                 error = message
 
 (** --- Report a single parsed entry, exercising both Result arms. *)
 report seg =
     match parsePair seg
         Success value => emit "  ${value}"
-        Failure message => emit "  ERROR: ${message}"
+        Error message => emit "  ERROR: ${message}"
 emit line =
     print line
     0
@@ -67,11 +67,11 @@ emit line =
 processAll rest =
     match indexOf rest (semi ())
         Success value => peel (rest, value)
-        Failure _message => report rest
+        Error _message => report rest
 peel (rest, sep) =
     match substring rest 0 sep
         Success value => advance (value, rest, sep)
-        Failure message => emit "  ERROR: ${message}"
+        Error message => emit "  ERROR: ${message}"
 advance (seg, rest, sep) =
     _done = report seg
     processAll (drop rest ((sep + 1) ))
@@ -88,7 +88,7 @@ _ =
     outcome = try
         match parsePair entryWithoutEquals
             Success value => print "  unexpected ${value}"
-            Failure message => print "  rejected: ${message}"
+            Error message => print "  rejected: ${message}"
     outcome ?: expectTrue false
 
 (** Cursor proof: findEq returns the byte index of '=' for a good entry,
@@ -106,13 +106,13 @@ print "findEq('bad_entry_no_equals') = ${badEq}\n=== parser complete ==="
 pairMatches (seg, expected) =
     match parsePair seg
         Success value => value == expected
-        Failure _message => false
+        Error _message => false
 
 (** Confirm malformed input carries the entry-specific rejection reason. *)
 pairIsRejected seg =
     match parsePair seg
         Success _value => false
-        Failure message => message == "no '=' in entry '${seg}'"
+        Error message => message == "no '=' in entry '${seg}'"
 
 (** Exercise cursor discovery, both Result arms, and recursive reporting. *)
 keyValueParserCase () =

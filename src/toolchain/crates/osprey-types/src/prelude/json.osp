@@ -17,13 +17,13 @@ type Json =
 /// One object member — its name and value — in document order.
 type JsonMember = JsonMember(string, Json)
 
-/// Compact RFC 8259 text for a value, built in one buffer. Failure when a float
+/// Compact RFC 8259 text for a value, built in one buffer. Error when a float
 /// is not finite or a string is not valid UTF-8.
 fn jsonEncode(json) = __jsonEncode(json)
 
 /// Decode one complete document with the same strict grammar as `jsonParse`:
 /// nesting past 128 levels, a repeated member name, an integer outside 64
-/// bits or a float outside the finite range is a Failure, never a guess.
+/// bits or a float outside the finite range is a Error, never a guess.
 fn jsonDecode(text) = __jsonDecoded(__jsonDecodeOpen(text))
 
 /// Decode Python JSON: last-wins keys, first insertion order, NaN and infinities.
@@ -36,54 +36,54 @@ fn jsonQuote(text) = __jsonEncode(JsonString(text))
 /// The first member of an object with this name.
 fn jsonField(value, name) = match value {
     JsonObject(members) => __jsonMember(members, name)
-    _ => Failure { error: "jsonField: not an object" }
+    _ => Error { error: "jsonField: not an object" }
 }
 
 /// The array element at an index.
 fn jsonIndex(value, index) = match value {
     JsonArray(items) => match listGet(items, index) {
         Success { value } => Success { value: value }
-        Failure { error: _ } => Failure { error: "jsonIndex: no element ${index}" }
+        Error { error: _ } => Error { error: "jsonIndex: no element ${index}" }
     }
-    _ => Failure { error: "jsonIndex: not an array" }
+    _ => Error { error: "jsonIndex: not an array" }
 }
 
 /// A string's text.
 fn jsonText(value) = match value {
     JsonString(text) => Success { value: text }
-    _ => Failure { error: "jsonText: not a string" }
+    _ => Error { error: "jsonText: not a string" }
 }
 
 /// An integer's value.
 fn jsonInt(value) = match value {
     JsonInt(number) => Success { value: number }
-    _ => Failure { error: "jsonInt: not an integer" }
+    _ => Error { error: "jsonInt: not an integer" }
 }
 
 /// A float's value; an integer widens, as plist reals written `1` need.
 fn jsonFloat(value) = match value {
     JsonFloat(number) => Success { value: number }
     JsonInt(number) => Success { value: toFloat(number) }
-    _ => Failure { error: "jsonFloat: not a number" }
+    _ => Error { error: "jsonFloat: not a number" }
 }
 
 /// A boolean's value.
 fn jsonBool(value) = match value {
     JsonBool(flag) => Success { value: flag }
-    _ => Failure { error: "jsonBool: not a boolean" }
+    _ => Error { error: "jsonBool: not a boolean" }
 }
 
 // Public functions never call each other: a program that declares its own
 // `jsonEncode` replaces that one alone, and `jsonQuote` keeps working.
 fn __jsonEncode(json) = match __jsonWriterOpen() {
     Success { value } => __jsonFinish(value, json)
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
 }
 
 /// The root of an opened document, released once read; an open failure as is.
 fn __jsonDecoded(opened) = match opened {
     Success { value } => __jsonRelease(value, __jsonNode(value, 0, 0))
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
 }
 
 fn __jsonFinish(writer, value) = {
@@ -120,7 +120,7 @@ fn __jsonWriteMember(writer, member) = match member {
 }
 
 fn __jsonRelease(document, json) = match __jsonDecodeClose(document) {
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
     Success { value: _ } => Success { value: json }
 }
 
@@ -159,7 +159,7 @@ fn __jsonFirstNamed(members, name, found, index) = match found < 0 {
 
 fn __jsonNamedAt(members, name, index) = match listGet(members, index) {
     Success { value } => __jsonIndexIfNamed(value, name, index)
-    Failure { error: _ } => -1
+    Error { error: _ } => -1
 }
 
 fn __jsonIndexIfNamed(member, name, index) = match member {
@@ -171,7 +171,7 @@ fn __jsonIndexIfNamed(member, name, index) = match member {
 
 fn __jsonMemberAt(members, found, name) = match listGet(members, found) {
     Success { value } => __jsonMemberValue(value)
-    Failure { error: _ } => Failure { error: "jsonField: no member ${name}" }
+    Error { error: _ } => Error { error: "jsonField: no member ${name}" }
 }
 
 fn __jsonMemberValue(member) = match member {

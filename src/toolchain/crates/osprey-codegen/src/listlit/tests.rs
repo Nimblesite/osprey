@@ -51,7 +51,7 @@ fn abort_exit_releases_are_branchless_in_arc_and_omitted_in_gc() {
                   fn main() -> Unit = {\n\
                       let out = {\n\
                           handle Fail { fail c => \"f=${c}\" }\n\
-                          match try risky(1) { Success { value } => value Failure { error: _ } => \"e\" }\n\
+                          match try risky(1) { Success { value } => value Error { error: _ } => \"e\" }\n\
                       }\n\
                       print(out)\n\
                   }\n";

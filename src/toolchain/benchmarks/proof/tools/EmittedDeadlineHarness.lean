@@ -261,7 +261,7 @@ def runThunkBoxed (x commitRet : Int) : Option (Bool × Int × Int × Int × Nat
     return (false, n, -1, seen, liveHeap after)
   | _ => none
 
-/-- Run `@__fiber_deadline_N()`; return the Result tag (`2` = Failure). -/
+/-- Run `@__fiber_deadline_N()`; return the Result tag (`2` = Error). -/
 def runDeadlineFailure (fnIdx : Nat) : Option Int :=
   match runEmitted 8 fnIdx [] St.empty with
   | .ok (.ptr b 0, after) => cellInt after b 8

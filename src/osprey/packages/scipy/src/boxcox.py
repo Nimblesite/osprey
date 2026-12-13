@@ -25,7 +25,7 @@ def boxcox(x: float, lmbda: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -52,7 +52,7 @@ def inv_boxcox(x: float, lmbda: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

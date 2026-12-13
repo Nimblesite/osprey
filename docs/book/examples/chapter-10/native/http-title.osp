@@ -7,7 +7,7 @@ fn responseBody(response) = {
     if status == 200 {
         httpResponseBody(response)
     } else {
-        Failure { error: "HTTP ${status}" }
+        Error { error: "HTTP ${status}" }
     }
 }
 
@@ -16,26 +16,26 @@ fn consumeResponse(response) = {
     let released = httpResponseFree(response)
     match released {
         Success => body
-        Failure { error } => Failure { error: error }
+        Error { error } => Error { error: error }
     }
 }
 
 fn request(client) = match httpGetResponse(client, "/title.txt", "") {
     Success { value } => consumeResponse(value)
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
 }
 
 fn requestAndClose(client) = {
     let body = request(client)
     match httpCloseClient(client) {
         Success => body
-        Failure { error } => Failure { error: error }
+        Error { error } => Error { error: error }
     }
 }
 
 fn nativeTitle() = match httpCreateClient("http://127.0.0.1:18872", 2000) {
     Success { value } => requestAndClose(value)
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
 }
 
 fn fetch() = perform Web.title()

@@ -8,11 +8,11 @@ minAge () = 0
 maxAge () = 150
 
 rejectNonNumber : Unit -> Result int string
-rejectNonNumber () = Failure(error = "not a number")
+rejectNonNumber () = Error(error = "not a number")
 rejectNegative : Unit -> Result int string
-rejectNegative () = Failure(error = "age must be non-negative")
+rejectNegative () = Error(error = "age must be non-negative")
 rejectTooLarge : Unit -> Result int string
-rejectTooLarge () = Failure(error = "age unrealistically large")
+rejectTooLarge () = Error(error = "age unrealistically large")
 acceptAge : int -> Result int string
 acceptAge n = Success(value = n)
 
@@ -27,17 +27,17 @@ checkAgeRange n =
 parseAge s =
     match parseInt s
         Success value => checkAgeRange value
-        Failure _message => rejectNonNumber ()
+        Error _message => rejectNonNumber ()
 
 validate s =
     match parseAge s
         Success value => print "input \"${s}\" -> accepted age ${value}"
-        Failure message => print "input \"${s}\" -> rejected: ${message}"
+        Error message => print "input \"${s}\" -> rejected: ${message}"
 
 inputAt i =
     match ["30", "-4", "999", "abc"][i]
         Success value => value
-        Failure _message => ""
+        Error _message => ""
 
 runAll (i, n) =
     match i < n
@@ -50,23 +50,23 @@ print "=== Validation Pipeline ==="
 topRun = try runAll (0, 4) ?: -999
 match parseAge "abc"
     Success _value => print "unexpected success"
-    Failure message =>
+    Error message =>
         match parseAge "999"
             Success _value2 => print "unexpected success"
-            Failure reason2 => print "threaded reasons = \"${message}\" / \"${reason2}\""
+            Error reason2 => print "threaded reasons = \"${message}\" / \"${reason2}\""
 print "=== Validation Pipeline Complete ==="
 
 (** Check the accepted payload of a validated age. *)
 accepts (s, expected) =
     match parseAge s
         Success value => value == expected
-        Failure _message => false
+        Error _message => false
 
 (** Check the exact rejection reason threaded through the pipeline. *)
 rejects (s, expected) =
     match parseAge s
         Success _value => false
-        Failure message => message == expected
+        Error message => message == expected
 
 (** Exercise parsing, both range branches, boundaries, and recursive driving. *)
 validationPipelineCase () =

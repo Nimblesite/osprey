@@ -2,5 +2,5 @@
 // stay on the host side of the boundary.
 fn main() = match toGpu(["a", "b"]) {
     Success { value } => Success { value: gpuLength(value) }
-    Failure { error: message } => Failure { error: message }
+    Error { error: message } => Error { error: message }
 }

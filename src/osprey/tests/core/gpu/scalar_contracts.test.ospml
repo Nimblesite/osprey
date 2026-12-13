@@ -78,10 +78,10 @@ gpuIeeeNaN (infinityBuffer, infinity, nanBuffer) =
                     ])))
 (** gpuOpError turns a refused GPU operation into the failed check that names it. *)
 gpuOpError message = check ("GPU operation", "success", toString message)
-(** [ERR-MODEL-GAPS-GPU] Kernel arithmetic faults return `Failure { error: ArithFault { kind } }` on host and device. *)
+(** [ERR-MODEL-GAPS-GPU] Kernel arithmetic faults return `Error { error: ArithFault { kind } }` on host and device. *)
 gpuFaulted (outcome, kind) = match outcome
     Success _ => false
-    Failure error => error.kind == kind
+    Error error => error.kind == kind
 gpuFloatZeroCase () =
     match toGpu ([1.0, 0.0, -1.0])
         Success input =>
@@ -89,7 +89,7 @@ gpuFloatZeroCase () =
                 gpuFaulted (gpuMap(input, divideZero), DivideByZero),
                 gpuFaulted (gpuMap(input, remainderZero), RemainderByZero)
             ]
-        Failure message => gpuOpError message
+        Error message => gpuOpError message
 
 testGpuCases [
     { name = "host GPU arithmetic preserves IEEE non-finite values", work = gpuIeeeCase },
@@ -109,9 +109,9 @@ gpuAbsoluteCase () =
                                 gpuFaulted (gpuMap(value, abs), Overflow),
                                 gpuSatisfies(toGpu([-3, 4]), \safe => gpuSatisfies(gpuMap(safe, abs), \integers => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
                             ]
-                        Failure message => gpuOpError message
-                Failure message => gpuOpError message
-        Failure message => gpuOpError message
+                        Error message => gpuOpError message
+                Error message => gpuOpError message
+        Error message => gpuOpError message
 testGpu ("host GPU abs callbacks retain numeric types and recovery", gpuAbsoluteCase)
 (** Shared element probes: per-width bit words behind one shape. *)
 gpuWordMatches (values, at, word, toBits) = gpuSatisfies(gpuGet(values, at), \x => toBits(x) == word)

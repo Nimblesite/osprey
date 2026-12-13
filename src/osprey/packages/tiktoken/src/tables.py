@@ -27,7 +27,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -48,7 +48,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -69,7 +69,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output

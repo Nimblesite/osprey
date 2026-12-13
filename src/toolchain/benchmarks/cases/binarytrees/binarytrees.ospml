@@ -14,5 +14,5 @@ check t = match t
 main () =
     rendered = match try (range 0 1200 |> fold 0 (\(acc, _) => acc + check (make 13)))
         Success value => "${value}"
-        Failure error => "arithmetic fault ${error.kind}"
+        Error error => "arithmetic fault ${error.kind}"
     print rendered

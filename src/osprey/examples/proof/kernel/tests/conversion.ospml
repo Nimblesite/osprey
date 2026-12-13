@@ -72,4 +72,4 @@ module ConversionTests
         failure to render never reads as a pass. *)
     outcome (context, term, expected) = match Infer::check (Environment::empty (), context, term, expected)
         Success _ => "accepted"
-        Failure message => message
+        Error message => message

@@ -80,9 +80,9 @@ module Numeric
         a partial application or a non-numeral never allocates the pinned
         expected trees. *)
     numerals (env, left, right, operation) = match numeral (env, left)
-        Failure _ => NoNumericRule
+        Error _ => NoNumericRule
         Success first => match numeral (env, right)
-            Failure _ => NoNumericRule
+            Error _ => NoNumericRule
             Success second => guarded (env, first, second, operation)
 
     (** Peel constructor successors and transparent wrappers while retaining
@@ -94,7 +94,7 @@ module Numeric
         _ => view (env, Terms::spine (Reduce::whnf (env, term)), count)
 
     // What every branch answers when the term is no numeral.
-    notANumeral = Failure(error = "not a numeral")
+    notANumeral = Error(error = "not a numeral")
 
     view (env, spine, count) = match spine.spineHead
         Const name levels => headView (env, name, levels, spine.spineArgs, count)
@@ -109,7 +109,7 @@ module Numeric
         true => succLiteral (env, listGet (args, 0), count)
 
     succLiteral (env, found, count) = match found
-        Failure _ => notANumeral
+        Error _ => notANumeral
         Success value => decoded (env, value, Naturals::succ count)
 
     (** Literal limbs must be the one canonical spelling `Infer` types
@@ -117,7 +117,7 @@ module Numeric
         path and can never gain canonical arithmetic. *)
     canonicalLimbs (value, count) = match Naturals::canonical value
         true => Success(value = Naturals::add (value, count))
-        false => Failure(error = "not a canonical natural literal")
+        false => Error(error = "not a canonical natural literal")
 
     (** Checked arithmetic only after the structural guard: a forged or
         partial environment keeps the ordinary reduction and never receives
@@ -144,7 +144,7 @@ module Numeric
     computed (pinned, compute) = match pinned
         false => NoNumericRule
         true => match compute ()
-            Failure _ => NoNumericRule
+            Error _ => NoNumericRule
             Success value => NumericReduced (NatLit value)
 
     pinnedAll (env, expected) = foldList (expected, true, \(ok, one) => ok && declared (env, one))
@@ -156,5 +156,5 @@ module Numeric
     (** Whether `env` holds `expected` exactly: the same name, universe parameters,
         type and body, binder names aside; false when it is absent. *)
     export declared (env, expected) = match Environment::find (env, expected.name)
-        Failure _ => false
+        Error _ => false
         Success actual => actual.name == expected.name && DeclarationBodies::sameNames (actual.params, expected.params) && Terms::equal (actual.ty, expected.ty) && DeclarationBodies::equal (actual.body, expected.body)

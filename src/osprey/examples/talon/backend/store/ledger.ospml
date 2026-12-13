@@ -103,13 +103,13 @@ module Ledger
 
     export openSession : DaemonToken -> Ptr -> Result<Session, string>
     openSession daemon db = match Channel 64
-        Failure message =>
+        Error message =>
             _closed = Sqlite::shutdown db
-            Failure(error = message)
+            Error(error = message)
         Success inbox => match Channel 1
-            Failure message =>
+            Error message =>
                 _closed = Sqlite::shutdown db
-                Failure(error = message)
+                Error(error = message)
             Success closeReply =>
                 worker = spawnDaemon (daemon) (dbLoop db inbox closeReply)
                 Success(value = Session(db = db, inbox = inbox, closeReply = closeReply, worker = worker))
@@ -136,7 +136,7 @@ module Ledger
         _ => storageTimeout ()
 
     ask (inbox, makeReq, extract, fallback) = match Channel 1
-        Failure _ => fallback
+        Error _ => fallback
         Success reply => select
             send inbox (makeReq reply) => select
                 answer = recv reply => extract answer

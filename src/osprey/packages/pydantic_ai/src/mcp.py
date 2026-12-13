@@ -320,7 +320,7 @@ def encode_line(message) -> str:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -389,7 +389,7 @@ def read_message(text) -> Incoming:
     match J.decode(trim(text)):
         case Success(value=value):
             return read_value(value)
-        case Failure(error=message):
+        case Error(error=message):
             return Malformed(reason=f"not JSON: {message}")
 
 
@@ -417,7 +417,7 @@ def read_call(value, method):
     match id_of(value):
         case Success(value=id):
             return ServerRequest(id=id, method=method, params=params)
-        case Failure:
+        case Error:
             return ServerNotification(method=method, params=params)
 
 
@@ -434,7 +434,7 @@ def respond(value, result):
     match id_of(value):
         case Success(value=id):
             return ResponseOk(id=id, result=result)
-        case Failure(error=reason):
+        case Error(error=reason):
             return Malformed(reason=reason)
 
 
@@ -442,7 +442,7 @@ def read_error(value, error):
     match id_of(value):
         case Success(value=id):
             return error_response(id, error)
-        case Failure(error=reason):
+        case Error(error=reason):
             return Malformed(reason=reason)
 
 
@@ -463,7 +463,7 @@ def id_of(value):
         case JsonString():
             return Success(value=id)
         case _:
-            return Failure(error="id must be a string or a number")
+            return Error(error="id must be a string or a number")
 
 
 class LineBuffer:
@@ -494,7 +494,7 @@ def lines_of(buffer, chunk) -> Lines:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -504,7 +504,7 @@ def lines_of(buffer, chunk) -> Lines:
     match split(buffer.pending + chunk, "\n"):
         case Success(value=pieces):
             return Lines(lines=mapList(first_items(pieces, len(pieces) - 1), without_cr), buffer=LineBuffer(pending=unwrap_or(listGet(pieces, len(pieces) - 1), "")))
-        case Failure:
+        case Error:
             return Lines(lines=[], buffer=LineBuffer(pending=buffer.pending + chunk))
 
 
@@ -535,7 +535,7 @@ def request_headers(session_id, extra) -> str:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -576,7 +576,7 @@ def reply_messages(content_type, body) -> list[Incoming]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -633,7 +633,7 @@ def line_pieces(text):
     match split(text, "\n"):
         case Success(value=pieces):
             return mapList(pieces, without_cr)
-        case Failure:
+        case Error:
             return [text]
 
 
@@ -656,17 +656,17 @@ def tool_of(json) -> Result[Tool, str]:
     match Mcp.tool_of(entry):
         case Success(value=tool):
             print(f"{tool.name} {tool.description} {JsonUtil.encode(tool.input_schema)}")
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error {message}")
     match Mcp.tool_of(unwrap_or(JsonUtil.decode('{"name":"","inputSchema":{}}'), JsonNull())):
         case Success(value=tool):
             print(f"{tool.name}")
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error {message}")
     match Mcp.tool_of(unwrap_or(JsonUtil.decode('{"name":"x"}'), JsonNull())):
         case Success(value=tool):
             print(f"{tool.name}")
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error {message}")
     ```
     ```output
@@ -678,13 +678,13 @@ def tool_of(json) -> Result[Tool, str]:
     name = J.text_at(json, "name", "")
     schema = J.object_at(json, "inputSchema")
     if name == "":
-        return Failure(error="a tool needs a name")
+        return Error(error="a tool needs a name")
     else:
         match schema:
             case JsonObject():
                 return Success(value=Tool(name=name, description=J.text_at(json, "description", ""), input_schema=schema))
             case _:
-                return Failure(error=f"tool '{name}' needs an inputSchema object")
+                return Error(error=f"tool '{name}' needs an inputSchema object")
 
 
 class ToolList:
@@ -717,7 +717,7 @@ def tool_entry(listing, entry) -> ToolList:
     match tool_of(entry):
         case Success(value=tool):
             return ToolList(tools=listAppend(listing.tools, tool), next_cursor=listing.next_cursor, problems=listing.problems)
-        case Failure(error=message):
+        case Error(error=message):
             return ToolList(tools=listing.tools, next_cursor=listing.next_cursor, problems=listAppend(listing.problems, message))
 
 
@@ -740,11 +740,11 @@ def call_result(name, json) -> Result[str, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(3)|Success({"a":1})|Success([image: image/png, 3 bytes])|Failure(Tool 'add' returned an error)
+    Success(3)|Success({"a":1})|Success([image: image/png, 3 bytes])|Error(Tool 'add' returned an error)
     ```
     """
     structured = J.object_at(json, "structuredContent")
@@ -753,9 +753,9 @@ def call_result(name, json) -> Result[str, str]:
     if not failed:
         return Success(value=mapped_result(structured, parts, failed))
     elif J.is_null(structured) and len(parts) == 0:
-        return Failure(error=f"Tool '{name}' returned an error")
+        return Error(error=f"Tool '{name}' returned an error")
     else:
-        return Failure(error=mapped_result(structured, parts, failed))
+        return Error(error=mapped_result(structured, parts, failed))
 
 
 def mapped_result(structured, parts, failed):
@@ -805,7 +805,7 @@ def text_block(text):
         match J.decode(text):
             case Success(value=value):
                 return J.encode(value)
-            case Failure:
+            case Error:
                 return text
     else:
         return text
@@ -852,7 +852,7 @@ def tool_definition_of(prefix, tool) -> Tools.ToolDefinition:
         case Success(value=tool):
             definition = Mcp.tool_definition_of("fs", tool)
             print(f"{definition.name} {definition.description} {definition.strict} {JsonUtil.encode(definition.parameters_json_schema)}")
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error {message}")
     ```
     ```output
@@ -875,7 +875,7 @@ def original_tool_name(prefix, name) -> str:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -936,7 +936,7 @@ def parse_config(text, environment) -> ConfigLoad:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -949,7 +949,7 @@ def parse_config(text, environment) -> ConfigLoad:
     match J.decode(text):
         case Success(value=value):
             return servers_of(value, environment)
-        case Failure(error=message):
+        case Error(error=message):
             return ConfigLoad(servers=[], problems=[f"not valid JSON: {message}"])
 
 
@@ -975,7 +975,7 @@ def expand_entry(acc, environment, name, value):
     match expand_value(value, environment):
         case Success(value=expanded):
             return server_of(acc, name, expanded)
-        case Failure(error=message):
+        case Error(error=message):
             return problem(acc, f"MCP server config '{name}': {message}")
 
 
@@ -1001,7 +1001,7 @@ def is_string(value, name):
                     return True
                 case _:
                     return False
-        case Failure(error=_m):
+        case Error(error=_m):
             return False
 
 
@@ -1060,7 +1060,7 @@ def merge_configs(global_servers, project_servers) -> list[MCPServerConfig]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -1135,8 +1135,8 @@ def expand_member(member, environment):
     match expand_value(J.member_value(member), environment):
         case Success(value=value):
             return Success(value=JsonMember(J.member_name(member), value))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def expand_items(items, environment):
@@ -1145,7 +1145,7 @@ def expand_items(items, environment):
 
 def expand_text(text, environment):
     match indexOf(text, "${"):
-        case Failure:
+        case Error:
             return Success(value=text)
         case Success(value=start):
             return expand_at(text, start, environment)
@@ -1154,7 +1154,7 @@ def expand_text(text, environment):
 def expand_at(text, start, environment):
     rest = drop(text, start + 2)
     match indexOf(rest, "}"):
-        case Failure:
+        case Error:
             return Success(value=text)
         case Success(value=end):
             return expand_rest(text, start, take(rest, end), drop(rest, end + 1), environment)
@@ -1166,10 +1166,10 @@ def expand_rest(text, start, inner, tail, environment):
             match expand_text(tail, environment):
                 case Success(value=expanded):
                     return Success(value=take(text, start) + replacement + expanded)
-                case Failure(error=message):
-                    return Failure(error=message)
-        case Failure(error=message):
-            return Failure(error=message)
+                case Error(error=message):
+                    return Error(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def expand_reference(inner, environment):
@@ -1184,7 +1184,7 @@ def expand_reference(inner, environment):
 
 def reference_of(inner):
     match indexOf(inner, ":"):
-        case Failure:
+        case Error:
             return Variable(name=inner) if inner != "" else Kept(inner=inner)
         case Success(value=at):
             return defaulted(inner, at)
@@ -1201,5 +1201,5 @@ def required(environment, name) -> Result[str, str]:
     match mapGet(environment, name):
         case Success(value=value):
             return Success(value=value)
-        case Failure:
-            return Failure(error=f"Environment variable ${{{name}}} is not defined")
+        case Error:
+            return Error(error=f"Environment variable ${{{name}}} is not defined")

@@ -55,7 +55,7 @@ builtinFoldCase () =
         gpuValueIs(upper, 1, 0, 9223372036854775807)
     ])))
 kernelFaulted (outcome, kind) = match outcome
-    Failure error => error.kind == kind
+    Error error => error.kind == kind
     Success _ => false
 builtinPolicyCase () =
     withBuffer(toGpu ([-9223372036854775808, -4, 5]), \uploaded10 =>
@@ -72,7 +72,7 @@ testGpuCases [
 ]
 recoverDivision (left, right) = match try intDiv left right
     Success value => value
-    Failure error => match error.kind
+    Error error => match error.kind
         Overflow => match left == -9223372036854775808 && right == -1
             true => 41
             false => -1
@@ -85,7 +85,7 @@ divisionOrder (numerators, denominators, kind, first, second) =
         expectTrue (kernelFaulted (gpuZipWith (left, right, intDiv), kind))
         match try gpuZipWith (left, right, intDiv)
             Success value => expectTrue (kernelFaulted (value, kind))
-            Failure _ => expectTrue false
+            Error _ => expectTrue false
         withBuffer(gpuZipWith (left, right, recoverDivision), \values => checkAll "local division recovery keeps the exact lanes" [
             gpuLength values == 3, gpuValueIs(values, 0, 0, first),
             gpuValueIs(values, 1, 0, second), gpuValueIs(values, 2, 0, 4)

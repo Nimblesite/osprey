@@ -1,7 +1,7 @@
 //! End-to-end pins for [ERR-MODEL-GAPS-GPU], [GPU-KERNEL-FAILURE], and
 //! [ARITH-DEVICE-RECOVERY]: combinator backend aborts cross `try` untouched,
 //! run `finally` cleanup once, never fall back to host, and leak zero objects;
-//! kernel `Arith` faults return `Success(Failure(ArithFault))` with identical
+//! kernel `Arith` faults return `Success(Error(ArithFault))` with identical
 //! lowest-index kind ordering and local recovery on host and device.
 
 use super::{device, program, run_with_memory, ARC_CLEAN};
@@ -10,15 +10,15 @@ const GPU_DECLINED: &str = "@osprey_gpu_declined";
 
 const BACKEND_ABORT_DEFAULT: &str = r#"
 fn selectBackend(work) = {
-    handle GpuBackend { fail fault => Failure { error: fault } }
+    handle GpuBackend { fail fault => Error { error: fault } }
     match try { work() } finally { print("cleanup") } {
         Success { value } => Success { value: value }
-        Failure { error } => Success { value: "arith:${error.kind}" }
+        Error { error } => Success { value: "arith:${error.kind}" }
     }
 }
 fn describe(res) = match res {
     Success { value } => "ok:${value}"
-    Failure { error: GpuBackendFault { operation, message } } => "backend:${operation}:${message}"
+    Error { error: GpuBackendFault { operation, message } } => "backend:${operation}:${message}"
 }
 fn main() = {
     let label = "tag"
@@ -27,14 +27,14 @@ fn main() = {
         Success { value: xs } => {
             print(describe(selectBackend(fn() => match gpuMap(xs, hostOnly) {
                 Success { value: ys } => "${gpuGet(ys, 0) ?: -1},${gpuGet(ys, 1) ?: -1}"
-                Failure { error } => "kernel:${error.kind}"
+                Error { error } => "kernel:${error.kind}"
             })))
             print(describe(selectBackend(fn() => match gpuMap(xs, fn(v) => wrapAdd(v, 1)) {
                 Success { value: ys } => "${gpuGet(ys, 0) ?: -1},${gpuGet(ys, 1) ?: -1}"
-                Failure { error } => "kernel:${error.kind}"
+                Error { error } => "kernel:${error.kind}"
             })))
         }
-        Failure { error: msg } => print("upload:${msg}")
+        Error { error: msg } => print("upload:${msg}")
     }
 }
 "#;
@@ -42,7 +42,7 @@ fn main() = {
 const BACKEND_ABORT_ML: &str = r#"
 selectBackend work =
     handle GpuBackend
-        fail fault => Failure(error = fault)
+        fail fault => Error(error = fault)
     res =
         try
             work ()
@@ -50,13 +50,13 @@ selectBackend work =
             print "cleanup"
     match res
         Success value => Success(value = "${value}")
-        Failure error => Success(value = "arith:${error.kind}")
+        Error error => Success(value = "arith:${error.kind}")
 describe res = match res
     Success value => "ok:${value}"
-    Failure (GpuBackendFault(operation = operation, message = message)) => "backend:${operation}:${message}"
+    Error (GpuBackendFault(operation = operation, message = message)) => "backend:${operation}:${message}"
 formatOut res = match res
     Success ys => "${gpuGet (ys, 0) ?: -1},${gpuGet (ys, 1) ?: -1}"
-    Failure error => "kernel:${error.kind}"
+    Error error => "kernel:${error.kind}"
 main () =
     label = "tag"
     hostOnly = \v => match label == "tag"
@@ -68,7 +68,7 @@ main () =
             print a
             b = describe (selectBackend (\() => formatOut (gpuMap (xs, \v => wrapAdd (v, 1)))))
             print b
-        Failure msg => print "upload:${msg}"
+        Error msg => print "upload:${msg}"
 "#;
 
 const KERNEL_FAULT_ORDER_DEFAULT: &str = r#"
@@ -78,7 +78,7 @@ fn lane(x) = match x == 0 {
 }
 fn recover(x) = match try intDiv(12, x) {
     Success { value } => value
-    Failure { error } => match error.kind {
+    Error { error } => match error.kind {
         DivideByZero => 100
         Overflow => 200
         RemainderByZero => 300
@@ -89,13 +89,13 @@ fn runOrder(xs) = {
     let outer = try match toGpu(xs) {
         Success { value: buf } => match gpuMap(buf, lane) {
             Success { value: _ } => "inner-ok"
-            Failure { error } => "inner-${error.kind}"
+            Error { error } => "inner-${error.kind}"
         }
-        Failure { error: msg } => "upload:${msg}"
+        Error { error: msg } => "upload:${msg}"
     }
     match outer {
         Success { value } => "outer-ok:${value}"
-        Failure { error } => "outer-err:${error.kind}"
+        Error { error } => "outer-err:${error.kind}"
     }
 }
 fn main() = {
@@ -106,11 +106,11 @@ fn main() = {
         Success { value: buf } => match gpuMap(buf, recover) {
             Success { value: out } => match fromGpu(out) {
                 Success { value: vs } => print(join(mapList(vs, toString), ","))
-                Failure { error: msg } => print("read:${msg}")
+                Error { error: msg } => print("read:${msg}")
             }
-            Failure { error } => print("rec:${error.kind}")
+            Error { error } => print("rec:${error.kind}")
         }
-        Failure { error: msg } => print("up:${msg}")
+        Error { error: msg } => print("up:${msg}")
     }
 }
 "#;
@@ -121,7 +121,7 @@ lane x = match x == 0
     false => x * 9223372036854775807
 recover x = match try (intDiv (12, x))
     Success value => value
-    Failure error => match error.kind
+    Error error => match error.kind
         DivideByZero => 100
         Overflow => 200
         RemainderByZero => 300
@@ -132,11 +132,11 @@ runOrder xs =
         match toGpu xs
             Success buf => match gpuMap (buf, lane)
                 Success _ => "inner-ok"
-                Failure error => "inner-${error.kind}"
-            Failure msg => "upload:${msg}"
+                Error error => "inner-${error.kind}"
+            Error msg => "upload:${msg}"
     match outer
         Success value => "outer-ok:${value}"
-        Failure error => "outer-err:${error.kind}"
+        Error error => "outer-err:${error.kind}"
 main () =
     print (runOrder [0, 2])
     print (runOrder [2, 0])
@@ -146,9 +146,9 @@ main () =
         Success buf => match gpuMap (buf, recover)
             Success out => match fromGpu out
                 Success vs => print (join (mapList (vs, toString), ","))
-                Failure msg => print "read:${msg}"
-            Failure error => print "rec:${error.kind}"
-        Failure msg => print "up:${msg}"
+                Error msg => print "read:${msg}"
+            Error error => print "rec:${error.kind}"
+        Error msg => print "up:${msg}"
 "#;
 
 fn check_backend_abort_lines(ext: &str, backend: &str, memory: &str, stdout: &str) {
@@ -278,7 +278,7 @@ fn abort_handler_frame_exit_preserves_arc_and_rejects_ownership_uaf() {
     );
     std::fs::remove_file(path).expect("remove borrow fixture");
 
-    let uaf_src = "fn selectEscaping(work) = {\n    handle GpuBackend { fail fault => Failure { error: fault } }\n    let res = try { work() } finally { print(\"cleanup\") }\n    match res {\n        Success { value } => Success { value: value }\n        Failure { error } => Success { value: \"arith:${error.kind}\" }\n    }\n}\nfn main() = match selectEscaping(fn() => \"${11},${12}\") {\n    Success { value } => print(\"ok:${value}\")\n    Failure { error } => print(error.operation)\n}\n";
+    let uaf_src = "fn selectEscaping(work) = {\n    handle GpuBackend { fail fault => Error { error: fault } }\n    let res = try { work() } finally { print(\"cleanup\") }\n    match res {\n        Success { value } => Success { value: value }\n        Error { error } => Success { value: \"arith:${error.kind}\" }\n    }\n}\nfn main() = match selectEscaping(fn() => \"${11},${12}\") {\n    Success { value } => print(\"ok:${value}\")\n    Error { error } => print(error.operation)\n}\n";
     let uaf_path = program("uaf_abort", "osp", uaf_src).expect("write uaf fixture");
     let (arc_code, arc_out, arc_err) = run_with_memory(&uaf_path, "host", "arc");
     assert_eq!(arc_code, Some(0), "arc uaf: {arc_err}");

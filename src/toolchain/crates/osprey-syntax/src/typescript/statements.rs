@@ -461,7 +461,7 @@ impl Lowerer<'_> {
 /// role for `Success`/`Error`, as Default's `Success(found)` does.
 fn variant_pattern(name: String, fields: Vec<(String, String)>) -> Pattern {
     if fields.is_empty() {
-        if name == "Failure" {
+        if name == "Error" {
             return Pattern::Constructor {
                 name,
                 fields: vec!["error".to_owned()],

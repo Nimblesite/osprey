@@ -16,4 +16,4 @@ main () =
         Success value =>
             _ = gpuMap (value, loud)
             0
-        Failure _ => 0
+        Error _ => 0

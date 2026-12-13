@@ -47,7 +47,7 @@ def run(prog, cps, n, start, endpos):
         match result:
             case Success(value=value):
                 return show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message if message != "" else "no match"
 
     def same(text):
@@ -62,12 +62,12 @@ def run(prog, cps, n, start, endpos):
                 short = described(run(prog, cps, 2, 0, 1), shown)
                 elsewhere = described(run(prog, cps, 2, 1, -1), shown)
                 print(f"{hit} | {short} | {elsewhere}")
-            case Failure(error=message):
+            case Error(error=message):
                 print(message)
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -135,7 +135,7 @@ def guarded_step(prog, cps, n, acc_op, endpos, pc, pos, saves, frames, lastindex
 def backtrack(prog, cps, n, acc_op, endpos, frames):
     """Resume the most recent alternative, or fail when none remain."""
     if len(frames) == 0:
-        return Failure(error="")
+        return Error(error="")
     else:
         f = unwrap_or(listGet(frames, len(frames) - 1), Frame(pc=0, pos=0, saves=[], lastindex=0))
         return step(prog, cps, n, acc_op, endpos, f.pc, f.pos, f.saves, drop_last(frames), f.lastindex)
@@ -265,7 +265,7 @@ def fail_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, saves, frames, la
     match sub:
         case Success():
             return backtrack(prog, cps, n, acc_op, endpos, frames)
-        case Failure:
+        case Error:
             return step(prog, cps, n, acc_op, endpos, pc + 1, pos, saves, frames, lastindex)
 
 
@@ -275,7 +275,7 @@ def pass_assertion(sub, prog, cps, n, acc_op, endpos, pc, pos, frames):
     match sub:
         case Success(value=value):
             return step(prog, cps, n, acc_op, endpos, pc + 1, pos, value.saves, frames, value.lastindex)
-        case Failure:
+        case Error:
             return backtrack(prog, cps, n, acc_op, endpos, frames)
 
 

@@ -1006,5 +1006,5 @@ arithmeticFiberJob (maximum, zero) =
     "${wrapped}:${quotient}:${remainder}"
 arithmeticFiberRoundTrip () =
     answer = await (spawn (arithmeticFiberJob (9223372036854775807, 0)))
-    check "fiber fault results" "Failure({ kind: Overflow }):Failure({ kind: DivideByZero }):Failure({ kind: RemainderByZero })" answer
+    check "fiber fault results" "Error({ kind: Overflow }):Error({ kind: DivideByZero }):Error({ kind: RemainderByZero })" answer
 test "arithmetic faults serialize payloads and substitute fiber values" arithmeticFiberRoundTrip

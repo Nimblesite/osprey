@@ -10,12 +10,12 @@ effect Boom {
 
 fn countResult(res: Result<List<string>, ArithFault>) = match res {
     Success { value } => length(value)
-    Failure { error: _ } => 1
+    Error { error: _ } => 1
 }
 
 fn countStrResult(res: Result<string, ArithFault>) = match res {
     Success { value } => length(value)
-    Failure { error: _ } => 1
+    Error { error: _ } => 1
 }
 
 fn runMapAbort(i: int) = countResult(try mapList(["a", "b", "c", "d", "e"], fn(s) => match s == "d" {
@@ -53,7 +53,7 @@ fn runNestedTryMap(i: int) = mapList(["x", "y", "z"], fn(outer) => {
     })
     match inner {
         Success { value } => toString(length(value))
-        Failure { error: _ } => "ok_${outer}_${i}"
+        Error { error: _ } => "ok_${outer}_${i}"
     }
 })
 

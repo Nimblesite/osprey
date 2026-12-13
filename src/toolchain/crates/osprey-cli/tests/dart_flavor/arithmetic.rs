@@ -40,10 +40,10 @@ inf\n\
 -inf\n\
 nan\n\
 2.5\n\
-Failure({ kind: DivideByZero })\n\
-Failure({ kind: Overflow })\n\
+Error({ kind: DivideByZero })\n\
+Error({ kind: Overflow })\n\
 Success(3)\n\
-Failure({ kind: RemainderByZero })\n\
+Error({ kind: RemainderByZero })\n\
 Success(1)\n";
 
 #[test]

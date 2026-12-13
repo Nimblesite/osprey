@@ -17,7 +17,7 @@ let entryWithoutEquals = "bad_entry_no_equals"
 ///     total, no allocation.
 fn findEq(seg, i) = match byteAt(seg, i) {
     Success { value } => stepEq(seg, i, value)
-    Failure { error: _ } => notFound()
+    Error { error: _ } => notFound()
 }
 fn stepEq(seg, i, b) = match b == eqByte() {
     true  => i
@@ -27,23 +27,23 @@ fn stepEq(seg, i, b) = match b == eqByte() {
 /// --- Parse one entry into a "key=value" report. The cursor scan locates '=';
 ///     a missing '=' becomes a Result Error carrying which entry was malformed.
 fn parsePair(seg) = match findEq(seg, 0) == notFound() {
-    true  => Failure { error: "no '=' in entry '${seg}'" }
+    true  => Error { error: "no '=' in entry '${seg}'" }
     false => buildPair(seg, findEq(seg, 0))
 }
 fn buildPair(seg, eq) = match substring(seg, 0, eq) {
     Success { value } => buildValue(value, seg, eq)
-    Failure { error: message } => Failure { error: message }
+    Error { error: message } => Error { error: message }
 }
 fn buildValue(k, seg, eq) =
     match substring(seg, (eq + 1) , length(seg)) {
         Success { value } => Success { value: "key='${k}' value='${value}'" }
-        Failure { error: message } => Failure { error: message }
+        Error { error: message } => Error { error: message }
     }
 
 /// --- Report a single parsed entry, exercising both Result arms.
 fn report(seg) = match parsePair(seg) {
     Success { value } => emit("  ${value}")
-    Failure { error: message } => emit("  ERROR: ${message}")
+    Error { error: message } => emit("  ERROR: ${message}")
 }
 fn emit(line) = {
     print(line)
@@ -54,11 +54,11 @@ fn emit(line) = {
 ///     indexOf to locate the next separator and drop to advance the cursor.
 fn processAll(rest) = match indexOf(rest, semi()) {
     Success { value } => peel(rest, value)
-    Failure { error: _ } => report(rest)
+    Error { error: _ } => report(rest)
 }
 fn peel(rest, sep) = match substring(rest, 0, sep) {
     Success { value } => advance(value, rest, sep)
-    Failure { error: message } => emit("  ERROR: ${message}")
+    Error { error: message } => emit("  ERROR: ${message}")
 }
 fn advance(seg, rest, sep) = {
     let _done = report(seg)
@@ -77,7 +77,7 @@ let _ = {
     let outcome = try {
         match parsePair(entryWithoutEquals) {
             Success { value } => print("  unexpected ${value}")
-            Failure { error: message } => print("  rejected: ${message}")
+            Error { error: message } => print("  rejected: ${message}")
         }
     }
     outcome ?: expectTrue(false)
@@ -93,13 +93,13 @@ print("findEq('bad_entry_no_equals') = ${badEq}\n=== parser complete ===")
 /// Confirms a successful pair carries the complete key/value rendering.
 fn pairMatches(seg, expected) = match parsePair(seg) {
     Success { value } => value == expected
-    Failure { error: _ } => false
+    Error { error: _ } => false
 }
 
 /// Confirms malformed input carries the entry-specific rejection reason.
 fn pairIsRejected(seg) = match parsePair(seg) {
     Success => false
-    Failure { error: message } => message == "no '=' in entry '${seg}'"
+    Error { error: message } => message == "no '=' in entry '${seg}'"
 }
 
 /// Exercises cursor discovery, both Result arms, and recursive reporting.

@@ -45,8 +45,8 @@ pub mod names {
     pub const RESULT: &str = "Result";
     /// `Result`'s ok-variant constructor (`Success { value }`).
     pub(crate) const SUCCESS: &str = "Success";
-    /// `Result`'s failure-variant constructor (`Failure { error }`).
-    pub const FAILURE: &str = "Failure";
+    /// `Result`'s error-variant constructor (`Error { error }`).
+    pub const ERROR: &str = "Error";
     /// The record a failed list read holds: `{ index, length }`
     /// ([BUILTIN-LIST-GET]).
     pub const INDEX_OUT_OF_BOUNDS: &str = "IndexOutOfBounds";

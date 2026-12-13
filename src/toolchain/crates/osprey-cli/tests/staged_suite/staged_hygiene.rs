@@ -186,7 +186,7 @@ let score = {
     }
     match decode() {
         Success { value } => value
-        Failure { error: message } => length(message)
+        Error { error: message } => length(message)
     }
 }
 print("${score}")

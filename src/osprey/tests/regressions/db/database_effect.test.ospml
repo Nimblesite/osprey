@@ -67,7 +67,7 @@ openReal path =
     opened = withCell (\cell => sqlite3_open path cell)
     match opened.rc
         0 => Success(value = opened.value)
-        _ => Failure(error = "open failed")
+        _ => Error(error = "open failed")
 
 execReal (db, sql) =
     nullptr = osprey_ffi_null ()
@@ -132,7 +132,7 @@ withMemoryDatabase work = withDatabase (\() => andThen (perform Database.open ":
 (** Reports an open failure, otherwise yields whatever the run produced. *)
 reportOpened result = match result
     Success value => value
-    Failure message => print "open ${message}"
+    Error message => print "open ${message}"
 
 databaseDemo () = reportOpened (withMemoryDatabase runApp)
 databaseDemo ()
@@ -164,7 +164,7 @@ observeDatabase db =
 (** Reports whether the real handler produced an observation instead of an error. *)
 databaseOpened result = match result
     Success => true
-    Failure _ => false
+    Error _ => false
 
 (** Verifies the Database capability performs a complete typed SQLite round trip. *)
 databaseEffectCase () =
@@ -177,7 +177,7 @@ databaseEffectCase () =
             structuralEquals (value.finishStatuses, [0, 0]),
             value.selectedName == "Grace"
         ])
-        Failure message => checkAll ("Database effect open result", [
+        Error message => checkAll ("Database effect open result", [
             databaseOpened result,
             message == ""
         ])

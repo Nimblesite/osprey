@@ -19,7 +19,7 @@ module NumericTests
 
     (** `result`'s value through `next`, or the refusal `label` names for its error. *)
     checkedOr (result, label, next) = match result
-        Failure message => check label "success" message
+        Error message => check label "success" message
         Success value => next value
     (** Runs the numeric-reduction cases once the canonical environment loads; the testing built-ins report the TAP lines. *)
     export run () = checkedOr (loaded "canonical-defs.ndjson", "canonical environment loads", runLoaded)
@@ -40,9 +40,9 @@ module NumericTests
     loaded (file) = match file
         "canonical-defs.ndjson" => exportedEmpty (Fixtures::numericPrefix ())
         "forged-ble-defs.ndjson" => match Fixtures::numericFalse ()
-            Failure message => Failure(error = message)
+            Error message => Error(error = message)
             Success text => exportedEmpty text
-        _ => Failure(error = "unknown numeric test fixture")
+        _ => Error(error = "unknown numeric test fixture")
 
     (** A nat literal with the given limbs, well formed or forged. *)
     limbs (values) = NatLit (Natural(naturalLimbs = values))
@@ -111,7 +111,7 @@ module NumericTests
     forgedProduct (_env, label, result) = forged (result, label, multiplied (small 2, small 3))
 
     productExpected (env, left, right, text) = match Naturals::parse text
-        Failure message => check "expected product parses" "success" message
+        Error message => check "expected product parses" "success" message
         Success expected => match Numeric::step (env, multiplied (left, right))
             NumericReduced actual => expect (Terms::equal (actual, NatLit expected), true)
             NoNumericRule => expect ("disabled", "a checked numeric multiplication")
@@ -133,14 +133,14 @@ module NumericTests
     (** `decl`'s definition body wrapped as `(fun f => body) f` and re-checked at its own type. *)
     betaReference (env, decl) = match decl.body
         Definition value => checkedBeta (env, decl, Terms::app (Terms::lam ("f", decl.ty, BVar 0), value))
-        _ => Failure(error = "the numeric reference is not a definition")
+        _ => Error(error = "the numeric reference is not a definition")
 
     checkedBeta (env, decl, value) = match Infer::check (env, [], value, decl.ty)
-        Failure message => Failure(error = message)
+        Error message => Error(error = message)
         Success _ => Success(value = replaced (env, decl(body = Definition value)))
 
     differentialResult (env, name, left, right, wrapped) = match wrapped
-        Failure message => check "the beta-equivalent reference type checks" "success" message
+        Error message => check "the beta-equivalent reference type checks" "success" message
         Success reference =>
             term = applyTwoAt (name, [], left, right)
             expect (outcome (reference, term), "disabled")
@@ -188,7 +188,7 @@ module NumericTests
 
     (** `apply` over the declaration `name`, or the lookup error unchanged. *)
     withDeclaration (env, name, apply) = match Environment::find (env, name)
-        Failure message => Failure(error = message)
+        Error message => Error(error = message)
         Success decl => apply decl
     mutated (env, name, body) = withDeclaration (env, name, \decl => Success(value = replaced (env, decl(body = body))))
     replaced (env, decl) = Environment::withPins (mapSet (env.decls, decl.name, decl), env.order)
@@ -206,9 +206,9 @@ module NumericTests
             "k" => mutated (env, decl.name, Recursor (elim(elimK = true)))
             "minors" => mutated (env, decl.name, Recursor (elim(elimMinors = 1)))
             _ => changedRule (env, decl.name, elim, kind, elim.elimRules)
-        _ => Failure(error = "missing recursor body")
+        _ => Error(error = "missing recursor body")
     changedRule (env, name, elim, kind, rules) = match rules
-        [] => Failure(error = "missing recursor rule")
+        [] => Error(error = "missing recursor rule")
         [first, ...rest] => match kind == "rhs"
             true => mutated (env, name, Recursor (elim(elimRules = listPrepend (rest, first(ruleRhs = Const "Nat.zero" [])))))
             false => mutated (env, name, Recursor (elim(elimRules = listPrepend (rest, first(ruleFields = 1)))))
@@ -263,7 +263,7 @@ module NumericTests
 
     (** The verdict `verdict` reads on the forged closure `fixture` exports, or why it did not load. *)
     forgedOutcome (fixture, verdict) = match exportedEmpty fixture
-        Failure message => "forged closure did not load: ${message}"
+        Error message => "forged closure did not load: ${message}"
         Success forged => verdict forged
     forgedEquality () = forgedOutcome (Fixtures::natEqualityForged (), \forged => outcome (forged, beq (small 7, small 7)))
     forgedPower () = forgedOutcome (Fixtures::natPowerForged (), \forged => outcome (forged, literalPower (2, 64)))
@@ -275,7 +275,7 @@ module NumericTests
 
     copyDecl (env, acc, name) = match Environment::find (env, name)
         Success decl => mapSet (acc, name, decl)
-        Failure _ => acc
+        Error _ => acc
 
     bigA () = limbs [854775809, 223372036, 9]
     bigB () = limbs [854775810, 223372036, 9]

@@ -31,7 +31,7 @@ def run(command):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -43,7 +43,7 @@ def run(command):
             code = awaitProcess(pid)
             cleanupProcess(pid)
             return code
-        case Failure:
+        case Error:
             return -1
 
 
@@ -62,7 +62,7 @@ def discover(seconds: int) -> list[Discovery.Device]:
     match attempt(lambda: print(found(discover(2)))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
 """

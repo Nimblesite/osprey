@@ -74,7 +74,7 @@ theorem blend_remainder : observe blend [3, 2, 1, 4] = success 1 := by kernel_rf
 /-- The remainder takes the sign of the dividend: `-7 % 6 = -1`. -/
 theorem blend_negative_remainder : observe blend [-3, 5, 1, -1] = success (-1) := by kernel_rfl
 
--- Rule 6: `?:` reads the value on Success and the fallback only on Failure; the block is freed.
+-- Rule 6: `?:` reads the value on Success and the fallback only on Error; the block is freed.
 theorem or_zero_success : answer PlannedIR.«blendOrZero» [2, 3, 4, 5] = some (3, 0) := by kernel_rfl
 theorem or_zero_failure : answer PlannedIR.«blendOrZero» [5, 1, 1, 5] = some (0, 0) := by kernel_rfl
 
@@ -99,7 +99,7 @@ theorem report_ledger (a b c d : Int) (r : St) (v : Val)
 
 /-! ### Rule 7: `type LoadError = Fault { fault: ArithFault } | Parse { at: int }` -/
 
-/-- The `LoadError` a `Failure` carries: its case and payload, and the live heap. -/
+/-- The `LoadError` a `Error` carries: its case and payload, and the live heap. -/
 def loadError (raw parts : Int) : Option (Option Val × Option Val × Nat) :=
   match runFn PlannedIR.module 16 PlannedIR.«load» [.int raw, .int parts] St.empty with
   | .ok (.ptr blk 0, after) => do
@@ -142,7 +142,7 @@ def stepsAt (n tick deadline : Int) : Option Int :=
 theorem collatz_two_before_deadline : stepsAt 2 0 10 = some 1 := by kernel_rfl
 theorem collatz_four_before_deadline : stepsAt 4 9 10 = some 2 := by kernel_rfl
 theorem collatz_one_is_done : stepsAt 1 9 10 = some 0 := by kernel_rfl
-/-- At the deadline the fiber stops and the awaiter gets `Failure`, not a hang. -/
+/-- At the deadline the fiber stops and the awaiter gets `Error`, not a hang. -/
 theorem collatz_at_deadline : stepsAt 7 10 10 = some (-1) := by kernel_rfl
 theorem collatz_past_deadline : stepsAt 7 11 10 = some (-1) := by kernel_rfl
 
@@ -172,7 +172,7 @@ def setsTag (entry : Block) (block : Block) (returned : Nat) : Bool :=
     | _ => false
   | _ => false
 
-/-- The expiry edge returns a block whose tag, at byte 8, is 1: `Failure`. -/
+/-- The expiry edge returns a block whose tag, at byte 8, is 1: `Error`. -/
 def exitsExpired (blocks : List Block) (entry : Block) (index : Nat) : Bool :=
   match blocks[index]? with
   | some block =>

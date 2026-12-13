@@ -32,5 +32,5 @@ def main():
     match attempt(run):
         case Success(_):
             pass
-        case Failure(_):
+        case Error(_):
             pass

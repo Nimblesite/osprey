@@ -82,7 +82,7 @@ fn checked_arith_attaches_arith_fault_and_types_failure_as_arith_fault() {
     assert_type_checks(
         "fn classify(a, b) -> string = match checkedAdd(a, b) {\n\
              Success { value } => toString(value)\n\
-             Failure { error } => match error.kind {\n\
+             Error { error } => match error.kind {\n\
                  Overflow => \"ovf\"\n\
                  DivideByZero => \"div0\"\n\
                  RemainderByZero => \"rem0\"\n\

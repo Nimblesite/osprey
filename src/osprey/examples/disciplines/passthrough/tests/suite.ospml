@@ -89,4 +89,4 @@ module Tests
 (** The suite's entry: every case once. *)
 main () = match try (Tests::run ())
     Success _ => expect true true
-    Failure error => expect (toString error.kind) ""
+    Error error => expect (toString error.kind) ""

@@ -102,8 +102,8 @@ def parse(tools, text):
     match feed(start(tools), text):
         case Success(value=step):
             return merged(step, finish(step.state))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def merged(step, finishing):
@@ -111,8 +111,8 @@ def merged(step, finishing):
     match finishing:
         case Success(value=last):
             return Success(value=Step(state=last.state, text=step.text + last.text, think=step.think + last.think, calls=listConcat(step.calls, last.calls)))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def feed(state, chunk):
@@ -125,7 +125,7 @@ def finish(state):
     if state.mode == "text":
         return Success(value=Step(state=update(state, buffer=""), text=state.buffer, think="", calls=[]))
     else:
-        return Failure(error=ToolSchema.violation("truncated", state.mode, f"the turn ended inside {state.mode}"))
+        return Error(error=ToolSchema.violation("truncated", state.mode, f"the turn ended inside {state.mode}"))
 
 
 # --- the turn scanner -----------------------------------------------------
@@ -241,7 +241,7 @@ def hold_or_expect(state, body, text, think, calls, tags):
     if foldList(tags, False, lambda found, tag: found or is_prefix(body, tag)):
         return holding(state, body, text, think, calls)
     else:
-        return Failure(error=ToolSchema.violation("format", "call", f"expected {join(tags, ' or ')}"))
+        return Error(error=ToolSchema.violation("format", "call", f"expected {join(tags, ' or ')}"))
 
 
 def entered(state, body, tag, stage, text, think, calls):
@@ -266,7 +266,7 @@ def read_before_gt(state, text, think, calls, next_state, unterminated):
     if at >= 0:
         return consume(next_state(state, body, at), text, think, calls)
     elif len(body) > MAX_NAME:
-        return Failure(error=ToolSchema.violation("format", "call", unterminated))
+        return Error(error=ToolSchema.violation("format", "call", unterminated))
     else:
         return holding(state, body, text, think, calls)
 
@@ -420,7 +420,7 @@ def coerced_member(declared, bound, raw):
     match ToolSchema.coerce(declared, raw.text):
         case Success(value=value):
             return Bound(members=listAppend(bound.members, JsonMember(raw.name, value)), error="")
-        case Failure(error=message):
+        case Error(error=message):
             return Bound(members=bound.members, error=reported(ToolSchema.violation_keyword(message), raw.name, message))
 
 
@@ -440,7 +440,7 @@ def verdict_call(name, arguments, verdict):
     match verdict:
         case Success(_accepted):
             return Call(name=name, arguments=arguments, error="")
-        case Failure(error=message):
+        case Error(error=message):
             return Call(name=name, arguments=JsonNull, error=verdict_error(message))
 
 
@@ -477,15 +477,15 @@ def error_field(message, name):
     match jsonDecode(message):
         case Success(value=document):
             return field_text(any_field(document, name))
-        case Failure(_rejected):
-            return Failure(error=ToolSchema.violation("tool_error", "", "not a tool error"))
+        case Error(_rejected):
+            return Error(error=ToolSchema.violation("tool_error", "", "not a tool error"))
 
 
 def any_field(document, name):
     match jsonField(document, name):
         case Success(value=field):
             return field
-        case Failure(_rejected):
+        case Error(_rejected):
             return JsonString("")
 
 

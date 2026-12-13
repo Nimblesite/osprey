@@ -68,7 +68,7 @@ def TestModel(custom_output_text, call_tools):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -99,7 +99,7 @@ def test_model(model_name, custom_output_text, call_tools, seed):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -120,7 +120,7 @@ def tools_to_call(call_tools, parameters):
         return Success(value=mapList(defs, lambda d: JsonString(d.name)))
     else:
         unknown = filterList(call_tools, lambda name: len(filterList(defs, lambda d: d.name == name)) == 0)
-        return Failure(error=f"TestModel was configured to call unknown tool '{unwrap_or(listGet(unknown, 0), "")}'.") if len(unknown) > 0 else Success(value=mapList(call_tools, lambda n: JsonString(n)))
+        return Error(error=f"TestModel was configured to call unknown tool '{unwrap_or(listGet(unknown, 0), "")}'.") if len(unknown) > 0 else Success(value=mapList(call_tools, lambda n: JsonString(n)))
 
 
 def schema_of(parameters, name):
@@ -128,7 +128,7 @@ def schema_of(parameters, name):
     match listGet(found, 0):
         case Success(value=d):
             return d.parameters_json_schema
-        case Failure(error=_m):
+        case Error(error=_m):
             return JsonNull()
 
 
@@ -245,7 +245,7 @@ def raw_request(model_name, custom_output_text, call_tools, seed, messages, para
                 returns = tool_returns(messages)
                 output = J.encode(J.obj(returns)) if len(returns) > 0 else "success (no tool calls)"
                 return E.Ok(value=M.model_response([M.TextPart(content=output)], model_name))
-        case Failure(error=message):
+        case Error(error=message):
             return E.Failed(error=E.UserError(message=message))
 
 
@@ -264,7 +264,7 @@ def gen_tool_args(schema, seed) -> Json:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

@@ -21,7 +21,7 @@ let sharedFault = parseInt("nope${toString(1)}")
 
 fn fileFault() = match sharedFault {
     Success { value } => "parsed${toString(value)}"
-    Failure { error: message } => "fault ${message}"
+    Error { error: message } => "fault ${message}"
 }
 
 /// A file-scope `mut` that a handler arm rewrites lives in a cell the entry
@@ -188,23 +188,23 @@ fn literals() = {
 /// An Error owns its message once and joins a Success without a copy; a
 /// variant with no fields is one static value.
 fn find(n) = match n {
-    0 => Failure { error: "no ${toString(n)}" }
+    0 => Error { error: "no ${toString(n)}" }
     _ => Success { value: n }
 }
 
 fn found(outcome) = match outcome {
     Success { value } => "found ${toString(value)}"
-    Failure { error: message } => "missing: ${message}"
+    Error { error: message } => "missing: ${message}"
 }
 
 fn divide(a, b) = match b {
-    0 => Failure { error: DivZero }
+    0 => Error { error: DivZero }
     _ => Success { value: wrapAdd(a, b) }
 }
 
 fn divided(outcome) = match outcome {
     Success { value } => "ok ${toString(value)}"
-    Failure { error: _ } => "bad"
+    Error { error: _ } => "bad"
 }
 
 fn renderErased(x: any) = toString(x)
@@ -280,11 +280,11 @@ fn reads() = {
     let ann = mapGet(scores, "ann1") ?: "none"
     let second = match listGet(boxes, 1) {
         Success { value } => value.text
-        Failure { error: _ } => "missing"
+        Error { error: _ } => "missing"
     }
     let gone = match listGet(boxes, 7) {
         Success { value } => value.text
-        Failure { error: _ } => "missing"
+        Error { error: _ } => "missing"
     }
     "reads ${ann} ${mapGet(scores, "zed") ?: "none"} ${second} ${gone} ${names[1] ?: "?"}"
 }
@@ -316,7 +316,7 @@ fn folded(n) = range(0, n) |> fold(List(), |acc, i| => listAppend(acc, "f${toStr
 /// success the Result holds no message.
 fn drawn(bound) = match randomBelow(bound) {
     Success { value } => value < bound ? "drawn" : "out of range"
-    Failure { error: message } => "refused: ${message}"
+    Error { error: message } => "refused: ${message}"
 }
 
 fn tally(n) = match n {
@@ -467,14 +467,14 @@ fn boxOf(foe: Foe) = {
 /// [MEM-OWNERSHIP-STATIC-PATHS]; one that is read again keeps it.
 fn missing(n) = match find(n) {
     Success { value } => "found${toString(value)}"
-    Failure { error: message } => message
+    Error { error: message } => message
 }
 
 fn missingKept(n) = {
     let outcome = find(n)
     let size = match outcome {
         Success { value } => value
-        Failure { error: message } => length(message)
+        Error { error: message } => length(message)
     }
     "${toString(size)}/${found(outcome)}"
 }
@@ -555,7 +555,7 @@ fn fallbacks(n) = {
     let other = mapGet(labels, "z") ?: "no${toString(n)}"
     let matched = match boxes[n] {
         Success { value } => value
-        Failure { error: _ } => Box { text: "built${toString(n)}" }
+        Error { error: _ } => Box { text: "built${toString(n)}" }
     }
     let either = boxes[9] ?: (boxes[1] ?: Box { text: "never" })
     let fromMade = [Box { text: "tmp${toString(n)}" }][0] ?: Box { text: "x" }
@@ -581,12 +581,12 @@ fn keeps(n) = {
 /// is read again is lent, and a fresh value is owned.
 fn vetted(box: Box, long) = match long {
     true => Success { value: box }
-    false => Failure { error: "short ${box.text}" }
+    false => Error { error: "short ${box.text}" }
 }
 
 fn verdictOf(outcome: Result<Box, string>) = match outcome {
     Success { value } => "ok ${value.text}"
-    Failure { error: message } => "err ${message}"
+    Error { error: message } => "err ${message}"
 }
 
 fn results(n) = {
@@ -594,7 +594,7 @@ fn results(n) = {
     let reason = "why${toString(n)}"
     let kept = Success { value: made }
     let fresh = Success { value: Box { text: "fresh${toString(n)}" } }
-    let failed: Result<Box, string> = Failure { error: reason }
+    let failed: Result<Box, string> = Error { error: reason }
     let fallback = failed ?: made
     "results ${verdictOf(kept)} ${verdictOf(fresh)} ${verdictOf(failed)} ${fallback.text} ${made.text}${reason} ${verdictOf(vetted(Box { text: "xyz${toString(n)}" }, true))} ${verdictOf(vetted(Box { text: "x" }, false))}"
 }

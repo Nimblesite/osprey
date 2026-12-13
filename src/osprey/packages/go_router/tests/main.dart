@@ -48,7 +48,7 @@ GoRouter _bookstoreRouter() {
 String _paramOr(Map<String, String> params, String key) {
   return switch (mapGet(params, key)) {
     Success(value: final v) => v,
-    Failure(error: _) => '<missing>',
+    Error(error: _) => '<missing>',
   };
 }
 
@@ -60,19 +60,19 @@ void main() {
   final r2 = r1.go(_popularPath).push('/books/popular/book/1').push('/authors/author/7');
   final resolvedBook = switch (r2.stateFor('/books/popular/book/1')) {
     Success(value: final s) => '${s.fullPath}:${_paramOr(s.pathParameters, 'bookId')}',
-    Failure(error: final e) => 'ERR:$e',
+    Error(error: final e) => 'ERR:$e',
   };
   final resolvedAuthor = switch (r2.stateFor('/authors/author/7')) {
     Success(value: final s) => '${s.fullPath}:${_paramOr(s.pathParameters, 'authorId')}',
-    Failure(error: final e) => 'ERR:$e',
+    Error(error: final e) => 'ERR:$e',
   };
   final missing = switch (r2.resolve('/does-not-exist')) {
     Success(value: _) => 'UNEXPECTED',
-    Failure(error: _) => '404',
+    Error(error: _) => '404',
   };
   final popped = switch (r2.pop()) {
     Success(value: final next) => next.currentLocation(),
-    Failure(error: final e) => 'ERR:$e',
+    Error(error: final e) => 'ERR:$e',
   };
   print('joined=$joined filled=$filled cur=${r2.currentLocation()} book=$resolvedBook author=$resolvedAuthor missing=$missing popped=$popped');
 }

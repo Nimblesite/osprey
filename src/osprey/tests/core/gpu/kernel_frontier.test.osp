@@ -67,7 +67,7 @@ fn builtinFoldCase() = {
     ]))))
 }
 fn kernelFaulted(outcome, kind) = match outcome {
-    Failure { error } => error.kind == kind
+    Error { error } => error.kind == kind
     Success { value: _ } => false
 }
 fn builtinPolicyCase() = {
@@ -86,7 +86,7 @@ testGpuCases([
 ])
 fn recoverDivision(left, right) = match try intDiv(left, right) {
     Success { value } => value
-    Failure { error } => match error.kind {
+    Error { error } => match error.kind {
         Overflow => left == -9223372036854775808 && right == -1 ? 41 : -1
         DivideByZero => left == 7 && right == 0 ? 42 : -1
         RemainderByZero => -1
@@ -97,7 +97,7 @@ fn divisionOrder(numerators, denominators, kind, first, second) = {
         expectTrue(kernelFaulted(gpuZipWith(left, right, intDiv), kind))
         match try gpuZipWith(left, right, intDiv) {
             Success { value } => expectTrue(kernelFaulted(value, kind))
-            Failure { error: _ } => expectTrue(false)
+            Error { error: _ } => expectTrue(false)
         }
         withBuffer(gpuZipWith(left, right, recoverDivision), fn(values) => checkAll("local division recovery keeps the exact lanes", [
             gpuLength(values) == 3, gpuValueIs(values, 0, 0, first),

@@ -22,7 +22,7 @@ Osprey's integer arithmetic was already checked: an overflow or a zero divisor r
 
 That was not a theoretical corner case. An audit of the repository's own Osprey code found 70 `Arith` handler arms returning a literal `0` or one of the operands. A language built to keep failure visible was letting checked arithmetic fail silently.
 
-{% figure "/assets/images/blog/error-model-probe-fakes-value.png", "Osprey Playground running probe_handler_fakes_value.osp, showing evenly=Success(0), by_zero=Failure({ kind: RemainderByZero }), and same=false.", "Live run of probe_handler_fakes_value.osp under the new sealed Arith model: a valid zero remainder and a zero divisor can no longer collapse to the same value." %}
+{% figure "/assets/images/blog/error-model-probe-fakes-value.png", "Osprey Playground running probe_handler_fakes_value.osp, showing evenly=Success(0), by_zero=Error({ kind: RemainderByZero }), and same=false.", "Live run of probe_handler_fakes_value.osp under the new sealed Arith model: a valid zero remainder and a zero divisor can no longer collapse to the same value." %}
 
 ## Canvassing thirteen designs and benchmarking every candidate
 
@@ -45,7 +45,7 @@ The fallback is now explicit at the call site where a reader can audit it, never
 
 ### Refuting a syntactic "lossy" marker with Lean
 
-One appealing candidate was a compiler marker flagging functions that silently discard errors. Workshopping real examples broke it from both sides: Lean counterexamples in `LossyCounterProofs.lean` proved that any eliminator `R T E -> T` whose success arm acts as the identity collapses failures onto valid outputs — and even a non-identity arm (`v + 1` vs `0`) still collapses `Failure` onto `Success(-1)` while slipping past an identity-shape check. Meanwhile, honest HTTP status mappers got flagged falsely. Deciding whether arbitrary code semantically loses an error reduces to a non-trivial semantic property, so Rice's theorem rules out a sound and complete syntactic checker.
+One appealing candidate was a compiler marker flagging functions that silently discard errors. Workshopping real examples broke it from both sides: Lean counterexamples in `LossyCounterProofs.lean` proved that any eliminator `R T E -> T` whose success arm acts as the identity collapses failures onto valid outputs — and even a non-identity arm (`v + 1` vs `0`) still collapses `Error` onto `Success(-1)` while slipping past an identity-shape check. Meanwhile, honest HTTP status mappers got flagged falsely. Deciding whether arbitrary code semantically loses an error reduces to a non-trivial semantic property, so Rice's theorem rules out a sound and complete syntactic checker.
 
 {% figure "/assets/images/blog/error-model-lossy-counterexample.png", "Lean 4 source of LossyCounterProofs.lean proving guarded_collapses, identity_eliminator_always_collapses, and nonidentity_eliminator_still_collapses, verified across 33 Osprey kernel replays.", "Formal counterexamples in LossyCounterProofs.lean that ruled out a syntactic lossy-error marker and established constructor-distinct separation instead." %}
 
@@ -65,10 +65,10 @@ Even after Draft 7 passed unanimous review, adversarial auditing of concrete cod
 2. **The deadline operand.** `spawn(deadline: 50ms)` used a duration literal Osprey does not have. Resolution: `d: int` is a millisecond budget evaluated once and stored as `satAdd(now, d)` against a monotonic clock.
 3. **The daemon token.** `spawnDaemon(token)` lacked a concrete type. Resolution: an opaque `DaemonToken` passed only to `main`, forwardable but unforgeable.
 4. **`try { } finally { }`.** A signed code example used this form before any grammar rule defined it. Resolution: explicit parser support desugaring directly to the sealed `Arith` handler's `finally` clause, with Default/ML parity proved in Lean.
-5. **Wildcards inside `Failure`.** Once a `match` inspects one case of a failure union, every reachable failure case must be named explicitly; discarding the whole `Failure` payload remains allowed.
-6. **GPU kernel faults.** An unreviewed patch had added a separate `GpuKernelError` type. The review reverted it even though it compiled cleanly: a device arithmetic fault returns `Failure` carrying `ArithFault` with the exact same lowest-index fault as host execution, while driver/OOM failures stay a separate `GpuBackend` abort.
+5. **Wildcards inside `Error`.** Once a `match` inspects one case of a failure union, every reachable failure case must be named explicitly; discarding the whole `Error` payload remains allowed.
+6. **GPU kernel faults.** An unreviewed patch had added a separate `GpuKernelError` type. The review reverted it even though it compiled cleanly: a device arithmetic fault returns `Error` carrying `ArithFault` with the exact same lowest-index fault as host execution, while driver/OOM failures stay a separate `GpuBackend` abort.
 
-A proof that still passes when the implementation breaks proves nothing. Every rule and gap fix therefore shipped with **deliberately broken mutants** — such as letting `try` swallow `DeadlineExceeded`, allowing a wildcard beside a named `Failure` case, or running `finally` twice — that the proof kernel must reject. All **526 theorems** replay inside Osprey's own proof kernel across tracing GC, Perceus ARC, and WebAssembly (**1,578 replays**), rejecting all **78 mutants** on every CI run.
+A proof that still passes when the implementation breaks proves nothing. Every rule and gap fix therefore shipped with **deliberately broken mutants** — such as letting `try` swallow `DeadlineExceeded`, allowing a wildcard beside a named `Error` case, or running `finally` twice — that the proof kernel must reject. All **526 theorems** replay inside Osprey's own proof kernel across tracing GC, Perceus ARC, and WebAssembly (**1,578 replays**), rejecting all **78 mutants** on every CI run.
 
 {% figure "/assets/images/blog/error-model-kernel-replay-mutants.png", "Terminal output of verify_osprey_kernel.sh passing 526 theorems across 1,578 GC, ARC, and WebAssembly kernel replays and rejecting 78 deliberate broken mutants in 53.8 seconds.", "Live verify_osprey_kernel.sh run: 20 Lean proof modules replayed across Osprey's GC, ARC, and WebAssembly kernels with 78 broken mutants rejected." %}
 

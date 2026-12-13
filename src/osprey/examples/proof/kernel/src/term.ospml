@@ -84,7 +84,7 @@ module Terms
     (** `next` applied to the value, or the error passed through. *)
     export upon (outcome, next) = match outcome
         Success value => next value
-        Failure message => Failure(error = message)
+        Error message => Error(error = message)
 
     (** `head` applied to `args`, first argument first. *)
     export apps (head, args) = foldList (args, head, \(applied, arg) => app (applied, arg))
@@ -200,7 +200,7 @@ module Terms
             true => BVar (satSub index count)
             false => match listGet (values, satSub index depth)
                 Success value => shift (value, 0, depth)
-                Failure _ => BVar (satSub index count)
+                Error _ => BVar (satSub index count)
 
     (** `term` with the universe parameters `params` replaced by `args`
         in every sort and every constant instantiation. *)

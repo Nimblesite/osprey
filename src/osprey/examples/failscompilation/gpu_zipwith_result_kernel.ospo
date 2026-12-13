@@ -6,6 +6,6 @@ fn main() = {
     match toGpu([1, 2]) {
         Success { value } => { let _ = gpuZipWith(value, value, fn(x, y) => checkedMul(x, y))
             0 }
-        Failure { error: _ } => 0
+        Error { error: _ } => 0
     }
 }

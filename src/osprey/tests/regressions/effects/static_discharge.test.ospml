@@ -63,7 +63,7 @@ partialValue =
 
 (** [PATTERN-OR-BODY] A staged operation reads the payload of either variant. *)
 stagedPair input = match input
-    Success n | Failure n => satAdd n (perform Pair.second ())
+    Success n | Error n => satAdd n (perform Pair.second ())
 
 firstOnly () =
     handle Pair
@@ -88,7 +88,7 @@ stagedValue =
             pairTotal ()
         installer = firstOnly ()
         left = stagedPair (Success(value = 3))
-        right = stagedPair (Failure(error = 9))
+        right = stagedPair (Error(error = 9))
         "${direct}|${helper}|${installer}|${left}|${right}"
     tried ?: ""
 

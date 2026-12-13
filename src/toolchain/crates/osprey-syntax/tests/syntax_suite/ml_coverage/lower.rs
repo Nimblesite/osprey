@@ -61,18 +61,18 @@ fn string_pattern_in_match_lowers_to_a_literal() {
 
 #[test]
 fn constructor_pattern_with_payload_fields_lowers() {
-    // `Success value` binds one payload field; `Failure error` another;
-    // `Failure _` lowers to `Failure { error: _ }`.
+    // `Success value` binds one payload field; `Error error` another;
+    // `Error _` lowers to `Error { error: _ }`.
     match let_value(
-        "r =\n    match res\n        Success value => value\n        Failure error => error\n",
+        "r =\n    match res\n        Success value => value\n        Error error => error\n",
     ) {
         Expr::Match { arms, .. } => {
             assert_constructor_pattern(&arms[0].pattern, "Success", "value");
-            assert_constructor_pattern(&arms[1].pattern, "Failure", "error");
+            assert_constructor_pattern(&arms[1].pattern, "Error", "error");
         }
         other => panic!("expected a match, got {other:?}"),
     }
-    match let_value("r =\n    match res\n        Success _ => 1\n        Failure _ => 0\n") {
+    match let_value("r =\n    match res\n        Success _ => 1\n        Error _ => 0\n") {
         Expr::Match { arms, .. } => {
             assert_eq!(
                 arms[0].pattern,
@@ -85,7 +85,7 @@ fn constructor_pattern_with_payload_fields_lowers() {
             assert_eq!(
                 arms[1].pattern,
                 Pattern::Constructor {
-                    name: "Failure".to_owned(),
+                    name: "Error".to_owned(),
                     fields: vec!["error".to_owned()],
                     sub_patterns: vec![Pattern::Wildcard],
                 }

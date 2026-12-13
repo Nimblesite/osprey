@@ -98,7 +98,7 @@ fn shown(index, status, body) = {
         true => "${index} ${status} len=${length(body)}"
         false => match jsonEncode(JsonString(body)) {
             Success { value } => "${index} ${status} ${value}"
-            Failure { error: message } => "${index} Error ${message}"
+            Error { error: message } => "${index} Error ${message}"
         }
     }
 }
@@ -109,7 +109,7 @@ fn answered(index, responseId) = match httpResponseBody(responseId) {
         let _freed = httpResponseFree(responseId)
         shown(index, status, value)
     }
-    Failure { error: message } => {
+    Error { error: message } => {
         let _freed = httpResponseFree(responseId)
         "${index} Error ${message}"
     }
@@ -117,7 +117,7 @@ fn answered(index, responseId) = match httpResponseBody(responseId) {
 
 fn answer(index, response) = match response {
     Success { value } => answered(index, value)
-    Failure { error: message } => "${index} Error ${message}"
+    Error { error: message } => "${index} Error ${message}"
 }
 
 fn fetch(index) = {
@@ -151,20 +151,20 @@ shown (index, status, body) =
         true => "${index} ${status} len=${length(body)}"
         false => match jsonEncode (JsonString body)
             Success value => "${index} ${status} ${value}"
-            Failure message => "${index} Error ${message}"
+            Error message => "${index} Error ${message}"
 
 answered (index, responseId) = match httpResponseBody responseId
     Success value =>
         status = httpResponseStatus responseId
         _freed = httpResponseFree responseId
         shown (index, status, value)
-    Failure message =>
+    Error message =>
         _freed = httpResponseFree responseId
         "${index} Error ${message}"
 
 answer (index, response) = match response
     Success value => answered (index, value)
-    Failure message => "${index} Error ${message}"
+    Error message => "${index} Error ${message}"
 
 fetch index =
     client = httpCreateClient "http://127.0.0.1:@@PORT@@" (timeoutFor index) ?: -1
@@ -394,12 +394,12 @@ const BINARY_OSP: &str = r#"fn save(client, idx, out) = match httpGetResponse(cl
         match bytes {
             Success { value } => match writeFileBytes(out, value) {
                 Success { value } => "ok=${toString(value)}"
-                Failure { error: message } => "werr=${message}"
+                Error { error: message } => "werr=${message}"
             }
-            Failure { error: message } => "berr=${message}"
+            Error { error: message } => "berr=${message}"
         }
     }
-    Failure { error: message } => "herr=${message}"
+    Error { error: message } => "herr=${message}"
 }
 fn main() = match httpCreateClient("http://127.0.0.1:@@PORT@@", 5000) {
     Success { value } => {
@@ -409,15 +409,15 @@ fn main() = match httpCreateClient("http://127.0.0.1:@@PORT@@", 5000) {
         let _closed = httpCloseClient(value)
         let d = match writeFileBytes("@@DIR@@/lit.bin", [137, 80, 78, 71, 0, 255]) {
             Success { value } => "lit=${toString(value)}"
-            Failure { error: message } => "lerr=${message}"
+            Error { error: message } => "lerr=${message}"
         }
         let e = match writeFileBytes("@@DIR@@/lit.bin", [1, 256]) {
             Success { value } => "bad=${toString(value)}"
-            Failure { error: message } => "refused=${toString(contains(message, "outside 0..255"))}"
+            Error { error: message } => "refused=${toString(contains(message, "outside 0..255"))}"
         }
         print("${a}|${b}|${c}|${d}|${e}")
     }
-    Failure { error: message } => print("cerr=${message}")
+    Error { error: message } => print("cerr=${message}")
 }
 "#;
 
@@ -428,9 +428,9 @@ const BINARY_OSPML: &str = r#"save (client, idx, out) = match httpGetResponse (c
         match bytes
             Success raw => match writeFileBytes (out, raw)
                 Success n => "ok=${toString n}"
-                Failure message => "werr=${message}"
-            Failure message => "berr=${message}"
-    Failure message => "herr=${message}"
+                Error message => "werr=${message}"
+            Error message => "berr=${message}"
+    Error message => "herr=${message}"
 
 main () = match httpCreateClient ("http://127.0.0.1:@@PORT@@", 5000)
     Success value =>
@@ -440,12 +440,12 @@ main () = match httpCreateClient ("http://127.0.0.1:@@PORT@@", 5000)
         _closed = httpCloseClient value
         d = match writeFileBytes ("@@DIR@@/lit.bin", [137, 80, 78, 71, 0, 255])
             Success n => "lit=${toString n}"
-            Failure message => "lerr=${message}"
+            Error message => "lerr=${message}"
         e = match writeFileBytes ("@@DIR@@/lit.bin", [1, 256])
             Success n => "bad=${toString n}"
-            Failure message => "refused=${toString (contains (message, "outside 0..255"))}"
+            Error message => "refused=${toString (contains (message, "outside 0..255"))}"
         print "${a}|${b}|${c}|${d}|${e}"
-    Failure message => print "cerr=${message}"
+    Error message => print "cerr=${message}"
 "#;
 
 fn exercise_binary_roundtrip(memory: &str, syntax: &str) {

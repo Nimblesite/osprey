@@ -59,7 +59,7 @@ fn bare_result_variant_bindings_match_the_builtin() {
     // variants and bind nothing.
     ok("fn truthy(r: Result<int, string>) -> int = match r {\n\
           Success => 1\n\
-          Failure { error: _ } => 0\n\
+          Error { error: _ } => 0\n\
         }\n");
 }
 
@@ -163,7 +163,7 @@ fn result_pattern_with_an_unknown_field_binds_a_fresh_var() {
     // [FLAVOR-ML-MATCH].
     ok("fn f(r: Result<int, string>) -> int = match r {\n\
           Success { value, surplus } => value\n\
-          Failure { error: message } => 0\n\
+          Error { error: message } => 0\n\
         }\n");
 }
 
@@ -179,7 +179,7 @@ fn renamed_result_binders_bind_the_payload_by_role() {
          type Section = { records: List<Evidence> }\n\
          type Focus = { picked: string }\n\
          fn find<T>(xs: List<T>, p: fn(T) -> bool) -> Result<T, string> = match xs {\n\
-             [] => Failure { error: \"missing\" }\n\
+             [] => Error { error: \"missing\" }\n\
              [head, ...tail] => match p(head) {\n\
                  true => Success { value: head }\n\
                  false => find(tail, p)\n\
@@ -187,10 +187,10 @@ fn renamed_result_binders_bind_the_payload_by_role() {
          }\n\
          fn detail(focus: Focus) -> Result<Evidence, string> =\n\
              match Success { value: Section { records: [Evidence { evidenceId: \"a\" }] } } {\n\
-                 Failure { error: message } => Failure { error: \"no section\" }\n\
+                 Error { error: message } => Error { error: \"no section\" }\n\
                  Success { section } => match find(section.records, fn(record) => record.evidenceId == focus.picked) {\n\
                      Success { record } => Success { value: record }\n\
-                     Failure { error: message } => Failure { error: \"not found\" }\n\
+                     Error { error: message } => Error { error: \"not found\" }\n\
                  }\n\
              }\n",
         osprey_syntax::Flavor::Default,
@@ -257,10 +257,10 @@ fn nullary_record_owner_pattern_unifies() {
 #[test]
 fn result_owner_constructor_pattern_autowraps_payload() {
     // A `Success { value }` pattern over a non-Result discriminant auto-wraps
-    // it as the success payload, and `Failure { error: message }` binds a string.
+    // it as the success payload, and `Error { error: message }` binds a string.
     ok("fn f(n: int) -> int = match n {\n\
           Success { value } => value\n\
-          Failure { error: message } => 0\n\
+          Error { error: message } => 0\n\
         }\n");
 }
 
@@ -373,7 +373,7 @@ fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
         ),
         (
             "fn badResList(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n}\n",
-            "Failure",
+            "Error",
         ),
         (
             "fn badResListWild(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  _ => 0\n}\n",
@@ -400,7 +400,7 @@ fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
             "Box",
         ),
         (
-            "fn badResAnyBool(r: Result<any, string>) -> int = match r {\n  Success { value: true } => 1\n  Success { value: false } => 2\n  Failure { error: _ } => 3\n}\n",
+            "fn badResAnyBool(r: Result<any, string>) -> int = match r {\n  Success { value: true } => 1\n  Success { value: false } => 2\n  Error { error: _ } => 3\n}\n",
             "Success { value: _ }",
         ),
         (
@@ -428,7 +428,7 @@ fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
         fn listReversed(xs: List<int>) -> int = match xs {\n  [h, ..._] => h\n  [] => 0\n}\n\
         fn listLengths(xs: List<int>) -> int = match xs {\n  [] => 0\n  [a] => a\n  [a, b, ..._] => wrapAdd(a, b)\n}\n\
         fn listBool(xs: List<bool>) -> int = match xs {\n  [] => 0\n  [true, ..._] => 1\n  [false, ..._] => 2\n}\n\
-        fn listRes(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  [Failure { error: _ }, ..._] => -1\n}\n\
+        fn listRes(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  [Error { error: _ }, ..._] => -1\n}\n\
         fn listAny(xs: List<any>) -> string = match xs {\n  [] => \"empty\"\n  [n: int, ..._] => toString(n)\n  [_, ..._] => \"other\"\n}\n\
         fn orInt(n: int) -> string = match n {\n  1 | 2 => \"small\"\n  _ => \"other\"\n}\n\
         fn openRow(r: Rec) -> int = match r {\n  { a: 1, .. } => 1\n  { a, .. } => a\n}\n");

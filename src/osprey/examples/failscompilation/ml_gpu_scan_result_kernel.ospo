@@ -7,4 +7,4 @@ main () =
         Success buffer =>
             _ = gpuScan (buffer, 0, \(a, v) => checkedAdd (a, v))
             0
-        Failure _ => 0
+        Error _ => 0

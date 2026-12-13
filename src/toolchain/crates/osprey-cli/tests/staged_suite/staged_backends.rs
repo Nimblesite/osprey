@@ -30,7 +30,7 @@ static effect Tensor<B> {
 }
 fn andThen(result, next) = match result {
     Success { value } => next(value)
-    Failure { error: message } => Failure { error: message }
+    Error { error: message } => Error { error: message }
 }
 fn onLists(work) = {
     handle static Tensor<List<float>> {
@@ -45,7 +45,7 @@ fn onGpu(work) = {
     handle static Tensor<GpuBuffer<float>> {
         build n f => {
             handle GpuBackend {
-                fail fault => Failure { error: fault.message }
+                fail fault => Error { error: fault.message }
             }
             andThen(toGpu(range(0, n)), fn(xs) => mapError(gpuMap(xs, f), fn(e) => toString(e)))
         }
@@ -65,7 +65,7 @@ fn corner() = andThen(vector([1.0, 2.0, 3.0, 4.0]), fn(left) =>
                 Success { value: at(product, 3) + at(second, 2) }))))
 fn answerText(result) = match result {
     Success { value } => toString(value)
-    Failure { error: message } => message
+    Error { error: message } => message
 }
 fn main() = print("${try answerText(onLists(corner)) ?: "arith"} ${try answerText(onGpu(corner)) ?: "arith"}")
 "#;
@@ -87,10 +87,10 @@ onGpu work =
     handle static Tensor<GpuBuffer<float>>
         build n f =>
             handle GpuBackend
-                fail fault => Failure(error = fault.message)
+                fail fault => Error(error = fault.message)
             match toGpu (range (0, n))
                 Success xs => mapError (gpuMap xs f, \e => toString e)
-                Failure message => Failure(error = message)
+                Error message => Error(error = message)
         get b i => gpuGet b i ?: 0.0
         matMul a b rows inner cols => gpuMatMul a b rows inner cols
         fromList xs => toGpu xs
@@ -107,14 +107,14 @@ corner () =
                         Success product =>
                             match doubled 3
                                 Success second => Success(value = at (product, 3) + at (second, 2))
-                                Failure message => Failure(error = message)
-                        Failure message => Failure(error = message)
-                Failure message => Failure(error = message)
-        Failure message => Failure(error = message)
+                                Error message => Error(error = message)
+                        Error message => Error(error = message)
+                Error message => Error(error = message)
+        Error message => Error(error = message)
 answerText result =
     match result
         Success value => toString value
-        Failure message => message
+        Error message => message
 main () = print "${try answerText (onLists corner) ?: "arith"} ${try answerText (onGpu corner) ?: "arith"}"
 "#;
 
@@ -131,7 +131,7 @@ static effect Tensor<B> {
 type Pair<B> = { left: B, right: B }
 fn andThen(result, next) = match result {
     Success { value } => next(value)
-    Failure { error: message } => Failure { error: message }
+    Error { error: message } => Error { error: message }
 }
 fn onLists(work) = {
     handle static Tensor<List<float>> {
@@ -154,7 +154,7 @@ fn emptyPair() = andThen(perform Tensor.fromList([]), fn(e) =>
     Success { value: Pair { left: e, right: e } })
 fn pairOrEmpty(pairs, i) = match listGet(pairs, i) {
     Success { value } => Success { value: value }
-    Failure { error: _ } => emptyPair()
+    Error { error: _ } => emptyPair()
 }
 fn sum(p) = perform Tensor.get(p.left, 1) + perform Tensor.get(p.right, 0)
 fn run() = {
@@ -169,7 +169,7 @@ fn run() = {
 }
 fn answerText(result) = match result {
     Success { value } => toString(value)
-    Failure { error: message } => message
+    Error { error: message } => message
 }
 fn main() = print("${try answerText(onLists(run)) ?: "arith"} ${try answerText(onGpu(run)) ?: "arith"}")
 "#;

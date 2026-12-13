@@ -122,7 +122,7 @@ def search(index, xq, k):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -167,7 +167,7 @@ def reconstruct(index, key):
         match result:
             case Success(value=row):
                 return toString(row)
-            case Failure(error=m):
+            case Error(error=m):
                 return m
 
     def show():
@@ -185,11 +185,11 @@ def reconstruct(index, key):
         case "idmap2":
             j = label_position(index.labels, key)
             if j < 0:
-                return Failure(error=f"key {key} not found")
+                return Error(error=f"key {key} not found")
             else:
                 return Success(value=unwrap_or(listGet(index.sub.vectors, j), []))
         case _:
-            return Failure(error="reconstruct not implemented for this type of index")
+            return Error(error="reconstruct not implemented for this type of index")
 
 
 def label_position(labels, key):

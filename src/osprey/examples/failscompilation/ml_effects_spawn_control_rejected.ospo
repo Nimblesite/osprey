@@ -14,7 +14,7 @@ viaHelper work = onFiber work
 firstOnFiber works =
     match listGet works 0
         Success value => await (spawn (deadline: 1000) value ()) ?: 0
-        Failure _ => 0
+        Error _ => 0
 
 main () =
     handle Ask

@@ -20,7 +20,7 @@ faultLabel error = match error.kind
 (** Bridge arithmetic requests to the application's existing Rescue capability. *)
 arithmeticRescue work = match try work ()
     Success value => value
-    Failure error => perform Rescue.onErr (faultLabel error)
+    Error error => perform Rescue.onErr (faultLabel error)
 
 divRescue (a, b) = arithmeticRescue (\() => intDiv (a, b))
 modRescue (a, b) = arithmeticRescue (\() => a % b)
@@ -29,10 +29,10 @@ integerDefault (value, work) = try work () ?: value
 
 floatDefault work = try work () ?: -1.0
 
-(** checkedAdd is overflow-checked: MAX_INT + 1 => Failure({ kind: Overflow }). *)
+(** checkedAdd is overflow-checked: MAX_INT + 1 => Error({ kind: Overflow }). *)
 addRescue (a, b) = match checkedAdd a b
     Success value => value
-    Failure error => perform Rescue.onErr (faultLabel error)
+    Error error => perform Rescue.onErr (faultLabel error)
 
 (** The cell at `index` of the list stored under `key`, or the 99 fallback. *)
 cellAt (listsBy, key, index) = listGet (mapGet listsBy key ?: [99]) index ?: 99
@@ -98,15 +98,15 @@ resultAndEffectsCase () =
     grownMap = policyMap |> mapSet "zero" (recoveredValues 0)
     bareSuccess = match checkedSub (2, 1)
         Success value => value
-        Failure _ => 0
+        Error _ => 0
     bareError = match checkedAdd (9223372036854775807, 1)
         Success => 7
-        Failure _ => 9
+        Error _ => 9
     boundResult = match checkedSub (2, 1)
-        Failure _ => 0
+        Error _ => 0
         whole => match whole
             Success value => value
-            Failure _ => 0
+            Error _ => 0
 
     checkAll "Result and effect pipeline state" [
         answersHold (\(value) => value, [bareSuccess, bareError, boundResult, rescues, total, localOk, localBad], [1, 9, 1, 3, 430, 1, ((0 - 1) )]),
@@ -114,7 +114,7 @@ resultAndEffectsCase () =
         answersHold (\(work) => integerDefault (-1, work), [\() => intDiv (20, 4), \() => intDiv (20, 0), \() => 17 % 5, \() => 17 % 0], [5, ((0 - 1) ), 2, ((0 - 1) )]),
         (checkedAdd 100 23 ?: 0) == 123,
         (checkedAdd 9223372036854775807 1 ?: 77) == 77,
-        answersHold (\(shown) => shown, [toString (intDiv 20 4), toString (integerDefault (-1, \() => intDiv 20 0)), toString (checkedAdd 9223372036854775807 1)], ["5", "-1", "Failure({ kind: Overflow })"]),
+        answersHold (\(shown) => shown, [toString (intDiv 20 4), toString (integerDefault (-1, \() => intDiv 20 0)), toString (checkedAdd 9223372036854775807 1)], ["5", "-1", "Error({ kind: Overflow })"]),
     ]
 
     checkAll "each Rescue policy replaces only failing collection elements" [

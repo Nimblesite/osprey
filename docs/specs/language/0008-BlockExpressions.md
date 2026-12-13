@@ -57,7 +57,7 @@ block without one yields `Unit`.
 
 A statement in a block, lambda or file scope must have type `Unit`. **[ERR-LINT-UNUSED] [ERROR-RESULT-DISCARD]** One lint
 (`allow`, `warn` or `deny` as in [LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels), default `warn` ([`discarded_result_warns`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))) reports an unused `Result` binding,
-parameter or statement, and an unused `Failure` payload binding.
+parameter or statement, and an unused `Error` payload binding.
 For other known types, report a compile error at the statement:
 
 ```
@@ -128,7 +128,7 @@ variable, parameter or function. A method may still be called `use`:
 
 ### Sequencing Results — [BLOCK-USE-RESULT]
 
-`andThen(r, next)` passes a `Success` value on and returns a `Failure` unchanged, so `use x <- andThen(step())` keeps a chain flat. `mapError(r, f)` maps the error to another type. For many steps, a user abort effect with `orFail(r)` gives flat `let a = orFail(stepA())` lines under one handler whose return clause builds the `Result`.
+`andThen(r, next)` passes a `Success` value on and returns a `Error` unchanged, so `use x <- andThen(step())` keeps a chain flat. `mapError(r, f)` maps the error to another type. For many steps, a user abort effect with `orFail(r)` gives flat `let a = orFail(stepA())` lines under one handler whose return clause builds the `Result`.
 
 ```osprey
 type OrderError =
@@ -141,12 +141,12 @@ effect OrderAbort { control abort fail: fn(OrderError) -> never }
 
 fn orFail<T>(r: Result<T, OrderError>) -> T ! OrderAbort = match r {
     Success { value } => value
-    Failure { error } => perform OrderAbort.fail(error)
+    Error { error } => perform OrderAbort.fail(error)
 }
 
 fn placeOrder(qty: int, unitCents: int, balance: int) -> Result<int, OrderError> = {
     handle OrderAbort {
-        fail err => Failure { error: err }
+        fail err => Error { error: err }
         return total => Success { value: total }
     }
     let validQty = orFail(validateQty(qty))

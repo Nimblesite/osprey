@@ -173,7 +173,7 @@ fn fused_match_try_and_elvis_allocate_no_result() {
     let ir = module(
         "fn incMatch(a: int) -> int = match try (a + 1) {\n\
              Success { value } => value\n\
-             Failure { error: _ } => 0\n\
+             Error { error: _ } => 0\n\
          }\n\
          fn incElvis(a: int) -> int = try (a + 1) ?: -1\n\
          fn main() = print(\"${incMatch(4)} ${incElvis(4)}\")\n",
@@ -270,12 +270,12 @@ fn fused_match_try_finally_allocates_no_result() {
         "fn noop(x: int) -> int = wrapAdd(x, 1)\n\
          fn localFused(a: int, b: int) -> int = match (try { a + b } finally { let _ = noop(a) }) {\n\
              Success { value } => value\n\
-             Failure { error: _ } => -1\n\
+             Error { error: _ } => -1\n\
          }\n\
          fn bump(x: int) -> int = x + 1\n\
          fn crossFused(x: int) -> int = match (try { bump(x) } finally { let _ = noop(x) }) {\n\
              Success { value } => value\n\
-             Failure { error: _ } => -1\n\
+             Error { error: _ } => -1\n\
          }\n\
          fn main() = print(\"${localFused(1, 2)} ${crossFused(3)}\")\n",
     );
@@ -350,13 +350,13 @@ fn type_annotated_any_payloads_do_not_bypass_descriptor_checks_in_fused_or_flat_
                    Success { value: n: int } => wrapAdd(n, 1)\n\
                    Success { value: s: string } => length(s)\n\
                    Success { value: _ } => -1\n\
-                   Failure { error: _ } => -2\n\
+                   Error { error: _ } => -2\n\
                }\n\
                fn checkMap(m: Map<string, any>, k: string) -> int = match mapGet(m, k) {\n\
                    Success { value: n: int } => wrapAdd(n, 1)\n\
                    Success { value: s: string } => length(s)\n\
                    Success { value: _ } => -1\n\
-                   Failure { error: _ } => -2\n\
+                   Error { error: _ } => -2\n\
                }\n\
                fn checkTry(flag: bool) -> int = match try {\n\
                    if flag { toAnyInt(41) } else { toAny(\"hello\") }\n\
@@ -364,7 +364,7 @@ fn type_annotated_any_payloads_do_not_bypass_descriptor_checks_in_fused_or_flat_
                    Success { value: n: int } => wrapAdd(n, 1)\n\
                    Success { value: s: string } => length(s)\n\
                    Success { value: _ } => -1\n\
-                   Failure { error: _ } => -2\n\
+                   Error { error: _ } => -2\n\
                }\n\
                fn checkOption(opt: Option<any>) -> int = match opt {\n\
                    Some { value: n: int } => wrapAdd(n, 1)\n\
@@ -398,7 +398,7 @@ fn user_effect_named_arithmetic_uses_ctx_param_and_never_collides_with_arith() {
                fn trigger(code: int) -> int ![Arithmetic] = perform Arithmetic.fail(code)\n\
                fn wrapped(code: int) -> int ![Arithmetic] = match try trigger(code) {\n\
                    Success { value } => value\n\
-                   Failure { error: _ } => -1\n\
+                   Error { error: _ } => -1\n\
                }\n\
                fn main() = {\n\
                    handle Arithmetic {\n\
@@ -424,14 +424,14 @@ fn let_bound_try_and_checked_add_fuse_while_escaping_result_allocates() {
              let r = try (a + 1)\n\
              match r {\n\
                  Success { value } => value\n\
-                 Failure { error: _ } => 0\n\
+                 Error { error: _ } => 0\n\
              }\n\
          }\n\
          fn letChecked(a: int) -> int = {\n\
              let r = checkedAdd(a, 1)\n\
              let out = match r {\n\
                  Success { value } => value\n\
-                 Failure { error: _ } => -1\n\
+                 Error { error: _ } => -1\n\
              }\n\
              out\n\
          }\n\
@@ -439,7 +439,7 @@ fn let_bound_try_and_checked_add_fuse_while_escaping_result_allocates() {
              let r = try (a + 1)\n\
              let out = match r {\n\
                  Success { value } => value\n\
-                 Failure { error: _ } => 0\n\
+                 Error { error: _ } => 0\n\
              }\n\
              print(\"${r}\")\n\
              out\n\
@@ -470,7 +470,7 @@ fn interprocedural_try_catches_swift_error_locally_and_swift_error_tail_calls_fo
          fn relay(x: int) -> int = inc(x + 1)\n\
          fn loopStep(a: int) -> int = match try inc(a) {\n\
              Success { value } => value\n\
-             Failure { error: _ } => 0\n\
+             Error { error: _ } => 0\n\
          }\n\
          fn main() = print(\"${loopStep(4)} ${try relay(5)}\")\n",
     );

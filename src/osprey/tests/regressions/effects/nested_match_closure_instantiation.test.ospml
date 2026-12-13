@@ -21,7 +21,7 @@ type Focus =
 
 find<T> : (List<T>, (T) -> bool) -> Result<T, string>
 find (xs, p) = match xs
-    [] => Failure(error = "missing")
+    [] => Error(error = "missing")
     [head, ...tail] => match p head
         true => Success(value = head)
         false => find (tail, p)
@@ -29,10 +29,10 @@ find (xs, p) = match xs
 detail () =
     focus = perform Signal<Focus>.read ()
     match perform Signal<Result<Section, string>>.read ()
-        Failure _ => Failure(error = "no section")
+        Error _ => Error(error = "no section")
         Success section => match find (section.records, \record => record.evidenceId == focus.picked)
             Success record => Success(value = record)
-            Failure _ => Failure(error = "not found")
+            Error _ => Error(error = "not found")
 
 runCase () =
     handle static Signal<Focus>
@@ -41,7 +41,7 @@ runCase () =
         read => Success(value = Section(records = [Evidence(evidenceId = "a"), Evidence(evidenceId = "b")]))
     match detail ()
         Success value => value.evidenceId
-        Failure message => message
+        Error message => message
 
 (** Both arms of a nested match end in a sibling call that performs an effect,
    so each becomes a direct tail return and nothing reaches the inner join.

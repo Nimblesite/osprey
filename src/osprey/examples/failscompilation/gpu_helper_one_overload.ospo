@@ -8,11 +8,11 @@ fn main() = {
     handle GpuBackend { fail f => print(f.message) }
     let ints = try match toGpu([1, 2, 3]) {
         Success { value } => toString(gpuFold(value, 0, plus))
-        Failure { error: message } => message
+        Error { error: message } => message
     }
     let floats = try match toGpu([1.5, 2.5]) {
         Success { value } => toString(gpuFold(value, 0.0, plus))
-        Failure { error: message } => message
+        Error { error: message } => message
     }
     print("${ints} ${floats}")
 }

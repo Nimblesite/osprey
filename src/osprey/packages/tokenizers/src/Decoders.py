@@ -62,7 +62,7 @@ def wordpiece_decode(tokens, prefix, cleanup):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -85,7 +85,7 @@ def metaspace_decode_chain(tokens, replacement, scheme):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -123,7 +123,7 @@ def byte_fallback_decode_chain(tokens):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -171,7 +171,7 @@ def flush_bytes(buf, acc):
         match utf8_decode(buf, 0, ""):
             case Success(value=value):
                 return listAppend(acc, value)
-            case Failure:
+            case Error:
                 return listConcat(acc, map_indexed(buf, lambda _: "\ufffd"))
 
 
@@ -245,16 +245,16 @@ def utf8_decode(bytes, i, acc) -> Result[str, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Failure(bad utf8 at byte 1) Success(hé) Success(hé)
+    Error(bad utf8 at byte 1) Success(hé) Success(hé)
     ```
     """
     walk = fold(range(i, len(bytes)), Walk(next=i, cps=[], bad=-1), lambda st, k: utf8_step(bytes, st, k))
     if walk.bad >= 0:
-        return Failure(error="bad utf8 at byte " + toString(walk.bad))
+        return Error(error="bad utf8 at byte " + toString(walk.bad))
     else:
         return Success(value=acc + cps_text(walk.cps))
 
@@ -309,18 +309,18 @@ def bytelevel_decode(tokens) -> Result[str, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    [Success( hello world)] Failure(character 326 is not a byte-level symbol)
+    [Success( hello world)] Error(character 326 is not a byte-level symbol)
     ```
     """
     match bytelevel_raw(join(tokens, "")):
         case Success(value=octets):
             return Success(value=cps_text(lossy_cps(octets)))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 def lossy_cps(octets):

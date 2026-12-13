@@ -40,7 +40,7 @@ module Core {
                 let right = substring(s, wrapAdd(i, length(sep)), length(s)) ?: ""
                 [left, right]
             }
-            Failure { error: _ } => [s]
+            Error { error: _ } => [s]
         }
     }
 
@@ -249,7 +249,7 @@ module Core {
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {
             Success { value: v } => v
-            Failure { error: _ } => dartUnfilled()
+            Error { error: _ } => dartUnfilled()
         }
         Iterator { items: items, index: -1, current: cur }
     }
@@ -317,13 +317,13 @@ module Core {
     export fn dartListFirstOrNull<T>(items: List<T>) -> Option<T> = {
         match listGet(items, 0) {
             Success { value: v } => Some { value: v }
-            Failure { error: _ } => None
+            Error { error: _ } => None
         }
     }
     export fn dartListLastOrNull<T>(items: List<T>) -> Option<T> = {
         match listGet(items, wrapSub(listLength(items), 1)) {
             Success { value: v } => Some { value: v }
-            Failure { error: _ } => None
+            Error { error: _ } => None
         }
     }
     export fn dartListTake<T>(items: List<T>, n: int) -> List<T> = {
@@ -345,7 +345,7 @@ module Core {
     export fn dartMapEntries<V>(m: Map<string, V>) -> List<MapEntry<string, V>> = {
         foldList(mapKeys(m), [], fn(acc, k) => match mapGet(m, k) {
             Success { value: v } => listAppend(acc, MapEntry { key: k, value: v })
-            Failure { error: _ } => acc
+            Error { error: _ } => acc
         })
     }
     export fn dartMapFromEntries<K, V>(entries: List<MapEntry<K, V>>) -> Map<string, V> = {
@@ -373,7 +373,7 @@ module Core {
                 true => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, next))
                 false => match listGet(xs, i) {
                     Success { value: v } => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, v))
-                    Failure { error: _ } => acc
+                    Error { error: _ } => acc
                 }
             }
         }

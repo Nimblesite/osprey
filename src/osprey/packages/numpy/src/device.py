@@ -18,16 +18,16 @@ def answered(result):
     match result:
         case Success(value=value):
             return Success(value=value)
-        case Failure(error=message):
-            return Failure(error=toString(message))
+        case Error(error=message):
+            return Error(error=toString(message))
 
 
 @handler(GpuBackend)
 class _gpu_backend:
-    """Turn a typed backend abort into the Buffer arm's `Failure` message."""
+    """Turn a typed backend abort into the Buffer arm's `Error` message."""
 
     def fail(fault):
-        return Failure(error=f"{fault.operation}: {fault.message}")
+        return Error(error=f"{fault.operation}: {fault.message}")
 
 
 @static_handler(Storage.Buffer[GpuBuffer[float]])
@@ -47,7 +47,7 @@ class on_gpu:
     match attempt(lambda: print(Device.on_gpu(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

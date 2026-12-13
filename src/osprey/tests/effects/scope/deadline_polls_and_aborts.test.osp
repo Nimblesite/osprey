@@ -23,7 +23,7 @@ fn checkedSpin(n) = match n == -1 {
 
 fn expiredTag(res: Result<Result<string, ArithFault>, DeadlineExceeded>, label: string) = match res {
     Success { value: _ } => "UNEXPECTED_${label}"
-    Failure { error: DeadlineExceeded } => "${label}_ok"
+    Error { error: DeadlineExceeded } => "${label}_ok"
 }
 
 test("timed div self-TCO, mutual recursion, and checked-add TCO run finally and release managed state", fn() => {
@@ -107,7 +107,7 @@ fn runBlockingChecks(chEmpty, chFull) = {
     let r4 = await(r4Fiber)
     let s4 = match r4 {
         Success { value: _ } => "UNEXPECTED_sel2"
-        Failure { error: DeadlineExceeded } => "sel2_ok"
+        Error { error: DeadlineExceeded } => "sel2_ok"
     }
     let slow = spawn(deadline: 500) {
         let s = recv(chEmpty)
@@ -117,13 +117,13 @@ fn runBlockingChecks(chEmpty, chFull) = {
         let inner = await(slow)
         match inner {
             Success { value } => value
-            Failure { error: DeadlineExceeded } => "inner"
+            Error { error: DeadlineExceeded } => "inner"
         }
     }
     let r5 = await(r5Fiber)
     let s5 = match r5 {
         Success { value: _ } => "UNEXPECTED_await"
-        Failure { error: DeadlineExceeded } => "await_ok"
+        Error { error: DeadlineExceeded } => "await_ok"
     }
     let _ = send(chEmpty, "unblock")
     let _ = await(slow)
@@ -132,9 +132,9 @@ fn runBlockingChecks(chEmpty, chFull) = {
 
 test("timed recv, send, select, and await raise sealed deadline abort without reading null or timeout arm", fn() => {
     let summary = match Channel(1) {
-        Failure { error: _ } => "ch_err"
+        Error { error: _ } => "ch_err"
         Success { value: chEmpty } => match Channel(1) {
-            Failure { error: _ } => "ch_err"
+            Error { error: _ } => "ch_err"
             Success { value: chFull } => runBlockingChecks(chEmpty, chFull)
         }
     }

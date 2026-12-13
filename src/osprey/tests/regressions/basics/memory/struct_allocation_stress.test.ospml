@@ -22,10 +22,10 @@ keepItems (items, keep) =
 keepSuccess (items, ok) =
     selected = match ok
         true => Success(value = 1)
-        false => Failure(error = "absent")
+        false => Error(error = "absent")
     match selected
         Success => Kept(items = items)
-        Failure _ => Kept(items = [])
+        Error _ => Kept(items = [])
 
 COUNT = 100000
 

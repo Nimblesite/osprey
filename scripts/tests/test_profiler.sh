@@ -34,7 +34,7 @@ let worker = spawn(deadline: 30000) fib(33)
 let local = fib(35)
 match await(worker) {
     Success { value } => print("${add(local, value)}")
-    Failure { error: _ } => print("profiler worker exceeded its deadline")
+    Error { error: _ } => print("profiler worker exceeded its deadline")
 }
 EOF
 

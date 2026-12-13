@@ -93,7 +93,7 @@ function numericPolymorphismCase() {
     numericQuotient(3, 1.5) === 2.0,
     numericQuotient(2.5, 2) === 1.25,
     (4.0 / 2.0) * 1.5 === 3.0,
-    toString(attempt(() => (4.0 / 0.0) * 1.5)) === "Failure({ kind: DivideByZero })",
+    toString(attempt(() => (4.0 / 0.0) * 1.5)) === "Error({ kind: DivideByZero })",
   ]);
 }
 testTrying("numeric constraints retain mixed arithmetic and policy substitution", numericPolymorphismCase);

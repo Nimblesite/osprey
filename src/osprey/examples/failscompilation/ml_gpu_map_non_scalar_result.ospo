@@ -8,4 +8,4 @@ main () =
         Success value =>
             _ = gpuMap (value, \v => "${v}")
             0
-        Failure _ => 0
+        Error _ => 0

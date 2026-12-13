@@ -101,17 +101,17 @@ fn gpu_backend_fail_unhandled_at_entry_and_spawn_rejected_in_lsp() {
     let entry_cases = [
         (
             DEF,
-            "fn main() = {\n    let _ = match toGpu([1]) {\n        Success { value: b } => gpuMap(b, fn(x) => wrapAdd(x, 1))\n        Failure { error: _ } => Failure { error: ArithFault { kind: Overflow } }\n    }\n}\n",
+            "fn main() = {\n    let _ = match toGpu([1]) {\n        Success { value: b } => gpuMap(b, fn(x) => wrapAdd(x, 1))\n        Error { error: _ } => Error { error: ArithFault { kind: Overflow } }\n    }\n}\n",
             1,
         ),
         (
             ML,
-            "main () =\n    _ = match toGpu [1]\n        Success b => gpuMap (b, \\x => wrapAdd (x, 1))\n        Failure _ => Failure(error = ArithFault(kind = Overflow))\n",
+            "main () =\n    _ = match toGpu [1]\n        Success b => gpuMap (b, \\x => wrapAdd (x, 1))\n        Error _ => Error(error = ArithFault(kind = Overflow))\n",
             1,
         ),
         (
             PY,
-            "# osprey: flavor=python\ndef main():\n    match toGpu([1]):\n        case Success(value=b):\n            _ = gpuMap(b, lambda x: wrapAdd(x, 1))\n        case Failure:\n            pass\n",
+            "# osprey: flavor=python\ndef main():\n    match toGpu([1]):\n        case Success(value=b):\n            _ = gpuMap(b, lambda x: wrapAdd(x, 1))\n        case Error:\n            pass\n",
             2,
         ),
     ];
@@ -127,7 +127,7 @@ fn gpu_backend_fail_unhandled_at_entry_and_spawn_rejected_in_lsp() {
     }
     assert_clean(
         DEF,
-        "fn main() = {\n    handle GpuBackend { fail fault => print(fault.message) }\n    let _ = match toGpu([1]) {\n        Success { value: b } => match gpuMap(b, fn(x) => wrapAdd(x, 1)) {\n            Success { value: _ } => 0\n            Failure { error: _ } => 1\n        }\n        Failure { error: _ } => 2\n    }\n}\n",
+        "fn main() = {\n    handle GpuBackend { fail fault => print(fault.message) }\n    let _ = match toGpu([1]) {\n        Success { value: b } => match gpuMap(b, fn(x) => wrapAdd(x, 1)) {\n            Success { value: _ } => 0\n            Error { error: _ } => 1\n        }\n        Error { error: _ } => 2\n    }\n}\n",
     );
 }
 
@@ -139,21 +139,21 @@ fn deadline_exceeded_result_requires_explicit_match_in_all_flavors() {
             "fn run() -> int = {\n    let f = spawn(deadline: 50) 1\n    match await(f) {\n        Success { value } => value\n        _ => 0\n    }\n}\n",
             "type-error",
             4,
-            &["Failure", "Match the failure explicitly"],
+            &["Error", "Match the failure explicitly"],
         ),
         (
             ML,
             "run () =\n    f = spawn (deadline: 50) 1\n    match await f\n        Success value => value\n        _ => 0\n",
             "type-error",
             4,
-            &["Failure", "Match the failure explicitly"],
+            &["Error", "Match the failure explicitly"],
         ),
         (
             PY,
             "# osprey: flavor=python\ndef run() -> int:\n    f = spawn(lambda: 1, deadline=50)\n    match await_fiber(f):\n        case Success(value=v):\n            return v\n        case _:\n            return 0\n",
             "type-error",
             6,
-            &["Failure", "Match the failure explicitly"],
+            &["Error", "Match the failure explicitly"],
         ),
         (
             TS,
@@ -169,15 +169,15 @@ fn deadline_exceeded_result_requires_explicit_match_in_all_flavors() {
     for (uri, source) in [
         (
             DEF,
-            "fn run() -> int = match await(spawn(deadline: 50) 1) {\n    Success { value } => value\n    Failure { error: DeadlineExceeded } => 0\n}\n",
+            "fn run() -> int = match await(spawn(deadline: 50) 1) {\n    Success { value } => value\n    Error { error: DeadlineExceeded } => 0\n}\n",
         ),
         (
             PY,
-            "# osprey: flavor=python\ndef run() -> int:\n    match await_fiber(spawn(lambda: 1, deadline=50)):\n        case Success(value=v):\n            return v\n        case Failure(error=DeadlineExceeded()):\n            return 0\n",
+            "# osprey: flavor=python\ndef run() -> int:\n    match await_fiber(spawn(lambda: 1, deadline=50)):\n        case Success(value=v):\n            return v\n        case Error(error=DeadlineExceeded()):\n            return 0\n",
         ),
         (
             TS,
-            "// osprey: flavor=typescript\nfunction run(): int {\n  const r = awaitFiber(spawn(() => 1, { deadline: 50 }));\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"failure\": return 0;\n  }\n}\n",
+            "// osprey: flavor=typescript\nfunction run(): int {\n  const r = awaitFiber(spawn(() => 1, { deadline: 50 }));\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": return 0;\n  }\n}\n",
         ),
     ] {
         assert_clean(uri, source);
@@ -256,7 +256,7 @@ fn assert_unused_result_suite(
 
 #[test]
 fn unused_result_parameter_binding_statement_and_failure_payload_in_all_four_flavors() {
-    let def_src = "fn ignore(r: Result<int, string>) -> int = 0\nfn check() -> int = {\n    parseInt(\"bad\")\n    let saved = parseInt(\"bad\")\n    match parseInt(\"bad\") {\n        Success { value } => value\n        Failure { error: msg } => 0\n    }\n}\nlet out = wrapAdd(ignore(parseInt(\"1\")), check())\n";
+    let def_src = "fn ignore(r: Result<int, string>) -> int = 0\nfn check() -> int = {\n    parseInt(\"bad\")\n    let saved = parseInt(\"bad\")\n    match parseInt(\"bad\") {\n        Success { value } => value\n        Error { error: msg } => 0\n    }\n}\nlet out = wrapAdd(ignore(parseInt(\"1\")), check())\n";
     assert_unused_result_suite(
         DEF,
         def_src,
@@ -265,7 +265,7 @@ fn unused_result_parameter_binding_statement_and_failure_payload_in_all_four_fla
         (6, 25, 6, 28),
     );
 
-    let ml_src = "ignore (r: Result<int, string>) = 0\ncheck () =\n    parseInt \"bad\"\n    saved = parseInt \"bad\"\n    match parseInt \"bad\"\n        Success value => value\n        Failure(error = msg) => 0\nout = wrapAdd (ignore (parseInt \"1\"), check ())\n";
+    let ml_src = "ignore (r: Result<int, string>) = 0\ncheck () =\n    parseInt \"bad\"\n    saved = parseInt \"bad\"\n    match parseInt \"bad\"\n        Success value => value\n        Error(error = msg) => 0\nout = wrapAdd (ignore (parseInt \"1\"), check ())\n";
     assert_unused_result_suite(
         ML,
         ml_src,
@@ -274,7 +274,7 @@ fn unused_result_parameter_binding_statement_and_failure_payload_in_all_four_fla
         (6, 24, 6, 27),
     );
 
-    let py_src = "# osprey: flavor=python\ndef ignore(r: Result[int, str]) -> int:\n    return 0\ndef check() -> int:\n    parseInt(\"bad\")\n    saved = parseInt(\"bad\")\n    match parseInt(\"bad\"):\n        case Success(value=v):\n            return v\n        case Failure(error=e):\n            return 0\nout = wrapAdd(ignore(parseInt(\"1\")), check())\n";
+    let py_src = "# osprey: flavor=python\ndef ignore(r: Result[int, str]) -> int:\n    return 0\ndef check() -> int:\n    parseInt(\"bad\")\n    saved = parseInt(\"bad\")\n    match parseInt(\"bad\"):\n        case Success(value=v):\n            return v\n        case Error(error=e):\n            return 0\nout = wrapAdd(ignore(parseInt(\"1\")), check())\n";
     assert_unused_result_suite(
         PY,
         py_src,
@@ -283,7 +283,7 @@ fn unused_result_parameter_binding_statement_and_failure_payload_in_all_four_fla
         (9, 27, 9, 28),
     );
 
-    let ts_src = "// osprey: flavor=typescript\nfunction ignore(r: Result<int, string>): int {\n  return 0;\n}\nfunction check(): int {\n  parseInt(\"bad\");\n  const saved = parseInt(\"bad\");\n  const r = parseInt(\"bad\");\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"failure\": { const msg = r.error; return 0; }\n  }\n}\nconst out = wrapAdd(ignore(parseInt(\"1\")), check());\n";
+    let ts_src = "// osprey: flavor=typescript\nfunction ignore(r: Result<int, string>): int {\n  return 0;\n}\nfunction check(): int {\n  parseInt(\"bad\");\n  const saved = parseInt(\"bad\");\n  const r = parseInt(\"bad\");\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": { const msg = r.error; return 0; }\n  }\n}\nconst out = wrapAdd(ignore(parseInt(\"1\")), check());\n";
     assert_unused_result_suite(
         TS,
         ts_src,
@@ -293,7 +293,7 @@ fn unused_result_parameter_binding_statement_and_failure_payload_in_all_four_fla
     );
 
     // Deliberate discard forms produce zero unused-result diagnostics.
-    let clean_ts = "// osprey: flavor=typescript\nfunction a(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"failure\": return 0;\n  }\n}\nfunction b(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"failure\": { const _ = r.error; return 0; }\n  }\n}\nconst out = wrapAdd(a(parseInt(\"1\")), b(parseInt(\"1\")));\n";
+    let clean_ts = "// osprey: flavor=typescript\nfunction a(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": return 0;\n  }\n}\nfunction b(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": { const _ = r.error; return 0; }\n  }\n}\nconst out = wrapAdd(a(parseInt(\"1\")), b(parseInt(\"1\")));\n";
     let clean_diags = compute(clean_ts, TS, U16);
     assert!(
         clean_diags

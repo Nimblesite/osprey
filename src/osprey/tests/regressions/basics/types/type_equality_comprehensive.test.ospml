@@ -122,7 +122,7 @@ type Parcel out T =
 integerParcel () = Parcel(held = 11)
 erasedParcelValue (parcel : Parcel<any>) = toString parcel.held
 failedFeed : Unit -> Feed<Result<int, string>>
-failedFeed () = Feed(supply = Failure(error = "kept error"))
+failedFeed () = Feed(supply = Error(error = "kept error"))
 successfulFeed () = Feed(supply = Success(value = 13))
 erasedResultFeedValue (feed : Feed<Result<any, string>>) = match feed
     Feed value => toString value
@@ -136,10 +136,10 @@ erasedFeedListValue feeds = match feeds
     _ => "empty"
 integerFeedResult () = Success(value = integerFeed ())
 failedFeedResult : Unit -> Result<Feed<int>, string>
-failedFeedResult () = Failure(error = "wrapped error")
+failedFeedResult () = Error(error = "wrapped error")
 erasedFeedResultValue (result) = match result
     Success value => erasedFeedValue value
-    Failure message => message
+    Error message => message
 covariantErasureCase () =
     original = integerFeed ()
     parcel = integerParcel ()
@@ -149,7 +149,7 @@ covariantErasureCase () =
         erasedFeedValue Dry == "dry",
         erasedParcelValue parcel == "11",
         parcel.held == 11,
-        erasedResultFeedValue (failedFeed ()) == "Failure(kept error)",
+        erasedResultFeedValue (failedFeed ()) == "Error(kept error)",
         erasedResultFeedValue (successfulFeed ()) == "Success(13)",
         erasedFeedListValue (integerFeedList ()) == "7",
         erasedFeedResultValue (integerFeedResult ()) == "7",
@@ -190,14 +190,14 @@ runGates gates = match gates
 anyGateResult : Unit -> Result<Gate<any>, string>
 anyGateResult () = Success(value = anyGate ())
 failedGateResult : Unit -> Result<Gate<any>, string>
-failedGateResult () = Failure(error = "gate error")
+failedGateResult () = Error(error = "gate error")
 anyGateResults () = [anyGateResult ()]
 runGateResults results = match results
     [first, ..._rest] => runGateResult first
     _ => false
 runGateResult (result) = match result
     Success value => runGate value
-    Failure message => message != "gate error"
+    Error message => message != "gate error"
 contravariantErasureCase () =
     original = anyGate ()
     receiver = anyReceiver ()

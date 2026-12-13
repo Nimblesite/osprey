@@ -141,12 +141,12 @@ unresolvedChangesRebuild () =
 allowedLabel () = Success(value = counterLabel ())
 
 (** The denial a refused signal read answers. *)
-deniedLabel () = Failure(error = "denied")
+deniedLabel () = Error(error = "denied")
 
 (** The payload `result` carries, whichever variant it holds. *)
 answerOf result = match result
     Success value => value
-    Failure message => message
+    Error message => message
 
 cachedResultsKeepBothVariants () =
     first = snapshotOf allowedLabel

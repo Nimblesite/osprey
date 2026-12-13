@@ -174,7 +174,7 @@ impl Analyzer<'_> {
 
     fn constructor_case(&self, name: &str, empty: bool) -> Option<EmptyCase> {
         match (name, empty) {
-            ("Failure", _) => Some(EmptyCase::Error),
+            ("Error", _) => Some(EmptyCase::Error),
             (_, true) => self.empty_constructor(name),
             _ => None,
         }

@@ -21,19 +21,19 @@ let outOfRange = "estimate must be 1 to 60 minutes"
 fn parseEstimate(text) = match parseInt(text) {
     Success { value } => match value >= 1 && value <= 60 {
         true => Success { value: value }
-        false => Failure { error: outOfRange }
+        false => Error { error: outOfRange }
     }
-    Failure { error } => Failure { error: error }
+    Error { error } => Error { error: error }
 }
 
 fn accepts(text, expected) = match parseEstimate(text) {
     Success { value } => value == expected
-    Failure { error: _ } => false
+    Error { error: _ } => false
 }
 
 fn rejects(text, expected) = match parseEstimate(text) {
     Success => false
-    Failure { error } => error == expected
+    Error { error } => error == expected
 }
 
 test("each status has its own label", fn() => {

@@ -7,4 +7,4 @@ main () =
         Success value =>
             _ = gpuZipWith (value, value, \(x, y) => checkedMul (x, y))
             0
-        Failure _ => 0
+        Error _ => 0

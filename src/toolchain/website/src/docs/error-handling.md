@@ -13,8 +13,8 @@ tags: [error-handling, result, try, use, handlers, video]
 
 Osprey makes failure part of a function’s type. A `Result` tells you what can come back. When you `match` on it, the compiler checks that you cover both outcomes. An effect after `!` tells you which operations need a handler.
 
-- **Return a value or an error** with `Success` and `Failure`. Inspect both with `match`, chain steps with `use` and `andThen`, or choose a default with `?:`.
-- **Check arithmetic** with `try`. A fault becomes a `Failure` that identifies what went wrong. Add `finally` to run cleanup on either path.
+- **Return a value or an error** with `Success` and `Error`. Inspect both with `match`, chain steps with `use` and `andThen`, or choose a default with `?:`.
+- **Check arithmetic** with `try`. A fault becomes a `Error` that identifies what went wrong. Add `finally` to run cleanup on either path.
 - **Stop or resume** with a handler. A `control abort` operation stops the current computation. A `control` operation lets the handler supply a value with `resume` and run the remaining work, called the **continuation**.
 
 {% videoPlayer video %}
@@ -29,12 +29,12 @@ Save a block as `badge.osp` and run `osprey badge.osp --run` with the native dev
 
 ```osprey
 fn checkName(name) -> Result<string, string> =
-    if name == "" { Failure { error: "Missing name" } }
+    if name == "" { Error { error: "Missing name" } }
     else { Success { value: name } }
 
 fn badge(name) = match checkName(name) {
     Success { value } => "Hello, ${value}!"
-    Failure { error } => error
+    Error { error } => error
 }
 
 print("${badge("Ada")}\n${badge("")}")
@@ -45,7 +45,7 @@ Hello, Ada!
 Missing name
 ```
 
-**Try deleting the `Failure` line.** The compiler reports “This match on `Result` has no arm for Failure.” That check catches a missing path before anyone tries to print a badge. You can also pass the entire result to another function.
+**Try deleting the `Error` line.** The compiler reports “This match on `Result` has no arm for Error.” That check catches a missing path before anyone tries to print a badge. You can also pass the entire result to another function.
 
 If you only need a default, `checkName(name) ?: "Guest"` is enough. It discards the reason for failure. Keep the `match` when a user needs to see that reason.
 
@@ -178,11 +178,11 @@ type Customer =
 findCustomer id = match id
     1 => Success(value = Customer(name = "Ada", credit = 500))
     2 => Success(value = Customer(name = "Bob", credit = 50))
-    _ => Failure(error = "no customer ${id}")
+    _ => Error(error = "no customer ${id}")
 
 checkCredit (c, amount) = match c.credit >= amount
     true => Success(value = c)
-    false => Failure(error = "${c.name} needs ${amount}, has ${c.credit}")
+    false => Error(error = "${c.name} needs ${amount}, has ${c.credit}")
 
 charge (id, amount) =
     use customer <- andThen (findCustomer id)
@@ -191,7 +191,7 @@ charge (id, amount) =
 
 describe result = match result
     Success value => value
-    Failure error => "declined: ${error}"
+    Error error => "declined: ${error}"
 
 print "${describe (charge (1, 120))}\n${describe (charge (2, 120))}\n${charge (3, 120) ?: "fallback"}"
 ```
@@ -213,7 +213,7 @@ fn prepare(ms) = {
     let job = spawn(deadline: ms) { "Ready" }
     match await(job) {
         Success { value } => value
-        Failure { error: DeadlineExceeded } => "Timed out"
+        Error { error: DeadlineExceeded } => "Timed out"
     }
 }
 

@@ -306,7 +306,7 @@ impl Checker {
         if is_result_variant(name) {
             return Some(vec![
                 (names::SUCCESS.to_owned(), 1),
-                (names::FAILURE.to_owned(), 1),
+                (names::ERROR.to_owned(), 1),
             ]);
         }
         if name == LIST_NIL || name == LIST_CONS {
@@ -427,7 +427,7 @@ impl Checker {
             }
             _ if args.is_empty() => name.clone(),
             names::SUCCESS => format!("Success {{ value: {} }}", shown.join(", ")),
-            names::FAILURE => format!("Failure {{ error: {} }}", shown.join(", ")),
+            names::ERROR => format!("Error {{ error: {} }}", shown.join(", ")),
             _ => match name.strip_prefix(ROW) {
                 Some(row) => labelled("", row.split(',').map(str::to_owned), &shown, false),
                 None => self.render_ctor(name, &shown),

@@ -5,6 +5,6 @@ fn main() = {
     match toGpu([1, 2]) {
         Success { value } => { let _ = gpuFilter(value, fn(v) => checkedMul(v, 2))
             0 }
-        Failure { error: _ } => 0
+        Error { error: _ } => 0
     }
 }

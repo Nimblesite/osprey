@@ -81,11 +81,11 @@ def execute(argv, repo, published_at) -> Result[str, str]:
     match attempt(lambda: execute(["render"], "acme/app", "2026-01-01T00:00:00Z")):
         case Success(value=result):
             print(result)
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Failure(render needs --data FILE, the graph.json that data wrote.)
+    Error(render needs --data FILE, the graph.json that data wrote.)
     ```
     """
     return andThen(Options.parse(argv, repo, published_at, DEFAULT_THEME), run)
@@ -96,7 +96,7 @@ def reported(result):
         case Success(value=message):
             print(message)
             return 0
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
             return 1
 
@@ -116,6 +116,6 @@ def status(argv, repo) -> int:
     match attempt(lambda: execute(argv, repo, Clock.now())):
         case Success(value=result):
             return reported(result)
-        case Failure(error=fault):
+        case Error(error=fault):
             print(f"The tool stopped on an arithmetic fault: {fault}. Report it as a bug.")
             return 1

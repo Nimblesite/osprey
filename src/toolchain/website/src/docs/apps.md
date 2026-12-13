@@ -58,7 +58,7 @@ Osprey's HTTP and WebSocket servers run on fibers. Storage and the network sit b
 {{ gpuExample.tensor | safe }}
 ```
 
-The GPU handler passes the GPU's `Result` straight back, so a failed product or load stops the model with a `Failure` instead of a made-up tensor:
+The GPU handler passes the GPU's `Result` straight back, so a failed product or load stops the model with a `Error` instead of a made-up tensor:
 
 ```python
 {{ gpuExample.gpuProduct | safe }}

@@ -7,7 +7,7 @@ decodeStr raw = match jsonDecodePython raw
     Success value => match value
         JsonString text => text
         _ => "not-str"
-    Failure _ => "decode-err"
+    Error _ => "decode-err"
 
 nulLit () = "a\0b"
 

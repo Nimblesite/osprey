@@ -76,7 +76,7 @@ Every pull request must keep or raise the share of emitted IR translated and pro
 
 Until `v0.38.0`, HTTP responses were text-only and writing raw bytes to disk was not available in the standard library, which blocked downloading images, archives and binary package assets in pure Osprey. `v0.38.0` adds [`writeFileBytes`](/docs/functions/writefilebytes/) and `httpResponseBodyBytes` across tracing GC, ARC and compile-time ownership, preserving NUL (`0x00`) and high (`0xFF`) bytes intact while rejecting out-of-range byte values (`outside 0..255`) as explicit `Result` errors.
 
-{% figure "/assets/images/blog/binary-io-writefilebytes-playground.png", "Osprey Playground running writeFileBytes preserving NUL and 0xFF bytes while rejecting out-of-range byte 256 as a Result Failure", "writeFileBytes writes raw binary headers including NUL (0x00) and 0xFF while rejecting out-of-range values as explicit Failures." %}
+{% figure "/assets/images/blog/binary-io-writefilebytes-playground.png", "Osprey Playground running writeFileBytes preserving NUL and 0xFF bytes while rejecting out-of-range byte 256 as a Result Error", "writeFileBytes writes raw binary headers including NUL (0x00) and 0xFF while rejecting out-of-range values as explicit Failures." %}
 
 ### Effects, memory safety and runtime hardening
 

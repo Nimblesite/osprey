@@ -131,7 +131,7 @@ fn unused_results_follow_the_configured_lint_level() {
              let saved = parseInt(\"bad\")\n\
              let seen = match parseInt(\"bad\") {\n\
                  Success { value } => value\n\
-                 Failure { error: message } => 0\n\
+                 Error { error: message } => 0\n\
              }\n\
              print(satAdd(seen, ignore(parseInt(\"42\"))))\n\
          }\n",
@@ -292,13 +292,13 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
             "    match r:\n",
             "        case Success(value=v):\n",
             "            return v\n",
-            "        case Failure(error=e):\n",
+            "        case Error(error=e):\n",
             "            return 0\n",
             "def check_discard(r: Result[int, str]) -> int:\n",
             "    match r:\n",
             "        case Success(value=v):\n",
             "            return v\n",
-            "        case Failure:\n",
+            "        case Error:\n",
             "            return 0\n",
             "print(f\"{check_named(parseInt('1'))} {check_discard(parseInt('1'))}\")\n",
         ),
@@ -331,13 +331,13 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
             "function checkAlias(r: Result<int, string>): int {\n",
             "  switch (r.kind) {\n",
             "    case \"success\": return r.value;\n",
-            "    case \"failure\": { const msg = r.error; return 0; }\n",
+            "    case \"error\": { const msg = r.error; return 0; }\n",
             "  }\n",
             "}\n",
             "function checkDiscard(r: Result<int, string>): int {\n",
             "  switch (r.kind) {\n",
             "    case \"success\": return r.value;\n",
-            "    case \"failure\": return 0;\n",
+            "    case \"error\": return 0;\n",
             "  }\n",
             "}\n",
             "print(`${checkAlias(parseInt(\"1\"))} ${checkDiscard(parseInt(\"1\"))}`);\n",

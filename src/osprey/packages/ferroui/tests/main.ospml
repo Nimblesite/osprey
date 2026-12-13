@@ -143,10 +143,10 @@ onJourneyStart _token = journal (\() =>
 
 guarded work = match (try (work ()))
     Success _ => checkTrue ("ok", true)
-    Failure err => expect ("${err.kind}", "")
+    Error err => expect ("${err.kind}", "")
 
 isError result = match result
-    Failure _ => true
+    Error _ => true
     Success _ => false
 
 test ("ABI checks, error reporting, and core helpers work end to end", \() => guarded (\() =>
@@ -167,7 +167,7 @@ test ("ABI checks, error reporting, and core helpers work end to end", \() => gu
     expect (isError (ferroui::readResult 42), true)
     ferroui::ferro_clear_error ()
     ferroui::report ("ok", Success(value = "ok"))
-    ferroui::report ("expected", Failure(error = "handled"))
+    ferroui::report ("expected", Error(error = "handled"))
     expect (ferroui::run (toInt32 (-1)), 1)))
 
 test ("Layer 1 fluent objects, getters, setters, children, and events round-trip on libferroui_capi", \() =>

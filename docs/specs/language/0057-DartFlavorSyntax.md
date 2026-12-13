@@ -182,7 +182,7 @@ A non-generic class outside a vtable family can override `operator ==(Object oth
 
 ### Checked vtable casts — [FLAVOR-DART-CHECKED-CAST]
 
-`as` can check a known non-nullable source and target that share a vtable family and have closed, layout-compatible representations. The frontend uses the nominal tag and covariant subtype relation when the source type alone does not guarantee the cast. Success returns the original receiver. Failure performs a declared `control abort -> never` type-cast effect naming the actual and expected types. The source evaluates once. A declared nullable field followed by `!` supplies its present type to the cast and preserves the field payload's representation. Casts across distinct layouts or from an erased source remain open. A subclass's own fields read through the shared record as [FLAVOR-DART-MEMBER-SLOTS] describes.
+`as` can check a known non-nullable source and target that share a vtable family and have closed, layout-compatible representations. The frontend uses the nominal tag and covariant subtype relation when the source type alone does not guarantee the cast. Success returns the original receiver. Error performs a declared `control abort -> never` type-cast effect naming the actual and expected types. The source evaluates once. A declared nullable field followed by `!` supplies its present type to the cast and preserves the field payload's representation. Casts across distinct layouts or from an erased source remain open. A subclass's own fields read through the shared record as [FLAVOR-DART-MEMBER-SLOTS] describes.
 
 ### Subclass fields through a vtable family — [FLAVOR-DART-MEMBER-SLOTS]
 

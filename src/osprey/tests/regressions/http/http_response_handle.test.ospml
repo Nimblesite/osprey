@@ -19,25 +19,25 @@ bodyLine h =
     r = httpResponseBody h
     match r
         Success value => "body=${value}"
-        Failure _message => "nobody"
+        Error _message => "nobody"
 
 headerLine (h, name) =
     r = httpResponseHeader h name
     match r
         Success value => "hdr=${value}"
-        Failure _message => "missing-ok"
+        Error _message => "missing-ok"
 
 bytesLine h =
     r = httpResponseBodyBytes h
     match r
         Success value => "bytes=${toString value}"
-        Failure message => "nobytes:${toString (contains (message, "httpResponseBodyBytes"))}"
+        Error message => "nobytes:${toString (contains (message, "httpResponseBodyBytes"))}"
 
 freeLine h =
     r = httpResponseFree h
     match r
         Success _value => "free-ok"
-        Failure _message => "free-err-double"
+        Error _message => "free-err-double"
 
 run () =
     port = testPort 2
@@ -56,7 +56,7 @@ run () =
             doubleFreed = freeLine value
             freedBytes = bytesLine value
             "${status}|${body}|${bytes}|${header}|${missing}|${freed}|${doubleFreed}|${freedBytes}"
-        Failure message => "request-error:${message}"
+        Error message => "request-error:${message}"
     _closeResult = httpCloseClient clientId ?: -1
     _stopResult = httpStopServer serverId ?: -1
     summary

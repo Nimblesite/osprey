@@ -28,5 +28,5 @@ fn summary(daemon) = {
 }
 fn main(daemon: DaemonToken) = match summary(daemon) {
   Success { value } => print(value)
-  Failure { error: message } => print(message)
+  Error { error: message } => print(message)
 }

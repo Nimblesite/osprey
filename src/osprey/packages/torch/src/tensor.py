@@ -32,7 +32,7 @@ def pow_f(base, n):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -53,7 +53,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -72,7 +72,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -91,7 +91,7 @@ def src_offset(i, out_shape, src_shape):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -112,7 +112,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -131,7 +131,7 @@ def combine_op(op, x: float, y: float):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -169,12 +169,12 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error: {message}")
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -197,12 +197,12 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error: {message}")
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -225,12 +225,12 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error: {message}")
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -253,12 +253,12 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error: {message}")
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -281,12 +281,12 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error: {message}")
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -309,12 +309,12 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error: {message}")
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -337,12 +337,12 @@ def show():
     match Host.on_host(lambda: Errors.checked(work)):
         case Success():
             pass
-        case Failure(error=message):
+        case Error(error=message):
             print(f"error: {message}")
 match attempt(show):
     case Success(_):
         pass
-    case Failure(error=e):
+    case Error(error=e):
         print(e)
 ```
 ```output
@@ -366,12 +366,12 @@ def scale(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -395,12 +395,12 @@ def add_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -424,12 +424,12 @@ def sub_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -453,12 +453,12 @@ def sub_from(c, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -482,12 +482,12 @@ def max_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -512,12 +512,12 @@ def div_scalar(a, c):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -541,12 +541,12 @@ def gt_zero(a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -566,7 +566,7 @@ def one_minus(x):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -591,12 +591,12 @@ def sum_axes(a, axes):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -623,12 +623,12 @@ def sum_to_size(g, shape):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Failure(error=message):
+            case Error(error=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

@@ -79,7 +79,7 @@ fn handleReq(method, path, _headers: string, body) = {
 /// ---- client side: read a response body and release the handle --------------
 fn bodyOf(h) = match httpResponseBody(h) {
     Success { value } => value
-    Failure { error: _ } => "(no body)"
+    Error { error: _ } => "(no body)"
 }
 
 fn readAndFree(h) = {
@@ -90,7 +90,7 @@ fn readAndFree(h) = {
 
 fn fetch(clientId, path) = match httpGetResponse(clientId, path, "") {
     Success { value } => readAndFree(value)
-    Failure { error: _ } => "GET failed"
+    Error { error: _ } => "GET failed"
 }
 
 /// Post a task over HTTP. The reply reports the server's status code; the `Log`
@@ -111,7 +111,7 @@ fn runDemo() = {
     let serverId = (httpCreateServer(port, "127.0.0.1") ?: -1)
     let listening = match httpListen(serverId, handleReq) {
         Success => "server up on loopback"
-        Failure { error: message } => "cannot listen on loopback: ${message}"
+        Error { error: message } => "cannot listen on loopback: ${message}"
     }
     let clientId = (httpCreateClient("http://127.0.0.1:${port}", 5000) ?: -1)
     print(listening)
@@ -146,7 +146,7 @@ let _ = {
                     // Say WHY [BUILTIN-FILE-ERRMSG]. Storing a bare -1 here is how a
                     // failed persist reached the assertions as "expected true, got
                     // false", with the operating system's own explanation discarded.
-                    Failure { error: message } => {
+                    Error { error: message } => {
                         print("[persist] ${message}")
                         0 - 1 
                     }

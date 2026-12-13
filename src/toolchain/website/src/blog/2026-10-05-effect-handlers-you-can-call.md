@@ -25,7 +25,7 @@ Osprey's handlers changed shape over the last month. A handler is now a value yo
 {{ draftExample.output }}
 ```
 
-`handler` builds a value; creating it runs nothing. `disk(onSave)` installs storage around the whole call chain: `onSave` → `saveDraft` → `Drafts.save`. The program writes one draft. Neither intermediate function needs a storage parameter. A test can replace `writeFile(path, text)` in the handler with `Failure { error: "offline" }` to exercise the same callback's retry path without writing a file.
+`handler` builds a value; creating it runs nothing. `disk(onSave)` installs storage around the whole call chain: `onSave` → `saveDraft` → `Drafts.save`. The program writes one draft. Neither intermediate function needs a storage parameter. A test can replace `writeFile(path, text)` in the handler with `Error { error: "offline" }` to exercise the same callback's retry path without writing a file.
 
 {% figure "/assets/images/blog/handlers-callable-drafts-playground.png", "Osprey Playground running a callable Drafts handler around saveDraft and printing Saved 8 bytes", "Building a Drafts handler as an ordinary value and calling it around saveDraft without threading storage parameters." %}
 
@@ -135,7 +135,7 @@ Osprey used to infer the mode by searching an arm for `resume`, so a `resume` in
 effect Drafts { save: fn(string, string) -> Result<int, string> }
 fn saveDraft() = match perform Drafts.save("draft.txt", "Ship it.") {
     Success _ => "Saved"
-    Failure { error } => "Retry: ${error}"
+    Error { error } => "Retry: ${error}"
 }
 
 let report = handler Drafts {
@@ -174,12 +174,12 @@ print("${try area(big, 4)} / ${try area(3, 4)} / ${wrapMul(big, 4)} / ${satMul(b
 ```
 
 ```text
-Failure({ kind: Overflow }) / Success(12) / 0 / 9223372036854775807
+Error({ kind: Overflow }) / Success(12) / 0 / 9223372036854775807
 ```
 
 {% figure "/assets/images/blog/handlers-control-confirm-arith-playground.png", "Osprey Playground showing control Confirm resume vs cancel alongside sealed Arith overflow caught by try, wrapMul, and satMul", "Declared control arms resume or cancel explicitly, while try catches sealed Arith overflow alongside wrapMul and satMul." %}
 
-`Arith` is sealed: no user handler may answer it with a substitute number, so a fault is either caught as a `Failure` or chosen away up front. Constant expressions are folded at compile time, and division by a non-zero literal needs no `try`. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) covers division, remainders and floating point.
+`Arith` is sealed: no user handler may answer it with a substitute number, so a fault is either caught as a `Error` or chosen away up front. Constant expressions are folded at compile time, and division by a non-zero literal needs no `try`. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) covers division, remainders and floating point.
 
 ## Interpret a handler at compile time
 

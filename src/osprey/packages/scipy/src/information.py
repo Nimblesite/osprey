@@ -39,7 +39,7 @@ def xlogy(x: float, y: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -60,7 +60,7 @@ def xlog1py(x: float, y: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -81,7 +81,7 @@ def entr(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -109,7 +109,7 @@ def kl_div(x: float, y: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -137,7 +137,7 @@ def rel_entr(x: float, y: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -172,7 +172,7 @@ def huber(delta: float, r: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -198,7 +198,7 @@ def pseudo_huber(delta: float, r: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -260,7 +260,7 @@ def logsumexp(a) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -286,7 +286,7 @@ def logsumexp_b(a, b) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -316,7 +316,7 @@ def softmax(xs) -> list[float]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -340,7 +340,7 @@ def log_softmax(xs) -> list[float]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

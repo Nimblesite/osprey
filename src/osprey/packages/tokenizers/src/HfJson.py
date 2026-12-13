@@ -32,7 +32,7 @@ def load_qwen_tokenizer(text) -> Result[QwenTokenizer, str]:
         match result:
             case Success(value=tok):
                 return f"loaded {len(tok.model.entries)} entries"
-            case Failure(error=m):
+            case Error(error=m):
                 return take(m, unwrap_or(indexOf(m, ";"), len(m)))
 
     def show():
@@ -41,7 +41,7 @@ def load_qwen_tokenizer(text) -> Result[QwenTokenizer, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -52,15 +52,15 @@ def load_qwen_tokenizer(text) -> Result[QwenTokenizer, str]:
     match jsonDecode(text):
         case Success(value=doc):
             return load_document(doc)
-        case Failure(error=message):
-            return Failure(error="tokenizer.json is not JSON: " + message)
+        case Error(error=message):
+            return Error(error="tokenizer.json is not JSON: " + message)
 
 def load_document(doc) -> Result[QwenTokenizer, str]:
     match check_pipeline(doc):
         case Success(value=_checked):
-            return Failure(error="tokenizer.json: this port reads the vocabulary and merges from supplied data, not from the document (see this module's docstring)")
-        case Failure(error=message):
-            return Failure(error=message)
+            return Error(error="tokenizer.json: this port reads the vocabulary and merges from supplied data, not from the document (see this module's docstring)")
+        case Error(error=message):
+            return Error(error=message)
 
 def check_pipeline(doc):
     """Refuse a document whose pipeline differs from the one this port implements."""
@@ -68,7 +68,7 @@ def check_pipeline(doc):
     if len(wrong) == 0:
         return Success(value=True)
     else:
-        return Failure(error="tokenizer.json declares a pipeline this port does not implement: " + describe(wrong))
+        return Error(error="tokenizer.json declares a pipeline this port does not implement: " + describe(wrong))
 
 def pipeline_facts(doc):
     """Each declared pipeline fact as [what, required, declared], as JSON text."""

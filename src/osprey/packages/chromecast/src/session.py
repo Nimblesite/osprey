@@ -28,7 +28,7 @@ QUIET_MS = 10000
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -67,7 +67,7 @@ def write(session, dst, ns, payload) -> Result[None, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -98,7 +98,7 @@ def write(session, dst, ns, payload) -> Result[None, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -108,7 +108,7 @@ def write(session, dst, ns, payload) -> Result[None, str]:
     ```
 """
     code = perform(Wire.Wire.write(session.handle, Protocol.frame(dst, ns, payload)))
-    return Success(value=()) if code == 0 else Failure(error=f"send failed ({code})")
+    return Success(value=()) if code == 0 else Error(error=f"send failed ({code})")
 
 
 def open(host, port) -> Result[Session, str]:
@@ -120,7 +120,7 @@ def open(host, port) -> Result[Session, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -150,7 +150,7 @@ def open(host, port) -> Result[Session, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -161,15 +161,15 @@ def open(host, port) -> Result[Session, str]:
 """
     handle = perform(Wire.Wire.dial(host, port, QUIET_MS))
     if handle < 1:
-        return Failure(error=f"{host}:{port}: {dial_reason(handle)}")
+        return Error(error=f"{host}:{port}: {dial_reason(handle)}")
     else:
         session = Session(handle=handle)
         match write(session, "receiver-0", "tp.connection", Protocol.connect()):
             case Success():
                 return Success(value=session)
-            case Failure(error=message):
+            case Error(error=message):
                 _closed = perform(Wire.Wire.close(handle))
-                return Failure(error=message)
+                return Error(error=message)
 
 
 def chunk(session, count, timeout_ms) -> Chunk:
@@ -199,8 +199,8 @@ def handled(session, message) -> Result[Heard, str]:
         match heartbeat(session, Protocol.pong()):
             case Success():
                 return Success(value=BEAT)
-            case Failure(error=failure):
-                return Failure(error=failure)
+            case Error(error=failure):
+                return Error(error=failure)
     elif kind == "PONG":
         return Success(value=BEAT)
     else:
@@ -211,7 +211,7 @@ def body(session, header):
     """Reads the body a frame header announces and handles the message."""
     rest = chunk(session, Protocol.frame_length(header), QUIET_MS)
     if rest.status != 0:
-        return Failure(error="the device stopped mid-frame")
+        return Error(error="the device stopped mid-frame")
     else:
         return handled(session, Protocol.parse(rest.hex))
 
@@ -224,9 +224,9 @@ def hear(session, wait_ms):
     elif head.status == 1:
         return Success(value=QUIET)
     elif head.status == 2:
-        return Failure(error="device closed the connection")
+        return Error(error="device closed the connection")
     else:
-        return Failure(error="read failed")
+        return Error(error="read failed")
 
 
 def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
@@ -241,7 +241,7 @@ def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -281,7 +281,7 @@ def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -299,10 +299,10 @@ def receive(session, quiet_ms) -> Result[Protocol.Message, str]:
                 match heartbeat(session, Protocol.ping()):
                     case Success():
                         return receive(session, quiet_ms)
-                    case Failure(error=failure):
-                        return Failure(error=failure)
-        case Failure(error=failure):
-            return Failure(error=failure)
+                    case Error(error=failure):
+                        return Error(error=failure)
+        case Error(error=failure):
+            return Error(error=failure)
 
 
 def polled(session, wait_ms, got):
@@ -314,8 +314,8 @@ def polled(session, wait_ms, got):
                 return polled(session, wait_ms, got)
             else:
                 return polled(session, wait_ms, listAppend(got, heard.message))
-        case Failure(error=failure):
-            return Failure(error=failure)
+        case Error(error=failure):
+            return Error(error=failure)
 
 
 def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
@@ -329,7 +329,7 @@ def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -367,7 +367,7 @@ def poll(session, wait_ms) -> Result[list[Protocol.Message], str]:
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -387,7 +387,7 @@ def close(session):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Failure(error=message):
+            case Error(error=message):
                 return "error " + message
 
     def show():
@@ -402,7 +402,7 @@ def close(session):
     match attempt(show):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

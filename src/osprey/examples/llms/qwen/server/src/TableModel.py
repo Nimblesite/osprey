@@ -165,8 +165,8 @@ def fixture(corpus):
     match tokenize(token_ids(vocab), corpus):
         case Success(value=tokens):
             return Success(value=Model(vocab=vocab, ids=token_ids(vocab), corpus=tokens, eos=len(vocab)))
-        case Failure(error=message):
-            return Failure(error=message)
+        case Error(error=message):
+            return Error(error=message)
 
 
 @handler(Inference.Generator)
@@ -223,7 +223,7 @@ def index_of(vocab, byte, at):
     match listGet(vocab, at):
         case Success(value=value):
             return at if value == byte else index_of(vocab, byte, satAdd(at, 1))
-        case Failure:
+        case Error:
             return -1
 
 
@@ -248,7 +248,7 @@ def first_missing(tokens):
 
 def missing(byte, at):
     """The tokenizer's error for a byte the fixture vocabulary does not hold."""
-    return Failure(error=f"tokenizer: byte {byte} at offset {at} is not in the fixture model's vocabulary")
+    return Error(error=f"tokenizer: byte {byte} at offset {at} is not in the fixture model's vocabulary")
 
 
 def detokenize(vocab, eos, token):

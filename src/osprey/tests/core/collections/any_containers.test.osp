@@ -9,12 +9,12 @@ fn toAnyInt(n: int) -> any = n
 
 fn showListAt(xs: List<any>, idx) = match listGet(xs, idx) {
     Success { value } => toString(value)
-    Failure { error: _ } => "missing"
+    Error { error: _ } => "missing"
 }
 
 fn showMapAt(m: Map<string, any>, k) = match mapGet(m, k) {
     Success { value } => toString(value)
-    Failure { error: _ } => "missing"
+    Error { error: _ } => "missing"
 }
 
 fn showOpt(o: Option<any>) = match o {
@@ -95,7 +95,7 @@ test("Channel<any> boxes concrete sends and never downgrades element type", fn()
             let v3 = recv(chAny)
             expect("${toString(v1)}|${toString(v2)}|${toString(v3)}", "hi|42|bye")
         }
-        Failure { error: _ } => expectTrue(false)
+        Error { error: _ } => expectTrue(false)
     }
     match Channel(4) {
         Success { value: ch2 } => {
@@ -106,7 +106,7 @@ test("Channel<any> boxes concrete sends and never downgrades element type", fn()
             let r2 = recv(chFirst)
             expect("${toString(r1)}|${toString(r2)}", "7|ok")
         }
-        Failure { error: _ } => expectTrue(false)
+        Error { error: _ } => expectTrue(false)
     }
 })
 

@@ -46,11 +46,11 @@ class ValueError:
         match attempt(lambda: print(Errors.checked(work))):
             case Success(_):
                 pass
-            case Failure(error=e):
+            case Error(error=e):
                 print(e)
         ```
         ```output
-        Failure(bad shape) Failure(two is not less than one) Success(0)
+        Error(bad shape) Error(two is not less than one) Success(0)
         Success(0)
         ```
         """
@@ -76,16 +76,16 @@ class raising:
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(0) Failure(flag must hold)
+    Success(0) Error(flag must hold)
     Success(0)
     ```
     """
     def fail(message):
-        return Failure(error=message)
+        return Error(error=message)
 
 
 def checked(work: Callable[[], None]) -> Result[None, str]:
@@ -105,12 +105,12 @@ def checked(work: Callable[[], None]) -> Result[None, str]:
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
     3 squared is 9
-    Success(0) Failure(must be positive)
+    Success(0) Error(must be positive)
     Success(0)
     ```
     """
@@ -131,11 +131,11 @@ def checked_float(work: Callable[[], float]) -> Result[float, str]:
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(1.5) Failure(not a number)
+    Success(1.5) Error(not a number)
     Success(0)
     ```
     """
@@ -156,11 +156,11 @@ def checked_int(work: Callable[[], int]) -> Result[int, str]:
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(7) Failure(no)
+    Success(7) Error(no)
     Success(0)
     ```
     """
@@ -185,11 +185,11 @@ def checked_bool(work: Callable[[], bool]) -> Result[bool, str]:
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(true) Failure(zero has no sign)
+    Success(true) Error(zero has no sign)
     Success(0)
     ```
     """
@@ -214,11 +214,11 @@ def checked_values(work: Callable[[], list[float]]) -> Result[list[float], str]:
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([1.0, 4.0]) Failure(empty input)
+    Success([1.0, 4.0]) Error(empty input)
     Success(0)
     ```
     """
@@ -243,11 +243,11 @@ def checked_ints(work: Callable[[], list[int]]) -> Result[list[int], str]:
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success([2, 2]) Failure(rows must divide the elements)
+    Success([2, 2]) Error(rows must divide the elements)
     Success(0)
     ```
     """
@@ -269,11 +269,11 @@ def fail(message):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Failure(bad shape) Failure(x)
+    Error(bad shape) Error(x)
     Success(0)
     ```
     """
@@ -295,11 +295,11 @@ def require(cond, message):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
-    Success(0) Failure(two is not less than one)
+    Success(0) Error(two is not less than one)
     Success(0)
     ```
     """
@@ -322,7 +322,7 @@ def product_lengths(side, has, needs):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -354,7 +354,7 @@ def shape_text(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -379,7 +379,7 @@ def tuple_text(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -403,7 +403,7 @@ def broadcast_failed(a, b):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -428,7 +428,7 @@ def axis_out_of_bounds(axis, span, prefix):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -452,7 +452,7 @@ def reshape_failed(size, shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -483,7 +483,7 @@ def reshape_unknown_text(size, requested, unknown):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -514,7 +514,7 @@ def broadcast_to_failed(original, requested):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -545,7 +545,7 @@ def concat_dims_failed(i, nd_i, j, nd_j):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -569,7 +569,7 @@ def concat_size_failed(d, i, s_i, j, s_j):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -593,7 +593,7 @@ def squeeze_failed():
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -617,7 +617,7 @@ def stack_shape_failed():
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -641,7 +641,7 @@ def matmul_mismatch(k_b, k_a):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -665,7 +665,7 @@ def index_out_of_bounds(index, axis, size):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -689,7 +689,7 @@ def negative_dimensions():
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -713,7 +713,7 @@ def linspace_samples(num):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -737,7 +737,7 @@ def moveaxis_len():
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -761,7 +761,7 @@ def need_one_array(op):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -785,7 +785,7 @@ def inhomogeneous(level, shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -810,7 +810,7 @@ def broadcast_to_dims():
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output
@@ -834,7 +834,7 @@ def aligned_failed(a_shape, b_shape, ka, a_axis, kb, b_axis):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Failure(error=e):
+        case Error(error=e):
             print(e)
     ```
     ```output

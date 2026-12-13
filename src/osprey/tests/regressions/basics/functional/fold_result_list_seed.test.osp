@@ -6,32 +6,32 @@
 
 fn step(acc, line) = match acc {
     Success { value } => match line == "" {
-        true => Failure { error: "blank line" }
+        true => Error { error: "blank line" }
         false => Success { value: listAppend(value, line) }
     }
-    Failure { error: message } => Failure { error: message }
+    Error { error: message } => Error { error: message }
 }
 
 fn shown(parsed) = match parsed {
     Success { value } => "${toString(length(value))}:${join(value, ",")}"
-    Failure { error: message } => message
+    Error { error: message } => message
 }
 
 /// Nested Results must preserve the record payload while accumulating a list.
 type FoldEntry = { key: string }
 fn makeEntry(ok) = match ok {
     true => Success { value: FoldEntry { key: "ok" } }
-    false => Failure { error: "no" }
+    false => Error { error: "no" }
 }
 fn appendEntry(pending, request) = match pending {
-    Failure { error: message } => Failure { error: message }
+    Error { error: message } => Error { error: message }
     Success { values } => match request {
-        Failure { error: message } => Failure { error: message }
+        Error { error: message } => Error { error: message }
         Success { item } => Success { value: listAppend(values, item) }
     }
 }
 fn entryCount(items) = match foldList(items, Success { value: [] }, appendEntry) {
-    Failure { error: message } => message
+    Error { error: message } => message
     Success { entries } => "${listLength(entries)}"
 }
 

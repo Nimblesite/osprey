@@ -9,11 +9,11 @@ effect Boom
 
 countResult (res: Result<List<string>, ArithFault>) = match res
     Success(value = value) => length value
-    Failure(error = _) => 1
+    Error(error = _) => 1
 
 countStrResult (res: Result<string, ArithFault>) = match res
     Success(value = value) => length value
-    Failure(error = _) => 1
+    Error(error = _) => 1
 
 runMapAbort (i: int) = countResult (try mapList (["a", "b", "c", "d", "e"], \s => if s == "d" => toString (intDiv (1, 0)) else "M_${s}_${i}"))
 
@@ -34,7 +34,7 @@ runNestedTryMap (i: int) = mapList (["x", "y", "z"], \outer =>
     inner = try mapList (["1", "2", "3"], \s => if s == "2" => toString (intDiv (1, 0)) else "${outer}_${s}_${i}")
     match inner
         Success(value = value) => toString (length value)
-        Failure(error = _) => "ok_${outer}_${i}")
+        Error(error = _) => "ok_${outer}_${i}")
 
 runSortAbort (i: int) =
     res = try

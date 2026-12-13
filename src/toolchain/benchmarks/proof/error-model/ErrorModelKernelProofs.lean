@@ -21,10 +21,10 @@
       (`uses = 2`, unsound), whereas linear `control abort -> never` unwinds `n`
       frames releasing every live owned slot exactly once (`live = 0`,
       `doubleFrees = 0`) and moves the payload with single ownership (`owners = 1`).
-   4. Rule 7 (Explicit `Failure` arms & ordinary `E` exhaustiveness, Maranget
+   4. Rule 7 (Explicit `Error` arms & ordinary `E` exhaustiveness, Maranget
       JFP 2007; Cardelli POPL 1997): `E` is any ordinary type (no `error type`
       keyword); a `match` taking a `Result` apart rejects any catch-all that a
-      `Failure` can reach, allows `_` only after an unguarded `Failure` arm,
+      `Error` can reach, allows `_` only after an unguarded `Error` arm,
       and preserves separate compilation and ordinary sum-type exhaustiveness.
    5. Rule 11 ([MULTI-HANDLE-MANY-EXAMPLES]): the four multishot examples of
       0017 — per-branch `try`, outer `try` ends every branch, `finally`
@@ -720,7 +720,7 @@ theorem ownership_preserves_linearity (m : Multiplicity) (h : ownershipAllows m 
   | many => cases h
 
 /-! ==========================================================================
-    PART 4 — RULE 7: EXPLICIT `Failure` ARMS & ORDINARY `E` EXHAUSTIVENESS
+    PART 4 — RULE 7: EXPLICIT `Error` ARMS & ORDINARY `E` EXHAUSTIVENESS
     (Maranget JFP 2007; Cardelli POPL 1997)
     ========================================================================== -/
 
@@ -731,17 +731,17 @@ inductive ResultArm where
   deriving DecidableEq
 
 /-- A `match` takes a `Result` position apart only when some arm names
-    `Success` or `Failure`; whole-Result forwarding binds without inspecting. -/
+    `Success` or `Error`; whole-Result forwarding binds without inspecting. -/
 def takesResultApart : List ResultArm → Bool
   | [] => false
   | .catchAll :: rest => takesResultApart rest
   | _ :: _ => true
 
 /-- At an inspected `Result<T, E>` position (for any ordinary type `E`, no
-    `error type` keyword), a `catchAll` reachable by `Failure` is rejected.
-    Only a whole, unguarded `Failure { error }` / `Failure { error: _ }` arm
-    (`guarded = false ∧ partialPayload = false`) discharges `Failure`
-    reachability; a guarded or partial-payload `Failure` arm does not. -/
+    `error type` keyword), a `catchAll` reachable by `Error` is rejected.
+    Only a whole, unguarded `Error { error }` / `Error { error: _ }` arm
+    (`guarded = false ∧ partialPayload = false`) discharges `Error`
+    reachability; a guarded or partial-payload `Error` arm does not. -/
 def checkResultArms : List ResultArm → Bool → Bool
   | [], _ => true
   | .success _ :: rest, failCovered => checkResultArms rest failCovered
@@ -756,7 +756,7 @@ def checkResultMatch (arms : List ResultArm) : Bool :=
 
 /-- Ordinary exhaustive match over any sum type `E`: depends solely on `E`'s own
     constructors (never on downstream uses `_downstream`), allows `_` anywhere
-    outside a reachable `Failure`, and requires all `caseCount` cases when no
+    outside a reachable `Error`, and requires all `caseCount` cases when no
     wildcard is written. -/
 def checkOrdinaryMatch (caseCount namedCases : Nat) (hasWildcard : Bool)
     (_downstream : Bool) : Bool :=
@@ -840,7 +840,7 @@ def bothBranch (picked : Bool) : List MsRes := [msTryDiv 10 (msDivisor picked)]
 /-- `pick => listConcat(resume(true), resume(false))` -/
 def both : List MsRes := bothBranch true ++ bothBranch false
 
-/-- `both()` keeps the faulting branch's `Failure` and the other branch's `5`. -/
+/-- `both()` keeps the faulting branch's `Error` and the other branch's `5`. -/
 theorem multishot_both_per_branch_try :
     both = [.failure .divideByZero, .success 5] := rfl
 

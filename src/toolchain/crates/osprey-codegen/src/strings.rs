@@ -353,7 +353,7 @@ fn substring(cg: &mut Codegen, args: &[Expr], _named: &[NamedArgument]) -> Resul
 }
 
 /// `s[i]` — byte `i` of `s` as a one-byte string, [BUILTIN-STRING-SUBSTRING]'s
-/// `substring(s, i, i + 1)`: `Result<string, string>`, Failure outside the string.
+/// `substring(s, i, i + 1)`: `Result<string, string>`, Error outside the string.
 pub(crate) fn byte_string_at(cg: &mut Codegen, s: &Value, index: &Value) -> Result<Value> {
     let end = cg.emit_reg(format!("add i64 {}, 1", index.operand));
     let ptr = cg.call(

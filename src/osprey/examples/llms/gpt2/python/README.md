@@ -64,7 +64,7 @@ The independent reference uses Python. The Osprey compiler builds the marked `.p
 | `class Safetensors`, stdlib parsing/loading | `Tensor.load`, answered by each handler through the GPU surface's safetensors reader |
 | Runtime dictionaries for activations/parameters | `Layer`, `Weights`, `Acts`, `Attn`, `Trace`, `BlockStep` and `Stepped` record classes |
 | Tensor lists, comprehensions and indexed mutation | Explicit `Tensor.build`, `get`, `zip_with` and `mat_mul`; the handler selects representation/execution |
-| `result or default`, `try`/`except` | `unwrap_or(result, fallback)`, the spelling of Default `result ?: fallback`; faults are a `Fault` effect that `strictly` turns into `Failure` |
+| `result or default`, `try`/`except` | `unwrap_or(result, fallback)`, the spelling of Default `result ?: fallback`; faults are a `Fault` effect that `strictly` turns into `Error` |
 | Mutable trace and sampling loops | Immutable record accumulators, `fold` and tail recursion |
 | `math.sqrt`, `math.exp`, `math.tanh` | Existing `sqrt`, `exp`, `tanh` |
 | Dictionary keys | Named record fields, preserving checkpoint tensor ordering |

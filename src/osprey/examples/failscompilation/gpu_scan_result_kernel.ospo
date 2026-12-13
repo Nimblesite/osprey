@@ -5,6 +5,6 @@ fn main() = {
     match toGpu([1, 2]) {
         Success { value } => { let _ = gpuScan(value, 0, fn(a, v) => checkedAdd(a, v))
             0 }
-        Failure { error: _ } => 0
+        Error { error: _ } => 0
     }
 }

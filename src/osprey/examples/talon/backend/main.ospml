@@ -12,10 +12,10 @@ fetch client path =
         Success value =>
             body = match httpResponseBody value
                 Success text => text
-                Failure _ => "(no body)"
+                Error _ => "(no body)"
             _freed = httpResponseFree value ?: 0
             body
-        Failure _ => "GET ${path} failed"
+        Error _ => "GET ${path} failed"
 
 // The two routes the tour drives most.
 accountsPath = "/api/accounts"
@@ -48,7 +48,7 @@ hold () = holding 0
 
 holding failures = match readFile (holdPath ())
     Success _ => waited 0
-    Failure why => match endsWith why "No such file or directory" || failures >= holdRetries
+    Error why => match endsWith why "No such file or directory" || failures >= holdRetries
         true => 0
         false => waited (satAdd failures 1)
 
@@ -90,12 +90,12 @@ listenFailed session server message =
 
 serve : Ledger::Session -> int -> int ! [Ledger::Store, Metrics::MetricsFx, Api::Audit, div]
 serve session port = match httpCreateServer port "127.0.0.1"
-    Failure message =>
+    Error message =>
         _closed = Ledger::closeSession session
         _report = print "Talon server could not bind: ${message}"
         1
     Success server => match httpListen server handleRequest
-        Failure message => listenFailed session server message
+        Error message => listenFailed session server message
         Success _ => serveListening session port server
 
 // SQLite and audit handlers compose around the same serving callback.
@@ -106,7 +106,7 @@ boot daemon port =
     _made = Ledger::schema db
     print "[boot] fresh ledger at ${database}"
     match Ledger::openSession daemon db
-        Failure message =>
+        Error message =>
             _report = print "Talon storage actor failed: ${message}"
             1
         Success session =>
@@ -123,7 +123,7 @@ handleRequest (method, path, _headers, body) =
 main (daemon : DaemonToken) =
     print "=== Talon Bank — one Osprey app, every module feature ==="
     match apiPort ()
-        Failure message =>
+        Error message =>
             _reported = print "Invalid TALON_API_PORT: ${message}"
             1
         Success port =>

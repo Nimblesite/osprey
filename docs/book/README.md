@@ -10,7 +10,7 @@ The current edition has **Chapters 1–4 and 8–10 complete**. The other chapte
 
 ## Error model
 
-Every example runs on the current compiler: a failure is `Failure { error }` ([`[ERR-RESULT]`](../specs/language/0004-TypeSystem.md#resultt-e--err-result)), `checkedMul` answers `Result<int, ArithFault>`, and integer arithmetic seals `Arith` behind [`try`](../specs/language/0037-ArithmeticEffects.md#try--arith-checked).
+Every example runs on the current compiler: a failure is `Error { error }` ([`[ERR-RESULT]`](../specs/language/0004-TypeSystem.md#resultt-e--err-result)), `checkedMul` answers `Result<int, ArithFault>`, and integer arithmetic seals `Arith` behind [`try`](../specs/language/0037-ArithmeticEffects.md#try--arith-checked).
 
 ## Reader promise
 

@@ -41,9 +41,9 @@ fn inspect_handler_source(effect: &str, resuming: bool) -> String {
              handle {effect} {{\n\
                  inspect immediate deferred => match immediate {{\n\
                  Success {{ value }} => {success}\n\
-                 Failure {{ error: message }} => match await(deferred) {{\n\
+                 Error {{ error: message }} => match await(deferred) {{\n\
                  Success {{ value }} => {success}\n\
-                 Failure {{ error: message }} => {failed}\n\
+                 Error {{ error: message }} => {failed}\n\
                  }}\n\
                  }}\n\
              }}\n\
@@ -81,9 +81,9 @@ fn match_result_constructor_arms_share_the_contextual_success_layout() {
     for body in [
         "\
                \"known\" => Success { value: 4 }\n\
-               _ => Failure { error: \"absent\" }",
+               _ => Error { error: \"absent\" }",
         "\
-               \"missing\" => Failure { error: \"absent\" }\n\
+               \"missing\" => Error { error: \"absent\" }\n\
                _ => Success { value: 4 }",
     ] {
         let ir = module(&format!(
@@ -100,7 +100,7 @@ fn result_parameters_preserve_the_wrapper_for_named_functions_and_closures() {
     // Result value ([ARITH-EFFECT]).
     let body = "match r {\n\
                 Success { value } => value\n\
-                Failure { error: message } => 0\n\
+                Error { error: message } => 0\n\
               }\n\
               let failed = choose(checkedAdd(9223372036854775807, 1))\n\
               let wrapped = choose(7)\n\
@@ -141,7 +141,7 @@ fn result_match_on_a_scalar_discriminant_always_takes_success() {
                    let n = {scrutinee}\n\
                    match n {{\n\
                      Success {{ value }} => print(\"v=${{value}}\")\n\
-                     Failure {{ error: message }} => print(\"e=${{message}}\")\n\
+                     Error {{ error: message }} => print(\"e=${{message}}\")\n\
                    }}\n\
                  }}\n"
         ));
@@ -195,14 +195,14 @@ fn string_builtins_total_and_fallible() {
          print(\"${take(s, 2)} ${drop(s, 2)}\")\n\
          print(\"${repeat(\"ab\", 3)} ${padStart(\"x\", 3, \"-\")} ${padEnd(\"x\", 3, \"-\")}\")\n\
          print(\"${replace(\"aaa\", \"a\", \"b\")} ${byteLength(s)}\")\n\
-         match indexOf(s, \"World\") { Success { value } => print(\"i=${value}\") Failure { error: message } => print(\"no\") }\n\
-         match substring(s, 2, 5) { Success { value } => print(\"sub=${value}\") Failure { error: message } => print(\"no\") }\n\
-         match parseInt(\"42\") { Success { value } => print(\"n=${value}\") Failure { error: message } => print(\"no\") }\n\
-         match parseFloat(\"4.5\") { Success { value } => print(\"f=${value}\") Failure { error: message } => print(\"no\") }\n\
-         match split(\"a,b,c\", \",\") { Success { value } => print(\"parts=${listLength(value)}\") Failure { error: message } => print(\"no\") }\n\
-         match byteAt(s, 0) { Success { value } => print(\"b=${value}\") Failure { error: message } => print(\"no\") }\n\
-         match codePointAt(s, 0) { Success { value } => print(\"cp=${value}\") Failure { error: message } => print(\"no\") }\n\
-         match fromCodePoint(65) { Success { value } => print(\"c=${value}\") Failure { error: message } => print(\"no\") }\n\
+         match indexOf(s, \"World\") { Success { value } => print(\"i=${value}\") Error { error: message } => print(\"no\") }\n\
+         match substring(s, 2, 5) { Success { value } => print(\"sub=${value}\") Error { error: message } => print(\"no\") }\n\
+         match parseInt(\"42\") { Success { value } => print(\"n=${value}\") Error { error: message } => print(\"no\") }\n\
+         match parseFloat(\"4.5\") { Success { value } => print(\"f=${value}\") Error { error: message } => print(\"no\") }\n\
+         match split(\"a,b,c\", \",\") { Success { value } => print(\"parts=${listLength(value)}\") Error { error: message } => print(\"no\") }\n\
+         match byteAt(s, 0) { Success { value } => print(\"b=${value}\") Error { error: message } => print(\"no\") }\n\
+         match codePointAt(s, 0) { Success { value } => print(\"cp=${value}\") Error { error: message } => print(\"no\") }\n\
+         match fromCodePoint(65) { Success { value } => print(\"c=${value}\") Error { error: message } => print(\"no\") }\n\
          let ws = words(s)\n\
          let ls = lines(s)\n\
          print(\"${join(ws, \"-\")} ${listLength(ls)}\")",
@@ -232,8 +232,8 @@ fn map_literal_and_map_operations() {
          let merged = m2 + m3\n\
          print(\"len=${mapLength(merged)} has=${mapContains(m2, \"a\")}\")\n\
          print(\"keys=${listLength(mapKeys(m2))} vals=${listLength(mapValues(m2))}\")\n\
-         match mapGet(m2, \"b\") { Success { value } => print(\"g=${value}\") Failure { error: message } => print(\"no\") }\n\
-         match m[\"a\"] { Success { value } => print(\"i=${value}\") Failure { error: message } => print(\"no\") }",
+         match mapGet(m2, \"b\") { Success { value } => print(\"g=${value}\") Error { error: message } => print(\"no\") }\n\
+         match m[\"a\"] { Success { value } => print(\"i=${value}\") Error { error: message } => print(\"no\") }",
     );
     shows(
         &ir,
@@ -383,7 +383,7 @@ fn list_get_and_contains_runtime_calls() {
         "let xs = listAppend(listAppend(List(), 1), 2)\n\
          let ss = listAppend(List(), \"hi\")\n\
          print(\"c=${listContains(xs, 2)} s=${listContains(ss, \"hi\")}\")\n\
-         match listGet(xs, 0) { Success { value } => print(\"v=${value}\") Failure { error: message } => print(\"no\") }",
+         match listGet(xs, 0) { Success { value } => print(\"v=${value}\") Error { error: message } => print(\"no\") }",
     );
     shows(&ir, &["osprey_list_try_get", "@osp_string_compare"]);
 }

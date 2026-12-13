@@ -69,7 +69,7 @@ fn openReal(path) = {
     let opened = withCell(fn(cell) => sqlite3_open(filename: path, ppDb: cell))
     match opened.rc {
         0 => Success { value: opened.value }
-        _ => Failure { error: "open failed" }
+        _ => Error { error: "open failed" }
     }
 }
 
@@ -144,7 +144,7 @@ fn withMemoryDatabase(work) = withDatabase(fn() => andThen(perform Database.open
 /// Reports an open failure, otherwise yields whatever the run produced.
 fn reportOpened(result) = match result {
     Success { value } => value
-    Failure { error: message } => print("open ${message}")
+    Error { error: message } => print("open ${message}")
 }
 
 fn databaseDemo() = reportOpened(withMemoryDatabase(runApp))
@@ -179,7 +179,7 @@ fn observeDatabase(db) !Database = {
 /// Reports whether the real handler produced an observation instead of an error.
 fn databaseOpened(result) = match result {
     Success => true
-    Failure { error: _ } => false
+    Error { error: _ } => false
 }
 
 /// Verifies the Database capability performs a complete typed SQLite round trip.
@@ -193,7 +193,7 @@ fn databaseEffectCase() = {
             structuralEquals(value.finishStatuses, [0, 0]),
             value.selectedName == "Grace"
         ])
-        Failure { error: message } => checkAll("Database effect open result", [
+        Error { error: message } => checkAll("Database effect open result", [
             databaseOpened(result),
             message == ""
         ])

@@ -8,7 +8,7 @@ runIt f = match toGpu [1]
     Success value =>
         _ = gpuMap (value, f)
         0
-    Failure _ => 0
+    Error _ => 0
 
 main () =
     handle GpuBackend

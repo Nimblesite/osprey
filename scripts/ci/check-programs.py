@@ -98,7 +98,7 @@ def launch(command):
     match spawnProcess(command, ignore):
         case Success(value=handle):
             return handle
-        case Failure:
+        case Error:
             return -1
 
 
@@ -121,7 +121,7 @@ def job_script(kind, i, job):
     match writeFile(f"{WORK}/{kind}-{i}.sh", f"{job.command}\necho $? > {WORK}/{kind}-{i}.code\n"):
         case Success():
             return 0
-        case Failure:
+        case Error:
             return 1
 
 
@@ -248,11 +248,11 @@ def check_all(workers):
 
 
 def checked():
-    """An arithmetic fault ends the check, and its Failure answers the whole run ([ERR-RESULT])."""
+    """An arithmetic fault ends the check, and its Error answers the whole run ([ERR-RESULT])."""
     match attempt(main_report):
         case Success(value=report):
             return report
-        case Failure(error=_):
+        case Error(error=_):
             return "an arithmetic fault stopped the check, 1 failed"
 
 

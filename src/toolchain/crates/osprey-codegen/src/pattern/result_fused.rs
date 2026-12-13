@@ -9,7 +9,7 @@ use crate::error::Result;
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, MatchArm, Pattern, Stage};
 
-/// Fuse `match try { body } { Success => ... Failure => ... }` when `body`
+/// Fuse `match try { body } { Success => ... Error => ... }` when `body`
 /// lowers locally with direct arithmetic guards.
 pub(super) fn try_fuse_local_try(
     cg: &mut Codegen,
@@ -93,7 +93,7 @@ fn fused_abort_try(
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {id}"));
     let outer_lbl = cg.open_guard(&is_ours);
     cg.emit(format!("store i64 0, {tgt_p}"));
-    let error = result_arm(arms, "Failure");
+    let error = result_arm(arms, "Error");
     let reads = error.is_some_and(reads_payload);
     let saved_tag = reads.then(|| {
         let op_p = crate::effects::field_ptr(cg, &ctx_p, 3);
@@ -144,7 +144,7 @@ fn fused_local_try(
     }
     if !run.edges.is_empty() {
         cg.start_block(&run.fault_label);
-        let error = result_arm(arms, "Failure");
+        let error = result_arm(arms, "Error");
         let reads = error.is_some_and(reads_payload);
         let kind = if reads {
             Some(crate::effects::local_try_merge_fault_kind(cg, &run.edges)?)

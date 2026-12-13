@@ -93,7 +93,7 @@ def dispatch(routes, request):
     match Urls.decode(path_of(request.url), False):
         case Success(value=path):
             return select(routes, request, path)
-        case Failure(error=message):
+        case Error(error=message):
             return E.exception_response(E.exception(400, message, ""))
 
 
@@ -103,7 +103,7 @@ def select(routes, request, path):
     match listGet(selected, 0):
         case Success(value=matched):
             return matched.first.handler(M.Request(method=request.method, url=request.url, headers=request.headers, body=request.body, path_params=matched.second))
-        case Failure:
+        case Error:
             return unmatched(routes, mapList(exact, lambda matched: matched.first), path, request)
 
 
@@ -112,7 +112,7 @@ def append_match(matches, candidate, path):
     match Paths.bind(candidate.path, path):
         case Success(value=params):
             return listConcat(matches, [M.Pair(first=candidate, second=params)])
-        case Failure:
+        case Error:
             return matches
 
 
@@ -121,12 +121,12 @@ def unmatched(routes, exact, path, request):
     match listGet(exact, 0):
         case Success(value=candidate):
             return R.method_not_allowed(candidate.method)
-        case Failure:
+        case Error:
             alternates = filterList(routes, lambda candidate: Paths.matches(candidate.path + "/", path) or Paths.matches(candidate.path, path + "/"))
             match listGet(alternates, 0):
                 case Success(value=_candidate):
                     return redirect_request(request)
-                case Failure:
+                case Error:
                     return R.not_found()
 
 
@@ -145,7 +145,7 @@ def redirect_request(request):
             match Params.header(request, "Host"):
                 case Success(value=host):
                     return R.redirect(f"http://{host}{path}")
-                case Failure:
+                case Error:
                     return R.redirect(path)
-        case Failure(error=message):
+        case Error(error=message):
             return E.exception_response(E.exception(400, message, ""))
