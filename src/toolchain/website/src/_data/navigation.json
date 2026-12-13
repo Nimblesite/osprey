@@ -178,6 +178,10 @@
           "also": ["/docs/functions/", "/docs/types/", "/docs/operators/", "/docs/keywords/"]
         },
         {
+          "text": "Grammar",
+          "url": "/docs/grammar/"
+        },
+        {
           "text": "Benchmarks",
           "url": "/benchmarks/"
         },
