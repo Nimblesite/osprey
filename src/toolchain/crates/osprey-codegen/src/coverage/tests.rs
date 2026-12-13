@@ -21,6 +21,35 @@ fn cov_seed_registers_unlowered_ml_match_arms() -> Result<(), &'static str> {
     Ok(())
 }
 
+/// Each Dart switch-expression arm keeps the line of its `=>`, and each `return` its own
+/// line, as ML and Default arms and statements do, so the package coverage gate finds a
+/// counter on every `=>` arm, a multi-line pattern's included. [FLAVOR-DART-FLUTTER]
+#[test]
+fn cov_seed_registers_every_dart_switch_arm_and_return_line() -> Result<(), &'static str> {
+    let source = "// osprey: namespace=probe\nString name(int level) {\n  return switch (level) {\n    0 => 'off',\n    1 => 'low',\n    _ => 'high',\n  };\n}\nint total(List<int> xs) {\n  return foldList(xs, 0, (acc, x) => acc + x);\n}\nString kind(Shape s) {\n  return switch (s) {\n    Circle(\n      radius: final r,\n    ) => 'circle',\n    _ => 'other',\n  };\n}\n";
+    let parsed = osprey_syntax::parse_program_for_path("unused.dart", source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let lines = coverable_lines(&parsed.program);
+    let expected = [3, 4, 5, 6, 10, 13, 16, 17];
+    for line in expected {
+        assert!(lines.contains(&line), "line {line} missing from {lines:?}");
+    }
+    assert!(
+        !lines.contains(&14),
+        "a multi-line pattern counts on its `=>` line: {lines:?}"
+    );
+    let mut cg = coverage_codegen();
+    cg.cov_seed(&parsed.program);
+    let registration = cg.cov_render_init().ok_or("missing counters")?;
+    for arm in expected {
+        assert!(
+            registration.contains(&format!("@__osp_cov_hits.{arm}")),
+            "{arm}"
+        );
+    }
+    Ok(())
+}
+
 #[test]
 fn coverage_preserves_static_specialization_of_selected_closure_factories() {
     let source = "static effect Read<B> {\nmake: fn() -> B\nvalue: fn() -> int\n}\nfn choose(flag) = if flag { fn() => perform Read.value() } else { fn() => perform Read.value() }\nfn run(flag) = {\nlet work = choose(flag)\nhandle static Read {\nmake => 0\nvalue => 7\n}\nprint(work())\n}\nfn other(flag) = {\nlet work = choose(flag)\nhandle static Read {\nmake => \"buffer\"\nvalue => 9\n}\nprint(work())\n}\nfn main() = {\nrun(true)\nother(false)\n}\n";

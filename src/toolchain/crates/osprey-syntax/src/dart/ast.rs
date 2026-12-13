@@ -384,6 +384,8 @@ pub(super) struct DartSwitchArm {
     pub(super) pattern: DartPattern,
     pub(super) guard: Option<DartExpr>,
     pub(super) body: DartExpr,
+    /// The arm's `=>`, the line a multi-line pattern ends on: its coverable line.
+    pub(super) pos: Position,
 }
 
 #[derive(Debug, Clone)]
