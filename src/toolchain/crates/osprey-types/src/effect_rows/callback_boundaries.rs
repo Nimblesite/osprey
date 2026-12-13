@@ -4,14 +4,18 @@
 //! record-field callbacks, pipes, and fails closed on unresolved dynamic
 //! callbacks crossing a C frame. The same fixed point finds a function handed
 //! through helper parameters into a `spawn` body or a `finally` clause.
+#[path = "boundary_scan.rs"]
+mod boundary_scan;
 #[path = "registrar_aliases.rs"]
 mod registrar_aliases;
 use super::super::{
     expression_name, ordered_values, type_can_call, walk_children, Analyzer, Callable, CallableEnv,
     Expr, ExprArgs, HashMap, NamedArgument, Position, Summary,
 };
+use boundary_scan::{is_lambda_call, BoundaryScan};
 pub(in crate::effect_rows) use registrar_aliases::extern_callable_value;
 use registrar_aliases::{forwarded_registrar_callbacks, registrar_callbacks};
+use std::collections::BTreeSet;
 
 /// A place no handler follows a function into: a C frame or a new fiber
 /// ([ERR-FIBER]), or cleanup that must finish ([EFFECTS-FINALLY-TOTAL]).
@@ -37,6 +41,7 @@ type Forwarded = HashMap<usize, Summary>;
 pub(in crate::effect_rows) struct BoundaryContext<'a> {
     pub(in crate::effect_rows) analyzer: &'a Analyzer<'a>,
     pub(super) axis: &'a crate::multiplicity::OperationAxis,
+    scan: BoundaryScan,
     forwarded: Forwarded,
     untimed_callbacks: Forwarded,
     spawned: Forwarded,
@@ -59,15 +64,17 @@ impl<'a> BoundaryContext<'a> {
         analyzer: &'a Analyzer<'a>,
         axis: &'a crate::multiplicity::OperationAxis,
     ) -> Self {
+        let scan = BoundaryScan::new(analyzer);
         Self {
             analyzer,
             axis,
-            forwarded: forwarded_summaries(analyzer, Boundary::Callback),
-            untimed_callbacks: forwarded_summaries(analyzer, Boundary::UntimedCallback),
-            spawned: forwarded_summaries(analyzer, Boundary::Spawn),
-            untimed: forwarded_summaries(analyzer, Boundary::UntimedSpawn),
-            finally: forwarded_summaries(analyzer, Boundary::Finally),
-            arms: forwarded_summaries(analyzer, Boundary::Arm),
+            forwarded: forwarded_summaries(analyzer, &scan, Boundary::Callback),
+            untimed_callbacks: forwarded_summaries(analyzer, &scan, Boundary::UntimedCallback),
+            spawned: forwarded_summaries(analyzer, &scan, Boundary::Spawn),
+            untimed: forwarded_summaries(analyzer, &scan, Boundary::UntimedSpawn),
+            finally: forwarded_summaries(analyzer, &scan, Boundary::Finally),
+            arms: forwarded_summaries(analyzer, &scan, Boundary::Arm),
+            scan,
         }
     }
 
@@ -88,8 +95,12 @@ impl<'a> BoundaryContext<'a> {
             Boundary::Callback => &self.forwarded,
             Boundary::UntimedCallback => &self.untimed_callbacks,
         };
+        if forwarded.is_empty() && !is_lambda_call(expression) {
+            return Vec::new();
+        }
         let crossing = Crossing {
             analyzer: self.analyzer,
+            scan: &self.scan,
             forwarded,
             boundary,
         };
@@ -108,6 +119,7 @@ impl<'a> BoundaryContext<'a> {
     ) -> Vec<(Summary, Option<Position>)> {
         let crossing = Crossing {
             analyzer: self.analyzer,
+            scan: &self.scan,
             forwarded: &self.forwarded,
             boundary: Boundary::Callback,
         };
@@ -124,6 +136,7 @@ impl<'a> BoundaryContext<'a> {
     ) -> Vec<(Summary, Option<Position>)> {
         let crossing = Crossing {
             analyzer: self.analyzer,
+            scan: &self.scan,
             forwarded: &self.untimed_callbacks,
             boundary: Boundary::UntimedCallback,
         };
@@ -134,38 +147,51 @@ impl<'a> BoundaryContext<'a> {
 /// One boundary's fixed-point state while it is read.
 struct Crossing<'a> {
     analyzer: &'a Analyzer<'a>,
+    scan: &'a BoundaryScan,
     forwarded: &'a Forwarded,
     boundary: Boundary,
 }
 
-/// Fixed point over functions: parameter-dependent `Summary` (`parameter_uses`
-/// at level 0) of every function that crosses `boundary` directly or via
-/// wrapper/helper functions ([ERR-FIBER]).
-fn forwarded_summaries(analyzer: &Analyzer<'_>, boundary: Boundary) -> Forwarded {
+/// Worklist fixed point over functions: parameter-dependent `Summary`
+/// (`parameter_uses` at level 0) of every function that crosses `boundary`
+/// directly or via wrapper/helper functions ([ERR-FIBER]).
+fn forwarded_summaries(
+    analyzer: &Analyzer<'_>,
+    scan: &BoundaryScan,
+    boundary: Boundary,
+) -> Forwarded {
     let mut forwarded = Forwarded::new();
-    let max_rounds = analyzer.index.functions.len().saturating_mul(8).max(8);
-    for _ in 0..max_rounds {
-        let mut changed = false;
-        for (id, function) in analyzer.index.functions.iter().enumerate() {
-            let env = analyzer.scoped_env(&function.parameters);
-            let mut found = Summary::default();
-            let crossing = Crossing {
-                analyzer,
-                forwarded: &forwarded,
-                boundary,
-            };
-            collect_forwarded_uses(&crossing, function.body, &function.scope, &env, &mut found);
-            found.parameter_uses.retain(|use_| use_.level == 0);
-            if found.parameter_uses.is_empty() {
-                continue;
-            }
-            let entry = forwarded.entry(id).or_default();
-            let before = entry.parameter_uses.len();
-            entry.parameter_uses.extend(found.parameter_uses);
-            changed |= entry.parameter_uses.len() != before;
-        }
-        if !changed {
+    let mut queue = scan.seed(analyzer, boundary);
+    let mut queued: BTreeSet<usize> = queue.iter().copied().collect();
+    let max_visits = analyzer.index.functions.len().saturating_mul(16).max(16);
+    let mut visits = 0_usize;
+    while let Some(id) = queue.pop_front() {
+        let _ = queued.remove(&id);
+        visits += 1;
+        if visits > max_visits {
             break;
+        }
+        let Some(function) = analyzer.index.functions.get(id) else {
+            continue;
+        };
+        let env = analyzer.scoped_env(&function.parameters);
+        let mut found = Summary::default();
+        let crossing = Crossing {
+            analyzer,
+            scan,
+            forwarded: &forwarded,
+            boundary,
+        };
+        collect_forwarded_uses(&crossing, function.body, &function.scope, &env, &mut found);
+        found.parameter_uses.retain(|use_| use_.level == 0);
+        if found.parameter_uses.is_empty() {
+            continue;
+        }
+        let entry = forwarded.entry(id).or_default();
+        let before = entry.parameter_uses.len();
+        entry.parameter_uses.extend(found.parameter_uses);
+        if entry.parameter_uses.len() != before {
+            scan.enqueue_callers(analyzer, id, &mut queued, &mut queue);
         }
     }
     forwarded
@@ -253,7 +279,6 @@ fn call_site<'a>(
     scope: &'a [String],
     env: &'a CallableEnv,
 ) -> Option<CallSite<'a>> {
-    let position = crate::capability_escape::first_position(expression);
     let (callee, arguments, named): (&Expr, &[Expr], &[NamedArgument]) = match expression {
         Expr::Call {
             function,
@@ -263,6 +288,7 @@ fn call_site<'a>(
         Expr::Pipe { left, right } => (right, std::slice::from_ref(left.as_ref()), &[]),
         _ => return None,
     };
+    let position = crate::capability_escape::first_position(expression);
     Some(CallSite {
         callee,
         arguments,
@@ -287,9 +313,10 @@ fn call_callbacks(
     site: &CallSite<'_>,
 ) -> Vec<(Summary, Option<Position>)> {
     let analyzer = crossing.analyzer;
-    if analyzer
-        .foreign_totality(site.callee, site.scope, site.env)
-        .is_some()
+    if crossing.scan.has_externs
+        && analyzer
+            .foreign_totality(site.callee, site.scope, site.env)
+            .is_some()
     {
         return extern_callbacks(analyzer, site);
     }
@@ -316,13 +343,20 @@ fn call_callbacks(
             return builtin_rows;
         }
     }
-    if let Some(val) = analyzer.value(site.callee, site.scope, site.env)
+    if crossing.scan.callee_may_be_registrar(analyzer, site)
+        && let Some(val) = analyzer.value(site.callee, site.scope, site.env)
         && !val.c_registrar.is_empty()
     {
         return registrar_callbacks(analyzer, site, &val.c_registrar);
     }
-    let mut rows = forwarded_call_rows(crossing, site);
-    rows.extend(forwarded_registrar_callbacks(crossing, site, 0));
+    let mut rows = if crossing.forwarded.is_empty() && !matches!(site.callee, Expr::Lambda { .. }) {
+        Vec::new()
+    } else {
+        forwarded_call_rows(crossing, site)
+    };
+    if crossing.scan.args_may_carry_registrar(analyzer, site) {
+        rows.extend(forwarded_registrar_callbacks(crossing, site, 0));
+    }
     rows
 }
 
