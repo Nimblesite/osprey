@@ -9,13 +9,15 @@ test.describe("desktop interactions", () => {
   test("nav links navigate to the right pages", async ({ page }) => {
     await page.goto("/");
     const menu = page.locator("#site-navigation");
-    await expect(menu.locator("li a")).toHaveText(["Docs", "Error handling", "Playground", "Blog", "GitHub"]);
-    await menu.getByRole("link", { name: "Error handling" }).click();
-    await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
-    await expect(menu.locator('[aria-current="page"]')).toHaveText("Error handling");
-    await page.locator("#site-navigation").getByRole("link", { name: "Docs", exact: true }).click();
+    await expect(menu.locator("li a")).toHaveText(["Docs", "Playground", "Blog", "GitHub"]);
+    await menu.getByRole("link", { name: "Docs", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/$/);
-    await page.locator("#site-navigation").getByRole("link", { name: "Blog", exact: true }).click();
+    const guide = page.locator(".docs-nav-desktop").getByRole("link", { name: "Error handling", exact: true });
+    await guide.click();
+    await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
+    await expect(guide).toHaveAttribute("aria-current", "page");
+    await expect(menu.locator('[aria-current="location"]')).toHaveText("Docs");
+    await menu.getByRole("link", { name: "Blog", exact: true }).click();
     await expect(page).toHaveURL(/\/blog\/$/);
   });
 

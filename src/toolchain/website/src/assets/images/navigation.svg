@@ -64,11 +64,6 @@ SOFTWARE.
     <path d="M4 18v3" />
     <path d="M8 14v7" />
   </symbol>
-  <symbol id="circle-alert" viewBox="0 0 24 24">
-    <circle cx="12" cy="12" r="10" />
-    <line x1="12" x2="12" y1="8" y2="12" />
-    <line x1="12" x2="12.01" y1="16" y2="16" />
-  </symbol>
   <symbol id="code-xml" viewBox="0 0 24 24">
     <path d="m18 16 4-4-4-4" />
     <path d="m6 8-4 4 4 4" />

@@ -6,11 +6,6 @@
       "url": "/docs/"
     },
     {
-      "text": "Error handling",
-      "icon": "circle-alert",
-      "url": "/docs/error-handling/"
-    },
-    {
       "text": "Playground",
       "icon": "play",
       "url": "/playground/"

@@ -231,7 +231,7 @@ test.describe("mobile interactions", () => {
       if (viewport.font) await page.addStyleTag({ content: `:root { --font-sans: ${viewport.font}; }` });
       await page.locator("#mobile-menu-toggle").click();
       const controls = page.locator("#site-navigation > li > a");
-      await expect(controls).toHaveText(["Docs", "Error handling", "Playground", "Blog", "GitHub"]);
+      await expect(controls).toHaveText(["Docs", "Playground", "Blog", "GitHub"]);
       await expectNavigationFits(controls);
       const rows = await controls.evaluateAll(links => links.map(link => ({
         ...link.getBoundingClientRect().toJSON(), icon: link.querySelector("svg").getBoundingClientRect().x,

@@ -354,9 +354,8 @@ test("find the error handling film on a phone and run all three badge policies",
   await page.setViewportSize({ width: 375, height: 667 });
   await page.goto("/");
   await page.locator("#mobile-menu-toggle").click();
-  await page.locator("#site-navigation").getByRole("link", { name: "Error handling" }).click();
-  await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
-  await page.goto("/docs/");
+  await page.locator("#site-navigation").getByRole("link", { name: "Docs", exact: true }).click();
+  await expect(page).toHaveURL(/\/docs\/$/);
   const menu = page.locator(".docs-nav-mobile");
   await menu.getByText("Docs", { exact: true }).click();
   await menu.locator("summary", { hasText: /^Language$/ }).click();
