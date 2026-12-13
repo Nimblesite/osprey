@@ -435,7 +435,6 @@ void __osprey_finalizer_finish(void) {
 // Abandonment: a dropped continuation finalizes every activation it still
 // owns, inner to outer, each exactly once ([MULTI-COST-ABORT]).
 void __osprey_finalizer_unwind(void) {
-    ensure_handler_stack_initialized();
     while (g_finalizers.count > 0) {
         run_innermost_finalizer();
     }
