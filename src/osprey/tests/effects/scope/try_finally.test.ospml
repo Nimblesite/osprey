@@ -13,10 +13,12 @@ effect Bail
 type Conn =
     name : string
 
+openConn : string -> Conn ! Log
 openConn name =
     perform Log.note "open:${name}"
     Conn(name = name)
 
+closeConn : Conn -> Unit ! Log
 closeConn conn = perform Log.note "close:${conn.name}"
 
 withConnection (name, work) =
@@ -31,6 +33,7 @@ formatKind kind = match kind
     DivideByZero => "DivideByZero"
     RemainderByZero => "RemainderByZero"
 
+formatResult : Result string ArithFault -> string
 formatResult res = match res
     Success(value = v) => "ok:${v}"
     Failure(error = err) => "err:${formatKind err.kind}"
@@ -43,13 +46,13 @@ recording work =
     answer = work ()
     "${answer}|${trail}"
 
-normalCase () =
+test "withConnection releases exactly once on normal return" (\() =>
     out = recording (\() => formatResult (withConnection ("db", \c =>
         total = 20 + 22
         "${c.name}:${total}")))
-    expect (out, "ok:db:42|open:db;close:db;")
+    expect out "ok:db:42|open:db;close:db;")
 
-arithCase () =
+test "withConnection releases exactly once on every Arith fault" (\() =>
     max = 9223372036854775807
     zero = 0
     divZero = recording (\() => formatResult (withConnection ("div", \c =>
@@ -64,23 +67,21 @@ arithCase () =
     fltRem = recording (\() => formatResult (withConnection ("frem", \c =>
         f = 5.0 % 0.0
         "${c.name}:${f}")))
-    checkAll "withConnection releases exactly once on every Arith fault" [
-        divZero == "err:DivideByZero|open:div;close:div;",
-        remZero == "err:RemainderByZero|open:rem;close:rem;",
-        ovf == "err:Overflow|open:ovf;close:ovf;",
-        fltRem == "err:RemainderByZero|open:frem;close:frem;"
-    ]
+    expect divZero "err:DivideByZero|open:div;close:div;"
+    expect remZero "err:RemainderByZero|open:rem;close:rem;"
+    expect ovf "err:Overflow|open:ovf;close:ovf;"
+    expect fltRem "err:RemainderByZero|open:frem;close:frem;")
 
-abortCase () =
+test "withConnection releases exactly once when an outer user abort escapes" (\() =>
     out = recording (\() =>
         handle Bail
             stop reason => "bailed:${reason}"
         formatResult (withConnection ("outer", \c =>
             perform Log.note "body:${c.name}"
             perform Bail.stop "timeout:${c.name}")))
-    expect (out, "bailed:timeout:outer|open:outer;body:outer;close:outer;")
+    expect out "bailed:timeout:outer|open:outer;body:outer;close:outer;")
 
-nestedCase () =
+test "nested try finally closes inner before outer on return, Arith fault, and abort" (\() =>
     zero = 0
     normal = recording (\() => formatResult (withConnection ("outer", \o =>
         inner = withConnection ("inner", \i => "${o.name}/${i.name}")
@@ -97,15 +98,6 @@ nestedCase () =
             _ = withConnection ("inner", \i =>
                 perform Bail.stop "${o.name}->${i.name}")
             "unreachable")))
-    checkAll "nested try finally closes inner before outer on return, Arith fault, and abort" [
-        normal == "ok:ok:outer/inner|open:outer;open:inner;close:inner;close:outer;",
-        arith == "err:DivideByZero|open:outer;open:inner;in:inner;close:inner;close:outer;",
-        aborted == "caught:outer->inner|open:outer;open:inner;close:inner;close:outer;"
-    ]
-
-testCases [
-    { name = "withConnection releases exactly once on normal return", work = normalCase },
-    { name = "withConnection releases exactly once on every Arith fault", work = arithCase },
-    { name = "withConnection releases exactly once when an outer user abort escapes", work = abortCase },
-    { name = "nested try finally closes inner before outer on return, Arith fault, and abort", work = nestedCase }
-]
+    expect normal "ok:ok:outer/inner|open:outer;open:inner;close:inner;close:outer;"
+    expect arith "err:DivideByZero|open:outer;open:inner;in:inner;close:inner;close:outer;"
+    expect aborted "caught:outer->inner|open:outer;open:inner;close:inner;close:outer;")
