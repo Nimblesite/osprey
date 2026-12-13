@@ -83,7 +83,7 @@ A short intro needs point 1, proof and one next step: the playground, an example
 ## Wording
 
 - Plain English everywhere, with no jargon.
-- Concrete verbs and runnable examples, not slogans, repeated summaries or compiler delivery logs. Keep each limit beside the claim it qualifies.
+- Show, don't tell: videos of real footage, screenshots of the real apps and runnable examples, with concrete verbs. Not slogans, repeated summaries or compiler delivery logs. Keep each limit beside the claim it qualifies.
 - Say "Python flavor" for Osprey, and start its samples with `# osprey: flavor=python`. "Python" means CPython. Never imply an arbitrary Python or TypeScript program or package runs unchanged, that a marker comment ports a program, or that the compiler offloads it automatically.
 - A callable handler runs the zero-argument function passed to it; creating the handler runs nothing. `handle` covers the rest of its block; the old `in`/`do` forms are invalid.
 - Value operations return to their callers. Declared `control` operations may resume or answer directly; resumption restores the handled scope.
