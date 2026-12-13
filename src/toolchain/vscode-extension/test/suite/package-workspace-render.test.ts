@@ -276,6 +276,65 @@ suite("package workspace component renderer", () => {
     assert.ok(open.includes('<div class="osp-disclosure-body">') && open.includes("inside"), open);
   });
 
+  test("each layout and control draws both sides of its state", () => {
+    const draw = (node: unknown, packages?: unknown): string => renderWorkspace({ regions: regions(node, packages) });
+    const rich = draw({ kind: "rich-text", runs: [
+      { text: "bold", italic: false, ink: "", emphasis: "strong" },
+      { text: "mono", italic: true, ink: "accent", emphasis: "code" },
+      { text: "<plain>", italic: false, ink: "", emphasis: "none" },
+    ] });
+    assert.ok(rich.includes('<span style="font-weight:600;font-style:normal">bold</span>'), rich);
+    assert.ok(rich.includes('<span style="color:var(--osp-brand-accent);font-family:var(--osp-font-mono);font-style:italic">mono</span>'), rich);
+    assert.ok(rich.includes('<span style="font-style:normal">&lt;plain&gt;</span>'), rich);
+    for (const runs of [undefined, "runs", new Array(100001).fill({ text: "", italic: false, ink: "" })]) {
+      assert.throws(() => draw({ kind: "rich-text", runs }), /bounded run list/);
+    }
+    const swatch = draw({ kind: "swatch", name: "Ink", light: "blue", dark: "#AbCdEf" });
+    assert.ok(swatch.includes("--osp-swatch-light:transparent;--osp-swatch-dark:#AbCdEf"), swatch);
+    const slotted = draw({ kind: "stack", axis: "horizontal", children: [{ kind: "slot", key: "packages" }, { kind: "slot", key: "absent" }] },
+      { kind: "slot", key: "packages" });
+    assert.ok(slotted.includes('<div class="osp-stack osp-axis-horizontal">'), slotted);
+    assert.ok(slotted.includes('data-region-key="packages" data-region-revision="1"'), slotted);
+    assert.ok(slotted.includes('<div class="osp-slot" data-region-slot="packages"></div>'), "a region that slots itself stops");
+    assert.ok(slotted.includes('<div class="osp-slot" data-region-slot="absent"></div>'), slotted);
+    assert.ok(draw({ kind: "stack", axis: "diagonal", children: [] }).includes("osp-axis-vertical"));
+    const titled = draw({ kind: "section", title: "Deps", footer: "2 <items>", children: [] });
+    assert.ok(titled.includes('<header class="osp-section-title">Deps</header>') && titled.includes("2 &lt;items&gt;</footer>"), titled);
+    const bare = draw({ kind: "section", children: [] });
+    assert.ok(!bare.includes("<header") && !bare.includes("<footer"), bare);
+    const frame = (grow: boolean) => ({ kind: "framed", style: { name: "column", width: 430, height: 0, top: 0, right: 0, bottom: 0, left: 0, radius: 0, gap: 0, fill: "canvas", ink: "chalk", line: "divider", grow: grow }, body: { kind: "spacer" } });
+    const grow = frame(true);
+    assert.ok(draw({ kind: "layer", children: [{ kind: "themed", body: grow }] }).includes("osp-layer osp-layer-fill"));
+    assert.ok(draw({ kind: "layer", children: [{ kind: "aside", pane: { kind: "spacer" }, aside: { kind: "spacer" } }] }).includes("osp-layer-fill"));
+    for (const children of [[frame(false)], []]) {
+      assert.ok(!draw({ kind: "layer", children }).includes("osp-layer-fill"), JSON.stringify(children));
+    }
+    let themed: unknown = grow;
+    for (let depth = 0; depth < 66; depth++) themed = { kind: "themed", body: themed };
+    assert.throws(() => draw({ kind: "layer", children: [themed] }), /depth limit/);
+    const leading = draw({ kind: "aside", side: "leading", width: 300, pane: { kind: "text", text: "P" }, aside: { kind: "text", text: "A" } });
+    assert.ok(leading.includes("osp-aside osp-side-leading") && leading.indexOf("osp-aside-column") < leading.indexOf("osp-aside-pane"), leading);
+    const tabs = draw({ kind: "tabs", selected: "b", event: 5, tabs: [
+      { key: "a", label: "First", child: { kind: "text", text: "one" } }, { key: "b", label: "Second", child: { kind: "text", text: "two" } }] });
+    assert.ok(tabs.includes('class="osp-tab" aria-selected="false"') && tabs.includes('class="osp-tab osp-selected" aria-selected="true"'), tabs);
+    assert.ok(tabs.includes("two") && !tabs.includes(">one<"), tabs);
+    const list = draw({ kind: "rows", selected: "y", event: 6, rows: [
+      { key: "x", group: "Mine", symbol: "star", child: { kind: "text", text: "x" } },
+      { key: "y", group: "Mine", child: { kind: "text", text: "y" } },
+      { key: "z", group: "Theirs", child: { kind: "text", text: "z" } }] });
+    assert.deepStrictEqual([...list.matchAll(/osp-row-group" role="presentation">(\w+)/g)].map((m) => m[1]), ["Mine", "Theirs"]);
+    assert.ok(list.includes('aria-selected="true" class="osp-row osp-selected" data-row-key="y"'), list);
+    assert.ok(list.includes('aria-selected="false" class="osp-row" data-row-key="x"') && list.includes('aria-label="Items"'), list);
+    const enabled = draw({ kind: "button", label: "Add", role: "destructive", enabled: true, event: 8 });
+    const disabled = draw({ kind: "button", label: "Add", role: "nonsense", enabled: false, event: 8 });
+    assert.ok(enabled.includes("osp-button osp-button-destructive") && !enabled.includes(" disabled"), enabled);
+    assert.ok(disabled.includes("osp-button osp-button-plain") && disabled.includes(" disabled"), disabled);
+    const picked = draw({ kind: "picker", label: "Org", selected: "b", event: 9, choices: [{ key: "a", label: "A" }, { key: "b", label: "B" }] });
+    assert.ok(picked.includes('<option value="a">A</option><option value="b" selected>B</option>'), picked);
+    const alert = draw({ kind: "alert", visible: true, title: "Careful", message: "<now>", event: 10 });
+    assert.ok(alert.includes('role="alert"') && alert.includes("<strong>Careful</strong><p>&lt;now&gt;</p>"), alert);
+  });
+
   test("a meter fills its share of the total, clamped, in its tone", () => {
     const html = renderWorkspace({ regions: regions({ kind: "stack", axis: "vertical", children: [
       { kind: "meter", label: "30 of 120 used", value: 30, total: 120, tone: "caution" },
