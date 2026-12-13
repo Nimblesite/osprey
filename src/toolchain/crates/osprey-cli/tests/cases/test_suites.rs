@@ -3,14 +3,12 @@
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-use super::read_text;
-#[cfg(unix)]
 use super::test_runner::{
     assert_parallel_default_has_serial_escape, executable_script, parallel_probe_fixture,
     run_cache_probe, run_concurrency_probe, run_conformance_probe,
 };
 use super::test_runner::{write_in, FAILING_TESTS, PASSING_TESTS};
-use super::{finish, osprey, run_args, run_file, run_source, temp_dir, temp_osp, HELLO};
+use super::{finish, osprey, read_text, run_args, run_file, run_source, temp_dir, temp_osp, HELLO};
 
 #[test]
 fn test_subcommand_runs_directories_and_files() {
@@ -121,6 +119,34 @@ fn test_subcommand_reuses_unchanged_compiled_suites() {
     // Three cached object/link pairs, plus one uncached combined invocation.
     probe_compiles(&dir, &driver, "xxxxxxx");
     probe_compiles(&dir, &driver, "xxxxxxxx");
+}
+
+#[test]
+fn native_suite_cache_keeps_gc_ir_out_of_arc() {
+    let dir = temp_dir("suite_cache_memory");
+    let fixture =
+        super::repo_root().join("src/osprey/tests/regressions/effects/abort_vs_resume.test.osp");
+    let golden = read_text(&fixture.with_extension("osp.expectedoutput"));
+    for memory in ["gc", "arc", "arc"] {
+        let mut command = osprey();
+        let _ = command
+            .arg(&fixture)
+            .arg("--run")
+            .arg(format!("--memory={memory}"))
+            .env("OSPREY_TEST_CACHE_DIR", dir.join("cache"))
+            .env("OSPREY_ARC_DEBUG", "1");
+        let output = finish(&mut command);
+        assert_eq!(output.code, Some(0), "{memory}: {}", output.stderr);
+        assert_eq!(output.stdout, golden, "{memory}");
+        if memory == "arc" {
+            assert_eq!(output.stderr.matches("[osp-arc] exit:").count(), 1);
+            assert!(
+                output.stderr.contains("[osp-arc] exit: 0 live objects,"),
+                "{}",
+                output.stderr
+            );
+        }
+    }
 }
 
 #[cfg(unix)]
