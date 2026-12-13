@@ -325,7 +325,7 @@ test.describe("blog search and social metadata", () => {
 
   test("the two error model covers follow their cards to the article and social preview @safari", async ({ page }) => {
     for (const [slug, image, subject] of [
-      ["2026-12-13-how-three-agents-designed-osprey-error-model", "three-agents-error-model", /drafting pens/i],
+      ["2026-12-13-designing-osprey-error-model-proofs-benchmarks-review", "three-agents-error-model", /drafting pens/i],
       ["2026-12-12-error-handling-without-exceptions-result-use-try", "error-handling-result-use-try", /marble/i],
     ]) {
       await page.goto("/blog/");

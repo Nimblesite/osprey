@@ -6,9 +6,11 @@ Generated with the built-in imagegen tool. Each cover uses the shared prompt bel
 
 Create a finished text-free editorial cover for a programming language magazine. Wide landscape 1.905:1 banner, 1600 by 840. One striking idea, legible at thumbnail size. Art direction is luminous architecture on midnight. Premium cinematic macro product photography of a tactile, intricately machined sculpture, with the delicacy of a fine cyan wireframe drawing. Restrict palette to midnight blue #0C1325 falling off to #070D1F, glossy blue-black metal, translucent ice blue, cyan light #77D7F4 and tiny hot highlights #BDEEFF. Deep contrast, controlled bloom, rich blue shadows, atmospheric depth. Center the subject within the middle square so the image also crops beautifully to square. Edge to edge, no frame, no text, no typography, no numbers, no labels, no logos, no code, no UI, no people, no birds, no robots, no warm hues.
 
-### error-model-verification-hero
+### three-agents-error-model
 
-Real verification hero (`error-model-verification-hero.{png,webp}`, 1600 × 840) replacing the earlier conceptual three-pens artwork: side-by-side live C microbenchmark output (`bench_elegance_perf.c` + 144 compiler probes) and `verify_osprey_kernel.sh` proof-kernel replay output (526 theorems × 3 Osprey kernels = 1,578 replays + 78 deliberate broken mutants rejected).
+Three reviewers drawing one design together. Close overhead shot of EXACTLY THREE elegant precision technical drafting pens, arranged radially like a Y around the center, entering from upper left, upper right and bottom center. Their finely knurled navy metal grips, polished concentric stepped silver tips and thin needle-like drafting nibs all point precisely at ONE shared tiny brilliant spot of light on dark glass drafting film. The pens are the stars, clearly identifiable real instruments, cropped barrels at edges. Under them a luminous cyan blueprint is being traced in fine ink: a gorgeous geometric construction of one bright, perfectly delineated equilateral triangle surrounded by precise compass circles, delicate arcs, thin construction lines and very faint erased alternatives. The central join of the three nibs is sharp and luminous, the outer barrels soften. A little perspective for depth. Spare and graphic, no writing anywhere, no hands.
+
+Keep this illustration on the blog card, article header and social preview for *Designing Osprey’s Error Model*. The benchmark and proof screenshots belong beside the results in the article.
 
 The two November 24 articles also use real product/compiler heroes (`flat-use-hero.{png,webp}` and `perception-daw-hero.{png,webp}`, 1600 × 840).
 

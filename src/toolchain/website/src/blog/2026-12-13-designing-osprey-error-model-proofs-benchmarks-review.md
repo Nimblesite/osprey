@@ -7,9 +7,9 @@ date: 2026-12-13
 tags: ["blog", "error-handling", "language-design", "formal-verification", "benchmarking", "checked-arithmetic"]
 author: "Christian Findlay"
 readingTime: 9
-image: /assets/images/blog/error-model-verification-hero.png
-imageWebp: /assets/images/blog/error-model-verification-hero.webp
-imageAlt: "Live verification output from bench_elegance_perf.c and verify_osprey_kernel.sh showing Rule 2 try at 2.33 ns per call, 144 passing probes, 526 theorems across 1,578 Osprey kernel replays, and 78 rejected mutants."
+image: /assets/images/blog/three-agents-error-model.png
+imageWebp: /assets/images/blog/three-agents-error-model.webp
+imageAlt: "Three drafting pens meet at a single point inside a luminous triangle on a midnight-blue blueprint."
 ---
 
 The [previous post](/blog/2026-12-12-error-handling-without-exceptions-result-use-try/) showed what Osprey's error handling looks like in practice: `Result`, `use`, `?:`, `try`, `finally`, and fiber deadlines. This post is about the engineering gauntlet that produced those rules.
