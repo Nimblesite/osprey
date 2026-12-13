@@ -82,6 +82,7 @@ A short intro needs point 1, proof and one next step: the playground, an example
 
 ## Wording
 
+- Plain English everywhere, with no jargon.
 - Concrete verbs and runnable examples, not slogans, repeated summaries or compiler delivery logs. Keep each limit beside the claim it qualifies.
 - Say "Python flavor" for Osprey, and start its samples with `# osprey: flavor=python`. "Python" means CPython. Never imply an arbitrary Python or TypeScript program or package runs unchanged, that a marker comment ports a program, or that the compiler offloads it automatically.
 - A callable handler runs the zero-argument function passed to it; creating the handler runs nothing. `handle` covers the rest of its block; the old `in`/`do` forms are invalid.
@@ -89,14 +90,6 @@ A short intro needs point 1, proof and one next step: the playground, an example
 - Static handler selection removes runtime effect dispatch, not every call or allocation. Never say "zero-cost".
 - Compare other languages through specific semantics and executed examples. No claims of completeness, unmeasured speed, or replacing Swift, Python or Rust: Osprey hosts and interoperates with platform code.
 - A specification is not proof of implementation. The [effects spec](../specs/language/0017-AlgebraicEffects.md) defines semantics, [the effects plan](../plans/algebraic-effects-and-structured-concurrency.md) records limits, and the [handler examples](../../src/osprey/examples/handlers/README.md), [bank](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/talon/README.md) and [mobile apps](https://github.com/Nimblesite/osprey-native/blob/main/src/osprey/examples/mobile/README.md) demonstrate them.
-
-## Banned
-
-- "Logic, in flight", in any form.
-- "Alpha" and "experimental". Point to the apps already built on Osprey instead.
-- "A new programming language" as the first line.
-- "Does everything" or "runs any Python program". Name the real products.
-- Effects jargon before the reader knows what Osprey is for.
 
 ## Qualifications to preserve
 
