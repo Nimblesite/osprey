@@ -539,6 +539,15 @@ test('every release publishes only after an unconditional dependency audit', () 
   }
 })
 
+// [WINDOWS-GNU-TARGET] Scoop's `gcc` package is Nuwen MinGW (Win32 threads / MSVCRT, no
+// winpthreads); Osprey's Windows runtime is built against UCRT64 + winpthreads, so the Scoop
+// manifest must depend on `mingw` (POSIX/SEH/UCRT) alongside `llvm` (#168).
+test('the Scoop manifest depends on llvm and POSIX/UCRT mingw, not Nuwen gcc (#168)', () => {
+  const scoop = job('scoop')
+  assert.match(scoop, /depends:\s*\["llvm",\s*"mingw"\]/)
+  assert.doesNotMatch(scoop, /depends:\s*\[[^\]]*"gcc"/)
+})
+
 function fixtureGit(directory, ...args) {
   const result = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', ...args], { cwd: directory, encoding: 'utf8' })
   assert.equal(result.status, 0, result.stderr)

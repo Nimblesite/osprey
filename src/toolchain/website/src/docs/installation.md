@@ -33,7 +33,7 @@ Install **LLVM/clang first**, then the **Osprey compiler**. Osprey emits LLVM IR
 | Task | Required tools |
 |------|----------------|
 | Compile & run native programs | `clang` (a full LLVM clang, **15 or newer**) |
-| Compile & link on Windows | A MinGW-compatible `clang` and MinGW runtime libraries; Scoop installs `llvm` and `gcc` |
+| Compile & link on Windows | A MinGW-compatible `clang` and MinGW runtime libraries; Scoop installs `llvm` and `mingw` |
 | Native HTTP or WebSocket programs | OpenSSL libraries (`libssl` and `libcrypto`) available to the linker |
 | Compile to WebAssembly (`--target=wasm32`) | `clang`, `wasm-ld` (from `lld`), a WASI sysroot |
 | Debug info (`--debug`, DWARF line tables) | LLVM **19 or newer** recommended |
@@ -96,7 +96,7 @@ brew install nimblesite/tap/osprey
 
 ## Windows
 
-Osprey uses `clang` to compile and link. The Windows release includes a MinGW-built C runtime, so Osprey passes `--target=x86_64-w64-windows-gnu` on every `clang` call: a stock LLVM clang, which defaults to the MSVC target, then links the MinGW libraries, including winpthreads, with no wrapper script. Scoop installs `llvm` and `gcc` as dependencies of `osprey`:
+Osprey uses `clang` to compile and link. The Windows release includes a MinGW-built C runtime, so Osprey passes `--target=x86_64-w64-windows-gnu` on every `clang` call: a stock LLVM clang, which defaults to the MSVC target, then links the MinGW libraries, including winpthreads, with no wrapper script. Scoop installs `llvm` and `mingw` (POSIX/UCRT MinGW-w64 with winpthreads) as dependencies of `osprey`:
 
 ```powershell
 scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
@@ -107,7 +107,7 @@ If you install Osprey another way (e.g. the release tarball), install the
 toolchain yourself:
 
 ```powershell
-scoop install llvm gcc
+scoop install llvm mingw
 ```
 
 Alternatively, install the official [LLVM release](https://github.com/llvm/llvm-project/releases)

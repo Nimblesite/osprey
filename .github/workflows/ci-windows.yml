@@ -159,7 +159,7 @@ jobs:
 
       # #168 [WINDOWS-GNU-TARGET]: the Scoop install path. A stock LLVM clang (the runner's
       # C:\Program Files\LLVM, like Scoop's llvm) defaults to x86_64-pc-windows-msvc; with MinGW
-      # gcc on PATH (Scoop's gcc dependency) `osprey --run` must still link the MinGW runtime
+      # on PATH (Scoop's mingw POSIX/UCRT dependency) `osprey --run` must still link the MinGW runtime
       # from plain PowerShell, for the issue's exact Default and ML programs.
       - name: Locate the MinGW toolchain for the stock-clang journey
         shell: msys2 {0}

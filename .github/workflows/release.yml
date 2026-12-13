@@ -425,8 +425,9 @@ jobs:
 
   # --------------------------------------------------------------------------
   # Scoop bucket — shape from templates/gh-actions/publish-scoop-bucket.yml.
-  # Windows install depends on llvm + gcc (MinGW) since osprey shells out to
-  # llc/clang/gcc at compile time.
+  # Windows install depends on llvm + mingw (POSIX/SEH/UCRT MinGW-w64 with
+  # winpthreads, matching the UCRT64 runtime — not Scoop's Nuwen `gcc`, which
+  # uses Win32 threads / MSVCRT and lacks winpthreads; #168).
   scoop:
     name: Publish Scoop manifest
     needs: [version, github-release, preflight, audit]
@@ -457,7 +458,7 @@ jobs:
             description: process.env.DESCRIPTION,
             homepage: process.env.HOMEPAGE,
             license: "MIT",
-            depends: ["llvm", "gcc"],
+            depends: ["llvm", "mingw"],
             architecture: { "64bit": { url, hash, extract_dir: `osprey-${v}-win32-x64` } },
             bin: "osprey.exe",
             checkver: { github: `https://github.com/${process.env.PRODUCT_REPO}` },
