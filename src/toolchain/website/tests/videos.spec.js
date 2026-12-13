@@ -13,7 +13,7 @@ const WATCH = "/docs/tutorials/chromecast-from-mac/";
 /** Every watch page, each with its own video. */
 const proofVideos = require("../src/_data/proofVideos.js");
 const proofWatch = (id) => `/docs/proofs/videos/${id}/`;
-const WATCH_PAGES = [WATCH, "/docs/profiling/", "/docs/testing/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/express-typescript/", ...proofVideos.map(({ id }) => proofWatch(id))];
+const WATCH_PAGES = [WATCH, "/docs/error-handling/", "/docs/profiling/", "/docs/testing/", "/docs/tutorials/static-typing-python/", "/docs/tutorials/express-typescript/", ...proofVideos.map(({ id }) => proofWatch(id))];
 const read = (file) => fs.readFileSync(path.join(SITE, file), "utf8");
 const jsonLd = (html) =>
   [...html.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(([, json]) => JSON.parse(json));
@@ -346,4 +346,38 @@ test("the documentation home plays no film and links every path to start", async
   await expect(page.locator('a.video-card[href="/docs/tutorials/chromecast-from-mac/"]')).toBeVisible();
   await expect(page.locator('a.video-card[href="/docs/profiling/"][data-video="profiler"]')).toBeVisible();
   await expect(page.getByRole("link", { name: "Build your first app" })).toHaveAttribute("href", "/docs/my-first-app/");
+});
+
+// [ERR-MATCH] [MULTI-DECL-ABORT-RESULT] [EFFECTS-RESUME] [DOC-TUTORIAL-VIDEO-KIND]
+test("find the error handling film on a phone and run all three badge policies", async ({ page }, testInfo) => {
+  const { exampleResult, executeExample } = require("./helpers");
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.goto("/");
+  await page.locator("#mobile-menu-toggle").click();
+  await page.locator("#site-navigation").getByRole("link", { name: "Error handling" }).click();
+  await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
+  await page.goto("/docs/");
+  const menu = page.locator(".docs-nav-mobile");
+  await menu.getByText("Browse documentation", { exact: true }).click();
+  await menu.locator("summary", { hasText: /^Language$/ }).click();
+  await menu.getByRole("link", { name: "Error handling", exact: true }).click();
+  await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
+  const film = page.locator('[data-video="error-handling"] video');
+  await expectVideoPlays(film);
+  await film.evaluate(video => video.pause());
+  await expect(page.locator(".video-transcript")).toContainText("continuation");
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(375);
+  const code = (hasText) => page.locator("pre > code.language-osprey", { hasText }).textContent();
+  const run = (source, name) => executeExample(source, testInfo.outputPath(name + ".osp"));
+  const result = await code("fn checkName(");
+  expect(await run(result, "check")).toBe("Hello, Ada!\nMissing name\n");
+  const missing = result.replace(/^ +Failure .*$/m, "");
+  expect(await exampleResult(missing, testInfo.outputPath("missing.osp"))).toContain("no arm for Failure");
+  const desk = await code("effect Registration");
+  expect(await run(desk, "desk")).toBe("Missing name\nHello, Ada!\n");
+  const unhandled = desk.split("fn desk(")[0] + 'print(strict(""))';
+  expect(await exampleResult(unhandled, testInfo.outputPath("unhandled.osp"))).toContain("Nothing handles `Registration.stop`");
+  const preview = await code("effect Badge");
+  expect(await run(preview, "preview")).toBe("Hello, Guest!\nHello, Ada!\n");
+  expect(await run(preview.replace('resume("Guest")', 'resume("Visitor")'), "edit")).toBe("Hello, Visitor!\nHello, Ada!\n");
 });

@@ -1,17 +1,143 @@
 ---
 mlTwins: manual
 layout: page
-title: "Error handling"
-description: "Ergonomic error handling in Osprey: explicit Result values, flat chains with use, one-line defaults with ?:, safe math with try, and guaranteed cleanup with finally."
+video: error-handling
+eleventyComputed:
+  title: "{{ (video | video).name }}"
+description: "Learn error handling in Osprey with runnable code. Match a Result, stop work with a typed handler, or resume a continuation with a missing value and carry on."
 permalink: /docs/error-handling/
-tags: [error-handling, result, try, use]
+tags: [error-handling, result, try, use, handlers, video]
 ---
 
-`Result<T, E>` carries `Success { value }` or `Failure { error }`. Match both outcomes, forward the whole result to a caller, or choose a fallback with `?:`.
+{% from "native-capture.njk" import capture %}
+
+A conference attendee left their name blank. The registration desk needs to stop and ask for a name. The badge designer wants to see the layout with “Guest” in its place. In Osprey you can **return a failure**, **stop at a handler**, or **supply a value and continue**.
+
+{% videoPlayer video %}
+
+## What happens after an exception?
+
+In [Python](https://docs.python.org/3/tutorial/errors.html#handling-exceptions), raising an exception skips the remaining lines of the `try` block. Run this with an empty name and you’ll see `Missing name`. The greeting never prints.
+
+```python
+name = ""
+try:
+    if not name:
+        raise ValueError("Missing name")
+    print(f"Hello, {name}!")
+except ValueError as error:
+    print(error)
+```
+
+An unchecked exception can surprise a caller because the function’s return type doesn’t mention it. Osprey gives you two places to look for failure in a function signature. A `Result` describes what can come back. An effect after `!` describes what the function can ask a handler to do.
+
+Run each Osprey example separately. Save a block as `badge.osp` and run `osprey badge.osp --run` with the [native compiler](/docs/installation/). The examples use the development compiler’s error model.
+
+## Return a Result and match both cases
+
+Use `Result<T, E>` when the caller should decide what to do. The first type is the value on success. The second is the error on failure. Here both are strings, so the constructor tells them apart. The example spells out the return type for clarity. Osprey can infer it.
+
+```osprey
+fn checkName(name) -> Result<string, string> =
+    if name == "" { Failure { error: "Missing name" } }
+    else { Success { value: name } }
+
+fn badge(name) = match checkName(name) {
+    Success { value } => "Hello, ${value}!"
+    Failure { error } => error
+}
+
+print("${badge("Ada")}\n${badge("")}")
+```
+
+```text
+Hello, Ada!
+Missing name
+```
+
+**Try deleting the `Failure` line.** The compiler reports “This match on `Result` has no arm for Failure.” That check catches a missing path before anyone tries to print a badge. You can also pass the entire result to another function.
+
+If you only need a default, `checkName(name) ?: "Guest"` is enough. It discards the reason for failure. Keep the `match` when a user needs to see that reason.
+
+## Stop at a handler with control abort
+
+The registration desk must stop before it formats a greeting. Declare a named operation with `control abort`. Its return type is `never` because execution cannot return to the line that performed it.
+
+```osprey
+effect Registration {
+    control abort stop: fn(string) -> never
+}
+
+fn strict(name) !Registration =
+    if name == "" {
+        perform Registration.stop("Missing name")
+    } else { "Hello, ${name}!" }
+
+fn desk(name) = {
+    handle Registration {
+        stop reason => reason
+    }
+    strict(name)
+}
+
+print("${desk("")}\n${desk("Ada")}")
+```
+
+```text
+Missing name
+Hello, Ada!
+```
+
+Think of `perform Registration.stop(...)` as a throw and `handle Registration` as the matching catch. The handler covers the rest of its block. When the name is empty, the handler’s answer becomes the value of that block.
+
+The compiler checks the effect named by `!Registration`. A caller can handle it here or pass the requirement up to its own caller. An unhandled operation cannot escape the program’s entry point.
+
+## Supply a value and resume a continuation
+
+For the designer’s preview, let the handler choose a replacement name. A `control` operation can request a value. Here `missing` takes no arguments and asks for a string.
+
+```osprey
+effect Badge {
+    control missing: fn() -> string
+}
+
+fn greeting(input) !Badge = {
+    let name = if input == "" {
+        perform Badge.missing()
+    } else { input }
+    "Hello, ${name}!"
+}
+
+fn preview(input) = {
+    handle Badge {
+        missing => resume("Guest")
+    }
+    greeting(input)
+}
+
+print("${preview("")}\n${preview("Ada")}")
+```
+
+```text
+Hello, Guest!
+Hello, Ada!
+```
+
+{{ capture("/assets/images/guides/badge-continuation.png", "The path from resume on line 14 back to perform Badge.missing() on line 7.", "The handler supplies Guest at the point where the greeting asked for a name.", 1920, 1080) }}
+
+1. With an empty input, `perform Badge.missing()` pauses the greeting.
+2. The handler calls `resume("Guest")`. The suspended expression now has the value `"Guest"`.
+3. The function binds that value to `name` and formats the greeting. The completed greeting comes back through `resume`.
+
+That remaining work is the **continuation**. This handler can resume it at most once. It picks up at the request, so earlier work doesn’t run twice. With `"Ada"` the function never asks for a replacement.
+
+**Change `"Guest"` to `"Visitor"` in the handler.** Only the first line changes. Use this pattern when different callers need different recovery rules. For one fixed default, prefer `?:`.
+
+See [effects and handlers](/docs/effects/) and [resumptions](/docs/resumptions/) for more examples. Run the resuming example natively. WebAssembly and mobile C ABI builds don’t support this continuation.
 
 ## Flat pipelines with `use` and `?:`
 
-Chain fallible steps without nesting. `use x <- andThen(...)` passes the rest of the block to the next step and stops on the first failure. When a default value is all you need, `?:` handles the failure inline.
+A checkout needs both a customer and enough credit. `use x <- andThen(...)` passes the rest of the block to the next step and stops on the first failure. When a default value is all you need, `?:` handles the failure inline.
 
 ```osprey
 type Customer = { name: string, credit: int }
@@ -72,11 +198,11 @@ declined: Bob needs 120, has 50
 fallback
 ```
 
-The same `use <-` form works for resource cleanup (`use <- withLock(lock)`): no extra indentation, and zero runtime overhead.
+The first call succeeds. The second reaches the credit check and fails. The last one fails in `findCustomer`, skips the credit check and uses the fallback.
 
 ## Safe math with `try`
 
-`try` evaluates an expression and returns `Result<T, ArithFault>`. Evaluation stops at the first arithmetic fault.
+In Osprey, `try` handles arithmetic faults. It evaluates an expression and returns `Result<T, ArithFault>`. Evaluation stops at the first arithmetic fault.
 
 ```osprey
 // One-line fallback:
@@ -115,3 +241,7 @@ In Python and TypeScript, write `attempt(lambda: ...)` or `attempt(() => ...)`, 
 ## See also
 
 [Effects and handlers](/docs/effects/) · [Testing](/docs/testing/) · [Feature status](/status/) · [Type system spec](/spec/0004-typesystem/#resultt-e--err-result) · [Arithmetic spec](/spec/0037-arithmeticeffects/)
+
+## Video transcript
+
+{% videoTranscript video %}
