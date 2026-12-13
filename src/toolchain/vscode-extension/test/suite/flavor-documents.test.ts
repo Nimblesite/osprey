@@ -8,6 +8,7 @@ import * as fs from "fs";
 import * as os from "os";
 import * as path from "path";
 import {
+  claimedFlavorFile,
   claimedSources,
   flavorSelectors,
   listedSources,
@@ -120,6 +121,26 @@ suite("flavor documents", () => {
         ["typescript", path.join("shop", "src", "main.ts")],
         ["typescript", path.join("tools", "script.ts")],
       ]);
+    } finally {
+      fs.rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  test("native Osprey entries, non-flavor files, missing roots, and overly deep directories are safely skipped", () => {
+    assert.deepStrictEqual(listedSources(manifest, '[project]\nentry = "src/main.osp"\n'), []);
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-flavors-bounds-"));
+    try {
+      const manifestFile = path.join(root, "osprey.toml");
+      fs.writeFileSync(manifestFile, '[project]\npython_sources = ["app.py"]\n');
+      fs.writeFileSync(path.join(root, "app.py"), "x = 1\n");
+      fs.writeFileSync(path.join(root, "notes.txt"), "# osprey: flavor=python\n");
+      const deep = path.join(root, "a", "b", "c", "d", "e", "f", "g", "h", "i");
+      fs.mkdirSync(deep, { recursive: true });
+      fs.writeFileSync(path.join(deep, "too_deep.py"), "# osprey: flavor=python\n");
+      assert.strictEqual(claimedFlavorFile(path.join(root, "app.py"), manifestFile), true);
+      assert.strictEqual(claimedFlavorFile(path.join(root, "notes.txt"), manifestFile), false);
+      const claimed = claimedSources([root, path.join(root, "does-not-exist")]).map((s) => path.relative(root, s.path));
+      assert.deepStrictEqual(claimed, ["app.py"]);
     } finally {
       fs.rmSync(root, { recursive: true, force: true });
     }
