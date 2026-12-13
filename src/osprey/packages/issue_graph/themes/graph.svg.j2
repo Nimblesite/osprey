@@ -45,7 +45,7 @@
 </g>
 <g class="ig-links">
 {% for l in scene.links %}
-  <path id="ig-l{{ loop.index0 }}" class="ig-link ig-link--{{ l.kind }}" d="{{ l.path }}"{% if l.kind != "reference" %} marker-end="url(#ig-arrow-{{ l.kind }})"{% endif %}/>
+  <path id="ig-l{{ loop.index0 }}" class="ig-link ig-link--{{ l.kind }}" data-source="{{ l.source }}" data-target="{{ l.target }}" d="{{ l.path }}"{% if l.kind != "reference" %} marker-end="url(#ig-arrow-{{ l.kind }})"{% endif %}/>
 {% endfor %}
 </g>
 <g class="ig-nodes">

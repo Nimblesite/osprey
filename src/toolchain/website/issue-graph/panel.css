@@ -1,0 +1,50 @@
+/* The /docs/issue-graph/ page's hover card and details panel [ISSUE-GRAPH-THEME], driven by
+   src/js/issue-graph.js from graph.json. Tokens from design_system.md. */
+.ig.ig-focus .ig-node { opacity: .1; transition: opacity .2s; }
+.ig.ig-focus .ig-node.is-near { opacity: 1; }
+.ig.ig-focus .ig-link:not(.is-lit) { opacity: .06; }
+.ig.ig-focus .ig-link.is-lit { --lit: 1; stroke-width: 2.6; }
+.ig .ig-node { -webkit-tap-highlight-color: transparent; }
+.ig .ig-node.is-selected .ig-node-dot { transform: scale(1.3); }
+.ig .ig-node.is-selected .ig-node-glow { opacity: 1; }
+.ig-card, .ig-panel, .ig-panel * { box-sizing: border-box; }
+.ig-card { position: fixed; z-index: 40; max-width: 300px; padding: .6rem .8rem; pointer-events: none;
+  background: color-mix(in srgb, var(--surface-highest) 94%, transparent); border: 1px solid var(--outline-variant);
+  border-radius: var(--radius); box-shadow: 0 12px 32px rgb(0 0 0 / .45); backdrop-filter: blur(8px); }
+.ig-card p { margin: 0; }
+.ig-card-meta, .ig-panel-number { font: 500 .72rem var(--font-mono); letter-spacing: .06em; color: var(--primary-container); }
+.ig-card-title { margin-top: .2rem !important; font-weight: 600; line-height: 1.35; color: var(--on-surface);
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.ig-card-hint { margin-top: .35rem !important; font-size: .75rem; color: var(--on-surface-variant); }
+.ig-panel { position: fixed; z-index: 120; top: 0; right: 0; bottom: 0; width: min(420px, 100vw);
+  background: var(--surface-container); border-left: 1px solid var(--outline-variant);
+  box-shadow: -24px 0 48px rgb(0 0 0 / .4); display: flex; flex-direction: column; }
+.ig-panel[hidden] { display: none; }
+.ig-panel-close { align-self: flex-end; margin: .75rem .75rem 0; width: 2.25rem; height: 2.25rem; border-radius: var(--radius-pill);
+  border: 1px solid var(--outline-variant); background: var(--surface-high); color: var(--on-surface); font-size: 1.1rem; cursor: pointer; }
+.ig-panel-close:hover, .ig-panel-close:focus-visible { border-color: var(--primary-container); outline: none; }
+.ig-panel-body { overflow-y: auto; padding: 0 1.5rem 2rem; }
+.ig-panel-title { margin: .5rem 0 .4rem; font-size: 1.2rem; line-height: 1.35; color: var(--on-surface); }
+.ig-panel-dates { margin: 0 0 1rem; font-size: .8rem; color: var(--on-surface-variant); }
+.ig-panel-excerpt { margin: 0 0 1.25rem; font-size: .92rem; line-height: 1.6; color: var(--on-surface-variant); overflow-wrap: anywhere; }
+.ig-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0 0; }
+.ig-chip { padding: .1rem .55rem; border-radius: var(--radius-pill); border: 1px solid var(--outline-variant);
+  font: .72rem var(--font-mono); color: var(--on-surface-variant); }
+.ig-chip--group { border-color: var(--primary-container); color: var(--primary-container); }
+.ig-chip--priority { border-color: #ff8f84; color: #ff8f84; }
+.ig-relations { margin: 0 0 1.1rem; }
+.ig-relations-title { margin: 0 0 .4rem; font: 600 .75rem var(--font-mono); letter-spacing: .06em; text-transform: uppercase; color: var(--on-surface-variant); }
+.ig-relations-title--blocks { color: #ff8f84; }
+.ig-relations ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+.ig-related { width: 100%; display: flex; gap: .6rem; align-items: baseline; text-align: left; padding: .45rem .6rem; cursor: pointer;
+  border-radius: var(--radius-sm); border: 1px solid transparent; background: var(--surface-high); color: var(--on-surface); font: inherit; font-size: .85rem; }
+.ig-related:hover, .ig-related:focus-visible { border-color: var(--primary-container); outline: none; }
+.ig-related-number { font-family: var(--font-mono); color: var(--primary-container); flex: none; }
+.ig-related-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ig-panel-link { display: inline-block; margin-top: .5rem; padding: .55rem 1rem; border-radius: var(--radius-pill);
+  background: var(--primary-container); color: var(--on-primary-container); font-weight: 600; text-decoration: none; }
+@media (max-width: 640px) {
+  .ig-panel { top: auto; width: 100vw; max-height: 78vh; border-left: 0; border-top: 1px solid var(--outline-variant);
+    border-radius: var(--radius-lg) var(--radius-lg) 0 0; }
+  .ig-panel-title { font-size: 1.05rem; }
+}

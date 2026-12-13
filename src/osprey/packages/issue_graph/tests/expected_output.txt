@@ -27,6 +27,8 @@ ok lanes.issue.3
 ok lanes.urgent.first
 ok lanes.labels.groups
 ok lanes.default.groups
+ok cased.groups
+ok cased.priorities
 ok relations.edges
 ok relations.first
 ok relations.summary
@@ -91,4 +93,4 @@ ok message.status.ok
 ok message.status.fail
 ok message.published
 ok fail.repo
-91 passed, 0 failed
+93 passed, 0 failed

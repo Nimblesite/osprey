@@ -6,12 +6,17 @@ description: "Every open Osprey issue and how the issues relate, drawn from GitH
 
 # Issue graph
 
-This picture shows every open issue in the [Osprey repository](https://github.com/Nimblesite/osprey/issues), grouped by urgency. Each circle is one issue: bigger circles have more issues pointing at them, and a ring marks a showstopper. Solid arrows show which issue blocks another or which is a sub-issue; dashed lines show one issue mentioning another. Hover over an issue, or tab to it, to light up its links and read its summary. Select it to open it on GitHub.
+This picture shows every open issue in the [Osprey repository](https://github.com/Nimblesite/osprey/issues), grouped by the part of Osprey it affects. Each circle is one issue: bigger circles have more issues pointing at them, and a pulsing ring marks a showstopper. Solid arrows show which issue blocks another or which is a sub-issue; dashed lines show one issue mentioning another. Hover over an issue, or tab to it, to spotlight its relationships. Tap or select it to open its details: summary, labels, everything it blocks, belongs to or mentions, and a link to GitHub.
 
 {% if issueGraph.svg %}
+<style>{{ issueGraph.panelCss | safe }}</style>
 <figure class="prose-figure">
 {{ issueGraph.svg | safe }}
 </figure>
+<div class="ig-card" id="ig-card" role="tooltip" hidden></div>
+<aside class="ig-panel" id="ig-panel" aria-label="Issue details" hidden><button class="ig-panel-close" type="button" aria-label="Close details">×</button><div class="ig-panel-body"></div></aside>
+<script type="application/json" id="ig-data">{{ issueGraph.json | safe }}</script>
+<script src="/js/issue-graph.js" defer></script>
 {% else %}
 <p><strong>This build has no graph.</strong> Run <code>make -C src/osprey/packages issue-graph</code> with the GitHub CLI signed in, then rebuild the site.</p>
 {% endif %}

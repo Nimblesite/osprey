@@ -55,7 +55,7 @@ A wrong flag, a missing value, a `gh` failure, unreadable JSON or a template fau
 
 - **[ISSUE-GRAPH-DATA-EDGES]** An edge joins two open issues. `sub_issue` runs from parent to child, `blocks` from the blocker to the blocked issue, and `reference` from an issue whose body mentions `#N` to issue `N`. Self-references and references to closed issues are dropped, and each `(source, target, kind)` appears once, sorted.
 - **[ISSUE-GRAPH-DATA-PRIORITY]** An issue's priority is its GitHub `Priority` issue-field option when one is set, else the first `--priority-labels` label it carries, else `normal`. The ladder lists the configured priorities in order, then `normal`.
-- **[ISSUE-GRAPH-DATA-GROUP]** `--group-prefix` wins over `--group-labels`; with neither, the group is the priority. Groups keep the order of the flag that defined them, with `other` last; a group no issue belongs to is left out.
+- **[ISSUE-GRAPH-DATA-GROUP]** `--group-prefix` wins over `--group-labels`; with neither, the group is the priority. Groups keep the order of the flag that defined them, with `other` last; a group no issue belongs to is left out. Labels match whatever their case, but a group or priority is named as GitHub spells its label: `area/CI` names the group `CI`.
 - **[ISSUE-GRAPH-DATA-EXCERPT]** The excerpt is the body's `TL;DR` section when it has one, else its first readable lines, with markdown decoration, images and fenced code removed, cut to 280 characters with an ellipsis.
 - **[ISSUE-GRAPH-DATA-INBOUND]** `inbound` counts the edges that end at an issue.
 
@@ -77,10 +77,10 @@ Deslop placed issues on a golden-angle spiral, which needs `sin` and `cos`. Ospr
 A theme is a [Jinja](https://jinja.palletsprojects.com/) template plus a stylesheet, rendered by [`@osprey/jinja2`](../../../src/osprey/packages/jinja2/README.md). The template receives `scene` and `css` and must emit a complete SVG document.
 
 - **[ISSUE-GRAPH-THEME-SCOPE]** Every selector in a theme's CSS sits under the SVG's root class, so an SVG inlined into a web page cannot restyle the page.
-- **[ISSUE-GRAPH-THEME-LINKS]** Each node links to its issue and carries a `<title>` with its number, title and excerpt, so the picture works without JavaScript and reads aloud.
+- **[ISSUE-GRAPH-THEME-LINKS]** Each node links to its issue and carries a `<title>` with its number, title and excerpt, so the picture works without JavaScript and reads aloud. Each link path carries `data-source` and `data-target`, so a page script can find an issue's relationships.
 - **[ISSUE-GRAPH-THEME-CLASSES]** Colour comes from classes the scene names: `group-<index>`, `priority-<rank>`, `edge-<kind>`. The data holds no colour.
 
-The package ships `themes/graph.svg.j2` and `themes/default.css`. The Osprey website keeps its own theme in `src/toolchain/website/issue-graph/`, drawn from [the design system](../../../src/toolchain/website/design_system.md).
+The package ships `themes/graph.svg.j2` and `themes/default.css`. The Osprey website keeps its own theme in `src/toolchain/website/issue-graph/`, drawn from [the design system](../../../src/toolchain/website/design_system.md). The `/docs/issue-graph/` page embeds `graph.json` beside the SVG, and its script reads that data, not the drawing. Hovering over or focusing an issue dims everything outside its relationships and shows a card with its title. Tapping or selecting it opens a details panel (a bottom sheet on phones) with its labels, dates, summary, every issue it blocks, is blocked by, contains, belongs to or mentions, and a link to GitHub. The site groups Osprey's issues by their `area/` label.
 
 ## Where it runs [ISSUE-GRAPH-CI]
 

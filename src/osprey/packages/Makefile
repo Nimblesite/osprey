@@ -116,11 +116,11 @@ bookstore-mobile-reference:
 issue-graph: _runtime
 	cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
 	cd src/osprey/packages/issue_graph && $(abspath $(BIN)) . --run --quiet --no-warnings -- build --repo Nimblesite/osprey --width 960 \
-		--out $(abspath target/issue-graph) --group-labels showstopper,critical,bug --priority-labels showstopper,critical \
+		--out $(abspath target/issue-graph) --group-prefix area/ --priority-labels showstopper,critical \
 		--css $(abspath src/toolchain/website/issue-graph/osprey.css)
 
 ## issue-graph-test: Run @osprey/issue-graph's end-to-end suite under GC and ARC against its
-##                   golden, then its documentation examples. Expected result: "91 passed,
+##                   golden, then its documentation examples. Expected result: "93 passed,
 ##                   0 failed" and "doctests: 110 passed, 0 failed". Out of CI. [ISSUE-GRAPH-CI]
 .PHONY: issue-graph-test
 issue-graph-test: build

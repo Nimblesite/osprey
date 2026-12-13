@@ -94,13 +94,19 @@ def count(issues, matches):
     return len(filterList(issues, matches))
 
 
-def groups(ids, issues):
+def spelled(names, prefix, id):
+    """The label `prefix` + `id` as GitHub spells it, so `area/CI` names its group `CI`, not `Ci`."""
+    hits = filterList(names, lambda n: toLowerCase(n) == toLowerCase(prefix) + id)
+    return title_case(drop(unwrap_or(listGet(hits, 0), prefix + id), len(prefix)))
+
+
+def groups(ids, issues, name):
     present = filterList(ids, lambda id: count(issues, lambda i: i.group == id) > 0)
-    return mapList(present, lambda id: Models.Group(id=id, name=title_case(id), index=index_of(present, id, 0), count=count(issues, lambda i: i.group == id)))
+    return mapList(present, lambda id: Models.Group(id=id, name=name(id), index=index_of(present, id, 0), count=count(issues, lambda i: i.group == id)))
 
 
-def priorities_of(ids, issues):
-    return mapList(ids, lambda id: Models.Priority(id=id, name=title_case(id), rank=index_of(ids, id, 0), count=count(issues, lambda i: i.priority == id)))
+def priorities_of(ids, issues, name):
+    return mapList(ids, lambda id: Models.Priority(id=id, name=name(id), rank=index_of(ids, id, 0), count=count(issues, lambda i: i.priority == id)))
 
 
 def linked(found):
@@ -141,7 +147,9 @@ def build(raws, options) -> Models.IssueGraph:
     ids = ladder(raws, options)
     counts = Edges.inbound(found)
     issues = listSortBy(mapList(raws, lambda r: issue(r, options, counts)), lambda a, b: importance(ids, a, b))
+    names = foldList(raws, [], lambda acc, r: listConcat(acc, mapList(r.labels, lambda l: l.name)))
     return Models.IssueGraph(
         repo=options.repo, source_url=f"https://github.com/{options.repo}/issues", published_at=options.published_at,
-        groups=groups(group_ids(raws, options, ids), issues), priorities=priorities_of(ids, issues),
+        groups=groups(group_ids(raws, options, ids), issues, lambda id: spelled(names, options.group_prefix, id)),
+        priorities=priorities_of(ids, issues, lambda id: spelled(names, "", id)),
         issues=issues, edges=found, summary=summary(issues, found))

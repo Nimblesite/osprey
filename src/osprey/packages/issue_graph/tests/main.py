@@ -15,6 +15,7 @@ from testing import Check
 REPO = "Nimblesite/Deslop"
 PUBLISHED = "2026-09-14T22:00:00Z"
 PRIORITY = "--priority-labels"
+GROUP_PREFIX = "--group-prefix"
 STATUS_OUT = "target/issue-graph-tests"
 FIX = "tests/fixtures"
 ELLIPSIS_BODY = "é"
@@ -103,7 +104,7 @@ def severity():
 
 def lanes():
     """Deslop: test_lane_label_decides_the_workstream (`unassigned` is `other`)."""
-    by_prefix = checked("lanes", data("lanes", ["--group-prefix", "lane/", PRIORITY, "critical"]), lambda g: [
+    by_prefix = checked("lanes", data("lanes", [GROUP_PREFIX, "lane/", PRIORITY, "critical"]), lambda g: [
         Check.equal("lanes.groups", mapList(g.groups, lambda gr: f"{gr.id}:{gr.name}:{gr.count}"), ["accuracy:Accuracy:1", "detection:Detection:1", "quality:Quality:1", "other:Other:1"]),
         Check.equal("lanes.issue.1", field_of(g, 1, lambda i: i.group), ["accuracy"]),
         Check.equal("lanes.issue.2", field_of(g, 2, lambda i: i.group), ["quality"]),
@@ -113,7 +114,10 @@ def lanes():
         Check.equal("lanes.labels.groups", mapList(g.groups, lambda gr: f"{gr.id}:{gr.index}:{gr.count}"), ["false-negative:0:1", "lane/quality:1:1", "other:2:2"])])
     by_priority = checked("lanes-default", data("lanes", ["--out", out("lanes-default")]), lambda g: [
         Check.equal("lanes.default.groups", mapList(g.groups, lambda gr: f"{gr.id}:{gr.count}"), ["critical:1", "normal:3"])])
-    return listConcat(listConcat(by_prefix, by_labels), by_priority)
+    cased = checked("cased", data("cased", [GROUP_PREFIX, "area/", PRIORITY, "p0", "--out", out("cased")]), lambda g: [
+        Check.equal("cased.groups", mapList(g.groups, lambda gr: f"{gr.id}:{gr.name}:{gr.count}"), ["ci:CI:2", "fast-path:Fast Path:1", "other:Other:1"]),
+        Check.equal("cased.priorities", mapList(g.priorities, lambda p: f"{p.id}:{p.name}:{p.count}"), ["p0:P0:1", "normal:Normal:3"])])
+    return listConcat(listConcat(listConcat(by_prefix, by_labels), by_priority), cased)
 
 
 def relations():
@@ -172,7 +176,7 @@ def rendered(svg):
 
 def linked_svg(svg):
     return [
-        svg_has("links.path", svg, "<path id=\"ig-l0\" class=\"ig-link ig-link--sub_issue\" d=\"M"),
+        svg_has("links.path", svg, "<path id=\"ig-l0\" class=\"ig-link ig-link--sub_issue\" data-source=\"10\" data-target=\"11\" d=\"M"),
         svg_has("links.marker", svg, "marker-end=\"url(#ig-arrow-blocks)\"/>"),
         svg_has("links.hover", svg, ".ig:has(#ig-n10:hover, #ig-n10:focus-visible, #ig-n11:hover, #ig-n11:focus-visible) #ig-l0 { --lit: 1; }"),
         svg_has("links.reference", svg, "<path id=\"ig-l2\" class=\"ig-link ig-link--reference\""),
@@ -194,7 +198,7 @@ def renders():
         svg_has("render.default.css", svg, ".ig .g0 { --c: #d1495b; }"),
         svg_has("render.same.nodes", svg, "<a id=\"ig-n7\"")])
     linked = build_svg("render-links", ["build", "--input", f"{FIX}/relations.json", "--out", out("render-links"), PRIORITY, "showstopper,critical"], linked_svg)
-    narrow = build_svg("render-narrow", ["build", "--input", f"{FIX}/lanes.json", "--out", out("render-narrow"), "--group-prefix", "lane/", "--width", "480"], lambda svg: [
+    narrow = build_svg("render-narrow", ["build", "--input", f"{FIX}/lanes.json", "--out", out("render-narrow"), GROUP_PREFIX, "lane/", "--width", "480"], lambda svg: [
         svg_has("narrow.root", svg, "viewBox=\"0 0 480 "),
         svg_has("narrow.left", svg, "<circle class=\"ig-halo\" cx=\"178\" cy=\"246\""),
         svg_has("narrow.wrapped", svg, "<circle class=\"ig-halo\" cx=\"302\" cy=\"414\""),
