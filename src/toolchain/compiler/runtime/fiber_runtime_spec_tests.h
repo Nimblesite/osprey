@@ -307,7 +307,6 @@ static void check_sleep(int64_t ms, bool blocks) {
 }
 
 // Verify portable 64-bit QPC tick conversion (no __int128) across frequencies and saturation.
-#include "fiber_deadline.h"
 static void check_qpc_portable_scaling(void) {
   const uint64_t freqs[] = {1000ULL, 3579545ULL, 10000000ULL, 1000000000ULL};
   const int64_t budgets[] = {1, 5, 20, 500, 1000, 60000, INT64_MAX};

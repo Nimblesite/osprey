@@ -18,6 +18,7 @@
 #include "fiber_tests_shared.h"
 #include "memory_hooks.h"
 #include "socket_platform.h"
+#include "fiber_deadline.h"
 
 // The gated fiber fiber_channel_tests.c owns: a body parked on a channel the
 // test releases, so "still running" is a fact about blocking.
@@ -359,7 +360,6 @@ extern int64_t osprey_monotonic_millis(void);
 static _Atomic int64_t deadline_test_tick = -1;
 static _Atomic int64_t deadline_test_live_since = -1;
 static _Atomic(void *) deadline_test_hook = NULL;
-int64_t fiber_test_monotonic_millis(void);
 
 int64_t fiber_test_monotonic_millis(void) {
   void (*hook)(void) = (void (*)(void))atomic_load(&deadline_test_hook);
