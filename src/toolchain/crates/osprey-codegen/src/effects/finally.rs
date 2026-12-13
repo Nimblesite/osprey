@@ -5,7 +5,9 @@
 //! thread. Either way it runs outside its own activation and consumes its env.
 //! Implements [EFFECTS-FINALIZATION] and [MULTI-COST-ABORT].
 
-use super::{build_env, caps_from_names, free_idents, reload_env, ArmCap, BTreeSet};
+use super::{
+    build_resuming_env, caps_from_names, free_idents, reload_resuming_env, ArmCap, BTreeSet,
+};
 use crate::builder::Codegen;
 use crate::error::Result;
 use crate::llty::{LType, Value};
@@ -71,7 +73,7 @@ pub(super) fn push_cleanup(
     let mut names = BTreeSet::new();
     free_idents(cleanup, &mut names);
     let caps = caps_from_names(cg, names);
-    let (env, env_ty) = build_env(cg, &caps, false);
+    let (env, env_ty) = build_resuming_env(cg, &caps);
     let name = format!("__handler_finally_{}", cg.next_handler_id());
     emit_cleanup_fn(cg, &name, cleanup, position, &caps, &env_ty)?;
     cg.call_void(
@@ -82,13 +84,16 @@ pub(super) fn push_cleanup(
     Ok(())
 }
 
-/// Pop and execute the innermost runtime finalizer once.
+/// Pop and execute the innermost runtime finalizer once, forwarding any abort
+/// it raised into the enclosing abort context.
 pub(super) fn finish_cleanup(cg: &mut Codegen) {
     cg.call_void("__osprey_finalizer_finish", "", &[]);
+    super::abort_ctx::check_after_call(cg);
 }
 
-/// `void @name(i8* %__env)`: evaluate the cleanup against its captures, then
-/// release the env it was handed — the one owner on either completion path.
+/// `void @name(i8* %__env)`: evaluate the cleanup against its captures and
+/// shared `OspAbortCtx*` in slot 0, releasing `%__env` once on both normal and
+/// abort exits.
 fn emit_cleanup_fn(
     cg: &mut Codegen,
     name: &str,
@@ -101,14 +106,12 @@ fn emit_cleanup_fn(
     cg.begin_nested_debug(name, position);
     // Cleanup cannot resume the continuation it outlives.
     let outer_resume = cg.resume_ctx.take();
-    reload_env(cg, caps, env_ty);
+    reload_resuming_env(cg, caps, env_ty);
+    crate::arc::own(cg, &Value::new("%__env", LType::Ptr));
     let body = crate::expr::gen_body(cg, cleanup);
     cg.resume_ctx = outer_resume;
     drop(body?);
     crate::arc::epilogue(cg, None);
-    if !caps.is_empty() {
-        crate::arc::release_operand(cg, "%__env");
-    }
     cg.emit("ret void");
     cg.exit_nested_fn(saved, "void", name, &[(LType::Ptr, String::from("__env"))]);
     Ok(())

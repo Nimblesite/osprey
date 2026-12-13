@@ -158,6 +158,10 @@ pub(super) fn gen_resuming_handler(
     emit_drive_fn(cg, &drive_fn, &drive_arms, return_fn.as_deref())?;
 
     let coro = cg.call("i8*", "__osprey_coro_new", "i8*", &[&env]);
+    if !super::abort_ctx::is_wasm(cg) {
+        let ctx = super::abort_ctx::ctx_ptr(cg);
+        cg.call_void("__osprey_coro_set_abort_ctx", "i8*, i8*", &[&coro, &ctx]);
+    }
     let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);
     for arm in &drive_arms {
         let suspend_fn = format!(
@@ -191,10 +195,13 @@ pub(super) fn gen_resuming_handler(
     );
     let boxed = cg.emit_reg(format!("call i64 @{drive_fn}(i8* {env}, i8* {coro})"));
     cg.call_void("__osprey_finalizer_finish", "", &[]);
-    super::abort_ctx::check_after_call(cg);
     let out = answer.restore(cg, &boxed);
-    // The body fn escape-retained its answer at the boxing site: own it here.
+    // The body/arm escape-retained its answer at the boxing site: own it before
+    // checking abort so an abandoning arm's managed answer is released if
+    // cleanup during `abandon_body` raised an abort (`osp_release(null)` is a
+    // no-op when `drive_fn` returned 0 on abort). [EFFECTS-FINALLY-TOTAL]
     crate::arc::own(cg, &out);
+    super::abort_ctx::check_after_call(cg);
     Ok(out)
 }
 
@@ -345,15 +352,14 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
         "call i64 @{}(i8* {}, i8* {})",
         ctx.drive_fn, ctx.env, ctx.coro
     ));
-    super::abort_ctx::check_after_call(cg);
     let mut answer = unbox_coro_value(cg, &raw, ctx.answer_ty, ctx.answer_result_inner)
         .with_owner(ctx.answer_owner);
     answer.payload_owner = ctx.answer_payload_owner;
     answer.inferred_type = ctx.answer_inferred_type;
-    // Dispatch returns an escape-retained transformed or control answer. Registering
-    // it is what balances the retain the enclosing arm adds when it boxes this
-    // value as its own return — without it every managed continuation answer
-    // survived to exit. [GC-ARC-PERCEUS]
+    // Dispatch returns an escape-retained transformed or control answer. Own it
+    // before checking abort so an abandoning branch's managed answer is released
+    // if cleanup raised an abort [GC-ARC-PERCEUS] [EFFECTS-FINALLY-TOTAL].
     crate::arc::own(cg, &answer);
+    super::abort_ctx::check_after_call(cg);
     Ok(answer)
 }

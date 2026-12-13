@@ -49,8 +49,8 @@ pub(crate) use arith_tag::{
 pub(crate) use arith_trace::record_arith_trace_site;
 pub(crate) use c_bridge::{emit_c_entry_thunk, emit_library_wrapper, wrap_c_closure_cell};
 use captures::{
-    build_env, build_resuming_env, caps_from_names, capture_list_resuming, reload_env,
-    reload_resuming_env, ArmCap,
+    build_resuming_env, caps_from_names, capture_list_resuming, reload_env, reload_resuming_env,
+    ArmCap,
 };
 pub(crate) use captures::{captured_mut_vars, captured_mut_vars_in_stmts};
 pub(crate) use control::gen_resume;
@@ -290,6 +290,7 @@ fn emit_unhandled_guard(cg: &mut Codegen, raw: &str, lookup_key: &str, operation
 
 fn declare_coro(cg: &mut Codegen) {
     cg.add_extern("declare i8* @__osprey_coro_new(i8*)");
+    cg.add_extern("declare void @__osprey_coro_set_abort_ctx(i8*, i8*)");
     cg.add_extern("declare void @__osprey_coro_start(i8*, i64 (i8*)*, i8*, i8*)");
     cg.add_extern("declare i64 @__osprey_coro_suspend(i8*, i64, i64*, i8*, i64)");
     cg.add_extern("declare i64 @__osprey_coro_resume(i8*, i64)");

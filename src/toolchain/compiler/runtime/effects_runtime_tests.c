@@ -515,6 +515,7 @@ int main(void) {
   t_region_guard_frees_its_continuation_and_env();
   t_mail_free_unlinks_an_older_mailbox();
   t_abandoned_body_retires_held_mailboxes();
+  t_abandon_body_preserves_and_forwards_aborts();
   t_multishot_resume_exits();
   t_fatal_guards_abort();
   t_death_watchdog_kills_a_body_that_stalls();

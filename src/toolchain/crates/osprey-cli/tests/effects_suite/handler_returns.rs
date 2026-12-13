@@ -387,11 +387,23 @@ fn asked(tag, items) = {
     perform Tell.tell("after ${got}")
 }
 
+effect Store {
+    get: fn() -> int
+}
+
 fn failing(tag) = {
     handle Ask {
         ask q => perform Fail.fail("arm ${q}")
         finally => print("finally ${tag}")
     }
+    handle Store {
+        get => 1
+        finally => match (try intDiv(10, 0)) {
+            Success { value } => print("bad ${value}")
+            Failure { error: _ } => print("recovered ${tag}")
+        }
+    }
+    let _ = perform Store.get()
     perform Ask.ask(tag)
 }
 
@@ -435,10 +447,19 @@ asked (tag, items) =
     got = perform Ask.ask tag
     perform Tell.tell "after ${got}"
 
+effect Store
+    get : Unit => int
+
 failing tag =
     handle Ask
         ask q => perform Fail.fail "arm ${q}"
         finally => print "finally ${tag}"
+    handle Store
+        get => 1
+        finally => match (try intDiv 10 0)
+            Success value => print "bad ${value}"
+            Failure _ => print "recovered ${tag}"
+    _ = perform Store.get ()
     perform Ask.ask tag
 
 told tag =
@@ -458,7 +479,7 @@ caught tag =
 
 print "${told "a"} | ${dropped "b"} | ${caught "c"} | ${dropped "d"}"
 "#,
-        "finally a [\"a\"]\nfinally b [\"b\", \"b\"]\nfinally c\nfinally d [\"d\", \"d\"]\n\
+        "finally a [\"a\"]\nfinally b [\"b\", \"b\"]\nrecovered c\nfinally c\nfinally d [\"d\", \"d\"]\n\
          wrapped told after a! | dropped after b! | caught arm c | dropped after d!\n",
     );
 }

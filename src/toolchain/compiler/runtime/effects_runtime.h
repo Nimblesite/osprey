@@ -51,6 +51,7 @@ typedef void (*OspFinalizer)(void *env);
 void __osprey_finalizer_push(OspFinalizer run, void *env);
 void __osprey_finalizer_finish(void);
 void __osprey_finalizer_unwind(void);
+void __osprey_coro_set_abort_ctx(void *coro, void *ctx);
 
 // Stack-resident owner frames mirror codegen's null-initialized ARC slots.
 // Abandonment runs user finalizers before releasing the remaining owners.
