@@ -454,9 +454,16 @@ jobs:
         run: bash scripts/ci/install-cargo-llvm-cov.sh
 
       - name: Tests with coverage
+        id: rust-tests
         run: make _test_rust_shard RUST_SHARD=${{ matrix.shard }}
 
+      - name: Recover Rust coverage after a test failure
+        id: recover-rust-coverage
+        if: ${{ failure() && steps.rust-tests.outcome == 'failure' }}
+        run: cargo llvm-cov report --manifest-path src/toolchain/Cargo.toml --profile ci --lcov --output-path target/coverage/lcov.info
+
       - name: Upload Rust coverage
+        if: ${{ !cancelled() && (steps.rust-tests.outcome == 'success' || steps.recover-rust-coverage.outcome == 'success') }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-rust-${{ matrix.shard }}
@@ -1633,13 +1640,17 @@ jobs:
           failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi
       - uses: actions/checkout@v7
+        if: ${{ !cancelled() }}
 
       - uses: actions/download-artifact@v8
+        id: download-rust
+        if: ${{ !cancelled() }}
         with:
           pattern: coverage-rust-*
           path: target/coverage/rust/
       - name: Merge the Rust shards' coverage
         id: merge-rust
+        if: ${{ !cancelled() && steps.download-rust.outcome == 'success' }}
         run: |
           python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info

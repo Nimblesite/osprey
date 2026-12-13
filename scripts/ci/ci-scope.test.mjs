@@ -183,8 +183,14 @@ test('the coverage gate only compares collected reports and never builds or test
   assert.match(coverageJob, /^    runs-on: ubuntu-latest$/m)
 })
 
-test('failed coverage producers stop report retrieval and comparison', () => {
+test('failed coverage producers block CI while complete Rust coverage remains visible', () => {
   assert.match(coverageJob, /name: Require successful coverage producers[^\n]*\n\s+id: producers/)
+  assert.match(coverageJob, /if \[ -n "\$failed" \]; then echo "\$failed"; exit 1; fi/)
+  assert.match(rustJob, /name: Recover Rust coverage after a test failure\n\s+id: recover-rust-coverage\n\s+if: \$\{\{ failure\(\) && steps\.rust-tests\.outcome == 'failure' \}\}/)
+  assert.match(rustJob, /name: Upload Rust coverage\n\s+if: .*steps\.recover-rust-coverage\.outcome == 'success'/)
+  assert.match(coverageJob, /id: download-rust\n\s+if: \$\{\{ !cancelled\(\) \}\}/)
+  assert.match(coverageJob, /id: merge-rust\n\s+if: .*steps\.download-rust\.outcome == 'success'/)
+  assert.match(coverageJob, /name: Rust per-crate thresholds\n\s+if: .*steps\.merge-rust\.outcome == 'success'/)
   for (const gate of ['VS Code extension thresholds', 'Package thresholds', 'C runtime thresholds', '"@osprey/ferroui threshold"']) {
     assert.ok(coverageJob.includes(`- name: ${gate}\n        if: \${{ !cancelled() && steps.producers.outcome == 'success' }}`))
   }
