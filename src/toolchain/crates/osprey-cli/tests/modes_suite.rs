@@ -7,6 +7,8 @@ mod repo_root;
 #[path = "../../testkit.rs"]
 mod testkit;
 
+#[path = "modes_suite/discipline_projects.rs"]
+mod discipline_projects;
 #[path = "modes_suite/lowering_growth.rs"]
 mod lowering_growth;
 #[path = "modes_suite/math_command.rs"]

@@ -10,7 +10,10 @@ use std::path::{Path, PathBuf};
 
 /// Adds the source of every dependency, transitively: the release the package
 /// client installed for it (#441), else the package beside `root` under the key
-/// its own manifest declares. A declared `path` is a discipline's, so it is not touched.
+/// its own manifest declares. A declared `path` is a discipline's, so it is not
+/// touched, and neither is a package whose manifest declares `[discipline]`: a
+/// checker is a program the compiler builds and runs, never source it compiles
+/// into the project, however the package client installed it.
 pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) {
     let mut pending = config.dependencies.clone();
     let mut seen = BTreeSet::new();
@@ -23,6 +26,9 @@ pub(crate) fn adopt(root: &Path, config: &mut ProjectConfig) {
         else {
             continue;
         };
+        if sibling.discipline.is_some() {
+            continue;
+        }
         extend(&mut config.source_roots, &prefix, &sibling.source_roots);
         extend(&mut config.python_sources, &prefix, &sibling.python_sources);
         extend(
