@@ -300,19 +300,22 @@ test.describe("blog search and social metadata", () => {
     ]);
   });
 
-  test("error-handling article leads /blog/ with LCP priority, WebP art, BlogPosting SEO, Mermaid diagram, and runnable example", async ({ page }, testInfo) => {
+  test("blog prioritises the newest article and links to error handling with WebP art, SEO, diagram and runnable example", async ({ page }, testInfo) => {
     const { executeExample } = require("./helpers");
     const slug = "/blog/2026-12-12-error-handling-without-exceptions-result-use-try/";
     const heroPng = "https://www.ospreylang.dev/assets/images/blog/error-handling-result-use-try.png";
     await page.goto("/blog/", { waitUntil: "domcontentloaded" });
     const cards = page.locator(".blog-posts .card");
-    await expect(cards.first().locator(".card-title a")).toHaveAttribute("href", slug);
+    const dates = await cards.locator("time").evaluateAll(times => times.map(t => t.dateTime));
+    expect(dates).toEqual([...dates].sort().reverse());
+    const article = cards.locator(`.card-title a[href="${slug}"]`);
+    await expect(article).toHaveText("Result, use, and try: Error Handling Without Exceptions");
     await expect(cards.first().locator(".card-media img")).toHaveAttribute("loading", "eager");
     await expect(cards.first().locator(".card-media img")).toHaveAttribute("fetchpriority", "high");
     const laterImg = cards.locator(".card-media img").nth(1);
     await expect(laterImg).toHaveAttribute("loading", "lazy");
 
-    await cards.first().locator(".card-title a").click();
+    await article.click();
     await expect(page).toHaveURL(new RegExp(`${slug}$`));
     await expect(page).toHaveTitle("Result, use, and try: Error Handling Without Exceptions");
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", heroPng);
