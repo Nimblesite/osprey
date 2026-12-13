@@ -13,7 +13,7 @@ tag (cell, key, label) = "${cell}${key}:${label}|"
 supply (cell, label, value) = "${cell}${label}=${toString value}|"
 
 (** Append `${label}:${toString value}|`, recording the answer an arm saw. *)
-saw cell label value = "${cell}${label}:${toString value}|"
+saw (cell, label, value) = "${cell}${label}:${toString value}|"
 
 (** One audit's four transcripts: entries, supplies, settles and answers. *)
 type Ledger =
@@ -31,9 +31,9 @@ enter (log, key, label, supplied) =
       supplies = supply (log.supplies, label, supplied))
 
 (** Record an arm's settle; the label it saw is the label it displays. *)
-leave log key label answer =
+leave (log, key, label, answer) =
     log(settled = tag (log.settled, key, label),
-      answers = saw log.answers label answer)
+      answers = saw (log.answers, label, answer))
 
 (** Record a Twin entry: label the mark of `amount`, supply `prefix`+mark and `amount` scaled `scale`-fold. *)
 taggedEnter (log, key, prefix, amount, scale) =
@@ -41,9 +41,9 @@ taggedEnter (log, key, prefix, amount, scale) =
       supplies = supply (log.supplies, "${prefix}${toString amount}", amount * scale))
 
 (** Record a Twin settle: keyed `key`, displaying the mark of `amount`, seeing `answer`. *)
-taggedExit log key amount answer =
+taggedExit (log, key, amount, answer) =
     log(settled = tag (log.settled, key, toString amount),
-      answers = saw log.answers key answer)
+      answers = saw (log.answers, key, answer))
 
 (** This case proves operations enter FIFO and post-resume code exits LIFO. *)
 resumeLifoAuditCase () =
@@ -56,9 +56,9 @@ resumeLifoAuditCase () =
         handle Audit
             step label =>
                 n := n + 1 
-                issued := saw issued label n
+                issued := saw (issued, label, n)
                 answer = resume n
-                settled := saw settled label answer
+                settled := saw (settled, label, answer)
                 transcript := "${transcript}after ${label}: answer=${toString answer}\n"
                 answer
         pipeline ()
@@ -109,14 +109,14 @@ nestedInterleavedDepthTwoCase () =
                 alphaCalls := alphaCalls + 1 
                 log := enter (log, "a", label, alphaCalls * 10)
                 answer = resume (alphaCalls * 10)
-                log := leave log "a" label answer
+                log := leave (log, "a", label, answer)
                 answer + 1 
         handle Beta
             beta label =>
                 betaCalls := betaCalls + 1 
                 log := enter (log, "b", label, betaCalls * 100)
                 answer = resume (betaCalls * 100)
-                log := leave log "b" label answer
+                log := leave (log, "b", label, answer)
                 answer * 2 
         (perform Alpha.alpha "a1" + perform Beta.beta "b1") + (perform Alpha.alpha "a2" + perform Beta.beta "b2")
 
@@ -157,21 +157,21 @@ nestedDepthThreeRotationCase () =
                 gammaCalls := gammaCalls + 1 
                 log := enter (log, "d1", label, gammaCalls * 1000)
                 answer = resume (gammaCalls * 1000)
-                log := leave log "d1" label answer
+                log := leave (log, "d1", label, answer)
                 answer * 2 
         handle Alpha
             alpha label =>
                 alphaCalls := alphaCalls + 1 
                 log := enter (log, "d2", label, alphaCalls * 10)
                 answer = resume (alphaCalls * 10)
-                log := leave log "d2" label answer
+                log := leave (log, "d2", label, answer)
                 answer + 7 
         handle Beta
             beta label =>
                 betaCalls := betaCalls + 1 
                 log := enter (log, "d3", label, betaCalls * 100)
                 answer = resume (betaCalls * 100)
-                log := leave log "d3" label answer
+                log := leave (log, "d3", label, answer)
                 answer * 3 
         ((perform Gamma.gamma "g0" + perform Alpha.alpha "a1") + (perform Beta.beta "b1" + perform Gamma.gamma "g1")) + (perform Beta.beta "b2" + perform Alpha.alpha "a2")
 
@@ -212,28 +212,28 @@ nestedDepthFourStaircaseCase () =
                 alphaCalls := alphaCalls + 1 
                 log := enter (log, "1", label, alphaCalls)
                 answer = resume alphaCalls
-                log := leave log "1" label answer
+                log := leave (log, "1", label, answer)
                 answer + 1 
         handle Beta
             beta label =>
                 betaCalls := betaCalls + 1 
                 log := enter (log, "2", label, betaCalls * 10)
                 answer = resume (betaCalls * 10)
-                log := leave log "2" label answer
+                log := leave (log, "2", label, answer)
                 answer + 10 
         handle Gamma
             gamma label =>
                 gammaCalls := gammaCalls + 1 
                 log := enter (log, "3", label, gammaCalls * 100)
                 answer = resume (gammaCalls * 100)
-                log := leave log "3" label answer
+                log := leave (log, "3", label, answer)
                 answer + 100 
         handle Delta
             delta label =>
                 deltaCalls := deltaCalls + 1 
                 log := enter (log, "4", label, deltaCalls * 1000)
                 answer = resume (deltaCalls * 1000)
-                log := leave log "4" label answer
+                log := leave (log, "4", label, answer)
                 answer + 1000 
         firstHalf = (perform Alpha.alpha "a1" + perform Beta.beta "b1") + (perform Gamma.gamma "g1" + perform Delta.delta "x1")
         secondHalf = (perform Delta.delta "x2" + perform Gamma.gamma "g2") + (perform Beta.beta "b2" + perform Alpha.alpha "a2")
@@ -286,20 +286,20 @@ nestedPartialInnerResumeCase () =
                 outerNear := outerNear + 1 
                 log := taggedEnter (log, "OUTERnear", "N", amount, 1000000)
                 answer = resume (amount * 1000000)
-                log := taggedExit log "OUTERnear" amount answer
+                log := taggedExit (log, "OUTERnear", amount, answer)
                 answer
             far amount =>
                 outerFar := outerFar + 1 
                 log := taggedEnter (log, "far", "f", amount, 1000)
                 answer = resume (amount * 1000)
-                log := taggedExit log "far" amount answer
+                log := taggedExit (log, "far", amount, answer)
                 answer * 2 
         handle Twin
             near amount =>
                 innerNear := innerNear + 1 
                 log := taggedEnter (log, "near", "n", amount, 10)
                 answer = resume (amount * 10)
-                log := taggedExit log "near" amount answer
+                log := taggedExit (log, "near", amount, answer)
                 answer + 5 
         (perform Twin.near 1 + perform Twin.far 2) + (perform Twin.near 3 + perform Twin.far 4)
 
@@ -342,7 +342,7 @@ sameEffectTwoDepthsCase () =
                 outerCalls := outerCalls + 1 
                 log := enter (log, "out", label, outerCalls * 1000)
                 answer = resume (outerCalls * 1000)
-                log := leave log "out" label answer
+                log := leave (log, "out", label, answer)
                 answer * 2 
         before = perform Layer.pick "before"
         middle =
@@ -351,7 +351,7 @@ sameEffectTwoDepthsCase () =
                     innerCalls := innerCalls + 1 
                     log := enter (log, "in", label, innerCalls * 10)
                     answer = resume (innerCalls * 10)
-                    log := leave log "in" label answer
+                    log := leave (log, "in", label, answer)
                     answer + 3 
             m1 = perform Layer.pick "in1"
             m2 = perform Layer.pick "in2"
