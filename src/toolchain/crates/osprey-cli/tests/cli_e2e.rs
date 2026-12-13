@@ -23,6 +23,9 @@ mod doctest_harness;
 #[path = "cases/diagnostic_messages.rs"]
 mod diagnostic_messages;
 
+#[path = "cases/effect_boundary_checks.rs"]
+mod effect_boundary_checks;
+
 #[path = "cases/memory_backend.rs"]
 mod memory_backend;
 
