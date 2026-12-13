@@ -15,11 +15,13 @@ mod repo_root;
 #[path = "../../testkit.rs"]
 mod testkit;
 
+#[cfg(unix)]
+#[path = "effects_suite/contended_turn_deadline.rs"]
+mod contended_turn_deadline;
 #[path = "effects_suite/curried_effects.rs"]
 mod curried_effects;
 #[path = "effects_suite/effect_installer_defects.rs"]
 mod effect_installer_defects;
-#[cfg(unix)]
 #[path = "effects_suite/gc_effect_baton.rs"]
 mod gc_effect_baton;
 #[path = "effects_suite/handler_contract.rs"]
