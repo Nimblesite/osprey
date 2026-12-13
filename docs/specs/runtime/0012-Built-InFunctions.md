@@ -1279,8 +1279,8 @@ reported at its object's opening brace. A text that is absent entirely reports
 ```osprey
 termReadKey() -> Result<string, string>
 termRawMode(enabled: int) -> Unit
-termCols() -> Result<int, string>
-termRows() -> Result<int, string>
+termCols() -> int
+termRows() -> int
 termClear() -> int
 termMoveCursor(row: int, column: int) -> int
 termHideCursor() -> int
@@ -1291,11 +1291,11 @@ On POSIX terminals, `termRawMode(1)` disables canonical input and echo and
 enters the alternate screen; `termRawMode(0)` restores the saved mode and
 screen. Its native status is not exposed. `termReadKey` returns normalized key
 names such as `Enter`, `Up`, or `Ctrl-C`, or the literal input byte.
-`termCols` and `termRows` return `Error` when the terminal size is unavailable.
+`termCols` and `termRows` return `-1` when the terminal size is unavailable.
 The remaining functions write ANSI control sequences and return `0`; cursor
 coordinates below `1` are clamped to `1`. Windows implementations return
-`Error` from `termReadKey`, `termCols` and `termRows` and do nothing for the
-rest.
+`Error` from `termReadKey`, do nothing for raw mode, and return `-1` from the
+integer functions.
 
 ## Collection Functions
 
