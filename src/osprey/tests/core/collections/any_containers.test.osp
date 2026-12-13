@@ -31,8 +31,8 @@ fn showOpt(o: Option<any>) = match o {
 fn helloLabel() = "hello=str:hello"
 fn int42Label() = "42=int:42"
 
-fn makeMapStringFirst() -> Map<string, any> = { "a": "hello", "b": toAnyInt(42) }
-fn makeMapIntFirst() -> Map<string, any> = { "a": 42, "b": toAny("hello") }
+fn makeMapStringFirst() = { "a": "hello", "b": toAnyInt(42) }
+fn makeMapIntFirst() = { "a": 42, "b": toAny("hello") }
 fn makeMapConcrete() -> Map<string, any> = { "a": 42, "b": 99 }
 fn makeOptInt(n: int) -> Option<any> = Some { value: n }
 fn makeBoxInt(n: int) -> GBox<any> = GBox { item: n }

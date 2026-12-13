@@ -28,10 +28,8 @@ showOpt o = match o
 helloWord () = "hello"
 int42Word () = "42"
 
-makeMapStringFirst : Unit -> Map string any
 makeMapStringFirst () = ["a" => "hello", "b" => toAnyInt 42]
 
-makeMapIntFirst : Unit -> Map string any
 makeMapIntFirst () = ["a" => 42, "b" => toAny "hello"]
 
 makeMapConcrete : Unit -> Map string any
