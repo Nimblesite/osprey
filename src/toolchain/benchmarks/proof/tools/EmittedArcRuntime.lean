@@ -1,11 +1,13 @@
 /- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, proved of the code
    that runs. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
    from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it
-   (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`), so each statement is about
+   (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`,
+   `osp_mem_set_layout`), so each statement is about
    those exact LLVM instructions.
 
    State layout:
-   - Block 0 (24 bytes): runtime probe `{ lockDepth : i64 @ 0, reclaimed : i64 @ 8, wlPushed : i64 @ 16 }`.
+   - Block 0 (32 bytes): runtime probe `{ lockDepth : i64 @ 0, reclaimed : i64 @ 8, wlPushed : i64 @ 16,
+     nulMarked : i64 @ 24 }`.
    - Block 1 (16 bytes): `OspArcHdr { meta : i64 @ 0, rc : i32 @ 8, size : u32 @ 12 }`.
 
    The helper dispatch (`runtimeCall`) models the internal helpers:
@@ -14,6 +16,7 @@
    - `arc_lookup_body(p)`: returns `.ptr 1 0` when `p` is the managed body `.ptr 1 0`, else null (`.int 0`).
    - `arc_release_zero_locked(p)`: faults unless `lockDepth = 1` and `p = .ptr 1 0`, sets `reclaimed = 1`.
    - `arc_wl_push(p)`: faults unless `p = .ptr 1 0`, sets `wlPushed = 1`.
+   - `osp_mark_nul_string()`: sets `nulMarked = 1` (a string layout may hold an embedded NUL).
 
    Every theorem proves BOTH the exact header/reclaim transition AND lock balance (`lockDepth = 0`),
    and refines directly to `ArcLifetime.step` and `ArcLifetime.reclaims`. -/
@@ -71,13 +74,16 @@ def runtimeCall : CallFn := fun index args =>
       writeProbe 16 1
       pure (.int 0)
     | _ => fault .badArguments
+  else if index = EmittedArc.«osp_mark_nul_string» then do
+    writeProbe 24 1
+    pure (.int 0)
   else fault .noFunction
 
 /-- Initial heap: probe block (block 0) + a managed block (block 1): its
     `OspArcHdr` with refcount `rc` in bytes 0-15 and its 16-byte body after it,
     so the body address is `.ptr 1 16`. -/
 def arcState (rc : Int) : St :=
-  let s0 := St.empty.allocated true 24 0 [(0, .int 0), (8, .int 0), (16, .int 0)] .raw
+  let s0 := St.empty.allocated true 32 0 [(0, .int 0), (8, .int 0), (16, .int 0), (24, .int 0)] .raw
   s0.allocated true 32 0 [(0, .int 0), (8, .int rc), (12, .int 16)] .raw
 
 /-- Run compiled function `index` of `EmittedArc` on `args`. -/
@@ -100,6 +106,45 @@ def seen (ran : Except Fault (Val × St)) : Except Fault Seen :=
     | some probe, some hdr =>
       ⟨probe.cells.lookup 0, probe.cells.lookup 8, probe.cells.lookup 16, hdr.cells.lookup 8⟩
     | _, _ => ⟨none, none, none, none⟩
+
+/-! ### `osp_mem_set_layout` -/
+
+/-- Observable post-state of a layout write: lock depth, the NUL-string mark
+    and the header's `meta` word. -/
+def seenLayout (ran : Except Fault (Val × St)) : Except Fault (Option Val × Option Val × Option Val) :=
+  ran.map fun (_, s) =>
+    match s.mem[0]?, s.mem[1]? with
+    | some probe, some hdr => (probe.cells.lookup 0, probe.cells.lookup 24, hdr.cells.lookup 0)
+    | _, _ => (none, none, none)
+
+/-- `osp_mem_set_layout(NULL, m)` touches neither the lock nor any header. -/
+theorem set_layout_null (m : Int) :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.int 0, .int m] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 0)) := by kernel_rfl
+
+/-- A foreign pointer takes and releases the lock and writes no header. -/
+theorem set_layout_foreign (m : Int) :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.int 4096, .int m] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 0)) := by kernel_rfl
+
+/-- A managed body gets the new `meta`, lock-balanced, with no NUL mark for a
+    non-string kind. -/
+theorem set_layout_managed :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 3] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 3)) := by kernel_rfl
+
+/-- A string layout (kind 7) is marked as possibly holding an embedded NUL. -/
+theorem set_layout_string :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 7] (arcState 1))
+      = .ok (some (.int 0), some (.int 1), some (.int 7)) := by kernel_rfl
+
+/-- A kind one off a string (6, 8) is not marked. -/
+theorem set_layout_near_string :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 6] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 6))
+    ∧ seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 8] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 8)) := by
+  constructor <;> kernel_rfl
 
 /-! ### `osp_retain` -/
 
