@@ -147,7 +147,11 @@ fn handler_owned_mutable_state_threads_through_a_heap_cell() {
              fn main() -> int { mut c = 0\n\
                let r = {\n\
                    handle State {\n\
-                       get => c set v => { c = v }\n\
+                       get => {\n\
+                           let _ = yield 0\n\
+                           c\n\
+                       }\n\
+                       set v => { c = v }\n\
                    }\n\
                    bump()\n\
                }\n\
@@ -166,6 +170,17 @@ fn handler_owned_mutable_state_threads_through_a_heap_cell() {
     shows(&ir, &["@osp_alloc"]);
     // each arm is emitted with the hidden leading env parameter
     shows(&ir, &["i8* %__env"]);
+    // The direct assignment may bypass admission before thread publication.
+    // The yielding arm must take a turn on either side of that boundary.
+    assert_eq!(
+        ir.matches("call i32 @osp_mem_is_multithreaded()").count(),
+        1
+    );
+    assert_eq!(
+        ir.matches("call void @__osprey_handler_turn_enter(")
+            .count(),
+        2
+    );
 }
 
 #[test]

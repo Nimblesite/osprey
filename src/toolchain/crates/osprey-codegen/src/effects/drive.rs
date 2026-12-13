@@ -54,7 +54,7 @@ pub(super) fn emit_drive_fn(
         cg.emit(format!("br i1 {cmp}, label %{arm_label}, label %{next}"));
     }
 
-    let stateful = super::has_mutable_captures(caps);
+    let stateful = super::turns::has_mutable_captures(caps);
     for (arm, arm_label) in arms.iter().zip(&arm_labels) {
         cg.start_block(arm_label);
         if stateful {
@@ -96,7 +96,7 @@ pub(super) fn emit_drive_fn(
 }
 
 fn enter_turn(cg: &mut Codegen, mail: &str) {
-    let budget = super::turn_budget(cg);
+    let budget = super::turns::budget(cg);
     let acquired = cg.call(
         "i32",
         "__osprey_coro_mail_turn_enter",

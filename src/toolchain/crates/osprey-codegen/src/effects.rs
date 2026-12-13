@@ -35,6 +35,7 @@ mod local_try;
 mod requests;
 mod return_clause;
 mod scope;
+mod turns;
 pub(crate) mod wasm_primitive;
 pub(crate) use abort_ctx::{
     abort_target_address, alloc_activation_id, callee_symbol, check_after_call, ctx_ptr,
@@ -406,19 +407,6 @@ fn lower_arith_try(
     abort_try::gen_abort_try(cg, body, cleanup, position, site_ops)
 }
 
-fn has_mutable_captures(caps: &[ArmCap]) -> bool {
-    caps.iter()
-        .any(|capture| matches!(capture, ArmCap::Cell { .. }))
-}
-
-fn turn_budget(cg: &mut Codegen) -> &'static str {
-    if !cg.abort_mod.has_timed_spawn {
-        return "null";
-    }
-    cg.add_extern("declare i64 @fiber_deadline_remaining_ms()");
-    "@fiber_deadline_remaining_ms"
-}
-
 /// Emit the arm with its captured environment followed by the operation's parameters.
 fn emit_handler_fn(
     cg: &mut Codegen,
@@ -433,13 +421,9 @@ fn emit_handler_fn(
     cg.abort.set_param(!is_wasm(cg));
     cg.begin_nested_debug(name, arm.position);
     let mut params = vec![(LType::Ptr, String::from("__env"))];
-    if !is_wasm(cg) && has_mutable_captures(caps) {
-        let budget = turn_budget(cg);
-        cg.call_void("__osprey_handler_turn_enter", "i64 ()*", &[budget]);
-        emit_deadline_expired_check(cg);
-    }
     reload_env(cg, caps, env_ty);
     bind_arm_params(cg, arm, sig, resolved, &mut params)?;
+    turns::enter_value(cg, &arm.body, caps);
     let body = crate::expr::gen_body(cg, &arm.body)?;
     let ret = fit_handler_return(cg, body, sig, &resolved.ret)?;
     ret_and_exit(cg, saved, sig, name, &params, &ret);
