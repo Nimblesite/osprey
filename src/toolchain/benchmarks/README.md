@@ -51,7 +51,7 @@ build, mismatches its oracle or fails timing, nothing is published at all. It ne
 
 The **`TypeScript`** column runs each `<name>.ts` with `node`, which strips the types and runs the file. There is no ahead-of-time build, so its time includes Node's start-up and JIT warm-up, about 40 ms on the recorded machine, and its memory is the whole Node.js process. Where a value can pass 2^53 the TypeScript case uses `bigint`; everywhere else it uses `number`. `BENCH_LANGS=typescript zsh src/toolchain/benchmarks/run.sh` re-times this column alone.
 
-All WebAssembly columns run under Wasmtime with an explicit 4 MiB call-stack budget (`-W max-wasm-stack=4194304`). The `ackermann` workload exhausts Wasmtime's default budget; with the shared budget it prints the required `8189`. This changes host capacity, not the workload or correctness oracle.
+All WebAssembly columns run under Wasmtime with the same 4 MiB call-stack budget (`-W max-wasm-stack=4194304`) across versions. The LLVM Wasm `ackermann` module also prints the required `8189` at Wasmtime's default stack limit, which the CLI regression tests check.
 
 > **Memory backends.** The **`Osprey (ARC)`** and **`Osprey (GC)`** columns compile the same source
 > with `--memory=arc` / `--memory=gc`, and both reclaim unused values. The **`Osprey (ownership)`** column compiles it again
