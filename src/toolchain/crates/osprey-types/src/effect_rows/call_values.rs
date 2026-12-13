@@ -440,10 +440,10 @@ impl Analyzer<'_> {
 
     /// `left |> right` answered by `apply` as the call it desugars to: the
     /// receiver leads a call's arguments, or is a bare callee's one argument.
-    fn piped<'b, T>(
+    pub(super) fn piped<'b, T>(
         left: &'b Expr,
         right: &'b Expr,
-        apply: impl FnOnce(&Expr, ExprArgs<'b>, &[NamedArgument]) -> T,
+        apply: impl FnOnce(&'b Expr, ExprArgs<'b>, &'b [NamedArgument]) -> T,
     ) -> T {
         match right {
             Expr::Call {

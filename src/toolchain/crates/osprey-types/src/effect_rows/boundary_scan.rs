@@ -1,5 +1,5 @@
 //! Single-pass AST pre-scan and reverse-caller worklist for [`super::callback_boundaries`].
-use super::{Boundary, CallSite};
+use super::{call_parts, walk_boundary_children, Boundary, CallSite};
 use crate::effect_rows::{
     expression_name, walk_children, Analyzer, Callable, CallableEnv, Expr, IndexedCallable, Value,
 };
@@ -124,7 +124,7 @@ impl BoundaryScan {
         analyzer: &Analyzer<'_>,
         site: &CallSite<'_>,
     ) -> bool {
-        if site.arguments.is_empty() && site.named.is_empty() {
+        if site.arguments.first().is_none() && site.named.is_empty() {
             return false;
         }
         self.has_registrar_values
@@ -172,11 +172,9 @@ fn scan_expr(
                 *mask |= FINALLY;
             }
         }
-        Expr::Call { function, .. }
-        | Expr::Pipe {
-            right: function, ..
-        } => {
-            if let Some(callee_id) = resolved_callee_id(analyzer, scope, function)
+        Expr::Call { .. } | Expr::Pipe { .. } => {
+            if let Some((callee, _, _)) = call_parts(expr)
+                && let Some(callee_id) = resolved_callee_id(analyzer, scope, callee)
                 && let Some(set) = callers.get_mut(callee_id)
             {
                 let _ = set.insert(caller_id);
@@ -187,7 +185,7 @@ fn scan_expr(
         }
         _ => {}
     }
-    walk_children(expr, |child| {
+    walk_boundary_children(expr, |child| {
         scan_expr(
             analyzer,
             scope,

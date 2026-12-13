@@ -4,14 +4,18 @@
 //! record-field callbacks, pipes, and fails closed on unresolved dynamic
 //! callbacks crossing a C frame. The same fixed point finds a function handed
 //! through helper parameters into a `spawn` body or a `finally` clause.
+#[path = "boundary_calls.rs"]
+mod boundary_calls;
 #[path = "boundary_scan.rs"]
 mod boundary_scan;
 #[path = "registrar_aliases.rs"]
 mod registrar_aliases;
 use super::super::{
-    expression_name, ordered_values, type_can_call, walk_children, Analyzer, Callable, CallableEnv,
-    Expr, ExprArgs, HashMap, NamedArgument, Position, Summary,
+    expression_name, ordered_values, type_can_call, Analyzer, Callable, CallableEnv, Expr, HashMap,
+    Position, Summary,
 };
+pub(super) use boundary_calls::walk_boundary_children;
+use boundary_calls::{call_parts, call_site, CallSite};
 use boundary_scan::{is_lambda_call, BoundaryScan};
 pub(in crate::effect_rows) use registrar_aliases::extern_callable_value;
 use registrar_aliases::{forwarded_registrar_callbacks, registrar_callbacks};
@@ -48,15 +52,6 @@ pub(in crate::effect_rows) struct BoundaryContext<'a> {
     untimed: Forwarded,
     finally: Forwarded,
     arms: Forwarded,
-}
-
-struct CallSite<'a> {
-    callee: &'a Expr,
-    arguments: &'a [Expr],
-    named: &'a [NamedArgument],
-    position: Option<Position>,
-    scope: &'a [String],
-    env: &'a CallableEnv,
 }
 
 impl<'a> BoundaryContext<'a> {
@@ -235,7 +230,7 @@ fn collect_forwarded_uses(
     for (row, _) in boundary_rows(crossing, expression, scope, env) {
         out.parameter_uses.extend(row.parameter_uses);
     }
-    walk_children(expression, |child| {
+    walk_boundary_children(expression, |child| {
         collect_forwarded_uses(crossing, child, scope, env, out);
     });
 }
@@ -271,32 +266,6 @@ fn boundary_rows(
     let forwarded = call_site(expression, scope, env)
         .map_or_else(Vec::new, |site| forwarded_call_rows(crossing, &site));
     direct.into_iter().chain(forwarded).collect()
-}
-
-/// `expression` read as a call, a pipe being one.
-fn call_site<'a>(
-    expression: &'a Expr,
-    scope: &'a [String],
-    env: &'a CallableEnv,
-) -> Option<CallSite<'a>> {
-    let (callee, arguments, named): (&Expr, &[Expr], &[NamedArgument]) = match expression {
-        Expr::Call {
-            function,
-            arguments,
-            named_arguments,
-        } => (function, arguments, named_arguments),
-        Expr::Pipe { left, right } => (right, std::slice::from_ref(left.as_ref()), &[]),
-        _ => return None,
-    };
-    let position = crate::capability_escape::first_position(expression);
-    Some(CallSite {
-        callee,
-        arguments,
-        named,
-        position,
-        scope,
-        env,
-    })
 }
 
 fn collect_expression_callbacks(
@@ -407,7 +376,7 @@ fn forwarded_call_rows(
     }
     let call_args = analyzer.callsite_arguments(
         site.callee,
-        ExprArgs::new(site.arguments),
+        site.arguments,
         site.named,
         site.scope,
         site.env,

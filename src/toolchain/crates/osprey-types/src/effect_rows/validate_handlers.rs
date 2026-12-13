@@ -1,12 +1,12 @@
 //! Effect row validate handlers.
 #[path = "callback_boundaries.rs"]
 mod callback_boundaries;
-use callback_boundaries::Boundary;
 pub(super) use callback_boundaries::{extern_callable_value, BoundaryContext};
+use callback_boundaries::{walk_boundary_children, Boundary};
 
 use super::{
-    validate_gpu_kernel, validate_statement_handlers, walk_children, Analyzer, CallableEnv, Expr,
-    Summary, TypeError,
+    validate_gpu_kernel, validate_statement_handlers, Analyzer, CallableEnv, Expr, Summary,
+    TypeError,
 };
 
 pub(super) fn validate_handler_arms(
@@ -45,7 +45,7 @@ pub(super) fn validate_handler_arms(
         return;
     }
     validate_crossings(context, expression, scope, env, errors);
-    walk_children(expression, |child| {
+    walk_boundary_children(expression, |child| {
         validate_handler_arms(context, child, scope, env, errors);
     });
 }
