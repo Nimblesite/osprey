@@ -273,9 +273,13 @@ static inline void *arc_fast_pop(int64_t size, int64_t meta, int zero) {
   return NULL;
 }
 
+OspStringSpan g_osp_string_span = {0, UINTPTR_MAX};
+
 void *osp_alloc_tagged(int64_t size, int64_t meta) {
   void *fast = arc_fast_pop(size, meta, 1);
-  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 1);
+  void *p = __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 1);
+  if (OSP_ARC_KIND(meta) == OSP_MEM_STRING && p) osp_string_span_record(p);
+  return p;
 }
 // [PORT-STRING-NUL-OWNERSHIP] The live allocation header owns the exact length.
 int64_t osp_mem_string_length(const void *p) {
@@ -298,7 +302,9 @@ int64_t osp_mem_string_length(const void *p) {
 // arc_init_body). Every masked word MUST be stored before the block can drop.
 void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
   void *fast = arc_fast_pop(size, meta, 0);
-  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 0);
+  void *p = __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 0);
+  if (OSP_ARC_KIND(meta) == OSP_MEM_STRING && p) osp_string_span_record(p);
+  return p;
 }
 
 void *osp_alloc(int64_t size) { return osp_alloc_tagged(size, OSP_MEM_RAW); }
@@ -354,6 +360,7 @@ void osp_mem_set_layout(void *p, int64_t meta) {
   heap_lock();
   OspArcHdr *h = arc_lookup_body((uintptr_t)p);
   if (h) {
+    if (OSP_ARC_KIND(meta) == OSP_MEM_STRING) osp_string_span_record(p);
     h->meta = meta;
   }
   heap_unlock();

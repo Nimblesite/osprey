@@ -24,23 +24,32 @@ static uint32_t hash_int(int64_t key) {
 
 static uint32_t hash_bool(int64_t key) { return (key != 0) ? 1u : 0u; }
 
-static size_t map_string_len(const char *s) {
-  int64_t owned = osp_mem_string_length(s);
-  return owned >= 0 ? (size_t)owned : strlen(s);
+static uint32_t hash_cstr(const char *s) {
+  uint32_t h = 0x811c9dc5u;
+  for (const unsigned char *p = (const unsigned char *)s; *p != '\0'; p++) {
+    h ^= (uint32_t)*p;
+    h *= 0x01000193u;
+  }
+  return h;
 }
 
-static uint32_t hash_string(int64_t key) {
-  const char *s = (const char *)(uintptr_t)key;
-  if (s == NULL) {
-    return 0u;
-  }
-  size_t len = map_string_len(s);
+__attribute__((noinline, cold))
+static uint32_t hash_string_slow(const char *s) {
+  int64_t owned = osp_mem_string_length(s);
+  if (owned < 0) return hash_cstr(s);
   uint32_t h = 0x811c9dc5u;
-  for (size_t i = 0; i < len; i++) {
+  for (size_t i = 0; i < (size_t)owned; i++) {
     h ^= (uint32_t)(unsigned char)s[i];
     h *= 0x01000193u;
   }
   return h;
+}
+
+static uint32_t hash_string(int64_t key) {
+  const char *s = (const char *)(uintptr_t)key;
+  if (s == NULL) return 0u;
+  if (__builtin_expect(osp_string_in_span(s), 0)) return hash_string_slow(s);
+  return hash_cstr(s);
 }
 
 uint32_t osprey_map_hash_key(OspreyKeyType kt, int64_t key) {
@@ -56,28 +65,33 @@ uint32_t osprey_map_hash_key(OspreyKeyType kt, int64_t key) {
   }
 }
 
+__attribute__((noinline, cold))
+static int map_strings_equal_slow(const char *sa, const char *sb, size_t prefix) {
+  int64_t oa = osp_mem_string_length_fast(sa);
+  int64_t ob = osp_mem_string_length_fast(sb);
+  size_t la = oa >= 0 ? (size_t)oa : prefix;
+  size_t lb = ob >= 0 ? (size_t)ob : prefix;
+  if (la != lb) return 0;
+  if (la == prefix) return 1;
+  return memcmp(sa + prefix + 1, sb + prefix + 1, la - prefix - 1) == 0 ? 1 : 0;
+}
+
+static int map_strings_equal(const char *sa, const char *sb) {
+  if (sa == sb) return 1;
+  if (sa == NULL || sb == NULL) return 0;
+  const unsigned char *pa = (const unsigned char *)sa;
+  const unsigned char *pb = (const unsigned char *)sb;
+  while (*pa == *pb && *pa != '\0') { pa++; pb++; }
+  if (*pa != *pb) return 0;
+  if (__builtin_expect(osp_string_in_span(sa) || osp_string_in_span(sb), 0)) {
+    return map_strings_equal_slow(sa, sb, (size_t)(pa - (const unsigned char *)sa));
+  }
+  return 1;
+}
+
 int osprey_map_keys_equal(OspreyKeyType kt, int64_t a, int64_t b) {
   if (kt == OSPREY_KEY_STRING) {
-    const char *sa = (const char *)(uintptr_t)a;
-    const char *sb = (const char *)(uintptr_t)b;
-    if (sa == sb) {
-      return 1;
-    }
-    if (sa == NULL || sb == NULL) {
-      return 0;
-    }
-    const unsigned char *pa = (const unsigned char *)sa;
-    const unsigned char *pb = (const unsigned char *)sb;
-    while (*pa == *pb && *pa != '\0') {
-      pa++;
-      pb++;
-    }
-    if (*pa != *pb) {
-      return 0;
-    }
-    size_t la = map_string_len(sa);
-    size_t lb = map_string_len(sb);
-    return (la == lb && memcmp(sa, sb, la) == 0) ? 1 : 0;
+    return map_strings_equal((const char *)(uintptr_t)a, (const char *)(uintptr_t)b);
   }
   return (a == b) ? 1 : 0;
 }

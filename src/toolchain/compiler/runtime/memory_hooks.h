@@ -8,6 +8,7 @@
 #ifndef OSPREY_MEMORY_HOOKS_H
 #define OSPREY_MEMORY_HOOKS_H
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -41,6 +42,39 @@
 #define OSP_MEM_CHANNEL_HANDLE (OSP_MEM_LIST_HDR_EXTERN | (3 << 8))
 // -1 means no live STRING allocation owns this address (never an empty value).
 int64_t osp_mem_string_length(const void *p);
+// Monotonic address span of OSP_MEM_STRING allocations stored bitwise-inverted
+// so conservative GC data-segment scanning never mistakes the bounds for roots
+// (every aligned heap base ends in 000, so ~base ends in 111). Pointers outside
+// [~lo_inv, ~hi_inv] (e.g. rodata literals) skip the out-of-line lookup.
+typedef struct {
+  _Atomic uintptr_t lo_inv;
+  _Atomic uintptr_t hi_inv;
+} OspStringSpan;
+extern OspStringSpan g_osp_string_span;
+
+static inline void osp_string_span_record(const void *p) {
+  uintptr_t inv = ~(uintptr_t)p;
+  uintptr_t lo = atomic_load_explicit(&g_osp_string_span.lo_inv, memory_order_acquire);
+  while (inv > lo && !atomic_compare_exchange_weak_explicit(
+                         &g_osp_string_span.lo_inv, &lo, inv, memory_order_acq_rel,
+                         memory_order_acquire)) {}
+  uintptr_t hi = atomic_load_explicit(&g_osp_string_span.hi_inv, memory_order_acquire);
+  while (inv < hi && !atomic_compare_exchange_weak_explicit(
+                         &g_osp_string_span.hi_inv, &hi, inv, memory_order_acq_rel,
+                         memory_order_acquire)) {}
+}
+
+static inline bool osp_string_in_span(const void *p) {
+  uintptr_t inv = ~(uintptr_t)p;
+  uintptr_t lo = atomic_load_explicit(&g_osp_string_span.lo_inv, memory_order_relaxed);
+  uintptr_t hi = atomic_load_explicit(&g_osp_string_span.hi_inv, memory_order_relaxed);
+  return inv <= lo && inv >= hi;
+}
+
+static inline int64_t osp_mem_string_length_fast(const void *p) {
+  if (__builtin_expect(!osp_string_in_span(p), 1)) return -1;
+  return osp_mem_string_length(p);
+}
 
 // The bit marking the pointer-sized slot at byte offset `off` (use with offsetof so
 // the layout can never drift from the struct).

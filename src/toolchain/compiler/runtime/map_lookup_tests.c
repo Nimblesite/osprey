@@ -63,7 +63,21 @@ void test_keys_equal_strings(void) {
   CHECK(osprey_map_keys_equal(KS, 0, 0) == 1);
 
   /* [PORT-STRING-NUL-KEYS] Embedded NUL bytes in OSP_MEM_STRING keys must not
-     truncate hashing, equality, or HAMT storage (OF-15, #552). */
+     truncate hashing, equality, or HAMT storage (OF-15, #552), including a
+     block allocated RAW and re-stamped OSP_MEM_STRING before any direct
+     OSP_MEM_STRING allocation widens the string address span. */
+  char *retag_a = osp_alloc_tagged(4, OSP_MEM_RAW);
+  char *retag_b = osp_alloc_tagged(4, OSP_MEM_RAW);
+  memcpy(retag_a, "x\0y", 4);
+  memcpy(retag_b, "x\0z", 4);
+  osp_mem_set_layout(retag_a, OSP_MEM_STRING);
+  osp_mem_set_layout(retag_b, OSP_MEM_STRING);
+  CHECK(osprey_map_keys_equal(KS, skey(retag_a), skey(retag_b)) == 0);
+  CHECK(osprey_map_keys_equal(KS, skey(retag_a), skey("x")) == 0);
+  CHECK(osprey_map_hash_key(KS, skey(retag_a)) != osprey_map_hash_key(KS, skey("x")));
+  osp_release(retag_a);
+  osp_release(retag_b);
+
   char *k1 = osp_alloc_tagged(4, OSP_MEM_STRING);
   char *k1_dup = osp_alloc_tagged(4, OSP_MEM_STRING);
   char *k2 = osp_alloc_tagged(4, OSP_MEM_STRING);
