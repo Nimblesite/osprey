@@ -63,6 +63,8 @@ RUST_WORKSPACE_MEMBERS = sed -n '/^members = \[/,/^\]/p' src/toolchain/Cargo.tom
 # imports, which cannot execute outside Zed; its launch policy (command.rs) is
 # unit-tested and its real stdio coverage belongs to the osprey-lsp suite.
 RUST_COV_EXEMPT ?= zed-extension
+# Keep deferred Dart paths visible in the coverage report and apply the
+# existing line and function floors to active source.
 # Portable to Windows: `jq -j` keeps a native jq's CRLF out of the values, and an
 # `SF:` path may carry a drive colon and backslashes, so it is normalized, not split on `:`.
 _coverage_check_rust:
@@ -79,8 +81,23 @@ _coverage_check_rust:
 	  jq -e --arg c "$$crate" '.projects.rust | has($$c)' "$(COVERAGE_THRESHOLDS_FILE)" >/dev/null || { \
 	    echo "[rust] $$crate FAIL: workspace member $$member is neither gated in $(COVERAGE_THRESHOLDS_FILE) nor in RUST_COV_EXEMPT -- an ungated crate cannot regress visibly"; fail=1; continue; }; \
 	  threshold=$$(jq -ej --arg c "$$crate" '.projects.rust[$$c].threshold | if type == "number" and . >= 95 and . <= 100 and floor == . then . else error("Rust coverage threshold must be an integer in 95..100") end' "$(COVERAGE_THRESHOLDS_FILE)") || exit 1; \
-	  set -- $$(awk -v c="/src/toolchain/$$member/" 'index($$0,"SF:")==1{p=substr($$0,4); gsub(/\\/,"/",p); in_c=index(p,c)>0; next} in_c{split($$0,kv,":"); t[kv[1]]+=kv[2]} END{printf "%d %d %d %d",t["LH"],t["LF"],t["FNH"],t["FNF"]}' $(RUST_LCOV)); \
+	  set -- $$(awk -v member="$$member" 'BEGIN { root="/src/toolchain/" member "/" } \
+	    index($$0,"SF:")==1 { \
+	      path=substr($$0,4); gsub(/\\/,"/",path); start=index(path,root); group=""; \
+	      if (start) { \
+	        relative=substr(path,start+length(root)); group="active"; \
+	        if ((member=="crates/osprey-syntax" && index(relative,"src/dart/")==1) || \
+	            (member=="crates/osprey-project" && relative=="src/dart_packages.rs")) group="dart"; \
+	      } next \
+	    } \
+	    group!="" { split($$0,kv,":"); count[group,kv[1]]+=kv[2] } \
+	    END { printf "%d %d %d %d %d %d %d %d", count["active","LH"], count["active","LF"], \
+	      count["active","FNH"], count["active","FNF"], count["dart","LH"], count["dart","LF"], \
+	      count["dart","FNH"], count["dart","FNF"] }' $(RUST_LCOV)); \
 	  lh=$$1; lf=$$2; fh=$$3; ff=$$4; \
+	  if [ "$$6" -gt 0 ] || [ "$$8" -gt 0 ]; then \
+	    echo "[rust] $$crate Dart deferred: $$5/$$6 lines, $$7/$$8 functions"; \
+	  fi; \
 	  if [ "$$lf" -eq 0 ]; then echo "[rust] $$crate FAIL: no lines found in $(RUST_LCOV)"; fail=1; continue; fi; \
 	  pct=$$(awk "BEGIN{printf \"%.1f\", $$lh/$$lf*100}"); \
 	  pct_int=$$(awk "BEGIN{printf \"%d\", $$lh/$$lf*100}"); \

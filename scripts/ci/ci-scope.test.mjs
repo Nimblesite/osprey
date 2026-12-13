@@ -303,15 +303,18 @@ test('malformed detection input fails the gate instead of skipping required jobs
 // crates/ like tree-sitter-osprey: the gate walks the manifest's members (#232).
 const RUST_MEMBERS = ['crates/one', 'crates/two', 'outside']
 
-function rustCoverageFixture(entries, covered = 100, extra = [], called = 80) {
+function rustCoverageFixture(entries, covered = 100, extra = [], called = 80, { members = RUST_MEMBERS, misses = [] } = {}) {
   return withTempDir('rust-coverage', (root) => {
     const toolchain = join(root, 'src', 'toolchain')
     mkdirSync(toolchain, { recursive: true })
     writeFileSync(join(toolchain, 'Cargo.toml'),
-      `[workspace]\nmembers = [\n${RUST_MEMBERS.map(member => `    "${member}",`).join('\n')}\n]\n`)
+      `[workspace]\nmembers = [\n${members.map(member => `    "${member}",`).join('\n')}\n]\n`)
     writeFileSync(join(root, 'thresholds.json'), JSON.stringify({ projects: { rust: entries } }))
-    writeFileSync(join(root, 'lcov.info'), RUST_MEMBERS.map(member =>
-      `SF:${toolchain}/${member}/src/lib.rs\nFNF:100\nFNH:${called}\nLF:100\nLH:${covered}\nend_of_record\n`).join(''))
+    const active = members.map(member =>
+      `SF:${toolchain}/${member}/src/lib.rs\nFNF:100\nFNH:${called}\nLF:100\nLH:${covered}\nend_of_record\n`)
+    const untested = misses.map(path =>
+      `SF:${toolchain}/${path}\nFNF:12\nFNH:0\nLF:12\nLH:0\nend_of_record\n`)
+    writeFileSync(join(root, 'lcov.info'), [...active, ...untested].join(''))
     return spawnSync('make', ['-f', resolve('scripts/make/tests.mk'), '_coverage_check_rust',
       'COVERAGE_THRESHOLDS_FILE=thresholds.json', 'RUST_LCOV=lcov.info', 'RUST_COV_EXEMPT=', ...extra],
       { cwd: root, encoding: 'utf8' })
@@ -350,6 +353,28 @@ test('Rust coverage gate rejects unlisted crates and invalid thresholds', () => 
     'lines alone cannot hide an uncalled function (#232)')
   const unstated = rustCoverageFixture({ ...all, two: { threshold: 95, language: 'rust' } })
   assert.notEqual(unstated.status, 0, 'every gated crate states its function floor')
+})
+
+test('Rust coverage reports the two deferred Dart paths and enforces equivalent misses in active code', () => {
+  const gate = { threshold: 95, functions: 80, language: 'rust' }
+  const members = ['crates/osprey-syntax', 'crates/osprey-project', 'crates/one']
+  const entries = { 'osprey-syntax': gate, 'osprey-project': gate, one: gate }
+  const excluded = ['crates/osprey-syntax/src/dart/lower.rs', 'crates/osprey-project/src/dart_packages.rs']
+  const deferred = rustCoverageFixture(entries, 95, [], 80, { members, misses: excluded })
+  assert.equal(deferred.status, 0, deferred.stdout + deferred.stderr)
+  for (const member of members.slice(0, 2)) {
+    const name = member.split('/').pop()
+    assert.ok(deferred.stdout.includes(`[rust] ${name} Dart deferred: 0/12 lines, 0/12 functions`))
+  }
+  const active = ['crates/osprey-syntax/src/dart_tools/lower.rs',
+    'crates/osprey-project/src/dart_packages.rs.backup', 'crates/one/src/dart/lower.rs']
+  const failing = rustCoverageFixture(entries, 95, [], 80, { members, misses: [...excluded, ...active] })
+  assert.notEqual(failing.status, 0, failing.stdout)
+  for (const member of members) {
+    const name = member.split('/').pop()
+    assert.ok(failing.stdout.includes(`[rust] ${name} FAIL: 84.8% < 95% (95/112 lines)`))
+    assert.ok(failing.stdout.includes(`[rust] ${name} FAIL: 71.4% < 80% (80/112 functions)`))
+  }
 })
 
 test('package coverage preserves the complete test recipe and checks without rerunning suites', () => {
