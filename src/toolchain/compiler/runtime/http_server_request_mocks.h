@@ -162,7 +162,10 @@ static int mock_setsockopt(int socket_fd, int level, int option,
                            const char *value, socklen_t length) {
   assert(socket_fd == 42);
   if (level == SOL_SOCKET && option == SO_LINGER) {
-    assert(length == sizeof(struct linger) && ((const struct linger *)value)->l_onoff == 0);
+    struct linger linger;
+    assert(length == sizeof linger);
+    memcpy(&linger, value, sizeof linger);
+    assert(linger.l_onoff == 0);
     return 0;
   }
   (void)value;
