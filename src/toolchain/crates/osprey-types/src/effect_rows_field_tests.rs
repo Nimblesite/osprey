@@ -240,6 +240,22 @@ fn opaque_collection_concatenation_keeps_callback_provenance_unknown() {
 }
 
 #[test]
+fn missing_registrar_callback_keeps_independent_effect_diagnostics() {
+    assert_rejected_with(
+        &format!(
+            "{EMPTY_GATE}extern fn foreignGates() -> List<Gate<int>>\n\
+             let answers = mapList([Open] + foreignGates(), fn(gate) => runGate(gate))\n\
+             print(length(answers))\n\
+             let process = spawnProcess()\nprint(process)\n"
+        ),
+        &[
+            "This call passes 0 arguments, but the function takes 2.",
+            "a function value is called whose effects cannot be tracked",
+        ],
+    );
+}
+
+#[test]
 fn empty_collection_operands_preserve_known_absent_callbacks() {
     for collection in [
         "[Open] + []",

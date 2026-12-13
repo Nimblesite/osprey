@@ -198,6 +198,18 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> Summary {
+        let builtin = self.builtin_callee(function, scope, env);
+        if let Some(name) = builtin
+            && eager_callback_slots(name).iter().any(|&slot| {
+                crate::builtins::is_c_callback_slot(name, slot)
+                    && arguments.iter().count() + named_arguments.len() <= slot
+            })
+        {
+            // An invalid registrar call has no callback to invoke. Its
+            // arguments' own effects are still checked by call_children.
+            return Summary::default();
+        }
+
         let mut out = Summary::default();
         if let Some(terminates) = self.foreign_totality(function, scope, env) {
             out.diverges = !terminates;
@@ -224,7 +236,7 @@ impl Analyzer<'_> {
             // it to the actual operand before the residual program is checked.
             out.unresolved_dynamic_call = true;
         }
-        if let Some(name) = self.builtin_callee(function, scope, env) {
+        if let Some(name) = builtin {
             if matches!(
                 name,
                 "signalDependencies" | "signalSnapshot" | "signalRefresh"

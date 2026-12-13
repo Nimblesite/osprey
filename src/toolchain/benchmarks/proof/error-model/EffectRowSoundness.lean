@@ -495,6 +495,18 @@ theorem nothing_crosses_a_c_call (e : Expr) (c : Option Bool) (t : Ty) (r : Row)
     · simp at h
   · simp at h
 
+/-- [ERR-FIBER] A malformed registrar call cannot invoke its required callback. -/
+def registrarChecksCallback (supplied slot : Nat) : Bool :=
+  if supplied ≤ slot then false else true
+
+theorem registrar_with_present_callback_checks_it (supplied slot : Nat) (present : slot < supplied) :
+    registrarChecksCallback supplied slot = true :=
+  if_neg (Nat.not_le_of_lt present)
+
+theorem registrar_with_missing_callback_does_not_invoke_it (supplied slot : Nat)
+    (missing : supplied ≤ slot) : registrarChecksCallback supplied slot = false :=
+  if_pos missing
+
 /-- Rule 8, the other half: a fiber body that can still fault is rejected. The `try`
     has to be inside the fiber, as in `await(spawn try share(10, 0))`. -/
 theorem faulting_fiber_body_is_rejected (a b : Expr) :
