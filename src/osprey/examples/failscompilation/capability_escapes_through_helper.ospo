@@ -1,0 +1,49 @@
+// [EFFECTS-INSTANCE]: a capability, or a closure capturing one, handed to an
+// ordinary helper is refused for every parameter the helper lets outlive the
+// call. These are the release review's exploits 1A-1D: each compiled before
+// and then failed at run time (unhandled effect), used a handle after its
+// `finally`, or carried the capability across a C callback.
+effect Log {
+    write: fn(string) -> Unit
+}
+
+effect Stash {
+    put: fn(fn() -> Unit) -> Unit
+    take: fn() -> fn() -> Unit
+}
+
+fn relay(f: fn() -> Unit) !Stash = perform Stash.put(f)
+
+fn forwarded(g: fn() -> Unit) !Stash = relay(g)
+
+fn launch(f: fn() -> Unit) = spawn {
+    f()
+    1
+}
+
+fn runProc(cmd: string, cb: fn(int, int, string) -> Unit) = spawnProcess(cmd, cb)
+
+fn serve(cb) = httpListen(0, cb)
+
+fn apply(f: fn() -> Unit) = f()
+
+fn main() = {
+    mut saved: fn() -> Unit = fn() => print("init")
+    handle Stash {
+        put f => { saved = f }
+        take => saved
+    }
+    handle Log as cap {
+        write s => print(s)
+    }
+    relay(fn() => perform cap.write("1A"))
+    forwarded(fn() => perform cap.write("1A forwarded"))
+    let job = launch(fn() => perform cap.write("1C"))
+    let _ = runProc("echo hi", fn(_id, _k, text) => perform cap.write(text))
+    let _ = serve(fn(_m: string, _p: string, _h: string, _b: string) -> HttpResponse => {
+        perform cap.write("1D")
+        HttpResponse { status: 200, headers: "", contentType: "text/plain", streamFd: -1, isComplete: true, partialBody: "ok" }
+    })
+    apply(fn() => perform cap.write("only called: accepted"))
+    print("${await(job)}")
+}

@@ -33,6 +33,7 @@ impl Checker {
         }
         let args = self.ordered_arg_types(fname.as_deref(), &ft, arguments, named, env);
         self.reject_callback_capabilities(fname.as_deref(), arguments, named, env);
+        self.reject_escaping_arguments(fname.as_deref(), arguments, named, env);
         self.apply_bound_fn(fname.as_deref(), &ft, args, env)
     }
 

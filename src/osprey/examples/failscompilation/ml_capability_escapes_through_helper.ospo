@@ -1,0 +1,40 @@
+// osprey: flavor=ml
+// [EFFECTS-INSTANCE]: the ML twin of `capability_escapes_through_helper.ospo`.
+// A capability handed to a helper is refused for every parameter the helper
+// lets outlive the call: performed (1A), forwarded, spawned (1C) or handed to
+// a C callback (1B, 1D). A helper that only calls it still accepts it.
+effect Log
+    write : string => Unit
+
+effect Stash
+    put : (Unit -> Unit) => Unit
+    take : Unit => (Unit -> Unit)
+
+relay f = perform Stash.put f
+
+forwarded g = relay g
+
+launch f = spawn (f ())
+
+runProc cb = spawnProcess "echo hi" cb
+
+serve cb = httpListen 0 cb
+
+apply f = f ()
+
+main () =
+    mut saved = \_ => print "init"
+    handle Stash
+        put f => saved := f
+        take => saved
+    handle Log as cap
+        write s => print s
+    relay (\_ => perform cap.write "1A")
+    forwarded (\_ => perform cap.write "1A forwarded")
+    job = launch (\() => perform cap.write "1C")
+    _ = runProc (\(_id, _k, text) => perform cap.write text)
+    _ = serve (\(_m, _p, _h, _b) =>
+        perform cap.write "1D"
+        HttpResponse(status = 200, headers = "", contentType = "text/plain", streamFd = -1, isComplete = true, partialBody = "ok"))
+    apply (\() => perform cap.write "only called: accepted")
+    print "${await job}"

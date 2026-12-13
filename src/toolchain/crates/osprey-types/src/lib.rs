@@ -36,6 +36,7 @@ mod callback;
 #[cfg(test)]
 mod callback_tests;
 mod capability_escape;
+mod capability_escape_params;
 mod check;
 mod comparison;
 mod convert;

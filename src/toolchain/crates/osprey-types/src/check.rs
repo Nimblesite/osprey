@@ -255,6 +255,9 @@ pub(crate) struct Checker {
     pub(crate) escapes: Vec<crate::capability_escape::EscapeSite>,
     /// Declared `extern fn` names, used to reject capability-carrying C callbacks.
     pub(crate) extern_fns: HashSet<String>,
+    /// Each top-level function's parameters that let a capability escape
+    /// its `handle` ([EFFECTS-INSTANCE]).
+    pub(crate) escaping_params: crate::capability_escape_params::EscapingParams,
     /// Stack of in-scope effect instantiations — one entry per enclosing
     /// `handle` body or declared effect-row entry — resolved innermost-first
     /// by `perform` sites, matching the runtime's innermost-wins handler

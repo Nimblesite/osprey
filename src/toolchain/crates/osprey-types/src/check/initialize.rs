@@ -49,6 +49,7 @@ impl Checker {
             sanctioned_region: None,
             escapes: Vec::new(),
             extern_fns: HashSet::new(),
+            escaping_params: HashMap::new(),
             handler_scopes: Vec::new(),
             perform_tys: Vec::new(),
             perform_actual_tys: Vec::new(),
