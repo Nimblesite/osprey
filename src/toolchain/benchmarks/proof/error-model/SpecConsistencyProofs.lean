@@ -11,7 +11,7 @@
    9. [CANCEL-JOIN]: cancellation unwinds every awaiter to `main`, running each finalizer once.
   10. [ERR-RESULT]/[BUILTIN-STRING-REPEAT]: `Option<out T>` variance; `repeat(s, 0)` is `Success ""`.
   11. [ARITH-EFFECT]/[BUILTIN-INTDIV]: int `/` answers `float` (never overflows); `intDiv` overflows at `MIN / -1`.
-  12. [ERR-RESULT]: renaming the field of `Error { message }` to `Error { message: error }` is a match-preserving bijection. -/
+  12. [ERR-RESULT]: the compiler's `Error { message }` and the model's `failure` are a match-preserving bijection. -/
 
 namespace SpecConsistency
 
@@ -459,14 +459,14 @@ theorem intDiv_min_neg_one_overflows (min : Nat) :
   rw [show intBeq (Int.negSucc min) (Int.negSucc min) = true from nat_beq_refl min]
   rfl
 
-/-! ## 12. Porting shipped `Error` code is mechanical — [ERR-RESULT] -/
+/-! ## 12. The compiler's `Error` and the model agree — [ERR-RESULT] -/
 
 /-- The shipped compiler's result: `Success { value } | Error { message }`. -/
 inductive ShippedRes (T E : Type) where
   | success : T → ShippedRes T E
   | error : E → ShippedRes T E
 
-/-- The port: `Error { message }` becomes `Error { message: error }`. -/
+/-- The port maps the compiler's `Error { message }` onto the model's `failure`; the source syntax is unchanged. -/
 def port {T E : Type} : ShippedRes T E → Res T E
   | .success v => .success v
   | .error m => .failure m
