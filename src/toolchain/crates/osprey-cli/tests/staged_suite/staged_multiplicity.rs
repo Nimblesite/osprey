@@ -299,37 +299,64 @@ fn wasm32_names_the_once_continuation_it_cannot_yet_run() {
     );
 }
 
+/// Extract the LLVM IR of `@run` from a compiled module.
+fn run_fn_ir(ir: &str) -> &str {
+    let start = ir.find("define internal i64 @run(").unwrap_or(0);
+    let body = &ir[start..];
+    let end = body.find("\n}").map_or(body.len(), |i| i + 2);
+    &body[..end]
+}
+
+fn targets_label(line: &str, label: &str) -> bool {
+    let needle = format!("label %{label}");
+    line.match_indices(&needle).any(|(pos, _)| {
+        line[pos + needle.len()..]
+            .chars()
+            .next()
+            .is_none_or(|c| matches!(c, ',' | ' ' | '\t'))
+    })
+}
+
+/// True when `@run`'s block containing `satAdd` (`add i128`) has an incoming branch edge.
+fn sat_add_block_is_reachable(fn_ir: &str) -> bool {
+    let mut current = "";
+    let mut sat_add = None;
+    for line in fn_ir.lines().map(str::trim) {
+        if let Some(lbl) = line.strip_suffix(':') {
+            current = lbl;
+        } else if line.contains("add i128") {
+            sat_add = Some(current);
+            break;
+        }
+    }
+    sat_add.is_some_and(|lbl| {
+        fn_ir
+            .lines()
+            .map(str::trim)
+            .any(|l| l.starts_with("br ") && targets_label(l, lbl))
+    })
+}
+
 #[test]
 fn an_abort_perform_has_no_returning_edge() {
-    // [MULTI-DECL-ABORT-RESULT] `Job.quit` returns `never`: its handler
-    // abandons the region, so the call is followed by `unreachable` and the
-    // `satAdd` after it is never reached. The undeclared control is the
-    // falsifier: there `quit` returns an `int` and the call does return.
-    // A handler call goes through a function pointer (`call … %rN(`); only ARC
-    // root stores may sit between it and the block's end.
-    let ends_in_unreachable = |ir: &str| {
-        let lines: Vec<&str> = ir.lines().map(str::trim).collect();
-        lines
-            .iter()
-            .enumerate()
-            .filter(|(_, line)| {
-                line.contains(" = call ") && line.contains(" %r") && !line.contains(" @")
-            })
-            .filter(|(at, _)| {
-                let rest = lines.get(at + 1..).unwrap_or_default();
-                rest.iter().find(|line| !line.starts_with("store ")) == Some(&"unreachable")
-            })
-            .count()
-    };
-    assert!(
-        ends_in_unreachable(&compile_staged(MIXED_ABORT)) > 0,
-        "the abort call must end its block"
-    );
-    assert_eq!(
-        ends_in_unreachable(&compile_staged(&mixed_undeclared())),
-        0,
-        "a returning control call keeps its edge"
-    );
+    // [MULTI-DECL-ABORT-RESULT] [MULTI-COST-ABORT] `Job.quit` returns `never`:
+    // evidence-passing abort lowering routes it through `@__osprey_abort_lookup`
+    // and transfers unconditionally to `%__abort.exit` so the `satAdd` block
+    // after it has no incoming edge. The undeclared control is the falsifier:
+    // there `quit` returns an `int`, uses handler dispatch, and keeps its
+    // returning edge into `satAdd`.
+    let abort_ir = compile_staged(MIXED_ABORT);
+    let abort_run = run_fn_ir(&abort_ir);
+    assert!(abort_run.contains("@__osprey_abort_lookup"));
+    assert!(abort_run
+        .lines()
+        .any(|l| l.trim() == "br label %__abort.exit"));
+    assert!(!sat_add_block_is_reachable(abort_run));
+
+    let ret_ir = compile_staged(&mixed_undeclared());
+    let ret_run = run_fn_ir(&ret_ir);
+    assert!(!ret_run.contains("@__osprey_abort_lookup"));
+    assert!(sat_add_block_is_reachable(ret_run));
 }
 
 /// The kernel model's verdict for one runtime declaration: `declError` in
