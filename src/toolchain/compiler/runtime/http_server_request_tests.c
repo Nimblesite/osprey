@@ -44,6 +44,14 @@ static void test_split_body_reaches_handler(void) {
   assert(http_serve_connection(&server, 42));
   assert(strcmp(captured_body, body) == 0);
   assert(receive_index == 2);
+  reset_receive(chunks, sizeof(chunks) / sizeof(chunks[0]));
+  captured_log[0] = '\0';
+  response_writable = false;
+  // False hands the connection back to the pool for closure without log I/O.
+  assert(!http_serve_connection(&server, 42));
+  assert(strcmp(captured_body, body) == 0 && receive_index == 2);
+  assert(captured_log[0] == '\0');
+  response_writable = true;
   pthread_mutex_destroy(&server.mutex);
 }
 

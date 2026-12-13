@@ -10,6 +10,17 @@
 
 #include <assert.h>
 #include <stdarg.h>
+#ifndef _WIN32
+#include <poll.h>
+#endif
+
+static bool response_writable = true;
+
+static int mock_response_poll(struct pollfd *socket, unsigned long count, int timeout_ms) {
+  assert(count == 1 && socket->fd == 42 && socket->events == POLLOUT && timeout_ms > 0);
+  socket->revents = response_writable ? POLLOUT : 0;
+  return response_writable;
+}
 
 static ssize_t mock_recv(int socket_fd, void *buffer, size_t length, int flags);
 static ssize_t mock_send(int socket_fd, const void *data, size_t length,
@@ -37,12 +48,14 @@ static uint64_t mock_monotonic_ms(void);
 #define setsockopt mock_setsockopt
 #define shutdown mock_shutdown
 #define HTTP_MONOTONIC_MS mock_monotonic_ms
+#define HTTP_RESPONSE_POLL mock_response_poll
 #include "http_server_request.c"
 #include "http_server_response.c"
 #include "http_server_runtime.c"
 
 #include "http_server_pool_stub.h"
 #undef HTTP_MONOTONIC_MS
+#undef HTTP_RESPONSE_POLL
 #undef accept
 #undef close
 #undef fprintf
@@ -141,15 +154,19 @@ static ssize_t mock_send(int socket_fd, const void *data, size_t length,
                          int flags) {
   (void)data;
   assert(socket_fd == 42);
-  assert(flags == HTTP_SEND_FLAGS);
+  assert(flags == HTTP_RESPONSE_SEND_FLAGS);
   return (ssize_t)length;
 }
 
 static int mock_setsockopt(int socket_fd, int level, int option,
                            const char *value, socklen_t length) {
+  assert(socket_fd == 42);
+  if (level == SOL_SOCKET && option == SO_LINGER) {
+    assert(length == sizeof(struct linger) && ((const struct linger *)value)->l_onoff == 0);
+    return 0;
+  }
   (void)value;
   (void)length;
-  assert(socket_fd == 42);
 #ifdef SO_NOSIGPIPE
   socket_sigpipe_suppressed = level == SOL_SOCKET && option == SO_NOSIGPIPE;
 #else

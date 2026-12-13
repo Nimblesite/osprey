@@ -35,7 +35,9 @@ static void reject_request(int client_fd, HttpRequestBuffer *request,
   bool sent = http_send_response(client_fd, status,
                                  "Content-Type: application/json\r\n", body,
                                  bytes, false);
-  http_log_exchange(request, read_status, status, bytes, sent);
+  if (sent && read_status != REQUEST_TIMED_OUT) {
+    http_log_exchange(request, read_status, status, bytes, true);
+  }
 }
 
 static struct HttpResponse *call_handler(HttpServer *server,
@@ -81,7 +83,10 @@ static bool serve_request(int client_fd, HttpServer *server,
   size_t bytes = (size_t)osp_strlen(body);
   bool sent = http_send_response(client_fd, status, headers, body, bytes,
                                  request->keep_alive);
-  http_log_exchange(request, REQUEST_COMPLETE, status, bytes, sent);
+  // The pool closes failed writes without waiting on log I/O.
+  if (sent) {
+    http_log_exchange(request, REQUEST_COMPLETE, status, bytes, true);
+  }
   /* The Osprey handler transferred +1 on its HttpResponse across the C
    * callback boundary; the response (and the header/body strings its layout
    * word marks) dies here, once the bytes are on the wire and logged.

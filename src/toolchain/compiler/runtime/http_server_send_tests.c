@@ -4,6 +4,9 @@
 #include <assert.h>
 #include <limits.h>
 #include <string.h>
+#ifndef _WIN32
+#include <poll.h>
+#endif
 
 // Include the production translation unit with only its socket primitives
 // replaced: a loopback socket cannot deterministically produce short writes or
@@ -26,6 +29,9 @@ static size_t script_remaining;
 static char captured[WIRE_ROOM];
 static size_t captured_length;
 static size_t socket_calls, spawn_calls;
+static uint64_t write_clock;
+static int poll_calls, poll_delays[16], poll_budgets[16];
+static int interrupted_poll;
 // What each server-socket primitive answers; zero is success.
 static int socket_result = MOCK_SERVER_SOCKET, setsockopt_result, bind_result, listen_result;
 
@@ -35,7 +41,27 @@ static void reset_script(const SendAction *actions, size_t count) {
   script_cursor = actions;
   script_remaining = count;
   captured_length = 0;
+  write_clock = 1000;
+  poll_calls = 0;
+  interrupted_poll = -1;
+  memset(poll_delays, 0, sizeof(poll_delays));
   memset(captured, 0, sizeof(captured));
+}
+
+static uint64_t mock_write_clock(void) { return write_clock; }
+
+static int mock_write_poll(struct pollfd *socket, unsigned long count, int timeout_ms) {
+  assert(count == 1 && socket->fd == MOCK_CLIENT_SOCKET && socket->events == POLLOUT);
+  assert(timeout_ms > 0 && poll_calls < (int)(sizeof(poll_delays) / sizeof(poll_delays[0])));
+  int call = poll_calls++;
+  poll_budgets[call] = timeout_ms;
+  write_clock += (uint64_t)poll_delays[call];
+  if (call == interrupted_poll) {
+    errno = EINTR;
+    return -1;
+  }
+  socket->revents = POLLOUT;
+  return 1;
 }
 
 static void accept_server_call(int socket_fd) { assert(socket_fd == MOCK_SERVER_SOCKET); }
@@ -43,7 +69,7 @@ static void accept_server_call(int socket_fd) { assert(socket_fd == MOCK_SERVER_
 static ssize_t mock_send(int socket_fd, const void *data, size_t length,
                          int flags) {
   assert(socket_fd == MOCK_CLIENT_SOCKET);
-  assert(flags == HTTP_SEND_FLAGS);
+  assert(flags == HTTP_RESPONSE_SEND_FLAGS);
   assert(script_remaining > 0);
   SendAction action = *script_cursor;
   script_cursor++;
@@ -104,6 +130,8 @@ static int mock_close(int socket_fd) {
 #define setsockopt mock_setsockopt
 #define shutdown mock_shutdown
 #define socket mock_socket
+#define HTTP_RESPONSE_POLL mock_write_poll
+#define HTTP_RESPONSE_CLOCK mock_write_clock
 #include "http_server_request.c"
 #include "http_server_response.c"
 #include "http_server_runtime.c"
@@ -154,24 +182,26 @@ void fiber_release(Fiber *fiber) { (void)fiber; }
 static void expect_send_fails(ssize_t result, int error_number) {
   const SendAction script[] = {{result, error_number}};
   reset_script(script, sizeof(script) / sizeof(script[0]));
-  assert(http_send_all(MOCK_CLIENT_SOCKET, "abc", 3) == -1);
+  if (error_number == EAGAIN) poll_delays[1] = HTTP_WRITE_TIMEOUT_MS;
+  assert(http_send_all(MOCK_CLIENT_SOCKET, "abc", 3, write_clock) == -1);
   assert(script_remaining == 0);
 }
 
 // [HTTP-SERVER] "It drains response headers and the body with retry-on-interrupt
 // writes": short writes and EINTR are retried until the last byte is out, in any
-// number and order; any other errno, or a send of nothing, ends the write.
+// number and order. An unavailable socket fails when the write budget expires.
+// A fatal errno or a send of nothing ends the write immediately.
 static void test_short_writes_and_eintr_are_retried(void) {
   static const SendAction script[] = {{3, 0}, {-1, EINTR}, {2, 0}, {99, 0}};
   reset_script(script, sizeof(script) / sizeof(script[0]));
-  assert(http_send_all(MOCK_CLIENT_SOCKET, "abcdefgh", 8) == 0);
+  assert(http_send_all(MOCK_CLIENT_SOCKET, "abcdefgh", 8, write_clock) == 0);
   assert(script_remaining == 0);
   assert(captured_length == 8 && memcmp(captured, "abcdefgh", 8) == 0);
 
   static const SendAction drips[] = {{-1, EINTR}, {-1, EINTR}, {-1, EINTR}, {1, 0}, {1, 0},
                                      {-1, EINTR}, {1, 0}, {1, 0}, {1, 0}, {1, 0}, {1, 0}, {1, 0}};
   reset_script(drips, sizeof(drips) / sizeof(drips[0]));
-  assert(http_send_all(MOCK_CLIENT_SOCKET, "wxyzwxyz", 8) == 0);
+  assert(http_send_all(MOCK_CLIENT_SOCKET, "wxyzwxyz", 8, write_clock) == 0);
   assert(script_remaining == 0 && captured_length == 8 && memcmp(captured, "wxyzwxyz", 8) == 0);
 
   static const SendAction not_interrupts[] = {{-1, EAGAIN}, {-1, EPIPE}, {-1, ECONNRESET}, {0, 0}};
@@ -182,8 +212,32 @@ static void test_short_writes_and_eintr_are_retried(void) {
 
 static void test_empty_buffer_needs_no_socket_call(void) {
   reset_script(NULL, 0);
-  assert(http_send_all(MOCK_CLIENT_SOCKET, "", 0) == 0);
-  assert(script_remaining == 0);
+  assert(http_send_all(MOCK_CLIENT_SOCKET, "", 0, write_clock) == 0);
+  assert(script_remaining == 0 && poll_calls == 0);
+}
+
+static void test_response_retries_a_temporarily_unwritable_socket(void) {
+  const SendAction script[] = {{-1, EAGAIN}, {SSIZE_MAX, 0}, {-1, EINTR}, {SSIZE_MAX, 0}};
+  reset_script(script, sizeof(script) / sizeof(script[0]));
+  interrupted_poll = 0;
+  poll_delays[0] = 7;
+  poll_delays[1] = 11;
+  assert(http_send_response(MOCK_CLIENT_SOCKET, 503, "", "hello", 5, false));
+  assert(script_remaining == 0 && captured_length > 5);
+  assert(memcmp(captured + captured_length - 5, "hello", 5) == 0);
+  assert(poll_calls == 5 && poll_budgets[1] == HTTP_WRITE_TIMEOUT_MS - 7 &&
+         poll_budgets[2] == HTTP_WRITE_TIMEOUT_MS - 18);
+}
+
+static void test_response_shares_the_write_deadline_across_head_and_body(void) {
+  const SendAction script[] = {{SSIZE_MAX, 0}, {SSIZE_MAX, 0}};
+  reset_script(script, sizeof(script) / sizeof(script[0]));
+  poll_delays[0] = HTTP_WRITE_TIMEOUT_MS - 1;
+  poll_delays[1] = 1;
+  assert(!http_send_response(MOCK_CLIENT_SOCKET, 503, "", "hello", 5, false));
+  assert(poll_calls == 2 && poll_budgets[0] == HTTP_WRITE_TIMEOUT_MS && poll_budgets[1] == 1);
+  assert(script_remaining == 1 && captured_length > 4);
+  assert(memcmp(captured + captured_length - 4, "\r\n\r\n", 4) == 0);
 }
 
 // [HTTP-SERVER] "httpCreateServer answers a positive handle. httpListen and
@@ -366,6 +420,8 @@ static void test_listen_publication_and_double_listen_are_serialized(void) {
 }
 
 int main(void) {
+  test_response_retries_a_temporarily_unwritable_socket();
+  test_response_shares_the_write_deadline_across_head_and_body();
   test_short_writes_and_eintr_are_retried();
   test_empty_buffer_needs_no_socket_call();
   test_create_listen_stop_refusals();

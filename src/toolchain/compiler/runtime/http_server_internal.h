@@ -7,6 +7,7 @@
 #define MAX_HTTP_REQUEST_BYTES (1024U * 1024U)
 #define MAX_HTTP_HEADER_BYTES (32U * 1024U)
 #define HTTP_REQUEST_TIMEOUT_MS 5000U
+#define HTTP_WRITE_TIMEOUT_MS 5000U
 // Node.js closes a keep-alive connection that sends nothing for 5 seconds,
 // and says so in every kept reply (`Keep-Alive: timeout=5`).
 #define POOL_KEEP_ALIVE_MS 5000U
@@ -24,6 +25,11 @@
 #define HTTP_LOG_UNKNOWN "-"
 
 #define HTTP_SEND_FLAGS OSPREY_SOCKET_SEND_FLAGS
+#ifdef _WIN32
+#define HTTP_RESPONSE_SEND_FLAGS HTTP_SEND_FLAGS
+#else
+#define HTTP_RESPONSE_SEND_FLAGS (HTTP_SEND_FLAGS | MSG_DONTWAIT)
+#endif
 
 typedef enum {
   REQUEST_COMPLETE,
@@ -54,7 +60,6 @@ void http_serving_client(int client_fd);
 int64_t http_client_gone(void);
 RequestReadStatus read_http_request(int socket_fd, HttpRequestBuffer *request);
 void sanitize_log_token(const char *input, char *output, size_t capacity);
-int http_send_all(int socket_fd, const char *data, size_t length);
 bool http_configure_client_socket(int socket_fd);
 bool http_send_response(int client_fd, int64_t status, const char *headers,
                         const char *body, size_t body_bytes, bool keep_alive);
