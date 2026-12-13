@@ -4,7 +4,7 @@ This brief governs every word about Osprey: the homepage, README, videos, docs, 
 
 ## The answer
 
-> **Osprey is uncompromising: safe, elegant and fast, with no trade between them. It already runs real apps on Mac, Windows, iPhone and Android, web servers, and AI models on the GPU.**
+> **Osprey is uncompromising: safe, elegant and fast, all at once. Real apps already run on it, from phones and desktops to web servers and AI on the GPU.**
 
 Second sentence, when there is room:
 
@@ -27,8 +27,8 @@ Osprey never trades one pillar for another: no safety bought with speed, no spee
 | Desktop and mobile apps | Osprey Native: one app, drawn with SwiftUI, WinUI and Android widgets or on a GPU canvas | Issue Inbox, Storage, Tally |
 | Backends | HTTP and WebSocket servers, SQL and storage behind handlers, fibers | Talon Bank |
 | AI and ML | Python-flavor ports of `torch`, `transformers` and `numpy`; GPU kernels on Metal or OpenCL | GPT-2 from published weights |
-| Audio | `@osprey/synth`: modular, FM, modal, physical and granular voices, buses, side-chain compression | Prism DAW, Light Orchestra |
-| Maths and proof | Formulas written in Lean, compiled to Osprey; an independent proof kernel | Proof Workbench, Mathlib port |
+| Audio | `@osprey/synth`: modular, FM, modal, physical and granular voices, buses, side-chain compression | [Perception](https://perceptionsynth.studio/), Prism DAW, Light Orchestra |
+| Maths and proof | Formulas written in Lean, compiled to Osprey; its own proof kernel, which verifies the compiler's output | Proof Workbench, Mathlib port |
 | Web | WebAssembly, the browser playground, shared web clients | Playground, WebAssembly studio |
 | Tooling | Compiler, language server, debugger, profiler, formatter, package manager, KLEE bug hunting | VS Code extension |
 
@@ -46,7 +46,11 @@ Say all three together, in this order, on first mention. Dropping them from the 
 
 ## Osprey Native
 
-**Osprey Native (`@osprey/native`) is a headline feature.** One Osprey app (state, logic and UI) compiles ahead of time to native code. Each host draws it with the platform's own widgets (SwiftUI, WinUI, Android) or on a GPU canvas (FerroUI, the preferred renderer; GPUI is retired). Say the difference concretely: Flutter and Compose Multiplatform draw their own copies of the widgets; React Native runs JavaScript in an engine. Show the real apps, and name which hosts run which app.
+**[Osprey Native](https://ospreynative.dev) is a headline feature:** a full app toolkit that competes with React Native, Flutter and Compose Multiplatform. One Osprey app compiles ahead of time to native code and draws with each platform's own widgets or on a GPU canvas. Its site and [messaging brief](https://github.com/Nimblesite/osprey-native/blob/main/docs/messaging/osprey-native.md) carry the full pitch; here, name it, show a real app and link there.
+
+## Real apps, not an experiment
+
+Osprey is past the experiment stage. Products are being built on it now, and apps such as [Perception](https://perceptionsynth.studio/) are nearing production readiness. Let them carry the claim: show the running app, not a maturity label.
 
 ## Show one move: same logic, different handler
 
@@ -64,7 +68,7 @@ Short on space? Keep the one example that fits the audience.
 - **Backend:** "No panics, no hidden I/O. Every failure is a `Result`; every outside call is an effect you swap in tests."
 - **Audio:** "Patch, mix and render in one language, with the DSP maths written as formulas. No collector pauses under ARC."
 - **Mathematicians:** "Write the formula in Lean and run it as compiled Osprey."
-- **Skeptics:** "It is actively evolving. Here is a real app and its test suite; try it on your workload." Then link the [limits](#qualifications-to-preserve).
+- **Skeptics:** "Here is a real app and its test suite; try it on your workload." Then link the [limits](#qualifications-to-preserve).
 
 ## Order and form
 
@@ -89,7 +93,7 @@ A short intro needs point 1, proof and one next step: the playground, an example
 ## Banned
 
 - "Logic, in flight", in any form.
-- "Alpha" and "experimental". Say **actively evolving**: **Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.**
+- "Alpha" and "experimental". Point to the apps already built on Osprey instead.
 - "A new programming language" as the first line.
 - "Does everything" or "runs any Python program". Name the real products.
 - Effects jargon before the reader knows what Osprey is for.
@@ -107,12 +111,6 @@ A short intro needs point 1, proof and one next step: the playground, an example
 
 Update a claim when its implementation and verification change.
 
-## Proof development and the Lean oracle
+## Proofs
 
-Lean is Osprey's development oracle for the first compatible discipline: pinned statements, proof terms, axiom reports and reference behaviour check Osprey while it builds its own kernel, frontend, automation and libraries. The relationship is cooperative. Never position Osprey as competing with Lean, and never treat benchmark ordering as a goal; performance checks stay as engineering gates.
-
-Lean accepting a certificate is reference evidence, never permission for Osprey to accept an unsound proof. Separate a kernel bug from inconsistent assumptions or a change to the theory. The [wrong-structure projection exploit in Lean issue 14576](https://github.com/leanprover/lean4/issues/14576) is an implementation bug, kept as a rejection regression; it does not show Lean's mathematics is inconsistent. Investigate every oracle disagreement, and never copy the oracle's bug.
-
-The compiler owns only the discipline protocol. Each theory is a versioned package that can be fixed, replaced or forked without touching Hindley-Milner rules. Changing a checker, rule or axiom policy invalidates the affected proof receipts and requires fresh checking. A fork inherits no validity from its parent, and pluggability alone proves no consistency.
-
-Independence means Osprey authors, checks and replays the supported proofs, builds its maths library and compiles verified programs without Lean installed. Lean stays as an external oracle afterwards. Track it through the [completion milestones](../plans/proof-kernel-lean-bridge-and-mathlib.md#completion-milestones-proof-completion), reporting imported certificates, source translation and locally reconstructed proofs separately.
+Osprey proves its own work. Its proof kernel already verifies much of the code the compiler emits, and that share only grows: anything that can be proved will be ([proof coverage](../specs/tooling/ProofCoverage.md)). Formulas written in Lean compile to Osprey. Lean is a trusted reference that Osprey checks itself against, never a rival.
