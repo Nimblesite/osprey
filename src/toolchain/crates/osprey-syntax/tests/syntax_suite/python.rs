@@ -254,6 +254,13 @@ fn python_functions_bindings_and_types_equal_default_ast() {
             "fn noop() -> Unit = {}\nfn unitVal() = {}\nfn absent() -> Option<int> = None\ntype Label = string\n",
             "def noop() -> None:\n    return\ndef unitVal():\n    return ()\ndef absent() -> Option[int]:\n    return None\ntype Label = str\n",
         ),
+        // Under `-> None` the type's one value is `None`, so `return None`
+        // there is `Unit`, as in v0.40.2, in every tail position; elsewhere
+        // `None` stays `Option<T>.None`.
+        (
+            "fn done() -> Unit = {}\nfn sign(x: int) -> Unit = if x > 0 { {} } else { {} }\nfn missing() -> Option<int> = None\nfn loose() = None\n",
+            "def done() -> None:\n    return None\ndef sign(x: int) -> None:\n    if x > 0:\n        return None\n    else:\n        return None\ndef missing() -> Option[int]:\n    return None\ndef loose():\n    return None\n",
+        ),
     ] {
         equal(default, source);
     }

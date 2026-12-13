@@ -596,13 +596,13 @@ inductive CanonExpr where | identNone | unitBlock deriving DecidableEq
 inductive CanonPat where | bindNone | wildcard deriving DecidableEq
 inductive CanonTy where | unitTy | optionIntTy deriving DecidableEq
 
-inductive PyExprForm where | noneLit | emptyTuple | bareReturn
+inductive PyExprForm where | noneLit | emptyTuple | bareReturn | returnNoneUnderNoneAnn
 inductive PyPatForm where | caseNone | caseWild
 inductive PyTyForm where | annNone | annOptionInt
 
 def lowerPyExpr : PyExprForm → CanonExpr
   | .noneLit => .identNone
-  | .emptyTuple | .bareReturn => .unitBlock
+  | .emptyTuple | .bareReturn | .returnNoneUnderNoneAnn => .unitBlock
 
 def lowerPyPat : PyPatForm → CanonPat
   | .caseNone => .bindNone
@@ -626,5 +626,14 @@ theorem python_none_and_unit_match_default :
 theorem python_none_expr_distinct_from_unit :
     lowerPyExpr .noneLit = lowerPyExpr .emptyTuple → False :=
   fun h => CanonExpr.noConfusion h
+
+/-- [FLAVOR-PYTHON-FUNCTIONS]: under PEP 484's `-> None` the type's one value is
+    `None`, so `return None` there lowers to the same `Unit` as bare `return`
+    (as in v0.40.2), while a `None` anywhere else stays `Option.None`. -/
+theorem python_return_none_under_none_is_unit :
+    lowerPyExpr .returnNoneUnderNoneAnn = lowerPyExpr .bareReturn ∧
+    lowerPyTy .annNone = .unitTy ∧
+    (lowerPyExpr .returnNoneUnderNoneAnn = lowerPyExpr .noneLit → False) :=
+  ⟨rfl, rfl, fun h => CanonExpr.noConfusion h⟩
 
 end SpecConsistency

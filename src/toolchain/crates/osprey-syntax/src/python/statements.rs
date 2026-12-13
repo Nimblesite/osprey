@@ -263,8 +263,19 @@ impl Lowerer<'_> {
     }
 
     fn returned(&mut self, node: Node<'_>) -> Result<Expr> {
-        let value = children(node).into_iter().next();
-        value.map_or_else(|| Ok(unit()), |value| self.expr(value))
+        match children(node).into_iter().next() {
+            Some(value) if value.kind() != "none" || !self.returns_none(node) => self.expr(value),
+            _ => Ok(unit()),
+        }
+    }
+
+    /// Whether the `def` enclosing `node` is annotated `-> None`: PEP 484's
+    /// `None` type is `Unit`, so its one value `None` is `Unit` there too.
+    fn returns_none(&self, node: Node<'_>) -> bool {
+        std::iter::successors(node.parent(), Node::parent)
+            .find(|ancestor| ancestor.kind() == "function_definition")
+            .and_then(|function| function.child_by_field_name("return_type"))
+            .is_some_and(|ty| self.text(ty) == "None")
     }
 
     /// `for name in iterator:` lowers to `forEach(iterator, callback)`; the
