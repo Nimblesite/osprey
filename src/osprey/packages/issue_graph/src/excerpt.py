@@ -89,7 +89,23 @@ def cut(s):
 
 
 def excerpt(body):
-    """The excerpt for one issue body."""
+    """The excerpt for one issue body.
+
+    # Examples
+    ```osprey
+    def show():
+        print(excerpt("## TL;DR\\nThe parser **drops** `#[attr]` lines.\\n\\n## Details\\nLong story."))
+
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    The parser **drops** #[attr] lines.
+    ```
+    """
     tldr = foldList(lines(body), start(), tldr_step)
     chosen = tldr.lines if tldr.found else foldList(lines(body), start(), body_step).lines
     return cut(join(chosen, " "))

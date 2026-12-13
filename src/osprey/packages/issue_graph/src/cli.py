@@ -15,11 +15,11 @@ __all__ = ["execute", "status"]
 DEFAULT_THEME = "themes"
 
 
-def read(path) -> Result[str, str]:
+def read(path):
     return mapError(readFile(path), lambda e: f"Could not read {path}: {e}")
 
 
-def write(path, text) -> Result[str, str]:
+def write(path, text):
     """`text` at `path`, never half-written."""
     temporary = f"{path}.tmp"
     written = andThen(writeFile(temporary, text), lambda _: renamePath(temporary, path))
@@ -31,12 +31,12 @@ def made(acc, part):
     return andThen(acc, lambda path: andThen(makeDir(f"{path}{part}"), lambda _: Success(value=f"{path}{part}/")) if part != "" else Success(value=f"{path}/" if path == "" else path))
 
 
-def directories(path) -> Result[str, str]:
+def directories(path):
     """`path` and every missing parent, like `mkdir -p`."""
     return foldList(unwrap_or(split(path, "/"), []), Success(value=""), made)
 
 
-def saved(o, name, text) -> Result[str, str]:
+def saved(o, name, text):
     return andThen(mapError(directories(o.out), lambda e: f"Could not create {o.out}: {e}"), lambda _: write(f"{o.out}/{name}", text))
 
 
@@ -61,7 +61,7 @@ def described(graph, path):
     return f"Wrote {path}: {graph.summary.open} open issues, {graph.summary.edges} relationships."
 
 
-def run(o) -> Result[str, str]:
+def run(o):
     """Carries out one parsed command and says what it wrote."""
     return (andThen(andThen(read(o.data), Codec.decode), lambda g: mapped(save_svg(o, g), lambda p: described(g, p))) if o.command == "render"
             else andThen(graph_of(o), lambda g: mapped(save_data(o, g), lambda p: described(g, p))) if o.command == "data"
@@ -74,7 +74,20 @@ def mapped(result, f):
 
 def execute(argv, repo, published_at) -> Result[str, str]:
     """Runs one command line: `repo` is the fallback for --repo and
-    `published_at` the fallback for --published-at."""
+    `published_at` the fallback for --published-at.
+
+    # Examples
+    ```osprey
+    match attempt(lambda: execute(["render"], "acme/app", "2026-01-01T00:00:00Z")):
+        case Success(value=result):
+            print(result)
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    Failure(render needs --data FILE, the graph.json that data wrote.)
+    ```
+    """
     return andThen(Options.parse(argv, repo, published_at, DEFAULT_THEME), run)
 
 
@@ -89,7 +102,17 @@ def reported(result):
 
 
 def status(argv, repo) -> int:
-    """Runs `argv`, prints the outcome and returns the exit status: 0 or 1."""
+    """Runs `argv`, prints the outcome and returns the exit status: 0 or 1.
+
+    # Examples
+    ```osprey native
+    print(status(["data", "--repo"], "acme/app"))
+    ```
+    ```output
+    The flag '--repo' needs a value. usage: issue_graph data|render|build [--repo OWNER/NAME] [--input FILE] [--out DIR] [--data FILE] [--template FILE] [--css FILE] [--group-labels a,b] [--group-prefix P] [--priority-labels a,b] [--published-at ISO]
+    1
+    ```
+    """
     match attempt(lambda: execute(argv, repo, Clock.now())):
         case Success(value=result):
             return reported(result)

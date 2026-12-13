@@ -37,5 +37,18 @@ def iso(millis):
 
 
 def now():
-    """The current UTC time as ISO 8601 text."""
+    """The current UTC time as ISO 8601 text.
+
+    # Examples
+    ```osprey native
+    def show():
+        print(now())
+
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
+    ```
+    """
     return iso(nowUnixMillis())

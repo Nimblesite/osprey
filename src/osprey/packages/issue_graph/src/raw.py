@@ -18,7 +18,7 @@ def page_items(page):
     return Doc.items(page) if Doc.kind(page) == "list" else [page]
 
 
-def pages(text) -> Result[list[Json], str]:
+def pages(text):
     """Every element of a `gh api --paginate --slurp` response, pages flattened."""
     match jsonDecode(text):
         case Success(value=doc):
@@ -59,7 +59,21 @@ def raw_issue(doc):
 
 
 def issues(text) -> Result[list[Models.RawIssue], str]:
-    """The issues in a response, pull requests dropped."""
+    """The issues in a response, pull requests dropped.
+
+    # Examples
+    ```osprey
+    response = '[[{"number": 7, "title": "Crash on save", "labels": [{"name": "bug", "color": "d73a4a"}]}, {"number": 8, "title": "A pull request", "pull_request": {}}]]'
+    match issues(response):
+        case Success(value=found):
+            print(join(mapList(found, lambda i: f"#{i.number} {i.title} [{join(mapList(i.labels, lambda l: l.name), ',')}]"), "; "))
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    #7 Crash on save [bug]
+    ```
+    """
     match pages(text):
         case Success(value=docs):
             return Success(value=filterList(mapList(docs, raw_issue), lambda issue: not issue.pull_request))
@@ -68,7 +82,20 @@ def issues(text) -> Result[list[Models.RawIssue], str]:
 
 
 def open_numbers(text) -> Result[list[int], str]:
-    """The numbers of the open issues a relationship endpoint lists."""
+    """The numbers of the open issues a relationship endpoint lists.
+
+    # Examples
+    ```osprey
+    match open_numbers('[[{"number": 3, "state": "open"}, {"number": 4, "state": "closed"}], [{"number": 5, "state": "open"}]]'):
+        case Success(value=numbers):
+            print(numbers)
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    [3, 5]
+    ```
+    """
     match pages(text):
         case Success(value=docs):
             return Success(value=mapList(filterList(docs, lambda d: Doc.text(d, "state") == "open"), lambda d: Doc.number(d, "number")))

@@ -21,12 +21,12 @@ def released(out, handle) -> Result[str, str]:
             return Failure(error=e)
 
 
-def captured(handle, status) -> Result[str, str]:
+def captured(handle, status):
     """stdout when `gh` exited 0, else its stderr as the reason."""
     return Success(value=runStdout(handle)) if status == 0 else Failure(error=f"gh exited with status {status}: {trim(runStderr(handle))}")
 
 
-def gh(arguments) -> Result[str, str]:
+def gh(arguments):
     match runArgv("gh", arguments, ""):
         case Success(value=handle):
             return released(captured(handle, runStatus(handle)), handle)
@@ -38,7 +38,7 @@ def api(endpoint):
     return gh(["api", "--paginate", "--slurp", endpoint])
 
 
-def relation(repo, number, count, path) -> Result[list[int], str]:
+def relation(repo, number, count, path):
     return Success(value=[]) if count == 0 else andThen(api(f"repos/{repo}/issues/{number}/{path}"), Raw.open_numbers)
 
 
@@ -55,6 +55,16 @@ def with_relations(repo, issue) -> Result[Models.RawIssue, str]:
 
 
 def fetch(repo) -> Result[list[Models.RawIssue], str]:
-    """Every open issue in `repo` with its sub-issues and dependencies."""
+    """Every open issue in `repo` with its sub-issues and dependencies.
+
+    # Examples
+    ```osprey native
+    match fetch("Nimblesite/osprey"):
+        case Success(value=found):
+            print(f"{len(found)} open issues")
+        case Failure(error=e):
+            print(e)
+    ```
+    """
     listed = andThen(mapError(api(f"repos/{repo}/issues?state=open&per_page=100"), lambda e: f"Could not list the open issues of {repo}: {e}. Check the repository name and run gh auth status."), Raw.issues)
     return andThen(listed, lambda xs: all_ok(mapList(xs, lambda issue: with_relations(repo, issue))))

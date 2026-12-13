@@ -43,6 +43,10 @@ ok excerpt.cut
 ok excerpt.decoration
 ok excerpt.assignee
 ok excerpt.dates
+ok empty.summary
+ok empty.groups
+ok empty.ladder
+ok empty.svg
 ok svg.root
 ok svg.title
 ok svg.desc
@@ -79,4 +83,4 @@ ok message.status.ok
 ok message.status.fail
 ok message.published
 ok fail.repo
-79 passed, 0 failed
+83 passed, 0 failed

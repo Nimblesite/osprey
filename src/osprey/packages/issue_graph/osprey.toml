@@ -14,3 +14,6 @@ keywords = ["developer-tools", "python-flavor"]
 [dependencies]
 "@osprey/json" = { epoch = 1, min_release = 1 }
 "@osprey/jinja2" = { epoch = 1, min_release = 1 }
+
+[lints]
+unexampled-export = "deny"

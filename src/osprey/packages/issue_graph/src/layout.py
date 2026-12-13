@@ -162,7 +162,7 @@ def balanced(clusters):
     """[ISSUE-GRAPH-LAYOUT-FLOW] as few rows as fit the canvas, each near an equal share of the width."""
     widest = WIDTH - 2 * MARGIN
     count = len(foldList(clusters, [], lambda rows, c: flow(rows, c, lambda _, w: w <= widest)))
-    share = span(clusters) // count + GAP
+    share = span(clusters) // (count if count > 0 else 1) + GAP
     return foldList(clusters, [], lambda rows, c: flow(rows, c, lambda rs, w: w <= share or (len(rs) >= count and w <= widest)))
 
 
@@ -186,7 +186,30 @@ def placed_rows(rows):
 
 
 def scene(graph) -> Models.Scene:
-    """Every node, link and cluster of `graph` positioned on the canvas."""
+    """Every node, link and cluster of `graph` positioned on the canvas.
+
+    # Examples
+    ```osprey
+    from issue_graph import Codec
+
+    def show():
+        match Codec.decode('{"repo": "acme/app", "groups": [{"id": "normal", "name": "Normal", "index": 0, "count": 2}], "issues": [{"number": 1, "group": "normal"}, {"number": 2, "group": "normal"}], "edges": [{"source": 1, "target": 2, "kind": "blocks"}]}'):
+            case Success(value=g):
+                s = scene(g)
+                print(f"{s.width}x{s.height}: {join(mapList(s.nodes, lambda n: f'#{n.number}@{n.x},{n.y}'), ' ')}; {len(s.links)} link")
+            case Failure(error=e):
+                print(e)
+
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    1280x460: #1@640,288 #2@682,288; 1 link
+    ```
+    """
     placed = placed_rows(balanced(mapList(graph.groups, cluster)))
     nodes = foldList(placed.clusters, [], lambda acc, c: listConcat(acc, nodes(graph, c)))
     return Models.Scene(

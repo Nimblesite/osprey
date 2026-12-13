@@ -47,6 +47,19 @@ def checked(o) -> Result[Models.Options, str]:
 
 
 def parse(argv, repo, published_at, theme) -> Result[Models.Options, str]:
-    """`argv` (without the program name) under the given defaults."""
+    """`argv` (without the program name) under the given defaults.
+
+    # Examples
+    ```osprey
+    match parse(["build", "--group-labels", "bug, docs", "--out", "site"], "acme/app", "2026-01-01T00:00:00Z", "themes"):
+        case Success(value=o):
+            print(f"{o.command} {o.repo} {o.out} {o.group_labels} {o.css}")
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    build acme/app site ["bug", "docs"] themes/default.css
+    ```
+    """
     command = unwrap_or(listGet(argv, 0), "")
     return andThen(flags(defaults(command, repo, published_at, theme), listDrop(argv, 1)), checked) if listContains(COMMANDS, command) else Failure(error=f"The command '{command}' is not data, render or build. {USAGE}")

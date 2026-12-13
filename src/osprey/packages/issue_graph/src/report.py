@@ -112,7 +112,31 @@ def summary(issues, found):
 
 
 def build(raws, options) -> Models.IssueGraph:
-    """The graph of `raws` under `options`."""
+    """The graph of `raws` under `options`.
+
+    # Examples
+    ```osprey
+    from issue_graph import Options, Raw
+
+    def show():
+        raws = unwrap_or(Raw.issues('[[{"number": 1, "labels": [{"name": "p1"}]}, {"number": 2, "body": "After #1"}]]'), [])
+        match Options.parse(["data", "--repo", "acme/app", "--priority-labels", "p1"], "", "2026-01-01T00:00:00Z", "themes"):
+            case Success(value=options):
+                g = build(raws, options)
+                print(f"{g.summary.open} open, {g.summary.edges} edge, groups {join(mapList(g.groups, lambda x: f'{x.id}:{x.count}'), ' ')}")
+            case Failure(error=e):
+                print(e)
+
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    2 open, 1 edge, groups p1:1 normal:1
+    ```
+    """
     found = Edges.edges(raws)
     ids = ladder(raws, options)
     counts = Edges.inbound(found)

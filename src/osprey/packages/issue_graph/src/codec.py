@@ -54,7 +54,20 @@ def summary(s):
 
 
 def encode(graph) -> Result[str, str]:
-    """`graph` as JSON text."""
+    """`graph` as JSON text.
+
+    # Examples
+    ```osprey
+    match andThen(decode('{"repo": "acme/app", "issues": []}'), encode):
+        case Success(value=text):
+            print(take(text, 52))
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    {"repo":"acme/app","source_url":"","published_at":""
+    ```
+    """
     return jsonEncode(JsonObject([
         Doc.str("repo", graph.repo), Doc.str("source_url", graph.source_url), Doc.str("published_at", graph.published_at),
         member("groups", array(graph.groups, group)), member("priorities", array(graph.priorities, priority)),
@@ -86,7 +99,20 @@ def read(d):
 
 
 def decode(text) -> Result[Models.IssueGraph, str]:
-    """The `IssueGraph` a `graph.json` holds."""
+    """The `IssueGraph` a `graph.json` holds.
+
+    # Examples
+    ```osprey
+    match decode('{"repo": "acme/app", "issues": [{"number": 4, "title": "Slow"}], "summary": {"open": 1}}'):
+        case Success(value=g):
+            print(f"{g.repo} {g.summary.open} {join(mapList(g.issues, lambda i: f'#{i.number} {i.title}'), ',')}")
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    acme/app 1 #4 Slow
+    ```
+    """
     match jsonDecode(text):
         case Success(value=d):
             return Success(value=read(d)) if Doc.kind(d) == "object" and Doc.has(d, "issues") else Failure(error="The data file is not an issue graph: it has no issues list.")

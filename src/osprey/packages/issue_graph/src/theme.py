@@ -71,6 +71,28 @@ def context(s, css):
 
 
 def render(scene, template, css) -> Result[str, str]:
-    """The SVG `template` produces for `scene` with `css` inlined."""
+    """The SVG `template` produces for `scene` with `css` inlined.
+
+    # Examples
+    ```osprey
+    from issue_graph import Codec, Layout
+
+    def show():
+        match Codec.decode('{"repo": "acme/<app>", "issues": []}'):
+            case Success(value=g):
+                print(render(Layout.scene(g), "{{ scene.repo }} has {{ scene.nodes | length }} nodes{{ css }}", "!"))
+            case Failure(error=e):
+                print(e)
+
+    match attempt(show):
+        case Success(_):
+            pass
+        case Failure(error=e):
+            print(e)
+    ```
+    ```output
+    Success(acme/&lt;app&gt; has 0 nodes!)
+    ```
+    """
     env = Render.Environment(trim_blocks=True, lstrip_blocks=True)
     return mapError(Render.render(env, template, context(scene, css)), lambda e: f"The theme template failed: {e}")

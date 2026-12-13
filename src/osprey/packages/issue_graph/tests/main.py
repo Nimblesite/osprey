@@ -103,7 +103,7 @@ def severity():
 
 def lanes():
     """Deslop: test_lane_label_decides_the_workstream (`unassigned` is `other`)."""
-    by_prefix = checked("lanes", data("lanes", ["--group-prefix", "lane/", "--priority-labels", "critical"]), lambda g: [
+    by_prefix = checked("lanes", data("lanes", ["--group-prefix", "lane/", PRIORITY, "critical"]), lambda g: [
         Check.equal("lanes.groups", mapList(g.groups, lambda gr: f"{gr.id}:{gr.name}:{gr.count}"), ["accuracy:Accuracy:1", "detection:Detection:1", "quality:Quality:1", "other:Other:1"]),
         Check.equal("lanes.issue.1", field_of(g, 1, lambda i: i.group), ["accuracy"]),
         Check.equal("lanes.issue.2", field_of(g, 2, lambda i: i.group), ["quality"]),
@@ -141,6 +141,15 @@ def excerpts():
         Check.equal("excerpt.decoration", field_of(g, 7, lambda i: i.excerpt), ["code line Second line."]),
         Check.equal("excerpt.assignee", field_of(g, 7, lambda i: mapList(i.assignees, lambda a: f"{a.login} {a.avatar}")), [["ada https://avatars/ada"]]),
         Check.equal("excerpt.dates", field_of(g, 7, lambda i: [i.created_at, i.updated_at]), [["2026-08-01T00:00:00Z", "2026-08-02T00:00:00Z"]])])
+
+
+def empty():
+    """A repository with no open issues still draws: an empty canvas, no groups."""
+    return checked("empty", run(["build", "--input", f"{FIX}/empty.json", "--out", out("empty")]), lambda g: [
+        Check.equal("empty.summary", [g.summary.open, g.summary.linked, g.summary.edges, g.summary.urgent], [0, 0, 0, 0]),
+        Check.equal("empty.groups", len(g.groups), 0),
+        Check.equal("empty.ladder", mapList(g.priorities, lambda p: f"{p.id}:{p.count}"), ["normal:0"]),
+        Check.truth("empty.svg", contains(unwrap_or(readFile(f"{out('empty')}/graph.svg"), ""), "0 open issues, 0 of them linked by 0 relationships."), "graph.svg describes an empty repository")])
 
 
 def svg_has(name, svg, needle):
@@ -184,7 +193,7 @@ def renders():
     again = build_svg("render-again", ["render", "--data", f"{out('render')}/graph.json", "--out", out("render-again"), "--css", "themes/default.css"], lambda svg: [
         svg_has("render.default.css", svg, ".ig .g0 { --c: #d1495b; }"),
         svg_has("render.same.nodes", svg, "<a id=\"ig-n7\"")])
-    linked = build_svg("render-links", ["build", "--input", f"{FIX}/relations.json", "--out", out("render-links"), "--priority-labels", "showstopper,critical"], linked_svg)
+    linked = build_svg("render-links", ["build", "--input", f"{FIX}/relations.json", "--out", out("render-links"), PRIORITY, "showstopper,critical"], linked_svg)
     return listConcat(listConcat(built, again), linked)
 
 
@@ -234,7 +243,7 @@ def messages():
 def cases():
     made = makeDir(f"{tempDir()}/osprey-issue-graph-tests")
     return listConcat([Check.truth("setup", unwrap_or(made, -1) >= 0, toString(made))],
-                      foldList([references(), priority(), unordered_priority(), severity(), lanes(), relations(), excerpts(), renders(), failures(), messages()], [], listConcat))
+                      foldList([references(), priority(), unordered_priority(), severity(), lanes(), relations(), excerpts(), empty(), renders(), failures(), messages()], [], listConcat))
 
 
 def main():
