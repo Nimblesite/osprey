@@ -8,7 +8,7 @@ This brief governs every word about Osprey: the homepage, README, videos, docs, 
 
 Second sentence, when there is room:
 
-> **Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.**
+> **Write your logic once and the compiler checks all of it. Then plug in what it runs against: SwiftUI on a Mac or WinUI on Windows, the CPU or the GPU, a real disk or a test double.**
 
 Every longer pitch expands these two sentences and never replaces them. The products are proof, not a boundary: never present them as the full list of what Osprey is for, and name only products that run today. Lead with things everyone knows (apps, websites, AI) in everyday words; specialist work such as the DAW, audio synthesis and proofs follows, never first. Push **uncompromising**, not breadth. "General purpose", "build anything" and "one language for everything" sound watered down; never lead with them. The breadth is evidence that nothing was traded away, not the pitch.
 
@@ -17,7 +17,7 @@ Every longer pitch expands these two sentences and never replaces them. The prod
 Osprey's design defers trade-offs to you instead of making them for you. Each choice has an option that goes all the way, and you can pick another:
 
 - **Elegance:** the ML flavor is uncompromising on elegance. Prefer braces? Choose the Default flavor; it is the same language.
-- **Deterministic performance:** ARC frees memory at known points, with no collector pauses. Prefer throughput? Choose tracing GC.
+- **Memory safety:** pick how memory is managed. Tracing GC skips reference-count updates and reclaims memory in batches. Perceus ARC frees memory the moment it is no longer used, with no collector pauses. Compile-time ownership proves each value has one owner. All three are memory safe, and each is formally verified, to a different degree today ([memory models guide](https://ospreylang.dev/docs/memory/)).
 - **Interop:** always uncompromising. C, Swift, Python and the platform UI toolkits are called directly, with no choice to make.
 
 Osprey never trades one pillar for another: no safety bought with speed, no speed bought with boilerplate. Each domain gets a tool that competes with the best on its own terms. These are the domains proven so far, each by a product that runs today; add a row when a new one ships:
@@ -42,22 +42,20 @@ Say all three together, in this order, on first mention. Dropping them from the 
 
 - **Safe: no part can crash another.** No panics. Failures are `Result` values the caller must handle, matching is exhaustive, integer arithmetic follows an explicit `Arith` policy, and effects make outside work visible.
 - **Elegant: more program, less text.** Inferred types, effects instead of plumbing, concurrency without a separate async form. Less text is cheaper for AI agents and easier for people.
-- **Fast: native from the start.** LLVM native code with no VM or JIT warm-up, static handler selection, lightweight fibers, GPU kernels when a handler asks for them. Every relative figure links a published benchmark.
+- **Fast: native from the start.** LLVM native code with no VM or JIT warm-up, static handler selection, lightweight fibers, GPU kernels when a handler asks for them. Quote the [benchmarks](https://ospreylang.dev/benchmarks/) as early signals, never as a verdict: across 24 small programs, Osprey with ARC lands in Rust's ballpark and about 1.2× C on the geometric mean, within 10% of C on 12 of them, and several times faster than TypeScript on Node.js. Say the programs are small and the figures come from different machines. Every relative figure links the published benchmark.
 
-## Osprey Native
+## Osprey Native and real apps
 
-**[Osprey Native](https://ospreynative.dev) is a headline feature:** a full app toolkit that competes with React Native, Flutter and Compose Multiplatform. One Osprey app compiles ahead of time to native code and draws with each platform's own widgets or on a GPU canvas. Its site and [messaging brief](https://github.com/Nimblesite/osprey-native/blob/main/docs/messaging/osprey-native.md) carry the full pitch; here, name it, show a real app and link there.
+**[Osprey Native](https://ospreynative.dev) is a headline feature:** a full app toolkit that competes with React Native, Flutter and Compose Multiplatform. One Osprey app compiles ahead of time to native code and draws with each platform's own widgets or on a GPU canvas. Products are already built on it, and apps such as [Perception](https://perceptionsynth.studio/) are nearing production readiness. Show the running app, not a maturity label, and link to the Native site and its [messaging brief](https://github.com/Nimblesite/osprey-native/blob/main/docs/messaging/osprey-native.md) for the full pitch.
 
-## Real apps, not an experiment
+## Write it once, run it anywhere
 
-Osprey is past the experiment stage. Products are being built on it now, and apps such as [Perception](https://perceptionsynth.studio/) are nearing production readiness. Let them carry the claim: show the running app, not a maturity label.
+Show the same code running in two places, with nothing rewritten:
 
-## Show one move: same logic, different handler
-
-- **Apps:** Issue Inbox's state and screens run on iOS and Android; only the host differs.
-- **AI:** GPT-2 is written once against a `Tensor` effect. One handler runs it on the CPU, another on the GPU.
-- **Backends:** an install writes to the real disk; a test swaps in a full disk and checks the rollback.
-- **Audio:** an effect's gain law is a Lean formula; Prism and its offline renderer call the same generated code.
+- **Apps:** Issue Inbox's screens and logic run on iPhone and Android unchanged.
+- **AI:** GPT-2 is written once and runs on the CPU or the GPU.
+- **Backends:** an installer writes to the real disk; its test swaps in a full disk and checks the rollback.
+- **Audio:** a gain formula is written in Lean; the Prism DAW and its offline renderer call the same compiled code.
 
 Short on space? Keep the one example that fits the audience.
 
