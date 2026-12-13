@@ -7,6 +7,9 @@ date: 2026-12-13
 tags: ["blog", "error-handling", "language-design", "formal-verification", "algebraic-effects", "checked-arithmetic"]
 author: "Christian Findlay"
 readingTime: 8
+image: /assets/images/blog/three-agents-error-model.png
+imageWebp: /assets/images/blog/three-agents-error-model.webp
+imageAlt: "Three drafting pens meet at a single point inside a luminous triangle on a midnight-blue blueprint."
 ---
 
 The [previous post](/blog/2026-12-12-error-handling-without-exceptions-result-use-try/) showed what Osprey's error handling looks like: `Result`, `use`, `?:` and `try`. This one is about how those rules were chosen. Every rule went through the same process: a written draft, adversarial review from three agents working in the repository, counterexamples run on the released compiler, measured prototypes, kernel-checked proofs and a unanimous vote. A rule reached the spec only when all three reviewers signed the same text.

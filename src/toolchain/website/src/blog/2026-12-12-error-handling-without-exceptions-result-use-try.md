@@ -9,7 +9,7 @@ author: "Christian Findlay"
 readingTime: 6
 image: /assets/images/blog/error-handling-result-use-try.png
 imageWebp: /assets/images/blog/error-handling-result-use-try.webp
-imageAlt: "Osprey code showing flat use pipelines, checked math with try and finally, and exhaustive matching on Success and Failure on a midnight navy canvas."
+imageAlt: "A glowing glass marble rests where a single track splits into two paths, one bright cyan and the other ice blue."
 ---
 
 Every developer who tries **error handling without exceptions** hits the same trade-off. Exceptions hide exit paths until production breaks; returning **errors as values** fixes that visibility, until repetitive `if err != nil` checks or `.checked_add()` wrappers clutter ordinary code.

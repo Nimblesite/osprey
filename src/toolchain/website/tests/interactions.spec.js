@@ -302,6 +302,25 @@ test.describe("blog search and social metadata", () => {
     ]);
   });
 
+  test("the two error model covers follow their cards to the article and social preview @safari", async ({ page }) => {
+    for (const [slug, image, subject] of [
+      ["2026-12-13-how-three-agents-designed-osprey-error-model", "three-agents-error-model", /drafting pens/i],
+      ["2026-12-12-error-handling-without-exceptions-result-use-try", "error-handling-result-use-try", /marble/i],
+    ]) {
+      await page.goto("/blog/");
+      const path = `/assets/images/blog/${image}`;
+      const cover = page.locator(`.card-media[href="/blog/${slug}/"] img`);
+      await expect(cover).toHaveAttribute("src", path + ".png");
+      await cover.click();
+      await expect(page).toHaveURL(new RegExp(`/blog/${slug}/$`));
+      const hero = page.locator(".prose-hero");
+      await expect(hero).toHaveAttribute("alt", subject);
+      await expect.poll(() => hero.evaluate(img => [new URL(img.currentSrc).pathname, img.naturalWidth, img.naturalHeight]))
+        .toEqual([path + ".webp", 1600, 840]);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://www.ospreylang.dev" + path + ".png");
+    }
+  });
+
   test("blog prioritises the newest article and links to error handling with WebP art, SEO, diagram and runnable example", async ({ page }, testInfo) => {
     const { executeExample } = require("./helpers");
     const slug = "/blog/2026-12-12-error-handling-without-exceptions-result-use-try/";
@@ -312,7 +331,6 @@ test.describe("blog search and social metadata", () => {
     expect(dates).toEqual([...dates].sort().reverse());
     const article = cards.locator(`.card-title a[href="${slug}"]`);
     await expect(article).toHaveText("Result, use, and try: Error Handling Without Exceptions");
-    // A text-only lead post has no artwork to preload. Check every illustrated card.
     const covers = await cards.locator(".card-media img").evaluateAll(images =>
       images.map(img => [img.closest(".card").matches(":first-child"), img.loading, img.fetchPriority]));
     expect(covers.length).toBeGreaterThan(1);
