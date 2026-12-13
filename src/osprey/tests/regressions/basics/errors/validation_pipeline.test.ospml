@@ -47,7 +47,7 @@ runAll (i, n) =
                 _ => runAll ((i + 1) , n)
 
 print "=== Validation Pipeline ==="
-_ = try runAll (0, 4) ?: 0
+topRun = try runAll (0, 4) ?: -999
 match parseAge "abc"
     Success _value => print "unexpected success"
     Failure message =>
@@ -75,6 +75,7 @@ validationPipelineCase () =
         structuralEquals [rejects ("abc", "not a number"), rejects ("-4", "age must be non-negative")] [true, true],
         rejects ("999", "age unrealistically large"),
         structuralEquals [inputAt 0, inputAt 3, inputAt 9] ["30", "abc", ""],
+        topRun == 0,
         runAll (0, 4) == 0
     ]
 

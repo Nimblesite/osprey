@@ -60,9 +60,9 @@ fn room(id) = match id {
 fn exploreRoom(roomNumber) = room(roomNumber).description
 
 /// Safe binary arithmetic: one exact-value wrapper per operator.
-fn safeAdd(a, b) = try a + b ?: 0
-fn safeSub(a, b) = try a - b ?: 0
-fn safeDiv(a, b) = try a / b ?: 0.0
+fn safeAdd(a, b) = try a + b ?: -999999
+fn safeSub(a, b) = try a - b ?: -999999
+fn safeDiv(a, b) = try a / b ?: -999999.0
 
 /// Gold collected in one room: the find and the running total.
 fn collectGold(balance, roomNumber) = {

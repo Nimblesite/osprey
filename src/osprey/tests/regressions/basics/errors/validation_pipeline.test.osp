@@ -54,7 +54,7 @@ fn runAll(i, n) = match i < n {
 }
 
 print("=== Validation Pipeline ===")
-let _ = try runAll(0, 4) ?: 0
+let topRun = try runAll(0, 4) ?: -999
 
 // Direct proof: each user-constructed Error message reaches the Error arm
 // and is re-interpolated into another string ([ERR-PAYLOAD]). A nested
@@ -86,6 +86,7 @@ fn validationPipelineCase() = checkAll("age validation pipeline", [
     structuralEquals([rejects("abc", "not a number"), rejects("-4", "age must be non-negative")], [true, true]),
     rejects("999", "age unrealistically large"),
     structuralEquals([inputAt(0), inputAt(3), inputAt(9)], ["30", "abc", ""]),
+    topRun == 0,
     runAll(0, 4) == 0
 ])
 

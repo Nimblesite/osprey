@@ -66,7 +66,13 @@ fn scanAll(s, i, acc) = match nextDigit(s, i) >= byteLength(s) {
 }
 
 /// Print one `label=value` line for a thunk-computed integer.
-fn report(label, compute) = print("${label}=${try compute() ?: 0}\n")
+fn report(label, compute) = {
+    let outcome = try {
+        let value = compute()
+        print("${label}=${value}\n")
+    }
+    outcome ?: expectTrue(false)
+}
 
 /// ---- single token: "12345abc" stops at 'a' ----
 let mixed = "12345abc"

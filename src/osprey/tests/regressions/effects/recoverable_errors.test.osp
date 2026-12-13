@@ -40,9 +40,9 @@ let skipFinal = {
         }
         fulfill(batch)(start)
     }
-    tried ?: 0
+    tried ?: -999
 }
-let skipFilled = try start - skipFinal ?: 0
+let skipFilled = try start - skipFinal ?: -999
 print("SKIP done: recovered ${skipCount} orders, fulfilled ${skipFilled} units, ${skipFinal} left in stock\nSKIP log: [${skipReason}]")
 
 mut capCount = 0
@@ -59,9 +59,9 @@ let capFinal = {
         }
         fulfill(batch)(start)
     }
-    tried ?: 0
+    tried ?: -999
 }
-let capFilled = try start - capFinal ?: 0
+let capFilled = try start - capFinal ?: -999
 print("CAP done: recovered ${capCount} orders, fulfilled ${capFilled} units, ${capFinal} left in stock\nCAP log: [${capReason}]")
 
 mut happyCount = 0
@@ -77,9 +77,9 @@ let happyFinal = {
         }
         fulfill(happyBatch)(start)
     }
-    tried ?: 0
+    tried ?: -999
 }
-let happyFilled = try start - happyFinal ?: 0
+let happyFilled = try start - happyFinal ?: -999
 print("HAPPY done: recovered ${happyCount} orders, fulfilled ${happyFilled} units, ${happyFinal} left in stock\n=== all three batches completed ===")
 
 // Verifies skip, cap, and happy-path recovery policies independently.

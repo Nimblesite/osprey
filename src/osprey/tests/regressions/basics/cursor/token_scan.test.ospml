@@ -64,7 +64,10 @@ scanAll (s, i, acc) =
 
 (** Print one `label=value` line for a thunk-computed integer. *)
 report (label, compute) =
-    print "${label}=${try compute () ?: 0}\n"
+    outcome = try
+        value = compute ()
+        print "${label}=${value}\n"
+    outcome ?: expectTrue false
 
 (** ---- single token: "12345abc" stops at 'a' ---- *)
 mixed = "12345abc"
