@@ -205,7 +205,7 @@ def reach_externs(texts: list[str]) -> tuple[list[str], list[str]]:
     Each callback type gets one named stub, since Osprey passes a callback to C only as a named function."""
     stubs: dict[str, str] = {}
     stmts: list[str] = []
-    externs = sorted(set(m for text in texts for m in re.findall(r"^extern fn (ferro_\w+)\((.*)\) -> \S+$", text, re.M)))
+    externs = sorted(set(m for text in texts for m in re.findall(r"^extern fn (ferro_\w+)\((.*)\) -> \S+(?: !\[\])?$", text, re.M)))
     for name, raw in externs:
         args = []
         for param in re.split(r",\s*(?![^()]*\))", raw) if raw else []:
@@ -324,6 +324,19 @@ def c11_bools(name: str, text: str) -> str:
     return text
 
 
+# The calls of the C ABI that may never return: the main loop runs until the application quits, and pumping or
+# running the queue drains it again whenever a callback reposts. Every other returns once its work is done, or calls
+# back only into a named Osprey function that Osprey checks itself ([FFI-CALLBACKS]).
+RUNS_FOREVER = {"ferro_app_run", "ferro_app_pump", "ferro_run_jobs"}
+
+
+def terminating(text: str) -> str:
+    """Declare every extern but RUNS_FOREVER `![]`, so a C callback may call it and still provably terminate."""
+    def mark(line: re.Match) -> str:
+        return line[0] if line[1] in RUNS_FOREVER else line[0] + " ![]"
+    return re.sub(r"^extern fn (ferro_\w+)\(.*\)(?: -> \S+)?$", mark, text, flags=re.MULTILINE)
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--source", type=pathlib.Path, default=pathlib.Path.home() / ".cache/osprey/ferroui-src")
@@ -339,12 +352,12 @@ def main() -> int:
         raise SystemExit(f"{options.source} is at {revision}, not the pinned {pinned}: run scripts/fetch-ferroui-capi.sh")
     bindings = options.source / "bindings/osprey"
     header = (options.source / HEADER).read_text()
-    wanted = {name: c11_bools(name, (bindings / "full" / name).read_text()) for name in COPIED}
+    wanted = {name: terminating(c11_bools(name, (bindings / "full" / name).read_text())) for name in COPIED}
     for name in KEPT:
         if not (bindings / "runtime" / name).is_file():
             raise SystemExit(f"FerroUI no longer has runtime/{name}: take its successor into the package")
     have = set().union(*(declared(text) for text in wanted.values()), *(declared((PACKAGE / name).read_text()) for name in KEPT))
-    wanted["capi.osp"] = complement(header, have, pinned)
+    wanted["capi.osp"] = terminating(complement(header, have, pinned))
     names = namespace_names(wanted["abi.osp"] + wanted["capi.osp"] + (PACKAGE / "core.osp").read_text())
     for name in ("objects.osp", "views.osp"):
         wanted[name] = explicit(wanted[name], names)

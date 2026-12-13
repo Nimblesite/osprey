@@ -277,6 +277,16 @@ int pthread_mutex_lock(pthread_mutex_t *mutex) {
   return 0;
 }
 
+// One thread: a held lock can only be held by the caller, so trying it again is
+// busy (EBUSY) and leaves it held once.
+int pthread_mutex_trylock(pthread_mutex_t *mutex) {
+  if (mutex->locked != 0) {
+    return EBUSY;
+  }
+  mutex->locked++;
+  return 0;
+}
+
 int pthread_mutex_unlock(pthread_mutex_t *mutex) {
   mutex->locked--;
   return 0;

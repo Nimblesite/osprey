@@ -62,6 +62,9 @@ pub(crate) enum TokKind {
     KwExtern,
     /// `spawn` — starts a fiber, evaluating its block/expr concurrently ([FLAVOR-ML-SPAWN]).
     KwSpawn,
+    /// `spawnDaemon` — starts an untimed worker `main`'s `DaemonToken` authorises ([ERR-MODEL-GAPS-DAEMON]).
+    KwSpawnDaemon,
+    KwTry,
     /// `effect` — introduces an algebraic effect declaration ([FLAVOR-ML-EFFECT]).
     KwEffect,
     /// `perform` — performs an effect operation ([FLAVOR-ML-EFFECT]).
@@ -76,8 +79,6 @@ pub(crate) enum TokKind {
     KwResume,
     /// `mask` — skips one enclosing activation of an effect ([EFFECTS-MASK]).
     KwMask,
-    /// `instance` — creates a fresh capability identity ([EFFECTS-INSTANCE]).
-    KwInstance,
     /// `in` — kernel body separator and contravariant type-parameter marker.
     KwIn,
     /// `await` — block on a spawned fiber's result ([FLAVOR-ML-CONCURRENCY]).
@@ -172,6 +173,8 @@ const KEYWORDS: &[(&str, TokKind)] = &[
     ("type", TokKind::KwType),
     ("extern", TokKind::KwExtern),
     ("spawn", TokKind::KwSpawn),
+    ("spawnDaemon", TokKind::KwSpawnDaemon),
+    ("try", TokKind::KwTry),
     ("effect", TokKind::KwEffect),
     ("perform", TokKind::KwPerform),
     ("handle", TokKind::KwHandle),
@@ -179,7 +182,6 @@ const KEYWORDS: &[(&str, TokKind)] = &[
     ("use", TokKind::KwUse),
     ("resume", TokKind::KwResume),
     ("mask", TokKind::KwMask),
-    ("instance", TokKind::KwInstance),
     ("in", TokKind::KwIn),
     ("await", TokKind::KwAwait),
     ("yield", TokKind::KwYield),

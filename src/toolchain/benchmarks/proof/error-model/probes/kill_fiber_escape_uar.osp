@@ -1,0 +1,35 @@
+// Reproducible memory-safety bug in shipped osprey 0.39.1: `make` installs a handler whose arm
+// captures the heap string `msg`, spawns a fiber that performs through it after `make` returns,
+// and 0.39.1 freed `msg` on return: `--memory=arc` printed `(null)`. Spawn snapshots now retain
+// inherited handler environments (693d82c6e), so every backend reads the live string.
+// [PROBE-EXPECT] run: msg=LIVE_HEAP_UAF\nresult=777
+effect Log {
+    note: fn(int) -> int
+}
+
+fn work(ch) = {
+    let _ = recv(ch)
+    perform Log.note(1)
+}
+
+fn make(daemon, ch, suffix) = {
+    let msg = "LIVE_" + suffix
+    handle Log {
+        note n => {
+            print("msg=${msg}")
+            wrapAdd(776, n)
+        }
+    }
+    spawnDaemon(daemon) work(ch)
+}
+
+fn main(daemon: DaemonToken) = {
+    match Channel(1) {
+        Success { value: ch } => {
+            let f = make(daemon, ch, "HEAP_UAF")
+            send(ch, 1)
+            print("result=${await(f)}")
+        }
+        Error { message: error } => print(error)
+    }
+}

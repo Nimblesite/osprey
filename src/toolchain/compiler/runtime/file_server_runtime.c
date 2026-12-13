@@ -31,6 +31,12 @@
 #include "osprey_path.h"
 #include "osprey_path_open.h"
 
+#if defined(OSP_FILE_SERVER_TEST_WAIT)
+#include "tests/file_server_wait_seam.h"
+#else
+#define fs_note_waiting_fetches(delta) ((void)0)
+#endif
+
 enum { FS_TICK_MS = 100 }; // how soon a connection blocked on its peer notices a stop
 enum { FS_SERVERS = 16, FS_CHUNK = 65536, FS_REQUEST = 8192, FS_WAIT = 120 };
 
@@ -63,11 +69,6 @@ static FileServer fs_servers[FS_SERVERS];
 static pthread_mutex_t fs_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_mutex_t fs_connections_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t fs_connection_left = PTHREAD_COND_INITIALIZER;
-
-// Requests parked in open_when_present right now, across servers: what a
-// test waits on before writing the file one waits for, or stopping the
-// server beside it, instead of a timer a loaded runner can outrun.
-static atomic_int fs_file_waiters;
 
 // Whether a socket call that failed is worth repeating: it was interrupted, or its
 // tick ran out while the peer was silent, and the server isn't stopping.
@@ -249,7 +250,7 @@ static FILE *open_when_present(const FileServer *server, const char *path) {
   if (file || !missing) {
     return file;
   }
-  atomic_fetch_add_explicit(&fs_file_waiters, 1, memory_order_relaxed);
+  fs_note_waiting_fetches(1);
   for (int waited = 0; !file && missing; waited++) {
     if (waited >= FS_WAIT * 10 || atomic_load(&server->stopping)) {
       break;
@@ -257,7 +258,7 @@ static FILE *open_when_present(const FileServer *server, const char *path) {
     usleep(100000);
     file = osp_open_entry(path, &missing);
   }
-  atomic_fetch_sub_explicit(&fs_file_waiters, 1, memory_order_relaxed);
+  fs_note_waiting_fetches(-1);
   return file;
 }
 
@@ -479,12 +480,4 @@ int64_t osprey_file_server_stop(int64_t port) {
   release_server(server);
   pthread_mutex_unlock(&fs_mutex);
   return 0;
-}
-
-// How many requests are parked waiting for their file to appear right now:
-// one tiny reader, no lookup of its own. A test waits on it before writing
-// the file one of them waits for, or stopping the server beside one, instead
-// of a timer a loaded runner can outrun.
-int64_t osprey_file_server_waiting_fetches(void) {
-  return atomic_load_explicit(&fs_file_waiters, memory_order_relaxed);
 }

@@ -317,7 +317,7 @@ module Model {
     /// ```
     export fn orStop(result, abandoned) = match result {
         Success { value } => value
-        Error { message } => {
+        Error { message: message } => {
             let _ = Backends::stop(message)
             abandoned()
         }
@@ -725,5 +725,5 @@ module Model {
     /// ```output
     /// Success([[], [], [], [], [], [], [], [], [], [], [], []])
     /// ```
-    export fn qkvCaches(trace) = range(0, layerCount) |> fold([], fn(acc, i) => listAppend(acc, match listGet(trace.acts, i) { Success { value } => value.qkv  Error _ => empty() }))
+    export fn qkvCaches(trace) = range(0, layerCount) |> fold([], fn(acc, i) => listAppend(acc, match listGet(trace.acts, i) { Success { value } => value.qkv  Error { message: _ } => empty() }))
 }

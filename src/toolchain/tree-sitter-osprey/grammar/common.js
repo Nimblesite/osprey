@@ -3,15 +3,16 @@
 
 const PREC = {
   ternary: 1,
-  or: 2,
-  and: 3,
-  compare: 4,
-  add: 5,
-  mul: 6,
-  pipe: 7,
-  unary: 8,
-  call: 9,
-  member: 10,
+  try: 2,
+  or: 3,
+  and: 4,
+  compare: 5,
+  add: 6,
+  mul: 7,
+  pipe: 8,
+  unary: 9,
+  call: 10,
+  member: 11,
 };
 
 function sep1(separator, rule) {

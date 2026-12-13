@@ -71,7 +71,6 @@ pub struct OperationTable {
 struct Declared {
     mode: OperationMode,
     multiplicity: Multiplicity,
-    replayable: bool,
 }
 
 impl OperationTable {
@@ -87,11 +86,15 @@ impl OperationTable {
     /// `Choice`, so every lookup keys on the base name
     /// [EFFECTS-GENERIC-INSTANTIATION].
     fn declared(&self, effect: &str, operation: &str) -> Option<Declared> {
+        let effect = crate::effect_name::base(effect);
+        if effect == crate::ARITH_EFFECT && crate::ARITH_FAULT_OPERATIONS.contains(&operation) {
+            return Some(Declared {
+                mode: OperationMode::Control,
+                multiplicity: Multiplicity::Abort,
+            });
+        }
         self.declared
-            .get(&(
-                crate::effect_name::base(effect).to_owned(),
-                operation.to_owned(),
-            ))
+            .get(&(effect.to_owned(), operation.to_owned()))
             .copied()
     }
 
@@ -114,22 +117,6 @@ impl OperationTable {
         self.declared(effect, operation)
             .map_or_else(Multiplicity::default, |d| d.multiplicity)
     }
-
-    /// Whether an indexed operation can resume a continuation repeatedly.
-    #[must_use]
-    pub fn has_many(&self) -> bool {
-        self.declared
-            .values()
-            .any(|operation| operation.multiplicity == Multiplicity::Many)
-    }
-
-    /// Whether re-performing `effect.operation` is acceptable to the program.
-    /// Implements [MULTI-REPLAY].
-    #[must_use]
-    pub fn is_replayable(&self, effect: &str, operation: &str) -> bool {
-        self.declared(effect, operation)
-            .is_some_and(|d| d.replayable)
-    }
 }
 
 impl crate::AstVisitor for OperationTable {
@@ -146,7 +133,6 @@ impl crate::AstVisitor for OperationTable {
                 Declared {
                     mode: operation.mode,
                     multiplicity: operation.multiplicity(),
-                    replayable: operation.replayable,
                 },
             );
         }
@@ -212,8 +198,6 @@ mod tests {
         // Undecorated and undeclared alike read as the `once` default.
         assert_eq!(table.multiplicity_of("Choice", "seed"), Multiplicity::Once);
         assert_eq!(table.multiplicity_of("Absent", "gone"), Multiplicity::Once);
-        assert!(table.is_replayable("Choice", "seed"));
-        assert!(!table.is_replayable("Choice", "pick"));
         // A written instantiation names the same declaration
         // [EFFECTS-GENERIC-INSTANTIATION]: `Choice<int>` is declared by `Choice`.
         assert_eq!(
@@ -221,11 +205,72 @@ mod tests {
             Multiplicity::Many
         );
         assert_eq!(table.mode_of("Choice<int>", "pick"), OperationMode::Control);
-        assert!(table.is_replayable("Choice<List<int>>", "seed"));
-        // Replayability is DECLARED. A static operation is not replayable by
-        // virtue of being static: its captured state has to earn that
-        // ([MULTI-REPLAY-STATE]).
-        assert!(!table.is_replayable("Tile", "size"));
-        assert!(!table.is_replayable("Absent", "gone"));
+    }
+
+    /// The kernel model's verdict for one declaration: `modifierError` in
+    /// `src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean`,
+    /// row for row, first match wins. `Kernel` is compile-time like `Static`.
+    fn kernel_verdict(
+        mode: OperationMode,
+        declared: Option<Multiplicity>,
+        replayable: bool,
+        stage: Stage,
+    ) -> Option<&'static str> {
+        match (mode, declared, replayable, stage.is_compile_time()) {
+            (_, Some(Multiplicity::Many), _, _) => Some("is declared `many`"),
+            (_, _, true, _) => Some("is marked `replayable`"),
+            (OperationMode::Control, _, _, true) => Some("of a `static effect`"),
+            (OperationMode::Value, Some(_), _, _) => Some("on value operation"),
+            _ => None,
+        }
+    }
+
+    /// [MULTI-DEFERRED] Conformance of the shipped rule with the kernel model:
+    /// every mode, written multiplicity, replay marker and stage, 48 inputs.
+    /// The theorems `shipped_*` prove the model's properties; this pins the
+    /// Rust to the model, so a change to either breaks one of them.
+    #[test]
+    fn modifier_error_matches_the_kernel_model() {
+        let mut checked = 0;
+        for mode in [OperationMode::Value, OperationMode::Control] {
+            for declared in [
+                None,
+                Some(Multiplicity::Abort),
+                Some(Multiplicity::Once),
+                Some(Multiplicity::Many),
+            ] {
+                for replayable in [false, true] {
+                    for stage in [Stage::Dynamic, Stage::Static, Stage::Kernel] {
+                        let operation = EffectOperation {
+                            name: "pick".into(),
+                            mode,
+                            declared_multiplicity: declared,
+                            replayable,
+                            ty: "fn() -> int".into(),
+                            parameters: Vec::new(),
+                            return_type: String::new(),
+                            doc: None,
+                            position: None,
+                        };
+                        let actual = operation.modifier_error("Choice", stage);
+                        let case =
+                            format!("{mode:?} {declared:?} replayable={replayable} {stage:?}");
+                        match kernel_verdict(mode, declared, replayable, stage) {
+                            None => assert_eq!(actual, None, "{case}"),
+                            Some(fragment) => {
+                                let message = actual.unwrap_or_default();
+                                assert!(message.contains(fragment), "{case}: {message}");
+                                assert!(
+                                    message.contains("Choice.pick") || message.contains("`pick`"),
+                                    "{case}: {message}"
+                                );
+                            }
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+        assert_eq!(checked, 48);
     }
 }

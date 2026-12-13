@@ -118,6 +118,7 @@ TEMPLATES = [
     ("count alias", "{{ nums|count }}:{{ name|count }}:{{ obj|count }}"),
     ("default alias", "{{ missing|d('fb') }}:{{ name|d('fb') }}"),
     ("default boolean", "{{ 0|default('x', true) }}:{{ 1|default('x', true) }}:{{ ''|default('e', true) }}:{{ nothing|default('n', true) }}"),
+    ("default keywords", "{{ ''|default('e', boolean=true) }}:{{ 0|default(default_value='z', boolean=true) }}:{{ missing|default(default_value='m') }}:{{ ''|default('k', boolean=false) }}|{{ ['', 'a']|map('default', 'x', boolean=true)|join(',') }}"),
     ("string methods", "{{ '  ab  '.strip() }}:{{ '  ab  '.lstrip() }}:{{ '  ab  '.rstrip() }}:{{ 'a b  c'.split()|join(',') }}:{{ 'a,b,,c'.split(',')|join('|') }}"),
     ("string methods 2", "{{ name.endswith('ld') }}:{{ 'AbC'.lower() }}:{{ 'ab'.upper() }}:{{ 'hELLO'.capitalize() }}:{{ 'aXbXc'.replace('X', '-') }}:{{ 'ab'.startswith('a') }}"),
     ("string subscript", "{{ name[0] }}:{{ name[-1] }}:{{ name[10] }}:{{ nums['x'] }}:{{ name['x'] }}"),

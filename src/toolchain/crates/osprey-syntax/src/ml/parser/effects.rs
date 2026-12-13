@@ -6,6 +6,39 @@ use super::{
 use crate::ml::cst::{MlSelectArm, MlSelectOperation};
 
 impl Parser<'_> {
+    /// [ARITH-CHECKED] A prefix over every binary operator except `?:`.
+    pub(in crate::ml) fn try_expr(&mut self) -> MlExpr {
+        let pos = self.pos();
+        self.advance();
+        let layout = matches!(self.peek(), TokKind::Indent);
+        let (body, cleanup) = if layout {
+            let body = self.body_after_eq();
+            (body, self.try_finally())
+        } else {
+            (self.expr(super::ELVIS_BP + 1), None)
+        };
+        MlExpr::Try {
+            body: Box::new(body),
+            cleanup,
+            pos,
+        }
+    }
+
+    fn try_finally(&mut self) -> Option<(Box<MlExpr>, super::Position)> {
+        let end = self.i;
+        self.skip_separators();
+        if !matches!(self.peek(), TokKind::Ident(word) if word == "finally") {
+            self.i = end;
+            return None;
+        }
+        let pos = self.pos();
+        self.advance();
+        if !matches!(self.peek(), TokKind::Indent) {
+            self.error("Indent the cleanup on the lines following `finally`.");
+        }
+        Some((Box::new(self.body_after_eq()), pos))
+    }
+
     /// Whether the cursor stands on `()` and, if so, consumes it — the unit
     /// argument (`op ()`, `resume ()`), never application to unit.
     fn eat_unit_args(&mut self) -> bool {
@@ -30,8 +63,47 @@ impl Parser<'_> {
     /// `spawn body` — start a fiber. The body is an indented layout block or an
     /// inline expression, parsed exactly like a `=`/`=>` body ([FLAVOR-ML-SPAWN]).
     pub(in crate::ml) fn spawn_expr(&mut self) -> MlExpr {
-        self.advance(); // `spawn`
-        MlExpr::Spawn(Box::new(self.body_after_eq()))
+        let daemon = matches!(self.peek(), TokKind::KwSpawnDaemon);
+        self.advance(); // `spawn` or `spawnDaemon`
+        let (deadline, daemon) = if daemon {
+            (None, Some(Box::new(self.daemon_token())))
+        } else {
+            (self.spawn_deadline(), None)
+        };
+        MlExpr::Spawn {
+            body: Box::new(self.body_after_eq()),
+            deadline,
+            daemon,
+        }
+    }
+
+    /// `(token)` after `spawnDaemon` ([ERR-MODEL-GAPS-DAEMON]).
+    fn daemon_token(&mut self) -> MlExpr {
+        if !self.eat(&TokKind::LParen) {
+            self.error(crate::missing("(", " after `spawnDaemon`"));
+        }
+        let token = self.expr(0);
+        if !self.eat(&TokKind::RParen) {
+            self.error(crate::missing(")", " after the daemon token"));
+        }
+        token
+    }
+
+    fn spawn_deadline(&mut self) -> Option<Box<MlExpr>> {
+        if !matches!(self.peek(), TokKind::LParen)
+            || !matches!(self.peek_at(1), TokKind::Ident(word) if word == "deadline")
+            || !matches!(self.peek_at(2), TokKind::Colon)
+        {
+            return None;
+        }
+        self.advance();
+        self.advance();
+        self.advance();
+        let budget = self.expr(0);
+        if !self.eat(&TokKind::RParen) {
+            self.error(crate::missing(")", " after the deadline budget"));
+        }
+        Some(Box::new(budget))
     }
 
     /// `perform Effect.op arg…` — perform an effect operation with
@@ -80,18 +152,18 @@ impl Parser<'_> {
         }
     }
 
-    /// `instance Effect` — a fresh capability. Implements [EFFECTS-INSTANCE].
-    pub(in crate::ml) fn instance_expr(&mut self) -> MlExpr {
-        let (pos, effect) = self.effect_head();
-        MlExpr::Instance { effect, pos }
-    }
-
     /// `handler Effect` + indented arms — the handler ITSELF, with no region
     /// attached: a value that can be bound, passed and called. Calling it with a
     /// zero-argument computation runs that computation under these arms.
     /// Implements [EFFECTS-HANDLER-VALUE].
     pub(in crate::ml) fn handler_value_expr(&mut self) -> MlExpr {
         let head = self.handle_head();
+        if head.capability.is_some() {
+            self.error_at(
+                head.pos,
+                "A handler value cannot name a capability with `as`. Write `handle E as cap` over the code that uses `cap`.",
+            );
+        }
         MlExpr::HandlerValue {
             stage: head.stage,
             effect: head.effect,
@@ -117,6 +189,9 @@ impl Parser<'_> {
         };
         let first = self.ident().unwrap_or_default();
         let effect = self.instantiated_effect(first);
+        let capability = self
+            .eat(&TokKind::KwAs)
+            .then(|| self.ident().unwrap_or_default());
         let mut arms = Vec::new();
         let mut clauses = MlClauses::default();
         if self.eat(&TokKind::Indent) {
@@ -139,6 +214,7 @@ impl Parser<'_> {
         HandleHead {
             stage,
             effect,
+            capability,
             arms,
             clauses,
             pos,
@@ -178,6 +254,7 @@ impl Parser<'_> {
                     );
                 }
                 clauses.finally = Some(Box::new(arm.body));
+                clauses.finally_pos = Some(arm.pos);
                 None
             }
             _ => Some(arm),

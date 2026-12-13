@@ -119,15 +119,28 @@ fn write_ir(path: &str, exe: &Path, ir: &str, preserve: bool) -> Result<PathBuf,
     Ok(ll)
 }
 
+pub(super) fn ir_driver_flags(input: &Path, options: NativeOptions<'_>) -> Vec<String> {
+    let opt = options.optimization();
+    let mut flags = vec!["-Wno-override-module".to_string(), opt.clone()];
+    flags.extend(options.kind.native_driver_flags());
+    // LLVM's x86_64 FastISel at -O0 miscompiles `load ptr, ptr %swifterror`
+    // into `cmpq $0, (%rax)` (dereferencing the NULL error register -> SIGSEGV)
+    // on Linux and Windows debug builds. SelectionDAG (`-fast-isel=0`) lowers
+    // `swifterror` soundly at -O0; only pass `-mllvm` when lowering `.ll` IR.
+    if opt.trim() == "-O0" && input.extension().and_then(|ext| ext.to_str()) == Some("ll") {
+        flags.push("-mllvm".to_string());
+        flags.push("-fast-isel=0".to_string());
+    }
+    flags
+}
+
 fn ir_driver(input: &Path, output: &Path, options: NativeOptions<'_>) -> Command {
-    let mut command = Command::new(c_compiler());
+    let mut command = c_compiler_command();
     let _ = command
         .arg(input)
         .arg("-o")
         .arg(output)
-        .arg("-Wno-override-module")
-        .arg(options.optimization())
-        .args(options.kind.native_driver_flags());
+        .args(ir_driver_flags(input, options));
     command
 }
 
@@ -156,12 +169,16 @@ pub(super) fn compile_ir(
     source: impl FnOnce() -> osprey_codegen::DebugSource,
     program: &osprey_ast::Program,
     kind: osprey_debug::BuildKind,
+    arith_trace: bool,
 ) -> osprey_codegen::Result<String> {
     if kind.wants_debug_info() {
         return osprey_codegen::compile_program_debug(program, source());
     }
     if kind == osprey_debug::BuildKind::Coverage {
         return osprey_codegen::compile_program_coverage(program);
+    }
+    if arith_trace || kind == osprey_debug::BuildKind::DebugWithoutInfo {
+        return osprey_codegen::compile_program_arith_trace(program, source().filename);
     }
     osprey_codegen::compile_program(program)
 }
@@ -180,6 +197,32 @@ pub(super) fn opt_flag(kind: osprey_debug::BuildKind) -> String {
 /// MinGW-built C runtime archive rather than the system MSVC clang).
 pub(super) fn c_compiler() -> String {
     std::env::var("OSPREY_CC").unwrap_or_else(|_| "clang".to_string())
+}
+
+/// The target a Windows build names on every driver call. The shipped C runtime is MinGW-w64,
+/// but a stock LLVM clang (Scoop, the LLVM installer) defaults to `*-pc-windows-msvc` and links
+/// with `lld-link` against MSVC libraries such as `pthread.lib` that do not exist (#168).
+/// [WINDOWS-GNU-TARGET]
+const WINDOWS_GNU_TARGET: &str = if cfg!(target_arch = "aarch64") {
+    "--target=aarch64-w64-windows-gnu"
+} else {
+    "--target=x86_64-w64-windows-gnu"
+};
+
+/// The driver flags that pin the host target, so any clang links the shipped runtime.
+pub(crate) fn host_target_flags() -> &'static [&'static str] {
+    if cfg!(windows) {
+        &[WINDOWS_GNU_TARGET]
+    } else {
+        &[]
+    }
+}
+
+/// A `c_compiler()` command already pinned to the host target. [WINDOWS-GNU-TARGET]
+pub(crate) fn c_compiler_command() -> Command {
+    let mut command = Command::new(c_compiler());
+    let _ = command.args(host_target_flags());
+    command
 }
 
 /// The source file's stem (`demo` for `examples/demo.osp`).

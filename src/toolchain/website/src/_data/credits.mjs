@@ -7,184 +7,74 @@ import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 const REPO = "https://github.com/Nimblesite/osprey";
+const NATIVE_REPO = "https://github.com/Nimblesite/osprey-native";
+const NIMBLESITE = "NIMBLESITE PTY LTD, Australia";
 const AUDIT = fileURLToPath(
   new URL("../../../../osprey/packages/license-audit.json", import.meta.url)
 );
 
+const PORTED_PACKAGES = [
+  ["chromecast", "CPython CAST v2 sender (project-owned)", NIMBLESITE],
+  ["einops", "einops", "Alex Rogozhnikov and the einops contributors"],
+  ["express", "Express", "TJ Holowaychuk, Roman Shtylman, Douglas Christopher Wilson and the Express contributors"],
+  ["faiss", "Faiss", "Meta Platforms, Inc. and the Faiss contributors"],
+  ["fastapi", "FastAPI", "Sebastián Ramírez and the FastAPI contributors"],
+  ["ferroui", "FerroUI", "Wiesław Šoltés and the FerroUI contributors"],
+  ["gguf", "GGUF", "Georgi Gerganov and the ggml contributors"],
+  ["flash_attn", "FlashAttention", "contributors of flash-attention (Dao-AILab)"],
+  ["jinja2", "Jinja", "the Pallets team and the Jinja contributors"],
+  ["math", "Mathlib", "Zhouhang Zhou, Bolton Bailey, James Arthur, Rémy Degenne, Adomas Baliuka, Gaëtan Serré, Chris Hughes, Joseph Myers and the Mathlib contributors"],
+  ["micrograd", "micrograd", "Andrej Karpathy"],
+  ["numpy", "NumPy", "contributors of NumPy"],
+  ["pydantic_ai", "pydantic-ai", "Pydantic Services Inc. and the pydantic-ai contributors (Douwe Maan, David Sanchez, Aditya Vardhan, David Montague, Marcelo Trylesinski, Alex Hall, Samuel Colvin, and others)", "port", "https://github.com/pydantic/pydantic-ai/blob/v2.46.0/LICENSE"],
+  ["re", "CPython re", "contributors of CPython, and the Unicode Consortium (derived tables)"],
+  ["rouge_score", "rouge-score", "The Google Research Authors, and the NLTK contributors"],
+  ["sacrebleu", "SacreBLEU", "contributors of SacreBLEU"],
+  ["safetensors", "safetensors", "contributors of safetensors (Hugging Face)"],
+  ["scipy", "SciPy (special functions)", "the SciPy developers; retained numerical kernels by Stephen L. Moshier (Cephes) and John Maddock (Boost)"],
+  ["sklearn", "scikit-learn", "contributors of scikit-learn"],
+  ["testing", "NumPy (closeness comparison)", "contributors of NumPy", "inspired by"],
+  ["tiktoken", "tiktoken", "OpenAI and the tiktoken contributors, and the Unicode Consortium (derived tables)"],
+  ["tokenizers", "tokenizers", "contributors of Hugging Face tokenizers, and the Unicode Consortium (derived tables)"],
+  ["torch", "PyTorch", "contributors of PyTorch"],
+  ["transformers", "Transformers", "contributors of Hugging Face Transformers"],
+  ["xdsl", "xDSL", "contributors of xDSL"],
+];
+
+const ORIGINAL_PACKAGES = [
+  ["signal_flow", "Osprey (signal-flow editor)"],
+  ["graphics", "Osprey (typed scene library)"],
+  ["fs", "Osprey (directory walking and paths)"],
+  ["ir_lean", "Osprey (LLVM IR to Lean translator)"],
+  ["issue_graph", "Osprey (GitHub issue graph generator)"],
+  ["json", "Osprey (JSON codec)"],
+  ["uitest", "Osprey (UI test library)"],
+  ["vscode", "Osprey (VS Code editor SDK)"],
+];
+
 // Authors, display project names and relationships, verified from the
 // repository's own records (src/osprey/packages/README.md, each package's NOTICE.md,
-// src/osprey/examples/python/ports/NOTICE.md, and the audit's notice_attribution). Where
-// the records name a project rather than a person, "contributors of X" credits
-// the project instead of guessing at names. These are the only hand-kept facts;
-// licences, links and audit status all come from license-audit.json.
+// src/osprey/examples/python/ports/NOTICE.md, and the audit's notice_attribution).
+// Licences, links and audit status all come from license-audit.json.
 const PACKAGES = {
-  ...Object.fromEntries(["flutter", "flutter_test", "go_router", "url_launcher", "window_size"]
-    .map((id) => [id, { project: id === "flutter" ? "Flutter" : id, name: `@osprey/${id}`, relationship: "port" }])),
-  chromecast: {
-    project: "CPython CAST v2 sender (project-owned)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "port",
-  },
-  einops: {
-    project: "einops",
-    authors: "Alex Rogozhnikov and the einops contributors",
-    relationship: "port",
-  },
-  express: {
-    project: "Express",
-    authors: "TJ Holowaychuk, Roman Shtylman, Douglas Christopher Wilson and the Express contributors",
-    relationship: "port",
-  },
-  faiss: {
-    project: "Faiss",
-    authors: "Meta Platforms, Inc. and the Faiss contributors",
-    relationship: "port",
-  },
-  fastapi: {
-    project: "FastAPI",
-    authors: "Sebastián Ramírez and the FastAPI contributors",
-    relationship: "port",
-  },
-  ferroui: {
-    project: "FerroUI",
-    authors: "Wiesław Šoltés and the FerroUI contributors",
-    relationship: "port",
-  },
-  gguf: {
-    project: "GGUF",
-    authors: "Georgi Gerganov and the ggml contributors",
-    relationship: "port",
-  },
-  flash_attn: {
-    project: "FlashAttention",
-    authors: "contributors of flash-attention (Dao-AILab)",
-    relationship: "port",
-  },
-  jinja2: {
-    project: "Jinja",
-    authors: "the Pallets team and the Jinja contributors",
-    relationship: "port",
-  },
-  math: {
-    project: "Mathlib",
-    authors:
-      "Zhouhang Zhou, Bolton Bailey, James Arthur, Rémy Degenne, Adomas Baliuka, Gaëtan Serré, Chris Hughes, Joseph Myers and the Mathlib contributors",
-    relationship: "port",
-  },
-  micrograd: {
-    project: "micrograd",
-    authors: "Andrej Karpathy",
-    relationship: "port",
-  },
-  numpy: {
-    project: "NumPy",
-    authors: "contributors of NumPy",
-    relationship: "port",
-  },
-  pydantic_ai: {
-    project: "pydantic-ai",
-    authors:
-      "Pydantic Services Inc. and the pydantic-ai contributors (Douwe Maan, David Sanchez, Aditya Vardhan, David Montague, Marcelo Trylesinski, Alex Hall, Samuel Colvin, and others)",
-    licenseUrl: "https://github.com/pydantic/pydantic-ai/blob/v2.46.0/LICENSE",
-    relationship: "port",
-  },
-  re: {
-    project: "CPython re",
-    authors: "contributors of CPython, and the Unicode Consortium (derived tables)",
-    relationship: "port",
-  },
-  rouge_score: {
-    project: "rouge-score",
-    authors: "The Google Research Authors, and the NLTK contributors",
-    relationship: "port",
-  },
-  sacrebleu: {
-    project: "SacreBLEU",
-    authors: "contributors of SacreBLEU",
-    relationship: "port",
-  },
-  safetensors: {
-    project: "safetensors",
-    authors: "contributors of safetensors (Hugging Face)",
-    relationship: "port",
-  },
-  scipy: {
-    project: "SciPy (special functions)",
-    authors:
-      "the SciPy developers; retained numerical kernels by Stephen L. Moshier (Cephes) and John Maddock (Boost)",
-    relationship: "port",
-  },
-  signal_flow: {
-    project: "Osprey (signal-flow editor)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
-  sklearn: {
-    project: "scikit-learn",
-    authors: "contributors of scikit-learn",
-    relationship: "port",
-  },
-  testing: {
-    project: "NumPy (closeness comparison)",
-    authors: "contributors of NumPy",
-    relationship: "inspired by",
-  },
-  tiktoken: {
-    project: "tiktoken",
-    authors: "OpenAI and the tiktoken contributors, and the Unicode Consortium (derived tables)",
-    relationship: "port",
-  },
-  tokenizers: {
-    project: "tokenizers",
-    authors:
-      "contributors of Hugging Face tokenizers, and the Unicode Consortium (derived tables)",
-    relationship: "port",
-  },
-  torch: {
-    project: "PyTorch",
-    authors: "contributors of PyTorch",
-    relationship: "port",
-  },
-  transformers: {
-    project: "Transformers",
-    authors: "contributors of Hugging Face Transformers",
-    relationship: "port",
-  },
-  xdsl: {
-    project: "xDSL",
-    authors: "contributors of xDSL",
-    relationship: "port",
-  },
-  graphics: {
-    project: "Osprey (typed scene library)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
-  fs: {
-    project: "Osprey (directory walking and paths)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
-  ir_lean: {
-    project: "Osprey (LLVM IR to Lean translator)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
-  json: {
-    project: "Osprey (JSON codec)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
-  uitest: {
-    project: "Osprey (UI test library)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
-  vscode: {
-    project: "Osprey (VS Code editor SDK)",
-    authors: "NIMBLESITE PTY LTD, Australia",
-    relationship: "original",
-  },
+  ...Object.fromEntries(
+    ["flutter", "flutter_test", "go_router", "url_launcher", "window_size"].map((id) => [
+      id,
+      { project: id === "flutter" ? "Flutter" : id, name: `@osprey/${id}`, relationship: "port" },
+    ])
+  ),
+  ...Object.fromEntries(
+    PORTED_PACKAGES.map(([id, project, authors, relationship = "port", licenseUrl]) => [
+      id,
+      { project, authors, relationship, ...(licenseUrl ? { licenseUrl } : {}) },
+    ])
+  ),
+  ...Object.fromEntries(
+    ORIGINAL_PACKAGES.map(([id, project]) => [
+      id,
+      { project, authors: NIMBLESITE, relationship: "original" },
+    ])
+  ),
 };
 
 const packageLink = (id) => `${REPO}/tree/main/src/osprey/packages/${id}`;
@@ -196,7 +86,6 @@ function buildPackages(audit) {
     const authors = info?.authors ?? upstream?.notice_attribution?.join(", ");
     if (!info || !authors) throw new Error(`credits.mjs: name the authors of src/osprey/packages/${id}`);
     const reference = entry.references?.[0];
-    const ospreyUrl = packageLink(id);
     return {
       id,
       name: info.name ?? `@osprey/${id.replaceAll("_", "-")}`,
@@ -207,7 +96,7 @@ function buildPackages(audit) {
       // Only a licence text we can point at gets a link: this column is the
       // Osprey package's licence, and must not read as the upstream's.
       licenseUrl: info.licenseUrl ?? upstream?.source ?? null,
-      ospreyUrl,
+      ospreyUrl: packageLink(id),
       relationship: info.relationship,
     };
   });
@@ -217,95 +106,25 @@ function buildPackages(audit) {
 // entry. Facts come from the repository's README/NOTICE records or the named
 // upstream project; see each item's `basis` for where the attribution lives.
 const APPS = [
-  {
-    name: "Classifier",
-    project: "micrograd demo notebook",
-    projectUrl: "https://github.com/karpathy/micrograd",
-    authors: "Andrej Karpathy",
-    license: "MIT",
-    licenseUrl: "https://github.com/karpathy/micrograd",
-    ospreyUrl: `${REPO}/tree/main/src/osprey/examples/python/ports/classifier`,
-    relationship: "port",
-    basis: "src/osprey/examples/python/ports/NOTICE.md",
-  },
-  {
-    name: "Vector search",
-    project: "FAISS flat-index tutorial",
-    projectUrl: "https://github.com/facebookresearch/faiss",
-    authors: "Meta Platforms, Inc. and affiliates",
-    license: "MIT",
-    licenseUrl: "https://github.com/facebookresearch/faiss",
-    ospreyUrl: `${REPO}/tree/main/src/osprey/examples/python/ports/vector-search`,
-    relationship: "port",
-    basis: "src/osprey/examples/python/ports/NOTICE.md",
-  },
-  {
-    name: "Text evaluation",
-    project: "Google Research ROUGE application",
-    projectUrl: "https://github.com/google-research/google-research/tree/master/rouge",
-    authors: "The Google Research Authors",
-    license: "Apache-2.0",
-    licenseUrl: "https://github.com/google-research/google-research/tree/master/rouge",
-    ospreyUrl: `${REPO}/tree/main/src/osprey/examples/python/ports/text-evaluation`,
-    relationship: "port",
-    basis: "src/osprey/examples/python/ports/NOTICE.md",
-  },
-  {
-    name: "Painting",
-    project: "GPUI painting example",
-    projectUrl: "https://github.com/zed-industries/zed/tree/main/crates/gpui",
-    authors: "contributors of GPUI (Zed Industries)",
-    license: "Apache-2.0",
-    licenseUrl: "https://github.com/zed-industries/zed/tree/main/crates/gpui",
-    ospreyUrl: `https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/gpui/painting`,
-    relationship: "port",
-    basis: "src/osprey/examples/gpui/painting/README.md",
-  },
-  {
-    name: "GPUI host",
-    project: "GPUI (gpui.rs)",
-    projectUrl: "https://github.com/zed-industries/zed/tree/main/crates/gpui",
-    authors: "contributors of GPUI (Zed Industries)",
-    license: "Apache-2.0",
-    licenseUrl: "https://github.com/zed-industries/zed/tree/main/crates/gpui",
-    ospreyUrl: `https://github.com/Nimblesite/osprey-native/tree/main/src/toolchain/hosts/gpui`,
-    relationship: "binding",
-    basis: "src/toolchain/hosts/gpui/README.md",
-  },
-  {
-    name: "GPT-2",
-    project: "GPT-2 (124M)",
-    projectUrl: "https://huggingface.co/openai-community/gpt2",
-    authors: "OpenAI",
-    license: "MIT",
-    licenseUrl: "https://huggingface.co/openai-community/gpt2",
-    ospreyUrl: `${REPO}/tree/main/src/osprey/examples/llms/gpt2`,
-    relationship: "port",
-    basis: "src/osprey/examples/llms/gpt2/README.md",
-  },
-  {
-    name: "Mathlib port and Proof Workbench",
-    project: "Lean 4 and Mathlib",
-    projectUrl: "https://github.com/leanprover/lean4",
-    authors: "the Lean and Mathlib developers",
-    license: "Apache-2.0",
-    licenseUrl: "https://github.com/leanprover/lean4",
-    ospreyUrl: `${REPO}/tree/main/src/osprey/examples/proof`,
-    relationship: "port",
-    basis: "src/toolchain/website/src/docs/proofs/index.md",
-  },
-  {
-    name: "Local coding model",
-    project: "Qwen/Qwen3.8-27B",
-    projectUrl: "https://huggingface.co/Qwen/Qwen3.8-27B",
-    authors: "contributors of Qwen3.8-27B",
-    license: "Apache-2.0",
-    licenseUrl: "https://huggingface.co/Qwen/Qwen3.8-27B",
-    ospreyUrl: `${REPO}/blob/main/docs/plans/local-coding-model-and-agent.md`,
-    relationship: "port (planned)",
-    basis: "docs/plans/local-coding-model-and-agent.md",
-  },
-];
+  ["Classifier", "micrograd demo notebook", "https://github.com/karpathy/micrograd", "Andrej Karpathy", "MIT", `${REPO}/tree/main/src/osprey/examples/python/ports/classifier`, "src/osprey/examples/python/ports/NOTICE.md"],
+  ["Vector search", "FAISS flat-index tutorial", "https://github.com/facebookresearch/faiss", "Meta Platforms, Inc. and affiliates", "MIT", `${REPO}/tree/main/src/osprey/examples/python/ports/vector-search`, "src/osprey/examples/python/ports/NOTICE.md"],
+  ["Text evaluation", "Google Research ROUGE application", "https://github.com/google-research/google-research/tree/master/rouge", "The Google Research Authors", "Apache-2.0", `${REPO}/tree/main/src/osprey/examples/python/ports/text-evaluation`, "src/osprey/examples/python/ports/NOTICE.md"],
+  ["Painting", "GPUI painting example", "https://github.com/zed-industries/zed/tree/main/crates/gpui", "contributors of GPUI (Zed Industries)", "Apache-2.0", `${NATIVE_REPO}/tree/main/src/osprey/examples/gpui/painting`, "src/osprey/examples/gpui/painting/README.md"],
+  ["GPUI host", "GPUI (gpui.rs)", "https://github.com/zed-industries/zed/tree/main/crates/gpui", "contributors of GPUI (Zed Industries)", "Apache-2.0", `${NATIVE_REPO}/tree/main/src/toolchain/hosts/gpui`, "src/toolchain/hosts/gpui/README.md", "binding"],
+  ["GPT-2", "GPT-2 (124M)", "https://huggingface.co/openai-community/gpt2", "OpenAI", "MIT", `${REPO}/tree/main/src/osprey/examples/llms/gpt2`, "src/osprey/examples/llms/gpt2/README.md"],
+  ["Mathlib port and Proof Workbench", "Lean 4 and Mathlib", "https://github.com/leanprover/lean4", "the Lean and Mathlib developers", "Apache-2.0", `${REPO}/tree/main/src/osprey/examples/proof`, "src/toolchain/website/src/docs/proofs/index.md"],
+  ["Local coding model", "Qwen/Qwen3.8-27B", "https://huggingface.co/Qwen/Qwen3.8-27B", "contributors of Qwen3.8-27B", "Apache-2.0", `${REPO}/blob/main/docs/plans/local-coding-model-and-agent.md`, "docs/plans/local-coding-model-and-agent.md", "port (planned)"],
+].map(([name, project, projectUrl, authors, license, ospreyUrl, basis, relationship = "port"]) => ({
+  name,
+  project,
+  projectUrl,
+  authors,
+  license,
+  licenseUrl: projectUrl,
+  ospreyUrl,
+  relationship,
+  basis,
+}));
 
 export default function () {
   const audit = JSON.parse(readFileSync(AUDIT, "utf8"));

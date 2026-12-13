@@ -7,6 +7,8 @@ tags: ["blog", "collections", "data-structures", "functional-programming", "lang
 author: "Christian Findlay"
 readingTime: 8
 image: /assets/images/blog/persistent-collections.png
+imageWebp: /assets/images/blog/persistent-collections.webp
+imageAlt: "Glowing cyan 32-way branching trie where a new branch forks off while previous branches stay intact, illustrating immutable structural sharing."
 ---
 
 Osprey now has first-class persistent collections. **`List<T>` and `Map<K, V>` are immutable**, but "modifying" them is cheap because the runtime shares structure between versions. This post walks through what landed, how it works under the hood, and which papers we leaned on.
@@ -41,6 +43,8 @@ let merged = m + m1 // right-biased union via mapMerge
 ```
 
 The `+` operator dispatches on the inferred type — list operands route to `osprey_list_concat`, map operands to `osprey_map_merge`, and integer/string operands stay on the existing fast paths.
+
+{% figure "/assets/images/blog/persistent-collections-sharing-playground.png", "Osprey Playground running persistent List and Map operations, printing lengths 2 3 3 for lists, 2 3 1 for maps, and joined/merged totals without mutating the original values.", "Live Playground run confirming that appending to List or updating Map leaves every earlier version intact." %}
 
 ## Why structural sharing matters
 
@@ -82,6 +86,8 @@ Every behaviour above is locked in by tests at two levels:
 
 - **End-to-end Osprey programs**: 12 `.osp` files in [`src/osprey/tests/core/collections/`](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests/core/collections). Each one actually runs through the JIT and its `stdout` is byte-compared against a checked-in `.expectedoutput`. Any regression in length, value, iteration order or persistence breaks the build.
 
+{% figure "/assets/images/blog/persistent-collections-tests-terminal.png", "Terminal running Osprey native collection tests list_map_filter_sort.test.osp and list_basics.test.osp with every assertion passing.", "Native execution of Osprey's core collection suites verifying map, filter, stable sorting, and persistent list invariants." %}
+
 ## What's deferred
 
 A few items were explicitly deferred at the time of this release:
@@ -91,6 +97,8 @@ A few items were explicitly deferred at the time of this release:
 - **Bare `contains` / `get` / `reverse` / `indexOf`** without a `list`/`map` prefix. `length` and `isEmpty` already collapse: they dispatch on the receiver's runtime layout, so one spelling covers strings, lists and maps. The rest need overload resolution keyed on the first argument, which the one-scheme-per-name type environment cannot express yet.
 
 > **Edit (6 November 2026):** Things went differently from this post. List pipelines did not join stream fusion: fusion applies to `range` pipelines, and a `List` stays a materialised type. The deferred `[head, ...tail]` patterns shipped ([spec 0007](/spec/0007-patternmatching/)), and the Python flavor has list comprehensions. The collection tests compile to native binaries; Osprey has no JIT.
+
+{% figure "/assets/images/blog/persistent-collections-pattern-match-playground.png", "Osprey Playground matching [head, ...tail] recursively on an immutable list and an appended snapshot, printing history sum 100 and snapshot sum 150.", "Shipped [head, ...tail] pattern matching running over immutable list snapshots in the Osprey Playground." %}
 
 *Update:* the collections plan has since been retired. The grammar-dependent
 items above are still open, but the bare `contains` / `get` / `reverse` /
@@ -107,3 +115,5 @@ brew install nimblesite/tap/osprey
 ```
 
 …and the [playground](/playground/) supports the new builtins too. Build something stateful — a route table, an event log, an undo stack — and see how the persistent semantics change the shape of the code.
+
+{% figure "/assets/images/blog/wasm-data-studio-live.png", "Osprey Data Studio running compiled WebAssembly in the browser alongside SQLite, showing seeded order records and verified revenue totals.", "Persistent collections and data queries compiled to WebAssembly in the live Osprey Data Studio (/wasm/)." %}

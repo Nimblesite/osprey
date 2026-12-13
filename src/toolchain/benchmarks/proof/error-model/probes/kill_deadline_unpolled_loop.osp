@@ -1,0 +1,29 @@
+// [ERR-DEADLINE] A timed worker running `div` code must stop at its deadline:
+// FiberDeadline.lean assumes a poll at every `div` back edge and call, and
+// ServerDeadline.lean's bounded await rests on it. Today the self-tail loop in
+// `spin` lowers to `br label %L0` with no poll, so the first await never returns
+// (the run times out). Expected once polls and the sealed deadline abort land:
+// the cleanup runs, both spins time out, and the nested handler still answers.
+// [PROBE-EXPECT] run: cleanup ran after the deadline\ntimed out timed out 42
+effect Tally { bump: fn(int) -> int }
+
+fn spin(n) -> int = spin(wrapAdd(n, 1))
+fn cleanedSpin(n) = {
+    try {
+        spin(n)
+    } finally {
+        print("cleanup ran after the deadline")
+    }
+}
+fn counted(start) = {
+    handle Tally { bump n => wrapAdd(n, 1) }
+    perform Tally.bump(start)
+}
+fn outcome(result) = match result {
+    Success { value: _ } => "finished"
+    Error { message: DeadlineExceeded } => "timed out"
+}
+let spun = outcome(await(spawn(deadline: 20) cleanedSpin(0)))
+let bare = outcome(await(spawn(deadline: 20) spin(0)))
+let tallied = await(spawn(deadline: 1000) counted(41)) ?: 0
+print("${spun} ${bare} ${tallied}")

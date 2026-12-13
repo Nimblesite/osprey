@@ -23,7 +23,7 @@ fn jsonEncode(json) = __jsonEncode(json)
 
 /// Decode one complete document with the same strict grammar as `jsonParse`:
 /// nesting past 128 levels, a repeated member name, an integer outside 64
-/// bits or a float outside the finite range is an Error, never a guess.
+/// bits or a float outside the finite range is a Error, never a guess.
 fn jsonDecode(text) = __jsonDecoded(__jsonDecodeOpen(text))
 
 /// Decode Python JSON: last-wins keys, first insertion order, NaN and infinities.
@@ -43,7 +43,7 @@ fn jsonField(value, name) = match value {
 fn jsonIndex(value, index) = match value {
     JsonArray(items) => match listGet(items, index) {
         Success { value } => Success { value: value }
-        Error => Error { message: "jsonIndex: no element ${index}" }
+        Error { message: _ } => Error { message: "jsonIndex: no element ${index}" }
     }
     _ => Error { message: "jsonIndex: not an array" }
 }
@@ -77,13 +77,13 @@ fn jsonBool(value) = match value {
 // `jsonEncode` replaces that one alone, and `jsonQuote` keeps working.
 fn __jsonEncode(json) = match __jsonWriterOpen() {
     Success { value } => __jsonFinish(value, json)
-    Error { message } => Error { message: message }
+    Error { message: error } => Error { message: error }
 }
 
 /// The root of an opened document, released once read; an open failure as is.
 fn __jsonDecoded(opened) = match opened {
-    Success { value } => __jsonRelease(value, __jsonNode(value, 0))
-    Error { message } => Error { message: message }
+    Success { value } => __jsonRelease(value, __jsonNode(value, 0, 0))
+    Error { message: error } => Error { message: error }
 }
 
 fn __jsonFinish(writer, value) = {
@@ -120,22 +120,29 @@ fn __jsonWriteMember(writer, member) = match member {
 }
 
 fn __jsonRelease(document, json) = match __jsonDecodeClose(document) {
-    Error { message } => Error { message: message }
-    _ => Success { value: json }
+    Error { message: error } => Error { message: error }
+    Success { value: _ } => Success { value: json }
 }
 
 // One value of an open document, by slot; the root is slot 0. Each value
 // costs one or two runtime questions, and a container's children are the
 // slot range [first, end), so the walk does no arithmetic of its own.
-fn __jsonNode(document, slot) = match __jsonNodeKind(document, slot) {
-    0 => JsonNull
-    1 => JsonBool(false)
-    2 => JsonBool(true)
-    3 => JsonInt(__jsonNodeInt(document, slot))
-    4 => JsonFloat(__jsonNodeFloat(document, slot))
-    5 => JsonString(__jsonNodeText(document, slot))
-    6 => JsonArray(__jsonChildren(document, slot) |> map(fn(child) => __jsonNode(document, child)) |> toList)
-    _ => JsonObject(__jsonChildren(document, slot) |> map(fn(child) => JsonMember(__jsonNodeKey(document, child), __jsonNode(document, child))) |> toList)
+// The walk carries its depth so its termination is provable: the decoder refuses
+// nesting past 128 levels (JSON_MAX_DEPTH, json_internal.h), so every node it
+// returns sits at depth 128 or less and the `false` arm is never reached. A
+// callback handed to C may decode JSON only because this walk is total [ERR-FIBER].
+fn __jsonNode(document, slot, depth) = match depth < 129 {
+    true => match __jsonNodeKind(document, slot) {
+        0 => JsonNull
+        1 => JsonBool(false)
+        2 => JsonBool(true)
+        3 => JsonInt(__jsonNodeInt(document, slot))
+        4 => JsonFloat(__jsonNodeFloat(document, slot))
+        5 => JsonString(__jsonNodeText(document, slot))
+        6 => JsonArray(__jsonChildren(document, slot) |> map(fn(child) => __jsonNode(document, child, satAdd(depth, 1))) |> toList)
+        _ => JsonObject(__jsonChildren(document, slot) |> map(fn(child) => JsonMember(__jsonNodeKey(document, child), __jsonNode(document, child, satAdd(depth, 1)))) |> toList)
+    }
+    false => JsonNull
 }
 
 fn __jsonChildren(document, slot) = range(__jsonNodeFirst(document, slot), __jsonNodeEnd(document, slot))
@@ -152,7 +159,7 @@ fn __jsonFirstNamed(members, name, found, index) = match found < 0 {
 
 fn __jsonNamedAt(members, name, index) = match listGet(members, index) {
     Success { value } => __jsonIndexIfNamed(value, name, index)
-    Error => -1
+    Error { message: _ } => -1
 }
 
 fn __jsonIndexIfNamed(member, name, index) = match member {
@@ -164,7 +171,7 @@ fn __jsonIndexIfNamed(member, name, index) = match member {
 
 fn __jsonMemberAt(members, found, name) = match listGet(members, found) {
     Success { value } => __jsonMemberValue(value)
-    Error => Error { message: "jsonField: no member ${name}" }
+    Error { message: _ } => Error { message: "jsonField: no member ${name}" }
 }
 
 fn __jsonMemberValue(member) = match member {

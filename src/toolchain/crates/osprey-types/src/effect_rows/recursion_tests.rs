@@ -38,3 +38,14 @@ fn mutual_recursion_marks_the_whole_cycle_but_not_its_callers() {
     let expected = ["even", "middle", "odd"].map(str::to_owned);
     assert_eq!(cycles, BTreeSet::from(expected));
 }
+
+#[test]
+fn dotted_calls_close_cycles_like_direct_ones() {
+    let cycles = cycles_by_name(
+        "fn spin(n: int) -> int = n.spin()\n\
+         fn ping(n: int) -> int = n.pong()\nfn pong(n: int) -> int = ping(n)\n\
+         fn once(n: int) -> int = n.leaf()\nfn leaf(n: int) -> int = n\n",
+    );
+    let expected = ["ping", "pong", "spin"].map(str::to_owned);
+    assert_eq!(cycles, BTreeSet::from(expected));
+}

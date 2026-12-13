@@ -42,3 +42,179 @@ let made = build(3)
 print("${length(made)} ${joined(made)}")
 let got = swapped("x")
 print("${got} ${length(got)} ${joined(got)} ${swapped("")}")
+
+/// A `match` over the cell borrows its current value, and a call in an arm can
+/// reach the handler that replaces and frees it. The arm's bindings and list
+/// view must outlive that: ARC and ownership printed freed heap memory (OF-05).
+effect Reset {
+    reset: fn() -> Unit
+}
+
+type Holder = Held { text: string } | Empty
+
+fn churn(n, prefix) = match n > 0 {
+    false => []
+    true => listAppend(churn(wrapSub(n, 1), prefix), prefix + toString(n))
+}
+fn resetThrough() = perform Reset.reset()
+fn reset(direct) = match direct {
+    true => perform Reset.reset()
+    false => resetThrough()
+}
+fn poisoned() = listLength(churn(40, "POISON_"))
+
+fn tailAfterReset(direct) = {
+    mut xs = churn(40, "ORIGINAL_")
+    handle Reset { reset => { xs = churn(2, "NEW_") } }
+    match xs {
+        [_, ...tail] => {
+            reset(direct)
+            let spent = poisoned()
+            "${listGet(tail, 0) ?: "miss"}|${listGet(tail, 20) ?: "miss"}|${listGet(tail, 38) ?: "miss"}|${listLength(xs)}|${spent}"
+        }
+        _ => "empty"
+    }
+}
+
+fn headAfterReset() = {
+    mut xs = churn(3, "FIRST_")
+    handle Reset { reset => { xs = [] } }
+    match xs {
+        [head, ..._] => {
+            resetThrough()
+            let spent = poisoned()
+            "${head}|${listLength(xs)}|${spent}"
+        }
+        _ => "empty"
+    }
+}
+
+fn heldAfterReset() = {
+    mut held = Held { text: "ORIGINAL_${toString(12345)}" }
+    handle Reset { reset => { held = Empty } }
+    match held {
+        Held { text } => {
+            resetThrough()
+            let spent = poisoned()
+            "${text}|${spent}"
+        }
+        Empty => "empty"
+    }
+}
+
+fn viewThenReset(ys) = match ys {
+    [_, ...tail] => {
+        resetThrough()
+        let spent = poisoned()
+        "${listGet(tail, 20) ?: "miss"}|${listGet(tail, 38) ?: "miss"}|${spent}"
+    }
+    _ => "empty"
+}
+
+fn passedThenReset() = {
+    mut xs = churn(40, "PASSED_")
+    handle Reset { reset => { xs = churn(2, "NEW_") } }
+    viewThenReset(xs)
+}
+
+type InnerBox = { items: List<string>, label: string }
+type OuterBox = { nested: InnerBox, items: List<string>, label: string, entries: Map<string, string> }
+
+fn makeOuterBox(prefix, n) = OuterBox {
+    nested: InnerBox { items: churn(n, prefix), label: prefix + "NEST" },
+    items: churn(n, prefix),
+    label: prefix + "LBL",
+    entries: mapSet(Map(), "k", prefix + "MAP")
+}
+
+fn readFieldAfterReset(ys) = {
+    resetThrough()
+    let spent = poisoned()
+    "${listGet(ys, 0) ?: "miss"}|${listGet(ys, 20) ?: "miss"}|${spent}"
+}
+
+fn resetWithSuffix(suffix) = {
+    resetThrough()
+    let _ = poisoned()
+    suffix
+}
+
+fn fieldProjectionsAfterReset() = {
+    mut round = 0
+    mut b = makeOuterBox("FLD_", 40)
+    handle Reset {
+        reset => {
+            round = wrapAdd(round, 1)
+            b = makeOuterBox("P${toString(round)}_", 40)
+        }
+    }
+    let matchedTail = match b.items {
+        [_, ...tail] => {
+            resetThrough()
+            let _ = poisoned()
+            "${listGet(tail, 0) ?: "miss"}|${listGet(tail, 20) ?: "miss"}"
+        }
+        _ => "empty"
+    }
+    let matchedNested = match b.nested.items {
+        [head, ..._] => {
+            resetThrough()
+            let _ = poisoned()
+            head
+        }
+        _ => "empty"
+    }
+    let matchedListGet = match listGet(b.items, 0) {
+        Success { value: s } => {
+            resetThrough()
+            let _ = poisoned()
+            s
+        }
+        Error { message: _ } => "miss"
+    }
+    let matchedMapGet = match mapGet(b.entries, "k") {
+        Success { value: s } => {
+            resetThrough()
+            let _ = poisoned()
+            s
+        }
+        Error { message: _ } => "miss"
+    }
+    "${matchedTail} ${matchedNested} ${matchedListGet} ${matchedMapGet}"
+}
+
+fn fieldCallsAndOperatorsAfterReset() = {
+    mut round = 0
+    mut b = makeOuterBox("ARG_", 40)
+    handle Reset {
+        reset => {
+            round = wrapAdd(round, 1)
+            b = makeOuterBox("R${toString(round)}_", 40)
+        }
+    }
+    let direct = readFieldAfterReset(b.items)
+    let piped = b.items |> readFieldAfterReset
+    let cb = readFieldAfterReset
+    let indirect = cb(b.items)
+    let joined = b.label + resetWithSuffix("_END")
+    let interp = "${b.label}:${resetWithSuffix("OK")}"
+    let cap = "CAP_" + toString(77)
+    mut runFn = fn() => {
+        resetThrough()
+        let _ = poisoned()
+        cap
+    }
+    let selfClosure = {
+        handle Reset { reset => { runFn = fn() => "REPLACED" } }
+        runFn()
+    }
+    "${direct} ${piped} ${indirect} ${joined} ${interp} ${selfClosure}"
+}
+
+mut globalBox = makeOuterBox("GLOB_", 40)
+fn globalBoxAfterReset() = {
+    handle Reset { reset => { globalBox = makeOuterBox("GNEW_", 2) } }
+    readFieldAfterReset(globalBox.items)
+}
+
+print("${tailAfterReset(true)} ${tailAfterReset(false)} ${headAfterReset()} ${heldAfterReset()} ${passedThenReset()}\n${fieldProjectionsAfterReset()}\n${fieldCallsAndOperatorsAfterReset()} ${globalBoxAfterReset()}")

@@ -9,9 +9,9 @@ isEven(7) = false
 intDiv(25,2) = 12, intDiv(100,7) = 14
 intDiv(5,0): division by zero
 checked add=Success(5), sub=Success(-1), mul=Success(42)
-checked overflow add=Error(integer overflow)
-checked overflow sub=Error(integer overflow)
-checked overflow mul=Error(integer overflow)
+checked overflow add=Error({ kind: Overflow })
+checked overflow sub=Error({ kind: Overflow })
+checked overflow mul=Error({ kind: Overflow })
 abs(-5000000000) = 5000000000
 abs(INT64_MIN) = integer overflow
 intDiv(INT64_MIN,-1): integer overflow
@@ -25,7 +25,7 @@ complex    = 18
 Error: Cannot divide 15 by 0!
 20 / 4 = 5
 classify Zero / One / Many
-random>=0 yes, randomBelow(100) in-range, randomBelow(0) rejected, stdin=[]
+random>=0 yes, randomBelow(100) in-range, randomBelow(0) rejected, stdin=[none]
 === Math Showcase Complete ===
 ok 1 - math showcase produces checked deterministic state
 1..1

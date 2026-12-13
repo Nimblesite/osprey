@@ -153,11 +153,11 @@ static void t_instances_are_independent_capabilities(void) {
 
 static void t_finally_mask_and_instances(void) {
   t_owner_frames_preserve_returned_frames_and_clear_abandoned_slots();
-  CHECK(osp_death_signal(death_owner_frame_underflow) == SIGABRT);
+  CHECK(osp_death_exit(death_owner_frame_underflow) == OSP_DEATH_EXITED + 1);
   t_finally_runs_outside_its_activation();
   t_finally_unwinds_inner_to_outer();
   t_finally_reentrant_unwind_runs_each_once();
-  CHECK(osp_death_signal(death_finish_without_a_finalizer) == SIGABRT);
+  CHECK(osp_death_exit(death_finish_without_a_finalizer) == OSP_DEATH_EXITED + 1);
   t_mask_skips_one_activation();
   t_instances_are_independent_capabilities();
 }

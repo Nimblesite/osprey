@@ -16,6 +16,7 @@
 mod builtin;
 
 use crate::builder::{Codegen, FnSig, ParamSig};
+use crate::effects::FnAbortAbi;
 use crate::error::{CodegenError, Result};
 use crate::iter::{callback_of, nth, Callback};
 use crate::llty::{LType, Value};
@@ -84,6 +85,7 @@ pub(crate) struct Extracted {
     /// The kernel's device form, or why it has none [GPU-BACKEND-DEVICE].
     pub(crate) device:
         std::result::Result<crate::gpu_device::DeviceBody, crate::gpu_device::DeviceFailure>,
+    abort_abi: FnAbortAbi,
 }
 
 /// The `LType` of the kernel's element parameter at `slot`, when a concrete
@@ -341,7 +343,7 @@ fn emit(cg: &mut Codegen, k: &Lifting<'_>, params: Vec<ParamSig>) -> Result<Call
     let symbol = format!("{KERNEL_PREFIX}{}", cg.next_kernel_id());
     let uniforms: Vec<Value> = k.caps.iter().map(|c| c.val.clone()).collect();
     let slots: Vec<LType> = params.iter().map(|p| p.ty).collect();
-    let value = define(cg, k, &symbol, &params)?;
+    let (value, abort_abi) = define(cg, k, &symbol, &params)?;
     let device = crate::gpu_device::compile(cg, k.parameters, k.body, &slots, k.caps, value.ty);
     let sig = (
         params,
@@ -358,6 +360,7 @@ fn emit(cg: &mut Codegen, k: &Lifting<'_>, params: Vec<ParamSig>) -> Result<Call
         uniforms,
         sig,
         device,
+        abort_abi,
     }))
 }
 
@@ -366,7 +369,12 @@ fn emit(cg: &mut Codegen, k: &Lifting<'_>, params: Vec<ParamSig>) -> Result<Call
 /// discipline, which emits the `ret`. The body is always in VALUE position —
 /// it is what the function returns — whatever the enclosing statement was
 /// doing with the loop.
-fn define(cg: &mut Codegen, k: &Lifting<'_>, symbol: &str, params: &[ParamSig]) -> Result<Value> {
+fn define(
+    cg: &mut Codegen,
+    k: &Lifting<'_>,
+    symbol: &str,
+    params: &[ParamSig],
+) -> Result<(Value, FnAbortAbi)> {
     let saved = cg.enter_nested_fn();
     crate::closure::begin_source(cg, symbol, k.position);
     let plist = declare(cg, k, params);
@@ -374,11 +382,24 @@ fn define(cg: &mut Codegen, k: &Lifting<'_>, symbol: &str, params: &[ParamSig]) 
     let ret = emitted
         .as_ref()
         .map_or_else(|_| LType::I64.to_string(), Value::llvm_ty);
+    let abi = kernel_abort_abi(cg);
     // Restore the enclosing function BEFORE propagating, so a failed body never
     // leaves the host's emission state clobbered ([`crate::closure`] does the
     // same).
     cg.exit_nested_fn(saved, &ret, symbol, &plist);
-    emitted
+    Ok((emitted?, abi))
+}
+
+fn kernel_abort_abi(cg: &mut Codegen) -> FnAbortAbi {
+    if crate::effects::is_wasm(cg) {
+        if cg.abort.used_abort_exit {
+            return FnAbortAbi::WasmGlobal;
+        }
+    } else if cg.abort.source == crate::effects::AbortCtxSource::LocalAlloca {
+        cg.abort.source = crate::effects::AbortCtxSource::Param;
+        return FnAbortAbi::CtxParam;
+    }
+    FnAbortAbi::None
 }
 
 /// The lifted function's parameter list — uniforms first, then the element
@@ -419,7 +440,14 @@ pub(crate) fn extracted_call(
     kernel: &Extracted,
     args: Vec<Value>,
 ) -> Result<Value> {
-    crate::closure::call_symbol(cg, &kernel.symbol, &kernel.sig, &kernel.uniforms, args)
+    crate::closure::call_symbol_abi(
+        cg,
+        &kernel.symbol,
+        &kernel.sig,
+        &kernel.uniforms,
+        args,
+        kernel.abort_abi,
+    )
 }
 
 #[cfg(test)]

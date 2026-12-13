@@ -4,7 +4,7 @@ title: "Operators"
 description: "Reference for arithmetic, comparison and pipeline operators in Osprey"
 ---
 
-Arithmetic, comparison and pipeline operators are listed below. Boolean `&&`, `||` and `!` are covered by [boolean operations](/spec/0009-booleanoperations/#operators-bool-short-circuit); Result fallback `?:` is covered by [Result preservation](/spec/0004-typesystem/#result-preservation).
+Arithmetic, comparison and pipeline operators are listed below. Boolean `&&`, `||` and `!` are covered by [boolean operations](/spec/0009-booleanoperations/#operators-bool-short-circuit); Result fallback `?:` is covered by [`Result<T, E>`](/spec/0004-typesystem/#resultt-e--err-result).
 
 ## [!=](not-equal/) - Inequality
 

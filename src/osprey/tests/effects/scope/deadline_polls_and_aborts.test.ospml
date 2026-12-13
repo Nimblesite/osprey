@@ -1,0 +1,115 @@
+// Timed fibers poll at `div` loop back-edges, recursive calls, and blocking
+// primitives (`recv`, `send`, `select`, `await`): expiry runs pending `finally`
+// clauses, bypasses inner `try`, never enters a `select` timeout arm or reads
+// an expired raw value, and releases all managed allocations [ERR-DEADLINE].
+
+effect Note
+    log : string => Unit
+
+spinManaged : (int, string) -> string
+spinManaged (n, acc) =
+    next = if n % 16 == 0 => "tick_${n}" else acc
+    spinManaged (wrapAdd (n, 1), next)
+
+workStep n = fold (range (0, 4000), n, \(a, k) => wrapAdd (a, k))
+ping n = pong (workStep n)
+pong n = ping (workStep n)
+
+checkedSpin n = match n == -1
+    true => 0
+    _ => 1 + checkedSpin (n + 1)
+
+expiredTag : (Result (Result string ArithFault) DeadlineExceeded, string) -> string
+expiredTag (res, label) = match res
+    Success(value = _) => "UNEXPECTED_${label}"
+    Error(message = DeadlineExceeded) => "${label}_ok"
+
+test "timed div self-TCO, mutual recursion, and checked-add TCO run finally and release managed state" (\() =>
+    mut trace = ""
+    handle Note
+        log s =>
+            trace := "${trace}${s};"
+    aFiber = spawn (deadline: 15)
+        try
+            s = spinManaged (0, "seed")
+            "bad:${s}"
+        finally
+            perform Note.log "tco"
+    a = expiredTag (await (aFiber), "tco")
+    bFiber = spawn (deadline: 15)
+        try
+            toString (ping 0)
+        finally
+            perform Note.log "mut"
+    b = expiredTag (await (bFiber), "mut")
+    cFiber = spawn (deadline: 15)
+        try
+            toString (checkedSpin 0)
+        finally
+            perform Note.log "chk"
+    c = expiredTag (await (cFiber), "chk")
+    expect "${a}:${b}:${c}|${trace}" "tco_ok:mut_ok:chk_ok|tco;mut;chk;")
+
+runBlockingChecks (chEmpty, chFull) =
+    _ = send chFull "occupied"
+    mut trace = ""
+    handle Note
+        log s =>
+            trace := "${trace}${s};"
+    s1Fiber = spawn (deadline: 15)
+        try
+            s = recv chEmpty
+            "got:${s}"
+        finally
+            perform Note.log "recv"
+    s1 = expiredTag (await (s1Fiber), "recv")
+    s2Fiber = spawn (deadline: 15)
+        try
+            msg = "payload_${42}"
+            _ = send chFull msg
+            "sent"
+        finally
+            perform Note.log "send"
+    s2 = expiredTag (await (s2Fiber), "send")
+    selFiber = spawn (deadline: 15)
+        try
+            select
+                v = recv chEmpty => "got:${v}"
+                timeout 5000 => "BAD_TIMEOUT_ARM"
+        finally
+            perform Note.log "sel"
+    ticker = spawn (deadline: 25) (ping 0)
+    s3 = expiredTag (await selFiber, "sel")
+    _ = await ticker ?: 0
+    r4Fiber = spawn (deadline: 15)
+        m = "unsent_${99}"
+        select
+            v = recv chEmpty => "got:${v}"
+            send chFull m => "sent"
+    r4 = await (r4Fiber)
+    s4 = match r4
+        Success(value = _) => "UNEXPECTED_sel2"
+        Error(message = DeadlineExceeded) => "sel2_ok"
+    slow = spawn (deadline: 500)
+        s = recv chEmpty
+        s
+    r5Fiber = spawn (deadline: 15)
+        inner = await slow
+        match inner
+            Success(value = value) => value
+            Error(message = DeadlineExceeded) => "inner"
+    r5 = await (r5Fiber)
+    s5 = match r5
+        Success(value = _) => "UNEXPECTED_await"
+        Error(message = DeadlineExceeded) => "await_ok"
+    _ = send chEmpty "unblock"
+    _ = await slow ?: ""
+    "${s1}:${s2}:${s3}:${s4}:${s5}|${trace}"
+
+test "timed recv, send, select, and await raise sealed deadline abort without reading null or timeout arm" (\() =>
+    summary = match Channel 1
+        Error(message = _) => "ch_err"
+        Success(value = chEmpty) => match Channel 1
+            Error(message = _) => "ch_err"
+            Success(value = chFull) => runBlockingChecks (chEmpty, chFull)
+    expect summary "recv_ok:send_ok:sel_ok:sel2_ok:await_ok|recv;send;sel;")

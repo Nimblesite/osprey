@@ -133,15 +133,19 @@ impl Lowerer<'_> {
         self.reject_field(node, "type_parameters")?;
         self.reject_field(node, "return_type")?;
         self.scoped(true, |lowerer| {
+            let name = Self::field(node, "name")?;
             let parameters = lowerer.parameters(node)?;
             if parameters.iter().any(|p| p.ty.is_some()) {
                 return lowerer.unsupported(node);
             }
+            let body = lowerer.with_owner(position(name), |lowerer| {
+                lowerer.suite(Self::field(node, "body")?, true)
+            })?;
             Ok(HandlerArm {
-                operation: lowerer.text(Self::field(node, "name")?).into(),
+                operation: lowerer.text(name).into(),
                 params: parameters.into_iter().map(|p| p.name).collect(),
-                body: lowerer.suite(Self::field(node, "body")?, true)?,
-                position: Some(position(Self::field(node, "name")?)),
+                body,
+                position: Some(position(name)),
             })
         })
     }
@@ -173,15 +177,23 @@ impl Lowerer<'_> {
         node: Node<'_>,
         decorator: Node<'_>,
     ) -> Result<Stmt> {
+        let (requirements, tail) = self.requirements(self.requirement_arguments(decorator)?)?;
+        let mut statement = self.function(node)?;
+        set_requirements(&mut statement, requirements, tail);
+        Ok(statement)
+    }
+
+    pub(super) fn empty_extern_requirements(&self, decorator: Node<'_>) -> Result<bool> {
+        Ok(children(self.requirement_arguments(decorator)?).is_empty())
+    }
+
+    fn requirement_arguments<'t>(&self, decorator: Node<'t>) -> Result<Node<'t>> {
         if decorator.kind() != "call"
             || self.text(Self::field(decorator, "function")?) != "requires"
         {
             return self.unsupported(decorator);
         }
-        let (requirements, tail) = self.requirements(Self::field(decorator, "arguments")?)?;
-        let mut statement = self.function(node)?;
-        set_requirements(&mut statement, requirements, tail);
-        Ok(statement)
+        Self::field(decorator, "arguments")
     }
 
     fn requirement_tail(&mut self, node: Node<'_>) -> Result<String> {
@@ -215,6 +227,9 @@ impl Lowerer<'_> {
         if name == "perform" {
             return self.perform(node).map(Some);
         }
+        if name == "attempt" && self.lookup(name).is_none() {
+            return self.attempt(node).map(Some);
+        }
         if name != "resume" {
             return self.fiber_intrinsic(node, name);
         }
@@ -223,6 +238,14 @@ impl Lowerer<'_> {
             return self.unsupported(node);
         }
         Ok(Some(Expr::Resume(args.into_iter().next().map(Box::new))))
+    }
+
+    fn attempt(&mut self, node: Node<'_>) -> Result<Expr> {
+        let (args, named) = self.arguments(Self::field(node, "arguments")?)?;
+        match (<[Expr; 1]>::try_from(args), named.is_empty()) {
+            (Ok([work]), true) => Ok(crate::desugar::arithmetic_attempt(work, position(node))),
+            _ => Err(Self::error(node, crate::desugar::ATTEMPT_ARITY_MESSAGE)),
+        }
     }
 
     fn perform(&mut self, node: Node<'_>) -> Result<Expr> {

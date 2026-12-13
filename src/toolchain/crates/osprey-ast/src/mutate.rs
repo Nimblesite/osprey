@@ -49,10 +49,15 @@ pub fn children_mut(expression: &mut Expr, visit: &mut impl FnMut(&mut Expr)) {
             function: operand, ..
         }
         | Expr::Unary { operand, .. }
-        | Expr::Spawn(operand)
         | Expr::Await(operand)
         | Expr::Recv(operand)
         | Expr::Lambda { body: operand, .. } => visit(operand),
+        Expr::Spawn { body, deadline } => {
+            if let Some(budget) = deadline {
+                visit(budget);
+            }
+            visit(body);
+        }
         Expr::Call {
             function: target,
             arguments,

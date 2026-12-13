@@ -16,8 +16,6 @@ extern int64_t fiber_yield(int64_t value);
 extern int64_t fiber_set_deterministic_mode(bool enabled);
 extern void fiber_cleanup_results(void);
 extern int64_t fiber_await_process(int64_t process_id);
-extern int64_t fiber_await_process_with_callback(int64_t process_id,
-                                                 void (*stdout_callback)(char *));
 extern void fiber_cleanup_process(int64_t process_id);
 extern int64_t spawn_process_with_handler(const char *command,
                                           void (*handler)(int64_t, int64_t,
@@ -36,6 +34,7 @@ static inline void *spawn_fiber(int64_t (*fn)(void *), void *env) {
 
 // fiber_handle_tests.c
 void run_fiber_handle_tests(void);
+void test_fiber_handle_allocation_permutations(void);
 
 // Cross-TU forwarders for the allocation injector (fiber_handle_tests.c, the
 // one TU of this suite that includes test_alloc.h): arm it and read its count.
@@ -43,7 +42,16 @@ long test_alloc_live(void);
 void test_alloc_fail_after(long successes);
 void test_alloc_fail_off(void);
 
+// Cross-TU test clock helpers (fiber_runtime_tests.c): high-resolution
+// monotonic ns for sleep lower bounds and deterministic frozen clock for
+// zero-wait checks.
+uint64_t fiber_test_monotonic_ns(void);
+int64_t fiber_test_clock_now(void);
+void fiber_test_clock_freeze(int64_t tick);
+void fiber_test_clock_unfreeze(void);
+
 // fiber_channel_tests.c
+void test_channel_allocation_permutations(void); // fiber_channel_spec_tests.h
 void test_channel_spec_permutations(void); // fiber_channel_spec_tests.h
 void test_channel_fifo_and_wraparound(void);
 void test_channel_capacity_is_the_buffered_count(void);

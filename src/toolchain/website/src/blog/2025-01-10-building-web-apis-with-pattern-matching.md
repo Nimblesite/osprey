@@ -7,6 +7,8 @@ tags: ["blog", "web-development", "pattern-matching", "type-safety", "apis"]
 author: "Christian Findlay"
 readingTime: 3
 image: /assets/images/blog/building-web-apis-with-pattern-matching.png
+imageWebp: /assets/images/blog/building-web-apis-with-pattern-matching.webp
+imageAlt: "Incoming cyan data-flow paths converging into exhaustive pattern-matching branches on a midnight-blue grid."
 ---
 
 An API operation can return a union that lists its domain outcomes:
@@ -39,7 +41,11 @@ fn toResponse(result) = match result {
 }
 ```
 
+{% figure "/assets/images/blog/web-api-pattern-matching-playground.png", "Osprey Playground running CreateUserResult and toResponse, printing HTTP 201, 400, 409, and 503 JSON responses for all four variants.", "Live Osprey Playground run: all four CreateUserResult outcomes map to explicit HTTP status codes and JSON payloads." %}
+
 The checker rejects a match that omits a variant, so adding a variant points at every match that needs a new case.
+
+{% figure "/assets/images/blog/web-api-missing-arm-error.png", "Osprey Playground compiler diagnostic rejecting a match on CreateUserResult because the DatabaseUnavailable arm is missing.", "Omitting DatabaseUnavailable stops compilation immediately with a missing-arm diagnostic." %}
 
 HTTP, parsing and FFI code can still fail; this keeps the modeled outcomes in ordinary data and their HTTP mapping in one function.
 

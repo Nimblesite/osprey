@@ -24,7 +24,7 @@ fn isDigitByte(value) = value >= zero() && value <= nine()
 /// Is the byte at index i an ASCII digit? End-of-input (Error) is "no".
 fn isDigitAt(s, i) = match byteAt(s, i) {
     Success { value } => isDigitByte(value)
-    Error => false
+    Error { message: _ } => false
 }
 
 /// Accumulate the digit run starting at i. acc carries the value built so far;
@@ -35,7 +35,7 @@ fn scanInt(s, i, acc) = match byteAt(s, i) {
         true  => scanInt(s, (i + 1) , (acc * 10 + value - zero()) )
         false => acc
     }
-    Error => acc
+    Error { message: _ } => acc
 }
 
 /// Index of the first byte at or after i that is NOT a digit (where the token
@@ -66,18 +66,28 @@ fn scanAll(s, i, acc) = match nextDigit(s, i) >= byteLength(s) {
 }
 
 /// Print one `label=value` line for a thunk-computed integer.
-fn report(label, compute) = print("${label}=${exactArithmetic(compute)}\n")
+fn report(label, compute) = {
+    let outcome = try {
+        let value = compute()
+        print("${label}=${value}\n")
+    }
+    outcome ?: expectTrue(false)
+}
 
 /// ---- single token: "12345abc" stops at 'a' ----
 let mixed = "12345abc"
 report("byteLen", fn() => byteLength(mixed))
 report("scan", fn() => scanInt(mixed, 0, 0))             // 12345
 report("end", fn() => scanEnd(mixed, 0))                 // 5 (index of 'a')
-exactArithmetic(fn() => match byteAt(mixed, scanEnd(mixed, 0)) {        // proves we stopped at 'a'
-    Success { value }   => print("stopByte=${value}\n")   // 97 == 'a'
-    Error => print("stopByte FAILED\n")
+let _ = {
+    let outcome = try {
+        match byteAt(mixed, scanEnd(mixed, 0)) {        // proves we stopped at 'a'
+            Success { value }   => print("stopByte=${value}\n")   // 97 == 'a'
+            Error { message: _ } => print("stopByte FAILED\n")
+        }
+    }
+    outcome ?: expectTrue(false)
 }
-)
 
 /// ---- digits-only token runs to end-of-input via the Error branch ----
 report("pure", fn() => scanInt("777", 0, 0))
@@ -93,7 +103,7 @@ report("emptyScan", fn() => scanInt("", 0, 0))
 
 /// ---- multi-token lexer over a delimited string ----
 let stream = "12,345-6789 0!42"
-let tokens = exactArithmetic(fn() => scanAll(stream, 0, List()))
+let tokens = try scanAll(stream, 0, List()) ?: List()
 print("tokenCount=${listLength(tokens)}\n")    // 5
 forEachList(tokens, print)                     // 12 345 6789 0 42
 
@@ -103,9 +113,9 @@ print("=== Scan Complete ===\n")
 fn tokensAre(tokens, expected, i) = match listGet(expected, i) {
     Success { want } => match listGet(tokens, i) {
         Success { value } => value == want && tokensAre(tokens, expected, (i + 1))
-        Error => false
+        Error { message: _ } => false
     }
-    Error => listLength(tokens) == i
+    Error { message: _ } => listLength(tokens) == i
 }
 
 /// Verifies token boundaries, empty input, and a complete multi-token scan.
@@ -119,4 +129,4 @@ fn tokenScanCase() = {
     ])
 }
 
-test("token scanner finds every integer and boundary", exactly(tokenScanCase))
+testTrying("token scanner finds every integer and boundary", tokenScanCase)

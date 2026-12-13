@@ -268,6 +268,28 @@ static void check_out_of_memory(void) {
   osp_alloc_fail_off();
 }
 
+// Sending fails cleanly without writing partial wire bytes when frame buffer
+// allocation fails, then sends intact once memory returns.
+static void check_send_out_of_memory(void) {
+  int pair[2];
+  assert(socketpair(AF_UNIX, SOCK_STREAM, 0, pair) == 0);
+  char text[ODD_SIZE];
+  memset(text, 'o', sizeof text);
+  osp_alloc_fail_size(ODD_SIZE + WS_HEADER_MAX);
+  assert(send_websocket_message(pair[0], OP_TEXT, text, ODD_SIZE, false) == -1);
+  osp_alloc_fail_off();
+  char peek = 0;
+  assert(recv(pair[1], &peek, 1, MSG_DONTWAIT) < 0 && (errno == EAGAIN || errno == EWOULDBLOCK));
+  assert(send_websocket_message(pair[0], OP_TEXT, text, ODD_SIZE, false) == (int)(ODD_SIZE + 4));
+  unsigned char opcode = 0;
+  size_t len = 0;
+  char *got = ws_read_frame(pair[1], &opcode, &len);
+  assert(opcode == OP_TEXT && len == ODD_SIZE && memcmp(got, text, ODD_SIZE) == 0);
+  free(got);
+  close(pair[0]);
+  close(pair[1]);
+}
+
 // A server that cannot hold a connection's stream says so with 1011 and ends it.
 static void check_connection_out_of_memory(void) {
   int fd = frames_client();
@@ -460,6 +482,7 @@ static void check_codec(void) {
   check_send_wire_format();
   check_send_refusals();
   check_out_of_memory();
+  check_send_out_of_memory();
 }
 
 void test_websocket_frames(void) {

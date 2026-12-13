@@ -44,18 +44,22 @@ flatIndex (x, y, w) = ((y * w) ) + x
 (** isqrt is the floor of the square root by Newton's method converging from above, total on zero and on negatives; escape counts Mandelbrot iterations before z leaves
     the radius-2 disc, and mandelPixel is the fragment kernel that shades one — flat pixel index in, brightness out, the complex plane sampled at pixel centers over
     [-2.25, 0.75] x [-1.25, 1.25]. *)
-isqrtIter (n, guess) =
-    next = intDiv ((guess + (intDiv (n, guess) )) , 2)
-    match next >= guess
-        true => guess
-        false => isqrtIter (n, next)
+(** Newton halves the gap each step, so 128 steps bound any 64-bit root; the step counter is the termination measure a GPU kernel needs. *)
+isqrtIter (n, guess, step) = match step < 128
+    false => guess
+    true =>
+        next = intDiv ((guess + (intDiv (n, guess) )) , 2)
+        match next >= guess
+            true => guess
+            false => isqrtIter (n, next, (step + 1) )
 isqrt n = match n <= 0
     true => 0
-    false => isqrtIter (n, n)
+    false => isqrtIter (n, n, 0)
 (** isqrtRun asserts the square root per entry of a flat (n, want) table, so a run of roots is data. *)
 isqrtRun v = match v
     [] => true
     [n, want, ...rest] => isqrt n == want && isqrtRun rest
+    _ => false
 escape (zr, zi, cr, ci, i) = match i >= 24
     true => 24
     false =>
@@ -102,6 +106,7 @@ insideTri (ax, ay, bx, by, cx, cy, px, py) =
 edgeRun v = match v
     [] => true
     [ax, ay, bx, by, px, py, want, ...rest] => edgeFn (ax, ay, bx, by, px, py) == want && edgeRun rest
+    _ => false
 coverBuf (ax, ay, bx, by, cx, cy, indices64) = gpuMap (indices64, \idx => bit (insideTri (ax, ay, bx, by, cx, cy, colOf (idx, tileEdge ()), rowOf (idx, tileEdge ()))))
 (** spanBit lights a pixel on scanline `sy` between columns x0 and x1 inclusive — a scanline filler's innermost test — spanBuf fills one such span across a tile, and
     clampedSpan clips the endpoints first so an off-image span draws its visible part rather than nothing. An inverted range fills nothing either way. spanStart is the
@@ -111,12 +116,12 @@ spanBit (idx, sy, x0, x1) = bit (rowOf (idx, tileEdge ()) == sy
     && colOf (idx, tileEdge ()) >= x0 && colOf (idx, tileEdge ()) <= x1)
 spanBuf (sy, x0, x1, indices64) = gpuMap (indices64, \idx => spanBit (idx, sy, x0, x1))
 clampedSpan (sy, x0, x1, indices64) = spanBuf(sy, clampRange (x0, 0, (tileEdge () - 1) ), clampRange (x1, 0, (tileEdge () - 1) ), indices64)
-spanStart (src, w, y, x) = match x == w
+spanStart (src, w, y, x) = match x >= w
     true => w
     false => match (gpuGet (src, flatIndex (x, y, w)) ?: 0) > 0
         true => x
         false => spanStart (src, w, y, (x + 1) )
-rowTotal (src, w, y, x) = match x == w
+rowTotal (src, w, y, x) = match x >= w
     true => 0
     false => ((gpuGet (src, flatIndex (x, y, w)) ?: 0) + rowTotal (src, w, y, (x + 1) ))
 rowSums (src, w, indicesRows) = gpuMap (indicesRows, \y => rowTotal (src, w, y, 0))
@@ -124,15 +129,18 @@ rowSums (src, w, indicesRows) = gpuMap (indicesRows, \y => rowTotal (src, w, y, 
 spanTotalRun (fill, v) = match v
     [] => true
     [sy, x0, x1, want, ...rest] => grandIs (fill (sy, x0, x1), want) && spanTotalRun (fill, rest)
+    _ => false
 (** spanStartIs asserts the first lit column of scanline [y], and spanStartRun is a flat (y, want) pair table of them. *)
 spanStartIs (pixels, w, y, want) = spanStart (pixels, w, y, 0) == want
 spanStartRun (pixels, w, v) = match v
     [] => true
     [y, want, ...rest] => spanStartIs (pixels, w, y, want) && spanStartRun (pixels, w, rest)
+    _ => false
 (** pairRun asserts a two-argument operation per entry of a flat (a, b, want) table, so a scalar arithmetic family is data rather than near-identical lines. *)
 pairRun (op, v) = match v
     [] => true
     [a, b, want, ...rest] => op (a, b) == want && pairRun (op, rest)
+    _ => false
 (** sampleClamped is edge-clamp texture addressing: a coordinate off the image reads the nearest border texel instead of failing the gather. upscale2 is nearest-
     neighbour magnification — each source texel becomes a 2x2 block — and transposeOf swaps rows and columns; both address purely by decomposing the destination index
     and recomposing it against the source. The sat* trio is 8-bit channel arithmetic: results saturate into [0, 255] instead of wrapping. *)
@@ -148,6 +156,7 @@ sampleIs (tex, w, h, x, y, want) = sampleClamped (tex, w, h, x, y) == want
 sampleRun (tex, w, h, v) = match v
     [] => true
     [x, y, want, ...rest] => sampleIs (tex, w, h, x, y, want) && sampleRun (tex, w, h, rest)
+    _ => false
 uploadedIs (values, work) = gpuSatisfies (toGpu (values), work)
 (** texel is a bounds-checked read falling back to an impossible level, so an assertion against a gather that errored can never accidentally pass; total and litCount
     are the whole-buffer reductions the cases read. overLayer composites a lit foreground pixel over a background one, addLevels totals brightness, and the predicates
@@ -173,13 +182,16 @@ texelRunOf (result, start, want) = match want
 texelsAt (pixels, w, v) = match v
     [] => true
     [x, y, want, ...rest] => texel (pixels, flatIndex (x, y, w)) == want && texelsAt (pixels, w, rest)
+    _ => false
 texelsAre (pixels, v) = match v
     [] => true
     [index, want, ...rest] => texel (pixels, index) == want && texelsAre (pixels, rest)
+    _ => false
 (** coverRun asserts a triangle's lit total per entry of a flat (ax, ay, bx, by, cx, cy, want) table — the degenerate windings as data. *)
 coverRun (indices64, v) = match v
     [] => true
     [ax, ay, bx, by, cx, cy, want, ...rest] => grandIs (coverBuf (ax, ay, bx, by, cx, cy, indices64), want) && coverRun (indices64, rest)
+    _ => false
 overLayer (bg, fg) = match fg > 0
     true => fg
     false => bg
@@ -457,20 +469,22 @@ compositeWith (indices0, indices16, indices1536) =
         gpuLengthIs(gpuZipWith(mandel, indices0, overLayer), 0),
         gpuLengthIs(gpuZipWith(indices16, sphere, overLayer), 16)
     ]))
-exactArithmetic (\() => withBuffer (toGpu ([1, 4, 7, 9]), \texels => withIndices (1536, \indices1536 => withIndices (64, \indices64 => withIndices (16, \indices16 => gallery (indices1536, indices64, indices16, texels))))))
+runGallery () =
+    handle GpuBackend
+        fail fault => gpuFailed (fault.message)
+    try (withBuffer (toGpu ([1, 4, 7, 9]), \texels => withIndices (1536, \indices1536 => withIndices (64, \indices64 => withIndices (16, \indices16 => gallery (indices1536, indices64, indices16, texels)))))) ?: expectTrue false
+runGallery ()
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
-exactTests [
-    { name = "one kernel dispatch covers the whole pixel grid", work = dispatchCase },
-    { name = "brightness levels map onto the palette", work = paletteCase },
-    { name = "flat indices decompose into raster coordinates", work = decomposeCase },
-    { name = "edge functions are signed areas about their edge", work = edgeCase },
-    { name = "triangles rasterise to exact coverage and spans", work = triangleCase },
-    { name = "spans fill scanlines and clip at the tile edge", work = spanCase },
-    { name = "channel arithmetic saturates at both rails", work = saturateCase },
-    { name = "clamped addressing samples and magnifies", work = samplingCase },
-    { name = "gather transposes rows and columns", work = gatherCase },
-    { name = "a small pipeline is correct at every pixel", work = quadCase },
-    { name = "the fractal kernel renders a symmetric frame", work = symmetryCase },
-    { name = "the sphere kernel shades a lit silhouette", work = shadingCase },
-    { name = "zipWith composites two rendered layers", work = compositeCase }
-]
+testGpu ("one kernel dispatch covers the whole pixel grid", dispatchCase)
+testGpu ("brightness levels map onto the palette", paletteCase)
+testGpu ("flat indices decompose into raster coordinates", decomposeCase)
+testGpu ("edge functions are signed areas about their edge", edgeCase)
+testGpu ("triangles rasterise to exact coverage and spans", triangleCase)
+testGpu ("spans fill scanlines and clip at the tile edge", spanCase)
+testGpu ("channel arithmetic saturates at both rails", saturateCase)
+testGpu ("clamped addressing samples and magnifies", samplingCase)
+testGpu ("gather transposes rows and columns", gatherCase)
+testGpu ("a small pipeline is correct at every pixel", quadCase)
+testGpu ("the fractal kernel renders a symmetric frame", symmetryCase)
+testGpu ("the sphere kernel shades a lit silhouette", shadingCase)
+testGpu ("zipWith composites two rendered layers", compositeCase)

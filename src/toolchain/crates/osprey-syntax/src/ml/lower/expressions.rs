@@ -11,7 +11,7 @@ use osprey_ast::SelectOperation;
 
 /// Lower one CST expression to a canonical [`Expr`].
 pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
-    match expr {
+    osprey_ast::with_stack(|| match expr {
         MlExpr::Int(n) => Expr::Integer(n),
         MlExpr::Float(f) => Expr::Float(f),
         MlExpr::Bool(b) => Expr::Bool(b),
@@ -44,6 +44,7 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
         // multi-argument `Call`, byte-identical to the Default `func(a, b, …)`
         // ([FLAVOR-ML-CALL]).
         MlExpr::AppMulti { func, args } => lower_multi_application(*func, args),
+        MlExpr::NamedArg { value, .. } => lower_expr(*value),
         MlExpr::UnitApp { func } => call(lower_expr(*func), Vec::new()),
         MlExpr::List(items, pos) => {
             Expr::List(items.into_iter().map(lower_expr).collect(), Some(pos))
@@ -83,7 +84,6 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             fields,
         } => lower_record(name, &type_args, fields),
         MlExpr::Block { items, value, pos } => lower_block(items, value, pos),
-        MlExpr::Spawn(body) => Expr::Spawn(Box::new(lower_expr(*body))),
         MlExpr::Perform {
             effect,
             operation,
@@ -97,15 +97,10 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
             clauses,
             pos,
         } => lower_handler(stage, effect, arms, clauses, None, pos),
-        MlExpr::Handle {
-            stage,
-            effect,
-            arms,
-            clauses,
-            body,
-            pos,
-        } => lower_handler(stage, effect, arms, clauses, Some(*body), pos),
-        scope @ (MlExpr::Mask { .. } | MlExpr::Instance { .. }) => lower_scope_form(scope),
+        scope @ (MlExpr::Handle { .. }
+        | MlExpr::Spawn { .. }
+        | MlExpr::Try { .. }
+        | MlExpr::Mask { .. }) => lower_scope_form(scope),
         MlExpr::Resume(value) => Expr::Resume(value.map(|e| Box::new(lower_expr(*e)))),
         MlExpr::Await(inner) => Expr::Await(Box::new(lower_expr(*inner))),
         MlExpr::Yield(value) => Expr::Yield(value.map(|e| Box::new(lower_expr(*e)))),
@@ -115,7 +110,7 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
         },
         MlExpr::Recv(inner) => Expr::Recv(Box::new(lower_expr(*inner))),
         MlExpr::Select(arms) => lower_select(arms),
-    }
+    })
 }
 
 /// Parallel operations and arms, as the shared AST holds them [CONCURRENCY-SELECT].
@@ -158,13 +153,46 @@ fn lower_select(arms: Vec<MlSelectArm>) -> Expr {
 /// [EFFECTS-INSTANCE].
 fn lower_scope_form(expr: MlExpr) -> Expr {
     match expr {
+        MlExpr::Spawn {
+            body,
+            deadline,
+            daemon: Some(token),
+        } => {
+            debug_assert!(deadline.is_none());
+            crate::desugar::spawn_daemon(lower_expr(*token), lower_expr(*body), None)
+        }
+        MlExpr::Spawn {
+            body,
+            deadline,
+            daemon: None,
+        } => Expr::Spawn {
+            body: Box::new(lower_expr(*body)),
+            deadline: deadline.map(|budget| Box::new(lower_expr(*budget))),
+        },
+        MlExpr::Try { body, cleanup, pos } => crate::desugar::arithmetic_try(
+            lower_expr(*body),
+            cleanup.map(|(expr, cleanup_pos)| {
+                crate::desugar::positioned(
+                    crate::desugar::normalize_block(lower_expr(*expr)),
+                    Some(cleanup_pos),
+                )
+            }),
+            pos,
+        ),
+        MlExpr::Handle {
+            stage,
+            effect,
+            capability,
+            arms,
+            clauses,
+            body,
+            pos,
+        } => crate::desugar::capability_region(capability, effect, Some(pos), |effect| {
+            lower_handler(stage, effect, arms, clauses, Some(*body), pos)
+        }),
         MlExpr::Mask { effect, body, pos } => Expr::Mask {
             effect,
             body: Box::new(lower_expr(*body)),
-            position: Some(pos),
-        },
-        MlExpr::Instance { effect, pos } => Expr::Instance {
-            effect,
             position: Some(pos),
         },
         other => lower_expr(other),
@@ -183,7 +211,12 @@ pub(in crate::ml) fn lower_handler(
     let lower_clause = |clause: Box<MlExpr>| Box::new(lower_expr(*clause));
     let clauses = osprey_ast::Clauses {
         return_clause: clauses.return_clause.map(lower_clause),
-        finally: clauses.finally.map(lower_clause),
+        finally: clauses.finally.map(|clause| {
+            Box::new(crate::desugar::positioned(
+                lower_expr(*clause),
+                clauses.finally_pos,
+            ))
+        }),
     };
     match body {
         Some(body) => Expr::Handler {
@@ -200,8 +233,26 @@ pub(in crate::ml) fn lower_handler(
 }
 
 pub(in crate::ml) fn lower_multi_application(func: MlExpr, args: Vec<MlExpr>) -> Expr {
-    positional_construction(&func, &args)
-        .unwrap_or_else(|| call(lower_expr(func), args.into_iter().map(lower_expr).collect()))
+    positional_construction(&func, &args).unwrap_or_else(|| call_with_named(lower_expr(func), args))
+}
+
+fn call_with_named(function: Expr, args: Vec<MlExpr>) -> Expr {
+    let mut arguments = Vec::new();
+    let mut named_arguments = Vec::new();
+    for arg in args {
+        match arg {
+            MlExpr::NamedArg { name, value } => named_arguments.push(osprey_ast::NamedArgument {
+                name,
+                value: lower_expr(*value),
+            }),
+            other => arguments.push(lower_expr(other)),
+        }
+    }
+    Expr::Call {
+        function: Box::new(function),
+        arguments,
+        named_arguments,
+    }
 }
 
 /// Uppercase heads construct a type; lowercase heads update a bound record.
@@ -418,7 +469,7 @@ pub(in crate::ml) fn lower_application(func: MlExpr, arg: MlExpr) -> Expr {
         args.into_iter()
             .fold(lower_expr(head), |acc, a| call(acc, vec![lower_expr(a)]))
     } else {
-        call(lower_expr(head), args.into_iter().map(lower_expr).collect())
+        call_with_named(lower_expr(head), args)
     }
 }
 

@@ -205,14 +205,14 @@ suite("Installed VSIX unused symbol diagnostics and editing", () => {
 
   test("handler parameters carry their operation name while fiber captures remain used", async () => {
     const source =
-      "effect Pick { control choose: fn(int, int) -> int }\nfn work(seed) = { handle Pick { choose first second => resume(first) }\nawait (spawn (perform Pick.choose(seed, 2))) }\nlet result = work(7)\n";
+      "effect Pick { choose: fn(int, int) -> int }\nfn work(seed) = { handle Pick { choose first second => first }\nawait (spawn (perform Pick.choose(seed, 2))) }\nlet result = work(7)\n";
     const editor = await openSource("unused-handler-fiber.osp", source);
     const warning = {
       ...unused("handler-parameter", "second", "parameter"),
       message: "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",
     };
     await noRemoval(editor, [warning]);
-    await replace(editor, "resume(first)", "resume(wrapAdd(first, second))");
+    await replace(editor, "=> first }", "=> wrapAdd(first, second) }");
     await saveClean(editor.document);
   });
 

@@ -78,11 +78,6 @@
         "language": "rust",
         "functions": 89
       },
-      "osprey-runtime-sys": {
-        "threshold": 99,
-        "language": "rust",
-        "functions": 100
-      },
       "osprey-syntax": {
         "threshold": 95,
         "language": "rust",

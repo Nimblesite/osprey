@@ -43,4 +43,4 @@ function contextualCase() {
   ]);
 }
 
-test("object literals take the record type their context declares", exactly(contextualCase));
+testTrying("object literals take the record type their context declares", contextualCase);

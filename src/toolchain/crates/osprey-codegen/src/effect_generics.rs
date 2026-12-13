@@ -51,7 +51,7 @@ fn site_ops<T: Clone>(
 /// type-confusing values. Unresolved instantiations are rejected. The C
 /// runtime treats keys as opaque strings. Implements
 /// [EFFECTS-GENERIC-RUNTIME].
-pub(crate) fn runtime_effect_key(effect: &str, args: &[Type]) -> Result<String> {
+pub(crate) fn runtime_effect_key(cg: &Codegen, effect: &str, args: &[Type]) -> Result<String> {
     if args.iter().any(osprey_types::has_type_var) {
         return Err(CodegenError::invalid(format!(
             "effect `{effect}` has unresolved type arguments; specialize its operation before lowering"
@@ -60,7 +60,16 @@ pub(crate) fn runtime_effect_key(effect: &str, args: &[Type]) -> Result<String> 
     if args.is_empty() {
         return Ok(effect.to_string());
     }
-    let rendered: Vec<String> = args.iter().map(ToString::to_string).collect();
+    let is_nullary_record = |name: &str| {
+        cg.prog
+            .ctors
+            .get(name)
+            .is_some_and(|ctor| ctor.owner_is_record && ctor.type_params.is_empty())
+    };
+    let rendered: Vec<String> = args
+        .iter()
+        .map(|ty| osprey_types::effect_instance_key(ty, &is_nullary_record))
+        .collect();
     Ok(format!("{effect}${}", rendered.join("$")))
 }
 

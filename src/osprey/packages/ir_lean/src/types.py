@@ -15,11 +15,13 @@ __all__ = ["Scope", "ty", "reg", "regs", "block", "collect"]
 
 class Scope:
     """What one function's operations can name: its values, the values that
-    are integer constants, its blocks, and the module's defined functions."""
+    are integer constants, its blocks, the module's defined functions, and its
+    module-level globals."""
     values: dict[str, int]
     consts: dict[str, int]
     blocks: dict[str, int]
     funcs: dict[str, int]
+    globals: dict[str, int]
 
 
 def collect(items, convert, i, acc):
@@ -36,7 +38,11 @@ def collect(items, convert, i, acc):
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     a! b!
@@ -45,7 +51,7 @@ def collect(items, convert, i, acc):
     match listGet(items, i):
         case Success(value=item):
             return andThen(convert(item), lambda text: collect(items, convert, wrapAdd(i, 1), listAppend(acc, text)))
-        case Error():
+        case Error:
             return Success(value=acc)
 
 
@@ -68,17 +74,21 @@ def ty(attr) -> Result[str, str]:
                 print(text)
             case Error(message=m):
                 print(m)
-        match Types.ty(Ir.UnregisteredAttr(text="f64")):
+        match Types.ty(Ir.UnregisteredAttr(text="f32")):
             case Success(value=text):
                 print(text)
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     (.struct [(.int 64), .ptr])
-    type f64 is outside the subset
+    type f32 is outside the subset
     ```
     """
     match attr:
@@ -91,7 +101,7 @@ def ty(attr) -> Result[str, str]:
         case Ir.LLVMArrayType(size=size, elt=elt):
             return andThen(ty(elt), lambda inner: Success(value=f"(.array {size} {inner})"))
         case Ir.UnregisteredAttr(text=text):
-            return Error(message=f"type {text} is outside the subset")
+            return Success(value=".f64") if text == "f64" else Error(message=f"type {text} is outside the subset")
         case _:
             return Error(message="an attribute that is not a first-class type")
 
@@ -101,7 +111,7 @@ def numbered(table, name, kind):
     match mapGet(table, name):
         case Success(value=number):
             return Success(value=toString(number))
-        case Error():
+        case Error:
             return Error(message=f"{kind} {name} is not defined in this function")
 
 
@@ -113,7 +123,7 @@ def reg(scope, name) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.reg(scope, "%b"):
             case Success(value=text):
                 print(text)
@@ -125,7 +135,11 @@ def reg(scope, name) -> Result[str, str]:
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     1
@@ -143,14 +157,18 @@ def regs(scope, names) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.regs(scope, ["%0", "%a"]):
             case Success(value=text):
                 print(text)
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     [2, 0]
@@ -167,7 +185,7 @@ def block(scope, name) -> Result[str, str]:
     from ir_lean import Types
 
     def show():
-        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={})
+        scope = Types.Scope(values=mapSet(mapSet(mapSet({}, "%a", 0), "%b", 1), "%0", 2), consts={}, blocks=mapSet({}, "^bb1", 0), funcs={}, globals={})
         match Types.block(scope, "^bb1"):
             case Success(value=text):
                 print(text)
@@ -179,7 +197,11 @@ def block(scope, name) -> Result[str, str]:
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     0

@@ -7,7 +7,7 @@ effect Prompt {
 }
 
 /// Each invalid value causes a fresh Prompt.ask operation.
-fn readPositive(label) !Prompt = {
+fn readPositive(label) ![Prompt, div] = {
     let value = perform Prompt.ask(label)
     match value > 0 {
         true => value
@@ -23,57 +23,68 @@ fn feedsLine(count, value) = print("attempt ${toString(count)}: handler feeds ${
 
 /// Resume with -3, 0, then 7.
 mut attempt = 0
-let accepted = exactArithmetic(fn() => {
-    handle Prompt {
-        ask _label => {
-            attempt = attempt + 1 
-            let script = feed([(0 - 3), 0], 7)
-            let value = script(attempt)
-            feedsLine(attempt, value)
-            resume(value)
+let accepted = {
+    let tried = try {
+        handle Prompt {
+            ask _label => {
+                attempt = attempt + 1 
+                let script = feed([(0 - 3), 0], 7)
+                let value = script(attempt)
+                feedsLine(attempt, value)
+                resume(value)
+            }
         }
+        readPositive("age")
     }
-    readPositive("age")
-})
+    tried ?: 0
+}
 print("SCENARIO 1 accepted=${toString(accepted)} after ${toString(attempt)} attempts")
 
 /// After three invalid values, return a sentinel without resuming.
 mut tries = 0
-let outcome = exactArithmetic(fn() => {
-    handle Prompt {
-        ask _label => {
-            tries = tries + 1 
-            match tries > 3 {
-                true => {
-                    print("attempt ${toString(tries)}: handler GIVES UP, aborting with sentinel")
-                    let sentinel = (0 - 999) 
-                    sentinel
-                }
-                false => {
-                    let value = (0 - tries) 
-                    feedsLine(tries, value)
-                    resume(value)
+let outcome = {
+    let tried = try {
+        handle Prompt {
+            ask _label => {
+                tries = tries + 1 
+                match tries > 3 {
+                    true => {
+                        print("attempt ${toString(tries)}: handler GIVES UP, aborting with sentinel")
+                        let sentinel = (0 - 999) 
+                        sentinel
+                    }
+                    false => {
+                        let value = (0 - tries) 
+                        feedsLine(tries, value)
+                        resume(value)
+                    }
                 }
             }
         }
+        readPositive("quota")
     }
-    readPositive("quota")
-})
-let verdict = exactArithmetic(fn() => match outcome > 0 {
-    true => "valid ${toString(outcome)}"
-    false => "gave up (sentinel ${toString(outcome)}) after ${toString(tries - 1)} bad answers"
-})
+    tried ?: 0
+}
+let verdict = {
+    let triedVerdict = try {
+        match outcome > 0 {
+            true => "valid ${toString(outcome)}"
+            false => "gave up (sentinel ${toString(outcome)}) after ${toString(tries - 1)} bad answers"
+        }
+    }
+    triedVerdict ?: ""
+}
 print("SCENARIO 2 outcome: ${verdict}")
 
 // Verifies successful retries and the non-resuming early-exit policy.
 
-test("retry handlers resume until success or abort at their limit", fn() => exactArithmetic(fn() => checkAll("retry outcomes", [
+test("retry handlers resume until success or abort at their limit", fn() => try checkAll("retry outcomes", [
     accepted == 7,
     attempt == 3,
     outcome == ((0 - 999) ),
     tries == 4,
     contains(verdict, "after 3 bad answers")
-])))
+]) ?: expectTrue(false))
 
 // ---------------------------------------------------------------------------
 // Retry permutation matrices. Everything below is silent: a retry loop is
@@ -97,7 +108,7 @@ fn askUntil(n, ask, keep) = {
 }
 
 /// Silent twin of `readPositive`: each rejected candidate causes a fresh operation.
-fn acceptPositive(attempt) ![Retry, Arith] = askUntil(attempt,
+fn acceptPositive(attempt) ![Retry, Arith, div] = askUntil(attempt,
     fn(i) => perform Retry.supply(i), fn(candidate) => candidate > 0)
 
 /// One observed retry run: the accepted value, how many operations it cost,
@@ -233,7 +244,7 @@ fn retryAttemptMatrixCase() = {
 }
 
 // Crosses the retry-count axis 0/1/2/8 against issue and settlement order.
-test("retry loops accept after zero one two and eight rejections", exactly(retryAttemptMatrixCase))
+testTrying("retry loops accept after zero one two and eight rejections", retryAttemptMatrixCase)
 
 /// One observed retry region: its answer, attempt count, the trail of issued
 /// operations, and the settlement every resumed frame saw.
@@ -352,7 +363,7 @@ fn retryBudgetExhaustionCase() = {
 }
 
 // Crosses the retry-budget axis 1/2/3/exhausted against 5/succeeded-early.
-test("an exhausted retry budget stops the loop without resuming", exactly(retryBudgetExhaustionCase))
+testTrying("an exhausted retry budget stops the loop without resuming", retryBudgetExhaustionCase)
 
 /// [EFFECTS-OP-TYPING] Every operation named by a handler arm must match the
 /// declared payload type, so one effect can carry a retry loop per type. Each
@@ -373,11 +384,11 @@ effect Payload {
 }
 
 /// Text channel: the loop asks again until the candidate is long enough.
-fn takeText(n) ![Payload, Arith] = askUntil(n,
+fn takeText(n) ![Payload, Arith, div] = askUntil(n,
     fn(i) => perform Payload.text(i), fn(word) => length(word) > 3)
 
 /// Boolean channel: the accepted value is the attempt the handler approved.
-fn takeFlag(n) ![Payload, Arith] = {
+fn takeFlag(n) ![Payload, Arith, div] = {
     let ok = perform Payload.flag(n)
     match ok {
         true => n
@@ -386,20 +397,20 @@ fn takeFlag(n) ![Payload, Arith] = {
 }
 
 /// Float channel: a ratio at or below 1.0 asks again.
-fn takeRatio(n) ![Payload, Arith] = askUntil(n, fn(i) => perform Payload.ratio(i), fn(r) => r > 1.0)
+fn takeRatio(n) ![Payload, Arith, div] = askUntil(n, fn(i) => perform Payload.ratio(i), fn(r) => r > 1.0)
 
 /// Result channel: the CALLER, not the handler, treats `Error` as "ask again".
-fn takeChecked(n) ![Payload, Arith] = match perform Payload.checked(n) {
+fn takeChecked(n) ![Payload, Arith, div] = match perform Payload.checked(n) {
     Success { value } => value
-    Error => takeChecked((n + 1) )
+    Error { message: _ } => takeChecked((n + 1) )
 }
 
 /// Three-argument channel: the retry arithmetic lives in the handler.
-fn takeScaled(n, base, step) ![Payload, Arith] = askUntil(n,
+fn takeScaled(n, base, step) ![Payload, Arith, div] = askUntil(n,
     fn(i) => perform Payload.scaled(i, base, step), fn(v) => v > 0)
 
 /// Unit channel: nothing to validate, so `left` alone bounds the loop.
-fn markDown(left) ![Payload, Arith] = match left {
+fn markDown(left) ![Payload, Arith, div] = match left {
     0 => 0
     _ => {
         perform Payload.mark(left)
@@ -408,7 +419,7 @@ fn markDown(left) ![Payload, Arith] = match left {
 }
 
 /// One region with six arms drives every channel once, in body order.
-fn comboBody() ![Payload, Arith] = {
+fn comboBody() ![Payload, Arith, div] = {
     let word = takeText(1)
     let firstTrue = takeFlag(1)
     let r = takeRatio(1)
@@ -592,7 +603,7 @@ fn retryPayloadChannelMatrixCase() = {
 }
 
 // Crosses the payload-type axis against partial one-arm and six-arm regions.
-test("retry channels carry text boolean float checked and Unit payloads", exactly(retryPayloadChannelMatrixCase))
+testTrying("retry channels carry text boolean float checked and Unit payloads", retryPayloadChannelMatrixCase)
 
 /// [EFFECTS-HANDLER-STATE] The scripted candidates live outside the handler;
 /// only the handler's own cursor cell advances, so a lost, repeated or
@@ -626,7 +637,7 @@ fn retryScriptedCandidateMatrixCase() = {
     let sparse = mapSet(Map(), "4", 5555)
     let fromSparse = retryRun(fn(n) => match mapGet(sparse, toString(n)) {
         Success { value } => value
-        Error { message } => (0 - length(message)) 
+        Error { message: message } => (0 - length(message)) 
     })
 
     /// Boundary candidates: zero, minus one, then the smallest accepted value.
@@ -701,7 +712,7 @@ fn retryScriptedCandidateMatrixCase() = {
 }
 
 // Crosses the candidate-source axis: list, map, missing key and boundaries.
-test("scripted list and map candidates drive one retry cursor", exactly(retryScriptedCandidateMatrixCase))
+testTrying("scripted list and map candidates drive one retry cursor", retryScriptedCandidateMatrixCase)
 
 /// Budget is a DIFFERENT effect handled outside both retry regions, so a Retry
 /// arm may perform it — an arm may not perform its own active operation, but an
@@ -848,7 +859,7 @@ fn nestedRetryRegionsCase() = {
 }
 
 // Crosses nesting depth against a shared outer effect and LIFO settlement.
-test("nested retry regions override and restore around a shared budget", exactly(nestedRetryRegionsCase))
+testTrying("nested retry regions override and restore around a shared budget", nestedRetryRegionsCase)
 
 /// [EFFECTS-OPERATION-MAILBOX] The mailbox is sized by the operation's real
 /// arity, so zero-, one-, two-, three- and four-argument operations all deliver
@@ -882,12 +893,12 @@ fn siteMid(a) !Arity = siteDeep(a)
 fn siteTop(a) !Arity = siteMid(a)
 
 /// Recursive perform site: the handler's own counter decides when to accept.
-fn retryZero(guard) ![Arity, Arith] = askUntil(guard,
+fn retryZero(guard) ![Arity, Arith, div] = askUntil(guard,
     fn(_n) => perform Arity.zero(), fn(candidate) => candidate > 0)
 
 /// Every perform site in one body: recursion, one/two/three call levels, a
 /// lambda passed to a higher-order function, and a match arm.
-fn performSiteBody(xs) ![Arity, Arith] = {
+fn performSiteBody(xs) ![Arity, Arith, div] = {
     let fromLoop = retryZero(1)
     let fromHelper = siteOne(4)
     let fromTwoDeep = sitePairCaller(5)
@@ -1008,7 +1019,7 @@ fn retryPerformSiteMatrixCase() = {
 }
 
 // Crosses the perform-site axis against operation arities zero through four.
-test("every perform site reaches the same retry handler", exactly(retryPerformSiteMatrixCase))
+testTrying("every perform site reaches the same retry handler", retryPerformSiteMatrixCase)
 
 // [MODULES-FILE-SCOPE-BINDING] A handler inside a function replaces a file-scope list with a
 // fresh literal; the next arm, and every later reader, must find a real list there.
@@ -1037,7 +1048,7 @@ fn tapedSum() = {
     })
 }
 
-test("a file-scope list replaced by a literal inside a handler stays a real list", fn() => exactArithmetic(fn() => checkAll("taped list", [
+test("a file-scope list replaced by a literal inside a handler stays a real list", fn() => try checkAll("taped list", [
     taping(tapedSum) == 780,
     length(taped) == 40,
     taping(fn() => tapedSum() + tapedSum()) == 1560,
@@ -1045,4 +1056,4 @@ test("a file-scope list replaced by a literal inside a handler stays a real list
     (listGet(taped, 0) ?: 9) == 0,
     (listGet(taped, 39) ?: 0) == 39,
     (listGet(taped, 40) ?: 0 - 1) == 0 - 1
-])))
+]) ?: expectTrue(false))

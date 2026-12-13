@@ -24,7 +24,7 @@ from qwen import Qwen3_5DeltaNet as DeltaNet
 from qwen import Qwen3_5Mlp as Mlp
 from qwen import Qwen3_5Norm as Norm
 from qwen import Qwen3_5Shapes as Shapes
-from qwen.Qwen3_5Device import Fault, Weight, added, at, grid, linear, must, row_at, slice_of, stacked, strictly, wrapping
+from qwen.Qwen3_5Device import Fault, Weight, added, at, grid, guarded, linear, must, row_at, slice_of, stacked
 
 __all__ = ["Mixer", "Embedding", "Layer", "Model", "Walk", "Next", "identity", "embed", "forward", "normed", "logits", "finite", "greedy", "step", "decode", "prefill", "prefill_by", "PREFILL_CHUNK"]
 
@@ -176,7 +176,7 @@ def advance(model, cache, acc, index, rows):
             match listGet(model.layers, index):
                 case Success(value=layer):
                     return with_slot(model, walk, layer, cache, index, rows)
-                case Error():
+                case Error:
                     return Error(message=f"layer {index}: index out of bounds")
 
 
@@ -219,9 +219,7 @@ def greedy(model, values) -> int:
 
 def step(model, cache, x, count) -> Result[Walk, str]:
     """`forward` with every device failure caught as the `Error`."""
-    with strictly:
-        with wrapping:
-            return forward(model, cache, x, count)
+    return guarded(lambda: forward(model, cache, x, count))
 
 
 def decoded(model, cache, token):
@@ -260,9 +258,7 @@ def finished(model, row, walk) -> Result[Next, str]:
 
 def decode(model, cache, token) -> Result[Next, str]:
     """One token in: the next cache, the logits of the token after it and their argmax."""
-    with strictly:
-        with wrapping:
-            return decoded(model, cache, token)
+    return guarded(lambda: decoded(model, cache, token))
 
 
 def prefill(model, cache, tokens) -> Result[Next, str]:
@@ -278,9 +274,7 @@ def prefill_by(model, cache, tokens, chunk) -> Result[Next, str]:
     if chunk <= 0:
         return Error(message="prefill: chunk must be positive")
     else:
-        with strictly:
-            with wrapping:
-                return prefilled(model, cache, tokens, chunk)
+        return guarded(lambda: prefilled(model, cache, tokens, chunk))
 
 
 def prefilled(model, cache, tokens, chunk):
@@ -343,7 +337,7 @@ def embedded_row(model, tokens, index, acc):
             match listGet(tokens, index):
                 case Success(value=token):
                     return Success(value=listConcat(rows, [embed(model, token)]))
-                case Error():
+                case Error:
                     return Error(message=f"prefill: token {index}: index out of bounds")
 
 

@@ -65,6 +65,21 @@ static void expect_silence(int fd) {
   assert(recv(fd, &byte, 1, 0) < 0);
 }
 
+static void await_handler_count(int64_t server_id, int expected) {
+  WebSocketServer *srv = websocket_servers[server_id];
+  assert(srv != NULL);
+  int count = -1;
+  for (int i = 0; i < WS_POLLS && count != expected; i++) {
+    pthread_mutex_lock(&srv->mutex);
+    count = srv->handler_count;
+    pthread_mutex_unlock(&srv->mutex);
+    if (count != expected) {
+      usleep(WS_POLL_US);
+    }
+  }
+  assert(count == expected && "server never observed expected handler count");
+}
+
 // A closed connection stops counting, and its old descriptor number, which the next
 // socket reuses, is never written to: a broadcast once reached strangers that way.
 static void check_dead_connections_leave_the_list(int64_t server) {
@@ -79,8 +94,9 @@ static void check_dead_connections_leave_the_list(int64_t server) {
     close(leaves);
     int frames = 1;
     assert(broadcast_until(server, 1, &frames) == 1);
+    await_handler_count(server, 1);
     int stranger = ws_raw_connect(WS_LIFE_PORT);
-    usleep(WS_POLL_US * 5);
+    await_handler_count(server, 2);
     int later = 0;
     assert(broadcast_until(server, 1, &later) == 1 && later == 1);
     expect_silence(stranger);

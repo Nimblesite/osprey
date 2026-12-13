@@ -125,4 +125,4 @@ run () =
     _total = books ()
     "::OSPREY-STUDIO|1\n::DDL\n${ddl ()}\n::SEED\n${seed}::END-SEED\n${queries ()}\n::METRIC|total_revenue|${revenue}\n::METRIC|total_units|${units}\n::METRIC|order_count|${count}\n::METRIC|premium_orders|${premium}\n::METRIC|revenue_tier|${tier revenue}\n::END"
 
-printExact run
+print (try (run ()) ?: "arithmetic fault")

@@ -1,0 +1,9 @@
+[project]
+name = "issue_graph-tests"
+source_roots = [".", "../src", "../../json/src", "../../jinja2/src", "../../testing/src"]
+python_sources = ["../src/models.py", "../src/raw.py", "../src/github.py", "../src/excerpt.py", "../src/edges.py", "../src/report.py", "../src/codec.py", "../src/layout.py", "../src/theme.py", "../src/clock.py", "../src/options.py", "../src/cli.py", "../../jinja2/src/value.py", "../../jinja2/src/lexer.py", "../../jinja2/src/parser.py", "../../jinja2/src/expr.py", "../../jinja2/src/filters.py", "../../jinja2/src/render.py", "../../testing/src/check.py", "main.py"]
+default_namespace = "issue_graph_tests"
+entry = "main.py"
+
+[test-dependencies]
+"@osprey/testing" = { epoch = 1, min_release = 1 }

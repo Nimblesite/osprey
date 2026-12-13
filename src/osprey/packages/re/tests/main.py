@@ -381,6 +381,12 @@ def charset_cases():
     return listConcat(listConcat(decoded, parsed), [
         Check.ints_equal("charset.parse_hex", Charset.parse_hex([52, 49], 0, 2, 2), [65, 2, 2]),
         Check.equal("charset.single_cp", Charset.single_cp([[0, 97, 97]]), 97),
+        Check.equal("charset.is_octal.before_zero", Charset.is_octal(47), False),
+        Check.equal("charset.is_octal.zero", Charset.is_octal(48), True),
+        Check.equal("charset.is_octal.three", Charset.is_octal(51), True),
+        Check.equal("charset.is_octal.seven", Charset.is_octal(55), True),
+        Check.equal("charset.is_octal.eight", Charset.is_octal(56), False),
+        Check.equal("charset.is_octal.non_ascii_digit", Charset.is_octal(1632), False),
         Check.ints_equal("width.sub_width", Width.sub_width(Unicode.code_points("ab"), 0, 2), [2, 2]),
     ])
 

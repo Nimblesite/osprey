@@ -1,0 +1,595 @@
+// [ERR-DEADLINE] Handler arms, `finally` and C callbacks reject `div`: each
+// calls `slowC`, an `extern` with no `![]` totality declaration, so Osprey
+// cannot prove it terminates. Declaring `slowC` `![]` would be accepted.
+// Recursion is total only when one fixed parameter shrinks to a part a
+// `match` took apart on every self-call. Each `Loop` arm calls a recursion
+// that does not: `spin` passes its parameter back, `countdown` passes
+// arithmetic, `again` passes the whole list, `ping` shrinks a different
+// parameter on each call and `hidden` calls itself under a handler. An
+// integer may step by one toward a fixed bound only under a strict guard:
+// `walk` stops on equality, `chase` moves its bound, `loosen` guards with
+// `<=` and `drift` steps a float. `bounce` steps up and down under two
+// guards, so no single bound holds. `backstep` computes `1 - p`, which moves
+// away from the bound, so only an increment may put the 1 first. `shadowed` and `shadowing` call a local
+// named `wrapAdd`, not the builtin. `Knot::spin` calls itself by path past a
+// local that shadows its name. `selfApply` ties Landin's knot through `Fix`,
+// recursing with no self-call at all. `size` and `pairs` shrink the same list, and
+// `climb`, `fall` and `flipped` step toward a fixed bound under `<`, `0 < n`
+// and the false arm of `>=`, `countUp` steps by named arguments, and `Wrap::total` calls a different `total`, so
+// `Measure` is accepted. An untimed `spawn` of `spin` needs a deadline or the
+// daemon token, and no `extern` may forge a `DaemonToken`.
+extern fn slowC() -> int
+
+extern fn forgeDaemon() -> DaemonToken ![]
+
+extern fn register_callback(callback: fn(int) -> int, token: int) -> int ![]
+
+effect Ask { ask: fn() -> int }
+effect Loop {
+    spinning: fn(int) -> int
+    counting: fn(int) -> int
+    repeating: fn(List<int>) -> int
+    alternating: fn(List<int>) -> int
+    hiding: fn(List<int>) -> int
+    walking: fn(int) -> int
+    chasing: fn(int) -> int
+    loosening: fn(int) -> int
+    drifting: fn(float) -> float
+    bouncing: fn(int) -> int
+    backstepping: fn(int) -> int
+    shadowing: fn(int) -> int
+    hiding_step: fn(int) -> int
+    knotting: fn(int) -> int
+    tying: fn(int) -> int
+}
+effect Measure {
+    measure: fn(List<int>) -> int
+    pair: fn(List<int>) -> int
+    climbing: fn(int) -> int
+    falling: fn(int) -> int
+    flipping: fn(int) -> int
+    wrapping: fn(int) -> int
+    naming: fn(int) -> int
+}
+
+fn slowly(n: int) -> int = wrapAdd(n, slowC())
+
+fn spin(n: int) -> int = spin(n)
+
+fn countdown(n: int) -> int = match n {
+    0 => 0
+    _ => countdown(wrapSub(n, 1))
+}
+
+fn again(items: List<int>) -> int = match items {
+    rest => again(rest)
+}
+
+fn ping(left: bool, a: List<int>, b: List<int>) -> int = match left {
+    true => match a {
+        [_, ...tail] => ping(false, tail, listPrepend(b, 1))
+        [] => 0
+    }
+    false => match b {
+        [_, ...tail] => ping(true, listPrepend(a, 1), tail)
+        [] => 0
+    }
+}
+
+fn hidden(items: List<int>) -> int = match items {
+    [] => 0
+    [_, ...rest] => {
+        handle Ask {
+            ask => 0
+        }
+        hidden(rest)
+    }
+}
+
+fn walk(n: int, bound: int) -> int = match n == bound {
+    true => 0
+    false => walk(wrapAdd(n, 1), bound)
+}
+
+fn chase(n: int, bound: int) -> int = match n < bound {
+    true => chase(wrapAdd(n, 1), wrapAdd(bound, 1))
+    false => 0
+}
+
+fn loosen(n: int, bound: int) -> int = match n <= bound {
+    true => loosen(wrapAdd(n, 1), bound)
+    false => 0
+}
+
+fn drift(x: float) -> float = match x < 10.0 {
+    true => drift(x + 1.0)
+    false => x
+}
+
+fn bounce(p: int) -> int = match p < 10 {
+    true => match p > 5 {
+        true => bounce(wrapSub(p, 1))
+        false => bounce(wrapAdd(p, 1))
+    }
+    false => p
+}
+
+fn backstep(p: int) -> int = match p > 0 {
+    true => backstep(wrapSub(1, p))
+    false => p
+}
+
+fn shadowed(n: int, wrapAdd: fn(int, int) -> int) -> int = match n < 10 {
+    true => shadowed(wrapAdd(n, 1), wrapAdd)
+    false => n
+}
+
+fn shadowing(n: int) -> int = {
+    let wrapAdd = |a: int, b: int| => a
+    match n < 10 {
+        true => shadowing(wrapAdd(n, 1))
+        false => n
+    }
+}
+
+type Fix = Roll { u: fn(Fix) -> int }
+
+fn selfApply(x: Fix) -> int = match x {
+    Roll { u } => u(x)
+}
+
+module Knot {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        Knot::spin(x)
+    }
+}
+
+module Other {
+    export fn total(n: int) -> int = n
+}
+
+module Wrap {
+    export fn total(n: int) -> int = Other::total(n)
+}
+
+fn climb(n: int, limit: int) -> int = match n < limit {
+    true => wrapAdd(1, climb(wrapAdd(n, 1), limit))
+    false => 0
+}
+
+fn fall(n: int) -> int = match 0 < n {
+    true => fall(wrapSub(n, 1))
+    false => n
+}
+
+fn flipped(n: int, limit: int) -> int = match n >= limit {
+    true => n
+    false => flipped(wrapAdd(n, 1), limit)
+}
+
+fn countUp(n: int, limit: int) -> int = match n < limit {
+    true => countUp(limit: limit, n: wrapAdd(n, 1))
+    false => n
+}
+
+fn size(items: List<int>) -> int = match items {
+    [] => 0
+    [_, ...rest] => wrapAdd(1, size(rest))
+}
+
+fn pairs(items: List<int>, total: int) -> int = match items {
+    [] => total
+    [first, ...rest] => pairs(rest, wrapAdd(total, first))
+}
+
+fn main() = {
+    handle Ask {
+        ask => slowC()
+        finally => print("closed ${toString(slowC())}")
+    }
+    print("${perform Ask.ask()} ${register_callback(slowly, 1)} ${await(spawn spin(1))}")
+    handle Loop {
+        spinning n => spin(n)
+        counting n => countdown(n)
+        repeating items => again(items)
+        alternating items => ping(true, items, items)
+        hiding items => hidden(items)
+        walking n => walk(n, 3)
+        chasing n => chase(n, 3)
+        loosening n => loosen(n, 3)
+        drifting x => drift(x)
+        bouncing n => bounce(n)
+        backstepping n => backstep(n)
+        shadowing n => shadowed(n, |a: int, b: int| => a)
+        hiding_step n => shadowing(n)
+        knotting n => Knot::spin(n)
+        tying n => selfApply(Roll { u: selfApply })
+    }
+    handle Measure {
+        measure items => size(items)
+        pair items => pairs(items, 0)
+        climbing n => climb(n, 3)
+        falling n => fall(n)
+        flipping n => flipped(n, 3)
+        wrapping n => Wrap::total(n)
+        naming n => countUp(n: n, limit: 3)
+    }
+    print("${perform Loop.spinning(1)} ${perform Loop.counting(1)} ${perform Loop.repeating([1])} ${perform Loop.alternating([1])} ${perform Loop.hiding([1])} ${perform Loop.walking(1)} ${perform Loop.chasing(1)} ${perform Loop.loosening(1)} ${perform Loop.drifting(1.0)} ${perform Loop.bouncing(1)} ${perform Loop.backstepping(1)} ${perform Loop.shadowing(1)} ${perform Loop.hiding_step(1)} ${perform Loop.knotting(1)} ${perform Loop.tying(1)} ${perform Measure.measure([1, 2])} ${perform Measure.pair([1, 2])} ${perform Measure.climbing(1)} ${perform Measure.falling(2)} ${perform Measure.flipping(1)} ${perform Measure.wrapping(1)} ${perform Measure.naming(1)}")
+}
+
+// A local `spin` hides only the bare name: `try`, a lambda and a handler arm
+// still reach the module function by path, so each untimed spawn below is `div`.
+module KnotTry {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        try KnotTry::spin(x) ?: spin
+    }
+}
+
+module KnotLocal {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        let go = fn() => KnotLocal::spin(x)
+        go()
+    }
+}
+
+module KnotHandler {
+    export fn spin(x: int) -> int = {
+        let spin = 0
+        handle Ask {
+            ask => KnotHandler::spin(x)
+        }
+        match spin {
+            0 => perform Ask.ask()
+            _ => spin
+        }
+    }
+}
+
+fn knotTry() = await(spawn KnotTry::spin(1))
+fn knotHandler() = await(spawn KnotHandler::spin(1))
+fn knotLocal() = await(spawn KnotLocal::spin(1))
+
+// A field pattern with a sub-pattern names the field, not a binder:
+// `boxedSpin: 0` tests the field and binds nothing, so the self-call is `div`.
+type SpinBox = SpinBox { boxedSpin: int }
+
+fn boxedSpin(b) = match b {
+    SpinBox { boxedSpin: 0 } => boxedSpin(b)
+    _ => 1
+}
+
+fn boxedWorker() = await(spawn boxedSpin(SpinBox { boxedSpin: 0 }))
+
+// A helper whose untimed `spawn`, `finally` or handler arm runs the function it is handed
+// passes `div` through its parameter: each call that hands `spin` over is
+// rejected, while handing it to a timed `spawn` is accepted.
+effect Note { note: fn(string) -> Unit }
+
+fn untimedRun(work) = await(spawn work())
+
+fn timedRun(work) = await(spawn(deadline: 10) work()) ?: 0
+
+fn closedWith(work) = {
+    handle Note {
+        note line => print(line)
+        finally => print("closed ${toString(work())}")
+    }
+    perform Note.note("forwarded")
+}
+
+fn armWith(work) = {
+    handle Note {
+        note line => print("${line} ${toString(work())}")
+    }
+    perform Note.note("arm")
+}
+
+fn forwardedDiv() = {
+    closedWith(fn() => spin(1))
+    armWith(fn() => spin(1))
+    wrapAdd(untimedRun(fn() => spin(1)), timedRun(fn() => spin(1)))
+}
+
+// Landin's knot through mutation (OF-12): a handler arm reassigns a `mut`
+// cell to a lambda that calls the cell, so no named function recurses.
+// `tieKnot` runs it under an untimed `spawn`, `knotFinally` in a `finally`
+// clause and `knotRelay` through a second lambda `relay` that reads the cell.
+// `knotCallback` hands its knotted cell to C and `spinCallback` hands C a
+// cell an arm set to call `spin`: the handled code sees each arm's write.
+// `steady` gives its cell a lambda that captures nothing, so it is accepted.
+effect Step { step: fn() -> int }
+
+fn tieKnot() -> int = {
+    mut f = fn() => 0
+    handle Step {
+        step => {
+            f = fn() => f()
+            0
+        }
+    }
+    let _ = perform Step.step()
+    f()
+}
+
+fn knotRelay() -> int = {
+    mut f = fn() => 0
+    let relay = fn() => f()
+    handle Step {
+        step => {
+            f = fn() => relay()
+            0
+        }
+    }
+    let _ = perform Step.step()
+    f()
+}
+
+fn steady() -> int = {
+    mut f = fn() => 0
+    handle Step {
+        step => {
+            f = fn() => 1
+            0
+        }
+    }
+    let _ = perform Step.step()
+    f()
+}
+
+fn knotFinally() = {
+    handle Note {
+        note line => print(line)
+        finally => print("closed ${toString(tieKnot())}")
+    }
+    perform Note.note("knot")
+}
+
+fn knotted() = await(spawn tieKnot())
+fn relayed() = await(spawn knotRelay())
+fn settled() = await(spawn steady())
+
+fn knotCallback() = {
+    mut g = fn(n: int) => n
+    handle Step {
+        step => {
+            g = fn(n: int) => g(n)
+            0
+        }
+    }
+    let _ = perform Step.step()
+    register_callback(g, 1)
+}
+
+fn spinCallback() = {
+    mut g = fn(n: int) => n
+    handle Step {
+        step => {
+            g = fn(n: int) => spin(n)
+            0
+        }
+    }
+    let _ = perform Step.step()
+    register_callback(g, 2)
+}
+
+// Builtin callback slots are C callbacks too: a process event handler and an
+// HTTP request handler that call `spin` are each rejected.
+fn spinningEvent(processID: int, eventType: int, data: string) -> Unit = {
+    let _ = spin(processID)
+}
+
+fn spinningRequest(_method: string, path: string, _headers: string, _body: string) = HttpResponse {
+    status: spin(200),
+    headers: "",
+    contentType: "text/plain",
+    streamFd: (0 - 1),
+    isComplete: true,
+    partialBody: path
+}
+
+fn builtinSlots() = {
+    let _ = spawnProcess("echo slot", spinningEvent)
+    let server = httpCreateServer(8089, "127.0.0.1") ?: -1
+    httpListen(server, spinningRequest) ?: -1
+}
+
+// A dotted call `n.dotted()` is a self-call too, so its untimed `spawn` is
+// rejected. A parameter named like its function hides it from the body, so
+// `named` never calls itself and its `spawn` is accepted.
+fn dotted(n: int) -> int = n.dotted()
+
+fn named(named: int) -> int = match named {
+    0 => 0
+    _ => named
+}
+
+fn dottedWorker() = await(spawn dotted(1))
+fn namedWorker() = await(spawn named(1))
+
+// Recursion inside a `select` arm is unresolved, so `polled` stays `div` and
+// its untimed `spawn` is rejected. `drained` only waits, so its spawn is accepted.
+fn polled(c) = select {
+    recv(c) => polled(c)
+    _ => 0
+}
+
+fn drained(c) = select {
+    recv(c) => 1
+    timeout(5) => 0
+}
+
+fn selectWorkers(c) = "${await(spawn polled(c))} ${await(spawn drained(c))}"
+
+// [EFFECTS-DIV-POSITIVITY] A field that takes its own record, a record that
+// leads back to it, or `any` lets a stored function be handed itself, so a
+// call through it carries `div` whatever row it declares. `Tool` takes only
+// an `int` and stays total.
+type Coil = { u: fn(Coil) -> int ![] }
+type Ring = { next: Link }
+type Link = { step: fn(Ring) -> int ![] }
+type Crate = { payload: any }
+type Holder = { hold: fn(Crate) -> int ![] }
+type Tool = { apply: fn(int) -> int ![] }
+fn unroll(f: Coil) -> int = f.u(f)
+fn turn(r: Ring) -> int = r.next.step(r)
+fn unpack(c: Crate) -> int = match c.payload {
+    h: Holder => h.hold(c)
+    _ => 0
+}
+fn bump(n) = wrapAdd(n, 1)
+fn useTool(t: Tool) -> int = t.apply(2)
+fn coiled() = await(spawn unroll(Coil { u: unroll }))
+fn ringed() = await(spawn turn(Ring { next: Link { step: turn } }))
+fn crated() = await(spawn unpack(Crate { payload: Holder { hold: unpack } }))
+fn tooled() = await(spawn useTool(Tool { apply: bump }))
+
+// The same knot through a `let` copy of the field and through a generic helper.
+fn hand(h, x) = h(x)
+fn letCoil(f: Coil) -> int = {
+    let g = f.u
+    g(f)
+}
+fn handCoil(f: Coil) -> int = hand(f.u, f)
+fn lettered() = await(spawn letCoil(Coil { u: letCoil }))
+fn handed() = await(spawn handCoil(Coil { u: handCoil }))
+
+// A generic field takes its type argument: `Holder<Knot>` hands its stored
+// function a `Knot`, which holds the `Holder` again, so the call carries
+// `div`, also through a second generic layer. `Kit<int>` stays total.
+type Hold<X> = { hold: fn(X) -> int ![] }
+type Layer<Y> = { inner: Hold<Y> }
+type Knot2 = { h: Hold<Knot2> }
+type Knot3 = { w: Layer<Knot3> }
+type Kit<X> = { apply: fn(X) -> int ![] }
+fn spin2(k: Knot2) -> int = k.h.hold(k)
+fn spin3(k: Knot3) -> int = k.w.inner.hold(k)
+fn useKit(t: Kit<int>) -> int = t.apply(2)
+fn held() = await(spawn spin2(Knot2 { h: Hold { hold: spin2 } }))
+fn wrapped() = await(spawn spin3(Knot3 { w: Layer { inner: Hold { hold: spin3 } } }))
+fn kitted() = await(spawn useKit(Kit { apply: bump }))
+
+// A stored function handed a non-positive type knots even when the record
+// holding it is unrelated: `Kit<Coil>` takes a `Coil`, which can be handed
+// itself, so the call carries `div`.
+fn foreign(t: Kit<Coil>, c: Coil) -> int = t.apply(c)
+fn foreigned() = await(spawn foreign(Kit { apply: unroll }, Coil { u: unroll }))
+
+// Non-positive through a generic declaration: `Snarl` holds `Nest<Snarl>`,
+// whose `step` takes a `Snarl`. A stored function that returns a `Coil` also
+// mentions a non-positive type, so both calls carry `div`.
+type Nest<X> = { step: fn(X) -> int ![] }
+type Snarl = { nested: Nest<Snarl> }
+type Maker<X> = { make: fn(int) -> X ![] }
+fn snarled(t: Kit<Snarl>, s: Snarl) -> int = t.apply(s)
+fn made(m: Maker<Coil>) = m.make(1)
+fn coil(n) = Coil { u: fn(c) => n }
+fn ignore(s: Snarl) -> int = 0
+fn tangled() = await(spawn snarled(Kit { apply: ignore }, Snarl { nested: Nest { step: ignore } }))
+fn madeCoil() = await(spawn made(Maker { make: coil }))
+
+// A positive record that holds a `Coil` is not itself non-positive: `Kit<Bag>`
+// names only `Bag`, so the call stays total.
+type Bag = { nested: Coil, number: int }
+fn bagNumber(b: Bag) -> int = b.number
+fn bagged(t: Kit<Bag>) -> int = t.apply(Bag { nested: Coil { u: fn(c) => 0 }, number: 1 })
+fn baggedWorker() = await(spawn bagged(Kit { apply: bagNumber }))
+
+// Landin's knot through handler-owned state: an arm stores whatever function
+// it is handed, and the stored function reaches the cell again through
+// `perform Store.get()`, so it never captures the cell. Reading such a cell
+// carries `div`: `storeKnot` runs the knot under an untimed `spawn`,
+// `storeFinally` in a `finally` clause, and `tiedThroughGet` stores a lambda
+// that calls back through the operation itself.
+effect Store {
+    get: fn() -> fn(int) -> int
+    set: fn(fn(int) -> int) -> Unit
+}
+
+fn storeKnot() -> int = {
+    mut cell = fn(x: int) -> int => x
+    handle Store {
+        get => cell
+        set g => {
+            cell = g
+        }
+    }
+    perform Store.set(fn(n: int) -> int => perform Store.get()(wrapAdd(n, 1)))
+    perform Store.get()(1)
+}
+
+fn tiedThroughGet() -> int = {
+    mut cell = fn(x: int) -> int => x
+    handle Store {
+        get => cell
+        set g => {
+            cell = fn(n: int) -> int => perform Store.get()(n)
+        }
+    }
+    perform Store.set(fn(n: int) -> int => n)
+    perform Store.get()(1)
+}
+
+fn storeFinally() = {
+    handle Note {
+        note line => print(line)
+        finally => print("closed ${toString(storeKnot())}")
+    }
+    perform Note.note("store")
+}
+
+fn stored() = await(spawn storeKnot())
+fn tiedGet() = await(spawn tiedThroughGet())
+
+// The same knot through data: the stored function sits in a record field or a
+// list element, and the call reaches it through the field or the list.
+type Boxed = { f: fn(int) -> int }
+effect BoxStore {
+    get: fn() -> Boxed
+    set: fn(Boxed) -> Unit
+}
+effect ListStore {
+    get: fn() -> List<fn(int) -> int>
+    set: fn(List<fn(int) -> int>) -> Unit
+}
+
+fn headCall(items: List<fn(int) -> int>, n: int) -> int = match items {
+    [f, ..._] => f(n)
+    [] => n
+}
+
+fn boxKnot() -> int = {
+    mut cell = Boxed { f: fn(x: int) -> int => x }
+    handle BoxStore {
+        get => cell
+        set g => {
+            cell = g
+        }
+    }
+    perform BoxStore.set(Boxed { f: fn(n: int) -> int => perform BoxStore.get().f(n) })
+    perform BoxStore.get().f(1)
+}
+
+fn listKnot() -> int = {
+    mut cell = [fn(x: int) -> int => x]
+    handle ListStore {
+        get => cell
+        set g => {
+            cell = g
+        }
+    }
+    perform ListStore.set([fn(n: int) -> int => headCall(perform ListStore.get(), n)])
+    headCall(perform ListStore.get(), 1)
+}
+
+fn boxed() = await(spawn boxKnot())
+fn listed() = await(spawn listKnot())
+
+// Only the knotted cell itself carries `div`: an unrelated immutable binding
+// that shares its name stays total, so `pureNamesake`'s untimed spawn is accepted.
+fn pureNamesake() -> int = {
+    let cell = fn(value: int) -> int => wrapAdd(value, 2)
+    await(spawn cell(40))
+}

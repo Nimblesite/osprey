@@ -1,0 +1,11 @@
+// Live soundness bug in shipped osprey 0.39.0 [proved-total]: arithmetic.rs:374 checked
+// `integer(0) != i64::MIN`, so `intDiv(-128 : int8, -1)` was proved total and crashed at run time
+// with `unhandled effect: Arith.overflow`. The width-aware check keeps `Arith.overflow`, so `try`
+// reports it.
+// [PROBE-EXPECT] run: intDiv(-128:int8, -1) = Error({ kind: Overflow })
+fn divMin(y) -> int8 = intDiv(-128, y)
+
+fn main() = {
+    let y: int8 = -1
+    print("intDiv(-128:int8, -1) = ${try divMin(y)}")
+}

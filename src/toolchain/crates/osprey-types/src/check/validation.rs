@@ -33,11 +33,10 @@ impl Checker {
         }
     }
 
-    /// Reject every statement whose value is thrown away. A statement runs for
-    /// its effects, so `Unit` is the only type it may have; anything else is
-    /// dead computation, and most often a juxtaposition the reader took for a
-    /// call. A type variable that never resolved is left alone — nothing
-    /// proves it is not `Unit`. Implements [BLOCK-DISCARD].
+    /// Reject every discarded value that is not `Unit`: a bare statement runs
+    /// for its effects, and `let _ =` may drop anything but a `Result`. A type
+    /// variable that never resolved is left alone, since nothing proves it is
+    /// not `Unit`. Implements [BLOCK-DISCARD], [ERROR-RESULT-DISCARD].
     pub(super) fn validate_discards(&mut self) {
         let discards = std::mem::take(&mut self.discards);
         for d in discards {
@@ -126,21 +125,19 @@ impl Checker {
         Some((args, fields, owner, is_record))
     }
 }
-/// The diagnostic for discarding a value of type `ty`, or `None` when
-/// discarding it is legal. `explicit` marks a `let _ =`, which the author wrote
-/// on purpose and so needs no advice about binding it.
-/// Implements [BLOCK-DISCARD], [ERROR-RESULT-DISCARD].
-pub(super) fn discard_error(ty: &Type, explicit: bool) -> Option<String> {
+/// The diagnostic for discarding a value of type `ty`, or `None` when that is
+/// legal. `explicit` marks a `let _ =`, which needs no advice about binding it.
+fn discard_error(ty: &Type, explicit: bool) -> Option<String> {
     match ty {
         // Never constrained, so nothing here proves it is not `Unit`.
         Type::Var(_) => None,
-        Type::Con { name, .. } if name == names::UNIT => None,
-        // A `Result` is refused either way: dropping it drops the error channel,
-        // which is the one thing the type exists to make visible, and `_` cannot
-        // consent to that on the caller's behalf.
-        Type::Con { name, .. } if name == names::RESULT => {
-            Some("This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.".to_string())
-        }
+        Type::Con { name, .. } if matches!(name.as_str(), names::UNIT | names::NEVER) => None,
+        // Dropping a `Result` drops its error channel, the one thing the type
+        // exists to make visible.
+        Type::Con { name, .. } if name == names::RESULT => Some(
+            "This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`."
+                .to_owned(),
+        ),
         _ if explicit => None,
         other => Some(format!(
             "This statement computes a value of type `{other}` and throws it away. Use the value, or \

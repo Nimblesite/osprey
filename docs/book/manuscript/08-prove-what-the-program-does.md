@@ -63,7 +63,7 @@ There are three useful kinds of evidence in this book. Type checking rejects inc
 
 A **golden file** is that stored expected output. The book's `make check-examples` command compares each runnable example with its sibling `.expectedoutput` file. It also checks separate examples that must fail compilation. Changing a golden file is changing the expected behavior; read the difference before accepting it.
 
-`expect` and `check` compare rendered strings, not typed structural equality. They accept integers, booleans, floats, strings, and `Result` values with supported scalar payloads. Integer `5` and string `"5"` render alike and compare equal; a successful `parseInt("5")` also compares equal to plain integer `5`, because success renders as its payload. An error renders as `Error(<message>)`. The assertions do not require both operands to have the same type, so use compatible types deliberately. When the `Result` variant matters, match it explicitly, as the checkpoint below does.
+`expect` and `check` compare rendered strings, not typed structural equality. They accept integers, booleans, floats, strings, and `Result` values with supported scalar payloads. A successful `parseInt("5")` compares equal to plain integer `5`, because success renders as its payload, and a failure renders as `Error(<error>)`. Otherwise both operands must have the same type: `expect(5, "5")` is a type error. When the `Result` variant matters, match it explicitly, as the checkpoint below does.
 
 Lists, maps, and records are rejected as direct assertion operands during code generation. A successful `--check` alone does not establish that such an assertion can run. Compare relevant scalar fields or elements instead.
 
@@ -101,17 +101,17 @@ fn parseEstimate(text) = match parseInt(text) {
         true => Success { value: value }
         false => Error { message: "estimate must be 1 to 60 minutes" }
     }
-    Error { message } => Error { message: message }
+    Error { message: error } => Error { message: error }
 }
 
 fn accepts(text, expected) = match parseEstimate(text) {
     Success { value } => value == expected
-    Error => false
+    Error { message: _ } => false
 }
 
 fn rejects(text, expected) = match parseEstimate(text) {
     Success => false
-    Error { message } => message == expected
+    Error { message: error } => error == expected
 }
 
 test("each status has its own label", fn() => {
@@ -252,7 +252,7 @@ The message gives a file and the incompatible types; it does not provide a line 
 
 ### Compiler-feedback exercise
 
-Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Error { message }` arm, display the message. First predict what `"25"` prints, then try `"soon"`.
+Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Error { message: error }` arm, display the error. First predict what `"25"` prints, then try `"soon"`.
 
 The answers are `true` and `parseInt: invalid integer`, respectively. The repair chooses behavior for both outcomes; changing an annotation would not extract the integer. Keep the stored rejection fixture unchanged: it records a program the compiler must continue to reject.
 
@@ -302,5 +302,5 @@ In Chapter 9, the Flight Log begins asking for work beyond a pure calculation. E
 
 - Osprey [Testing Framework](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0027-TestingFramework.md): `[TESTING-BUILTIN-TEST]`, `[TESTING-BUILTIN-EXPECT]`, `[TESTING-BUILTIN-CHECK]`, `[TESTING-EQUALITY]`, `[TESTING-TAP]`, and `[TESTING-EXIT]`.
 - Osprey [Test runner and editor integration](https://github.com/Nimblesite/osprey/blob/main/docs/specs/tooling/TestRunner.md): `[TESTING-CLI-RUN]` for file discovery, suite execution, and aggregate results.
-- Osprey [Pattern Matching](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0007-PatternMatching.md) and [Error Handling](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0013-ErrorHandling.md): exhaustive cases, `Result`, and preservation of error payloads.
+- Osprey [Pattern Matching](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0007-PatternMatching.md) and [Type System](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0004-TypeSystem.md) for exhaustive cases and Result payloads.
 - Executable sources, exact output, and the rejection fixture in `examples/chapter-08/`. The chapter's deliberately false expectation and temporary behavior changes were also run and confirmed to fail; edition verification is recorded in `evidence.json`.

@@ -25,7 +25,10 @@ pub(super) fn gen_bind(
         drop(cg.call_aliases.insert(name.to_string(), target));
         return Ok(());
     }
-    let value_bound = typed_initializer(cg, name, value, position, declaration)?;
+    let pure_rhs = !crate::arc::expr_may_mutate(cg, value);
+    let value_bound = crate::arc::with_elided_cell_pin(cg, pure_rhs, |cg| {
+        typed_initializer(cg, name, value, position, declaration)
+    })?;
     let value_bound = crate::listlit::settled_list(cg, value_bound);
     // Reassignment must discard stale inline lambdas and aliases.
     cg.forget_binding(name);

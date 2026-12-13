@@ -1,0 +1,6 @@
+// [GPU-KERNEL-FAILURE]
+type GpuBackendFault = { operation: string, message: string }
+
+effect GpuBackend {
+    control abort fail: fn(GpuBackendFault) -> never
+}

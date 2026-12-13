@@ -38,7 +38,7 @@ def completed_enum_call(tools, text):
     match ToolConstrain.advance(ToolConstrain.start(tools), tools, text):
         case Success(value=machine):
             return ToolConstrain.complete(machine)
-        case Error():
+        case Error:
             return False
 
 

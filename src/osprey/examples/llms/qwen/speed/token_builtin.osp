@@ -11,10 +11,10 @@ fn inputs() -> Result<GpuBuffer<float32>, string> = gpuMapFile("x.bin", 0, 5120)
 fn matvec(w, x, rows, nb) = kept(gpuMatMulQuant(x, w, "Q4_K", 1, nb * 256, rows), x)
 fn kept(result, fallback) = match result {
     Success { value } => value
-    Error => fallback
+    Error { message: _ } => fallback
 }
 fn orReport(result, next) = match result {
-    Error { message } => print(message)
+    Error { message: message } => print(message)
     Success { value } => next(value)
 }
 fn product(a, b: GpuBuffer<float32>) = kept(gpuZipWith(a, b, fn(p, s) => p * s), a)
@@ -41,6 +41,9 @@ fn run() = orReport(inputs(), fn(x) => orReport(matrix(0, 14745600), fn(q) => {
     print("${toFloat(gpuGet(y, 0) ?: toFloat32(0.0))}")
 }))
 fn main() = {
-    handle Arith { overflow _ _ _ wrapped => wrapped }
-    run()
+    handle GpuBackend { fail fault => print("${fault.operation}: ${fault.message}") }
+    match try run() {
+        Success { value } => value
+        Error { message } => print("run failed: ${message}")
+    }
 }

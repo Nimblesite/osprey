@@ -13,11 +13,13 @@ fn loud(x) = {
 }
 
 fn main() = {
+    handle GpuBackend { fail _ => 0 }
     handle Log {
         write m => print(m)
     }
     match toGpu([1, 2]) {
-        Success { value } => gpuMap(value, loud)
-        Error { message } => Error { message: message }
+        Success { value } => { let _ = gpuMap(value, loud)
+            0 }
+        Error { message: _ } => 0
     }
 }

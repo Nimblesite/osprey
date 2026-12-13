@@ -1,7 +1,7 @@
 //! Effect row analyze.
 use super::{
-    bind_pattern, site_arguments, Analyzer, Callable, CallableEnv, Expr, ExprArgs, Function,
-    HashMap, HashSet, InterpolatedPart, Position, Requirement, Summary, Value,
+    site_arguments, Analyzer, Callable, CallableEnv, Expr, ExprArgs, Function, HashMap, HashSet,
+    InterpolatedPart, Position, Requirement, Summary, Value,
 };
 
 impl Analyzer<'_> {
@@ -113,10 +113,9 @@ impl Analyzer<'_> {
             statements, value, ..
         } = expression
         {
-            // Bind value provenance in execution order, but do not confuse the
-            // statements' immediate effects with the trailing value's latent
-            // callable/deferred row.
-            drop(self.statements(statements, scope, env));
+            // Bind value provenance in execution order, without re-walking
+            // every statement's immediate effect row.
+            self.statement_environments(statements, scope, env);
             return value
                 .as_deref()
                 .and_then(|value| self.value(value, scope, env));
@@ -261,10 +260,23 @@ impl Analyzer<'_> {
             Expr::TypeApply { function: operand, .. } | Expr::Unary { operand, .. }
             | Expr::FieldAccess {
                 target: operand, ..
+            } => self.expression(operand, scope, env),
+            Expr::Await(operand) | Expr::Recv(operand) => {
+                let mut out = self.expression(operand, scope, env);
+                out.diverges = true;
+                out
             }
-            | Expr::Spawn(operand)
-            | Expr::Await(operand)
-            | Expr::Recv(operand) => self.expression(operand, scope, env),
+            Expr::Spawn { body, deadline } => {
+                let mut out = deadline
+                    .as_deref()
+                    .map_or_else(Summary::default, |budget| self.expression(budget, scope, env));
+                let mut worker = self.expression(body, scope, env);
+                if deadline.is_some() {
+                    worker.diverges = false;
+                }
+                out.union(worker);
+                out
+            }
             Expr::Yield(value) | Expr::Resume(value) => value
                 .as_deref()
                 .map_or_else(Summary::default, |v| self.expression(v, scope, env)),
@@ -275,6 +287,7 @@ impl Analyzer<'_> {
             } => {
                 let mut out = self.expression(channel, scope, env);
                 out.union(self.expression(value, scope, env));
+                out.diverges |= matches!(expression, Expr::Send { .. });
                 out
             }
             Expr::Call {
@@ -289,22 +302,24 @@ impl Analyzer<'_> {
                 .map_or_default(|parts| self.method_call(expression, &parts, scope, env)),
             Expr::Match { value, arms } => {
                 let mut out = self.expression(value, scope, env);
-                let matched = self.value(value, scope, env);
-                for arm in arms {
-                    let mut local = env.clone();
-                    bind_pattern(&arm.pattern, matched.as_ref(), &self.field_owner(value), self.index, &mut local);
+                for (arm, local) in self.arm_environments(value, arms, scope, env) {
                     out.union(self.expression(&arm.body, scope, &local));
                 }
                 out
             }
-            Expr::Select { operations, arms } => self.union_over(
-                operations
-                    .iter()
-                    .flat_map(osprey_ast::SelectOperation::operands)
-                    .chain(arms.iter().map(|arm| &arm.body)),
-                scope,
-                env,
-            ),
+            Expr::Select { operations, arms } => {
+                use osprey_ast::SelectOperation::{Default, Timeout};
+                let mut out = self.union_over(
+                    operations
+                        .iter()
+                        .flat_map(osprey_ast::SelectOperation::operands)
+                        .chain(arms.iter().map(|arm| &arm.body)),
+                    scope,
+                    env,
+                );
+                out.diverges |= !operations.iter().any(|op| matches!(op, Default | Timeout(_)));
+                out
+            }
             Expr::Block { statements, value, .. } => {
                 let mut local = env.clone();
                 let mut out = self.statements(statements, scope, &mut local);
@@ -363,7 +378,7 @@ impl Analyzer<'_> {
                 );
                 let site =
                     super::handlers::HandlerSite::new(effect, arms, body, *position, *stage);
-                let local = self.handler_body_env(&site, scope, env);
+                let (local, arm_envs) = self.handler_body_env(&site, scope, env);
                 let body_summary = self.expression(body, scope, &local);
                 let effect = osprey_ast::effect_name::base(effect);
                 if let Some(position) = position {
@@ -374,20 +389,24 @@ impl Analyzer<'_> {
                     self.instances.handler_inference.borrow_mut()
                         .entry((position.line, position.column)).or_default().extend(candidates);
                 }
-                let body_summary = self.record_replay_bounds(body_summary, effect, arms);
                 let mut out = body_summary.without_operations(
                     effect,
                     &effect_arguments,
                     &handled,
                     stage.is_compile_time(),
                 );
-                for arm in arms {
-                    let local = self.handler_arm_env(effect, arm, body, *stage, scope, env);
-                    out.union(self.expression(&arm.body, scope, &local));
+                for (arm, arm_env) in arms.iter().zip(&arm_envs) {
+                    out.union(self.expression(&arm.body, scope, arm_env));
                 }
                 if let Some(clause) = return_clause {
                     let callee = self.callable(clause, scope, env).unwrap_or(Callable::Unknown);
-                    out.union(self.invoke_with_values(callee, &[self.value(body, scope, &local)]));
+                    let summary = match callee {
+                        Callable::Known(known) if known.summary.parameter_uses.is_empty() => {
+                            known.summary
+                        }
+                        callee => self.invoke_with_values(callee, &[self.value(body, scope, &local)]),
+                    };
+                    out.union(summary);
                 }
                 // Cleanup runs outside this activation, so its requirements
                 // belong to the enclosing row ([EFFECTS-FINALIZATION]).

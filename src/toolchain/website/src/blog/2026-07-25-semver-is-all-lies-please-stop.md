@@ -32,6 +32,8 @@ Compatibility is not an intrinsic property of a diff. It is a relationship among
 
 Three integers cannot contain that relationship.
 
+{% figure "/assets/images/blog/vscode-package-registry-browse.png", "Osprey package workspace in VS Code listing @osprey/einops, @osprey/faiss, @osprey/fastapi, @osprey/flash-attn, and @osprey/fs with epoch-and-ordinal e1.r1 tags and explicit audit status instead of SemVer ranges.", "Osprey's VS Code package browser replaces SemVer ranges with explicit epoch/ordinal badges (e1.r1) and visible audit status." %}
+
 ## Developers cannot reliably classify compatibility
 
 This is not merely a complaint from someone who dislikes version syntax.
@@ -69,6 +71,8 @@ Research on [using dependent projects' tests](https://doi.org/10.1145/3379597.33
 
 Extreme testing is not a proof that nothing broke. It is the only honest way to accumulate evidence about what did.
 
+{% figure "/assets/images/blog/semver-extreme-testing-coverage.png", "Terminal output of osprey test --coverage running checkout integration tests and reporting 100.0% line coverage on checkout.osp and 89.5% total coverage.", "Collecting real behavioral evidence with osprey test --coverage rather than guessing compatibility from a version digit." %}
+
 ## Flutter runs other people's tests
 
 Flutter offers one of the best real-world examples of this attitude.
@@ -80,6 +84,8 @@ The workflow is refreshingly empirical. Implement the proposed Flutter change, t
 This does not mean Flutter forbids breaking changes. Its [compatibility policy](https://docs.flutter.dev/release/compatibility-policy) says Flutter works with the developers of affected tests to judge whether a change is sufficiently valuable and to provide fixes so those tests continue to pass. For a breaking change governed by that process and judged valuable enough, the team stages the change, migrates participating clients, publishes a migration guide, announces the change, and includes it in the release notes.
 
 The tests are an instrument panel, not a constitutional ban on change. They turn an invisible cost into information that people can rationalize. The team can preserve compatibility, redesign the change, or accept the break with concrete evidence about which contributed tests and participating clients require migration and how the change will be communicated.
+
+{% figure "/assets/images/blog/error-model-kernel-replay-mutants.png", "Terminal output of verify_osprey_kernel.sh running 1,578 kernel proof replays and deliberately injecting 78 broken mutants that must fail verification.", "Mutation testing in practice on Osprey itself: deliberate broken mutants are injected so weak checks cannot pass unnoticed." %}
 
 [Flutter's dependency-management documentation](https://docs.flutter.dev/packages-and-plugins/dependency-management) states that Dart packages use Semantic Versioning (SemVer). I am pointing to Flutter's compatibility-detection practice, not claiming that Flutter has rejected version numbers. That practice illustrates my argument: Flutter's compatibility policy is based on whether submitted tests fail, so the team runs contributed application and library tests rather than inferring compatibility from a version number.
 
@@ -96,6 +102,8 @@ This is why the [Osprey package-manager plan](https://github.com/Nimblesite/ospr
 The epoch keeps the one defensible idea behind a major version: sometimes a package deliberately opens a new incompatible lineage. It discards the false precision of author-selected minor and patch numbers.
 
 A normal dependency names a package, an epoch, and a minimum release ordinal. The lock records the exact digest. An ordinary update remains within the current epoch. A breaking update crosses epochs explicitly and produces a migration report; the resolver never wanders across that boundary because a range expression happened to admit it.
+
+{% figure "/assets/images/blog/semver-epoch-lockfile.png", "Side-by-side view of osprey.toml declaring epoch = 1 and min_release = 1 beside osprey.lock pinning immutable sha256 digests and ordinals for every package.", "Real osprey.toml manifest and osprey.lock file: exact SHA-256 digests, ordinals, and compatibility epochs with zero SemVer ranges." %}
 
 Publication still begins with a maintainer's claim. It just does not end there. The planned registry checks public API, ABI, types, effects, capabilities, and machine-readable contracts. Candidate updates are compiled, checked against affected clients, and subjected to unit, integration, property, fuzz, and mutation tests. Results retain denominators and confidence. The plan explicitly forbids describing a clean assessment as proof that a release is safe.
 
@@ -114,5 +122,7 @@ A digest can verify the exact release envelope. An ordinal can identify its pack
 SemVer offers a comforting story in which maintainers can know every dependency their users have, every behavior they rely on, and every way a change can break them. The research says otherwise. The real world says otherwise. Flutter's testing process says otherwise.
 
 Measure the break. Decide whether it is justified. Communicate it clearly.
+
+{% figure "/assets/images/blog/vscode-package-audit-confirm.png", "Osprey package panel in VS Code displaying explicit unverified audit findings and requiring user confirmation before adding @osprey/json to a project.", "Surfacing audit evidence directly at install time in VS Code so dependency updates stay explicit and inspectable." %}
 
 Please stop calling the number proof.

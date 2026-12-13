@@ -1,20 +1,18 @@
 namespace proof
 
 
-// Runtime batch checker ([PROOF-EXPORT]): one stdin line, `<path><TAB><name>`,
-// put through the same kernel the example entry uses —
-// `Checked::exportedDeclaring` from an empty environment. Presence alone is
-// not enough: the declaration is then matched against `Theorem`, so an
-// axiom, definition, type former, constructor or recursor sharing the name
-// is a rejection. Exactly one line is printed, `PASS <name>` or
-// `FAIL <name>: <reason>`; there is no exit-status builtin, so the FAIL line
-// is the failure signal the parent harness validates on stdout.
+// [PROOF-EXPORT] Read `<path><TAB><name>` or `batch<TAB><path><TAB><name>,…`.
+// Check every declaration in a fresh kernel environment before reporting each
+// requested theorem and its assumptions. A batch shares one checked environment.
 
-main () = match split (input (), "\t")
-    Success parts => fields parts
-    Error message => fail "" "input: ${message}"
+main () = match input ()
+    None => fail "" "malformed input, expected \"<path><TAB><name>\""
+    Some line => match split (line, "\t")
+        Success parts => fields parts
+        Error message => fail "" "input: ${message}"
 
 fields parts = match parts
+    ["batch", path, names] => batch (path, names)
     [path, name] => entered (path, name)
     other => malformed other
 
@@ -33,16 +31,16 @@ run (path, name) = match readFile path
     Error message => fail name "read: ${message}"
 
 checked (name, text) = match Checked::exportedDeclaring (Environment::empty (), text, name)
-    Success env => declared (env, name)
+    Success env => print (declared (env, name))
     Error message => fail name "kernel: ${message}"
 
 declared (env, name) = match Environment::find (env, name)
     Success decl => theoremish (env, name, decl.body)
-    Error message => fail name "missing: ${message}"
+    Error message => failureText name "missing: ${message}"
 
 theoremish (env, name, body) = match body
     Theorem _ => assumptions (env, name)
-    other => fail name "declared ${bodyKind other}, not a theorem"
+    other => failureText name "declared ${bodyKind other}, not a theorem"
 
 bodyKind body = match body
     Axiom => "an axiom"
@@ -54,10 +52,20 @@ bodyKind body = match body
     Recursor _ => "a recursor"
     Theorem _ => "a theorem"
 
-fail name reason = print "FAIL ${name}: ${reason}"
+fail name reason = print (failureText name reason)
+
+failureText name reason = "FAIL ${name}: ${reason}"
 
 // The export's full assumption ledger is checked separately by the corpus
 // harness; this line reports only the requested theorem's dependencies.
 assumptions (env, name) = match Trust::described (Trust::axioms (env, name))
-    Success names => print "PASS ${name} | axioms: ${names}"
-    Error message => fail name "trust: ${message}"
+    Success names => "PASS ${name} | axioms: ${names}"
+    Error message => failureText name "trust: ${message}"
+
+batch (path, names) = match split (names, ",")
+    Error message => fail "" "input: ${message}"
+    Success roots => match readFile path
+        Error message => fail "" "read: ${message}"
+        Success text => match Checked::exported (Environment::empty (), text)
+            Error message => fail "" "kernel: ${message}"
+            Success env => print (join (mapList (roots, \name => declared (env, name)), "\n"))

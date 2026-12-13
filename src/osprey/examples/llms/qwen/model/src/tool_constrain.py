@@ -93,7 +93,7 @@ def accepts_token(machine, tools, text):
     match advance(machine, tools, text):
         case Success(_machine):
             return True
-        case _:
+        case Error:
             return False
 
 
@@ -117,7 +117,7 @@ def record(constraint, text):
     match advance(start(constraint.tools), constraint.tools, text):
         case Success(value=machine):
             return machine
-        case _:
+        case Error:
             return start(constraint.tools)
 
 

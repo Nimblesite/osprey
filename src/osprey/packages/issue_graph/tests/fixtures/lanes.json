@@ -1,0 +1,94 @@
+[
+ [
+  {
+   "number": 1,
+   "title": "VSIX panel misses a clone",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/1",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [
+    {
+     "name": "lane/accuracy",
+     "color": "ff0000",
+     "description": "lane/accuracy label"
+    }
+   ],
+   "issue_field_values": [],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
+  },
+  {
+   "number": 2,
+   "title": "Report percentages drift",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/2",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [
+    {
+     "name": "lane/quality",
+     "color": "ff0000",
+     "description": "lane/quality label"
+    }
+   ],
+   "issue_field_values": [],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
+  },
+  {
+   "number": 3,
+   "title": "No lane label",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/3",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [
+    {
+     "name": "false-negative",
+     "color": "ff0000",
+     "description": "false-negative label"
+    }
+   ],
+   "issue_field_values": [],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
+  },
+  {
+   "number": 4,
+   "title": "Clustering gap",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/4",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [
+    {
+     "name": "lane/detection",
+     "color": "ff0000",
+     "description": "lane/detection label"
+    }
+   ],
+   "issue_field_values": [
+    {
+     "issue_field_name": "Priority",
+     "data_type": "single_select",
+     "single_select_option": {
+      "id": 1,
+      "name": "Critical",
+      "color": "red"
+     }
+    }
+   ],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
+  }
+ ]
+]

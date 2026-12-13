@@ -29,6 +29,9 @@ run_corpus_doctests() {
   # it is only a dependency of the packages this one tracks [REPO-SPLIT].
   for package in "$ROOT"/src/osprey/packages/*/osprey.toml(N:h); do
     git -C "$ROOT" check-ignore -q "$package" 2>/dev/null && continue
+    # @osprey/issue-graph reads live GitHub data and runs only on site deploys ([ISSUE-GRAPH-CI]),
+    # as `OUT_OF_CI` in scripts/packages/package_coverage_projects.py.
+    [[ ${package:t} == issue_graph ]] && continue
     grep -rEq "$DOCTEST_FENCE" "$package/src" 2>/dev/null && targets+=("$package")
   done
   for (( index = 1; index <= ${#targets}; index++ )); do

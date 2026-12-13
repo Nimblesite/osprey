@@ -58,6 +58,10 @@ impl Codegen {
         position: Option<Position>,
         emit: impl FnOnce(&mut Self) -> T,
     ) -> T {
+        let prev_trace = self.abort_mod.trace_pos;
+        if position.is_some() {
+            self.abort_mod.trace_pos = position;
+        }
         let previous = self.debug.as_ref().and_then(|debug| debug.current_position);
         let parent = self
             .debug
@@ -68,6 +72,7 @@ impl Codegen {
             debug.current_scope = parent;
             debug.current_position = previous;
         }
+        self.abort_mod.trace_pos = prev_trace;
         result
     }
 }
@@ -77,13 +82,20 @@ impl Codegen {
     /// the previous position.
     pub(crate) fn set_debug_position(&mut self, position: Option<Position>) -> Option<Position> {
         self.ownership.at(position);
-        self.debug
+        let prev_trace = self.abort_mod.trace_pos;
+        if position.is_some() {
+            self.abort_mod.trace_pos = position;
+        }
+        let prev_debug = self
+            .debug
             .as_mut()
-            .and_then(|debug| debug.set_position(position))
+            .and_then(|debug| debug.set_position(position));
+        prev_debug.or(prev_trace)
     }
 
     /// Restore the debug source position captured by [`set_debug_position`].
     pub(crate) fn restore_debug_position(&mut self, previous: Option<Position>) {
+        self.abort_mod.trace_pos = previous;
         if let Some(debug) = self.debug.as_mut() {
             debug.current_position = previous;
         }

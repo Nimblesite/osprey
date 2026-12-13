@@ -5,15 +5,22 @@ pattern line from stdin. `Parsing.parse` and `Recipe.prepare` and
 run on the raw bytes, so KLEE explores every identifier, anonymous length,
 composition, ellipsis and error path the parser has.
 """
-from testing import Check
 from einops.Parsing import parse
 from einops.Recipe import prepare
 from einops.Reconstruct import reconstruct
 
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def run():
-    pattern = input()
+    pattern = read_line()
     match parse(pattern, False, False):
         case Error(message=_):
             print("parse-error")
@@ -31,4 +38,8 @@ def run():
 
 
 def main():
-    return Check.lenient(run)
+    match attempt(run):
+        case Success(_):
+            pass
+        case Error(_):
+            pass

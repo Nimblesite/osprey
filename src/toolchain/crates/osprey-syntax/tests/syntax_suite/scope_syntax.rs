@@ -1,4 +1,4 @@
-//! `finally`, `mask` and `instance` parse to the same AST in both flavors.
+//! `finally`, `mask` and `handle … as` parse to the same AST in both flavors.
 //! Implements [EFFECTS-FINALIZATION], [EFFECTS-MASK], [EFFECTS-INSTANCE] and
 //! [FLAVOR-ML-EFFECT-SCOPE].
 
@@ -19,11 +19,13 @@ fn rejection(source: &str, flavor: Flavor) -> String {
 
 const DEFAULT: &str = concat!(
     "effect Log { info: fn(string) -> Unit }\n",
-    "let audit = instance Log\n",
     "let answer = {\n",
     "    handle Log {\n",
     "        info m => print(m)\n",
     "        finally => print(\"closed\")\n",
+    "    }\n",
+    "    handle Log as audit {\n",
+    "        info m => print(m)\n",
     "    }\n",
     "    mask Log { perform audit.info(\"one\") }\n",
     "}\n",
@@ -31,11 +33,12 @@ const DEFAULT: &str = concat!(
 
 const ML: &str = concat!(
     "effect Log\n    info : string => Unit\n",
-    "audit = instance Log\n",
     "answer =\n",
     "    handle Log\n",
     "        info m => print m\n",
     "        finally => print \"closed\"\n",
+    "    handle Log as audit\n",
+    "        info m => print m\n",
     "    mask Log\n",
     "        perform audit.info \"one\"\n",
 );
@@ -46,6 +49,28 @@ fn scope_forms_lower_to_the_same_ast_in_both_flavors() {
     assert!(default.contains("Mask"), "{default}");
     assert!(default.contains("Instance"), "{default}");
     assert_eq!(default, canonical(ML, Flavor::Ml));
+}
+
+/// [EFFECTS-INSTANCE]: there is no free-standing `instance` expression, and a
+/// handler value cannot bind a capability.
+#[test]
+fn instance_is_not_an_expression_in_either_flavor() {
+    let default = "effect Log { info: fn(string) -> Unit }\nlet audit = instance Log\n";
+    assert!(
+        !rejection(default, Flavor::Default).is_empty(),
+        "Default accepted `instance`"
+    );
+    // ML reads `instance Log` as an ordinary application of a name `instance`.
+    let ml = canonical(
+        "effect Log\n    info : string => Unit\naudit = instance Log\n",
+        Flavor::Ml,
+    );
+    assert!(!ml.contains("Instance"), "{ml}");
+    let value =
+        "effect Log\n    info : string => Unit\nh = handler Log as audit\n    info m => print m\n";
+    assert!(
+        rejection(value, Flavor::Ml).contains("A handler value cannot name a capability with `as`")
+    );
 }
 
 #[test]

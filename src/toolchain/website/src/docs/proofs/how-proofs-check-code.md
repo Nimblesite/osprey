@@ -169,4 +169,4 @@ You can run the same thing locally with `make _test_ownership_proof`.
 
 A proof only covers what its theorem says. These theorems cover `grow`, `growWhen`, the record code and the runtime helpers above. They do **not** yet prove the compiler frees memory correctly for **every** program. That larger proof is open work in [the memory safety plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/memory-safety-and-compile-time-ownership.md). Until then, every other program is checked by tests: each test program runs in ownership mode and must finish with no memory left alive. The [memory management specification](/spec/0018-memorymanagement/) lists each proof and what it assumes.
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.

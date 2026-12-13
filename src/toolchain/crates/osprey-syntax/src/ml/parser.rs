@@ -132,6 +132,7 @@ const MINUS_OP: &str = "-";
 /// ([PATTERN-RESULT-DEFAULT]). Right-associative and binding below everything
 /// else, so `1 + 2 ?: 0` groups as `(1 + 2) ?: 0`.
 pub(super) const ELVIS_OP: &str = "?:";
+const ELVIS_BP: u8 = 1;
 
 /// Binding powers, mirroring the Default grammar's precedence table so equal
 /// programs in either flavor produce the same canonical AST (higher binds
@@ -140,7 +141,7 @@ pub(super) const ELVIS_OP: &str = "?:";
 /// structurally.
 fn infix_bp(op: &str) -> Option<u8> {
     let bp = match op {
-        ELVIS_OP => 1,
+        ELVIS_OP => ELVIS_BP,
         "||" => 2,
         "&&" => 3,
         "==" | "!=" | "<" | ">" | "<=" | ">=" => 4,
@@ -316,6 +317,8 @@ pub(super) fn is_constructor(name: &str) -> bool {
 struct HandleHead {
     stage: Stage,
     effect: String,
+    /// `handle E as cap`: the capability the region binds ([EFFECTS-INSTANCE]).
+    capability: Option<String>,
     arms: Vec<MlHandleArm>,
     clauses: MlClauses,
     pos: Position,
@@ -326,6 +329,7 @@ impl HandleHead {
         MlExpr::Handle {
             stage: self.stage,
             effect: self.effect,
+            capability: self.capability,
             arms: self.arms,
             clauses: self.clauses,
             body: Box::new(body),

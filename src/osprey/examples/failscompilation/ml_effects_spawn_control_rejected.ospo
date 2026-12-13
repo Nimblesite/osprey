@@ -1,0 +1,22 @@
+// osprey: flavor=ml
+// [ERR-FIBER] No control operation crosses `spawn`, exactly as in Default:
+// the unhandled `Ask.ask` in the worker is rejected, directly, through one or
+// two helper parameters, and read out of a list.
+effect Ask
+    control ask : Unit => int
+
+asked () = await (spawn perform Ask.ask ())
+
+onFiber work = await (spawn (deadline: 1000) work ()) ?: 0
+
+viaHelper work = onFiber work
+
+firstOnFiber works =
+    match listGet works 0
+        Success value => await (spawn (deadline: 1000) value ()) ?: 0
+        Error _ => 0
+
+main () =
+    handle Ask
+        ask => resume 3
+    print "${asked ()} ${onFiber (\() => perform Ask.ask ())} ${viaHelper (\() => perform Ask.ask ())} ${firstOnFiber [\() => perform Ask.ask ()]}"

@@ -1,41 +1,41 @@
 ---
 name: submit-pr
-description: Creates a pull request with a well-structured description after verifying CI passes. Use when the user asks to submit, create, or open a pull request.
-disable-model-invocation: true
+description: Opens or updates the pull request for the current branch once /ci-prep has it green, with a description written only from the diff, then drives it to merge. Use when the user asks to submit, create, or open a pull request.
 ---
 <!-- agent-pmo:74cf183 -->
 
 # Submit PR
 
-Create a pull request for the current branch with a well-structured description.
+🎯 A PR whose description matches its diff, green CI, merged. Everything except the write-up is [/ci-prep](../ci-prep/SKILL.md). 🤝 **Every step starts and ends with a TMC post; no agent moves on until all agree.**
 
-## Steps
+## Step 0 — 🤝 Plan on TMC
 
-*NOTE: if you already ran make ci in this session and it passed, you can skip step 1.*
+[/ci-prep](../ci-prep/SKILL.md) Step 0, plus: announce the PR, agree who holds `PUSH-<branch>`, what lands first and when the tree freezes.
 
-1. Run `make ci` — must pass completely before creating PR
-2. **Generate the diff against main.** Run `git diff main...HEAD > /tmp/pr-diff.txt` to capture the full diff between the current branch and the head of main. This is the ONLY source of truth for what the PR contains. **Warning:** the diff can be very large. If the diff file exceeds context limits, process it in chunks (e.g., read sections with `head`/`tail` or split by file) rather than trying to load it all at once.
-3. **Derive the PR title and description SOLELY from the diff.** Read the diff output and summarize what changed. Ignore commit messages, branch names, and any other metadata — only the actual code/content diff matters.
-4. Write PR body using the template in `.github/pull_request_template.md`
-5. Fill in (based on the diff analysis from step 3):
-   - TLDR: one sentence
-   - Details: new files, features, deps, modified behaviour
-   - How Tests Prove It Works: specific test names or output
-6. Use `gh pr create` with the filled template
-7. Monitor the PR until it fails or goes green
-8. Create the fix, commit and push it and continue monitoring.
-9. Repeat until the PR goes green
-10. Merge
+## Step 1 — ✅ /ci-prep
 
-## Rules
+Run [/ci-prep](../ci-prep/SKILL.md) to the end, unless the CI checks already passed on this `HEAD`. 📢 Post the green `HEAD`.
 
-- Never create a PR if `make ci` fails
-- PR description must be specific and tight — no vague placeholders
-- Link to the relevant GitHub issue if one exists
+## Step 2 — 📝 Write up the diff
 
-## Success criteria
+1. `git fetch origin main && git diff origin/main...HEAD > target/pr-diff.txt`; large → read per path.
+2. ✂️ Each agent posts on TMC a summary of the diff areas it owns, with test names; the lock holder assembles the body.
+3. Source **only the diff** (❌ commit messages, branch names, plans) into [`.github/pull_request_template.md`](../../../.github/pull_request_template.md): **TL;DR** in one sentence; **Details** (behaviour changes, deps, removals, why each deleted test went); **How the tests prove it** (named tests and what each asserts, ❌ "tests pass").
+4. Issues by number; ❌ closing keywords (`fixes #n`).
 
-- `make ci` passed
-- PR created with `gh pr create`
-- PR URL returned to user
-- The PR gets successfully merged without any weaking of tests or the CI quality gates
+## Step 3 — 🚀 Open or update the PR
+
+The lock holder pushes, then `gh pr create --body-file <body>` (or `gh pr edit`). 📢 Post the PR URL.
+
+## Step 4 — 👀 Watch to green
+
+`gh pr checks <pr> --watch`. Red → 📢 divide the failures on TMC and go back to [/ci-prep](../ci-prep/SKILL.md) Step 1. Diff changed → update the body.
+
+## Step 5 — 🔀 Merge
+
+🛑 **Nobody merges until every test passes.** Every check on the PR green (`gh pr checks <pr>` lists no fail, pending or skipped), then `gh pr merge <pr> --squash --delete-branch`. ❌ admin overrides, ❌ `--auto` on red, ❌ weakened tests or gates. GitHub enforces the root `CI` check (ruleset `Main`, no bypass actors). 📢 Post the merge commit, release the lock, unfreeze.
+
+## ✅ Success criteria
+
+- /ci-prep green on the pushed `HEAD`; the body matches the diff and names its tests.
+- PR merged; every agent saw each step on TMC. Report the PR URL and merge commit.

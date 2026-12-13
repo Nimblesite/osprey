@@ -219,12 +219,6 @@ class console:
         print(f"log: {message}")
 
 
-@handler(Arith)
-class wrapping:
-    def overflow(_op, _left, _right, wrapped):
-        return wrapped
-
-
 class Account:
     owner: str
     balance: int
@@ -249,8 +243,7 @@ def report(result):
 def main():
     alice = Account(owner="Alice", balance=100)
     with console:
-        with wrapping:
-            print(f"{report(withdraw(alice, 30))}\n{report(withdraw(alice, 300))}")
+        print(orDefault(attempt(lambda: f"{report(withdraw(alice, 30))}\n{report(withdraw(alice, 300))}"), "overflow"))
 ```
 
 ```text
@@ -263,7 +256,7 @@ declined: Alice has only 100
 - `update(record, field=value)` returns a changed copy; records never change in place.
 - Failure is a `Result` you `match` on. There are no exceptions.
 - `@effect` declares operations, `perform(...)` asks for one, and `@handler(E)` answers it. `with console:` installs the handler. The compiler rejects a program that performs an operation no handler answers.
-- Integer `+`, `-` and `*` can overflow, so they perform the built-in `Arith` effect. You choose the policy with a handler; the [arithmetic policy](/docs/for-ai/#arithmetic-policy) lists the options.
+- Integer `+`, `-` and `*` can overflow, so they perform the built-in `Arith` effect. `attempt` turns a fault into a `Result`; the [arithmetic policy](/docs/for-ai/#arithmetic-policy) lists the options.
 
 ### What Python flavor rejects
 
@@ -317,4 +310,5 @@ A converter is planned: it will print a file in another flavor and refuse to wri
 
 - [Language flavors](/spec/0023-languageflavors/): how every flavor lowers into the shared syntax tree.
 - [ML](/spec/0024-mlflavorsyntax/), [Python](/spec/0041-pythonflavorsyntax/) and [TypeScript](/spec/0054-typescriptflavorsyntax/) syntax.
+- [Error handling](/docs/error-handling/): `Result`, `Error` and `try`.
 - [Osprey for AI agents](/docs/for-ai/): directives, commands and rejected constructs for coding agents.

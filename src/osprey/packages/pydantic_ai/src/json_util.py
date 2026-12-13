@@ -26,7 +26,11 @@ def rewrap(result, wrap):
         kept = JsonUtil.rewrap(Error(message="bad"), lambda n: n * 3)
         print(f"{doubled} {kept}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     Success(6) Error(bad)

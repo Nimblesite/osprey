@@ -1,0 +1,24 @@
+// [EFFECTS-IDENTITY] An effect is its declaration, not its name: B's `Fail`
+// handler never catches A's `Fail`, so A's abort is unhandled at entry.
+namespace app;
+
+module A {
+    effect Fail {
+        control abort fail: fn(string) -> never
+    }
+    export fn boom() -> string !Fail = perform Fail.fail("from A")
+}
+
+module B {
+    effect Fail {
+        control abort fail: fn(string) -> never
+    }
+    export fn guard(work: fn() -> string) -> string = {
+        handle Fail {
+            fail why => "B caught ${why}"
+        }
+        work()
+    }
+}
+
+fn main() = print(B::guard(fn() => A::boom()))

@@ -23,9 +23,10 @@ fn dialAll(url, remaining, last) = match remaining {
 }
 
 fn closedConnectionsStopCounting() = {
-    let server = websocketCreateServer(18124, "127.0.0.1", "/live")
+    let port = testPort(5)
+    let server = websocketCreateServer(port, "127.0.0.1", "/live")
     check("listens", "0", "${websocketServerListen(server)}")
-    let url = "ws://127.0.0.1:18124/live"
+    let url = "ws://127.0.0.1:${port}/live"
     let first = websocketConnect(url)
     let second = websocketConnect(url)
     check("both counted", "2", "${awaitRecipients(server, 2, 100)}")
@@ -41,15 +42,16 @@ fn closedConnectionsStopCounting() = {
 }
 
 fn stopEndsLiveConnections() = {
-    let server = websocketCreateServer(18125, "127.0.0.1", "/live")
+    let port = testPort(6)
+    let server = websocketCreateServer(port, "127.0.0.1", "/live")
     check("listens", "0", "${websocketServerListen(server)}")
-    let url = "ws://127.0.0.1:18125/live"
+    let url = "ws://127.0.0.1:${port}/live"
     let live = dialAll(url, 5, 0)
     check("all counted", "5", "${awaitRecipients(server, 5, 100)}")
     check("stops with them connected", "0", "${websocket_stop_server(server)}")
     check("a stopped server broadcasts to nobody", "-2", "${websocketServerBroadcast(server, "x")}")
     check("the last client closes", "0", "${websocketClose(live)}")
-    let again = websocketCreateServer(18125, "127.0.0.1", "/live")
+    let again = websocketCreateServer(port, "127.0.0.1", "/live")
     check("the port serves again", "0", "${websocketServerListen(again)}")
     check("stops again", "0", "${websocket_stop_server(again)}")
 }

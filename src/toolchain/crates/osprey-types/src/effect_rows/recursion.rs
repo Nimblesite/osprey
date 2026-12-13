@@ -33,12 +33,20 @@ impl Callees {
     /// every cycle is a finite function of its callees' returns and settles once
     /// they do; only a function on a cycle can feed its own return back.
     ///
-    /// Conservative on purpose, like [`super::reachability::reachable_bodies`]:
-    /// any mention of a function's name counts as an edge, so a cycle is never
+    /// Conservative on purpose: any mention of a function's name counts as an edge, so a cycle is never
     /// missed.
     pub(super) fn recursive(&self) -> BTreeSet<usize> {
         let cycles = self.components.iter().filter(|c| is_cycle(&self.edges, c));
         cycles.flatten().copied().collect()
+    }
+
+    /// Whether `id` is the only function in its component.
+    pub(super) fn alone(&self, id: usize) -> bool {
+        let component = self
+            .component_of
+            .get(id)
+            .and_then(|c| self.components.get(*c));
+        component.is_some_and(|members| members.len() == 1)
     }
 
     /// Whether `id` still waits on a `dirty` callee outside its own component:

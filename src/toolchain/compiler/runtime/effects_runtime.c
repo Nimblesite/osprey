@@ -22,7 +22,9 @@
 
 #include "effects_runtime.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "effects_scanned.h"
+#include "effects_turn.h"
 
 // The handler stack grows on demand ([MULTI-HANDLE-MANY]: every resume of a
 // many continuation reinstalls its handlers, so depth follows the program's
@@ -60,6 +62,7 @@ typedef struct {
     int evidence[OSP_MAX_OPERATION_IDS];  // operation id -> innermost live entry
     int top;  // Index of top element (-1 means empty)
     HandlerScope *suspended;
+    HandlerSnapshot *inherited;
 } HandlerStack;
 
 struct HandlerScope {
@@ -67,6 +70,9 @@ struct HandlerScope {
     HandlerStack *owner;
     int base;
     int count;
+#ifndef __wasm__
+    OspEffectTurn turn;
+#endif
     HandlerEntry entries[];
 };
 
@@ -84,18 +90,19 @@ static void ensure_handler_stack_initialized(void) {
         g_handler_stack = (HandlerStack *)malloc(sizeof(HandlerStack));
         if (g_handler_stack == NULL) {
             fprintf(stderr, "FATAL: Failed to allocate handler stack\n");
-            abort();
+            osp_memory_refusal_stop();
         }
         g_handler_stack->stack =
             (HandlerEntry *)malloc((size_t)INITIAL_HANDLER_STACK_CAPACITY * sizeof(HandlerEntry));
         if (g_handler_stack->stack == NULL) {
             fprintf(stderr, "FATAL: Failed to allocate handler stack\n");
-            abort();
+            osp_memory_refusal_stop();
         }
         g_handler_stack->capacity = INITIAL_HANDLER_STACK_CAPACITY;
         g_handler_stack->refused = 0;
         g_handler_stack->top = -1;
         g_handler_stack->suspended = NULL;
+        g_handler_stack->inherited = NULL;
         clear_evidence(g_handler_stack);
     }
 }
@@ -299,12 +306,15 @@ static HandlerScope *save_scope_tail(int base) {
     HandlerScope *scope = malloc(sizeof(HandlerScope) + bytes);
     if (scope == NULL) {
         fprintf(stderr, "FATAL: Failed to allocate suspended handler scope\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     scope->previous = g_handler_stack->suspended;
     scope->owner = g_handler_stack;
     scope->base = base;
     scope->count = count;
+#ifndef __wasm__
+    scope->turn = (OspEffectTurn){0};
+#endif
     unlink_range(g_handler_stack, base, g_handler_stack->top + 1);
     memcpy(scope->entries, &g_handler_stack->stack[base], bytes);
     g_handler_stack->suspended = scope;
@@ -317,7 +327,7 @@ HandlerScope *__osprey_handler_suspend_scope_in(int operation_id, int64_t instan
     if (entry == NULL) {
         fprintf(stderr, "FATAL: Cannot suspend missing handler for operation %d\n",
                 operation_id);
-        abort();
+        osp_invariant_stop();
     }
     return save_scope_tail(entry->activation_base);
 }
@@ -326,23 +336,36 @@ HandlerScope *__osprey_handler_suspend_scope(int operation_id) {
     return __osprey_handler_suspend_scope_in(operation_id, DEFAULT_INSTANCE);
 }
 
+#ifndef __wasm__
+int __osprey_handler_turn_enter(OspTurnBudget remaining) {
+    return osp_effect_turn_enter(&g_handler_stack->suspended->turn, remaining);
+}
+#endif
+
+static void scope_free(HandlerScope *scope) {
+#ifndef __wasm__
+    osp_effect_turn_leave(&scope->turn);
+#endif
+    free(scope);
+}
+
 void __osprey_handler_restore_scope(HandlerScope *scope) {
     ensure_handler_stack_initialized();
     if (scope == NULL || scope != g_handler_stack->suspended ||
         scope->owner != g_handler_stack || scope->base != g_handler_stack->top + 1) {
         fprintf(stderr, "FATAL: Unbalanced handler scope restoration\n");
-        abort();
+        osp_invariant_stop();
     }
     if (reserve_entries(g_handler_stack, scope->base + scope->count)) {
         fprintf(stderr, "FATAL: Failed to grow the handler stack for a restored scope\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     memcpy(&g_handler_stack->stack[scope->base], scope->entries,
            (size_t)scope->count * sizeof(HandlerEntry));
     g_handler_stack->top += scope->count;
     link_range(g_handler_stack, scope->base, g_handler_stack->top + 1);
     g_handler_stack->suspended = scope->previous;
-    free(scope);
+    scope_free(scope);
 }
 
 // Current activation boundary for scoped handler installation.
@@ -377,7 +400,7 @@ void __osprey_finalizer_push(OspFinalizer run, void *env) {
         Finalizer *grown = realloc(g_finalizers.items, (size_t)capacity * sizeof(Finalizer));
         if (grown == NULL) {
             fprintf(stderr, "FATAL: Failed to allocate a handler finalizer\n");
-            abort();
+            osp_memory_refusal_stop();
         }
         g_finalizers.items = grown;
         g_finalizers.capacity = capacity;
@@ -404,7 +427,7 @@ void __osprey_finalizer_finish(void) {
     ensure_handler_stack_initialized();
     if (g_finalizers.count == 0) {
         fprintf(stderr, "FATAL: Handler finalizer stack underflow\n");
-        abort();
+        osp_invariant_stop();
     }
     run_innermost_finalizer();
 }
@@ -412,7 +435,6 @@ void __osprey_finalizer_finish(void) {
 // Abandonment: a dropped continuation finalizes every activation it still
 // owns, inner to outer, each exactly once ([MULTI-COST-ABORT]).
 void __osprey_finalizer_unwind(void) {
-    ensure_handler_stack_initialized();
     while (g_finalizers.count > 0) {
         run_innermost_finalizer();
     }
@@ -433,7 +455,7 @@ void __osprey_owner_frame_push(void *raw, void ***slots, int64_t count) {
 void __osprey_owner_frame_pop(void *raw) {
     if (g_owner_frames == NULL || g_owner_frames != raw) {
         fprintf(stderr, "FATAL: ARC owner frames returned out of order\n");
-        abort();
+        osp_invariant_stop();
     }
     g_owner_frames = g_owner_frames->previous;
 }
@@ -461,63 +483,14 @@ void __osprey_handler_stack_cleanup(void) {
         while (g_handler_stack->suspended != NULL) {
             HandlerScope *scope = g_handler_stack->suspended;
             g_handler_stack->suspended = scope->previous;
-            free(scope);
+            scope_free(scope);
         }
+        HandlerSnapshot *inherited = g_handler_stack->inherited;
         free(g_handler_stack->stack);
         free(g_handler_stack);
         g_handler_stack = NULL;
+        __osprey_handler_snapshot_free(inherited);
     }
 }
 
-// HandlerSnapshot for copying handler state across fiber boundaries
-struct HandlerSnapshot {
-    int count;
-    HandlerEntry entries[];
-};
-
-// Copy the current thread's handler stack into *out (called in the parent before
-// a spawn). An empty stack needs no copy: *out is NULL and restoring NULL keeps a
-// fresh thread's empty stack. Returns -1, with *out NULL, when the copy cannot be
-// allocated, so a spawn is refused instead of starting without its handlers.
-size_t __osprey_handler_try_snapshot(HandlerSnapshot **out) {
-    ensure_handler_stack_initialized();
-    int depth = g_handler_stack->top + 1;
-    *out = NULL;
-    if (depth == 0) return 0;
-    size_t bytes = sizeof(HandlerSnapshot) + (size_t)depth * sizeof(HandlerEntry);
-    HandlerSnapshot *snap = (HandlerSnapshot *)malloc(bytes);
-    if (snap == NULL) return bytes;
-    snap->count = depth;
-    memcpy(snap->entries, g_handler_stack->stack, (size_t)depth * sizeof(HandlerEntry));
-    *out = snap;
-    return 0;
-}
-
-// The snapshot a compiled continuation owns. Quarantine: generated code has no
-// refusal path here, so a failed copy stops the process like the coroutine start.
-HandlerSnapshot *__osprey_handler_snapshot(void) {
-    HandlerSnapshot *snap = NULL;
-    if (__osprey_handler_try_snapshot(&snap) != 0) {
-        fprintf(stderr, "FATAL: Failed to allocate handler snapshot\n");
-        abort();
-    }
-    return snap;
-}
-
-// Restore a snapshot into the current thread's handler stack (called at fiber thread start)
-// Frees the snapshot after restoring. The stack's evidence is rebuilt from the
-// restored entries, so their origin thread's slots never leak across.
-void __osprey_handler_restore(HandlerSnapshot *snap) {
-    if (snap == NULL) return;
-    ensure_handler_stack_initialized();
-    int count = snap->count;
-    if (reserve_entries(g_handler_stack, count)) {
-        fprintf(stderr, "FATAL: Failed to grow the handler stack for a fiber snapshot\n");
-        abort();
-    }
-    memcpy(g_handler_stack->stack, snap->entries, (size_t)count * sizeof(HandlerEntry));
-    g_handler_stack->top = count - 1;
-    clear_evidence(g_handler_stack);
-    link_range(g_handler_stack, 0, count);
-    free(snap);
-}
+#include "effects_snapshot.h"

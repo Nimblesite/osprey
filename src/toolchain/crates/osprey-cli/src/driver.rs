@@ -67,6 +67,7 @@ impl Driver for Native {
             || input.debug_source(),
             input.backend_program(),
             build_kind(cli),
+            cli.arith_trace.enabled() || cli.debug,
         )
         .map_err(|error| error.to_string())
     }
@@ -105,19 +106,26 @@ impl Driver for Wasi {
         Ok(())
     }
 
-    fn text(&self, _: &Cli, input: &CompilationInput) -> Result<String, String> {
-        wasm::program_ir(input.backend_program()).map_err(|error| error.to_string())
+    fn text(&self, cli: &Cli, input: &CompilationInput) -> Result<String, String> {
+        let trace = cli
+            .arith_trace
+            .enabled()
+            .then(|| input.debug_source().filename);
+        wasm::program_ir_traced(input.backend_program(), trace).map_err(|error| error.to_string())
     }
 
     fn build(&self, cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(), ExitCode> {
         self.options(cli)?;
-        wasm::build_with_memory(
+        wasm::build_with_options(
             cli.target,
             input.debug_path(),
             input.backend_program(),
             out,
             &cli.memory,
             &scope(cli, input),
+            cli.arith_trace
+                .enabled()
+                .then(|| input.debug_source().filename),
         )
     }
 
@@ -131,6 +139,9 @@ impl Driver for Wasi {
                     input.backend_program(),
                     &cli.memory,
                     &cli.program_args,
+                    cli.arith_trace
+                        .enabled()
+                        .then(|| input.debug_source().filename),
                 )
             },
         )

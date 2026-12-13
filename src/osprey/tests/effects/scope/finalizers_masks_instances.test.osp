@@ -1,8 +1,10 @@
 // Handler lifetime and scope selection: a finalizer runs exactly once when its
 // activation ends, after the return clause and inner to outer; `mask` skips
-// one enclosing activation; an `instance` is a capability only its own
-// handlers answer. [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK]
-// [EFFECTS-INSTANCE]
+// one enclosing activation; a capability bound by `handle E as cap` is answered only by its own
+// handlers; a spawned fiber keeps the handlers it inherited, and what they
+// capture, after the code that installed them has returned.
+// [EFFECTS-FINALIZATION] [MULTI-COST-ABORT] [EFFECTS-MASK] [EFFECTS-INSTANCE]
+// [CONCURRENCY-EFFECTS]
 
 /// Look up one integer by key.
 effect Store {
@@ -112,24 +114,112 @@ fn maskCase() = checkAll("mask skips exactly one enclosing activation", [
     layered(fn() => wrapAdd(perform Store.get("k"), maskedOnce())) == 11
 ])
 
+/// `left` outside `right`: each capability reaches only its own region.
+fn leftOutside() = {
+    handle Store as left { get _ => 1 }
+    handle Store as right { get _ => 2 }
+    wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
+}
+
+/// `right` outside `left`: the nesting order changes nothing.
+fn rightOutside() = {
+    handle Store as right { get _ => 2 }
+    handle Store as left { get _ => 1 }
+    wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
+}
+
+/// The default `Store` outside `left`: `Store` skips the capability's region.
+fn defaultOutside() = {
+    handle Store { get _ => 50 }
+    handle Store as left { get _ => 1 }
+    wrapAdd(perform Store.get("x"), perform left.get("y"))
+}
+
+/// `left` outside the default `Store`: the inner default never answers `left`.
+fn defaultInside() = {
+    handle Store as left { get _ => 1 }
+    handle Store { get _ => 50 }
+    wrapAdd(perform Store.get("x"), perform left.get("y"))
+}
+
+/// A capability passed down: `fetch` performs on whichever capability it gets.
+fn fetch(cap: instance Store, key) = perform cap.get(key)
+
+/// Two capability parameters, each answered by its own region.
+fn both(first: instance Store, second: instance Store) =
+    wrapAdd(perform first.get("a"), wrapMul(perform second.get("b"), 10))
+
+fn invokeScoped(callback) = callback()
+
+fn forwardScoped(callback) = {
+    let invoke = invokeScoped
+    invoke(callback)
+}
+
+/// One function serves two capabilities: each call reaches its own region.
+fn passedDown() = {
+    handle Store as left { get _ => 1 }
+    handle Store as right { get _ => 2 }
+    structuralEquals(
+        [wrapAdd(fetch(left, "a"), wrapMul(fetch(right, "b"), 10)), both(left, right), both(right, left),
+            forwardScoped(fn() => perform left.get("a")),
+            forwardScoped(fn() => perform right.get("b"))],
+        [21, 21, 12, 1, 2]
+    )
+}
+
+/// Under an inner default `Store`, a passed capability still reaches its own region.
+fn passedPastDefault() = {
+    handle Store as left { get _ => 1 }
+    handle Store { get _ => 50 }
+    wrapAdd(perform Store.get("x"), fetch(left, "y"))
+}
+
 /// Named capabilities are answered only by their own handlers.
-fn instanceCase() = {
-    let left = instance Store
-    let right = instance Store
-    let leftAnswers = handler left { get _ => 1 }
-    let rightAnswers = handler right { get _ => 2 }
-    let defaultAnswers = handler Store { get _ => 50 }
-    let both = fn() => wrapAdd(perform left.get("a"), wrapMul(perform right.get("b"), 10))
-    let mixed = fn() => wrapAdd(perform Store.get("x"), perform left.get("y"))
-    checkAll("an instance is a capability only its own handlers answer", [
-        structuralEquals([leftAnswers(fn() => rightAnswers(both)), rightAnswers(fn() => leftAnswers(both))], [21, 21]),
-        defaultAnswers(fn() => leftAnswers(mixed)) == 51,
-        leftAnswers(fn() => defaultAnswers(mixed)) == 51
-    ])
+fn instanceCase() = checkAll("an instance is a capability only its own handlers answer", [
+    structuralEquals([leftOutside(), rightOutside()], [21, 21]),
+    defaultOutside() == 51,
+    defaultInside() == 51,
+    passedDown(),
+    passedPastDefault() == 51
+])
+
+/// Wait for the go signal, then ask the inherited `Store` handler.
+fn waitThenGet(ch) = {
+    let _ = recv(ch)
+    perform Store.get("key")
+}
+
+/// Return a fiber that performs only after this function, its handler and its
+/// heap string `msg` have gone out of scope: the fiber keeps all three alive.
+fn detachedReader(ch, suffix) = {
+    let msg = "LIVE_${suffix}"
+    handle Store { get k => length("${msg}:${k}") }
+    spawn(deadline: 600000) waitThenGet(ch)
+}
+
+/// The name of the fiber-lifetime case.
+fn fiberCaseName() = "a spawned fiber outlives the handler it inherited"
+
+/// Fibers outlive the handler that answers them, with heap churn in between.
+fn fiberCase() = match Channel(4) {
+    Success { value: ch } => {
+        let short = detachedReader(ch, "A")
+        let long = detachedReader(ch, "HEAP_STRING_THAT_OUTLIVES_ITS_MAKER")
+        let churn = fold(range(0, 500), "", fn(acc, i) => "${i}${substring(acc, 0, 40) ?: acc}")
+        let _ = send(ch, 1)
+        let _ = send(ch, 2)
+        checkAll(fiberCaseName(), [
+            structuralEquals([await(short) ?: 0, await(long) ?: 0], [10, 44]),
+            length(churn) == 43
+        ])
+    }
+    Error { message: _ } => checkAll(fiberCaseName(), [false])
 }
 
 testCases([
     { name: "a finalizer runs exactly once when its activation ends", work: finalizerCase },
     { name: "mask skips exactly one enclosing activation", work: maskCase },
-    { name: "an instance is a capability only its own handlers answer", work: instanceCase }
+    { name: "an instance is a capability only its own handlers answer", work: instanceCase },
+    { name: fiberCaseName(), work: fiberCase }
 ])

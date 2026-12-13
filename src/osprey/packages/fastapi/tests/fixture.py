@@ -110,7 +110,7 @@ def rate_limit_handler(request, error):
         case Success(value=trace):
             body = JsonObject([JsonMember("error", JsonString(error.detail)), JsonMember("trace_id", JsonString(trace))])
             return E.json_response(error.status_code, body, error.headers + "\r\nX-Trace-Id: " + trace)
-        case Error():
+        case Error:
             return E.exception_response(error)
 
 def tagged_error_handler(_request, error):
@@ -161,7 +161,7 @@ def open_session(path, _request, _children):
 def close_session(path, resource):
     match resource:
         case SessionValue(id=identity):
-            return logged(path, f"close:{identity}", None)
+            return logged(path, f"close:{identity}", ())
         case _:
             return refused(500, "Expected session resource")
 
@@ -173,7 +173,7 @@ def identity_provider(path, request, children):
                     return authenticate(path, request, identity)
                 case _:
                     return refused(500, "Expected session dependency")
-        case Error():
+        case Error:
             return refused(500, OUT_OF_BOUNDS)
 
 def authenticate(path, request, identity):
@@ -187,7 +187,7 @@ def authenticate(path, request, identity):
                         return refused(500, error)
             else:
                 return M.Rejected(error=E.exception(401, "not_authenticated", "WWW-Authenticate: Bearer"))
-        case Error():
+        case Error:
             return M.Rejected(error=E.exception(401, "not_authenticated", "WWW-Authenticate: Bearer"))
 
 def credit_provider(path, request, children):
@@ -199,7 +199,7 @@ def credit_provider(path, request, children):
             match listGet(children, 0):
                 case Success(value=person):
                     return authorize_credit(path, person, credit)
-                case Error():
+                case Error:
                     return refused(500, OUT_OF_BOUNDS)
 
 def authorize_credit(path, person, credit):
@@ -282,7 +282,7 @@ def passthrough(_request, children):
     match listGet(children, 0):
         case Success(value=child):
             return M.Provided(value=child)
-        case Error():
+        case Error:
             return refused(500, OUT_OF_BOUNDS)
 
 def credit_single_response(_request, values):
@@ -332,7 +332,7 @@ def sum_second(first, second):
                 case Success(value=total):
                     return E.json_response(200, JsonObject([JsonMember("sum", JsonInt(total))]), "")
                 case Error(message=error):
-                    return failed(500, error)
+                    return failed(500, toString(error))
         case _:
             return failed(500, "Expected second number")
 
@@ -380,7 +380,7 @@ def cors_application(mode):
     return A.application(routes(), [A.cors(cors_policy(mode))])
 
 def extras_contract(request):
-    return Body.bind(request, lambda doc: Body.extras(doc, [], M.Valid(value=None)), lambda _value: health(request))
+    return Body.bind(request, lambda doc: Body.extras(doc, [], M.Valid(value=())), lambda _value: health(request))
 
 def response_contract(request):
     return Body.bind(request, lambda doc: Success(value=M.Valid(value=doc)), lambda doc: Body.filtered_response(200, doc, ["content"]))

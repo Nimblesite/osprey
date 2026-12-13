@@ -61,7 +61,7 @@ fn checkSelection(library) =
 // Prints a failure, if there is one, with what was being done.
 fn report(what, result) = match result {
     Success { value: _ } => nothing()
-    Error { message } => print("${what}: ${message}")
+    Error { message: message } => print("${what}: ${message}")
 }
 
 // Adds `child` to the children of `parent` (the children of a panel, the content of a window or a
@@ -100,7 +100,7 @@ fn dispatchStart(_token: int) = {
 // selection (`registerTypes`), runs the main loop until the last window closes, and returns the
 // status of `ferro_app_run`.
 fn run(registered) = match checkApi() {
-    Error { message } => {
+    Error { message: message } => {
         print(message)
         1
     }

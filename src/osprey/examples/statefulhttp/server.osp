@@ -60,7 +60,7 @@ fn badge(method) = match method {
 
 // A bar of N filled blocks (capped) — a live gauge of how many tasks exist.
 fn blocks(i, n) = match i < n {
-    true  => "▰" + blocks(inc(i), n)
+    true  => "▰" + blocks(satAdd(i, 1), n)
     false => ""
 }
 fn gauge(n) = c256("213", blocks(0, mn(n, 28)))
@@ -91,7 +91,7 @@ fn banner() =
 // Persist effect and the access log) writes through it and reads the outcome.
 fn saveFile(path, contents) = match writeFile(path, contents) {
     Success => length(contents)
-    Error => -1
+    Error { message: _ } => -1
 }
 
 fn textResp(status, bodyText) = HttpResponse {
@@ -177,7 +177,7 @@ fn main() {
             serveForever()
             0
         }
-        Error { message } => {
+        Error { message: message } => {
             print("cannot listen on 127.0.0.1:8080: ${message}")
             1
         }

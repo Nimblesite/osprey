@@ -9,10 +9,12 @@ use std::fmt;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 static REQUESTED: AtomicBool = AtomicBool::new(false);
+static GC_MODE: AtomicBool = AtomicBool::new(false);
 
 #[cfg(test)]
 thread_local! {
     static THREAD_REQUESTED: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    static THREAD_GC_MODE: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 /// Run `body` with compile-time ownership checking enabled on the current thread
@@ -27,7 +29,32 @@ pub(crate) fn with_thread_ownership<T>(body: impl FnOnce() -> T) -> T {
     })
 }
 
-fn is_requested() -> bool {
+/// Run `body` with tracing-GC mode enabled on the current thread only.
+#[cfg(test)]
+pub(crate) fn with_thread_gc_mode<T>(body: impl FnOnce() -> T) -> T {
+    THREAD_GC_MODE.with(|flag| {
+        let prev = flag.replace(true);
+        let out = body();
+        flag.set(prev);
+        out
+    })
+}
+
+pub(crate) fn is_gc_mode() -> bool {
+    #[cfg(test)]
+    if THREAD_GC_MODE.with(std::cell::Cell::get) {
+        return true;
+    }
+    GC_MODE.load(Ordering::Relaxed)
+}
+
+/// Inform codegen whether the tracing-GC backend is active so ARC-only unwind
+/// owner frames are omitted under `--memory=gc` ([MULTI-COST-ABORT]).
+pub fn set_gc_mode(on: bool) {
+    GC_MODE.store(on, Ordering::Relaxed);
+}
+
+pub(crate) fn is_requested() -> bool {
     #[cfg(test)]
     if THREAD_REQUESTED.with(std::cell::Cell::get) {
         return true;
@@ -37,6 +64,11 @@ fn is_requested() -> bool {
 
 /// The symbol prefix of every helper function the compiler synthesises.
 const SYNTHESISED: &str = "osp.";
+
+/// The row boxer that erases a record to `any`: it stores each field of a
+/// record its caller still owns, so what it reports is a real second owner
+/// [TYPE-ANY].
+const ROW_BOXER: &str = "osp.any.boxrow.";
 
 /// Refuse, from the next compilation on, every program that needs a second
 /// owner for a managed value [MEM-OWNERSHIP-STATIC].
@@ -152,6 +184,8 @@ pub(crate) struct OwnershipCheck {
     pub(crate) non_escaping_params: super::NonEscapingParams,
     /// Functions whose every return path yields a static rodata string literal.
     pub(crate) rodata_returns: std::collections::BTreeSet<String>,
+    /// Functions whose body and transitive callees can never mutate a mutable cell.
+    pub(crate) pure_cell_fns: std::collections::BTreeSet<String>,
     /// Where each closure that lends its captures is written, as line and
     /// column [MEM-OWNERSHIP-STATIC-CLOSURES].
     pub(crate) lent_closures: std::collections::BTreeSet<(u32, u32)>,
@@ -174,6 +208,7 @@ impl OwnershipCheck {
             owned_parameters: super::OwnedParameters::new(),
             non_escaping_params: super::NonEscapingParams::new(),
             rodata_returns: std::collections::BTreeSet::new(),
+            pure_cell_fns: std::collections::BTreeSet::new(),
             lent_closures: std::collections::BTreeSet::new(),
             lent_lists: std::collections::BTreeSet::new(),
             reading: false,
@@ -188,10 +223,10 @@ impl OwnershipCheck {
 
     /// The nested function `name` ended. A helper the compiler synthesises
     /// counts references among its own temporaries, which no source value
-    /// needs, so what it reported is dropped.
+    /// needs, so what it reported is dropped; the row boxer's are kept.
     pub(crate) fn leave_nested(&mut self, name: &str) {
         let start = self.nested.pop().unwrap_or(self.found.len());
-        if name.starts_with(SYNTHESISED) {
+        if name.starts_with(SYNTHESISED) && !name.starts_with(ROW_BOXER) {
             self.found.truncate(start);
         }
     }

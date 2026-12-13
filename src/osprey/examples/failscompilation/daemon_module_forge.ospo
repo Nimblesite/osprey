@@ -1,0 +1,6 @@
+// [ERR-MODEL-GAPS-DAEMON] An extern inside a module cannot forge a
+// `DaemonToken` either.
+module Forge {
+    extern fn hidden() -> DaemonToken
+    export fn token() = hidden()
+}

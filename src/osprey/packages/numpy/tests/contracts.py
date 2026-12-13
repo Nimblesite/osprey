@@ -119,10 +119,10 @@ def failed_readback():
 
 
 def unit_checked():
-    match Errors.checked(lambda: None):
+    match Errors.checked(lambda: ()):
         case Success():
             return True
-        case Error():
+        case Error:
             return False
 
 

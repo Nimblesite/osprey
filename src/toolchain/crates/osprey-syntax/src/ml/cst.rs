@@ -256,6 +256,8 @@ pub(crate) enum MlItem {
         params: Vec<MlExternParam>,
         /// The declared return type, if any.
         return_type: Option<MlType>,
+        /// A written `![]` asserts termination of this foreign call.
+        terminates: bool,
         /// Source position of the `extern` keyword.
         pos: Position,
     },

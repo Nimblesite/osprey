@@ -136,7 +136,7 @@ def work():
 def main():
     match Check.strictly(work):
         case Success():
-            return None
+            return
         case Error(message=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
@@ -216,7 +216,7 @@ def work():
 def main():
     match Check.strictly(work):
         case Success():
-            return None
+            return
         case Error(message=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
@@ -306,7 +306,7 @@ def work():
 def main():
     match Check.strictly(work):
         case Success():
-            return None
+            return
         case Error(message=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;

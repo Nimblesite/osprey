@@ -21,7 +21,7 @@ let sharedFault = parseInt("nope${toString(1)}")
 
 fn fileFault() = match sharedFault {
     Success { value } => "parsed${toString(value)}"
-    Error { message } => "fault ${message}"
+    Error { message: message } => "fault ${message}"
 }
 
 /// A file-scope `mut` that a handler arm rewrites lives in a cell the entry
@@ -194,7 +194,7 @@ fn find(n) = match n {
 
 fn found(outcome) = match outcome {
     Success { value } => "found ${toString(value)}"
-    Error { message } => "missing: ${message}"
+    Error { message: message } => "missing: ${message}"
 }
 
 fn divide(a, b) = match b {
@@ -204,7 +204,7 @@ fn divide(a, b) = match b {
 
 fn divided(outcome) = match outcome {
     Success { value } => "ok ${toString(value)}"
-    Error => "bad"
+    Error { message: _ } => "bad"
 }
 
 fn renderErased(x: any) = toString(x)
@@ -280,11 +280,11 @@ fn reads() = {
     let ann = mapGet(scores, "ann1") ?: "none"
     let second = match listGet(boxes, 1) {
         Success { value } => value.text
-        Error => "missing"
+        Error { message: _ } => "missing"
     }
     let gone = match listGet(boxes, 7) {
         Success { value } => value.text
-        Error => "missing"
+        Error { message: _ } => "missing"
     }
     "reads ${ann} ${mapGet(scores, "zed") ?: "none"} ${second} ${gone} ${names[1] ?: "?"}"
 }
@@ -316,7 +316,7 @@ fn folded(n) = range(0, n) |> fold(List(), |acc, i| => listAppend(acc, "f${toStr
 /// success the Result holds no message.
 fn drawn(bound) = match randomBelow(bound) {
     Success { value } => value < bound ? "drawn" : "out of range"
-    Error { message } => "refused: ${message}"
+    Error { message: message } => "refused: ${message}"
 }
 
 fn tally(n) = match n {
@@ -467,14 +467,14 @@ fn boxOf(foe: Foe) = {
 /// [MEM-OWNERSHIP-STATIC-PATHS]; one that is read again keeps it.
 fn missing(n) = match find(n) {
     Success { value } => "found${toString(value)}"
-    Error { message } => message
+    Error { message: message } => message
 }
 
 fn missingKept(n) = {
     let outcome = find(n)
     let size = match outcome {
         Success { value } => value
-        Error { message } => length(message)
+        Error { message: message } => length(message)
     }
     "${toString(size)}/${found(outcome)}"
 }
@@ -555,7 +555,7 @@ fn fallbacks(n) = {
     let other = mapGet(labels, "z") ?: "no${toString(n)}"
     let matched = match boxes[n] {
         Success { value } => value
-        Error => Box { text: "built${toString(n)}" }
+        Error { message: _ } => Box { text: "built${toString(n)}" }
     }
     let either = boxes[9] ?: (boxes[1] ?: Box { text: "never" })
     let fromMade = [Box { text: "tmp${toString(n)}" }][0] ?: Box { text: "x" }
@@ -586,7 +586,7 @@ fn vetted(box: Box, long) = match long {
 
 fn verdictOf(outcome: Result<Box, string>) = match outcome {
     Success { value } => "ok ${value.text}"
-    Error { message } => "err ${message}"
+    Error { message: message } => "err ${message}"
 }
 
 fn results(n) = {

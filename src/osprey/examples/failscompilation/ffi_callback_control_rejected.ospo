@@ -1,0 +1,14 @@
+// [ERR-FIBER] [FFI-CALLBACKS] No control operation crosses a C callback: C
+// may call `asking` from its own frame, where the `Ask` handler around the
+// `extern` call cannot answer it. Handling `Ask` inside the callback would be
+// accepted.
+effect Ask { control ask: fn() -> int }
+
+extern fn register_callback(callback: fn(int) -> int, token: int) -> int
+
+fn asking(n: int) -> int = wrapAdd(n, perform Ask.ask())
+
+fn main() = {
+    handle Ask { ask => resume(3) }
+    print("${register_callback(asking, 1)}")
+}

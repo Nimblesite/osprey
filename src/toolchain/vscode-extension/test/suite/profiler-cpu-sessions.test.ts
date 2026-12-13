@@ -101,7 +101,14 @@ suite("CPU sessions — list, snapshot and presets over the wire", () => {
     this.timeout(STOP_MS);
     const { target } = live;
     const started = await start(target.pid);
-    await listedWhen(started.session_id, sampling, "the first live samples");
+    // Adopt the wire session so the existing progress listener can route its samples.
+    const store = profilerStore();
+    store.profilerActive(started.pid, started.session_id);
+    try {
+      await waitFor(() => store.profiler.value.topFunction, Boolean, LSP_RESPONSE_MS, "the first attributed function");
+    } finally {
+      store.profilerStopped();
+    }
     const snap = await execute<ProfileReport>("cpu.snapshot", { session_id: started.session_id });
     assert.equal(snap.session_id, started.session_id);
     assert.ok(snap.total_samples > 0, `snapshot has samples: ${snap.total_samples}`);

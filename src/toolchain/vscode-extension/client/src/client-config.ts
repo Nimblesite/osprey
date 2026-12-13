@@ -46,6 +46,18 @@ export function looksLikePath(value: string): boolean {
   return value.includes("/") || value.includes("\\");
 }
 
+// inWorkspace anchors a relative path-like compiler setting at the first
+// workspace folder, so a repository can pin the compiler it builds in its
+// checked-in .vscode/settings.json (e.g. `target/release/osprey`) instead of
+// the extension's bundled release, which predates the branch's language
+// changes (#570). Bare names and absolute paths pass through. [EDITOR-VERSIONING]
+export function inWorkspace(value: string): string {
+  const root = workspace.workspaceFolders?.[0]?.uri.fsPath;
+  return root && looksLikePath(value) && !path.isAbsolute(value)
+    ? path.join(root, value)
+    : value;
+}
+
 // resolveServerCommand picks the osprey binary that backs the language server:
 // an explicit user setting, then the version-matched bundled compiler, then a
 // plain `osprey` on PATH. The server is launched as `<command> lsp` over stdio.
@@ -61,9 +73,11 @@ export function resolveServerCommand(
   warn: (message: string) => void = () => undefined,
 ): string {
   const config = workspace.getConfiguration("osprey");
-  const userPath =
+  const userPath = inWorkspace(
     config.get<string>("server.compilerPath") ||
-    config.get<string>("server.path");
+      config.get<string>("server.path") ||
+      "",
+  );
   if (userPath) {
     if (looksLikePath(userPath) && !fs.existsSync(userPath)) {
       const fallback = resolveBundledCompiler(context) ?? "osprey";

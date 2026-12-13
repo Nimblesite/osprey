@@ -234,13 +234,11 @@ fn opaqueAliasCase() = {
     ])
 }
 
-exactArithmetic(fn() => print("${Geo::area(Geo::circle(3))} ${Geo::name(Geo::square(4))} ${Geo::perimeterOf(Geo::extent(Geo::square(5)))} ${Boxes::held(Boxes::wrap("seven"))}"))
+try print("${Geo::area(Geo::circle(3))} ${Geo::name(Geo::square(4))} ${Geo::perimeterOf(Geo::extent(Geo::square(5)))} ${Boxes::held(Boxes::wrap("seven"))}") ?: expectTrue(false)
 
-exactTests([
-    { name: "module unions keep their payloads", work: unionPayloadCase },
-    { name: "module records keep their fields", work: recordFieldCase },
-    { name: "module generics specialise per call site", work: genericModuleCase },
-    { name: "module opaque records stay abstract", work: opaqueCase },
-    { name: "module opaque aliases stay abstract", work: opaqueAliasCase },
-    { name: "namespaced union constructors print their names", work: faultNameCase }
-])
+testTrying("module unions keep their payloads", unionPayloadCase)
+testTrying("module records keep their fields", recordFieldCase)
+testTrying("module generics specialise per call site", genericModuleCase)
+testTrying("module opaque records stay abstract", opaqueCase)
+testTrying("module opaque aliases stay abstract", opaqueAliasCase)
+testTrying("namespaced union constructors print their names", faultNameCase)

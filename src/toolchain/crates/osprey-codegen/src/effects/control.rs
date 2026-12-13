@@ -1,9 +1,9 @@
 //! Continuation handler construction and answer transport.
 use super::{
-    bind_arm_params, box_codegen_value, build_env, capture_list_resuming, checked_arm_op,
-    coerce_to, declare_coro, declare_stack, emit_drive_fn, gen_expr, op_sig_for, promote_to_result,
-    reload_env, ret_and_exit, return_clause, unbox_coro_value, ArmCap, Codegen, CodegenError, Expr,
-    HandlerArm, LType, OpSig, Result, ResumeCodegenContext, Value,
+    bind_arm_params, box_codegen_value, build_resuming_env, capture_list_resuming, checked_arm_op,
+    coerce_to, declare_coro, declare_stack, emit_drive_fn, op_sig_for, promote_to_result,
+    reload_resuming_env, ret_and_exit, return_clause, unbox_coro_value, ArmCap, Codegen,
+    CodegenError, Expr, HandlerArm, LType, OpSig, Result, ResumeCodegenContext, Value,
 };
 use crate::builder::ParamSig;
 use crate::cast::coerce_semantic_param;
@@ -56,22 +56,27 @@ pub(super) fn coerce_to_answer(
     value: Value,
     answer: &AnswerShape,
 ) -> Result<Value> {
-    match answer.result_inner {
-        Some(inner) => promote_to_result(cg, value, inner),
-        // An arm that does not `resume` abandons the continuation, so ITS value
-        // becomes the whole `handle` block's result. Whether it CAN be that
-        // result is settled in inference, where the semantic types still exist
-        // (`check_abandoning_arm` in `src/toolchain/crates/osprey-types/src/expr.rs`).
-        //
-        // A codegen-side guard cannot decide it: whether an arm's answer may
-        // BE the region's result is a question about the SOURCE types, which
-        // only inference still has. When the region's answer type is `any`,
-        // `coerce_to` erases the arm's value into its shape-carrying box
-        // ([`crate::anybox`], [TYPE-ANY]) — that boxing is also where the
-        // answer's ownership transfer happens; the plain-scalar directions
-        // carry no ownership, exactly as `coerce_return` in `lower.rs`.
-        None => coerce_to(cg, value, answer.ty),
+    if let Some(inner) = answer.result_inner {
+        return promote_to_result(cg, value, inner);
     }
+    // An arm that does not `resume` abandons the continuation, so ITS value
+    // becomes the whole `handle` block's result. Whether it CAN be that
+    // result is settled in inference, where the semantic types still exist
+    // (`check_abandoning_arm` in `src/toolchain/crates/osprey-types/src/expr.rs`).
+    //
+    // A codegen-side guard cannot decide it: whether an arm's answer may
+    // BE the region's result is a question about the SOURCE types, which
+    // only inference still has. When the region's answer type is `any`,
+    // `coerce_to` erases the arm's value into its shape-carrying box
+    // ([`crate::anybox`], [TYPE-ANY]) — that boxing is also where the
+    // answer's ownership transfer happens; the plain-scalar directions
+    // carry no ownership, exactly as `coerce_return` in `lower.rs`.
+    if value.ty == LType::Any && answer.ty != LType::Any {
+        return Err(CodegenError::invalid(
+            "cannot read through an erased `any`: match its structure instead",
+        ));
+    }
+    coerce_to(cg, value, answer.ty)
 }
 
 /// A region implementing declared control operations: the handled body runs
@@ -89,23 +94,40 @@ pub(super) fn gen_resuming_handler(
     let effect = target.effect.as_str();
     // Same instantiation-mangled runtime key as the non-resuming path.
     // Implements [EFFECTS-GENERIC-RUNTIME].
-    let key = crate::effect_generics::runtime_effect_key(effect, &site_ops.effect_args)?;
+    let key = crate::effect_generics::runtime_effect_key(cg, effect, &site_ops.effect_args)?;
 
     let caps = capture_list_resuming(cg, arms, body, return_clause);
-    let (env, env_ty) = build_env(cg, &caps, false);
+    let (env, env_ty) = build_resuming_env(cg, &caps);
     let id = cg.next_handler_id();
     let body_fn = format!("__resume_body_{effect}_{id}");
     let drive_fn = format!("__resume_drive_{effect}_{id}");
 
-    let body_answer =
-        emit_resuming_body_fn(cg, &body_fn, body, &caps, &env_ty, site_ops.body.as_ref())?;
+    let body_target = if return_clause.is_none()
+        && site_ops
+            .answer
+            .as_ref()
+            .is_some_and(|ty| ty.is_named(osprey_types::names::ANY))
+    {
+        site_ops.answer.as_ref()
+    } else {
+        site_ops.body.as_ref()
+    };
+    let body_answer = emit_resuming_body_fn(cg, &body_fn, body, &caps, &env_ty, body_target)?;
     let return_fn = return_clause.map(|_| format!("__handler_return_{effect}_{id}"));
-    let answer = match (return_clause, return_fn.as_deref()) {
+    let mut answer = match (return_clause, return_fn.as_deref()) {
         (Some(clause), Some(name)) => {
             return_clause::emit(cg, name, clause, &body_answer, &caps, &env_ty)?
         }
         _ => body_answer,
     };
+    // A normal Success alone cannot describe the error carried by an arm.
+    if let Some(checked) = site_ops
+        .answer
+        .as_ref()
+        .filter(|ty| ty.is_named(osprey_types::names::RESULT))
+    {
+        answer.inferred_type = Some(checked.clone());
+    }
     let mut drive_arms = Vec::new();
     for (op_id, arm) in arms.iter().enumerate() {
         let sig = op_sig_for(cg, effect, &arm.operation)?;
@@ -133,9 +155,13 @@ pub(super) fn gen_resuming_handler(
             arm_fn,
         });
     }
-    emit_drive_fn(cg, &drive_fn, &drive_arms, return_fn.as_deref())?;
+    emit_drive_fn(cg, &drive_fn, &drive_arms, return_fn.as_deref(), &caps)?;
 
     let coro = cg.call("i8*", "__osprey_coro_new", "i8*", &[&env]);
+    if !super::abort_ctx::is_wasm(cg) {
+        let ctx = super::abort_ctx::ctx_ptr(cg);
+        cg.call_void("__osprey_coro_set_abort_ctx", "i8*, i8*", &[&coro, &ctx]);
+    }
     let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);
     for arm in &drive_arms {
         let suspend_fn = format!(
@@ -145,7 +171,7 @@ pub(super) fn gen_resuming_handler(
         let op_id = cg.operation_id(&key, &arm.operation)?.to_string();
         let fp = cg.emit_reg(format!(
             "bitcast {} @{suspend_fn} to i8*",
-            arm.sig.fn_ptr_ty()
+            arm.sig.fn_ptr_ty(cg)
         ));
         super::scope::push_handler(cg, &target.instance, [&op_id, &fp, &coro, &activation]);
     }
@@ -156,20 +182,26 @@ pub(super) fn gen_resuming_handler(
     for _ in arms {
         drop(cg.call("i32", "__osprey_handler_pop", "", &[]));
     }
+    // The region's end (free the continuation, drop the env and with it the
+    // captures) is a finalizer registered before the body starts, so it runs
+    // exactly once however the region ends: after its dispatcher answers, or
+    // when an outer region abandons this thread during the start or any
+    // resume (#470) [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
+    cg.call_void("__osprey_coro_region_guard", "i8*, i8*", &[&coro, &env]);
     cg.call_void(
         "__osprey_coro_start",
         "i8*, i64 (i8*)*, i8*, i8*",
         &[&coro, &format!("@{body_fn}"), &env, &snap],
     );
-    // The region's end (free the continuation, drop the env and with it the
-    // captures) is a finalizer, so it also runs when an outer region abandons
-    // this thread mid-dispatch (#470) [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
-    cg.call_void("__osprey_coro_region_guard", "i8*, i8*", &[&coro, &env]);
     let boxed = cg.emit_reg(format!("call i64 @{drive_fn}(i8* {env}, i8* {coro})"));
     cg.call_void("__osprey_finalizer_finish", "", &[]);
     let out = answer.restore(cg, &boxed);
-    // The body fn escape-retained its answer at the boxing site: own it here.
+    // The body/arm escape-retained its answer at the boxing site: own it before
+    // checking abort so an abandoning arm's managed answer is released if
+    // cleanup during `abandon_body` raised an abort (`osp_release(null)` is a
+    // no-op when `drive_fn` returned 0 on abort). [EFFECTS-FINALLY-TOTAL]
     crate::arc::own(cg, &out);
+    super::abort_ctx::check_after_call(cg);
     Ok(out)
 }
 
@@ -182,7 +214,7 @@ pub(super) fn emit_resuming_body_fn(
     checked: Option<&osprey_types::Type>,
 ) -> Result<AnswerShape> {
     let saved = cg.enter_nested_body(body);
-    reload_env(cg, caps, env_ty);
+    reload_resuming_env(cg, caps, env_ty);
     let body = crate::expr::gen_body(cg, body)?;
     let body = crate::listlit::escaping(cg, body);
     // A body that only throws never produces a value. Its catch arm still
@@ -192,6 +224,8 @@ pub(super) fn emit_resuming_body_fn(
         let mut value = coerce_semantic_param(cg, body, &sig)?;
         value.inferred_type = Some(ty.clone());
         value
+    } else if checked.is_some_and(|ty| ty.is_named(osprey_types::names::ANY)) {
+        coerce_to(cg, body, LType::Any)?
     } else {
         body
     };
@@ -211,6 +245,7 @@ pub(super) fn emit_suspend_fn(
     resolved: &osprey_types::OpType,
 ) -> Result<()> {
     let saved = cg.enter_nested_fn();
+    cg.abort.set_param(!super::abort_ctx::is_wasm(cg));
     let mut params = vec![(LType::Ptr, String::from("__coro"))];
     for (i, param) in sig.params.iter().cloned().enumerate() {
         params.push((param.ty, format!("__arg{i}")));
@@ -259,7 +294,7 @@ pub(super) fn emit_resuming_arm_fn(
 ) -> Result<()> {
     let saved = cg.enter_nested_body(&arm.body);
     cg.begin_nested_debug(spec.name, arm.position);
-    reload_env(cg, spec.caps, spec.env_ty);
+    reload_resuming_env(cg, spec.caps, spec.env_ty);
     let mut params = vec![
         (LType::Ptr, String::from("__env")),
         (LType::Ptr, String::from("__coro")),
@@ -301,10 +336,11 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
         return Err(CodegenError::invalid("`resume` outside a handler arm"));
     };
     let raw_value = match value {
-        Some(expr) => gen_expr(cg, expr)?,
+        Some(expr) => crate::expr::gen_expr(cg, expr)?,
         None => Value::unit(),
     };
     let raw_value = coerce_semantic_param(cg, raw_value, &ctx.op_return)?;
+    super::deadline::emit_deadline_poll(cg);
     let boxed_value = box_codegen_value(cg, raw_value);
     drop(cg.call(
         "i64",
@@ -320,10 +356,10 @@ pub(crate) fn gen_resume(cg: &mut Codegen, value: Option<&Expr>) -> Result<Value
         .with_owner(ctx.answer_owner);
     answer.payload_owner = ctx.answer_payload_owner;
     answer.inferred_type = ctx.answer_inferred_type;
-    // Dispatch returns an escape-retained transformed or control answer. Registering
-    // it is what balances the retain the enclosing arm adds when it boxes this
-    // value as its own return — without it every managed continuation answer
-    // survived to exit. [GC-ARC-PERCEUS]
+    // Dispatch returns an escape-retained transformed or control answer. Own it
+    // before checking abort so an abandoning branch's managed answer is released
+    // if cleanup raised an abort [GC-ARC-PERCEUS] [EFFECTS-FINALLY-TOTAL].
     crate::arc::own(cg, &answer);
+    super::abort_ctx::check_after_call(cg);
     Ok(answer)
 }

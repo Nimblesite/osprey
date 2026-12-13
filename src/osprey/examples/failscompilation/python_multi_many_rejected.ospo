@@ -1,0 +1,14 @@
+# osprey: flavor=python
+# [MULTI-DEFERRED] Python's `@many` and `@replayable` are rejected exactly as
+# Default's `control many` and `replayable`; `@control` stays valid.
+@effect
+class Choice:
+    @control
+    @many
+    def pick(option: int) -> int: ...
+
+    @replayable
+    def count() -> int: ...
+
+    @control
+    def step(n: int) -> int: ...

@@ -3,7 +3,7 @@
 - [Hindley-Milner Inference](#hindley-milner-inference--type-inference)
 - [Generics and Variance](#generics-and-variance)
 - [Built-in Types](#built-in-types)
-- [Result Preservation](#result-preservation)
+- [`Result<T, E>`](#resultt-e--err-result)
 - [Function Types](#function-types)
 - [Record Types](#record-types--type-record) — including [anonymous records](#anonymous-records--type-record-anon) and [tuples](#tuples--type-tuple)
 - [Union Types](#union-types)
@@ -42,7 +42,7 @@ twice (f, x)     = f (f x)                   // <T>((T) -> T, T) -> T
 compose (f, g)   = \x => f (g x)             // <A,B,C>((B)->C,(A)->B) -> (A)->C
 ```
 
-`add` follows [ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked): integer `+ - *` return `int`. With a `float` operand, the integer is promoted and the IEEE-754 operation returns plain `float`.
+`add` follows [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked): integer `+ - *` return `int`. With a `float` operand, the integer is promoted and the IEEE-754 operation returns plain `float`.
 
 Record fields and foreign declarations include types as part of their syntax;
 annotations on bindings and functions constrain the inferred type. An
@@ -90,7 +90,7 @@ Reporting is a property of the canonical AST, so both surfaces report the same
 signature for the same program ([FLAVOR-IR-EQUIV]).
 
 `onlySuccess` builds no `Error`, so its `E` is undecided
-([ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result)) and is reported as `_`.
+([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)) and is reported as `_`.
 
 A declared record is reported by its **name and its row** together:
 
@@ -353,7 +353,7 @@ For `Feed<out T>` with a field containing `T`, `Feed<int>` can satisfy `Feed<any
 
 Variance markers therefore constrain both legal parameter positions and which erasure assignments are accepted. A pointer-sized ABI alone is not evidence that two payload representations agree. The [Default](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.osp) and [ML](../../../src/osprey/tests/regressions/basics/types/type_equality_comprehensive.test.ospml) regressions cover nominal conversion and preservation of the original values; the [pattern corpus](../../../src/osprey/tests/regressions/basics/pattern_matching/pattern_matching_complete.test.osp) and both [Default](../../../src/osprey/tests/effects/resume/answer_transform.test.osp) and [ML](../../../src/osprey/tests/effects/resume/answer_transform.test.ospml) resume regressions cover nested list and Result transport. Full acceptance still requires the combined compiler and provenance checks; a conversion's isolated backend result does not establish that wider acceptance.
 
-Built-in constructors' declared variance: `Result<out T, out E>`,
+Built-in constructors' declared variance: `Result<out T, out E>`, `Option<out T>` ([`option_covariant_keeps_variant`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)),
 `List<out T>`, `Fiber<out T>`, `Map<K, out V>` (keys invariant); `Channel<T>`
 and `Ptr` are invariant. Function types are structurally contravariant in
 parameters and covariant in returns.
@@ -404,13 +404,33 @@ Primitive spellings are case-sensitive.
 | `string`         | UTF-8 encoded                                                      |
 | `bool`           | `true` \| `false`                                                  |
 | `Unit`           | The single value `()`; the return type of a function with no result|
+| `never`          | [Bottom type](#the-never-type--type-never-bottom) with no values |
 | `any`            | A value of any type, read by matching on its type or its fields ([TYPE-ANY](#the-any-type--type-any)) |
-| `Result<T, E>`   | Error-handling sum type (see [Error Handling](0013-ErrorHandling.md)) |
+| `Result<T, E>`   | Error-handling sum type ([ERR-RESULT](#resultt-e--err-result)) |
+| `Option<T>`      | Optional value `Some { value: T } \| None` ([ERR-RESULT](#resultt-e--err-result)) |
 | `List<T>`        | Immutable sequential collection                                    |
 | `Map<K, V>`      | Immutable key/value collection                                     |
 | `Iterator<T>`    | Opaque range pipeline (see [Iterators](0010-LoopConstructsAndFunctionalIterators.md)) |
 
-Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is total: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+Mixed arithmetic between `int` and `float` promotes the `int` to `float`; that is the only implicit numeric conversion ([TYPE-NUMERIC-SAME-TYPE](#one-type-per-operation--type-numeric-same-type)). Integer `+`, `-`, `*`, `%`, and unary `-` have the operand's integer type; `/` has type `float` for every integer type; floating-point `+`, `-`, `*`, `/` and unary `-` have the operand's float type. Arithmetic is checked: no trap, no panic, no silent wrap, no unspecified value, and no undischarged fault ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+
+### The `never` type — [TYPE-NEVER-BOTTOM]
+
+A `never` expression fits any expected type. An expected type of `never` accepts only `never`, so `fn impossible() -> never = 42` is a compile error. Assigning `never` to an open type variable leaves it undecided. If the function's return type is still that variable at generalization and only `never` reached it, it settles to `never` when absent from the parameters. A parameter that mentions it can still generalize. See the [kernel model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and [Pierce, *Types and Programming Languages*, §16.4](https://mitpress.mit.edu/9780262162098/types-and-programming-languages/).
+
+Here `7` fixes `choose`'s shared argument type to `int`. Evaluating the abort argument leaves the call and the handler supplies `-1`.
+
+```osprey
+effect Refuse { control abort refuse: fn(string) -> never }
+
+fn choose(flag, left, right) = if flag { left } else { right }
+fn recover(fail) = {
+    handle Refuse { refuse _ => -1 }
+    if fail { choose(true, 7, perform Refuse.refuse("missing")) } else { 7 }
+}
+
+print("${recover(false)}, ${recover(true)}") // 7, -1
+```
 
 ### Sized numeric types — [TYPE-NUMERIC-SIZED]
 
@@ -445,7 +465,7 @@ A literal outside the range of the type it resolves to is a compile error at the
 
 ### Arithmetic at width — [TYPE-NUMERIC-ARITH-WIDTH]
 
-Integer arithmetic is checked at the operand type's width under [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total): `+`, `-`, `*`, unary `-`, `%`, `intDiv` and `abs` perform the same `Arith` operations as at 64 bits when the result does not fit the type, and the handler's recovery value is at that type. Unary `-` on an unsigned type performs `Arith.overflow` for every nonzero operand. The backend emits `llvm.sadd.with.overflow.iN` and `llvm.uadd.with.overflow.iN` and their subtract and multiply forms for the type's `N` and kind. `wrapAdd`, `satAdd` and the rest of [BUILTIN-TOTAL-ARITH] and the bitwise builtins of [BUILTIN-BITWISE] are open over every integer type: wrapping, clamping and shift limits are taken from the width, so `wrapAdd` on `uint8` `255, 1` is `0` and `shiftLeft` on `int16` is `0` for a count outside `0..15`.
+Integer arithmetic is checked at the operand type's width under [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total): `+`, `-`, `*`, unary `-`, `%`, `intDiv` and `abs` abort `Arith` as at 64 bits when the result does not fit the type. Unary `-` on an unsigned type aborts `Overflow` for every nonzero operand. The backend emits `llvm.sadd.with.overflow.iN` and `llvm.uadd.with.overflow.iN` and their subtract and multiply forms for the type's `N` and kind. `wrapAdd`, `satAdd` and the rest of [BUILTIN-TOTAL-ARITH] and the bitwise builtins of [BUILTIN-BITWISE] are open over every integer type: wrapping, clamping and shift limits are taken from the width, so `wrapAdd` on `uint8` `255, 1` is `0` and `shiftLeft` on `int16` is `0` for a count outside `0..15`.
 
 Float arithmetic at `float32` is the native binary32 operation, correctly rounded, with no contraction into fused multiply-add on any backend. Arithmetic at `float16` computes the operation in binary32 and rounds the result to binary16 once; for `+`, `-`, `*`, `/` and `sqrt` that is the correctly rounded binary16 result, because 24 significand bits exceed twice binary16's 11 plus two. [FLOAT-COMPARE] holds at every float width. [FLOAT-IEEE-RESULTS] holds at every width: `sqrt` and the four operations have one byte-exact answer everywhere; the transcendental functions are each host's `libm` at that width (`expf`, `tanhf`).
 
@@ -455,7 +475,7 @@ An integer of any type interpolates in decimal. A float of any width interpolate
 
 ### Container words — [TYPE-NUMERIC-WORD]
 
-A sized scalar stored in a `List`, `Map`, `Result` payload, `any` box, fiber result or closure environment is one 8-byte word: a signed integer sign-extended, an unsigned integer zero-extended, a `float32` or `float16` its bit pattern zero-extended. The container tag names the element (`List#i32`, `Gpu#u8`, `[]f16`), so a read recovers the value at its type and `listGet(xs, 0) == toUint8(7)` compares two `uint8`s. The cost of a list element is therefore unchanged; code that needs dense storage uses a buffer.
+A sized scalar stored in a `List`, `Map`, `Result` payload, `any` box, fiber result or closure environment is one 8-byte word: a signed integer sign-extended, an unsigned integer zero-extended, a `float32` or `float16` its bit pattern zero-extended. The container tag names the element (`List#i32`, `Gpu#u8`, `[]f16`), so a read recovers the value at its type and `(listGet(xs, 0) ?: toUint8(0)) == toUint8(7)` compares two `uint8`s. The cost of a list element is therefore unchanged; code that needs dense storage uses a buffer.
 
 ### Numeric operand constraints — [FLOAT-OPERANDS]
 
@@ -470,7 +490,7 @@ is already known to be float.
 
 Arithmetic operands must be numeric values, not `Result` values. A caller must
 match a `Result` or use `?:` to obtain a number before applying an arithmetic
-operator. The operator's own fault is an `Arith` effect, never a `Result` wrapper.
+operator. The operator's own fault aborts `Arith`; only `try` makes it a `Result`.
 
 ### Floating-point comparison — [FLOAT-COMPARE]
 
@@ -501,9 +521,22 @@ The codegen conversion tests assert this path for signed NaNs, infinities,
 both range boundaries, signed zeros and fractional values. These semantics
 follow the [LLVM conversion contract](https://llvm.org/docs/LangRef.html#llvm-fptosi-sat-intrinsic).
 
-## Result Preservation
+## `Result<T, E>` — [ERR-RESULT]
 
-Rule 5 of [ERR-RESULT](0013-ErrorHandling.md#resultt-e--err-result) holds at every position that consumes a value, with no exceptions: an argument, binding, plain-`T` return, comparison or function-value call either keeps the whole `Result` or is rejected, and interpolation shows the whole `Success` or `Error`. The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic has no `Result` to erase: its faults go to an `Arith` handler ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+```osprey
+type Result<T, E> = Success { value: T } | Error { message: E }
+type Option<T> = Some { value: T } | None
+```
+
+`Option<T>` is an absent value, not a failure: `discardError` and `input()` return it.
+
+`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { message }` binds the exact value the producer built, on every backend and memory mode.
+
+A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or a user-written `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
+
+### Formatting — [ERR-RESULT-FORMAT]
+
+A `Result` prints as `Success(<value>)` or `Error(<error>)`, each side rendered at its own type, and interpolation shows the whole value. It is printable when both `T` and `E` are. Rendering is injective when the payload renderings are, so equal renderings mean equal values ([`render_injective`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
 
 ## Function Types
 
@@ -553,8 +586,8 @@ fn makeAdder(n: int) -> (int) -> int = fn(x: int) => x + n
 
 let add5    = makeAdder(5)
 let add10   = makeAdder(10)
-print(add5(3))     // Success(8)
-print(add10(3))    // Success(13)
+print(add5(3))     // 8
+print(add10(3))    // 13
 
 let prefix  = "hello "
 let greet   = fn(name: string) => prefix + name              // captures prefix
@@ -567,8 +600,8 @@ makeAdder n = \(x : int) => x + n               // captures n
 
 add5    = makeAdder 5
 add10   = makeAdder 10
-print (add5 3)     // Success(8)
-print (add10 3)    // Success(13)
+print (add5 3)     // 8
+print (add10 3)    // 13
 
 prefix  = "hello "
 greet   = \(name : string) => prefix + name     // captures prefix
@@ -578,7 +611,7 @@ print (greet "world")                                         // "hello world"
 Closures and named functions are interchangeable wherever their complete
 function types match, including iterator callbacks and record fields. A
 `Result<T, E>` returned through a function-value call remains a `Result<T, E>`
-and must be handled explicitly ([Result Preservation](#result-preservation)).
+and must be handled explicitly ([ERR-RESULT](#resultt-e--err-result)).
 
 A function type contains its ordered parameter types and return type. Parameter names are not part of its identity and do not travel with a value assigned to that type. Calls through function values therefore use the argument-slot rule in [CALL-ARGUMENTS](0005-FunctionCalls.md#argument-forms-call-arguments), including calls through record fields.
 
@@ -640,8 +673,9 @@ otherwise it is a type mismatch rather than a field read from the wrong slot
 (#503). Both are rejected by
 `src/osprey/examples/failscompilation/anonymous_record_where_declared_expected.ospo`.
 Field keys are **bare identifiers**;
-that is what separates a record from a map literal, whose keys are string or
-expression values (`{ "Dave": 28 }`). A brace literal with no fields is the
+that is what separates a record from a map literal, whose keys are strings,
+written literally or computed (`{ "Dave": 28 }`); any other key is rejected
+with its type (`src/osprey/examples/failscompilation/map_non_string_key.ospo`). A brace literal with no fields is the
 empty map, not the empty record.
 
 ML writes the same nonempty anonymous row with `=` separators: `origin = { x = 0, y = 0 }`. Nested fields and captures retain the actual record layout through projection; an unnamed inferred row must not erase the concrete layout identity needed for a later field access. Both-flavor `record_update_basic` assertions pin this behavior.
@@ -776,7 +810,7 @@ let n = person.name        // ok
 // Result: match before access
 match personResult {
     Success { value }   => print(value.name)
-    Error   { message } => print(message)
+    Error   { message: error } => print(error)
 }
 
 // Union: discriminate first
@@ -792,7 +826,7 @@ n = person.name        // ok
 // Result: match before access
 match personResult
     Success value => print value.name
-    Error message => print message
+    Error error => print error
 
 // Union: discriminate first
 area =
@@ -940,7 +974,7 @@ let total = sumOfInts([])                // ok if sumOfInts: (List<int>) -> int
 
 match numbers[0] {
     Success { value }   => print(value)
-    Error   { message } => print("no element ${message.index} in ${message.length}")
+    Error   { message: error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 
@@ -1003,7 +1037,7 @@ Index lookup returns `Result<V, string>`:
 ```osprey
 match ages["Alice"] {
     Success { value }   => print(toString(value))
-    Error   { message } => print(message)
+    Error   { message: error } => print(error)
 }
 ```
 
@@ -1055,7 +1089,6 @@ and then compares the value.
 
 ```osprey
 type Shade = Light | Dark { depth: int }
-type Opt<T> = Some { value: T } | None
 type Point = { x: int, y: int }
 
 fn describe(v: any) = match v {
@@ -1069,7 +1102,7 @@ fn describe(v: any) = match v {
         Light          => "light"
         Dark { depth } => "dark ${depth}"
     }
-    o: Opt<int>          => match o {
+    o: Option<int>       => match o {
         Some { value } => "some ${value}"
         None           => "none"
     }
@@ -1135,16 +1168,11 @@ does selects it:
   `mapSet(Map(), "a", None)` by the first `Map<string, Opt<T>>` arm. An
   `Opt<int>` arm selects none of them.
 
-A `Result` written without its type holds a value of one type argument only
-and is selected by that one: `Success { value: 7 }` by every
-`Result<int, E>` arm, `Error { message: "bad" }` by every
-`Result<T, string>` arm. A `Result` whose type is known is selected by both
-arguments.
-
-An `Error` whose payload is not a string, written without its type, holds a
-value of an error type that nothing names. No arm could select it by an
-exact type, so converting it to `any` is a compile error. Write its type
-first: `let failed: Result<int, Fault> = Error { message: fault }`.
+A partly known `Result` is selected by its known type argument. For example,
+`Success { value: 7 }` matches `Result<int, E>` and a `Error` with payload
+type `Fault` matches `Result<T, Fault>`. A fully known `Result` matches on
+both arguments. Partly known non-string failures are tracked in the
+[type-matching plan](../../plans/any-type-matching.md#semantics-still-open).
 
 A record is selected by its row ([TYPE-ROW](#rows-and-record-type-unification--type-row)):
 two declared records with the same field names and field types are the same
@@ -1261,11 +1289,11 @@ annotated `Int` is a type mismatch rather than a silent alias.
 
 ```osprey
 let xs: List<int> = []
-fn doubled(n) -> Result<int, string> = checkedAdd(n, n)
+fn doubled(n) -> Result<int, ArithFault> = checkedAdd(n, n)
 ```
 
 Writing `-> int` for `doubled` would be a type error; a return annotation cannot
-erase the body's `Result` ([Result Preservation](#result-preservation)).
+erase the body's `Result` ([ERR-RESULT](#resultt-e--err-result)).
 
 ## Redundant Annotations — [TYPE-ANNOTATION-REDUNDANT]
 
@@ -1370,7 +1398,7 @@ in them is ever reported:
 Types inserted by module-signature elaboration are compiler-generated constraints and never receive a redundancy warning. A written annotation in a private member's body or signature is checked normally, even if its spelling equals the module's signature; an exported member's signature is held fixed as above. The compiler records this provenance when it inserts a constraint; matching member names or type spellings is not evidence that an annotation was generated.
 
 An annotation that would erase a `Result` is not redundant either — it is a
-type error ([Result Preservation](#result-preservation)), reported as one.
+type error ([ERR-RESULT](#resultt-e--err-result)), reported as one.
 
 **An ill-typed program reports none.** The types inferred for a program that
 does not typecheck are the checker's best effort at code it has already
@@ -1476,17 +1504,16 @@ Write each step as `use a <- andThen(step(1, n))` on its own line. Deeply nested
 
 ## Unused symbols `[TYPE-WARNINGS-UNUSED]`
 
-A program that passes type checking reports a Warning for each unread lexical binding below. These warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
+A program that passes type checking reports a Warning for each unread lexical binding below. Unused `Result` bindings, parameters, statements and `Error` payload bindings are reported by [ERR-LINT-UNUSED](0008-BlockExpressions.md#discarded-values-block-discard) (`allow`, `warn`, `deny`, default `warn`). Ordinary warnings do not change compilation, evaluation, generated code or exit status. The CLI includes them in the same source-grouped listing as redundant annotations; the editor reports the same rule and message on the written identifier and marks it unnecessary.
 
 | Rule | Binding | Message |
 | --- | --- | --- |
-| `unused-variable` | A local `let` or `mut` whose value is never read | `The variable ` + the name in backticks |
-| ` is never used. Remove it.unused-parameter` | A function or lambda parameter never read by its body | `The parameter ` + the name in backticks |
-| ` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ + the name in backticks |
-| `.unused-pattern-binding` | An unread match or select pattern binder | `The pattern binding ` + the name in backticks |
-| ` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.unused-handler-parameter` | An unread effect operation argument in a handler arm | `The parameter ` + the name in backticks + ` of handler ` + the qualified operation in backticks |
+| `unused-variable` | A local `let` or `mut` whose value is never read | ``The variable `x` is never used. Remove it.`` |
+| `unused-parameter` | A function or lambda parameter never read by its body | ``The parameter `x` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_x`.`` |
+| `unused-pattern-binding` | An unread match or select pattern binder | ``The pattern binding `x` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.`` |
+| `unused-handler-parameter` | An unread effect operation argument in a handler arm | ``The parameter `x` of handler `E.op` is never used. Remove it. Only if the operation's signature requires it, rename it `_x`.`` |
 
-Usage is resolved by lexical binding identity. A shadowing declaration cannot count as a read of the outer binding. The initializer of ` is never used. Remove it. Only if the operation's signature requires it, rename it `_ + the name in backticks + `.let x = x` reads the previous `x`, before introducing the new one. Captures in nested functions, handlers and spawned fibers count as reads. Assignment to a mutable local alone does not read it. Pattern names belong to their own arm; a name used in another arm cannot discharge its warning. Reading an actual callable field does not read a same-named free function.
+Usage is resolved by lexical binding identity. A shadowing declaration cannot count as a read of the outer binding. The initializer of `let x = x` reads the previous `x`, before introducing the new one. Captures in nested functions, handlers and spawned fibers count as reads. Assignment to a mutable local alone does not read it. Pattern names belong to their own arm; a name used in another arm cannot discharge its warning. Reading an actual callable field does not read a same-named free function.
 
 Names beginning with `_` explicitly opt out. Module and top-level declaration names are excluded because they can be used through exports or native entry points; a private module member is checked by [TYPE-WARNINGS-UNUSED-PRIVATE] instead. Parameters in their function bodies are still checked. Pattern binders inside a top-level expression remain local to that expression and are checked normally. Foreign declarations, effect operation declarations and signature members have no body to analyze and do not receive unused-parameter warnings. Compiler-generated curry or annotation-checking bindings are not user declarations and must not be reported as unused variables. An invalid program receives no speculative unused-symbol warnings.
 

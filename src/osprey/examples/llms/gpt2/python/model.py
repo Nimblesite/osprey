@@ -983,7 +983,7 @@ def cache_at(trace, i):
     match listGet(trace.acts, i):
         case Success(value=value):
             return value.qkv
-        case Error():
+        case Error:
             return empty()
 
 

@@ -354,3 +354,138 @@ print "${viaParameter "param"} ${viaLocal ()} ${inBlock} ${viaShadow ()} ${viaSh
         "file41 file41 file41 local99 file41local\n",
     );
 }
+
+/// Default-flavor source of the dropped-continuation scenario below.
+const DROP_RESUMED_OSP: &str = r#"
+effect Fail {
+    control abort fail: fn(string) -> never
+}
+effect Tell {
+    control tell: fn(string) -> string
+}
+effect Ask {
+    control ask: fn(string) -> string
+}
+
+fn asked(tag, items) = {
+    handle Ask {
+        ask q => {
+            let rest = resume("${q}!")
+            "wrapped ${rest}"
+        }
+        finally => print("finally ${tag} ${items}")
+    }
+    let got = perform Ask.ask(tag)
+    perform Tell.tell("after ${got}")
+}
+
+effect Store {
+    get: fn() -> int
+}
+
+fn failing(tag) = {
+    handle Ask {
+        ask q => perform Fail.fail("arm ${q}")
+        finally => print("finally ${tag}")
+    }
+    handle Store {
+        get => 1
+        finally => match (try intDiv(10, 0)) {
+            Success { value } => print("bad ${value}")
+            Error { message: _ } => print("recovered ${tag}")
+        }
+    }
+    let _ = perform Store.get()
+    perform Ask.ask(tag)
+}
+
+fn told(tag) = {
+    handle Tell {
+        tell why => resume("told ${why}")
+    }
+    asked(tag, [tag])
+}
+
+fn dropped(tag) = {
+    handle Tell {
+        tell why => "dropped ${why}"
+    }
+    asked(tag, [tag, tag])
+}
+
+fn caught(tag) = {
+    handle Fail {
+        fail why => "caught ${why}"
+    }
+    "${failing(tag)} never"
+}
+
+print("${told("a")} | ${dropped("b")} | ${caught("c")} | ${dropped("d")}")
+"#;
+
+/// ML-flavor twin of [`DROP_RESUMED_OSP`].
+const DROP_RESUMED_OSPML: &str = r#"
+effect Fail
+    control abort fail : string => never
+effect Tell
+    control tell : string => string
+effect Ask
+    control ask : string => string
+
+asked (tag, items) =
+    handle Ask
+        ask q =>
+            rest = resume "${q}!"
+            "wrapped ${rest}"
+        finally => print "finally ${tag} ${items}"
+    got = perform Ask.ask tag
+    perform Tell.tell "after ${got}"
+
+effect Store
+    get : Unit => int
+
+failing tag =
+    handle Ask
+        ask q => perform Fail.fail "arm ${q}"
+        finally => print "finally ${tag}"
+    handle Store
+        get => 1
+        finally => match (try intDiv 10 0)
+            Success value => print "bad ${value}"
+            Error _ => print "recovered ${tag}"
+    _ = perform Store.get ()
+    perform Ask.ask tag
+
+told tag =
+    handle Tell
+        tell why => resume "told ${why}"
+    asked (tag, [tag])
+
+dropped tag =
+    handle Tell
+        tell why => "dropped ${why}"
+    asked (tag, [tag, tag])
+
+caught tag =
+    handle Fail
+        fail why => "caught ${why}"
+    "${failing tag} never"
+
+print "${told "a"} | ${dropped "b"} | ${caught "c"} | ${dropped "d"}"
+"#;
+
+/// An outer arm that drops a continuation an inner arm resumed, or an abort
+/// raised in an inner arm, unwinds every activation once: each `finally` runs,
+/// the inner continuation is freed exactly once (it was freed twice and
+/// crashed), and ARC ends with nothing live. [MULTI-COST-ABORT]
+/// [EFFECTS-FINALIZATION] [EFFECTS-RESUME-NESTING]
+#[test]
+fn dropping_a_continuation_an_inner_arm_resumed_unwinds_every_activation_once() {
+    assert_both(
+        "drop_resumed_continuation",
+        DROP_RESUMED_OSP,
+        DROP_RESUMED_OSPML,
+        "finally a [\"a\"]\nfinally b [\"b\", \"b\"]\nrecovered c\nfinally c\nfinally d [\"d\", \"d\"]\n\
+         wrapped told after a! | dropped after b! | caught arm c | dropped after d!\n",
+    );
+}

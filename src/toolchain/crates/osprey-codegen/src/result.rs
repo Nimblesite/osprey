@@ -18,7 +18,7 @@ use crate::cast::coerce_to;
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
 use holds::{message_hold, own_result, payload_hold, result_meta, store_payload, store_status};
-pub(crate) use typed::typed_result;
+pub(crate) use typed::{make_checked_arith, make_list_read, typed_result};
 use typed::{typed_branch, typed_error_payload};
 
 /// A literal `null` `i8*` — the errmsg slot of a Success (or message-less Error).
@@ -64,7 +64,7 @@ fn is_string_error(ty: &osprey_types::Type) -> bool {
     ty.is_named(osprey_types::names::STRING)
 }
 
-/// What an `Error { message }` arm binds: the payload at the Result's own
+/// What an `Error { message: error }` arm binds: the payload at the Result's own
 /// error type. An error type the backend cannot see binds the payload's
 /// rendering, never a blind read. Implements [ERR-PAYLOAD].
 pub(crate) fn load_error_payload(cg: &mut Codegen, v: &Value) -> Value {
@@ -120,7 +120,11 @@ pub(crate) fn make_result(
     // owning it: the collection does [MEM-OWNERSHIP-STATIC-BORROWS].
     let reading = crate::arc::take_reading(cg);
     let value = settled_payload(cg, value, disc);
-    let value = coerce_to(cg, value, inner)?;
+    let value = if value.result_inner.is_some() && matches!(inner, LType::Ptr | LType::I64) {
+        value
+    } else {
+        coerce_to(cg, value, inner)?
+    };
     let payload = payload_hold(cg, &value, reading);
     // A payload the Result only holds stays out of its drop walk.
     let walked = if payload == Held::Lent {
@@ -179,54 +183,10 @@ pub(crate) fn make_result_if_err(
     make_result_if_err_because(cg, value, inner, is_err, msg, None)
 }
 
-/// A list read's `Result`: `Success(value)` when `in_bounds` (an `i1`) holds,
-/// else `Error(IndexOutOfBounds { index, length })`, the record built on the
-/// failing path alone. Both list layouts land here. Implements
-/// [BUILTIN-LIST-GET].
-pub(crate) fn make_list_read(
-    cg: &mut Codegen,
-    in_bounds: &str,
-    value: Value,
-    index: &str,
-    length: impl FnOnce(&mut Codegen) -> String,
-) -> Result<Value> {
-    let inner = value.ty;
-    let mark = crate::arc::frame_mark(cg);
-    let (ok, oob, end) = cg.diamond(in_bounds);
-    cg.start_block(&oob);
-    crate::arc::open_conditional(cg, mark);
-    let length = length(cg);
-    let record = crate::aggregate::index_out_of_bounds(cg, index, &length)?;
-    let boxed = crate::anybox::box_typed(cg, record)?;
-    // The box exists on this path alone: the join below carries it, or null,
-    // into the Result, which then owns it [GC-ARC-PERCEUS].
-    let carried = crate::arc::consume_into_store(cg, &boxed.operand);
-    crate::arc::close_conditional(cg);
-    let from_oob = cg.snapshot_to(&end);
-    cg.start_block(&ok);
-    let from_ok = cg.snapshot_to(&end);
-    cg.start_block(&end);
-    let slot = cg.emit_reg(format!(
-        "phi i8* [ null, %{from_ok} ], [ {}, %{from_oob} ]",
-        boxed.operand
-    ));
-    if carried {
-        crate::arc::own(cg, &Value::new(slot.clone(), LType::Ptr));
-    }
-    let disc = cg.emit_reg(format!("select i1 {in_bounds}, i8 0, i8 {TYPED_ERROR}"));
-    // An element type the backend cannot see stays open; the error side is
-    // what every reader of the payload decides on.
-    let elem = value.inferred_type.clone();
-    let read = osprey_types::list_read(elem.unwrap_or(osprey_types::Type::Var(0)));
-    let mut out = make_result(cg, value, inner, &disc, &slot)?;
-    out.inferred_type = Some(read);
-    Ok(out)
-}
-
 /// [`make_result_if_err`] with a RUNTIME reason: `reason` is an `i8*` operand
 /// (null when the producer recorded none) that outranks the static `msg`. This
 /// is how a failed builtin's real cause — "writeFile: out/x.db: No such file or
-/// directory" — reaches `Error { message }` instead of the placeholder the
+/// directory" — reaches `Error { message: error }` instead of the placeholder the
 /// static fallback carries. Implements [BUILTIN-FILE-ERRMSG].
 pub(crate) fn make_result_if_err_because(
     cg: &mut Codegen,
@@ -297,7 +257,7 @@ pub(crate) fn result_unless(
 /// NULL ⇒ Error, else Success. The success slot keeps the pointer itself. The
 /// errmsg slot takes `reason` — what the runtime recorded about THIS call —
 /// falling back to the static `err` text only when the producer recorded
-/// nothing, so `Error { message }` and `toString` never show a placeholder for
+/// nothing, so `Error { message: error }` and `toString` never show a placeholder for
 /// a failure whose real cause is known.
 pub(crate) fn result_from_nullable(
     cg: &mut Codegen,
@@ -344,11 +304,18 @@ pub(crate) fn load_value(cg: &mut Codegen, v: &Value) -> Value {
     };
     let struct_ty = RESULT_STRUCT;
     let bits = crate::aggregate::load_field(cg, struct_ty, &v.operand, 0, LType::I64);
-    let mut value =
-        crate::conv::unbox_from_i64(cg, &bits, inner).with_owner(v.payload_owner.clone());
-    value.inferred_type = v
+    let payload_ty = v
         .element_type(osprey_types::names::RESULT)
         .or_else(|| v.result_payload_type.clone());
+    if let Some(ty) = payload_ty
+        .as_ref()
+        .filter(|ty| ty.is_named(osprey_types::names::RESULT))
+    {
+        return typed::value_of_word(cg, &bits, ty);
+    }
+    let mut value =
+        crate::conv::unbox_from_i64(cg, &bits, inner).with_owner(v.payload_owner.clone());
+    value.inferred_type = payload_ty;
     // A handle payload (`Success { value }` of `Channel(capacity)`) carries
     // its element ABI as a `let`-bound handle does, so `recv` and `await` on
     // the binder can unbox what travels [CONCURRENCY-CHANNEL].
@@ -382,7 +349,7 @@ pub(crate) fn load_errmsg(cg: &mut Codegen, v: &Value) -> Value {
 }
 
 /// The error message as a non-null string for `${message}` interpolation in an
-/// `Error { message }` arm — substituting the bare `"Error"` constant when the
+/// `Error { message: error }` arm — substituting the bare `"Error"` constant when the
 /// producer stored no message, so interpolation never reads a null pointer.
 pub(crate) fn load_errmsg_str(cg: &mut Codegen, v: &Value) -> Value {
     let raw = load_errmsg(cg, v);
@@ -405,6 +372,9 @@ pub(crate) fn repack_to_inner(cg: &mut Codegen, value: Value, inner: LType) -> R
     }
     let owner = value.payload_owner.clone();
     map_payload(cg, &value, inner, |cg, loaded| {
+        if loaded.result_inner.is_some() && matches!(inner, LType::Ptr | LType::I64) {
+            return Ok(loaded);
+        }
         Ok(coerce_to(cg, loaded, inner)?.with_owner(owner))
     })
 }

@@ -1,0 +1,490 @@
+/// [EFFECTS-WORKFLOW] Worked resilient-call workflow verified with a controlled
+/// clock, controlled transport, and timed workers against every invariant in
+/// `WorkflowProofs.lean` ([RESILIENCE-RETRY], [RESILIENCE-BREAKER],
+/// [RESILIENCE-ALGORITHM], [BLOCK-USE], [ERR-DEADLINE]).
+
+type Health = Healthy | Unavailable | Cancelled
+type Decision = Retryable | Terminal | Rejected
+type RemoteError = TimedOut | CircuitOpen | CallFailed { code: int }
+type Circuit =
+    Closed { gen: int, failures: int }
+    | Open { gen: int, until: int }
+    | HalfOpen { gen: int, owner: int }
+    | Exhausted
+type Policy = {
+    budgetMs: int,
+    maxAttempts: int,
+    baseDelayMs: int,
+    maxDelayMs: int,
+    threshold: int,
+    cooldownMs: int
+}
+type Permit = { gen: int, policy: Policy, end: int, probe: bool }
+type Admission = Admitted { permit: Permit } | Expired | Refused
+type Ticket = Issued { value: int } | NoTicket
+type Report = Finished { gen: int, health: Health } | Abandoned
+type Outcome = { result: Result<int, RemoteError>, health: Health }
+
+effect Clock {
+    now: fn() -> int
+    advance: fn(int) -> Unit
+}
+
+effect Breaker {
+    ticket: fn() -> Ticket
+    admit: fn(int, int) -> Admission
+    complete: fn(int, Report) -> Unit
+    snapshot: fn() -> string
+}
+
+effect Transport {
+    request: fn(int) -> Result<int, int>
+}
+
+effect Cancel {
+    control abort cancel: fn(string) -> never
+}
+
+effect Route {
+    choose: fn(string) -> string
+}
+
+effect CallScope {
+    enter: fn() -> Unit
+}
+
+effect Audit {
+    note: fn(string) -> Unit
+}
+
+fn withAudit(work) = {
+    mut trace = ""
+    handle Audit { note s => { trace = "${trace}${s}" } }
+    let out = work()
+    "${out}#${trace}"
+}
+
+fn withCleanup(release, work) = {
+    handle CallScope {
+        enter => {}
+        finally => release()
+    }
+    perform CallScope.enter()
+    work()
+}
+
+fn withClock(start, work) = {
+    mut tick = start
+    handle Clock {
+        now => tick
+        advance ms => { tick = satAdd(tick, ms) }
+    }
+    work()
+}
+
+fn advanceGen(gen, build) = {
+    let next = satAdd(gen, 1)
+    if next == gen { Exhausted } else { build(next) }
+}
+
+fn reopen(gen, policy, now) =
+    advanceGen(gen, fn(next) => Open { gen: next, until: satAdd(now, policy.cooldownMs) })
+
+fn onAdmit(c, ticket, now) = match c {
+    Open { gen, until } => if now >= until {
+        advanceGen(gen, fn(next) => HalfOpen { gen: next, owner: ticket })
+    } else { c }
+    _ => c
+}
+
+fn admitPermit(gen, policy, end, probe) =
+    Admitted { permit: Permit { gen: gen, policy: policy, end: end, probe: probe } }
+
+fn grant(c, ticket, policy, end) = match c {
+    Closed { gen, failures: _ } => admitPermit(gen, policy, end, false)
+    HalfOpen { gen, owner } => if ticket == owner { admitPermit(gen, policy, end, true) } else { Refused }
+    _ => Refused
+}
+
+fn settleProbe(c, gen, report, policy, now) = match report {
+    Abandoned => reopen(gen, policy, now)
+    Finished { gen: reported, health } => if reported != gen { c } else {
+        match health {
+            Healthy => advanceGen(gen, fn(next) => Closed { gen: next, failures: 0 })
+            _ => reopen(gen, policy, now)
+        }
+    }
+}
+
+fn settleClosed(c, gen, failures, report, policy, now) = match report {
+    Abandoned => c
+    Finished { gen: reported, health } => if reported != gen { c } else {
+        match health {
+            Healthy => Closed { gen: gen, failures: 0 }
+            Unavailable => {
+                let count = satAdd(failures, 1)
+                if count >= policy.threshold { reopen(gen, policy, now) }
+                else { Closed { gen: gen, failures: count } }
+            }
+            Cancelled => c
+        }
+    }
+}
+
+fn circuitLabel(c) = match c {
+    Closed { gen, failures } => "closed:${gen}:${failures}"
+    Open { gen, until } => "open:${gen}:${until}"
+    HalfOpen { gen, owner } => "half:${gen}:${owner}"
+    Exhausted => "exhausted"
+}
+
+fn breakerFrom(initialCircuit, initialSerial, policy, work) = {
+    mut circuit = initialCircuit
+    mut serial = initialSerial
+    handle Breaker {
+        ticket => {
+            let next = satAdd(serial, 1)
+            match next == serial {
+                true => NoTicket
+                false => {
+                    serial = next
+                    Issued { value: next }
+                }
+            }
+        }
+        admit ticket started => {
+            let end = satAdd(started, policy.budgetMs)
+            let now = perform Clock.now()
+            match now >= end {
+                true => Expired
+                false => {
+                    circuit = onAdmit(circuit, ticket, now)
+                    grant(circuit, ticket, policy, end)
+                }
+            }
+        }
+        complete ticket report => {
+            let now = perform Clock.now()
+            circuit = match circuit {
+                HalfOpen { gen, owner } => if ticket == owner { settleProbe(circuit, gen, report, policy, now) } else { circuit }
+                Closed { gen, failures } => settleClosed(circuit, gen, failures, report, policy, now)
+                _ => circuit
+            }
+        }
+        snapshot => circuitLabel(circuit)
+    }
+    work()
+}
+
+fn breaker(policy, work) = breakerFrom(Closed { gen: 0, failures: 0 }, 0, policy, work)
+
+fn classifyStatus(code) =
+    if code == 429 || code == 502 || code == 503 || code == 504 { Retryable }
+    else if code >= 500 { Terminal }
+    else { Rejected }
+
+fn healthOf(decision) = match decision {
+    Rejected => Healthy
+    _ => Unavailable
+}
+
+fn isRetryable(decision) = match decision {
+    Retryable => true
+    _ => false
+}
+
+fn attempts(permit, n, delay) = {
+    let remaining = satSub(permit.end, perform Clock.now())
+    match remaining <= 0 {
+        true => Outcome { result: Error { message: TimedOut }, health: Cancelled }
+        false => {
+            let answer = perform Transport.request(remaining)
+            match perform Clock.now() >= permit.end {
+                true => Outcome { result: Error { message: TimedOut }, health: Unavailable }
+                false => match answer {
+                    Success { value } => Outcome { result: Success { value: value }, health: Healthy }
+                    Error { message: error } => retryOrStop(permit, n, delay, error)
+                }
+            }
+        }
+    }
+}
+
+fn retryOrStop(permit, n, delay, code) = {
+    let decision = classifyStatus(code)
+    let limit = if permit.probe { 1 } else { permit.policy.maxAttempts }
+    let remaining = satSub(permit.end, perform Clock.now())
+    match remaining <= 0 {
+        true => Outcome { result: Error { message: TimedOut }, health: healthOf(decision) }
+        false => match !isRetryable(decision) || n >= limit || delay >= remaining {
+            true => Outcome { result: Error { message: CallFailed { code: code } }, health: healthOf(decision) }
+            false => {
+                perform Clock.advance(delay)
+                attempts(permit, satAdd(n, 1), min(satMul(delay, 2), permit.policy.maxDelayMs))
+            }
+        }
+    }
+}
+
+fn withAbandon(ticket, work) = {
+    use <- withCleanup(fn() => perform Breaker.complete(ticket, Abandoned))
+    work()
+}
+
+fn runAdmitted(started, ticket) = {
+    use <- withAbandon(ticket)
+    match perform Breaker.admit(ticket, started) {
+        Expired => Error { message: TimedOut }
+        Refused => Error { message: CircuitOpen }
+        Admitted { permit } => {
+            let outcome = attempts(permit, 1, min(permit.policy.baseDelayMs, permit.policy.maxDelayMs))
+            perform Breaker.complete(ticket, Finished { gen: permit.gen, health: outcome.health })
+            outcome.result
+        }
+    }
+}
+
+fn resilientCall() = {
+    let started = perform Clock.now()
+    match perform Breaker.ticket() {
+        NoTicket => Error { message: CircuitOpen }
+        Issued { value } => runAdmitted(started, value)
+    }
+}
+
+fn awaitRemote(worker) = match await(worker) {
+    Success { value } => value
+    Error { message: DeadlineExceeded } => Error { message: TimedOut }
+}
+
+fn showRemote(res: Result<int, RemoteError>) = match res {
+    Success { value } => "ok:${value}"
+    Error { message: TimedOut } => "timeout"
+    Error { message: CircuitOpen } => "open"
+    Error { message: CallFailed { code } } => "fail:${code}"
+}
+
+let stdPolicy = Policy {
+    budgetMs: 500,
+    maxAttempts: 3,
+    baseDelayMs: 100,
+    maxDelayMs: 400,
+    threshold: 2,
+    cooldownMs: 1000
+}
+
+fn countFailing(code, work) = {
+    mut calls = 0
+    let out = {
+        handle Transport {
+            request _rem => {
+                calls = wrapAdd(calls, 1)
+                Error { message: code }
+            }
+        }
+        work()
+    }
+    "${out}:${calls}"
+}
+
+fn cleanupOrderTest() = {
+    let summary = withAudit(fn() => {
+        let normal = withCleanup(fn() => perform Audit.note("N,"), fn() => 42)
+        let arithRes = try withCleanup(fn() => perform Audit.note("A,"), fn() => intDiv(10, 0))
+        let arithTag = match arithRes {
+            Success { value } => "ok:${value}"
+            Error { message: error } => match error.kind {
+                DivideByZero => "div0"
+                _ => "other"
+            }
+        }
+        let aborted = {
+            handle Cancel { cancel reason => "cancelled:${reason}" }
+            withCleanup(fn() => perform Audit.note("C,"), fn() => {
+                perform Cancel.cancel("stop")
+                "unreachable"
+            })
+        }
+        "${normal}|${arithTag}|${aborted}"
+    })
+    expect(summary, "42|div0|cancelled:stop#N,A,C,")
+}
+
+fn retryAndBudgetTest() = {
+    use <- withClock(100)
+    mut count = 0
+    mut budgets = ""
+    handle Transport {
+        request rem => {
+            count = wrapAdd(count, 1)
+            budgets = "${budgets}${rem},"
+            if count < 3 { Error { message: 503 } } else { Success { value: 200 } }
+        }
+    }
+    use <- breaker(stdPolicy)
+    let r1 = showRemote(resilientCall())
+    let tAfterRetry = perform Clock.now()
+    let cAfterRetry = count
+    /// Non-retryable 400 issues one request and reports Healthy (does not trip breaker).
+    let r400 = countFailing(400, fn() => "${showRemote(resilientCall())}|${showRemote(resilientCall())}|${showRemote(resilientCall())}")
+    let snapAfter400 = perform Breaker.snapshot()
+    /// Backoff at exact remaining budget (delay == remaining) stops without sleeping past deadline.
+    let tightPolicy = Policy { budgetMs: 100, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 100, threshold: 5, cooldownMs: 500 }
+    let rTight = {
+        use <- breaker(tightPolicy)
+        countFailing(503, fn() => showRemote(resilientCall()))
+    }
+    /// Error arriving at exact deadline equality (now == end) returns TimedOut.
+    let rAtDeadline = {
+        use <- breaker(tightPolicy)
+        handle Transport {
+            request rem => {
+                perform Clock.advance(rem)
+                Error { message: 503 }
+            }
+        }
+        showRemote(resilientCall())
+    }
+    checkAll("controlled clock verifies retries, backoff equality, deadline equality, and 400 health", [
+        r1 == "ok:200",
+        cAfterRetry == 3,
+        budgets == "500,400,200,",
+        tAfterRetry == 400,
+        r400 == "fail:400|fail:400|fail:400:3",
+        snapAfter400 == "closed:0:0",
+        rTight == "fail:503:1",
+        rAtDeadline == "timeout"
+    ])
+}
+
+fn nextTicket() = match perform Breaker.ticket() { Issued { value } => value  NoTicket => -1 }
+
+fn cancelWithAbandon(ticket, admitFirst, reason) = {
+    handle Cancel { cancel why => why }
+    use <- withAbandon(ticket)
+    let _ = if admitFirst { perform Breaker.admit(ticket, perform Clock.now()) } else { Refused }
+    perform Cancel.cancel(reason)
+    "unreachable"
+}
+
+fn breakerProofTransitionsTest() = {
+    use <- withClock(0)
+    use <- breaker(stdPolicy)
+    handle Transport { request _rem => Error { message: 599 } }
+    let tInFlight = nextTicket()
+    let aInFlight = perform Breaker.admit(tInFlight, perform Clock.now())
+    let openPair = {
+        handle Transport { request _rem => Error { message: 500 } }
+        "${showRemote(resilientCall())}|${showRemote(resilientCall())}"
+    }
+    let snapOpen = perform Breaker.snapshot()
+    let refusedWhileOpen = showRemote(resilientCall())
+    let inFlightDone = {
+        handle Transport { request _rem => Success { value: 202 } }
+        match aInFlight {
+            Admitted { permit } => {
+                let outcome = attempts(permit, 1, 100)
+                perform Breaker.complete(tInFlight, Finished { gen: permit.gen, health: outcome.health })
+                showRemote(outcome.result)
+            }
+            _ => "bad"
+        }
+    }
+    let snapAfterInFlight = perform Breaker.snapshot()
+    perform Clock.advance(1000)
+    let t1 = nextTicket()
+    let t2 = nextTicket()
+    let a1 = perform Breaker.admit(t1, perform Clock.now())
+    let p1Gen = match a1 { Admitted { permit } => permit.gen  _ => -1 }
+    let a2 = perform Breaker.admit(t2, perform Clock.now())
+    let a2Refused = match a2 { Refused => true  _ => false }
+    let snapHalf = perform Breaker.snapshot()
+    perform Breaker.complete(t2, Finished { gen: p1Gen, health: Healthy })
+    let afterForeign = perform Breaker.snapshot()
+    perform Breaker.complete(t1, Finished { gen: 0, health: Healthy })
+    let afterStale = perform Breaker.snapshot()
+    let cancelRes = cancelWithAbandon(t1, false, "cancelled-probe")
+    let snapReopened = perform Breaker.snapshot()
+    perform Clock.advance(1000)
+    let tUndel = nextTicket()
+    let undelRes = cancelWithAbandon(tUndel, true, "cancelled-undelivered")
+    let snapUndel = perform Breaker.snapshot()
+    perform Clock.advance(1000)
+    let healed = {
+        handle Transport { request _rem => Success { value: 201 } }
+        showRemote(resilientCall())
+    }
+    let snapClosed = perform Breaker.snapshot()
+    let maxInt = 9223372036854775807
+    let exhaustedGen = breakerFrom(Open { gen: maxInt, until: 0 }, 0, stdPolicy, fn() => showRemote(resilientCall()))
+    let exhaustedTicket = breakerFrom(Closed { gen: 0, failures: 0 }, maxInt, stdPolicy, fn() => showRemote(resilientCall()))
+    checkAll("breaker transitions match WorkflowProofs.lean", [
+        openPair == "fail:500|fail:500",
+        snapOpen == "open:1:1000",
+        refusedWhileOpen == "open",
+        inFlightDone == "ok:202",
+        snapAfterInFlight == "open:1:1000",
+        p1Gen == 2,
+        a2Refused,
+        snapHalf == "half:2:5",
+        afterForeign == "half:2:5",
+        afterStale == "half:2:5",
+        cancelRes == "cancelled-probe",
+        snapReopened == "open:3:2000",
+        undelRes == "cancelled-undelivered",
+        snapUndel == "open:5:3000",
+        healed == "ok:201",
+        snapClosed == "closed:7:0",
+        exhaustedGen == "open",
+        exhaustedTicket == "open"
+    ])
+}
+
+fn remoteStatus(code) =
+    if code >= 200 && code <= 299 { Success { value: code } } else { Error { message: CallFailed { code: code } } }
+
+fn withNoteCleanup(tag, work) = withCleanup(fn() => perform Audit.note(tag), work)
+
+fn withClientAndBreaker(work) = {
+    use <- withNoteCleanup("client-closed")
+    use <- withNoteCleanup("breaker-closed,")
+    work()
+}
+
+fn timedWorkersAndControlPolicyTest() = {
+    let summary = withAudit(fn() => withClientAndBreaker(fn() => {
+        let fast = spawn(deadline: 600000) remoteStatus(204)
+        let failed = spawn(deadline: 600000) remoteStatus(503)
+        let expired = spawn(deadline: 0) remoteStatus(200)
+        let fastOut = showRemote(awaitRemote(fast))
+        let failOut = showRemote(awaitRemote(failed))
+        let expOut = showRemote(awaitRemote(expired))
+        perform Audit.note("workers-drained,")
+        "${fastOut}|${failOut}|${expOut}"
+    }))
+    let cancelUnwind = withAudit(fn() => {
+        handle Cancel { cancel why => "cancelled:${why}" }
+        withClientAndBreaker(fn() => {
+            perform Cancel.cancel("user-cancel")
+            "unreachable"
+        })
+    })
+    /// Value-effect Route policy chooses the target host cleanly across native and wasm32.
+    let routed = {
+        handle Route {
+            choose target => "primary:${target}"
+        }
+        let picked = perform Route.choose("/orders")
+        picked + ":ok"
+    }
+    checkAll("timed workers drain before cleanup, deadline maps to TimedOut, and Route chooses", [
+        summary == "ok:204|fail:503|timeout#workers-drained,breaker-closed,client-closed",
+        cancelUnwind == "cancelled:user-cancel#breaker-closed,client-closed",
+        routed == "primary:/orders:ok"
+    ])
+}
+
+test("withCleanup runs once across normal, arithmetic fault, and unrelated abort", cleanupOrderTest)
+test("controlled clock verifies retries, backoff equality, deadline equality, and 400 health", retryAndBudgetTest)
+test("breaker state transitions satisfy all WorkflowProofs.lean invariants", breakerProofTransitionsTest)
+test("timed workers drain before resource cleanup and map DeadlineExceeded to TimedOut", timedWorkersAndControlPolicyTest)

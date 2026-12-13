@@ -99,11 +99,6 @@ int pthread_create(pthread_t *thread, const pthread_attr_t *attr,
   return osp_real_pthread_create(thread, attr, start, arg);
 }
 
-static inline void osp_thread_deny(void) {
-  osp_thread_ready_marker = NULL;
-  osp_thread_denied = 1;
-}
-
 // Deny, but only once `marker` exists: the spawned child writes it after it is
 // in the state the teardown is being tested against.
 static inline void osp_thread_deny_when_ready(const char *marker) {

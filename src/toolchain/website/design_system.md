@@ -4,7 +4,7 @@ Osprey looks safe, elegant and fast: a midnight canvas, luminous cyan, precise t
 
 ## Source of truth
 
-[Design palette](../../../docs/designs/design.md) defines the brand; [CSS tokens](src/css/variables.css) supply its working values. Use those tokens directly. Video pages import the same CSS and the Osprey code grammar rather than inventing another palette or copying code. The TikTok repository supplies rendering, narration, and music; its social-reel styling is not Osprey's website styling.
+[Design palette](../../../docs/designs/website/design.md) defines the brand; [CSS tokens](src/css/variables.css) supply its working values. Use those tokens directly. Video pages import the same CSS and the Osprey code grammar rather than inventing another palette or copying code. The TikTok repository supplies rendering, narration, and music; its social-reel styling is not Osprey's website styling.
 
 ## Color and depth
 
@@ -32,11 +32,17 @@ Use Geist for prose and headlines, JetBrains Mono for code, labels, and output. 
 
 Use an 8px spacing rhythm, a 1200px website container, and 24px gutters. Give each section one headline and one idea. Cards use fine outlines and the existing 10–14px radii. Buttons use the site's primary and secondary styles; visible focus uses cyan with an offset. At small widths, stack the content without shrinking the type to fit a desktop composition.
 
+## Navigation [WEBSITE-PROSE-NAVIGATION]
+
+Follow the [desktop and phone drawings](../../../docs/designs/website/README.md). Documentation uses up to 1380px for three columns. A filled row marks the current page on the left. A cyan line tracks the current heading on the right. Blog posts keep only the heading list.
+
+At 1024px and below, the article fills the reading column. Docs and On this page open independently from a sticky bar and share the space below it. At 900px and below, the site menu opens in a single column under the header. Keep links at least 48px tall and allow each menu to scroll on short screens.
+
 ## Motion
 
 The decorative bird starts automatically, muted and looping, without a playback button. Pause it when it leaves the viewport or the tab is hidden. Reduced-motion and data-saving preferences show the poster instead.
 
-Use 150–250ms feedback for controls, a brief 8–12px entrance for a headline, and a slow, low-amplitude drift for atmospheric light. Reveal a section once as it enters view. Animate opacity and transforms; avoid perpetual page-wide repainting. Reduced motion shows the final state immediately. Content and navigation must remain usable without JavaScript.
+Use a 150ms crossfade between pages where supported. Keep menu entrances to 3px over 150ms and card lifts to 2px on hover. Homepage headings move 5px into place once as they enter view. Keep text readable throughout. With reduced motion, skip entrances and crossfades and scroll instantly. Content and navigation must remain usable without JavaScript.
 
 ## Video and sound
 

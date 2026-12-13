@@ -1,0 +1,78 @@
+/// [ERR-DEADLINE] Waiting for another logical turn must miss the entire try.
+effect Step { run: fn(int) -> int }
+effect Hold { run: fn(int) -> int }
+
+fn checkedStep(value) = {
+    mut total = 0
+    handle Step {
+        run v => {
+            total = wrapAdd(total, v)
+            total
+        }
+    }
+    perform Step.run(value) + 1
+}
+
+fn totalStep(value) = {
+    mut total = 0
+    handle Step {
+        run v => {
+            total = wrapAdd(total, v)
+            total
+        }
+    }
+    perform Step.run(value)
+}
+
+fn hold(ready, gate) = {
+    mut counter = 0
+    handle Hold {
+        run v => {
+            counter = wrapAdd(counter, v)
+            select {
+                send(ready, counter) => select {
+                    _ = recv(gate) => counter
+                    timeout(2000) => 2
+                }
+                timeout(2000) => 3
+            }
+        }
+    }
+    perform Hold.run(1)
+}
+
+fn contended(ready, gate, phase) = {
+    let holder = spawn hold(ready, gate)
+    expect(recv(ready), 1)
+    let worker = spawn(deadline: 100) {
+        let actual = match phase {
+            0 => try checkedStep(41)
+            1 => try totalStep(41)
+            _ => try {
+                checkedStep(41)
+            } finally {
+                print("expired turn cleanup")
+            }
+        }
+        print("unexpected try result: ${actual}")
+        actual ?: 0
+    }
+    let result = await(worker)
+    let _ = send(gate, 1)
+    expect(await(holder), 1)
+    expect(result, Error { message: DeadlineExceeded })
+}
+
+fn checkContended(phase) = {
+    match Channel(1) {
+        Success { value: ready } => match Channel(1) {
+            Success { value: gate } => contended(ready, gate, phase)
+            Error { message: _ } => expectTrue(false)
+        }
+        Error { message: _ } => expectTrue(false)
+    }
+}
+
+test("a contested timed turn bypasses try through an arithmetic helper", fn() => checkContended(0))
+test("a contested timed turn bypasses try through a total helper", fn() => checkContended(1))
+test("a contested timed turn runs finally exactly once", fn() => checkContended(2))

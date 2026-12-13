@@ -2,24 +2,20 @@
 layout: page
 permalink: /docs/my-first-app/
 title: "My first Osprey app: a native JSON command-line tool"
-description: "Build a native Osprey command-line tool that reads a JSON file into typed data, validates it, updates it and writes it back."
+description: "Build a native Osprey command-line tool that loads a JSON file into a typed record with Osprey's built-in Json type, checks every field, updates it and saves it back."
 mlTwins: false
 tags:
 - getting-started
 - cli
 - json
-- algebraic-data-types
+- records
 ---
 
-{% from "native-capture.njk" import capture %}
+Build a native command-line app that remembers how many times it has run. It loads `first-app.json` into a typed record, checks every field, counts the run and saves the file again.
 
-Build a native command-line app that remembers how many times it has run. It reads `first-app.json`, turns the file into typed Osprey data, advances the state, and writes valid JSON back.
-
-The program represents JSON's six value shapes with one recursive algebraic data type.
+You don't write a JSON parser or encoder. Osprey has JSON built in: `jsonDecode` turns text into a `Json` value, `jsonEncode` turns a `Json` value back into text, and small readers such as `jsonField` and `jsonInt` pull typed values out. Your code only describes your own data.
 
 You need a working native installation. Complete [Installing Osprey](/docs/installation/) first if `osprey --version` does not work.
-
-{{ capture("/assets/images/guides/first-app-run.png", "Run the complete tutorial program · a local native compiler writes first-app.json and reports the saved byte count.", "Run the complete tutorial program · a local native compiler writes first-app.json and reports the saved byte count.", 1440, 920) }}
 
 ## Create the app
 
@@ -33,295 +29,150 @@ touch app.osp
 
 Add each code block in this guide to `app.osp`, in order.
 
-## Model JSON as data
+## Model your data
 
-Start with the possible shapes of a JSON value:
+Describe what the app remembers as a record, and give it a starting value for the first run:
 
 ```osprey
-type JsonValue =
-    JsonNull
-    | JsonBoolean { value: bool }
-    | JsonNumber { value: float }
-    | JsonString { value: string }
-    | JsonArray { values: List<JsonValue> }
-    | JsonObject { fields: Map<string, JsonValue> }
+type AppState = { title: string, runs: int, tags: List<string> }
+
+fn defaultState() = AppState { title: "My First App", runs: 0, tags: ["cli", "json"] }
 ```
 
 ```typediagram
 typeDiagram
-union JsonValue {
-  JsonNull
-  JsonBoolean { value: Bool }
-  JsonNumber { value: Float }
-  JsonString { value: String }
-  JsonArray { values: List<JsonValue> }
-  JsonObject { fields: Map<String, JsonValue> }
+type AppState {
+  title: String
+  runs: Int
+  tags: List<String>
 }
 ```
 
-This is a tagged union, also called a sum type. A `JsonValue` is exactly one case at a time. Arrays contain more `JsonValue` values, and objects map string keys to more `JsonValue` values, which makes the union recursive.
+The rest of the program works with `AppState`. JSON appears only where the file is read and written.
 
-A `match` over `JsonValue` must account for all six cases.
+## Write it as JSON
 
-## Encode every case
-
-JSON is text on disk, but it stays structured data inside the program. The encoder is the one place that crosses from `JsonValue` to `string`:
+Osprey's built-in `Json` type has one case for each kind of JSON value: `JsonNull`, `JsonBool`, `JsonInt`, `JsonFloat`, `JsonString`, `JsonArray` and `JsonObject`. Build the document from the record:
 
 ```osprey
-fn escapeJson(source) = {
-    let slashes = replace(source, "\\", "\\\\") ?: source
-    let quotes = replace(slashes, "\"", "\\\"") ?: slashes
-    let newlines = replace(quotes, "\n", "\\n") ?: quotes
-    let returns = replace(newlines, "\r", "\\r") ?: newlines
-    replace(returns, "\t", "\\t") ?: returns
+fn tagValues(tags, values) -> List<Json> = match tags {
+    [] => values
+    [head, ...tail] => tagValues(tail, listAppend(values, JsonString(head)))
 }
 
-fn quoteJson(source) = "\"${escapeJson(source)}\""
-
-fn encodeArray(values) = match values {
-    [] => ""
-    [only] => encodeJson(only)
-    [head, ...tail] => "${encodeJson(head)},${encodeArray(tail)}"
-}
-
-fn encodeFields(fields, keys) = match keys {
-    [] => ""
-    [only] => "${quoteJson(only)}:${encodeJson(mapGet(fields, only) ?: JsonNull)}"
-    [head, ...tail] => "${quoteJson(head)}:${encodeJson(mapGet(fields, head) ?: JsonNull)},${encodeFields(fields, tail)}"
-}
-
-fn encodeObject(fields) = encodeFields(fields, mapKeys(fields))
-
-fn encodeJson(value) = match value {
-    JsonNull => "null"
-    JsonBoolean { value } => match value { true => "true" false => "false" }
-    JsonNumber { value } => toString(value)
-    JsonString { value } => quoteJson(value)
-    JsonArray { values } => "[${encodeArray(values)}]"
-    JsonObject { fields } => "{${encodeObject(fields)}}"
-}
+fn toJson(app) = JsonObject([
+    JsonMember("title", JsonString(app.title)),
+    JsonMember("runs", JsonInt(app.runs)),
+    JsonMember("tags", JsonArray(tagValues(app.tags, [])))
+])
 ```
 
-The compiler infers the encoder's parameter and return types, including the mutually recursive calls.
-
-`mapKeys` does not promise object-field order. That is fine because JSON object order has no meaning; two runs may produce semantically identical objects with a different field order.
-
-This encoder handles quotes, backslashes, newlines, carriage returns and tabs. Before using it with arbitrary untrusted strings, add escaping for every remaining character below U+0020.
-
-## Build the first document
-
-The application document deliberately uses every JSON case. Its title is a string, `runs` is a number, `ready` is a boolean, `tags` is an array, `lastError` is null, and the root is an object.
-
-```osprey
-fn appDocument(title, runs, ready, tags, lastError) = JsonObject {
-    fields: Map()
-        |> mapSet("title", title)
-        |> mapSet("runs", runs)
-        |> mapSet("ready", ready)
-        |> mapSet("tags", tags)
-        |> mapSet("lastError", lastError)
-}
-
-fn defaultDocument() = appDocument(
-    JsonString { value: "My First App" },
-    JsonNumber { value: 0.0 },
-    JsonBoolean { value: false },
-    JsonArray { values: [
-        JsonString { value: "cli" },
-        JsonString { value: "adt" }
-    ] },
-    JsonNull
-)
-```
+`jsonEncode` turns that value into compact JSON text. It handles quoting and escaping, keeps the fields in the order you wrote them, and returns a `Error` for anything JSON cannot represent, such as a float that is not a number.
 
 ## Decode at the boundary
 
-The current `jsonParse` built-in validates JSON and returns an opaque document handle. `jsonGet` projects a scalar at a known path, while `jsonLength` reports the size of an array or object. Those runtime functions do not fabricate a typed application model for us, so the decoder reconstructs `JsonValue` explicitly.
-
-First decode individual scalar cases and the `tags` array:
+Reading is where things go wrong: the file can hold broken JSON, a missing field or a value of the wrong type. Each reader returns a `Result`, so every one of those cases becomes a clear error instead of a made-up default:
 
 ```osprey
-fn decodeString(documentId, path) = match jsonGet(documentId, path) {
-    Success { value } => {
-        let decoded = JsonString { value: value }
-        Success { value: decoded }
-    }
-    Error { message } => Error { message: message }
-}
-
-fn decodeNumber(documentId, path) = match jsonGet(documentId, path) {
-    Error { message } => Error { message: message }
-    Success { value } => match parseFloat(value) {
-        Success { value } => {
-            let decoded = JsonNumber { value: value }
-            Success { value: decoded }
-        }
-        Error { message } => Error { message: message }
+fn readTags(items, tags) -> Result<List<string>, string> = match items {
+    [] => Success { value: tags }
+    [head, ...tail] => match jsonText(head) {
+        Error { message: _ } => Error { message: "every tag must be a string" }
+        Success { value } => readTags(tail, listAppend(tags, value))
     }
 }
 
-fn decodeBoolean(documentId, path) = match jsonGet(documentId, path) {
-    Error { message } => Error { message: message }
-    Success { value } => match value {
-        "true" => {
-            let decoded = JsonBoolean { value: true }
-            Success { value: decoded }
-        }
-        "false" => {
-            let decoded = JsonBoolean { value: false }
-            Success { value: decoded }
-        }
-        _ => Error { message: "${path} must be a JSON boolean" }
-    }
-}
-
-fn decodeNull(documentId, path) = match jsonGet(documentId, path) {
-    Error { message } => Error { message: message }
-    Success { value } => match value {
-        "null" => Success { value: JsonNull }
-        _ => Error { message: "${path} must be null" }
-    }
-}
-
-fn decodeTagsFrom(documentId, index, count, decoded) -> Result<JsonValue, string> = match index == count {
-    true => {
-        let array = JsonArray { values: decoded }
-        Success { value: array }
-    }
-    false => match decodeString(documentId, "tags[${index}]") {
-        Error { message } => Error { message: message }
-        Success { value } => decodeTagsFrom(
-            documentId,
-            checkedAdd(index, 1) ?: count,
-            count,
-            listAppend(decoded, value)
-        )
-    }
-}
-
-fn decodeTags(documentId) = {
-    let count = jsonLength(documentId, "tags")
-    match count >= 0 {
-        true => decodeTagsFrom(documentId, 0, count, List())
-        false => Error { message: "tags must be a JSON array" }
-    }
-}
-```
-
-Each decoder returns `Result`. A missing field, malformed number, wrong boolean, or non-array `tags` value remains a visible failure rather than becoming an invented default.
-
-Now compose those small decoders into the application schema and release the runtime document handle after rebuilding the ADT:
-
-```osprey
-fn decodeDocument(documentId) = match decodeString(documentId, "title") {
-    Error { message } => Error { message: message }
-    Success { value } => {
-        let title = value
-        match decodeNumber(documentId, "runs") {
-            Error { message } => Error { message: message }
-            Success { value } => {
-                let runs = value
-                match decodeBoolean(documentId, "ready") {
-                    Error { message } => Error { message: message }
-                    Success { value } => {
-                        let ready = value
-                        match decodeTags(documentId) {
-                            Error { message } => Error { message: message }
-                            Success { value } => {
-                                let tags = value
-                                match decodeNull(documentId, "lastError") {
-                                    Error { message } => Error { message: message }
-                                    Success { value } => Success {
-                                        value: appDocument(title, runs, ready, tags, value)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                }
+fn fromJson(document) = match jsonText(jsonField(document, "title") ?: JsonNull) {
+    Error { message: _ } => Error { message: "title must be a string" }
+    Success { value: title } => match jsonInt(jsonField(document, "runs") ?: JsonNull) {
+        Error { message: _ } => Error { message: "runs must be a whole number" }
+        Success { value: runs } => match jsonField(document, "tags") ?: JsonNull {
+            JsonArray(items) => match readTags(items, []) {
+                Error { message: error } => Error { message: error }
+                Success { value: tags } => Success { value: AppState { title: title, runs: runs, tags: tags } }
             }
+            _ => Error { message: "tags must be an array" }
         }
-    }
-}
-
-fn parseDocument(source) = match jsonParse(source) {
-    Error { message } => Error { message: message }
-    Success { value } => {
-        let decoded = decodeDocument(value)
-        let _released = jsonFree(value) ?: 0
-        decoded
     }
 }
 ```
 
-Each nested `match` handles a possible failure. A reusable validation combinator should preserve the same `Result` behavior.
+`jsonField` finds a member of an object, `jsonText` and `jsonInt` read a string or a whole number, and `?: JsonNull` turns a missing field into a value the next reader rejects. Matching on `JsonArray(items)` reads the tag list.
 
 ## Update and save
 
-`advance` accepts the ADT, narrows the object and number cases, and creates a new persistent map. The old document is unchanged.
+Counting the run uses `checkedAdd`, which fails instead of wrapping around if the number ever gets too large. The record is never changed in place; `advance` builds a new one:
 
 ```osprey
-fn advance(document) = match document {
-    JsonObject { fields } => match mapGet(fields, "runs") {
-        Error { message } => Error { message: message }
-        Success { value } => match value {
-            JsonNumber { value } => Success { value: JsonObject {
-                fields: fields
-                    |> mapSet("runs", JsonNumber { value: value + 1.0 })
-                    |> mapSet("ready", JsonBoolean { value: true })
-                    |> mapSet("lastError", JsonNull)
-            } }
-            _ => Error { message: "runs must be a JSON number" }
-        }
-    }
-    _ => Error { message: "the document root must be a JSON object" }
+fn advance(app) = match checkedAdd(app.runs, 1) {
+    Error { message: _ } => Error { message: "runs is too large to count further" }
+    Success { value: runs } => Success { value: AppState { title: app.title, runs: runs, tags: app.tags } }
+}
+
+fn save(path, app) = match jsonEncode(toJson(app)) {
+    Error { message: error } => Error { message: error }
+    Success { value: text } => writeFile(path, "${text}\n")
 }
 
 fn load(path) = match readFile(path) {
-    Success { value } => parseDocument(value)
-    Error _ => Success { value: defaultDocument() }
+    Error { message: _ } => Success { value: defaultState() }
+    Success { value: text } => match jsonDecode(text) {
+        Error { message: error } => Error { message: error }
+        Success { value } => fromJson(value)
+    }
 }
 
 fn main() = {
     let path = "first-app.json"
     match load(path) {
-        Error { message } => print("Could not load ${path}: ${message}")
+        Error { message: error } => print("Could not load ${path}: ${error}")
         Success { value } => match advance(value) {
-            Error { message } => print("Could not update ${path}: ${message}")
-            Success { value } => match writeFile(path, "${encodeJson(value)}\n") {
-                Error { message } => print("Could not save ${path}: ${message}")
-                Success { value } => print("Saved ${path} (${value} bytes)")
+            Error { message: error } => print("Could not update ${path}: ${error}")
+            Success { value: next } => match save(path, next) {
+                Error { message: error } => print("Could not save ${path}: ${error}")
+                Success { value: _ } => print("Run ${next.runs} of ${next.title}, saved to ${path}")
             }
         }
     }
 }
 ```
 
-Any `readFile` failure starts from `defaultDocument`. Before using this policy in production, distinguish a missing file from permission, device and other I/O failures.
-
-{{ capture("/assets/images/guides/first-app-json.png", "The actual saved file after two runs · Chrome JSON viewer · runs is 2.0 and the other JSON cases remain.", "The actual saved file after two runs · Chrome JSON viewer · runs is 2.0 and the other JSON cases remain.", 1440, 1000) }}
+If `readFile` fails for any reason, the app starts from `defaultState`. A real tool should tell a missing file apart from a permission or disk error.
 
 ## Run it twice
 
-Check the program before running it:
+Check the program, then run it:
 
 ```sh
 osprey app.osp --check
 osprey app.osp --run
+osprey app.osp --run
 ```
-
-The first run creates the file and reports the encoded byte count:
 
 ```text
-Saved first-app.json (87 bytes)
+Run 1 of My First App, saved to first-app.json
+Run 2 of My First App, saved to first-app.json
 ```
 
-Run it again, then open `first-app.json`. The `runs` value advances from `1.0` to `2.0` while the other cases survive the round trip:
+`first-app.json` now holds:
 
 ```json
-{"tags":["cli","adt"],"title":"My First App","ready":true,"runs":2.0,"lastError":null}
+{"title":"My First App","runs":2,"tags":["cli","json"]}
 ```
 
-Your object fields may appear in another order. The data is the same JSON object.
+Now break the file on purpose. Change `"runs":2` to `"runs":"two"` and run again:
 
-Next, distinguish missing files from other read failures, then run `--check` and test both paths.
+```text
+Could not load first-app.json: runs must be a whole number
+```
+
+Replace the whole file with `{oops` and the decoder names the problem:
+
+```text
+Could not load first-app.json: jsonDecode: byte 1: expected a string
+```
+
+## Next steps
+
+- Add a field to `AppState`, then follow the compiler's errors until `toJson` and `fromJson` handle it.
+- For trusted data such as an app's own settings, the [`@osprey/json`](https://packages.ospreylang.dev/) package adds shorter readers that fall back to empty values instead of failing.

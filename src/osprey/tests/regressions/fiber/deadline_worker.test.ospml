@@ -1,0 +1,54 @@
+// [ERR-DEADLINE] ML twin of deadline_worker.test.osp, sharing its golden:
+// timed `spawn` polls self-TCO with managed allocations, mutual recursion,
+// checked-add TCO, and blocking `recv`/`send`/`await`.
+
+spinManaged : (int, string) -> string
+spinManaged (n, acc) =
+    next = match n % 16 == 0
+        true => "tick_${n}"
+        false => acc
+    spinManaged (wrapAdd (n, 1), next)
+
+workStep n = fold (range (0, 4000), n, \(a, k) => wrapAdd (a, k))
+ping n = pong (workStep n)
+pong : int -> int
+pong n = ping (workStep n)
+
+checkedSpin n = match n == -1
+    true => 0
+    false => 1 + checkedSpin (n + 1)
+
+expiredTag (res, label) = match res
+    Success _ => "UNEXPECTED_${label}"
+    Error(message = DeadlineExceeded) => "${label}_ok"
+
+sendPayload chFull =
+    _ = send chFull "payload_${42}"
+    "sent"
+
+awaitSlow slow = match await slow
+    Success value => value
+    Error(message = DeadlineExceeded) => "inner"
+
+blockingSummary (chEmpty, chFull) =
+    _ = send chFull "occupied"
+    r1 = expiredTag (await (spawn (deadline: 15) (recv chEmpty)), "recv")
+    r2 = expiredTag (await (spawn (deadline: 15) (sendPayload chFull)), "send")
+    slow = spawn (deadline: 500) (recv chEmpty)
+    r3 = expiredTag (await (spawn (deadline: 15) (awaitSlow slow)), "await")
+    _ = send chEmpty "unblock"
+    _ = await slow ?: ""
+    "${r1}:${r2}:${r3}"
+
+a = expiredTag (await (spawn (deadline: 15) (spinManaged (0, "seed"))), "tco")
+b = expiredTag (await (spawn (deadline: 15) (ping 0)), "mut")
+c = expiredTag (await (spawn (deadline: 15) (try checkedSpin 0 ?: -1)), "chk")
+ok = match await (spawn (deadline: 60000) "fast_${42}")
+    Success value => value
+    Error(message = DeadlineExceeded) => "UNEXPECTED_ok"
+blocking = match Channel 1
+    Error _ => "ch_err"
+    Success chEmpty => match Channel 1
+        Error _ => "ch_err"
+        Success chFull => blockingSummary (chEmpty, chFull)
+print "deadline ${a}:${b}:${c}:${ok}|${blocking}"

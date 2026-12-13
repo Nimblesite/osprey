@@ -23,17 +23,17 @@ fn parseEstimate(text) = match parseInt(text) {
         true => Success { value: value }
         false => Error { message: outOfRange }
     }
-    Error { message } => Error { message: message }
+    Error { message: error } => Error { message: error }
 }
 
 fn accepts(text, expected) = match parseEstimate(text) {
     Success { value } => value == expected
-    Error => false
+    Error { message: _ } => false
 }
 
 fn rejects(text, expected) = match parseEstimate(text) {
     Success => false
-    Error { message } => message == expected
+    Error { message: error } => error == expected
 }
 
 test("each status has its own label", fn() => {

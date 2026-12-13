@@ -203,7 +203,9 @@ impl Codegen {
         let slot = self.cell_slots.get(name).cloned()?;
         let ty = slot.pointee.as_str();
         let r = self.emit_reg(format!("load {ty}, {ty}* {}", slot.ptr));
-        Some(slot.value(r))
+        let value = slot.value(r);
+        crate::arc::pin_cell_read(self, &value);
+        Some(value)
     }
 
     /// The lambda `name` is bound to for inline application: this function's

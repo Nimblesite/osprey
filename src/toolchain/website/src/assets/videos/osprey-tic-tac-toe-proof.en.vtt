@@ -1,0 +1,40 @@
+WEBVTT
+
+00:00.350 --> 00:03.264
+Mathematical proofs, explained with tic-tac-toe.
+
+00:03.664 --> 00:24.107
+Imagine you're playing tic-tac-toe, and you get a hunch: there's a way to play that never loses. Every game, you either win or draw. You go first and take the centre. After that, every move is an attack. You put two in a row, so your opponent has to block, and they're always on the back foot. Either they slip and you win, or they keep defending and it's a draw.
+
+00:24.507 --> 00:45.016
+You play a few games, and it works. It feels right. But something nags at you. A better player might know a line you've never seen, one that beats you. And no matter how many games you win, the score will never prove that it can't fail. A thousand wins is evidence. It tells you what happened. It can't tell you what must happen in the game you haven't played yet.
+
+00:45.416 --> 00:52.323
+A proof can, because it isn't built from results. It's built from pure logic. It doesn't need to play a single game.
+
+00:52.723 --> 01:11.584
+So let's prove it. First, pin the hunch down as exact rules. Attacking feels right, but here's a version sharp enough to prove. Take the centre. If you can win, win. Otherwise, take the partner of the square they just took. The eight outer squares make four pairs: each corner with the edge next to it, going clockwise.
+
+01:11.984 --> 01:16.582
+Now the claim. Follow these rules, and your opponent can never complete a line.
+
+01:16.982 --> 01:26.566
+Step one. There are eight lines. Four of them run through the centre, and the centre is yours. Each of the other four, the sides of the board, contains one whole pair.
+
+01:26.966 --> 01:34.287
+Step two. Whenever they take a square in a pair, you take its partner straight away. So they can never own both squares of a pair.
+
+01:34.687 --> 01:48.068
+Put those together. Every line holds your centre, or a pair they can't fully own. So every line has a square they don't own, and they can never complete one. That's true of every game, including the ones nobody has played yet.
+
+01:48.468 --> 01:59.548
+That's a proof. Not, it worked every time I tried it, but a chain of logic where every step follows from the last. Two proof kernels checked every step, and they accept nothing on trust.
+
+01:59.948 --> 02:09.170
+One more thing. You don't even need to go first. With perfect play, tic-tac-toe is always a draw, so the second player has a strategy that never loses too.
+
+02:09.570 --> 02:26.723
+The same idea works far beyond games. Does this code ever crash? Can this transfer lose money? Does this controller always stay safe? Write the rules down exactly, state the claim, and prove it, step by step. That's formal verification. It turns a hunch into certainty.
+
+02:27.123 --> 02:32.114
+Osprey proves claims like this about your own code. Try it at ospreylang.dev.

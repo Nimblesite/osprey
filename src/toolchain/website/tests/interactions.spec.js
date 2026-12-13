@@ -8,16 +8,21 @@ test.describe("desktop interactions", () => {
 
   test("nav links navigate to the right pages", async ({ page }) => {
     await page.goto("/");
-    // Docs, Playground, Blog, GitHub; Discord is the button beside them.
-    await expect(page.locator("#site-navigation > li")).toHaveCount(4);
-    await page.locator("#site-navigation").getByRole("link", { name: "Docs", exact: true }).click();
+    const menu = page.locator("#site-navigation");
+    await expect(menu.locator("li a")).toHaveText(["Docs", "Playground", "Blog", "GitHub"]);
+    await menu.getByRole("link", { name: "Docs", exact: true }).click();
     await expect(page).toHaveURL(/\/docs\/$/);
-    await page.locator("#site-navigation").getByRole("link", { name: "Blog", exact: true }).click();
+    const guide = page.locator(".docs-nav-desktop").getByRole("link", { name: "Error handling", exact: true });
+    await guide.click();
+    await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
+    await expect(guide).toHaveAttribute("aria-current", "page");
+    await expect(menu.locator('[aria-current="location"]')).toHaveText("Docs");
+    await menu.getByRole("link", { name: "Blog", exact: true }).click();
     await expect(page).toHaveURL(/\/blog\/$/);
   });
 
-  test("Docs is one link, active on every documentation page, and Discord is the header's button", async ({ page }) => {
-    for (const url of ["/docs/", "/spec/language/", "/docs/releases/", "/credits/", "/benchmarks/"]) {
+  test("Docs is one link, active on pages listed only in the docs sidebar, and Discord is the header's button", async ({ page }) => {
+    for (const url of ["/docs/", "/spec/language/", "/spec/0001-introduction/", "/docs/releases/", "/credits/", "/benchmarks/"]) {
       await page.goto(url);
       await expect(page.locator(".nav-group, #site-navigation summary")).toHaveCount(0);
       const docs = page.locator("#site-navigation").getByRole("link", { name: "Docs", exact: true });
@@ -32,7 +37,7 @@ test.describe("desktop interactions", () => {
     }
     const discord = page.locator(".nav-actions .nav-cta");
     await expect(discord).toHaveText("Discord");
-    await expect(discord).toHaveAttribute("href", "https://discord.gg/EGk3XhcGyy");
+    await expect(discord).toHaveAttribute("href", "https://discord.gg/VvFk7kuBNE");
     const [cta, links] = await Promise.all([discord.boundingBox(), page.locator("#site-navigation").boundingBox()]);
     expect(cta.x, "Discord sits right of the menu").toBeGreaterThan(links.x + links.width);
   });
@@ -227,10 +232,10 @@ test.describe("desktop interactions", () => {
     expect(runBody.code).toContain("fn install(manifest, lock)");
   });
 
-  test("prose page headings join the one side panel with scroll-spy", async ({ page }) => {
+  test("prose page headings track scrolling in their own outline", async ({ page }) => {
     await page.goto("/spec/0001-introduction/");
     await expect(page.locator(".toc, .toc-aside nav:not(.docs-nav)")).toHaveCount(0);
-    const links = page.locator(".docs-nav-desktop .toc-link");
+    const links = page.locator(".prose-outline .toc-link");
     expect(await links.count()).toBeGreaterThan(0);
 
     // Clicking a TOC link jumps to that section.
@@ -242,7 +247,7 @@ test.describe("desktop interactions", () => {
     expect(targetVisible).toBeTruthy();
 
     // Scrolling by hand clears the clicked section and updates the active link.
-    const active = page.locator(".docs-nav-desktop .toc-link.active");
+    const active = page.locator(".prose-outline .toc-link.active");
     await expect(active).toHaveAttribute("href", href);
     await page.locator(href).hover();
     await page.mouse.wheel(0, -10_000);
@@ -258,6 +263,27 @@ test.describe("desktop interactions", () => {
     // on-surface (#dce1fb) — NOT the cyan link colour (#77d7f4 / #bdeeff).
     expect(color).toBe("rgb(220, 225, 251)");
   });
+});
+
+test("proof steps and bullets keep a clear gutter and separate wrapped items @safari", async ({ page }) => {
+  await page.goto("/docs/proofs/formal-verification/");
+  await page.evaluate(() => document.fonts.ready);
+  for (const [heading, count, indent] of [
+    ["how-osprey-proves-real-code", 5, 34],
+    ["the-problem-giving-memory-back", 3, 24],
+  ]) {
+    const list = page.locator(`#${heading} + p + :is(ol, ul)`);
+    await expect(list.getByRole("listitem")).toHaveCount(count);
+    const { gutter, gaps, overflow } = await list.evaluate(el => {
+      const rows = [...el.children].map(item => item.getBoundingClientRect());
+      const gutter = el.querySelector("strong").getBoundingClientRect().left - el.getBoundingClientRect().left;
+      const gaps = rows.slice(1).map((row, i) => row.top - rows[i].bottom);
+      return { gutter, gaps, overflow: el.scrollWidth - el.clientWidth };
+    });
+    expect(gutter).toBeGreaterThanOrEqual(indent);
+    expect(Math.min(...gaps)).toBeGreaterThanOrEqual(10);
+    expect(overflow).toBeLessThanOrEqual(0);
+  }
 });
 
 test.describe("blog search and social metadata", () => {
@@ -281,10 +307,19 @@ test.describe("blog search and social metadata", () => {
     const post = data["@graph"].find((item) => item["@type"] === "BlogPosting");
     expect(post).toMatchObject({
       headline: "SemVer Is All Lies. Please Stop",
-      image: { url: image, width: 1600, height: 840 },
       mainEntityOfPage: { "@type": "WebPage", "@id": `https://www.ospreylang.dev${path}` },
       publisher: { "@id": "https://www.ospreylang.dev/#organization" },
       author: { name: "Christian Findlay", url: "https://www.christianfindlay.com/" },
+    });
+    expect(Array.isArray(post.image)).toBe(true);
+    expect(post.image.length).toBeGreaterThanOrEqual(6);
+    expect(post.image[0]).toMatchObject({
+      "@type": "ImageObject",
+      url: image,
+      contentUrl: image,
+      width: 1600,
+      height: 840,
+      representativeOfPage: true,
     });
     expect(post.description).toContain("Osprey's package manager");
     expect(post.dateModified).toBe(post.datePublished);
@@ -297,18 +332,87 @@ test.describe("blog search and social metadata", () => {
     ]);
   });
 
-  test("repo-split article leads /blog/ with LCP priority, WebP art, social cards and Mermaid diagram [REPO-SPLIT]", async ({ page }) => {
+  test("the two error model covers follow their cards to the article and social preview @safari", async ({ page }) => {
+    for (const [slug, image, subject] of [
+      ["2026-12-13-designing-osprey-error-model-proofs-benchmarks-review", "three-agents-error-model", /drafting pens/i],
+      ["2026-12-12-error-handling-without-exceptions-result-use-try", "error-handling-result-use-try", /marble/i],
+    ]) {
+      await page.goto("/blog/");
+      const path = `/assets/images/blog/${image}`;
+      const cover = page.locator(`.card-media[href="/blog/${slug}/"] img`);
+      await expect(cover).toHaveAttribute("src", path + ".png");
+      await cover.click();
+      await expect(page).toHaveURL(new RegExp(`/blog/${slug}/$`));
+      const hero = page.locator(".prose-hero");
+      await expect(hero).toHaveAttribute("alt", subject);
+      await expect.poll(() => hero.evaluate(img => [new URL(img.currentSrc).pathname, img.naturalWidth, img.naturalHeight]))
+        .toEqual([path + ".webp", 1600, 840]);
+      await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", "https://www.ospreylang.dev" + path + ".png");
+    }
+  });
+
+  test("blog prioritises the newest article and links to error handling with WebP art, SEO, diagram and runnable example", async ({ page }, testInfo) => {
+    const { executeExample } = require("./helpers");
+    const slug = "/blog/2026-12-12-error-handling-without-exceptions-result-use-try/";
+    const heroPng = "https://www.ospreylang.dev/assets/images/blog/error-handling-result-use-try.png";
+    await page.goto("/blog/", { waitUntil: "domcontentloaded" });
+    const cards = page.locator(".blog-posts .card");
+    const dates = await cards.locator("time").evaluateAll(times => times.map(t => t.dateTime));
+    expect(dates).toEqual([...dates].sort().reverse());
+    const article = cards.locator(`.card-title a[href="${slug}"]`);
+    await expect(article).toHaveText("Result, use, and try: Error Handling Without Exceptions");
+    const covers = await cards.locator(".card-media img").evaluateAll(images =>
+      images.map(img => [img.closest(".card").matches(":first-child"), img.loading, img.fetchPriority]));
+    expect(covers.length).toBeGreaterThan(1);
+    for (const [lead, loading, priority] of covers) {
+      expect([loading, priority]).toEqual(lead ? ["eager", "high"] : ["lazy", "auto"]);
+    }
+
+    await article.click();
+    await expect(page).toHaveURL(new RegExp(`${slug}$`));
+    await expect(page).toHaveTitle("Result, use, and try: Error Handling Without Exceptions");
+    await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", heroPng);
+    await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", heroPng);
+    await expect(page.locator(".prose-hero")).toHaveAttribute("loading", "eager");
+    await expect(page.locator(".prose-hero")).toHaveAttribute("fetchpriority", "high");
+    await expect.poll(() => page.locator(".prose-hero").evaluate((el) => new URL(el.currentSrc).pathname))
+      .toBe("/assets/images/blog/error-handling-result-use-try.webp");
+    await expect(page.locator("figure.diagram pre.mermaid svg")).toBeVisible();
+
+    const data = JSON.parse(await page.locator('script[type="application/ld+json"]').textContent());
+    const post = data["@graph"].find((item) => item["@type"] === "BlogPosting");
+    expect(post).toMatchObject({
+      headline: "Result, use, and try: Error Handling Without Exceptions",
+      mainEntityOfPage: { "@type": "WebPage", "@id": `https://www.ospreylang.dev${slug}` },
+      author: { name: "Christian Findlay", url: "https://www.christianfindlay.com/" },
+    });
+    expect(Array.isArray(post.image)).toBe(true);
+    expect(post.image.length).toBeGreaterThanOrEqual(5);
+    expect(post.image[0]).toMatchObject({
+      "@type": "ImageObject",
+      url: heroPng,
+      contentUrl: heroPng,
+      width: 1600,
+      height: 840,
+      representativeOfPage: true,
+    });
+    const text = (await page.locator("article.prose").innerText()).toLowerCase();
+    expect(text).not.toContain("algebraic effect");
+    expect(text).not.toContain("continuation");
+    const snippet = await page.locator("pre > code.language-osprey", { hasText: "fn charge(" }).textContent();
+    expect(await executeExample(snippet, testInfo.outputPath("blog-error-handling/charge.osp")))
+      .toBe("charged Ada 120\ndeclined: Bob needs 120, has 50\nfallback\n");
+  });
+
+  test("repo-split article keeps WebP art, social cards and Mermaid diagram [REPO-SPLIT]", async ({ page }) => {
     const slug = "/blog/2026-12-06-splitting-osprey-into-four-repositories/";
     const heroPng = "https://www.ospreylang.dev/assets/images/blog/splitting-osprey-repos.png";
     await page.goto("/blog/", { waitUntil: "domcontentloaded" });
-    const cards = page.locator(".blog-posts .card");
-    await expect(cards.first().locator(".card-title a")).toHaveAttribute("href", slug);
-    await expect(cards.first().locator(".card-media img")).toHaveAttribute("loading", "eager");
-    await expect(cards.first().locator(".card-media img")).toHaveAttribute("fetchpriority", "high");
-    const laterImg = cards.locator(".card-media img").nth(1);
-    await expect(laterImg).toHaveAttribute("loading", "lazy");
+    const card = page.locator(".blog-posts .card", { has: page.locator(`.card-title a[href="${slug}"]`) });
+    await expect(card).toHaveCount(1);
+    await expect(card.locator(".card-media img")).toHaveAttribute("loading", "lazy");
 
-    await cards.first().locator(".card-title a").click();
+    await card.locator(".card-title a").click();
     await expect(page).toHaveURL(new RegExp(`${slug}$`));
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", heroPng);
     await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", heroPng);

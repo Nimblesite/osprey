@@ -17,7 +17,7 @@ const ARMLESS_MATCH: &str =
     "This match has no arms, so no value can reach one. Add its arms, or a `_` arm.";
 
 /// Literal arms never cover a number or `string` ([TYPE-MATCH-EXHAUSTIVE]).
-const OPEN_SCALAR: &str = "does not cover every value. Add a `_` arm for the rest.";
+pub(super) const OPEN_SCALAR: &str = "does not cover every value. Add a `_` arm for the rest.";
 
 impl Checker {
     /// Enforce exhaustiveness where it is unambiguous: `bool` needs both
@@ -57,7 +57,7 @@ impl Checker {
 
     /// The scrutinee's type, or the one its literal arms fix while inference
     /// has not resolved it yet.
-    fn scrutinee(&mut self, disc: &Type, arms: &[MatchArm]) -> Type {
+    pub(super) fn scrutinee(&mut self, disc: &Type, arms: &[MatchArm]) -> Type {
         match self.ctx.apply(disc) {
             Type::Var(_) => literal_subject(arms).unwrap_or_else(|| self.ctx.apply(disc)),
             known => known,
@@ -145,7 +145,7 @@ impl Checker {
     /// Whether a concrete scrutinee exposes a field row to structural arms — a
     /// record type, or a nominal record referenced by name. The pure query
     /// behind [`Self::structural_row`], for reachability decisions.
-    fn is_row_scrutinee(&self, dp: &Type) -> bool {
+    pub(super) fn is_row_scrutinee(&self, dp: &Type) -> bool {
         match dp {
             Type::Record { .. } => true,
             Type::Con { name, .. } => self.ctors.get(name).is_some_and(|i| i.owner_is_record),
@@ -229,23 +229,28 @@ fn shadowing_row(seen: &[(BTreeSet<&str>, bool)], names: &BTreeSet<&str>) -> Opt
 }
 
 /// A number or `string`: no finite set of literal arms covers it.
-fn open_scalar(ty: &Type) -> bool {
+pub(super) fn open_scalar(ty: &Type) -> bool {
     crate::numeric::Numeric::of_type(ty).is_some() || ty.is_named(names::STRING)
 }
 
-/// The type a literal arm fixes for a scrutinee inference has not resolved yet
-/// (`f x = match x` with `1 => …`): its arms' literals are unified only later.
+/// The type a literal arm (or literal or-pattern) fixes for a scrutinee
+/// inference has not resolved yet (`f x = match x` with `1 | 2 => …`).
 fn literal_subject(arms: &[MatchArm]) -> Option<Type> {
     arms.iter()
-        .find_map(|arm| match &arm.pattern {
-            Pattern::Literal(literal) => match literal.as_ref() {
-                Expr::Integer(_) => Some(names::INT),
-                Expr::Float(_) => Some(names::FLOAT),
-                Expr::Str(_) => Some(names::STRING),
-                Expr::Bool(_) => Some(names::BOOL),
-                _ => None,
-            },
-            _ => None,
-        })
+        .find_map(|arm| literal_pattern_type(&arm.pattern))
         .map(|name| Type::con(name, Vec::new()))
+}
+
+fn literal_pattern_type(pattern: &Pattern) -> Option<&'static str> {
+    match pattern {
+        Pattern::Literal(literal) => match literal.as_ref() {
+            Expr::Integer(_) => Some(names::INT),
+            Expr::Float(_) => Some(names::FLOAT),
+            Expr::Str(_) => Some(names::STRING),
+            Expr::Bool(_) => Some(names::BOOL),
+            _ => None,
+        },
+        Pattern::Or(alternatives) => alternatives.iter().find_map(literal_pattern_type),
+        _ => None,
+    }
 }

@@ -268,6 +268,7 @@ impl Resolver<'_> {
             Stmt::Function {
                 name,
                 parameters,
+                body,
                 position,
                 ..
             } => {
@@ -293,7 +294,7 @@ impl Resolver<'_> {
                             "the entry source declares more than one namespace-level `main`",
                         );
                     }
-                    if !parameters.is_empty() {
+                    if !is_allowed_entry_params(parameters, body, *position) {
                         self.error(
                             context.source,
                             *position,
@@ -469,6 +470,18 @@ impl Resolver<'_> {
         drop(self.source_names.insert(name.clone(), key.source_name()));
         name
     }
+}
+
+/// Project entry `main` accepts `()` or one `DaemonToken` ([ERR-MODEL-GAPS-DAEMON]).
+fn is_allowed_entry_params(
+    params: &[osprey_ast::Parameter],
+    body: &Expr,
+    pos: Option<osprey_ast::Position>,
+) -> bool {
+    let curried = matches!((pos, body), (Some(p), Expr::Lambda { position: Some(l), .. }) if l.line == p.line && l.column == p.column.saturating_add(1));
+    !curried
+        && (params.is_empty()
+            || matches!(params, [p] if p.ty.as_ref().is_some_and(|t| t.name == "DaemonToken" && t.generic_params.is_empty() && !t.is_array && !t.is_function)))
 }
 
 pub(crate) fn symbol_key(context: &Context, name: &str) -> SymbolKey {

@@ -79,33 +79,10 @@ fn may_be_called(ty: &DartType, type_params: &[String]) -> bool {
     }
 }
 
-/// Whether [`populate_batch_effects`] will write rows: the batch has a closed
-/// function-typed field, and Dart `int` arithmetic may always overflow.
-pub(super) fn will_populate(outputs: &[Parsed]) -> bool {
-    outputs
-        .iter()
-        .any(|output| has_closed_row(&output.program.statements))
-}
-
-fn has_closed_row(stmts: &[Stmt]) -> bool {
-    stmts.iter().any(|stmt| match stmt {
-        Stmt::Namespace { body, .. } => has_closed_row(body),
-        Stmt::Module { body, .. } => body
-            .iter()
-            .any(|item| has_closed_row(std::slice::from_ref(&item.declaration))),
-        Stmt::Type { variants, .. } => variants
-            .iter()
-            .flat_map(|variant| &variant.fields)
-            .any(|field| field.effects.as_ref().is_some_and(Vec::is_empty)),
-        _ => false,
-    })
-}
-
 /// Give closed Dart function-typed record fields (`effects == Some([])`) the
 /// batch's Dart runtime effects (`DartThrow`, `*_Store`, `*_Cell`, `*_State`,
-/// `*_Effect`) and always `Arith`, since Dart `int` arithmetic requests
-/// `Arith.overflow` ([FLAVOR-DART-ARITH]), so a stored function may perform
-/// them and a call through the field is still tracked wherever it travels.
+/// `*_Effect`), so a stored function may perform them and a call through the
+/// field is still tracked wherever it travels.
 pub(super) fn populate_batch_effects(outputs: &mut [Parsed], entry_namespace: Option<&str>) {
     let mut effects = Vec::new();
     for output in outputs.iter() {
@@ -113,18 +90,13 @@ pub(super) fn populate_batch_effects(outputs: &mut [Parsed], entry_namespace: Op
         let statements = &output.program.statements;
         collect_dart_runtime_effects(statements, entry_namespace, None, &mut effects);
     }
-    effects.push(EffectRef {
-        name: osprey_ast::ARITH_EFFECT.to_owned(),
-        type_args: Vec::new(),
-        position: None,
-    });
     for output in outputs.iter_mut() {
         apply_batch_effects(&mut output.program.statements, &effects);
     }
 }
 
 /// Effects the Dart lowering declares itself, by exact name or by suffix.
-const RUNTIME_EFFECTS: [&str; 2] = ["DartThrow", "Arith"];
+const RUNTIME_EFFECTS: [&str; 1] = ["DartThrow"];
 /// `*_Widget` stays out: only `C_run` answers it, so a stored function that
 /// reads `widget` is refused where it is stored ([FLAVOR-DART-STATE]).
 const RUNTIME_EFFECT_SUFFIXES: [&str; 4] = ["_Store", "_Cell", "_State", "_Effect"];
@@ -212,7 +184,7 @@ fn apply_stmt_effects(stmt: &mut Stmt, effects: &[EffectRef]) {
             for variant in variants {
                 for field in &mut variant.fields {
                     if field.effects.as_ref().is_some_and(Vec::is_empty) {
-                        field.effects = Some(effects.to_vec());
+                        field.effects = (!effects.is_empty()).then(|| effects.to_vec());
                     }
                 }
             }

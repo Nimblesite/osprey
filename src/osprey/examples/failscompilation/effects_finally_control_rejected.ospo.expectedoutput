@@ -1,0 +1,2 @@
+12:8: The `finally` clause performs `Ask.ask`, a control operation, so cleanup could stop early or suspend. Handle `Ask` inside the clause, or make `ask` a value operation.
+31:14: The `finally` clause performs `Ask.ask`, a control operation, so cleanup could stop early or suspend. Handle `Ask` inside the clause, or make `ask` a value operation.

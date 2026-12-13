@@ -13,6 +13,7 @@ impl Lowerer<'_> {
             "call" => self.call(node),
             "lambda" => self.lambda(node),
             "conditional_expression" => self.conditional(node),
+            "tuple" if children(node).is_empty() => Ok(super::context::unit()),
             "list" => Ok(Expr::List(self.exprs(node)?, Some(position(node)))),
             "list_comprehension" => self.list_comprehension(node),
             "set_comprehension" | "dictionary_comprehension" | "generator_expression" => {
@@ -55,7 +56,7 @@ impl Lowerer<'_> {
             "integer" => self.integer(node),
             "float" => self.float(node),
             "true" | "false" => Ok(Expr::Bool(node.kind() == "true")),
-            "none" => Ok(super::context::unit()),
+            "none" => Ok(Expr::Identifier("None".into())),
             "string" => self.string(node),
             _ => self.unsupported(node),
         }
@@ -273,13 +274,15 @@ impl Lowerer<'_> {
 
     fn lambda(&mut self, node: Node<'_>) -> Result<Expr> {
         self.scoped(true, |lowerer| {
-            let parameters = lowerer.parameters(node)?;
-            let body = Box::new(lowerer.expr(Lowerer::field(node, "body")?)?);
-            Ok(Expr::Lambda {
-                parameters,
-                return_type: None,
-                body,
-                position: Some(position(node)),
+            lowerer.with_owner(position(node), |lowerer| {
+                let parameters = lowerer.parameters(node)?;
+                let body = Box::new(lowerer.expr(Lowerer::field(node, "body")?)?);
+                Ok(Expr::Lambda {
+                    parameters,
+                    return_type: None,
+                    body,
+                    position: Some(position(node)),
+                })
             })
         })
     }

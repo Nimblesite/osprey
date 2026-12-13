@@ -89,10 +89,7 @@ fn mixedFeaturesCase() = {
 }
 
 /// Unwrap a successful modulo Result and map errors to the legacy sentinel.
-fn resultSafeMod(a) = fn(b) => {
-    handle Arith { remainderByZero _ => -1 }
-    a % b
-}
+fn resultSafeMod(a) = fn(b) => try a % b ?: -1
 
 /// Apply a concrete integer function twice.
 fn resultTwice(f) -> (int) -> int = fn(x) => f(f(x))
@@ -130,10 +127,8 @@ fn resultsStateHigherOrderCase() = {
 
 // Register the broad curry-tour interaction scenario.
 
-exactTests([
-    { name: "curry tour retains all closure match and pipe outputs", work: curryTourCase },
-    // Register the concise mixed-feature interaction scenario.
-    { name: "mixed workflow composes closure match pipe and interpolation", work: mixedFeaturesCase },
-    // Register the Result and higher-order interaction scenario.
-    { name: "Result workflow covers success error HOF and partial application", work: resultsStateHigherOrderCase }
-])
+testTrying("curry tour retains all closure match and pipe outputs", curryTourCase)
+// Register the concise mixed-feature interaction scenario.
+testTrying("mixed workflow composes closure match pipe and interpolation", mixedFeaturesCase)
+// Register the Result and higher-order interaction scenario.
+testTrying("Result workflow covers success error HOF and partial application", resultsStateHigherOrderCase)

@@ -90,9 +90,22 @@ impl Checker {
                 let l = self.ctx.expose(&lt);
                 let r = self.ctx.expose(&rt);
                 if is_result(&l) || is_result(&r) {
-                    self.errors.push(TypeError::new(
-                        "cannot compare a `Result` directly; handle it explicitly with `match` or `?:`",
-                    ));
+                    let in_try = self
+                        .handler_scopes
+                        .last()
+                        .is_some_and(|scope| scope.name == osprey_ast::ARITH_EFFECT);
+                    let message = if in_try
+                        && (op == "==" || op == "!=")
+                        && (is_result(&l) != is_result(&r))
+                    {
+                        format!(
+                            "`try` binds below `{op}`, so it covers the whole comparison, and cannot compare a `Result` directly. Match the `Result` with `match try ...` or compare with `structuralEquals(try (...), ...)`."
+                        )
+                    } else {
+                        "cannot compare a `Result` directly; handle it explicitly with `match` or `?:`"
+                            .to_owned()
+                    };
+                    self.errors.push(TypeError::new(message).with_pos(position));
                 } else if unify(&mut self.ctx, &l, &r).is_err() {
                     // Both operands lower to one machine comparison, so two
                     // unrelated types would compare representations: `true < 1`

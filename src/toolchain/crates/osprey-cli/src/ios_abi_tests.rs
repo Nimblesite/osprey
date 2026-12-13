@@ -7,7 +7,7 @@ const SOURCE: &str = "extern fn host_log(message: string) -> int\n\
     fn shout(s: string) = print(s)\n\
     fn scaled(n: int) -> float = toFloat(n) * 1.5\n\
     fn twice(x) = x\n\
-    fn total(a: int, b: int) -> int = {\n    handle Arith { overflow _ _ _ wrapped => wrapped }\n    a + b\n}\n\
+    fn total(a: int, b: int) -> int = try a + b ?: 0\n\
     fn count(xs: List<int>) -> int = listLength(xs)\n\
     fn main() = print(\"${host_log(greet(\\\"x\\\"))}\")\n";
 

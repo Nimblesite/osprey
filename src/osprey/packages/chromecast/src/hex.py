@@ -27,7 +27,11 @@ def byte_hex(b):
     def show():
         print(f"{byte_hex(10)} {byte_hex(255)} {byte_hex(256)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     0a ff 00
@@ -59,7 +63,11 @@ def of_text(s):
     def show():
         print(f"[{of_text("Aé☕")}] [{of_text("")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     [41c3a9e29895] []
@@ -76,7 +84,11 @@ def byte_at(hex, i):
     def show():
         print(f"{byte_at("00ff7f", 1)} {byte_at("00FF", 1)} {byte_at("00ff", 5)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     255 255 0
@@ -96,7 +108,11 @@ def byte_count(hex):
     def show():
         print(f"{byte_count("c3a9")} {byte_count("")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     2 0
@@ -136,13 +152,17 @@ def code_point_at(at, i):
         return continuation(at, i, w, bitAnd(b, 7))
 
 
-def points_from(at, i, n, acc):
-    """Every code point from byte `i` to `n`, appended to `acc`."""
-    if i >= n:
-        return acc
+def points_from(at, i, n, points, acc):
+    """Every code point from byte `i` to `n`, appended to `acc`; each takes at
+    least one byte, so at most `n` are read."""
+    if points < n:
+        if i >= n:
+            return acc
+        else:
+            cp = code_point_at(at, i)
+            return points_from(at, i + width(at(i)), n, wrapAdd(points, 1), listAppend(acc, cp))
     else:
-        cp = code_point_at(at, i)
-        return points_from(at, i + width(at(i)), n, listAppend(acc, cp))
+        return acc
 
 
 def code_points(s):
@@ -153,13 +173,17 @@ def code_points(s):
     def show():
         print(toString(code_points("Aé☕")))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     [65, 233, 9749]
     ```
     """
-    return points_from(lambda i: text_byte(s, i), 0, length(s), [])
+    return points_from(lambda i: text_byte(s, i), 0, length(s), 0, [])
 
 
 def to_text(hex):
@@ -170,12 +194,16 @@ def to_text(hex):
     def show():
         print(f"[{to_text("48690a")}] [{to_text(of_text("héllo"))}] [{to_text("")}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     [Hi
     ] [héllo] []
     ```
     """
-    points = points_from(lambda i: byte_at(hex, i), 0, byte_count(hex), [])
+    points = points_from(lambda i: byte_at(hex, i), 0, byte_count(hex), 0, [])
     return foldList(points, "", lambda acc, cp: acc + unwrap_or(fromCodePoint(cp), ""))

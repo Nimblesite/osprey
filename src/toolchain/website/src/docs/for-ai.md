@@ -14,10 +14,10 @@ tags: [ai-agents, reference]
 1. **Compile with `osprey`.** Never run Osprey source with `python`, `node`, `tsc` or another language's runtime, even when the file ends in `.py` or `.ts`.
 2. **Check before you finish.** `osprey <file-or-project>` type-checks. Fix every error and every warning, then run it with `--run` or `osprey test`.
 3. **Omit inferable type annotations.** Types are inferred (Hindley-Milner). A redundant annotation is a warning. Annotate only empty literals with no context, `extern` declarations and effect operation signatures.
-4. **Model failure as `Result`.** There are no exceptions, no `null` and no panics. Return `Success`/`Error` and `match` on it; every `match` must cover every case.
+4. **Model expected failure as `Result<T, E>`.** Return `Success { value }` or `Error { message }` and match each reachable outcome explicitly when decoding the result.
 5. **Keep data immutable.** Build new values; `update` returns a changed copy of a record. Mutable state lives only inside handlers.
 6. **Put I/O behind effects.** Declare an `effect`, `perform` its operations, and answer them with a handler. Tests install a fake handler ([testing](/docs/testing/)). The compiler rejects any operation no handler answers.
-7. **Give integer arithmetic a policy.** Runtime integer `+`, `-`, `*`, `//` and `%` perform the `Arith` effect. Install a handler ([arithmetic policy](#arithmetic-policy)) or call `checkedAdd`/`checkedSub`/`checkedMul`.
+7. **Handle arithmetic faults at the expression boundary.** Use `try` in Default and ML or `attempt` in Python and TypeScript. See [arithmetic policy](#arithmetic-policy).
 8. **Use one flavor per file.** Pick the [syntax flavor](/docs/flavors/) the project already uses. Python-flavor files start `# osprey: flavor=python`; TypeScript-flavor files start `// osprey: flavor=typescript` or are listed in `osprey.toml`.
 9. **Use ported packages, not the originals.** In Python flavor, `from numpy import …` imports Osprey's port. A library with no port is called through [Python interop](/docs/python/interop/), never imported directly.
 10. **Format before you finish:** `osprey fmt <path>`.
@@ -87,29 +87,15 @@ Unlisted `.py` and `.ts` files are ignored. Modules in any flavor import each ot
 
 ## Arithmetic policy
 
-The compiler requires an `Arith` handler wherever it cannot prove integer arithmetic total. Constants need none.
-
-| Operation | Raised by | Arm returns |
-| --- | --- | --- |
-| `overflow(op, left, right, wrapped)` | integer `+`, `-`, `*`, unary `-`, `abs`, minimum integer `//` `-1` | int |
-| `divideByZero(op, left)` | `/`; `%` with a float operand | float |
-| `remainderByZero(left)` | integer `//` or `%` with a zero divisor | int |
+`try` and `attempt` return `Result<T, ArithFault>` and stop at the first arithmetic fault. Choose `wrapAdd` for wrapping or `satAdd` for saturation. `checkedAdd`, `checkedSub` and `checkedMul` return a typed result for a single operation.
 
 ```python
 # osprey: flavor=python
-@handler(Arith)
-class total:
-    def overflow(_op, _left, _right, wrapped):
-        return wrapped
-
-    def divideByZero(_op, _left):
-        return 0.0
-
-    def remainderByZero(_left):
-        return 0
+def cost(count, price):
+    return attempt(lambda: count * price)
 ```
 
-Wrap the computation in `with total:`. `wrapAdd`/`satAdd` (and `Sub`, `Mul`) need no handler; `checkedAdd` (and `Sub`, `Mul`) return a `Result`. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) has the full rules.
+See the [arithmetic effects specification](/spec/0037-arithmeticeffects/) for the complete rules.
 
 ## Python flavor: rejected constructs
 
@@ -139,7 +125,8 @@ TypeScript flavor does not yet support classes, exceptions or `async`/`await`. B
 | --- | --- |
 | A site index for agents | [/llms.txt](/llms.txt) |
 | Syntax for each flavor | [Flavors](/docs/flavors/), [language specification](/spec/language/) |
-| Effects and handlers | [Algebraic effects](/docs/effects/), [effects specification](/spec/0017-algebraiceffects/) |
+| Error handling | [Error handling](/docs/error-handling/), [type system spec](/spec/0004-typesystem/#resultt-e--err-result), [arithmetic spec](/spec/0037-arithmeticeffects/) |
+| Effects and handlers | [Effects and handlers](/docs/effects/), [Resumptions](/docs/resumptions/), [effects specification](/spec/0017-algebraiceffects/) |
 | Builtin functions and types | [Functions](/docs/functions/), [types](/docs/types/), [keywords](/docs/keywords/), [operators](/docs/operators/) |
 | What works today and its limits | [Feature status](/status/) |
 | Every specification | [Specification index](/spec/) |

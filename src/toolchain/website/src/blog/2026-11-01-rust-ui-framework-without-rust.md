@@ -16,6 +16,8 @@ imageAlt: "Floating application panels above a copper state-machine sculpture."
 
 [Osprey](/), a functional language built for safety, elegance and performance, already [runs apps in GPUI windows](/blog/2026-10-27-gpui-desktop-apps-with-osprey-native/). This week it went further: with **UI machines**, a GPUI app's whole interface (its states, its controls, its look) is one data file. This casting player is built that way. It contains no layout code and no Rust of its own.
 
+{% figure "/assets/images/blog/chromecast-from-mac-player.png", "The casting player rendered in GPUI using the Sherbet Signal canvas skin from player.machine.json", "The Sherbet Signal skin of the casting player: sprites, lettering, and hit areas driven by player.machine.json with zero Rust UI code." %}
+
 
 The tutorial film for this post now lives with Osprey Native: [watch it on the Osprey Native website](https://ospreynative.dev/docs/canvas-and-scenes/).
 
@@ -51,6 +53,8 @@ Entering a state can ask for work by name: entering `connecting` requests `cast.
 
 **Skins** change colours and motion, and may carry a **canvas**: sprites from an image atlas, lettering, rounded shapes and hit areas laid out in the designer's own pixels. The Sherbet Signal skin above is a canvas. A row repeated with `each` gives the receiver menu one entry per TV, and a `menu` layer opens and closes the dropdowns. Switching skins keeps every input and state.
 
+{% figure "/assets/images/blog/gpui-painting-pixel-match.png", "GPUI Painting example rendered from Osprey scene primitives matching Rust GPUI pixel for pixel", "GPUI rasterizes Osprey's typed scene and path primitives directly on the GPU." %}
+
 ## The only code is an adapter
 
 The application code that remains answers the document's requests and feeds facts back in as inputs:
@@ -73,6 +77,8 @@ A document is validated completely when it loads. A transition to a state that d
 ## Every control is accessible and testable
 
 Each hit area declares a role and a label, so a machine produces its own accessibility tree, and tests and AI agents [operate it by label](/blog/2026-11-01-accessibility-tree-ai-agents-ui-testing/). The player's four end-to-end journeys run with no window and no TV.
+
+{% figure "/assets/images/blog/ui-machine-accessibility-tests.png", "player.machine.json parallel state layers alongside @osprey/uitest pointer and accessible-label assertions", "Each hit area declares a role and label so @osprey/uitest drives the Sherbet Signal canvas and verifies skin changes without a window." %}
 
 ## Try it
 

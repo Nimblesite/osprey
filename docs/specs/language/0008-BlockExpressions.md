@@ -55,30 +55,26 @@ block without one yields `Unit`.
 
 ## Discarded values [BLOCK-DISCARD]
 
-A statement runs for its effects and its value is thrown away, so a statement's
-type must be `Unit`. Any other type is a compile error naming the type and
-pointing at the statement:
+A statement in a block, lambda or file scope must have type `Unit`.
+**[ERROR-RESULT-DISCARD]** A discarded `Result`, bare or through `let _ =`, is a
+compile error, as in v0.40.2: `_` cannot consent to losing the error channel.
+
+```
+This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.
+```
+
+**[ERR-LINT-UNUSED]** One lint (`allow`, `warn` or `deny` as in [LINT-LEVELS](0026-DocumentationComments.md#lint-levels-lint-levels), default `warn` ([`unused_result_binding_warns`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))) reports an unused `Result` binding or
+parameter, and an unused `Error` payload binding.
+For other known types, report a compile error at the statement:
 
 ```
 a `int` value cannot be discarded; bind it with `let _ =` if that is deliberate, or remove the statement
 ```
 
-A discarded `Result` keeps its own wording, because there the fix is to handle
-the error channel rather than to bind the value
-([ERROR-RESULT-DISCARD](0013-ErrorHandling.md#discarding-a-result--error-result-discard)):
-
-```
-an unhandled `Result` cannot be discarded; use `match` or `?:`
-```
-
-The rule reaches every statement position — inside a block, inside a lambda
-body, and at file scope — because the value is equally lost in all of them. The
-trailing expression is not a statement and is never subject to it.
-
 ### Discarding on purpose
 
 Bind to `_` when a value genuinely has no use at the call site. The binding is
-the author saying the loss is intended:
+the author saying the loss is intended. It drops any value except a `Result`:
 
 ```osprey
 fn record(sale) ![Db] = {
@@ -127,8 +123,8 @@ rewrite: the checker and code generator see only the ordinary call and lambda,
 so the IR is byte-identical to the nested form written by hand.
 
 - `use _ <- f(...)` is a guard step: its value is discarded.
-- `use <- f(...)` passes a callback that takes no argument, such as a resource
-  scope: `use <- withLock(lock)`.
+- `use <- f(...)` passes a zero-argument callback, such as a resource or handler
+  scope: `use <- withLock(lock)` or `use <- outer()` (`outer(fn() => <rest>)`).
 - `use a, b <- f(...)` passes a callback with two parameters.
 - A `use` works in any block: a function body, a match arm, a handler arm or a
   lambda.
@@ -137,16 +133,47 @@ so the IR is byte-identical to the nested form written by hand.
 variable, parameter or function. A method may still be called `use`:
 `app.use(log)` is a method call.
 
+### Sequencing Results — [BLOCK-USE-RESULT]
+
+`andThen(r, next)` passes a `Success` value on and returns a `Error` unchanged, so `use x <- andThen(step())` keeps a chain flat. `mapError(r, f)` maps the error to another type. For many steps, a user abort effect with `orFail(r)` gives flat `let a = orFail(stepA())` lines under one handler whose return clause builds the `Result`.
+
+```osprey
+type OrderError =
+    InvalidQty { qty: int }
+  | InsufficientFunds { shortfall: int }
+  | PricingFault { fault: ArithFault }
+  | InventoryTimeout
+
+effect OrderAbort { control abort fail: fn(OrderError) -> never }
+
+fn orFail<T>(r: Result<T, OrderError>) -> T ! OrderAbort = match r {
+    Success { value } => value
+    Error { message: error } => perform OrderAbort.fail(error)
+}
+
+fn placeOrder(qty: int, unitCents: int, balance: int) -> Result<int, OrderError> = {
+    handle OrderAbort {
+        fail err => Error { message: err }
+        return total => Success { value: total }
+    }
+    let validQty = orFail(validateQty(qty))
+    let total    = orFail(mapError(try (validQty * unitCents), fn(f) => PricingFault { fault: f }))
+    orFail(debit(balance, total))
+}
+```
+
 ### Rejections [BLOCK-USE-REJECT]
 
 Each is a compile error that names the fix:
 
 - a `use` on the last line of its block, which leaves the callback no body;
 - a `use` outside any block, such as at the top of a file;
-- a right-hand side that is not a call, such as `use x <- 42`;
+- a right-hand side that is not a call, such as `use x <- 42` or bare `use <- outer` (write `use <- outer()`);
 - a callee that passes its callback a different number of values than the
   `use` binds: "`andThen` passes 1 value to its callback, but this callback takes
   2". The same message reports a written lambda of the wrong arity.
+
+Lowering equivalence, argument order, call-RHS rejection and exact-once scoped cleanup are proved in [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) (`use_zero_arg_call_lowers_to_unary_callback`, `use_bare_ident_rejected`, `use_scope_matches_explicit_call`, `use_resource_releases_exactly_once`).
 
 ### Lexing [LEX-USE-ARROW]
 

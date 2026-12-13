@@ -2,7 +2,7 @@
   RESCUE #1: original error "division by zero" -> using 100
   step a  intDiv 10 / 0   -> 100
   step b  intDiv 20 / 4   -> 5
-  RESCUE #2: original error "division by zero" -> using 100
+  RESCUE #2: original error "remainder by zero" -> using 100
   step c  7 % 0           -> 100
   step d  17 % 5          -> 2
   RESCUE #3: original error "integer overflow" -> using 100

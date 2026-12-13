@@ -1,0 +1,17 @@
+// [MULTI-DECL-ABORT-RESULT] An `abort` operation returns `never`: its arm's
+// value answers the whole region, so the `perform` has no result to give.
+// Declaring any other result is rejected at the declaration, naming the
+// operation and the type written.
+effect Fail {
+    control abort fail: fn(string) -> int
+}
+
+fn main() = {
+    let outcome = {
+        handle Fail {
+            fail reason => length(reason)
+        }
+        perform Fail.fail("nope")
+    }
+    print("outcome=${outcome}")
+}

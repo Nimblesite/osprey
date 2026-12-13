@@ -19,7 +19,7 @@ pub struct SourceDependency {
 impl Resolver<'_> {
     pub(crate) fn rewrite_method_name(&mut self, name: &mut String, context: &Context) {
         let mut references = std::mem::take(&mut self.source_dependencies);
-        self.rewrite_value_name(name, context, false);
+        self.rewrite_value_name(name, context);
         std::mem::swap(&mut self.source_dependencies, &mut references);
         self.method_candidates.extend(references);
     }

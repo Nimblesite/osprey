@@ -15,7 +15,7 @@ pub(crate) use function_state::Linkage;
 mod function_types;
 mod layouts;
 mod options;
-pub(crate) use options::{CodegenOptions, ImportAbi};
+pub(crate) use options::{CodegenOptions, ImportAbi, TargetLayout};
 mod signatures;
 pub(crate) use signatures::{FiberSig, FnSig, ParamSig};
 
@@ -101,6 +101,12 @@ pub(crate) struct Codegen {
     nullary_singletons: HashMap<String, String>,
     /// Resolved signatures, constructor layouts and union tags from inference.
     pub(crate) prog: ProgramTypes,
+    /// Declared effect operation modes and multiplicities (`abort` vs `once`).
+    pub(crate) operations: osprey_ast::OperationTable,
+    /// Per-function `OspAbortCtx` evidence-passing state [MULTI-COST-ABORT].
+    pub(crate) abort: crate::effects::AbortFnState,
+    /// Module-level `OspAbortCtx` definitions already emitted.
+    pub(crate) abort_mod: crate::effects::AbortModuleState,
     /// The top-level source function being lowered, which selects that
     /// function's copy of every position-keyed inferred type
     /// ([`osprey_types::SiteTable`]).
@@ -243,6 +249,8 @@ pub(crate) struct Codegen {
     pub(crate) module_globals: BTreeMap<String, crate::globals::GlobalSlot>,
     /// Continuation lowering context while emitting a resuming handler arm.
     pub(crate) resume_ctx: Option<ResumeCodegenContext>,
+    /// Active local-exit `try` target in the current function [ARITH-CHECKED].
+    pub(crate) local_try: Option<crate::effects::LocalTryTarget>,
     /// Whether the expression currently being lowered sits in statement
     /// position, where its value is discarded. A `match` used purely for its
     /// side effects may then have arms of differing LLVM type — there is no
@@ -268,7 +276,7 @@ pub(crate) struct Codegen {
     /// Device emission of extracted kernels [GPU-BACKEND-DEVICE].
     pub(crate) device: crate::gpu_device::DeviceState,
     /// Monotonic id for hoisted ARC spill slots (`%arc.sN`), per function.
-    arc_slot_count: usize,
+    pub(crate) arc_slot_count: usize,
     /// Registers this function materialised from a `private constant` global
     /// (string literals). They address **rodata**, never the managed heap, so
     /// every dup/drop on one is a guaranteed registry probe-miss — a locked
@@ -320,6 +328,8 @@ pub(crate) struct SavedFn {
     cell_slots: HashMap<String, CellSlot>,
     handler_value_captures: HashSet<String>,
     resume_ctx: Option<ResumeCodegenContext>,
+    local_try: Option<crate::effects::LocalTryTarget>,
+    abort: crate::effects::AbortFnState,
     /// Ownership is per-function: a nested function drops its own owners at
     /// its own epilogue, never the suspended function's [GC-ARC-PERCEUS].
     arc: crate::arc::ArcLedger,
@@ -365,6 +375,8 @@ impl Codegen {
             extern_ret_types: BTreeSet::new(),
             nullary_singletons: HashMap::new(),
             prog,
+            operations: osprey_ast::OperationTable::default(),
+            abort: crate::effects::AbortFnState::default(),
             source_function: None,
             iter_stages: HashMap::new(),
             lambdas: HashMap::new(),
@@ -372,7 +384,9 @@ impl Codegen {
             file_lambdas: HashMap::new(),
             application_caller: None,
             expression_type: None,
-            pointer_bytes: crate::meta::pointer_bytes_for(options.wasm32),
+            pointer_bytes: crate::meta::pointer_bytes_for(
+                options.target_layout != TargetLayout::Native,
+            ),
             file_lambda_prefix: HashMap::new(),
             file_aliases: HashMap::new(),
             lambda_envs: HashMap::new(),
@@ -404,8 +418,17 @@ impl Codegen {
             handler_value_captures: HashSet::new(),
             module_globals: BTreeMap::new(),
             resume_ctx: None,
+            local_try: None,
             lowered: Lowered::default(),
-            debug: options.debug_source.map(DebugState::new),
+            debug: options.debug_source.clone().map(DebugState::new),
+            abort_mod: crate::effects::AbortModuleState::new(
+                options.arith_trace_file.or_else(|| {
+                    (!options.symbolic)
+                        .then(|| options.debug_source.as_ref().map(|d| d.filename.clone()))
+                        .flatten()
+                }),
+                options.target_layout == TargetLayout::Wasm,
+            ),
             coverage: options
                 .coverage
                 .then(crate::coverage::CoverageState::default),

@@ -1,0 +1,145 @@
+// Regression for OF-18 (#555): type-annotated field sub-patterns inside
+// structural patterns over erased `any` must check the field's runtime
+// descriptor and fall through on mismatch rather than binding raw `any` bits.
+// [TYPE-ANY-REIFIED] [PATTERN-STRUCTURAL] [PATTERN-NESTED]
+
+type PtInt = { x: int }
+type PtStr = { x: string }
+type PtBool = { x: bool }
+type PtFloat = { x: float }
+
+type PairIS = { x: int, y: string }
+type PairSI = { x: string, y: int }
+type PairII = { x: int, y: int }
+
+type TripleInt = { x: int, y: string, z: bool }
+type TripleStr = { x: string, y: int, z: bool }
+
+type WrapInt = { inner: PtInt }
+type WrapStr = { inner: PtStr }
+type WrapAny = { inner: any }
+
+type BagInts = { items: List<int> }
+type BagStrs = { items: List<string> }
+
+fn erase(v) -> any = v
+fn otherLabel() = "other"
+fn openOther() = "open-other"
+fn nestedOther() = "nested-other"
+
+fn classifySingle(v: any) = match v {
+    { x: n: int } => "int:${wrapAdd(n, 1)}"
+    { x: s: string } => "str:${s}:${length(s)}"
+    { x: b: bool } => "bool:${b}"
+    { x: f: float } => "float:${f}"
+    _ => otherLabel()
+}
+
+fn classifyWithFallback(v: any) = match v {
+    { x: n: int } => "typed-int:${n}"
+    { x: s: string } => "typed-str:${s}"
+    { x } => "any-x:${toString(x)}"
+    _ => otherLabel()
+}
+
+fn classifyPair(v: any) = match v {
+    { x: n: int, y: s: string } => "is:${n}:${s}"
+    { x: s: string, y: n: int } => "si:${s}:${n}"
+    { x: a: int, y: b: int } => "ii:${wrapAdd(a, b)}"
+    _ => otherLabel()
+}
+
+fn classifyOpen(v: any) = match v {
+    { x: n: int, .. } => "open-int:${wrapAdd(n, 5)}"
+    { x: s: string, .. } => "open-str:${s}:${length(s)}"
+    _ => openOther()
+}
+
+fn classifyNested(v: any) = match v {
+    { inner: p: PtInt } => "nested-int:${wrapAdd(p.x, 10)}"
+    { inner: p: PtStr } => "nested-str:${p.x}:${length(p.x)}"
+    { inner: n: int } => "flat-int:${n}"
+    _ => nestedOther()
+}
+
+fn classifyBag(v: any) = match v {
+    { items: xs: List<int> } => "ints:${length(xs)}:${xs[0] ?: -1}"
+    { items: ws: List<string> } => "strs:${length(ws)}:${ws[0] ?: ""}"
+    _ => otherLabel()
+}
+
+fn classifyResult(v: Result<any, string>) = match v {
+    Success { value: { x: n: int } } => "ok-int:${wrapAdd(n, 2)}"
+    Success { value: { x: s: string } } => "ok-str:${s}:${length(s)}"
+    Success { value: { inner: p: PtStr } } => "ok-deep:${p.x}"
+    Success { value: _ } => "ok-other"
+    Error { message: msg } => "err:${msg}"
+}
+
+fn okErase(v) -> Result<any, string> = Success { value: v }
+
+fn dynHello() = "hel" + "lo"
+fn dynWorld() = "wo" + "rld"
+fn dynAbc() = "ab" + "c"
+fn dynDef() = "de" + "f"
+fn dynNope() = "no" + "pe"
+
+fn checkOne(classify: (any) -> string, v, want) = expect(classify(erase(v)), want)
+
+fn singleCase() = {
+    checkOne(classifySingle, PtInt { x: 41 }, "int:42")
+    checkOne(classifySingle, PtStr { x: dynHello() }, "str:hello:5")
+    checkOne(classifySingle, PtBool { x: true }, "bool:true")
+    checkOne(classifySingle, PtFloat { x: 2.5 }, "float:2.5")
+    checkOne(classifySingle, 99, otherLabel())
+    checkOne(classifySingle, dynHello(), otherLabel())
+    checkOne(classifySingle, PairIS { x: 1, y: "a" }, otherLabel())
+    checkOne(classifyWithFallback, PtStr { x: dynHello() }, "typed-str:hello")
+    checkOne(classifyWithFallback, PtInt { x: 7 }, "typed-int:7")
+    checkOne(classifyWithFallback, PtBool { x: true }, "any-x:true")
+    checkOne(classifyWithFallback, 123, otherLabel())
+}
+
+fn pairCase() = {
+    checkOne(classifyPair, PairIS { x: 7, y: dynAbc() }, "is:7:abc")
+    checkOne(classifyPair, PairSI { x: dynDef(), y: 9 }, "si:def:9")
+    checkOne(classifyPair, PairII { x: 3, y: 4 }, "ii:7")
+    checkOne(classifyPair, PtInt { x: 7 }, otherLabel())
+    checkOne(classifyPair, dynNope(), otherLabel())
+}
+
+fn openCase() = {
+    checkOne(classifyOpen, TripleInt { x: 10, y: dynAbc(), z: true }, "open-int:15")
+    checkOne(classifyOpen, TripleStr { x: dynNope(), y: 1, z: false }, "open-str:nope:4")
+    checkOne(classifyOpen, PtInt { x: 20 }, "open-int:25")
+    checkOne(classifyOpen, PtStr { x: dynWorld() }, "open-str:world:5")
+    checkOne(classifyOpen, PtBool { x: false }, openOther())
+    checkOne(classifyOpen, 7, openOther())
+}
+
+fn nestedCase() = {
+    checkOne(classifyNested, WrapInt { inner: PtInt { x: 12 } }, "nested-int:22")
+    checkOne(classifyNested, WrapStr { inner: PtStr { x: dynWorld() } }, "nested-str:world:5")
+    checkOne(classifyNested, WrapAny { inner: erase(PtInt { x: 30 }) }, "nested-int:40")
+    checkOne(classifyNested, WrapAny { inner: erase(PtStr { x: dynHello() }) }, "nested-str:hello:5")
+    checkOne(classifyNested, WrapAny { inner: erase(5) }, "flat-int:5")
+    checkOne(classifyNested, WrapAny { inner: erase(false) }, nestedOther())
+    checkOne(classifyNested, PtInt { x: 1 }, nestedOther())
+    checkOne(classifyBag, BagInts { items: listAppend(List(), 8) }, "ints:1:8")
+    checkOne(classifyBag, BagStrs { items: listAppend(List(), dynHello()) }, "strs:1:hello")
+    checkOne(classifyBag, PtInt { x: 1 }, otherLabel())
+}
+
+fn resultCase() = {
+    expect(classifyResult(okErase(PtInt { x: 40 })), "ok-int:42")
+    expect(classifyResult(okErase(PtStr { x: dynHello() })), "ok-str:hello:5")
+    expect(classifyResult(okErase(WrapStr { inner: PtStr { x: dynWorld() } })), "ok-deep:world")
+    expect(classifyResult(okErase(PtBool { x: true })), "ok-other")
+    expect(classifyResult(Error { message: "bad" }), "err:bad")
+}
+
+test("single typed erased row fields narrow by runtime descriptor", singleCase)
+test("multi-field typed erased rows check every field descriptor", pairCase)
+test("open erased rows narrow typed fields and ignore extra fields", openCase)
+test("nested record and list typed fields narrow inside erased rows", nestedCase)
+test("erased row typed fields narrow inside Result payloads", resultCase)

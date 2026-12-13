@@ -115,7 +115,7 @@ let seedValue = 9
 let topMap = mapSet(mapSet(Map(), "a", seedValue), "b", 16)
 let topProbe = match topMap["a"] {
     Success { value } => "a=${value}"
-    Error => "miss"
+    Error { message: _ } => "miss"
 }
 
 print("${describe(Ok { value: "loaded" })}\n${describe(Err { message: "missing" })}\n${label(Active)}\n${label(Inactive)}\n${render(classify(27))}\n${render(classify(0))}\n${topProbe}\nlen ${mapLength(topMap)}")
@@ -191,7 +191,7 @@ fn userDefinedUnionCase() = {
     ])
 }
 
-test("user-defined union variants preserve their tags and payloads", exactly(userDefinedUnionCase))
+testTrying("user-defined union variants preserve their tags and payloads", userDefinedUnionCase)
 
 /// Exercises generic lookup at scalar and nested collection types on maps BUILT
 /// at runtime, then routes every recovered value through one generic effect.
@@ -208,7 +208,7 @@ fn builtMapIndexCase() = {
     let nestedMaps = [buckets, bucketGrowth]
     let absent = match built["missing"] {
         Success => false
-        Error { message } => message != ""
+        Error { message: message } => message != ""
     }
 
     checkAll("built scalar maps preserve lookup replacement and persistence", [
@@ -254,4 +254,4 @@ fn builtMapIndexCase() = {
             nestedValueAt(nestedMaps, 1, "prime", 3, 99) == 7
     ])
 }
-test("built maps support indexed lookup", exactly(builtMapIndexCase))
+testTrying("built maps support indexed lookup", builtMapIndexCase)

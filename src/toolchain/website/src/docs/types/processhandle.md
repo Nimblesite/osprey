@@ -17,7 +17,7 @@ match spawnProcess("echo hello", onEvent) {
         cleanupProcess(value)
         print("exit: ${exitCode}")
     }
-    Error { message } => print("Process failed: ${message}")
+    Error { message: message } => print("Process failed: ${message}")
 }
 ```
 

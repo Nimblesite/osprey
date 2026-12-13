@@ -79,21 +79,20 @@ esac
 # Silence is not success — if coverage ever drops below this floor the harness
 # FAILS rather than quietly checking less than it used to.
 #
-# Natively all 219 programs are covered by golden files, most shared by a
+# Natively all 388 programs are covered by golden files, most shared by a
 # Default/ML flavor pair. On wasm32 the programs blocked on a capability WASI
 # does not have are skipped — each named in src/osprey/tests/WASM_UNPORTABLE.txt, and a
 # resumable one named by the OPERATION it cannot suspend [MULTI-WASM] — leaving
-# 153. On the mobile C ABI targets the same accounting leaves 168: the rest are
+# 325. On the mobile C ABI targets the same accounting leaves 168: the rest are
 # rejected for a missing capability or for a boundary the scalar C ABI cannot
 # express, each pinned in src/osprey/tests/MOBILE_UNPORTABLE.txt.
 # Ratchet UP as goldens are added; never lower it to turn a red build green.
-# The multi-shot regression pair counts on EVERY target: a `many` continuation
-# is a closure, so wasm32 and the mobile C ABI run it as native does
-# ([MULTI-WASM-MANY], [CI-MULTISHOT-WASM]).
+# [MULTI-DEFERRED] removed the ten multishot goldens (five twins) on every target.
 case $TARGET in
-  wasm32|wasm32-direct)            GOLDEN_MIN=278 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
-  ios-sim|macos|android*) GOLDEN_MIN=232 ;;
-  *)                 GOLDEN_MIN=289 ;;
+  wasm32)            GOLDEN_MIN=330 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
+  wasm32-direct)     GOLDEN_MIN=269 ;;
+  ios-sim|macos|android*) GOLDEN_MIN=227 ;;
+  *)                 GOLDEN_MIN=393 ;;
 esac
 
 # [GPU-KERNEL-EXTRACT] differential. The extracted-kernel lowering and the
@@ -248,11 +247,9 @@ fi
 # Programs that contend for an OS resource are run one at a time. Two kinds do:
 #
 #   * Socket binders (a server created OR listened on). A Default/ML pair is ONE program written on two surfaces,
-#     so both hard-code the SAME port (18280, 18107, 18095, 18080, 18099 — each
-#     unique per program, each shared by its pair). Run concurrently, one twin
-#     loses the bind and prints a connection failure instead of its transcript.
-#     The port is printed, so the twins cannot just be given different ones
-#     without breaking their shared golden.
+#     so both share the same `testPort(offset)` within a run to keep LLVM IR
+#     identical; concurrent corpus runs (`make -j`) each take their own
+#     bindable `OSP_TEST_PORT_BASE` block [CI-TEST-PORTS].
 #   * Subprocess spawners. These interleave a child's stdout with their own via
 #     a callback, so the ORDER of the merged transcript shifts with machine load.
 #
@@ -260,6 +257,28 @@ fi
 # which is precisely why an exit-status-only corpus stayed green on a wrong
 # transcript, and why the goldens are what surfaced it. Serializing costs a few
 # seconds and removes the race rather than hiding it behind a skip list.
+if [[ $TARGET == native && -z ${OSP_TEST_PORT_BASE:-} ]]; then
+  OSP_TEST_PORT_BASE=$("$NODE" -e '
+    const net = require("node:net");
+    const FIRST = 20000, BLOCK = 24, BLOCKS = 500;
+    const free = (port) => new Promise((ok) => {
+      const s = net.createServer();
+      s.once("error", () => ok(false));
+      s.listen(port, "127.0.0.1", () => s.close(() => ok(true)));
+    });
+    (async () => {
+      const start = process.ppid % BLOCKS;
+      for (let step = 0; step < BLOCKS; step++) {
+        const base = FIRST + ((start + step) % BLOCKS) * BLOCK;
+        let all = true;
+        for (let i = 0; i < BLOCK && all; i++) all = await free(base + i);
+        if (all) { console.log(base); return; }
+      }
+      process.exit(1);
+    })();
+  ') || { echo "no free loopback port block" >&2; exit 1; }
+  export OSP_TEST_PORT_BASE
+fi
 serialized=()
 concurrent=()
 for (( index = 1; index <= ${#FILES}; index++ )); do
@@ -385,27 +404,6 @@ if [[ -n $MANIFEST ]]; then
     echo "$TARGET SKIP SET CHANGED. Skips are holes; this set is reviewed, not inferred." >&2
     echo "Port the feature, or justify the change and edit ${MANIFEST#$ROOT/}:" >&2
     diff -u <(print -r -- "$expected") <(print -r -- "$actual") | sed -n '3,$p' | sed 's/^/  /' >&2
-  fi
-  # [CI-MULTISHOT-WASM] A `many` continuation is a closure the compiler writes,
-  # so no target can lack it and wasm32 runs every one ([MULTI-WASM-MANY]). A
-  # row naming a program that declares a `many` operation is therefore never a
-  # reviewed hole: it is a compiler defect, and it fails the build however the
-  # row is worded.
-  many_rows=()
-  if [[ -f "$MANIFEST" ]]; then
-    for row in ${(f)"$(grep -vE '^[[:space:]]*(#|$)' "$MANIFEST")"}; do
-      program=${row%% *}
-      if [[ -f $ROOT/$program ]] \
-         && grep -qE 'control[[:space:]]+many[[:space:]]+[A-Za-z_]|@many\b' "$ROOT/$program"; then
-        many_rows+=("$program")
-      fi
-    done
-  fi
-  if (( ${#many_rows} > 0 )); then
-    skips_ok=0
-    echo "$TARGET SKIPS A MULTI-SHOT PROGRAM. \`many\` runs on every target, wasm32 included [MULTI-WASM-MANY]." >&2
-    echo "Fix the compiler; a multi-shot program may never be listed in ${MANIFEST#$ROOT/}:" >&2
-    for item in $many_rows; do echo "  $item" >&2; done
   fi
 fi
 echo "TEST_CORPUS_GOLDEN_PASS=$golden_pass TEST_CORPUS_GOLDEN_FAIL=$golden_fail TEST_CORPUS_GOLDEN_MISSING=$golden_missing (floor $GOLDEN_MIN)"

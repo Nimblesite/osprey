@@ -60,6 +60,8 @@ Each repo keeps its history (`git filter-repo --path`), its own CI and its own G
 
 ## Canary tests ospreylang keeps [REPO-SPLIT-CANARY]
 
+🔌 **Suspended by the circuit breaker [#561](https://github.com/Nimblesite/osprey/issues/561):** no canary runs in CI until Osprey Native, Perception and osprey-packages build with the new error model.
+
 Each split repo has **one** `make canary` target holding its major end-to-end tests. Ospreylang calls it (`make _canaries`) and never copies its recipe.
 
 | Repo | `make canary` |

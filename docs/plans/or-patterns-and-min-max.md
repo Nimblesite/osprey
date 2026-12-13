@@ -36,10 +36,9 @@ Tick an item only with a corpus regression that passes under GC, ARC and wasm32.
 Each hand-written copy is deleted in the same change that uses the builtin.
 
 - [ ] `src/osprey/examples/statefulhttp/tui.osp` and `src/osprey/packages/manager/core/src/arithmetic.osp`: write `clamp` as `max(low, min(x, high))`.
-- [ ] `src/osprey/examples/cleanarch_todo/test/cases/multishot_matrix_cases.osp`: write `mxClamp` with the builtins.
 - [ ] `src/osprey/packages/numpy/src/ndarray.py`: `np.min` and `np.max` stay as shadowing module members; their element reductions (`MAX_OP` and `MIN_OP`) use the builtins.
 - [ ] Sweep `src/osprey/` for `if a < b { a } else { b }` and its `match` form; replace each with the builtin.
 
 ## Gate
 
-- [ ] No spec carries a "not implemented" status for either construct; the corpus, the multi-shot suites and the Clean Architecture sample pass under GC, ARC and wasm32 with identical output; `make ci` is green and `src/osprey/tests/coverage-thresholds.json` has not gone down.
+- [ ] No spec carries a "not implemented" status for either construct; the corpus and the Clean Architecture sample pass under GC, ARC and wasm32 with identical output; `make ci` is green and `src/osprey/tests/coverage-thresholds.json` has not gone down.

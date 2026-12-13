@@ -7,16 +7,8 @@ use super::{
 };
 
 impl Analyzer<'_> {
-    fn scalar_extern_value(&self, scope: &[String], name: &str) -> Option<Value> {
-        let parameters = self.index.extern_parameters(scope, name)?;
-        let (params, ret) = self.extern_signature(scope, name)?;
-        (params.iter().all(scalar_type) && scalar_type(ret)).then(|| {
-            Value::from_callable(Callable::Known(Box::new(KnownCallable {
-                parameters: parameters.clone(),
-                summary: super::Summary::default(),
-                returned: super::value_shapes::value_shape(ret).map(Box::new),
-            })))
-        })
+    fn extern_callable_value(&self, scope: &[String], name: &str) -> Option<Value> {
+        super::validate_handlers::extern_callable_value(self, scope, name, scalar_type)
     }
 
     pub(super) fn extern_signature(
@@ -226,7 +218,7 @@ impl Analyzer<'_> {
                 self.index
                     .resolve(scope, name)
                     .map(|id| self.function_value(id))
-                    .or_else(|| self.scalar_extern_value(scope, name))
+                    .or_else(|| self.extern_callable_value(scope, name))
                     .or_else(|| {
                         if self.index.extern_parameters(scope, name).is_some() {
                             return None;
@@ -239,13 +231,14 @@ impl Analyzer<'_> {
                 .index
                 .resolve(scope, &path.to_string())
                 .map(|id| self.function_value(id))
-                .or_else(|| self.scalar_extern_value(scope, &path.to_string())),
+                .or_else(|| self.extern_callable_value(scope, &path.to_string())),
             Expr::Lambda {
                 parameters, body, ..
             } => {
                 let names: Vec<String> = parameters.iter().map(|p| p.name.clone()).collect();
                 let mut local = env.enter_lambda(&names);
-                let (summary, returned) = self.lambda_body_model(body, scope, &mut local);
+                let (mut summary, returned) = self.lambda_body_model(body, scope, &mut local);
+                summary.diverges |= super::knots::captures_cell(expression, &self.index.knot_cells);
                 let returned = returned.map(Box::new);
                 Some(Value::from_callable(Callable::Known(Box::new(
                     KnownCallable {
@@ -311,14 +304,22 @@ impl Analyzer<'_> {
                 )),
                 ..Value::default()
             }),
-            Expr::Spawn(value) => Some(Value {
-                field_names: Some(BTreeSet::new()),
-                fiber_payload: Some(Box::new(
-                    self.value(value, scope, env)
-                        .unwrap_or_else(Value::unknown_callable),
-                )),
-                ..Value::default()
-            }),
+            Expr::Spawn { body, deadline } => {
+                let mut payload = self
+                    .value(body, scope, env)
+                    .unwrap_or_else(Value::unknown_callable);
+                if deadline.is_some() {
+                    payload = Value {
+                        result_payload: Some(Box::new(payload)),
+                        ..Value::default()
+                    };
+                }
+                Some(Value {
+                    field_names: Some(BTreeSet::new()),
+                    fiber_payload: Some(Box::new(payload)),
+                    ..Value::default()
+                })
+            }
             Expr::Await(fiber) => Some(
                 self.value(fiber, scope, env)
                     .and_then(project_fiber_value)
@@ -355,6 +356,17 @@ impl Analyzer<'_> {
             Expr::MethodCall { .. } => crate::methods::parts(expression)
                 .and_then(|parts| self.method_value(expression, &parts, scope, env)),
             Expr::Pipe { left, right } => self.pipe_value(left, right, scope, env),
+            // An `abort` operation has no answer ([MULTI-DECL-ABORT-RESULT]):
+            // it contributes nothing to a join it sits in ([TYPE-NEVER-BOTTOM]).
+            Expr::Perform {
+                effect, operation, ..
+            } if matches!(
+                self.index.operations.multiplicity_of(effect, operation),
+                osprey_ast::Multiplicity::Abort
+            ) =>
+            {
+                Some(Value::default())
+            }
             Expr::Perform {
                 effect,
                 operation,
@@ -415,7 +427,7 @@ impl Analyzer<'_> {
                 stage,
             } => {
                 let site = super::handlers::HandlerSite::new(effect, arms, body, *position, *stage);
-                let local = self.handler_body_env(&site, scope, env);
+                let (local, arm_envs) = self.handler_body_env(&site, scope, env);
                 let normal = self
                     .value(body, scope, &local)
                     .map(|value| Self::resolve_handled_value(value, &local.handler_returns));
@@ -431,7 +443,7 @@ impl Analyzer<'_> {
                     normal
                 };
                 let _ = merged.get_or_insert_with(Value::unknown_value);
-                for arm in arms {
+                for (arm, arm_env) in arms.iter().zip(&arm_envs) {
                     if !self
                         .index
                         .operations
@@ -440,10 +452,9 @@ impl Analyzer<'_> {
                     {
                         continue;
                     }
-                    let local = self.handler_arm_env(effect, arm, body, *stage, scope, env);
                     merge_optional_value(
                         &mut merged,
-                        self.value(&arm.body, scope, &local)
+                        self.value(&arm.body, scope, arm_env)
                             .unwrap_or_else(Value::unknown_value),
                     );
                 }
@@ -458,7 +469,7 @@ impl Analyzer<'_> {
                 statements, value, ..
             } => {
                 let mut local = env.clone();
-                drop(self.statements(statements, scope, &mut local));
+                self.statement_environments(statements, scope, &mut local);
                 value
                     .as_deref()
                     .and_then(|value| self.value(value, scope, &local))

@@ -15,7 +15,7 @@ def query_pair(text):
     match indexOf(text, '='):
         case Success(value=index):
             return decode_pair(take(text, index), field_value(text, index))
-        case Error():
+        case Error:
             return decode_pair(text, '')
 
 def decode_pair(name, encoded):
@@ -39,7 +39,7 @@ def query_pairs(request):
         match Params.query_pairs(request):
             case Success(value=pairs):
                 return f"{len(pairs)} {toString(mapList(pairs, lambda pair: pair.name + '=' + pair.value))}"
-            case Error():
+            case Error:
                 return "none"
 
     def shown():
@@ -105,7 +105,7 @@ def header_line(line):
     match indexOf(line, '\r'):
         case Success(value=index):
             return take(line, index)
-        case Error():
+        case Error:
             return line
 
 def header_values(headers, name):

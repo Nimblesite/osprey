@@ -31,6 +31,7 @@ impl Checker {
         for na in named_arguments {
             drop(self.infer_expr(&na.value, env));
         }
+        self.reject_perform_capabilities(arguments, named_arguments, position, env);
         // Infer a second, annotation-independent instance from the operation
         // payload. A declared row is a contract, not authority: if
         // `!Stash<string>` surrounds `Stash.put(42)`, the row must not rewrite
@@ -148,8 +149,15 @@ impl Checker {
                 local.insert(p.clone(), crate::ty::Scheme::mono(pty));
             }
             self.resume_ctx.push(if mode.is_control() {
+                // An abort arm's `resume` is already rejected
+                // ([MULTI-HANDLE-ABORT]); typing its argument against `never`
+                // would report the same mistake twice.
                 crate::check::ResumeSite::Control {
-                    op_ret: op_ret.clone(),
+                    op_ret: if op_ret.is_named(names::NEVER) {
+                        self.ctx.fresh()
+                    } else {
+                        op_ret.clone()
+                    },
                     answer: answer.clone(),
                 }
             } else {
@@ -187,17 +195,34 @@ impl Checker {
                 pos,
                 crate::info::HandlerSite {
                     body: Some(body_ty.clone()),
+                    answer: Some(answer.clone()),
                     effect_args: eff_args,
                     ops: inst_ops,
                 },
             ));
+        }
+        // When the body cannot finish (`never`) and there is no `return` clause,
+        // only the control arms decide the handler's answer; if any arm is
+        // erased (`any`), keep the joined answer erased regardless of arm order
+        // ([TYPE-ANY], [MULTI-DECL-ABORT-RESULT], OF-09).
+        let body_is_never = self.ctx.prune(&body_ty).is_named(names::NEVER);
+        if return_clause.is_none()
+            && body_is_never
+            && answering.iter().any(|(_, ty)| {
+                !self.ctx.prune(ty).is_named(names::NEVER)
+                    && self.ctx.apply(ty).is_named(names::ANY)
+            })
+        {
+            self.push_unify(&answer, &Type::con(names::ANY, Vec::new()));
         }
         if let Some(clause) = return_clause {
             let outer_resume = std::mem::take(&mut self.resume_ctx);
             let transform = self.infer_expr(clause, env);
             self.resume_ctx = outer_resume;
             self.push_assign(&Type::fun(vec![body_ty], answer.clone()), &transform);
-        } else {
+        } else if !self.ctx.prune(&body_ty).is_named(names::NEVER) {
+            // A body that cannot finish answers nothing, so only the arms pin
+            // the answer ([MULTI-DECL-ABORT-RESULT]).
             self.push_assign(&answer, &body_ty);
         }
         // Checked only now: the handled expression is what pins the answer, so
@@ -275,7 +300,7 @@ impl Checker {
         if crate::unify::unify_assignable(&mut self.ctx, answer, arm_ty).is_ok() {
             return;
         }
-        let (want, got) = (self.ctx.prune(answer), self.ctx.prune(arm_ty));
+        let (want, got) = (self.ctx.displayed(answer), self.ctx.displayed(arm_ty));
         self.errors.push(TypeError::new(format!(
             "handler arm `{effect}.{op}` is a control arm, so its value becomes the whole \
              `handle` expression's result — but it is `{got}` and that result is `{want}`. \

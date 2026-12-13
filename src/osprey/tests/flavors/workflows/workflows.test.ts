@@ -110,9 +110,7 @@ function mixedFeaturesCase() {
 
 /** Unwrap a successful modulo Result and map errors to the legacy sentinel. */
 function resultSafeMod(a) {
-  // Default installs the handler as a statement before the block's value
-  // `a % b`; `handle<Arith>(arms, () => body)` is the same handler around it.
-  return (b) => handle<Arith>({ remainderByZero: (_) => -1 }, () => a % b);
+  return (b) => orDefault(attempt(() => a % b), -1);
 }
 
 /** Apply a concrete integer function twice. */
@@ -155,18 +153,10 @@ function resultsStateHigherOrderCase() {
   ]);
 }
 
-// The shape of each `{ name, work }` registration below.
-interface Case {
-  readonly name: string;
-  readonly work: () => Unit;
-}
-
 // Register the broad curry-tour interaction scenario.
 
-exactTests([
-  { name: "curry tour retains all closure match and pipe outputs", work: curryTourCase } satisfies Case,
-  // Register the concise mixed-feature interaction scenario.
-  { name: "mixed workflow composes closure match pipe and interpolation", work: mixedFeaturesCase } satisfies Case,
-  // Register the Result and higher-order interaction scenario.
-  { name: "Result workflow covers success error HOF and partial application", work: resultsStateHigherOrderCase } satisfies Case,
-]);
+testTrying("curry tour retains all closure match and pipe outputs", curryTourCase);
+// Register the concise mixed-feature interaction scenario.
+testTrying("mixed workflow composes closure match pipe and interpolation", mixedFeaturesCase);
+// Register the Result and higher-order interaction scenario.
+testTrying("Result workflow covers success error HOF and partial application", resultsStateHigherOrderCase);

@@ -41,9 +41,6 @@ impl Requirement {
 impl ParameterUse {
     /// Record one more enclosing layer, merging adjacent handlers.
     fn under(&mut self, scope: Scope) {
-        if matches!(scope, Scope::Replay { .. }) && self.scopes.contains(&scope) {
-            return;
-        }
         match (self.scopes.last_mut(), scope) {
             (Some(Scope::Handled(inner)), Scope::Handled(outer)) => {
                 for (requirement, count) in outer {
@@ -141,6 +138,7 @@ impl Summary {
 
     pub(super) fn union(&mut self, other: Self) {
         self.required.extend(other.required);
+        self.diverges |= other.diverges;
         self.runtime_builtins.extend(other.runtime_builtins);
         if self.parameter_uses.len() + other.parameter_uses.len() <= MAX_PROVENANCE_NODES {
             self.parameter_uses.extend(other.parameter_uses);
@@ -236,7 +234,6 @@ impl Summary {
 
     /// Apply a callback use's recorded layers, innermost first, to the
     /// callback's own summary.
-    #[cfg(test)]
     pub(super) fn within(self, scopes: &[Scope]) -> Self {
         scopes.iter().fold(self, Self::in_scope)
     }
@@ -245,7 +242,6 @@ impl Summary {
         match scope {
             Scope::Handled(excluded) => self.excluding(excluded),
             Scope::Masked { effect, arguments } => self.masked(effect, arguments),
-            Scope::Replay { .. } => self.under(scope),
         }
     }
 
@@ -304,7 +300,7 @@ fn shared_widening(
     uses.into_iter()
         .map(|mut use_| {
             map_parameter_use_values(&mut use_, |value| {
-                *value = widen_value_budget(std::mem::take(value), depth + 1, share);
+                widen_value_budget(value, depth + 1, share);
             });
             use_
         })

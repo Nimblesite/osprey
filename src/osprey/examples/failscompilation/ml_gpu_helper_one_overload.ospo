@@ -3,12 +3,14 @@
 plus (a, b) = a + b
 
 main () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-    ints = match toGpu [1, 2, 3]
-        Success value => gpuFold (value, 0, plus)
-        Error message => Error(message = message)
-    floats = match toGpu [1.5, 2.5]
-        Success value => gpuFold (value, 0.0, plus)
-        Error message => Error(message = message)
+    handle GpuBackend
+        fail f => print f.message
+    ints = try
+        match toGpu [1, 2, 3]
+            Success value => toString (gpuFold (value, 0, plus))
+            Error message => message
+    floats = try
+        match toGpu [1.5, 2.5]
+            Success value => toString (gpuFold (value, 0.0, plus))
+            Error message => message
     print "${ints} ${floats}"

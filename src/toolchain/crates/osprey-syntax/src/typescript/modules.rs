@@ -26,6 +26,19 @@ impl Lowerer<'_> {
         self.collect_docs(&program.comments);
         let mut updated = Vec::new();
         receiver_roots(&program.body, &mut updated);
+        for statement in &program.body {
+            let func = match statement {
+                Statement::FunctionDeclaration(func) => Some(func),
+                Statement::ExportDeclaration(export) => match &export.declaration {
+                    Declaration::FunctionDeclaration(func) => Some(func),
+                    _ => None,
+                },
+                _ => None,
+            };
+            if let Some(id) = func.and_then(|f| f.id.as_ref()) {
+                let _ = self.hoisted_functions.insert(id.name.as_str().to_owned());
+            }
+        }
         let mut file = Vec::new();
         let mut entry = Vec::new();
         for statement in &program.body {

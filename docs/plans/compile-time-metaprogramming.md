@@ -2,7 +2,7 @@
 
 **Status: not started.** Stabilization mode bans new features; no implementation step below begins until the user lifts stabilization for this plan.
 
-Contracts: [spec 0056](../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../specs/compiler/ExpansionEngine.md) and [macro tooling](../specs/tooling/MacroTooling.md); the reading behind them is the [research basis](../research/metaprogramming/README.md). Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](algebraic-effects-and-structured-concurrency.md#local-and-implicit-effects), not here.
+Contracts: [spec 0056](../specs/language/0056-Metaprogramming.md) (language), the [expansion engine](../specs/compiler/ExpansionEngine.md) and [macro tooling](../specs/tooling/MacroTooling.md), whose references cite the literature. Effect substitution chosen at compile time and implicit effects ([META-EFFECTS-PERF], [META-EFFECTS-LOCAL]) are delivered by [the algebraic-effects plan](algebraic-effects-and-structured-concurrency.md#local-and-implicit-effects), not here.
 
 ## Goal
 
@@ -77,7 +77,7 @@ Tooling lands with the stage that needs it, not after; this is the full set.
 
 ## Proof obligations
 
-Stated and checked with Osprey's proof kernel, with the executable definitions derived from the shipped source ([formula and proof contract](../specs/tooling/MathToCode.md)); the works are in the [research basis](../research/metaprogramming/README.md).
+Stated and checked with Osprey's proof kernel, with the executable definitions derived from the shipped source ([formula and proof contract](../specs/tooling/MathToCode.md)); the works are cited in [spec 0056](../specs/language/0056-Metaprogramming.md#references).
 
 - [ ] Scope-set resolution returns the unique binding whose scopes are the largest subset, or reports ambiguity; it is deterministic and independent of the order bindings were added [Flatt 2016].
 - [ ] Pattern-macro expansion preserves alpha-equivalence [Herman and Wand 2008; Adams 2015].

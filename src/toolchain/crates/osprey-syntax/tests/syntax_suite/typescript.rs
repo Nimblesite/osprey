@@ -127,6 +127,10 @@ fn typescript_functions_bindings_and_types_equal_default_ast() {
             "type Label = string\ntype Lookup = Map<string, int>\nfn keep(value: any) -> any = value\n",
             "type Label = string;\ntype Lookup = Map<string, int>;\nfunction keep(value: unknown): any {\n  return value;\n}\n",
         ),
+        (
+            "fn unreachable(value: never) -> never = value\n",
+            "function unreachable(value: never): never { return value; }\n",
+        ),
     ] {
         equal(default, source);
     }
@@ -217,7 +221,7 @@ fn typescript_records_unions_and_switches_equal_default_ast() {
 #[test]
 fn typescript_narrowed_fields_never_capture_a_same_named_binding() {
     equal(
-        "fn total(value, parsed) = match parsed { Success(parsedValue) => value + parsedValue\n Error => value }\n",
+        "fn total(value, parsed) = match parsed { Success(parsedValue) => value + parsedValue\n Error { message: _ } => value }\n",
         "function total(value, parsed) {\n  switch (parsed.kind) {\n    case \"success\":\n      return value + parsed.value;\n    case \"error\":\n      return value;\n  }\n}\n",
     );
     let shapes = "type Shape = { readonly kind: \"square\"; readonly side: int } | { readonly kind: \"circle\"; readonly r: int };\n";

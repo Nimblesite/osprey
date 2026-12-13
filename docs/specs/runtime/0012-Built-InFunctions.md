@@ -1,9 +1,8 @@
 # Built-in Functions
 
-Reference for built-in functions available in every Osprey program. Fallible
-language operations use `Result` or a statically handled effect. Raw foreign
-status values must be translated at a safe Osprey boundary. See
-[Error Handling](../language/0013-ErrorHandling.md).
+Reference for built-in functions available in every Osprey program. A fallible
+built-in returns a `Result` ([ERR-RESULT](../language/0004-TypeSystem.md#resultt-e--err-result));
+arithmetic built-ins abort `Arith` instead.
 
 Built-ins are shared by both language flavors. Examples use the Default
 surface unless an ML example clarifies different call syntax.
@@ -24,7 +23,7 @@ A value renders the way its literal is written — [BUILTIN-PRINT-FORM]:
 | record | `{ code: 1, why: "empty" }`, fields in declaration order |
 | union variant | `DivZero`, `Overflow { by: 3 }`, `Node(Leaf, Leaf)` |
 | `List` | `[1, 2, 3]`, `[]` when empty |
-| `Result` | `Success(value)` or `Error(payload)`, the payload as `toString` renders it ([ERR-RESULT-FORMAT](../language/0013-ErrorHandling.md#formatting--err-result-format)) |
+| `Result` | `Success(value)` or `Error(payload)`, the payload as `toString` renders it ([ERR-RESULT-FORMAT](../language/0004-TypeSystem.md#formatting--err-result-format)) |
 
 A record prints its fields and not its type name: records are structural, so two declarations with the same fields are the same shape and print alike. A quoted string is escaped exactly as its literal is written ([LEX-STRING-LITERAL](../language/0002-LexicalStructure.md#booleans-and-strings--lex-string-literal)): `\"`, `\\`, `\n`, `\r`, `\t`, `\e` and `\0`, so `{ why: "a\"b" }` reads back unambiguously. A string on its own prints as its bare text. Nesting composes: a record holding a list of unions prints each level by its own row. GC, ARC and wasm32 produce the same text. An erased `any` renders through its shape descriptor to the same text as the typed value; a `Map` or opaque runtime handle inside one shows a kind label such as `<map>`, never the pointer word.
 
@@ -56,27 +55,33 @@ print 42
 print true
 ```
 
-### `input() -> string` — [BUILTIN-INPUT]
-Reads one line from standard input (without its trailing newline) and returns it
-as a string. End-of-file ends a line just as a newline does, and at end-of-file
-with nothing read — including when stdin is closed or not connected — the result
-is the empty string `""` rather than a failure. Elapsed silence is not
+### `input() -> Option<string>` — [BUILTIN-INPUT]
+Reads one line from standard input (without its trailing newline) and returns
+`Some { value: line }`. End-of-file ends a line just as a newline does; at
+end-of-file with nothing read, including when stdin is closed or not connected,
+the result is `None`, so an empty line and no input never look alike. Each line arrives as `Some`, and `None` means end of input only ([`input_lines_then_none`, `input_none_only_at_eof`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)). Elapsed silence is not
 end-of-file: a producer that is connected but has not written yet is waited for,
 so a slow writer's line still arrives whole. A launcher that cannot supply input
 must close the child's standard input. Parse the line with
 `parseInt`/`parseFloat` when a number is wanted.
 
 ```osprey
-let line = input()                 // "" if there is no input
-let n    = parseInt(input()) ?: 0  // a number, or 0 when absent/unparseable
+let line = input()                 // None if there is no input
+let n    = match input() {
+    Some { value } => parseInt(value) ?: 0
+    None => 0
+}
 ```
 
 ```osprey-ml
-line = input ()                    // "" if there is no input
+line = input ()                    // None if there is no input
 n =
-    match parseInt (input ())      // a number, or 0 when absent/unparseable
-        Success value => value
-        Error _       => 0
+    match input ()
+        Some value =>
+            match parseInt value
+                Success value => value
+                Error _ => 0
+        None => 0
 ```
 
 ### `args() -> List<string>` — [BUILTIN-PROCESS-ARGS]
@@ -95,7 +100,7 @@ after `--` to the program unchanged, including words that look like flags; under
 ```osprey
 match listGet(args(), 0) {
     Success { value } => print("first: ${value}")
-    Error _ => print("usage: tool <name>")
+    Error { message: _ } => print("usage: tool <name>")
 }
 ```
 
@@ -128,15 +133,15 @@ editor integration are specified in [Testing Framework](../language/0027-Testing
 
 ## Numeric Functions
 
-The numeric builtins are inside the arithmetic totality guarantee: none may trap, panic, wrap silently, or return an unspecified value ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)). `abs` preserves the input numeric type and `intDiv` returns `int`; an unrepresentable integer result performs an `Arith` operation whose handler supplies the value ([ARITH-EFFECT](../language/0037-ArithmeticEffects.md#the-model--arith-effect)). `checkedAdd`/`checkedSub`/`checkedMul` are the explicit value-level form for code that wants overflow as data, and keep the runtime's generic `Error` channel. The wrapping and saturating helpers are total and perform nothing.
+The numeric builtins are inside the arithmetic totality guarantee: none may trap, panic, wrap silently, or return an unspecified value ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)). `abs` and `intDiv` preserve the input numeric type; an unrepresentable integer result aborts `Arith`, handled by `try` ([ARITH-EFFECT](../language/0037-ArithmeticEffects.md#the-model--arith-effect)). `checkedAdd`/`checkedSub`/`checkedMul` return `Result<int, ArithFault>`. The wrapping and saturating helpers are total and perform nothing.
 
 ### `abs(n: T) -> T`, where `T` is any numeric type — [BUILTIN-ABS]
-Returns the absolute value with the input's numeric type. Because the most negative value of a signed type has no positive counterpart, `abs(-9223372036854775808)` and `abs` of `int8` `-128` perform `Arith.overflow` and the enclosing policy supplies the result; it never wraps or panics. On an unsigned type `abs` is the identity. A constant integer argument other than the minimum is total.
+Returns the absolute value with the input's numeric type. Because the most negative value of a signed type has no positive counterpart, `abs(-9223372036854775808)` and `abs` of `int8` `-128` abort `Overflow`; it never wraps. On an unsigned type `abs` is the identity. A constant integer argument other than the minimum is total.
 
-For a float, `abs` clears the sign: `abs(-0.0)` is positive zero, either infinity becomes positive infinity, and NaN remains NaN. This overload is total and requires no `Arith` policy. Both overloads remain usable through function values, including aliases, callbacks and returned or stored functions. Numeric overload inference follows the existing arithmetic rule: a helper or alias with an unresolved numeric type retains one overload selected by its uses; separate builtin uses can select different numeric types. Nonnumeric arguments and Result wrappers are rejected. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
+For a float, `abs` clears the sign: `abs(-0.0)` is positive zero, either infinity becomes positive infinity, and NaN remains NaN. This overload is total and never aborts. Both overloads remain usable through function values, including aliases, callbacks and returned or stored functions. Numeric overload inference follows the existing arithmetic rule: a helper or alias with an unresolved numeric type retains one overload selected by its uses; separate builtin uses can select different numeric types. Nonnumeric arguments and Result wrappers are rejected. See [FLOAT-IEEE-RESULTS](../language/0037-ArithmeticEffects.md#floating-point-results--float-ieee-results).
 
 ### `intDiv(a: T, b: T) -> T`, where `T` is any integer type — [BUILTIN-INTDIV]
-Truncates toward zero at the operand type. A zero divisor performs `Arith.remainderByZero`, and the most negative signed value divided by `-1` (`intDiv(-9223372036854775808, -1)`, `int8` `intDiv(-128, -1)`) performs `Arith.overflow`; every other input yields the quotient. A literal divisor other than `0` and `-1` is total, so `half` below needs no handler, while `ratio` requires an `Arith` handler for both operations. The `/` operator instead returns `float`.
+Truncates toward zero at the operand type. A zero divisor aborts `DivideByZero` and the most negative signed value divided by `-1` (`intDiv(-128, -1)` at `int8`) aborts `Overflow`. A literal divisor other than `0` and `-1` is total, so `half` below needs no `try`; a caller of `ratio` writes `try ratio(a, b)`. The `/` operator instead returns `float`.
 
 ```osprey
 intDiv(7, 2)        // 3
@@ -156,7 +161,7 @@ ratio (a, b) = intDiv (a, b)
 
 **Status: implemented** in the checker and on every host backend (`float16` through binary32), with the numeric corpus in both flavors as its regression. The GPU form, constant folding, the `float32`/`float16`, shadowing and rejection coverage and the source sweep remain in [the or-patterns and min/max plan](../../plans/or-patterns-and-min-max.md).
 
-`min` returns the smaller of two values of one numeric type and `max` the larger. Both are total: no input traps, wraps or performs an `Arith` operation, so neither needs a handler ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+`min` returns the smaller of two values of one numeric type and `max` the larger. Both are total: no input traps, wraps or aborts, so neither needs `try` ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 ```osprey
 min(3, 7)                      // 3
@@ -192,7 +197,7 @@ A NaN is never dropped, so a NaN anywhere in a fold of `min` or `max` reaches th
 **[BUILTIN-MIN-MAX-SHADOWING]** `min` and `max` are common identifiers and are not reserved. A user function, `extern` or module member with the same name shadows the builtin in the type environment and in codegen dispatch, as the testing names do ([TESTING-SHADOWING](../language/0027-TestingFramework.md)). `np.max(array)` in the NumPy port is such a member.
 
 ### `wrapAdd` / `wrapSub` / `wrapMul` / `satAdd` / `satSub` / `satMul` — [BUILTIN-TOTAL-ARITH]
-Each has signature `(a: T, b: T) -> T` for any integer type `T` and never performs an `Arith` operation. The `wrap` helpers return the result modulo 2 to the type's width; the `sat` helpers clamp to the type's range ([TYPE-NUMERIC-ARITH-WIDTH](../language/0004-TypeSystem.md#arithmetic-at-width--type-numeric-arith-width)). They are the sanctioned spelling for code where wraparound or clamping is the definition rather than a fault — hashes, checksums, PRNGs — and for `Arith` arms that must not require an outer policy ([ARITH-EFFECT-TOTAL-HELPERS](../language/0037-ArithmeticEffects.md#total-helpers--arith-effect-total-helpers)).
+Each has signature `(a: T, b: T) -> T` for any integer type `T` and never aborts. The `wrap` helpers return the result modulo 2 to the type's width; the `sat` helpers clamp to the type's range ([TYPE-NUMERIC-ARITH-WIDTH](../language/0004-TypeSystem.md#arithmetic-at-width--type-numeric-arith-width)). They are the sanctioned spelling for code where wraparound or clamping is the definition rather than a fault — hashes, checksums, PRNGs ([ARITH-EFFECT-TOTAL-HELPERS](../language/0037-ArithmeticEffects.md#total-helpers--arith-effect-total-helpers)).
 
 ```osprey
 wrapAdd(9223372036854775807, 1)   // -9223372036854775808
@@ -213,11 +218,9 @@ satSub (-9223372036854775808, 1)   // -9223372036854775808
 `toInt`, `toInt8`, `toInt16`, `toInt32`, `toUint8`, `toUint16` and `toUint32`
 each take one value of any integer type ([TYPE-NUMERIC-SIZED](../language/0004-TypeSystem.md#sized-numeric-types--type-numeric-sized))
 and return the type they are named for. A widening or same-kind conversion
-that fits is exact. A result outside the target's range performs
-`Arith.overflow` with the source value as its operand, exactly as `+` does,
-so `toUint8(300)` under a wrapping handler is `44` and under no handler is a
-compile-time rejection ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)).
-A constant argument that fits is total and needs no handler. Each is open over
+that fits is exact. A result outside the target's range aborts
+`Overflow`, exactly as `+` does: `try toUint8(300)` is `Error` ([ARITH-TOTAL](../language/0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+A constant argument that fits is total and needs no `try`. Each is open over
 its source type the way `abs` is: one helper selects one source type per
 program. Pure, so a kernel may call or name any of them; on a device an
 out-of-range conversion records the overflow fault ([GPU-DEVICE-FAULT](0034-GPUComputation.md#faults--gpu-device-fault)).
@@ -251,18 +254,13 @@ Each may be passed by name as a kernel, not only called directly.
 ```osprey
 toFloat(7)                        // 7.0
 toFloat32(0.1)                    // 0.1, the nearest binary32
-match gpuIota(1000) {
-    Success { value } => print(gpuLength(gpuMap(value, toFloat32)))
-    Error { message } => print(message)
-}  // 1000
+fn widen(buf: GpuBuffer<int>) = gpuMap(buf, toFloat32)
 ```
 
 ```osprey-ml
 toFloat 7                         // 7.0
 toFloat32 0.1                     // 0.1, the nearest binary32
-match gpuIota 1000
-    Success value => print (gpuLength (gpuMap (value, toFloat32)))
-    Error message => print message  // 1000
+widen (buf : GpuBuffer<int>) = gpuMap (buf, toFloat32)
 ```
 
 ### `sqrt` / `exp` / `ln` / `tanh` — [BUILTIN-MATH]
@@ -391,23 +389,19 @@ kernel may call or name them.
   half-away-from-zero. `round(2.5)` is `2.0`, `round(3.5)` is `4.0`,
   `round(-2.5)` is `-2.0`.
 - `pow(x, y)` is C `pow`: `pow(0.0, 0.0)` is `1.0`, a negative base needs an
-  integer exponent (else NaN), overflow is infinity, underflow is zero. The
-  total contract means it never performs the `Arith` division/overflow
-  policies; the result is an IEEE value.
+  integer exponent (else NaN), overflow is infinity, underflow is zero. It never aborts; the result is an IEEE value.
 - `hypot(x, y)` is `sqrt(x*x + y*y)` without intermediate overflow or
   underflow: `hypot(3.0, 4.0)` is `5.0`, `hypot(1e308, 1e308)` is about
   `1.414e308` rather than infinity.
 - `fmod(x, y)` is C `fmod`: the remainder of `x/y` truncated toward zero,
   with `x`'s sign. `fmod(-7.5, 2.0)` is `-1.5`. A zero divisor yields NaN —
-  unlike integer `%`, which performs `Arith.remainderByZero`.
+  unlike `%`, which aborts `RemainderByZero`.
 - `copysign(x, y)` is `x`'s magnitude with `y`'s sign: `copysign(3.0, -1.0)`
   is `-3.0`. A NaN keeps its payload and takes `y`'s sign bit.
 - `floatDiv(x, y)` is the IEEE quotient — [BUILTIN-MATH-FLOATDIV]. A zero
   divisor yields an infinity with the sign of `x/y` (`floatDiv(1.0, -0.0)` is
   `-inf`), and `0/0` or a NaN operand yields NaN. The `/` operator on floats
-  performs `Arith.divideByZero` instead, and a device kernel cannot reach an
-  `Arith` handler ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#device-recovery-arith-device-recovery)),
-  so a kernel that wants IEEE division, such as a softmax's reciprocal total,
+  aborts `DivideByZero` instead, so code that wants IEEE division, such as a softmax's reciprocal total,
   writes `floatDiv`. It lowers to the `fdiv` instruction on the host, the
   software binary64 divide for `float` kernels, and the device's own division
   (IEEE under Metal's safe math mode) for `float32` and `float16` kernels.
@@ -482,50 +476,42 @@ shiftRightLogical(-16, 2)  // 4611686018427387900
 ```
 
 ### `checkedAdd` / `checkedSub` / `checkedMul` — [BUILTIN-CHECKED-ARITH]
-Each has signature `(a: int, b: int) -> Result<int, string>`. Overflow-checked
+Each has signature `(a: int, b: int) -> Result<int, ArithFault>`. Overflow-checked
 integer addition, subtraction, and multiplication, lowering to
 `llvm.sadd.with.overflow`, `llvm.ssub.with.overflow`, and
 `llvm.smul.with.overflow` respectively. An overflowing operation returns
-`Error`; otherwise `Success(result)`. They are the value-level form of overflow checking, for code that wants the failure as data rather than as an `Arith` operation ([ARITH-CHECKED](../language/0013-ErrorHandling.md#arithmetic--arith-checked)). Their `Success` payload is never implicitly unwrapped.
+`Error { message: { kind: Overflow } }`; otherwise `Success(result)`. They are `try a + b` without the `try` ([ARITH-CHECKED](../language/0037-ArithmeticEffects.md#try--arith-checked)). Their `Success` payload is never implicitly unwrapped.
 
 ```osprey
 checkedAdd(2, 3)                      // Success(5)
-checkedMul(4294967296, 4294967296)    // Error — "integer overflow"
-fn twice(n) -> Result<int, string> = checkedMul(n, 2)
+checkedMul(4294967296, 4294967296)    // Error({ kind: Overflow })
+fn twice(n) -> Result<int, ArithFault> = checkedMul(n, 2)
 ```
 
 ```osprey-ml
 checkedAdd (2, 3)                      // Success(5)
-checkedMul (4294967296, 4294967296)    // Error — "integer overflow"
+checkedMul (4294967296, 4294967296)    // Error({ kind: Overflow })
 
-twice : int -> Result<int, string>
+twice : int -> Result<int, ArithFault>
 twice n = checkedMul (n, 2)
 ```
 
-### `random() -> int` — [BUILTIN-RANDOM]
+### `random() -> Result<int, string>` — [BUILTIN-RANDOM]
 A cryptographically-secure uniform random non-negative integer in `[0, 2^63-1]`,
 drawn fresh from the operating system's CSPRNG (`arc4random_buf` on macOS/BSD,
 `getrandom(2)` on Linux, falling back to `/dev/urandom`, `rand_s` on Windows,
 `getentropy` on wasm). It carries no userspace seed or state, so calls are not
-reproducible.
-
-A draw either carries OS entropy or the process stops. `random()` answers `int`,
-not `Result<int, string>`, so a source that cannot supply the bytes has nowhere to
-report — and a predictable value returned from this call is undetectable by the
-caller and worst exactly where it matters, since the WebSocket handshake nonce
-draws from it too. When no source can fill the request the runtime prints
-`FATAL: the OS entropy source gave <n> of the <m> bytes random() needs` and
-aborts; it never substitutes zeros or leaves the caller's word unwritten. On the
-supported platforms no source fails, so this is unreachable in practice and is
-reached in the test suite only by taking the source away.
+reproducible. When no source can fill the request it returns
+`Error("random: the OS entropy source failed")`; it never returns zeros or a
+predictable value, and it never stops the program.
 
 ```osprey
-let token = random()        // e.g. 7240982340198 (varies every call)
+let token = random() ?: 0   // e.g. 7240982340198 (varies every call)
 fn coinFlip() = randomBelow(2) ?: 0   // 0 or 1
 ```
 
 ```osprey-ml
-token = random ()        // e.g. 7240982340198 (varies every call)
+token = random () ?: 0   // e.g. 7240982340198 (varies every call)
 coinFlip () =
     match randomBelow 2   // 0 or 1
         Success value => value
@@ -537,11 +523,11 @@ A cryptographically-secure uniform random integer in the half-open range
 `[0, n)`. The result is **unbiased**: it is drawn by rejection sampling, so every
 value in the range is equally likely (a plain `random() % n` is not). A
 non-positive `n` returns `Error`; otherwise `Success(value)` with
-`0 <= value < n`. Compose for an arbitrary range: `lo + (randomBelowhi - lo)`.
+`0 <= value < n`. Compose for an arbitrary range: `lo + (randomBelow(hi - lo) ?: 0)`.
 
 ```osprey
 let die = randomBelow(6) ?: 0          // a fair face 0..5
-match randomBelow(0) { Success { value } => value  Error { message } => 0 - 1 }  // Error
+match randomBelow(0) { Success { value } => value  Error { message: _ } => 0 - 1 }  // Error
 ```
 
 ```osprey-ml
@@ -551,7 +537,7 @@ die =
         Error _       => 0
 match randomBelow 0
     Success value => value
-    Error message => 0 - 1       // Error
+    Error _ => 0 - 1           // Error
 ```
 
 ### `secureRandomBytes(n: int) -> Result<List<int>, string>` — [BUILTIN-RANDOM-BYTES]
@@ -602,13 +588,14 @@ Two values are equal when:
 | a union | both are the same variant and every payload field is equal |
 | `List<T>` | both have the same length and equal elements in the same order |
 | `Map<string, V>` | both have the same keys and equal values for each key |
+| `Result<T, E>` | both are `Success` with equal values or both are `Error` with equal errors |
 
 `T` must be a type whose every part has a decided equality. A type that
 contains a function, a runtime handle (a fiber, a channel, an HTTP or file
-handle, a GPU buffer), `any` or `Result` is a compile error. A function's
+handle, a GPU buffer) or `any` is a compile error. A function's
 equality is not decided, and a handle names an external resource, so neither
 has contents to compare. As with `==`, a generic caller carries the
-requirement to each call site, which is checked at its own type.
+requirement to each call site, which is checked at its own type. On a `Result` it is true exactly when the two values are equal, and a `Success` never equals a `Error` ([`seqRes_sound`, `seqRes_refl`, `seqRes_success_failure`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
 
 ```osprey
 type Route = { tab: string, depth: int }
@@ -619,6 +606,15 @@ let differ = structuralEquals([1, 2], [1, 2, 3])                                
 The Default/ML twins `src/osprey/tests/regressions/basics/operators/structural_equals.test.*`
 pin every row; `src/osprey/examples/failscompilation/structural_equals_*.ospo` pin the
 rejected types.
+
+## Result Functions — [BUILTIN-RESULT]
+
+| Function | Signature | Behavior |
+| --- | --- | --- |
+| `orDefault` | `(Result<T, E>, T) -> T` | Returns `value` on `Success`, or eager `default` on `Error` ([ERR-DROP](../language/0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)) |
+| `discardError` | `Result<T, E> -> Option<T>` | Converts `Success { value }` to `Some { value }` and `Error` to `None` ([ERR-DROP](../language/0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)) |
+| `andThen` | `(Result<T, E>, (T) -> Result<U, E>) -> Result<U, E>` | Passes `Success` payload to `next`, returns `Error` unchanged ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
+| `mapError` | `(Result<T, E>, (E) -> F) -> Result<T, F>` | Transforms a `Error` payload with `f`, returns `Success` unchanged ([BLOCK-USE-RESULT](../language/0008-BlockExpressions.md#sequencing-results--block-use-result)) |
 
 ## String Functions — [BUILTIN-STRING]
 
@@ -765,7 +761,7 @@ type CharStep = { codePoint: int, nextIndex: int }
 fn nextChar(s, i) = match codePointAt(s, i) {
     Success { value: cp } => match codePointWidth(cp) {
         Success { value: w } => Success { value: CharStep { codePoint: cp, nextIndex: i + w } }
-        Error   { message }  => Error { message }
+        Error   { message: error }  => Error { message: error }
     }
     Error { message } => Error { message }
 }
@@ -781,8 +777,8 @@ nextChar (s, i) =
         Success cp =>
             match codePointWidth cp
                 Success w => Success(value = CharStep(codePoint = cp, nextIndex = i + w))
-                Error message => Error(message = message)
-        Error message => Error(message = message)
+                Error error => Error(message = error)
+        Error error => Error(message = error)
 ```
 
 #### `codePointWidth(codepoint: int) -> Result<int, string>` — [BUILTIN-STRING-CODEPOINTWIDTH]
@@ -820,14 +816,14 @@ Splits `s` on every occurrence of `separator`. Returns `Error` with
 ```osprey
 match split("a,b,c", ",") {
     Success { value }   => forEachList(value, print)   // "a" "b" "c"
-    Error   { message } => print("split error")
+    Error   { message: error } => print("split error: ${error}")
 }
 ```
 
 ```osprey-ml
 match split ("a,b,c", ",")
     Success value   => forEachList (value, print)   // "a" "b" "c"
-    Error message   => print "split error"
+    Error error   => print "split error"
 ```
 
 #### `join(parts: List<string>, separator: string) -> string` — [BUILTIN-STRING-JOIN]
@@ -856,7 +852,7 @@ Replaces every occurrence of `needle` with `replacement`. Returns `Error` if
 
 #### `repeat(s: string, n: int) -> Result<string, string>` — [BUILTIN-STRING-REPEAT]
 Concatenates `s` with itself `n` times. Returns `Error` if `n < 0`.
-`repeat(s, 0) == ""`.
+`repeat(s, 0)` is `Success { value: "" }` ([`repeat_zero_is_empty`, `repeat_negative_fails`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
 
 #### `reverse(s: string) -> string` — [BUILTIN-STRING-REVERSE]
 Reverses byte order.
@@ -908,75 +904,75 @@ those sources as empty and truncates or overruns their contents.
 
 ### `readFileBytes(path: string, offset: int, count: int) -> Result<List<int>, string>` — [BUILTIN-FILE-BYTES]
 
-Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A negative `offset` or `count`, a file that can't be opened and a failed read are each an `Error` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
+Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as a list of integers from 0 to 255. It reads binary, so NUL is an ordinary byte; `readFile` returns text and a string ends at its first NUL. The list is shorter than `count` only because the file ended, and an `offset` at or past the end is an empty list. A negative `offset` or `count`, a file that can't be opened and a failed read are each a `Error` naming the reason; none of them yields a shorter list. `--no-fs` refuses it.
 
 ```osprey
 match readFileBytes("model.gguf", 0, 4) {
     Success { value } => print("${listLength(value)} bytes")
-    Error { message } => print(message)  // readFileBytes: model.gguf: No such file or directory
+    Error { message: error } => print(error)  // readFileBytes: model.gguf: No such file or directory
 }
 ```
 
 ### `writeFileBytes(path: string, bytes: List<int>) -> Result<int, string>` — [BUILTIN-FILE-WRITE-BYTES]
 
-Writes `bytes` to the file at `path` as binary, replacing any file there, and returns how many bytes it wrote. Each element must be from 0 to 255; NUL is an ordinary byte, which `writeFile`'s text cannot hold. An element outside 0 to 255 is an `Error` naming its index and value (`writeFileBytes: logo.png: element 3 is 256, outside 0..255`), and it is refused before the file is opened, so nothing on disk changes. A path that can't be opened or a failed write is an `Error` naming the system's reason, never a partial success. `--no-fs` refuses it.
+Writes `bytes` to the file at `path` as binary, replacing any file there, and returns how many bytes it wrote. Each element must be from 0 to 255; NUL is an ordinary byte, which `writeFile`'s text cannot hold. An element outside 0 to 255 is a `Error` naming its index and value (`writeFileBytes: logo.png: element 3 is 256, outside 0..255`), and it is refused before the file is opened, so nothing on disk changes. A path that can't be opened or a failed write is a `Error` naming the system's reason, never a partial success. `--no-fs` refuses it.
 
 ```osprey
 match writeFileBytes("logo.png", [137, 80, 78, 71]) {
     Success { value } => print("${value} bytes written")
-    Error { message } => print(message)
+    Error { message: error } => print(error)
 }
 ```
 
 ### `fileSize(path: string) -> Result<int, string>` — [BUILTIN-FILE-SIZE]
 
-The byte length of the regular file at `path`, as `stat` reports it, so a reader of a large binary file (a GGUF header, a tensor table) knows where the file ends before its first `readFileBytes`. A path that cannot be stated is an `Error` naming the system's reason; a path that is not a regular file (a directory, FIFO, socket or device, whose length `stat` cannot vouch for) is `fileSize: <path>: not a regular file`. It never returns a guessed or negative length. `--no-fs` refuses it.
+The byte length of the regular file at `path`, as `stat` reports it, so a reader of a large binary file (a GGUF header, a tensor table) knows where the file ends before its first `readFileBytes`. A path that cannot be stated is a `Error` naming the system's reason; a path that is not a regular file (a directory, FIFO, socket or device, whose length `stat` cannot vouch for) is `fileSize: <path>: not a regular file`. It never returns a guessed or negative length. `--no-fs` refuses it.
 
 ```osprey
 match fileSize("model.gguf") {
     Success { value } => print("${value} bytes")
-    Error { message } => print(message)  // fileSize: model.gguf: No such file or directory
+    Error { message: error } => print(error)  // fileSize: model.gguf: No such file or directory
 }
 ```
 
 ### `listDir(path: string) -> Result<List<string>, string>` — [BUILTIN-FILE-LISTDIR]
 
-The entries of one directory, as full child paths built by the runtime's single path joiner (`osp_path_child`). Exactly one separator ever joins the parts, so `listDir("a/")` yields `a/x`, never `a//x`. A directory entry carries one trailing `/`, so a walker recurses without stating every entry. A symbolic link is never marked as a directory, so following the marks cannot loop. `.` and `..` never appear, and the order is the filesystem's: sort it when the order matters. Any failure (a missing path, a file, a read error mid-listing, a path too long) is an `Error` naming the reason. It is never a partial list. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+The entries of one directory, as full child paths built by the runtime's single path joiner (`osp_path_child`). Exactly one separator ever joins the parts, so `listDir("a/")` yields `a/x`, never `a//x`. A directory entry carries one trailing `/`, so a walker recurses without stating every entry. A symbolic link is never marked as a directory, so following the marks cannot loop. `.` and `..` never appear, and the order is the filesystem's: sort it when the order matters. Any failure (a missing path, a file, a read error mid-listing, a path too long) is a `Error` naming the reason. It is never a partial list. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match listDir("src") {
     Success { value } => forEachList(listSort(value), print)  // src/main.osp, src/util/
-    Error { message } => print(message)  // listDir: src: No such file or directory
+    Error { message: error } => print(error)  // listDir: src: No such file or directory
 }
 ```
 
 ### `kindOf(path: string) -> Result<string, string>` — [BUILTIN-FILE-KIND]
 
-`"dir"`, `"file"` or `"other"` for one path, as `stat` reports it. A path that cannot be stated is an `Error` naming the reason, never a guessed kind. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+`"dir"`, `"file"` or `"other"` for one path, as `stat` reports it. A path that cannot be stated is a `Error` naming the reason, never a guessed kind. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ### `makeDir(path: string) -> Result<int, string>` — [BUILTIN-FILE-MAKEDIR]
 
-Creates one directory. It is idempotent: an existing directory is `Success 0`. A file in the way, a missing parent or a refused permission is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Creates one directory. It is idempotent: an existing directory is `Success 0`. A file in the way, a missing parent or a refused permission is a `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ### `pathKind(path: string) -> Result<string, string>` — [BUILTIN-FILE-PATHKIND]
 
-Classifies one path without following a symbolic link (`lstat` on POSIX, `GetFileAttributesA` on Windows): `"missing"`, `"dir"`, `"file"`, `"symlink"` or `"other"`. Unlike `kindOf`, an absent path (or a path whose component is a regular file) returns `Success("missing")` rather than `Error`; only a path that cannot be checked (such as an unreadable parent directory) is an `Error` naming the system's reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Classifies one path without following a symbolic link (`lstat` on POSIX, `GetFileAttributesA` on Windows): `"missing"`, `"dir"`, `"file"`, `"symlink"` or `"other"`. Unlike `kindOf`, an absent path (or a path whose component is a regular file) returns `Success("missing")` rather than `Error`; only a path that cannot be checked (such as an unreadable parent directory) is a `Error` naming the system's reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match pathKind("osprey.lock") {
     Success { value } => print(value)
-    Error { message } => print(message)
+    Error { message: error } => print(error)
 }
 ```
 
 ### `fileMode(path: string) -> Result<int, string>` — [BUILTIN-FILE-MODE]
 
-Returns the permission bits of one path (`st_mode & 0o7777`, so `0o755` is `493`) without following a symbolic link. Windows has no POSIX mode bits: a read-only file reports `0o444`, any other file reports `0o666`, directories include `0o111`, and no file is marked executable. A missing or inaccessible path is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Returns the permission bits of one path (`st_mode & 0o7777`, so `0o755` is `493`) without following a symbolic link. Windows has no POSIX mode bits: a read-only file reports `0o444`, any other file reports `0o666`, directories include `0o111`, and no file is marked executable. A missing or inaccessible path is a `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match fileMode("run.sh") {
     Success { value } => print("mode: ${toString(value)}")
-    Error { message } => print(message)
+    Error { message: error } => print(error)
 }
 ```
 
@@ -986,19 +982,19 @@ Three pure decisions behind these builtins live once in `host_rules.h`: the Wind
 
 ### `linkCount(path: string) -> Result<int, string>` — [BUILTIN-FILE-LINKS]
 
-Returns how many hard links name the file at `path` (`st_nlink` on POSIX, `nNumberOfLinks` via `FILE_FLAG_OPEN_REPARSE_POINT` on Windows) without following a symbolic link. A missing or inaccessible path is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Returns how many hard links name the file at `path` (`st_nlink` on POSIX, `nNumberOfLinks` via `FILE_FLAG_OPEN_REPARSE_POINT` on Windows) without following a symbolic link. A missing or inaccessible path is a `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ### `removeFile(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE]
 
-Deletes one file or symbolic link (`unlink` on POSIX, `DeleteFileA` on Windows) without following a link. It is idempotent: an absent path is `Success 0`. A directory or a permission failure is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Deletes one file or symbolic link (`unlink` on POSIX, `DeleteFileA` on Windows) without following a link. It is idempotent: an absent path is `Success 0`. A directory or a permission failure is a `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ### `removeTree(path: string) -> Result<int, string>` — [BUILTIN-FILE-REMOVE-TREE]
 
-Deletes a file, symbolic link or entire directory tree depth-first without following any symbolic link or Windows reparse point outside the tree. It is idempotent: an absent path is `Success 0`. On Windows, read-only attributes inside the tree are cleared before removal. Any failure to list or unlink an entry is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Deletes a file, symbolic link or entire directory tree depth-first without following any symbolic link or Windows reparse point outside the tree. It is idempotent: an absent path is `Success 0`. On Windows, read-only attributes inside the tree are cleared before removal. Any failure to list or unlink an entry is a `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ### `renamePath(from: string, to: string) -> Result<int, string>` — [BUILTIN-FILE-RENAME]
 
-Moves `from` to `to`, replacing an existing file at `to` (`rename` on POSIX, `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH` on Windows), atomically when both paths are on the same file system. A missing source or OS refusal is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Moves `from` to `to`, replacing an existing file at `to` (`rename` on POSIX, `MoveFileExA` with `MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH` on Windows), atomically when both paths are on the same file system. A missing source or OS refusal is a `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ### `makeDirExclusive(path: string) -> Result<int, string>` — [BUILTIN-FILE-MAKEDIR-EXCLUSIVE]
 
@@ -1014,35 +1010,35 @@ let scratch = "${tempDir()}/osprey-work"
 
 ### `findOnPath(name: string) -> Result<string, string>` — [BUILTIN-FIND-ON-PATH]
 
-Locates the first runnable program named `name` along `PATH`, matching `command -v` on POSIX (regular file with execute permission) and `where` on Windows (trying `.exe`, `.com`, `.cmd` and `.bat`, or `name` verbatim when it already contains `.`). A name containing `/` or `\`, an empty name, an unset `PATH` or a missing program is an `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
+Locates the first runnable program named `name` along `PATH`, matching `command -v` on POSIX (regular file with execute permission) and `where` on Windows (trying `.exe`, `.com`, `.cmd` and `.bat`, or `name` verbatim when it already contains `.`). A name containing `/` or `\`, an empty name, an unset `PATH` or a missing program is a `Error` naming the reason. `--no-fs` refuses it, and wasm32 rejects it at compile time.
 
 ```osprey
 match findOnPath("git") {
     Success { value } => print(value)
-    Error { message } => print(message)
+    Error { message: error } => print(error)
 }
 ```
 
 ### `loadTensor(path: string, name: string) -> Result<List<float>, string>` — [BUILTIN-FILE-TENSOR]
 
-Reads the tensor `name` out of the safetensors file at `path` as a host list. Every `F64`, `F32`, `F16` or `BF16` element widens exactly to the `float` it holds, in file order. A missing name, an unsupported dtype, malformed `data_offsets`, and a file that ends before the tensor does are each an `Error` naming the reason; none of them yields a shorter list. The reader is the one `gpuLoadTensor` uses ([GPU-BUFFER-TENSOR](0034-GPUComputation.md)), so the two loaders accept and refuse the same files, but `loadTensor` builds no `GpuBuffer` and calls nothing on the GPU surface. A program that loads its weights this way and never names a GPU built-in links no GPU code. Like `gpuLoadTensor`, it may answer an operation of a static handler; `--no-fs` refuses it.
+Reads the tensor `name` out of the safetensors file at `path` as a host list. Every `F64`, `F32`, `F16` or `BF16` element widens exactly to the `float` it holds, in file order. A missing name, an unsupported dtype, malformed `data_offsets`, and a file that ends before the tensor does are each a `Error` naming the reason; none of them yields a shorter list. The reader is the one `gpuLoadTensor` uses ([GPU-BUFFER-TENSOR](0034-GPUComputation.md)), so the two loaders accept and refuse the same files, but `loadTensor` builds no `GpuBuffer` and calls nothing on the GPU surface. A program that loads its weights this way and never names a GPU built-in links no GPU code. Like `gpuLoadTensor`, it may answer an operation of a static handler; `--no-fs` refuses it.
 
 ```osprey
 match loadTensor("model.safetensors", "wte.weight") {
     Success { value } => print("${listLength(value)} floats")
-    Error { message } => print(message)  // loadTensor: wte.weight: no tensor of that name in the header
+    Error { message: error } => print(error)  // loadTensor: wte.weight: no tensor of that name in the header
 }
 ```
 
 ### Failure reasons — [BUILTIN-FILE-ERRMSG]
 
-An `Error` from a file operation carries the operation, the subject and the
+A `Error` from a file operation carries the operation, the subject and the
 operating system's own explanation:
 
 ```osprey
 match writeFile("out/report.txt", body) {
     Success { value } => print("wrote ${toString(value)} bytes")
-    Error { message } => print(message)  // writeFile: out/report.txt: No such file or directory
+    Error { message: error } => print(error)  // writeFile: out/report.txt: No such file or directory
 }
 ```
 
@@ -1082,9 +1078,9 @@ let result = spawnProcess("echo 'Hello'", processEventHandler)
 
 The callback may be any function value, including a lambda that captures its surroundings. A named function is passed as its code pointer; any other function value is passed as its closure, and the runtime calls the closure with its environment. The closure stays alive until `cleanupProcess` releases the handle, because the monitor thread may still call it. Before this, a lambda passed here was called as if it were plain code and the program crashed.
 
-### `awaitProcess(processId: int) -> int`
-Waits for process completion and returns the exit code, or `-1` if the handle
-is outside the valid range or has no process.
+### `awaitProcess(processId: int) -> Result<int, string>`
+Waits for process completion and returns the exit code, or `Error` if the
+handle is outside the valid range or has no process.
 
 ### `cleanupProcess(processId: int) -> Unit`
 Releases process resources.
@@ -1092,43 +1088,42 @@ Releases process resources.
 ### Failure and resource release — [BUILTIN-PROCESS-FAILURE]
 
 `spawnProcess` yields `Success` only for a handle a monitor is already
-watching; every other outcome is `Error`. The runtime distinguishes them as
-`-1` a missing command or callback, `-2` the handle space is used up, `-3` the
-process record could not be allocated, `-4` a pipe could not be opened, `-5`
-the monitor thread could not be started, and `-6` the process could not be
-created. The argument check runs before the capacity check, so a call that is
-both malformed and unaffordable reports `-1`.
+watching; every other outcome is `Error`. The `Error` names the cause: a missing command or callback, the handle space
+used up, the process record not allocated, a pipe not opened, the monitor
+thread not started, or the process not created. The argument check runs before
+the capacity check, so a call that is both malformed and unaffordable reports
+the missing argument.
 
 Every failing path leaves the process as the call found it: no descriptor
 opened for the attempt stays open, no child stays unreaped, no table slot stays
 occupied, and a later `spawnProcess` succeeds once the condition clears. A
 failed spawn does consume a handle number — handle numbers only ever increase —
 but never a table slot. `awaitProcess` on a handle whose slot was released
-returns `-1`.
+returns `Error`.
 
 ### Slot reuse — [BUILTIN-PROCESS-RECYCLE]
 
-The runtime holds at most 1000 unreleased processes at once, not 1000 over the program's life. Handle numbers keep increasing, and a handle lives in slot `handle mod 1000`, so `cleanupProcess` frees a slot that a later, larger handle reuses. A released handle stays dead: `awaitProcess` on it returns `-1` even after its slot holds another process. `-2` means every slot holds a process that was never released. A long-running program, such as a server that runs `git` for each request, can spawn for as long as it releases what it spawns. Before this, the 1000th spawn of the program's life failed with `-2` even when every slot was free.
+The runtime holds at most 1000 unreleased processes at once, not 1000 over the program's life. Handle numbers keep increasing, and a handle lives in slot `handle mod 1000`, so `cleanupProcess` frees a slot that a later, larger handle reuses. A released handle stays dead: `awaitProcess` on it returns `Error` even after its slot holds another process. A full table means every slot holds a process that was never released. A long-running program, such as a server that runs `git` for each request, can spawn for as long as it releases what it spawns. Before this, the 1000th spawn of the program's life failed even when every slot was free.
 
 ### Shell-free argv execution — [BUILTIN-PROCESS-ARGV]
 
 ```osprey
 runArgv(program: string, args: List<string>, cwd: string) -> Result<int, string>
-runStatus(handle: int) -> int
-runStdout(handle: int) -> string
-runStderr(handle: int) -> string
+runStatus(handle: int) -> Result<int, string>
+runStdout(handle: int) -> Result<string, string>
+runStderr(handle: int) -> Result<string, string>
 runFree(handle: int) -> Result<int, string>
 ```
 
-`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `-1` from `runStatus` and `runFree` (as `Error`), and `""` from `runStdout` and `runStderr`. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
+`runArgv` executes `program` directly with `args` and no intermediate shell (`fork` + `execvp` on POSIX, `CreateProcessA` with `CommandLineToArgvW` quoting on Windows), inside `cwd` (or the current directory when `cwd` is `""`), waiting until it exits and capturing stdout, stderr (each capped at 64 MiB) and the exit status behind a handle. Every argument arrives verbatim on every OS without shell quoting, variable expansion or redirection. A missing program, invalid `cwd`, stream overflow or exhausted handle table (256 concurrent handles) returns `Error` naming the reason. Read the captured fields with `runStatus`, `runStdout` and `runStderr`, then release the handle once with `runFree`. Invalid or freed handles return `Error` from all four. `--no-process` refuses all five functions, and wasm32 rejects them at compile time.
 
 ```osprey
 match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
     Success { value } => {
-        print("status=${toString(runStatus(value))} out=${trim(runStdout(value))}")
+        print("status=${runStatus(value) ?: -1} out=${trim(runStdout(value) ?: "")}")
         let _ = runFree(value)
     }
-    Error { message } => print(message)
+    Error { message: error } => print(error)
 }
 ```
 
@@ -1141,7 +1136,7 @@ A `.bat` or `.cmd` script only runs through `cmd.exe`, and `cmd.exe` re-parses i
 ```osprey
 jsonParse(text: string) -> Result<int, string>
 jsonGet(document: int, path: string) -> Result<string, string>
-jsonLength(document: int, path: string) -> int
+jsonLength(document: int, path: string) -> Result<int, string>
 jsonFree(document: int) -> Result<int, string>
 ```
 
@@ -1149,7 +1144,7 @@ jsonFree(document: int) -> Result<int, string>
 keys and bracketed array indices, such as `user.items[0].name`; `""` addresses
 the root. `jsonGet` converts a string, number, boolean, or null scalar to a
 string and returns `Error` for an invalid path, handle, array, or object.
-`jsonLength` returns an array length or object member count and returns `-1`
+`jsonLength` returns an array length or object member count, or `Error`
 for an invalid path, handle, or scalar. A successful handle must be released
 once with `jsonFree`; an invalid handle or double free returns `Error`.
 
@@ -1210,7 +1205,7 @@ reason, frees everything it allocated.
 
 `jsonDecode` reads numbers as values. A number with neither fraction nor
 exponent is an integer and must fit in 64 bits; any other number must be a
-finite double. A number outside those ranges is an `Error` naming its byte,
+finite double. A number outside those ranges is a `Error` naming its byte,
 never a rounded or clamped value. The handle API keeps such a number as text.
 
 ### Typed values — [BUILTIN-JSON-TYPED]
@@ -1245,7 +1240,7 @@ holds no handle once it returns.
 string. It escapes `"`, `\` and U+0001–U+001F with the shortest escape (`\n`,
 `\t`, … or `\u00XX`) and writes all other characters as UTF-8. A float that is
 NaN or infinite, or a string that is not valid UTF-8, has no JSON spelling and
-is an `Error`. `jsonQuote(text)` is `jsonEncode(JsonString(text))`.
+is a `Error`. `jsonQuote(text)` is `jsonEncode(JsonString(text))`.
 
 `jsonField` returns the first member with the given name. `jsonIndex` returns
 an array element. `jsonText`, `jsonInt`, `jsonFloat` and `jsonBool` return a
@@ -1331,7 +1326,7 @@ type IndexOutOfBounds = { index: int, length: int }
 
 match listGet([10, 20, 30], 7) {
     Success { value }   => print("${value}")
-    Error   { message } => print("no element ${message.index} in a list of ${message.length}")
+    Error   { message: error } => print("no element ${error.index} in a list of ${error.length}")
 }
 ```
 

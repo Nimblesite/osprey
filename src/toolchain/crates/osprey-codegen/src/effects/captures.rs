@@ -202,14 +202,36 @@ pub(super) fn caps_from_names(cg: &Codegen, mut names: BTreeSet<String>) -> Vec<
         .collect()
 }
 
+pub(super) struct ValueEnv {
+    pub(super) pointer: String,
+    unwind_slot: Option<String>,
+}
+
+impl ValueEnv {
+    pub(super) fn release(&self, cg: &mut Codegen) {
+        if let Some(slot) = &self.unwind_slot {
+            cg.emit(format!("store i8* null, i8** {slot}"));
+        }
+        if self.pointer != "null" {
+            crate::arc::release_operand(cg, &self.pointer);
+        }
+    }
+}
+
 /// Allocate the region's environment cell and store each capture into it,
 /// returning its `i8*` handle and the struct type. A capture-free region uses a
 /// `null` env (the arms ignore it). A `lending` env holds its captures without
 /// owning them: they outlive the region, which releases the env at its end
 /// [MEM-OWNERSHIP-STATIC-CLOSURES].
-pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (String, String) {
+pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (ValueEnv, String) {
     if caps.is_empty() {
-        return ("null".to_string(), String::new());
+        return (
+            ValueEnv {
+                pointer: "null".into(),
+                unwind_slot: None,
+            },
+            String::new(),
+        );
     }
     let env_ty = format!(
         "{{ {} }}",
@@ -239,8 +261,20 @@ pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (St
         }
         cg.emit(format!("store {slot_ty} {operand}, {slot_ty}* {p}"));
     }
-    let env = cg.emit_reg(format!("bitcast {env_ty}* {cell} to i8*"));
-    (env, env_ty)
+    let pointer = cg.emit_reg(format!("bitcast {env_ty}* {cell} to i8*"));
+    let unwind_slot =
+        (!crate::arc::is_gc_mode() && crate::arc::program_has_control(cg)).then(|| {
+            let slot = cg.hoist_arc_slot();
+            cg.emit(format!("store i8* {pointer}, i8** {slot}"));
+            slot
+        });
+    (
+        ValueEnv {
+            pointer,
+            unwind_slot,
+        },
+        env_ty,
+    )
 }
 
 /// The operand stored into the env slot for a capture: a cell's `i8*` pointer
@@ -254,6 +288,55 @@ pub(super) fn store_operand(cg: &mut Codegen, c: &ArmCap) -> String {
             cg.emit_reg(format!("bitcast {ty}* {ptr} to i8*"))
         }
         ArmCap::Val { val, .. } => val.operand.clone(),
+    }
+}
+
+/// Allocate a coroutine handler env with slot 0 holding the host's opaque
+/// `OspAbortCtx*` so body, drive, arm, and `return_clause` propagate aborts cleanly.
+pub(super) fn build_resuming_env(cg: &mut Codegen, caps: &[ArmCap]) -> (String, String) {
+    let mut tys = vec![String::from("i8*")];
+    tys.extend(caps.iter().map(ArmCap::slot_ty));
+    let env_ty = format!("{{ {} }}", tys.join(", "));
+    let mut mf = vec![crate::meta::MetaField::PtrOpaque];
+    mf.extend(
+        caps.iter()
+            .map(|c| crate::closure::capture_meta(&c.slot_ty(), false)),
+    );
+    let meta = cg.struct_meta(&mf);
+    let cell = cg.malloc_struct(&env_ty, meta);
+    let ctx = super::abort_ctx::ctx_ptr(cg);
+    let p0 = cg.emit_reg(format!(
+        "getelementptr {env_ty}, {env_ty}* {cell}, i32 0, i32 0"
+    ));
+    cg.emit(format!("store i8* {ctx}, i8** {p0}"));
+    for (i, c) in caps.iter().enumerate() {
+        let slot = i + 1;
+        let slot_ty = c.slot_ty();
+        let p = cg.emit_reg(format!(
+            "getelementptr {env_ty}, {env_ty}* {cell}, i32 0, i32 {slot}"
+        ));
+        let operand = store_operand(cg, c);
+        crate::arc::dup_store(cg, &slot_ty, &operand);
+        cg.emit(format!("store {slot_ty} {operand}, {slot_ty}* {p}"));
+    }
+    let env = cg.emit_reg(format!("bitcast {env_ty}* {cell} to i8*"));
+    (env, env_ty)
+}
+
+pub(super) fn reload_resuming_env(cg: &mut Codegen, caps: &[ArmCap], env_ty: &str) {
+    cg.abort.set_env(!super::abort_ctx::is_wasm(cg));
+    if caps.is_empty() {
+        return;
+    }
+    let env = cg.emit_reg(format!("bitcast i8* %__env to {env_ty}*"));
+    for (i, c) in caps.iter().enumerate() {
+        let slot = i + 1;
+        let slot_ty = c.slot_ty();
+        let p = cg.emit_reg(format!(
+            "getelementptr {env_ty}, {env_ty}* {env}, i32 0, i32 {slot}"
+        ));
+        let loaded = cg.emit_reg(format!("load {slot_ty}, {slot_ty}* {p}"));
+        bind_capture(cg, c, loaded);
     }
 }
 

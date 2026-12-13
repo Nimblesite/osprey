@@ -69,7 +69,7 @@ compiler-rt archive.
 
 ## Direct emitter [WASM-TARGET-DIRECT]
 
-Status: specified, not built ([the targets plan](../../plans/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
+Status: specified, not built ([the targets plan](../../plans/compile-targets-and-code-generation.md#direct-wasm-target-wasm-target-direct)). The choice is argued in [WASM-TARGET-DIRECT-WHY](#why-direct-wasm-wasm-target-direct-why).
 
 `--target=wasm32-direct` produces the same kind of module as `wasm32` with no LLVM, clang, `wasm-ld` or WASI sysroot on the machine. It is a second target beside `wasm32`, not a replacement: the two rows of the target table ([TARGET-MODEL](Targets.md#target-description-target-model)) differ only in emitter and steps.
 
@@ -87,6 +87,18 @@ Status: specified, not built ([the targets plan](../../plans/compile-targets-and
 - `[WASM-TARGET-DIRECT-RUN]` **Run.** `--run` executes the module in an engine built into `osprey`, with no external runner, and with the stack depth of [WASM-TARGET-NODE](#verification). Compiling and running need nothing but `osprey`: Node is only a second host that CI tests the module under, never a tool the user needs.
 - `[WASM-TARGET-DIRECT-PROOF]` **Proof.** The emitter has its own translator to Lean, its own figure and its own floor ([PROOF-COVERAGE-EMITTER](../tooling/ProofCoverage.md#emitters-and-targets-proof-coverage-emitter)). The figure is about the module the emitter wrote, before `wasm-opt`, as the `ir` figure is about LLVM IR before clang.
 - `[WASM-TARGET-DIRECT-VERIFY]` **Verification.** The corpus runs under `wasm32-direct` against the native goldens in the CI `wasm` job, once with `wasm-opt` and once without. A differential test holds `wasm32` and `wasm32-direct` to the same bytes of output for every program both accept.
+
+### Why direct wasm [WASM-TARGET-DIRECT-WHY]
+
+A browser compiler, a script runner and a one-file install all mean running a program with no other tool on the machine. WebAssembly runs the same module in browser and host runtimes. Sources were checked on 2026-12-04.
+
+- **Not QBE.** It writes assembly and still needs `cc` ([QBE](https://c9x.me/compile/)). It has no wasm output, four base types and no aggregates ([IL reference](https://c9x.me/compile/doc/il.html)), and its author scopes it to "amateur language designers" ([QBE vs LLVM](https://c9x.me/compile/doc/llvm.html)).
+- **Not Cranelift IR.** It cannot emit wasm ([wasmtime#2566](https://github.com/bytecodealliance/wasmtime/issues/2566), open since 2021). Wasmtime lists no supported 32-bit host platforms ([platform support](https://docs.wasmtime.dev/stability-platform-support.html)) and no aggregate or pointer types ([compared to LLVM](https://github.com/bytecodealliance/wasmtime/blob/main/cranelift/docs/compare-llvm.md)). Osprey still gets its hardening, because Wasmtime compiles the emitted wasm with it ([cranelift.dev](https://cranelift.dev/)).
+- **Continuations.** Stack switching supports one-shot continuations ([explainer](https://github.com/WebAssembly/stack-switching/blob/main/proposals/stack-switching/Explainer.md)). Multishot remains deferred under [MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis). [Wasm 3.0](https://webassembly.org/news/2025-09-17-wasm-3.0/) standardises the direct target’s tail calls.
+- **Safety and proof.** Modules are validated and sandboxed, with no undefined behaviour ([core spec](https://webassembly.github.io/spec/core/intro/introduction.html), [Wasmtime security](https://docs.wasmtime.dev/security.html)). A mechanised semantics exists ([WasmCert-Coq](https://github.com/WasmCert/WasmCert-Coq)), so a Lean model of the emitted subset is tractable ([WASM-TARGET-DIRECT-PROOF]).
+- **Tools.** [`wasm-encoder`](https://github.com/bytecodealliance/wasm-tools/tree/main/crates/wasm-encoder) is a pure-Rust writer. [Binaryen](https://github.com/WebAssembly/binaryen)'s `wasm-opt` is the optional optimiser; the release ships a pinned, checksum-verified executable and never commits it.
+- **Embedded stays on LLVM** ([TARGET-EMBEDDED](EmbeddedTargets.md)). Nothing else has 32-bit ARM, Clang's `nonblocking` effect or RealtimeSanitizer. Interpreted wasm on a device ([Wasmi](https://github.com/wasmi-labs/wasmi), [Wasmtime minimal](https://docs.wasmtime.dev/examples-minimal.html)) runs control code, not audio.
+- **Costs accepted.** The emitter needs a target-neutral lowered program ([TARGET-LOWERED](Targets.md#lowered-program-target-lowered)). Wasmtime adds megabytes to `osprey`. Cranelift-run wasm is slower than LLVM `-O2`, so release builds stay on LLVM.
 
 ## Portable Runtime Archive [WASM-TARGET-RUNTIME]
 
@@ -129,29 +141,17 @@ Child processes are outside the portable `wasm32-wasip1` target contract. Its [W
 
 Before emission, the compiler checks the complete program for unsupported target constructs, including inside otherwise unused helper functions. `--check`, `--compile`, `--run`, and `--llvm` enforce the same rules. Diagnostics name `wasm32`, the offending operation or construct, and the unavailable capability. Native debugger and profiler flags are rejected for this target, including with `--check` and `--llvm`.
 
-Process APIs, built-in HTTP/WebSocket operations, terminal APIs, and arbitrary host FFI are rejected at compile time. Fibers, channels, `select`, `yield`, `fiberDone` and `sleep` are supported ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)); `fiber_set_deterministic_mode` stays a rejected foreign import, since wasm32 is always sequential. Multi-shot (`many`) continuations are always available and are never rejected ([WASM-TARGET-EFFECTS-MANY](#multi-shot-continuations-wasm-target-effects-many)); other effect constructs require the capabilities specified by [MULTI-WASM](../language/0017-AlgebraicEffects.md). Runtime-provided browser bridge imports remain supported. File, random, and input operations use their portable runtime implementations; access still depends on the WASI host. An unavailable capability must produce a compile error, never a link-time surprise. Removing a rejection requires a working runtime implementation and target tests.
+Process APIs, built-in HTTP/WebSocket operations, terminal APIs, and arbitrary host FFI are rejected at compile time. Fibers, channels, `select`, `yield`, `fiberDone` and `sleep` are supported ([CONCURRENCY-WASM](../language/0011-LightweightFibersAndConcurrency.md#fibers-on-wasm32-concurrency-wasm)); `fiber_set_deterministic_mode` stays a rejected foreign import, since wasm32 is always sequential. Effect constructs require the capabilities specified by [MULTI-WASM](../language/0017-AlgebraicEffects.md). Runtime-provided browser bridge imports remain supported. File, random, and input operations use their portable runtime implementations; access still depends on the WASI host. An unavailable capability must produce a compile error, never a link-time surprise. Removing a rejection requires a working runtime implementation and target tests.
 
-## Fatal Diagnostics [WASI-LIBC-ABI]
+## Diagnostics [WASI-LIBC-ABI]
 
-The WASI target also accepts `extern fn perror(message: string) -> Unit` and `extern fn abort() -> Unit`. The compiler checks these exact signatures before emission. wasi-libc supplies both functions: `perror` writes a diagnostic to standard error, and `abort` terminates execution with a trap. Their `Unit` return types follow [FFI-UNIT-RETURN](0019-ForeignFunctionInterface.md#unit-returns-ffi-unit-return).
-
-This is a closed set of libc imports. Other libc symbols remain compile errors under [WASM-TARGET-CAPABILITIES].
+WASI accepts `extern fn perror(message: string) -> Unit` for diagnostics. The compiler checks its signature before emission. Other libc symbols are rejected, including process-terminating imports ([FAILURE-EXPLICIT]).
 
 ## Effect Support [WASM-TARGET-EFFECTS]
 
-Effect meaning is target-independent. Validated static discharge, value dispatch and control continuations obey [STAGE-WASM and MULTI-WASM](../language/0017-AlgebraicEffects.md). The compiler checks the residual program against available backend capabilities. Multi-shot continuations are supported in full. A `once` continuation outside every `many` region reports the operation and missing capability before linking; no effect acquires a different meaning on wasm32.
+Effect meaning is target-independent. WASM supports static discharge and value dispatch. Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). A `once` continuation is rejected before linking. The [target error model](../../plans/error-model.md) adds `try` and exact-once abort cleanup without continuation capture ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)), and fiber deadlines using the WASI monotonic clock and `poll_oneoff`.
 
-### Multi-shot continuations [WASM-TARGET-EFFECTS-MANY]
-
-wasm32 fully supports multi-shot (`many`) continuations ([MULTI-WASM-MANY](../language/0017-AlgebraicEffects.md#multiplicity-on-wasm32--multi-wasm)). The compiler rewrites every region whose continuation a `many` handler captures into ordinary closures before any target is chosen, so the wasm32 module contains no stack switching and no thread for it. The capability check therefore MUST accept every `many` operation and every effect a `many` region captures, and the module MUST print the same bytes as the native build.
-
-`[CI-MULTISHOT-WASM]` This is enforced, not assumed. Three checks are part of the required `CI` job and none may be skipped, filtered or made optional:
-
-- The corpus run under `OSPREY_TARGET=wasm32` executes every program that declares a `many` operation and compares it with the same golden as GC and ARC. A `many` program in a wasm32 skip list fails the build.
-- `src/toolchain/crates/osprey-cli/tests/staged_multiplicity.rs` builds a `many` program for wasm32 and fails if the capability check rejects it.
-- The emitted LLVM for a `many` region contains no coroutine or thread runtime call.
-
-[The effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation outside every `many` region still waits for the target's one-shot stack primitive and is rejected by name until then.
+[The effects plan](../../plans/algebraic-effects-and-structured-concurrency.md) records the remaining continuation work. A `once` continuation still waits for the target's one-shot stack primitive and is rejected by name until then.
 
 ## Memory Backend [WASM-TARGET-MEMORY]
 

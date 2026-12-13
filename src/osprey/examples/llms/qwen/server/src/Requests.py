@@ -135,7 +135,7 @@ def openai_temperature(document, fallback):
             match jsonFloat(value):
                 case Success(value=number):
                     return Success(value=number) if number >= 0.0 and number <= 2.0 else Error(message="temperature must be between 0 and 2")
-                case Error():
+                case Error:
                     return Error(message="temperature must be a number between 0 and 2")
 
 
@@ -165,7 +165,7 @@ def decimal(options, name, fallback):
     match jsonFloat(Wire.field(options, name)):
         case Success(value=value):
             return value
-        case Error():
+        case Error:
             return fallback
 
 

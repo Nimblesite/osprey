@@ -38,6 +38,12 @@ fn run(args: &[String]) -> Output {
     finish(osprey().args(args))
 }
 
+fn run_with_env(args: &[String], envs: &[(&str, &str)]) -> Output {
+    let mut command = osprey();
+    let _ = command.args(args).envs(envs.iter().copied());
+    finish(&mut command)
+}
+
 fn run_in(directory: &Path, args: &[&str]) -> Output {
     let mut command = osprey();
     let _ = command.current_dir(directory).args(args);
@@ -146,19 +152,50 @@ fn run_under_each_backend(project: &Path, expected: &str) -> Vec<String> {
     stderrs
 }
 
-/// The Talon Bank demo binds one fixed HTTP port and one `SQLite` file, so
-/// the tests that actually execute it must not overlap in time.
-fn demo_run_lock() -> std::sync::MutexGuard<'static, ()> {
-    static LOCK: std::sync::OnceLock<std::sync::Mutex<()>> = std::sync::OnceLock::new();
-    let guard = match LOCK.get_or_init(std::sync::Mutex::default).lock() {
-        Ok(guard) => guard,
-        Err(poisoned) => poisoned.into_inner(),
-    };
-    assert!(
-        demo_available(Path::new("/tmp/talon_bank.hold")),
-        "bank demo active"
-    );
-    guard
+/// Isolated per-test environment for Talon Bank so concurrent runs never
+/// collide on `/tmp/talon_bank.hold`, `/tmp/talon_bank.db`, or port `18790`.
+struct IsolatedBank {
+    dir: PathBuf,
+    hold: String,
+    db: String,
+    port: String,
+}
+
+impl IsolatedBank {
+    fn new(tag: &str, port_offset: u16) -> Self {
+        let dir = testkit::scratch_dir(&format!("talon_{tag}")).expect("talon scratch dir");
+        let hold = arg(&dir.join("talon_bank.hold"));
+        let db = arg(&dir.join("talon_bank.db"));
+        let port = testkit::test_port(port_offset)
+            .expect("talon loopback port")
+            .to_string();
+        Self {
+            dir,
+            hold,
+            db,
+            port,
+        }
+    }
+
+    fn envs(&self) -> [(&str, &str); 3] {
+        [
+            ("TALON_HOLD", &self.hold),
+            ("TALON_DB", &self.db),
+            ("TALON_API_PORT", &self.port),
+        ]
+    }
+
+    fn expected(&self) -> String {
+        expected_output()
+            .replace("/tmp/talon_bank.db", &self.db)
+            .replace("18790", &self.port)
+    }
+}
+
+impl Drop for IsolatedBank {
+    fn drop(&mut self) {
+        drop(std::fs::remove_dir_all(&self.dir));
+    }
 }
 
 fn demo_available(marker: &Path) -> bool {
@@ -167,9 +204,15 @@ fn demo_available(marker: &Path) -> bool {
 #[test]
 fn demo_preparation_preserves_another_sessions_hold_marker() {
     let directory = copy_fixture("foreign_hold");
-    let marker = directory.join("hold");
+    let marker = directory.join("talon_bank.hold");
     std::fs::write(&marker, "another session").expect("create foreign hold");
     let available = demo_available(&marker);
+    let bank = IsolatedBank::new("foreign_hold_run", 2);
+    let output = checked(run_with_env(
+        &[arg(&fixture()), "--run".to_string()],
+        &bank.envs(),
+    ));
+    assert_eq!(output.stdout, bank.expected());
     let retained = std::fs::read_to_string(&marker);
     std::fs::remove_dir_all(directory).expect("clean fixture");
     assert!(!available, "an active demo must be refused, not stopped");
@@ -225,7 +268,7 @@ fn assert_project_main_symbol_is_local(json: &str, source: &Path) {
     let expected_line = std::fs::read_to_string(source)
         .expect("read entry source")
         .lines()
-        .position(|line| line.trim_start().starts_with("main () ="))
+        .position(|line| line.trim_start().starts_with("main ("))
         .and_then(|line| u64::try_from(line.saturating_add(1)).ok());
     let line = main
         .and_then(|entry| entry.get("line"))
@@ -240,22 +283,28 @@ fn assert_project_main_symbol_is_local(json: &str, source: &Path) {
 
 #[test]
 fn bank_project_runs_and_builds_byte_exact_against_expectedoutput() {
-    let _serialized = demo_run_lock();
-
+    let run_bank = IsolatedBank::new("run", 0);
     let project = fixture();
-    let output = checked(run(&[arg(&project), "--run".to_string()]));
-    assert_eq!(output.stdout, expected_output());
+    let output = checked(run_with_env(
+        &[arg(&project), "--run".to_string()],
+        &run_bank.envs(),
+    ));
+    assert_eq!(output.stdout, run_bank.expected());
 
+    let built_bank = IsolatedBank::new("built", 1);
     let project = copy_fixture("build");
     let artifact = project.join(format!("talon-bank{}", std::env::consts::EXE_SUFFIX));
     drop(checked(run_in(&project, &["build", "--quiet"])));
     assert!(artifact.is_file(), "missing {}", artifact.display());
 
-    let executed = Command::new(&artifact).output().expect("run built project");
+    let executed = Command::new(&artifact)
+        .envs(built_bank.envs())
+        .output()
+        .expect("run built project");
     assert!(executed.status.success());
     assert_eq!(
         String::from_utf8_lossy(&executed.stdout).replace("\r\n", "\n"),
-        expected_output()
+        built_bank.expected()
     );
     drop(std::fs::remove_dir_all(project));
 }
@@ -372,6 +421,8 @@ fn answers_project_layouts_are_path_spelling_independent() {
     drop(std::fs::remove_dir_all(directory));
 }
 
+#[path = "cases/project_assembly.rs"]
+mod project_assembly;
 #[path = "cases/project_diagnostics.rs"]
 mod project_diagnostics;
 

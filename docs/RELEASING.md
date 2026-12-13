@@ -102,7 +102,7 @@ scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket
 scoop install osprey
 ```
 
-Osprey invokes the native LLVM/C toolchain to compile and link generated IR. Released package-manager definitions declare these dependencies: `llvm` for Homebrew and `llvm` plus `gcc` for Scoop. See the [installation guide](../src/toolchain/website/src/docs/installation.md) for host prerequisites.
+Osprey invokes the native LLVM/C toolchain to compile and link generated IR. Released package-manager definitions declare these dependencies: `llvm` for Homebrew and `llvm` plus `mingw` for Scoop. See the [installation guide](../src/toolchain/website/src/docs/installation.md) for host prerequisites.
 
 ## Windows support status
 

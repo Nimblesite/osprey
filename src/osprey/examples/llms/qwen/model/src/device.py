@@ -18,7 +18,7 @@ multiplication", 1994): a kernel with no fault site stays in the open command bu
 ([LLM-DISPATCH-BATCH]). Implements [LLM-MODEL-DELTANET], [LLM-MODEL-ATTENTION].
 """
 
-__all__ = ["Weight", "Fault", "strictly", "wrapping", "must", "must_ints", "must_values", "grid", "for_rows", "at", "zeros", "constant", "inverse", "Div", "divider", "quot", "rem", "linear", "added", "sigmoid", "rsqrt", "softplus", "squares", "slice_of", "joined", "stacked", "row_at"]
+__all__ = ["Weight", "Fault", "strictly", "guarded", "must", "must_ints", "must_values", "grid", "for_rows", "at", "zeros", "constant", "inverse", "Div", "divider", "quot", "rem", "linear", "added", "sigmoid", "rsqrt", "softplus", "squares", "slice_of", "joined", "stacked", "row_at"]
 
 
 @union
@@ -56,19 +56,23 @@ class strictly:
         return Error(message=message)
 
 
-@handler(Arith)
-class wrapping:
-    """Every index a kernel forms is in range by construction, so these arms never run: a
-    kernel's own faults report through the device's fault word, not through `Arith`."""
+@handler(GpuBackend)
+class _gpu_backend:
+    """Any GPU backend failure becomes the `Error` of the region's `Result`."""
 
-    def overflow(_op, _l, _r, wrapped):
-        return wrapped
+    def fail(fault):
+        return Error(message=f"{fault.operation}: {fault.message}")
 
-    def divideByZero(_op, l):
-        return toFloat(l)
 
-    def remainderByZero(l):
-        return l
+def guarded(work):
+    """Run a Result-returning model pass under `GpuBackend`, `strictly`, and sealed `Arith` (`attempt`)."""
+    with _gpu_backend:
+        with strictly:
+            match attempt(work):
+                case Success(value=result):
+                    return result
+                case Error(message=fault):
+                    return Error(message=f"arithmetic fault: {toString(fault)}")
 
 
 def must(result) -> GpuBuffer[float32]:

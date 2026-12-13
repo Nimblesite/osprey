@@ -4,17 +4,19 @@ type Measurement = { value: int, fault: string }
 
 /// The fault an overflow records.
 let overflowFault = "integer overflow"
+let divideByZeroFault = "division by zero"
+let remainderByZeroFault = "remainder by zero"
 
-fn observed(work) = {
-    mut fault = ""
-    handle Arith {
-        overflow _ _ _ wrapped => { fault = overflowFault
-            wrapped }
-        remainderByZero _ => { fault = "division by zero"
-            0 }
+fn observed(work) = match try work() {
+    Success { value } => Measurement { value: value, fault: "" }
+    Error { message: error } => {
+        let why = match error.kind {
+            Overflow => overflowFault
+            DivideByZero => divideByZeroFault
+            RemainderByZero => remainderByZeroFault
+        }
+        Measurement { value: 0, fault: why }
     }
-    let value = work()
-    Measurement { value: value, fault: fault }
 }
 
 // Plain arithmetic with explicit observation policies and checked Result builtins.
@@ -78,9 +80,9 @@ print("=== Math Showcase ===")
 
 /// Arithmetic values interpolate directly.
 let age = 25
-exactArithmetic(fn() => print("Next year: ${age + 1}"))
-exactArithmetic(fn() => print("Last year: ${age - 1}"))
-exactArithmetic(fn() => print("Double:    ${age * 2}"))
+try print("Next year: ${age + 1}") ?: expectTrue(false)
+try print("Last year: ${age - 1}") ?: expectTrue(false)
+try print("Double:    ${age * 2}") ?: expectTrue(false)
 // Modulo + isEven
 // Integer division: intDiv truncates toward zero (contrast Half = 12.5 above);
 // Zero division dispatches to the observation policy.
@@ -101,10 +103,10 @@ print("intDiv(INT64_MIN,-1): ${minimumDivision.fault}\nINT64_MIN % -1 = ${-92233
 /// Power, factorial, fibonacci
 let n    = 5
 let m    = 3
-exactArithmetic(fn() => print("pow(5,2)   = ${power(base: n, exp: 2)}"))
-exactArithmetic(fn() => print("pow(5,3)   = ${power(base: n, exp: 3)}"))
+try print("pow(5,2)   = ${power(base: n, exp: 2)}") ?: expectTrue(false)
+try print("pow(5,3)   = ${power(base: n, exp: 3)}") ?: expectTrue(false)
 print("fact(5)    = ${factorial(n)}\nfib(5)     = ${fibonacci(n)}")
-exactArithmetic(fn() => print("complex    = ${complex(a: n, b: m)}"))
+try print("complex    = ${complex(a: n, b: m)}") ?: expectTrue(false)
 
 // Division — both branches
 showDiv(a: 10, b: 2)
@@ -116,29 +118,43 @@ print("classify ${classify(0)} / ${classify(1)} / ${classify(n)}")
 /// Cryptographic RNG + stdin reader. The drawn values vary every run, so only
 /// the invariants are deterministic — assert those. stdin is empty under the
 /// harness. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW], [BUILTIN-INPUT].
-let rNonNeg = match random() >= 0 { true => "yes"  false => "no" }
+let rNonNeg = match random() {
+    Success { value } => match value >= 0 { true => "yes"  false => "no" }
+    Error { message: _ } => "err"
+}
 let rBounded = match randomBelow(100) {
     Success { value } => match (value >= 0) && (value < 100) { true => "in-range"  false => "OOB" }
-    Error  => "err"
+    Error { message: _ } => "err"
 }
-let rGuard = match randomBelow(0) { Success => "no-error"  Error => "rejected" }
-print("random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${input()}]\n=== Math Showcase Complete ===")
+let rGuard = match randomBelow(0) { Success => "no-error"  Error { message: _ } => "rejected" }
+let stdinLabel = match input() { Some { value } => value  None => "none" }
+print("random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${stdinLabel}]\n=== Math Showcase Complete ===")
 
 /// Recomputes the showcase branches and validates checked-arithmetic boundaries.
 fn comprehensiveMathCase() = {
     let overflowRejected = match checkedAdd(9223372036854775807, 1) {
         Success => false
-        Error { message } => message != ""
+        Error { message: error } => match error.kind {
+            Overflow => true
+            DivideByZero => false
+            RemainderByZero => false
+        }
     }
     let zero = observed(fn() => intDiv(5, 0))
-    let zeroDivisionRejected = zero.fault == "division by zero" && zero.value == 0
+    let zeroDivisionRejected = zero.fault == divideByZeroFault && zero.value == 0
+    let zeroRem = observed(fn() => 7 % 0)
+    let zeroRemainderRejected = zeroRem.fault == remainderByZeroFault && zeroRem.value == 0
     let boundedRandom = match randomBelow(100) {
         Success { value } => (value >= 0) && (value < 100)
-        Error => false
+        Error { message: _ } => false
     }
     let invalidRandomBound = match randomBelow(0) {
         Success => false
-        Error { message } => message != ""
+        Error { message: message } => message != ""
+    }
+    let eofInput = match input() {
+        Some { value: _ } => false
+        None => true
     }
     checkAll("math values, branches, and checked errors", [
         (power(base: 2, exp: 0) ) == 1,
@@ -169,18 +185,19 @@ fn comprehensiveMathCase() = {
         (abs((0 - 5000000000) ) ) == 5000000000,
         overflowRejected,
         zeroDivisionRejected,
-        minimumAbs.fault == overflowFault, minimumAbs.value == -9223372036854775808,
-        minimumDivision.fault == overflowFault, minimumDivision.value == -9223372036854775808,
+        zeroRemainderRejected,
+        minimumAbs.fault == overflowFault, minimumAbs.value == 0,
+        minimumDivision.fault == overflowFault, minimumDivision.value == 0,
         boundedRandom,
         invalidRandomBound,
-        random() >= 0,
+        (random() ?: -1) >= 0,
         // [BUILTIN-RANDOM]: "calls are not reproducible". Two draws that match
         // mean the source is not one -- an uninitialised stack word reused from
         // the same frame slot satisfies `>= 0` above and this catches it. A
         // genuine collision is one in 2^63.
-        random() != random(),
-        input() == ""
+        (random() ?: 0) != (random() ?: 0),
+        eofInput
     ])
 }
 
-test("math showcase produces checked deterministic state", exactly(comprehensiveMathCase))
+testTrying("math showcase produces checked deterministic state", comprehensiveMathCase)

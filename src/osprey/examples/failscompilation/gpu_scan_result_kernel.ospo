@@ -1,6 +1,10 @@
 // [GPU-KERNEL-EXTRACT]: gpuScan rejects an accumulator update that is an
 // unhandled Result, exactly as gpuFold does.
-fn main() = match toGpu([1, 2]) {
-    Success { value } => gpuScan(value, 0, fn(a, v) => checkedAdd(a, v))
-    Error { message } => Error { message: message }
+fn main() = {
+    handle GpuBackend { fail _ => 0 }
+    match toGpu([1, 2]) {
+        Success { value } => { let _ = gpuScan(value, 0, fn(a, v) => checkedAdd(a, v))
+            0 }
+        Error { message: _ } => 0
+    }
 }

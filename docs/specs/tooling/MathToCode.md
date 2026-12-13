@@ -67,7 +67,7 @@ Lean's `Float` and Osprey's `float` are both IEEE-754 binary64, and Lean's `Floa
 | Lean | Osprey | Why they agree |
 | --- | --- | --- |
 | `a + b`, `a - b`, `a * b` | the same operator | IEEE, total on both sides |
-| `a / b` | `a / b` when `b` is a nonzero literal, otherwise `floatDiv (a, b)` | Lean's `/` is the IEEE quotient; Osprey's `/` asks `Arith.divideByZero` at a zero divisor and `floatDiv` never does ([BUILTIN-MATH-FLOATDIV](../runtime/0012-Built-InFunctions.md)) |
+| `a / b` | `a / b` when `b` is a nonzero literal, otherwise `floatDiv (a, b)` | Lean's `/` is the IEEE quotient; Osprey's `/` aborts `DivideByZero` at a zero divisor and `floatDiv` never does ([BUILTIN-MATH-FLOATDIV](../runtime/0012-Built-InFunctions.md)) |
 | `-a` | a negative literal, otherwise `-1.0 * a` | IEEE multiplication by `-1.0` flips the sign of every non-NaN value, zeros included; a NaN stays a NaN and nothing in the fragment observes its sign. Osprey's unary `-` on an untyped name selects integer negation, so it is not emitted |
 | `a ^ b`, `Float.pow a b` | `pow (a, b)` | both are C `pow` |
 | comparisons | the same operator | IEEE on both sides: every ordered comparison with a NaN is false, `!=` is true |

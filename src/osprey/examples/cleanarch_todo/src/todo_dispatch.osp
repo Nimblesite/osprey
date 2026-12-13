@@ -63,7 +63,8 @@ module TodoDispatch {
     fn logUnhandled(request, outcome) = match outcome {
         Error { message: Conflict { why } } => perform Log.error(
             "CleanArchitecture Request: Unhandled Exception for Request ${TodoRequest::requestName(request)}: conflict: ${why}")
-        _ => {}
+        Error { message: ValidationFault _ | Unauthorized | Forbidden _ | NotFound _ } => {}
+        Success { value: _ } => {}
     }
 
     /// PerformanceBehaviour: a warning when the request took over 500 ms.

@@ -20,12 +20,12 @@ fn summary(entry) = "Flight Log: ${entry.title}"
 
 fn load() = match perform Store.read() {
     Success { value } => decodeTitle(value)
-    Error { message } => Error { message: message }
+    Error { message: error } => Error { message: error }
 }
 
 fn preview() = match load() {
     Success { value } => summary(value)
-    Error { message } => "Cannot load: ${message}"
+    Error { message: error } => "Cannot load: ${error}"
 }
 
 let flightLogTitle = "Build a small Osprey CLI"
@@ -33,7 +33,7 @@ let flightLogTitle = "Build a small Osprey CLI"
 fn saveAndLoad() =
     match perform Store.write(flightLogTitle) {
         Success { value } => "Saved ${value} bytes; ${preview()}"
-        Error { message } => "Cannot save: ${message}"
+        Error { message: error } => "Cannot save: ${error}"
     }
 
 fn fixture(raw) = handler Store {

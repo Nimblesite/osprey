@@ -1,0 +1,216 @@
+// Authorization what-if over pages, the purge rules and the starting principal ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+// The fixtures and helpers are the ones at the top of `whatif_authz_cases.osp`.
+
+namespace todo;
+
+
+/// The purge-rule ladder of branch answers for a purge of `count` lists.
+fn guardPurgeLadder(count) = [authzUnauthorized(), authzDenied("not in role"), purgedCount(count)]
+
+/// The anonymous branch's answer text: it never signs in.
+let unauthorized = "unauthorized"
+
+/// The branch texts of the purge ladder for a purge of two lists: Unauthorized,
+/// "not in role", then "purged 2".
+let purgedTwoLadder = [unauthorized, "forbidden not in role", "purged 2"]
+
+/// One pagination what-if per row — who asks, against which list, page and
+/// size — over the seven A-G items: every branch answers the page that list,
+/// page and size imply ([EXAMPLE-CLEANARCH-INV-ONESHOT]), and no probe keeps a row or an
+/// event ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+fn guardPages(why, rows) = forEachList(rows, fn(row) => {
+    let seeds = authzSevenItems()
+    let probe = authzProbed(row.who, authzTwoLists(), seeds, itemQuery(row.listId, row.page, row.size))
+    expect(probe.answers, authzAllBranches(authzPageView(row.listId, seeds, row.page, row.size)))
+    checkAll(why, [
+        probe.readings == 7,
+        answeredThree(probe),
+        length(probe.items) == 7,
+        authzListsKept(probe),
+        noEvents(probe),
+        structuralEquals(authzBranchTexts(probe), ["page view", "page view", "page view"])
+    ])
+})
+
+/// Authorization what-if over pages, the purge rules and the starting principal ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+module WhatIfAuthzGuardCases {
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]:
+    /// ItemsWithPagination has no rule, so all three branches answer the same
+    /// page: title-ordered rows, the list's total, `hasPrevious` = page > 1
+    /// and `hasNext` = page*size < total over seven A-G items.
+    export fn whoMayPaginateCase() = {
+        guardPages("four page shapes x three branches: reads store nothing, publish nothing [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
+            { who: TodoHarness::anonymous(), listId: 1, page: 1, size: 5 },
+            { who: TodoHarness::user(), listId: 1, page: 2, size: 5 },
+            { who: TodoHarness::admin(), listId: 1, page: 1, size: 10 },
+            { who: TodoHarness::anonymous(), listId: 1, page: 1, size: 50 }
+        ])
+        let seeds = authzSevenItems()
+        let empty = authzAsAdmin(authzTwoLists(), seeds, itemQuery(2, 1, 5))
+        // List 2 holds no items: every branch answers an empty page, totalCount 0, hasPrevious false, hasNext false.
+        expect(empty.answers, authzAllBranches(authzPageView(2, seeds, 1, 5)))
+        checkAll("an empty list plans the same empty page three times", [
+            empty.readings == 7, noEvents(empty), length(empty.items) == 7
+        ])
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: pagination edges
+    /// from one store: a middle page, the last row alone, a missing list id
+    /// and an empty list asked from page 3 — every branch answers the same
+    /// view, and a missing list id is an empty page, never a NotFound.
+    export fn whoMayPaginateEdgesCase() = {
+        // p2 s2 = C,D (hasNext, 4 < 7); p4 s2 = G alone (hasNext false, 8 >= 7); a missing list id is an empty
+        // page; page 3 of an empty list keeps hasPrevious true.
+        guardPages("four edges x three branches: same page for every principal [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
+            { who: TodoHarness::anonymous(), listId: 1, page: 2, size: 2 },
+            { who: TodoHarness::user(), listId: 1, page: 4, size: 2 },
+            { who: TodoHarness::admin(), listId: 99, page: 1, size: 5 },
+            { who: TodoHarness::anonymous(), listId: 2, page: 3, size: 3 }
+        ])
+        authzStartInert(authzTwoLists(), authzSevenItems(), itemQuery(1, 2, 2), "the start principal changes nothing", noEvents)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: PurgeTodoLists
+    /// answers how many lists went: 0, 1, 2 and 5 seeds answer exactly that
+    /// count in the administrator branch only, and the drop is undone.
+    export fn whoMayPurgeCountsCase() = {
+        let bare = authzAsAnonymous([], [], PurgeTodoLists)
+        let solo = authzAsUser(authzOneList(), [], PurgeTodoLists)
+        let pair = authzAsAdmin(authzTwoLists(), authzThreeItems(), PurgeTodoLists)
+        let five = authzAsAnonymous(authzFiveLists(), [], PurgeTodoLists)
+        // Anonymous breaks sign-in first, the user breaks the Administrator role, and the administrator purges
+        // exactly length(lists) lists: 0, 1, 2 and 5.
+        expect(bare.answers, guardPurgeLadder(0))
+        expect(solo.answers, guardPurgeLadder(1))
+        expect(pair.answers, guardPurgeLadder(2))
+        expect(five.answers, guardPurgeLadder(5))
+        checkAll("four store sizes: rows equal the seeds after every probe [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
+            authzReadsEveryBranch([bare, solo, pair, five]),
+            answeredThree(bare), answeredThree(pair), length(five.items) == 0,
+            structuralEquals(bare.lists, []),
+            structuralEquals(authzTitlesOf(solo.lists), ["Solo"]),
+            authzListsKept(pair),
+            authzItemsKept(pair),
+            structuralEquals(authzTitlesOf(five.lists), ["City1", "City2", "City3", "City4", "City5"]),
+            noEvents(bare), noEvents(solo), noEvents(pair), noEvents(five)
+        ])
+        authzStartInert(authzTwoLists(), authzThreeItems(), PurgeTodoLists, "the start principal changes nothing", authzItemsKept)
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: the purge rules
+    /// fire in order — sign-in, then the Administrator role, then CanPurge —
+    /// so each branch's answer names the first broken rule, and a second run
+    /// from another start answers the same three branches: case is
+    /// deterministic ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
+    export fn whoMayPurgeRuleLadderCase() = {
+        let probe = authzAsUser(authzTwoLists(), authzThreeItems(), PurgeTodoLists)
+        // Exact denials: Unauthorized for the anonymous branch, "not in role" for the user branch (role is
+        // broken before policy is ever consulted), Purged 2 for the administrator branch.
+        expect(probe.answers, guardPurgeLadder(2))
+        let again = authzAsAdmin(authzTwoLists(), authzThreeItems(), PurgeTodoLists)
+        // The same question from another start principal: the identical three answers, branch for branch.
+        expect(again.answers, probe.answers)
+        let five = authzAsAnonymous(authzFiveLists(), [], PurgeTodoLists)
+        // The ladder is store-independent: only the count follows the seeds.
+        expect(five.answers, guardPurgeLadder(5))
+        checkAll("three runs: exact branch texts, rows restored, events empty [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
+            authzReadsEveryBranch([probe, again, five]),
+            answeredThree(probe), answeredThree(again), answeredThree(five),
+            authzListsKept(probe),
+            authzItemsKept(probe),
+            authzItemsKept(again),
+            structuralEquals(five.items, []),
+            structuralEquals(authzTitlesOf(five.lists), ["City1", "City2", "City3", "City4", "City5"]),
+            noEvents(probe), noEvents(again), noEvents(five),
+            structuralEquals(authzBranchTexts(probe), purgedTwoLadder),
+            structuralEquals(authzBranchTexts(five), [unauthorized, "forbidden not in role", "purged 5"])
+        ])
+        authzStartInert(authzTwoLists(), authzThreeItems(), PurgeTodoLists, "every start principal reports the same refusal-and-purge triple",
+            fn(report) => noEvents(report) && authzListsKept(report))
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]:
+    /// every request without an access rule runs in all three branches: eight
+    /// different request kinds, each answering three identical successes from
+    /// an anonymous start, with rows restored and events empty.
+    export fn whoMayUnguardedRequestsCase() = {
+        checkAll("the catalogue holds the eight rule-free requests for three branch principals", [
+            length(authzUnguardedRequests()) == 8,
+            length(TodoProbe::principals()) == 3
+        ])
+        forEachList(authzUnguardedRequests(), fn(ask) => {
+            let probe = authzAsAnonymous(authzTwoLists(), authzThreeItems(), ask)
+            // No rule, no denial: all three branches succeed and answer identically however the request mutates the store.
+            checkAll("a rule-free request runs and answers identically in all three branches [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
+                answeredThree(probe),
+                allThreeSucceeded(probe.answers),
+                match authzBranchTexts(probe) { [one, two, three] => one == two && two == three _ => false },
+                probe.readings == 7,
+                authzListsKept(probe),
+                authzItemsKept(probe),
+                noEvents(probe)
+            ])
+        })
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]: only GetTodos and
+    /// PurgeTodoLists carry rules; from an anonymous start each still answers
+    /// three branch answers — refused exactly where the branch's own principal
+    /// lacks sign-in or the role.
+    export fn whoMayGuardedRequestsCase() = {
+        let reads = authzReadsTodos().reads
+        let purge = authzAsAnonymous(authzTwoLists(), authzThreeItems(), PurgeTodoLists)
+        // The full ladder: Unauthorized, then "not in role", then the purge of two lists.
+        expect(purge.answers, guardPurgeLadder(2))
+        checkAll("the two guarded requests, three branches each [EXAMPLE-CLEANARCH-INV-ONESHOT]", [
+            authzReadsEveryBranch([reads, purge]),
+            answeredThree(reads), answeredThree(purge),
+            length(reads.items) == 3, length(purge.items) == 3,
+            authzListsKept(reads), authzListsKept(purge),
+            authzItemsKept(reads), authzItemsKept(purge),
+            noEvents(reads), noEvents(purge),
+            structuralEquals(authzBranchTexts(reads), [unauthorized, "todos view", "todos view"]),
+            structuralEquals(authzBranchTexts(purge), purgedTwoLadder),
+            sameAuthorizedViews(reads.answers)
+        ])
+        let readStarts = authzFromEachStart(authzTwoLists(), authzThreeItems(), GetTodos)
+        let purgeStarts = authzFromEachStart(authzTwoLists(), authzThreeItems(), PurgeTodoLists)
+        checkAll("the start principal changes neither guarded answer", [
+            length(readStarts) == 3, length(purgeStarts) == 3,
+            authzSameAnswers(readStarts), authzSameAnswers(purgeStarts),
+            authzReadsEveryBranch(readStarts),
+            authzReadsEveryBranch(purgeStarts),
+            authzEvery(readStarts, noEvents),
+            authzEvery(purgeStarts, noEvents),
+            authzEvery(readStarts, authzItemsKept),
+            authzEvery(purgeStarts, authzListsKept)
+        ])
+    }
+
+    /// [EXAMPLE-CLEANARCH-INV-ONESHOT]:
+    /// the start principal is inert — `whoMayRun` handles `Auth.who` itself —
+    /// so every question reports the same three answers, readings, rows and
+    /// events whether the run started anonymous, as user or as administrator.
+    export fn whoMayStartPrincipalCase() = {
+        authzStartInert(authzTwoLists(), authzThreeItems(), GetTodos, "GetTodos: the same refusal-and-view triple from every start",
+            fn(report) => noEvents(report) && authzListsKept(report) && authzItemsKept(report))
+        authzStartInert(authzTwoLists(), authzThreeItems(), newList("Travel", "#AB47BC"), "CreateList: the same new id 3 from every start",
+            fn(report) => structuralEquals(authzBranchTexts(report), ["created 3", "created 3", "created 3"]) && noEvents(report) && authzItemsKept(report))
+        authzStartInert(authzTwoLists(), authzThreeItems(), PurgeTodoLists, "PurgeTodoLists: the same unauthorized, forbidden, purge-2 triple from every start",
+            fn(report) => structuralEquals(authzBranchTexts(report), purgedTwoLadder) && noEvents(report) && authzListsKept(report))
+        let first = authzAsAnonymous(authzTwoLists(), authzThreeItems(), newItem(1, "Dentist"))
+        let second = authzAsUser(authzTwoLists(), authzThreeItems(), newItem(1, "Dentist"))
+        let third = authzAsAdmin(authzTwoLists(), authzThreeItems(), newItem(1, "Dentist"))
+        // The three branch answers are identical across all three start principals, item id 4 each time.
+        expect(first.answers, authzAllBranches(createdId(4)))
+        expect(second.answers, authzAllBranches(createdId(4)))
+        expect(third.answers, authzAllBranches(createdId(4)))
+        checkAll("three explicit starts agree branch for branch", [
+            authzReadsEveryBranch([first, second, third]),
+            structuralEquals(authzBranchTexts(first), authzBranchTexts(second)),
+            structuralEquals(authzBranchTexts(second), authzBranchTexts(third)),
+            length(TodoProbe::principals()) == 3,
+            structuralEquals(mapList(TodoProbe::principals(), fn(who) => who.name), ["", "alice@example.com", "admin@example.com"])
+        ])
+    }
+}

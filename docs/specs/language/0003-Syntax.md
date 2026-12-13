@@ -5,11 +5,10 @@ semantics live in the linked chapters.
 
 ## Flavors
 
-Default (`.osp`) uses braces, `fn`, and parenthesized calls. ML (`.ospml`) uses
-layout, whitespace application, and currying by default. Python (`.py` with `# osprey: flavor=python`) uses `def`, indentation and flat calls; its supported subset is specified in [Python Flavor Syntax](0041-PythonFlavorSyntax.md). All three frontends lower to the same `osprey_ast::Program` before semantic analysis.
+Default (`.osp`) uses braces, `fn`, and parenthesized calls. ML (`.ospml`) uses layout, whitespace application, and currying by default. Python ([0041](0041-PythonFlavorSyntax.md)), TypeScript ([0054](0054-TypeScriptFlavorSyntax.md)) and Dart ([0057](0057-DartFlavorSyntax.md)) lower to the same `osprey_ast::Program` before semantic analysis.
 
 Shared AST does not mean every surface form exists in every flavor. Default has
-`if` and structural ternary spellings that ML omits. The
+structural ternary spelling that ML omits. The
 surface/core contract is [FLAVOR-BOUNDARY](0023-LanguageFlavors.md); complete ML
 grammar is in [ML Flavor Syntax](0024-MLFlavorSyntax.md). Multi-file and
 cross-flavor project limits are specified in
@@ -34,7 +33,7 @@ expression-oriented and immutable-first; a `mut` binding exists only to back
 and writes as it interprets operations
 ([EFFECTS-HANDLER-STATE](0017-AlgebraicEffects.md#handler-owned-state)). The
 checker therefore permits reassignment only in an effect handler arm. A free
-procedural `x = x + 1` in ordinary statement position is a type error.
+procedural `x = x + 1` in ordinary statement position is a type error (proved in [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) `mut_assign_only_in_handler_arm`, `ordinary_stmt_mutation_rejected`).
 
 ```osprey
 effect Counter { tick: fn() -> int }
@@ -118,20 +117,20 @@ An extern declares a C-ABI symbol and has no body. Parameter types are required;
 an omitted return type means `Unit`.
 
 ```ebnf
-extern ::= "extern" "fn" identifier "(" externParameters? ")" ("->" type)?
+extern ::= "extern" "fn" identifier "(" externParameters? ")" ("->" type)? ("!" "[" "]")?
 ```
 
 ```osprey
 extern fn sqlite3_open(filename: string, ppDb: Ptr) -> int
+extern fn sqrtf(x: float32) -> float32 ![]
 ```
 
-Supported ABI types, callbacks, linking, and the memory-safety boundary are in
-[Foreign Function Interface](../compiler/0019-ForeignFunctionInterface.md).
+Supported ABI types, totality (`![]`), callbacks, linking, and the memory-safety boundary are in
+[Foreign Function Interface](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks).
 
 ## Type Declarations
 
-A type declaration defines a record, a union, or a type alias. Unions may have
-nullary variants, named-field payloads, or positional payloads.
+A type declaration defines a record, a union, or a type alias. Unions may have nullary variants, named-field payloads, or positional payloads.
 
 ```osprey
 type Point = { x: int, y: int }
@@ -225,9 +224,10 @@ cannot. `xs [0]` is rejected: [LEX-STATEMENT-BREAK](0002-LexicalStructure.md#the
 6. Comparison `==`, `!=`, `<`, `>`, `<=`, `>=`
 7. Logical AND `&&`
 8. Logical OR `||`
-9. Ternary `? :` and Result default `?:`, both right-associative
+9. Prefix `try` (`try e`, `try { ... }`, `try { ... } finally { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler (and its `finally` clause when written, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`). Precedence, `try … finally` cleanup and Result comparison are proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`), [`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean) (`cleanup_exactly_once`, `cleanup_runs_last`), and [`SpecConsistencyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean) (`eq_rejects_result`, `seqRes_sound`)
+10. Ternary `? :` and Result default `?:`, both right-associative
 
-`?:` supplies a fallback for a `Result` — an index, a lookup, a parse, a fallible call. Arithmetic is not a `Result` and never appears on its left ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+`?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Error { message: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.
 
 `x |> f(a)` lowers to `f(x, a)`. The two Default lambda spellings lower to
 `Expr::Lambda`:
@@ -264,17 +264,12 @@ is [FLAVOR-ML-GENERICS](0024-MLFlavorSyntax.md#generics-flavor-ml-generics).
 
 ## Indexing
 
-Postfix indexing is available on lists, maps, and strings. It returns a
-`Result`, so callers handle an invalid index or absent key: `Result<T,
-IndexOutOfBounds>` for a list ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)),
-`Result<V, string>` for a map and `Result<string, string>` for a string. An
-index on a parameter whose type a call decides takes that container's result
-at each call.
+Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](0004-TypeSystem.md#resultt-e--err-result)): `Result<T, IndexOutOfBounds>` for lists ([BUILTIN-LIST-GET](../runtime/0012-Built-InFunctions.md#listgetlist-listt-index-int---resultt-indexoutofbounds--builtin-list-get)), `Result<V, string>` for maps, and `Result<string, string>` for strings (proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `list_index_is_structured_string_and_map_are_text`). A string index counts bytes, like [BUILTIN-STRING-SUBSTRING](../runtime/0012-Built-InFunctions.md#substrings-string-start-int-end-int---resultstring-string--builtin-string-substring): `s[i]` is `substring(s, i, i + 1)`, byte `i` as a one-byte string, and an index before the start or past the end is `Error("string index out of range")` ([`string_index.test.osp`](../../../src/osprey/tests/regressions/issues/string_index.test.osp), #506).
 
 ```osprey
 match values[0] {
-    Success { value }   => print(value)
-    Error { message }   => print("no element ${message.index} in ${message.length}")
+    Success { value } => print(value)
+    Error { message: error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 

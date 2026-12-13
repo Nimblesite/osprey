@@ -139,8 +139,8 @@ static void t_handler_scope(void) {
   CHECK(__osprey_handler_push_scoped(OP_STATE_GET, (void *)fn_a, NULL, -1) == -1);
   CHECK(__osprey_handler_push_scoped(OP_STATE_GET, (void *)fn_a, NULL, 1) == -1);
   CHECK(__osprey_handler_depth() == 0);
-  CHECK(osp_death_signal(death_scope_missing_handler) == SIGABRT);
-  CHECK(osp_death_signal(death_scope_unbalanced_restore) == SIGABRT);
+  CHECK(osp_death_exit(death_scope_missing_handler) == OSP_DEATH_EXITED + 1);
+  CHECK(osp_death_exit(death_scope_unbalanced_restore) == OSP_DEATH_EXITED + 1);
 }
 
 #endif

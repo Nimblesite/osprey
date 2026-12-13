@@ -81,10 +81,11 @@ fn effectMediatedCase() = checkAll("all access is effect-mediated", [
     Tally::withTally(fn() => "${perform Tally::Counter.add(2)}") == "2"
 ])
 
-exactArithmetic(fn() => print("${Tally::withTally(threeAdds)} ${Tally::withTally(addThenCount)} ${Tally::withTally(addThenReset)}"))
+match try print("${Tally::withTally(threeAdds)} ${Tally::withTally(addThenCount)} ${Tally::withTally(addThenReset)}") {
+    Success { value } => value
+    Error { message } => print("tally failed: ${message}")
+}
 
-exactTests([
-    { name: "owned cells accumulate inside one installer scope", work: accumulationCase },
-    { name: "installer calls do not share cells", work: freshCellsCase },
-    { name: "owned state is reachable only through the effect", work: effectMediatedCase }
-])
+testTrying("owned cells accumulate inside one installer scope", accumulationCase)
+testTrying("installer calls do not share cells", freshCellsCase)
+testTrying("owned state is reachable only through the effect", effectMediatedCase)

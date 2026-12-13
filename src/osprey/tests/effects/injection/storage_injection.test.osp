@@ -52,7 +52,7 @@ fn archiveNotes(book, archive) !Storage = match perform Storage.exists(book) {
 }
 
 /// A fresh 126-bit random suffix isolates concurrent executions of either flavor.
-let diskBook = "osprey_storage_injection_${random()}_${random()}.txt"
+let diskBook = "osprey_storage_injection_${random() ?: 0}_${random() ?: 0}.txt"
 let diskArchive = "${diskBook}.archive.txt"
 
 /// The production implementation, passed in as a handler: every operation
@@ -63,7 +63,7 @@ fn withDiskStorage(action) = {
         load key => readFile(key) ?: ""
         exists key => match readFile(key) {
             Success { value } => !isEmpty(value)
-            Error => false
+            Error { message: _ } => false
         }
         keys => [diskBook, diskArchive]
     }
@@ -160,7 +160,7 @@ fn diskStorageCase() = {
 
 // Register the production implementation against the real file system.
 
-test("injected disk handler persists the notebook to real files", fn() => exactArithmetic(diskStorageCase))
+testTrying("injected disk handler persists the notebook to real files", diskStorageCase)
 
 /// This case runs the identical logic against the in-memory double and
 /// verifies both the answers and the calls the logic made.
@@ -206,11 +206,11 @@ fn mockStorageCase() = {
     /// The double touched no file system: nothing named by the test exists.
     let notesAbsent = match readFile("notes.txt") {
         Success => false
-        Error { message } => contains(message, "No such file or directory")
+        Error { message: message } => contains(message, "No such file or directory")
     }
     let archiveAbsent = match readFile("archive.txt") {
         Success => false
-        Error { message } => contains(message, "readFile")
+        Error { message: message } => contains(message, "readFile")
     }
     checkAll("mock touched no file system", [
         notesAbsent,
@@ -219,7 +219,7 @@ fn mockStorageCase() = {
 }
 
 // Register the test double standing in for the file system.
-test("injected mock handler replaces the file system and records every call", fn() => exactArithmetic(mockStorageCase))
+testTrying("injected mock handler replaces the file system and records every call", mockStorageCase)
 
 /// This case swaps in a third policy to show the logic is unchanged by it.
 fn readOnlyStorageCase() = {
@@ -253,4 +253,4 @@ fn readOnlyStorageCase() = {
 }
 
 // Register the third policy, proving the logic depends on none of them.
-test("swapping the injected handler swaps the policy, not the logic", fn() => exactArithmetic(readOnlyStorageCase))
+testTrying("swapping the injected handler swaps the policy, not the logic", readOnlyStorageCase)

@@ -1,0 +1,63 @@
+// [ERR-DEADLINE] Four-flavor deadline worker oracle (Default, ML, Python,
+// TypeScript) sharing one golden: timed `spawn` polls self-TCO with managed
+// allocations, mutual recursion, checked-add TCO, and blocking `recv`/`send`/
+// `await`, returning `DeadlineExceeded` on expiry and the value on completion.
+
+fn spinManaged(n, acc) -> string = {
+    let next = match n % 16 == 0 {
+        true => "tick_${n}"
+        false => acc
+    }
+    spinManaged(wrapAdd(n, 1), next)
+}
+
+fn workStep(n) = fold(range(0, 4000), n, fn(a, k) => wrapAdd(a, k))
+fn ping(n) = pong(workStep(n))
+fn pong(n) -> int = ping(workStep(n))
+
+fn checkedSpin(n) = match n == -1 {
+    true => 0
+    false => 1 + checkedSpin(n + 1)
+}
+
+fn expiredTag(res, label: string) = match res {
+    Success { value: _ } => "UNEXPECTED_${label}"
+    Error { message: DeadlineExceeded } => "${label}_ok"
+}
+
+fn sendPayload(chFull) = {
+    let _ = send(chFull, "payload_${42}")
+    "sent"
+}
+
+fn awaitSlow(slow: Fiber<Result<string, DeadlineExceeded>>) = match await(slow) {
+    Success { value } => value
+    Error { message: DeadlineExceeded } => "inner"
+}
+
+fn blockingSummary(chEmpty, chFull) = {
+    let _ = send(chFull, "occupied")
+    let r1 = expiredTag(await(spawn(deadline: 15) recv(chEmpty)), "recv")
+    let r2 = expiredTag(await(spawn(deadline: 15) sendPayload(chFull)), "send")
+    let slow = spawn(deadline: 500) recv(chEmpty)
+    let r3 = expiredTag(await(spawn(deadline: 15) awaitSlow(slow)), "await")
+    let _ = send(chEmpty, "unblock")
+    let _ = await(slow) ?: ""
+    "${r1}:${r2}:${r3}"
+}
+
+let a = expiredTag(await(spawn(deadline: 15) spinManaged(0, "seed")), "tco")
+let b = expiredTag(await(spawn(deadline: 15) ping(0)), "mut")
+let c = expiredTag(await(spawn(deadline: 15) (try checkedSpin(0) ?: -1)), "chk")
+let ok = match await(spawn(deadline: 60000) "fast_${42}") {
+    Success { value } => value
+    Error { message: DeadlineExceeded } => "UNEXPECTED_ok"
+}
+let blocking = match Channel(1) {
+    Error { message: _ } => "ch_err"
+    Success { value: chEmpty } => match Channel(1) {
+        Error { message: _ } => "ch_err"
+        Success { value: chFull } => blockingSummary(chEmpty, chFull)
+    }
+}
+print("deadline ${a}:${b}:${c}:${ok}|${blocking}")

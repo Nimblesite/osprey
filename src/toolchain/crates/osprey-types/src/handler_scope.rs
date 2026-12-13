@@ -24,17 +24,22 @@ impl Checker {
                 arguments,
                 named_arguments,
                 position,
-            } => match self.effect_target(effect, *position, env) {
-                Some(target) => self.infer_perform(
-                    target,
-                    operation,
-                    arguments,
-                    named_arguments,
-                    *position,
-                    env,
-                ),
-                None => self.ctx.fresh(),
-            },
+            } => {
+                if self.reject_sealed_arith(effect, "performed", *position) {
+                    return self.ctx.fresh();
+                }
+                match self.effect_target(effect, *position, env) {
+                    Some(target) => self.infer_perform(
+                        target,
+                        operation,
+                        arguments,
+                        named_arguments,
+                        *position,
+                        env,
+                    ),
+                    None => self.ctx.fresh(),
+                }
+            }
             Expr::Mask {
                 effect,
                 body,
@@ -50,6 +55,7 @@ impl Checker {
     /// validator rejects it first, since it names no effect declaration.
     fn infer_handler_form(&mut self, e: &Expr, env: &TypeEnv) -> Type {
         let Expr::Handler {
+            stage,
             effect,
             arms,
             return_clause,
@@ -61,9 +67,21 @@ impl Checker {
         else {
             return self.ctx.fresh();
         };
-        let Some(target) = self.effect_target(effect, *position, env) else {
+        let sanctioned = self.sanctioned_region.take();
+        if !osprey_ast::is_sealed_arith_try(*stage, effect, arms, return_clause.as_deref())
+            && self.reject_sealed_arith(effect, "handled", *position)
+        {
             return self.ctx.fresh();
+        }
+        let Some(target) = self.effect_target(effect, *position, env) else {
+            // The target was reported; the region's own errors still surface.
+            return self.infer_expr(body, env);
         };
+        if target.instance.is_some()
+            && self.reject_rehandle(effect, sanctioned.as_deref(), *position)
+        {
+            return self.infer_expr(body, env);
+        }
         let answer =
             self.infer_handler(target, arms, body, return_clause.as_deref(), *position, env);
         if let Some(cleanup) = finally {
@@ -110,14 +128,46 @@ pub(crate) struct Target<'a> {
 }
 
 impl Checker {
-    /// `instance E` is a fresh capability identity typed
-    /// `Capability<E, #line:col>`: the site makes two unrelated instances
+    /// Reject user-written `handle`/`perform`/`mask`/`instance` on the sealed
+    /// `Arith` effect ([ARITH-EFFECT]).
+    fn reject_sealed_arith(
+        &mut self,
+        effect: &str,
+        verb: &str,
+        position: Option<Position>,
+    ) -> bool {
+        if osprey_ast::effect_name::base(effect) != osprey_ast::ARITH_EFFECT {
+            return false;
+        }
+        self.errors.push(
+            TypeError::new(format!(
+                "`Arith` is a sealed effect and cannot be {verb} directly. Write `try <expr>` (or `attempt(() => <expr>)`) to handle arithmetic faults as `Result<T, ArithFault>`."
+            ))
+            .with_pos(position),
+        );
+        true
+    }
+
+    /// The capability `handle E as cap` binds is a fresh identity typed
+    /// `Capability<E, #line:col>`: the site makes two unrelated capabilities
     /// distinct types, so they never unify. Implements [EFFECTS-INSTANCE].
     pub(crate) fn infer_instance(&mut self, effect: &str, position: Option<Position>) -> Type {
+        let undeclared = || {
+            Type::con(
+                names::CAPABILITY,
+                vec![
+                    Type::con(effect, Vec::new()),
+                    Type::con(UNDECLARED, Vec::new()),
+                ],
+            )
+        };
+        if self.reject_sealed_arith(effect, "instantiated", position) {
+            return undeclared();
+        }
         let Some((args, _)) = self.effect_instance_ops(effect) else {
             self.errors
                 .push(TypeError::new(format!("The effect `{effect}` is not declared here. Check its spelling, or declare or import it.")).with_pos(position));
-            return self.ctx.fresh();
+            return undeclared();
         };
         let base = osprey_ast::effect_name::base(effect);
         let identity = position.map_or_else(
@@ -128,6 +178,19 @@ impl Checker {
             names::CAPABILITY,
             vec![Type::con(base, args), Type::con(identity, Vec::new())],
         )
+    }
+
+    /// A written capability type, `cap: instance E`: a capability of `E` at
+    /// any identity, so one function serves every `handle E as cap` that
+    /// passes it its capability. Implements [EFFECTS-INSTANCE].
+    pub(crate) fn capability_parameter(&mut self, effect: &Type) -> Type {
+        let effect = match effect {
+            Type::Con { name, args } if args.is_empty() => self
+                .effect_instance_ops(name)
+                .map_or_else(|| effect.clone(), |(args, _)| Type::con(name.clone(), args)),
+            other => other.clone(),
+        };
+        Type::con(names::CAPABILITY, vec![effect, self.ctx.fresh()])
     }
 
     /// Resolve the target of an effect form. A local binding names a
@@ -150,16 +213,19 @@ impl Checker {
         let Some((effect, args, identity)) = capability_parts(&resolved) else {
             self.errors.push(
                 TypeError::new(format!(
-                    "`{name}` is not a capability: its type is `{resolved}`; an effect form \
-names an effect or a value created by `instance`"
+                    "`{name}` is not a capability: its type is `{resolved}`. An effect form \
+names an effect, or a capability bound by `handle E as {name}`."
                 ))
                 .with_pos(position),
             );
             return None;
         };
+        // Its effect was already reported as undeclared.
+        if identity.is_named(UNDECLARED) {
+            return None;
+        }
         if let Some(at) = position {
-            self.capability_sites
-                .push((at, effect.clone(), identity.clone()));
+            self.capability_sites.push((at, effect.clone(), identity));
         }
         Some(Target {
             effect: name,
@@ -187,11 +253,14 @@ names an effect or a value created by `instance`"
         position: Option<Position>,
         env: &TypeEnv,
     ) -> Type {
+        if self.reject_sealed_arith(effect, "masked", position) {
+            return self.infer_expr(body, env);
+        }
         if let Some(target) = self.effect_target(effect, position, env) {
             match target.instance.or_else(|| self.scoped_instance(effect)) {
                 Some((args, ops)) => {
                     if let Some(at) = position {
-                        self.handler_tys.push((at, crate::info::HandlerSite { body: None, effect_args: args, ops }));
+                        self.handler_tys.push((at, crate::info::HandlerSite { body: None, answer: None, effect_args: args, ops }));
                     }
                 }
                 None => self
@@ -217,8 +286,12 @@ names an effect or a value created by `instance`"
     }
 }
 
+/// The identity of a capability whose effect is not declared; that error is
+/// reported once, where the capability is bound.
+const UNDECLARED: &str = "#undeclared";
+
 /// `Capability<E<args>, #site>` as (E, args, #site).
-fn capability_parts(ty: &Type) -> Option<(String, Vec<Type>, String)> {
+fn capability_parts(ty: &Type) -> Option<(String, Vec<Type>, Type)> {
     let Type::Con { name, args } = ty else {
         return None;
     };
@@ -228,7 +301,7 @@ fn capability_parts(ty: &Type) -> Option<(String, Vec<Type>, String)> {
             [Type::Con {
                 name: effect,
                 args: effect_args,
-            }, Type::Con { name: identity, .. }],
+            }, identity],
         ) => Some((effect.clone(), effect_args.clone(), identity.clone())),
         _ => None,
     }

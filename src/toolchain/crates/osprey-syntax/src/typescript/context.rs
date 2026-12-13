@@ -33,6 +33,9 @@ pub(super) struct Lowerer<'s> {
     /// call of the alias names.
     pub(super) packages: BTreeMap<String, String>,
     pub(super) exports: BTreeSet<String>,
+    /// Hoisted top-level `function` names in this file, which shadow ambient
+    /// intrinsics like `attempt` across the whole file.
+    pub(super) hoisted_functions: BTreeSet<String>,
     /// `export { local as exported }` pairs, applied once the file is lowered.
     pub(super) renamed: Vec<(String, String, Span)>,
     /// This file's namespace directive, which a relative import resolves in.
@@ -86,6 +89,7 @@ impl<'s> Lowerer<'s> {
             errors: Vec::new(),
             packages: BTreeMap::new(),
             exports: BTreeSet::new(),
+            hoisted_functions: BTreeSet::new(),
             renamed: Vec::new(),
             namespace: None,
             narrowed: Vec::new(),
@@ -227,6 +231,11 @@ impl<'s> Lowerer<'s> {
             .is_some_and(|scope| scope.names.contains(name))
     }
 
+    /// Whether `name` is bound in any enclosing scope or by a hoisted file-scope function.
+    pub(super) fn bound_in_file(&self, name: &str) -> bool {
+        self.hoisted_functions.contains(name) || self.innermost_scope_with(name).is_some()
+    }
+
     /// Whether `name` is a local of the enclosing function (or of file scope).
     pub(super) fn bound_in_function(&self, name: &str) -> bool {
         for scope in self.scopes.iter().rev() {
@@ -350,6 +359,10 @@ fn reads_word(text: &str, word: &str) -> bool {
         let after = text
             .get(at + word.len()..)
             .and_then(|tail| tail.chars().next());
-        !before.is_some_and(|c| identifier(c) || c == '.') && !after.is_some_and(identifier)
+        // A quoted word (the case's own `"error"` tag) is a string, not a read.
+        let quoted = before.is_some_and(|c| matches!(c, '"' | '\'' | '`')) && before == after;
+        !quoted
+            && !before.is_some_and(|c| identifier(c) || c == '.')
+            && !after.is_some_and(identifier)
     })
 }

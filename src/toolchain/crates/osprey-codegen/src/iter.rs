@@ -189,7 +189,15 @@ pub(crate) fn acc_init(
     // Move a fresh seed into the slot; retain only a borrowed one, as each step
     // does [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC].
     crate::arc::transfer_or_retain(cg, &initial);
-    let tmpl = initial.clone();
+    let mut tmpl = initial.clone();
+    if initial.ty.is_managed_ptr() {
+        let ptr = crate::arc::as_i8ptr(cg, &initial);
+        let seed = cg.emit_reg(format!("bitcast i8* {ptr} to i8*"));
+        let slot = cg.arc_slot_count;
+        crate::arc::own(cg, &Value::new(seed.clone(), LType::Ptr));
+        tmpl.operand = seed;
+        return Ok((format!("%arc.s{slot}"), tmpl));
+    }
     let boxed = box_to_i64(cg, initial);
     let acc = cg.hoist_slot("i64");
     cg.emit(format!("store i64 {}, i64* {acc}", boxed.operand));
@@ -238,13 +246,7 @@ fn typed_seed(cg: &Codegen, mut seed: Value, combine: &Callback) -> Value {
     seed
 }
 
-/// Recover the loop-carried accumulator (stored as a uniform `i64`) as a value
-/// of its real type, restoring the owner/Result/fiber tags from the seed. A
-/// record accumulator comes back as a tagged pointer handle, so an inlined
-/// combine can field-access or record-update it — and the final result carries
-/// a usable layout — instead of a bare `i64` [MEM-BACKENDS].
-fn rebuild_acc(cg: &mut Codegen, raw: &str, tmpl: &Value) -> Value {
-    let mut v = crate::effects::unbox_coro_value(cg, raw, tmpl.ty, tmpl.result_inner);
+fn restore_acc_tags(mut v: Value, tmpl: &Value) -> Value {
     v.osp_ty.clone_from(&tmpl.osp_ty);
     v.payload_owner.clone_from(&tmpl.payload_owner);
     v.fiber_elem = tmpl.fiber_elem;
@@ -255,8 +257,35 @@ fn rebuild_acc(cg: &mut Codegen, raw: &str, tmpl: &Value) -> Value {
     v
 }
 
+fn rebuild_acc_ptr(cg: &mut Codegen, raw: &str, tmpl: &Value) -> Value {
+    let v = match tmpl.result_inner {
+        Some(inner) => {
+            let struct_ty = crate::llty::RESULT_STRUCT;
+            let typed = cg.emit_reg(format!("bitcast i8* {raw} to {struct_ty}*"));
+            Value::result(typed, inner)
+        }
+        None => Value::new(raw.to_string(), tmpl.ty),
+    };
+    restore_acc_tags(v, tmpl)
+}
+
+fn load_acc(cg: &mut Codegen, acc: &str, tmpl: &Value, clear_slot: bool) -> Value {
+    if tmpl.ty.is_managed_ptr() {
+        let raw = cg.emit_reg(format!("load i8*, i8** {acc}"));
+        if clear_slot {
+            cg.emit(format!("store i8* null, i8** {acc}"));
+        }
+        return rebuild_acc_ptr(cg, &raw, tmpl);
+    }
+    let raw = cg.emit_reg(format!("load i64, i64* {acc}"));
+    restore_acc_tags(
+        crate::effects::unbox_coro_value(cg, &raw, tmpl.ty, tmpl.result_inner),
+        tmpl,
+    )
+}
+
 /// One fold step: load the accumulator (recovering its real type), apply
-/// `combine(acc, elem)`, box the result back into the slot.
+/// `combine(acc, elem)`, and store the result back into the slot.
 pub(crate) fn acc_step(
     cg: &mut Codegen,
     acc: &str,
@@ -264,8 +293,7 @@ pub(crate) fn acc_step(
     combine: &Callback,
     elem: Value,
 ) -> Result<()> {
-    let a = cg.emit_reg(format!("load i64, i64* {acc}"));
-    let acc_val = rebuild_acc(cg, &a, tmpl);
+    let acc_val = load_acc(cg, acc, tmpl, true);
     let new = callback::invoke_fold_step(cg, combine, acc_val, elem)?;
     let new = match tmpl.result_inner {
         Some(inner) if new.result_inner.is_some() => {
@@ -276,23 +304,22 @@ pub(crate) fn acc_step(
     };
     if new.ty.is_managed_ptr() {
         crate::arc::transfer_iteration_or_retain(cg, &new);
+        let ptr = crate::arc::as_i8ptr(cg, &new);
+        cg.emit(format!("store i8* {ptr}, i8** {acc}"));
+    } else {
+        let new = box_to_i64(cg, new);
+        cg.emit(format!("store i64 {}, i64* {acc}", new.operand));
     }
-    let new = box_to_i64(cg, new);
-    cg.emit(format!("store i64 {}, i64* {acc}", new.operand));
     Ok(())
 }
 
-/// Read the final accumulator value back at its real type: a pointer (record)
-/// or `double` accumulator is recovered from the uniform `i64` slot, not
-/// returned as raw bits — a downstream field access would otherwise `bitcast`
-/// an `i64` as if it were already a pointer (invalid IR) [MEM-BACKENDS].
+/// Read the final accumulator value back at its real type and transfer its
+/// surviving +1 ownership out of the accumulator slot [GC-ARC-PERCEUS].
 pub(crate) fn acc_result(cg: &mut Codegen, acc: &str, tmpl: &Value) -> Value {
-    let raw = cg.emit_reg(format!("load i64, i64* {acc}"));
-    let v = rebuild_acc(cg, &raw, tmpl);
-    // The escaped accumulator carries the loop's surviving +1 (the last
-    // `escape_retain`); hand that ownership to the enclosing region so a pointer
-    // (record) result is released when its binding dies rather than leaking. A
-    // no-op for an integer accumulator (`own` skips non-pointers) [GC-ARC-PERCEUS].
+    let v = load_acc(cg, acc, tmpl, false);
+    if tmpl.ty.is_managed_ptr() {
+        crate::arc::detach_entry(cg, &tmpl.operand);
+    }
     crate::arc::own(cg, &v);
     v
 }

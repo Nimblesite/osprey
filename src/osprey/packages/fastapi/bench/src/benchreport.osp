@@ -45,7 +45,7 @@ type Found = Absent | Present { workload: Workload }
 /// Threads a Result through the next decoding step so chains stay linear.
 fn then(result, next) = match result {
     Success { value } => next(value)
-    Error { message } => Error { message: message }
+    Error { message: message } => Error { message: message }
 }
 
 /// Decodes every element, or fails with the first element's error.
@@ -68,7 +68,7 @@ fn then4(first, second, third, fourth, build) = {
 // --- edge: results.json -> Report — the only code that touches Json ---------
 
 fn decodeReport(source) = match jsonDecode(source) {
-    Error { message } => Error { message: "${benchmarkPaths().input} is not valid JSON: ${message}" }
+    Error { message: message } => Error { message: "${benchmarkPaths().input} is not valid JSON: ${message}" }
     Success { value } => then(decodeMeta(value), fn(meta) =>
         then(decodeRuntimes(value), fn(runtimes) =>
             Success { value: Report { meta: meta, runtimes: runtimes } }))
@@ -134,7 +134,7 @@ fn trialP95(json) = floatAt(json, "p95_latency_ms")
 
 fn fieldAt(json, key) = match jsonField(json, key) {
     Success { value } => Success { value: value }
-    Error => Error { message: "missing ${key}" }
+    Error { message: _ } => Error { message: "missing ${key}" }
 }
 
 fn stringAt(json, key) = then(fieldAt(json, key), fn(value) => match value {
@@ -145,7 +145,7 @@ fn stringAt(json, key) = then(fieldAt(json, key), fn(value) => match value {
 /// One numeric field, converted or failing with the field's own name.
 fn numberAt(json, key, convert, kind) = then(fieldAt(json, key), fn(value) => match convert(value) {
         Success { value } => Success { value: value }
-        Error => Error { message: "${key} is not ${kind}" }
+        Error { message: _ } => Error { message: "${key} is not ${kind}" }
 })
 
 fn intAt(json, key) = numberAt(json, key, jsonInt, "an integer")
@@ -157,7 +157,7 @@ fn floatAt(json, key) = numberAt(json, key, jsonFloat, "a number")
 /// The middle value; the upper middle for even counts.
 fn median(xs) = match listGet(listSortBy(xs, byAsc), floatToInt(toFloat(length(xs)) / 2.0) ?: 0) {
     Success { value } => value
-    Error => 0.0
+    Error { message: _ } => 0.0
 }
 
 fn byAsc(a, b) = match a >= b {
@@ -172,21 +172,21 @@ fn entryOf(r, key) = filterList(r.runtimes, fn(entry) => entry.key == key)
 /// first runtime's when no baseline was recorded.
 fn rowsOf(r) = match listGet(entryOf(r, baselineKey), 0) {
     Success { value } => value.workloads
-    Error => match listGet(r.runtimes, 0) {
+    Error { message: _ } => match listGet(r.runtimes, 0) {
         Success { value } => value.workloads
-        Error => []
+        Error { message: _ } => []
     }
 }
 
 fn workloadOf(entry, name) = match listGet(filterList(entry.workloads, fn(w) => w.name == name), 0) {
     Success { value } => Present { workload: value }
-    Error => Absent
+    Error { message: _ } => Absent
 }
 
 /// One runtime's measurement of one workload.
 fn runtimeWorkload(r, key, name) = match listGet(entryOf(r, key), 0) {
     Success { value } => workloadOf(value, name)
-    Error => Absent
+    Error { message: _ } => Absent
 }
 
 /// Throughput ratio vs the baseline as a whole percent. A zero baseline is a
@@ -456,55 +456,34 @@ fn render(r) = page("${headerHtml(r)}${foldList(rowsOf(r), "", fn(acc, row) => "
 
 // --- effects: read, decode, render, write ------------------------------------
 
-/// Set by the Arith handler: any arithmetic fault while rendering is fatal to
-/// the whole report — no percentage or bar is ever invented.
-mut arithFault = ""
-
-fn main() = guarded(fn() => match renderFile() {
-        Success { value } => {
-            print("report: ${value}")
-            0
-        }
-        Error { message } => {
-            print("benchreport: ${message}")
-            1
-        }
-})
+fn main() = match renderFile() {
+    Success { value } => {
+        print("report: ${value}")
+        0
+    }
+    Error { message: message } => {
+        print("benchreport: ${message}")
+        1
+    }
+}
 
 /// Reads and decodes the results, renders, and writes the page only when the
 /// render was arithmetically clean.
 fn renderFile() = {
     let paths = benchmarkPaths()
     match readFile(paths.input) {
-        Error { message } => Error { message: "cannot read ${paths.input}: ${message}" }
+        Error { message: message } => Error { message: "cannot read ${paths.input}: ${message}" }
         Success { value } => match decodeReport(value) {
-            Error { message } => Error { message: message }
-            Success { value } => {
-                let html = render(value)
-                match arithFault {
-                    "" => writeReport(html, paths.output)
-                    _ => Error { message: "${arithFault} while rendering; ${paths.output} not written" }
-                }
+            Error { message: message } => Error { message: message }
+            Success { value } => match try render(value) {
+                Success { value: html } => writeReport(html, paths.output)
+                Error { message: error } => Error { message: "arithmetic fault (${error.kind}) while rendering; ${paths.output} not written" }
             }
         }
     }
 }
 
 fn writeReport(html, outputPath) = match writeFile(outputPath, html) {
-    Error { message } => Error { message: "cannot write ${outputPath}: ${message}" }
+    Error { message: message } => Error { message: "cannot write ${outputPath}: ${message}" }
     Success => Success { value: outputPath }
-}
-
-fn guarded(work) = {
-    handle Arith {
-        overflow op _ _ wrapped => {
-            arithFault = "integer overflow (${op})"
-            wrapped
-        }
-        divideByZero op _ => {
-            arithFault = "division by zero (${op})"
-            0.0
-        }
-    }
-    work()
 }

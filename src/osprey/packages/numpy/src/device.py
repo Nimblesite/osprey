@@ -22,6 +22,14 @@ def answered(result):
             return Error(message=toString(message))
 
 
+@handler(GpuBackend)
+class _gpu_backend:
+    """Turn a typed backend abort into the Buffer arm's `Error` message."""
+
+    def fail(fault):
+        return Error(message=f"{fault.operation}: {fault.message}")
+
+
 @static_handler(Storage.Buffer[GpuBuffer[float]])
 class on_gpu:
     """GPU buffers, and `device` reports which backend executes them. The
@@ -36,7 +44,11 @@ class on_gpu:
         b = Storage.lift([4.0, 5.0, 6.0])
         print(f"{Storage.lower(b)} {Storage.at(b, 1)} {Storage.length_of(b)} {perform(Storage.Buffer.reduce(b, 0.0, Storage.add_f))}")
 
-    wrappingArithmetic(lambda: print(Device.on_gpu(lambda: Errors.checked(work))))
+    match attempt(lambda: print(Device.on_gpu(lambda: Errors.checked(work)))):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     [4.0, 5.0, 6.0] 5.0 3 Success(15.0)
@@ -44,7 +56,8 @@ class on_gpu:
     ```
     """
     def build(n, f):
-        return answered(andThen(gpuIota(n), lambda v: gpuMap(v, f)))
+        with _gpu_backend:
+            return andThen(gpuIota(n), lambda v: answered(gpuMap(v, f)))
 
     def get(b, i):
         return unwrap_or(gpuGet(b, i), 0.0)
@@ -53,10 +66,12 @@ class on_gpu:
         return gpuLength(b)
 
     def zip_with(a, b, f):
-        return answered(gpuZipWith(a, b, f))
+        with _gpu_backend:
+            return answered(gpuZipWith(a, b, f))
 
     def reduce(b, seed, f):
-        return answered(gpuFold(b, seed, f))
+        with _gpu_backend:
+            return answered(gpuFold(b, seed, f))
 
     def mat_mul(a, b, rows, inner, cols):
         return answered(gpuMatMul(a, b, rows, inner, cols))

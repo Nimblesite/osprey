@@ -4,5 +4,9 @@
 def abort() -> int:
     ...
 
-result = abort() if input() == "Y" else 0
-print(f"result {result}")
+match input():
+    case Some(value=line):
+        result = abort() if line == "Y" else 0
+        print(f"result {result}")
+    case None:
+        print("result 0")

@@ -7,18 +7,17 @@ type Measurement =
 
 (** The fault an overflow records. *)
 overflowFault = "integer overflow"
+divideByZeroFault = "division by zero"
+remainderByZeroFault = "remainder by zero"
 
-observed work =
-    mut fault = ""
-    handle Arith
-        overflow _ _ _ wrapped =>
-            fault := overflowFault
-            wrapped
-        remainderByZero _ =>
-            fault := "division by zero"
-            0
-    value = work ()
-    Measurement(value = value, fault = fault)
+observed work = match try work ()
+    Success value => Measurement(value = value, fault = "")
+    Error error =>
+        why = match error.kind
+            Overflow => overflowFault
+            DivideByZero => divideByZeroFault
+            RemainderByZero => remainderByZeroFault
+        Measurement(value = 0, fault = why)
 
 // Plain arithmetic with explicit observation policies and checked Result builtins.
 
@@ -79,12 +78,9 @@ print "=== Math Showcase ==="
 
 (** Result-preserving checked arithmetic in interpolation. *)
 age = 25
-exactArithmetic (\() =>
-    print "Next year: ${age + 1}")
-exactArithmetic (\() =>
-    print "Last year: ${age - 1}")
-exactArithmetic (\() =>
-    print "Double:    ${age * 2}")
+try (print "Next year: ${age + 1}") ?: expectTrue false
+try (print "Last year: ${age - 1}") ?: expectTrue false
+try (print "Double:    ${age * 2}") ?: expectTrue false
 // Modulo + isEven
 // Integer division: intDiv truncates toward zero (contrast Half = 12.5 above);
 // Zero division dispatches to the observation policy.
@@ -105,13 +101,10 @@ print "intDiv(INT64_MIN,-1): ${minimumDivision.fault}\nINT64_MIN % -1 = ${-92233
 (** Power, factorial, fibonacci *)
 n = 5
 m = 3
-exactArithmetic (\() =>
-    print "pow(5,2)   = ${power (n, 2)}")
-exactArithmetic (\() =>
-    print "pow(5,3)   = ${power (n, 3)}")
+try (print "pow(5,2)   = ${power (n, 2)}") ?: expectTrue false
+try (print "pow(5,3)   = ${power (n, 3)}") ?: expectTrue false
 print "fact(5)    = ${factorial n}\nfib(5)     = ${fibonacci n}"
-exactArithmetic (\() =>
-    print "complex    = ${complex (n, m)}")
+try (print "complex    = ${complex (n, m)}") ?: expectTrue false
 
 // Division — both branches
 showDiv (10, 2)
@@ -124,35 +117,50 @@ print "classify ${classify 0} / ${classify 1} / ${classify n}"
     the invariants are deterministic — assert those. stdin is empty under the
     harness. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW], [BUILTIN-INPUT]. *)
 rNonNeg =
-    match random () >= 0
-        true => "yes"
-        false => "no"
+    match random ()
+        Success value =>
+            match value >= 0
+                true => "yes"
+                false => "no"
+        Error _ => "err"
 rBounded =
     match randomBelow 100
         Success value =>
             match (value >= 0) && (value < 100)
                 true => "in-range"
                 false => "OOB"
-        Error _message => "err"
+        Error _ => "err"
 rGuard =
     match randomBelow 0
-        Success _value => "no-error"
-        Error _message => "rejected"
-print "random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${input ()}]\n=== Math Showcase Complete ==="
+        Success => "no-error"
+        Error _ => "rejected"
+stdinLabel =
+    match input ()
+        Some value => value
+        None => "none"
+print "random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${stdinLabel}]\n=== Math Showcase Complete ==="
 
 (** Recompute the showcase branches and validate checked-arithmetic boundaries. *)
 comprehensiveMathCase () =
     overflowRejected = match checkedAdd (9223372036854775807, 1)
-        Success _value => false
-        Error message => message != ""
+        Success => false
+        Error error => match error.kind
+            Overflow => true
+            DivideByZero => false
+            RemainderByZero => false
     zero = observed (\() => intDiv 5 0)
-    zeroDivisionRejected = zero.fault == "division by zero" && zero.value == 0
+    zeroDivisionRejected = zero.fault == divideByZeroFault && zero.value == 0
+    zeroRem = observed (\() => 7 % 0)
+    zeroRemainderRejected = zeroRem.fault == remainderByZeroFault && zeroRem.value == 0
     boundedRandom = match randomBelow 100
         Success value => (value >= 0) && (value < 100)
-        Error _message => false
+        Error _ => false
     invalidRandomBound = match randomBelow 0
-        Success _value => false
+        Success => false
         Error message => message != ""
+    eofInput = match input ()
+        Some _ => false
+        None => true
     checkAll "math values, branches, and checked errors" [
         (power (2, 0) ) == 1,
         (power (2, 1) ) == 2,
@@ -182,17 +190,18 @@ comprehensiveMathCase () =
         (abs ((0 - 5000000000) ) ) == 5000000000,
         overflowRejected,
         zeroDivisionRejected,
-        minimumAbs.fault == overflowFault, minimumAbs.value == -9223372036854775808,
-        minimumDivision.fault == overflowFault, minimumDivision.value == -9223372036854775808,
+        zeroRemainderRejected,
+        minimumAbs.fault == overflowFault, minimumAbs.value == 0,
+        minimumDivision.fault == overflowFault, minimumDivision.value == 0,
         boundedRandom,
         invalidRandomBound,
-        random () >= 0,
+        (random () ?: -1) >= 0,
         // [BUILTIN-RANDOM]: "calls are not reproducible". Two draws that match
         // mean the source is not one -- an uninitialised stack word reused from
         // the same frame slot satisfies `>= 0` above and this catches it. A
         // genuine collision is one in 2^63.
-        random () != random (),
-        input () == ""
+        (random () ?: 0) != (random () ?: 0),
+        eofInput
     ]
 
-test "math showcase produces checked deterministic state" (exactly comprehensiveMathCase)
+testTrying ("math showcase produces checked deterministic state", comprehensiveMathCase)

@@ -1,0 +1,6 @@
+// osprey: flavor=ml
+// [MULTI-DECL-ABORT-RESULT] An ML `control abort` operation returns `never`,
+// exactly as in Default: `string => int` is rejected.
+effect Fail
+    control abort fail : string => int
+    control abort stop : string => never

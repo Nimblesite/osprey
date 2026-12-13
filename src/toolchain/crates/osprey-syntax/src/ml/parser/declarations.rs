@@ -290,8 +290,21 @@ impl Parser<'_> {
             name,
             params,
             return_type,
+            terminates: self.extern_totality(),
             pos,
         })
+    }
+
+    fn extern_totality(&mut self) -> bool {
+        if !matches!(self.peek(), TokKind::Op(op) if op == "!") {
+            return false;
+        }
+        self.advance();
+        if self.eat(&TokKind::LBracket) && self.eat(&TokKind::RBracket) {
+            return true;
+        }
+        self.error("Use `![]` to declare that this foreign call terminates.");
+        false
     }
 
     /// One `( name : type )` parameter of an `extern` declaration.

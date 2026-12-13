@@ -1,0 +1,7 @@
+ok 1 - listAppend and listPrepend box concrete elements into List<any>
+ok 2 - List<any> literals box concrete elements in every order
+ok 3 - mapSet and Map<string, any> literals box concrete values in every order
+ok 4 - Channel<any> boxes concrete sends and never downgrades element type
+ok 5 - generic Option<any> and GBox<any> box concrete payloads on construction
+1..5
+# tests=5 passed=5 failed=0 skipped=0

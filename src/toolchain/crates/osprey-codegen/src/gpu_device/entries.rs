@@ -3,7 +3,7 @@ use super::{numeric, DeviceBody, Shape, Ty, Uniform};
 use std::fmt::Write as _;
 
 /// The fixed leading parameters every entry point takes, which the runtime
-/// binds first: the element buffers, the result, the fault word, the count.
+/// binds first: buffers, fault word, lane count and chunk offset.
 fn fixed_parameters(body: &DeviceBody, shape: Shape) -> String {
     let offset = usize::from(matches!(shape, Shape::Fold | Shape::Scan));
     let input = |index| {
@@ -16,7 +16,8 @@ fn fixed_parameters(body: &DeviceBody, shape: Shape) -> String {
     let output = output_type(body, shape).spelling();
     format!(
         "GPU_GLOBAL const {} *in0 GPU_BUFFER(0), GPU_GLOBAL const {} *in1 GPU_BUFFER(1), \
-GPU_GLOBAL {output} *out GPU_BUFFER(2), GPU_GLOBAL ulong *fault GPU_BUFFER(3), GPU_PARAM count GPU_BUFFER(4)",
+GPU_GLOBAL {output} *out GPU_BUFFER(2), GPU_GLOBAL GPU_FAULT_WORD *device_fault GPU_BUFFER(3), \
+GPU_PARAM count GPU_BUFFER(4), GPU_PARAM base GPU_BUFFER(5)",
         input(0),
         input(1)
     )
@@ -43,7 +44,7 @@ fn scan_entry(text: &mut String, body: &DeviceBody) {
 fn filter_entry(text: &mut String, body: &DeviceBody) {
     let elem = body.params.first().copied().unwrap_or(Ty::INT);
     let elem_storage = body.param_storage.first().copied().unwrap_or(Ty::INT);
-    writeln!(text, "  if (GPU_INDEX != 0) return;\n  ulong kept = 0;\n  for (ulong i = 0; i < count; i++) {{\n    {} p0 = {};", elem.spelling(), elem_storage.value_of("in0[i]")).unwrap_or_default();
+    writeln!(text, "  if (GPU_INDEX != 0) return;\n  ulong kept = state[0];\n  for (ulong lane = 0; lane < count; lane++) {{\n    ulong i = base + lane;\n    {} p0 = {};", elem.spelling(), elem_storage.value_of("in0[i]")).unwrap_or_default();
     indented(text, &body.lines, "    ");
     writeln!(
         text,
@@ -61,6 +62,9 @@ pub(super) fn entry(name: &str, body: &DeviceBody, shape: Shape) -> String {
         uniform_parameters(body, shape)
     );
     text.push_str(&uniform_bindings(body));
+    if body.may_fault {
+        text.push_str("  ulong lane_fault = 0;\n  GPU_PRIVATE ulong *fault = &lane_fault;\n");
+    }
     match shape {
         Shape::Map { inputs } => map_entry(&mut text, body, inputs),
         Shape::Fold => fold_entry(&mut text, body),
@@ -72,9 +76,9 @@ pub(super) fn entry(name: &str, body: &DeviceBody, shape: Shape) -> String {
 }
 
 fn uniform_parameters(body: &DeviceBody, shape: Shape) -> String {
-    let mut index = if shape.has_state() { 6 } else { 5 };
+    let mut index = if shape.has_state() { 7 } else { 6 };
     let mut text = if shape.has_state() {
-        ", GPU_GLOBAL ulong *state GPU_BUFFER(5)".to_owned()
+        ", GPU_GLOBAL ulong *state GPU_BUFFER(6)".to_owned()
     } else {
         String::new()
     };
@@ -115,7 +119,9 @@ fn uniform_bindings(body: &DeviceBody) -> String {
 }
 
 fn map_entry(text: &mut String, body: &DeviceBody, inputs: usize) {
-    text.push_str("  ulong gid = GPU_INDEX;\n  if (gid >= count) return;\n");
+    text.push_str(
+        "  ulong lane = GPU_INDEX;\n  if (lane >= count) return;\n  ulong gid = base + lane;\n",
+    );
     for (i, ty) in body.params.iter().enumerate().take(inputs) {
         let storage = body.param_storage.get(i).copied().unwrap_or(*ty);
         writeln!(
@@ -148,7 +154,7 @@ fn accumulating_entry(text: &mut String, body: &DeviceBody, start: &str, close: 
     let elem_storage = body.param_storage.get(1).copied().unwrap_or(Ty::INT);
     writeln!(
         text,
-        "  if (GPU_INDEX != 0) return;\n  {} acc = {start};\n  for (ulong i = 0; i < count; i++) {{",
+        "  if (GPU_INDEX != 0) return;\n  {} acc = {start};\n  for (ulong lane = 0; lane < count; lane++) {{\n    ulong i = base + lane;",
         acc.spelling()
     ).unwrap_or_default();
     writeln!(

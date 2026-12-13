@@ -70,7 +70,12 @@ fn mapsRow() = {
     checkAll("maps compare keys then values", [
         same(Map() |> mapSet("a", 1) |> mapSet("b", 2), Map() |> mapSet("a", 1) |> mapSet("b", 2)),
         differ(Map() |> mapSet("a", 1), Map() |> mapSet("a", 2)), differ(Map() |> mapSet("a", 1), Map() |> mapSet("b", 1)),
-        differ(Map() |> mapSet("a", 1), Map() |> mapSet("a", 1) |> mapSet("b", 2))
+        differ(Map() |> mapSet("a", 1), Map() |> mapSet("a", 1) |> mapSet("b", 2)),
+        // Map literals written straight into the call carry their own entry types.
+        structuralEquals({"a": 1, "b": 2}, {"b": 2, "a": 1}), structuralEquals({"a": 1.5}, {"a": 1.5}),
+        !structuralEquals({"a": 1}, {"a": 2}), !structuralEquals({"a": 1}, {"b": 1}),
+        structuralEquals({"a": 1}, Map() |> mapSet("a", 1)), structuralEquals(Map() |> mapSet("k", [1, 2]), {"k": [1, 2]}),
+        !structuralEquals({"k": [1, 2]}, {"k": [2, 1]})
     ])
 }
 

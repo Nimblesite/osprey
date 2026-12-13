@@ -15,7 +15,7 @@ caller threads it, until [LLM-STATE-OWNED] gives it a single owner. Implements
 """
 
 from qwen import Qwen3_5Config as C
-from qwen.Qwen3_5Device import strictly, zeros
+from qwen.Qwen3_5Device import guarded, zeros
 
 __all__ = ["DeltaSlot", "AttentionSlot", "Slot", "Cache", "empty", "slot_at", "grown"]
 
@@ -55,8 +55,7 @@ class Cache:
 
 def empty(config, shapes) -> Result[Cache, str]:
     """The cache before the first token: zero states, no positions."""
-    with strictly:
-        return Success(value=fresh(config, shapes))
+    return guarded(lambda: Success(value=fresh(config, shapes)))
 
 
 def fresh(config, shapes) -> Cache:
@@ -78,7 +77,7 @@ def slot_at(cache, index) -> Result[Slot, str]:
     match listGet(cache.slots, index):
         case Success(value=slot):
             return Success(value=slot)
-        case Error():
+        case Error:
             return Error(message="index out of bounds")
 
 

@@ -55,9 +55,6 @@ pub(crate) fn lower_proved(program: &Program) -> Result<LoweredProgram, Vec<Type
     if !structural.is_empty() {
         return Err(stage_errors(structural));
     }
-    if crate::many::applies(program) {
-        return lower_captured(program, unchanged_source);
-    }
     if !has_staging(program) {
         let lowered = osprey_ast::stage::lower(program).map_err(stage_errors)?;
         return Ok(LoweredProgram {
@@ -102,27 +99,6 @@ fn resolved_source(program: &Program) -> Result<(Program, SolvedSource), Vec<Typ
     let checked = solved.copy.as_ref().unwrap_or(program);
     let resolved = resolved_signals(checked, &solved);
     Ok((resolved, solved))
-}
-
-/// A program with a `many` operation: its source is proved as written, static
-/// handlers are discharged, and every region whose continuation a handler
-/// captures is rewritten into closures. The rewrite proves nothing new, so the
-/// source proof answers for it. Implements [MULTI-HANDLE-MANY],
-/// [TYPE-EFFECT-PROOF-COUNT].
-fn lower_captured(
-    program: &Program,
-    unchanged_source: bool,
-) -> Result<LoweredProgram, Vec<TypeError>> {
-    let (resolved, solved) = resolved_source(program)?;
-    let discharged = osprey_ast::stage::lower(&resolved).map_err(stage_errors)?;
-    let lowered = crate::many::lower(&discharged)?;
-    let source_types = (unchanged_source && solved.copy.is_none()).then_some(solved.types);
-    Ok(LoweredProgram {
-        lowered,
-        proof: Some(solved.exports),
-        source_types,
-        unchanged_source: false,
-    })
 }
 
 /// Whether discharge left a static operation behind: one reached only through
@@ -385,7 +361,7 @@ mod tests {
         lowered.ok().map(|lowered| crate::infer_program(&lowered))
     }
 
-    const GPU_ARMS_WITH_RESULT_FALLBACKS: &str = "static effect Tensor<B> {\n    get: fn(B, int) -> Result<float, string>\n    matMul: fn(B, B, int, int, int) -> B\n}\nfn chain(result, next) = match result { Success { value } => next(value) Error { message } => Error { message: message } }\nfn onGpu(work) = {\n    handle static Tensor<Result<GpuBuffer<float>, string>> {\n        get b i => chain(b, fn(buffer) => gpuGet(buffer, i))\n        matMul a b rows inner cols => chain(a, fn(left) => chain(b, fn(right) => Success { value: gpuMatMul(left, right, rows, inner, cols) } ?: toGpu([])))\n    }\n    work()\n}\nfn main() = {\n    let ones = toGpu([1.0, 1.0, 1.0, 1.0])\n    onGpu(fn() => perform Tensor.get(perform Tensor.matMul(ones, ones, 2, 2, 2), 0))\n}\n";
+    const GPU_ARMS_WITH_RESULT_FALLBACKS: &str = "static effect Tensor<B> {\n    get: fn(B, int) -> Result<float, string>\n    matMul: fn(B, B, int, int, int) -> B\n}\nfn chain(result, next) = match result { Success { value } => next(value) Error { message: error } => Error { message: error } }\nfn onGpu(work) = {\n    handle static Tensor<Result<GpuBuffer<float>, string>> {\n        get b i => chain(b, fn(buffer) => gpuGet(buffer, i))\n        matMul a b rows inner cols => chain(a, fn(left) => chain(b, fn(right) => Success { value: gpuMatMul(left, right, rows, inner, cols) } ?: toGpu([])))\n    }\n    work()\n}\nfn main() = {\n    let ones = toGpu([1.0, 1.0, 1.0, 1.0])\n    onGpu(fn() => perform Tensor.get(perform Tensor.matMul(ones, ones, 2, 2, 2), 0))\n}\n";
 
     /// [PATTERN-RESULT-DEFAULT] The outer Success carries the complete matrix
     /// Result, including its Error. The pure default control still constrains
@@ -418,7 +394,7 @@ mod tests {
         );
     }
 
-    const GENERIC_MODEL_OVER_A_TENSOR_EFFECT: &str = "static effect Tensor<B> {\n    build: fn(int, fn(int) -> float) -> B\n    zipWith: fn(B, B, fn(float, float) -> float) -> B\n}\ntype Acts<B> = { f: B }\nfn chain(result, next) = match result { Success { value } => next(value) Error { message } => Error { message: message } }\nfn onGpu(work) = {\n    handle static Tensor<Result<GpuBuffer<float>, string>> {\n        build n f => chain(toGpu(range(0, n)), fn(indices) => gpuMap(indices, f))\n        zipWith a b f => chain(a, fn(left) => chain(b, fn(right) => gpuZipWith(left, right, f)))\n    }\n    work()\n}\nfn blockLike(dy, acts) = perform Tensor.zipWith(dy, acts.f, fn(g, x) => g)\nfn main() = onGpu(fn() => {\n    let ones = perform Tensor.build(4, fn(i) => 1.0)\n    blockLike(ones, Acts { f: ones })\n})\n";
+    const GENERIC_MODEL_OVER_A_TENSOR_EFFECT: &str = "static effect Tensor<B> {\n    build: fn(int, fn(int) -> float) -> B\n    zipWith: fn(B, B, fn(float, float) -> float) -> B\n}\ntype Acts<B> = { f: B }\nfn chain(result, next) = match result { Success { value } => next(value) Error { message: error } => Error { message: error } }\nfn textError(result) = match result { Success { value } => Success { value: value } Error { message: error } => Error { message: toString(error) } }\nfn onGpu(work) = {\n    handle static Tensor<Result<GpuBuffer<float>, string>> {\n        build n f => chain(toGpu(range(0, n)), fn(indices) => textError(gpuMap(indices, f)))\n        zipWith a b f => chain(a, fn(left) => chain(b, fn(right) => textError(gpuZipWith(left, right, f))))\n    }\n    work()\n}\nfn blockLike(dy, acts) = perform Tensor.zipWith(dy, acts.f, fn(g, x) => g)\nfn main() = {\n    handle GpuBackend { fail fault => print(fault) }\n    let _ = onGpu(fn() => {\n        let ones = perform Tensor.build(4, fn(i) => 1.0)\n        blockLike(ones, Acts { f: ones })\n    })\n}\n";
 
     /// A static operation's declared callback type is part of the contract the
     /// model was checked against. The residual must keep it: a kernel written

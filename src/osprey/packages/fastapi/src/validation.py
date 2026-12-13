@@ -32,7 +32,7 @@ def invalid(location, kind, message, input, context):
                                 return f"[{len(errors)}] [{issue.kind}] [{expected}]"
                             case M.NoContext():
                                 return f"[{len(errors)}] [{issue.kind}]"
-                    case Error():
+                    case Error:
                         return "none"
 
     print(shown())
@@ -114,7 +114,7 @@ def required(location, result):
                 match listGet(errors, 0):
                     case Success(value=issue):
                         return f"{issue.kind}: {issue.message}"
-                    case Error():
+                    case Error:
                         return "none"
 
     print(f"[{kind(Success(value='hi'))}] [{kind(Error(message='Field required'))}] [{kind(Error(message='bad escape'))}]")
@@ -171,7 +171,7 @@ def choice(location, result, allowed):
                                 return f"{issue.kind}"
                             case M.NoContext():
                                 return f"{issue.kind}"
-                    case Error():
+                    case Error:
                         return "none"
 
     print(f"[{kind(Success(value='asc'))}] [{kind(Success(value='up'))}]")
@@ -211,7 +211,7 @@ def whole_number(text):
 
 def decimal_number(text):
     match indexOf(text, "."):
-        case Error():
+        case Error:
             return parseInt(text)
         case Success(value=index):
             fraction = drop(drop(text, index), 1)
@@ -243,7 +243,7 @@ def integer(location, result, minimum, maximum):
                 match listGet(errors, 0):
                     case Success(value=issue):
                         return f"{issue.kind}: {issue.message}"
-                    case Error():
+                    case Error:
                         return "none"
 
     print(f"[{kind(Success(value='10'))}] [{kind(Success(value='1_0'))}] [{kind(Success(value='200'))}] [{kind(Success(value='x'))}]")
@@ -259,7 +259,7 @@ def integer(location, result, minimum, maximum):
             match whole_number(text):
                 case Success(value=number):
                     return bound(location, text, number, minimum, maximum)
-                case Error():
+                case Error:
                     return invalid(location, "int_parsing", "Input should be a valid integer, unable to parse string as an integer", text, M.NoContext())
 
 

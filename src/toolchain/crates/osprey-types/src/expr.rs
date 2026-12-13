@@ -94,10 +94,8 @@ impl Checker {
             Expr::Path(path) => self.lookup_ident_at(&path.to_string(), env, Some(e)),
             Expr::List(items, position) => {
                 let elem = self.ctx.fresh();
-                for it in items {
-                    let t = self.infer_expr(it, env);
-                    self.push_unify(&elem, &t);
-                }
+                let item_tys = items.iter().map(|it| self.infer_expr(it, env)).collect();
+                let elem = self.join_elements(elem, item_tys);
                 let list = Type::list(elem);
                 // Publish the literal's resolved type for the backend. An empty
                 // literal has no element to lower, so this is the only channel
@@ -164,10 +162,7 @@ impl Checker {
                 fields,
             } => self.infer_constructor(name, type_args, fields, env),
             Expr::Update { record, fields } => self.infer_update(record, fields, env),
-            Expr::Spawn(inner) => {
-                let t = self.infer_expr(inner, env);
-                Type::con(names::FIBER, vec![t])
-            }
+            Expr::Spawn { body, deadline } => self.infer_spawn(body, deadline.as_deref(), env),
             Expr::Await(inner) => self.infer_unwrap_con(inner, names::FIBER, env),
             Expr::Recv(channel) => self.infer_recv(channel, env),
             Expr::Send { channel, value } => self.infer_send(channel, value, env),
@@ -257,6 +252,7 @@ impl Checker {
         );
         self.push_assign(&element_ty, &value_ty);
         self.reject_result_channel(&value_ty, "handle the Result before sending");
+        self.reject_sent_capabilities(value, env);
         Type::unit()
     }
 
@@ -307,13 +303,30 @@ impl Checker {
     /// [TYPE-MAP-LITERAL], so every key must be a string.
     fn infer_map(&mut self, entries: &[osprey_ast::MapEntry], env: &TypeEnv) -> Type {
         let v = self.ctx.fresh();
+        let mut vals = Vec::with_capacity(entries.len());
         for entry in entries {
             let kt = self.infer_expr(&entry.key, env);
             let vt = self.infer_expr(&entry.value, env);
-            self.push_unify(&Type::string(), &kt);
-            self.push_unify(&v, &vt);
+            self.require_string_key(&entry.key, &kt);
+            vals.push(vt);
         }
+        let v = self.join_elements(v, vals);
         Type::map(Type::string(), v)
+    }
+
+    /// A map literal's keys are strings, as its builder stores them; any
+    /// other key is reported with its type.
+    fn require_string_key(&mut self, key: &Expr, ty: &Type) {
+        if crate::unify::unify(&mut self.ctx, &Type::string(), ty).is_err() {
+            let found = self.ctx.apply(ty);
+            let pos = crate::capability_escape::first_position(key).or(self.expr_position);
+            self.errors.push(
+                TypeError::new(format!(
+                    "This map literal key is `{found}`, but map literal keys must be strings. Write the key as a string, or build the map with `mapSet`."
+                ))
+                .with_pos(pos),
+            );
+        }
     }
 
     /// Infer an anonymous object literal as an unnamed record of its fields.
@@ -335,6 +348,20 @@ impl Checker {
         let elem = self.ctx.fresh();
         self.push_unify(&t, &Type::con(con, vec![elem.clone()]));
         elem
+    }
+
+    fn infer_spawn(&mut self, body: &Expr, deadline: Option<&Expr>, env: &TypeEnv) -> Type {
+        if let Some(budget) = deadline {
+            let budget_type = self.infer_expr(budget, env);
+            self.push_unify(&Type::int(), &budget_type);
+        }
+        // A spawned body runs on another fiber, so no arm's continuation is
+        // live in it: `resume` is second-class [EFFECTS-CONTINUATION-OWNERSHIP].
+        let outer_resume = std::mem::take(&mut self.resume_ctx);
+        let answer = self.infer_expr(body, env);
+        self.resume_ctx = outer_resume;
+        self.reject_spawned_capabilities(body, env);
+        Type::fiber(answer, deadline.is_some())
     }
 }
 

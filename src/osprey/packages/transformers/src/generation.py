@@ -52,7 +52,11 @@ def generate(next_logits, tokens, processors, stoppers, sampler, max_new_tokens)
     def show():
         print(f"[{toString(unwrap_or(Generation.generate(constant, [7], [], [StoppingCriteria.MaxLengthCriteria(2)], Math.argmax, 5), []))}] [{describe(Generation.generate(empty, [7], [], [], Math.argmax, 1))}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     """
     if max_new_tokens < 0:
@@ -107,7 +111,7 @@ def select(next_logits, tokens, processors, stoppers, sampler, remaining, number
                     return advance(next_logits, listAppend(tokens, chosen), processors, stoppers, sampler, remaining, number)
                 else:
                     return Error(message=f"generate: step {number}: invalid sampled token")
-            case Error():
+            case Error:
                 return Error(message=f"generate: step {number}: invalid sampled token")
 
 

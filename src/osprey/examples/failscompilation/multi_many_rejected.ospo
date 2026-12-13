@@ -1,0 +1,22 @@
+// [MULTI-DEFERRED] Multishot is a non-goal: `control many` and `replayable`
+// are rejected, naming the operation. Bare `control` and `control once` stay
+// valid, so only the two deferred operations fail.
+effect Choice {
+    control many pick: fn(int) -> int
+    replayable count: fn() -> int
+    control step: fn(int) -> int
+    control once take: fn() -> int
+}
+
+fn main() = {
+    let answer = {
+        handle Choice {
+            pick option => resume(option)
+            count => 1
+            step n => resume(n)
+            take => resume(2)
+        }
+        perform Choice.step(perform Choice.take())
+    }
+    print("${answer}")
+}

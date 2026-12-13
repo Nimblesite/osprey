@@ -22,7 +22,7 @@ sentinel = (0 - 99)
 print "=== recovering handler: resume every step, drive to completion ==="
 mut counter = 0
 recovered =
-    exactArithmetic (\() =>
+    tried = try
         handle Step
             run x =>
                 stepNo = counter + 1 
@@ -30,12 +30,13 @@ recovered =
                 v = resume ((x * 10) )
                 print ("audit[recover]: step " + toString stepNo + " (input " + toString x + ") settled, downstream=" + toString v)
                 v
-        pipeline ())
+        pipeline ()
+    tried ?: 0
 // Returning at step 2 aborts the suspended computation.
 print ("recovered result=" + toString recovered + "\n=== stopping handler: step 2 stops the pipeline, then step 1 handler finishes ===")
 mut counter2 = 0
 aborted =
-    exactArithmetic (\() =>
+    tried = try
         handle Step
             run x =>
                 stepNo = counter2 + 1 
@@ -49,7 +50,8 @@ aborted =
                         v = resume ((x * 10) )
                         print ("audit[abort-run]: step " + toString stepNo + " (input " + toString x + ") settled, downstream=" + toString v)
                         v
-        pipeline ())
+        pipeline ()
+    tried ?: 0
 print ("aborted result=" + toString aborted)
 
 (** A BRANCH of a resuming arm that returns without resuming abandons the
@@ -78,13 +80,14 @@ mixedPipeline () =
     "unreached ${scaled} ${stopped}"
 
 stoppedAnswer =
-    exactArithmetic (\() =>
+    triedStopped = try
         handle Mixed
             scale x => resume ((x * 2) )
             stop => match true
                 true => "stopped"
                 false => resume 0
-        mixedPipeline ())
+        mixedPipeline ()
+    triedStopped ?: ""
 
 print "mixed answer: ${stoppedAnswer}"
 
@@ -165,7 +168,7 @@ print "rethrow: ${caught 5}, ${caught 1}, ${looseCaught 7}, ${looseCaught 2}"
 effect Quit
     control quit : int => Unit
 
-fail<T> : int -> T ! Quit
+fail<T> : int -> T ! [Quit, div]
 fail (code) =
     perform Quit.quit code
     fail code
@@ -178,12 +181,43 @@ halting (code) =
 
 print "discarded abort: ${halting 7}"
 
+(** `never` fits every slot without deciding it: an abort in one argument
+    leaves the others to choose the type, so `satAdd`, `max`, a generic call,
+    a match and a list element all still take `int` or `string`.
+    [TYPE-NEVER-BOTTOM] [MULTI-DECL-ABORT-RESULT] *)
+effect Refuse
+    control abort refuse : string => never
+
+firstSum n = satAdd (perform Refuse.refuse "sum ${n}") n
+lastMax n = max n (perform Refuse.refuse "max ${n}")
+keepSecond _dropped kept = kept
+named n = keepSecond (perform Refuse.refuse "name ${n}") "kept ${n}"
+guarded n = match n > 0
+    true => "positive ${n}"
+    false => perform Refuse.refuse "negative ${n}"
+listed n = [n, perform Refuse.refuse "list ${n}"]
+refuseAs<T> : string -> T ! Refuse
+refuseAs why = perform Refuse.refuse why
+pinned n = refuseAs<string> "pinned ${n}"
+inferred : int -> int ! Refuse
+inferred n = match n > 0
+    true => n
+    false => refuseAs "inferred ${n}"
+refused work =
+    handle Refuse
+        refuse why => "refused ${why}"
+    "value ${work ()}"
+
+bottoms = [refused (\() => firstSum 3), refused (\() => lastMax 4), refused (\() => named 5), refused (\() => guarded 6), refused (\() => guarded (0 - 1)), refused (\() => toString (listed 7)), refused (\() => pinned 8), refused (\() => toString (inferred 9)), refused (\() => toString (inferred (0 - 2)))]
+print "bottoms: ${toString bottoms}"
+
 // Verify both continuation policies and their exact operation counts.
 
-test "resuming completes while returning aborts the pipeline" (\() => exactArithmetic ((\() => checkAll "abort versus resume state" [
+test "resuming completes while returning aborts the pipeline" (\() => checkAll "abort versus resume state" [
     structuralEquals [recovered, counter, counter2] [60, 3, 2],
     aborted == sentinel,
     recovered != aborted,
     stoppedAnswer == "stopped",
-    halting 7 == "halted 7"
-])))
+    halting 7 == "halted 7",
+    structuralEquals bottoms ["refused sum 3", "refused max 4", "refused name 5", "value positive 6", "refused negative -1", "refused list 7", "refused pinned 8", "value 9", "refused inferred -2"]
+])

@@ -45,11 +45,11 @@ module Backends {
     /// Every operation as a GPU kernel or product; the arms forward the model's callbacks.
     export fn onGpu(work) = {
         handle static Tensor<GpuBuffer<float>> {
-            build n f => andThen(toGpu(range(0, n)), fn(xs) => gpuMap(xs, f))
+            build n f => andThen(toGpu(range(0, n)), fn(xs) => mapError(gpuMap(xs, f), fn(e) => toString(e)))
             get b i => gpuGet(b, i) ?: 0.0
             length b => gpuLength(b)
-            zipWith a b f => gpuZipWith(a, b, f)
-            reduce b seed f => gpuFold(b, seed, f)
+            zipWith a b f => mapError(gpuZipWith(a, b, f), fn(e) => toString(e))
+            reduce b seed f => mapError(gpuFold(b, seed, f), fn(e) => toString(e))
             matMul a b rows inner cols => gpuMatMul(a, b, rows, inner, cols)
             fromList xs => toGpu(xs)
             device => gpuDevice()
@@ -77,7 +77,7 @@ fn tensorFailed(message, fallback) = { check("tensor operation", "success", toSt
 /// [FAILURE-EXPLICIT] A failed tensor operation fails the case with its reason, answering `fallback`.
 fn settledAs(result, fallback, work) = match result {
     Success { value } => work(value)
-    Error { message } => tensorFailed(message, fallback)
+    Error { message: message } => tensorFailed(message, fallback)
 }
 /// [FAILURE-EXPLICIT] A failed tensor operation fails the predicate with its reason.
 fn tensorSatisfies(result, predicate) = settledAs(result, false, predicate)
@@ -261,9 +261,26 @@ fn declaredTypesCase() = checkAll("a kernel keeps the operation's declared eleme
     bothRender(declaredTypes, "6.0 18.0")
 ])
 
-test("the block over lists matches the reference pass", exactly(listsCase))
-test("the same block over GPU buffers matches the reference pass", exactly(gpuCase))
-test("both interpretations compute the same doubles", exactly(agreementSettled))
-test("an inferred instantiation selects the innermost region", exactly(inferenceCase))
-test("a static arm forwards the model's callback to its kernel", exactly(forwardedKernelCase))
-test("a kernel keeps the operation's declared element types inside a generic function", exactly(declaredTypesCase))
+fn runChecked(work) = {
+    handle GpuBackend {
+        fail fault => {
+            expectTrue(false)
+            print("${fault.operation}: ${fault.message}")
+            0
+        }
+    }
+    match try work() {
+        Success { value: _ } => 0
+        Error { message: _ } => {
+            expectTrue(false)
+            0
+        }
+    }
+}
+
+test("the block over lists matches the reference pass", fn() => runChecked(listsCase))
+test("the same block over GPU buffers matches the reference pass", fn() => runChecked(gpuCase))
+test("both interpretations compute the same doubles", fn() => runChecked(agreementSettled))
+testGpu("an inferred instantiation selects the innermost region", inferenceCase)
+testGpu("a static arm forwards the model's callback to its kernel", forwardedKernelCase)
+testGpu("a kernel keeps the operation's declared element types inside a generic function", declaredTypesCase)

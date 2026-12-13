@@ -3,7 +3,7 @@
 // proof kernel under `--memory=arc`.
 
 fn carried(outcome, step) = match outcome {
-  Error { _ } => 0
+  Error { message: _ } => 0
   Success { value } => step(value)
 }
 
@@ -16,7 +16,7 @@ fn tailSumList(xs, i, acc) =
   } else {
     match listGet(xs, i) {
       Success { value } => tailSumList(xs, wrapAdd(i, 1), wrapAdd(acc, value))
-      Error { _ } => acc
+      Error { message: _ } => acc
     }
   }
 
@@ -33,7 +33,7 @@ fn tailCarried(xs, i, acc) =
   } else {
     match listGet(xs, i) {
       Success { value } => carried(checkPos(value), fn(v) => tailCarried(xs, wrapAdd(i, 1), wrapAdd(acc, v)))
-      Error { _ } => acc
+      Error { message: _ } => acc
     }
   }
 

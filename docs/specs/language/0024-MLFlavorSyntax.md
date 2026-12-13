@@ -14,7 +14,7 @@ Native DSP source should preserve the grouping and precision of the published fo
 
 | Construct | Required behavior |
 | --- | --- |
-| Conditional expression | A chain of scalar cases can use `if … then … else if … else …`. Evaluate only the chosen branch and lower the expression to the existing Boolean match. |
+| Conditional expression | A chain of scalar cases uses `if … => … else if … => … else …` ([FLAVOR-ML-IF](#conditionals)). Evaluate only the chosen branch and lower the expression to the existing Boolean match. |
 | IEEE division | Provide infix notation for the existing `floatDiv` operation so a ratio can be read in operand order inside a larger equation. Preserve signed zero, infinity and NaN behavior and the distinct effect contract of checked division. |
 | Powers | Express exponentiation in infix form with documented associativity and precedence relative to unary minus. Preserve the numeric operation used by the source formula. |
 | Small constants | Accept decimal scientific notation such as `1e-9` and `1e-18`. Decimal-point and scientific notation for the same value must produce the same binary64 bits. |
@@ -64,7 +64,7 @@ answer = 42
 
 mut requests = 0
 counter = handler Counter
-    tick => requests := requests + 1
+    tick => requests := wrapAdd (requests, 1)
 total = counter run
 ```
 
@@ -76,7 +76,7 @@ effect handler arm; the handled computation remains ordinary client code.
 
 ## Functions and Currying
 
-`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows the shared [Arithmetic Effects](0037-ArithmeticEffects.md) contract; handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
+`[FLAVOR-ML-FN]` A signature precedes its binding. Function arrows associate to the right. Arithmetic follows [Arithmetic Effects](0037-ArithmeticEffects.md); `try e` handles sealed `Arith` and binds above `?:` and below every other binary operator (`try intDiv (a, b) ?: 0`), and indented `try` / `finally` blocks desugar to the sealed `Arith` handler with its `finally` clause ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean), [`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean), [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) `default_and_ml_try_finally_lower_identically`, and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `all_five_flavors_lower_try_identically`). Handler forms follow [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ```osprey-ml
 inc : int -> int
@@ -245,11 +245,11 @@ must be imported with an alias.
 ## External Functions
 
 `[FLAVOR-ML-EXTERN]` An external declaration names each parameter inside its
-own parentheses. The return type is optional.
+own parentheses. The return type is optional, and a trailing `![]` marks a terminating foreign call without `div` ([FFI-CALLBACKS](../compiler/0019-ForeignFunctionInterface.md#callbacks-and-effects-ffi-callbacks)).
 
 ```osprey-ml
 extern puts (text : string) -> int
-extern log (message : string)
+extern log (message : string) ![]
 ```
 
 This lowers to `Stmt::Extern`, including the written parameter names and order.
@@ -268,7 +268,7 @@ created = perform Db.add "buy milk"
 total = perform Db.count ()
 ```
 
-An effect declaration lowers to `Stmt::Effect`; a `perform` expression lowers to `Expr::Perform`. `resume value` (or `resume ()` for `Unit`) invokes a continuation in a control arm. Bare `resume`, including in tail position, denotes the owned continuation value; it is never an implicit invocation. Both follow [EFFECTS-CONTINUATION-OWNERSHIP](0017-AlgebraicEffects.md).
+An effect declaration lowers to `Stmt::Effect` (`control abort op : T => never` declares an abort operation); `perform` lowers to `Expr::Perform`. `resume value` (or `resume ()` for `Unit`) invokes a continuation directly inside its control arm; `resume` is second-class and cannot be captured, returned or stored ([Algebraic Effects](0017-AlgebraicEffects.md)).
 
 `[FLAVOR-ML-EFFECT-OP-NAME]` Operation names are their own namespace. Exactly
 three positions hold one, and each admits nothing else, so a word this flavor
@@ -295,8 +295,7 @@ An operation modifier is a modifier only when an operation name follows it: `abo
 `[FLAVOR-ML-EFFECT-SCOPE]` The ML forms of [EFFECTS-FINALIZATION], [EFFECTS-MASK]
 and [EFFECTS-INSTANCE](0017-AlgebraicEffects.md#scope-composition-and-instances)
 use layout. A handler takes at most one `finally => cleanup` clause beside its
-arms, with no parameter. `mask E` takes an indented body. `instance E` is an
-expression.
+arms, with no parameter, no control operations and no `div` (proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean), [`LossyCounterProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/LossyCounterProofs.lean), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `admissible_finalizer_never_suspends`). `mask E` takes an indented body. Handler instances exist only via `handle E as cap`, minting a fresh second-class, capture-closed capability typed `cap : instance E` (there is no free `instance E` expression; proved in [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean)).
 
 ```osprey-ml
 effect Log
@@ -306,28 +305,14 @@ answer =
     handle Log
         write m => print "outer ${m}"
         finally => print "closed"
-    handle Log
-        write m => print "inner ${m}"
+    handle Log as audit
+        write m => print "audit ${m}"
+    perform audit.write "a"
     mask Log
         perform Log.write "skipped"
 ```
 
-This prints `outer skipped`, then `closed`. A capability answers only its own
-handlers; the next example prints `audit a`, then `default b`:
-
-```osprey-ml
-effect Log
-    write : string => Unit
-
-audit = instance Log
-answer =
-    handle Log
-        write m => print "default ${m}"
-    handle audit
-        write m => print "audit ${m}"
-    perform audit.write "a"
-    perform Log.write "b"
-```
+This prints `audit a`, `outer skipped`, then `closed`.
 
 `[FLAVOR-ML-EFFECT-ANNOTATIONS]` ML uses the shared operation modifiers from [Algebraic Effects](0017-AlgebraicEffects.md). `static` precedes `effect`; operation modifiers precede the operation name. Layout and the `=>` payload arrow are unchanged.
 
@@ -336,7 +321,7 @@ static effect Parallel
     forEach : (int, int => Unit) => Unit
 
 effect Choice T
-    control many pick : List<T> => T
+    control pick : List<T> => T
 ```
 
 Both flavors preserve these contracts in the shared effect declaration ([FLAVOR-BOUNDARY](0023-LanguageFlavors.md#canonical-ast-boundary)).
@@ -390,7 +375,7 @@ declare function type parameters.
 
 ## Type Declarations
 
-`[FLAVOR-ML-TYPE]` A type may be a record, a manifest alias, or a union.
+`[FLAVOR-ML-TYPE]` A type may be a record, a manifest alias or a union.
 
 ```osprey-ml
 type Point =
@@ -417,19 +402,19 @@ field names shared with Default positional unions.
 
 ## Match
 
-`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms.
+`[FLAVOR-ML-MATCH]` A match has an indented list of `pattern => body` arms. A catch-all cannot match a `Error` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match); proved in [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `wildcard_reaching_failure_always_rejected`).
 
 ```osprey-ml
 label result =
     match result
         Success value => value
-        Error message => message
+        Error error => error.kind
 ```
 
 Patterns include `_`, literals, bindings, constructor patterns, rows, tuples and
 list patterns such as `[]`, `[one]`, and `[head, ...tail]`. A constructor's
 slots nest as its construction does: `Node (Node l _) Leaf` positionally, and
-`Error(message = Overflow by)` by field
+`Error(message = Fault f)` by field
 ([PATTERN-NESTED](0007-PatternMatching.md#nested-patterns--pattern-nested)).
 `A | B => body` is an or-pattern; a nested one in a juxtaposed slot takes parentheses, as in
 `Digit (0 | 1)` ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)).
@@ -445,7 +430,7 @@ disappear during parsing. They allow a constructor pattern in a clause head:
 
 ```osprey-ml
 size : Tree -> int
-size Leaf = Success(value = 0)
+size Leaf = 0
 size (Node left right) = 1 + size left + size right
 ```
 
@@ -554,7 +539,7 @@ and matched by juxtaposition:
 ```osprey-ml
 tree = Node Leaf Leaf
 depth : Tree -> int
-depth Leaf = Success(value = 0)
+depth Leaf = 0
 depth (Node left right) = 1 + depth left + depth right
 ```
 
@@ -563,8 +548,7 @@ only to positionally-declared payloads.
 
 ## Fibers and Channels
 
-`[FLAVOR-ML-SPAWN]` `spawn expression` or `spawn` followed by an indented block
-lowers to `Expr::Spawn`.
+`[FLAVOR-ML-SPAWN]` `spawn expression`, `spawn (deadline: ms) expression` (for `div` bodies), or `spawn` followed by an indented block lowers to `Expr::Spawn`. No control operation crosses `spawn`; faulting bodies handle `Arith` inside (`spawn try work 1`, [ERR-FIBER](0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)).
 
 `[FLAVOR-ML-CONCURRENCY]` The remaining forms are `await fiber`, bare or
 valued `yield`, `send channel value`, and `recv channel`. Compound operands are
@@ -594,7 +578,7 @@ callback, as in the Default flavor
 `use p <- f (a, b)` is `f (a, b, \p => <rest>)`, `use p <- f (a)` is
 `f (a, \p => <rest>)` and `use <- f ()` is `f (\() => <rest>)`. Two binders,
 `use p, q <- f (a)`, make the uncurried callback `\(p, q) =>`. The `<` and `-` of
-`<-` must touch.
+`<-` must touch (Default/ML lowering parity proved in [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) `default_and_ml_use_lower_identically`).
 
 ```osprey-ml
 total (a, b) =
@@ -615,8 +599,9 @@ total (a, b) =
 | `namespace`, `module`, `state`, `signature`, `import` | shared project AST nodes |
 | `extern f (x : T) -> U` | `Stmt::Extern` |
 | `type`, inline unions | `Stmt::Type` and `TypeVariant` |
+| `try e`, `r ?: d` | sealed `Arith` handler, lazy `Error { message: _ }` match |
 | `match` and equational clauses | `Expr::Match` |
 | `if c => a else b`, `else if`, multi-way `if` | Boolean `Expr::Match` |
 | uppercase record head / lowercase update head | `Expr::TypeConstructor` / `Expr::Update` |
-| `effect`, `perform`, `handler`, `handle`, `resume` | shared effect semantics and lowering |
+| `effect`, `perform`, `handler`, `handle E as cap`, `resume` | shared effect semantics and lowering |
 | `spawn`, `await`, `yield`, `send`, `recv` | shared concurrency AST nodes |

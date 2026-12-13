@@ -353,6 +353,7 @@ int pthread_cond_broadcast(int *condition);
 int pthread_cond_wait(int *condition, int *mutex);
 int pthread_cond_timedwait(int *condition, int *mutex, const void *deadline);
 int pthread_mutex_lock(int *mutex);
+int pthread_mutex_trylock(int *mutex);
 int pthread_mutex_unlock(int *mutex);
 int sched_yield(void);
 int nanosleep(const void *span, void *left);
@@ -360,12 +361,15 @@ int nanosleep(const void *span, void *left);
 // A condition can be signalled, but nobody else exists to signal it: a bounded
 // wait times out with the lock still held, and an unbounded one stops the path.
 static void one_thread_waits_time_out_or_stop(void) {
-  enum { MOCK_ETIMEDOUT = 110 };
+  enum { MOCK_ETIMEDOUT = 110, MOCK_EBUSY = 16 };
   int condition = 7, mutex = 0;
   long deadline[2] = {1, 0};
   hunt_reset();
   hunt_check(pthread_cond_init(&condition, NULL) == 0 && condition == 0, "cond init");
   hunt_check(pthread_cond_signal(&condition) == 0 && pthread_cond_broadcast(&condition) == 0, "signals wake nobody");
+  hunt_check(pthread_mutex_trylock(&mutex) == 0 && mutex == 1, "a free lock is tried and taken");
+  hunt_check(pthread_mutex_trylock(&mutex) == MOCK_EBUSY && mutex == 1, "a held lock is busy and stays held once");
+  hunt_check(pthread_mutex_unlock(&mutex) == 0 && mutex == 0, "the tried lock is balanced");
   hunt_check(pthread_mutex_lock(&mutex) == 0 && mutex == 1, "the lock is taken");
   hunt_check(pthread_cond_timedwait(&condition, &mutex, deadline) == MOCK_ETIMEDOUT && mutex == 1, "a bounded wait times out holding the lock");
   hunt_check(pthread_mutex_unlock(&mutex) == 0 && mutex == 0, "the lock is balanced");
@@ -385,8 +389,19 @@ static void check_initial_int(const char *bytes, size_t length) {
   hunt_queue_bytes(bytes, length);
   hunt_queue_range((int)length);
   char *line = osp_input();
-  char *ordinary = malloc(length + 1);
-  memcpy(ordinary, line, length + 1);
+  if (length == 0) {
+    hunt_check(line == NULL, "empty EOF stdin returns NULL (None)");
+    return;
+  }
+  hunt_check(line != NULL, "non-empty stdin allocates its initial line");
+  if (line == NULL) {
+    return;
+  }
+  size_t line_len = 0;
+  while (line_len < length && bytes[line_len] != '\n') line_len++;
+  char *ordinary = malloc(line_len + 1);
+  memcpy(ordinary, line, line_len);
+  ordinary[line_len] = '\0';
   int64_t want = 0, got = 0;
   int expected = osp_parse_int_cstr(ordinary, &want);
   int actual = (int)osp_parse_int_cstr(line, &got);
@@ -396,7 +411,7 @@ static void check_initial_int(const char *bytes, size_t length) {
 }
 
 static void initial_input_parsing_matches_every_strict_boundary(void) {
-  static const char *cases[] = {"0", "-0", "+42", "00000000000000000000000042", "9223372036854775807", "-9223372036854775808", "", "+", "-", " 1", "1 ", "12x", "9223372036854775808", "-9223372036854775809", "9999999999999999999999999"};
+  static const char *cases[] = {"0", "-0", "+42", "00000000000000000000000042", "9223372036854775807", "-9223372036854775808", "", "\n", "+", "-", " 1", "1 ", "12x", "9223372036854775808", "-9223372036854775809", "9999999999999999999999999"};
   for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) check_initial_int(cases[i], strlen(cases[i]));
   check_initial_int("1\0x", 3);
 }

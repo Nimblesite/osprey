@@ -20,6 +20,18 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &mut CallableEnv,
     ) -> Changes {
+        if !has_assignment_or_send(expression) {
+            return Changes::new();
+        }
+        self.flow_expression(expression, scope, env)
+    }
+
+    fn flow_expression(
+        &self,
+        expression: &Expr,
+        scope: &[String],
+        env: &mut CallableEnv,
+    ) -> Changes {
         match expression {
             Expr::Block {
                 statements, value, ..
@@ -38,10 +50,7 @@ impl Analyzer<'_> {
     ) -> Changes {
         let mut changes = Changes::new();
         for child in executed_children(expression) {
-            merge_changes(
-                &mut changes,
-                self.flow_callable_assignments(child, scope, env),
-            );
+            merge_changes(&mut changes, self.flow_expression(child, scope, env));
         }
         changes
     }
@@ -56,7 +65,7 @@ impl Analyzer<'_> {
         let mut local = env.clone();
         let (mut writes, names) = self.assignment_declarations(statements, scope, &mut local);
         if let Some(value) = value {
-            let changes = self.flow_callable_assignments(value, scope, &mut local);
+            let changes = self.flow_expression(value, scope, &mut local);
             merge_changes(&mut writes, visible_changes(changes, &names));
         }
         env.values.merge(writes.clone());
@@ -88,12 +97,14 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &mut CallableEnv,
     ) -> Changes {
-        match statement {
+        let changes = match statement {
             Stmt::Let { name, value, .. } => self.assignment_binding(name, value, scope, env),
             Stmt::Assignment { name, value, .. } => self.assignment_write(name, value, scope, env),
-            Stmt::Expr { value, .. } => self.flow_callable_assignments(value, scope, env),
+            Stmt::Expr { value, .. } => self.flow_expression(value, scope, env),
             _ => Changes::new(),
-        }
+        };
+        self.mark_knotted_cell(statement, env);
+        changes
     }
 
     fn assignment_binding(
@@ -103,7 +114,7 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &mut CallableEnv,
     ) -> Changes {
-        let changes = self.flow_callable_assignments(value, scope, env);
+        let changes = self.flow_expression(value, scope, env);
         self.rebind_value(name, value, scope, env);
         let _ = env.shadowed.insert(name.to_owned());
         changes
@@ -116,7 +127,7 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &mut CallableEnv,
     ) -> Changes {
-        let mut changes = self.flow_callable_assignments(value, scope, env);
+        let mut changes = self.flow_expression(value, scope, env);
         let incoming = self
             .value(value, scope, env)
             .unwrap_or_else(Value::unknown_value);
@@ -139,11 +150,8 @@ impl Analyzer<'_> {
         env: &mut CallableEnv,
     ) -> Changes {
         self.channel_payload_assignment(channel, value, scope, env);
-        let mut changes = self.flow_callable_assignments(channel, scope, env);
-        merge_changes(
-            &mut changes,
-            self.flow_callable_assignments(value, scope, env),
-        );
+        let mut changes = self.flow_expression(channel, scope, env);
+        merge_changes(&mut changes, self.flow_expression(value, scope, env));
         changes
     }
 
@@ -199,4 +207,32 @@ fn executed_child<'a>(parent: &'a Expr, child: &'a Expr) -> &'a Expr {
 fn visible_changes(mut changes: Changes, declared: &BTreeSet<String>) -> Changes {
     changes.retain(|name, _| !declared.contains(name));
     changes
+}
+
+fn has_assignment_or_send(expression: &Expr) -> bool {
+    match expression {
+        Expr::Send { .. } => true,
+        Expr::Lambda { .. } => false,
+        Expr::Block {
+            statements, value, ..
+        } => {
+            statements.iter().any(statement_has_assignment_or_send)
+                || value.as_deref().is_some_and(has_assignment_or_send)
+        }
+        _ => {
+            let mut found = false;
+            walk_children(expression, |child| {
+                found = found || has_assignment_or_send(executed_child(expression, child));
+            });
+            found
+        }
+    }
+}
+
+fn statement_has_assignment_or_send(statement: &Stmt) -> bool {
+    match statement {
+        Stmt::Assignment { .. } => true,
+        Stmt::Let { value, .. } | Stmt::Expr { value, .. } => has_assignment_or_send(value),
+        _ => false,
+    }
 }

@@ -1,6 +1,10 @@
 // osprey: flavor=ml
 // [GPU-KERNEL-EXTRACT]: gpuFilter rejects an unhandled Result verdict.
 main () =
+    handle GpuBackend
+        fail _ => 0
     match toGpu [1, 2]
-        Success buffer => gpuFilter (buffer, \v => checkedMul (v, 2))
-        Error message => Error (message = message)
+        Success buffer =>
+            _ = gpuFilter (buffer, \v => checkedMul (v, 2))
+            0
+        Error _ => 0

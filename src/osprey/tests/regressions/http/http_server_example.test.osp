@@ -20,30 +20,38 @@ fn jsonResponse(status, body) = HttpResponse {
 /// or -1 if the client never did. A refused slot stays an `Error` each reader reports.
 let goneAfter = Channel(1)
 
-/// Waits in 10 ms steps until the client of this request hangs up, for 5 s at most.
-fn waitGone(waits) = match httpClientGone() {
-    1 => waits
-    _ => match waits {
-        500 => -1
-        _ => {
+/// Waits in 10 ms steps until the client of this request hangs up, for 5 s at most,
+/// and answers how many waits passed. It counts down from 500, so the C callback
+/// provably ends.
+fn waitGone(left) = match httpClientGone() {
+    1 => wrapSub(500, left)
+    _ => match left > 0 {
+        true => {
             sleep(10)
-            waitGone(satAdd(waits, 1))
+            waitGone(wrapSub(left, 1))
         }
+        false => -1
     }
 }
 
-/// The slow route: reports through `goneAfter` when its client left.
+/// The slow route: reports through `goneAfter` when its client left. The send
+/// gives up after 1 s, so the callback cannot block on a full channel.
 fn slowRoute() = {
     match goneAfter {
-        Success { value } => send(value, waitGone(0))
-        Error { message } => check("setup refused", "none", message)
+        Success { value } => {
+            let waits = waitGone(500)
+            let report = select { send(value, waits) => "sent" timeout(1000) => "full" }
+            check("gone report sent", "sent", report)
+        }
+        Error { message: message } => check("setup refused", "none", message)
     }
     jsonResponse(200, "{\"late\": true}")
 }
 
-// Test HTTP server creation
-print("Creating HTTP server on port 18080...")
-let serverId = (httpCreateServer(18080, "127.0.0.1") ?: -1)
+/// Test HTTP server creation
+let port = testPort(0)
+print("Creating HTTP server on loopback...")
+let serverId = (httpCreateServer(port, "127.0.0.1") ?: -1)
 print("Server created with ID: ${serverId}")
 
 fn notFoundBody() = "{\"error\": \"Not found\"}"
@@ -77,7 +85,7 @@ fn handleHttpRequest(method, path, _headers: string, _body: string) = match meth
 // Start the server listening with our comprehensive handler
 print("Starting server listener with callback handler...")
 let listenResult = (httpListen(serverId, handleHttpRequest) ?: -1)
-print("Server listening on http://127.0.0.1:18080")
+print("Server listening on loopback")
 
 /// Issues one `method` request for `path`, printing the request line and its
 /// status line in the order the golden records them.
@@ -96,7 +104,7 @@ fn request(client, method, path, payload) = {
 
 // Create HTTP client to connect to OUR Osprey server
 print("Creating HTTP client...")
-let clientId = (httpCreateClient("http://127.0.0.1:18080", 5000) ?: -1)
+let clientId = (httpCreateClient("http://127.0.0.1:${port}", 5000) ?: -1)
 // Test HTTP methods against our REAL Osprey server
 print("Client created with ID: ${clientId}\n=== Testing HTTP Methods ===")
 
@@ -111,14 +119,14 @@ let deleteResult = request(clientId, "DELETE", "/api/users/1", "")
 // A client that gives up after 300 ms: the handler notices it left, and the
 // listener serves the next request.
 print("=== Testing Client Gone ===")
-let impatient = (httpCreateClient("http://127.0.0.1:18080", 300) ?: -1)
+let impatient = (httpCreateClient("http://127.0.0.1:${port}", 300) ?: -1)
 let slowResult = match httpGet(impatient, "/slow", "") {
     Success { value } => value
-    Error => -2
+    Error { message: _ } => -2
 }
 let waited = match goneAfter {
     Success { value } => recv(value)
-    Error { message } => {
+    Error { message: message } => {
         check("setup refused", "none", message)
         -1
     }

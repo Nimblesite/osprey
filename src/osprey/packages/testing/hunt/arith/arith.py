@@ -16,9 +16,17 @@ def run(name, work):
             return print(f"{name}: {message}")
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def main():
-    a = unwrap_or(parseInt(input()), 0)
-    b = unwrap_or(parseInt(input()), 0)
+    a = unwrap_or(parseInt(read_line()), 0)
+    b = unwrap_or(parseInt(read_line()), 0)
     run("div", lambda: print(a // b))
     run("rem", lambda: print(a % b))
     run("fdiv", lambda: print(a / b))

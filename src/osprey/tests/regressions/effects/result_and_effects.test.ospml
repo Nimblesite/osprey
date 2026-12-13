@@ -12,32 +12,27 @@ effect Rescue
 
 RESCUED_DEFAULT = 100
 
+faultLabel error = match error.kind
+    Overflow => "integer overflow"
+    DivideByZero => "division by zero"
+    RemainderByZero => "remainder by zero"
+
 (** Bridge arithmetic requests to the application's existing Rescue capability. *)
-arithmeticRescue work =
-    handle Arith
-        overflow _ _ _ _ => perform Rescue.onErr "integer overflow"
-        remainderByZero _ => perform Rescue.onErr "division by zero"
-    work ()
+arithmeticRescue work = match try work ()
+    Success value => value
+    Error error => perform Rescue.onErr (faultLabel error)
 
 divRescue (a, b) = arithmeticRescue (\() => intDiv (a, b))
 modRescue (a, b) = arithmeticRescue (\() => a % b)
 
-integerDefault (value, work) =
-    handle Arith
-        remainderByZero _ => value
-    work ()
+integerDefault (value, work) = try work () ?: value
 
-floatDefault work =
-    handle Arith
-        divideByZero op lhs =>
-            checkAll "float fault payload" [op == "/", lhs == 10.0]
-            -1.0
-    work ()
+floatDefault work = try work () ?: -1.0
 
-(** checkedAdd is overflow-checked: MAX_INT + 1 => Error(integer overflow). *)
+(** checkedAdd is overflow-checked: MAX_INT + 1 => Error({ kind: Overflow }). *)
 addRescue (a, b) = match checkedAdd a b
     Success value => value
-    Error message => perform Rescue.onErr message
+    Error error => perform Rescue.onErr (faultLabel error)
 
 (** The cell at `index` of the list stored under `key`, or the 99 fallback. *)
 cellAt (listsBy, key, index) = listGet (mapGet listsBy key ?: [99]) index ?: 99
@@ -76,13 +71,14 @@ print "=== Result -> effect rescue pipeline ==="
     substituted at the perform site because this region contains no `resume`. *)
 mut rescues = 0
 total =
-    exactArithmetic (\() =>
+    tried = try
         handle Rescue
             onErr message =>
                 rescues := rescues + 1 
                 print "  RESCUE #${toString rescues}: original error \"${message}\" -> using ${toString RESCUED_DEFAULT}"
                 RESCUED_DEFAULT
-        pipeline ())
+        pipeline ()
+    tried ?: 0
 
 print "rescued ${toString rescues} failing step(s); healthy + rescued total = ${toString total}"
 
@@ -102,15 +98,15 @@ resultAndEffectsCase () =
     grownMap = policyMap |> mapSet "zero" (recoveredValues 0)
     bareSuccess = match checkedSub (2, 1)
         Success value => value
-        Error => 0
+        Error _ => 0
     bareError = match checkedAdd (9223372036854775807, 1)
         Success => 7
-        Error => 9
+        Error _ => 9
     boundResult = match checkedSub (2, 1)
-        Error => 0
+        Error _ => 0
         whole => match whole
             Success value => value
-            Error => 0
+            Error _ => 0
 
     checkAll "Result and effect pipeline state" [
         answersHold (\(value) => value, [bareSuccess, bareError, boundResult, rescues, total, localOk, localBad], [1, 9, 1, 3, 430, 1, ((0 - 1) )]),
@@ -118,7 +114,7 @@ resultAndEffectsCase () =
         answersHold (\(work) => integerDefault (-1, work), [\() => intDiv (20, 4), \() => intDiv (20, 0), \() => 17 % 5, \() => 17 % 0], [5, ((0 - 1) ), 2, ((0 - 1) )]),
         (checkedAdd 100 23 ?: 0) == 123,
         (checkedAdd 9223372036854775807 1 ?: 77) == 77,
-        answersHold (\(shown) => shown, [toString (intDiv 20 4), toString (integerDefault (-1, \() => intDiv 20 0)), toString (checkedAdd 9223372036854775807 1)], ["5", "-1", "Error(integer overflow)"]),
+        answersHold (\(shown) => shown, [toString (intDiv 20 4), toString (integerDefault (-1, \() => intDiv 20 0)), toString (checkedAdd 9223372036854775807 1)], ["5", "-1", "Error({ kind: Overflow })"]),
     ]
 
     checkAll "each Rescue policy replaces only failing collection elements" [
@@ -140,4 +136,4 @@ resultAndEffectsCase () =
         listLength (mapValues grownMap) == 4
     ]
 
-test "fallible arithmetic is recovered without masking healthy results" (exactly resultAndEffectsCase)
+testTrying ("fallible arithmetic is recovered without masking healthy results", resultAndEffectsCase)

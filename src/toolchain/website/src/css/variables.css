@@ -1,5 +1,5 @@
 /* ============================================================================
-   Osprey design tokens — Material-3 dark theme (authoritative: docs/designs/*).
+   Osprey design tokens — Material-3 dark theme (authoritative: docs/designs/website/).
    One source of truth for colour, type, spacing, radius. Dark-only by design.
    ============================================================================ */
 :root {
@@ -19,6 +19,7 @@
   /* ---- Accents ---- */
   --primary: #bdeeff;
   --primary-container: #77d7f4;
+  --nav-active: color-mix(in srgb, var(--primary-container) 12%, transparent);
   --on-primary: #003642;
   --on-primary-container: #005d70;
   --secondary: #bbc5ec;

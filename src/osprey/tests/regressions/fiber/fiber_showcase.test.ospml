@@ -33,37 +33,27 @@ runJob j = j.id * j.weight
 
 print "=== Fiber Showcase ==="
 
-f1 = exactArithmetic (\() =>
-    spawn (simpleTask 1))
-f2 = exactArithmetic (\() =>
-    spawn (simpleTask 2))
-f3 = exactArithmetic (\() =>
-    spawn (simpleTask 3))
-f4 = exactArithmetic (\() =>
-    spawn (simpleTask 4))
+f1 = spawn (try simpleTask 1 ?: 0)
+f2 = spawn (try simpleTask 2 ?: 0)
+f3 = spawn (try simpleTask 3 ?: 0)
+f4 = spawn (try simpleTask 4 ?: 0)
 print "ids ${f1} ${f2} ${f3} ${f4}\nawait f3 = ${await f3}\nawait f1 = ${await f1}\nawait f4 = ${await f4}\nawait f2 = ${await f2}"
 
-m1 = exactArithmetic (\() =>
-    spawn (mapPhase 10))
-m2 = exactArithmetic (\() =>
-    spawn (mapPhase 20))
-m3 = exactArithmetic (\() =>
-    spawn (mapPhase 30))
-mappedTotal = exactArithmetic (\() =>
-    await m1 + await m2 + await m3) 
+m1 = spawn (try mapPhase 10 ?: 0)
+m2 = spawn (try mapPhase 20 ?: 0)
+m3 = spawn (try mapPhase 30 ?: 0)
+mappedTotal = try (await m1 + await m2 + await m3) ?: 0
 print "map-reduce total = ${mappedTotal}"
 
 auth = spawn (authService 123)
-inv  = exactArithmetic (\() =>
-    spawn (inventoryService 456))
-pay  = exactArithmetic (\() =>
-    spawn (paymentService 1000))
+inv  = spawn (try inventoryService 456 ?: 0)
+pay  = spawn (try paymentService 1000 ?: 0)
 print "auth=${await auth} inv=${await inv} pay=${await pay}"
 
-p = exactArithmetic (\() =>
-    first = await (spawn (stage1 25))
-    second = await (spawn (stage2 first))
-    await (spawn (stage3 second)))
+p =
+    first = await (spawn (try stage1 25 ?: 0))
+    second = await (spawn (try stage2 first ?: 0))
+    await (spawn (try stage3 second ?: 0))
 print "pipeline = ${p}"
 
 y1 = yield 25
@@ -88,39 +78,29 @@ match channelRoundTrips ()
 dbl   = \x => x * 2 
 tri   = \x => x * 3 
 addF  = \(a, b) => a + b 
-exactArithmetic (\() =>
-    print "lam dbl=${dbl 10} tri=${tri 7} add=${addF (5, 8)}")
+try (print "lam dbl=${dbl 10} tri=${tri 7} add=${addF (5, 8)}") ?: expectTrue false
 
-b1 = exactArithmetic (\() =>
-    yield (streamProcessor 128))
-b2 = exactArithmetic (\() =>
-    yield (streamProcessor 256))
-b3 = exactArithmetic (\() =>
-    yield (streamProcessor 512))
+b1 = try (yield (streamProcessor 128)) ?: 0
+b2 = try (yield (streamProcessor 256)) ?: 0
+b3 = try (yield (streamProcessor 512)) ?: 0
 print "stream ${b1} ${b2} ${b3}"
 
 req = spawn (handleRequest 1)
-db  = exactArithmetic (\() =>
-    spawn (queryDatabase 123))
+db  = spawn (try queryDatabase 123 ?: 0)
 print "req=${req} db=${await db}"
 
-u = exactArithmetic (\() =>
-    spawn (fetchUserData 5))
-o = exactArithmetic (\() =>
-    spawn (fetchOrderData 5))
+u = spawn (try fetchUserData 5 ?: 0)
+o = spawn (try fetchOrderData 5 ?: 0)
 print "user=${await u} order=${await o}"
 
 capArg = 7
-capF = exactArithmetic (\() =>
-    spawn (combine (capArg, 5)))
+capF = spawn (try combine (capArg, 5) ?: 0)
 print "captured spawn = ${await capF} done=${fiberDone capF}"
 
 jobHigh = Job(id = 3, weight = 9)
 jobWide = Job(id = 4, weight = 7)
-spawnedJob = exactArithmetic (\() =>
-    await (spawn (runJob jobWide)))
-exactArithmetic (\() =>
-    print "record spawn direct=${runJob jobHigh} spawned=${spawnedJob}")
+spawnedJob = await (spawn (try runJob jobWide ?: 0))
+try (print "record spawn direct=${runJob jobHigh} spawned=${spawnedJob}") ?: expectTrue false
 
 print "=== Fiber Showcase Complete ==="
 
@@ -142,7 +122,7 @@ spawnedGenericLambda () =
     labelled = \x => "${prefix}:${x}"
     "${await (spawn (labelled 1))} ${await (spawn (labelled "two"))}"
 
-test "fiber primitives compose into deterministic values" (\() => exactArithmetic ((\() => checkAll "fiber showcase results" [
+test "fiber primitives compose into deterministic values" (\() => try (checkAll "fiber showcase results" [
     "${await (spawn (erasedFiberResult ()))}" == "fiber",
     spawnedGenericLambda () == "job-7:1 job-7:two",
     mappedTotal == 1400,
@@ -157,8 +137,8 @@ test "fiber primitives compose into deterministic values" (\() => exactArithmeti
     b1 == 1024,
     b2 == 2048,
     b3 == 4096,
-    await (spawn (fetchUserData 5)) == 5123,
-    await (spawn (fetchOrderData 5)) == 545,
+    await (spawn (try fetchUserData 5 ?: 0)) == 5123,
+    await (spawn (try fetchOrderData 5 ?: 0)) == 545,
     combine (capArg, 5) == 705,
     fiberDone capF == 1,
     runJob jobHigh == 27,
@@ -166,7 +146,7 @@ test "fiber primitives compose into deterministic values" (\() => exactArithmeti
     spawnedJob == 28,
     jobHigh.id == 3,
     jobHigh.weight == 9
-])))
+]) ?: expectTrue false)
 
 (** Joins two strings inside a fiber body. *)
 joined (a, b) = "${a}${b}"
@@ -191,9 +171,9 @@ reusableAwaitCase () =
 test "a completed fiber answers every await with the same value" reusableAwaitCase
 
 (** Folds n down to zero with work after each call, so no frame can be reused. *)
-unwound n = match n
-    0 => 0
-    _ => wrapSub (wrapMul (unwound (wrapSub n 1)) 3) n
+unwound n = match 0 < n
+    true => wrapSub (wrapMul (unwound (wrapSub n 1)) 3) n
+    false => 0
 
 (** A fiber's body recurses as deep as the main thread's, many fibers at once,
     and answers the same value; a fiber once died with SIGBUS and no message at
@@ -209,3 +189,57 @@ deepFiberCase () =
         await width == unwound 20000, await deep != await deeper
     ]
 test "a fiber recurses as deep as the main thread" deepFiberCase
+
+(** [ERR-DEADLINE] Await uses the same Result type for timed and plain fibers. *)
+expired () = await (spawn (deadline: 0) (print "body must never run"))
+longBudget () = 9223372036854775807
+callerBudget () =
+    print "budget"
+    longBudget ()
+deadlineWork () =
+    print "worker"
+    "payload"
+completed () = await (spawn (deadline: callerBudget ()) (deadlineWork ()))
+expiredBeforeEntry () = match expired ()
+    Success _ => false
+    Error DeadlineExceeded => true
+readHandle (fiber : Fiber<Result<int, DeadlineExceeded>>) = await fiber ?: 0
+ordinaryWork : Unit -> Result<int, DeadlineExceeded>
+ordinaryWork () = Success(value = 17)
+
+deadlineCases () =
+    deadline = 42
+    checkAll "timed fiber outcomes" [
+        expiredBeforeEntry (),
+        (completed () ?: "expired") == "payload",
+        await (spawn (deadline)) == 42,
+        readHandle (spawn (ordinaryWork ())) == 17,
+        readHandle (spawn (deadline: longBudget ()) 23) == 23
+    ]
+test "timed fiber outcomes" deadlineCases
+
+(** [ERR-DEADLINE] An untimed spawn needs a body that provably ends. The guard
+   arm may be `_` or a named binder, and the step may put the 1 on either side. *)
+upWild (i, n) = match i < n
+    false => i
+    _ => upWild (wrapAdd (i, 1), n)
+upNamed (i, n) = match i < n
+    false => i
+    _stillBelow => upNamed (wrapAdd (i, 1), n)
+upSatLeft (i, n) = match i < n
+    true => upSatLeft (satAdd (1, i), n)
+    false => i
+upWrapLeft (i, n) = match i < n
+    true => upWrapLeft (wrapAdd (1, i), n)
+    false => i
+boundedSpawnCases () = checkAll "bounded untimed spawns" [
+    await (spawn (upWild (0, 5))) == 5,
+    await (spawn (upWild (9, 5))) == 9,
+    await (spawn (upNamed (0, 6))) == 6,
+    await (spawn (upNamed (6, 6))) == 6,
+    await (spawn (upSatLeft (1, 7))) == 7,
+    await (spawn (upSatLeft (0 - 3, 2))) == 2,
+    await (spawn (upWrapLeft (2, 8))) == 8,
+    await (spawn (upWrapLeft (8, 2))) == 8
+]
+test "bounded untimed spawns" boundedSpawnCases

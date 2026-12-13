@@ -334,6 +334,7 @@ fn sym_of(stmt: &Stmt) -> Option<SymbolInfo> {
             name,
             parameters,
             return_type,
+            terminates,
             doc,
             position,
         } => Some(fn_sym(
@@ -341,7 +342,7 @@ fn sym_of(stmt: &Stmt) -> Option<SymbolInfo> {
             "",
             extern_pairs(parameters),
             return_type.as_ref(),
-            None,
+            render_effect_row(&[], None, *terminates),
             render_doc(doc.as_ref()),
             *position,
         )),

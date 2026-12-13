@@ -60,6 +60,8 @@ star () = fill [ui::MoveTo(toX = 350.0, toY = 200.0), ui::LineTo(toX = 370.0, to
 
 The encoder sends each primitive as one small array with a type code first, so the Rust painter reads it without a schema. For paths the host replays the steps on GPUI's builder in the same order and adds no call of its own. That is why the port is pixel-identical: GPUI tessellates the same commands it would have received from Rust. Getting there meant matching more than the shapes. Colours travel as float HSL or sRGB so no conversion rounds them, and the header layout has to match too, because GPUI batches paths by draw order and a different header changes how the pie's seams blend.
 
+{% figure "/assets/images/blog/gpui-painting-pixel-match.png", "Osprey Native Painting app rendered in GPUI showing the star Oklab gradient, curves, pie chart, and freehand strokes matching Rust GPUI pixel for pixel", "The Osprey port of GPUI's painting example replays the same path primitives and matches the Rust original pixel for pixel." %}
+
 ## A frame clock, not a game loop
 
 Flock animates by asking for the host's frame clock with an `Animate` capability. While it runs, every display refresh reaches `update` as a `Frame` message with the seconds since the last one. `update` moves the birds, and the field region refreshes like any other region. There is no simulation step in Rust.
@@ -80,11 +82,17 @@ Osprey Native was shaped by its first host, a SwiftUI app. Its icons were SF Sym
 - The platform is a union: `Macos`, `Linux`, `Windows`, `Ios`, `Android`, `Web`. The GPUI host reports the operating system it actually runs on.
 - Work only one product can do is a `HostCall` in that host's namespace, not a framework capability.
 
+{% figure "/assets/images/blog/osprey-native-windows-storage.png", "Osprey Native Storage app running natively on Windows with typed symbols and platform-adapted controls", "The same host-neutral Osprey Native architecture drives desktop windows on Windows as well as macOS." %}
+
+{% figure "/assets/images/mobile/issue-inbox-ios.png", "Osprey Native Issue Inbox app running natively on iOS with typed Symbol icons mapped to SF Symbols", "On iOS, Osprey Native maps the same typed Symbol union to native SF Symbols." %}
+
 ## GPUI is not GPU compute
 
 Osprey already has a [GPU compute surface](/spec/0034-gpucomputation/): `gpuMap`, `gpuFold` and `gpuMatMul` compile your own Osprey kernels and run them on Metal or OpenCL. It is what runs [GPT-2 on the GPU](/blog/2026-10-12-gpt2-on-the-gpu-surface/). That is raw access: your arithmetic runs on the device, the compiler proves each kernel pure, and the numbers come back to your program.
 
 The GPUI host is something else. Your application is ordinary CPU code that returns a description of what to draw. GPUI's Rust renderer batches that description and rasterizes it with its own shaders. You write no shader and touch no device buffer, and nothing comes back except input events. Use compute for tensors and simulations, and GPUI for windows and 2D drawing. One program can use both: compute a field with `gpuMap`, read it back, draw it as a scene.
+
+{% figure "/assets/images/guides/product-metal.png", "Osprey GPU compute executing compiled Osprey kernels on Apple Metal for GPT-2", "Osprey's GPU compute surface compiles Osprey kernels for Metal and OpenCL, distinct from GPUI's 2D scene renderer." %}
 
 ## Try it
 

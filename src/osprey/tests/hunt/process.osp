@@ -2,4 +2,7 @@
 /// one deterministic `unmodelled` finding at the spawn [SYMEX-MOCK-UNSUPPORTED].
 fn onEvent(_processID: int, _eventType: int, data: string) = print(data)
 let started = spawnProcess("echo hi", onEvent)
-print("spawned")
+print(match started {
+    Success _ => "spawned"
+    Error { message: _ } => "refused"
+})

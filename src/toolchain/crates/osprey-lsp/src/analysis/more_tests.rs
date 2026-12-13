@@ -156,7 +156,7 @@ fn hover_renders_builtin_signature_and_rejects_unknowns() {
             "length(s: string | List<T> | Map<string, V>) -> int".into(),
             "length",
         ),
-        ("input", "input() -> string".into(), "input"),
+        ("input", "input() -> Option<string>".into(), "input"),
         ("sleep", "sleep(milliseconds: int) -> Unit".into(), "sleep"),
         (
             "range",
@@ -349,7 +349,10 @@ fn every_container_with_a_nested_let() -> Vec<Expr> {
             record: "r".into(),
             fields: vec![field("update")],
         },
-        Expr::Spawn(b("spawn")),
+        Expr::Spawn {
+            body: b("spawn"),
+            deadline: None,
+        },
         Expr::Await(b("await")),
         Expr::Recv(b("recv")),
         Expr::Yield(Some(b("yield"))),

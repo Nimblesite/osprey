@@ -1,6 +1,8 @@
 (** Deliberately planted ML-flavor crash [SYMEX-CRASH-GATE]. *)
 extern abort -> int
-line = input ()
+line = match input ()
+    Some value => value
+    None => ""
 result = match line
     "9" => abort ()
     _ => 0

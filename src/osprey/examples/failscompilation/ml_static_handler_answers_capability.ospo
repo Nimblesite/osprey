@@ -4,8 +4,7 @@
 effect Log
     write : string => Unit
 
-audit = instance Log
 answer =
-    handle static audit
+    handle static Log as audit
         write m => print m
     perform audit.write "hi"

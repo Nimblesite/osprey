@@ -34,7 +34,7 @@ impl Analyzer<'_> {
                 };
                 if let Some(callback) = callback {
                     let invoked = self.invoke_with_arguments(callback, use_.arguments);
-                    summary.union(self.validate_callback_scopes(invoked, &use_.scopes));
+                    summary.union(invoked.within(&use_.scopes));
                 } else if use_.projection.is_empty()
                     && argument.is_some_and(|value| value.never_callable)
                 {

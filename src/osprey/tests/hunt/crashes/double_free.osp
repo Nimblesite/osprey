@@ -6,4 +6,5 @@ fn released(value) = {
     value
 }
 let value = malloc(8)
-if input() == "D" { free(released(value)) } else { print("safe") }
+let line = match input() { Some { value } => value  None => "" }
+if line == "D" { free(released(value)) } else { print("safe") }

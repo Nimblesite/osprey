@@ -1,0 +1,126 @@
+// `try { body } finally { cleanup }` desugars to the sealed `Arith` handler
+// with its `finally` clause: `withConnection` releases exactly once on normal
+// return, every `Arith` fault (`Overflow`, `DivideByZero`, `RemainderByZero`),
+// and an outer user `control abort`, across GC, ARC, ownership and wasm32.
+// [ERR-MODEL-GAPS-FINALLY] [ARITH-CHECKED] [EFFECTS-FINALIZATION]
+
+effect Log {
+    note: fn(string) -> Unit
+}
+
+effect Bail {
+    control abort stop: fn(string) -> never
+}
+
+type Conn = { name: string }
+
+fn openConn(name) -> Conn !Log = {
+    perform Log.note("open:${name}")
+    Conn { name: name }
+}
+
+fn closeConn(conn: Conn) !Log = perform Log.note("close:${conn.name}")
+
+fn withConnection(name, work) = {
+    let conn = openConn(name)
+    try {
+        work(conn)
+    } finally {
+        closeConn(conn)
+    }
+}
+
+fn formatKind(kind) = match kind {
+    Overflow => "Overflow"
+    DivideByZero => "DivideByZero"
+    RemainderByZero => "RemainderByZero"
+}
+
+fn formatResult(res: Result<string, ArithFault>) = match res {
+    Success { value } => "ok:${value}"
+    Error { message: error } => "err:${formatKind(error.kind)}"
+}
+
+fn recording(work) = {
+    mut trail = ""
+    handle Log {
+        note text => { trail = "${trail}${text};" }
+    }
+    let answer = work()
+    "${answer}|${trail}"
+}
+
+test("withConnection releases exactly once on normal return", fn() => {
+    let out = recording(fn() => formatResult(withConnection("db", fn(c) => {
+        let total = 20 + 22
+        "${c.name}:${total}"
+    })))
+    expect(out, "ok:db:42|open:db;close:db;")
+})
+
+test("withConnection releases exactly once on every Arith fault", fn() => {
+    let max = 9223372036854775807
+    let zero = 0
+    let divZero = recording(fn() => formatResult(withConnection("div", fn(c) => {
+        let q = intDiv(10, zero)
+        "${c.name}:${q}"
+    })))
+    let remZero = recording(fn() => formatResult(withConnection("rem", fn(c) => {
+        let r = 10 % zero
+        "${c.name}:${r}"
+    })))
+    let ovf = recording(fn() => formatResult(withConnection("ovf", fn(c) => {
+        let n = max + 1
+        "${c.name}:${n}"
+    })))
+    let fltRem = recording(fn() => formatResult(withConnection("frem", fn(c) => {
+        let f = 5.0 % 0.0
+        "${c.name}:${f}"
+    })))
+    expect(divZero, "err:DivideByZero|open:div;close:div;")
+    expect(remZero, "err:RemainderByZero|open:rem;close:rem;")
+    expect(ovf, "err:Overflow|open:ovf;close:ovf;")
+    expect(fltRem, "err:RemainderByZero|open:frem;close:frem;")
+})
+
+test("withConnection releases exactly once when an outer user abort escapes", fn() => {
+    let out = recording(fn() => {
+        handle Bail {
+            stop reason => "bailed:${reason}"
+        }
+        formatResult(withConnection("outer", fn(c) => {
+            perform Log.note("body:${c.name}")
+            perform Bail.stop("timeout:${c.name}")
+        }))
+    })
+    expect(out, "bailed:timeout:outer|open:outer;body:outer;close:outer;")
+})
+
+test("nested try finally closes inner before outer on return, Arith fault, and abort", fn() => {
+    let zero = 0
+    let normal = recording(fn() => formatResult(withConnection("outer", fn(o) => {
+        let inner = withConnection("inner", fn(i) => "${o.name}/${i.name}")
+        formatResult(inner)
+    })))
+    let arith = recording(fn() => formatResult(withConnection("outer", fn(o) => {
+        let _ = withConnection("inner", fn(i) => {
+            perform Log.note("in:${i.name}")
+            "${intDiv(1, zero)}"
+        }) ?: ""
+        "${o.name}:${intDiv(1, zero)}"
+    })))
+    let aborted = recording(fn() => {
+        handle Bail {
+            stop reason => "caught:${reason}"
+        }
+        formatResult(withConnection("outer", fn(o) => {
+            let _ = withConnection("inner", fn(i) => {
+                perform Bail.stop("${o.name}->${i.name}")
+            }) ?: ""
+            "unreachable"
+        }))
+    })
+    expect(normal, "ok:ok:outer/inner|open:outer;open:inner;close:inner;close:outer;")
+    expect(arith, "err:DivideByZero|open:outer;open:inner;in:inner;close:inner;close:outer;")
+    expect(aborted, "caught:outer->inner|open:outer;open:inner;close:inner;close:outer;")
+})

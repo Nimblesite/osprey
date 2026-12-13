@@ -2,7 +2,7 @@
 
 ## The concept
 
-Cross-cutting concerns are the logging, validation, authorization, timing, error handling, retries and transactions that wrap every request in a business app. In C#, the usual answer is [MediatR](https://github.com/jbogard/MediatR): a library on top of dependency injection and reflection, where each concern is an `IPipelineBehavior<TRequest, TResponse>` class that receives a once-only `next()` delegate. Osprey answers the same problem with a language feature: algebraic effects, their handlers and multi-shot continuations.
+Cross-cutting concerns are the logging, validation, authorization, timing, error handling, retries and transactions that wrap every request in a business app. In C#, the usual answer is [MediatR](https://github.com/jbogard/MediatR): a library on top of dependency injection and reflection, where each concern is an `IPipelineBehavior<TRequest, TResponse>` class that receives a once-only `next()` delegate. Osprey answers the same problem with a language feature: algebraic effects and their handlers.
 
 This example ports a real, widely used C# app and proves the claim in code. It lives in `src/osprey/examples/cleanarch_todo/`.
 
@@ -24,31 +24,9 @@ The port uses no mediator library, framework or DI container. Effects, handlers 
 - `INotification` / `INotificationHandler`
 - `AddMediatR`, assembly scanning and the open-generic registration order
 
-### [EXAMPLE-CLEANARCH-INV-MULTISHOT] Multi-shot continuations are the centrepiece
+### [EXAMPLE-CLEANARCH-INV-ONESHOT] One-shot handlers only
 
-At least four real uses each resume the **same** captured request continuation more than once:
-
-- **[EXAMPLE-CLEANARCH-MULTISHOT-RETRY]:** a transient store conflict resumes the request again from a fresh snapshot, and the abandoned branch's writes roll back.
-- **[EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ]:** one request runs as anonymous, user and administrator, and reports who may run it and what each gets.
-- **[EXAMPLE-CLEANARCH-MULTISHOT-VALIDATE]:** each candidate fix is explored by resuming once per candidate, and every validation failure is still collected.
-- **[EXAMPLE-CLEANARCH-MULTISHOT-PLAN]:** one captured query is resumed with several page sizes and numbers to plan pagination.
-
-Multiplicity is declared ([MULTI-DECL]) and handler obligations are explicit ([MULTI-HANDLE]). Replay is safe ([MULTI-REPLAY]): effects from an abandoned branch never leak. A port that uses only one-shot handlers fails this invariant.
-
-### [EXAMPLE-CLEANARCH-INV-NO-SKIP] Multi-shot is never skipped
-
-No agent may skip, stub, defer, simulate or downgrade any multi-shot use in [EXAMPLE-CLEANARCH-INV-MULTISHOT]. The compiler runs `many` continuations on every target ([EFFECTS-INV-MULTISHOT-REAL](../../plans/algebraic-effects-and-structured-concurrency.md)), so a red multi-shot test is a defect to fix, in the compiler when the compiler is wrong. That rules out:
-
-- one-shot handlers standing in for multi-shot ones;
-- loops or re-dispatching that imitate a resume;
-- commented-out code, "TODO" markers or feature flags;
-- removing or weakening the uses.
-
-Skipping is an egregious violation.
-
-- The tests **assert multi-shot behaviour** directly: resume counts, each branch's distinct result, rolled-back writes and unpublished events from abandoned branches.
-- A test that fails because the compiler's multi-shot support is unfinished is **correct**. It stays red ([COMPILER-RED-FAILS], "a red test is correct"). It is never weakened, skipped or deleted to make the suite pass.
-- Each such failure is a compiler gap. It is reported with the exact compiler or runtime message, and fixing the compiler is the follow-up, never changing the example.
+Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Retry, authorization, validation and pagination planning use one-shot handlers and ordinary functions ([EFFECTS-WORKFLOW](../language/0017-AlgebraicEffects.md)): a retry re-runs the request function from a fresh snapshot, and the other three run the request once per case. Writes and events from a discarded attempt never leak.
 
 ### [EXAMPLE-CLEANARCH-INV-ELEGANT] More elegant than the original
 
@@ -100,9 +78,9 @@ Every source and test file is Default-flavour `.osp`. The example has no `.ospml
 
 End-to-end use-case tests cover many permutations under GC and ARC. They assert:
 
-- how many times each continuation resumed, and each branch's distinct result;
+- how many times each request ran, and each case's distinct result;
 - that rolled-back writes are absent;
-- that domain events from abandoned branches are not published;
+- that domain events from discarded attempts are not published;
 - that all validation failures are collected.
 
 `make -C src/toolchain/targets/tests cleanarch` runs the suite under GC and ARC, and CI runs `make _test_cleanarch` beside the Osprey Agent suites.

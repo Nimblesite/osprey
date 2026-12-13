@@ -228,13 +228,15 @@ fn compile_ir_and_debug_helpers_switch_on_the_build_kind() {
     assert!(compile_ir(
         || osprey_codegen::DebugSource::from_path("p.osp"),
         &program,
-        BuildKind::Debug
+        BuildKind::Debug,
+        true,
     )
     .is_ok());
     assert!(compile_ir(
         || osprey_codegen::DebugSource::from_path("p.osp"),
         &program,
-        BuildKind::Profile
+        BuildKind::Profile,
+        false,
     )
     .is_ok());
     assert_eq!(opt_flag(BuildKind::Debug), "-O0");
@@ -256,6 +258,7 @@ fn optimised_ir(src: &str) -> String {
         || osprey_codegen::DebugSource::from_path("oracle.osp"),
         &program,
         osprey_debug::BuildKind::Release,
+        false,
     )
     .expect("codegen");
     let mut child = std::process::Command::new(c_compiler())
@@ -289,10 +292,7 @@ fn optimised_ir(src: &str) -> String {
 }
 
 const HELPER_PROGRAM: &str = "fn add(a, b) = a + b\n\
-    fn main() = {\n\
-        handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-        print(\"${add(2, 3)}\")\n\
-    }\n";
+    fn main() = print(\"${try add(2, 3) ?: 0}\")\n";
 
 /// The optimised definition of `@name`, `define` line to closing brace. The
 /// optimiser decorates the line (`define noundef i32 @main() local_unnamed_addr`),
@@ -333,27 +333,180 @@ fn an_executable_drops_a_helper_once_it_is_inlined() {
     );
 }
 
-/// The targets plan (generated-code performance): only the outlined cold fault functions reach the handler
-/// stack, so a checked operation adds one rarely taken branch to a hot function.
+/// The targets plan (generated-code performance): checked arithmetic keeps its
+/// slow path cold and out of the fault machinery. Pure sealed-`Arith` functions
+/// propagate faults via the `swifterror` register slot on cold `!prof` branches
+/// without calling into fault machinery; effectful (`CtxParam`) functions outline
+/// fault reporting into cold, `noinline` `@osp.arith.*` entries that hot code calls.
 #[test]
 fn a_checked_operation_keeps_its_slow_path_out_of_line() {
-    let module = optimised_ir(
-        "fn add(a, b) = a + b\nfn scale(a, b) = a * b\nfn total(n) = match n {\n 0 => 0\n _ => add(n, scale(total(n - 1), 2))\n}\nfn main() = {\n handle Arith { overflow op l r w => w  divideByZero o l => 0.0  remainderByZero o => 0 }\n print(toString(total(9)))\n}\n",
+    assert_swifterror_checked_slow_path(
+        "fn add(a, b) = a + b\nfn scale(a, b) = a * b\nfn total(n) = match n {\n 0 => 0\n _ => add(n, scale(total(n - 1), 2))\n}\nfn main() = print(toString(try total(9) ?: 0))\n",
     );
-    let functions = module.split("\ndefine ").skip(1).collect::<Vec<_>>();
-    assert!(functions.len() > 1, "{module}");
-    let reaching = functions
-        .iter()
-        .filter(|body| body.contains("@__osprey_handler_lookup"))
-        .collect::<Vec<_>>();
-    assert!(!reaching.is_empty(), "{module}");
-    for body in reaching {
+    assert_outlined_checked_slow_path(
+        "effect Fail { control abort fail: fn(int) -> never }\nfn total(n) = if n < 0 { perform Fail.fail(1) } else { match n {\n 0 => 0\n _ => n + total(n - 1) * 2\n} }\nfn main() = {\n let r = {\n  handle Fail { fail code => code }\n  try total(9) ?: 0\n }\n print(toString(r))\n}\n",
+    );
+}
+
+fn assert_swifterror_checked_slow_path(src: &str) {
+    let module = optimised_ir(src);
+    let body = definition(&module, "total").expect("total");
+    assert!(
+        body.contains("swifterror")
+            && body.contains("!prof")
+            && body.contains("inttoptr (i64 1 to ptr)"),
+        "pure checked arithmetic did not keep its slow path on a cold swifterror branch:\n{body}"
+    );
+    assert!(
+        !body.contains("@osp.arith.")
+            && !body.contains("@__osprey_handler_lookup")
+            && !body.contains("@osp_alloc_tagged("),
+        "pure checked arithmetic should not call fault machinery:\n{body}"
+    );
+}
+
+fn assert_outlined_checked_slow_path(src: &str) {
+    let module = optimised_ir(src);
+    let (faults, hot): (Vec<_>, Vec<_>) = defined_functions(&module)
+        .into_iter()
+        .partition(|(name, _, _)| name.starts_with("osp.arith."));
+    assert!(!faults.is_empty() && !hot.is_empty(), "{module}");
+    for (name, attributes, _) in &faults {
         assert!(
-            body.contains("osp.arith.fault."),
-            "hot function reaches handlers:\n{body}"
+            attributes.contains("cold") && attributes.contains("noinline"),
+            "fault entry @{name} is not cold and out of line: {attributes}\n{module}"
         );
     }
-    assert!(module.contains("cold"), "{module}");
+    let calls: Vec<_> = hot
+        .iter()
+        .flat_map(|(_, _, body)| fault_entry_calls(body))
+        .collect();
+    assert!(
+        !calls.is_empty(),
+        "no hot function calls an outlined fault entry:\n{module}"
+    );
+    for target in calls {
+        assert!(
+            faults.iter().any(|(name, _, _)| name == target),
+            "@{target} is called but not defined as a cold, out-of-line fault entry:\n{module}"
+        );
+    }
+    for (name, _, body) in &hot {
+        assert!(
+            !body.contains("@__osprey_handler_lookup") && !body.contains("@osp.arith.die("),
+            "hot function @{name} reaches the fault machinery:\n{body}"
+        );
+    }
+}
+
+/// Regression: LLVM's `x86_64` `FastISel` at `-O0` miscompiles `swifterror` loads
+/// into `cmpq $0, (%rax)` (NULL-pointer dereference SIGSEGV in `--debug` builds
+/// on Linux and Windows `x86_64`). Verify the `-O0` IR driver flags avoid `FastISel`
+/// for `.ll` inputs (producing `testq %r12, %r12`, never `cmpq $0, (%rax)`) and
+/// omit `-mllvm` when linking `.o` inputs, and run a checked-arithmetic debug build.
+#[test]
+fn debug_o0_swifterror_avoids_x86_64_fast_isel_null_deref() {
+    let src = "fn add(a, b) = a + b\nfn sub(a, b) = a - b\n\
+               fn spin(n) = match n { 0 => 0  1 => 1  _ => add(spin(sub(n, 1)), spin(sub(n, 2))) }\n\
+               fn main() = print(\"${try spin(6) ?: 0}\")\n";
+    let mut options = NativeOptions::new("gc", osprey_debug::BuildKind::Debug);
+    options.debug.optimization = debug_options::DebugOptimization::Unoptimized;
+    let ll_flags = ir_driver_flags(std::path::Path::new("spin.ll"), options);
+    let obj_flags = ir_driver_flags(std::path::Path::new("spin.o"), options);
+    assert!(
+        !obj_flags.iter().any(|flag| flag == "-mllvm"),
+        "linking .o must not pass -mllvm: {obj_flags:?}"
+    );
+    let asm = x86_64_debug_asm(src, &ll_flags);
+    let spin_asm = asm
+        .split("\nspin:")
+        .nth(1)
+        .and_then(|s| s.split(".cfi_endproc").next())
+        .expect("spin asm");
+    assert!(
+        !spin_asm.contains("cmpq\t$0, (%rax)") && !spin_asm.contains("cmpq\t$0, (%r12)"),
+        "x86_64 -O0 swifterror dereferenced error register as pointer:\n{spin_asm}"
+    );
+    assert!(
+        spin_asm.contains("testq\t%r12, %r12"),
+        "expected register test on %r12:\n{spin_asm}"
+    );
+}
+
+fn x86_64_debug_asm(src: &str, flags: &[String]) -> String {
+    use std::io::Write;
+    let program = osprey_syntax::parse_program(src).program;
+    let ir = compile_ir(
+        || osprey_codegen::DebugSource::from_path("spin.osp"),
+        &program,
+        osprey_debug::BuildKind::Debug,
+        true,
+    )
+    .expect("debug codegen");
+    let mut child = std::process::Command::new(c_compiler())
+        .args([
+            "-x",
+            "ir",
+            "-",
+            "-target",
+            "x86_64-pc-linux-gnu",
+            "-S",
+            "-o",
+            "-",
+        ])
+        .args(flags)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn clang");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(ir.as_bytes())
+        .expect("feed IR");
+    let out = child.wait_with_output().expect("clang");
+    assert!(
+        out.status.success(),
+        "clang failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).expect("utf8 asm")
+}
+
+/// Every defined function of `module`: its name, the attribute comment LLVM prints above it, and its body.
+fn defined_functions(module: &str) -> Vec<(String, String, String)> {
+    let chunks = module.split("\ndefine ").collect::<Vec<_>>();
+    chunks
+        .iter()
+        .zip(chunks.iter().skip(1))
+        .map(|(before, body)| {
+            let attributes = before.lines().last().unwrap_or("").to_owned();
+            let name = body
+                .split('@')
+                .nth(1)
+                .and_then(|rest| rest.split('(').next());
+            (
+                name.unwrap_or("").to_owned(),
+                attributes,
+                (*body).to_owned(),
+            )
+        })
+        .collect()
+}
+
+/// Every outlined fault entry (`@osp.arith.*`) that `body` calls or invokes, not merely mentions.
+fn fault_entry_calls(body: &str) -> impl Iterator<Item = &str> {
+    body.lines().skip(1).filter_map(|line| {
+        let (operation, callee) = line.split_once(" @")?;
+        let (name, _) = callee.split_once('(')?;
+        (name.starts_with("osp.arith.")
+            && operation
+                .split_whitespace()
+                .any(|token| matches!(token, "call" | "invoke")))
+        .then_some(name)
+    })
 }
 
 // [PROF-CLI-RUN] end-to-end: `--profile` compiles with the profile
@@ -501,4 +654,97 @@ fn debug_build_rejects_an_unwritable_artifact_path() -> Result<(), String> {
         "a failed write cannot silently select another output"
     );
     Ok(())
+}
+
+/// [ARITH-EFFECT-OPS] Debug builds and release `--arith-trace` record the last
+/// arithmetic raise site out-of-band without altering `ArithFault` equality.
+#[test]
+fn arith_trace_and_debug_builds_record_raise_site_at_runtime() -> Result<(), String> {
+    let source = "\
+extern fn __osprey_arith_last_site() -> string ![]
+fn divFail(a: int, b: int) = try intDiv(a, b)
+fn divFail2(a: int, b: int) = try intDiv(a, b)
+fn addFail(a: int, b: int) = try (a + b)
+fn faultOf(r: Result<int, ArithFault>) -> ArithFault = match r {
+    Success { value: _ } => ArithFault { kind: Overflow }
+    Error { message: error } => error
+}
+fn main() = {
+    let f1 = faultOf(divFail(10, 0))
+    let site1 = __osprey_arith_last_site()
+    let f2 = faultOf(divFail2(20, 0))
+    let site2 = __osprey_arith_last_site()
+    let same = structuralEquals(f1, f2)
+    let _third = faultOf(addFail(9223372036854775807, 1))
+    let site3 = __osprey_arith_last_site()
+    print(\"${same}|${site1}|${site2}|${site3}\")
+}
+";
+    let dir = testkit::scratch_path("arith_trace_e2e");
+    drop(std::fs::remove_dir_all(&dir));
+    std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    let src_path = dir.join("trace_case.osp");
+    std::fs::write(&src_path, source).map_err(|e| e.to_string())?;
+    let program = osprey_syntax::parse_program(source).program;
+    let src_str = src_path.to_str().unwrap_or("trace_case.osp");
+    let release_ir = compile_ir(
+        || osprey_codegen::DebugSource::from_path(src_str),
+        &program,
+        osprey_debug::BuildKind::Release,
+        false,
+    )
+    .map_err(|e| e.to_string())?;
+    assert!(!release_ir.contains("@__osprey_last_arith_site"));
+    for (tag, flags) in [
+        ("trace", &["--compile", "--arith-trace", "--memory=arc"][..]),
+        ("debug", &["--compile", "--debug", "--memory=arc"][..]),
+    ] {
+        let out = dir.join(format!("bin_{tag}"));
+        let input = CompilationInput::script(
+            src_path.to_str().unwrap_or("trace_case.osp"),
+            source.into(),
+            program.clone(),
+        );
+        let mut argv = vec![src_path.to_str().unwrap_or("trace_case.osp")];
+        argv.extend_from_slice(flags);
+        let cli = parse_args(&args(&argv))?;
+        build_input(&input, &out, NativeOptions::from_cli(&cli))
+            .map_err(|code| format!("build failed for {tag}: {code:?}"))?;
+        let run = std::process::Command::new(&out)
+            .output()
+            .map_err(|e| e.to_string())?;
+        assert!(run.status.success(), "{tag} failed: {run:?}");
+        let stdout = String::from_utf8_lossy(&run.stdout);
+        assert!(
+            stdout.contains("true|")
+                && stdout.contains("trace_case.osp:")
+                && stdout.contains("divideByZero")
+                && stdout.contains("overflow"),
+            "{tag} unexpected stdout: {stdout}"
+        );
+    }
+    drop(std::fs::remove_dir_all(&dir));
+    Ok(())
+}
+
+/// A stock LLVM clang on Windows defaults to `*-pc-windows-msvc` and fails to link the MinGW
+/// runtime; every driver call pins the MinGW-w64 target instead (#168). [WINDOWS-GNU-TARGET]
+#[test]
+fn every_driver_call_pins_the_mingw_target_on_windows() {
+    let command = c_compiler_command();
+    let targets: Vec<String> = command
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .filter(|arg| arg.starts_with("--target="))
+        .collect();
+    assert_eq!(command.get_program(), c_compiler().as_str());
+    if cfg!(windows) {
+        let [target] = targets.as_slice() else {
+            panic!("exactly one --target expected: {targets:?}");
+        };
+        assert!(target.ends_with("-w64-windows-gnu"), "{target}");
+        assert!(!target.contains("msvc"), "{target}");
+    } else {
+        assert!(targets.is_empty(), "{targets:?}");
+    }
 }

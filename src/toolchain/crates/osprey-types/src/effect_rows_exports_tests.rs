@@ -2,6 +2,59 @@
 
 use crate::{check_program, check_program_exports};
 
+#[test]
+fn omitted_foreign_totality_propagates_through_wrappers_and_aliases() -> Result<(), String> {
+    use osprey_syntax::Flavor;
+    for (source, flavor) in [
+        ("extern fn wait_for_work() -> int\nextern fn read_ready() -> int ![]\nfn leaf() = wait_for_work()\nfn relay() = leaf()\nfn ready() = read_ready()\nfn aliased() = { let call = wait_for_work\n call() }\n", Flavor::Default),
+        ("extern wait_for_work -> int\nextern read_ready -> int ![]\nleaf () = wait_for_work ()\nrelay () = leaf ()\nready () = read_ready ()\naliased () =\n    call = wait_for_work\n    call ()\n", Flavor::Ml),
+        ("@extern\ndef wait_for_work() -> int: ...\n@requires()\n@extern\ndef read_ready() -> int: ...\ndef leaf():\n    return wait_for_work()\ndef relay():\n    return leaf()\ndef ready():\n    return read_ready()\ndef aliased():\n    call = wait_for_work\n    return call()\n", Flavor::Python),
+    ] {
+        let types = inferred_types(source, flavor);
+        for name in ["leaf", "relay", "aliased"] {
+            assert_eq!(types.function_effects.get(name).ok_or(name)?.operations, ["div"], "{flavor}: {name}");
+        }
+        assert!(types.function_effects.get("ready").ok_or("ready")?.operations.is_empty(), "{flavor}");
+    }
+    Ok(())
+}
+
+#[test]
+fn an_empty_function_row_cannot_hide_foreign_divergence() {
+    let source = "extern fn foreign_wait() -> int\nfn relay() = foreign_wait()\nfn bad() -> int ![] = relay()\nfn allowed() -> int ![div] = relay()\n";
+    let parsed = osprey_syntax::parse_program(source);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let errors = check_program(&parsed.program);
+    assert_eq!(errors.len(), 1, "{errors:?}");
+    assert!(
+        errors
+            .first()
+            .is_some_and(|e| e.message.contains("`bad` terminates")),
+        "{errors:?}"
+    );
+}
+
+#[test]
+fn a_timed_worker_owns_the_divergence_of_its_blocking_body() -> Result<(), String> {
+    let source = "fn receive(ch: Channel<int>) = recv(ch)\nfn transmit(ch: Channel<int>) = send(ch, 41)\nfn schedule(ch: Channel<int>) = spawn(deadline: 10) receive(ch)\nfn joinWorker(fiber: Fiber<int>) = await(fiber)\n";
+    let types = inferred_types(source, osprey_syntax::Flavor::Default);
+    for name in ["receive", "transmit", "joinWorker"] {
+        assert_eq!(
+            types.function_effects.get(name).ok_or(name)?.operations,
+            ["div"]
+        );
+    }
+    assert_eq!(
+        types
+            .function_effects
+            .get("schedule")
+            .ok_or("schedule")?
+            .operations,
+        Vec::<String>::new()
+    );
+    Ok(())
+}
+
 /// [LSP-EFFECT-REQUIREMENTS] Expose the entry proof, not written upper bounds.
 #[test]
 fn published_effect_requirements_preserve_discharge_and_uncertainty() -> Result<(), String> {
@@ -17,7 +70,7 @@ fn published_effect_requirements_preserve_discharge_and_uncertainty() -> Result<
     Ok(())
 }
 
-const REQUIREMENT_EXPECTATIONS: [(&str, &[&str], &[&str], bool); 11] = [
+const REQUIREMENT_EXPECTATIONS: [(&str, &[&str], &[&str], bool); 12] = [
     ("leaf", &["Read<int>.get"], &[], false),
     ("pair", &["Read<int>.get", "Read<string>.get"], &[], false),
     ("partial", &["Read<string>.get"], &[], false),
@@ -28,7 +81,9 @@ const REQUIREMENT_EXPECTATIONS: [(&str, &[&str], &[&str], bool); 11] = [
     ("safeArithmetic", &[], &[], false),
     ("printed", &[], &["print"], false),
     ("annotated", &[], &[], false),
-    ("recursive", &["Read<int>.get"], &[], false),
+    // [ERR-DEADLINE] integer descent is not structural: `div`; list descent is total.
+    ("recursive", &["Read<int>.get", "div"], &[], false),
+    ("walked", &["Read<int>.get"], &[], false),
 ];
 
 const REQUIREMENT_PROGRAMS: [(&str, osprey_syntax::Flavor); 2] = [
@@ -50,13 +105,14 @@ fn forwarded() = {
 fn apply(f) = f()
 fn known() = apply(leaf)
 fn arithmetic(x) = x + 1
-fn safeArithmetic(x) = {
-    handle Arith { overflow op left right wrapped => wrapped }
-    arithmetic(x)
-}
+fn safeArithmetic(x) = try arithmetic(x) ?: 0
 fn printed() = print("hello")
 fn annotated() -> int ![Read<int>] = 42
 fn recursive(n) = if n == 0 { leaf() } else { recursive(wrapSub(n, 1)) }
+fn walked(items) = match items {
+    [] => leaf()
+    [_, ...rest] => walked(rest)
+}
 "#,
         osprey_syntax::Flavor::Default,
     ),
@@ -78,16 +134,17 @@ forwarded () =
 apply f = f ()
 known () = apply leaf
 arithmetic x = x + 1
-safeArithmetic x =
-    handle Arith
-        overflow op left right wrapped => wrapped
-    arithmetic x
+safeArithmetic x = try (arithmetic x) ?: 0
 printed () = print "hello"
 annotated : Unit -> int ![Read<int>]
 annotated () = 42
 recursive n = match n == 0
     true => leaf ()
     false => recursive (wrapSub n 1)
+
+walked items = match items
+    [] => leaf ()
+    [_, ...rest] => walked rest
 "#,
         osprey_syntax::Flavor::Ml,
     ),
@@ -296,4 +353,23 @@ fn assert_snapshot_rejected(flavor: osprey_syntax::Flavor, source: &str) {
                 && error.position.is_some()),
         "{flavor:?}: {errors:?}"
     );
+}
+
+/// [ERR-DEADLINE] A name a parameter or local shadows is not a self-call, so
+/// `named` and `hidden` stay total; a dotted `n.dotted()` (ML: `n |> dotted`)
+/// is one, so it carries `div` like the direct `again`.
+#[test]
+fn shadowed_names_are_not_self_calls_and_dotted_calls_are() -> Result<(), String> {
+    use osprey_syntax::Flavor;
+    for (source, flavor) in [
+        ("fn named(named: int) -> int = match named {\n  0 => 0\n  _ => named\n}\nfn hidden(n: int) -> int = {\n  let hidden = fn(x) => x\n  hidden(n)\n}\nfn dotted(n: int) -> int = n.dotted()\nfn again(n: int) -> int = again(n)\n", Flavor::Default),
+        ("named : int -> int\nnamed named = match named\n    0 => 0\n    _ => named\nhidden : int -> int\nhidden n =\n    hidden = \\x => x\n    hidden n\ndotted : int -> int\ndotted n = n |> dotted\nagain : int -> int\nagain n = again n\n", Flavor::Ml),
+    ] {
+        let types = inferred_types(source, flavor);
+        for (name, diverges) in [("named", false), ("hidden", false), ("dotted", true), ("again", true)] {
+            let operations = &types.function_effects.get(name).ok_or(name)?.operations;
+            assert_eq!(operations.iter().any(|op| op == "div"), diverges, "{flavor}: {name} {operations:?}");
+        }
+    }
+    Ok(())
 }

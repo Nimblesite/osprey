@@ -87,7 +87,7 @@ fn timeoutsDecideOnlyWhenNothingIsReady() = {
 fn aFiberWakesABlockedSelect() = {
     use replies <- andThen(Channel(1))
     use idle <- andThen(Channel(1))
-    let worker = spawn(send(replies, 42))
+    let worker = spawn(deadline: 600000) send(replies, 42)
     let answer = select {
         r = recv(replies) => r
         i = recv(idle) => i + 1000
@@ -95,7 +95,7 @@ fn aFiberWakesABlockedSelect() = {
     let _ignored = await(worker)
     use drains <- andThen(Channel(1))
     send(drains, 1)
-    let blocked = spawn(send(drains, 2))
+    let blocked = spawn(deadline: 600000) send(drains, 2)
     let freed = recv(drains)
     let second = select { d = recv(drains) => d timeout(5000) => 0 }
     let _done = await(blocked)
@@ -119,12 +119,12 @@ fn operandsEvaluateOnceInOrder() = {
     Success { value: checkAll("operands", [picked == 100, recv(log) == 1, recv(log) == 2, recv(log) == 3, recv(channel) == 10]) }
 }
 
-exactTests([
-    { name: "ready arms run in source order", work: fn() => settledWork(tieBreaksInSourceOrder) },
-    { name: "send arms respect capacity", work: fn() => settledWork(sendArmsRespectCapacity) },
-    { name: "receive bindings have the element type", work: fn() => settledWork(bindingsHaveTheElementType) },
-    { name: "managed sends keep their ownership", work: fn() => settledWork(managedSendsKeepTheirOwnership) },
-    { name: "timeouts decide only when nothing is ready", work: fn() => settledWork(timeoutsDecideOnlyWhenNothingIsReady) },
-    { name: "a fiber wakes a blocked select", work: fn() => settledWork(aFiberWakesABlockedSelect) },
-    { name: "operands evaluate once in order", work: fn() => settledWork(operandsEvaluateOnceInOrder) }
+testCases([
+    { name: "ready arms run in source order", work: fn() => try settledWork(tieBreaksInSourceOrder) ?: expectTrue(false) },
+    { name: "send arms respect capacity", work: fn() => try settledWork(sendArmsRespectCapacity) ?: expectTrue(false) },
+    { name: "receive bindings have the element type", work: fn() => try settledWork(bindingsHaveTheElementType) ?: expectTrue(false) },
+    { name: "managed sends keep their ownership", work: fn() => try settledWork(managedSendsKeepTheirOwnership) ?: expectTrue(false) },
+    { name: "timeouts decide only when nothing is ready", work: fn() => try settledWork(timeoutsDecideOnlyWhenNothingIsReady) ?: expectTrue(false) },
+    { name: "a fiber wakes a blocked select", work: fn() => try settledWork(aFiberWakesABlockedSelect) ?: expectTrue(false) },
+    { name: "operands evaluate once in order", work: fn() => try settledWork(operandsEvaluateOnceInOrder) ?: expectTrue(false) }
 ])

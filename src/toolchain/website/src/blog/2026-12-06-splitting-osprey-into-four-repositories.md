@@ -28,7 +28,11 @@ Across releases `v0.35.0` through `v0.38.0`, we split the three products out int
 
 The compiler repository keeps the language frontend and syntax flavors, the LLVM and direct WebAssembly (`wasm32-direct`) backends, the C and WASI runtimes, the proof kernel, `osprey lsp`, `osprey hunt`, the VS Code extension, standard packages published through GitHub Actions, and the generated C ABI boundary (`native.td` to `native_abi.h`).
 
+{% figure "/assets/images/blog/osprey-native-talon-macos.png", "Talon Bank macOS native application built with Osprey Native running in its own Nimblesite/osprey-native repository", "Osprey Native apps like Talon Bank now ship on their own cadence from Nimblesite/osprey-native." %}
+
 One immediate payoff: neither `osprey` releases nor the VS Code extension bundle downstream products anymore. Each product deploys on its own rhythm — Osprey Packages ships to its hosted registry infrastructure, Perception ships its studio builds (macOS for the full studio; Windows for the patch editor), and Osprey Native ships host kits and native apps — without waiting for a compiler tag.
+
+{% figure "/assets/images/blog/perception-timeline-studio.png", "Perception digital audio workstation showing multi-track arrangement timeline and synthesizer instruments from Nimblesite/perception", "Perception (~171k lines) now builds and ships independently from Nimblesite/perception." %}
 
 ## No submodules, no dependency cycles
 
@@ -66,13 +70,16 @@ Proving properties about a hand-written model of your compiler is useful; provin
 
 Every pull request must keep or raise the share of emitted IR translated and proved — now covering bounds checks, fiber lifetime (`EmittedFiberLifetime.hold_is_step`), ownership and ARC runtime paths, and checked-overflow `safeSquare` — replayed by Osprey's own proof kernel across tracing GC, ARC and WebAssembly. Every release tarball now ships `proof-tools/ir_lean` and the Lean model alongside `wasi-shim.mjs` and the `wasm32` runtime archives, and the [Proofs documentation](/docs/proofs/) has been reorganized into three focused guides, including a new [Dependent types guide](/docs/proofs/dependent-types/).
 
+{% figure "/assets/images/blog/repo-split-proof-coverage.png", "proof-coverage-floor.json ratchet floor and the four standalone Osprey repositories architecture summary", "The compiler repository enforces a strict ratchet on emitted-IR proof coverage while downstream products pin released tags." %}
+
 ### Binary I/O and raw HTTP bodies
 
 Until `v0.38.0`, HTTP responses were text-only and writing raw bytes to disk was not available in the standard library, which blocked downloading images, archives and binary package assets in pure Osprey. `v0.38.0` adds [`writeFileBytes`](/docs/functions/writefilebytes/) and `httpResponseBodyBytes` across tracing GC, ARC and compile-time ownership, preserving NUL (`0x00`) and high (`0xFF`) bytes intact while rejecting out-of-range byte values (`outside 0..255`) as explicit `Result` errors.
 
+{% figure "/assets/images/blog/binary-io-writefilebytes-playground.png", "Osprey Playground running writeFileBytes preserving NUL and 0xFF bytes while rejecting out-of-range byte 256 as a Result Error", "writeFileBytes writes raw binary headers including NUL (0x00) and 0xFF while rejecting out-of-range values as explicit Failures." %}
+
 ### Effects, memory safety and runtime hardening
 
-- **Trampolined multi-shot handlers:** deep multi-shot (`many`) effect handlers now trampoline through `Many__Jump` instead of growing the native call stack, running with identical semantics on native and WebAssembly.
 - **Zero-leak ARC and ownership fixes:** re-performing a `control` operation inside a `control` handler arm no longer leaks payloads under ARC, `mapMerge` folds cleanly through one builder with zero shared blocks left live at exit under `--memory=ownership`, and `mapList` with `Result`-returning callbacks now compiles cleanly across all backends.
 - **Transport and symbolic safety:** Linux TLS client writes run under a per-thread `SIGPIPE` guard, `osprey hunt` links modelled `exp2` and `exp2f` in its shipped KLEE bitcode runtimes so `pow(2.0, x)` no longer stops symbolic exploration, and armless `match` expressions are rejected during `--check` before reaching `clang`.
 
@@ -84,7 +91,7 @@ Until `v0.38.0`, HTTP responses were text-only and writing raw bytes to disk was
 
 ## Try it
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.
 
 - Install `v0.38.0` via the [installation guide](/docs/installation/) (`brew install nimblesite/tap/osprey`, `scoop install osprey`, or the VS Code extension).
 - Read the full changelog on the [Releases page](/docs/releases/).

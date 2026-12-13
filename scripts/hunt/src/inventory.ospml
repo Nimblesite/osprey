@@ -25,12 +25,12 @@ module Inventory
 
     stepped (acc, item, step) = match acc
         Success so => step (so, item)
-        failed => failed
+        Error error => Error(message = error)
 
     (** Every program under ROOTS, sorted, or the first walk or read Error. *)
     export discover () = match gather (ROOTS, \(files, root) => grown (files, Walk::tree root))
         Success files => sourced files
-        failed => failed
+        Error error => Error(message = error)
 
     // Only manifests and .py files are read: they decide what is a program.
     sourced files = match gather (filterList (files, \f => isManifest f || endsWith (f, ".py")), \(sources, path) => withText (sources, path, readFile path))
@@ -39,7 +39,7 @@ module Inventory
 
     grown (files, more) = match more
         Success walked => Success(value = listConcat (files, walked))
-        failed => failed
+        Error error => Error(message = error)
 
     withText (sources, path, read) = match read
         Success text => Success(value = listAppend (sources, Source(path = path, text = text)))

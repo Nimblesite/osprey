@@ -43,6 +43,8 @@ bad.py:8:4: type mismatch: cannot unify string with int
 
 No binary is built. In CPython, the equivalent `host.endswith(".local")` would raise `AttributeError` when that line ran, if it ever ran. Inference also reaches places hints often stop: lambdas, records, list contents and the values inside `Result`.
 
+{% figure "/assets/images/blog/static-typing-python-error-playground.png", "Osprey Playground compiling Python-flavor code and rejecting label('Kitchen', 8009) with a string vs int type mismatch before running", "Passing an int where endsWith implies a string fails at compile time in the Python flavor with zero type annotations written." %}
+
 ## Static vs dynamic typing, side by side
 
 | | Dynamic (CPython) | Hints + checker | Osprey Python flavor |
@@ -85,6 +87,8 @@ def named(devices, name) -> Result[Device, str]:
 
 The reference did `devs[name]` and raised `KeyError` for a missing TV. Here the missing TV is part of the type, so every caller must handle it. 71 of the port's 134 functions carry no annotation at all. The exported ones name their return types, which makes the package's API readable at a glance.
 
+{% figure "/assets/images/guides/python-flavor-static-types.png", "Osprey Python-flavor static type inference checking functions, records, and Result branches without type hints", "Osprey infers types through lambdas, records, and Result matches across the 1,262-line @osprey/chromecast port." %}
+
 ## Checked against the original
 
 A port is only useful if it does what the original did. The original's pure functions run under CPython in an oracle script, which writes the expected frames, parses and loop decisions to a file. The Osprey suite checks the port against every one, then drives the whole sender over real TLS against a scripted device:
@@ -101,6 +105,8 @@ ok fail.no_file
 
 All of the sender's I/O goes through one algebraic effect, `Wire`, so the tests swap the network for a fake TV with a handler. Types catch the wrong value; effects make the outside world replaceable.
 
+{% figure "/assets/images/blog/chromecast-wire-effect-tests.png", "Terminal running @osprey/chromecast compiled from Python flavor passing 260 oracle and Wire effect tests", "Compiling the Python-flavor @osprey/chromecast package natively and passing all 260 oracle and fake-TV checks." %}
+
 ## What it is not
 
 Python flavor is Osprey, not CPython. An arbitrary Python program or package does not run unchanged: classes are records with no methods or inheritance, `try`/`except`, `while` and `yield` are rejected, and imports name Osprey modules, not Python packages. Porting `cast.py` meant rewriting it in that style. To call real CPython libraries, Osprey has [Python interop](/spec/0042-pythoninterop/). The [Python flavor guide](/docs/flavors/#python-flavor) lists what the flavor leaves out.
@@ -109,4 +115,4 @@ Python flavor is Osprey, not CPython. An arbitrary Python program or package doe
 
 [Install Osprey](/docs/installation/), save the sample above as `label.py`, and run `osprey label.py --run`. Then change the argument to a number and run it again. The [Python flavor guide](/docs/flavors/#python-flavor) covers records, `Result`, `match` and effects.
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.

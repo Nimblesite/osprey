@@ -86,6 +86,7 @@ fn assert_code(source: &str, uri: &str, code: &str) {
 #[test]
 fn project_diagnostics_map_resolution_and_type_errors_to_the_open_file() {
     let (main_path, main) = repo_file("src/osprey/examples/talon/backend/main.ospml");
+    assert!(main.contains("namespace bank\n"));
     let unresolved = main.replace(
         "namespace bank\n",
         "namespace bank\nimport \"missing/web\" as web\n",
@@ -96,10 +97,12 @@ fn project_diagnostics_map_resolution_and_type_errors_to_the_open_file() {
         "project-error",
     );
 
-    let ill_typed = main.replace(
-        "served = Metrics::track (\\() => boot port)",
-        "served = Metrics::track 42",
+    let served = "served = Metrics::track (\\() => boot daemon port)";
+    assert!(
+        main.contains(served),
+        "talon main.ospml no longer has `{served}`"
     );
+    let ill_typed = main.replace(served, "served = Metrics::track 42");
     assert_code(
         &ill_typed,
         &format!("file://{}", main_path.display()),

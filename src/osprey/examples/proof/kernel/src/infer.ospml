@@ -10,15 +10,21 @@ namespace proof
     caller may branch on, the rendering is for people. *)
 module Infer
     (** The type of `term` in `env` under `context`. *)
-    export infer (env, context, term) = match term
+    export infer (env, context, term) = inferMode (env, context, term, true)
+
+    (** Infer the type of an already-checked term during conversion, mirroring
+        Lean 4's `infer_type_core(..., infer_only=true)`. Implements [PROOF-KERNEL-THEORY]. *)
+    export inferOnly (env, context, term) = inferMode (env, context, term, false)
+
+    inferMode (env, context, term, checking) = match term
         Sort level => Success(value = Sort (Succ level))
         BVar index => variable (context, index)
         Const name levels => constant (env, name, levels)
-        App head arg _ => application (env, context, head, arg)
-        Lam name domain body _ => lambda (env, context, name, domain, body)
-        Pi name domain body _ => pi (env, context, name, domain, body)
-        Let _ ty value body _ => letIn (env, context, ty, value, body)
-        Proj family index target _ => projection (env, context, family, index, target)
+        App head arg _ => application (env, context, head, arg, checking)
+        Lam name domain body _ => lambda (env, context, name, domain, body, checking)
+        Pi name domain body _ => pi (env, context, name, domain, body, checking)
+        Let _ ty value body _ => letIn (env, context, ty, value, body, checking)
+        Proj family index target _ => projection (env, context, family, index, target, checking)
         NatLit value => natural (env, value)
 
     (** Literal typing requires the checked Peano family and its exact
@@ -57,8 +63,8 @@ module Infer
         true => Success(value = expected)
         false => Error(message = "type mismatch: `${Terms::show (term, names context)}` has type `${Terms::show (found, names context)}` but `${Terms::show (expected, names context)}` was expected")
 
-    // The type `infer` gives `term`, passed to `next`; uninferable means `false`.
-    inferred (env, context, term, next) = match infer (env, context, term)
+    // The type `inferOnly` gives an already-checked `term`, passed to `next`; uninferable means `false`.
+    inferred (env, context, term, next) = match inferOnly (env, context, term)
         Success ty => next (ty)
         Error _ => false
 
@@ -73,7 +79,7 @@ module Infer
         true => Reduce::conversion (env, context, leftType, rightType, true)
         false => false
 
-    isProposition (env, context, ty) = match infer (env, context, ty)
+    isProposition (env, context, ty) = match inferOnly (env, context, ty)
         Success levelType => sortIsProp (Reduce::whnf (env, levelType))
         Error _ => false
 
@@ -94,40 +100,55 @@ module Infer
         Success decl => Environment::instantiated (decl, decl.ty, levels)
         Error _ => Error(message = "unknown constant `${name}`")
 
-    application (env, context, head, arg) = match infer (env, context, head)
-        Success headType => applyTo (env, context, Reduce::whnf (env, headType), head, arg)
+    application (env, context, head, arg, checking) = match inferMode (env, context, head, checking)
+        Success headType => applyTo (env, context, Reduce::whnf (env, headType), head, arg, checking)
         Error message => Error(message = message)
 
-    applyTo (env, context, headType, head, arg) = match headType
-        Pi _ domain body _ => applyArg (env, context, domain, body, arg)
+    applyTo (env, context, headType, head, arg, checking) = match headType
+        Pi _ domain body _ => applyArg (env, context, domain, body, arg, checking)
         other => Error(message = "not a function: `${Terms::show (head, names context)}` is applied but has type `${Terms::show (other, names context)}`")
 
-    applyArg (env, context, domain, body, arg) = match check (env, context, arg, domain)
-        Success _ => Success(value = Terms::instantiate (body, arg))
-        Error message => Error(message = message)
+    applyArg (env, context, domain, body, arg, checking) = match checking
+        false => Success(value = Terms::instantiate (body, arg))
+        true => match check (env, context, arg, domain)
+            Success _ => Success(value = Terms::instantiate (body, arg))
+            Error message => Error(message = message)
 
-    lambda (env, context, name, domain, body) = match sort (env, context, domain)
-        Success _ => lambdaBody (env, context, name, domain, body)
-        Error message => Error(message = message)
+    lambda (env, context, name, domain, body, checking) = match checking
+        false => lambdaBody (env, context, name, domain, body, false)
+        true => match sort (env, context, domain)
+            Success _ => lambdaBody (env, context, name, domain, body, true)
+            Error message => Error(message = message)
 
-    lambdaBody (env, context, name, domain, body) = match infer (env, listPrepend (context, Binder(name = name, ty = domain)), body)
+    lambdaBody (env, context, name, domain, body, checking) = match inferMode (env, listPrepend (context, Binder(name = name, ty = domain)), body, checking)
         Success bodyType => Success(value = Terms::pi (name, domain, bodyType))
         Error message => Error(message = message)
 
-    pi (env, context, name, domain, body) = match sort (env, context, domain)
-        Success u => piBody (env, context, name, domain, body, u)
+    pi (env, context, name, domain, body, checking) = match sortMode (env, context, domain, checking)
+        Success u => piBody (env, context, name, domain, body, u, checking)
         Error message => Error(message = message)
 
-    piBody (env, context, name, domain, body, u) = match sort (env, listPrepend (context, Binder(name = name, ty = domain)), body)
+    piBody (env, context, name, domain, body, u, checking) = match sortMode (env, listPrepend (context, Binder(name = name, ty = domain)), body, checking)
         Success v => Success(value = Sort (IMax u v))
         Error message => Error(message = message)
 
-    letIn (env, context, ty, value, body) = match check (env, context, value, ty)
-        Success _ => infer (env, context, Terms::instantiate (body, value))
+    letIn (env, context, ty, value, body, checking) = match checking
+        false => inferMode (env, context, Terms::instantiate (body, value), false)
+        true => match sort (env, context, ty)
+            Success _ => letChecked (env, context, ty, value, body)
+            Error message => Error(message = message)
+
+    letChecked (env, context, ty, value, body) = match check (env, context, value, ty)
+        Success _ => inferMode (env, context, Terms::instantiate (body, value), true)
         Error message => Error(message = message)
 
     (** The universe level of a type, or an error when `term` is not a type. *)
-    export sort (env, context, term) = match infer (env, context, term)
+    export sort (env, context, term) = sortMode (env, context, term, true)
+
+    (** Universe level of an already-checked type during conversion. *)
+    export sortOnly (env, context, term) = sortMode (env, context, term, false)
+
+    sortMode (env, context, term, checking) = match inferMode (env, context, term, checking)
         Success ty => sortOf (context, term, Reduce::whnf (env, ty))
         Error message => Error(message = message)
 
@@ -138,65 +159,65 @@ module Infer
     (** Implements [PROOF-KERNEL-THEORY]: infer the selected constructor
         field, substituting parameters and earlier dependent projections.
         A proposition may project only proofs, never hidden data. *)
-    projection (env, context, family, index, target) = match infer (env, context, target)
-        Success ty => projectionHead (env, context, family, index, target, ty, Terms::spine (Reduce::whnf (env, ty)))
+    projection (env, context, family, index, target, checking) = match inferMode (env, context, target, checking)
+        Success ty => projectionHead (env, context, family, index, target, ty, Terms::spine (Reduce::whnf (env, ty)), checking)
         Error message => Error(message = message)
 
-    projectionHead (env, context, family, index, target, ty, spine) = match spine.spineHead
-        Const name levels => projectionNamed (env, context, family, index, target, ty, spine.spineArgs, levels, name == family && index >= 0)
+    projectionHead (env, context, family, index, target, ty, spine, checking) = match spine.spineHead
+        Const name levels => projectionNamed (env, context, family, index, target, ty, spine.spineArgs, levels, name == family && index >= 0, checking)
         _ => invalidProjection (family, index)
 
-    projectionNamed (env, context, family, index, target, ty, args, levels, valid) = match valid
+    projectionNamed (env, context, family, index, target, ty, args, levels, valid, checking) = match valid
         false => invalidProjection (family, index)
         true => match Environment::find (env, family)
-            Success decl => projectionFormer (env, context, family, index, target, ty, args, levels, decl.body)
+            Success decl => projectionFormer (env, context, family, index, target, ty, args, levels, decl.body, checking)
             Error message => Error(message = message)
 
-    projectionFormer (env, context, family, index, target, ty, args, levels, body) = match body
-        TypeFormer info => projectionFamily (env, context, family, index, target, ty, args, levels, info)
+    projectionFormer (env, context, family, index, target, ty, args, levels, body, checking) = match body
+        TypeFormer info => projectionFamily (env, context, family, index, target, ty, args, levels, info, checking)
         _ => invalidProjection (family, index)
 
-    projectionFamily (env, context, family, index, target, ty, args, levels, info) = match info.familyCtors
-        [ctor] => projectionArity (env, context, family, index, target, ty, args, levels, info.familyParams, ctor, listLength args == satAdd info.familyParams info.familyIndices)
+    projectionFamily (env, context, family, index, target, ty, args, levels, info, checking) = match info.familyCtors
+        [ctor] => projectionArity (env, context, family, index, target, ty, args, levels, info.familyParams, ctor, listLength args == satAdd info.familyParams info.familyIndices, checking)
         _ => invalidProjection (family, index)
 
-    projectionArity (env, context, family, index, target, ty, args, levels, params, ctor, valid) = match valid
+    projectionArity (env, context, family, index, target, ty, args, levels, params, ctor, valid, checking) = match valid
         false => invalidProjection (family, index)
         true => match Environment::find (env, ctor)
-            Success decl => projectionSorted (env, context, family, index, target, args, levels, params, decl, sort (env, context, ty))
+            Success decl => projectionSorted (env, context, family, index, target, args, levels, params, decl, sortMode (env, context, ty, checking), checking)
             Error message => Error(message = message)
 
-    projectionSorted (env, context, family, index, target, args, levels, params, ctor, sorted) = match sorted
-        Success level => projectionInstantiated (env, context, family, index, target, args, params, Levels::isZero level, Environment::instantiated (ctor, ctor.ty, levels))
+    projectionSorted (env, context, family, index, target, args, levels, params, ctor, sorted, checking) = match sorted
+        Success level => projectionInstantiated (env, context, family, index, target, args, params, Levels::isZero level, Environment::instantiated (ctor, ctor.ty, levels), checking)
         Error message => Error(message = message)
 
-    projectionInstantiated (env, context, family, index, target, args, params, prop, instantiated) = match instantiated
-        Success ty => projectionParams (env, context, family, index, target, args, params, prop, ty)
+    projectionInstantiated (env, context, family, index, target, args, params, prop, instantiated, checking) = match instantiated
+        Success ty => projectionParams (env, context, family, index, target, args, params, prop, ty, checking)
         Error message => Error(message = message)
 
-    projectionParams (env, context, family, index, target, args, params, prop, ty) = match params == 0
-        true => projectionField (env, context, family, index, target, prop, ty, 0)
+    projectionParams (env, context, family, index, target, args, params, prop, ty, checking) = match params == 0
+        true => projectionField (env, context, family, index, target, prop, ty, 0, checking)
         false => match Reduce::whnf (env, ty)
-            Pi _ _ body _ => projectionArgument (env, context, family, index, target, args, params, prop, body)
+            Pi _ _ body _ => projectionArgument (env, context, family, index, target, args, params, prop, body, checking)
             _ => invalidProjection (family, index)
 
-    projectionArgument (env, context, family, index, target, args, params, prop, body) = match args
-        [first, ...rest] => projectionParams (env, context, family, index, target, rest, satSub params 1, prop, Terms::instantiate (body, first))
+    projectionArgument (env, context, family, index, target, args, params, prop, body, checking) = match args
+        [first, ...rest] => projectionParams (env, context, family, index, target, rest, satSub params 1, prop, Terms::instantiate (body, first), checking)
         [] => invalidProjection (family, index)
 
-    projectionField (env, context, family, index, target, prop, ty, at) = match Reduce::whnf (env, ty)
-        Pi _ domain body _ => projectionNext (env, context, family, index, target, prop, body, at, projectionProof (env, context, family, index, domain, prop && (at == index || Terms::mentions (body, 0))))
+    projectionField (env, context, family, index, target, prop, ty, at, checking) = match Reduce::whnf (env, ty)
+        Pi _ domain body _ => projectionNext (env, context, family, index, target, prop, body, at, projectionProof (env, context, family, index, domain, prop && (at == index || Terms::mentions (body, 0)), checking), checking)
         _ => invalidProjection (family, index)
 
-    projectionNext (env, context, family, index, target, prop, body, at, checked) = match checked
+    projectionNext (env, context, family, index, target, prop, body, at, checked, checking) = match checked
         Success domain => match at == index
             true => Success(value = domain)
-            false => projectionField (env, context, family, index, target, prop, Terms::instantiate (body, Terms::proj (family, at, target)), satAdd at 1)
+            false => projectionField (env, context, family, index, target, prop, Terms::instantiate (body, Terms::proj (family, at, target)), satAdd at 1, checking)
         Error message => Error(message = message)
 
-    projectionProof (env, context, family, index, domain, required) = match required
+    projectionProof (env, context, family, index, domain, required, checking) = match required
         false => Success(value = domain)
-        true => match sort (env, context, domain)
+        true => match sortMode (env, context, domain, checking)
             Success level => match Levels::isZero level
                 true => Success(value = domain)
                 false => invalidProjection (family, index)

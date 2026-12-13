@@ -27,7 +27,7 @@ let geluScale = toFloat32(0.7978845608028654)
 let geluCubic = toFloat32(0.044715)
 let tolerance = toFloat32(0.000000001)
 /// Scratch files are named per run so the twins never race on one path.
-let scratch = "osprey_transformer_${random()}_${random()}"
+let scratch = "osprey_transformer_${random() ?: 0}_${random() ?: 0}"
 fn at(m, i) = gpuGet(m, i) ?: toFloat32(0.0)
 fn subF(a, x) = a - x
 fn maxF(a, x) = match x > a { true => x false => a }
@@ -47,7 +47,7 @@ fn atsFrom(values, index, wants) = fromsBy(atIs, values, index, wants)
 fn nearsFrom(values, index, wants) = fromsBy(nearAt, values, index, wants)
 fn gelu(x) = toFloat32(0.5) * x * (toFloat32(1.0) + tanh(geluScale * (x + geluCubic * x * x * x)))
 /// Deterministic test weights: ((i * step) % modulus - shift) / scale for element i.
-fn weight(step, modulus, shift, scale, grid0) = gpuMap(grid0, fn(i) => toFloat32((i * step) % modulus - shift) / scale)
+fn weight(step, modulus, shift, scale, grid0) = mapError(gpuMap(grid0, fn(i) => toFloat32((i * step) % modulus - shift) / scale), fn(e) => toString(e))
 /// The block's parameters, named as GPT-2's checkpoint names them, as one
 /// table: step, modulus, shift and scale per [weight], in checkpoint order.
 let weightSpecs = [
@@ -91,25 +91,24 @@ fn product(l, r, rows, inner, cols) = gpuMatMul(l, r, rows, inner, cols)
 /// The reason a kernel failed, or "no error" when it succeeded.
 fn failureOf(result: Result<GpuBuffer<float32>, string>) = match result {
     Success _ => "no error"
-    Error { message } => message
+    Error { message: message } => message
 }
 fn matMulFailure(l, r, rows, inner, cols) = failureOf(gpuMatMul(l, r, rows, inner, cols))
 /// Sum of a contiguous run of a flat buffer.
 fn sumRange(x, start, n) = range(start, start + n) |> fold(0.0, fn(a, i) => a + at(x, i))
 fn squaredDeviation(x, start, n, mean) = range(start, start + n) |> fold(0.0, fn(a, i) => a + (at(x, i) - mean) * (at(x, i) - mean))
-fn rowMeans(x, grid0) = gpuMap(grid0, fn(r) => sumRange(x, r * width, width) / widthF)
-fn rowVariances(x, means, grid0) = gpuMap(grid0, fn(r) => squaredDeviation(x, r * width, width, at(means, r)) / widthF)
+fn rowMeans(x, grid0) = mapError(gpuMap(grid0, fn(r) => sumRange(x, r * width, width) / widthF), fn(e) => toString(e))
+fn rowVariances(x, means, grid0) = mapError(gpuMap(grid0, fn(r) => squaredDeviation(x, r * width, width, at(means, r)) / widthF), fn(e) => toString(e))
 fn normalised(x, means, variances, g, b, i) = (at(x, i) - at(means, intDiv(i, width))) / sqrt(at(variances, intDiv(i, width)) + epsilon) * at(g, i % width) + at(b, i % width)
 /// LayerNorm over each of the t rows of x [t, width], with gain g and bias b.
 fn layerNorm(x, g, b, grid0, grid1) = {
     use means <- andThen(rowMeans(x, grid0))
     use variances <- andThen(rowVariances(x, means, grid0))
-    use i <- gpuMap(grid1)
-    normalised(x, means, variances, g, b, i)
+    mapError(gpuMap(grid1, fn(i) => normalised(x, means, variances, g, b, i)), fn(e) => toString(e))
 }
 /// x [rows, inner] times w [inner, cols], plus the bias on every row.
 fn linear(x, rows, inner, cols, w, bias, grid0) = andThen(product(x, w, rows, inner, cols), fn(value) =>
-    gpuMap(grid0, fn(i) => at(value, i) + at(bias, i % cols)))
+    mapError(gpuMap(grid0, fn(i) => at(value, i) + at(bias, i % cols)), fn(e) => toString(e)))
 /// qkv is [t, qkvWidth]: the query, key and value of head h occupy headWidth columns each.
 fn qAt(qkv, r, h, d) = at(qkv, r * qkvWidth + h * headWidth + d)
 fn kAt(qkv, r, h, d) = at(qkv, r * qkvWidth + width + h * headWidth + d)
@@ -124,15 +123,15 @@ fn weighted(probs, qkv, t, n, first, r, h, d) = range(0, first + r + 1) |> fold(
 /// attends to columns c <= first + r only.
 fn scoresFrom(qkv, t, first, grid0) = {
     let n = t - first
-    gpuMap(grid0, fn(i) => causalScore(qkv, intDiv(i, n * t), first + intDiv(i % (n * t), t), i % t))
+    mapError(gpuMap(grid0, fn(i) => causalScore(qkv, intDiv(i, n * t), first + intDiv(i % (n * t), t), i % t)), fn(e) => toString(e))
 }
 /// Softmax of every causal row: fold its peak, spend it in the shift, fold the
 /// partition sum, spend that in the divide.
 fn probsOf(scores, t, n, first, grid0, grid1) = {
-    use peaks <- andThen(gpuMap(grid0, fn(row) => rowMax(scores, row, t, first + row % n)))
-    use weights <- andThen(gpuMap(grid1, fn(i) => causalWeight(scores, peaks, t, n, first, i)))
-    use sums <- andThen(gpuMap(grid0, fn(row) => sumRange(weights, row * t, t)))
-    gpuMap(grid1, fn(i) => at(weights, i) / at(sums, intDiv(i, t)))
+    use peaks <- andThen(mapError(gpuMap(grid0, fn(row) => rowMax(scores, row, t, first + row % n)), fn(e) => toString(e)))
+    use weights <- andThen(mapError(gpuMap(grid1, fn(i) => causalWeight(scores, peaks, t, n, first, i)), fn(e) => toString(e)))
+    use sums <- andThen(mapError(gpuMap(grid0, fn(row) => sumRange(weights, row * t, t)), fn(e) => toString(e)))
+    mapError(gpuMap(grid1, fn(i) => at(weights, i) / at(sums, intDiv(i, t))), fn(e) => toString(e))
 }
 /// Causal multi-head self-attention for positions first..t-1 of qkv [t, qkvWidth],
 /// as [t - first, width]: the whole sequence from 0, the newest position alone
@@ -140,8 +139,7 @@ fn probsOf(scores, t, n, first, grid0, grid1) = {
 fn attentionFrom(qkv, t, first, grid0, grid1, grid2) = {
     use scores <- andThen(scoresFrom(qkv, t, first, grid0))
     use probs <- andThen(probsOf(scores, t, t - first, first, grid1, grid0))
-    use i <- gpuMap(grid2)
-    weighted(probs, qkv, t, t - first, first, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth)
+    mapError(gpuMap(grid2, fn(i) => weighted(probs, qkv, t, t - first, first, intDiv(i, width), intDiv(i % width, headWidth), i % headWidth)), fn(e) => toString(e))
 }
 fn attention(qkv, t, grid0, grid1, grid2) = attentionFrom(qkv, t, 0, grid0, grid1, grid2)
 /// One pre-norm block: attention and MLP, each with a residual.
@@ -156,20 +154,20 @@ fn block(x, t, grid0, grid1, grid2, grid3, grid4, grid5, grid6, grid7, grid8, gr
 }
 /// Complete the residual and MLP only after both attention products succeeded.
 fn blockAfterAttention(x, attended, t, w, grid1, grid2, grid11) = {
-    use x2 <- andThen(gpuZipWith(x, attended, addF))
+    use x2 <- andThen(mapError(gpuZipWith(x, attended, addF), fn(e) => toString(e)))
     use normed <- andThen(layerNorm(x2, w.ln2gain, w.ln2bias, grid1, grid2))
     use projected <- andThen(linear(normed, t, width, mlpWidth, w.fcWeight, w.fcBias, grid11))
-    use activated <- andThen(gpuMap(projected, gelu))
+    use activated <- andThen(mapError(gpuMap(projected, gelu), fn(e) => toString(e)))
     use output <- andThen(linear(activated, t, mlpWidth, width, w.outWeight, w.outBias, grid2))
-    gpuZipWith(x2, output, addF)
+    mapError(gpuZipWith(x2, output, addF), fn(e) => toString(e))
 }
 /// Token plus position embeddings, [t, width].
-fn embed(tokens, positions, ids, grid0) = gpuMap(grid0, fn(i) => at(tokens, (gpuGet(ids, intDiv(i, width)) ?: 0) * width + i % width) + at(positions, i))
+fn embed(tokens, positions, ids, grid0) = mapError(gpuMap(grid0, fn(i) => at(tokens, (gpuGet(ids, intDiv(i, width)) ?: 0) * width + i % width) + at(positions, i)), fn(e) => toString(e))
 /// The token table transposed to [width, vocab], so the tied readout is one product.
-fn transposed(table, grid0) = gpuMap(grid0, fn(i) => at(table, (i % vocab) * width + intDiv(i, vocab)))
+fn transposed(table, grid0) = mapError(gpuMap(grid0, fn(i) => at(table, (i % vocab) * width + intDiv(i, vocab))), fn(e) => toString(e))
 /// The final position's normalised state against every token row.
 fn logitsOf(x, t, table, grid0, grid1, grid2) = {
-    use last <- andThen(gpuMap(grid0, fn(c) => at(x, (t - 1) * width + c)))
+    use last <- andThen(mapError(gpuMap(grid0, fn(c) => at(x, (t - 1) * width + c)), fn(e) => toString(e)))
     use readout <- andThen(transposed(table, grid1))
     use bias <- andThen(noBias())
     linear(last, 1, width, vocab, readout, bias, grid2)
@@ -177,7 +175,7 @@ fn logitsOf(x, t, table, grid0, grid1, grid2) = {
 /// The first index holding the peak: a fold for the peak, a filter for its index.
 fn argmax(logits, grid0) = andThen(gpuFold(logits, at(logits, 0), maxF), fn(peak) =>
     andThen(gpuFilter(grid0, fn(v) => at(logits, v) == peak), fn(indices) => Success { value: gpuGet(indices, 0) ?: -1 }))
-fn written(path, content) = match writeFile(path, content) { Success _ => true Error _ => false }
+fn written(path, content) = match writeFile(path, content) { Success _ => true Error { message: _ } => false }
 fn loadFailure(path, offset, count) = failureOf(gpuLoad(path, offset, count))
 fn tensorFailure(path, name) = failureOf(gpuLoadTensor(path, name))
 /// tensorRefuses holds when gpuLoadTensor names `path` and `reason` for refusing tensor `name`.
@@ -448,20 +446,18 @@ fn tensorHeaderCase() = {
             tensorRefuses(missing, "wte.weight", "No such file or directory")
     ])
 }
-exactTests([
-    { name: "gpuMatMul forms the row-major product of the stated shapes", work: matMulExactCase },
-    { name: "gpuMatMul accumulates in k order from 0.0 without a fused multiply-add", work: matMulOrderCase },
-    { name: "gpuMatMul names the operand whose length disagrees with the stated shape", work: matMulShapeCase },
-    { name: "sqrt, exp, ln and tanh are total kernels over IEEE binary32 values", work: mathKernelsCase },
-    { name: "gelu is the tanh approximation GPT-2 was trained with", work: geluCase },
-    { name: "layerNorm normalises each row and applies the column gain and bias", work: layerNormCase },
-    { name: "softmax normalises every causal row, shifted by its peak", work: softmaxCase },
-    { name: "attention returns a lone token's value and averages equal keys", work: attentionExactCase },
-    { name: "embed gathers each token's row and adds its position's row", work: embedCase },
-    { name: "attention over the embedded pair matches the reference pass", work: attentionCase },
-    { name: "the newest position attends through the cache exactly as the full pass does", work: cachedStepCase },
-    { name: "one pre-norm block matches the reference pass", work: blockCase },
-    { name: "the tied readout scores every token row and argmax picks the first peak", work: nextTokenCase },
-    { name: "gpuLoad keeps little-endian binary32 words and refuses a short read", work: loadCase },
-    { name: "gpuLoadTensor names the file and the reason its header cannot be read", work: tensorHeaderCase }
-])
+testGpu("gpuMatMul forms the row-major product of the stated shapes", matMulExactCase)
+testGpu("gpuMatMul accumulates in k order from 0.0 without a fused multiply-add", matMulOrderCase)
+testGpu("gpuMatMul names the operand whose length disagrees with the stated shape", matMulShapeCase)
+testGpu("sqrt, exp, ln and tanh are total kernels over IEEE binary32 values", mathKernelsCase)
+testGpu("gelu is the tanh approximation GPT-2 was trained with", geluCase)
+testGpu("layerNorm normalises each row and applies the column gain and bias", layerNormCase)
+testGpu("softmax normalises every causal row, shifted by its peak", softmaxCase)
+testGpu("attention returns a lone token's value and averages equal keys", attentionExactCase)
+testGpu("embed gathers each token's row and adds its position's row", embedCase)
+testGpu("attention over the embedded pair matches the reference pass", attentionCase)
+testGpu("the newest position attends through the cache exactly as the full pass does", cachedStepCase)
+testGpu("one pre-norm block matches the reference pass", blockCase)
+testGpu("the tied readout scores every token row and argmax picks the first peak", nextTokenCase)
+testGpu("gpuLoad keeps little-endian binary32 words and refuses a short read", loadCase)
+testGpu("gpuLoadTensor names the file and the reason its header cannot be read", tensorHeaderCase)

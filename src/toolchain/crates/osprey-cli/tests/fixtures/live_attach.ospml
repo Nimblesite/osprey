@@ -11,7 +11,4 @@ spin n = match n
     1 => leaf n
     _ => add (spin (sub n 1)) (spin (sub n 2))
 
-main () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-    print "${spin 48}"
+main () = print "${try spin 48 ?: 0}"

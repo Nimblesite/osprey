@@ -114,8 +114,8 @@ fn stagedKernelCase() = {
             size => 3
         }
         match toGpu([1, 2, 3, 4]) {
-            Success { value } => gpuMap(value, tiled)
-            Error { message } => Error { message: message }
+            Success { value } => mapError(gpuMap(value, tiled), fn(e) => toString(e))
+            Error { message: message } => Error { message: message }
         }
     }
     match uploaded { Success { scaled } =>
@@ -123,7 +123,7 @@ fn stagedKernelCase() = {
             gpuEquals(gpuFold(scaled, 0, fn(a, v) => (a + v) ), 30),
             gpuLength(scaled) == 4
         ])
-      Error { message } => gpuFailed(message) }
+      Error { message: message } => gpuFailed(message) }
 }
 
 /// `kernel` is a handler region, not a magic block: ONE region supplies the
@@ -157,10 +157,8 @@ fn signalIdentityCase() = {
     ])
 }
 
-exactTests([
-    { name: "static handlers are discharged before the program runs", work: staticDischargeCase },
-    { name: "one function serves the static and dynamic stages", work: sharedAcrossStagesCase },
-    { name: "a GPU kernel may perform a static effect", work: stagedKernelCase },
-    { name: "a kernel region supplies its own device dialects", work: kernelRegionCase },
-    { name: "two signal instantiations are two dependencies", work: signalIdentityCase }
-])
+testTrying("static handlers are discharged before the program runs", staticDischargeCase)
+testTrying("one function serves the static and dynamic stages", sharedAcrossStagesCase)
+testGpu("a GPU kernel may perform a static effect", stagedKernelCase)
+testTrying("a kernel region supplies its own device dialects", kernelRegionCase)
+testTrying("two signal instantiations are two dependencies", signalIdentityCase)

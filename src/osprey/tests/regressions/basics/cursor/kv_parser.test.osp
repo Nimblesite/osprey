@@ -17,7 +17,7 @@ let entryWithoutEquals = "bad_entry_no_equals"
 ///     total, no allocation.
 fn findEq(seg, i) = match byteAt(seg, i) {
     Success { value } => stepEq(seg, i, value)
-    Error => notFound()
+    Error { message: _ } => notFound()
 }
 fn stepEq(seg, i, b) = match b == eqByte() {
     true  => i
@@ -32,18 +32,18 @@ fn parsePair(seg) = match findEq(seg, 0) == notFound() {
 }
 fn buildPair(seg, eq) = match substring(seg, 0, eq) {
     Success { value } => buildValue(value, seg, eq)
-    Error   { message } => Error { message: message }
+    Error { message: message } => Error { message: message }
 }
 fn buildValue(k, seg, eq) =
     match substring(seg, (eq + 1) , length(seg)) {
         Success { value } => Success { value: "key='${k}' value='${value}'" }
-        Error   { message } => Error { message: message }
+        Error { message: message } => Error { message: message }
     }
 
 /// --- Report a single parsed entry, exercising both Result arms.
 fn report(seg) = match parsePair(seg) {
     Success { value } => emit("  ${value}")
-    Error   { message } => emit("  ERROR: ${message}")
+    Error { message: message } => emit("  ERROR: ${message}")
 }
 fn emit(line) = {
     print(line)
@@ -54,11 +54,11 @@ fn emit(line) = {
 ///     indexOf to locate the next separator and drop to advance the cursor.
 fn processAll(rest) = match indexOf(rest, semi()) {
     Success { value } => peel(rest, value)
-    Error => report(rest)
+    Error { message: _ } => report(rest)
 }
 fn peel(rest, sep) = match substring(rest, 0, sep) {
     Success { value } => advance(value, rest, sep)
-    Error   { message } => emit("  ERROR: ${message}")
+    Error { message: message } => emit("  ERROR: ${message}")
 }
 fn advance(seg, rest, sep) = {
     let _done = report(seg)
@@ -66,46 +66,51 @@ fn advance(seg, rest, sep) = {
 }
 
 print("=== key=value config parser ===\nParsing well-formed 'host=localhost;port=8080;tls=true':")
-let good = exactArithmetic(fn() => processAll("host=localhost;port=8080;tls=true"))
+let good = try processAll("host=localhost;port=8080;tls=true") ?: -999
 
 print("Parsing with a malformed entry 'a=1;bad_entry_no_equals;c=3':")
-let mixed = exactArithmetic(fn() => processAll("a=1;bad_entry_no_equals;c=3"))
+let mixed = try processAll("a=1;bad_entry_no_equals;c=3") ?: -999
 
 // Direct error-path proof: a lone malformed entry yields an Error payload.
 print("Direct parsePair on 'bad_entry_no_equals':")
-exactArithmetic(fn() => match parsePair(entryWithoutEquals) {
-    Success { value } => print("  unexpected ${value}")
-    Error   { message } => print("  rejected: ${message}")
-})
+let _ = {
+    let outcome = try {
+        match parsePair(entryWithoutEquals) {
+            Success { value } => print("  unexpected ${value}")
+            Error { message: message } => print("  rejected: ${message}")
+        }
+    }
+    outcome ?: expectTrue(false)
+}
 
 /// Cursor proof: findEq returns the byte index of '=' for a good entry,
 /// and the sentinel for a malformed one.
-let portEq = exactArithmetic(fn() => findEq("port=8080", 0))
+let portEq = try findEq("port=8080", 0) ?: 0
 print("findEq('port=8080') = ${portEq}")
-let badEq = exactArithmetic(fn() => findEq(entryWithoutEquals, 0))
+let badEq = try findEq(entryWithoutEquals, 0) ?: 0
 print("findEq('bad_entry_no_equals') = ${badEq}\n=== parser complete ===")
 
 /// Confirms a successful pair carries the complete key/value rendering.
 fn pairMatches(seg, expected) = match parsePair(seg) {
     Success { value } => value == expected
-    Error => false
+    Error { message: _ } => false
 }
 
 /// Confirms malformed input carries the entry-specific rejection reason.
 fn pairIsRejected(seg) = match parsePair(seg) {
     Success => false
-    Error { message } => message == "no '=' in entry '${seg}'"
+    Error { message: message } => message == "no '=' in entry '${seg}'"
 }
 
 /// Exercises cursor discovery, both Result arms, and recursive reporting.
 fn keyValueParserCase() = checkAll("key/value parser behavior", [
     semi() == ";",
     structuralEquals([eqByte(), findEq("port=8080", 0)], [61, 4]),
-    structuralEquals([processAll("a=1;b=2"), processAll("a=1;bad;c=3")], [0, 0]),
+    structuralEquals([good, mixed, processAll("a=1;b=2"), processAll("a=1;bad;c=3")], [0, 0, 0, 0]),
     findEq(entryWithoutEquals, 0) == notFound(),
     pairMatches("host=localhost", "key='host' value='localhost'"),
     pairMatches("empty=", "key='empty' value=''"),
     pairIsRejected(entryWithoutEquals)
 ])
 
-test("cursor parser preserves values and rejection reasons", exactly(keyValueParserCase))
+testTrying("cursor parser preserves values and rejection reasons", keyValueParserCase)

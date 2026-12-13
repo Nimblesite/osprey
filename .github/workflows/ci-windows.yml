@@ -157,6 +157,33 @@ jobs:
           ./target/release/osprey.exe test src/osprey/tests/core/feature_composition/feature_omnibus.test.osp --quiet > omni.txt
           cat omni.txt
 
+      # #168 [WINDOWS-GNU-TARGET]: the Scoop install path. A stock LLVM clang (the runner's
+      # C:\Program Files\LLVM, like Scoop's llvm) defaults to x86_64-pc-windows-msvc; with MinGW
+      # on PATH (Scoop's mingw POSIX/UCRT dependency) `osprey --run` must still link the MinGW runtime
+      # from plain PowerShell, for the issue's exact Default and ML programs.
+      - name: Locate the MinGW toolchain for the stock-clang journey
+        shell: msys2 {0}
+        run: echo "MINGW_BIN=$(cygpath -w /ucrt64/bin)" >> "$GITHUB_ENV"
+
+      - name: Issue 168 — stock MSVC-default clang runs hello from PowerShell
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $stock = 'C:\Program Files\LLVM\bin\clang.exe'
+          $target = (& $stock --version | Select-String '^Target:').ToString()
+          if ($target -notmatch 'windows-msvc') { throw "stock clang is not MSVC-default: $target" }
+          $env:OSPREY_CC = $stock
+          $env:PATH = "$env:MINGW_BIN;$env:PATH"
+          Set-Content hello.osp "let greeting = ""Hello from the ML flavor""`nprint(greeting)`nprint(""2 + 3 = `${2 + 3}"")`n"
+          Set-Content hello.ospml "greeting = ""Hello from the ML flavor""`nprint greeting`nprint ""2 + 3 = `${2 + 3}""`n"
+          $expected = "Hello from the ML flavor`n2 + 3 = 5"
+          foreach ($program in 'hello.osp', 'hello.ospml') {
+            $out = (& .\target\release\osprey.exe --run $program) -join "`n"
+            if ($LASTEXITCODE -ne 0) { throw "$program exited $LASTEXITCODE" }
+            if ($out -ne $expected) { throw "$program printed: $out" }
+            Write-Output "$program OK under $target"
+          }
+
       # Each invocation recursively exercises both Default and ML programs with
       # internal assertions, including cross-feature interaction scenarios.
       - name: Core language assertion corpus — GC
@@ -170,41 +197,6 @@ jobs:
         run: |
           set -euo pipefail
           OSPREY_ARC_DEBUG=1 OSPREY_TEST_JOBS=1 ./target/release/osprey.exe test src/osprey/tests --memory=arc
-
-  # The split repositories' app smoke canaries on Windows [REPO-SPLIT-CANARY], as Linux and macOS
-  # run them: two journeys each of Osprey Native's casting player, Perception Studio and the package
-  # manager's CLI, from each repository's main, with this build's compiler. They take about seven minutes, so they run beside the corpora, not before them.
-  windows-canaries:
-    name: Windows Canaries
-    needs: [changes, windows-build]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: windows-latest
-    timeout-minutes: 15
-    steps:
-      - uses: actions/checkout@v7
-
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
-      - uses: ./.github/actions/setup-windows-msys2
-
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-windows
-
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
-      - name: Lay Perception (Nimblesite/perception)
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
-      - name: App smoke canaries
-        shell: msys2 {0}
-        run: make _canaries OSPREY_PREBUILT=1 CC=gcc AR=ar
 
   # [TYPES-DISCIPLINE-REFERENCE] Every reference discipline through the whole seam on
   # Windows: each checker built by osprey.exe and spawned through cmd.exe, the

@@ -11,7 +11,7 @@ fn boom() -> Result<int, string> = Error { message: "user boom" }
 /// index asked for and the length it met ([BUILTIN-LIST-GET]).
 fn readOrMessage(read) = match read {
     Success { value } => Success { value: value }
-    Error { message } => Error { message: "index ${message.index} of ${message.length}" }
+    Error { message: message } => Error { message: "index ${message.index} of ${message.length}" }
 }
 
 /// A Result payload is a runtime value of ANY length, so `toString` must size
@@ -34,7 +34,7 @@ fn printArm(name, wrong, detail) = print("${name}: ${surprise(wrong)}${detail}\n
 /// Prints a Result under its label, marking "unexpected" on whichever half is wrong.
 fn reportUnder(name, result, wrongOnSuccess) = match result {
     Success { value } => printArm(name, wrongOnSuccess, toString(value))
-    Error { message } => printArm(name, !wrongOnSuccess, message)
+    Error { message: message } => printArm(name, !wrongOnSuccess, message)
 }
 
 /// Prints a fallible call under its label: the reason on Error, "unexpected" on Success.
@@ -47,7 +47,7 @@ fn reportOk(name, result) = reportUnder(name, result, false)
 /// Like `report`, for a payload whose type has no toString.
 fn reportPlain(name, result) = match result {
     Success => print("${name}: unexpected\n")
-    Error { message } => print("${name}: ${message}\n")
+    Error { message: message } => print("${name}: ${message}\n")
 }
 
 /// Prints one toString(Result) rendering under its aligned label.
@@ -123,7 +123,7 @@ let mapKeyErr = prices["mango"]
   reportOk("codePointAt-whole", wholeCodePoint)
 
   // ---- division: error AND success on the same construct ----
-  exactArithmetic(fn() => report("divide", divideResult(10, 0)))
+  report("divide", divideResult(10, 0))
   reportOk("divide-ok", divideOk)
 
   /// ---- out-of-bounds list index ----
@@ -146,7 +146,7 @@ let mapKeyErr = prices["mango"]
 /// Every failing Result must carry a usable diagnostic payload.
 fn hasDiagnostic(result) = match result {
     Success => false
-    Error { message } => length(toString(message)) > 0
+    Error { message: message } => length(toString(message)) > 0
 }
 
 /// Checks that two fallible calls both fail with a diagnostic payload.
@@ -156,7 +156,7 @@ fn bothDiagnosed(a, b) = structuralEquals([hasDiagnostic(a), hasDiagnostic(b)], 
 fn numericErrorCase() = {
     let userFailure = match userBoom {
         Success => false
-        Error { message } => message == "user boom"
+        Error { message: message } => message == "user boom"
     }
     checkAll("numeric Result diagnostics", [
         bothDiagnosed(parseIntErr, parseFloatErr),
@@ -185,7 +185,7 @@ fn cursorErrorCase() = checkAll("cursor Result diagnostics", [
 fn collectionAndSuccessCase() = {
     let divisionWorks = match divideOk {
         Success { value } => value == 3.5
-        Error => false
+        Error { message: _ } => false
     }
     checkAll("collection errors and successful Results", [
         hasDiagnostic(listIndexErr),
@@ -207,10 +207,8 @@ fn oversizedPayloadCase() = {
     ])
 }
 
-exactTests([
-    { name: "numeric failures retain their reasons", work: numericErrorCase },
-    { name: "string failures retain their reasons", work: stringErrorCase },
-    { name: "cursor failures retain their reasons", work: cursorErrorCase },
-    { name: "collections fail safely and valid Results succeed", work: collectionAndSuccessCase },
-    { name: "toString sizes its buffer for the payload", work: oversizedPayloadCase }
-])
+testTrying("numeric failures retain their reasons", numericErrorCase)
+testTrying("string failures retain their reasons", stringErrorCase)
+testTrying("cursor failures retain their reasons", cursorErrorCase)
+testTrying("collections fail safely and valid Results succeed", collectionAndSuccessCase)
+testTrying("toString sizes its buffer for the payload", oversizedPayloadCase)

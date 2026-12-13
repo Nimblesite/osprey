@@ -9,7 +9,7 @@ NO_MATCH = 'Path does not match'
 """The refusal of a path that leaves segments over or contradicts the pattern."""
 
 def name_of(segment):
-    return B.mapped(checkedSub(len(segment), 2), lambda size: take(drop(segment, 1), size))
+    return B.mapped(mapError(checkedSub(len(segment), 2), lambda e: toString(e)), lambda size: take(drop(segment, 1), size))
 
 
 def parameter(segment):
@@ -29,7 +29,7 @@ def bind(pattern, path):
         match Paths.bind(pattern, path):
             case Success(value=params):
                 return toString(mapGet(params, name))
-            case Error():
+            case Error:
                 return "no match"
 
     print(f"[{capture('/users/{id}', '/users/42', 'id')}] [{capture('/users/{id}', '/posts/9', 'id')}] [{capture('/static/{path:path}', '/static/a/b.js', 'path')}]")
@@ -75,5 +75,5 @@ def matches(pattern, path):
     match bind(pattern, path):
         case Success():
             return True
-        case Error():
+        case Error:
             return False

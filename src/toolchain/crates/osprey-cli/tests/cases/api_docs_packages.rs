@@ -65,7 +65,7 @@ const PAGES: [(&str, &str); 7] = [
 /// Diagnostics a resolved, fully documented workspace must never print.
 const NEVER: [&str; 4] = [
     "unknown import target",
-    "unknown symbol path",
+    "is not defined. Check its spelling, or declare or import it.",
     "undocumented-export",
     "error",
 ];
@@ -154,7 +154,10 @@ fn package_docs_export_the_signal_flow_package_with_its_ui_dependency() {
         let output = root.join(format);
         let result = export(&project, &output, format);
         assert_eq!(result.code, Some(0), "{format}: {}", result.stderr);
-        for word in ["unknown import target", "unknown symbol path"] {
+        for word in [
+            "unknown import target",
+            "is not defined. Check its spelling, or declare or import it.",
+        ] {
             assert!(!result.stderr.contains(word), "{format}: {}", result.stderr);
         }
         let api = output.join("api");

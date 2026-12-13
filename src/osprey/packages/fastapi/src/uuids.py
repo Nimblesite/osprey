@@ -16,7 +16,7 @@ def unwrapped(text):
         return Success(value=text)
 
 def bad_character(text, original):
-    return andThen(checkedSub(len(original), len(text)), lambda offset: andThen(checkedAdd(offset, 1), lambda index: Error(message="invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `" + take(text, 1) + f"` at {index}")))
+    return andThen(mapError(checkedSub(len(original), len(text)), lambda e: toString(e)), lambda offset: andThen(mapError(checkedAdd(offset, 1), lambda e: toString(e)), lambda index: Error(message="invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `" + take(text, 1) + f"` at {index}")))
 
 
 def characters(text, original):
@@ -33,7 +33,7 @@ def canonical(hex):
 def lengths(parts):
     match parts:
         case [a, b, c, d, e]:
-            return group_length(a, 8, 0, group_length(b, 4, 1, group_length(c, 4, 2, group_length(d, 4, 3, group_length(e, 12, 4, Success(value=None))))))
+            return group_length(a, 8, 0, group_length(b, 4, 1, group_length(c, 4, 2, group_length(d, 4, 3, group_length(e, 12, 4, Success(value=()))))))
         case _:
             count = len(parts)
             return Error(message=f'invalid group count: expected 5, found {count}')
@@ -74,7 +74,7 @@ def uuid(location, result):
                 match listGet(errors, 0):
                     case Success(value=issue):
                         return f"invalid: {issue.kind} (input {issue.input})"
-                    case Error():
+                    case Error:
                         return "invalid"
 
     print(f"[{verdict(Success(value='123E4567-E89B-12D3-A456-426614174000'))}] [{verdict(Success(value='123e4567e89b12d3a456426614174000'))}] [{verdict(Success(value='{123E4567-E89B-12D3-A456-426614174000}'))}] [{verdict(Success(value='zzz'))}]")

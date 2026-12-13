@@ -25,7 +25,7 @@ pub(crate) fn gen_perform(
     // mismatched instantiation misses (a loud unhandled-effect abort) rather
     // than reaching a handler of the wrong type. Implements
     // [EFFECTS-GENERIC-RUNTIME].
-    let lookup_key = crate::effect_generics::runtime_effect_key(effect, &site.effect_args)?;
+    let lookup_key = crate::effect_generics::runtime_effect_key(cg, effect, &site.effect_args)?;
     if args.len() != sig.params.len() || site.op.params.len() != sig.params.len() {
         return Err(CodegenError::invalid(
             "perform argument arity differs from its checked operation",
@@ -36,11 +36,16 @@ pub(crate) fn gen_perform(
     // literal escapes here: the arm sees only `List<T>`, so its flat layout
     // becomes a runtime list ([`crate::listlit::escaping`]); an arm that stored
     // `[a, b]` and printed it read the flat header and segfaulted.
-    let mut typed = Vec::new();
+    let is_abort = cg.is_abort_op(effect, operation);
+    let mut values = Vec::with_capacity(args.len());
     for (i, a) in args.iter().enumerate() {
         let v = gen_expr(cg, a)?;
+        crate::arc::share_cell_argument(cg, a, &v);
         let v = crate::listlit::escaping(cg, v);
         let v = if sig.param_is_erased(i)? {
+            if is_abort {
+                let _ = crate::arc::move_to_abort(cg, &v);
+            }
             crate::effect_generics::box_erased(
                 cg,
                 v,
@@ -52,15 +57,44 @@ pub(crate) fn gen_perform(
         } else {
             crate::cast::coerce_param(cg, v, &sig.param(i)?)?
         };
-        typed.push(v.typed());
+        values.push(v);
     }
 
+    if is_abort {
+        let op_id = cg.operation_id(&lookup_key, operation)?;
+        return Ok(super::abort_ctx::raise_user_abort(
+            cg,
+            op_id,
+            &target.instance,
+            &lookup_key,
+            operation,
+            &values,
+        ));
+    }
+
+    let typed: Vec<String> = values.iter().map(Value::typed).collect();
     let request = Request {
         lookup_key: &lookup_key,
         operation,
         instance: &target.instance,
     };
-    dispatch_request(cg, &request, &sig, &site.op.ret, typed)
+    let answer = dispatch_request(cg, &request, &sig, &site.op.ret, typed)?;
+    Ok(if site.op.ret.is_named(osprey_types::names::NEVER) {
+        diverge(cg)
+    } else {
+        answer
+    })
+}
+
+/// An `abort` operation returns `never`: its handler abandons the region, so
+/// the call has no returning edge. The block ends in `unreachable`, and the
+/// code after it lowers into a fresh block no edge reaches, typed only so it
+/// stays well-formed IR. Implements [MULTI-DECL-ABORT-RESULT].
+fn diverge(cg: &mut Codegen) -> Value {
+    cg.emit("unreachable");
+    let dead = cg.fresh_label();
+    cg.start_block(&dead);
+    Value::never()
 }
 
 /// What one request asks for: the operation of an effect instantiation,
@@ -71,90 +105,10 @@ pub(super) struct Request<'a> {
     instance: &'a str,
 }
 
-fn arith_op_tag(op: &str) -> &str {
-    match op {
-        "+" => "add",
-        "-" => "sub",
-        "*" => "mul",
-        "/" => "div",
-        "%" => "rem",
-        other => other,
-    }
-}
-
-/// Implicit arithmetic requests use the same value-operation ABI as `perform`.
-/// Implements [ARITH-EFFECT-OPS] on native, wasm and inherited fiber handlers.
-/// Baking constant operator spellings into `preserve_mostcc` `notail` cold
-/// thunks keeps string pointers off the hot path and preserves shrink-wrapping
-/// and caller registers across checked arithmetic.
-pub(crate) fn gen_arithmetic_request_op(
-    cg: &mut Codegen,
-    operation: &str,
-    op_spelling: Option<&str>,
-    args: &[Value],
-) -> Result<Value> {
-    let name = ensure_arithmetic_fault(cg, operation, op_spelling, args)?;
-    let sig = op_sig_for(cg, osprey_ast::ARITH_EFFECT, operation)?;
-    let typed = args.iter().map(Value::typed).collect::<Vec<_>>();
-    let r = cg.emit_reg(format!(
-        "notail call preserve_mostcc {} @{name}({})",
-        sig.ret_ty(),
-        typed.join(", ")
-    ));
-    Ok(Value::new(r, sig.ret))
-}
-
-/// A checked operation's slow path lives in one `cold` `preserve_mostcc`
-/// function per operation, operator spelling, and operand shape, so the hot
-/// function stays small enough to inline, unroll, and shrink-wrap.
-fn ensure_arithmetic_fault(
-    cg: &mut Codegen,
-    operation: &str,
-    op_spelling: Option<&str>,
-    args: &[Value],
-) -> Result<String> {
-    let shape = args
-        .iter()
-        .map(|arg| arg.ty.as_str().replace('*', "p"))
-        .collect::<Vec<_>>()
-        .join(".");
-    let name = match op_spelling {
-        Some(op) => format!("osp.arith.fault.{operation}.{}.{shape}", arith_op_tag(op)),
-        None => format!("osp.arith.fault.{operation}.{shape}"),
-    };
-    if !cg.arithmetic_faults.insert(name.clone()) {
-        return Ok(name);
-    }
-    declare_stack(cg);
-    let sig = op_sig_for(cg, osprey_ast::ARITH_EFFECT, operation)?;
-    let ret = cg
-        .prog
-        .effects
-        .get(osprey_ast::ARITH_EFFECT)
-        .and_then(|ops| ops.get(operation))
-        .map(|op| op.ret.clone())
-        .ok_or_else(|| CodegenError::invalid("missing Arith signature"))?;
-    let request = Request {
-        lookup_key: osprey_ast::ARITH_EFFECT,
-        operation,
-        instance: super::scope::DEFAULT_INSTANCE,
-    };
-    let params = args
-        .iter()
-        .enumerate()
-        .map(|(index, arg)| (arg.ty, format!("a{index}")))
-        .collect::<Vec<_>>();
-    let saved = cg.enter_nested_fn();
-    let mut typed = Vec::with_capacity(params.len() + usize::from(op_spelling.is_some()));
-    if let Some(op) = op_spelling {
-        typed.push(cg.string_constant(op).typed());
-    }
-    typed.extend(params.iter().map(|(ty, param)| format!("{ty} %{param}")));
-    let out = dispatch_request(cg, &request, &sig, &ret, typed)?;
-    cg.emit(format!("ret {} {}", sig.ret_ty(), out.operand));
-    cg.exit_nested_fn(saved, &sig.ret_ty(), &name, &params);
-    cg.mark_last_function_cold();
-    Ok(name)
+/// [ARITH-EFFECT-OPS] An arithmetic fault abandons the current computation via
+/// `OspAbortCtx` evidence passing with no coroutine [MULTI-COST-ABORT].
+pub(crate) fn gen_arithmetic_request(cg: &mut Codegen, operation: &str) -> Result<()> {
+    super::abort_ctx::call_arith_fault(cg, operation)
 }
 
 pub(super) fn dispatch_request(
@@ -174,10 +128,15 @@ pub(super) fn dispatch_request(
     // design, [EFFECTS-GENERIC-RUNTIME]).
     emit_unhandled_guard(cg, &raw, request.lookup_key, request.operation);
     let env = lookup(cg, "lookup_env", "i8*", &op_id, instance);
-    let fp = cg.emit_reg(format!("bitcast i8* {raw} to {}", sig.fn_ptr_ty()));
+    let fp = cg.emit_reg(format!("bitcast i8* {raw} to {}", sig.fn_ptr_ty(cg)));
     let ret_ty = sig.ret_ty();
     let r = cg.fresh_reg();
-    let mut call_args = vec![format!("i8* {env}")];
+    let mut call_args = Vec::with_capacity(typed.len() + 2);
+    if !super::abort_ctx::is_wasm(cg) {
+        let ctx = super::abort_ctx::ctx_ptr(cg);
+        call_args.push(format!("i8* {ctx}"));
+    }
+    call_args.push(format!("i8* {env}"));
     call_args.extend(typed);
     let scope =
         (!sig.mode.is_control()).then(|| lookup(cg, "suspend_scope", "i8*", &op_id, instance));
@@ -188,6 +147,7 @@ pub(super) fn dispatch_request(
     if let Some(scope) = scope {
         cg.call_void("__osprey_handler_restore_scope", "i8*", &[&scope]);
     }
+    super::abort_ctx::check_after_call(cg);
     if sig.ret_erased {
         let v = crate::effect_generics::unbox_erased(cg, &r, ret);
         crate::arc::own(cg, &v);

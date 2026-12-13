@@ -29,7 +29,7 @@ def json_reply(document, render):
     match jsonEncode(document):
         case Success(value=text):
             return render(text)
-        case Error():
+        case Error:
             return R.response(500, "Internal Server Error", "text/plain; charset=utf-8", "")
 
 

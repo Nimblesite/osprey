@@ -1,4 +1,4 @@
-fn iotaOutcome(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Error { message } => toString(message) }
+fn iotaOutcome(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Error { message: message } => toString(message) }
 // Aspirational GPU frontend parity. Flavor-equivalent programs must reach the
 // same typed GPU IR, including the full int domain and negative arguments
 // ([GPU-BUFFER-ELEM], [GPU-IOTA], [GPU-KERNEL-EXTRACT]).
@@ -38,4 +38,4 @@ fn denseFloatCombinatorsCase() = {
                     gpuSatisfies(fromGpu(zipped), fn(listed) => join(mapList(listed, toString), ",") == "1.0,2.0,3.0")
                 ])))))
 }
-test("float32 reductions scans filters and zip keep their width", denseFloatCombinatorsCase)
+testGpu("float32 reductions scans filters and zip keep their width", denseFloatCombinatorsCase)

@@ -26,7 +26,9 @@ module Money : MoneyApi
 
     (** "$4,250.05" — cents are zero-padded via the two-digit remainder and
         dollars are thousands-grouped by recursion. `/` is float division, so
-        this runs on `intDiv` and `%` by nonzero literals: total, never faulting. *)
+        this runs on `intDiv` and `%` by nonzero literals: total, never faulting.
+        An int64 has at most seven thousands groups, so `groups` falls by one
+        per level toward zero and the recursion provably ends ([ERR-DEADLINE]). *)
     pennies c =
         remainder = c % 100
         match remainder < 10
@@ -39,12 +41,14 @@ module Money : MoneyApi
             true => "0${n}"
             false => "${n}"
 
-    group dollars = match dollars < 1000
-        true => "${dollars}"
-        false =>
-            next = intDiv dollars 1000
-            remainder = dollars % 1000
-            "${group next},${triple remainder}"
+    grouped : int -> int -> string
+    grouped dollars groups = match groups > 0
+        false => "${dollars}"
+        true => match dollars < 1000
+            true => "${dollars}"
+            false => "${grouped (intDiv dollars 1000) (wrapSub groups 1)},${triple (dollars % 1000)}"
+
+    group dollars = grouped dollars 7
 
     show amount =
         cents = toCents amount

@@ -19,6 +19,19 @@ const fixtureWorkspace = path.join(fixtureDir, "packages.code-workspace");
 fs.writeFileSync(fixtureWorkspace, JSON.stringify({ folders: fixtureProjects }));
 process.once("exit", () => fs.rmSync(fixtureDir, { recursive: true, force: true }));
 
+// CIRCUIT BREAKER (#561): the full titles of the tests that read the split repositories.
+const DOWNSTREAM_TESTS = new RegExp("^(" + [
+  "native live instance ",
+  "native shared panel lifecycle package registry changes produce a fresh application identity",
+  "extension bundle completeness ",
+  "local package registry server the bundled server serves",
+  "local package registry server the start and stop commands run the bundled server",
+  "package workspace (real host lifecycle|browser|row host E2E)",
+  "package registry setting the package manager refuses every registry",
+  "package registry setting a single-project window opens its only project",
+  "Module Explorer \\[EDITOR-MODULE-EXPLORER\\] the real package client answers per project",
+].join("|") + ")");
+
 // SHAPE MATTERS. `defineConfig` is the identity function, and the loader only
 // reads a `coverage` block from the TOP LEVEL: a config object without a
 // `tests` key is wrapped as `{ tests: [config] }`, which buries `coverage`
@@ -46,9 +59,12 @@ const config = defineConfig({
         // Run a focused subset by exporting OSPREY_TEST_GREP (a mocha grep
         // pattern), e.g. OSPREY_TEST_GREP="Debugger E2E Workflows". Unset runs
         // the full suite.
+        // CIRCUIT BREAKER (#561): every other run leaves out the tests that need the package
+        // manager's binaries or Osprey Native's packages, which CI no longer lays. Delete this
+        // when #561 closes.
         ...(process.env.OSPREY_TEST_GREP
           ? { grep: process.env.OSPREY_TEST_GREP }
-          : {}),
+          : { grep: DOWNSTREAM_TESTS.source, invert: true }),
       },
       launchArgs: ["--disable-extensions", "--disable-workspace-trust", "--remote-debugging-port=0",
         `--user-data-dir=${userDataDir}`],

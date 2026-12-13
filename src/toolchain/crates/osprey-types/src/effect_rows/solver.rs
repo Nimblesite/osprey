@@ -1,7 +1,7 @@
 //! Effect row solver.
 use super::{
-    map_parameter_use_values, map_projection_values, Analyzer, BTreeSet, Callable, CallableEnv,
-    Expr, Function, HashMap, Index, Instances, Stmt, Summary, Value,
+    Analyzer, BTreeSet, Callable, CallableEnv, Expr, Function, HashMap, Index, Instances, Stmt,
+    Summary, Value,
 };
 
 /// Advance one function's inferred row and return provenance by a single
@@ -17,6 +17,7 @@ pub(super) fn advance_function(
     #[cfg(test)]
     BODY_MODELS.with(|models| models.set(models.get() + 1));
     let (mut actual, returned) = analyzer.function_body_model(function);
+    actual.diverges |= analyzer.index.diverging.contains(&id);
     actual.widen();
     let merge = history.merge_for(id);
     let mut changed = row.is_some_and(|row| {
@@ -237,19 +238,29 @@ pub(super) fn file_scope_env(
 /// Least fixed point over every function's row and return provenance:
 /// recursive and forward calls only add requirements. Each sweep analyses
 /// only the functions whose inputs moved ([`super::worklist`]).
+/// Every function's starting row. Recursion Osprey cannot prove terminates
+/// carries `div` from the first sweep, so it never flips while returns settle.
+pub(super) fn initial_rows(index: &Index<'_>) -> Vec<Summary> {
+    let start = |id| Summary {
+        diverges: index.diverging.contains(&id),
+        ..Summary::default()
+    };
+    (0..index.functions.len()).map(start).collect()
+}
+
 pub(super) fn converge(
     index: &Index<'_>,
+    callees: &super::recursion::Callees,
     instances: &Instances,
     statements: &[Stmt],
     rows: &mut Vec<Summary>,
     returns: &mut Vec<Option<Value>>,
 ) {
-    let callees = super::recursion::Callees::of(index);
     let solve = Solve {
         index,
         instances,
         statements,
-        callees: &callees,
+        callees,
     };
     let mut history = ReturnHistory::new(callees.recursive());
     let mut reads = super::worklist::Inputs::new(index.functions.len());
@@ -433,48 +444,6 @@ pub(super) fn is_parameter_annotation(statement: &Stmt) -> bool {
     } if name == bound)
 }
 
-pub(super) fn clear_verdicts(rows: &mut [Summary], returns: &mut [Option<Value>]) {
-    for row in rows.iter_mut() {
-        clear_summary_verdicts(row);
-    }
-    for returned in returns.iter_mut().flatten() {
-        clear_value_verdicts(returned);
-    }
-}
-
-pub(super) fn clear_summary_verdicts(summary: &mut Summary) {
-    summary.unresolved_dynamic_call = false;
-    summary.parameter_uses = std::mem::take(&mut summary.parameter_uses)
-        .into_iter()
-        .map(|mut use_| {
-            map_parameter_use_values(&mut use_, clear_value_verdicts);
-            use_
-        })
-        .collect();
-}
-
-pub(super) fn clear_value_verdicts(value: &mut Value) {
-    if let Some(Callable::Alternatives(choices)) = &mut value.callable {
-        super::provenance::map_alternatives(choices, clear_value_verdicts);
-    }
-    clear_summary_verdicts(&mut value.deferred);
-    // `Callable::Unknown` is deliberately left in place: it is the SHAPE that
-    // makes an invocation unresolvable, so the next sweep raises the verdict
-    // again wherever the callable is actually called.
-    if let Some(Callable::Known(known)) = &mut value.callable {
-        clear_summary_verdicts(&mut known.summary);
-        if let Some(returned) = &mut known.returned {
-            clear_value_verdicts(returned);
-        }
-    }
-    if let Some(Callable::Parameter { projection, .. }) = &mut value.callable {
-        map_projection_values(projection, clear_value_verdicts);
-    }
-    for nested in value.container_children_mut() {
-        clear_value_verdicts(nested);
-    }
-}
-
 #[cfg(test)]
 #[path = "settle_tests.rs"]
 mod settle_tests;
@@ -482,39 +451,6 @@ mod settle_tests;
 #[cfg(test)]
 #[path = "solver_tests.rs"]
 mod tests;
-
-#[cfg(test)]
-#[test]
-fn sparse_sweep_leaves_unread_return_trees_in_place() {
-    let parsed = osprey_syntax::parse_program("fn active()=1\nfn unused()=2\n");
-    assert_eq!(parsed.errors, []);
-    let index = Index::collect(&parsed.program);
-    let callees = super::recursion::Callees::of(&index);
-    let solve = Solve {
-        index: &index,
-        instances: &Instances::default(),
-        statements: &parsed.program.statements,
-        callees: &callees,
-    };
-    let trees = |unread| {
-        let mut rows = vec![Summary::default(); 2];
-        let mut returns = vec![None, Some(unread)];
-        let mut reads = super::worklist::Inputs::new(2);
-        super::provenance::measured_clones(|| {
-            solve.sweep(
-                BTreeSet::from([0]),
-                (&mut rows, &mut returns),
-                &mut ReturnHistory::default(),
-                &mut reads,
-                &mut None,
-            )
-        })
-    };
-    assert_eq!(
-        trees(Value::default()),
-        trees(super::model_values::snapshot_value())
-    );
-}
 
 #[cfg(test)]
 std::thread_local! {

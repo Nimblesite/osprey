@@ -229,14 +229,17 @@ impl Checker {
         let reported = self.errors.len();
         let body_ty = self.infer_expr(body, &local);
         self.settle_located(reported);
-        // Release the body's snapshot before publishing into the parent scope.
-        drop(local);
         self.expr_position = outer_position;
         self.current_fn = enclosing;
         self.current_fn_typarams = HashMap::new();
         self.handler_scopes
             .truncate(self.handler_scopes.len().saturating_sub(pushed));
         self.unify_or_err(&ret, &body_ty, &format!("In the body of `{name}`"), pos);
+        let (final_ret, returned_capability) =
+            self.function_return_capability(body, &ret, &local, pos);
+        // Release the body's snapshot before publishing into the parent scope.
+        drop(local);
+        self.note_function_return(name, &final_ret, returned_capability, pos);
         // Generalize the now-constrained signature so later call sites can use
         // the function polymorphically (HM let-generalization for top-level fns).
         // Remove the function's own monomorphic entry first, else its signature
@@ -246,6 +249,7 @@ impl Checker {
         let declared = env.declared_params(name);
         env.remove(name);
         self.reject_less_general(name, &declared, pos);
+        self.ctx.keep_binders_open(&declared);
         let mut scheme = self.generalize_with_obligations(env, &fun_ty);
         self.quantify_declared(env, &declared, &mut scheme);
         drop(

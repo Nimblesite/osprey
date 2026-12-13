@@ -49,7 +49,7 @@ def object_at(document, path, decoder):
                         return f"valid: {name}"
                     case M.Invalid(issues=issues):
                         return f"invalid({len(issues)})"
-            case Error():
+            case Error:
                 return "error"
 
     print(f"[{verdict(JsonObject([JsonMember('name', JsonString('ada'))]))}] [{verdict(JsonString('nope'))}]")
@@ -82,7 +82,7 @@ def object_body(document, decoder):
                         return f"valid: {name}"
                     case M.Invalid(issues=issues):
                         return f"invalid({len(issues)})"
-            case Error():
+            case Error:
                 return "error"
 
     print(f"[{verdict(JsonObject([JsonMember('name', JsonString('ada'))]))}] [{verdict(JsonString('nope'))}]")
@@ -97,7 +97,7 @@ def object_body(document, decoder):
 def required_member(document, name, parent, decoder):
     path = listConcat(parent, [M.Field(name=name)])
     match jsonField(document, name):
-        case Error():
+        case Error:
             return invalid_at(path, "missing", REQUIRED, document)
         case Success(value=field):
             return decoder(field, path)
@@ -120,7 +120,7 @@ def nested(document, name, parent, decoder):
                         return f"valid: {name}"
                     case M.Invalid(issues=issues):
                         return f"invalid({len(issues)})"
-            case Error():
+            case Error:
                 return "error"
 
     user = JsonObject([JsonMember("name", JsonString("grace"))])
@@ -152,9 +152,9 @@ def text_at(document, name, parent):
                         match listGet(issues, 0):
                             case Success(value=issue):
                                 return f"invalid: {issue.kind}"
-                            case Error():
+                            case Error:
                                 return "none"
-            case Error():
+            case Error:
                 return "error"
 
     user = JsonObject([JsonMember("name", JsonString("ada"))])
@@ -187,9 +187,9 @@ def text(document, name):
                         match listGet(issues, 0):
                             case Success(value=issue):
                                 return f"invalid: {issue.kind}"
-                            case Error():
+                            case Error:
                                 return "none"
-            case Error():
+            case Error:
                 return "error"
 
     given = JsonObject([JsonMember("name", JsonString("ada"))])
@@ -224,7 +224,7 @@ def optional_text(document, name):
                                 return "absent"
                     case M.Invalid(issues=issues):
                         return f"invalid: {toString(mapList(issues, lambda issue: issue.kind))}"
-            case Error():
+            case Error:
                 return "error"
 
     given = JsonObject([JsonMember("label", JsonString("beta"))])
@@ -237,7 +237,7 @@ def optional_text(document, name):
     ```
     """
     match jsonField(document, name):
-        case Error():
+        case Error:
             return Success(value=M.Valid(value=M.Absent()))
         case Success(value=field):
             match field:
@@ -268,7 +268,7 @@ def optional_alias(document, alias, name):
                                 return "absent"
                     case M.Invalid(issues=issues):
                         return f"invalid({len(issues)})"
-            case Error():
+            case Error:
                 return "error"
 
     both = JsonObject([JsonMember("mimeType", JsonString("image/png")), JsonMember("mime_type", JsonString("text/plain"))])
@@ -282,7 +282,7 @@ def optional_alias(document, alias, name):
     match jsonField(document, alias):
         case Success():
             return optional_text(document, alias)
-        case Error():
+        case Error:
             return optional_text(document, name)
 
 
@@ -305,9 +305,9 @@ def uuid(document, name):
                         match listGet(issues, 0):
                             case Success(value=issue):
                                 return f"invalid: {issue.kind}"
-                            case Error():
+                            case Error:
                                 return "none"
-            case Error():
+            case Error:
                 return "error"
 
     upper = JsonObject([JsonMember("user_id", JsonString("123E4567-E89B-12D3-A456-426614174000"))])
@@ -320,7 +320,7 @@ def uuid(document, name):
     ```
     """
     match jsonField(document, name):
-        case Error():
+        case Error:
             return invalid(["body", name], "missing", REQUIRED, document)
         case Success(value=field):
             match field:
@@ -339,7 +339,7 @@ def extras(document, allowed, validation):
     from fastapi import Models as M
 
     def verdict(document, allowed):
-        outcome = Body.extras(document, allowed, M.Valid(value=None))
+        outcome = Body.extras(document, allowed, M.Valid(value=()))
         match outcome:
             case Success(value=result):
                 match result:
@@ -441,13 +441,13 @@ def optional_json(value):
 
 def media_type(request):
     match P.header(request, "Content-Type"):
-        case Error():
+        case Error:
             return ""
         case Success(value=header):
             match indexOf(header, ";"):
                 case Success(value=end):
                     return take(header, end)
-                case Error():
+                case Error:
                     return header
 
 
@@ -530,7 +530,7 @@ def bind(request, decoder, endpoint):
 
 def rendered(result, endpoint):
     match result:
-        case Error():
+        case Error:
             return R.response(500, "Internal Server Error", "text/plain; charset=utf-8", "")
         case Success(value=outcome):
             match outcome:
@@ -575,7 +575,7 @@ def json_error(source, message):
             number = parseInt(take(drop(message, len(prefix)), end))
             reason = drop(drop(message, len(prefix)), satAdd(end, 2))
             return json_error_response(source, number, reason)
-        case Error():
+        case Error:
             return E.exception_response(E.exception(500, message, ""))
 
 
@@ -612,7 +612,7 @@ def array(document, name, decoder):
                         return f"valid: {toString(items)}"
                     case M.Invalid(issues=issues):
                         return f"invalid({len(issues)})"
-            case Error():
+            case Error:
                 return "error"
 
     good = JsonObject([JsonMember("tags", JsonArray([JsonString("a"), JsonString("b")]))])
@@ -645,9 +645,9 @@ def array_at(document, name, parent, decoder):
                         match listGet(issues, 0):
                             case Success(value=issue):
                                 return f"invalid: {issue.kind}"
-                            case Error():
+                            case Error:
                                 return "none"
-            case Error():
+            case Error:
                 return "error"
 
     good = JsonObject([JsonMember("tags", JsonArray([JsonString("a"), JsonString("b")]))])
@@ -695,7 +695,7 @@ def string(value, path):
                         return f"valid: {text}"
                     case M.Invalid(issues=issues):
                         return f"invalid({len(issues)})"
-            case Error():
+            case Error:
                 return "error"
 
     print(f"[{verdict(JsonString('ada'))}] [{verdict(JsonInt(7))}]")

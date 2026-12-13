@@ -13,8 +13,11 @@
 namespace bank
 
 // --- SQLite C API (https://sqlite.org/cintro.html) ---
+// SQLite query execution (`sqlite3_step`) is general SQL and may diverge, so
+// SQLite externs intentionally carry `div` (never `![]`). A single-owner actor
+// fiber (`Ledger::openSession`) executes every SQLite call serially and joins
+// cleanly via `Ledger::closeSession` before `sqlite3_close`.
 extern sqlite3_open (filename : string) (ppDb : Ptr) -> int
-extern sqlite3_exec (db : Ptr) (sql : string) (cb : Ptr) (arg : Ptr) (errmsg : Ptr) -> int
 extern sqlite3_prepare_v2 (db : Ptr) (sql : string) (nByte : int) (ppStmt : Ptr) (tail : Ptr) -> int
 extern sqlite3_bind_int (stmt : Ptr) (idx : int) (val : int) -> int
 extern sqlite3_bind_text (stmt : Ptr) (idx : int) (val : string) (nByte : int) (destructor : Ptr) -> int
@@ -23,14 +26,15 @@ extern sqlite3_column_int (stmt : Ptr) (col : int) -> int
 extern sqlite3_column_text (stmt : Ptr) (col : int) -> string
 extern sqlite3_last_insert_rowid (db : Ptr) -> int
 extern sqlite3_finalize (stmt : Ptr) -> int
+extern sqlite3_interrupt (db : Ptr) -> Unit
 extern sqlite3_close (db : Ptr) -> int
 
 // --- generic FFI pointer helpers (src/toolchain/compiler/runtime/ffi_runtime.c) ---
-extern osprey_ffi_cell -> Ptr
-extern osprey_ffi_deref (cell : Ptr) -> Ptr
-extern osprey_ffi_free (cell : Ptr) -> int
-extern osprey_ffi_null -> Ptr
-extern osprey_ffi_transient -> Ptr
+extern osprey_ffi_cell -> Ptr ![]
+extern osprey_ffi_deref (cell : Ptr) -> Ptr ![]
+extern osprey_ffi_free (cell : Ptr) -> int ![]
+extern osprey_ffi_null -> Ptr ![]
+extern osprey_ffi_transient -> Ptr ![]
 
 module Sqlite
     // prepare is PRIVATE: callers never see statement pointers, only values.
@@ -60,7 +64,11 @@ module Sqlite
 
     // Run one statement with no result rows (DDL, DELETE, BEGIN/COMMIT).
     export run : Ptr -> string -> int
-    run db sql = sqlite3_exec db sql (osprey_ffi_null ()) (osprey_ffi_null ()) (osprey_ffi_null ())
+    run db sql =
+        stmt = prepare db sql
+        rc = sqlite3_step stmt
+        _fin = sqlite3_finalize stmt
+        rc
 
     // INSERT with one bound int and one bound text; returns the new rowid.
     export insertIntText : Ptr -> string -> int -> string -> int
@@ -136,6 +144,9 @@ module Sqlite
 
     export closeQuery : Ptr -> int
     closeQuery cursor = sqlite3_finalize cursor
+
+    export interrupt : Ptr -> Unit
+    interrupt db = sqlite3_interrupt db
 
     export shutdown : Ptr -> int
     shutdown db = sqlite3_close db

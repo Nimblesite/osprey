@@ -150,9 +150,7 @@ stringInteractions () =
 
 (** Exact-value tests record any arithmetic fault as a failed assertion. *)
 
-exactTests [
-    { name = "unions, Results and scalar operations compose", work = unionsResultsAndScalars },
-    { name = "functions, forward calls, booleans and pipes compose", work = functionsPipesAndBooleans },
-    { name = "effects mutate handled state beside persistent collections", work = effectsAndCollections },
-    { name = "string transformations consume values from other features", work = stringInteractions }
-]
+testTrying ("unions, Results and scalar operations compose", unionsResultsAndScalars)
+testTrying ("functions, forward calls, booleans and pipes compose", functionsPipesAndBooleans)
+testTrying ("effects mutate handled state beside persistent collections", effectsAndCollections)
+testTrying ("string transformations consume values from other features", stringInteractions)

@@ -57,6 +57,8 @@ fn compile_err(src: &str) -> CodegenError {
 
 #[path = "ir_tests/gpu.rs"]
 mod gpu;
+#[path = "ir_tests/local_try.rs"]
+mod local_try;
 #[path = "ir_tests/lowering_1.rs"]
 mod lowering_1;
 #[path = "ir_tests/lowering_2.rs"]

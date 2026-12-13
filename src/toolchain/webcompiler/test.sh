@@ -1,7 +1,8 @@
 #!/bin/bash
 
 # Osprey Web Compiler API Test
-# Tests the local container running on localhost:3001
+
+WEB_TEST_URL=${WEB_TEST_URL:-http://localhost:3001}
 
 echo "🧪 Testing Osprey Web Compiler API..."
 echo "===================================="
@@ -22,8 +23,8 @@ OSP_CODE=$(cat "$OSP_FILE")
 echo "📄 Loaded Osprey code from: $OSP_FILE"
 
 # Test the local API
-echo "Testing local API at http://localhost:3001/api/run"
-RESPONSE=$(curl -s -X POST http://localhost:3001/api/run \
+echo "Testing local API at $WEB_TEST_URL/api/run"
+RESPONSE=$(curl -s -X POST "$WEB_TEST_URL/api/run" \
   -H 'Content-Type: application/json' \
   -d "{\"code\":$(echo "$OSP_CODE" | jq -Rs .)}")
 
@@ -70,7 +71,7 @@ fi
 check_capability_rejected() {
     local endpoint="$1" code="$2" capability="$3" flavor="${4:-default}"
     local response status
-    response=$(curl -sS -w '\n%{http_code}' -X POST "http://localhost:3001/api/$endpoint" \
+    response=$(curl -sS -w '\n%{http_code}' -X POST "$WEB_TEST_URL/api/$endpoint" \
       -H 'Content-Type: application/json' \
       -d "$(jq -n --arg code "$code" --arg flavor "$flavor" '{code: $code, flavor: $flavor}')")
     status="${response##*$'\n'}"
@@ -100,7 +101,7 @@ for endpoint in compile run; do
     return readFile("unused")
 def main():
     print("safe")' 'readFile' python || exit 1
-    response=$(curl -sS -X POST "http://localhost:3001/api/$endpoint" \
+    response=$(curl -sS -X POST "$WEB_TEST_URL/api/$endpoint" \
         -H 'Content-Type: application/json' \
         -d '{"code":"def main():\n    print(\"Python flavor works\")\n","flavor":"python"}')
     jq -e '.success == true' <<< "$response" >/dev/null || { echo "FAIL: Python $endpoint: $response"; exit 1; }
@@ -110,7 +111,7 @@ def main():
 done
 echo 'PASS: Python requests compile and run through the Python frontend'
 for endpoint in compile run; do
-    response=$(curl -sS -X POST "http://localhost:3001/api/$endpoint" \
+    response=$(curl -sS -X POST "$WEB_TEST_URL/api/$endpoint" \
         -H 'Content-Type: application/json' \
         -d '{"code":"function main() {\n  console.log(\"TypeScript flavor works\");\n}\n","flavor":"typescript"}')
     jq -e '.success == true' <<< "$response" >/dev/null || { echo "FAIL: TypeScript $endpoint: $response"; exit 1; }

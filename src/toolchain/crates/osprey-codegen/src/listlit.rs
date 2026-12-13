@@ -9,6 +9,10 @@
 //! `get(list, index)` equivalent) and [BUILTIN-MAP-GET] (`map[key]`, which
 //! delegates to the map runtime) — docs/specs/runtime/0012-Built-InFunctions.md.
 
+mod runtime;
+#[cfg(test)]
+mod tests;
+
 use crate::builder::Codegen;
 use crate::cast::coerce_to;
 use crate::error::{CodegenError, Result};
@@ -110,102 +114,17 @@ fn sized_elem(cg: &Codegen, position: Option<osprey_ast::Position>) -> Option<Nu
     crate::llty::sized_of_spelling(&tag)
 }
 
-/// Emit a 1-element runtime list directly via `osprey_list_append_of(null, v, 0)`,
-/// skipping flat `{ 1, data }` allocation and builder conversion.
-fn gen_singleton_scalar(cg: &mut Codegen, only: Value) -> Value {
-    let elem = crate::llty::elem_spelling(&only);
-    let word = crate::conv::box_to_i64(cg, only);
-    let obj = cg.call(
-        "i8*",
-        "osprey_list_append_of",
-        "i8*, i64, i32",
-        &["null", &word.operand, "0"],
-    );
-    crate::collections::derived_list(cg, obj, elem.as_deref())
-}
-
-/// `[e0, e1, …]` → a flat `{ length, data }` block. `position` is the literal's
-/// own source position, which an EMPTY literal needs: with no element to lower,
-/// the element type inference published there is the only thing that can tag
-/// the handle, and an untagged empty list reads back as `int` however it was
-/// declared ([GPU-BUFFER-ELEM]).
-pub(crate) fn gen_list(
+fn store_list_elements(
     cg: &mut Codegen,
-    elements: &[Expr],
-    position: Option<osprey_ast::Position>,
-) -> Result<Value> {
-    let sized = sized_elem(cg, position);
-    if elements.is_empty() {
-        let elem = inferred_elem(cg, position);
-        let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
-        let mut v = crate::collections::derived_list(cg, obj, elem.as_deref());
-        // A `[]` whose element is still open becomes an `any` by its
-        // partial type ([TYPE-ANY-REIFIED]).
-        v.reified = elem.is_none().then(open_list_type);
-        return Ok(v);
-    }
-    // Evaluate elements; the first fixes the slot type. A nested literal
-    // ESCAPES into its slot: the flat layout is a codegen-local optimization
-    // whose tag rides on the value, and the container it lands in may later be
-    // described only by its TYPE — `List<List<int>>` promises runtime lists, so
-    // a slot holding a `{ length, data }` block would be handed to
-    // `osprey_list_*` as an `OspreyList` and segfault ([`escaping`]).
-    let mut vals = Vec::with_capacity(elements.len());
-    for e in elements {
-        let v = gen_expr(cg, e)?;
-        vals.push(escaping(cg, v));
-    }
-    if vals.len() == 1
-        && sized.is_none()
-        && vals.first().is_some_and(|v| {
-            v.result_inner.is_none() && matches!(v.ty, LType::I64 | LType::F64 | LType::I1)
-        })
-        && let Some(only) = vals.pop()
-    {
-        return Ok(gen_singleton_scalar(cg, only));
-    }
-    // The first element fixes the slot type; non-empty is guaranteed above.
-    let Some(first) = vals.first() else {
-        return Err(CodegenError::unsupported("empty list literal"));
-    };
-    let elem = match sized {
-        // The published sized element also fixes the slot type, so the
-        // literal's block and its runtime conversion agree on the width.
-        Some(n) => LType::Num(n),
-        None => match first.ty {
-            LType::F64 => LType::F64,
-            LType::I1 => LType::I1,
-            LType::Str | LType::Ptr => LType::Str,
-            // An erased box keeps its own slot type: folding it into `I64` here
-            // turned the box POINTER into an integer word, tagged the block an
-            // integer list and marked its slots unmanaged, so the element neither
-            // rendered through its descriptor nor was ever released.
-            LType::Any => LType::Any,
-            LType::Num(_) => LType::I64,
-        },
-    };
-    // A handle element (nested list / record) carries its own owner so access can
-    // recover it; scalars carry none.
-    let elem_owner = first.osp_ty.clone();
-    // A list of half-known elements is half-known itself ([TYPE-ANY-REIFIED]).
-    let half_known = vals.iter().find_map(|v| v.half_known().cloned());
-    let n = elements.len();
-    let data = cg.heap_alloc(&(n * 8).to_string());
+    data: &str,
+    vals: Vec<Value>,
+    elem: LType,
+    sized: Option<Numeric>,
+    lent: bool,
+) -> Result<()> {
     let arr = cg.emit_reg(format!("bitcast i8* {data} to {}*", elem.as_str()));
-    // A list passed straight to a checked callee holds its elements without
-    // owning them [MEM-OWNERSHIP-STATIC-CLOSURES].
-    // Only pointers have owners to borrow from.
-    let lent = elem.is_managed_ptr() && crate::arc::lends_list(cg, position);
     for (i, v) in vals.into_iter().enumerate() {
-        let v = crate::cast::erase_result(cg, v);
-        // [TYPE-NUMERIC-WORD] coerce to the published element BEFORE boxing: a
-        // float literal arrives as its `double` default spelling and would
-        // otherwise box as double bits, to be read back as `float32` bits.
-        let v = match sized {
-            Some(n) => crate::conv::as_num(cg, v, n)?,
-            None => v,
-        };
-        let v = coerce_to(cg, v, elem)?;
+        let v = runtime::coerce_element(cg, v, elem, sized)?;
         // The header's drop releases pointer elements, so each store is a new
         // reference [GC-ARC-PERCEUS].
         if !lent {
@@ -222,6 +141,56 @@ pub(crate) fn gen_list(
             v.operand,
             elem.as_str()
         ));
+    }
+    Ok(())
+}
+
+/// `[e0, e1, …]` → a flat `{ length, data }` block. `position` is the literal's
+/// own source position, which an EMPTY literal needs: with no element to lower,
+/// the element type inference published there is the only thing that can tag
+/// the handle, and an untagged empty list reads back as `int` however it was
+/// declared ([GPU-BUFFER-ELEM]).
+pub(crate) fn gen_list(
+    cg: &mut Codegen,
+    elements: &[Expr],
+    position: Option<osprey_ast::Position>,
+) -> Result<Value> {
+    let sized = sized_elem(cg, position);
+    let any_inferred =
+        inferred_elem(cg, position).as_deref() == Some(crate::llty::ANY_TAG_SPELLING);
+    if elements.is_empty() {
+        let elem = inferred_elem(cg, position);
+        let obj = cg.call("i8*", "osprey_list_empty", "", &[]);
+        let mut v = crate::collections::derived_list(cg, obj, elem.as_deref());
+        // A `[]` whose element is still open becomes an `any` by its
+        // partial type ([TYPE-ANY-REIFIED]).
+        v.reified = elem.is_none().then(open_list_type);
+        return Ok(v);
+    }
+    if runtime::can_stream_nested(cg, elements, position, sized, any_inferred) {
+        return runtime::gen_list_of_lists(cg, elements, true);
+    }
+    // Evaluate elements; the first fixes the slot type. Nested list literals
+    // escape into their slots and build directly as runtime `OspreyList`s.
+    let mut vals = Vec::with_capacity(elements.len());
+    for e in elements {
+        vals.push(runtime::eval_escaping_element(cg, e)?);
+    }
+    if runtime::is_singleton_plain_scalar(&vals, sized, any_inferred)
+        && let Some(only) = vals.pop()
+    {
+        return Ok(runtime::gen_singleton_scalar_raw(cg, only, true));
+    }
+    let spec = runtime::classify_elements(&vals, sized, any_inferred)?;
+    let (elem, elem_owner, half_known) = (spec.elem, spec.owner, spec.half_known);
+    let n = elements.len();
+    let data = cg.heap_alloc(&(n * 8).to_string());
+    // A list passed straight to a checked callee holds its elements without
+    // owning them [MEM-OWNERSHIP-STATIC-CLOSURES].
+    // Only pointers have owners to borrow from.
+    let lent = elem.is_managed_ptr() && crate::arc::lends_list(cg, position);
+    if elem != LType::F64 || sized.is_some() || !cg.copy_f64_list_constants(&data, &vals) {
+        store_list_elements(cg, &data, vals, elem, sized, lent)?;
     }
     // The header's kind tells the ARC drop walk whether data[0..len) holds
     // managed pointers (string/handle elements) or scalars ([`crate::meta`]).
@@ -352,10 +321,11 @@ pub(crate) fn settled_list(cg: &mut Codegen, v: Value) -> Value {
     v
 }
 
-/// `target[index]` — flat list-literal access (bounds-checked `Result<T, _>`) or
-/// runtime-map lookup.
+/// `target[index]` — flat list-literal access (bounds-checked `Result<T, _>`),
+/// runtime list or map lookup, or one byte of a string.
 pub(crate) fn gen_index(cg: &mut Codegen, target: &Expr, index: &Expr) -> Result<Value> {
     let tv = gen_expr(cg, target)?;
+    crate::arc::guard_cell_before_effect(cg, target, &tv, &[index]);
     let iv = gen_expr(cg, index)?;
 
     // A runtime map handle indexes through the C map runtime.
@@ -380,6 +350,12 @@ pub(crate) fn gen_index(cg: &mut Codegen, target: &Expr, index: &Expr) -> Result
     {
         let index = crate::conv::as_i64(cg, iv)?;
         return crate::collections::runtime_list_get(cg, &tv, &index);
+    }
+
+    // A string reads one byte as a string ([SYNTAX-INDEX], #506).
+    if tv.ty == LType::Str {
+        let index = crate::conv::as_i64(cg, iv)?;
+        return crate::strings::byte_string_at(cg, &tv, &index);
     }
 
     let (elem, elem_owner) = lit_elem(tv.osp_ty.as_deref())

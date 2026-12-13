@@ -21,7 +21,7 @@ from qwen import Qwen3_5Mlp as Mlp
 from qwen import Qwen3_5Model as Model
 from qwen import Qwen3_5Shapes as Shapes
 from qwen import Qwen3_5Device as Device
-from qwen.Qwen3_5Device import Fault, constant, strictly
+from qwen.Qwen3_5Device import Fault, constant, guarded
 
 __all__ = ["Params", "load", "transposed", "plus_one", "neg_exp"]
 
@@ -153,5 +153,4 @@ def build(params, config) -> Model.Model:
 
 def load(params, config) -> Result[Model.Model, str]:
     """The model on the device, or the first parameter that was missing or mis-sized."""
-    with strictly:
-        return Success(value=build(params, config))
+    return guarded(lambda: Success(value=build(params, config)))

@@ -1,13 +1,12 @@
 // [EFFECTS-INSTANCE] [STAGE-HANDLE-STATIC]: a capability is a runtime identity,
-// so a compile-time handler cannot answer it.
+// so a compile-time handler cannot bind one with `as`.
 effect Log {
     /// Record one line.
     write: fn(string) -> Unit
 }
 
 fn main() = {
-    let audit = instance Log
-    handle static audit {
+    handle static Log as audit {
         write m => print(m)
     }
     perform audit.write("hi")

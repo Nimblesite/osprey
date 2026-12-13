@@ -80,11 +80,8 @@ fn emits_arithmetic_function() {
     // A monomorphic (annotated) function is emitted as a real definition and
     // called directly; a generic one would instead inline at its call sites.
     let ir = module(
-        "fn add(a: int, b: int) -> int = {\n\
-               handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-               a + b\n\
-             }\n\
-             let r = add(2, 3)\n",
+        "fn add(a: int, b: int) -> int = a + b\n\
+             fn main() -> Unit = print(\"${try add(2, 3) ?: 0}\")\n",
     );
     // Parameters are named positionally, not after their source
     // identifier, so an ML/Default twin pair stays byte-identical
@@ -92,9 +89,9 @@ fn emits_arithmetic_function() {
     shows(
         &ir,
         &[
-            "define internal i64 @add(i64 %$p0, i64 %$p1)",
+            "define internal i64 @add(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
             "call { i64, i1 } @llvm.sadd.with.overflow.i64(i64 %$p0, i64 %$p1)",
-            "call i64 @add(i64 2, i64 3)",
+            "call i64 @add(i64 2, i64 3, i8** swifterror %__local_arith_err)",
         ],
     );
 }
@@ -360,18 +357,17 @@ fn generic_function_as_an_iterator_callback_inlines_not_calls_a_missing_symbol()
 
 #[test]
 fn fold_with_a_record_accumulator_lowers_and_recovers_the_pointer() {
-    // [MEM-BACKENDS] A record-typed fold accumulator lives in the uniform
-    // i64 slot; the combine (inlined) must see it as a tagged pointer so its
-    // record update type-checks, and the result must be `inttoptr`'d back so
-    // the following field access reads a real pointer. Before the fix this
-    // panicked in codegen ("`p` is not a record").
+    // [MEM-BACKENDS] A managed record-typed fold accumulator lives directly in
+    // an ARC `i8**` slot so aborts release it; the combine (inlined) sees it as
+    // a tagged pointer so its record update type-checks, and the result is
+    // loaded and bitcast back to the record struct pointer.
     let ir = module(
         "type Box = { n: int }\n\
              fn bump(b, s) = b { n: b.n }\n\
              let r = range(1, 3) |> fold(Box { n: 7 }, bump)\n\
              print(\"n=${r.n}\")\n",
     );
-    contents(&ir, &["inttoptr i64"], &["@bump"]);
+    contents(&ir, &["load i8*, i8** %arc.s", "bitcast i8*"], &["@bump"]);
 }
 
 #[test]
@@ -469,7 +465,7 @@ fn inline_lambda_argument_becomes_a_closure_cell() {
              let r = apply(value: 10, f: fn(x: int) => satAdd(x, 1))\n\
              print(\"r=${r}\")\n",
         &[
-            "define internal i64 @__closure_fn_0(i8* %__env, i64 %$p0)",
+            "define internal i64 @__closure_fn_0(i8* %__ctx, i8* %__env, i64 %$p0)",
             "@__closure_cell_0 = private unnamed_addr constant { i8* }",
             "call i64 %",
         ],

@@ -185,7 +185,7 @@ fn a_json_line_on_stdin_becomes_outputs_and_an_exit_status() {
              Success { value } => match value {\n\
                  JsonMember(key, json) => if key == name { json } else { member(members, name, position + 1) }\n\
              }\n\
-             Error => JsonNull\n\
+             Error { message: _ } => JsonNull\n\
          }\n\
          fn answer(members) = match member(members, \"who\", 0) {\n\
              JsonString(who) => {\n\
@@ -197,17 +197,17 @@ fn a_json_line_on_stdin_becomes_outputs_and_an_exit_status() {
                  3\n\
              }\n\
          }\n\
-         fn run() = match jsonDecode(input()) {\n\
-             Success { value } => match value {\n\
-                 JsonObject(members) => answer(members)\n\
-                 _ => 2\n\
+         fn run() = match input() {\n\
+             Some { value: line } => match jsonDecode(line) {\n\
+                 Success { value } => match value {\n\
+                     JsonObject(members) => answer(members)\n\
+                     _ => 2\n\
+                 }\n\
+                 Error { message: _ } => 1\n\
              }\n\
-             Error => 1\n\
+             None => 1\n\
          }\n\
-         fn main() = {\n\
-             handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-             run()\n\
-         }\n",
+         fn main() = try run() ?: 1\n",
     );
     let path = program.to_str().unwrap_or_default();
     for (line, status, stdout) in [
@@ -314,194 +314,17 @@ fn the_source_graph_names_each_sources_namespaces_modules_and_members() {
 
 /// `--warnings-as-errors` keeps the warning text and fails; the default stays
 /// advisory, `--no-warnings` stays silent, and errors fail as ever.
-#[test]
-fn warnings_as_errors_fails_only_on_opt_in_and_keeps_the_diagnostics() {
-    let warned = temp_osp(
-        "strict_warned",
-        "fn choose(value, ignored) = value\nprint(choose(1, 2))\n",
-    );
-    let clean = temp_osp(
-        "strict_clean",
-        "fn shout(value) = \"${value}!\"\nprint(shout(\"x\"))\n",
-    );
-    let broken = temp_osp("strict_broken", "fn f() -> string = 1\nprint(f())\n");
-    for mode in ["--check", "--run", "--llvm"] {
-        let advisory = run_file(&warned, &[mode]);
-        advisory.expect_stderr(0, &["The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`."], &[]);
-
-        let strict = run_file(&warned, &[mode, "--warnings-as-errors"]);
-        strict.expect_rejected(&["The parameter `ignored` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_ignored`.", "1 warning (unused-parameter)"]);
-        assert!(!strict.stdout.contains("ok ("), "{mode}: {}", strict.stdout);
-
-        let skipped = accepted(&warned, mode, &["--no-warnings"]);
-        assert!(
-            !skipped.stderr.contains("warning"),
-            "{mode}: {}",
-            skipped.stderr
-        );
-
-        drop(accepted(&clean, mode, &["--warnings-as-errors"]));
-
-        let errors = run_file(&broken, &[mode, "--warnings-as-errors"]);
-        errors.expect_rejected(&["In the body of `f`, the types `string` and `int` do not match. Change one side so both have the same type."]);
-    }
-    let output = warned.with_extension("bin");
-    let output = output.to_str().unwrap_or_default();
-    let refused = run_file(
-        &warned,
-        &["--compile", "--warnings-as-errors", "-o", output],
-    );
-    assert_ne!(refused.code, Some(0), "{}", refused.stderr);
-    assert!(
-        !Path::new(output).exists(),
-        "a refused build writes nothing"
-    );
-
-    // [DOC-EXPORT-EXAMPLE-REQUIRED] A missing example is a warning by
-    // default ([LINT-LEVELS]): it builds, and fails --warnings-as-errors.
-    let package = temp_dir("strict_staged_package");
-    let manifest = package.join("osprey.toml");
-    drop(std::fs::write(
-        &manifest,
-        "[package]\nname = \"@o/staged\"\n",
-    ));
-    let staged = package.join("staged.osp");
-    drop(std::fs::write(
-        &staged,
-        "namespace app;\n/// Public API.\nmodule Api {\n    /// Returns the answer.\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
-    ));
-    let missing_example = "The exported function `Api::answer` has no example.";
-    let warned = format!("warning: {missing_example}");
-    for mode in ["--check", "--llvm"] {
-        accepted(&staged, mode, &[]).expect_stderr(0, &[&warned], &["error:"]);
-        run_file(&staged, &[mode, "--warnings-as-errors"]).expect_rejected(&[&warned]);
-    }
-    // A package raises it to deny in its own [lints] table, and then every
-    // mode refuses the export, even without --warnings-as-errors.
-    drop(std::fs::write(
-        &manifest,
-        "[package]\nname = \"@o/staged\"\n\n[lints]\nunexampled-export = \"deny\"\n",
-    ));
-    let denied = format!("error: {missing_example}");
-    run_file(&staged, &["--check"])
-        .expect_rejected(&[&denied, "1 error, 0 warnings (unexampled-export)"]);
-    run_file(&staged, &["--check", "--no-warnings"]).expect_rejected(&[&denied]);
-    // Every building mode fails the same way: CI builds with --llvm, so an
-    // audit only --check ran let 1,900 exports ship without examples.
-    let built = package.join("staged.bin");
-    let built = built.to_str().unwrap_or_default();
-    for args in [
-        vec!["--llvm"],
-        vec!["--llvm", "--quiet", "--no-warnings"],
-        vec!["--compile", "-o", built],
-        vec!["--run"],
-    ] {
-        run_file(&staged, &args).expect_rejected(&[&denied]);
-    }
-    assert!(!Path::new(built).exists(), "a refused build writes nothing");
-
-    // A package completing its documentation lowers the rule explicitly, and
-    // strict code generation still holds for every other warning.
-    drop(std::fs::write(
-        &manifest,
-        "[package]\nname = \"@o/staged\"\n\n[lints]\nunexampled-export = \"info\"\n",
-    ));
-    accepted(&staged, "--check", &[]).expect_stderr(0, &[missing_example], &["error:"]);
-    let info = format!("info: {missing_example}");
-    accepted(&staged, "--check", &["--warnings-as-errors"]).expect_stderr(
-        0,
-        &[&info, "0 warnings, 1 info"],
-        &["warning: exported"],
-    );
-    accepted(&staged, "--llvm", &["--warnings-as-errors"]).expect_stderr(
-        0,
-        &[&info],
-        &["error:", "warning: exported"],
-    );
-}
-
-/// A project directory holding `manifest` and an undocumented export.
-fn lint_project(name: &str, manifest: &str) -> std::path::PathBuf {
-    let root = temp_dir(name);
-    drop(std::fs::write(root.join("osprey.toml"), manifest));
-    let script = root.join("api.osp");
-    drop(std::fs::write(
-        &script,
-        "namespace app;\n/// Public API.\nmodule Api {\n    export fn answer() = 42\n}\nprint(Api::answer())\n",
-    ));
-    script
-}
-
-#[test]
-fn lint_levels_make_package_docs_errors_and_application_docs_silent() {
-    // Implements [LINT-LEVELS], [DOC-EXPORT-REQUIRED].
-    let undocumented = "The exported function `Api::answer` has no doc comment.";
-    let app = lint_project("lint_app", "[project]\nname = \"app\"\n");
-    let package = lint_project("lint_package", "[package]\nname = \"@o/api\"\n");
-    let relaxed = lint_project(
-        "lint_relaxed",
-        "[package]\nname = \"@o/api\"\n[lints]\nundocumented-export = \"warn\"\n",
-    );
-    let strict_app = lint_project(
-        "lint_strict_app",
-        "[lints]\nundocumented-export = \"deny\"\n",
-    );
-    let silent = lint_project(
-        "lint_silent",
-        "[package]\nname = \"@o/api\"\n[lints]\nundocumented-export = \"allow\"\n",
-    );
-    for mode in ["--check", "--run", "--llvm"] {
-        for extra in [&[][..], &["--warnings-as-errors"], &["--no-warnings"]] {
-            let quiet = accepted(&app, mode, extra);
-            assert!(
-                !quiet.stderr.contains(undocumented),
-                "{mode} {extra:?}: {}",
-                quiet.stderr
-            );
-            let quiet = accepted(&silent, mode, extra);
-            assert!(
-                !quiet.stderr.contains(undocumented),
-                "{mode} {extra:?}: {}",
-                quiet.stderr
-            );
-            let error = format!("error: {undocumented}");
-            for denied in [&package, &strict_app] {
-                let refused = run_file(denied, &[&[mode][..], extra].concat());
-                refused.expect_rejected(&[&error, "1 error, 0 warnings (undocumented-export)"]);
-                assert!(
-                    !refused.stdout.contains("ok ("),
-                    "{mode}: {}",
-                    refused.stdout
-                );
-            }
-        }
-        let warned = accepted(&relaxed, mode, &[]);
-        assert!(
-            warned.stderr.contains(&format!("warning: {undocumented}")),
-            "{}",
-            warned.stderr
-        );
-        assert!(
-            warned.stderr.contains("1 warning (undocumented-export)"),
-            "{}",
-            warned.stderr
-        );
-        run_file(&relaxed, &[mode, "--warnings-as-errors"]).expect_rejected(&[undocumented]);
-        let skipped = accepted(&relaxed, mode, &["--no-warnings"]);
-        assert!(!skipped.stderr.contains(undocumented), "{}", skipped.stderr);
-    }
-    let bad = lint_project("lint_bad", "[lints]\nundocumented-export = \"loud\"\n");
-    run_file(&bad.with_file_name(""), &["--check"]).expect_rejected(&["unknown lint level `loud`"]);
-}
+#[path = "lint_contracts.rs"]
+mod lint_contracts;
 
 #[test]
 fn bare_result_variants_compile_and_select_the_correct_arm() {
     for (index, source) in [
-        "let a = match checkedAdd(0, 1) { Success { value } => value Error => 0 }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 Error => 9 }\nprint(\"${a},${b}\")\n",
+        "let a = match checkedAdd(0, 1) { Success { value } => value Error { message: _ } => 0 }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 Error { message: _ } => 9 }\nprint(\"${a},${b}\")\n",
         "type Outcome = Success | Error\nlet a = match Success { Success => 1 Error => 0 }\nlet b = match Error { Success => 7 Error => 9 }\nprint(\"${a},${b}\")\n",
-        "let a = match 1 { Success { value } => value Error => 0 }\nlet b = match 9 { Success { value } => value Error => 0 }\nprint(\"${a},${b}\")\n",
-        "let a = match checkedAdd(0, 1) { Error => 0 whole => match whole { Success { value } => value Error => 0 } }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 _ => 9 }\nprint(\"${a},${b}\")\n",
-        "// osprey: flavor=ml\na = match checkedAdd (0, 1)\n    Success value => value\n    Error => 0\nb = match checkedAdd (9223372036854775807, 1)\n    Success => 7\n    Error => 9\nprint \"${a},${b}\"\n",
+        "let a = match 1 { Success { value } => value Error { message: _ } => 0 }\nlet b = match 9 { Success { value } => value Error { message: _ } => 0 }\nprint(\"${a},${b}\")\n",
+        "let a = match checkedAdd(0, 1) { Error { message: _ } => 0 whole => match whole { Success { value } => value Error { message: _ } => 0 } }\nlet b = match checkedAdd(9223372036854775807, 1) { Success => 7 Error { message: _ } => 9 }\nprint(\"${a},${b}\")\n",
+        "// osprey: flavor=ml\na = match checkedAdd (0, 1)\n    Success value => value\n    Error _ => 0\nb = match checkedAdd (9223372036854775807, 1)\n    Success => 7\n    Error _ => 9\nprint \"${a},${b}\"\n",
     ].iter().enumerate() {
         let source = temp_osp(&format!("bare_result_variants_{index}"), source);
         for memory in ["gc", "arc"] {

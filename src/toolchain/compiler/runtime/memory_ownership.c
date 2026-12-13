@@ -114,6 +114,28 @@ static inline void own_take(OspArcHdr *h) {
   }
 }
 
+// A fiber snapshot shares an inherited handler environment with its installer
+// (#536): an owned block gains a sharer like a handle, so each holder frees it
+// once and the last frees the block. Any other state is one the checker
+// should have refused, and is kept.
+void osp_mem_snapshot_hold(void *env) {
+  if (!env) {
+    return;
+  }
+  heap_lock();
+  OspArcHdr *h = arc_lookup_body((uintptr_t)env);
+  if (h && h->rc == OSP_OWN_OWNED) {
+    h->rc = OSP_OWN_HELD + 1;
+  } else if (h && h->rc > OSP_OWN_HELD) {
+    h->rc = h->rc == INT32_MAX ? -1 : h->rc + 1;
+  } else if (h) {
+    own_keep(h);
+  }
+  heap_unlock();
+}
+
+void osp_mem_snapshot_drop(void *env) { osp_release(env); }
+
 void osp_retain(void *o) {
   if (!o) {
     return;

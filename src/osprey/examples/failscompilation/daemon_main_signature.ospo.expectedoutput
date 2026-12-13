@@ -1,0 +1,7 @@
+16:3: cannot redefine built-in function `spawnDaemon`
+19:4: The types `DaemonToken` and `int` do not match. Change one side so both have the same type.
+22:28: The types `DaemonToken` and `Alias` do not match. Change one side so both have the same type.
+19:4: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
+3:0: `DaemonToken` is a built-in type only `main` receives. Rename this type.
+5:3: `main` takes no parameters, or exactly one `daemon: DaemonToken`. Remove the other parameters.
+13:0: An `extern` cannot take or return a `DaemonToken`: only `main(daemon: DaemonToken)` receives one. Pass the token down from `main` instead.

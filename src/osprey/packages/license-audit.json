@@ -44,6 +44,23 @@
           "notice_attribution": [
             "The Flutter Authors"
           ]
+        },
+        {
+          "component": "flutter-patent-grant",
+          "repository": "https://github.com/flutter/flutter",
+          "reference": "d3dd271dd42ddc96885bbb1a085665a12dd3a290",
+          "file": "LICENSES/Flutter-PATENT_GRANT.txt",
+          "sha256": "e33767403dfe88f4a0786ebaa8b44d27d2427112ca9aef68d74bc443938df606",
+          "source": "https://github.com/flutter/flutter/blob/d3dd271dd42ddc96885bbb1a085665a12dd3a290/PATENT_GRANT",
+          "git_blob_sha1": "0df0589687ef195d09dd23688ca4949bf769ed34",
+          "applies_to": [
+            "lib",
+            "src"
+          ],
+          "basis": "Google's patent grant to recipients of the Flutter implementation at commit d3dd271dd, shipped beside the BSD text that lib/ and its port carry.",
+          "notice_attribution": [
+            "Google"
+          ]
         }
       ],
       "references": [],
@@ -234,6 +251,14 @@
       "upstreams": [],
       "references": [],
       "review": "Original Osprey IR to Lean translator; no third-party implementation or data.",
+      "source_notices": {}
+    },
+    "issue_graph": {
+      "license": "MIT",
+      "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
+      "upstreams": [],
+      "references": [],
+      "review": "Original Osprey package that reads GitHub issues through the gh CLI and draws an SVG graph. Its test scenarios port Deslop's test_generate_issue_report.py (https://github.com/Nimblesite/Deslop, MIT, same copyright holder); its jinja2 and json sources come from sibling @osprey packages under their own reviewed licences.",
       "source_notices": {}
     },
     "jinja2": {

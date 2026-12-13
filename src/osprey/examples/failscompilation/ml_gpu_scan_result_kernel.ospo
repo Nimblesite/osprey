@@ -1,6 +1,10 @@
 // osprey: flavor=ml
 // [GPU-KERNEL-EXTRACT]: gpuScan rejects an unhandled Result accumulator update.
 main () =
+    handle GpuBackend
+        fail _ => 0
     match toGpu [1, 2]
-        Success buffer => gpuScan (buffer, 0, \(a, v) => checkedAdd (a, v))
-        Error message => Error (message = message)
+        Success buffer =>
+            _ = gpuScan (buffer, 0, \(a, v) => checkedAdd (a, v))
+            0
+        Error _ => 0

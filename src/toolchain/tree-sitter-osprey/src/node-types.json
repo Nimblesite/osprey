@@ -54,6 +54,14 @@
           "named": true
         },
         {
+          "type": "instance_type",
+          "named": true
+        },
+        {
+          "type": "record_type",
+          "named": true
+        },
+        {
           "type": "type_identifier",
           "named": true
         }
@@ -527,6 +535,10 @@
           "named": true
         },
         {
+          "type": "try_expression",
+          "named": true
+        },
+        {
           "type": "unary_expression",
           "named": true
         }
@@ -593,7 +605,25 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
+            "named": true
+          }
+        ]
+      },
+      "totality": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "extern_totality",
             "named": true
           }
         ]
@@ -641,6 +671,14 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -662,6 +700,11 @@
         }
       ]
     }
+  },
+  {
+    "type": "extern_totality",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "field_assignment",
@@ -742,6 +785,14 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -883,6 +934,14 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -928,6 +987,14 @@
         },
         {
           "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "instance_type",
+          "named": true
+        },
+        {
+          "type": "record_type",
           "named": true
         },
         {
@@ -1011,6 +1078,16 @@
     "type": "handler_expression",
     "named": true,
     "fields": {
+      "capability": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
       "effect": {
         "multiple": false,
         "required": true,
@@ -1350,7 +1427,7 @@
     "fields": {}
   },
   {
-    "type": "instance_expression",
+    "type": "instance_type",
     "named": true,
     "fields": {
       "effect": {
@@ -1358,21 +1435,11 @@
         "required": true,
         "types": [
           {
-            "type": "identifier",
+            "type": "generic_type",
             "named": true
           },
           {
-            "type": "qualified_path",
-            "named": true
-          }
-        ]
-      },
-      "instantiation": {
-        "multiple": false,
-        "required": false,
-        "types": [
-          {
-            "type": "type_arguments",
+            "type": "type_identifier",
             "named": true
           }
         ]
@@ -1522,7 +1589,15 @@
           "named": true
         },
         {
+          "type": "instance_type",
+          "named": true
+        },
+        {
           "type": "parameter_list",
+          "named": true
+        },
+        {
+          "type": "record_type",
           "named": true
         },
         {
@@ -1574,6 +1649,14 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -2130,6 +2213,14 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2195,6 +2286,14 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
             "named": true
           },
           {
@@ -2276,6 +2375,10 @@
           },
           {
             "type": "generic_type",
+            "named": true
+          },
+          {
+            "type": "instance_type",
             "named": true
           },
           {
@@ -2433,6 +2536,14 @@
           "named": true
         },
         {
+          "type": "instance_type",
+          "named": true
+        },
+        {
+          "type": "record_type",
+          "named": true
+        },
+        {
           "type": "type_identifier",
           "named": true
         }
@@ -2461,10 +2572,6 @@
         },
         {
           "type": "identifier",
-          "named": true
-        },
-        {
-          "type": "instance_expression",
           "named": true
         },
         {
@@ -2793,6 +2900,14 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2888,6 +3003,14 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -2956,6 +3079,14 @@
             "named": true
           },
           {
+            "type": "instance_type",
+            "named": true
+          },
+          {
+            "type": "record_type",
+            "named": true
+          },
+          {
             "type": "type_identifier",
             "named": true
           }
@@ -3001,16 +3132,47 @@
   {
     "type": "spawn_expression",
     "named": true,
-    "fields": {},
-    "children": {
-      "multiple": false,
-      "required": true,
-      "types": [
-        {
-          "type": "expression",
-          "named": true
-        }
-      ]
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
+      "budget_name": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "identifier",
+            "named": true
+          }
+        ]
+      },
+      "daemon": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
+      "deadline": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      }
     }
   },
   {
@@ -3172,6 +3334,36 @@
     }
   },
   {
+    "type": "try_expression",
+    "named": true,
+    "fields": {
+      "body": {
+        "multiple": false,
+        "required": true,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          },
+          {
+            "type": "expression",
+            "named": true
+          }
+        ]
+      },
+      "cleanup": {
+        "multiple": false,
+        "required": false,
+        "types": [
+          {
+            "type": "block",
+            "named": true
+          }
+        ]
+      }
+    }
+  },
+  {
     "type": "tuple_pattern",
     "named": true,
     "fields": {
@@ -3205,6 +3397,10 @@
         },
         {
           "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "instance_type",
           "named": true
         },
         {
@@ -3373,6 +3569,14 @@
         },
         {
           "type": "generic_type",
+          "named": true
+        },
+        {
+          "type": "instance_type",
+          "named": true
+        },
+        {
+          "type": "record_type",
           "named": true
         },
         {
@@ -3919,6 +4123,10 @@
     "named": false
   },
   {
+    "type": "spawnDaemon",
+    "named": false
+  },
+  {
     "type": "state",
     "named": false
   },
@@ -3936,6 +4144,10 @@
   },
   {
     "type": "true",
+    "named": false
+  },
+  {
+    "type": "try",
     "named": false
   },
   {

@@ -49,7 +49,7 @@ fn maybeText(v: Result<any, string>) = match v {
     Success { value: n: int } => "int ${n * 2}"
     Success { value: 1.5 } => "one and a half"
     Success { value: _ } => "other value"
-    Error { message } => "none: ${message}"
+    Error { message: message } => "none: ${message}"
 }
 
 fn erase(x) -> Result<any, string> = Success { value: x }
@@ -205,12 +205,12 @@ fn recordArmsCase() = checkAll("record type arms over any", [
     recordName(3) == "other"
 ])
 
-test("literal and scalar-typed arms over any test the descriptor first", exactly(checkedScalarArmsCase))
+testTrying("literal and scalar-typed arms over any test the descriptor first", checkedScalarArmsCase)
 
-test("list, map, union and function arms over any test the type tag", exactly(typeArmsCase))
-test("generic type arms over any test the type arguments", exactly(genericArmsCase))
-test("record type arms over any test the row and every field", exactly(recordArmsCase))
-test("the type survives an any return and a generic parameter", exactly(carriedCase))
+testTrying("list, map, union and function arms over any test the type tag", typeArmsCase)
+testTrying("generic type arms over any test the type arguments", genericArmsCase)
+testTrying("record type arms over any test the row and every field", recordArmsCase)
+testTrying("the type survives an any return and a generic parameter", carriedCase)
 
 /// [TYPE-ANY-REIFIED] A sized numeric is its own type: `int32` is not `int`
 /// and `float32` is not `float`, erased or not.
@@ -251,15 +251,15 @@ fn worded(ok) = match ok {
 fn resultName(v: any) = match v {
     r: Result<int, string> => match r {
         Success { value } => "int ok ${value + 1}"
-        Error { message } => "int error ${message}"
+        Error { message: message } => "int error ${message}"
     }
     t: Result<string, string> => match t {
         Success { value } => "text ok ${value}"
-        Error { message } => "text error ${message}"
+        Error { message: message } => "text error ${message}"
     }
     l: Result<List<int>, string> => match l {
         Success { value } => "list ok ${length(value)}"
-        Error { message } => "list error ${message}"
+        Error { message: message } => "list error ${message}"
     }
     _ => "other"
 }
@@ -343,7 +343,7 @@ fn emptyArmsCase() = checkAll("empty and annotated values over any", [
     emptyName([1.5]) == "other"
 ])
 
-test("an empty or annotated value over any matches by its type", exactly(emptyArmsCase))
+testTrying("an empty or annotated value over any matches by its type", emptyArmsCase)
 /// [TYPE-ANY-REIFIED] A fiber, a channel and a GPU buffer are selected by
 /// their element type and used at it. [TYPE-ANY-FAMILY] `Function` selects a
 /// function of any signature, and an `any` arm selects every value.
@@ -351,7 +351,7 @@ fn handleName(v: any) = match v {
     f: Fiber<int>         => "fiber ${await(f)}"
     c: Channel<int>       => match recv(c) {
         Success { value } => "channel ${value}"
-        Error { _ } => "channel closed"
+        Error { message: _ } => "channel closed"
     }
     _t: Channel<string>    => "text channel"
     b: GpuBuffer<float>   => "floats ${gpuLength(b)}"
@@ -367,22 +367,22 @@ fn channelName(text) = match text {
     true => match Channel(1) {
         Success { value } => match send(value, "w") {
             Success { _ } => handleName(value)
-            Error { message } => message
+            Error { message: message } => message
         }
-        Error { message } => message
+        Error { message: message } => message
     }
     false => match Channel(1) {
         Success { value } => match send(value, 7) {
             Success { _ } => handleName(value)
-            Error { message } => message
+            Error { message: message } => message
         }
-        Error { message } => message
+        Error { message: message } => message
     }
 }
 
 fn bufferName(values) = match toGpu(values) {
     Success { value } => handleName(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 
 fn handleArmsCase() = checkAll("handle, function and any arms over any", [
@@ -405,15 +405,15 @@ fn handleArmsCase() = checkAll("handle, function and any arms over any", [
 fn openName(v: any) = match v {
     r: Result<int, string> => match r {
         Success { value } => "int ok ${value}"
-        Error { message } => "int error ${message}"
+        Error { message: message } => "int error ${message}"
     }
     t: Result<string, string> => match t {
         Success { value } => "text ok ${value}"
-        Error { message } => "text error ${message}"
+        Error { message: message } => "text error ${message}"
     }
     p: Result<Pt, string> => match p {
         Success { value } => "point ok ${value.x}"
-        Error { message } => "point error ${message}"
+        Error { message: message } => "point error ${message}"
     }
     m: Map<string, int>       => "int map ${length(m)}"
     l: Map<string, List<int>> => "list map ${length(l)}"
@@ -433,11 +433,11 @@ fn openResultsCase() = checkAll("untyped Results and map literals over any", [
     openName({ "k": 1.5 }) == "other"
 ])
 
-test("handle, function and any arms over any select by type", exactly(handleArmsCase))
-test("an untyped Result or a map literal over any matches by what it holds", exactly(openResultsCase))
-test("sized numeric arms over any are their own types", exactly(sizedArmsCase))
-test("Result arms over any test both type arguments", exactly(resultArmsCase))
-test("family arms over any select every instantiation", exactly(familyArmsCase))
+testTrying("handle, function and any arms over any select by type", handleArmsCase)
+testTrying("an untyped Result or a map literal over any matches by what it holds", openResultsCase)
+testTrying("sized numeric arms over any are their own types", sizedArmsCase)
+testTrying("Result arms over any test both type arguments", resultArmsCase)
+testTrying("family arms over any select every instantiation", familyArmsCase)
 
 /// [TYPE-ANY-REIFIED] An arm that names a type parameter tests the type each
 /// call gives it.
@@ -557,20 +557,20 @@ fn eraseInner(x: any) -> Result<any, string> = Success { value: x }
 fn nestedOpen(v: Result<any, string>) = match v {
     Success { value: r: Result<int, string> } => match r {
         Success { value } => "int ${value + 1}"
-        Error { message } => "int error ${message}"
+        Error { message: message } => "int error ${message}"
     }
     Success { value: r: Result<string, string> } => match r {
         Success { value } => "text ${value}"
-        Error { message } => "text error ${message}"
+        Error { message: message } => "text error ${message}"
     }
     Success { value: _ } => "missed"
-    Error { message } => "outer ${message}"
+    Error { message: message } => "outer ${message}"
 }
 
 fn topOpen(v: any) = match v {
     r: Result<int, string> => match r {
         Success { value } => "top int ${value}"
-        Error { message } => "top error ${message}"
+        Error { message: message } => "top error ${message}"
     }
     _ => "top other"
 }
@@ -603,8 +603,8 @@ fn iteratorCase() = checkAll("iterator arms over any", [
     iteratorName([1, 2]) == "other"
 ])
 
-test("an arm naming a type parameter tests the type the call gives it", exactly(typeParameterCase))
-test("a value with an unfixed type argument matches the first type that fills it", exactly(partlyKnownCase))
-test("an iterator arm over any selects a range", exactly(iteratorCase))
-test("a later literal entry fixes the hole an earlier one left open", exactly(fixedLaterCase))
-test("a nested arm selects a Result erased before its type was known", exactly(nestedOpenCase))
+testTrying("an arm naming a type parameter tests the type the call gives it", typeParameterCase)
+testTrying("a value with an unfixed type argument matches the first type that fills it", partlyKnownCase)
+testTrying("an iterator arm over any selects a range", iteratorCase)
+testTrying("a later literal entry fixes the hole an earlier one left open", fixedLaterCase)
+testTrying("a nested arm selects a Result erased before its type was known", nestedOpenCase)

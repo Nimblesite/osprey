@@ -1,4 +1,4 @@
-use super::{b, i, mono, poly, res, s, Type, TypeEnv};
+use super::{arith_checked, b, i, mono, poly, res, s, Type, TypeEnv};
 
 /// The GPU computation surface (docs/specs/runtime/0034-GPUComputation.md). Element
 /// scalarity is a call-site representation constraint [GPU-BUFFER-ELEM]
@@ -12,20 +12,20 @@ pub(super) fn declare(e: &mut TypeEnv) {
     poly(e, "toGpu", vec![0], vec![Type::list(t())], res(buf_t()));
     poly(e, "fromGpu", vec![0], vec![buf_t()], res(Type::list(t())));
     poly(e, "gpuLength", vec![0], vec![buf_t()], i());
-    // [GPU-MAP] / [GPU-FOLD]
+    // [GPU-MAP] / [GPU-FOLD] / [GPU-KERNEL-FAILURE]
     poly(
         e,
         "gpuMap",
         vec![0, 1],
         vec![buf_t(), Type::fun(vec![t()], v())],
-        res(Type::gpu_buffer(v())),
+        arith_checked(Type::gpu_buffer(v())),
     );
     poly(
         e,
         "gpuFold",
         vec![0, 1],
         vec![buf_t(), v(), Type::fun(vec![v(), t()], v())],
-        res(v()),
+        arith_checked(v()),
     );
     // [GPU-ZIPWITH] Elementwise binary combination of two buffers — the
     // primitive every vector, tensor, and particle workload needs.
@@ -39,7 +39,7 @@ pub(super) fn declare(e: &mut TypeEnv) {
             Type::gpu_buffer(v()),
             Type::fun(vec![t(), v()], w()),
         ],
-        res(Type::gpu_buffer(w())),
+        arith_checked(Type::gpu_buffer(w())),
     );
     // [GPU-IOTA] The index buffer: gather, stencil, and matrix addressing all
     // start from element indices.
@@ -52,7 +52,7 @@ pub(super) fn declare(e: &mut TypeEnv) {
         "gpuScan",
         vec![0],
         vec![buf_t(), t(), Type::fun(vec![t(), t()], t())],
-        res(buf_t()),
+        arith_checked(buf_t()),
     );
     // [GPU-FILTER] Stream compaction.
     poly(
@@ -60,7 +60,7 @@ pub(super) fn declare(e: &mut TypeEnv) {
         "gpuFilter",
         vec![0],
         vec![buf_t(), Type::fun(vec![t()], b())],
-        res(buf_t()),
+        arith_checked(buf_t()),
     );
     // [GPU-MATMUL] The dense row-major product of two float buffers at a
     // caller-stated shape — one float type for all three buffers, `float` or

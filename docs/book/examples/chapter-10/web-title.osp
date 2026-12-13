@@ -4,7 +4,7 @@ effect Web {
 
 fn download() = match perform Web.title() {
     Success { value } => "Received title: ${value}"
-    Error { message } => "Cannot download: ${message}"
+    Error { message: error } => "Cannot download: ${error}"
 }
 
 fn main() = {

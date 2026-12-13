@@ -80,7 +80,7 @@ def journey(tv):
             match ended:
                 case Success(value=last):
                     _ended = Player.end(last)
-                case Error():
+                case Error:
                     _ended = Player.end(player)
             return [
                 Check.equal("live.playing", state_of(playing), "PLAYING"),

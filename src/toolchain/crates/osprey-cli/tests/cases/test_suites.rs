@@ -3,14 +3,12 @@
 use std::path::{Path, PathBuf};
 
 #[cfg(unix)]
-use super::read_text;
-#[cfg(unix)]
 use super::test_runner::{
     assert_parallel_default_has_serial_escape, executable_script, parallel_probe_fixture,
     run_cache_probe, run_concurrency_probe, run_conformance_probe,
 };
 use super::test_runner::{write_in, FAILING_TESTS, PASSING_TESTS};
-use super::{finish, osprey, run_args, run_file, run_source, temp_dir, temp_osp, HELLO};
+use super::{finish, osprey, read_text, run_args, run_file, run_source, temp_dir, temp_osp, HELLO};
 
 #[test]
 fn test_subcommand_runs_directories_and_files() {
@@ -123,6 +121,34 @@ fn test_subcommand_reuses_unchanged_compiled_suites() {
     probe_compiles(&dir, &driver, "xxxxxxxx");
 }
 
+#[test]
+fn native_suite_cache_keeps_gc_ir_out_of_arc() {
+    let dir = temp_dir("suite_cache_memory");
+    let fixture =
+        super::repo_root().join("src/osprey/tests/regressions/effects/abort_vs_resume.test.osp");
+    let golden = read_text(&fixture.with_extension("osp.expectedoutput"));
+    for memory in ["gc", "arc", "arc"] {
+        let mut command = osprey();
+        let _ = command
+            .arg(&fixture)
+            .arg("--run")
+            .arg(format!("--memory={memory}"))
+            .env("OSPREY_TEST_CACHE_DIR", dir.join("cache"))
+            .env("OSPREY_ARC_DEBUG", "1");
+        let output = finish(&mut command);
+        assert_eq!(output.code, Some(0), "{memory}: {}", output.stderr);
+        assert_eq!(output.stdout, golden, "{memory}");
+        if memory == "arc" {
+            assert_eq!(output.stderr.matches("[osp-arc] exit:").count(), 1);
+            assert!(
+                output.stderr.contains("[osp-arc] exit: 0 live objects,"),
+                "{}",
+                output.stderr
+            );
+        }
+    }
+}
+
 #[cfg(unix)]
 #[test]
 fn run_removes_temporary_native_artifacts() {
@@ -147,8 +173,8 @@ fn run_removes_temporary_native_artifacts() {
 fn run_keeps_test_file_output_out_of_the_callers_directory() {
     const OUTPUT: &str = "relative_output.txt";
     let osp = "let saved = writeFile(\"relative_output.txt\", \"kept\")\n\
-               match saved {\n    Success => print(\"saved\")\n    Error => print(\"failed\")\n}\n\
-               match readFile(\"relative_output.txt\") {\n    Success => print(\"read\")\n    Error => print(\"lost\")\n}\n";
+               match saved {\n    Success => print(\"saved\")\n    Error { message: _ } => print(\"failed\")\n}\n\
+               match readFile(\"relative_output.txt\") {\n    Success => print(\"read\")\n    Error { message: _ } => print(\"lost\")\n}\n";
     let ospml = "saved = writeFile \"relative_output.txt\" \"kept\"\n\
                  match saved\n    Success _value => print \"saved\"\n    Error _message => print \"failed\"\n\
                  match readFile \"relative_output.txt\"\n    Success _value => print \"read\"\n    Error _message => print \"lost\"\n";
@@ -301,7 +327,7 @@ fn error_result_assertions_render_the_error() {
     o.expect_stdout(
         1,
         &[
-            "# expect failed: expected 2, got Error(integer overflow)",
+            "# expect failed: expected 2, got Error({ kind: Overflow })",
             "not ok 1 - overflow",
         ],
         &[],
@@ -320,7 +346,7 @@ fn socket_twin_sources(port: u16) -> (String, String) {
              let id = (httpCreateServer({port}, \"127.0.0.1\") ?: -1)\n\
              let ok = match httpListen(id, reply) {{\n\
                  Success => true\n\
-                 Error => false\n\
+                 Error {{ message: _ }} => false\n\
              }}\n\
              let _wait = sleep(1000)\n\
              let _done = (httpStopServer(id) ?: -1)\n\

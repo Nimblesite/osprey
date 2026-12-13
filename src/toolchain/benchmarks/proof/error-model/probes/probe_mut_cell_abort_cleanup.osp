@@ -1,0 +1,31 @@
+// [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC] Mid-expression abort while holding a
+// mutable-cell ARC pin releases every pinned cell value and transient operand
+// with 0 live objects on native ARC and wasm32; ownership refuses the shared
+// mutable cell borrow across the mutating effect by name.
+// [PROBE-EXPECT] run: mut-cell-abort=10
+// [PROBE-EXPECT-OWNERSHIP] reject: `cell` needs a second owner in `abortPinned`
+
+effect Reset {
+    reset: fn() -> Unit
+}
+
+fn resetAndFail(i) = {
+    perform Reset.reset()
+    toString(intDiv(i, 0))
+}
+
+fn abortPinned(i) = {
+    mut cell = "live_cell_${i}"
+    handle Reset {
+        reset => { cell = "replaced_${i}" }
+    }
+    match try (cell + resetAndFail(i)) {
+        Success { value: _ } => 0
+        Error { message: _ } => 1
+    }
+}
+
+fn main() = {
+    let total = fold(range(0, 10), 0, fn(acc, i) => wrapAdd(acc, abortPinned(i)))
+    print("mut-cell-abort=${total}")
+}

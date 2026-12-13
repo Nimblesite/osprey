@@ -44,9 +44,13 @@ agent works and two conversations can run at once. The turn logic is
 `Agent.run_sync` taken apart step by step, the way CPython's `agent.iter` does
 it.
 
+{% figure "/assets/images/blog/osprey-agent-tool-calls.png", "Osprey Agent macOS desktop app streaming real file-reading and command tool calls driven by @osprey/pydantic-ai", "Osprey Agent displays every file read and command tool call live in its native macOS window." %}
+
 The tools run on your machine with your permissions and no sandbox yet, so point
 it only at a project you are happy for it to change. Without a key it asks for
 one and keeps it out of the conversation file.
+
+{% figure "/assets/images/blog/osprey-agent-fix-complete.png", "Osprey Agent completing an end-to-end code fix conversation with verified test output in the native window", "A finished multi-turn coding session in Osprey Agent with diff summary and tool results." %}
 
 Read the full provenance and thanks on the [announcements and credits](/credits/)
 page.

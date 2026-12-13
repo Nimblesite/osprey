@@ -1,0 +1,4 @@
+//! The optional-value prelude type. Implements [ERR-RESULT].
+
+/// An optional value: `Some { value }` when present, `None` when absent.
+type Option<out T> = Some { value: T } | None

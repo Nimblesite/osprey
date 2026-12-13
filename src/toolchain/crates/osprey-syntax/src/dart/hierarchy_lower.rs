@@ -824,7 +824,7 @@ fn inherited_ctor_fn(class: &DartClass, receiver: &TypeExpr, fields: &[DartField
             },
             FieldAssignment {
                 name: "data".to_owned(),
-                value: super::imperative::returned(Expr::Identifier("__self".to_owned())),
+                value: super::nullable::some_expr(Expr::Identifier("__self".to_owned())),
             },
             FieldAssignment {
                 name: "child".to_owned(),
@@ -878,11 +878,11 @@ pub(super) fn method_closure_expr(
                         doc: None,
                         position: Some(method.pos),
                     }],
-                    value: Some(Box::new(super::imperative::returned(Expr::Identifier(up)))),
+                    value: Some(Box::new(super::nullable::some_expr(Expr::Identifier(up)))),
                     position: Some(method.pos),
                 };
             } else {
-                arg = super::imperative::returned(arg);
+                arg = super::nullable::some_expr(arg);
             }
         }
         arguments.push(arg);
@@ -900,7 +900,7 @@ pub(super) fn method_closure_expr(
         .and_then(|m| m.return_type.as_ref())
         .is_some_and(|t| matches!(super::lower::awaited(t), DartType::Nullable(_)));
     if base_ret_nullable && !impl_ret_nullable {
-        call = super::imperative::returned(call);
+        call = super::nullable::some_expr(call);
     }
     Expr::Lambda {
         parameters,

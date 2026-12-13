@@ -106,4 +106,4 @@ function helloSmokeCase() {
 
 // Run the paired flavor and interpolation smoke test.
 
-test("top-level binding and interpolation retain both hello lines", exactly(helloSmokeCase));
+testTrying("top-level binding and interpolation retain both hello lines", helloSmokeCase);

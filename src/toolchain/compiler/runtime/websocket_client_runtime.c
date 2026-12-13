@@ -132,18 +132,25 @@ int64_t websocket_send(int64_t ws_id, char *message) {
         return -2;
     }
 
+    // Lock order runtime_mutex -> ws->mutex: the record is pinned before the
+    // slot lock drops, so a racing close waits for this send (OF-22, #559).
     pthread_mutex_lock(&runtime_mutex);
     WebSocket *ws = websockets[ws_id];
+    if (ws) {
+        pthread_mutex_lock(&ws->mutex);
+    }
     pthread_mutex_unlock(&runtime_mutex);
-
-    if (!ws || !ws->is_connected) {
+    if (!ws) {
         return -2;
     }
-
-    pthread_mutex_lock(&ws->mutex);
-    int result = send_websocket_message(ws->socket_fd, WS_OP_TEXT, message, strlen(message), true);
+    bool live = ws->is_connected;
+    int result = live
+        ? send_websocket_message(ws->socket_fd, WS_OP_TEXT, message, strlen(message), true)
+        : 0;
     pthread_mutex_unlock(&ws->mutex);
-
+    if (!live) {
+        return -2;
+    }
     return result > 0 ? 0 : -3;
 }
 
@@ -155,19 +162,24 @@ int64_t websocket_close(int64_t ws_id) {
     }
     pthread_mutex_lock(&runtime_mutex);
     WebSocket *ws = websockets[ws_id];
-    if (ws) {
-        websockets[ws_id] = NULL;
-        ws->is_connected = false;
-
-        if (ws->socket_fd >= 0) {
-            close(ws->socket_fd);
-        }
-
-        free(ws->url);
-        pthread_mutex_destroy(&ws->mutex);
-        free(ws);
-    }
+    websockets[ws_id] = NULL;
     pthread_mutex_unlock(&runtime_mutex);
-
+    if (!ws) {
+        return 0;
+    }
+    // Unblock a send stuck on a full socket, then wait for it to finish with
+    // the record before freeing it (OF-22, #559).
+    if (ws->socket_fd >= 0) {
+        shutdown(ws->socket_fd, SHUT_RDWR);
+    }
+    pthread_mutex_lock(&ws->mutex);
+    ws->is_connected = false;
+    if (ws->socket_fd >= 0) {
+        close(ws->socket_fd);
+    }
+    pthread_mutex_unlock(&ws->mutex);
+    free(ws->url);
+    pthread_mutex_destroy(&ws->mutex);
+    free(ws);
     return 0;
 }

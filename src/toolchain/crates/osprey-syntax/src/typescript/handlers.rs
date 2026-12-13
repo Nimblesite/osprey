@@ -45,6 +45,7 @@ impl Lowerer<'_> {
                 "`perform<E>()` must call one of the effect's operations. Write it as `perform<E>().op(…)`.",
             )),
             callee if self.ambient(callee, "resume") => self.resume(call).map(Some),
+            callee if self.ambient(callee, "attempt") => self.attempt(call).map(Some),
             callee if self.ambient(callee, "handler") => {
                 self.handler(call, Stage::Dynamic).map(Some)
             }
@@ -59,9 +60,16 @@ impl Lowerer<'_> {
         }
     }
 
-    /// Whether `callee` is the ambient name `name`, not a local.
+    /// Whether `callee` is the ambient name `name`, not shadowed by any local or file-scope binding.
     fn ambient(&self, callee: &Expression<'_>, name: &str) -> bool {
-        matches!(callee, Expression::Identifier(id) if id.name.as_str() == name && !self.bound_in_function(name))
+        matches!(callee, Expression::Identifier(id) if id.name.as_str() == name && !self.bound_in_file(name))
+    }
+
+    fn attempt(&mut self, call: &CallExpression<'_>) -> Result<Expr> {
+        let Ok([work]) = <[Expr; 1]>::try_from(self.arguments(&call.arguments)?) else {
+            return Err(self.error(call.span, crate::desugar::ATTEMPT_ARITY_MESSAGE));
+        };
+        Ok(crate::desugar::arithmetic_attempt(work, self.at(call.span)))
     }
 
     /// The effect `E` of `perform<E>`, `handler<E>` or `handle<E>`.
@@ -171,7 +179,12 @@ impl Lowerer<'_> {
             };
             match name.as_str() {
                 "return" => lowered.clauses.return_clause = Some(Box::new(self.arrow(arrow)?)),
-                "finally" => lowered.clauses.finally = Some(Box::new(self.arm(arrow)?.1)),
+                "finally" => {
+                    lowered.clauses.finally = Some(Box::new(crate::desugar::positioned(
+                        self.arm(arrow)?.1,
+                        Some(self.at(property.key.span())),
+                    )));
+                }
                 _ => {
                     let (params, body) = self.arm(arrow)?;
                     lowered.arms.push(HandlerArm {

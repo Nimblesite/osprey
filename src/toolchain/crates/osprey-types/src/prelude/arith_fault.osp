@@ -1,0 +1,8 @@
+//! Arithmetic fault types for checked arithmetic and `try`.
+//! Implements [ARITH-EFFECT-OPS].
+
+/// Which arithmetic operation faulted.
+type ArithKind = Overflow | DivideByZero | RemainderByZero
+
+/// The typed failure payload produced by checked arithmetic and `try`.
+type ArithFault = { kind: ArithKind }

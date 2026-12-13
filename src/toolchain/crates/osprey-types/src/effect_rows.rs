@@ -21,7 +21,6 @@ mod handlers;
 #[cfg(test)]
 mod identity_tests;
 mod index;
-pub(crate) use index::Callables;
 #[cfg(test)]
 mod mask_tests;
 mod methods;
@@ -52,7 +51,7 @@ use provenance::{
 mod patterns;
 use patterns::bind_pattern;
 mod solver;
-use solver::{clear_verdicts, converge, file_scope_env, full_application};
+use solver::{converge, file_scope_env, full_application};
 mod specialize;
 use specialize::{specialize_argument, specialize_summary, specialize_value};
 mod check;
@@ -64,14 +63,19 @@ use validate::{entry_errors, validate_arithmetic_initializers, validate_statemen
 mod gpu;
 use gpu::{gpu_kernel_slot, validate_gpu_kernel};
 mod validate_handlers;
-use validate_handlers::validate_handler_arms;
+use validate_handlers::{anchor_since, validate_handler_arms};
 mod data_shapes;
 mod reachability;
 pub(crate) use data_shapes::data_types;
+mod bounded;
+mod invocation_depth;
+mod knots;
+mod positivity;
 mod recursion;
 mod scope_values;
+mod termination;
 mod worklist;
-use reachability::{fibered_operation, operation_pairs, walk_children};
+use reachability::walk_children;
 
 use crate::error::TypeError;
 use osprey_ast::{
@@ -80,6 +84,8 @@ use osprey_ast::{
 };
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
+
+const DIV: &str = "div";
 
 type HandlerCandidates = HashMap<(u32, u32), BTreeSet<Vec<String>>>;
 
@@ -166,15 +172,21 @@ struct ParameterUse {
     scopes: Vec<Scope>,
 }
 
+impl ParameterUse {
+    fn direct(index: usize) -> Self {
+        Self {
+            level: 0,
+            index,
+            projection: Vec::new(),
+            arguments: CallArguments::default(),
+            scopes: Vec::new(),
+        }
+    }
+}
+
 /// One layer a callback invocation sits under.
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 enum Scope {
-    /// Check the substituted callback row before this many arm (or its parent) discharges it.
-    Replay {
-        effect: String,
-        operation: String,
-        at: (u32, u32),
-    },
     /// Handlers answering these requirements: how many answering activations
     /// each passes, saturating at [`MASK_LIMIT`].
     Handled(BTreeMap<Requirement, u32>),
@@ -249,6 +261,7 @@ struct CallArguments {
 #[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 struct Summary {
     required: Requirements,
+    diverges: bool,
     runtime_builtins: BTreeSet<String>,
     parameter_uses: BTreeSet<ParameterUse>,
     unresolved_dynamic_call: bool,
@@ -288,6 +301,18 @@ struct Index<'a> {
     field_rows: field_rows::FieldRows<'a>,
     deferred_gpu_kernel: std::cell::Cell<bool>,
     deferred_errors: RefCell<BTreeMap<(u32, u32, String), TypeError>>,
+    /// Recursive functions whose termination is unproved: they carry `div`.
+    diverging: BTreeSet<usize>,
+    /// `mut` cells some assignment gives a lambda: Landin's knot ([`knots`]).
+    knot_cells: BTreeSet<String>,
+    /// `mut` cells some assignment gives a function the checker cannot follow
+    /// back to the cell: a call through a read of one carries `div` ([`knots`]).
+    opaque_cells: BTreeSet<String>,
+    /// Declared types followed through their fields, for knots through data.
+    positivity: positivity::Positivity,
+    /// File- and module-scope `let` bindings (qualified), so top-level bindings
+    /// shadowing step builtins (`let wrapAdd = ...`) are never mistaken for builtins.
+    bindings: BTreeSet<String>,
 }
 
 #[derive(Clone)]
@@ -296,6 +321,7 @@ enum IndexedCallable {
     Extern {
         parameters: Vec<String>,
         signature: String,
+        terminates: bool,
     },
 }
 
@@ -316,6 +342,18 @@ enum Callable {
         index: usize,
         projection: Vec<Projection>,
     },
+}
+
+#[derive(Clone, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
+struct CCallbackRegistrar {
+    slots: BTreeSet<usize>,
+    named: BTreeSet<String>,
+}
+
+impl CCallbackRegistrar {
+    fn is_empty(&self) -> bool {
+        self.slots.is_empty() && self.named.is_empty()
+    }
 }
 
 /// The callable-bearing portion of a value. This is deliberately a mergeable
@@ -345,6 +383,7 @@ struct Value {
     result_payload: Option<Box<Value>>,
     fiber_payload: Option<Box<Value>>,
     channel_sites: BTreeSet<usize>,
+    c_registrar: CCallbackRegistrar,
     deferred: Summary,
 }
 

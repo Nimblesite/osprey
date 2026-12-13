@@ -23,9 +23,5 @@ audit a b =
     "${r} ${count}"
 
 work () =
-    handle Arith
-        overflow _ _ _ w => w
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
     print (audit true true)
-work ()
+try work () ?: print "arith fault"

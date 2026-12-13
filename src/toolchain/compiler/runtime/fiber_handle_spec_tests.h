@@ -91,27 +91,27 @@ static void check_impossible_awaits(void) {
 // --- [CONCURRENCY-SELECT] ----------------------------------------------------
 // "Once none is left, _ or timeout runs without waiting for the clock": with
 // no fiber queued and no arm ready, every timeout answers at once.
-static const struct {
-  int64_t timeout;
-  int64_t within_ms;
-} QUEUED_FREE_TIMEOUTS[] = {{0, 500}, {1, 500}, {1000, 1000}, {60000, AT_ONCE_MS}, {INT64_MAX, AT_ONCE_MS}};
+static const int64_t QUEUED_FREE_TIMEOUTS[] = {0, 1, 1000, 60000, INT64_MAX};
 
-static void check_timeout_runs_at_once(int64_t timeout, int64_t within_ms) {
+static void check_timeout_runs_at_once(int64_t timeout) {
   int64_t received = UNWRITTEN;
   int64_t kinds[] = {0};
   int64_t words[] = {0};
   void *empty = channel_create(1);
   void *ids[] = {empty};
-  uint64_t started = osp_monotonic_ms();
   assert(empty != NULL);
+  // Freeze the controlled clock: waiting for any positive timeout would hang,
+  // so returning 1 at the same tick proves immediate expiry under any CI load.
+  fiber_test_clock_freeze(50000);
   assert(channel_select(1, kinds, ids, words, &received, timeout) == 1 && "nothing queued, nothing ready");
   assert(received == UNWRITTEN && "a timeout arm writes no value");
-  assert(osp_monotonic_ms() - started < (uint64_t)within_ms && "without waiting for the clock");
+  assert(fiber_test_clock_now() == 50000 && "without waiting for the clock");
+  fiber_test_clock_unfreeze();
 }
 
 static void check_timeouts_run_at_once(void) {
   for (size_t i = 0; i < sizeof QUEUED_FREE_TIMEOUTS / sizeof QUEUED_FREE_TIMEOUTS[0]; i++) {
-    check_timeout_runs_at_once(QUEUED_FREE_TIMEOUTS[i].timeout, QUEUED_FREE_TIMEOUTS[i].within_ms);
+    check_timeout_runs_at_once(QUEUED_FREE_TIMEOUTS[i]);
   }
 }
 
@@ -148,6 +148,11 @@ static void check_dead_fiber_handle(void *dead) {
   assert(fiber_done(dead) == -1 && "done probes a handle holding no fiber");
   assert(fiber_id(dead) == -1 && "a handle holding no fiber has no spawn number");
   assert(test_alloc_live() == live && "and none of them allocated");
+}
+
+void test_fiber_handle_allocation_permutations(void) {
+  check_dead_fiber_handle(NULL);
+  check_dead_fiber_handle(empty_fiber_handle());
 }
 
 // --- [CONCURRENCY-CHANNEL-LIFETIME] -----------------------------------------
@@ -191,8 +196,6 @@ void run_fiber_handle_spec_tests(void) {
   for (size_t i = 0; i < sizeof SPAWN_RUNS / sizeof SPAWN_RUNS[0]; i++) {
     check_spawn_numbers_count(SPAWN_RUNS[i]);
   }
-  check_dead_fiber_handle(NULL);
-  check_dead_fiber_handle(empty_fiber_handle());
   printf("  ok  handle spec permutations\n");
 }
 

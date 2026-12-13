@@ -79,16 +79,22 @@ impl Lowerer<'_> {
                     position: Some(self.pos(node)),
                 }
             }
-            // Implements [EFFECTS-MASK] and [EFFECTS-INSTANCE].
+            // Implements [EFFECTS-MASK].
             "mask_expression" => self.lower_mask(node),
-            "instance_expression" => Expr::Instance {
-                effect: self.mentioned_effect(node),
-                position: Some(self.pos(node)),
-            },
             "resume_expression" => {
                 Expr::Resume(self.first_named(node).map(|n| Box::new(self.lower_expr(n))))
             }
-            "spawn_expression" => Expr::Spawn(Box::new(self.lower_inner_expr(node))),
+            "spawn_expression" => self.lower_spawn(node),
+            "try_expression" => crate::desugar::arithmetic_try(
+                self.lower_expr_field(node, "body"),
+                node.child_by_field_name("cleanup").map(|cleanup| {
+                    crate::desugar::positioned(
+                        crate::desugar::normalize_block(self.lower_expr(cleanup)),
+                        Some(self.pos(cleanup)),
+                    )
+                }),
+                self.pos(node),
+            ),
             "yield_expression" => {
                 Expr::Yield(self.first_named(node).map(|n| Box::new(self.lower_expr(n))))
             }
@@ -308,6 +314,23 @@ impl Lowerer<'_> {
 
     // Interpolation splitting and escape resolution are flavor-neutral and live
     // in `crate::strings`; this frontend supplies its own fragment parser below.
+
+    /// `spawn body`, `spawn(deadline: ms) body` or `spawnDaemon(token) body`
+    /// ([CONCURRENCY-SPAWN-AWAIT], [ERR-MODEL-GAPS-DAEMON]).
+    fn lower_spawn(&self, node: Node<'_>) -> Expr {
+        let body = self.lower_expr_field(node, "body");
+        match node.child_by_field_name("daemon") {
+            Some(token) => {
+                crate::desugar::spawn_daemon(self.lower_expr(token), body, Some(self.pos(node)))
+            }
+            None => Expr::Spawn {
+                body: Box::new(body),
+                deadline: node
+                    .child_by_field_name("deadline")
+                    .map(|value| Box::new(self.lower_expr(value))),
+            },
+        }
+    }
 }
 
 /// Parse an interpolation fragment (`${ ... }` contents) into a single [`Expr`].

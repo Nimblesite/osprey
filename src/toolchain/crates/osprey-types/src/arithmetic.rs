@@ -77,23 +77,21 @@ fn is_integer(ty: &Type) -> bool {
     Numeric::of_type(ty).is_some_and(Numeric::is_integer)
 }
 
-fn is_float(ty: &Type) -> bool {
-    Numeric::of_type(ty).is_some_and(Numeric::is_float)
-}
-
 /// Open overloads resolve at the end of inference; known invalid types are
 /// reported once by the numeric operand obligation.
 pub(crate) fn absolute_operand(ty: &Type) -> bool {
     crate::builtin_constraints::is_numeric_scalar(ty) || matches!(ty, Type::Var(_))
 }
 
-/// Only the integer overload can request overflow; unknown types fail closed.
-pub(crate) fn absolute_overflow_possible(ty: Option<&Type>) -> bool {
+/// Only a signed integer operand can overflow `abs` or `intDiv`: its minimum
+/// has no positive counterpart. An unsigned `abs` is the identity and an
+/// unsigned divisor is never `-1`. Unknown types fail closed.
+pub(crate) fn signed_overflow_possible(ty: Option<&Type>) -> bool {
     match ty {
-        Some(Type::Fun { params, .. }) => match params.as_slice() {
-            [operand] => is_integer(operand) || matches!(operand, Type::Var(_)),
-            _ => true,
-        },
+        Some(Type::Fun { params, .. }) => params.first().is_none_or(|operand| {
+            Numeric::of_type(operand).is_some_and(Numeric::is_signed)
+                || matches!(operand, Type::Var(_))
+        }),
         _ => true,
     }
 }
@@ -328,10 +326,10 @@ pub(crate) fn operation(expr: &Expr, ty: Option<&Type>) -> Option<&'static str> 
     }
     match expr {
         Expr::Binary { op, right, .. } if op == "/" || op == "%" => {
-            if nonzero_literal(right) {
+            if nonzero_literal(right, ty) {
                 return None;
             }
-            Some(if op == "/" || ty.is_some_and(is_float) {
+            Some(if op == "/" {
                 "divideByZero"
             } else {
                 "remainderByZero"
@@ -345,33 +343,49 @@ pub(crate) fn operation(expr: &Expr, ty: Option<&Type>) -> Option<&'static str> 
     }
 }
 
-fn nonzero_literal(expr: &Expr) -> bool {
-    matches!(expr, Expr::Integer(n) if *n != 0) || matches!(expr, Expr::Float(n) if *n != 0.0)
+fn nonzero_literal(expr: &Expr, ty: Option<&Type>) -> bool {
+    match expr {
+        Expr::Integer(n) => *n != 0,
+        Expr::Float(value) => ty
+            .and_then(Numeric::of_type)
+            .is_some_and(|numeric| numeric.is_nonzero_float_literal(*value)),
+        _ => false,
+    }
 }
 
-/// Discharge proven-total direct numeric builtin calls, retaining alias requirements.
-pub(crate) fn total_builtin_operations(name: &str, arguments: ExprArgs<'_>) -> Vec<&'static str> {
+/// Discharge proven-total direct numeric builtin calls, retaining alias
+/// requirements. `width` is the first argument's numeric type: a literal is
+/// total only against that width's own minimum (`abs(-128 : int8)` overflows),
+/// so an unknown width proves nothing about overflow. [ARITH-EFFECT-DISCHARGE]
+pub(crate) fn total_builtin_operations(
+    name: &str,
+    arguments: ExprArgs<'_>,
+    width: Option<Numeric>,
+) -> Vec<&'static str> {
     let integer = |index| {
         arguments
             .get(index)
             .and_then(|expr| match fold_arithmetic(expr) {
-                Ok(Some(Expr::Integer(n))) => Some(n),
+                Ok(Some(Expr::Integer(n))) => Some(i128::from(n)),
                 _ => None,
             })
     };
+    let minimum = width.and_then(Numeric::range).map(|(low, _)| low);
+    let unsigned = width.is_some_and(|n| n.is_integer() && !n.is_signed());
+    let above_minimum = |index| integer(index).zip(minimum).is_some_and(|(n, low)| n != low);
     match name {
-        "abs" if integer(0).is_some_and(|n| n != i64::MIN) => vec!["overflow"],
+        "abs" if unsigned || above_minimum(0) => vec!["overflow"],
         _ if Numeric::conversion_target(name)
-            .is_some_and(|to| integer(0).is_some_and(|n| to.fits(i128::from(n)))) =>
+            .is_some_and(|to| integer(0).is_some_and(|n| to.fits(n))) =>
         {
             vec!["overflow"]
         }
         "intDiv" => {
             let mut total = Vec::new();
             if integer(1).is_some_and(|n| n != 0) {
-                total.push("remainderByZero");
+                total.push("divideByZero");
             }
-            if integer(1).is_some_and(|n| n != -1) || integer(0).is_some_and(|n| n != i64::MIN) {
+            if unsigned || integer(1).is_some_and(|n| n != -1) || above_minimum(0) {
                 total.push("overflow");
             }
             total

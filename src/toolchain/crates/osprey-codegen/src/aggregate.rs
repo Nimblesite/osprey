@@ -22,7 +22,10 @@ use crate::llty::{LType, Value};
 use osprey_ast::{Expr, FieldAssignment};
 
 mod construct;
-pub(crate) use construct::{gen_constructor, index_out_of_bounds};
+pub(crate) use construct::{
+    arith_fault, arith_fault_with_kind, arith_kind_singleton, gen_constructor, gpu_backend_fault,
+    index_out_of_bounds, option_from_nullable_str,
+};
 pub(crate) mod erasure;
 
 /// A field's value as a record stores it: a list literal takes the runtime
@@ -202,7 +205,7 @@ fn own_struct_handle(
 }
 
 /// Build a `Success`/`Error` value in the Result ABI. `Success { value }`
-/// stores its field as the payload (slot 0, disc `0`); `Error { message }`
+/// stores its field as the payload (slot 0, disc `0`); `Error { message: error }`
 /// stores its field — of any type — as the error payload
 /// ([`crate::result::make_error`]), so the matching arm and `toString` read
 /// exactly what was written. Implements [ERR-PAYLOAD].

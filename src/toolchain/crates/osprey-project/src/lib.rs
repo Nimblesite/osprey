@@ -456,78 +456,11 @@ fn parse_sources(
             }),
         }
     }
-    parse_dart_batch(dart_entries, config, &mut results, &mut errors);
+    dart_packages::parse_batch(dart_entries, config, &mut results, &mut errors);
     if errors.is_empty() {
         Ok(results.into_iter().flatten().collect())
     } else {
         Err(errors)
-    }
-}
-
-fn parse_dart_batch(
-    entries: Vec<(usize, PathBuf, String)>,
-    config: &ProjectConfig,
-    results: &mut [Option<SourceFile>],
-    errors: &mut Vec<ProjectError>,
-) {
-    if entries.is_empty() {
-        return;
-    }
-    let types = config.types.as_deref();
-    let roots = match dart_packages::package_roots(config) {
-        Ok(roots) => roots,
-        Err(error) => {
-            errors.push(error);
-            return;
-        }
-    };
-    let entry = config
-        .entry
-        .as_ref()
-        .map(|p| paths::canonical_or_given(&config.directory.join(p)));
-    let identities: Vec<_> = entries
-        .iter()
-        .map(|(_, path, _)| dart_packages::identity(&roots, path))
-        .collect();
-    let inputs: Vec<_> = entries
-        .iter()
-        .zip(&identities)
-        .map(|((_, path, source), identity)| {
-            let library = identity
-                .as_ref()
-                .map(|(package, name)| osprey_syntax::DartLibrary {
-                    package,
-                    path: name,
-                    entry: entry.as_ref().map(|configured| path == configured),
-                });
-            (source.as_str(), library)
-        })
-        .collect();
-    let entry_namespace = config.default_namespace.as_deref().unwrap_or(&config.name);
-    let mut batch = osprey_syntax::parse_dart_library_batch(&inputs, Some(entry_namespace));
-    for (input, ((idx, path, source), file)) in entries.into_iter().zip(batch.files).enumerate() {
-        let outline_only = discipline::marker(&source)
-            .or(types)
-            .unwrap_or(discipline::HM)
-            != discipline::HM;
-        if !file.errors.is_empty() && !outline_only {
-            errors.extend(file.errors.into_iter().map(|error| ProjectError {
-                message: error.message,
-                path: Some(path.clone()),
-                line: usize::try_from(error.position.line).ok(),
-                column: usize::try_from(error.position.column).ok(),
-            }));
-            continue;
-        }
-        if let Some(slot) = results.get_mut(idx) {
-            *slot = Some(SourceFile {
-                path,
-                flavor: Flavor::Dart,
-                source: batch.joined.remove(&input).unwrap_or(source),
-                program: file.program,
-                discipline: None,
-            });
-        }
     }
 }
 

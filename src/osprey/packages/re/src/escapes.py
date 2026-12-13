@@ -4,8 +4,9 @@
 """Pattern-level escape handling: the fragment an escape compiles to.
 
 `\\d \\D \\w \\W \\s \\S` become category classes, `\\A \\Z \\b \\B` become
-assertions, `\\1`-`\\9` become backreferences (invalid when the group is not
-open yet), and everything else decodes to a literal via `Charset.escape_cp`.
+assertions, `\\1`-`\\99` become backreferences (invalid when the group does
+not exist) unless three octal digits make a literal, and everything else
+decodes to a literal via `Charset.escape_cp`.
 """
 
 from re import Charset, Program, Unicode
@@ -26,7 +27,11 @@ def cat_frag(code):
     def show():
         one = cat_frag(1)
         print(f"{one.op} {one.a} {one.b} {toString(one.ranges)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     class 0 0 [[1, 0, 0]]
@@ -46,7 +51,11 @@ def lit_frag(cp, flags):
         exact = lit_frag(97, 0)
         folded = lit_frag(97, Program.I_BIT)
         print(f"{exact.op} {exact.a} {exact.b} {toString(exact.ranges)} | {folded.op} {folded.a} {folded.b} {toString(folded.ranges)}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     lit 97 0 [] | class 0 1 [[0, 97, 97]]
@@ -85,7 +94,11 @@ def parse_escape(cps, i, n, flags, gs):
         missing = described(parse_escape(Unicode.code_points("(a)\\\\2"), 3, 6, 0, gs), shown)
         dangling = described(parse_escape(Unicode.code_points("a\\\\"), 1, 2, 0, gs), shown)
         print(f"{digit}\\n{boundary}\\n{again}\\n{missing}\\n{dangling}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     class 0 0 next 2
@@ -115,15 +128,30 @@ def escape_dispatch(cps, i, n, flags, gs):
     elif c == 66:
         return Success(value=Program.PRes(frag=[Program.ins_a("wb", 0)], next=i + 2, gs=gs))
     elif is_digit(c) and c != 48:
-        return backref(cps, i, n, gs, c - 48)
+        return numbered(cps, i, n, flags, gs)
     else:
         return literal_escape(cps, i, n, flags, gs)
 
 
-def backref(_cps, i, _n, gs, gid):
-    """A `\\1`-`\\9` backreference, when the group exists."""
+def numbered(cps, i, n, flags, gs):
+    """`\\N` or `\\NN` as CPython's `sre_parse` reads it: three octal digits are a
+    literal, otherwise one or two digits name a group."""
+    first = Program.at(cps, i + 1) - 48
+    second = Program.at(cps, i + 2) if i + 2 < n else -1
+    if not is_digit(second):
+        return backref(i, gs, first, 2, flags)
+    elif Charset.is_octal(first + 48) and Charset.is_octal(second) and i + 3 < n and Charset.is_octal(Program.at(cps, i + 3)):
+        return literal_escape(cps, i, n, flags, gs)
+    else:
+        return backref(i, gs, first * 10 + second - 48, 3, flags)
+
+
+def backref(i, gs, gid, width, flags):
+    """A group backreference `width` code points long, when the group exists;
+    under IGNORECASE it compares case-folded (CPython's `GROUPREF_IGNORE`)."""
+    ignore = 1 if Program.has(flags, Program.I_BIT) else 0
     if gid <= gs.count:
-        return Success(value=Program.PRes(frag=[Program.ins_a("backref", gid)], next=i + 2, gs=gs))
+        return Success(value=Program.PRes(frag=[Program.ins_ab("backref", gid, ignore)], next=i + width, gs=gs))
     else:
         return Program.fail(f"invalid group reference {gid}", i + 1)
 

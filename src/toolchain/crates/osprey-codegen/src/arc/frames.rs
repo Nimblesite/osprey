@@ -17,6 +17,27 @@ pub(crate) fn push_frame(cg: &mut Codegen, kind: FrameKind) {
     cg.arc.kinds.push(kind);
 }
 
+/// Prepare `v` to leave the innermost closing frame as an owned `+1` value
+/// before `pop_frame(cg)` releases the rest of the frame, matching `epilogue`
+/// and `leave_scope_preserving` ([GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC]).
+/// Detaches an unlent frame owner, takes a returned field, or else records a
+/// second-owner check (refused under `--memory=ownership`) and retains under ARC.
+pub(crate) fn detach_or_retain(cg: &mut Codegen, v: &crate::llty::Value) {
+    if !super::managed(cg, v) {
+        return;
+    }
+    let root = super::aliases::root(cg, &v.operand).to_owned();
+    if let Some(entry) = super::take_entry(cg, &root) {
+        cg.emit(format!("store i8* null, i8** {}", entry.slot));
+        return;
+    }
+    if super::takes::take_returned(cg, &v.operand) {
+        return;
+    }
+    super::second_owner_of(cg, v, None, super::Need::Returned);
+    super::retain_val(cg, v);
+}
+
 /// Close the innermost region: drop every owner it still holds.
 pub(crate) fn pop_frame(cg: &mut Codegen) {
     let _ = cg.arc.kinds.pop();
@@ -101,6 +122,54 @@ pub(crate) fn release_frames_from(cg: &mut Codegen, start_depth: usize) {
     }
 }
 
+/// Release every hoisted spill slot in `start..end` (newest first), straight-line
+/// and re-nulled. Used on abort and local `try` fault exits (never tail-call
+/// exits), where `osp_release(null)` / `osp_ownership_free(null)` is already a
+/// no-op. Under tracing GC, drops the no-op load/release while keeping the
+/// `store null` so conservative stack scanning never retains dead roots across
+/// caught `try` exits [GC-ARC-PERCEUS].
+pub(crate) fn release_slot_range(cg: &mut Codegen, start: usize, end: usize) {
+    for index in (start..end).rev() {
+        release_abort_slot(cg, &format!("%arc.s{index}"));
+    }
+}
+
+/// Release a list of hoisted `i8**` slots (straight-line, re-nulled) on abort
+/// exits; under tracing GC only clears the spill slot for stack root scanning.
+pub(crate) fn release_named_slots(cg: &mut Codegen, slots: &[String]) {
+    for slot in slots {
+        release_abort_slot(cg, slot);
+    }
+}
+
+fn release_abort_slot(cg: &mut Codegen, slot: &str) {
+    if super::is_gc_mode() {
+        cg.emit(format!("store i8* null, i8** {slot}"));
+    } else {
+        release_slot_straight(cg, slot);
+    }
+}
+
+fn release_slot_straight(cg: &mut Codegen, slot: &str) {
+    let live = cg.emit_reg(format!("load i8*, i8** {slot}"));
+    release_operand(cg, &live);
+    cg.emit(format!("store i8* null, i8** {slot}"));
+}
+
+/// Runtime release hook symbol for `OspAbortCtx::drop_fn` (`None` under GC).
+pub(crate) fn drop_fn_symbol(cg: &mut Codegen) -> Option<&'static str> {
+    if super::is_gc_mode() {
+        return None;
+    }
+    if cg.ownership.on {
+        cg.add_extern(super::OWNERSHIP_FREE_DECL);
+        Some("@osp_ownership_free")
+    } else {
+        cg.add_extern(super::RELEASE_DECL);
+        Some("@osp_release")
+    }
+}
+
 fn release_exit_slots(cg: &mut Codegen, slots: &[String]) {
     for slot in slots {
         let live = cg.emit_reg(format!("load i8*, i8** {slot}"));
@@ -126,8 +195,6 @@ pub(super) fn release_exit_entries(cg: &mut Codegen, entries: &[Entry]) {
 /// (loop bodies reuse slots across iterations).
 pub(super) fn release_entries(cg: &mut Codegen, entries: &[Entry]) {
     for e in entries.iter().rev() {
-        let live = cg.emit_reg(format!("load i8*, i8** {}", e.slot));
-        release_operand(cg, &live);
-        cg.emit(format!("store i8* null, i8** {}", e.slot));
+        release_slot_straight(cg, &e.slot);
     }
 }

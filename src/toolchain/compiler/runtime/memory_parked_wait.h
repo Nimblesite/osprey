@@ -53,13 +53,9 @@ static inline void osp_one_thread_sleep(int64_t nanoseconds) {
 }
 #endif
 
-// Exit status of a run whose one thread waits for something only another
-// thread could do: every fiber is blocked, so nothing can ever wake it.
-#define OSP_ALL_BLOCKED_STATUS 70
-
 // A wait on the one thread. A bounded wait sleeps to its deadline, as nothing
-// can change before it; an unbounded one could never end, so it stops the run
-// by name instead of hanging. [CONCURRENCY-WASM] [SYMEX-MOCK-THREADS]
+// can change before it. An unbounded wait reports once and stays parked.
+// [CONCURRENCY-WASM] [SYMEX-MOCK-THREADS]
 // [FAILURE-EXPLICIT]
 static inline int osp_parked_wait(pthread_cond_t *cond, pthread_mutex_t *lock, const struct timespec *deadline) {
   (void)cond;
@@ -69,7 +65,7 @@ static inline int osp_parked_wait(pthread_cond_t *cond, pthread_mutex_t *lock, c
 #if defined(OSP_SYMBOLIC)
     abort(); // the symbolic runtime's modelled stop: the hunt reports the deadlock
 #else
-    _Exit(OSP_ALL_BLOCKED_STATUS);
+    for (;;) osp_one_thread_sleep(INT64_C(60000000000));
 #endif
   }
   struct timespec now;
@@ -98,5 +94,49 @@ static inline int osp_parked_wait(pthread_cond_t *cond, pthread_mutex_t *lock, c
   return result;
 }
 #endif
+
+// Conditions that can be subject to a fiber deadline use monotonic time.
+static inline void osp_monotonic_cond_init(pthread_cond_t *cond) {
+#if OSP_ONE_THREAD || defined(__APPLE__) || defined(_WIN32)
+  pthread_cond_init(cond, NULL);
+#else
+  pthread_condattr_t attr;
+  pthread_condattr_init(&attr);
+  pthread_condattr_setclock(&attr, CLOCK_MONOTONIC);
+  pthread_cond_init(cond, &attr);
+  pthread_condattr_destroy(&attr);
+#endif
+}
+
+// A negative budget waits indefinitely. Cap a single wait to keep the time
+// conversion in range even for very large budgets. Callers recheck the clock.
+static inline int osp_parked_wait_ms(pthread_cond_t *cond, pthread_mutex_t *lock,
+                                     int64_t milliseconds) {
+  if (milliseconds < 0) return osp_parked_wait(cond, lock, NULL);
+  if (milliseconds == 0) return ETIMEDOUT;
+  const int64_t day_ms = 86400000;
+  if (milliseconds > day_ms) milliseconds = day_ms;
+#if OSP_ONE_THREAD
+  osp_one_thread_sleep(milliseconds * 1000000);
+  return ETIMEDOUT;
+#else
+  struct timespec span = {(time_t)(milliseconds / 1000), (long)(milliseconds % 1000) * 1000000L};
+#if defined(__APPLE__) || defined(_WIN32)
+  OspRegisters registers;
+  OSP_SPILL_REGISTERS(registers);
+  osp_mem_baton_park(&registers);
+  int result = pthread_cond_timedwait_relative_np(cond, lock, &span);
+  osp_mem_baton_unpark();
+  return result;
+#else
+  struct timespec until;
+  if (clock_gettime(CLOCK_MONOTONIC, &until) != 0) return ETIMEDOUT;
+  until.tv_nsec += span.tv_nsec;
+  until.tv_sec += span.tv_sec + until.tv_nsec / 1000000000L;
+  until.tv_nsec %= 1000000000L;
+  return osp_parked_wait(cond, lock, &until);
+#endif
+#endif
+}
 
 #endif // OSPREY_MEMORY_PARKED_WAIT_H

@@ -218,39 +218,7 @@ void ceiling_child(const char *mode) {
   printf("survived\n");
 }
 
-typedef struct {
-  const char *limit_mb; // OSPREY_HEAP_MAX_MB as the child sees it
-  const char *mode;
-  int dies;
-} CeilingCase;
-
-// A run that dies names the backend, the limit, a peak within one block of it
-// and the request it refused, exits with the heap status and still delivers
-// what it printed. A run that fits, or whose knob is not a size, finishes
-// untouched.
-void check_ceiling_case(const char *self, const CeilingCase *c) {
-  char command[4096], line[256];
-  int length = snprintf(command, sizeof command, "OSPREY_HEAP_MAX_MB='%s' '%s' --ceiling %s 2>&1",
-                        c->limit_mb, self, c->mode);
-  CHECK(length > 0 && (size_t)length < sizeof command);
-  FILE *child = popen(command, "r");
-  CHECK(child != NULL);
-  int filling = 0, survived = 0, records = 0;
-  size_t limit = 0, peak = 0, request = 0;
-  while (fgets(line, sizeof line, child)) {
-    filling += strcmp(line, "filling\n") == 0;
-    survived += strcmp(line, "survived\n") == 0;
-    records += sscanf(line, "osprey: heap limit exceeded: backend=arc limit_bytes=%zu peak_bytes=%zu request_bytes=%zu",
-                      &limit, &peak, &request) == 3;
-  }
-  int status = pclose(child);
-  CHECK(WIFEXITED(status) && WEXITSTATUS(status) == (c->dies ? HEAP_EXHAUSTED_STATUS : 0));
-  CHECK(filling == 1 && survived == !c->dies && records == c->dies);
-  if (c->dies) {
-    CHECK(limit == CEILING_BYTES && request == CEILING_BLOCK);
-    CHECK(peak <= limit && peak > limit - 64);
-  }
-}
+#include "memory_ceiling_test.h"
 
 void t_arc_ceiling(const char *self) {
   const CeilingCase cases[] = {
@@ -259,7 +227,8 @@ void t_arc_ceiling(const char *self) {
       {"99999999999999999999", "retained", 0}, {"1024", "retained", 0},
   };
   for (size_t i = 0; i < sizeof cases / sizeof cases[0]; i++) {
-    check_ceiling_case(self, &cases[i]);
+    check_ceiling_case_for(self, "", "arc", CEILING_BYTES, CEILING_BLOCK, 64,
+                           &cases[i]);
   }
   at_floor();
 }

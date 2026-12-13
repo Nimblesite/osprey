@@ -136,9 +136,12 @@ def checked_device_cases(cfg):
 
 
 def run_device_cases(cfg):
-    with Qwen3_5Device.strictly:
-        shapes = Qwen3_5Shapes.shapes_of(cfg)
-        return Success(value=flatten([divider_cases(), buffer_cases(), shape_grid_cases(shapes), rope_cases(cfg, shapes), head_norm_cases()]))
+    return Qwen3_5Device.guarded(lambda: _device_cases_body(cfg))
+
+
+def _device_cases_body(cfg):
+    shapes = Qwen3_5Shapes.shapes_of(cfg)
+    return Success(value=flatten([divider_cases(), buffer_cases(), shape_grid_cases(shapes), rope_cases(cfg, shapes), head_norm_cases()]))
 
 
 def divider_cases():
@@ -225,9 +228,7 @@ def public_greedy_case(model, next):
 
 
 def public_greedy(model, logits):
-    with Qwen3_5Device.strictly:
-        with Qwen3_5Device.wrapping:
-            return Success(value=Qwen3_5Model.greedy(model, logits))
+    return Qwen3_5Device.guarded(lambda: Success(value=Qwen3_5Model.greedy(model, logits)))
 
 
 def model_interface_cases(model):
@@ -235,9 +236,7 @@ def model_interface_cases(model):
 
 
 def run_model_interfaces(model):
-    with Qwen3_5Device.strictly:
-        with Qwen3_5Device.wrapping:
-            return Success(value=started(model, "model_interfaces", lambda cache: model_interface_run(model, cache)))
+    return Qwen3_5Device.guarded(lambda: Success(value=started(model, "model_interfaces", lambda cache: model_interface_run(model, cache))))
 
 
 def model_interface_run(model, cache):
@@ -257,7 +256,7 @@ def layer_input(row, index):
 
 def layer_interface_cases(model, cache, row, index):
     match listGet(model.layers, index):
-        case Error():
+        case Error:
             return [Check.failed(f"model.Layer.{index}", "index out of bounds")]
         case Success(value=layer):
             match Qwen3_5Cache.slot_at(cache, index):

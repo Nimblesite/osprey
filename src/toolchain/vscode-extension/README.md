@@ -25,7 +25,7 @@ effect Files { write: fn(string, string) -> Result<int, string> }
 
 fn install(name) = match perform Files.write("osprey.lock", "${name} = 2") {
     Success _ => "installed"
-    Error { message } => "rolled back: ${message}"
+    Error { message: error } => "rolled back: ${error}"
 }
 
 let shipped = {

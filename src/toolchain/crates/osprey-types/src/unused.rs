@@ -1,74 +1,46 @@
 //! Read-based lexical diagnostics. Implements [TYPE-WARNINGS-UNUSED].
 //!
 //! Bindings carry identities, so a shadowing declaration cannot accidentally
-//! count as a read of its namesake. Only expression-local bindings are
-//! candidates: a top-level name can be an exported or native entry point.
+//! count as a read of its namesake. File-scope bindings only produce the
+//! Result-specific diagnostic, and exported bindings remain part of the API.
 
 use std::collections::{HashMap, HashSet};
 
-use osprey_ast::{AstNode, AstVisitor, Expr, Parameter, Position, Program, Stmt};
+use osprey_ast::{AstNode, Expr, Parameter, Position, Program, Stmt};
 
-use crate::{check::infer_checked, methods, pattern::pattern_binders_where, TypeWarning};
+mod method_reads;
+mod symbol;
+use method_reads::method_reads;
+use symbol::{
+    classify_failure_aliases, mark_failure_payload, mark_result_binding, symbol, Binding,
+};
+pub use symbol::{UnusedKind, UnusedSymbol};
 
-/// The source binding form behind an unused-symbol diagnostic.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum UnusedKind {
-    /// A lexical `let` or `mut` binding.
-    Variable,
-    /// A function or lambda parameter.
-    Parameter,
-    /// A match/select pattern binder.
-    PatternBinding,
-    /// An operation parameter in a handler arm.
-    HandlerParameter,
-}
-
-impl UnusedKind {
-    /// Stable diagnostic code used by compiler and editor clients.
-    #[must_use]
-    pub const fn rule(self) -> &'static str {
-        match self {
-            Self::Variable => "unused-variable",
-            Self::Parameter => "unused-parameter",
-            Self::PatternBinding => "unused-pattern-binding",
-            Self::HandlerParameter => "unused-handler-parameter",
-        }
-    }
-}
-
-/// An unused binding and the source identity needed to locate its name.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct UnusedSymbol {
-    /// Compiler diagnostic, anchored to the owning source declaration.
-    pub warning: TypeWarning,
-    /// The source name, independent of the rendered message.
-    pub name: String,
-    /// The declaration form clients should locate.
-    pub kind: UnusedKind,
-    /// `let`, function/lambda, handler-arm, or top-level expression position;
-    /// patterns inherit the nearest owner because they carry no AST position.
-    pub owner_position: Option<Position>,
-    /// Earlier binders with this owner, kind, and name, including used ones.
-    /// This disambiguates repeated names in separate arms of the same owner.
-    pub occurrence: usize,
-}
-
-struct Binding {
-    symbol: UnusedSymbol,
-    used: bool,
-}
+use crate::{
+    check::infer_checked, methods, pattern::pattern_binders_where, ty::names, ProgramTypes, Type,
+};
 
 #[derive(Clone, Copy)]
 struct Owner<'a> {
     name: &'a str,
     position: Option<Position>,
+    function: Option<&'a str>,
 }
 
-struct Analysis {
+struct Analysis<'a> {
+    types: &'a ProgramTypes,
+    contract: &'a dyn Fn(&str) -> bool,
     bindings: Vec<Binding>,
     scope: Vec<usize>,
     method_reads: HashMap<usize, String>,
     constructors: HashSet<String>,
+}
+
+#[derive(Clone, Copy)]
+enum BindingScope {
+    File,
+    OtherDeclaration,
+    Local,
 }
 
 /// Inferred UFCS reads keyed by expression address in this exact source AST.
@@ -97,22 +69,31 @@ pub fn checked_method_reads(
 }
 
 /// Report unread lexical symbols in declaration order in a valid program.
-/// Names beginning with `_`, compiler-generated names, and declarations
-/// outside expression scopes are intentionally excluded. Assigning a mutable
+/// Names beginning with `_` and compiler-generated names are excluded.
+/// File-scope names only warn for discarded Results. Assigning a mutable
 /// local does not read it; closure, handler, and fiber captures do.
 #[must_use]
 pub fn unused_symbols(program: &Program) -> Vec<UnusedSymbol> {
+    unused_symbols_for(program, &|_| false)
+}
+
+/// Like [`unused_symbols`], with exported file-scope bindings exempt.
+#[must_use]
+pub fn unused_symbols_for(program: &Program, contract: &dyn Fn(&str) -> bool) -> Vec<UnusedSymbol> {
     let Ok(types) = infer_checked(program) else {
         return Vec::new();
     };
-    unused_symbols_with_types(program, &types)
+    unused_symbols_with_types(program, &types, contract)
 }
 
 pub(crate) fn unused_symbols_with_types(
     program: &Program,
-    types: &crate::info::ProgramTypes,
+    types: &ProgramTypes,
+    contract: &dyn Fn(&str) -> bool,
 ) -> Vec<UnusedSymbol> {
     let mut analysis = Analysis {
+        types,
+        contract,
         bindings: Vec::new(),
         scope: Vec::new(),
         method_reads: method_reads(
@@ -125,10 +106,12 @@ pub(crate) fn unused_symbols_with_types(
     let owner = Owner {
         name: "",
         position: None,
+        function: None,
     };
     for statement in &program.statements {
-        analysis.statement(statement, owner, false);
+        analysis.statement(statement, owner, BindingScope::File);
     }
+    classify_failure_aliases(&mut analysis.bindings);
     analysis.bindings.into_iter().filter_map(unused).collect()
 }
 
@@ -137,13 +120,28 @@ fn unused(binding: Binding) -> Option<UnusedSymbol> {
     (!binding.used && !name.is_empty() && !name.starts_with(['_', '$'])).then_some(binding.symbol)
 }
 
-impl Analysis {
-    fn bind(&mut self, name: &str, kind: UnusedKind, owner: Owner<'_>) {
+impl Analysis<'_> {
+    fn bind(&mut self, name: &str, kind: UnusedKind, owner: Owner<'_>, ty: Option<&Type>) -> usize {
         let index = self.declare(name, kind, owner);
+        self.check_result_type(index, ty);
         self.scope.push(index);
+        index
+    }
+
+    fn check_result_type(&mut self, index: usize, ty: Option<&Type>) {
+        if ty.is_some_and(|ty| ty.is_named(names::RESULT))
+            && let Some(binding) = self.bindings.get_mut(index)
+        {
+            mark_result_binding(&mut binding.symbol);
+        }
     }
 
     fn declare(&mut self, name: &str, kind: UnusedKind, owner: Owner<'_>) -> usize {
+        let qualified = osprey_ast::symbol::demangle(name);
+        let display = qualified
+            .as_deref()
+            .and_then(|path| path.rsplit("::").next())
+            .unwrap_or(name);
         let occurrence = self
             .bindings
             .iter()
@@ -151,29 +149,64 @@ impl Analysis {
                 let symbol = &binding.symbol;
                 symbol.owner_position == owner.position
                     && symbol.kind == kind
-                    && symbol.name == name
+                    && symbol.name == display
             })
             .count();
         let index = self.bindings.len();
         self.bindings.push(Binding {
-            symbol: symbol(name, kind, owner, occurrence),
+            symbol: symbol(display, kind, owner, occurrence),
+            linkage: qualified.map(|_| name.to_owned()),
             used: false,
+            failure_origin: None,
+            failure_consumed: false,
         });
         index
     }
 
+    fn find_in_scope(&self, name: &str) -> Option<usize> {
+        self.scope.iter().rev().copied().find(|index| {
+            self.bindings
+                .get(*index)
+                .is_some_and(|b| b.linkage.as_deref().unwrap_or(&b.symbol.name) == name)
+        })
+    }
+
     fn read(&mut self, name: &str) {
-        for index in self.scope.iter().rev() {
-            if let Some(binding) = self.bindings.get_mut(*index)
-                && binding.symbol.name == name
-            {
+        if let Some(index) = self.find_in_scope(name) {
+            let origin = self.bindings.get_mut(index).and_then(|binding| {
                 binding.used = true;
-                break;
+                binding.failure_origin
+            });
+            if let Some(root) = origin.and_then(|i| self.bindings.get_mut(i)) {
+                root.failure_consumed = true;
             }
         }
     }
 
-    fn statement(&mut self, statement: &Stmt, parent: Owner<'_>, local: bool) {
+    fn alias_failure_payload(&mut self, binding: Option<usize>, name: &str, value: &Expr) -> bool {
+        let Expr::Identifier(source) = value else {
+            return false;
+        };
+        let Some(src_i) = self.find_in_scope(source) else {
+            return false;
+        };
+        let Some(root) = self.bindings.get(src_i).and_then(|b| b.failure_origin) else {
+            return false;
+        };
+        if let Some(b) = self.bindings.get_mut(src_i) {
+            b.used = true;
+        }
+        if name.starts_with('_') {
+            if let Some(o) = self.bindings.get_mut(root) {
+                o.failure_consumed = true;
+            }
+        } else if let Some(t) = binding.and_then(|i| self.bindings.get_mut(i)) {
+            t.failure_origin = Some(root);
+        }
+        true
+    }
+
+    fn statement(&mut self, statement: &Stmt, parent: Owner<'_>, scope: BindingScope) {
         match statement {
             Stmt::Function {
                 name,
@@ -182,14 +215,16 @@ impl Analysis {
                 position,
                 ..
             } => {
-                let name = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.clone());
+                let label = osprey_ast::symbol::demangle(name).unwrap_or_else(|| name.clone());
                 self.parameters(
                     parameters,
                     body,
                     Owner {
-                        name: &name,
+                        name: &label,
                         position: *position,
+                        function: Some(name),
                     },
+                    self.types.param_types(name).unwrap_or_default(),
                 );
             }
             Stmt::Let {
@@ -201,10 +236,20 @@ impl Analysis {
                 let owner = Owner {
                     name,
                     position: *position,
+                    ..parent
                 };
-                let binding = local.then(|| self.declare(name, UnusedKind::Variable, owner));
-                self.expression(value, owner);
+                let binding = self.let_binding(owner, scope);
+                if !self.alias_failure_payload(binding, name, value) {
+                    self.expression(value, owner);
+                }
                 self.scope.extend(binding);
+            }
+            Stmt::Namespace { body, .. } => {
+                let depth = self.scope.len();
+                for statement in body {
+                    self.statement(statement, parent, scope);
+                }
+                self.scope.truncate(depth);
             }
             Stmt::Expr {
                 value, position, ..
@@ -222,17 +267,46 @@ impl Analysis {
         }
     }
 
+    fn let_binding(&mut self, owner: Owner<'_>, scope: BindingScope) -> Option<usize> {
+        let ty = self.types.source_let_type(owner.function, owner.position);
+        let candidate = match scope {
+            BindingScope::File => {
+                ty.is_some_and(|ty| ty.is_named(names::RESULT)) && !(self.contract)(owner.name)
+            }
+            BindingScope::Local => true,
+            BindingScope::OtherDeclaration => false,
+        };
+        candidate.then(|| {
+            let index = self.declare(owner.name, UnusedKind::Variable, owner);
+            self.check_result_type(index, ty);
+            index
+        })
+    }
+
     fn node(&mut self, node: AstNode<'_>, owner: Owner<'_>) {
         match node {
-            AstNode::Statement(statement) => self.statement(statement, owner, false),
+            AstNode::Statement(statement) => {
+                self.statement(statement, owner, BindingScope::OtherDeclaration);
+            }
             AstNode::Expression(expression) => self.expression(expression, owner),
         }
     }
 
-    fn parameters(&mut self, parameters: &[Parameter], body: &Expr, owner: Owner<'_>) {
+    fn parameters(
+        &mut self,
+        parameters: &[Parameter],
+        body: &Expr,
+        owner: Owner<'_>,
+        types: &[Type],
+    ) {
         let depth = self.scope.len();
-        for parameter in parameters {
-            self.bind(&parameter.name, UnusedKind::Parameter, owner);
+        for (index, parameter) in parameters.iter().enumerate() {
+            let _ = self.bind(
+                &parameter.name,
+                UnusedKind::Parameter,
+                owner,
+                types.get(index),
+            );
         }
         self.expression(source_body(parameters, body), owner);
         self.scope.truncate(depth);
@@ -254,14 +328,22 @@ impl Analysis {
                 body,
                 position,
                 ..
-            } => self.parameters(
-                parameters,
-                body,
-                Owner {
-                    name: "<lambda>",
-                    position: *position,
-                },
-            ),
+            } => {
+                let types = match self.types.lambda_type(owner.function, *position) {
+                    Some(Type::Fun { params, .. }) => params.as_slice(),
+                    _ => &[],
+                };
+                self.parameters(
+                    parameters,
+                    body,
+                    Owner {
+                        name: "<lambda>",
+                        position: *position,
+                        ..owner
+                    },
+                    types,
+                );
+            }
             Expr::Block {
                 statements, value, ..
             } => self.block(statements, value.as_deref(), owner),
@@ -284,11 +366,14 @@ impl Analysis {
                 body,
                 return_clause,
                 finally,
+                position,
                 ..
             } => {
                 // A capability-named handler reads that binding ([EFFECTS-INSTANCE]).
                 self.read(osprey_ast::effect_name::base(effect));
-                self.handler(effect, arms, body, owner);
+                let site =
+                    position.and_then(|at| self.types.handler_ops.get(&(at.line, at.column)));
+                self.handler(effect, arms, body, owner, site);
                 for clause in return_clause.iter().chain(finally) {
                     self.expression(clause, owner);
                 }
@@ -315,7 +400,7 @@ impl Analysis {
     fn block(&mut self, statements: &[Stmt], value: Option<&Expr>, owner: Owner<'_>) {
         let depth = self.scope.len();
         for statement in statements {
-            self.statement(statement, owner, true);
+            self.statement(statement, owner, BindingScope::Local);
         }
         if let Some(value) = value {
             self.expression(value, owner);
@@ -326,10 +411,25 @@ impl Analysis {
     fn arms(&mut self, arms: &[osprey_ast::MatchArm], owner: Owner<'_>) {
         for arm in arms {
             let depth = self.scope.len();
+            let position = match &arm.body {
+                Expr::Block { position, .. } => *position,
+                _ => None,
+            };
             for name in
                 pattern_binders_where(&arm.pattern, &|name| !self.constructors.contains(name))
             {
-                self.bind(&name, UnusedKind::PatternBinding, owner);
+                let ty = position.and_then(|at| self.types.binder_type(&name, at, at));
+                let index = self.bind(&name, UnusedKind::PatternBinding, owner, ty);
+                if position.is_some_and(|at| {
+                    self.types
+                        .failure_binders
+                        .contains(&((at.line, at.column), name.clone()))
+                }) && let Some(binding) = self.bindings.get_mut(index)
+                {
+                    binding.failure_origin = Some(index);
+                    binding.symbol.warning.position = position.or(owner.position);
+                    mark_failure_payload(&mut binding.symbol);
+                }
             }
             self.expression(&arm.body, owner);
             self.scope.truncate(depth);
@@ -342,6 +442,7 @@ impl Analysis {
         arms: &[osprey_ast::HandlerArm],
         body: &Expr,
         owner: Owner<'_>,
+        site: Option<&crate::info::HandlerSite>,
     ) {
         let effect = osprey_ast::symbol::demangle_message(effect);
         for arm in arms {
@@ -350,9 +451,12 @@ impl Analysis {
             let arm_owner = Owner {
                 name: &name,
                 position: arm.position,
+                ..owner
             };
-            for parameter in &arm.params {
-                self.bind(parameter, UnusedKind::HandlerParameter, arm_owner);
+            let op = site.and_then(|site| site.ops.get(&arm.operation));
+            for (index, parameter) in arm.params.iter().enumerate() {
+                let ty = op.and_then(|op| op.params.get(index));
+                let _ = self.bind(parameter, UnusedKind::HandlerParameter, arm_owner, ty);
             }
             self.expression(&arm.body, arm_owner);
             self.scope.truncate(depth);
@@ -379,73 +483,4 @@ fn source_body<'a>(parameters: &[Parameter], mut body: &'a Expr) -> &'a Expr {
         }
     }
     body
-}
-
-fn symbol(name: &str, kind: UnusedKind, owner: Owner<'_>, occurrence: usize) -> UnusedSymbol {
-    let message = match kind {
-        UnusedKind::Variable => format!("The variable `{name}` is never used. Remove it."),
-        UnusedKind::Parameter => {
-            format!("The parameter `{name}` is never used. Remove it, and the argument from every call. Only if the signature must stay, rename it `_{name}`.")
-        }
-        UnusedKind::PatternBinding => {
-            format!("The pattern binding `{name}` is never used. Remove it from the pattern. Only if the pattern must keep that slot, write `_` there.")
-        }
-        UnusedKind::HandlerParameter => format!(
-            "The parameter `{name}` of handler `{}` is never used. Remove it. Only if the operation's signature requires it, rename it `_{name}`.",
-            owner.name
-        ),
-    };
-    UnusedSymbol {
-        warning: TypeWarning {
-            message,
-            position: owner.position,
-            rule: kind.rule(),
-        },
-        name: name.to_owned(),
-        kind,
-        owner_position: owner.position,
-        occurrence,
-    }
-}
-
-/// Only a resolved UFCS fallback reads the method's value name. A same-named
-/// callable record field must not keep an unrelated local binding alive.
-fn method_reads(
-    program: &Program,
-    targets: &methods::Targets,
-    resolved_deferred: Option<&HashMap<usize, bool>>,
-) -> HashMap<usize, String> {
-    struct Collector<'a> {
-        targets: &'a methods::Targets,
-        resolved_deferred: Option<&'a HashMap<usize, bool>>,
-        index: usize,
-        reads: HashMap<usize, String>,
-    }
-    impl AstVisitor for Collector<'_> {
-        fn expression(&mut self, expression: &Expr) {
-            let is_ufcs_read = match self.targets.get(&self.index) {
-                Some(methods::Target::Function) => true,
-                Some(methods::Target::Deferred(_)) => self
-                    .resolved_deferred
-                    .and_then(|resolved| resolved.get(&self.index).copied())
-                    .unwrap_or(true),
-                _ => false,
-            };
-            if is_ufcs_read && let Some(parts) = methods::parts(expression) {
-                drop(self.reads.insert(
-                    std::ptr::from_ref(expression).addr(),
-                    parts.method.to_owned(),
-                ));
-            }
-            self.index += 1;
-        }
-    }
-    let mut collector = Collector {
-        targets,
-        resolved_deferred,
-        index: 0,
-        reads: HashMap::new(),
-    };
-    osprey_ast::walk_program(program, &mut collector);
-    collector.reads
 }

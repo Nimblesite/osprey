@@ -40,8 +40,8 @@ The interchange format is MLIR generic syntax, as printed by `mlir-opt --mlir-pr
 
 Rules:
 
-- **[IR-LEAN-READER-TOTAL]** Reading never guesses. A malformed module is an `Error` naming the line. An attribute or type outside the port is kept as text, and a consumer that needs its structure refuses it.
-- **[IR-LEAN-READER-PURE]** The package performs no effect. Index arithmetic uses the wrapping builtins, so a caller needs no `Arith` handler.
+- **[IR-LEAN-READER-TOTAL]** Reading never guesses. A malformed module is a `Error` naming the line. An attribute or type outside the port is kept as text, and a consumer that needs its structure refuses it.
+- **[IR-LEAN-READER-PURE]** The package performs no effect. Index arithmetic uses the wrapping builtins, so a caller needs no `try`.
 
 ## Translation [IR-LEAN-TRANSLATE]
 
@@ -89,6 +89,10 @@ Stated limits:
 
 `LlvmSubset/Exec.lean` runs one function block by block. It is total: fuel bounds the call depth and the block transitions of each call. Lean evaluates it inside a proof and can compile it.
 
+Plain scalar `llvm.sdiv` uses truncating signed division. The interpreter reports `undefinedDivision` for a zero divisor or signed quotient overflow. The translator refuses `sdiv exact` because its additional poison condition is outside this model. [LLVM signed division](https://llvm.org/docs/LangRef.html#sdiv-instruction)
+
+`LlvmSubset/Arithmetic.lean` builds large quotients one bit at a time. `truncatedQuotient_eq_tdiv` proves equivalence for every nonzero divisor, and the emitted-price replay checks that theorem in each Osprey kernel.
+
 Memory changes only through four primitives in `LlvmSubset/Memory.lean`: `allocBlk`, `liveBlk`, `touch` and `killBlk`.
 
 ## General theorem [IR-LEAN-GENERAL]
@@ -108,6 +112,8 @@ What it does not say: it does not show that a run answers. A per-function theore
 - The state carries no proofs. An earlier version carried a ledger proof inside the state; terms grew at every step, one replay took about two minutes, and the WASM kernel trapped.
 
 ## Theorems about emitted code [IR-LEAN-EMITTED]
+
+The checked-arithmetic gate retains the Osprey-generated definitions through `opt -O2` and translates the seven checked functions. Its `tryMulAdd` examples cover an exact result, overflow in the product even when the mathematical sum fits, and overflow in the addition at both signed bounds. The ownership ledger theorem applies to every successful interpreter run of that function. [Fixture](../../../src/osprey/examples/proof/safety/checked_arith.osp) · [Proofs](../../../src/toolchain/benchmarks/proof/tools/EmittedSafetyChecks.lean) · [Gate](../../../scripts/proof/safety-ir-lean.sh) Its `price` and `quoteCode` examples cover a declared error set: each failure is its own tagged case carrying the operands that failed, the match reaches a different arm for each, and a mutant that stores one error case under another's tag is rejected.
 
 `src/toolchain/benchmarks/proof/tools/EmittedOwnership.lean` states theorems about `single_owner.test.osp`, for every input:
 

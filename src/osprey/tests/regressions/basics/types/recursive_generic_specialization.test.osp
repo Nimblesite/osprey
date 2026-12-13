@@ -5,7 +5,7 @@ fn walk(xs, n) = match n {
     _ => walk(listReverse(xs), (n - 1) )
 }
 
-exactArithmetic(fn() => print("${listLength(walk([5, 6, 7], 2))} ${listLength(walk(["a", "b"], 1))}"))
+try print("${listLength(walk([5, 6, 7], 2))} ${listLength(walk(["a", "b"], 1))}") ?: expectTrue(false)
 
 /// Verifies recursive integer and string specializations retain their contents.
 fn recursiveGenericCase() = {
@@ -18,7 +18,7 @@ fn recursiveGenericCase() = {
     ])
 }
 
-test("recursive generic functions specialize for integers and strings", exactly(recursiveGenericCase))
+testTrying("recursive generic functions specialize for integers and strings", recursiveGenericCase)
 
 /// Repeated generic calls share closed instantiations after bounded expansion.
 fn twice(x) = "${x}${x}"
@@ -33,7 +33,7 @@ type Packet<A> = Packet { payload: A }
 fn unpack(packet) = match packet { Packet { payload } => payload }
 fn recover(result) = match result {
     Success { value } => satAdd(value, 1)
-    Error { message } => byteLength(message)
+    Error { message: message } => byteLength(message)
 }
 effect GenericProbe { read: fn() -> string }
 fn probed(x) = "${perform GenericProbe.read()}${x}"
@@ -66,7 +66,7 @@ fn payloadResult(marker, present, step) = match step {
 }
 fn payloadLength(xs) = match payloadResult(xs, true, 1) {
     Success { value } => length(value)
-    Error { message } => byteLength(message)
+    Error { message: message } => byteLength(message)
 }
 
 fn sharedResultPayloadCase() = {

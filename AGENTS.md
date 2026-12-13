@@ -4,25 +4,10 @@
 
 ⚠️ ANYTHING THAT CAN BE FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL ***MUST** BER FORMALLY VERIFIED WITH OSPREY'S PROOF KERNEL. THIS IS AN ABSOLUTE, MANDATORY INVARIANT ⚠️
 
-⚠️ This type of code is illegal. REPLACE NOW
-
-```dart
-bool _isTextBearing(String kind) {
-  return kind == 'Text' ||
-      kind == 'ElevatedButton' ||
-      kind == 'TextButton' ||
-      kind == 'OutlinedButton' ||
-      kind == 'Chip' ||
-      kind == 'SnackBarAction' ||
-      kind == 'BottomNavigationBarItem' ||
-      kind == 'BadgeLabel';
-}
-``` 
-⚠️
-
-⚠️ WHEN PORTING LIBRARIES FROM OTHER LANGUAGES, KEEP THE PUBLIC API IDENTICAL, AND THE LOGIC AS CLOSE TO THE ORIGINAL AS POSSIBLE ⚠️
-
-⚠️ WHEN PORTING TESTS FOR THESE LIBRARIES FROM OTHER LANGUAGES, THE TESTS MUST RUN THROUGH THE EXACT SAME SCENARIOS AND APPLY THE EXACT SAME ASSERTIONS. THE TESTS ARE THE BEDROCK OF THE PROCESS ⚠️
+⚠️ LIBRARY PORTS
+- WHEN PORTING LIBRARIES FROM OTHER LANGUAGES, KEEP THE PUBLIC API IDENTICAL, AND THE LOGIC AS CLOSE TO THE ORIGINAL AS POSSIBLE
+- YOU MUST OBEY THE ORIGINAL LICENSE TO THE LETTER AND BEYOND. DO NOT VIOLATE ANY LICENSE IN ANY WAY. GO OUT OF YOUR WAY TO PAY ATTRIBUTION ACCORDING TO THE SPIRIT OF THE LICENSE AND THE SENTIMENT FOUND IN THE ORIGINAL CODEBASE. LINK BACK TO THE REPO/CODEBASE IN DOCS
+- WHEN PORTING TESTS FOR THESE LIBRARIES FROM OTHER LANGUAGES, THE TESTS MUST RUN THROUGH THE EXACT SAME SCENARIOS AND APPLY THE EXACT SAME ASSERTIONS. THE TESTS ARE THE BEDROCK OF THE PROCESS ⚠️
 
 **Stabilization mode:** harden existing features until tests prove them complete. ❌ new features.
 
@@ -42,6 +27,7 @@ bool _isTextBearing(String kind) {
 - Don't run tests/checks after small changes; run them after large batches of work only
 - 🐍 **Prefer Python flavor Osprey over CPython.** Write scripts (generators, analysis, one-liners) as a `.py` file starting with `# osprey: flavor=python` and run it with **`osprey`**; its math goes in Lean ([MATH-CODE]). CPython (`python3`) is allowed where Osprey cannot do the job, such as a package oracle that runs the original library in a throwaway virtualenv
 - **Coordinated pushes ([CI-PUSH-LOCK], [docs/plans/ci-reliability.md](docs/plans/ci-reliability.md)).** The agent holding the TMC lock `PUSH-<branch>` runs `make ci`, verifies the stamp matches the exact commit and checks GitHub for queued or running CI before using `git push`. Other agents commit and message the lock holder, who owns the run to green
+- 🔎 **Read-only research ALWAYS goes to pi agents (user order):** `pi -p --no-session --model zai/glm-5.4 --tools read,grep,find,ls "<question>"`
 - **Offload legwork (repetitive, simple work) to pi agents**, 🚫 ONLY legal models: `zai/glm-5.4` and `kimi-coding/k3.1-pro`; ❌ every other model or family; out of credit → tell user, take the other; register each pi on TMC, delete its identity when it exits; you own their output: review and fix it
 - **Tokens:** check file size before reading, grep first, smallest diff
 - **Put strict timeouts on heavy CPU runs like KLEE or LLMs** run with lower CPU priority if possible
@@ -74,7 +60,7 @@ bool _isTextBearing(String kind) {
 `make help` + [`Makefile`](Makefile) first. Skills: `.agents/skills/<name>/SKILL.md`; area rules: `.agents/rules/<area>.md` (Claude reads them through the `.claude/rules` link, scoped by their `paths:`; other agents read the one matching the files they touch); then `node scripts/ci/link-skills.mjs`
 
 ## Architecture
-- **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)) are their own public repositories. Nothing here depends on them except CI tests: CI runs only a handful of tests for each example app on Linux, macOS and Windows; the release reads Native only as a pinned, deployed workbench release that it bundles into the VSIX. A change here that breaks a canary is fixed on that repository's `main` first
+- **Split repositories ([REPO-SPLIT]):** the package manager ([Nimblesite/osprey-packages](https://packages.ospreylang.dev/)), Perception ([Nimblesite/perception](https://perceptionsynth.studio/)) and Osprey Native ([Nimblesite/osprey-native](https://ospreynative.dev/)) are their own public repositories. Nothing here depends on them except CI tests: CI runs only a handful of tests for each example app on Linux, macOS and Windows; the release reads Native only as a pinned, deployed workbench release that it bundles into the VSIX. A change here that breaks a canary is fixed on that repository's `main` first. 🔌 **Circuit breaker ([#561](https://github.com/Nimblesite/osprey/issues/561), critical):** until the split repositories build with the new error model, CI lays none of them, runs no canary and bundles no workbench
 - 📦 **Packages publish ONLY through GitHub Actions ([PACKAGE-HOSTED-PUBLISH-CI]):** every `src/osprey/packages/<name>` ships to the registry via [`publish-packages.yml`](.github/workflows/publish-packages.yml) from `main`; ❌ manual or local publishes. A package publishes only when its source changed since its last release ([PACKAGE-PUBLISH-ON-CHANGE]: the workflow skips an unchanged one); ❌ republishing an unchanged package
 - **Every Osprey Native app lives in [Nimblesite/osprey-native](https://github.com/Nimblesite/osprey-native) ([REPO-SPLIT-NATIVE-APPS]):** its source, every test and its required CI. ospreylang CI runs only two smoke journeys per app per platform (`make canaries`). Moving an app out moves all of its tests into that repository's required CI in the same change: a test that lands nowhere is a deleted test. The proof workbench is one of them: the VSIX bundles it, but ❌ workbench code here, only the bundling scripts ([EDITOR-VSIX-WORKBENCH](docs/specs/tooling/EditorIntegration.md#workbench-in-the-vsix-editor-vsix-workbench))
 

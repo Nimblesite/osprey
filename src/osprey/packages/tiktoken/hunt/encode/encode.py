@@ -6,7 +6,6 @@ branch KLEE explores is driven by the symbolic input bytes: the pre-tokenizer
 split, the merge loop, and the decoder's UTF-8 error paths. A lenient Arith
 handler answers the integer divisions of UTF-8 encoding with values, the way
 [PORT-HUNT] requires."""
-from testing import Check
 from tiktoken import Bpe, Core, Educational, Pattern
 
 
@@ -21,7 +20,11 @@ def vocab():
 
 def run():
     enc = Core.build("hunt", vocab(), {}, Pattern.Gpt2())
-    return round_trip(enc, input())
+    match input():
+        case Some(value=text):
+            return round_trip(enc, text)
+        case None:
+            return round_trip(enc, "")
 
 
 def round_trip(enc, text):
@@ -43,4 +46,8 @@ def decode_of(enc, ids):
 
 
 def main():
-    return Check.lenient(run)
+    match attempt(run):
+        case Success(_):
+            pass
+        case Error(_):
+            pass

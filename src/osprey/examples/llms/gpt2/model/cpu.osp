@@ -29,7 +29,7 @@ module Cpu {
     /// A loaded tensor, or the loader's reason as text.
     fn loaded(result) = match result {
         Success { value } => Success { value: mapList(value, toFloat32) }
-        Error { message } => Error { message: toString(message) }
+        Error { message: message } => Error { message: toString(message) }
     }
 
     /// Host lists, loaded straight into lists from the safetensors file.

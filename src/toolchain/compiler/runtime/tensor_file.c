@@ -275,6 +275,10 @@ int osp_tensor_locate(const char *op, const char *path, const char *name, OspTen
                                        : "data_offsets are missing or inverted");
     return 0;
   }
+  if (begin > INT64_MAX - data_start || end > INT64_MAX - data_start) {
+    osp_io_error_text(op, name, "data_offsets overflow the file offset range");
+    return 0;
+  }
   int64_t width = (int64_t)osp_tensor_width(t);
   if ((end - begin) % width != 0) {
     osp_io_error_text(op, name, "byte span is not a whole number of elements");

@@ -24,7 +24,6 @@
 
 size_t osp_arc_live_objects(void);
 
-int __osprey_handler_pop(void);
 void *__osprey_handler_lookup(int operation_id);
 void *__osprey_handler_lookup_env(int operation_id);
 void *__osprey_coro_new(void *env);
@@ -170,13 +169,37 @@ static void t_snapshot_restore(void) {
   CHECK(snap != NULL);
   push_ok(OP_C, fn_a, NULL);
   CHECK(__osprey_handler_depth() == 3);
-  __osprey_handler_restore(snap); // frees snap
+  __osprey_handler_restore(snap); // installs snap with its references
   CHECK(__osprey_handler_depth() == 2);
   CHECK(__osprey_handler_lookup(OP_C) == NULL);
   CHECK(__osprey_handler_lookup(OP_B) == (void *)fn_b);
   CHECK(__osprey_handler_lookup_env(OP_A) == &env_a);
   CHECK(__osprey_handler_pop() == 0 && __osprey_handler_pop() == 0);
   __osprey_handler_restore(NULL); // tolerated
+}
+
+// [MEM-FIBER-ISOLATION] A copied handler environment can outlive the
+// activation that originally owned it.
+static void t_snapshot_keeps_environment_alive(void) {
+  size_t before = osp_arc_live_objects();
+  for (int installed = 0; installed < 2; installed++) {
+    void *env = osp_alloc_tagged(16, OSP_MEM_RAW);
+    push_ok(OP_A, fn_a, env);
+    push_ok(OP_B, fn_b, env);
+    HandlerSnapshot *snapshot = __osprey_handler_snapshot();
+    CHECK(__osprey_handler_pop() == 0 && __osprey_handler_pop() == 0);
+    osp_release(env);
+    CHECK(osp_arc_live_objects() == before + 1);
+    if (installed) {
+      __osprey_handler_restore(snapshot);
+      CHECK(__osprey_handler_lookup_env(OP_B) == env);
+      CHECK(__osprey_handler_pop() == 0 && __osprey_handler_pop() == 0);
+      __osprey_handler_stack_cleanup();
+    } else {
+      __osprey_handler_snapshot_free(snapshot);
+    }
+    CHECK(osp_arc_live_objects() == before);
+  }
 }
 
 // After cleanup the thread's stack re-initializes lazily and works again.
@@ -472,6 +495,7 @@ int main(void) {
   // mailbox-ownership assertions vacuously true. [GC-ARC-PERCEUS]
   (void)setenv("OSPREY_ARC_DEBUG", "1", 1);
   osp_mem_boot();
+  t_mail_free_unlinks_an_older_mailbox();
   t_stack_shadowing();
   t_handler_scope();
   t_finally_mask_and_instances();
@@ -479,6 +503,7 @@ int main(void) {
   t_operation_id_bound();
   t_overflow_exact();
   t_snapshot_restore();
+  t_snapshot_keeps_environment_alive();
   t_cleanup_reinit();
   t_coro_ping_pong();
   t_mailbox_owns_managed_slots();
@@ -488,8 +513,8 @@ int main(void) {
   t_coro_free_while_suspended();
   t_coro_null_safety();
   t_region_guard_frees_its_continuation_and_env();
-  t_mail_free_unlinks_an_older_mailbox();
   t_abandoned_body_retires_held_mailboxes();
+  t_abandon_body_preserves_and_forwards_aborts();
   t_multishot_resume_exits();
   t_fatal_guards_abort();
   t_death_watchdog_kills_a_body_that_stalls();

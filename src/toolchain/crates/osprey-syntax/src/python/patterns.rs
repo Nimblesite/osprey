@@ -35,6 +35,7 @@ impl Lowerer<'_> {
             "class_pattern" => self.constructor_pattern(node),
             "list_pattern" => self.list_pattern(node),
             "union_pattern" => self.or_pattern(node),
+            "none" => Ok(Pattern::Binding("None".into())),
             "true" | "false" | "integer" | "float" | "string" => self.literal_pattern(node),
             _ => self.unsupported(node),
         }
@@ -46,6 +47,7 @@ impl Lowerer<'_> {
     fn or_pattern(&mut self, node: Node<'_>) -> Result<Pattern> {
         let before = self.binding_snapshot();
         let mut first = None;
+        let mut first_ranges = None;
         let mut alternatives = Vec::new();
         for child in children(node) {
             self.restore_bindings(before.clone());
@@ -55,6 +57,9 @@ impl Lowerer<'_> {
             }
             if first.is_none() {
                 first = Some(self.binding_snapshot());
+                first_ranges = Some(self.bindings.len());
+            } else if let Some(limit) = first_ranges {
+                self.bindings.truncate(limit);
             }
         }
         self.restore_bindings(first.unwrap_or(before));
@@ -70,7 +75,15 @@ impl Lowerer<'_> {
         if self.text(name) != self.text(node) {
             return self.unsupported(node);
         }
+        if self.text(name) == "Error" {
+            return Ok(Pattern::Constructor {
+                name: "Error".into(),
+                fields: vec!["message".into()],
+                sub_patterns: vec![Pattern::Wildcard],
+            });
+        }
         self.bind(name, false)?;
+        self.pattern_binding(name);
         Ok(Pattern::Binding(self.text(name).into()))
     }
 
@@ -139,13 +152,12 @@ impl Lowerer<'_> {
             .ok_or_else(|| Self::error(node, crate::missing_node("identifier")))?;
         let pattern = if self.text(binder) == "_" {
             Pattern::Wildcard
+        } else if binder.kind() == "none" {
+            Pattern::Binding("None".into())
         } else if matches!(binder.kind(), "identifier" | "dotted_name") {
             self.capture(binder)?
         } else {
-            return Err(Self::error(
-                binder,
-                "A nested pattern cannot match a variant field directly. Bind the field to a name first.",
-            ));
+            self.pattern(binder)?
         };
         Ok((self.text(field).to_owned(), pattern))
     }
@@ -161,6 +173,7 @@ impl Lowerer<'_> {
             if inner.kind() == "splat_pattern" {
                 let name = Self::first(inner)?;
                 self.bind(name, false)?;
+                self.pattern_binding(name);
                 rest = Some(self.text(name).into());
             } else {
                 elements.push(self.pattern(child)?);

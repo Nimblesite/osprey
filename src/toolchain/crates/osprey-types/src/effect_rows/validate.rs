@@ -20,7 +20,7 @@ pub(super) fn validate_arithmetic_initializers(
                 .iter()
                 .any(|request| request.effect == osprey_ast::ARITH_EFFECT)
             {
-                errors.push(TypeError::new("This file-level value uses arithmetic that can fail, and nothing handles the failure here. Compute it inside a function or block that runs under an `Arith` handler.").with_pos(*position));
+                errors.push(TypeError::new("This file-level value uses arithmetic that can fail, and nothing handles the failure here. Wrap it in `try` (or `attempt(() => ...)`) and handle the `Result`.").with_pos(*position));
             }
         }
         drop(analyzer.statements(std::slice::from_ref(statement), &[], &mut env));
@@ -71,8 +71,7 @@ pub(super) fn entry_errors(
 }
 
 pub(super) fn validate_statement_handlers(
-    analyzer: &Analyzer<'_>,
-    axis: &crate::multiplicity::OperationAxis,
+    context: &super::validate_handlers::BoundaryContext<'_>,
     statements: &[Stmt],
     scope: &[String],
     env: &mut CallableEnv,
@@ -80,45 +79,61 @@ pub(super) fn validate_statement_handlers(
 ) {
     for statement in statements {
         let value = match statement {
-            Stmt::Let { value, .. } | Stmt::Assignment { value, .. } | Stmt::Expr { value, .. } => {
-                Some(value)
+            Stmt::Let {
+                value, position, ..
             }
+            | Stmt::Assignment {
+                value, position, ..
+            }
+            | Stmt::Expr {
+                value, position, ..
+            } => Some((value, *position)),
             _ => None,
         };
-        if let Some(value) = value {
-            validate_handler_arms(analyzer, axis, value, scope, env, errors);
+        if let Some((value, position)) = value {
+            let reported = errors.len();
+            validate_handler_arms(context, value, scope, env, errors);
+            super::validate_handlers::anchor_since(errors, reported, position);
         }
         match statement {
             Stmt::Let { name, value, .. } | Stmt::Assignment { name, value, .. } => {
                 let _ = env.shadowed.insert(name.clone());
-                if let Some(provenance) = analyzer.value(value, scope, env) {
+                if let Some(provenance) = context.analyzer.value(value, scope, env) {
                     drop(env.values.insert(name.clone(), provenance));
                 } else {
                     drop(env.values.remove(name));
                 }
+                context.analyzer.mark_knotted_cell(statement, env);
             }
             _ => {}
         }
     }
 }
 
-/// What is unhandled where, then exactly which handlers and arms fix it.
+/// What is unhandled where, then how to handle it.
 fn unhandled(operations: &[String], context: &str) -> String {
     let named = operations
         .iter()
         .map(|operation| format!("`{operation}`"))
         .collect::<Vec<_>>();
-    let mut message = format!(
-        "Nothing handles {} at {context}. Put the code that performs {} inside {}.",
-        named.join(", "),
-        if operations.len() == 1 { "it" } else { "them" },
-        handlers(operations).join(" and ")
-    );
-    if operations
+    let has_arith = operations.iter().any(|op| op.starts_with("Arith."));
+    let other: Vec<String> = operations
         .iter()
-        .any(|operation| operation.starts_with("Arith."))
-    {
-        message.push_str(" Each `Arith` arm returns the number to use when the arithmetic fails.");
+        .filter(|op| !op.starts_with("Arith."))
+        .cloned()
+        .collect();
+    let mut message = format!("Nothing handles {} at {context}.", named.join(", "));
+    if !other.is_empty() {
+        message.push_str(" Put the code that performs ");
+        message.push_str(if other.len() == 1 { "it" } else { "them" });
+        message.push_str(" inside ");
+        message.push_str(&handlers(&other).join(" and "));
+        message.push('.');
+    }
+    if has_arith {
+        message.push_str(
+            " Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.",
+        );
     }
     message
 }

@@ -14,7 +14,7 @@ module AccessCases {
         let user = TodoHarness::request(TodoHarness::user(), 0, [], [], GetTodos)
         checkAll("signed-in principals read todos", [match user.settled {
             Success { value: TodosView { lists } } => isEmpty(lists)
-            _ => false
+            Success { value: _ } | Error { message: _ } => false
         }])
     }
 

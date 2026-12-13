@@ -88,6 +88,9 @@ pub(super) fn gpu_kernel_verdict(
         ));
     };
     let row = analyzer.invoke_with_values(callee, &[]);
+    if row.diverges {
+        return Some("Osprey cannot prove that this GPU kernel terminates. Use a kernel with no `div` operations.".to_owned());
+    }
     // Before discharge the kernel's row still names the static operations an
     // enclosing `handle static` answers; those are rewritten away, so only the
     // rest is dynamic. After discharge no static handler remains and an

@@ -27,7 +27,7 @@ Pull requests without tests are not accepted. Follow the [test rules](.agents/ru
 
 ## Syntax changes: discuss first
 
-1. Start a conversation in [GitHub Discussions](https://github.com/Nimblesite/osprey/discussions) or on [Discord](https://discord.gg/EGk3XhcGyy).
+1. Start a conversation in [GitHub Discussions](https://github.com/Nimblesite/osprey/discussions) or on [Discord](https://discord.gg/VvFk7kuBNE).
 2. Once it is agreed, open an [issue](https://github.com/Nimblesite/osprey/issues).
 3. Then write the pull request.
 

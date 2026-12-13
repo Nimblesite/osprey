@@ -59,16 +59,11 @@ miss step =
     _ = print "FAIL [${step}]: target not found in painted frameOps"
     1
 
-captureFrame (entry, down, x, y) =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ dividend => dividend
-        remainderByZero _ => 0
-    Material::RootBinding_scope (\() =>
-        _ = Material::setSurface (Painting::Size(width = 393.0, height = 852.0))
-        _ = Material::setPointer (down, x, y)
-        _ = entry ()
-        Material::frameOps ())
+captureFrame (entry, down, x, y) = try (Material::RootBinding_scope (\() =>
+    _ = Material::setSurface (Painting::Size(width = 393.0, height = 852.0))
+    _ = Material::setPointer (down, x, y)
+    _ = entry ()
+    Material::frameOps ())) ?: []
 
 tapHit (runFrame, hit, step) = match hit
     NoHit => miss step

@@ -48,7 +48,7 @@ module TodoItems {
         Updated
     }
 
-    /// GetTodoItemsWithPaginationQuery. `Paging.window` decides the page ([EXAMPLE-CLEANARCH-MULTISHOT-PLAN]).
+    /// GetTodoItemsWithPaginationQuery. `Paging.window` decides the page ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
     export fn page(query) = {
         let window = perform Paging.window(query)
         let rows = listSortBy(

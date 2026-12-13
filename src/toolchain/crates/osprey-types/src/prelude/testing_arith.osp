@@ -1,0 +1,12 @@
+//! Arithmetic test helpers attached on demand only to programs that name them,
+//! kept separate from `testing_result.osp` so non-test programs using `andThen`,
+//! `orDefault`, `mapError`, or `divideResult` never pull in `test`/`expectError`
+//! and emit a TAP epilogue ([TESTING-TAP], [TESTING-ARITH-POLICY], [ARITH-CHECKED]).
+
+/// Assert that `try work()` aborts with exactly the `ArithFault` kind `kind`:
+/// the one fault-kind check the arithmetic suites share ([ARITH-CHECKED]).
+fn expectFault(work, kind) = expectError(try work(), ArithFault { kind: kind })
+
+/// Registers `work` as test `name`, run under `try`: an arithmetic fault fails
+/// the test instead of aborting the suite ([TESTING-ARITH-POLICY]).
+fn testTrying(name, work) = test(name, fn() => try work() ?: expectTrue(false))

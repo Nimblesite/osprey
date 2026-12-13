@@ -8,6 +8,7 @@
 #ifndef OSPREY_MEMORY_HOOKS_H
 #define OSPREY_MEMORY_HOOKS_H
 
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -41,6 +42,26 @@
 #define OSP_MEM_CHANNEL_HANDLE (OSP_MEM_LIST_HDR_EXTERN | (3 << 8))
 // -1 means no live STRING allocation owns this address (never an empty value).
 int64_t osp_mem_string_length(const void *p);
+// Monotonic 0->1 flag tripped once any OSP_MEM_STRING may hold an embedded NUL
+// (direct osp_alloc_tagged(..., OSP_MEM_STRING), osp_mem_set_layout(...,
+// OSP_MEM_STRING), or osp_string_dup_internal copying a NUL byte). Stored as a
+// byte so conservative GC never mistakes it for a pointer root; while 0, HAMT
+// and string ops skip out-of-line length probes on both literals and heap text.
+extern _Atomic uint8_t g_osp_has_nul_string;
+
+static inline void osp_mark_nul_string(void) {
+  if (!atomic_load_explicit(&g_osp_has_nul_string, memory_order_relaxed)) {
+    atomic_store_explicit(&g_osp_has_nul_string, 1, memory_order_release);
+  }
+}
+
+static inline bool osp_has_nul_string(void) {
+  return atomic_load_explicit(&g_osp_has_nul_string, memory_order_relaxed) != 0;
+}
+
+static inline int64_t osp_mem_string_length_if_nul(const void *p) {
+  return __builtin_expect(osp_has_nul_string(), 0) ? osp_mem_string_length(p) : -1;
+}
 
 // The bit marking the pointer-sized slot at byte offset `off` (use with offsetof so
 // the layout can never drift from the struct).
@@ -58,11 +79,21 @@ int64_t osp_mem_string_length(const void *p);
 // sentinel must print (under OSPREY_ARC_DEBUG) even for a program that never
 // allocates, or the harness cannot tell "no leaks" from "never audited".
 void osp_mem_boot(void);
+// A fiber's handler snapshot holds every inherited handler environment until
+// the fiber ends, since the fiber can perform through one after its installer
+// returned (#536). Hold adds the snapshot as a holder and drop removes it: ARC
+// counts it, ownership counts it as one more sharer so the last of installer and
+// fibers frees the environment, and GC traces the snapshot instead.
+void osp_mem_snapshot_hold(void *env);
+void osp_mem_snapshot_drop(void *env);
 // Guards the calling thread's stack: recursion past it ends by name (stack_guard.h).
 void osp_stack_guard_arm(void);
 
 // Layout-carrying allocation (every backend defines it; default/gc ignore meta).
 void *osp_alloc_tagged(int64_t size, int64_t meta);
+// Allocate tracked OSP_MEM_STRING bytes without tripping g_osp_has_nul_string;
+// string constructors call osp_mark_nul_string() only when writing an embedded NUL.
+void *osp_alloc_string(size_t size);
 
 // Layout-carrying allocation the caller PROMISES to fully initialize before the
 // block can be dropped: every masked word is stored, so the ARC backend skips
@@ -141,6 +172,9 @@ void osp_mem_immortal(void *p);
 // lock-free fast path to a mutexed one; the tracing collector takes its heap lock from then on.
 // Idempotent and monotonic. [MEM-BACKENDS]
 void osp_mem_notify_multithreaded(void);
+#ifndef __wasm__
+int osp_mem_is_multithreaded(void);
+#endif
 
 // Runtime-internal blocks that hold managed pointers only the runtime can see
 // (handler stacks, operation mailboxes, fiber results, channel buffers). The collector scans them as roots until

@@ -71,6 +71,14 @@ pub(crate) enum MlExpr {
         /// Callee position.
         pos: Position,
     },
+    /// Named call option such as `(deadline: 30000)` on `httpListen`
+    /// ([ERR-FIBER-SERVER-DEADLINE]).
+    NamedArg {
+        /// Option label.
+        name: String,
+        /// Option value.
+        value: Box<MlExpr>,
+    },
     /// Zero-argument application `func ()`.
     UnitApp {
         /// The applied expression.
@@ -158,7 +166,17 @@ pub(crate) enum MlExpr {
     },
     /// `spawn body` — start a fiber whose body (an indented block or inline
     /// expression) runs concurrently ([FLAVOR-ML-SPAWN]).
-    Spawn(Box<MlExpr>),
+    Spawn {
+        body: Box<MlExpr>,
+        deadline: Option<Box<MlExpr>>,
+        /// `spawnDaemon(token)`: the token authorising an untimed worker.
+        daemon: Option<Box<MlExpr>>,
+    },
+    Try {
+        body: Box<MlExpr>,
+        cleanup: Option<(Box<MlExpr>, Position)>,
+        pos: Position,
+    },
     /// `perform Effect.op arg…` — perform an effect operation with
     /// whitespace-applied arguments ([FLAVOR-ML-EFFECT]).
     Perform {
@@ -195,6 +213,8 @@ pub(crate) enum MlExpr {
         stage: Stage,
         /// The handled effect name.
         effect: String,
+        /// `handle E as cap`: the capability the region binds ([EFFECTS-INSTANCE]).
+        capability: Option<String>,
         /// The per-operation handler arms.
         arms: Vec<MlHandleArm>,
         /// The `return` and `finally` clauses.
@@ -213,13 +233,6 @@ pub(crate) enum MlExpr {
         /// The masked body.
         body: Box<MlExpr>,
         /// Source position of the `mask` keyword.
-        pos: Position,
-    },
-    /// `instance Effect` — a fresh capability identity ([EFFECTS-INSTANCE]).
-    Instance {
-        /// The effect the capability performs.
-        effect: String,
-        /// Source position of the `instance` keyword.
         pos: Position,
     },
     /// `resume` or `resume value` — resume a suspended continuation
@@ -251,6 +264,8 @@ pub(crate) struct MlClauses {
     pub return_clause: Option<Box<MlExpr>>,
     /// Cleanup run once when the activation ends.
     pub finally: Option<Box<MlExpr>>,
+    /// Source position of the `finally` clause keyword.
+    pub finally_pos: Option<Position>,
 }
 
 /// One `op param* => body` arm of a `handle` expression ([FLAVOR-ML-EFFECT]).

@@ -1,0 +1,128 @@
+// Containers and generic aggregates instantiated at `any` box every concrete
+// value before storage and never leak raw heap addresses or segfault (OF-10, #547).
+
+type GBox<out T> = { item: T }
+
+fn toAny(s: string) -> any = s
+
+fn toAnyInt(n: int) -> any = n
+
+fn showListAt(xs: List<any>, idx) = match listGet(xs, idx) {
+    Success { value } => toString(value)
+    Error { message: _ } => "missing"
+}
+
+fn showMapAt(m: Map<string, any>, k) = match mapGet(m, k) {
+    Success { value } => toString(value)
+    Error { message: _ } => "missing"
+}
+
+fn showOpt(o: Option<any>) = match o {
+    Some { value } => toString(value)
+    None => "none"
+}
+
+fn helloWord() = "hello"
+fn int42Word() = "42"
+
+fn makeMapStringFirst() = { "a": "hello", "b": toAnyInt(42) }
+
+fn makeMapIntFirst() = { "a": 42, "b": toAny("hello") }
+
+fn makeMapConcrete() -> Map<string, any> = { "a": 42, "b": 99 }
+
+fn makeOptInt(n: int) -> Option<any> = Some { value: n }
+
+fn makeBoxInt(n: int) -> GBox<any> = GBox { item: n }
+
+test("listAppend and listPrepend box concrete elements into List<any>", fn() => {
+    let xs: List<any> = [toAny("hi")]
+    let ys = listAppend(xs, 42)
+    let zs = listAppend(ys, "hello")
+    let ws = listPrepend(zs, true)
+    expect(showListAt(ws, 0), "true")
+    expect(showListAt(ws, 1), "hi")
+    expect(showListAt(ws, 2), int42Word())
+    expect(showListAt(ws, 3), helloWord())
+
+    let empty: List<any> = List()
+    let fromEmpty = listAppend(listPrepend(empty, 99), "ok")
+    expect(showListAt(fromEmpty, 0), "99")
+    expect(showListAt(fromEmpty, 1), "ok")
+})
+
+test("List<any> literals box concrete elements in every order", fn() => {
+    let a: List<any> = [toAnyInt(42), "hello"]
+    let b: List<any> = ["hello", toAnyInt(42)]
+    let c: List<any> = [42, toAny("hello")]
+    expect(showListAt(a, 0), int42Word())
+    expect(showListAt(a, 1), helloWord())
+    expect(showListAt(b, 0), helloWord())
+    expect(showListAt(b, 1), int42Word())
+    expect(showListAt(c, 0), int42Word())
+    expect(showListAt(c, 1), helloWord())
+})
+
+test("mapSet and Map<string, any> literals box concrete values in every order", fn() => {
+    let m: Map<string, any> = { "x": toAnyInt(1) }
+    let m2 = mapSet(mapSet(m, "y", "hello"), "z", 42)
+    expect(showMapAt(m2, "x"), "1")
+    expect(showMapAt(m2, "y"), helloWord())
+    expect(showMapAt(m2, "z"), int42Word())
+
+    let ms = makeMapStringFirst()
+    expect(showMapAt(ms, "a"), helloWord())
+    expect(showMapAt(ms, "b"), int42Word())
+
+    let mi = makeMapIntFirst()
+    expect(showMapAt(mi, "a"), int42Word())
+    expect(showMapAt(mi, "b"), helloWord())
+
+    let mc = makeMapConcrete()
+    expect(showMapAt(mc, "a"), int42Word())
+    expect(showMapAt(mc, "b"), "99")
+})
+
+test("Channel<any> boxes concrete sends and never downgrades element type", fn() => {
+    match Channel(4) {
+        Success { value: ch } => {
+            let chAny: Channel<any> = ch
+            let _ = send(chAny, toAny("hi"))
+            let _ = send(chAny, 42)
+            let _ = send(chAny, "bye")
+            let v1 = recv(chAny)
+            let v2 = recv(chAny)
+            let v3 = recv(chAny)
+            expect("${toString(v1)}|${toString(v2)}|${toString(v3)}", "hi|42|bye")
+        }
+        Error { message: _ } => expectTrue(false)
+    }
+    match Channel(4) {
+        Success { value: ch2 } => {
+            let chFirst: Channel<any> = ch2
+            let _ = send(chFirst, 7)
+            let _ = send(chFirst, toAny("ok"))
+            let r1 = recv(chFirst)
+            let r2 = recv(chFirst)
+            expect("${toString(r1)}|${toString(r2)}", "7|ok")
+        }
+        Error { message: _ } => expectTrue(false)
+    }
+})
+
+test("generic Option<any> and GBox<any> box concrete payloads on construction", fn() => {
+    let o1: Option<any> = Some { value: 42 }
+    let o2: Option<any> = Some { value: "hello" }
+    let o3: Option<any> = None
+    expect(showOpt(o1), int42Word())
+    expect(showOpt(o2), helloWord())
+    expect(showOpt(o3), "none")
+    expect(showOpt(makeOptInt(9)), "9")
+
+    let b1: GBox<any> = GBox { item: 42 }
+    let b2: GBox<any> = GBox { item: "hello" }
+    let b3 = makeBoxInt(11)
+    expect(toString(b1.item), int42Word())
+    expect(toString(b2.item), helloWord())
+    expect(toString(b3.item), "11")
+})

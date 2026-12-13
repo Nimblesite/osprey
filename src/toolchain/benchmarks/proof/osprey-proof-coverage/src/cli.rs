@@ -385,9 +385,15 @@ fn ir_lean_rows(
             .arg("--mlir-print-op-generic")
             .arg(&imported))?,
     )?;
+    let extra: &[&str] = if pair.allow_declared {
+        &["--allow-declared"]
+    } else {
+        &[]
+    };
     run(Command::new(&tools.ir_lean)
         .arg(&generic)
         .arg("Coverage")
+        .args(extra)
         .args(&pair.prefixes)
         .arg("--coverage"))
 }

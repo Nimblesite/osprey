@@ -91,7 +91,7 @@ def resolve_exception(app, request, reply):
             match mapGet(app.exception_handlers, toString(error.status_code)):
                 case Success(value=handler):
                     return handler(request, error)
-                case Error():
+                case Error:
                     return reply
 
 
@@ -154,7 +154,11 @@ def serve(port, host, app):
         case Error(message=message):
             return Error(message=message)
         case Success(value=server):
-            listening = httpListen(server, lambda method, url, headers, body: native_request(app, method, url, headers, body))
+            listening = httpListen(
+                server,
+                lambda method, url, headers, body: native_request(app, method, url, headers, body),
+                deadline=30000,
+            )
             match listening:
                 case Success():
                     return Success(value=server)
@@ -174,7 +178,7 @@ def with_lifespan(port, host, startup, build, run, shutdown):
 
     def report():
         app = Applications.application([], [])
-        outcome = Applications.with_lifespan(18994, "127.0.0.1", startup, lambda state: app, lambda server: Success(value="served"), lambda state: Success(value=None))
+        outcome = Applications.with_lifespan(18994, "127.0.0.1", startup, lambda state: app, lambda server: Success(value="served"), lambda state: Success(value=()))
         match outcome:
             case Success(value=result):
                 return f"lifespan result: {result}"
@@ -258,13 +262,13 @@ def cors(policy):
 
 def cors_request(policy, request, next: Callable[[M.Request], M.Response]):
     match Params.header(request, "Origin"):
-        case Error():
+        case Error:
             return next(request)
         case Success(value=origin):
             match Params.header(request, "Access-Control-Request-Method"):
                 case Success(value=method):
                     return cors_preflight(policy, request, origin, method) if request.method == "OPTIONS" else cors_simple(policy, origin, next(request))
-                case Error():
+                case Error:
                     return cors_simple(policy, origin, next(request))
 
 
@@ -277,7 +281,7 @@ def cors_origin(reply, origin):
     match Params.header(M.Request(method="", url="", headers=reply.headers, body="", path_params={}), "Vary"):
         case Success(value=previous):
             return with_header(with_header(reply, "Vary", previous + ", Origin"), ALLOW_ORIGIN, origin)
-        case Error():
+        case Error:
             return with_header(with_header(reply, "Vary", "Origin"), ALLOW_ORIGIN, origin)
 
 
@@ -318,13 +322,13 @@ def cors_requested_headers(policy, request, reply):
     match Params.header(request, "Access-Control-Request-Headers"):
         case Success(value=headers):
             return with_header(reply, "Access-Control-Allow-Headers", headers) if listContains(policy.headers, "*") else reply
-        case Error():
+        case Error:
             return reply
 
 
 def cors_header_failures(policy, request):
     match Params.header(request, "Access-Control-Request-Headers"):
-        case Error():
+        case Error:
             return []
         case Success(value=headers):
             match split(headers, ","):
@@ -332,7 +336,7 @@ def cors_header_failures(policy, request):
                     allowed = mapList(cors_headers(policy), lambda name: toLowerCase(name))
                     invalid = filterList(names, lambda name: not listContains(allowed, toLowerCase(trim(name))))
                     return ["headers"] if not listContains(policy.headers, "*") and len(invalid) > 0 else []
-                case Error():
+                case Error:
                     return ["headers"]
 
 

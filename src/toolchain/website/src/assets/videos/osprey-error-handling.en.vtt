@@ -1,0 +1,76 @@
+WEBVTT
+
+00:00.400 --> 00:03.509
+When a function fails, who decides what happens next?
+
+00:03.619 --> 00:08.260
+In Osprey, you can return a Result. The caller gets either a value or an error.
+
+00:08.370 --> 00:12.759
+When you match on that result, the compiler checks that you cover both outcomes.
+
+00:12.869 --> 00:17.329
+A function can also ask a handler for help. The handler can stop the work.
+
+00:17.439 --> 00:22.864
+Or it can supply a value and resume. The work left to do is called a continuation.
+
+00:23.434 --> 00:27.049
+Let's see how that works. A conference badge is missing a name.
+
+00:27.159 --> 00:31.371
+If checkName succeeds, we get a name. If it fails, we get a reason.
+
+00:31.941 --> 00:34.431
+Use match to decide what goes on the badge.
+
+00:34.541 --> 00:39.116
+Leave out the failure case, and the compiler catches it before you run the program.
+
+00:39.226 --> 00:41.824
+Add it back, and the caller can show the reason.
+
+00:42.394 --> 00:47.310
+Now lay out twelve badges. Use try to turn the calculation into a Result.
+
+00:47.420 --> 00:50.662
+Even if we divide by zero, finally runs once.
+
+00:51.232 --> 00:56.574
+Use andThen to pass the count along on success. Four per sheet gives us three sheets.
+
+00:56.684 --> 01:01.525
+On failure, we skip that step. The question mark and colon supply a fallback.
+
+01:02.095 --> 01:05.386
+Back at the desk, the rule is simple. No name, no badge.
+
+01:05.496 --> 01:11.315
+Control abort sends the problem to a handler. The word never means this call cannot return.
+
+01:11.885 --> 01:15.567
+The compiler checks that someone handles the Registration effect.
+
+01:15.677 --> 01:19.582
+The handler gives us the error message. We never reach the greeting.
+
+01:20.152 --> 01:23.311
+For a preview, we'd like to fill in the blank and keep going.
+
+01:23.421 --> 01:29.053
+This time, leave off abort. Give the operation a return type so it can ask for a string.
+
+01:29.623 --> 01:31.953
+The handler calls resume with the word Guest.
+
+01:32.063 --> 01:36.452
+Watch where that value goes. Right back to the spot where we asked for a name.
+
+01:36.562 --> 01:39.855
+Our continuation takes that name and builds the greeting.
+
+01:40.425 --> 01:42.555
+And there's our badge. Hello, Guest!
+
+01:42.665 --> 01:47.324
+Change Guest to Visitor in the handler, and the same code prints a different badge.

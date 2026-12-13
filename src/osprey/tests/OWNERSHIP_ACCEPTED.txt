@@ -1,5 +1,7 @@
 core/arithmetic/calculator.test.osp
 core/arithmetic/calculator.test.ospml
+core/arithmetic/checked_add_tco.test.osp
+core/arithmetic/checked_add_tco.test.ospml
 core/arithmetic/deep_integer_expressions.test.osp
 core/arithmetic/deep_integer_expressions.test.ospml
 core/arithmetic/precedence_associativity_stress.test.osp
@@ -22,6 +24,13 @@ effects/injection/logging_injection.test.ospml
 effects/install/install.test.osp
 effects/install/install.test.ospml
 effects/install/install.test.py
+effects/scope/builder_abort_cleanup.test.osp
+effects/scope/builder_abort_cleanup.test.ospml
+effects/scope/mid_expr_abort_cleanup.test.osp
+effects/scope/mid_expr_abort_cleanup.test.ospml
+effects/scope/try_finally.test.osp
+effects/scope/try_finally.test.ospml
+effects/scope/try_finally.test.ts
 effects/staged/open_row_static.test.osp
 effects/staged/open_row_static.test.ospml
 effects/staged/open_row_static.test.ts
@@ -127,6 +136,10 @@ regressions/basics/website/website_examples.test.ospml
 regressions/effects/static_discharge.test.osp
 regressions/effects/static_discharge.test.ospml
 regressions/fiber/cpu_profiling_demo.test.osp
+regressions/fiber/daemon_worker.test.osp
+regressions/fiber/daemon_worker.test.ospml
+regressions/fiber/daemon_worker.test.py
+regressions/fiber/daemon_worker.test.ts
 regressions/fiber/fiber_determinism.test.osp
 regressions/http/http_client_example.test.osp
 regressions/http/http_client_example.test.ospml
@@ -149,8 +162,11 @@ regressions/issues/map_and_list_element_types.test.osp
 regressions/issues/reperform_reaches_outer_handler.test.ospml
 regressions/issues/self_tail_recursion_constant_stack.test.osp
 regressions/issues/self_tail_recursion_constant_stack.test.ospml
+regressions/issues/string_index.test.osp
+regressions/issues/string_index.test.ospml
 regressions/issues/string_interpolation_concat_parts.test.osp
 regressions/issues/unannotated_record_string_payload.test.ts
+regressions/ownership/inherited_handler_env.test.osp
 regressions/ownership/list_prepend_chunks.test.osp
 regressions/ownership/param_shadows_generic_fn.test.osp
 regressions/ownership/single_owner.test.osp

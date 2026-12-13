@@ -119,7 +119,6 @@ fn expression_children<'a>(expression: &'a Expr, visit: &mut impl FnMut(AstNode<
             function: operand, ..
         }
         | Expr::Unary { operand, .. }
-        | Expr::Spawn(operand)
         | Expr::Await(operand)
         | Expr::Recv(operand)
         | Expr::FieldAccess {
@@ -127,6 +126,12 @@ fn expression_children<'a>(expression: &'a Expr, visit: &mut impl FnMut(AstNode<
         }
         | Expr::Lambda { body: operand, .. }
         | Expr::Mask { body: operand, .. } => visit(AstNode::Expression(operand)),
+        Expr::Spawn { body, deadline } => {
+            if let Some(budget) = deadline {
+                visit(AstNode::Expression(budget));
+            }
+            visit(AstNode::Expression(body));
+        }
         Expr::Call {
             function: target,
             arguments,

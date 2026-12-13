@@ -3,8 +3,12 @@
 effect Log
     write : string => Unit
 
-audit = instance Log
+leak () =
+    handle Log as audit
+        write m => print m
+    \() => perform audit.write "hi"
+
 answer =
     handle Log
         write m => print m
-    perform audit.write "hi"
+    (leak ()) ()

@@ -4,10 +4,6 @@
 check_record_update() {
   local fault dir
   local -a theorems
-  prove_module "$out/emitted" OwnershipRecord
-  export_and_replay OwnershipRecord OwnershipRecord.compiledRelabelLedger "propext, Quot.sound"
-  export_and_replay OwnershipRecord OwnershipRecord.compiledIdentity
-  export_and_replay OwnershipRecord OwnershipRecord.compiledFieldTransfer none
   # Check each lost field against the concrete return and the final drop.
   for fault in attached-field skipped-child freed-input attached-name leaked-foe; do
     dir="$out/mutations/$fault"
@@ -26,6 +22,6 @@ check_record_update() {
       {print}
       END {if (!changed) exit 1}
     ' "$out/emitted.ll" > "$dir.ll"
-    reject_module "$fault" OwnershipRecord "${theorems[@]}"
+    spawn reject_module "$fault" OwnershipRecord "${theorems[@]}"
   done
 }

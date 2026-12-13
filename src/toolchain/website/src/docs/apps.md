@@ -5,12 +5,13 @@ description: "What runs on Osprey today: native apps on Mac, Windows, iPhone and
 permalink: /docs/apps/
 tags: [applications, native, perception, vigil, packages, wasm]
 ---
+
 {% from "native-capture.njk" import capture %}
 
 Build native apps for Mac, Windows, iPhone, Android and the web with **[Osprey Native](https://ospreynative.dev/)**: one Osprey app, drawn by each platform's own widgets. Every app below is written in Osprey and runs today. The film shows Talon Bank on web, Android and iPhone, Issue Inbox, Storage, Vigil, Metal scenes, Prism and the Proof Workbench, with Windows shots from the WinUI host.
 
 <figure class="video video-embedded">
-  <video controls playsinline preload="none" poster="/assets/videos/osprey-showcase-poster.jpg" width="1920" height="1080" aria-label="Osprey showcase: apps built with Osprey running on web, Android, iPhone, macOS, Windows and the GPU">
+  <video controls playsinline preload="none" loading="lazy" poster="/assets/videos/osprey-showcase-poster.jpg" width="1920" height="1080" aria-label="Osprey showcase: apps built with Osprey running on web, Android, iPhone, macOS, Windows and the GPU">
     <source src="/assets/videos/osprey-showcase.mp4" type="video/mp4">
   </video>
   <figcaption>Osprey showcase. Music: “Raving Energy” by Kevin MacLeod (incompetech.com), <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>.</figcaption>
@@ -57,7 +58,7 @@ Osprey's HTTP and WebSocket servers run on fibers. Storage and the network sit b
 {{ gpuExample.tensor | safe }}
 ```
 
-The GPU handler passes the GPU's `Result` straight back, so a failed product or load stops the model with an `Error` instead of a made-up tensor:
+The GPU handler passes the GPU's `Result` straight back, so a failed product or load stops the model with a `Error` instead of a made-up tensor:
 
 ```python
 {{ gpuExample.gpuProduct | safe }}
@@ -88,7 +89,7 @@ osprey hello.osp --target=wasm32 --compile -o hello.wasm
 - [Playground](/playground/): write and run Osprey in the browser.
 - [WebAssembly demo](/wasm/): an Osprey module computes a sales ledger with effects and union types, and a browser SQLite database loads its output for you to query.
 
-WebAssembly rejects single-shot resumable (`once`) control effects at compile time; value effects and multi-shot (`many`) regions work.
+WebAssembly rejects resumable (`control`) effects at compile time; regular handlers and compile-time (`handle static`) handlers work.
 
 ## Packages
 

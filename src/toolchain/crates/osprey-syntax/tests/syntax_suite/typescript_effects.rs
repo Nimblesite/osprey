@@ -147,13 +147,13 @@ fn typescript_effects_reject_malformed_forms_at_their_positions() {
         ),
         (
             "const f = spawn(1, 2);\n",
-            "`spawn(work)` takes one function",
+            "`spawn` takes a function of no parameters and an optional `{ deadline }`",
             1,
             10,
         ),
         (
             "const f = spawn((x) => x);\n",
-            "`spawn(work)` takes one function",
+            "`spawn` takes a function of no parameters and an optional `{ deadline }`",
             1,
             10,
         ),

@@ -13,9 +13,9 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "input",
-        "Reads a string from the user's input.",
+        "Reads one line from standard input without its trailing newline; returns `None` at end-of-file.",
         [],
-        "let userInput = input()\nprint(userInput)",
+        "match input() {\n    Some { value } => print(value)\n    None => print(\"eof\")\n}",
     ),
     builtin_doc!(
         "args",
@@ -25,9 +25,9 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "env",
-        "Reads one environment variable; an Error when it is not set.",
+        "Reads one environment variable; a Error when it is not set.",
         ["name" => "The variable's name"],
-        "match env(\"HOME\") {\n    Success { value } => print(value)\n    Error { message } => print(message)\n}",
+        "match env(\"HOME\") {\n    Success { value } => print(value)\n    Error { message: error } => print(error)\n}",
     ),
     builtin_doc!(
         "toString",
@@ -55,7 +55,7 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "abs",
-        "Returns the absolute value with the same numeric type as its input, at any integer or float width. A signed integer minimum performs Arith.overflow; the enclosing policy supplies the result. Float absolute value is total: negative zero becomes positive zero, infinities become positive infinity, and NaN remains NaN.",
+        "Returns the absolute value with the same numeric type as its input, at any integer or float width. A signed integer minimum aborts through sealed `Arith` with `ArithFault { kind: Overflow }`; handle it with `try`. Float absolute value is total: negative zero becomes positive zero, infinities become positive infinity, and NaN remains NaN.",
         ["value" => "The int or float whose magnitude to take"],
         "let d = abs(0 - 5)  // int: 5\nlet f = abs(-2.5)   // float: 2.5",
     ),
@@ -73,7 +73,7 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "intDiv",
-        "Truncating integer division returning a plain int. A zero divisor performs Arith.remainderByZero and INT64_MIN / -1 performs Arith.overflow; a literal divisor other than 0 and -1 is total.",
+        "Truncating integer division returning a plain int. A zero divisor aborts through sealed `Arith` with `DivideByZero` and INT64_MIN / -1 aborts with `Overflow`; a literal divisor other than 0 and -1 is total.",
         ["a" => "The dividend", "b" => "The divisor"],
         "fn half(n) = intDiv(n, 2)  // half(7) == 3",
     ),
@@ -121,37 +121,37 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "toInt8",
-        "Converts any integer type to int8. A value outside -128..127 performs Arith.overflow with the source as its operand.",
+        "Converts any integer type to int8. A value outside -128..127 aborts through sealed `Arith` with `Overflow`.",
         ["value" => "The integer to convert"],
         "print(toInt8(100))  // 100",
     ),
     builtin_doc!(
         "toInt16",
-        "Converts any integer type to int16. A value outside -32768..32767 performs Arith.overflow with the source as its operand.",
+        "Converts any integer type to int16. A value outside -32768..32767 aborts through sealed `Arith` with `Overflow`.",
         ["value" => "The integer to convert"],
         "print(toInt16(1000))  // 1000",
     ),
     builtin_doc!(
         "toInt32",
-        "Converts any integer type to int32. A value outside the 32-bit signed range performs Arith.overflow with the source as its operand.",
+        "Converts any integer type to int32. A value outside the 32-bit signed range aborts through sealed `Arith` with `Overflow`.",
         ["value" => "The integer to convert"],
         "print(toInt32(100000))  // 100000",
     ),
     builtin_doc!(
         "toUint8",
-        "Converts any integer type to uint8. A value outside 0..255 performs Arith.overflow with the source as its operand.",
+        "Converts any integer type to uint8. A value outside 0..255 aborts through sealed `Arith` with `Overflow`.",
         ["value" => "The integer to convert"],
         "print(toUint8(200))  // 200",
     ),
     builtin_doc!(
         "toUint16",
-        "Converts any integer type to uint16. A value outside 0..65535 performs Arith.overflow with the source as its operand.",
+        "Converts any integer type to uint16. A value outside 0..65535 aborts through sealed `Arith` with `Overflow`.",
         ["value" => "The integer to convert"],
         "print(toUint16(50000))  // 50000",
     ),
     builtin_doc!(
         "toUint32",
-        "Converts any integer type to uint32. A value outside the 32-bit unsigned range performs Arith.overflow with the source as its operand.",
+        "Converts any integer type to uint32. A value outside the 32-bit unsigned range aborts through sealed `Arith` with `Overflow`.",
         ["value" => "The integer to convert"],
         "print(toUint32(4000000000))  // 4000000000",
     ),
@@ -399,7 +399,7 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
         "floatToInt",
         "Checked truncation toward zero: Success(n) when x is finite and inside the int range, Error for NaN, infinities and out-of-range magnitudes.",
         ["x" => "The float to truncate"],
-        "fn describe(x) = match floatToInt(x) {\n    Success { value } => toString(value)\n    Error { message } => message\n}\nprint(\"${describe(-2.9)}\\n${describe(sqrt(-1.0))}\")",
+        "fn describe(x) = match floatToInt(x) {\n    Success { value } => toString(value)\n    Error { message: error } => error\n}\nprint(\"${describe(-2.9)}\\n${describe(sqrt(-1.0))}\")",
     ),
     builtin_doc!(
         "bitAnd",
@@ -445,27 +445,27 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "checkedAdd",
-        "Named overflow-checked integer addition, returning Result<int, string>.",
+        "Named overflow-checked integer addition, returning Result<int, ArithFault>.",
         ["a" => "The first addend", "b" => "The second addend"],
         "let t = checkedAdd(9223372036854775807, 1) ?: 0  // 0: overflow reported",
     ),
     builtin_doc!(
         "checkedSub",
-        "Named overflow-checked integer subtraction, returning Result<int, string>.",
+        "Named overflow-checked integer subtraction, returning Result<int, ArithFault>.",
         ["a" => "The minuend", "b" => "The subtrahend"],
         "let d = checkedSub(10, 4) ?: 0  // 6",
     ),
     builtin_doc!(
         "checkedMul",
-        "Named overflow-checked integer multiplication, returning Result<int, string>.",
+        "Named overflow-checked integer multiplication, returning Result<int, ArithFault>.",
         ["a" => "The first factor", "b" => "The second factor"],
         "let p = checkedMul(6, 7) ?: 0  // 42",
     ),
     builtin_doc!(
         "random",
-        "A cryptographically-secure uniform random non-negative integer (0 .. 2^63-1), drawn fresh from the OS entropy source. Unseeded and unpredictable.",
+        "A cryptographically-secure uniform random non-negative integer (0 .. 2^63-1), drawn fresh from the OS entropy source. Unseeded and unpredictable. Returns Result<int, string>: Error when the entropy source fails, never a predictable value.",
         [],
-        "let big = random()  // e.g. 7240982340198",
+        "let big = random() ?: 0  // e.g. 7240982340198",
     ),
     builtin_doc!(
         "randomBelow",
@@ -475,7 +475,7 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "secureRandomBytes",
-        "Draws `n` bytes (0 to 65536) from the OS entropy source as a `List<int>` of 0 to 255, for keys, nonces and login state. Returns `Result<List<int>, string>`; a count outside the range is an `Error`.",
+        "Draws `n` bytes (0 to 65536) from the OS entropy source as a `List<int>` of 0 to 255, for keys, nonces and login state. Returns `Result<List<int>, string>`; a count outside the range is a `Error`.",
         ["n" => "How many bytes to draw, 0 to 65536"],
         "let nonce = secureRandomBytes(16) ?: []",
     ),

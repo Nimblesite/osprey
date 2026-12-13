@@ -10,33 +10,27 @@ effect Rescue {
 
 let RESCUED_DEFAULT = 100
 
+fn faultLabel(error) = match error.kind {
+    Overflow => "integer overflow"
+    DivideByZero => "division by zero"
+    RemainderByZero => "remainder by zero"
+}
+
 /// Bridge arithmetic requests to the application's existing Rescue capability.
-fn arithmeticRescue(work) = {
-    handle Arith {
-        overflow _ _ _ _ => perform Rescue.onErr("integer overflow")
-        remainderByZero _ => perform Rescue.onErr("division by zero")
-    }
-    work()
+fn arithmeticRescue(work) = match try work() {
+    Success { value } => value
+    Error { message: error } => perform Rescue.onErr(faultLabel(error))
 }
 fn divRescue(a, b) = arithmeticRescue(fn() => intDiv(a, b))
 fn modRescue(a, b) = arithmeticRescue(fn() => a % b)
 
-fn integerDefault(value, work) = {
-    handle Arith { remainderByZero _ => value }
-    work()
-}
-fn floatDefault(work) = {
-    handle Arith { divideByZero op lhs => {
-        checkAll("float fault payload", [op == "/", lhs == 10.0])
-        -1.0
-    } }
-    work()
-}
+fn integerDefault(value, work) = try work() ?: value
+fn floatDefault(work) = try work() ?: -1.0
 
-/// checkedAdd is overflow-checked: MAX_INT + 1 => Error(integer overflow).
-fn addRescue(a, b) = match checkedAdd(a: a, b: b) {
+/// checkedAdd is overflow-checked: MAX_INT + 1 => Error({ kind: Overflow }).
+fn addRescue(a, b) = match checkedAdd(a, b) {
     Success { value } => value
-    Error { message } => perform Rescue.onErr(message)
+    Error { message: error } => perform Rescue.onErr(faultLabel(error))
 }
 
 /// The cell at `index` of the list stored under `key`, or the 99/0 fallbacks.
@@ -77,16 +71,19 @@ print("=== Result -> effect rescue pipeline ===")
 /// [EFFECTS-HANDLER-STATE] The handler owns its rescue count; each arm value is
 /// substituted at the perform site because this region contains no `resume`.
 mut rescues = 0
-let total = exactArithmetic(fn() => {
-    handle Rescue {
-        onErr message => {
-            rescues = rescues + 1 
-            print("  RESCUE #${toString(rescues)}: original error \"${message}\" -> using ${toString(RESCUED_DEFAULT)}")
-            RESCUED_DEFAULT
+let total = {
+    let tried = try {
+        handle Rescue {
+            onErr message => {
+                rescues = rescues + 1 
+                print("  RESCUE #${toString(rescues)}: original error \"${message}\" -> using ${toString(RESCUED_DEFAULT)}")
+                RESCUED_DEFAULT
+            }
         }
+        pipeline()
     }
-    pipeline()
-})
+    tried ?: 0
+}
 
 print("rescued ${toString(rescues)} failing step(s); healthy + rescued total = ${toString(total)}")
 
@@ -104,11 +101,11 @@ fn resultAndEffectsCase() = {
     let policyMatrix = [hundreds, sevens, negatives]
     let policyMap = { "hundred": hundreds, "seven": sevens, "negative": negatives }
     let grownMap = mapSet(policyMap, "zero", recoveredValues(0))
-    let bareSuccess = match checkedSub(2, 1) { Success { value } => value Error => 0 }
-    let bareError = match checkedAdd(9223372036854775807, 1) { Success => 7 Error => 9 }
+    let bareSuccess = match checkedSub(2, 1) { Success { value } => value Error { message: _ } => 0 }
+    let bareError = match checkedAdd(9223372036854775807, 1) { Success => 7 Error { message: _ } => 9 }
     let boundResult = match checkedSub(2, 1) {
-        Error => 0
-        whole => match whole { Success { value } => value Error => 0 }
+        Error { message: _ } => 0
+        whole => match whole { Success { value } => value Error { message: _ } => 0 }
     }
 
     checkAll("Result and effect pipeline state", [
@@ -117,7 +114,7 @@ fn resultAndEffectsCase() = {
             answersHold(fn(work) => integerDefault(-1, work), [fn() => intDiv(20, 4), fn() => intDiv(20, 0), fn() => 17 % 5, fn() => 17 % 0], [5, ((0 - 1) ), 2, ((0 - 1) )]),
             (checkedAdd(100, 23) ?: 0) == 123,
             (checkedAdd(9223372036854775807, 1) ?: 77) == 77,
-            answersHold(fn(shown) => shown, [toString(intDiv(20, 4)), toString(integerDefault(-1, fn() => intDiv(20, 0))), toString(checkedAdd(9223372036854775807, 1))], ["5", "-1", "Error(integer overflow)"])
+            answersHold(fn(shown) => shown, [toString(intDiv(20, 4)), toString(integerDefault(-1, fn() => intDiv(20, 0))), toString(checkedAdd(9223372036854775807, 1))], ["5", "-1", "Error({ kind: Overflow })"])
     ])
 
     checkAll("each Rescue policy replaces only failing collection elements", [
@@ -140,4 +137,4 @@ fn resultAndEffectsCase() = {
     ])
 }
 
-test("fallible arithmetic is recovered without masking healthy results", exactly(resultAndEffectsCase))
+testTrying("fallible arithmetic is recovered without masking healthy results", resultAndEffectsCase)

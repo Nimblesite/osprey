@@ -16,13 +16,16 @@
 #include <stdint.h>
 #include <pthread.h>
 
+#include "abort_ctx.h"
 #include "collection_runtime.h"
 #include "effects_runtime.h"
 #include "memory_hooks.h"
+#include "memory_refused.h"
 #include "osprey_thread.h"
 #include "profiler_runtime.h"
 #include "effects_scanned.h"
 #include "memory_parked_wait.h"
+#include "effects_coro_mailbox.h"
 
 #include <setjmp.h>
 
@@ -30,34 +33,6 @@
 static void baton_wait(pthread_cond_t *cond, pthread_mutex_t *lock) {
     (void)osp_parked_wait(cond, lock, NULL);
 }
-
-// The payload of one in-flight `perform`, allocated per suspension and sized by
-// the operation's REAL arity.
-//
-// This replaced a fixed `int64_t args[16]`, which kept the caller's declared
-// arg_count but copied only sixteen words and answered every later index with
-// zero. A seventeen-argument operation therefore made its policy decision from
-// a fabricated 0 and the process exited successfully — silent data corruption
-// with no diagnostic (#182).
-//
-// `kinds[i]` records whether `words[i]` is a managed pointer this mailbox OWNS
-// or a bare scalar. The performer transfers its +1 at suspend and retiring the
-// mailbox releases exactly the managed slots, so an operand cannot outlive the
-// perform that sent it (a dangling read after `resume` returns) nor survive it
-// (a leak, #185). Implements [EFFECTS-OPERATION-MAILBOX].
-typedef struct OpMailbox {
-    int64_t op_id;
-    int64_t *words;
-    uint8_t *kinds;
-    int64_t count;
-    struct OpMailbox *held_next; // the next older mailbox this thread holds
-} OpMailbox;
-
-// The mailboxes this thread's dispatchers have taken and not yet retired,
-// newest first. An arm that performs into an outer region, as a rethrow or a
-// `finally` does, never returns to its dispatcher when that region abandons,
-// so the thread's exit retires them instead (#470). [EFFECTS-OPERATION-MAILBOX]
-static __thread OpMailbox *held_mail = NULL;
 
 typedef struct OspreyCoro {
     pthread_mutex_t lock;
@@ -76,9 +51,15 @@ typedef struct OspreyCoro {
     bool in_flight;
     // The current suspension's payload, owned until a dispatcher takes it.
     OpMailbox *mail;
+    const void *resume_owner;
     int64_t resume_value;
     int64_t result;
     void *region_env;
+    // Host thread's evidence-passing abort context, so `abandon_body` preserves
+    // an in-flight outer abort across cleanup and forwards any new abort back
+    // to the host thread instead of swallowing it on `pthread_exit`
+    // [EFFECTS-FINALLY-TOTAL].
+    OspAbortCtx *abort_ctx;
 } OspreyCoro;
 
 typedef struct CoroStartArgs {
@@ -86,84 +67,67 @@ typedef struct CoroStartArgs {
     int64_t (*body)(void *);
     void *body_env;
     HandlerSnapshot *snapshot;
+    const void *logical_owner;
 } CoroStartArgs;
 
-static void abandon_body(void);
-void __osprey_coro_free(void *raw);
+typedef struct {
+    OspAbortCtx *ctx;
+    uint64_t target;
+    int64_t op;
+    int64_t payload;
+    OspAbortDropFn drop_fn;
+} SavedAbort;
 
+static __thread OspAbortCtx *g_coro_abort_ctx = NULL;
+static __thread SavedAbort g_abandon_saved = {NULL, 0, 0, 0, NULL};
+
+static void abandon_body(void);
+
+// Hide a pending outer abort while finalizers run during abandonment, so
+// local `try` or helpers inside `finally` see a clean context (`target == 0`).
+static void abandon_save_pending(void) {
+    OspAbortCtx *ctx = g_coro_abort_ctx;
+    if (ctx != NULL && ctx->target != OSP_ABORT_NONE &&
+        g_abandon_saved.target == OSP_ABORT_NONE) {
+        g_abandon_saved.ctx = ctx;
+        g_abandon_saved.target = ctx->target;
+        g_abandon_saved.op = ctx->op;
+        g_abandon_saved.payload = ctx->payload;
+        g_abandon_saved.drop_fn = ctx->drop_fn;
+        ctx->target = OSP_ABORT_NONE;
+        ctx->drop_fn = NULL;
+    }
+}
+
+// Restore the saved outer abort if cleanup completed normally; if cleanup
+// raised a new abort, release the superseded outer payload and keep the new
+// abort in `ctx` so the host thread observes it after join.
+static void abandon_restore_saved(void) {
+    SavedAbort saved = g_abandon_saved;
+    g_abandon_saved = (SavedAbort){NULL, 0, 0, 0, NULL};
+    if (saved.ctx == NULL || saved.target == OSP_ABORT_NONE) {
+        return;
+    }
+    if (saved.ctx->target == OSP_ABORT_NONE) {
+        saved.ctx->target = saved.target;
+        saved.ctx->op = saved.op;
+        saved.ctx->payload = saved.payload;
+        saved.ctx->drop_fn = saved.drop_fn;
+    } else if (saved.drop_fn != NULL) {
+        saved.drop_fn((void *)(uintptr_t)saved.payload);
+    }
+}
+
+// A body that ended abandoned takes this thread down with it. The region's
+// guard finalizer, registered before the body started, frees `coro` during the
+// unwind; freeing it here as well was a double free whenever an outer handler
+// dropped a continuation an inner arm had resumed. [MULTI-COST-ABORT]
 static void finish_wait(OspreyCoro *coro) {
     bool abandoned = coro->abandoned && coro->done;
     pthread_mutex_unlock(&coro->lock);
     if (abandoned) {
-        pthread_cleanup_push(__osprey_coro_free, coro);
         abandon_body();
-        pthread_cleanup_pop(1);
     }
-}
-
-static void *checked_malloc(size_t size, const char *what) {
-    void *p = malloc(size);
-    if (p == NULL) {
-        fprintf(stderr, "FATAL: Failed to allocate %s\n", what);
-        abort();
-    }
-    return p;
-}
-
-// Take over the performer's +1 on every managed slot. `args`/`kinds` are the
-// performer's stack arrays, valid only for this call, so the words are copied.
-static OpMailbox *mailbox_new(int64_t op_id, const int64_t *args, const uint8_t *kinds,
-                              int64_t count) {
-    OpMailbox *mail = (OpMailbox *)checked_malloc(sizeof(OpMailbox), "effect operation mailbox");
-    mail->op_id = op_id;
-    mail->count = count > 0 ? count : 0;
-    mail->words = NULL;
-    mail->kinds = NULL;
-    mail->held_next = NULL;
-    if (mail->count == 0) {
-        return mail;
-    }
-    // A positive arity with no argument array can only come from a codegen bug,
-    // and inventing zeros for it is the exact silent corruption this mailbox
-    // exists to end. [EFFECTS-OPERATION-MAILBOX]
-    if (args == NULL || kinds == NULL) {
-        fprintf(stderr, "FATAL: effect operation %lld declares %lld arguments but sent none\n",
-                (long long)op_id, (long long)count);
-        abort();
-    }
-    mail->words = (int64_t *)checked_malloc((size_t)mail->count * sizeof(int64_t),
-                                            "effect operation arguments");
-    mail->kinds = (uint8_t *)checked_malloc((size_t)mail->count, "effect operation argument kinds");
-    for (int64_t i = 0; i < mail->count; i++) {
-        mail->words[i] = args[i];
-        mail->kinds[i] = kinds[i];
-    }
-    return mail;
-}
-
-// Give back the +1 the performer transferred on every managed slot. The single
-// place that decodes the OSP_OP_ARG_* kinds, so a mailbox being retired and a
-// suspension that never built one cannot drift apart on which words are
-// pointers. [EFFECTS-OPERATION-MAILBOX]
-static void release_operands(const int64_t *words, const uint8_t *kinds, int64_t count) {
-    if (words == NULL || kinds == NULL) {
-        return;
-    }
-    for (int64_t i = 0; i < count; i++) {
-        if (kinds[i] == OSP_OP_ARG_MANAGED) {
-            osp_release((void *)(uintptr_t)words[i]);
-        }
-    }
-}
-
-static void mailbox_free(OpMailbox *mail) {
-    if (mail == NULL) {
-        return;
-    }
-    release_operands(mail->words, mail->kinds, mail->count);
-    free(mail->words);
-    free(mail->kinds);
-    free(mail);
 }
 
 void *__osprey_coro_new(void *env) {
@@ -178,15 +142,27 @@ void *__osprey_coro_new(void *env) {
     coro->abort = false;
     coro->in_flight = false;
     coro->mail = NULL;
+    coro->resume_owner = NULL;
     coro->resume_value = 0;
     coro->result = 0;
     coro->region_env = env;
+    coro->abort_ctx = NULL;
     return coro;
+}
+
+void __osprey_coro_set_abort_ctx(void *raw, void *ctx) {
+    OspreyCoro *coro = (OspreyCoro *)raw;
+    if (coro != NULL) {
+        coro->abort_ctx = (OspAbortCtx *)ctx;
+    }
 }
 
 static void coro_thread_cleanup(void *raw) {
     CoroStartArgs *args = raw;
+    abandon_restore_saved();
+    g_coro_abort_ctx = NULL;
     __osprey_handler_stack_cleanup();
+    __osprey_handler_snapshot_free(args->snapshot);
     // Before `done` wakes the host: an exiting stack must never block a collection.
     osp_mem_baton_thread_exit();
     osp_prof_thread_unregister();
@@ -204,6 +180,8 @@ static void *__osprey_coro_thread(void *raw) {
     CoroStartArgs *args = (CoroStartArgs *)raw;
     OspreyCoro *coro = args->coro;
     int64_t result;
+    g_coro_abort_ctx = coro->abort_ctx;
+    (void)osp_effect_turn_swap(args->logical_owner);
     // Abandonment exits from inside suspend, bypassing the normal body return.
     // Release its saved handler tails and startup state on both exit paths.
     pthread_cleanup_push(coro_thread_cleanup, args);
@@ -229,7 +207,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     OspreyCoro *coro = (OspreyCoro *)raw;
     if (coro == NULL || body == NULL) {
         fprintf(stderr, "FATAL: Invalid effect continuation start\n");
-        abort();
+        osp_invariant_stop();
     }
     CoroStartArgs *args =
         (CoroStartArgs *)checked_malloc(sizeof(CoroStartArgs), "effect continuation start args");
@@ -237,6 +215,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     args->body = body;
     args->body_env = body_env;
     args->snapshot = snapshot;
+    args->logical_owner = osp_effect_turn_current();
 
     // The body thread allocates and releases on the shared value heap while the
     // host thread runs handler arms on it, so the memory backend must leave its
@@ -247,9 +226,10 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     osp_mem_baton_prepare();
 
     if (osp_thread_start(&coro->thread, __osprey_coro_thread, args, false) != 0) {
+        __osprey_handler_snapshot_free(args->snapshot);
         free(args);
         fprintf(stderr, "FATAL: Failed to start effect continuation thread\n");
-        abort();
+        osp_memory_refusal_stop();
     }
     pthread_mutex_lock(&coro->lock);
     coro->started = true;
@@ -259,24 +239,18 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     finish_wait(coro);
 }
 
-// Every mailbox this thread holds, retired as its dispatchers would have.
-static void held_mail_retire_all(void) {
-    while (held_mail != NULL) {
-        OpMailbox *mail = held_mail;
-        held_mail = mail->held_next;
-        mailbox_free(mail);
-    }
-}
-
 // The dropped continuation still owns its activations: finalize them inner to
-// outer on this body thread, then end it. A finalizer that performs into the
-// aborting region re-enters here and continues with the ones still pending.
-// Implements [MULTI-COST-ABORT] and [EFFECTS-FINALIZATION].
+// outer on this body thread, then end it. Any outer abort in flight is hidden
+// during cleanup and restored afterwards, and any new abort raised during
+// cleanup stays live in `ctx` for the host thread after join.
+// Implements [MULTI-COST-ABORT], [EFFECTS-FINALIZATION], [EFFECTS-FINALLY-TOTAL].
 static void abandon_body(void) {
+    abandon_save_pending();
     __osprey_finalizer_unwind();
     __osprey_owner_frames_unwind();
     held_mail_retire_all();
-    osprey_list_builders_discard();
+    abandon_restore_saved();
+    __osprey_handler_stack_cleanup();
     pthread_exit(NULL);
 }
 
@@ -324,6 +298,8 @@ int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, con
         abandon_body();
     }
     int64_t resume_value = coro->resume_value;
+    if (coro->resume_owner != NULL) (void)osp_effect_turn_swap(coro->resume_owner);
+    coro->resume_owner = NULL;
     coro->in_flight = false;
     pthread_cond_broadcast(&coro->cond);
     pthread_mutex_unlock(&coro->lock);
@@ -344,8 +320,7 @@ void *__osprey_coro_take_args(void *raw) {
     coro->mail = NULL;
     pthread_mutex_unlock(&coro->lock);
     if (mail != NULL) {
-        mail->held_next = held_mail;
-        held_mail = mail;
+        hold_mailbox(mail);
     }
     return mail;
 }
@@ -356,7 +331,7 @@ int64_t __osprey_coro_mail_op(void *raw) {
     // value to return. [EFFECTS-OPERATION-MAILBOX]
     if (raw == NULL) {
         fprintf(stderr, "FATAL: effect dispatch with no operation mailbox\n");
-        abort();
+        osp_invariant_stop();
     }
     return ((OpMailbox *)raw)->op_id;
 }
@@ -370,9 +345,14 @@ int64_t __osprey_coro_mail_arg(void *raw, int64_t index) {
     if (mail == NULL || index < 0 || index >= mail->count) {
         fprintf(stderr, "FATAL: effect operation argument %lld is outside the %lld sent\n",
                 (long long)index, (long long)(mail == NULL ? 0 : mail->count));
-        abort();
+        osp_invariant_stop();
     }
     return mail->words[index];
+}
+
+int __osprey_coro_mail_turn_enter(void *raw, OspTurnBudget remaining) {
+    OpMailbox *mail = raw;
+    return osp_effect_turn_enter(&mail->turn, remaining);
 }
 
 // Retire a mailbox a dispatcher took, dropping it from this thread's holdings.
@@ -405,8 +385,10 @@ int64_t __osprey_coro_resume(void *raw, int64_t value) {
         fprintf(stderr,
                 "fatal: continuation already resumed "
                 "(multi-shot resume is not supported)\n");
-        exit(1);
+        osp_invariant_stop();
     }
+    // The driver waits here while the body runs under the same logical turn.
+    coro->resume_owner = osp_effect_turn_current();
     coro->resume_value = value;
     coro->suspended = false;
     pthread_cond_broadcast(&coro->cond);

@@ -263,17 +263,11 @@ pub(crate) fn managed_flag(v: &Value) -> &'static str {
     }
 }
 
-/// [`boxed_arg`] for an element/key the container will STORE, paired with its
-/// [`managed_flag`]. Insertion TRANSFERS the reference, so dup managed values
-/// here — before the pointer is erased into the `i64` element ABI and the
-/// region drop can reclaim them [GC-ARC-PERCEUS].
-fn stored_boxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<(Value, &'static str)> {
-    let v = unboxed_arg(cg, args, i)?;
-    stored_element(cg, v)
-}
-
-/// [`stored_boxed_arg`] for an element already lowered — the insert path reads
-/// the element's type before it is erased into the `i64` ABI.
+/// An element/key the container will STORE, paired with its [`managed_flag`].
+/// Insertion TRANSFERS the reference, so dup managed values here — before the
+/// pointer is erased into the `i64` element ABI and the region drop can reclaim
+/// them [GC-ARC-PERCEUS]. Callers must lower every sibling argument BEFORE
+/// calling this so an abort in a later argument still drops earlier ones.
 fn stored_element(cg: &mut Codegen, v: Value) -> Result<(Value, &'static str)> {
     if v.result_inner.is_some() {
         return Err(CodegenError::unsupported(
@@ -333,23 +327,38 @@ fn list_drop(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     ))
 }
 
+/// Element tag a list handle records: the checker's annotation on the receiver
+/// first (resolving aliases), else the element tag on its owner handle.
+fn list_elem_tag(cg: &Codegen, h: &Value) -> Option<String> {
+    crate::types::elem_tag(&cg.prog, h.element_type(osprey_types::names::LIST).as_ref())
+        .or_else(|| tagged_elem(h))
+}
+
 /// Call `cname`, which returns a new list derived from `h` (+1), handing it
 /// `h` as its source version.
 fn derive_list(cg: &mut Codegen, h: &Value, cname: &str, sig: &str, operands: &[&str]) -> Value {
     let source = versions::take_source(cg, h.clone());
     let r = cg.call("i8*", cname, sig, operands);
     versions::release_source(cg, &source);
-    derived_list(cg, r, tagged_elem(h).as_deref())
+    derived_list(cg, r, list_elem_tag(cg, h).as_deref())
 }
 
 /// `f(handle, element, elem_managed) -> handle` — `listAppend` / `listPrepend`.
 /// The element is STORED, so it is dup'd and the new list records its kind.
 /// The element's own type tags the result, so `listAppend(List(), 1.5)` yields
-/// a `List<float>` that reads back as one.
+/// a `List<float>` that reads back as one. When the target list holds `any`
+/// elements, concrete values are boxed into an `AnyBox` before storage
+/// ([TYPE-ANY], #547).
 fn list_insert(cg: &mut Codegen, op: &str, args: &[Expr]) -> Result<Value> {
     let h = handle_arg(cg, args, 0)?;
     let x = unboxed_arg(cg, args, 1)?;
-    let elem = tagged_elem(&h).or_else(|| crate::llty::elem_spelling(&x));
+    let elem = list_elem_tag(cg, &h).or_else(|| crate::llty::elem_spelling(&x));
+    let x = if elem.as_deref() == Some(crate::llty::ANY_TAG_SPELLING) {
+        coerce_to(cg, x, LType::Any)?
+    } else {
+        let sized = elem.as_deref().and_then(crate::llty::sized_of_spelling);
+        crate::conv::fit_literal(cg, x, sized)?
+    };
     let (x, managed) = stored_element(cg, x)?;
     let operands = [h.operand.as_str(), x.operand.as_str(), managed];
     let Some(source) = versions::give(cg, &h) else {
@@ -395,7 +404,11 @@ fn list_concat(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 /// Emit `osprey_list_concat` on two already-evaluated list handles. Both hold
 /// the same element type, so either operand's tag types the result.
 pub(crate) fn concat_handles(cg: &mut Codegen, a: &Value, b: &Value) -> Value {
-    let owner = list_owner(tagged_elem(a).or_else(|| tagged_elem(b)).as_deref());
+    let owner = list_owner(
+        list_elem_tag(cg, a)
+            .or_else(|| list_elem_tag(cg, b))
+            .as_deref(),
+    );
     combine_handles(cg, a, b, "osprey_list_concat", &owner)
 }
 
@@ -499,9 +512,14 @@ fn element_equals(cg: &mut Codegen, elem: &str, needle: &Value, boxed: &str) -> 
 }
 
 /// Start a runtime list builder with a literal or inherited element flag.
-/// Use `"0"` when the first push will supply the element kind.
+/// Use `"0"` when the first push will supply the element kind. Owned in the
+/// enclosing ARC frame so aborting before [`list_builder_seal`] releases the
+/// builder, its trie nodes, and its pushed elements without touching any outer
+/// live builder [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
 pub(crate) fn list_builder_new_of(cg: &mut Codegen, managed: &str) -> String {
-    cg.call("i8*", "osprey_list_builder_new_of", "i32", &[managed])
+    let bld = cg.call("i8*", "osprey_list_builder_new_of", "i32", &[managed]);
+    crate::arc::own(cg, &Value::new(bld.clone(), LType::Ptr));
+    bld
 }
 
 /// Push an element the builder TAKES OVER (the caller already dup'd it),
@@ -526,6 +544,7 @@ pub(crate) fn list_builder_push_borrowed(cg: &mut Codegen, bld: &str, elem: &str
 }
 
 pub(crate) fn list_builder_seal(cg: &mut Codegen, bld: &str) -> Value {
+    crate::arc::detach_entry(cg, bld);
     let v = Value::handle(
         cg.call("i8*", "osprey_list_builder_seal", "i8*", &[bld]),
         LIST_OWNER,

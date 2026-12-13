@@ -152,11 +152,16 @@ async function expectNavigationFits(links) {
   expect(overflowing, "navigation text must fit inside each link's target").toEqual([]);
 }
 
-for (const width of [1280, 1440, 1920]) {
-  test(`benchmark columns fit desktop landscape at ${width}px`, async ({ page }) => {
+for (const width of [1200, 1280, 1440, 1680, 1920]) {
+  test(`benchmark columns fit beside the documentation sidebar at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/benchmarks/");
     await page.evaluate(() => document.fonts.ready);
+    const sidebar = page.locator(".docs-nav-desktop");
+    const current = sidebar.getByRole("link", { name: "Benchmarks", exact: true });
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await expect(current).toBeInViewport({ ratio: 1 });
+    const rail = await sidebar.boundingBox();
     const prose = page.locator(".prose > :is(h1, h2, h3, p, ul, ol, pre)");
     const centers = await prose.evaluateAll(proseOffsets);
     expect(Math.max(...centers), "benchmark prose must be centered in the viewport").toBeLessThanOrEqual(2);
@@ -180,6 +185,9 @@ for (const width of [1280, 1440, 1920]) {
       expect(Math.abs(left - right), "compact tables are centred").toBeLessThanOrEqual(2);
     }
     const cpu = tables.nth(1);
+    await cpu.scrollIntoViewIfNeeded();
+    await expect(current).toBeInViewport({ ratio: 1 });
+    expect((await cpu.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
     expect(await cpu.evaluate((table) => table.clientWidth / table.closest("article").clientWidth)).toBeGreaterThan(0.95);
     await expect(cpu.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
     await expect(cpu.locator("td.col-osprey").first()).toHaveAttribute("title", /mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
@@ -191,13 +199,17 @@ for (const width of [1280, 1440, 1920]) {
     const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
     await expect(runs.locator("tbody tr")).toHaveCount(Object.keys(recorded.runs).length);
     await expect(runs).toContainText("Apple M4 Max");
-    const overflow = await tables.evaluateAll((elements) => elements.map((element) => Math.max(0, element.scrollWidth - element.clientWidth)));
+    const overflow = await tables.evaluateAll(elements => elements.map(table => Math.max(
+      0, table.scrollWidth - table.clientWidth, table.parentElement.scrollWidth - table.parentElement.clientWidth,
+    )));
     expect(overflow, "every benchmark column must fit without horizontal scrolling").toEqual([0, 0, 0, 0, 0]);
     for (const table of await tables.all()) {
       const bounds = await table.locator("th:last-child").boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
     }
+    await sidebar.getByRole("link", { name: "Releases", exact: true }).click();
+    await expect(page).toHaveURL(/\/docs\/releases\/$/);
   });
 }
 
@@ -230,10 +242,20 @@ test.describe("mobile interactions", () => {
       await page.goto("/docs/");
       if (viewport.font) await page.addStyleTag({ content: `:root { --font-sans: ${viewport.font}; }` });
       await page.locator("#mobile-menu-toggle").click();
+      await page.locator("#site-navigation").evaluate(el => Promise.all(el.getAnimations().map(a => a.finished)));
       const controls = page.locator("#site-navigation > li > a");
-      // Docs, Playground, Blog, GitHub.
-      await expect(controls).toHaveCount(4);
+      await expect(controls).toHaveText(["Docs", "Playground", "Blog", "GitHub"]);
       await expectNavigationFits(controls);
+      const rows = await controls.evaluateAll(links => links.map(link => ({
+        ...link.getBoundingClientRect().toJSON(), icon: link.querySelector("svg").getBoundingClientRect().x,
+      })));
+      rows.forEach((row, i) => {
+        expect(row.icon).toBe(rows[0].icon);
+        expect(row.icon - row.left).toBeLessThan(24);
+        expect(row.width).toBeGreaterThan(viewport.width * 0.8);
+        expect(row.height).toBeGreaterThanOrEqual(48);
+        if (i) expect(row.top).toBeGreaterThanOrEqual(rows[i - 1].bottom);
+      });
       await expectNavigationFits(page.locator(".nav-cta"));
     });
   }
@@ -248,11 +270,11 @@ test.describe("mobile interactions", () => {
     expect(widths.btn).toBeGreaterThan(widths.actions * 0.9);
   });
 
-  test("the one side panel is a sticky menu on mobile", async ({ page }) => {
+  test("the article outline is a sticky menu on mobile", async ({ page }) => {
     for (const url of ["/spec/0001-introduction/", "/docs/effects/", "/blog/2026-10-05-effect-handlers-you-can-call/"]) {
       await page.goto(url);
       await expect(page.locator(".docs-nav-desktop")).toBeHidden();
-      const menu = page.locator(".docs-nav-mobile");
+      const menu = page.locator(".prose-outline");
       await page.evaluate(() => window.scrollTo(0, 2000));
       const summary = menu.locator(":scope > summary");
       await expect(summary).toBeInViewport();
@@ -332,6 +354,50 @@ test("reactive signals is in the Language section and its ML example is highligh
   await expect(code).toHaveCount(1);
   await expect(code.locator(".token.keyword").first()).toBeAttached();
   expect(await paintedColours(code.locator(".token"))).toBeGreaterThan(1);
+});
+
+test("resumptions guide is in Language nav, renders diagram, omits deferred multishot, and runs all examples", async ({ page }, testInfo) => {
+  const { executeExample } = require("./helpers");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/resumptions/");
+  const section = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Language" });
+  await expect(section.getByRole("link", { name: "Resumptions", exact: true })).toHaveClass(/active/);
+  await expect(page.locator("figure.diagram svg")).toHaveCount(1);
+  const mlCode = page.locator('pre[data-flavor="ml"] code').filter({ hasText: "chargeOrder orderId" });
+  await expect(mlCode).toHaveCount(1);
+  await expect(mlCode.locator(".token.keyword").first()).toBeAttached();
+  expect(await paintedColours(mlCode.locator(".token"))).toBeGreaterThan(1);
+  const text = (await page.locator("article").innerText()).toLowerCase();
+  expect(text).not.toContain("control many");
+  expect(text).not.toContain("replayable");
+  expect(text).not.toContain("multi-shot");
+  const txOsp = await page.locator("pre > code.language-osprey", { hasText: "fn chargeOrder" }).textContent();
+  const txMl = await page.locator("pre > code.language-osprey-ml", { hasText: "chargeOrder orderId" }).textContent();
+  const authOsp = await page.locator("pre > code.language-osprey", { hasText: "fn deleteAccount" }).textContent();
+  const authMl = await page.locator("pre > code.language-osprey-ml", { hasText: "deleteAccount target" }).textContent();
+  const txExpected = "open ord-7\ndebited ord-7\ncommit ord-7\ncharged ord-7 | blocked ord-8: maintenance mode\n";
+  const authExpected = "deleted acct-42 by ada | denied: requires admin\n";
+  expect(await executeExample(txOsp, testInfo.outputPath("resumptions/tx.osp"))).toBe(txExpected);
+  expect(await executeExample(txMl, testInfo.outputPath("resumptions/tx.ospml"))).toBe(txExpected);
+  expect(await executeExample(authOsp, testInfo.outputPath("resumptions/auth.osp"))).toBe(authExpected);
+  expect(await executeExample(authMl, testInfo.outputPath("resumptions/auth.ospml"))).toBe(authExpected);
+});
+
+test("error handling guide is plain English (no algebraic-effects jargon), in Language nav, and runs its pipeline examples", async ({ page }, testInfo) => {
+  const { executeExample } = require("./helpers");
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto("/docs/error-handling/");
+  const section = page.locator(".docs-nav-desktop .docs-nav-section", { hasText: "Language" });
+  await expect(section.getByRole("link", { name: "Error handling", exact: true })).toHaveClass(/active/);
+  const text = (await page.locator("article").innerText()).toLowerCase();
+  expect(text).not.toContain("algebraic effect");
+  expect(text).toContain("try");
+  expect(text).toContain("finally");
+  const osp = await page.locator("pre > code.language-osprey", { hasText: "fn charge(" }).textContent();
+  const ml = await page.locator("pre > code.language-osprey-ml", { hasText: "charge (id, amount)" }).textContent();
+  const expected = "charged Ada 120\ndeclined: Bob needs 120, has 50\nfallback\n";
+  expect(await executeExample(osp, testInfo.outputPath("error-handling/charge.osp"))).toBe(expected);
+  expect(await executeExample(ml, testInfo.outputPath("error-handling/charge.ospml"))).toBe(expected);
 });
 
 for (const viewport of [{ width: 320, height: 568 }, { width: 768, height: 320 }]) {
@@ -499,7 +565,7 @@ test("Testing guide shows the example suite's real passing, failing, filtered an
   const filtered = run(path.join(example, "tests"), "--filter", "a declined card says why");
   expect(tap(filtered.stdout)).toBe("ok 1 - a declined card says why\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n# suites: 1 passed, 0 failed");
   const coverage = run(path.join(example, "tests"), "--coverage").stdout;
-  for (const row of ["100.0% (5/5 lines)", "84.6% (11/13 lines)", "# coverage total: 88.9% (16/18 lines)"]) {
+  for (const row of ["100.0% (5/5 lines)", "85.7% (12/14 lines)", "# coverage total: 89.5% (17/19 lines)"]) {
     expect(coverage, row).toContain(row);
     await expect(page.locator(".prose")).toContainText(row);
   }

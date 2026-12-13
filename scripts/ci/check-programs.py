@@ -16,9 +16,12 @@ Left out, each checked elsewhere: failscompilation/ (must be rejected: the
 book's .expectederror goldens and osprey-cli's examples_compile), and the
 registry data (sample-registry/, e2e/consumer/, fixtures/manifests/), which
 resolves only through a registry and is built by osprey-packages' _test_registry, and the
-errors prelude unit, which declares the built-in IndexOutOfBounds no program may
-redeclare and is checked attached to every program that reads a list
-([BUILTIN-LIST-GET]). Only tracked files are programs: the split repositories run this over their own
+prelude error/fault units (errors.osp, arith_fault.osp), which declare the built-in
+IndexOutOfBounds, ArithKind, and ArithFault types no program may redeclare and are checked
+attached to every program that uses them ([BUILTIN-LIST-GET], [ARITH-EFFECT]), and the error-model
+evidence (src/toolchain/benchmarks/proof/error-model/): its probes must build or be rejected as each one's
+[PROBE-EXPECT] line says (run_probes.sh, make _check_error_model_probes), and compare/ and
+differential/ are the released-compiler baseline their own scripts build ([ERR-MODEL-SEVEN]). Only tracked files are programs: the split repositories run this over their own
 files in their CI ([REPO-SPLIT]). The editor hides the same set: keep `osprey.diagnostics.exclude`
 in .vscode/settings.json in step with EXCLUDED.
 Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
@@ -27,9 +30,21 @@ Run: OSPREY_BIN=<compiler> osprey scripts/ci/check-programs.py --run
 WORK = "target/check-programs"
 COMPILER = "\"${OSPREY_BIN:-target/release/osprey}\""
 NEWLINE = "\n"
-EXCLUDED = ["/failscompilation/", "/sample-registry/", "/e2e/consumer/", "/fixtures/manifests/", "/osprey-types/src/prelude/errors.osp"]
-# The Flutter port is outside this gate until it is finished (issue #504).
-FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",
+EXCLUDED = [
+    "/failscompilation/",
+    "/sample-registry/",
+    "/e2e/consumer/",
+    "/fixtures/manifests/",
+    "/osprey-types/src/prelude/errors.osp",
+    "/osprey-types/src/prelude/arith_fault.osp",
+    "/src/toolchain/benchmarks/proof/error-model/",
+]
+# CIRCUIT BREAKER (#561): these build from a split repository's sources, which CI no longer lays
+# until those repositories build with the new error model. Delete this list when #561 closes.
+DOWNSTREAM = ["/vscode-extension/test/fixtures/tally/"]
+# The Flutter port is outside this gate until it is finished (issue #504); @osprey/issue-graph runs
+# only on site deploys ([ISSUE-GRAPH-CI]).
+FLUTTER_PORT = ["/packages/issue_graph/", "/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",
                 "/packages/url_launcher_platform_interface/", "/packages/window_size/", "/packages/collection/",
                 "/packages/logging/", "/packages/meta/", "/packages/adaptive_breakpoints/",
                 "/packages/adaptive_navigation/", "/packages/plugin_platform_interface/", "/packages/test/",
@@ -53,33 +68,6 @@ class Kept:
 class Header:
     open: bool
     found: bool
-
-
-@effect
-class Fault:
-    """An arithmetic fault ends the check: its arm answers the whole run."""
-    @control
-    def halt(message: str) -> int: ...
-
-
-@handler(Fault)
-class halting:
-    def halt(fault):
-        return f"{fault}: the check stopped, 1 failed"
-
-
-@handler(Arith)
-class arithmetic:
-    def overflow(op, l, r, _):
-        return perform(Fault.halt(f"integer overflow: {l} {op} {r}"))
-
-    def divideByZero(op, l):
-        match perform(Fault.halt(f"division by zero: {l} {op} 0")):
-            case _:
-                return l
-
-    def remainderByZero(l):
-        return perform(Fault.halt(f"remainder by zero: {l} % 0"))
 
 
 def ignore(_handle, _kind, _text):
@@ -110,7 +98,7 @@ def launch(command):
     match spawnProcess(command, ignore):
         case Success(value=handle):
             return handle
-        case Error():
+        case Error:
             return -1
 
 
@@ -133,7 +121,7 @@ def job_script(kind, i, job):
     match writeFile(f"{WORK}/{kind}-{i}.sh", f"{job.command}\necho $? > {WORK}/{kind}-{i}.code\n"):
         case Success():
             return 0
-        case Error():
+        case Error:
             return 1
 
 
@@ -189,7 +177,7 @@ def under_any(directories, path):
 
 
 def excluded(path):
-    return foldList(listConcat(EXCLUDED, FLUTTER_PORT), False, lambda found, part: found or contains("/" + path, part))
+    return foldList(listConcat(listConcat(EXCLUDED, FLUTTER_PORT), DOWNSTREAM), False, lambda found, part: found or contains("/" + path, part))
 
 
 def marked(t):
@@ -260,9 +248,12 @@ def check_all(workers):
 
 
 def checked():
-    with halting:
-        with arithmetic:
-            return main_report()
+    """An arithmetic fault ends the check, and its Error answers the whole run ([ERR-RESULT])."""
+    match attempt(main_report):
+        case Success(value=report):
+            return report
+        case Error(message=_):
+            return "an arithmetic fault stopped the check, 1 failed"
 
 
 print(checked())

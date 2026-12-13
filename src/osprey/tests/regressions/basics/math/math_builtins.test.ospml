@@ -12,7 +12,7 @@ close (a, b) = abs (a - b) < 0.000000000001
 showFloatToInt x =
     match floatToInt x
         Success value => "Success(" + toString value + ")"
-        Error => "Error"
+        Error _ => "Error"
 
 (** One exact-family row: prints `<label>=<value>` and asserts the value it printed. *)
 exactRow (label, actual, expected) =

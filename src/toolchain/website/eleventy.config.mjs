@@ -14,7 +14,17 @@ import { renderToString as renderTypeDiagram } from "typediagram-core";
 // studio page — one grammar, one colour scheme for the language.
 import { ospreyGrammar } from "./src/js/osprey-grammar.mjs";
 import videos from "./lib/videos.mjs";
-import { renderNavigation } from "./lib/navigation.mjs";
+import {
+  decodeEntities,
+  enhancePageImages,
+  enrichBlogMetadata,
+  ensureRobotsPreview,
+  escapeXml,
+  figureShortcode,
+  stripTags,
+  writeImageSitemap,
+} from "./lib/images.mjs";
+import { currentDoc, navIcon, renderNavigation } from "./lib/navigation.mjs";
 import { versionAssets } from "./lib/asset-versions.mjs";
 
 const SITE_URL = "https://www.ospreylang.dev";
@@ -49,101 +59,12 @@ const ospreyMlGrammar = {
     { pattern: /(^[ \t]*)[a-zA-Z_][a-zA-Z0-9_]*(?=[ \t]+[\w"(\[])/m, lookbehind: true },
   ],
   keyword:
-    /\b(?:let|mut|match|type|effect|perform|handler|handle|static|control|abort|once|many|replayable|resume|return|in|extern|spawn|await|yield|if|else|import|module|true|false|where|Unit|Result|Option|Some|None|Ok|Err|Handler)\b/,
+    /\b(?:let|mut|match|type|effect|perform|handler|handle|static|control|abort|once|many|replayable|resume|return|use|try|finally|never|in|extern|spawn|await|yield|if|else|import|module|true|false|where|Unit|Result|Success|Error|Error|Option|Some|None|Ok|Err|Handler)\b/,
 };
 
 function ensureOsprey() {
   if (!Prism.languages.osprey) Prism.languages.osprey = ospreyGrammar;
   if (!Prism.languages["osprey-ml"]) Prism.languages["osprey-ml"] = ospreyMlGrammar;
-}
-
-// Recover the original source text from already-rendered markup. Every
-// transform below re-parses code the markdown pipeline has escaped (and
-// sometimes tokenised), so both steps live here once. `&amp;` MUST decode last
-// or `&amp;lt;` — a literal `&lt;` in the source — would decode twice into `<`.
-const stripTags = (html) => html.replace(/<\/?[^>]+(>|$)/g, "");
-const decodeEntities = (html) =>
-  html
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;/g, "'")
-    .replace(/&amp;/g, "&");
-
-const escapeRegex = (value) => value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-function replaceMeta(html, attribute, name, value) {
-  const pattern = new RegExp(
-    `<meta ${attribute}="${escapeRegex(name)}" content="[^"]*">`
-  );
-  return html.replace(pattern, `<meta ${attribute}="${name}" content="${value}">`);
-}
-
-function insertMetaAfter(html, attribute, anchor, name, value) {
-  if (html.includes(`${attribute}="${name}"`)) return replaceMeta(html, attribute, name, value);
-  const pattern = new RegExp(
-    `(<meta ${attribute}="${escapeRegex(anchor)}" content="[^"]*">)`
-  );
-  return html.replace(pattern, `$1\n  <meta ${attribute}="${name}" content="${value}">`);
-}
-
-function extractHeroMetadata(html) {
-  const hero = html.match(
-    /<img class="prose-hero" src="([^"]+)" alt="([^"]*)" width="(\d+)" height="(\d+)"/
-  );
-  if (!hero) return null;
-  return {
-    url: new URL(hero[1], SITE_URL).href,
-    alt: hero[2],
-    width: Number(hero[3]),
-    height: Number(hero[4]),
-  };
-}
-
-function updateBlogSocialCards(html, hero, modified) {
-  const values = [
-    ["property", "og:image", hero.url],
-    ["property", "og:image:width", hero.width],
-    ["property", "og:image:height", hero.height],
-    ["name", "twitter:image", hero.url],
-  ];
-  let updated = values.reduce((result, item) => replaceMeta(result, ...item), html);
-  updated = insertMetaAfter(updated, "property", "og:image:height", "og:image:alt", hero.alt);
-  const published = html.match(/"datePublished":\s*"([^"]+)"/)?.[1];
-  if (published) {
-    updated = insertMetaAfter(updated, "property", "og:type", "article:published_time", published);
-    updated = insertMetaAfter(updated, "property", "article:published_time", "article:author", AUTHOR_URL);
-    const lastModified = modified || published;
-    updated = insertMetaAfter(
-      updated,
-      "property",
-      "article:author",
-      "article:modified_time",
-      lastModified
-    );
-    updated = insertMetaAfter(
-      updated,
-      "property",
-      "article:modified_time",
-      "og:updated_time",
-      lastModified
-    );
-  }
-  return insertMetaAfter(updated, "name", "twitter:image", "twitter:image:alt", hero.alt);
-}
-
-function enrichBlogPost(post, hero, modified) {
-  post.headline = post.name;
-  post.image = {
-    "@type": "ImageObject",
-    url: hero.url,
-    width: hero.width,
-    height: hero.height,
-  };
-  post.mainEntityOfPage = { "@type": "WebPage", "@id": post.url };
-  post.publisher = { "@id": `${SITE_URL}/#organization` };
-  if (post.author?.name === "Christian Findlay") post.author.url = AUTHOR_URL;
-  if (post.datePublished) post.dateModified = modified || post.datePublished;
 }
 
 // The sections a page sits in, outermost first: the theme's breadcrumb knows
@@ -169,15 +90,6 @@ function enrichBreadcrumb(graph, url) {
   });
 }
 
-function enrichBlogOrganization(graph) {
-  const website = graph.find((item) => item["@type"] === "WebSite");
-  const organization = graph.find((item) => item["@type"] === "Organization");
-  if (!organization) return;
-  organization.alternateName = "Osprey";
-  if (website?.description) organization.description = website.description;
-  if (website) website.publisher = { "@id": organization["@id"] };
-}
-
 // Rewrites the theme's JSON-LD graph in place with `edit(graph)`; an edit that
 // returns false leaves the page's markup untouched.
 function rewriteStructuredData(html, edit) {
@@ -189,16 +101,6 @@ function rewriteStructuredData(html, edit) {
     if (!data["@graph"] || edit(data["@graph"]) === false) return element;
     const json = JSON.stringify(data, null, 2).replace(/</g, "\\u003c");
     return `<script type="application/ld+json">\n${json}\n  </script>`;
-  });
-}
-
-function updateBlogStructuredData(html, hero, modified) {
-  return rewriteStructuredData(html, (graph) => {
-    const post = graph.find((item) => item["@type"] === "BlogPosting");
-    if (!post) return false;
-    enrichBlogPost(post, hero, modified);
-    enrichBlogOrganization(graph);
-    return true;
   });
 }
 
@@ -223,6 +125,8 @@ export default function (eleventyConfig) {
   });
 
   // Keep the dependency's shell, but use one site-owned menu controller.
+  eleventyConfig.addFilter("navIcon", navIcon);
+  eleventyConfig.addFilter("currentDoc", currentDoc);
   eleventyConfig.addTransform("site-navigation", function (content, outputPath) {
     if (!outputPath?.endsWith(".html")) return content;
     return renderNavigation(content, this.page.url)
@@ -354,22 +258,28 @@ export default function (eleventyConfig) {
     const sitemap = `Sitemap: ${SITE_URL}/sitemap.xml\n`;
     return content
       .replace("Disallow: /assets/\n", "")
-      .replace(sitemap, `${sitemap}Sitemap: ${SITE_URL}/video-sitemap.xml\n`);
+      .replace(
+        sitemap,
+        `${sitemap}Sitemap: ${SITE_URL}/image-sitemap.xml\nSitemap: ${SITE_URL}/video-sitemap.xml\n`
+      );
   });
 
-  // Video tutorials: player, transcript, VideoObject markup and social tags.
-  videos(eleventyConfig, { url: SITE_URL, author: "Christian Findlay", authorUrl: AUTHOR_URL });
+  // Images & video SEO (https://developers.google.com/search/docs): exact intrinsic
+  // dimensions, WebP <picture> delivery, lazy below-the-fold loading, max-image-preview,
+  // rich ImageObject/BlogPosting JSON-LD, VideoObject + key moments, and sitemaps.
+  const siteMeta = { url: SITE_URL, author: "Christian Findlay", authorUrl: AUTHOR_URL };
+  eleventyConfig.addShortcode("figure", figureShortcode);
+  eleventyConfig.addFilter("escapeXml", escapeXml);
+  videos(eleventyConfig, siteMeta);
 
-  // Blog posts use their own editorial artwork in search and social previews.
-  // The virtual theme only knows the site-wide default image, so enrich its
-  // rendered metadata here without copying or patching the dependency layout.
+  eleventyConfig.addTransform("image-seo", function (content, outputPath) {
+    if (!outputPath || !outputPath.endsWith(".html")) return content;
+    return ensureRobotsPreview(enhancePageImages(content));
+  });
+
   eleventyConfig.addTransform("blog-metadata", function (content, outputPath) {
     if (!outputPath || !outputPath.endsWith(".html")) return content;
-    if (!content.includes('"@type": "BlogPosting"')) return content;
-    const hero = extractHeroMetadata(content);
-    if (!hero) return content;
-    const modified = content.match(/\bdata-date-modified="([^"]+)"/)?.[1];
-    return updateBlogStructuredData(updateBlogSocialCards(content, hero, modified), hero, modified);
+    return enrichBlogMetadata(content, rewriteStructuredData, siteMeta);
   });
 
   // Breadcrumbs that follow the site's sections (SECTIONS), on every page.
@@ -428,8 +338,11 @@ export default function (eleventyConfig) {
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.osp": "wasm/studio.osp" });
   eleventyConfig.addPassthroughCopy({ "../../osprey/examples/wasm/studio.ospml": "wasm/studio.ospml" });
 
-  // [WEBSITE-ASSET-VERSIONS]: hash every local CSS/JS URL once the site is written.
-  eleventyConfig.on("eleventy.after", ({ directories }) => versionAssets(directories.output));
+  // [WEBSITE-ASSET-VERSIONS]: hash local CSS/JS URLs and write image-sitemap.xml.
+  eleventyConfig.on("eleventy.after", ({ directories }) => {
+    versionAssets(directories.output);
+    writeImageSitemap(directories.output, SITE_URL);
+  });
   eleventyConfig.addWatchTarget("src/css/");
   eleventyConfig.addWatchTarget("src/js/");
   eleventyConfig.addWatchTarget("../../osprey/examples/wasm/");

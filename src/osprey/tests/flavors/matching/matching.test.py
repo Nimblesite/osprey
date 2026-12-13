@@ -253,7 +253,7 @@ def apply_joined(flag):
     match joined(flag):
         case Success(value=f):
             return f(1.5)
-        case Error():
+        case Error:
             return -1.0
 
 def joined_case():
@@ -427,7 +427,7 @@ def or_deep_blank(r):
             return "deep blank"
         case Success(Cell(Letter("x" | "y"), _)):
             return "deep letter"
-        case _:
+        case Error | Success(_):
             return "deep other"
 
 def or_structure_case():

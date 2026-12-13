@@ -5,6 +5,24 @@ use super::{
 };
 use crate::ty::names;
 
+/// An `abort` operation that declares a result other than `never`: the arm's
+/// value answers the whole region, so the `perform` has no result to give.
+/// Implements [MULTI-DECL-ABORT-RESULT].
+fn abort_result_error(effect: &str, operation: &EffectOperation) -> Option<String> {
+    if operation.declared_multiplicity != Some(osprey_ast::Multiplicity::Abort) {
+        return None;
+    }
+    let Type::Fun { ret, .. } = type_name_to_type(&operation.ty, &HashMap::new()) else {
+        return None;
+    };
+    (!ret.is_named(names::NEVER)).then(|| {
+        format!(
+            "Operation `{effect}.{}` is declared `abort`, so it never returns, but its result type is `{ret}`. Declare its result `never`.",
+            operation.name
+        )
+    })
+}
+
 /// The first `Fiber` or `Channel` in `ty` written with no element type. Codegen
 /// needs that type at `await` and `recv`; a bare `Map` or `List` field does not.
 fn bare_handle(ty: &Type) -> Option<&str> {
@@ -34,22 +52,31 @@ fn bind_effect_argument(
 }
 
 impl Checker {
-    /// A program cannot declare the record list reads fail with: the backend
-    /// builds it at its own layout. Implements [BUILTIN-LIST-GET].
+    /// A program cannot declare compiler-constructed error types: the backend
+    /// builds them at their own layout. Implements [BUILTIN-LIST-GET] and
+    /// [ARITH-EFFECT-OPS].
     pub(super) fn reject_builtin_type(
         &mut self,
         name: &str,
         variants: &[TypeVariant],
         position: Option<Position>,
     ) {
-        let builtin = names::INDEX_OUT_OF_BOUNDS;
-        let declares = name == builtin || variants.iter().any(|v| v.name == builtin);
         let in_program = position.is_none_or(|p| !crate::prelude::is_prelude_line(p.line));
-        if declares && in_program {
-            self.record_err(
-                TypeError::new(format!("`{builtin}` is the built-in list-read error type")),
-                position,
-            );
+        if !in_program {
+            return;
+        }
+        let builtins = [
+            (names::INDEX_OUT_OF_BOUNDS, "list-read error"),
+            (names::ARITH_FAULT, "arithmetic fault"),
+            (names::ARITH_KIND, "arithmetic fault kind"),
+        ];
+        for (builtin, role) in builtins {
+            if name == builtin || variants.iter().any(|v| v.name == builtin) {
+                self.record_err(
+                    TypeError::new(format!("`{builtin}` is the built-in {role} type")),
+                    position,
+                );
+            }
         }
     }
 
@@ -152,7 +179,10 @@ impl Checker {
         }
         // Implements [MULTI-DECL].
         for operation in operations {
-            if let Some(message) = operation.modifier_error(name, stage) {
+            let message = operation
+                .modifier_error(name, stage)
+                .or_else(|| abort_result_error(name, operation));
+            if let Some(message) = message {
                 self.record_err(TypeError::new(message), operation.position.or(position));
             }
         }

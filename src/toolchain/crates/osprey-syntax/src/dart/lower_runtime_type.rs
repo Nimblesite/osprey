@@ -405,7 +405,7 @@ impl Lowerer<'_> {
         {
             self.raises_null_check = true;
             let value = self.lower_expr(expr);
-            return super::lower_forms::match_success(
+            return nullable::match_present(
                 value,
                 None,
                 Expr::Identifier("value".to_owned()),
@@ -457,9 +457,8 @@ impl Lowerer<'_> {
             name: CAST_BINDER.to_owned(),
             ty: target_te,
         };
-        let pattern = super::lower_forms::maybe_wrap_success(src_nullable, typed_pat);
         let matched = if tgt_nullable {
-            super::imperative::returned(Expr::Identifier(CAST_BINDER.to_owned()))
+            nullable::some_expr(Expr::Identifier(CAST_BINDER.to_owned()))
         } else {
             Expr::Identifier(CAST_BINDER.to_owned())
         };
@@ -469,7 +468,7 @@ impl Lowerer<'_> {
             self.raises_null_check = true;
             nullable::raise_error("type cast failed")
         };
-        super::lower_forms::match_or_default(value, pattern, matched, fallback)
+        nullable::match_maybe_some(src_nullable, value, typed_pat, matched, fallback)
     }
 
     /// Sound `e is T` / `e is! T` lowering when `e`'s static type is closed:
@@ -625,7 +624,7 @@ fn match_sum_variants(
     if !source_nullable {
         return inner_match(value);
     }
-    super::lower_forms::match_success(
+    nullable::match_present(
         value,
         None,
         inner_match(Expr::Identifier("value".to_owned())),

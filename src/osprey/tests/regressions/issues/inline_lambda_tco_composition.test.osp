@@ -3,7 +3,7 @@
 // and compose with self-tail-call loop lowering (#507).
 
 fn carried(outcome, step) = match outcome {
-    Error { message } => Error { message: message }
+    Error { message: message } => Error { message: message }
     Success { value } => step(value)
 }
 
@@ -43,7 +43,7 @@ fn shadowSelf(n) = match n {
 
 fn count(outcome) = match outcome {
     Success { value } => value
-    Error { _ } => 0
+    Error { message: _ } => 0
 }
 
 let xs = mapList(toList(range(0, 16384)), fn(i) => toFloat(i) * 0.001)

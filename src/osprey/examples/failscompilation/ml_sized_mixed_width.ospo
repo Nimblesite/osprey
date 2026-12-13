@@ -6,11 +6,9 @@ narrow = 1
 wide = 2
 small : uint8
 small = 3
-policy = handler Arith
-    overflow _ _ _ wrapped => wrapped
-print "${policy (\() => narrow + wide)}"
+print "${try (narrow + wide) ?: 0}"
 print "${narrow < wide}"
-print "${policy (\() => narrow + small)}"
-print "${policy (\() => narrow + 1.5)}"
+print "${try (narrow + small) ?: 0}"
+print "${try (narrow + 1.5) ?: 0.0}"
 print "${min narrow wide}"
 print "${max small 1.5}"

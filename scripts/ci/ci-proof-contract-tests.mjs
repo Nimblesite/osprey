@@ -37,7 +37,8 @@ function assertProofCommands(proof) {
   const exportCheck = 'bash scripts/proof/proof-export.sh --check'
   const required = [exportCheck, `${exportCheck} --theorem and_swap`, `${exportCheck} --theorem Nat.add_comm`,
     'node --test scripts/proof/test-proof-export.mjs', 'python3 scripts/proof/test-proof-openai.py',
-    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make ${{ matrix.gates }}']
+    'node --test scripts/ci/ci-proof-schedule.test.mjs', 'make _test_compiler_proofs', 'make ${{ matrix.gates }}',
+    'make _check_error_model_proofs']
   for (const command of required) assert.ok(commands.includes(command), `Missing proof check: ${command}`)
 }
 
@@ -56,7 +57,8 @@ function assertProofGraph(proof) {
   // [PROOF-TRUST] Every emitted-IR proof gate runs, and a compiler-pass mutant
   // counts only when it changes the module and fails inside its theorem.
   for (const gate of ['ir-lean', 'arc-ir-lean', 'ownership-runtime-ir-lean', 'host-rules-ir-lean', 'arc-codegen-ir-lean',
-    'safety-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean', 'tco-inline-ir-lean']) {
+    'safety-ir-lean', 'try-finally-ir-lean', 'bounds-phi-ir-lean', 'fiber-ir-lean', 'deadline-ir-lean',
+    'deadline-runtime-ir-lean', 'tco-inline-ir-lean']) {
     assert.match(graph, new RegExp(`bash scripts/proof/${gate}\\.sh "\\$\\(abspath \\$\\(BIN\\)\\)"`))
   }
   // [PROOF-COVERAGE-RATCHET] The coverage gate holds the total to exactly the

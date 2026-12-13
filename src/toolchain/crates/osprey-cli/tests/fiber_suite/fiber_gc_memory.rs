@@ -4,6 +4,9 @@
 use super::bounded;
 use super::bounded_program;
 
+#[path = "../../../testkit.rs"]
+mod testkit;
+
 use std::io;
 use std::os::unix::process::CommandExt;
 use std::path::Path;
@@ -55,7 +58,7 @@ fn garbage_made_with_fibers_is_reclaimed_in_every_backend() -> io::Result<()> {
 }
 
 /// Garbage to force collections, and a sum that reads every element of `items`.
-const LIVE_PRELUDE: &str = "fn churn(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, length(listAppend([1, 2, 3, 4, 5, 6, 7, 8], i))))\nfn total(items) = forEachSum(items, 0, 0)\nfn forEachSum(items, index, sum) = match listGet(items, index) {\n  Success { value } => forEachSum(items, wrapAdd(index, 1), wrapAdd(sum, value))\n  _ => sum\n}\nfn made(n) = range(0, n) |> fold([], fn(items, i) => listAppend(items, wrapAdd(i, 1)))\n";
+const LIVE_PRELUDE: &str = "fn churn(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, length(listAppend([1, 2, 3, 4, 5, 6, 7, 8], i))))\nfn total(items) = forEachSum(items, 0, 0)\nfn forEachSum(items, index, sum) = match listGet(items, index) {\n  Success { value } => forEachSum(items, wrapAdd(index, 1), wrapAdd(sum, value))\n  Error { message: _ } => sum\n}\nfn made(n) = range(0, n) |> fold([], fn(items, i) => listAppend(items, wrapAdd(i, 1)))\n";
 
 /// [MEM-GC-SAFEPOINT] Collections now run while fibers do, so everything only the
 /// runtime or another thread's stack holds must survive them: a wrong answer or a
@@ -70,27 +73,27 @@ fn values_only_the_runtime_holds_survive_collections_during_fibers() -> io::Resu
         ),
         (
             "capture_read_after_collections",
-            "let kept = made(100)\nlet f = spawn { let c = churn(500000)\n  wrapAdd(c, total(kept)) }\nprint(await(f))\nprint(total(kept))\n",
+            "fn main(daemon: DaemonToken) = {\n  let kept = made(100)\n  let f = spawnDaemon(daemon) { let c = churn(500000)\n    wrapAdd(c, total(kept)) }\n  print(await(f))\n  print(total(kept))\n  0\n}\n",
             "4505050\n5050\n",
         ),
         (
             "values_buffered_in_a_channel",
-            "fn buffer(c) = {\n  send(c, made(10))\n  send(c, made(20))\n  let f = spawn churn(500000)\n  print(\"${await(f)}\\n${total(recv(c))}\\n${total(recv(c))}\")\n}\nmatch Channel(4) {\n  Success { value } => buffer(value)\n  Error { message } => print(message)\n}\n",
+            "fn buffer(c) = {\n  send(c, made(10))\n  send(c, made(20))\n  let f = spawn churn(500000)\n  print(\"${await(f)}\\n${total(recv(c))}\\n${total(recv(c))}\")\n}\nmatch Channel(4) {\n  Success { value } => buffer(value)\n  Error { message: message } => print(message)\n}\n",
             "4500000\n55\n210\n",
         ),
         (
             "a_blocked_fiber_keeps_its_stack",
-            "fn block(c) = {\n  let f = spawn { let mine = made(50)\n    let n = recv(c)\n    wrapAdd(total(mine), n) }\n  print(churn(500000))\n  send(c, 7)\n  print(await(f))\n}\nmatch Channel(1) {\n  Success { value } => block(value)\n  Error { message } => print(message)\n}\n",
+            "fn block(daemon: DaemonToken, c) = {\n  let f = spawnDaemon(daemon) { let mine = made(50)\n    let n = recv(c)\n    wrapAdd(total(mine), n) }\n  print(churn(500000))\n  send(c, 7)\n  print(await(f))\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => block(daemon, value)\n    Error { message: message } => print(message)\n  }\n  0\n}\n",
             "4500000\n1282\n",
         ),
         (
             "a_sleeping_fiber_keeps_its_stack",
-            "let f = spawn { let mine = made(50)\n  sleep(200)\n  total(mine) }\nprint(churn(1000000))\nprint(await(f))\n",
+            "fn runSleep(daemon: DaemonToken, ready) = {\n  let f = spawnDaemon(daemon) { let mine = made(50)\n    send(ready, 1)\n    sleep(200)\n    total(mine) }\n  let _ = recv(ready)\n  print(churn(1000000))\n  print(await(f))\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => runSleep(daemon, value)\n    Error { message: message } => print(message)\n  }\n  0\n}\n",
             "9000000\n1275\n",
         ),
         (
             "fibers_trading_lists_through_channels",
-            "fn trade(a, b) = {\n  let f = spawn { let x = recv(a)\n    let c = churn(300000)\n    send(b, listAppend(x, c))\n    total(x) }\n  send(a, made(30))\n  let d = churn(300000)\n  print(\"${d}\\n${total(recv(b))}\\n${await(f)}\")\n}\nmatch Channel(1) {\n  Success { value } => match Channel(1) {\n    Success { value: b } => trade(value, b)\n    Error { message } => print(message)\n  }\n  Error { message } => print(message)\n}\n",
+            "fn trade(daemon: DaemonToken, a, b) = {\n  let f = spawnDaemon(daemon) { let x = recv(a)\n    let c = churn(300000)\n    send(b, listAppend(x, c))\n    total(x) }\n  send(a, made(30))\n  let d = churn(300000)\n  print(\"${d}\\n${total(recv(b))}\\n${await(f)}\")\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => match Channel(1) {\n      Success { value: b } => trade(daemon, value, b)\n      Error { message: message } => print(message)\n    }\n    Error { message: message } => print(message)\n  }\n  0\n}\n",
             "2700000\n2700465\n465\n",
         ),
         (
@@ -100,7 +103,7 @@ fn values_only_the_runtime_holds_survive_collections_during_fibers() -> io::Resu
         ),
         (
             "many_fibers_at_once",
-            "let f1 = spawn wrapAdd(churn(200000), total(made(10)))\nlet f2 = spawn wrapAdd(churn(200000), total(made(20)))\nlet f3 = spawn wrapAdd(churn(200000), total(made(30)))\nlet f4 = spawn wrapAdd(churn(200000), total(made(40)))\nprint(await(f1))\nprint(await(f2))\nprint(await(f3))\nprint(await(f4))\n",
+            "fn main(daemon: DaemonToken) = {\n  let f1 = spawnDaemon(daemon) wrapAdd(churn(200000), total(made(10)))\n  let f2 = spawnDaemon(daemon) wrapAdd(churn(200000), total(made(20)))\n  let f3 = spawnDaemon(daemon) wrapAdd(churn(200000), total(made(30)))\n  let f4 = spawnDaemon(daemon) wrapAdd(churn(200000), total(made(40)))\n  print(await(f1))\n  print(await(f2))\n  print(await(f3))\n  print(await(f4))\n  0\n}\n",
             "1800055\n1800210\n1800465\n1800820\n",
         ),
     ];
@@ -199,7 +202,8 @@ fn a_heap_that_only_grows_ends_at_its_ceiling() -> io::Result<()> {
 }
 
 /// Non-tail recursion far past any thread's stack: each frame waits on the next.
-const DEEP: &str = "fn depth(n) = match n {\n    0 => 0\n    _ => satAdd(1, depth(satSub(n, 1)))\n}\nprint(\"started\")\n";
+const DEEP_FN: &str =
+    "fn depth(n) = match n {\n    0 => 0\n    _ => satAdd(1, depth(satSub(n, 1)))\n}\n";
 
 /// [FAILURE-EXPLICIT] Recursion that exhausts a thread's stack ends the run with
 /// the memory status and a record naming the cause, on the main thread and in a
@@ -207,10 +211,13 @@ const DEEP: &str = "fn depth(n) = match n {\n    0 => 0\n    _ => satAdd(1, dept
 #[test]
 fn recursion_past_the_stack_ends_by_name() -> io::Result<()> {
     let cases = [
-        ("deep_main", format!("{DEEP}print(depth(100000000))\n")),
+        (
+            "deep_main",
+            format!("{DEEP_FN}print(\"started\")\nprint(depth(100000000))\n"),
+        ),
         (
             "deep_fiber",
-            format!("{DEEP}let f = spawn depth(100000000)\nprint(await(f))\n"),
+            format!("{DEEP_FN}fn main(daemon: DaemonToken) = {{\n  print(\"started\")\n  let f = spawnDaemon(daemon) depth(100000000)\n  print(await(f))\n  0\n}}\n"),
         ),
     ];
     let mut wrong = Vec::new();
@@ -271,17 +278,21 @@ fn killing_the_runner_ends_the_program() -> io::Result<()> {
 /// One backend/signal case: why it failed, or `None` when the program ended
 /// because its runner did.
 fn kill_case(case: &str, memory: &str, signal: &str) -> io::Result<Option<String>> {
-    let osp = std::env::temp_dir().join(format!("osprey_kill_{case}.osp"));
-    let marker = std::env::temp_dir().join(format!("osprey_kill_{case}.marker"));
+    let dir = testkit::scratch_dir(&format!("kill_{case}"))?;
+    let osp = dir.join("case.osp");
+    let marker = dir.join("case.marker");
     write_case_files(&osp, &marker)?;
     let mut child = spawn_runner(&osp, memory)?;
     let runner = child.id();
-    let (program, fault) = if poll(|| marker.exists(), START_BUDGET) {
+    let (program, fault) = if poll(
+        || marker.exists() && program_pid(runner).is_some(),
+        START_BUDGET,
+    ) {
         case_fault(signal, runner, &mut child)?
     } else {
         (None, Some("the program never started".to_string()))
     };
-    cleanup(&mut child, runner, program, [&osp, &marker]);
+    cleanup(&mut child, runner, program, &dir);
     Ok(fault)
 }
 
@@ -300,7 +311,12 @@ fn case_fault(
         ));
     };
     signal_runner(signal, runner)?;
-    drop(child.wait());
+    if !poll(|| matches!(child.try_wait(), Ok(Some(_))), REAP_BUDGET) {
+        return Ok((
+            Some(pid),
+            Some("the runner did not exit after receiving the signal".to_string()),
+        ));
+    }
     let gone = || match Command::new("kill").arg("-0").arg(pid.to_string()).output() {
         Ok(run) => !run.status.success(),
         Err(_) => false, // cannot probe: treat the program as alive and keep waiting
@@ -316,7 +332,7 @@ fn write_case_files(file: &Path, marker: &Path) -> io::Result<()> {
     std::fs::write(
         file,
         format!(
-            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => sleep(600000)\n  Error {{ message }} => print(message)\n}}\n",
+            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => sleep(600000)\n  Error {{ message: message }} => print(message)\n}}\n",
             marker.display()
         ),
     )
@@ -337,17 +353,21 @@ fn spawn_runner(file: &Path, memory: &str) -> io::Result<Child> {
         .spawn()
 }
 
-/// The one process whose parent is `runner` — the compiled program, when unique.
+/// The one live (non-zombie) process whose parent is `runner` — the compiled program, when unique.
 fn program_pid(runner: u32) -> Option<u32> {
     let listing = Command::new("ps")
-        .args(["-axo", "pid=,ppid="])
+        .args(["-axo", "pid=,ppid=,stat="])
         .output()
         .ok()?;
     let pids: Vec<u32> = String::from_utf8_lossy(&listing.stdout)
         .lines()
-        .filter_map(|line| line.trim().split_once(char::is_whitespace))
-        .filter(|(_, ppid)| ppid.trim().parse::<u32>() == Ok(runner))
-        .filter_map(|(pid, _)| pid.trim().parse::<u32>().ok())
+        .filter_map(|line| {
+            let mut cols = line.split_whitespace();
+            let pid = cols.next()?.parse::<u32>().ok()?;
+            let parent = cols.next()?.parse::<u32>().ok()?;
+            let stat = cols.next()?;
+            (parent == runner && !stat.starts_with('Z')).then_some(pid)
+        })
         .collect();
     match pids.as_slice() {
         [only] => Some(*only),
@@ -368,7 +388,7 @@ fn signal_runner(signal: &str, runner: u32) -> io::Result<()> {
 }
 
 /// Whether `just` turns true within `budget`, polled every `POLL`.
-fn poll(just: impl Fn() -> bool, budget: Duration) -> bool {
+fn poll(mut just: impl FnMut() -> bool, budget: Duration) -> bool {
     let deadline = Instant::now() + budget;
     while Instant::now() < deadline {
         if just() {
@@ -382,7 +402,7 @@ fn poll(just: impl Fn() -> bool, budget: Duration) -> bool {
 /// Ends the runner's whole process group and the program pid when known, then
 /// removes the case's files and reaps the runner — whatever happened above, so
 /// no sleeper can outlive the test itself.
-fn cleanup(child: &mut Child, runner: u32, program: Option<u32>, files: [&Path; 2]) {
+fn cleanup(child: &mut Child, runner: u32, program: Option<u32>, dir: &Path) {
     drop(
         Command::new("kill")
             .args(["-9", &format!("-{runner}")])
@@ -391,9 +411,7 @@ fn cleanup(child: &mut Child, runner: u32, program: Option<u32>, files: [&Path; 
     if let Some(pid) = program {
         drop(Command::new("kill").args(["-9", &pid.to_string()]).output());
     }
-    for file in files {
-        drop(std::fs::remove_file(file));
-    }
+    drop(std::fs::remove_dir_all(dir));
     drop(child.wait());
 }
 
@@ -401,13 +419,13 @@ fn cleanup(child: &mut Child, runner: u32, program: Option<u32>, files: [&Path; 
 /// that `runner` started it. Returns whether the marker appeared, the exit code
 /// and what the compiler wrote to standard error.
 fn named_run(case: &str, runner: u32) -> io::Result<(bool, Option<i32>, String)> {
-    let osp = std::env::temp_dir().join(format!("osprey_named_{case}.osp"));
-    let marker = std::env::temp_dir().join(format!("osprey_named_{case}.marker"));
-    drop(std::fs::remove_file(&marker));
+    let dir = testkit::scratch_dir(&format!("named_{case}"))?;
+    let osp = dir.join("case.osp");
+    let marker = dir.join("case.marker");
     std::fs::write(
         &osp,
         format!(
-            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => print(\"ran\")\n  Error {{ message }} => print(message)\n}}\n",
+            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => print(\"ran\")\n  Error {{ message: message }} => print(message)\n}}\n",
             marker.display()
         ),
     )?;
@@ -418,8 +436,7 @@ fn named_run(case: &str, runner: u32) -> io::Result<(bool, Option<i32>, String)>
         .stdin(Stdio::null())
         .output()?;
     let ran = marker.exists();
-    drop(std::fs::remove_file(&osp));
-    drop(std::fs::remove_file(&marker));
+    drop(std::fs::remove_dir_all(&dir));
     Ok((
         ran,
         run.status.code(),

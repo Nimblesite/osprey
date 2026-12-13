@@ -100,7 +100,7 @@ fn code_point_width_cursor_builtin() {
     lowers(
         "fn main() -> Unit = match codePointWidth(2) {\n\
                Success { value } => print(\"w=${value}\")\n\
-               Error { message } => print(\"no\")\n\
+               Error { message: message } => print(\"no\")\n\
              }\n",
         &["osp_string_codepoint_width"],
     );
@@ -261,17 +261,17 @@ fn matching_a_list_lookup_allocates_no_result() {
     let ir = module(
         "fn pick(items, index) = match listGet(items, index) {\n\
              Success { value } => value\n\
-             Error { message } => message.index + message.length\n\
+             Error { message: message } => message.index + message.length\n\
          }\n\
          fn named(items, index) = match listGet(items, index) {\n\
              Success { value } => value\n\
-             Error => \"none\"\n\
+             Error { message: _ } => \"none\"\n\
          }\n\
          print(toString(pick([1, 2, 3], 1)))\n\
          print(named([\"a\"], 4))\n",
     );
     for header in [
-        "define internal i64 @pick(i8* %$p0, i64 %$p1)",
+        "define internal i64 @pick(i8* %$p0, i64 %$p1, i8** swifterror %__arith_err)",
         "define internal i8* @named(i8* %$p0, i64 %$p1)",
     ] {
         let body = function_body(&ir, header);
@@ -308,7 +308,10 @@ fn fold_moves_accumulator_after_earlier_borrow_and_keeps_same_stmt_alias_safe() 
          print(toString(listLength(conditional(3))))\n\
          print(toString(listLength(keepOld(3))))\n",
     );
-    let count = function_body(&ir, "define internal i8* @countWords(i64 %$p0)");
+    let count = function_body(
+        &ir,
+        "define internal i8* @countWords(i64 %$p0, i8** swifterror %__arith_err)",
+    );
     testkit::contents(&count, &["@osprey_map_set_take"], &["@osprey_map_set_of"]);
     let cond = function_body(&ir, "define internal i8* @conditional(i64 %$p0)");
     testkit::contents(
@@ -336,13 +339,19 @@ fn non_escaping_list_tails_use_stack_views_and_skip_wildcard_heads() {
          }\n\
          print(toString(skipOdd([1, 2, 3]) + listLength(tailOf([1, 2])) + listLength(below(2, [1, 2, 3]))))\n",
     );
-    let sum = function_body(&ir, "define internal i64 @sumL(i8* %$p0)");
+    let sum = function_body(
+        &ir,
+        "define internal i64 @sumL(i8* %$p0, i8** swifterror %__arith_err)",
+    );
     testkit::contents(
         &sum,
         &["@osprey_list_view_into"],
         &["@osprey_list_drop", "@osp_release("],
     );
-    let skip = function_body(&ir, "define internal i64 @skipOdd(i8* %$p0)");
+    let skip = function_body(
+        &ir,
+        "define internal i64 @skipOdd(i8* %$p0, i8** swifterror %__arith_err)",
+    );
     testkit::contents(
         &skip,
         &["@osprey_list_view_into"],
@@ -366,13 +375,19 @@ fn string_byte_literals_specialize_and_rodata_returns_skip_release() {
          fn run(k: int) -> int = score(pickWord(k))\n\
          print(toString(run(0)))\n",
     );
-    let score = function_body(&ir, "define internal i64 @score(i8* %$p0)");
+    let score = function_body(
+        &ir,
+        "define internal i64 @score(i8* %$p0, i8** swifterror %__arith_err)",
+    );
     testkit::contents(
         &score,
         &["@osp_string_index_of_byte", "load i8, i8*"],
         &["@osp_string_index_of(", "@osp_string_starts_with"],
     );
-    let run = function_body(&ir, "define internal i64 @run(i64 %$p0)");
+    let run = function_body(
+        &ir,
+        "define internal i64 @run(i64 %$p0, i8** swifterror %__arith_err)",
+    );
     testkit::contents(&run, &["@pickWord"], &["@osp_release(", "@osp_retain("]);
 }
 
@@ -430,7 +445,10 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
     );
     let use_via = function_body(&ir, "define internal i64 @useViaParam(i64 %$p0)");
     testkit::contents(&use_via, &["@viaParam", "@osp_release("], &[]);
-    let pair = function_body(&ir, "define internal i64 @pairLen(i8* %$p0, i64 %$p1)");
+    let pair = function_body(
+        &ir,
+        "define internal i64 @pairLen(i8* %$p0, i64 %$p1, i8** swifterror %__arith_err)",
+    );
     testkit::contents(&pair, &["@osprey_list_drop"], &["@osprey_list_view_into"]);
     let caller_leak = function_body(&ir, "define internal i8* @callerLeak(i8* %$p0)");
     testkit::contents(
@@ -445,5 +463,31 @@ fn partial_app_shadowed_rodata_and_aliasing_tco_stay_safe() {
             "declare i64 @osp_strlen(i8*) nounwind willreturn",
         ],
         &["declare i64 @osp_strlen(i8*) readonly"],
+    );
+}
+
+/// [EFFECTS-GENERIC-RUNTIME]: a generic effect instantiated with a nullary
+/// record must share one runtime operation id whether the site carries the
+/// nominal name (`x: BoxA`) or the expanded record layout (`m.a`).
+#[test]
+fn generic_effect_record_alias_handler_matches_perform() {
+    let ir = module(
+        "type BoxA = { a: int }\n\
+         effect Gen<M> { get: fn(M) -> int }\n\
+         fn runGet(m) = perform Gen.get(m)\n\
+         fn withA(work) = {\n\
+             handle Gen { get m => m.a }\n\
+             work()\n\
+         }\n\
+         fn runIt(x: BoxA) = withA(fn() => runGet(x))\n\
+         print(\"${runIt(BoxA { a: 42 })}\")\n",
+    );
+    testkit::contents(
+        &ir,
+        &[
+            "call i8* @__osprey_handler_lookup(i32 0)",
+            "call i32 @__osprey_handler_push_scoped(i32 0,",
+        ],
+        &["@__osprey_handler_push_scoped(i32 1,"],
     );
 }

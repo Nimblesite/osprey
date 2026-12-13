@@ -5,6 +5,11 @@ impl Checker {
     /// Pass one: fill the declaration tables and the base environment.
     pub(super) fn collect(&mut self, program: &Program, env: &mut TypeEnv) {
         self.collect_statements(program.statements.iter(), env);
+        self.escaping_params = crate::capability_escape_params::escaping_params(
+            &program.statements,
+            &self.extern_fns,
+            &self.builtins,
+        );
     }
 
     pub(super) fn collect_statements<'a>(

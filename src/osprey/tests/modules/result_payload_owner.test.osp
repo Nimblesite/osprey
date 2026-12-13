@@ -35,7 +35,7 @@ module Update {
     fn unchanged(model) = Reply { model: model, commands: "[]" }
     fn failure(model, message) = unchanged(Model::set(model, "value", message))
     fn settled(model, outcome) = match outcome {
-        Error { message } => failure(Model::set(ready(model), "value", "bad"), message)
+        Error { message: message } => failure(Model::set(ready(model), "value", "bad"), message)
         Success { value } => unchanged(Model::set(value, "value", "good"))
     }
     /// Readies `model`, asks `Storage::restore` and answers a reply carrying `"good"` or the error message.
@@ -55,7 +55,7 @@ module Payload {
     }
     fn label(result) = match result {
         Success { value } => "value: ${value}"
-        Error { message } => "error: ${message}"
+        Error { message: message } => "error: ${message}"
     }
     /// `"value: 1.25"` when `ok` is true, `"error: missing value"` when false.
     export fn render(ok) = label(answer(ok))

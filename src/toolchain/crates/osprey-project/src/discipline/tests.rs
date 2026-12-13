@@ -422,6 +422,7 @@ fn an_hm_module_nobody_disciplined_imports_is_never_inferred_on_its_own() {
     assert_eq!(imports, Some(0));
 }
 
+mod checker_faults;
 mod checker_inputs;
 
 /// A theorem line, an import and a module in a dependent module, written in

@@ -17,6 +17,79 @@ replay() {
   done
 }
 
+_replay_batch_backend() {
+  local backend=$1 file=$2 directory=$3 csv=$4 out_file=$5
+  if [[ $backend == wasm ]]; then
+    printf 'batch\t%s\t%s\n' "$file" "$csv" | node --stack-size=4096 "$root/scripts/proof/proof-batch-wasm.mjs" "$root/target/proof/openai/check-batch.wasm" "$directory" > "$out_file"
+  else
+    printf 'batch\t%s\t%s\n' "$directory/$file" "$csv" | "$root/target/proof/openai/check-batch.$backend" > "$out_file"
+  fi
+}
+
+_verify_batch_output() {
+  local backend=$1 out_file=$2 line i=0 spec theorem axioms prefix actual
+  shift 2
+  local specs=("$@")
+  while IFS= read -r line; do
+    echo "$backend $line"
+    (( i < ${#specs[@]} )) || return 1
+    spec=${specs[$i]}
+    theorem=${spec%%=*}
+    axioms=${spec#*=}
+    prefix="PASS $theorem | axioms: "
+    [[ $line == "$prefix"* ]] || return 1
+    actual=${line#"$prefix"}
+    [[ $(axiom_names "$actual") == "$(axiom_names "$axioms")" ]] || return 1
+    i=$((i + 1))
+  done < "$out_file"
+  (( i == ${#specs[@]} ))
+}
+
+# Replay every theorem from one batched export across all backends in parallel.
+# Each entry after `<file> <directory>` has the form `<theorem>=<axioms>`.
+replay_batch() {
+  local file=$1 directory=$2 csv="" spec backend pids=() out_files=() i=0
+  shift 2
+  for spec in "$@"; do csv+="${csv:+,}${spec%%=*}"; done
+  for backend in ${PROOF_BACKENDS:-gc arc wasm}; do
+    local out_file="$directory/${file}.${backend}.out"
+    out_files+=("$out_file")
+    _replay_batch_backend "$backend" "$file" "$directory" "$csv" "$out_file" &
+    pids+=($!)
+  done
+  for backend in ${PROOF_BACKENDS:-gc arc wasm}; do
+    wait "${pids[$i]}" || return 1
+    _verify_batch_output "$backend" "${out_files[$i]}" "$@" || return 1
+    i=$((i + 1))
+  done
+}
+
+# Export one Lean module's named theorems in a single lean4export call and
+# replay them as one batch across every backend in parallel.
+# Usage: export_and_replay_batch <dir> <module> <stem> <theorem=axioms>...
+export_and_replay_batch() {
+  local dir=$1 module=$2 stem=$3 spec theorems=()
+  shift 3
+  (( $# > 0 ))
+  for spec in "$@"; do theorems+=("${spec%%=*}"); done
+  LEAN_PATH="$dir:$lean_path" "$exporter" "$module" -- "${theorems[@]}" > "$dir/$stem.ndjson"
+  replay_batch "$stem.ndjson" "$dir" "$@"
+}
+
+# Spawn chunked export_and_replay_batch jobs so large theorem sets spread across
+# cores without repeating lean4export per theorem or piling all checks on one GC core.
+# Usage: spawn_replay_chunks <dir> <module> <stem> <chunk_size> <theorem=axioms>...
+spawn_replay_chunks() {
+  local dir=$1 module=$2 stem=$3 size=$4 idx=0
+  shift 4
+  local all=("$@") total=$#
+  while (( idx < total )); do
+    local chunk=("${all[@]:idx:size}")
+    spawn export_and_replay_batch "$dir" "$module" "${stem}_${idx}" "${chunk[@]}"
+    idx=$((idx + size))
+  done
+}
+
 # The certificate's traversal order does not change its axiom dependencies.
 axiom_names() {
   printf '%s\n' "$1" | tr ',' '\n' | sed 's/^ //' | LC_ALL=C sort

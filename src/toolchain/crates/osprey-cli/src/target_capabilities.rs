@@ -27,7 +27,7 @@ const TERMINAL_FNS: &[&str] = &[
     "termShowCursor",
 ];
 const WEB_IMPORTS: &[&str] = &["osprey_web_render", "osprey_web_command"];
-const WASI_LIBC_IMPORTS: &[&str] = &["perror", "abort"];
+const WASI_LIBC_IMPORTS: &[&str] = &["perror"];
 
 pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String> {
     if capability::ALL
@@ -42,7 +42,6 @@ pub(crate) fn validate(program: &Program, target: &Target) -> Result<(), String>
         error: None,
         required: required_builtins(program),
         operations: OperationTable::collect(program),
-        captured: osprey_types::captured_effects(program),
     };
     walk_program(program, &mut visitor);
     visitor.error.map_or(Ok(()), Err)?;
@@ -73,9 +72,6 @@ struct Capabilities<'a> {
     error: Option<String>,
     required: BTreeSet<String>,
     operations: OperationTable,
-    /// Effects a `many` region runs as closures: they need no continuation
-    /// support from the target ([MULTI-WASM]).
-    captured: BTreeSet<String>,
 }
 
 impl Capabilities<'_> {
@@ -341,7 +337,6 @@ fn wasm_signature(
 ) {
     match name {
         "perror" => (&["string"], "Unit", "WASI libc", "(string) -> Unit"),
-        "abort" => (&[], "Unit", "WASI libc", "() -> Unit"),
         _ => (&["string"], "int", "browser", "(string) -> int"),
     }
 }
@@ -417,8 +412,9 @@ impl AstVisitor for Capabilities<'_> {
                 let base = osprey_ast::effect_name::base(effect);
                 for arm in arms {
                     let suspends = self.operations.mode_of(base, &arm.operation).is_control()
-                        && !self.target.has(capability::ONE_SHOT_CONTINUATIONS)
-                        && !self.captured.contains(base);
+                        && self.operations.multiplicity_of(base, &arm.operation)
+                            != osprey_ast::Multiplicity::Abort
+                        && !self.target.has(capability::ONE_SHOT_CONTINUATIONS);
                     if !suspends {
                         continue;
                     }
@@ -433,7 +429,7 @@ impl AstVisitor for Capabilities<'_> {
                     ));
                 }
             }
-            Expr::Spawn(_)
+            Expr::Spawn { .. }
             | Expr::Await(_)
             | Expr::Yield(_)
             | Expr::Send { .. }

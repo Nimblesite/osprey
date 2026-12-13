@@ -317,7 +317,7 @@ impl Lowerer<'_> {
             value: Some(Box::new(crate::desugar::bool_match(
                 rhs_cond,
                 super::nullable::null_expr(),
-                super::imperative::returned(Expr::Identifier(binder_a.to_owned())),
+                super::nullable::some_expr(Expr::Identifier(binder_a.to_owned())),
             ))),
             position: Some(pos),
         };
@@ -413,8 +413,7 @@ fn scalar_match(
         name: binder.to_owned(),
         ty: test.tested,
     };
-    let pattern = super::lower_forms::maybe_wrap_success(test.nullable, typed);
-    super::lower_forms::match_or_default(value, pattern, matched, otherwise)
+    super::nullable::match_maybe_some(test.nullable, value, typed, matched, otherwise)
 }
 
 fn null_check_ident(cond: &DartExpr) -> Option<(&str, &DartExpr, bool)> {
@@ -437,7 +436,7 @@ fn null_check_ident(cond: &DartExpr) -> Option<(&str, &DartExpr, bool)> {
 }
 
 fn non_null_match(value: Expr, binder: &str, matched: Expr, otherwise: Expr) -> Expr {
-    super::lower_forms::match_success_as(value, binder, matched, otherwise)
+    super::nullable::match_some(value, binder, matched, otherwise)
 }
 
 fn is_erased(ty: &DartType) -> bool {

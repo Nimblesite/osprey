@@ -317,7 +317,11 @@ def encode_line(message) -> str:
         lines = Mcp.lines_of(Mcp.LineBuffer(pending=""), framed + Mcp.encode_line(Mcp.ping_request(JsonInt(10))))
         print(f"{len(framed)} {len(lines.lines)} [{lines.buffer.pending}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     37 2 []
@@ -413,7 +417,7 @@ def read_call(value, method):
     match id_of(value):
         case Success(value=id):
             return ServerRequest(id=id, method=method, params=params)
-        case Error():
+        case Error:
             return ServerNotification(method=method, params=params)
 
 
@@ -487,7 +491,11 @@ def lines_of(buffer, chunk) -> Lines:
         third = Mcp.lines_of(second.buffer, "d")
         print(f"{toString(first.lines)} [{first.buffer.pending}]|{toString(second.lines)} [{second.buffer.pending}]|{toString(third.lines)} [{third.buffer.pending}]")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     ["a"] [b]|["bc"] []|[] [d]
@@ -496,7 +504,7 @@ def lines_of(buffer, chunk) -> Lines:
     match split(buffer.pending + chunk, "\n"):
         case Success(value=pieces):
             return Lines(lines=mapList(first_items(pieces, len(pieces) - 1), without_cr), buffer=LineBuffer(pending=unwrap_or(listGet(pieces, len(pieces) - 1), "")))
-        case Error():
+        case Error:
             return Lines(lines=[], buffer=LineBuffer(pending=buffer.pending + chunk))
 
 
@@ -524,7 +532,11 @@ def request_headers(session_id, extra) -> str:
         second = Mcp.lines_of(Mcp.LineBuffer(pending=""), Mcp.request_headers("s1", "Authorization: Bearer k") + lf).lines
         print(f"{toString(first)}|{toString(second)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     ["Accept: application/json, text/event-stream", "MCP-Protocol-Version: 2025-06-18"]|["Accept: application/json, text/event-stream", "MCP-Protocol-Version: 2025-06-18", "Mcp-Session-Id: s1", "Authorization: Bearer k"]
@@ -561,7 +573,11 @@ def reply_messages(content_type, body) -> list[Incoming]:
             case _:
                 print(f"other")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     1 1 0 1
@@ -617,7 +633,7 @@ def line_pieces(text):
     match split(text, "\n"):
         case Success(value=pieces):
             return mapList(pieces, without_cr)
-        case Error():
+        case Error:
             return [text]
 
 
@@ -721,7 +737,11 @@ def call_result(name, json) -> Result[str, str]:
         failed = Mcp.call_result("add", unwrap_or(JsonUtil.decode('{"content":[],"isError":true}'), JsonNull()))
         print(f"{text}|{structured}|{image}|{failed}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     Success(3)|Success({"a":1})|Success([image: image/png, 3 bytes])|Error(Tool 'add' returned an error)
@@ -785,7 +805,7 @@ def text_block(text):
         match J.decode(text):
             case Success(value=value):
                 return J.encode(value)
-            case Error():
+            case Error:
                 return text
     else:
         return text
@@ -852,7 +872,11 @@ def original_tool_name(prefix, name) -> str:
     def show():
         print(f"{Mcp.original_tool_name("fs", "fs_read_file")}|{Mcp.original_tool_name("fs", "read_file")}|{Mcp.original_tool_name("fs", "fsx_read")}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     read_file|read_file|fsx_read
@@ -909,7 +933,11 @@ def parse_config(text, environment) -> ConfigLoad:
         missing = Mcp.parse_config('{"servers":{}}', {})
         print(f"{len(missing.servers)} {toString(missing.problems)}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     ["fs", "remote"] ["MCP server config 'broken' must have either 'command' or 'url'"]
@@ -1029,7 +1057,11 @@ def merge_configs(global_servers, project_servers) -> list[MCPServerConfig]:
             case Mcp.HttpServer(name=name):
                 print(f"{name}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     3 db https://db
@@ -1113,7 +1145,7 @@ def expand_items(items, environment):
 
 def expand_text(text, environment):
     match indexOf(text, "${"):
-        case Error():
+        case Error:
             return Success(value=text)
         case Success(value=start):
             return expand_at(text, start, environment)
@@ -1122,7 +1154,7 @@ def expand_text(text, environment):
 def expand_at(text, start, environment):
     rest = drop(text, start + 2)
     match indexOf(rest, "}"):
-        case Error():
+        case Error:
             return Success(value=text)
         case Success(value=end):
             return expand_rest(text, start, take(rest, end), drop(rest, end + 1), environment)
@@ -1152,7 +1184,7 @@ def expand_reference(inner, environment):
 
 def reference_of(inner):
     match indexOf(inner, ":"):
-        case Error():
+        case Error:
             return Variable(name=inner) if inner != "" else Kept(inner=inner)
         case Success(value=at):
             return defaulted(inner, at)
@@ -1169,5 +1201,5 @@ def required(environment, name) -> Result[str, str]:
     match mapGet(environment, name):
         case Success(value=value):
             return Success(value=value)
-        case Error():
+        case Error:
             return Error(message=f"Environment variable ${{{name}}} is not defined")

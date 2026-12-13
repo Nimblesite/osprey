@@ -283,18 +283,36 @@ static void check_nothing_ready_times_out(int64_t timeout, bool waits) {
   int64_t words[] = {0};
   void *empty = channel_create(1);
   void *ids[] = {empty};
-  uint64_t started = osp_monotonic_ms();
   assert(empty != NULL);
+  if (!waits) {
+    // Freeze the controlled clock: if timeout(0) ever slept on the clock it
+    // would block forever; returning 1 proves zero waiting regardless of load.
+    fiber_test_clock_freeze(10000);
+    assert(channel_select(1, kinds, ids, words, &received, timeout) == 1 && "nothing is ready");
+    assert(received == UNTOUCHED && fiber_test_clock_now() == 10000);
+    fiber_test_clock_unfreeze();
+    return;
+  }
+  // Measure with the same monotonic clock select uses, so elapsed >= timeout
+  // holds deterministically without cross-clock or GetTickCount64 truncation.
+  int64_t started = fiber_test_clock_now();
   assert(channel_select(1, kinds, ids, words, &received, timeout) == 1 && "nothing is ready");
   assert(received == UNTOUCHED);
-  uint64_t elapsed = osp_monotonic_ms() - started;
-  assert(waits ? elapsed >= (uint64_t)timeout : elapsed < TIMEOUT_SLACK_MS);
+  assert(fiber_test_clock_now() - started >= timeout && "a positive timeout lasts at least its time");
 }
 
 static void check_timeout_cases(void) {
   for (size_t i = 0; i < sizeof TIMEOUT_CASES / sizeof TIMEOUT_CASES[0]; i++) {
     check_nothing_ready_times_out(TIMEOUT_CASES[i].timeout, TIMEOUT_CASES[i].waits);
   }
+}
+
+// The allocator injector counts live blocks across all threads. Run these
+// checks before any worker can allocate or free a block.
+void test_channel_allocation_permutations(void) {
+  check_dead_handle_words(NULL);
+  check_dead_handle_words(empty_handle());
+  check_refused_channels_own_nothing();
 }
 
 // Entry point, run from main while the collector is on (fiber_runtime_tests.c).
@@ -305,9 +323,6 @@ void test_channel_spec_permutations(void) {
     check_send_blocks_at(BLOCKING_CAPACITIES[i]);
   }
   check_managed_values_come_back_whole();
-  check_dead_handle_words(NULL);
-  check_dead_handle_words(empty_handle());
-  check_refused_channels_own_nothing();
   check_select_cases();
   check_negative_timeouts_wait_for_an_arm();
   check_timeout_cases();

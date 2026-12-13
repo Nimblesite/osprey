@@ -715,7 +715,12 @@ pub enum Expr {
         fields: Vec<FieldAssignment>,
     },
     /// `spawn expr` — start a fiber.
-    Spawn(Box<Expr>),
+    Spawn {
+        /// Expression evaluated by the worker fiber.: ,
+        body: Box<Expr>,
+        /// Relative budget in milliseconds evaluated by the caller.: ,
+        deadline: Option<Box<Expr>>,
+    },
     /// `yield`/`yield expr` from a fiber.
     Yield(Option<Box<Expr>>),
     /// `await expr` — await a fiber result.
@@ -909,6 +914,8 @@ pub enum Stmt {
         parameters: Vec<ExternParameter>,
         /// Declared return type, if any.
         return_type: Option<TypeExpr>,
+        /// Explicit closed empty row declaring foreign termination [ERR-MODEL-GAPS-EXTERN].
+        terminates: bool,
         /// Structured documentation comment, when written ([DOC-MODEL]).
         doc: Option<DocComment>,
         /// Source position, if recorded.

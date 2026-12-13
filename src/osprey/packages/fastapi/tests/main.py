@@ -65,7 +65,7 @@ def binary_request(client, encoded):
 def binary_requests(client, payloads):
     match payloads:
         case []:
-            return None
+            return
         case [payload, *rest]:
             binary_request(client, payload)
             return binary_requests(client, rest)
@@ -257,7 +257,7 @@ def occupied_listener(port):
         case Success(value=unexpected):
             check("occupied listener", "error", "success")
             return expect(httpStopServer(unexpected), Success(value=0))
-        case Error():
+        case Error:
             return expect(True, True)
 
 
@@ -314,7 +314,7 @@ def lifespan_work(path, port, mode, _server):
 def lifespan_stop(path, port, mode, state):
     expect(state, "ready")
     expect(lifespan_status(port), 200 if mode == "bind" else 0)
-    return lifespan_step(path, "stop", Error(message="shutdown refused") if mode == "combined" or mode == "shutdown" else Success(value=None))
+    return lifespan_step(path, "stop", Error(message="shutdown refused") if mode == "combined" or mode == "shutdown" else Success(value=()))
 
 
 def lifespan_case(path, port, mode, trace):
@@ -350,7 +350,7 @@ def lifecycle():
     match A.serve(0, "127.0.0.1", native_application(0)):
         case Success(value=server):
             return expect(httpStopServer(server), Error(message="invalid port must fail"))
-        case Error():
+        case Error:
             return expect(True, True)
 
 
@@ -415,7 +415,7 @@ def item_at(items, index):
     match listGet(items, index):
         case Success(value=item):
             return Success(value=item)
-        case Error():
+        case Error:
             return Error(message="index out of bounds")
 
 
@@ -445,7 +445,7 @@ def configuration_cases(client):
 
 
 def cors_lifecycle():
-    return foldList(["cors-nap", "cors-restricted", "cors-all"], None, lambda _state, mode: cors_mode(mode))
+    return foldList(["cors-nap", "cors-restricted", "cors-all"], (), lambda _state, mode: cors_mode(mode))
 
 
 def cors_mode(mode):
@@ -474,7 +474,7 @@ def acceptance_client(command):
 
 
 def cors_diagnostic(_pid, _kind, text):
-    return print(text) if (_kind == 1 or _kind == 2) and text != "" else None
+    return print(text) if (_kind == 1 or _kind == 2) and text != "" else ()
 
 
 

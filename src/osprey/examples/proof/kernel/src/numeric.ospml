@@ -22,27 +22,38 @@ module Numeric
         App function left _ => matched (env, function, left, right)
         _ => NoNumericRule
 
-    (** Whether the environment carries the exact pinned closure the
-        numeric rules assume; exposed so an integrator and the tests can
-        assert the guard itself, not only its shadow on `step`. *)
-    export pinned (env) = env.numericBase
+    (** Whether the environment carries the exact pinned `Nat.ble` closure;
+        exposed so an integrator and the tests can assert the guard itself,
+        not only its shadow on `step`. *)
+    export pinned (env) = env.numericBle
 
-    (** Whether adding or changing `name` can affect the pinned numeric closure. *)
+    (** Whether adding or changing `name` can affect any pinned numeric closure. *)
     export watches (name) = match name
-        "Nat" | "Nat.zero" | "Nat.succ" | "Nat.rec" | "Nat.below" | "Nat.beq.match_1" | "Nat.ble" | "Nat.brecOn" | "Nat.brecOn.go" | "Nat.casesOn" | "Unit" | "Unit.unit" | "PUnit" | "PUnit.unit" | "PUnit.rec" | "PProd" | "PProd.mk" | "PProd.rec" | "Bool" | "Bool.false" | "Bool.true" | "Bool.rec" | "Nat.beq" | "Nat.add" | "Nat.add.match_1" | "Nat.mul" | "Nat.mul.match_1" | "OfNat.ofNat" | "instOfNatNat" | "OfNat" | "OfNat.mk" | "OfNat.rec" | "Nat.pow" | "Nat.pow.match_1" => true
+        "Nat" | "Nat.zero" | "Nat.succ" | "Nat.rec" | "Nat.below" | "Nat.beq.match_1" | "Nat.ble" | "Nat.brecOn" | "Nat.brecOn.go" | "Nat.casesOn" | "Unit" | "Unit.unit" | "PUnit" | "PUnit.unit" | "PUnit.rec" | "PProd" | "PProd.mk" | "PProd.rec" | "Bool" | "Bool.false" | "Bool.true" | "Bool.rec" | "Nat.beq" | "Nat.add" | "Nat.add.match_1" | "Nat.mul" | "Nat.mul.match_1" | "OfNat.ofNat" | "instOfNatNat" | "OfNat" | "OfNat.mk" | "OfNat.rec" | "Nat.pow" | "Nat.pow.match_1" | "Nat.pred" | "Nat.sub" => true
         _ => false
 
     (** Verified pinned numeric closure flags cached on `Env`, recomputed only
-        when a watched declaration is added or mutated. *)
-    export pinFlags (env) = match canonical env
-        false => Env(decls = env.decls, order = env.order, numericBase = false, numericEq = false, numericMul = false, numericPow = false)
-        true => pinFlagsFromBase env
+        when a watched declaration is added or mutated. Each rule checks only
+        its own minimal sound transitive Lean 4.25 closure. *)
+    export pinFlags (env) = match corePinned env
+        false => Env(decls = env.decls, order = env.order, numericBle = false, numericEq = false, numericAdd = false, numericMul = false, numericPow = false, numericSub = false)
+        true => pinFlagsFromCore env
 
-    pinFlagsFromBase (env) =
-        eqOk = pinnedAll (env, NumericCanonical::equality ())
-        mulOk = pinnedAll (env, NumericCanonical::multiplication ())
-        powOk = mulOk && pinnedAll (env, NumericCanonical::power ())
-        Env(decls = env.decls, order = env.order, numericBase = true, numericEq = eqOk, numericMul = mulOk, numericPow = powOk)
+    corePinned (env) = pinnedAll (env, NumericCanonical::coreDefinitions ()) && pinnedAll (env, NumericCanonical::coreInductives ())
+
+    pinFlagsFromCore (env) =
+        unitOk = pinnedAll (env, NumericCanonical::unit ())
+        boolOk = unitOk && pinnedAll (env, NumericCanonical::boolean ())
+        bleOk = boolOk && pinnedAll (env, NumericCanonical::le ())
+        eqOk = boolOk && pinnedAll (env, NumericCanonical::equality ())
+        addOk = pinnedAll (env, NumericCanonical::addition ())
+        ofNatOk = pinnedAll (env, NumericCanonical::ofNat ())
+        mulMatchOk = ofNatOk && pinnedAll (env, NumericCanonical::multiplicationMatcher ())
+        mulOk = addOk && mulMatchOk && pinnedAll (env, NumericCanonical::multiplication ())
+        powMatchOk = unitOk && ofNatOk && pinnedAll (env, NumericCanonical::powerMatcher ())
+        powOk = mulOk && powMatchOk && pinnedAll (env, NumericCanonical::power ())
+        subOk = mulMatchOk && powMatchOk && pinnedAll (env, NumericCanonical::subtraction ())
+        Env(decls = env.decls, order = env.order, numericBle = bleOk, numericEq = eqOk, numericAdd = addOk, numericMul = mulOk, numericPow = powOk, numericSub = subOk)
 
     matched (env, head, left, right) = match head
         Const name levels => binaryConstant (env, name, levels, left, right)
@@ -57,11 +68,12 @@ module Numeric
             false => NoNumericRule
 
     operationEnabled (env, name) = match name
-        "Nat.ble" => env.numericBase
+        "Nat.ble" => env.numericBle
         "Nat.beq" => env.numericEq
-        "Nat.add" => env.numericMul
+        "Nat.add" => env.numericAdd
         "Nat.mul" => env.numericMul
         "Nat.pow" => env.numericPow
+        "Nat.sub" => env.numericSub
         _ => false
 
     (** Both operands decode before anything expensive happens: a variable,
@@ -111,17 +123,20 @@ module Numeric
         partial environment keeps the ordinary reduction and never receives
         canonical `<=` semantics. *)
     guarded (env, left, right, operation) = match operation
-        "Nat.ble" => match env.numericBase
+        "Nat.ble" => match env.numericBle
             true => NumericReduced (boolean (Naturals::le (left, right)))
             false => NoNumericRule
         "Nat.beq" => match env.numericEq
             true => NumericReduced (boolean (Naturals::equal (left, right)))
             false => NoNumericRule
-        "Nat.add" => match env.numericMul
+        "Nat.add" => match env.numericAdd
             true => NumericReduced (NatLit (Naturals::add (left, right)))
             false => NoNumericRule
         "Nat.mul" => computed (env.numericMul, \() => Naturals::multiply (left, right))
         "Nat.pow" => computed (env.numericPow, \() => Naturals::power (left, right))
+        "Nat.sub" => match env.numericSub
+            true => NumericReduced (NatLit (Naturals::sub (left, right)))
+            false => NoNumericRule
         _ => NoNumericRule
 
     // The literal `compute` yields when `pinned` holds, else no rule: the pin,
@@ -137,12 +152,6 @@ module Numeric
     boolean (value) = match value
         true => Const "Bool.true" []
         false => Const "Bool.false" []
-
-    (** Whether every pinned declaration is present with the exact tree,
-        parameters, type and metadata; binder names are immaterial, as they
-        are in `Terms::equal`. The expected answer is pinned here, never
-        read from the environment being validated. *)
-    canonical (env) = foldList (NumericCanonical::definitions (), true, \(ok, expected) => ok && declared (env, expected)) && foldList (NumericCanonical::inductives (), true, \(ok, expected) => ok && declared (env, expected))
 
     (** Whether `env` holds `expected` exactly: the same name, universe parameters,
         type and body, binder names aside; false when it is absent. *)

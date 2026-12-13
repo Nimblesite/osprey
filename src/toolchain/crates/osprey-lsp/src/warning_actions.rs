@@ -63,16 +63,19 @@ impl Warnings {
     ) -> Self {
         Self {
             redundant: checked.redundant_annotation_sites(|_| true, contract),
-            unused: checked.unused_symbols(),
+            unused: checked.unused_symbols_for(contract),
             callbacks: checked.redundant_callbacks(),
         }
     }
 
     /// The cheap advice alone, reusing `checked`'s source solve without
     /// running the redundancy proof ([LSP-MEMORY-RETENTION]).
-    pub(crate) fn unproved_checked(checked: &osprey_types::CheckedProgram) -> Self {
+    pub(crate) fn unproved_checked(
+        checked: &osprey_types::CheckedProgram,
+        contract: &dyn Fn(&str) -> bool,
+    ) -> Self {
         Self {
-            unused: checked.unused_symbols(),
+            unused: checked.unused_symbols_for(contract),
             ..Self::none()
         }
     }
@@ -118,13 +121,13 @@ impl Analysis {
             self.add_annotation(source, &site, &edits, encoding);
         }
         self.add_unused(source, &warnings.unused, flavor, encoding, locate);
-        for callback in &warnings.callbacks {
-            if let Some(position) = callback.position.and_then(locate) {
+        for warning in &warnings.callbacks {
+            if let Some(position) = warning.position.and_then(locate) {
                 self.diagnostics.push(crate::diagnostics::warning(
                     source,
                     position,
-                    &callback.message,
-                    callback.rule,
+                    &warning.message,
+                    warning.rule,
                     encoding,
                 ));
             }
@@ -141,24 +144,38 @@ impl Analysis {
     ) {
         let ranges = osprey_syntax::binding_ranges(source, flavor);
         for symbol in unused {
-            let Some(position) = symbol.owner_position.and_then(locate) else {
+            let Some(owner_position) = symbol.owner_position.and_then(locate) else {
                 continue;
             };
+            let anchor = symbol
+                .warning
+                .position
+                .and_then(locate)
+                .unwrap_or(owner_position);
             let mut diagnostic = crate::diagnostics::warning(
                 source,
-                position,
+                anchor,
                 &symbol.warning.message,
                 symbol.warning.rule,
                 encoding,
             );
-            if let Some(range) = ranges.iter().find(|range| {
-                range.owner_position == Some(position)
-                    && range.name == symbol.name
-                    && range.occurrence == symbol.occurrence
-                    && binding_kind_matches(range.kind, symbol.kind)
-            }) && let Some(span) = byte_span(source, &range.range, encoding)
+            if let Some(span) = ranges
+                .iter()
+                .find(|r| {
+                    r.owner_position == Some(owner_position)
+                        && r.name == symbol.name
+                        && r.occurrence == symbol.occurrence
+                        && binding_kind_matches(r.kind, symbol.kind)
+                })
+                .and_then(|r| byte_span(source, &r.range, encoding))
             {
                 diagnostic.range = span;
+            } else if flavor == osprey_syntax::Flavor::TypeScript
+                && symbol.kind == osprey_types::UnusedKind::Variable
+                && ts_binding_starts_here(source, diagnostic.range.0, anchor.column, &symbol.name)
+            {
+                diagnostic.range.3 =
+                    diagnostic.range.1 + crate::text::measure(&symbol.name, encoding);
             }
             self.diagnostics.push(diagnostic);
         }
@@ -255,6 +272,18 @@ fn byte_position(source: &str, offset: usize, encoding: PositionEncoding) -> Opt
         line,
         crate::text::measure(prefix.rsplit('\n').next()?, encoding),
     ))
+}
+
+fn ts_binding_starts_here(source: &str, line: u32, column: u32, name: &str) -> bool {
+    let (Ok(l), Ok(c)) = (usize::try_from(line), usize::try_from(column)) else {
+        return false;
+    };
+    source
+        .lines()
+        .nth(l)
+        .and_then(|text| text.get(c..))
+        .and_then(|rest| rest.strip_prefix(name))
+        .is_some_and(|rest| rest.trim_start().starts_with(['=', ':']))
 }
 
 fn binding_kind_matches(left: osprey_syntax::BindingKind, right: osprey_types::UnusedKind) -> bool {
@@ -371,7 +400,7 @@ mod tests {
 
     #[test]
     fn used_names_and_handler_captures_do_not_mask_unused_operation_parameters() {
-        let source = "effect Pick { control choose: fn(int, int) -> int }\nfn run(seed) = {\n    handle Pick {\n        choose first second => resume(first)\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = run(7)\n";
+        let source = "effect Pick { choose: fn(int, int) -> int }\nfn run(seed) = {\n    handle Pick {\n        choose first second => first\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = run(7)\n";
         let analysis = crate::diagnostics::analyze(source, "unused.osp", PositionEncoding::Utf16);
         assert_eq!(analysis.diagnostics.len(), 1, "{analysis:?}");
         let diagnostic = analysis.diagnostics.first().expect("one warning");

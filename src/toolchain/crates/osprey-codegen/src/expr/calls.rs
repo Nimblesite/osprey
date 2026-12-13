@@ -138,6 +138,11 @@ pub(super) fn gen_method_call(
             .and_then(|owner| cg.prog.ctors.get(owner))
             .is_some_and(|ctor| ctor.fields.iter().any(|(name, _)| name == field));
     let temporary = osprey_ast::generated_name("method_receiver", 0);
+    if has_field {
+        crate::arc::share_cell_argument(cg, target, &receiver);
+    } else {
+        crate::arc::share_cell_argument_for(cg, Some(method), target, &receiver);
+    }
     if !has_field
         && !cg.fn_params.contains_key(method)
         && !cg.prog.functions.contains_key(method)
@@ -248,7 +253,9 @@ pub(super) fn gen_call_tail(
         let slots = arg_exprs(arguments, named);
         let mut values = Vec::with_capacity(slots.len());
         for arg in slots {
-            values.push(gen_expr(cg, arg)?);
+            let v = gen_expr(cg, arg)?;
+            crate::arc::share_cell_argument(cg, arg, &v);
+            values.push(v);
         }
         return inline.apply(cg, values, is_tail);
     }
@@ -265,9 +272,10 @@ pub(super) fn gen_call_tail(
         return apply_bound_lambda(cg, name, &params, &body, position, &slots);
     }
     if cg.extern_params.contains_key(name) {
-        return gen_user_call(cg, name, arguments, named);
+        return gen_user_call(cg, name, arguments, named, false);
     }
-    match name {
+    let pure_call = crate::arc::can_elide_cell_pins_for_call(cg, name, arguments, named);
+    crate::arc::with_elided_cell_pin(cg, pure_call, |cg| match name {
         // Every intrinsic with a value form — print, toString, the float and
         // integer builtins — lowers through the one table the iterator
         // callbacks use, so a direct call and `gpuMap(toFloat)` agree.
@@ -289,9 +297,9 @@ pub(super) fn gen_call_tail(
             if let Some(v) = crate::genfn::try_inline(cg, name, arguments, named, &[], is_tail)? {
                 return Ok(v);
             }
-            gen_user_call(cg, name, arguments, named)
+            gen_user_call(cg, name, arguments, named, is_tail)
         }
-    }
+    })
 }
 
 /// A value-form builtin called with argument expressions: the operands are
@@ -360,6 +368,7 @@ fn call_fn_value(
     named: &[NamedArgument],
 ) -> Result<Value> {
     let handle = gen_expr(cg, callee)?;
+    crate::arc::share_cell_argument(cg, callee, &handle);
     // Generic constructor layouts retain erased field templates. The loaded
     // closure carries its instantiated type, including float returns and the
     // function types of callback parameters.
@@ -380,7 +389,7 @@ fn call_fn_value(
     let values = exprs
         .iter()
         .enumerate()
-        .map(|(i, expr)| eval_arg(cg, expr, slots.get(i).and_then(Option::as_ref), false))
+        .map(|(i, expr)| eval_arg(cg, None, expr, slots.get(i).and_then(Option::as_ref), false))
         .collect::<Result<Vec<_>>>()?;
     let mut result = crate::closure::cell_call_values(cg, &handle.operand, sig, values)?;
     if let Some(osprey_types::Type::Fun { ret, .. }) = semantic {

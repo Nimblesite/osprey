@@ -12,7 +12,7 @@
 	_language-test _deslop _gpu-demo _graphics-shader \
 	_test_gc_stack_root _test_c_runtime _test_gpu_device _coverage_check_c_runtime _bank_test _test_bench_tools _canaries \
 	_runtime_klee _test_hunt_mock \
-	_vsix_rebuild_reinstall _vsix_windows_tools _vsix_clean _vsix_bundle _vsix_bundle_workbench _vsix_bundle_packages _vsix_package_design _vsix_package _vsix_install _graphics _graphics-smoke
+	_vsix_rebuild_reinstall _vsix_windows_tools _vsix_clean _vsix_bundle _vsix_package _vsix_install _graphics _graphics-smoke
 
 # ---------------------------------------------------------------------------
 # OS Detection
@@ -136,8 +136,8 @@ RUST_LOG     = $(LOG_DIR)/rust-test.log
 # applies to the archives only; the unit-test profile uses WARN.
 # -Wimplicit-fallthrough, -Wswitch-enum and -Wunreachable-code: every case
 # falls through only on purpose, every enum switch names every member, and no
-# dead code survives in the shipped runtime. -Wunused-macros (in WARN, WASM_CFLAGS
-# and osprey-runtime-sys) rejects a #define no line of its file uses.
+# dead code survives in the shipped runtime. -Wunused-macros (in WARN and WASM_CFLAGS)
+# rejects a #define no line of its file uses.
 # EVERY flag here MUST be understood by BOTH clang (macOS/dev) and gcc (Linux
 # CI + the web-compiler Docker builder). clang-only spellings such as
 # -Wmissing-variable-declarations break `make _runtime` under gcc — keep the set
@@ -157,7 +157,7 @@ OSSL ?= -DOPENSSL_SUPPRESS_DEPRECATED -DOPENSSL_API_COMPAT=30000 -Wno-deprecated
 # C unit-test flag profile: the archive hardening core, but linking an
 # executable (no -c/-fPIC/-fPIE). Named once so _test_c_runtime does not repeat
 # the flag list per suite.
-T    ?= -O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN) -ftrapv -std=c11 -D_GNU_SOURCE
+T    ?= -O2 -D_FORTIFY_SOURCE=2 -fstack-protector-strong $(WARN) -ftrapv -std=c11 -D_GNU_SOURCE -DOSP_TEST_MEMORY_SEAMS
 # Object lists for the archives (paths relative to src/toolchain/compiler/, where `ar` runs).
 # The profiler's objects, linked into every native runtime archive
 # [PROF-ACTIVATE-ENV] [PROF-ATTACH-ENDPOINT].

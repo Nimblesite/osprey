@@ -27,9 +27,17 @@ def serve_on(port, mode):
             return print(f"server error: {message}")
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def main():
-    match parseInt(input()):
+    match parseInt(read_line()):
         case Success(value=port):
-            return serve_on(port, input())
+            return serve_on(port, read_line())
         case Error(message=message):
             return print(f"port error: {message}")

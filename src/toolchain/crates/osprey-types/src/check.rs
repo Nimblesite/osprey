@@ -136,23 +136,9 @@ struct Discard {
     explicit: bool,
 }
 
-impl Discard {
-    fn implicit(ty: Type, position: Option<Position>) -> Self {
-        Self {
-            ty,
-            position,
-            explicit: false,
-        }
-    }
-
-    fn explicit(ty: Type, position: Option<Position>) -> Self {
-        Self {
-            ty,
-            position,
-            explicit: true,
-        }
-    }
-}
+/// The binding name that means "throw this away": the one spelling that opts
+/// an ordinary value out of [BLOCK-DISCARD]. A `Result` is refused either way.
+const DISCARD_BINDING: &str = "_";
 
 /// Generated wildcard binders still name the source `_` in diagnostics.
 pub(crate) fn annotation_name(name: &str) -> String {
@@ -199,9 +185,10 @@ pub(crate) struct Checker {
     /// editor hover can show the type of an unannotated binding. Resolved and
     /// published by [`infer_program`]. Implements [LSP-HOVER-VARIABLES]
     let_tys: Vec<(Site, Type)>,
-    /// File-scope `let` binding types keyed by linkage name, so multi-file
-    /// hoisted constants sharing a `(line, column)` never collide (#509).
-    top_level_let_tys: Vec<(String, Type)>,
+    /// File-scope `let` binding types keyed by `(linkage name, source position)`
+    /// so multi-file hoisted constants sharing a `(line, column)` (#509) AND
+    /// sibling file-scope lambda locals sharing a short name never collide.
+    top_level_let_tys: Vec<(crate::info::TopLevelLetKey, Type)>,
     /// Every list literal's inferred `List<T>`, keyed by the literal's source
     /// position. An empty literal carries no element the backend can read a
     /// representation from, so this table is its only source of one. Resolved
@@ -249,9 +236,13 @@ pub(crate) struct Checker {
     /// Generalized constraints remain part of each source binding's contract.
     scheme_obligations: HashMap<String, Vec<(String, Type)>>,
     /// Every discarded value, where it was written, and whether the author said
-    /// so with `let _ =`. Validated after inference for the same reason
-    /// `builtin_uses` is. Implements [BLOCK-DISCARD].
+    /// so with `let _ =`. Validated after inference. Implements [BLOCK-DISCARD].
     discards: Vec<Discard>,
+    pub(crate) pattern_arm: Option<Position>,
+    pub(crate) failure_binders: Vec<(Position, String, Type)>,
+    pub(crate) result_patterns: HashSet<usize>,
+    /// Pattern nodes bound against an erased `any` scrutinee at any nesting depth.
+    pub(crate) erased_patterns: HashSet<usize>,
     /// The built-in function names — user code may not redefine these.
     builtins: HashSet<String>,
     /// Source mutation boundaries were already checked before static discharge.
@@ -263,6 +254,16 @@ pub(crate) struct Checker {
     /// outer one. Presence also marks the arm's mutation scope.
     /// Implements [EFFECTS-RESUME].
     pub(crate) resume_ctx: Vec<ResumeSite>,
+    /// The capability whose own `handle E as cap` handler is checked next;
+    /// any other handle of a capability is refused ([EFFECTS-INSTANCE]).
+    pub(crate) sanctioned_region: Option<String>,
+    /// Values that must not hold a capability, checked once resolved.
+    pub(crate) escapes: Vec<crate::capability_escape::EscapeSite>,
+    /// Declared `extern fn` names, used to reject capability-carrying C callbacks.
+    pub(crate) extern_fns: HashSet<String>,
+    /// Each top-level function's parameters that let a capability escape
+    /// its `handle` ([EFFECTS-INSTANCE]).
+    pub(crate) escaping_params: crate::capability_escape_params::EscapingParams,
     /// Stack of in-scope effect instantiations — one entry per enclosing
     /// `handle` body or declared effect-row entry — resolved innermost-first
     /// by `perform` sites, matching the runtime's innermost-wins handler
@@ -283,7 +284,7 @@ pub(crate) struct Checker {
     /// Every `perform`, `handler` and `mask` site that names a capability
     /// rather than an effect: its position, the capability's effect and its
     /// identity. Implements [EFFECTS-INSTANCE].
-    pub(crate) capability_sites: Vec<(Position, String, String)>,
+    pub(crate) capability_sites: Vec<(Position, String, Type)>,
     /// Function name → its declared type parameters bound to fresh inference
     /// variables (empty for undeclared). Implements [TYPE-GENERICS-FN].
     fn_typarams: HashMap<String, HashMap<String, Type>>,
@@ -310,10 +311,6 @@ pub(crate) struct Checker {
     pub(crate) expr_position: Option<Position>,
 }
 
-/// The binding name that means "throw this away" — the one spelling that opts
-/// out of [BLOCK-DISCARD] for an ordinary value.
-const DISCARD_BINDING: &str = "_";
-
 /// What `resume` finds in the innermost enclosing handler arm.
 #[derive(Clone)]
 pub(crate) enum ResumeSite {
@@ -330,13 +327,10 @@ impl ResumeSite {
     /// an arm at all). Implements [EFFECTS-RESUME].
     pub(crate) fn refusal(site: Option<&Self>) -> String {
         match site {
-            Some(Self::Value { effect, operation }) if effect == osprey_ast::ARITH_EFFECT => format!(
-                "handler arm `Arith.{operation}` cannot `resume`: Arith operations use value mode; return the recovery value from the arm"
-            ),
             Some(Self::Value { effect, operation }) => format!(
                 "handler arm `{effect}.{operation}` cannot `resume`: `{operation}` is a value operation, so its arm supplies the operation's result and owns no continuation; `resume` requires the continuation of a control operation arm, so declare `{operation}` `control` to take it"
             ),
-            _ => "`resume` requires the continuation of a control operation arm, and none is live here: `resume` is only meaningful directly inside such an arm, not at top level or in a lambda body, which runs when called rather than where it is written"
+            _ => "`resume` works only directly inside a control operation arm, and none is live here. Move it into the arm itself: top-level code, a lambda body and a `spawn` body run elsewhere, so they cannot resume."
                 .to_owned(),
         }
     }

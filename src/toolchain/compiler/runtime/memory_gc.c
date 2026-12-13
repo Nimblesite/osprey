@@ -137,7 +137,9 @@ static size_t g_min_heap = OSP_GC_MIN_HEAP_BYTES;   // floor for the adaptive bu
 static size_t g_thresh = OSP_GC_MIN_HEAP_BYTES;     // next-collection budget
 static int g_debug = 0;      // OSPREY_GC_DEBUG: print per-collection stats
 static size_t g_ncollect = 0;
+#ifdef OSP_TEST_MEMORY_SEAMS
 static size_t g_slow_allocs = 0;
+#endif
 
 #include "memory_finalizers.h"
 
@@ -312,7 +314,9 @@ static void gc_init_main(void) {
 // block past the largest class, or any block when no page can be had, is a libc
 // block of its own in the table, freed by the sweep. [MEM-BACKENDS]
 static void *gc_managed_alloc(size_t size, uint32_t flags) {
+#ifdef OSP_TEST_MEMORY_SEAMS
   g_slow_allocs++;
+#endif
   if (!g_init) {
     gc_init_main();
   } else if (!g_off && gc_my_baton() == NULL) {
@@ -376,13 +380,27 @@ void osp_mem_boot(void) {
   run_parent_watch();
 }
 
+_Atomic uint8_t g_osp_has_nul_string = 0;
+
+__attribute__((noinline))
+static void *gc_alloc_string_tagged(int64_t size) {
+  if (size < 1 || (uint64_t)size > UINT32_MAX) return NULL;
+  osp_mark_nul_string();
+  return gc_alloc((size_t)size, GC_STRING | GC_LEAF);
+}
+
 // [PORT-STRING-NUL-OWNERSHIP] Length lives in the existing bounded allocation entry.
 void *osp_alloc_tagged(int64_t size, int64_t meta) {
-  bool text = (meta & 0xFF) == OSP_MEM_STRING;
-  if ((size > 0 && (uint64_t)size > SIZE_MAX) ||
-      (text && (size < 1 || (uint64_t)size > UINT32_MAX))) return NULL;
-  uint32_t flags = text ? (GC_STRING | GC_LEAF) : gc_final_flags(meta);
-  return gc_alloc(size > 0 ? (size_t)size : 0, flags);
+  if (__builtin_expect((meta & 0xFF) == OSP_MEM_STRING, 0)) {
+    return gc_alloc_string_tagged(size);
+  }
+  if (size > 0 && (uint64_t)size > SIZE_MAX) return NULL;
+  return gc_alloc(size > 0 ? (size_t)size : 0, gc_final_flags(meta));
+}
+
+void *osp_alloc_string(size_t size) {
+  if (size < 1 || size > UINT32_MAX) return NULL;
+  return gc_alloc(size, GC_STRING | GC_LEAF);
 }
 
 int64_t osp_mem_string_length(const void *p) {
@@ -408,6 +426,9 @@ void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
 
 // Reference-count hooks are no-ops under tracing (Bacon/Cheng/Rajan duality):
 // the collector reclaims, so dup/drop carry no work.
+void osp_mem_snapshot_hold(void *env) { (void)env; }
+void osp_mem_snapshot_drop(void *env) { (void)env; }
+
 void osp_retain(void *o) { (void)o; }
 void osp_retain_body(void *o) { (void)o; }
 // The collector counts no owners, so nothing is ever known to be unshared.
@@ -452,7 +473,10 @@ void osp_mem_set_layout(void *p, int64_t meta) {
   heap_lock();
   OspGcMeta *e = gc_lookup_mt((uintptr_t)p);
   // Existing finalizer ownership is unchanged.
-  if (e) gc_mark_release(e, (gc_mark_load(e) & ~(GC_STRING | GC_LEAF)) | gc_layout_flags(meta));
+  if (e) {
+    if ((meta & 0xFF) == OSP_MEM_STRING) osp_mark_nul_string();
+    gc_mark_release(e, (gc_mark_load(e) & ~(GC_STRING | GC_LEAF)) | gc_layout_flags(meta));
+  }
   heap_unlock();
 }
 

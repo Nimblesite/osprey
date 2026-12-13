@@ -59,7 +59,7 @@ fn bare_result_variant_bindings_match_the_builtin() {
     // variants and bind nothing.
     ok("fn truthy(r: Result<int, string>) -> int = match r {\n\
           Success => 1\n\
-          Error => 0\n\
+          Error { message: _ } => 0\n\
         }\n");
 }
 
@@ -163,7 +163,7 @@ fn result_pattern_with_an_unknown_field_binds_a_fresh_var() {
     // [FLAVOR-ML-MATCH].
     ok("fn f(r: Result<int, string>) -> int = match r {\n\
           Success { value, surplus } => value\n\
-          Error { message } => 0\n\
+          Error { message: message } => 0\n\
         }\n");
 }
 
@@ -187,10 +187,10 @@ fn renamed_result_binders_bind_the_payload_by_role() {
          }\n\
          fn detail(focus: Focus) -> Result<Evidence, string> =\n\
              match Success { value: Section { records: [Evidence { evidenceId: \"a\" }] } } {\n\
-                 Error { message } => Error { message: \"no section\" }\n\
+                 Error { message: message } => Error { message: \"no section\" }\n\
                  Success { section } => match find(section.records, fn(record) => record.evidenceId == focus.picked) {\n\
                      Success { record } => Success { value: record }\n\
-                     Error { message } => Error { message: \"not found\" }\n\
+                     Error { message: message } => Error { message: \"not found\" }\n\
                  }\n\
              }\n",
         osprey_syntax::Flavor::Default,
@@ -257,10 +257,10 @@ fn nullary_record_owner_pattern_unifies() {
 #[test]
 fn result_owner_constructor_pattern_autowraps_payload() {
     // A `Success { value }` pattern over a non-Result discriminant auto-wraps
-    // it as the success payload, and `Error { message }` binds a string.
+    // it as the success payload, and `Error { message: message }` binds a string.
     ok("fn f(n: int) -> int = match n {\n\
           Success { value } => value\n\
-          Error { message } => 0\n\
+          Error { message: message } => 0\n\
         }\n");
 }
 
@@ -344,4 +344,92 @@ fn duplicate_variant_arm_is_unreachable() {
             .any(|e| e.message.contains("can never run") && e.message.contains("Red")),
         "expected a duplicate-variant unreachable error: {errs:?}"
     );
+}
+
+#[test]
+fn top_level_list_or_open_row_and_nested_any_matches_enforce_exhaustiveness() {
+    // OF-16 (#553): top-level List matches, nested Result/bool/any elements,
+    // literal or-patterns, and refutable open rows must reject missing arms.
+    for (source, expected) in [
+        (
+            "fn badStrList(xs: List<string>) -> string = match xs {\n  [] => \"empty\"\n  [a, b, ..._] => a + \":\" + b\n}\n",
+            "`[_]`",
+        ),
+        (
+            "fn badSingleEmpty(xs: List<string>) -> string = match xs {\n  [] => \"empty\"\n}\n",
+            "`[_, ..._]`",
+        ),
+        (
+            "fn badSingleCons(xs: List<int>) -> int = match xs {\n  [a, ..._] => a\n}\n",
+            "`[]`",
+        ),
+        (
+            "fn badTwo(xs: List<int>) -> int = match xs {\n  [] => 0\n  [a] => a\n}\n",
+            "`[_, _, ..._]`",
+        ),
+        (
+            "fn badNestedBool(xs: List<bool>) -> int = match xs {\n  [] => 0\n  [true, ..._] => 1\n  [_, true, ..._] => 2\n}\n",
+            "`[false]`",
+        ),
+        (
+            "fn badResList(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n}\n",
+            "Error",
+        ),
+        (
+            "fn badResListWild(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  _ => 0\n}\n",
+            "without explicitly handling it",
+        ),
+        (
+            "fn badAnyList(xs: List<any>) -> string = match xs {\n  [] => \"empty\"\n  [n: int, ..._] => toString(n)\n}\n",
+            "`[_, ..._]`",
+        ),
+        (
+            "fn badAnyListBool(xs: List<any>) -> int = match xs {\n  [] => 0\n  [true, ..._] => 1\n  [false, ..._] => 2\n}\n",
+            "`[_, ..._]`",
+        ),
+        (
+            "fn badAnyOpt(x: Option<any>) -> string = match x {\n  None => \"none\"\n  Some { value: n: int } => toString(n)\n}\n",
+            "Some",
+        ),
+        (
+            "fn badAnyOptBool(x: Option<any>) -> int = match x {\n  None => 0\n  Some { value: true } => 1\n  Some { value: false } => 2\n}\n",
+            "Some",
+        ),
+        (
+            "type Box<T> = Box { v: T }\nfn badAnyBox(b: Box<any>) -> int = match b {\n  Box { v: n: int } => n\n}\n",
+            "Box",
+        ),
+        (
+            "fn badResAnyBool(r: Result<any, string>) -> int = match r {\n  Success { value: true } => 1\n  Success { value: false } => 2\n  Error { message: _ } => 3\n}\n",
+            "Success { value: _ }",
+        ),
+        (
+            "fn badOrInt(n: int) -> string = match n {\n  1 | 2 => \"small\"\n}\n",
+            "does not cover every value",
+        ),
+        (
+            "fn badOrStr(s: string) -> int = match s {\n  \"a\" | \"b\" => 1\n}\n",
+            "does not cover every value",
+        ),
+        (
+            "type Rec = { a: int, b: int }\nfn badOpenRow(r: Rec) -> int = match r {\n  { a: 1, .. } => 1\n}\n",
+            "no arm",
+        ),
+        (
+            "fn redundantList(xs: List<int>) -> int = match xs {\n  [] => 0\n  [a, ..._] => a\n  [x] => x\n}\n",
+            "can never run",
+        ),
+    ] {
+        bad_with(source, expected);
+    }
+    // Exhaustive controls stay accepted across every form.
+    ok("type Rec = { a: int, b: int }\n\
+        fn listBoth(xs: List<string>) -> string = match xs {\n  [] => \"empty\"\n  [h, ..._] => h\n}\n\
+        fn listReversed(xs: List<int>) -> int = match xs {\n  [h, ..._] => h\n  [] => 0\n}\n\
+        fn listLengths(xs: List<int>) -> int = match xs {\n  [] => 0\n  [a] => a\n  [a, b, ..._] => wrapAdd(a, b)\n}\n\
+        fn listBool(xs: List<bool>) -> int = match xs {\n  [] => 0\n  [true, ..._] => 1\n  [false, ..._] => 2\n}\n\
+        fn listRes(xs: List<Result<int, ArithFault>>) -> int = match xs {\n  [] => 0\n  [Success { value }, ..._] => value\n  [Error { message: _ }, ..._] => -1\n}\n\
+        fn listAny(xs: List<any>) -> string = match xs {\n  [] => \"empty\"\n  [n: int, ..._] => toString(n)\n  [_, ..._] => \"other\"\n}\n\
+        fn orInt(n: int) -> string = match n {\n  1 | 2 => \"small\"\n  _ => \"other\"\n}\n\
+        fn openRow(r: Rec) -> int = match r {\n  { a: 1, .. } => 1\n  { a, .. } => a\n}\n");
 }

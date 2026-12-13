@@ -1,13 +1,15 @@
 //! Continuation mailbox dispatch and completion.
-use super::{unbox_coro_value, Codegen, DriveArm, LType, Result};
+use super::{unbox_coro_value, ArmCap, Codegen, DriveArm, LType, Result};
 
 pub(super) fn emit_drive_fn(
     cg: &mut Codegen,
     name: &str,
     arms: &[DriveArm],
     return_fn: Option<&str>,
+    caps: &[ArmCap],
 ) -> Result<()> {
     let saved = cg.enter_nested_fn();
+    cg.abort.set_env(!super::abort_ctx::is_wasm(cg));
     let params = vec![
         (LType::Ptr, String::from("__env")),
         (LType::Ptr, String::from("__coro")),
@@ -15,9 +17,14 @@ pub(super) fn emit_drive_fn(
     let done = cg.call("i64", "__osprey_coro_done", "i8*", &["%__coro"]);
     let done_cond = cg.emit_reg(format!("icmp ne i64 {done}, 0"));
     let dispatch_lbl = cg.open_guard(&done_cond);
+    super::abort_ctx::check_after_call(cg);
     let result = cg.call("i64", "__osprey_coro_result", "i8*", &["%__coro"]);
     let result = match return_fn {
-        Some(function) => cg.emit_reg(format!("call i64 @{function}(i8* %__env, i64 {result})")),
+        Some(function) => {
+            let r = cg.emit_reg(format!("call i64 @{function}(i8* %__env, i64 {result})"));
+            super::abort_ctx::check_after_call(cg);
+            r
+        }
         None => result,
     };
     cg.emit(format!("ret i64 {result}"));
@@ -47,8 +54,12 @@ pub(super) fn emit_drive_fn(
         cg.emit(format!("br i1 {cmp}, label %{arm_label}, label %{next}"));
     }
 
+    let stateful = super::turns::has_mutable_captures(caps);
     for (arm, arm_label) in arms.iter().zip(&arm_labels) {
         cg.start_block(arm_label);
+        if stateful {
+            enter_turn(cg, &mail);
+        }
         let mut args = vec![String::from("i8* %__env"), String::from("i8* %__coro")];
         for (idx, param) in arm.sig.params.iter().cloned().enumerate() {
             let raw = cg.call(
@@ -66,6 +77,7 @@ pub(super) fn emit_drive_fn(
         // +1 the performer handed over. Anything the arm kept — stored into
         // handler state, returned, or passed to `resume` — it retained itself.
         cg.call_void("__osprey_coro_mail_free", "i8*", &[&mail]);
+        emit_coro_abort_check(cg);
         if arm.sig.mode.is_control() {
             emit_abandon_or_answer(cg, &arm_result);
         } else {
@@ -81,6 +93,39 @@ pub(super) fn emit_drive_fn(
     cg.emit("ret i64 0");
     cg.exit_nested_fn(saved, "i64", name, &params);
     Ok(())
+}
+
+fn enter_turn(cg: &mut Codegen, mail: &str) {
+    let budget = super::turns::budget(cg);
+    let acquired = cg.call(
+        "i32",
+        "__osprey_coro_mail_turn_enter",
+        "i8*, i64 ()*",
+        &[mail, budget],
+    );
+    if !cg.abort_mod.has_timed_spawn {
+        return;
+    }
+    let missed = cg.emit_reg(format!("icmp eq i32 {acquired}, 0"));
+    let active = cg.open_guard(&missed);
+    cg.call_void("__osprey_coro_mail_free", "i8*", &[mail]);
+    let target = super::abort_ctx::abort_target_address(cg, None);
+    cg.emit(format!("store i64 1, {target}"));
+    cg.call_void("__osprey_coro_abort", "i8*", &["%__coro"]);
+    cg.emit("ret i64 0");
+    cg.start_block(&active);
+}
+
+/// If a handler arm aborted via `OspAbortCtx`, tear down the suspended
+/// coroutine before returning `0` so the enclosing handler catches the abort.
+fn emit_coro_abort_check(cg: &mut Codegen) {
+    let tgt_p = super::abort_ctx::abort_target_address(cg, None);
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
+    let aborted = cg.emit_reg(format!("icmp ne i64 {tgt}, 0"));
+    let ok = cg.open_guard(&aborted);
+    cg.call_void("__osprey_coro_abort", "i8*", &["%__coro"]);
+    cg.emit("ret i64 0");
+    cg.start_block(&ok);
 }
 
 /// Dispatch tail for an arm that captures the continuation. Its `resume` calls

@@ -11,14 +11,11 @@
 
 #include <ctype.h>
 #include <float.h>
+#include <stdarg.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-
-#include <stdarg.h>
-#include <stdio.h>
-
 #include "float_spelling.h"
 #include "utf8_encode.h"
 #include "string_runtime.h"
@@ -28,15 +25,22 @@
 // [PORT-STRING-NUL-OPERATIONS] Every produced text value owns its exact byte length.
 char *osp_string_alloc_internal(size_t n) {
     if (n >= UINT32_MAX) return NULL;
-    char *out = osp_alloc_tagged((int64_t)(n + 1), OSP_MEM_STRING);
+    char *out = osp_alloc_string(n + 1);
     if (out) out[n] = '\0';
     return out;
 }
 
 char *osp_string_dup_internal(const char *s, size_t n) {
     char *out = osp_string_alloc_internal(n);
-    if (out && n) memcpy(out, s, n);
+    if (!out || !n) return out;
+    memcpy(out, s, n);
+    if (__builtin_expect(!osp_has_nul_string(), 1) && memchr(s, '\0', n)) osp_mark_nul_string();
     return out;
+}
+
+/* [PORT-STRING-NUL-CODEGEN] Materialize a byte slice with exact length metadata. */
+char *osp_string_from_bytes(const char *s, int64_t len) {
+    return (s && len >= 0) ? osp_string_dup_internal(s, (size_t)len) : osp_string_empty_internal();
 }
 
 /* [IOS-HOST-IMPORTS] Copy borrowed host text into the selected managed backend. */
@@ -45,17 +49,15 @@ char *osp_host_string_copy(const char *s) {
 }
 
 char *osp_string_empty_internal(void) { return osp_string_dup_internal("", 0); }
-
 int osp_is_ws_internal(unsigned char c) {
     return c == ' ' || c == '\t' || c == '\n' || c == '\r' || c == '\v' || c == '\f';
 }
-
 /* ---------- inspection / search (total) ---------- */
 
 /* Byte length as a fixed-width int64 (see header). NULL is length 0. */
 int64_t osp_strlen(const char *s) {
     if (!s) return 0;
-    int64_t owned = osp_mem_string_length(s);
+    int64_t owned = osp_mem_string_length_if_nul(s);
     return owned >= 0 ? owned : (int64_t)strlen(s);
 }
 
@@ -63,11 +65,10 @@ int64_t osp_strlen(const char *s) {
 int32_t osp_string_compare(const char *left, const char *right) {
     if (left == right) return 0;
     if (!left || !right) return left ? 1 : -1;
-    // [DAW-PERF-ROUND] Every string ends in a NUL after its bytes, so the first unequal byte decides
-    // the order without either length: only a NUL in both needs the lengths, to tell an end from a byte.
     const unsigned char *a = (const unsigned char *)left, *b = (const unsigned char *)right;
     while (*a == *b && *a) { ++a; ++b; }
     if (*a != *b) return (int32_t)*a - (int32_t)*b;
+    if (__builtin_expect(!osp_has_nul_string(), 1)) return 0;
     size_t n = (size_t)osp_strlen(left), m = (size_t)osp_strlen(right);
     int prefix = memcmp(left, right, n < m ? n : m);
     return prefix != 0 ? prefix : (n > m) - (n < m);
@@ -115,7 +116,7 @@ int64_t osp_string_starts_with(const char *s, const char *prefix) {
     const unsigned char *a = (const unsigned char *)s, *p = (const unsigned char *)prefix;
     while (*p && *a == *p) { a++; p++; }
     if (*p) return 0;
-    int64_t plen = osp_mem_string_length(prefix);
+    int64_t plen = osp_mem_string_length_if_nul(prefix);
     return plen < 0 ? 1 : (size_t)osp_strlen(s) >= (size_t)plen && memcmp(s, prefix, (size_t)plen) == 0;
 }
 
@@ -135,7 +136,7 @@ int64_t osp_string_index_of(const char *s, const char *needle) {
 /* Single non-NUL byte search: uses strchr directly on C/rodata text, memchr on owned text. */
 int64_t osp_string_index_of_byte(const char *s, int32_t byte) {
     if (!s) return -1;
-    int64_t owned = osp_mem_string_length(s);
+    int64_t owned = osp_mem_string_length_if_nul(s);
     const char *hit = owned < 0 ? strchr(s, byte) : (const char *)memchr(s, byte, (size_t)owned);
     return hit ? (int64_t)(hit - s) : -1;
 }
@@ -276,7 +277,7 @@ char *osp_string_pad_end(const char *s, int64_t target, const char *fill) {
 #include "string_parse_int.h"
 
 int64_t osp_parse_int_strict(const char *s, int64_t *out) {
-    int64_t length = osp_mem_string_length(s);
+    int64_t length = osp_mem_string_length_if_nul(s);
     if (length > 0 && memchr(s, '\0', (size_t)length)) return 1;
     return osp_parse_int_cstr(s, out);
 }

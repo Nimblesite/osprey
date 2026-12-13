@@ -118,11 +118,20 @@ def f_replace(v, args):
         return v
 
 
-def f_default(v, args):
-    """`|default(d, boolean=false)`: `d` when the value is undefined (or falsy
-    when `boolean`), else the value itself."""
-    d = V.text("") if len(args) == 0 else arg(args, 0)
-    boolean = len(args) > 1 and V.truthy(arg(args, 1))
+def param(args, kwargs, i, name, fallback):
+    """Parameter `name` at position `i`: its keyword, else its positional
+    argument, else `fallback`, as Jinja2 binds a filter's signature."""
+    if has_kw(kwargs, name):
+        return kw_get(kwargs, name)
+    else:
+        return arg(args, i) if len(args) > i else fallback
+
+
+def f_default(v, args, kwargs):
+    """`|default(default_value='', boolean=false)`: the default when the value is
+    undefined (or falsy when `boolean`), else the value itself."""
+    d = param(args, kwargs, 0, "default_value", V.text(""))
+    boolean = V.truthy(param(args, kwargs, 1, "boolean", V.bool_(False)))
     if boolean:
         return d if not V.truthy(v) else v
     else:
@@ -254,7 +263,7 @@ def f_map(v, args, kwargs):
     else:
         name = arg(args, 0).sval
         rest = drop(args, 1)
-        return list_result(mapList(elems, lambda item: dynamic_lookup(apply_filter(name, item, rest, []), "filter", name)), 0)
+        return list_result(mapList(elems, lambda item: dynamic_lookup(apply_filter(name, item, rest, kwargs), "filter", name)), 0)
 
 
 def attr_default(item, attr, default):
@@ -276,7 +285,11 @@ def apply_filter(name, value, args, kwargs):
         xs = Value.list_([Value.text("a"), Value.text("b")])
         print(f"{Value.concat_text(apply_filter(\"upper\", Value.text(\"hi\"), [], []))} {Value.concat_text(apply_filter(\"length\", xs, [], []))} {Value.concat_text(apply_filter(\"join\", xs, [Value.text(\"-\")], []))} {Value.concat_text(apply_filter(\"default\", Value.undefined(\"u\"), [Value.text(\"d\")], []))} {apply_filter(\"nope\", Value.int_(1), [], []).sval} {apply_filter(\"upper\", Value.halt(\"x\"), [], []).sval}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     HI 2 a-b d No filter named 'nope' x
@@ -307,9 +320,9 @@ def dispatch_filter(name, value, args, kwargs):
         case "replace":
             return f_replace(value, args)
         case "default":
-            return f_default(value, args)
+            return f_default(value, args, kwargs)
         case "d":
-            return f_default(value, args)
+            return f_default(value, args, kwargs)
         case "first":
             return f_first(value)
         case "last":
@@ -346,7 +359,11 @@ def apply_test(name, value, args):
         d = Value.dict_(["k"], [Value.int_(1)])
         print(f"{apply_test(\"defined\", Value.undefined(\"u\"), []).bval} {apply_test(\"none\", Value.none(), []).bval} {apply_test(\"eq\", Value.int_(1), [Value.int_(1)]).bval} {apply_test(\"mapping\", d, []).bval} {apply_test(\"nope\", Value.int_(1), []).sval}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     false true true true No test named 'nope'
@@ -412,7 +429,11 @@ def call_method(obj, name, args):
         d = Value.dict_(["k"], [Value.int_(1)])
         print(f"[{Value.concat_text(call_method(Value.text(\"  a b \"), \"strip\", []))}] {Value.concat_text(call_method(Value.text(\"a,b\"), \"split\", [Value.text(\",\")]))} {Value.concat_text(call_method(d, \"get\", [Value.text(\"k\")]))} {call_method(Value.int_(1), \"upper\", []).sval}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     [a b] ['a', 'b'] 1 method `upper` is not supported on this value

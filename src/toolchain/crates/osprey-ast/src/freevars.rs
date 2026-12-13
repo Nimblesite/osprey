@@ -100,7 +100,7 @@ fn walk(e: &Expr, bound: &mut Bound, out: &mut BTreeSet<String>) {
         }
         Expr::Block {
             statements, value, ..
-        } => walk_block(statements, value.as_deref(), bound, out),
+        } => walk_block(statements, value.as_deref(), bound, out, true),
         // A constructor spelling can name a local record update. Consumers
         // filter actual type names against locals; an update's base is a read.
         Expr::TypeConstructor { name, fields, .. }
@@ -155,7 +155,17 @@ pub fn free_idents_of_stmts<S: std::borrow::Borrow<Stmt>>(
     out: &mut BTreeSet<String>,
 ) {
     let mut bound = Bound::default();
-    walk_block(statements, value, &mut bound, out);
+    walk_block(statements, value, &mut bound, out, false);
+}
+
+fn block_fn_names<S: std::borrow::Borrow<Stmt>>(statements: &[S]) -> Vec<String> {
+    statements
+        .iter()
+        .filter_map(|s| match s.borrow() {
+            Stmt::Function { name, .. } => Some(name.clone()),
+            _ => None,
+        })
+        .collect()
 }
 
 /// `let`s bind for the *rest* of the block, so statements thread the bound
@@ -165,12 +175,29 @@ fn walk_block<S: std::borrow::Borrow<Stmt>>(
     value: Option<&Expr>,
     bound: &mut Bound,
     out: &mut BTreeSet<String>,
+    include_fns: bool,
 ) {
     let depth = bound.len();
+    let fn_names = if include_fns {
+        block_fn_names(statements)
+    } else {
+        Vec::new()
+    };
     for s in statements {
         match s.borrow() {
             Stmt::Let { name, value, .. } => {
                 walk(value, bound, out);
+                bound.push(name.clone());
+            }
+            Stmt::Function {
+                name,
+                parameters,
+                body,
+                ..
+            } if include_fns => {
+                let mut locals = fn_names.clone();
+                locals.extend(parameters.iter().map(|p| p.name.clone()));
+                scoped(bound, locals, out, |b, o| walk(body, b, o));
                 bound.push(name.clone());
             }
             Stmt::Assignment { name, value, .. } => {

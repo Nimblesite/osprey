@@ -36,6 +36,19 @@ case "$(uname -s)-$(uname -m)" in
   MINGW*-x86_64|MSYS*-x86_64) PLATFORM=win32-x64 ZIP=zip EXE=.exe ;;
   *) fail "osprey-pkg and osprey-native have no build for $(uname -sm)" ;;
 esac
+# OSPREY_NATIVE_SOURCE=<osprey-native checkout>: local only, never CI. Builds the workbench from that checkout's
+# sources (its kit host entry, its packages, this repository's @osprey/json) instead of the locked registry release,
+# for a compiler change that Native's released packages cannot build yet.
+source_build() {
+  local native="$1" project="$WORK/source"; mkdir -p "$project"
+  printf '[project]\nname = "workbench-source"\nsource_roots = ["%s", "%s", "%s", "%s", "%s", "%s", "%s"]\ndefault_namespace = "workbench"\nentry = "%s"\n\n[modules]\nallow_wildcard_imports = false\n' \
+    "$native/src/toolchain/hosts/kit/app" "$native/src/osprey/packages/workbench/src" "$native/src/osprey/packages/native/src" \
+    "$native/src/osprey/packages/graphics/src" "$ROOT/src/osprey/packages/json/src" "$native/src/osprey/packages/vscode/src" \
+    "$native/src/osprey/packages/workbench/kernel" "$native/src/toolchain/hosts/kit/app/entry.ospml" > "$project/osprey.toml"
+  "$COMPILER" "$project" --compile --target=wasm32 --quiet --no-warnings -o "$STAGE/workbench.wasm" \
+    || fail "the compiler cannot build the workbench from $native"
+  PACKAGE="$native/src/osprey/packages/workbench"; VERSION="source-$(git -C "$native" rev-parse --short HEAD)"
+}
 CLIENT=$(pinned client); LAUNCHER=$(pinned launcher)
 if [ -n "${OSPREY_PKG:-}" ]; then PKG="$OSPREY_PKG"
 else released osprey-packages "$CLIENT" client_sums "osprey-pkg-$CLIENT-$PLATFORM.$ZIP"; PKG="$FOLDER/osprey-pkg-$CLIENT-$PLATFORM/osprey-pkg$EXE"; fi
@@ -44,6 +57,7 @@ else released osprey-native "$LAUNCHER" launcher_sums "osprey-native-${LAUNCHER#
 export OSPREY_PKG="$PKG" OSPREY_BIN="$COMPILER" OSPREY_NATIVE_HOME="$WORK/native-home"
 PROJECT="$WORK/vsix"
 SCAFFOLD=$(mktemp -d); STAGE=$(mktemp -d); trap 'rm -rf "$SCAFFOLD" "$STAGE"' EXIT
+if [ -n "${OSPREY_NATIVE_SOURCE:-}" ]; then source_build "$OSPREY_NATIVE_SOURCE"; else
 (cd "$SCAFFOLD" && "$NATIVE" new vsix --host none >/dev/null) || fail "osprey-native $LAUNCHER cannot start a project"
 [ -s "$SCAFFOLD/vsix/host/entry.ospml" ] || fail "osprey-native $LAUNCHER wrote no host entry"
 rm -rf "$PROJECT/host" "$PROJECT/src" "$PROJECT/.osprey/build" "$PROJECT/osprey.toml" "$PROJECT/osprey.lock"
@@ -63,6 +77,7 @@ read -r VERSION HEX < <(node -e 'const r = JSON.parse(require("fs").readFileSync
   if (!r) process.exit(1); console.log(`e${r.epoch}.r${r.ordinal} ${r.digest.slice(7)}`)' "$PROJECT/osprey.lock")
 PACKAGE="$PROJECT/.osprey/packages/@osprey/workbench/$HEX"
 [ -d "$PACKAGE" ] || fail "osprey-pkg fetched no @osprey/workbench $VERSION into $PACKAGE"
+fi
 cp -R "$PACKAGE/assets" "$STAGE/workbench"
 cp -R "$PACKAGE/lessons" "$STAGE/workbench/"
 [ ! -d "$PACKAGE/LICENSES" ] || cp -R "$PACKAGE/LICENSES" "$STAGE/workbench/"

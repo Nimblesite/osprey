@@ -32,9 +32,9 @@ passingCase () =
 skippedCase () =
     andThen (assume (2 > 3)) (checkVerdict "ignored after skip" "0" "1")
 
-exactTests [
-    { name = "pass folds several good interactions", work = passingCase },
-    { name = "skip preserves an unmet precondition", work = skippedCase }
+testCases [
+    { name = "pass folds several good interactions", work = \() => try passingCase () ?: Fail "overflow" },
+    { name = "skip preserves an unmet precondition", work = \() => try skippedCase () ?: Fail "overflow" }
 ]
 
 (** Trace records every operation a curried body performs. *)
@@ -115,10 +115,8 @@ partialApplicationCase () =
         structuralEquals [onePart 2 3, onePart 2 4, onePart 5 5, otherPart 2 3] [6, 7, 11, 15], structuralEquals [otherPart 20 30, twoPart 3, twoPart 30, reused 4] [60, 6, 33, 7], all [onePart 2 3 != otherPart 2 3, twoPart 3 == onePart 2 3, addFlat (10, 2, 3) == otherPart 2 3]
     ]
 
-exactTests [
-    { name = "curried ML bodies perform every operation through the handler", work = curriedEffectsReachTheHandlerCase },
-    { name = "ML partial application follows the currying rule", work = partialApplicationCase }
-]
+testTrying ("curried ML bodies perform every operation through the handler", curriedEffectsReachTheHandlerCase)
+testTrying ("ML partial application follows the currying rule", partialApplicationCase)
 
 (** Render a Verdict as canonical text so its state and payload are assertable
     without comparing unions: adjacent refutable-first-column clauses form one
@@ -499,11 +497,9 @@ layoutAndInterpolationCase () =
     ]
 
 // Registration order fixes the TAP numbering, so these follow the four cases above.
-exactTests [
-    { name = "Verdict folding obeys the andThen monoid laws", work = verdictAlgebraCase },
-    { name = "curried arities two through six apply in every grouping", work = curriedArityLadderCase },
-    { name = "curried and flat lambda heads split as specified", work = lambdaCurryingCase },
-    { name = "ML record layout, inline heads and updates agree", work = recordLayoutAndUpdateCase },
-    { name = "ML match layout, clauses and list patterns select correctly", work = matchLayoutAndClausesCase },
-    { name = "ML layout blocks and interpolation render juxtaposed calls", work = layoutAndInterpolationCase }
-]
+testTrying ("Verdict folding obeys the andThen monoid laws", verdictAlgebraCase)
+testTrying ("curried arities two through six apply in every grouping", curriedArityLadderCase)
+testTrying ("curried and flat lambda heads split as specified", lambdaCurryingCase)
+testTrying ("ML record layout, inline heads and updates agree", recordLayoutAndUpdateCase)
+testTrying ("ML match layout, clauses and list patterns select correctly", matchLayoutAndClausesCase)
+testTrying ("ML layout blocks and interpolation render juxtaposed calls", layoutAndInterpolationCase)

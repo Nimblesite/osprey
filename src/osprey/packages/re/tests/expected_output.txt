@@ -63,6 +63,12 @@ ok charset.class.next
 ok charset.class.code
 ok charset.parse_hex
 ok charset.single_cp
+ok charset.is_octal.before_zero
+ok charset.is_octal.zero
+ok charset.is_octal.three
+ok charset.is_octal.seven
+ok charset.is_octal.eight
+ok charset.is_octal.non_ascii_digit
 ok width.sub_width
 ok width.alternatives.kind
 ok width.alternatives.span
@@ -6912,6 +6918,52 @@ ok fullmatch \\ / abc123
 ok match \\ / A1 B2
 ok search \\ / A1 B2
 ok fullmatch \\ / A1 B2
+ok fullmatch (a)?\1 / 
+ok fullmatch (a)?\1 / aa.start
+ok fullmatch (a)?\1 / aa.end
+ok fullmatch (a)?\1 / aa.lastindex
+ok fullmatch (a)?\1 / aa.g1
+ok search (a)?b\1 / b
+ok fullmatch (a)\1 / aA.start
+ok fullmatch (a)\1 / aA.end
+ok fullmatch (a)\1 / aA.lastindex
+ok fullmatch (a)\1 / aA.g1
+ok fullmatch (a)\1 / aA
+ok fullmatch (é)\1 / éÉ.start
+ok fullmatch (é)\1 / éÉ.end
+ok fullmatch (é)\1 / éÉ.lastindex
+ok fullmatch (é)\1 / éÉ.g1
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.start
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.end
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.lastindex
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g1
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g2
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g3
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g4
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g5
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g6
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g7
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g8
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g9
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghijj.g10
+ok fullmatch (a)(b)(c)(d)(e)(f)(g)(h)(i)(j)\10 / abcdefghija0
+ok fullmatch (a)\101 / aA.start
+ok fullmatch (a)\101 / aA.end
+ok fullmatch (a)\101 / aA.lastindex
+ok fullmatch (a)\101 / aA.g1
+ok search (?<=(a))b / ab.start
+ok search (?<=(a))b / ab.end
+ok search (?<=(a))b / ab.lastindex
+ok search (?<=(a))b / ab.g1
+ok search (?<=(a)(b))c / abc.start
+ok search (?<=(a)(b))c / abc.end
+ok search (?<=(a)(b))c / abc.lastindex
+ok search (?<=(a)(b))c / abc.g1
+ok search (?<=(a)(b))c / abc.g2
+ok search (?<!(a))b / cb.start
+ok search (?<!(a))b / cb.end
+ok search (?<!(a))b / cb.lastindex
+ok search (?<!(a))b / cb.g1.none
 ok findall a / banana.kind
 ok findall a / banana.count
 ok findall a / banana.t0
@@ -7142,6 +7194,8 @@ ok error (?i
 ok error \1
 ok error \x4
 ok error a{3,2}
+ok error (a)\18
+ok error (a)\99
 ok error [\400]
 ok error [\777]
-6135 passed, 0 failed
+6189 passed, 0 failed

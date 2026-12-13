@@ -35,6 +35,14 @@ impl ScopeValues {
         self.get(name).is_some()
     }
 
+    pub(super) fn any_value(&self, pred: impl Fn(&Value) -> bool) -> bool {
+        self.own.values().flatten().any(&pred)
+            || self
+                .shared
+                .iter()
+                .any(|(name, value)| !self.own.contains_key(name) && pred(value))
+    }
+
     pub(super) fn insert(&mut self, name: String, value: Value) -> Option<Value> {
         let previous = self.get(&name).cloned();
         drop(self.own.insert(name, Some(value)));

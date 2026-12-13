@@ -6,6 +6,8 @@
 #ifndef OSPREY_EFFECTS_CORO_HELD_TESTS_H
 #define OSPREY_EFFECTS_CORO_HELD_TESTS_H
 
+#include "abort_ctx.h"
+
 void __osprey_coro_region_guard(void *coro, void *env);
 
 // The region's end, run by the finalizer stack, frees its continuation and
@@ -23,17 +25,36 @@ static void t_region_guard_frees_its_continuation_and_env(void) {
 
 // Retiring a mailbox that is not this thread's newest unlinks it from the
 // middle of the holdings; the newer one is still held and retires after it.
+static int64_t expired_turn_budget(void) { return 0; }
+
 static void t_mail_free_unlinks_an_older_mailbox(void) {
+  CHECK(__osprey_handler_push_scoped(OP_STATE_GET, (void *)fn_a, NULL, 0) == 0);
+  HandlerScope *scope = __osprey_handler_suspend_scope(OP_STATE_GET);
+  CHECK(!osp_mem_is_multithreaded());
+  CHECK(__osprey_handler_turn_enter(NULL) == 1);
+  const void *owner = osp_effect_turn_current();
   CoroEnv first = started_one_perform();
+  CHECK(osp_mem_is_multithreaded());
   CoroEnv second = started_one_perform();
   void *older = take_mail(first.coro, OP_FIRST);
   void *newer = take_mail(second.coro, OP_FIRST);
+  CHECK(owner != NULL && osp_effect_turn_current() == owner);
+  // Another logical turn waiting on the held turn gives up when its budget
+  // is spent; the owner's own re-entry needs no wait, so it still runs (a
+  // `finally` after its deadline expired) [ERR-DEADLINE].
+  static const int outsider_turn = 0;
+  const void *held = osp_effect_turn_swap(&outsider_turn);
+  CHECK(__osprey_coro_mail_turn_enter(newer, expired_turn_budget) == 0);
+  CHECK(osp_effect_turn_swap(held) == &outsider_turn);
+  CHECK(__osprey_coro_mail_turn_enter(newer, expired_turn_budget) == 1);
   __osprey_coro_mail_free(older);
   __osprey_coro_mail_free(newer);
   CHECK(__osprey_coro_resume(first.coro, 0) == 99);
   CHECK(__osprey_coro_resume(second.coro, 0) == 99);
   __osprey_coro_free(first.coro);
   __osprey_coro_free(second.coro);
+  __osprey_handler_restore_scope(scope);
+  CHECK(osp_effect_turn_current() == NULL && __osprey_handler_pop() == 0);
 }
 
 static CoroEnv g_inner;
@@ -66,6 +87,113 @@ static void t_abandoned_body_retires_held_mailboxes(void) {
   __osprey_coro_mail_free(parked);
   __osprey_coro_free(outer.coro);
   __osprey_coro_free(g_inner.coro);
+}
+
+typedef struct {
+  void *coro;
+  OspAbortCtx *ctx;
+  uint64_t new_target;
+  int64_t new_payload;
+  int clear_during_finally;
+  int ran_finally;
+} AbandonAbortEnv;
+
+static void finally_touches_ctx(void *raw) {
+  AbandonAbortEnv *e = (AbandonAbortEnv *)raw;
+  e->ran_finally = 1;
+  // During cleanup, any pending outer abort must be hidden so local `try`
+  // or helpers see a clean context (`target == 0`).
+  CHECK(e->ctx->target == OSP_ABORT_NONE);
+  if (e->clear_during_finally) {
+    // Mimic a local `try` inside `finally` clearing `target` on recovery.
+    e->ctx->target = OSP_ABORT_NONE;
+    e->ctx->op = 0;
+    e->ctx->payload = 0;
+    e->ctx->drop_fn = NULL;
+  }
+  if (e->new_target != OSP_ABORT_NONE) {
+    e->ctx->target = e->new_target;
+    e->ctx->op = 3;
+    e->ctx->payload = e->new_payload;
+    e->ctx->drop_fn = NULL;
+  }
+}
+
+static int64_t body_with_finally_and_suspend(void *raw) {
+  AbandonAbortEnv *e = (AbandonAbortEnv *)raw;
+  __osprey_finalizer_push(finally_touches_ctx, e);
+  (void)__osprey_coro_suspend(e->coro, OP_FIRST, NULL, NULL, 0);
+  return 0;
+}
+
+// [EFFECTS-FINALLY-TOTAL] An outer abort in flight when `abandon_body` runs
+// stays preserved after cleanup (even if cleanup uses `try`), a new abort
+// raised during `abandon_body` reaches the host thread (never swallowed by
+// `pthread_exit`), and any superseded managed payload is released once.
+static void t_abandon_body_preserves_and_forwards_aborts(void) {
+  size_t before = osp_arc_live_objects();
+
+  // Case 1: Outer abort in flight + cleanup runs local `try` -> outer abort preserved.
+  void *outer_payload = osp_alloc_tagged(16, OSP_MEM_RAW);
+  OspAbortCtx ctx1 = {0};
+  AbandonAbortEnv e1 = {
+      .coro = __osprey_coro_new(NULL),
+      .ctx = &ctx1,
+      .clear_during_finally = 1,
+  };
+  __osprey_coro_set_abort_ctx(e1.coro, &ctx1);
+  __osprey_coro_start(e1.coro, body_with_finally_and_suspend, &e1, NULL);
+  ctx1.target = 7;
+  ctx1.op = 2;
+  ctx1.payload = (int64_t)(uintptr_t)outer_payload;
+  ctx1.drop_fn = osp_release;
+  __osprey_coro_abort(e1.coro);
+  CHECK(e1.ran_finally == 1);
+  CHECK(ctx1.target == 7 && ctx1.op == 2);
+  CHECK(ctx1.payload == (int64_t)(uintptr_t)outer_payload);
+  CHECK(ctx1.drop_fn == osp_release);
+  ctx1.drop_fn((void *)(uintptr_t)ctx1.payload);
+  __osprey_coro_free(e1.coro);
+  CHECK(osp_arc_live_objects() == before);
+
+  // Case 2: Outer abort in flight + cleanup raises a new abort -> outer payload
+  // released, new abort forwarded to host thread.
+  void *superseded = osp_alloc_tagged(16, OSP_MEM_RAW);
+  OspAbortCtx ctx2 = {0};
+  AbandonAbortEnv e2 = {
+      .coro = __osprey_coro_new(NULL),
+      .ctx = &ctx2,
+      .new_target = 11,
+      .new_payload = 555,
+  };
+  __osprey_coro_set_abort_ctx(e2.coro, &ctx2);
+  __osprey_coro_start(e2.coro, body_with_finally_and_suspend, &e2, NULL);
+  ctx2.target = 7;
+  ctx2.op = 1;
+  ctx2.payload = (int64_t)(uintptr_t)superseded;
+  ctx2.drop_fn = osp_release;
+  __osprey_coro_abort(e2.coro);
+  CHECK(e2.ran_finally == 1);
+  CHECK(ctx2.target == 11 && ctx2.op == 3 && ctx2.payload == 555);
+  __osprey_coro_free(e2.coro);
+  CHECK(osp_arc_live_objects() == before);
+
+  // Case 3: Normal abandoning arm (`ctx.target == 0`) + cleanup raises an abort
+  // -> abort is delivered to host thread instead of swallowed by pthread_exit.
+  OspAbortCtx ctx3 = {0};
+  AbandonAbortEnv e3 = {
+      .coro = __osprey_coro_new(NULL),
+      .ctx = &ctx3,
+      .new_target = 13,
+      .new_payload = 987,
+  };
+  __osprey_coro_set_abort_ctx(e3.coro, &ctx3);
+  __osprey_coro_start(e3.coro, body_with_finally_and_suspend, &e3, NULL);
+  __osprey_coro_abort(e3.coro);
+  CHECK(e3.ran_finally == 1);
+  CHECK(ctx3.target == 13 && ctx3.op == 3 && ctx3.payload == 987);
+  __osprey_coro_free(e3.coro);
+  CHECK(osp_arc_live_objects() == before);
 }
 
 #endif

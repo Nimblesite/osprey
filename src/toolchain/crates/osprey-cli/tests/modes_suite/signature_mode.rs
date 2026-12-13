@@ -62,6 +62,82 @@ fn signature_mode_prints_exported_functions_with_renumbered_type_variables() {
     drop(std::fs::remove_dir_all(path.parent().expect("dir")));
 }
 
+const SHAPES: &str = "namespace demo
+
+module Nat
+    export type Box =
+        width : int
+        height : int
+    export origin = 0
+    export apply f x = f x
+    export compose (f, g, x) = f (g x)
+    export area b = b.width * b.height
+    export count xs = listLength xs
+    export pairUp (a, b) = [a, b]
+    export point n = { x = n, y = [n] }
+    export square n = Box (width = n, height = n)
+    hidden x = x
+
+module Text
+    export shout s = s + \"!\"
+";
+
+const SHAPES_SIGNATURE: &str = "signature Nat
+    apply<t0, t1> : ((t0) -> t1) -> (t0) -> t1
+    compose<t0, t1, t2> : ((t0) -> t1, (t2) -> t0, t2) -> t1
+    area<t0> : (t0) -> int
+    count<t0> : (List<t0>) -> int
+    pairUp<t0> : (t0, t0) -> List<t0>
+signature Text
+    shout : (string) -> string
+";
+
+/// Every shape a type variable hides in is renumbered from `t0` per export:
+/// function arguments and results and list elements. A type export, a value
+/// export and a function whose type holds a structural record (which ML
+/// cannot spell) are left out, so the text still parses as ML; each module
+/// gets its own block.
+#[test]
+fn signature_mode_renumbers_variables_inside_functions_lists_and_records_per_module() {
+    let path = scratch("shapes", SHAPES);
+    let (code, stdout, stderr) = signature_of(&path);
+    assert_eq!(code, Some(0), "stderr: {stderr}");
+    assert_eq!(stdout, SHAPES_SIGNATURE);
+    assert!(
+        !stdout.contains("origin"),
+        "a value export is not a function"
+    );
+    assert!(!stdout.contains("Box :"), "a type export is not a function");
+    assert!(
+        !stdout.contains("hidden"),
+        "an unexported function stays out"
+    );
+    assert!(
+        !stdout.contains("point"),
+        "a record result has no ML spelling"
+    );
+    assert!(
+        !stdout.contains("square"),
+        "a named record result has none either"
+    );
+    assert!(
+        !stdout.contains('{'),
+        "no structural record reaches the signature"
+    );
+    assert_eq!(
+        stdout.matches("signature ").count(),
+        2,
+        "one block per module"
+    );
+    let parsed = osprey_syntax::parse_program_with_flavor(&stdout, osprey_syntax::Flavor::Ml);
+    assert!(
+        parsed.errors.is_empty(),
+        "signature does not parse: {:?}",
+        parsed.errors
+    );
+    drop(std::fs::remove_dir_all(path.parent().expect("dir")));
+}
+
 #[test]
 fn signature_mode_reports_a_module_that_does_not_infer() {
     let path = scratch(

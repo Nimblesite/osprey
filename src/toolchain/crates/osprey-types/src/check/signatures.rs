@@ -32,6 +32,7 @@ impl Checker {
             return;
         }
         let (params, ret) = extern_signature(parameters, return_type);
+        let _ = self.extern_fns.insert(name.to_owned());
         // Publishing the resolved signature is what lets the backend type FFI
         // calls with the declared parameter/return types (a `Ptr` as `i8*`, not
         // the `i64` default) — same as `collect_function`.

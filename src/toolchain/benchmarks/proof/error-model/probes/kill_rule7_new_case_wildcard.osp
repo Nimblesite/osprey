@@ -1,0 +1,10 @@
+// [ERR-MATCH] The catch-all in an ordinary union match can take the added Timeout case.
+// [PROBE-EXPECT] run: something else
+type LoadError = NotFound | Parse | Timeout
+
+fn describe(e) = match e {
+    NotFound => "not found"
+    _ => "something else"
+}
+
+fn main() = print(describe(Timeout))

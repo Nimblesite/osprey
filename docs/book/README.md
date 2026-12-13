@@ -8,6 +8,10 @@ Start with [Chapter 9 — Ask for an effect](manuscript/09-ask-for-an-effect.md)
 
 The current edition has **Chapters 1–4 and 8–10 complete**. The other chapters remain editorial scaffolds. The compiler release still needs to be pinned before publication; `evidence.json` records the development compiler used to verify the examples.
 
+## Error model
+
+Every example runs on the current compiler: a failure is `Error { message }` ([`[ERR-RESULT]`](../specs/language/0004-TypeSystem.md#resultt-e--err-result)), `checkedMul` answers `Result<int, ArithFault>`, and integer arithmetic seals `Arith` behind [`try`](../specs/language/0037-ArithmeticEffects.md#try--arith-checked).
+
 ## Reader promise
 
 By the end of the finished book, a reader should be able to:

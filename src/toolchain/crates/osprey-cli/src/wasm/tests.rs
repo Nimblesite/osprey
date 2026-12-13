@@ -31,7 +31,7 @@ fn browser_dispatcher_keeps_its_globals_after_wasi_start_returns() {
         osprey_types::check_program(&parsed.program),
         Vec::<osprey_types::TypeError>::new()
     );
-    let ir = program_ir(&parsed.program).expect("browser module");
+    let ir = program_ir_traced(&parsed.program, None).expect("browser module");
     crate::testkit::contents(&ir, &[], &["store i8* null, i8** @"]);
 }
 
@@ -313,6 +313,7 @@ fn build_and_run_drive_the_full_driver_with_stub_tools() {
         &program,
         "arc",
         &[],
+        None,
     );
 
     if let Some(a) = &archive {
@@ -339,15 +340,15 @@ fn build_and_run_end_to_end_when_toolchain_present() {
     let src = "fn main() = {\n\
                    let factor = parseInt(\"2\") ?: 0\n\
                    let large = parseInt(\"4294967296\") ?: 0\n\
-                   mut overflow = false\n\
-                   handle Arith {\n\
-                     overflow op lhs rhs wrapped => {\n\
-                       overflow = op == \"*\" && lhs == 4294967296 && rhs == 4294967296 && wrapped == 0\n\
-                       wrapped\n\
+                   let product = try 21 * factor ?: 0\n\
+                   let overflow = match try large * large {\n\
+                     Success { value: _ } => false\n\
+                     Error { message: error } => match error.kind {\n\
+                       Overflow => true\n\
+                       DivideByZero => false\n\
+                       RemainderByZero => false\n\
                      }\n\
                    }\n\
-                   let product = 21 * factor\n\
-                   let discarded = large * large\n\
                    print(\"product=${product}, overflow=${overflow}\")\n\
                    }\n";
     let program = osprey_syntax::parse_program(src).program;

@@ -1,0 +1,22 @@
+WEBVTT
+
+00:00.000 --> 00:23.154
+How Osprey handles errors
+
+00:23.154 --> 00:42.114
+Return a Result
+
+00:42.114 --> 00:50.952
+Checked arithmetic with try and finally
+
+00:50.952 --> 01:01.815
+Chain results with use and ?:
+
+01:01.815 --> 01:19.872
+Stop at a handler
+
+01:19.872 --> 01:40.145
+Resume a continuation
+
+01:40.145 --> 01:49.224
+Try a different name

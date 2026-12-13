@@ -11,7 +11,7 @@ def execute(name, body):
     """Use the package suites' strict arithmetic policy for every application."""
     match Check.strictly(body):
         case Success():
-            return None
+            return
         case Error(message=message):
             print(name + " failed: " + message)
             return test(name, lambda: checkAll("arithmetic fault", [False]))

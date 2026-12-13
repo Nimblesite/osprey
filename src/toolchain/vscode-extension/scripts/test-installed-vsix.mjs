@@ -52,10 +52,6 @@ const clientHashes = Object.fromEntries(
       .digest("hex"),
   ]),
 );
-const packageClient = path.resolve(extensionRoot, "..", "..", "..", "target", process.platform === "win32" ? "osprey-pkg.exe" : "osprey-pkg");
-const packageClientHash = createHash("sha256").update(fs.readFileSync(packageClient)).digest("hex");
-const packageWorkspace = path.resolve(extensionRoot, "..", "..", "..", "target", "package-workspace.wasm");
-const packageWorkspaceHash = createHash("sha256").update(fs.readFileSync(packageWorkspace)).digest("hex");
 const root = fs.mkdtempSync(path.join(os.tmpdir(), "osprey-installed-vsix-"));
 const extensions = path.join(root, "extensions");
 const profile = path.join(root, "profile");
@@ -146,8 +142,6 @@ try {
       OSPREY_VSIX_TEST_ROOT: root,
       OSPREY_VSIX_EXTENSIONS: extensions,
       OSPREY_VSIX_COMPILER_SHA256: compilerHash,
-      OSPREY_VSIX_PACKAGE_CLIENT_SHA256: packageClientHash,
-      OSPREY_VSIX_PACKAGE_WORKSPACE_SHA256: packageWorkspaceHash,
       OSPREY_VSIX_CLIENT_HASHES: JSON.stringify(clientHashes),
       OSPREY_VSIX_SOURCE_EXTENSION: extensionRoot,
       OSPREY_VSIX_PATH_TRAP: trapMarker,

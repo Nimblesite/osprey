@@ -24,7 +24,7 @@ test("the workbench wears the design system's palette, role by role", () => {
     ["textLink.foreground", "primary"], ["button.foreground", "on-primary"], ["panel.border", "outline-variant"],
     ["errorForeground", "error"], ["editorWarning.foreground", "tertiary-container"], ["editor.selectionBackground", "secondary-container"],
   ]) assert.equal(built.colors[key], tokens.get(role), `${key} is --${role}`);
-  assert.equal(built.colors["editor.background"], "#0c1325", "the midnight canvas of docs/designs/design.md");
+  assert.equal(built.colors["editor.background"], "#0c1325", "the midnight canvas of docs/designs/website/design.md");
   assert.equal(built.colors.focusBorder, "#77d7f4", "the luminous cyan accent");
 });
 

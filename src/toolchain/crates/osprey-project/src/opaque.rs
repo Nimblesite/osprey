@@ -40,7 +40,7 @@ impl Resolver<'_> {
                 ),
             );
         }
-        self.link_resolved(name, key.as_ref(), context, true);
+        self.link_resolved(name, key.as_ref());
     }
 
     /// The owning module's source name when `key` is opaque and `context`

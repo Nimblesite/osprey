@@ -36,15 +36,17 @@ pub(super) fn bind(cg: &mut Codegen, captured: Vec<Capture>) -> Result<()> {
     Ok(())
 }
 
+fn is_flat_slot(slot: &Pattern) -> bool {
+    slot.is_irrefutable() && !matches!(slot, Pattern::TypeAnnotated { .. })
+}
+
 /// Whether every slot below the top of `pattern` matches any value, so the
 /// arm is decided by its outermost test alone.
 pub(super) fn is_flat(pattern: &Pattern) -> bool {
     match pattern {
         Pattern::Or(_) => false,
-        Pattern::Constructor { sub_patterns, .. } => {
-            sub_patterns.iter().all(Pattern::is_irrefutable)
-        }
-        Pattern::Structural { fields, .. } => fields.iter().all(|(_, slot)| slot.is_irrefutable()),
+        Pattern::Constructor { sub_patterns, .. } => sub_patterns.iter().all(is_flat_slot),
+        Pattern::Structural { fields, .. } => fields.iter().all(|(_, slot)| is_flat_slot(slot)),
         _ => true,
     }
 }
@@ -290,7 +292,7 @@ fn field_patterns(fields: &[String], patterns: &[Pattern]) -> (Vec<Pattern>, uni
     let named = fields
         .iter()
         .map(|name| {
-            if name.is_empty() {
+            if name.is_empty() || name == "_" {
                 Pattern::Wildcard
             } else {
                 Pattern::Binding(name.clone())
@@ -310,6 +312,9 @@ fn constructor_fields(
     let (patterns, mode) = field_patterns(fields, patterns);
     let mut captures = Vec::new();
     for (column, pattern) in patterns.iter().enumerate() {
+        if matches!(pattern, Pattern::Wildcard) {
+            continue;
+        }
         let binder = fields.get(column).map_or("", String::as_str);
         let index = union::slot_of(payload.view, column, binder, mode)
             .ok_or_else(|| CodegenError::invalid("missing nested pattern field"))?;
@@ -383,8 +388,8 @@ fn row(
     Ok(captures)
 }
 
-/// A row over an erased box binds `any` children; the checker rejects a slot
-/// that would test one, so every slot here binds or ignores.
+/// A nested structural row over an erased box: verify the row and all nested
+/// field sub-patterns, then extract each bound name through the matched row.
 fn erased_row(
     cg: &mut Codegen,
     value: &Value,
@@ -411,10 +416,8 @@ fn erased_row(
         ],
     )?;
     guard(cg, &matches.operand, failed);
-    Ok(fields
-        .iter()
-        .map(|(_, slot)| slot.slot_binder())
-        .filter(|name| !name.is_empty())
-        .map(|name| Capture::Row(name.to_owned(), value.clone(), pattern.clone()))
+    Ok(osprey_ast::freevars::pattern_bindings(&pattern)
+        .into_iter()
+        .map(|name| Capture::Row(name, value.clone(), pattern.clone()))
         .collect())
 }

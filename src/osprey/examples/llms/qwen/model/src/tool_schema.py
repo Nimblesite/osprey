@@ -52,7 +52,7 @@ def kind(schema):
     match jsonText(if_present(jsonField(schema, "type"))):
         case Success(value=declared):
             return declared
-        case _:
+        case Error:
             return ""
 
 
@@ -61,7 +61,7 @@ def if_present(field):
     match field:
         case Success(value=value):
             return value
-        case _:
+        case Error:
             return JsonNull
 
 
@@ -177,7 +177,7 @@ def quoted_text(value):
     match jsonText(value):
         case Success(value=text):
             return text
-        case _:
+        case Error:
             return ""
 
 
@@ -218,7 +218,7 @@ def holds(result):
     match result:
         case Success(_accepted):
             return True
-        case _:
+        case Error:
             return False
 
 
@@ -304,7 +304,7 @@ def enum_verdict(schema, value, path):
     """`enum` as a verdict: Success when the value is a member or the enum is absent."""
     allowed = enum_values(schema)
     if len(allowed) == 0 or contains_value(allowed, value):
-        return Success(value=None)
+        return Success(value=())
     else:
         return Error(message=violation("enum", path, "not a declared member"))
 
@@ -332,14 +332,14 @@ def shape_verdict(schema, declared, value, path):
         case "object":
             return validate_object(schema, value, path)
         case _:
-            return Success(value=None)
+            return Success(value=())
 
 
 def validate_items(schema, values, path):
     """`items` over one array's elements, the first violation winning."""
     return fold(
         range(len(values)),
-        Success(value=None),
+        Success(value=()),
         lambda verdict, i: verdict if failed(verdict) else validate_at(schema, unwrap_or(listGet(values, i), JsonNull), child_path(path, toString(i))),
     )
 
@@ -350,7 +350,7 @@ def validate_object(schema, value, path):
     present = object_members(value)
     checked = foldList(
         members(schema),
-        Success(value=None),
+        Success(value=()),
         lambda verdict, declared: verdict if failed(verdict) else validate_member(declared, present, path),
     )
     return checked if failed(checked) else object_presence(schema, present, path)
@@ -360,7 +360,7 @@ def validate_member(declared, present, path):
     """One declared property: its value checked against its schema when present."""
     found = filterList(present, lambda member: member_name(member) == member_name(declared))
     if len(found) == 0:
-        return Success(value=None)
+        return Success(value=())
     else:
         return validate_at(member_value(declared), member_value(unwrap_or(listGet(found, 0), declared)), child_path(path, member_name(declared)))
 
@@ -372,7 +372,7 @@ def object_presence(schema, present, path):
     if len(missing) > 0:
         return Error(message=violation("required", path, f"missing {unwrap_or(listGet(missing, 0), '')}"))
     elif allows_extra(schema) or len(extra) == 0:
-        return Success(value=None)
+        return Success(value=())
     else:
         return Error(message=violation("additionalProperties", path, f"undeclared {member_name(unwrap_or(listGet(extra, 0), JsonMember('', JsonNull)))}"))
 
@@ -406,7 +406,7 @@ def coerce_literal(schema, text):
     match jsonDecode(text):
         case Success(value=value):
             return accepted(schema, value)
-        case _:
+        case Error:
             return Error(message=violation("type", "", f"{shortened(text)} is not a JSON literal"))
 
 

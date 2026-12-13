@@ -138,6 +138,9 @@ DISCIPLINE_WASM ?= 1
 # goldens hold it relative and with `/`, so the checkout root goes in either form
 # (CHECKOUT_NATIVE, config.mk) and the separators before the line's first `:` become `/`.
 CHECKOUT_RELATIVE = sed -e "s|$(CURDIR)/||g" $(if $(CHECKOUT_NATIVE),-e 's|$(CHECKOUT_NATIVE)\\||g' -e ':a' -e 's|^\([^:]*\)\\|\1/|' -e 'ta')
+# config.mk sets DIFF_TEXT (with --strip-trailing-cr on Windows); fallback keeps
+# standalone proof.mk includes (e.g. scripts/ci/ci-proof-fixture.mjs) working.
+DIFF_TEXT ?= diff
 
 # discipline_roundtrip: one reference discipline proved through the whole seam
 # (checker build, protocol, erasure, signature ascription), not just its
@@ -216,7 +219,7 @@ _test_compiler_proofs: $(PROOF_BATCH_TARGETS)
 # verification of emitted ownership, Perceus ARC runtime, ARC codegen, checked
 # arithmetic safety, and fiber lifetime code (requires mlir-translate & mlir-opt).
 # One target per gate, so CI splits them over jobs: make _test_gate_arc-ir-lean.
-IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean bounds-phi-ir-lean fiber-ir-lean tco-inline-ir-lean
+IR_LEAN_GATES := ir-lean arc-ir-lean ownership-runtime-ir-lean host-rules-ir-lean arc-codegen-ir-lean safety-ir-lean try-finally-ir-lean bounds-phi-ir-lean fiber-ir-lean deadline-ir-lean deadline-runtime-ir-lean tco-inline-ir-lean
 .PHONY: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_ir_lean_proofs: $(IR_LEAN_GATES:%=_test_gate_%)
 _test_gate_ir-lean: $(PROOF_BATCH_TARGETS)
@@ -231,10 +234,16 @@ _test_gate_arc-codegen-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/arc-codegen-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_safety-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/safety-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_try-finally-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/try-finally-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_bounds-phi-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/bounds-phi-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_fiber-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/fiber-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_deadline-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/deadline-ir-lean.sh "$(abspath $(BIN))"
+_test_gate_deadline-runtime-ir-lean: $(PROOF_BATCH_TARGETS)
+	bash scripts/proof/deadline-runtime-ir-lean.sh "$(abspath $(BIN))"
 _test_gate_tco-inline-ir-lean: $(PROOF_BATCH_TARGETS)
 	bash scripts/proof/tco-inline-ir-lean.sh "$(abspath $(BIN))"
 
@@ -299,6 +308,36 @@ FIBER_DEADLOCK_THEOREMS := step_keeps_known step_keeps_live step_keeps_stuck stu
 # The mutant lets a fiber wake a waiter on a channel it cannot name.
 FIBER_WAKE_EDIT := s/: Runs w g → Reach w g c → w.waits f c →/: Runs w g → w.waits f c →/
 FIBER_WAKE_MARK := : Runs w g → w.waits f c →
+# [ERR-MODEL-SEVEN-DEADLINE] Code that can run for ever is not algebraic, and a fiber that is
+# algebraic or past its deadline stops within a bound, whatever continuation copies it holds.
+FIBER_DEADLINE_THEOREMS := forever_is_not_algebraic fiber_step_burns_fuel steps_bounded fuel_at_most terminal_within_bound
+FIBER_DEADLINE_THEOREMS += algebraic_needs_no_deadline diverging_unbounded_before_deadline done_is_final done_holds_no_copies
+FIBER_DEADLINE_THEOREMS += not_done_can_step cancellation_delivered expired_copies_frozen expired_can_cancel expired_return_rejected untimed_cannot_expire
+FIBER_DEADLINE_THEOREMS += active_step_preserves_single_copy active_run_preserves_single_copy
+FIBER_DEADLINE_SERVICE_THEOREMS := expired_finishes_within_service_bound single_resume_deadline_service_bound expired_can_starve
+FIBER_DEADLINE_SERVICE_THEOREMS += active_service_preserves_single_copy expired_wait_is_zero clamped_wait_within_remaining clamped_wake_bounded_by_deadline
+FIBER_DEADLINE_SERVICE_THEOREMS += unclamped_wait_exceeds_bound runtime_single_resume_service_bound committed_return_service_bound
+# The mutants: the poll loses its deadline check, cleanup loops, and cloning a continuation is free.
+FIBER_NOCHECK_EDIT := s/| pollPass {t left m : Nat} : t < d →/| pollPass {t left m : Nat} :/
+FIBER_NOCHECK_MARK := | pollPass {t left m : Nat} :
+FIBER_CLEANLOOP_EDIT := s/⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit c, m⟩/⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit (c + 1), m⟩/
+FIBER_CLEANLOOP_MARK := ⟨t, .cleaning exit (c + 1), m⟩ ⟨t, .cleaning exit (c + 1), m⟩
+FIBER_FREECLONE_EDIT := s/⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩/⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩/
+FIBER_FREECLONE_MARK := ⟨t, .running div left, m⟩ ⟨t, .running div left, m + 1⟩
+FIBER_LATERESUME_EDIT := s/| resume {t left m : Nat} {div : Bool} : (div = false ∨ t < d) →/| resume {t left m : Nat} {div : Bool} : (div = false ∨ t ≤ d) →/
+FIBER_LATERESUME_MARK := | resume {t left m : Nat} {div : Bool} : (div = false ∨ t ≤ d) →
+
+FIBER_LATERETURN_EDIT := s/(div = false ∨ t < d) → c ≤ C →/c ≤ C →/
+FIBER_LATERETURN_MARK := | ret {t left m c : Nat} {div : Bool} : c ≤ C →
+
+FIBER_UNTIMEDEXPIRY_EDIT := /| cancel {t left m c : Nat} :/{s/{t left m c : Nat}/{t left m c : Nat} {div : Bool}/;n;s/\.running true left/.running div left/;}
+FIBER_UNTIMEDEXPIRY_MARK := | cancel {t left m c : Nat} {div : Bool} :
+FIBER_UNBOUNDED_SERVICE_EDIT := s/ready.clock ≤ w.clock + quantum/ready.clock ≤ ready.clock/
+FIBER_UNBOUNDED_SERVICE_MARK := ready.clock ≤ ready.clock
+FIBER_ACTIVECLONE_EDIT := s/ActiveStep K C d ⟨t, .running div (left + 1), m + 1⟩ ⟨t, .running div left, m⟩/ActiveStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩/
+FIBER_ACTIVECLONE_MARK := ActiveStep K C d ⟨t, .running div (left + 1), m⟩ ⟨t, .running div left, m + 1⟩
+FIBER_UNCLAMPED_WAIT_EDIT := s/(minNat (msLeft now d) cap)/cap/
+FIBER_UNCLAMPED_WAIT_MARK := minNat requested cap
 
 _test_fiber_proofs: $(PROOF_BATCH_TARGETS)
 	$(MAKE) _check_fiber_proofs
@@ -331,6 +370,22 @@ define kernel_rejects_mutant
 	@echo "REJECTED $(1) $(2) mutant ($(5))"
 endef
 
+# [ERR-MODEL-SEVEN] Replay every error-model Lean proof in the GC, ARC and wasm32
+# kernels, require each to reject its mutants, and require named theorems for all
+# twelve rules (src/toolchain/benchmarks/proof/error-model/rule_coverage.sh).
+.PHONY: _check_error_model_proofs
+_check_error_model_proofs: $(PROOF_BATCH_TARGETS)
+	bash src/toolchain/benchmarks/proof/error-model/verify_osprey_kernel.sh
+	bash src/toolchain/benchmarks/proof/error-model/rule_coverage.sh
+	OSPREY_BIN="$(abspath $(BIN))" MLIR_BIN="$(PROOF_MLIR_BIN)" bash src/toolchain/benchmarks/proof/error-model/compare/verify_emitted_price.sh
+	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh
+
+# [ERR-MODEL-SEVEN] Every error-model probe behaves as its [PROBE-EXPECT] line says on gc, arc and wasm32, and `try a * b + intDiv(c, d)` matches the Lean model and C prototype on 20,736 cases.
+.PHONY: _check_error_model_probes
+_check_error_model_probes:
+	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/probes/run_probes.sh
+	OSPREY_BIN="$(abspath $(BIN))" bash src/toolchain/benchmarks/proof/error-model/differential/run.sh
+
 .PHONY: _check_fiber_proofs
 _check_fiber_proofs:
 	$(call kernel_check_theorems,FiberLifetime,$(FIBER_LIFETIME_THEOREMS))
@@ -339,3 +394,14 @@ _check_fiber_proofs:
 	$(call kernel_rejects_mutant,FiberLifetime,early,$(FIBER_EARLY_EDIT),$(FIBER_EARLY_MARK),a shared handle is freed under its last sharer)
 	$(call kernel_check_theorems,FiberDeadlock,$(FIBER_DEADLOCK_THEOREMS))
 	$(call kernel_rejects_mutant,FiberDeadlock,wake,$(FIBER_WAKE_EDIT),$(FIBER_WAKE_MARK),a fiber wakes a waiter on a channel it cannot name)
+	$(call kernel_check_theorems,FiberDeadline,$(FIBER_DEADLINE_THEOREMS))
+	$(call kernel_rejects_mutant,FiberDeadline,nocheck,$(FIBER_NOCHECK_EDIT),$(FIBER_NOCHECK_MARK),the poll no longer compares the clock with the deadline)
+	$(call kernel_rejects_mutant,FiberDeadline,cleanloop,$(FIBER_CLEANLOOP_EDIT),$(FIBER_CLEANLOOP_MARK),cleanup loops for ever)
+	$(call kernel_rejects_mutant,FiberDeadline,freeclone,$(FIBER_FREECLONE_EDIT),$(FIBER_FREECLONE_MARK),cloning a continuation spends no budget)
+	$(call kernel_rejects_mutant,FiberDeadline,lateresume,$(FIBER_LATERESUME_EDIT),$(FIBER_LATERESUME_MARK),a resume at the deadline itself is let through)
+	$(call kernel_rejects_mutant,FiberDeadline,latereturn,$(FIBER_LATERETURN_EDIT),$(FIBER_LATERETURN_MARK),a normal return at the deadline itself is let through)
+	$(call kernel_rejects_mutant,FiberDeadline,untimedexpiry,$(FIBER_UNTIMEDEXPIRY_EDIT),$(FIBER_UNTIMEDEXPIRY_MARK),an untimed fiber receives a deadline abort)
+	$(call kernel_rejects_mutant,FiberDeadline,activeclone,$(FIBER_ACTIVECLONE_EDIT),$(FIBER_ACTIVECLONE_MARK),an active single-resume step creates a continuation copy)
+	$(call kernel_check_theorems,FiberDeadlineService,$(FIBER_DEADLINE_SERVICE_THEOREMS))
+	$(call kernel_rejects_mutant,FiberDeadlineService,unbounded,$(FIBER_UNBOUNDED_SERVICE_EDIT),$(FIBER_UNBOUNDED_SERVICE_MARK),a service interval can take arbitrarily long)
+	$(call kernel_rejects_mutant,FiberDeadlineService,unclampedwait,$(FIBER_UNCLAMPED_WAIT_EDIT),$(FIBER_UNCLAMPED_WAIT_MARK),a parked wait is no longer clamped to the remaining deadline)

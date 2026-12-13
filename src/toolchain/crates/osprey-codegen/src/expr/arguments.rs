@@ -12,9 +12,10 @@ pub(super) fn gen_user_call(
     name: &str,
     arguments: &[Expr],
     named: &[NamedArgument],
+    is_tail: bool,
 ) -> Result<Value> {
     let args = ordered_args(cg, name, arguments, named)?;
-    call_with_values(cg, name, args)
+    call_with_values_tail(cg, name, args, is_tail)
 }
 
 pub(super) fn is_binary_integer_builtin(name: &str) -> bool {
@@ -88,7 +89,7 @@ pub(super) fn call_builtin_with_values(
         // the target's width.
         name if crate::arithmetic::integer_conversion_target(name).is_some() => {
             match crate::arithmetic::integer_conversion_target(name) {
-                Some(to) => crate::arithmetic::integer_conversion(cg, name, to, arg()),
+                Some(to) => crate::arithmetic::integer_conversion(cg, to, arg()),
                 None => Err(CodegenError::invalid("not a conversion")),
             }
         }
@@ -138,6 +139,15 @@ pub(super) fn call_builtin_with_values(
 /// inferred parameter type, declares unknown (runtime) callees, and tags a
 /// `Result`-returning callee's value.
 pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -> Result<Value> {
+    call_with_values_tail(cg, name, args, false)
+}
+
+fn call_with_values_tail(
+    cg: &mut Codegen,
+    name: &str,
+    args: Vec<Value>,
+    is_tail: bool,
+) -> Result<Value> {
     // An intrinsic builtin has no emitted `@name` symbol, so one reaching this
     // path as a first-class callback lowers to its value form here.
     if let Some(v) = call_builtin_with_values(cg, name, &args) {
@@ -159,11 +169,27 @@ pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -
         _ => args,
     };
     crate::arc::give_arguments(cg, name, &coerced);
+    let abi = crate::effects::user_fn_abort_abi(cg, name);
+    if let [left, right] = coerced.as_slice()
+        && crate::tco::remainder::is_loop_step(cg, name)
+    {
+        return crate::arithmetic::remainder(cg, left.clone(), right.clone());
+    }
+    if matches!(
+        abi,
+        crate::effects::FnAbortAbi::WasmGlobal | crate::effects::FnAbortAbi::ArithTag
+    ) && !is_tail
+        && let Some(value) = crate::effects::wasm_primitive::call(cg, name, &coerced)?
+    {
+        return Ok(value);
+    }
     let typed = crate::llty::comma_join(&coerced, Value::typed);
     // A function declared `-> Result<T, E>` hands back a Result block pointer.
     if let Some(inner) = cg.fn_ret_result_inner(name) {
         let rty = format!("{}*", crate::llty::RESULT_STRUCT);
-        let reg = emit_user_call(cg, name, &rty, &coerced, &typed);
+        let Some(reg) = emit_user_call(cg, name, &rty, &coerced, &typed, abi, is_tail) else {
+            return Ok(Value::never());
+        };
         // [MODULES-ABI]: unwrapping a returned record must retain its field layout.
         let owner = cg
             .prog
@@ -176,7 +202,9 @@ pub(crate) fn call_with_values(cg: &mut Codegen, name: &str, args: Vec<Value>) -
     }
     let ret = cg.fn_ret_ltype(name).unwrap_or(LType::I64);
     let spelling = cg.fn_ret_spelling(name);
-    let reg = emit_user_call(cg, name, &spelling, &coerced, &typed);
+    let Some(reg) = emit_user_call(cg, name, &spelling, &coerced, &typed, abi, is_tail) else {
+        return Ok(Value::never());
+    };
     let v = Value::new(reg, ret).with_owner(cg.fn_ret_owner(name));
     let v = match cg.fn_ret_fiber_sig(name) {
         Some(fiber) => fiber.restore(v),
@@ -198,24 +226,57 @@ fn emit_user_call(
     rty: &str,
     coerced: &[Value],
     typed: &str,
-) -> String {
-    let rty = if cg.extern_params.contains_key(name) {
+    abi: crate::effects::FnAbortAbi,
+    is_tail: bool,
+) -> Option<String> {
+    let is_extern = cg.extern_params.contains_key(name);
+    let rty = if is_extern {
         cg.foreign_return(name)
     } else {
         rty.to_owned()
-    };
-    let typed = if cg.extern_params.contains_key(name) {
-        crate::llty::comma_join(coerced, |value| {
-            format!("{} {}", cg.foreign_parameter(name, value), value.operand)
-        })
-    } else {
-        typed.to_owned()
     };
     if !cg.fn_params.contains_key(name) {
         let sig = crate::llty::comma_join(coerced, |value| cg.foreign_parameter(name, value));
         cg.add_extern(format!("declare {rty} @{name}({sig})"));
     }
-    cg.emit_call_result(&rty, name, &typed)
+    let callee = crate::effects::callee_symbol(cg, name);
+    if !is_extern
+        && matches!(
+            abi,
+            crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
+        )
+    {
+        return crate::effects::call_arith_abi_callee(cg, abi, &callee, &rty, typed, is_tail);
+    }
+    let typed = if is_extern {
+        crate::llty::comma_join(coerced, |value| {
+            format!("{} {}", cg.foreign_parameter(name, value), value.operand)
+        })
+    } else if abi == crate::effects::FnAbortAbi::CtxParam {
+        let ctx = crate::effects::ctx_ptr(cg);
+        if typed.is_empty() {
+            format!("i8* {ctx}")
+        } else {
+            format!("i8* {ctx}, {typed}")
+        }
+    } else {
+        typed.to_owned()
+    };
+    let uses_abort_context = !is_extern
+        && matches!(
+            abi,
+            crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
+        );
+    if uses_abort_context
+        && crate::effects::try_ctx_tail_call(cg, abi, &callee, &rty, &typed, is_tail)
+    {
+        return None;
+    }
+    let reg = cg.emit_call_result(&rty, &callee, &typed);
+    if uses_abort_context {
+        crate::effects::check_after_call(cg);
+    }
+    Some(reg)
 }
 
 fn ordered_args(
@@ -249,6 +310,7 @@ fn ordered_args(
                 {
                     out.push(eval_arg(
                         cg,
+                        Some(name),
                         argument,
                         sigs.get(i).and_then(Option::as_ref),
                         ffi,
@@ -262,13 +324,17 @@ fn ordered_args(
         return arguments
             .iter()
             .chain(named.iter().map(|na| &na.value))
-            .map(|argument| gen_expr(cg, argument))
+            .map(|argument| {
+                let v = gen_expr(cg, argument)?;
+                crate::arc::share_cell_argument_for(cg, Some(name), argument, &v);
+                Ok(v)
+            })
             .collect();
     }
     arguments
         .iter()
         .enumerate()
-        .map(|(i, a)| eval_arg(cg, a, sigs.get(i).and_then(Option::as_ref), ffi))
+        .map(|(i, a)| eval_arg(cg, Some(name), a, sigs.get(i).and_then(Option::as_ref), ffi))
         .collect()
 }
 
@@ -280,6 +346,7 @@ fn ordered_args(
 /// its forwarder cell).
 pub(super) fn eval_arg(
     cg: &mut Codegen,
+    callee: Option<&str>,
     expr: &Expr,
     sig: Option<&FnSig>,
     ffi: bool,
@@ -289,7 +356,7 @@ pub(super) fn eval_arg(
     } = expr
     {
         return with_application(cg, function, *position, |cg| {
-            eval_arg(cg, function, sig, ffi)
+            eval_arg(cg, callee, function, sig, ffi)
         });
     }
     match (expr, sig) {
@@ -366,10 +433,12 @@ pub(super) fn eval_arg(
                 return Ok(ffi_pointer(cg, &target, sig));
             }
             let v = gen_expr(cg, expr)?;
+            crate::arc::share_cell_argument_for(cg, callee, expr, &v);
             value_arg(cg, v, Some(sig), ffi)
         }
         _ => {
             let v = gen_expr(cg, expr)?;
+            crate::arc::share_cell_argument_for(cg, callee, expr, &v);
             value_arg(cg, v, sig, ffi)
         }
     }

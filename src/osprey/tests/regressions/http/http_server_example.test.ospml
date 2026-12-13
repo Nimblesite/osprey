@@ -23,24 +23,33 @@ print "=== Comprehensive HTTP API Test ==="
     or -1 if the client never did. A refused slot stays an `Error` each reader reports. *)
 goneAfter = Channel 1
 
-(** Waits in 10 ms steps until the client of this request hangs up, for 5 s at most. *)
-waitGone waits = match httpClientGone ()
-    1 => waits
-    _ => match waits
-        500 => -1
-        _ =>
+(** Waits in 10 ms steps until the client of this request hangs up, for 5 s at most,
+    and answers how many waits passed. It counts down from 500, so the C callback
+    provably ends. *)
+waitGone left = match httpClientGone ()
+    1 => wrapSub 500 left
+    _ => match left > 0
+        true =>
             sleep 10
-            waitGone (satAdd waits 1)
+            waitGone (wrapSub left 1)
+        false => -1
 
-(** The slow route: reports through `goneAfter` when its client left. *)
+(** The slow route: reports through `goneAfter` when its client left. The send
+    gives up after 1 s, so the callback cannot block on a full channel. *)
 slowRoute () =
     match goneAfter
-        Success value => send value (waitGone 0)
+        Success value =>
+            waits = waitGone 500
+            report = select
+                send value waits => "sent"
+                timeout 1000 => "full"
+            check "gone report sent" "sent" report
         Error message => check "setup refused" "none" message
     jsonResponse (200, "{\"late\": true}")
 
-print "Creating HTTP server on port 18080..."
-serverId = httpCreateServer 18080 "127.0.0.1" ?: -1
+port = testPort 0
+print "Creating HTTP server on loopback..."
+serverId = httpCreateServer port "127.0.0.1" ?: -1
 print "Server created with ID: ${serverId}"
 
 notFoundBody () = "{\"error\": \"Not found\"}"
@@ -72,7 +81,7 @@ handleHttpRequest (method, path, _headers, _body) =
 
 print "Starting server listener with callback handler..."
 listenResult = httpListen serverId handleHttpRequest ?: -1
-print "Server listening on http://127.0.0.1:18080"
+print "Server listening on loopback"
 
 (** Issues one `method` request for `path`, printing the request line then the
     status line in the order the golden records them. *)
@@ -89,7 +98,7 @@ request (client, method, path, payload) =
     status
 
 print "Creating HTTP client..."
-clientId = httpCreateClient "http://127.0.0.1:18080" 5000 ?: -1
+clientId = httpCreateClient "http://127.0.0.1:${port}" 5000 ?: -1
 print "Client created with ID: ${clientId}\n=== Testing HTTP Methods ==="
 
 (** Verify GET, POST, PUT and DELETE against the routes the handler serves. *)
@@ -103,7 +112,7 @@ deleteResult = request (clientId, "DELETE", "/api/users/1", "")
 // A client that gives up after 300 ms: the handler notices it left, and the
 // listener serves the next request.
 print "=== Testing Client Gone ==="
-impatient = httpCreateClient "http://127.0.0.1:18080" 300 ?: -1
+impatient = httpCreateClient "http://127.0.0.1:${port}" 300 ?: -1
 slowResult = match httpGet impatient "/slow" ""
     Success value => value
     Error _ => -2

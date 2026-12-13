@@ -34,6 +34,7 @@ import {
   stepIn,
   stepOut,
   stopActiveDebugSession,
+  waitForBreakpointVerified,
   waitForDebugSessionEnd,
   waitForDebugSessionStart,
   waitForStop,
@@ -62,13 +63,8 @@ const FIXTURE = [
 const TEST_TIMEOUT_MS = testDeadline(90_000);
 
 suite("Osprey Debugger E2E Workflows", function () {
-  // lldb-dap under CI load can hit a breakpoint before its expression
-  // evaluator is ready; a failed condition evaluation makes lldb stop anyway
-  // (its documented default), so a conditional breakpoint intermittently
-  // stops on the wrong call. Retry shields that infrastructure flake — a
-  // real regression still fails every attempt.
-  this.retries(2);
   let tempDir: string;
+  let launchCaseId = 0;
   let source: string;
   let debugOutput: string;
   let lldbDapPath: string;
@@ -123,6 +119,11 @@ suite("Osprey Debugger E2E Workflows", function () {
   ): Promise<{ session: vscode.DebugSession; stop: DapStop }> {
     const program =
       typeof overrides.program === "string" ? overrides.program : source;
+    const conditionalLines = specs.flatMap((spec) =>
+      typeof spec === "object" && spec.condition ? [spec.line] : [],
+    );
+    const primeCondition =
+      conditionalLines.length > 0 && overrides.stopOnEntry !== true;
     setSourceBreakpoints(program, specs);
     const sessionPromise = waitForDebugSessionStart(LAUNCH_TIMEOUT_MS);
     const started = await vscode.debug.startDebugging(undefined, {
@@ -133,12 +134,21 @@ suite("Osprey Debugger E2E Workflows", function () {
       cwd: tempDir,
       debugOutput,
       lldbDapPath,
-      stopOnEntry: false,
+      stopOnEntry: primeCondition,
       ...overrides,
     });
     assert.ok(started, "VS Code accepted the Osprey debug launch");
     const session = await sessionPromise;
     assert.strictEqual(session.type, "osprey");
+    if (primeCondition) {
+      // Wait for target entry and breakpoint verification before continuing so
+      // lldb-dap's DWARF/expression context is ready for the first condition check.
+      const entry = await waitForStop(session, LAUNCH_TIMEOUT_MS);
+      for (const line of conditionalLines) {
+        await waitForBreakpointVerified(session, program, line, LAUNCH_TIMEOUT_MS);
+      }
+      await continueExecution(session, entry.threadId);
+    }
     const stop = await waitForStop(session, LAUNCH_TIMEOUT_MS);
     return { session, stop };
   }
@@ -153,10 +163,13 @@ suite("Osprey Debugger E2E Workflows", function () {
     session: vscode.DebugSession;
     stop: DapStop;
   }> {
-    const program = path.join(tempDir, name);
+    const caseDir = path.join(tempDir, `case-${++launchCaseId}`);
+    fs.mkdirSync(caseDir, { recursive: true });
+    const program = path.join(caseDir, name);
     fs.writeFileSync(program, text);
     const { session, stop } = await launchToFirstStop(specs, {
       program,
+      cwd: caseDir,
       debugOutput: defaultDebugOutputPath(program),
     });
     return { program, session, stop };

@@ -19,22 +19,56 @@ use osprey_ast::{AstNode, Expr, HandlerArm, Stmt};
 use osprey_types::ProgramTypes;
 use std::collections::{BTreeSet, HashSet};
 
+mod abort_ctx;
+mod abort_handler;
+mod abort_lookup;
+mod abort_try;
+mod arith_tag;
+mod arith_trace;
+mod c_bridge;
 mod captures;
 mod control;
+mod deadline;
 mod drive;
 mod finally;
+mod local_try;
 mod requests;
 mod return_clause;
 mod scope;
+mod turns;
+pub(crate) mod wasm_primitive;
+pub(crate) use abort_ctx::{
+    abort_target_address, alloc_activation_id, callee_symbol, check_after_call, ctx_ptr,
+    ctx_struct_ptr, field_ptr, finish_function_abort, is_wasm, raise_user_abort, AbortCtxSource,
+    AbortFnState, AbortModuleState, AbortRegion,
+};
+pub(crate) use abort_try::{
+    arith_kind_from_tag, branch_to_outer_abort, build_arith_failure, forward_outer_abort,
+    prepare_cleanup, run_cleanup_guarding, Cleanup,
+};
+pub(crate) use arith_tag::{
+    call_arith_abi_callee, declared_user_ret_spelling, emit_fn_return, is_arith_operation,
+    monofn_abort_abi, record_mutual_recursion, try_ctx_tail_call, user_fn_abort_abi, FnAbortAbi,
+};
+pub(crate) use arith_trace::record_arith_trace_site;
+pub(crate) use c_bridge::{emit_c_entry_thunk, emit_library_wrapper, wrap_c_closure_cell};
 use captures::{
-    build_env, caps_from_names, capture_list, capture_list_resuming, reload_env, ArmCap,
+    build_resuming_env, caps_from_names, capture_list_resuming, reload_env, reload_resuming_env,
+    ArmCap,
 };
 pub(crate) use captures::{captured_mut_vars, captured_mut_vars_in_stmts};
 pub(crate) use control::gen_resume;
 use control::{gen_resuming_handler, AnswerShape, DriveArm};
+pub(crate) use deadline::{
+    emit_deadline_expired_check, emit_deadline_poll, emit_timed_thunk_body, emit_turn_missed_abort,
+    fn_needs_deadline_poll, record_deadlines,
+};
 use drive::emit_drive_fn;
-pub(crate) use requests::{gen_arithmetic_request_op, gen_perform};
-pub(crate) use scope::{gen_instance, gen_mask};
+pub(crate) use local_try::{
+    run_local_try_body, try_branch_local_fault, LocalFault, LocalTryTarget,
+};
+pub(crate) use requests::{gen_arithmetic_request, gen_perform};
+pub(crate) use scope::{gen_instance, gen_mask, DEFAULT_INSTANCE};
 
 /// A parsed effect-operation signature: parameter types, the result LLVM type,
 /// and (when the result is `Result<T, _>`) the success inner type. A generic
@@ -85,10 +119,14 @@ impl OpSig {
         crate::llty::ret_spelling(self.ret, self.ret_result_inner)
     }
 
-    /// The handler function-pointer type. Every arm takes a hidden leading
-    /// `i8* env` (its captured cells + values), e.g. `i64 (i8*, i64)*`.
-    fn fn_ptr_ty(&self) -> String {
-        let mut parts = vec!["i8*".to_string()];
+    /// The handler function-pointer type. On native every arm takes a hidden
+    /// leading `(i8* ctx, i8* env)`; on wasm32 only `i8* env`.
+    fn fn_ptr_ty(&self, cg: &Codegen) -> String {
+        let mut parts = if is_wasm(cg) {
+            vec!["i8*".to_string()]
+        } else {
+            vec!["i8*".to_string(), "i8*".to_string()]
+        };
         parts.extend(self.params.iter().map(|param| param.ty.to_string()));
         format!("{} ({})*", self.ret_ty(), parts.join(", "))
     }
@@ -258,6 +296,7 @@ fn emit_unhandled_guard(cg: &mut Codegen, raw: &str, lookup_key: &str, operation
 
 fn declare_coro(cg: &mut Codegen) {
     cg.add_extern("declare i8* @__osprey_coro_new(i8*)");
+    cg.add_extern("declare void @__osprey_coro_set_abort_ctx(i8*, i8*)");
     cg.add_extern("declare void @__osprey_coro_start(i8*, i64 (i8*)*, i8*, i8*)");
     cg.add_extern("declare i64 @__osprey_coro_suspend(i8*, i64, i64*, i8*, i64)");
     cg.add_extern("declare i64 @__osprey_coro_resume(i8*, i64)");
@@ -283,77 +322,92 @@ pub(crate) fn gen_handler(
     position: Option<osprey_ast::Position>,
 ) -> Result<Value> {
     let [return_clause, cleanup] = clauses;
-    let activation =
-        |cg: &mut Codegen| gen_activation(cg, effect, arms, body, return_clause, position);
-    match cleanup {
-        Some(cleanup) => finally::guarded(cg, cleanup, position, activation),
-        None => activation(cg),
-    }
-}
-
-/// Install a handler activation: capture its environment (the cells
-/// and values its arms reference), emit a handler function per arm bound to that
-/// env, push them on the runtime stack for the duration of `body`, then pop.
-fn gen_activation(
-    cg: &mut Codegen,
-    effect: &str,
-    arms: &[HandlerArm],
-    body: &Expr,
-    return_clause: Option<&Expr>,
-    position: Option<osprey_ast::Position>,
-) -> Result<Value> {
-    declare_stack(cg);
     let target = scope::target(cg, effect, position)?;
-    let effect = target.effect.as_str();
     let site_ops = crate::effect_generics::site_handler_ops(cg, position)?;
-    // The DECLARATION decides which lowering a region needs: any control
-    // operation among its arms means a continuation may be captured.
-    // Implements [EFFECTS-HANDLER-ARMS].
-    if arms
+    if is_sealed_arith_try(&target, return_clause) {
+        return lower_arith_try(cg, body, cleanup, position, &site_ops);
+    }
+    let has_suspending = arms
         .iter()
-        .map(|arm| op_sig_for(cg, effect, &arm.operation))
-        .collect::<Result<Vec<_>>>()?
+        .any(|arm| cg.is_suspending_control_op(&target.effect, &arm.operation));
+    if has_suspending {
+        let run = |cg: &mut Codegen| {
+            gen_resuming_handler(cg, &target, arms, body, return_clause, &site_ops)
+        };
+        return match cleanup {
+            Some(cleanup) => finally::guarded(cg, cleanup, position, run),
+            None => run(cg),
+        };
+    }
+    let has_abort = arms
         .iter()
-        .any(|sig| sig.mode.is_control())
-    {
-        return gen_resuming_handler(cg, &target, arms, body, return_clause, &site_ops);
+        .any(|arm| cg.is_abort_op(&target.effect, &arm.operation));
+    if has_abort {
+        return abort_handler::gen_abort_handler(
+            cg, &target, arms, body, clauses, position, &site_ops,
+        );
     }
-    // A generic effect's handler registers under its instantiation-mangled
-    // key, so only same-instantiation performs resolve to it. Implements
-    // [EFFECTS-GENERIC-RUNTIME].
-    let key = crate::effect_generics::runtime_effect_key(effect, &site_ops.effect_args)?;
-    let caps = capture_list(cg, arms);
-    // The region ends inside the scope that owns every capture, so under
-    // ownership its env only lends them [MEM-OWNERSHIP-STATIC-CLOSURES].
-    let (env, env_ty) = build_env(cg, &caps, cg.ownership.on);
-    let activation = cg.call("i32", "__osprey_handler_depth", "", &[]);
-    for arm in arms {
-        let sig = op_sig_for(cg, effect, &arm.operation)?;
-        let resolved = checked_arm_op(&site_ops, arm)?;
-        let id = cg.next_handler_id();
-        let fn_name = format!("__handler_{effect}_{}_{id}", arm.operation);
-        emit_handler_fn(cg, &fn_name, arm, &sig, resolved, &caps, &env_ty)?;
-        let op_id = cg.operation_id(&key, &arm.operation)?.to_string();
-        let fp = cg.emit_reg(format!("bitcast {} @{fn_name} to i8*", sig.fn_ptr_ty()));
-        scope::push_handler(cg, &target.instance, [&op_id, &fp, &env, &activation]);
-    }
-
-    let result = gen_expr(cg, body)?;
-
-    for _ in arms {
-        drop(cg.emit_reg("call i32 @__osprey_handler_pop()"));
-    }
-    // The popped region's env reached its structural end: drop it (its mask
-    // releases the captured values) [GC-ARC-PERCEUS].
-    if env != "null" {
-        crate::arc::release_operand(cg, &env);
-    }
-    return_clause::apply(cg, return_clause, result)
+    abort_try::gen_value_handler_guarded(cg, &target, arms, body, clauses, position, &site_ops)
 }
 
-/// Emit a top-level handler function for one arm: a hidden leading `i8* %__env`
-/// it reloads its captures from, then the operation's own parameters; its body
-/// is the arm body coerced to the operation's result.
+pub(crate) fn is_sealed_arith_try_expr(effect: &str, return_clause: Option<&Expr>) -> bool {
+    osprey_ast::effect_name::base(effect) == osprey_ast::ARITH_EFFECT
+        && matches!(
+            return_clause,
+            Some(Expr::Lambda { parameters, .. })
+                if matches!(parameters.as_slice(), [p] if p.name == osprey_ast::TRY_VALUE_BINDER
+                    || p.name
+                        .strip_prefix(osprey_ast::TRY_VALUE_BINDER)
+                        .is_some_and(|s| s.starts_with("$stage")))
+        )
+}
+
+pub(crate) fn can_fuse_local_try(cg: &Codegen, body: &Expr, cleanup: Option<&Expr>) -> bool {
+    local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, DEFAULT_INSTANCE)
+        && (cleanup.is_none()
+            || (!local_try::body_has_outer_control(cg, body)
+                && !crate::arc::program_has_control(cg)))
+}
+
+pub(crate) fn local_try_merge_fault_kind(
+    cg: &mut Codegen,
+    edges: &[(String, LocalFault)],
+) -> Result<String> {
+    local_try::merge_fault_kind(cg, edges)
+}
+
+fn is_sealed_arith_try(target: &scope::Target, return_clause: Option<&Expr>) -> bool {
+    target.effect == osprey_ast::ARITH_EFFECT
+        && target.instance == DEFAULT_INSTANCE
+        && is_sealed_arith_try_expr(&target.effect, return_clause)
+}
+
+fn lower_arith_try(
+    cg: &mut Codegen,
+    body: &Expr,
+    cleanup: Option<&Expr>,
+    position: Option<osprey_ast::Position>,
+    site_ops: &osprey_types::HandlerSite,
+) -> Result<Value> {
+    if local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, DEFAULT_INSTANCE) {
+        let run = |cg: &mut Codegen| local_try::gen_local_try(cg, body, site_ops);
+        return match cleanup {
+            Some(cleanup)
+                if !local_try::body_has_outer_control(cg, body)
+                    && !crate::arc::program_has_control(cg) =>
+            {
+                let result = run(cg)?;
+                drop(crate::expr::gen_body(cg, cleanup)?);
+                Ok(result)
+            }
+            Some(cleanup) => abort_try::gen_abort_try(cg, body, Some(cleanup), position, site_ops),
+            None => run(cg),
+        };
+    }
+    abort_try::gen_abort_try(cg, body, cleanup, position, site_ops)
+}
+
+/// Emit the arm with its captured environment followed by the operation's parameters.
 fn emit_handler_fn(
     cg: &mut Codegen,
     name: &str,
@@ -364,10 +418,12 @@ fn emit_handler_fn(
     env_ty: &str,
 ) -> Result<()> {
     let saved = cg.enter_nested_body(&arm.body);
+    cg.abort.set_param(!is_wasm(cg));
     cg.begin_nested_debug(name, arm.position);
     let mut params = vec![(LType::Ptr, String::from("__env"))];
     reload_env(cg, caps, env_ty);
     bind_arm_params(cg, arm, sig, resolved, &mut params)?;
+    turns::enter_value(cg, &arm.body, caps);
     let body = crate::expr::gen_body(cg, &arm.body)?;
     let ret = fit_handler_return(cg, body, sig, &resolved.ret)?;
     ret_and_exit(cg, saved, sig, name, &params, &ret);

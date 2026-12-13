@@ -203,7 +203,7 @@ def stage_case(label, next, row_of, i):
     match listGet(next.walk.stages, i):
         case Success(value=stage):
             return compare(f"{label}_layer{i}", stage, row_of(1 + i))
-        case Error():
+        case Error:
             return Check.failed(f"{label}_layer{i}", "index out of bounds")
 
 
@@ -226,7 +226,7 @@ def hook_case(next, t, i):
     match listGet(next.walk.stages, i):
         case Success(value=stage):
             return compare(f"model_hook{t}_layer{i}", stage, hook_row(f"layers.{i}", t, Expected.MODEL_HIDDEN))
-        case Error():
+        case Error:
             return Check.failed(f"model_hook{t}_layer{i}", "index out of bounds")
 
 

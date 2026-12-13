@@ -1,58 +1,41 @@
 ---
 layout: layouts/base.njk
 ---
-{% macro documentationSection(section, id, mobile) %}
-{% set currentSection = false %}
-{% for item in section.items %}
-{% if page.url == item.url or (item.url != '/docs/' and page.url.startsWith(item.url)) %}{% set currentSection = true %}{% endif %}
-{% for prefix in item.also or [] %}{% if page.url.startsWith(prefix) %}{% set currentSection = true %}{% endif %}{% endfor %}
-{% endfor %}
+{# [WEBSITE-PROSE-NAVIGATION] Separate destinations from in-page headings. #}
+{% set current = navigation.docs | currentDoc(page.url) %}
+{% set listsDocs = current or page.url.startsWith('/docs/') or page.url.startsWith('/spec/') %}
+{% macro documentationNavigation(mobile=false) %}
 {% set groupTag = 'details' if mobile else 'section' %}
 {% set headingTag = 'summary' if mobile else 'h2' %}
-      <{{ groupTag }} class="docs-nav-section{% if currentSection %} docs-nav-current{% endif %}"{% if mobile %}{% if currentSection %} open{% endif %}{% else %} aria-labelledby="docs-nav-{{ id }}"{% endif %}>
-        <{{ headingTag }} class="docs-nav-section-title" id="docs-nav-{{ id }}">{{ section.title }}</{{ headingTag }}>
+    <nav class="docs-nav {{ 'docs-nav-mobile-list' if mobile else 'docs-nav-desktop' }}" aria-label="Documentation pages">
+{% for section in navigation.docs %}
+      <{{ groupTag }} class="docs-nav-section"{% if mobile and current.section == section %} open{% endif %}>
+        <{{ headingTag }} class="docs-nav-section-title">{{ section.icon | navIcon | safe }}{{ section.title }}</{{ headingTag }}>
         <ul class="docs-nav-list">
 {% for item in section.items %}
-{% set within = item.url != '/docs/' and page.url.startsWith(item.url) %}
-{% for prefix in item.also or [] %}{% if page.url.startsWith(prefix) %}{% set within = true %}{% endif %}{% endfor %}
-          <li><a href="{{ item.url }}"{% if page.url == item.url %} class="active" aria-current="page"{% elif within %} class="active" aria-current="location"{% endif %}>{{ item.text }}</a></li>
+          <li><a href="{{ item.url }}"{% if item == current.item %} class="active" aria-current="{{ 'page' if page.url == item.url else 'location' }}"{% endif %}>{{ item.text }}</a></li>
 {% endfor %}
         </ul>
       </{{ groupTag }}>
-{% endmacro %}
-{% macro documentationNavigation(extraClass, mobile=false) %}
-    <nav class="docs-nav {{ extraClass }}" aria-label="Documentation pages">
-{% if not mobile %}
-      <a class="docs-nav-home" href="/docs/">Documentation</a>
-{% endif %}
-{% for section in navigation.docs %}
-{{ documentationSection(section, loop.index ~ '-' ~ extraClass, mobile) }}
 {% endfor %}
     </nav>
 {% endmacro %}
-{# Shared layout for every long-form page (docs, spec, blog posts, status).
-   One prose design and ONE side panel for all of them. Documentation pages
-   list the documentation navigation; other pages (blog posts, status) list
-   only their own headings. toc.js adds the headings in both cases. #}
-{% set listsDocs = page.url.startsWith('/docs/') or page.url.startsWith('/spec/') %}
-{% for section in navigation.docs %}{% for item in section.items %}{% if item.url == page.url %}{% set listsDocs = true %}{% endif %}{% endfor %}{% endfor %}
-<div class="prose-layout{% if wide %} prose-wide-layout{% endif %}">
+<div class="prose-layout{% if listsDocs %} prose-docs{% endif %}{% if wide %} prose-wide-layout{% endif %}">
   <aside class="toc-aside">
 {% if listsDocs %}
-{{ documentationNavigation('docs-nav-desktop') }}
-    <details class="docs-nav-mobile">
-      <summary>Browse documentation</summary>
-{{ documentationNavigation('docs-nav-mobile-list', true) }}
-    </details>
-{% else %}
-    <nav class="docs-nav docs-nav-desktop" aria-label="On this page"></nav>
-    <details class="docs-nav-mobile">
-      <summary>On this page</summary>
-      <nav class="docs-nav docs-nav-mobile-list" aria-label="On this page"></nav>
+{{ documentationNavigation() }}
+    <details class="docs-nav-mobile" name="prose-menu">
+      <summary aria-label="Browse documentation">{{ 'book-open' | navIcon | safe }}Docs</summary>
+{{ documentationNavigation(true) }}
     </details>
 {% endif %}
+    <details class="prose-outline" name="prose-menu" hidden>
+      <summary>{{ 'list' | navIcon | safe }}On this page</summary>
+      <p class="prose-outline-title">{{ 'list' | navIcon | safe }}On this page</p>
+      <nav class="docs-nav docs-nav-mobile-list" aria-label="On this page"></nav>
+    </details>
   </aside>
-  <article class="prose"{% if modified %} data-date-modified="{{ modified | isoDate }}"{% endif %}>
+  <article class="prose"{% if modified %} data-date-modified="{{ modified | isoDate }}"{% endif %}{% if tags and page.url.startsWith('/blog/') %} data-article-tags="{{ tags | join(',') }}"{% endif %}>
 {% if image %}
 {% if imageWebp %}    <picture class="prose-picture">
       <source srcset="{{ imageWebp }}" type="image/webp">
@@ -79,6 +62,4 @@ layout: layouts/base.njk
 {{ content | safe }}
   </article>
 </div>
-{% if not wide %}
 <script src="/js/toc.js" defer></script>
-{% endif %}

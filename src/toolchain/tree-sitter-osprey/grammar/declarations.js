@@ -45,7 +45,10 @@ module.exports = {
       optional(field('parameters', $.extern_parameter_list)),
       ')',
       optional(seq('->', field('return_type', $._type))),
+      optional(field('totality', $.extern_totality)),
     ),
+
+  extern_totality: () => seq('!', '[', ']'),
 
   extern_parameter_list: ($) => sep1(',', $.extern_parameter),
   extern_parameter: ($) => seq(field('name', $.identifier), ':', field('type', $._type)),
@@ -80,7 +83,7 @@ module.exports = {
     seq(optional(field('variance', choice('in', 'out'))), field('name', $.identifier)),
 
   union_type: ($) => prec.right(sep1('|', $.variant)),
-  type_alias: ($) => prec.dynamic(-1, $._type),
+  type_alias: ($) => prec.dynamic(-1, $._named_type),
   // A variant's payload is named (`Node { l: Tree }`) or POSITIONAL
   // (`Node(Tree, Tree)`), the latter having no field names to supply and so
   // resolved by slot. Implements [TYPE-UNION-POSITIONAL].
@@ -193,13 +196,20 @@ module.exports = {
   effect_ref: ($) => seq(field('name', choice($.qualified_path, $.identifier)), optional($.type_arguments)),
 
   // ---------- TYPES ----------
-  _type: ($) =>
+  // `p: { x: int, y: int }` writes an anonymous record type in any annotation
+  // [TYPE-RECORD-ANON]; `type P = { ... }` stays a record declaration.
+  _type: ($) => choice($._named_type, $.record_type),
+  _named_type: ($) =>
     choice(
       $.function_type,
       $.generic_type,
       $.array_type,
       $.type_identifier,
+      $.instance_type,
     ),
+
+  // `cap: instance E`: a capability of `E` passed down [EFFECTS-INSTANCE].
+  instance_type: ($) => seq('instance', field('effect', choice($.generic_type, $.type_identifier))),
 
   function_type: ($) =>
     choice(

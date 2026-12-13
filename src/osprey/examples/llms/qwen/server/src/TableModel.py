@@ -25,6 +25,7 @@ Every integer operation here is one of the total helpers
 wrapped hash or a clamped count is the definition rather than a fault.
 """
 
+from qwen_server import Bounded
 from qwen_server import Inference
 from qwen_server import Lists
 from qwen_server import Sampler
@@ -34,6 +35,7 @@ __all__ = ["CORPUS", "Table", "installed"]
 WINDOW = 12
 EOS_CHAR = "~"
 SEEDED_ROW = 1024
+STEP_BUDGET_MS = 30000
 
 CORPUS = """<|im_start|>system
 # Tools
@@ -181,7 +183,7 @@ class Table:
         return model.eos
 
     def step(model, history, sampling):
-        return andThen(Sampler.one_token(logits(model, history, sampling), history, sampling, model.eos), lambda token: Success(value=Inference.Stepped(token=token, model=model)))
+        return andThen(Channel(1), lambda ch: Bounded.finishResult(ch, spawn(lambda: send(ch, Bounded.pack(Bounded.attemptResult("step", lambda: andThen(Sampler.one_token(logits(model, history, sampling), history, sampling, model.eos), lambda token: Success(value=Inference.Stepped(token=token, model=model)))))), deadline=STEP_BUDGET_MS), STEP_BUDGET_MS, "step timed out"))
 
 
 # --- the vocabulary -------------------------------------------------------
@@ -221,7 +223,7 @@ def index_of(vocab, byte, at):
     match listGet(vocab, at):
         case Success(value=value):
             return at if value == byte else index_of(vocab, byte, satAdd(at, 1))
-        case Error():
+        case Error:
             return -1
 
 

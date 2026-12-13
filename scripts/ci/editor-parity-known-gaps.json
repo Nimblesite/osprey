@@ -1,0 +1,23 @@
+{
+  "issue": "https://github.com/Nimblesite/osprey/issues/574",
+  "why": "The CLI rejects these during code generation (or prints the error without a position); the editor cannot show them yet. The list only shrinks: the gate fails when a listed program starts to match its golden.",
+  "programs": [
+    "src/osprey/examples/failscompilation/any_open_generic_record.ospo",
+    "src/osprey/examples/failscompilation/any_untyped_error.ospo",
+    "src/osprey/examples/failscompilation/equality_undecided.ospo",
+    "src/osprey/examples/failscompilation/ffi_capturing_callback.ospo",
+    "src/osprey/examples/failscompilation/fiber_any_element.ospo",
+    "src/osprey/examples/failscompilation/gpu_fold_record_accumulator.ospo",
+    "src/osprey/examples/failscompilation/gpu_map_non_scalar_result.ospo",
+    "src/osprey/examples/failscompilation/gpu_zipwith_result_kernel.ospo",
+    "src/osprey/examples/failscompilation/iterator_pipeline_argument.ospo",
+    "src/osprey/examples/failscompilation/iterator_pipeline_returned.ospo",
+    "src/osprey/examples/failscompilation/ml_equality_undecided.ospo",
+    "src/osprey/examples/failscompilation/ml_fiber_any_element.ospo",
+    "src/osprey/examples/failscompilation/ml_gpu_fold_record_accumulator.ospo",
+    "src/osprey/examples/failscompilation/ml_gpu_map_non_scalar_result.ospo",
+    "src/osprey/examples/failscompilation/ml_gpu_zipwith_result_kernel.ospo",
+    "src/osprey/examples/failscompilation/ml_iterator_pipeline_argument.ospo",
+    "src/osprey/examples/failscompilation/ml_iterator_pipeline_returned.ospo"
+  ]
+}

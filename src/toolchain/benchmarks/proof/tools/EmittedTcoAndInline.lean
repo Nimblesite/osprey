@@ -217,4 +217,28 @@ theorem tailCarried_ledger (xs : List Val) (i acc : Int) (r : St) (v : Val)
   run_follows_ledger EmittedTcoInlineMod.module 48 EmittedTcoInlineMod.«tailCarried(ptr,i64,i64)»
     [.ptr 0 0, .int i, .int acc] (oneList xs) r v (oneList_good xs) done
 
+/-! ### 5. `main()` (end-to-end list builder + `tailGrowList` + `tailSumList` + `tailCarried`) -/
+
+theorem main_no_indirect_call :
+    noIndirectCall EmittedTcoInlineMod.module EmittedTcoInlineMod.«main()» = true := by
+  kernel_rfl
+
+def observeMain : Except Fault (Val × Nat) :=
+  (runFn EmittedTcoInlineMod.module 64 EmittedTcoInlineMod.«main()» [] St.empty).map fun (v, s) =>
+    (v, ((s.mem.filter (·.heap)).filter (·.live)).length)
+
+set_option maxRecDepth 64000 in
+set_option maxHeartbeats 8000000 in
+/-- `main()` builds `[10, 20]`, grows it by 2 (`[10, 20, 2, 1]`), sums twice (`33 + 33 = 66`),
+    and releases every temporary list and Result block, leaving `0` live heap blocks. -/
+theorem main_runs_clean :
+    observeMain = .ok (.int 66, 0) := by
+  kernel_rfl
+
+theorem main_ledger (r : St) (v : Val)
+    (done : runFn EmittedTcoInlineMod.module 64 EmittedTcoInlineMod.«main()» [] St.empty = .ok (v, r)) :
+    Good r ∧ OwnershipLedger.Safe (view r.mem) :=
+  run_follows_ledger EmittedTcoInlineMod.module 64 EmittedTcoInlineMod.«main()»
+    [] St.empty r v St.empty_good done
+
 end EmittedTcoAndInline

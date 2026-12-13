@@ -142,7 +142,7 @@ static void arc_insert(uintptr_t body) {
       // Broken-code quarantine: returning an untracked body would prevent
       // release.
       fputs("osprey: ARC allocation registry exhausted\n", stderr);
-      abort();
+      osp_memory_refusal_stop();
     }
   }
   arc_place(g_tab, g_cap, body);

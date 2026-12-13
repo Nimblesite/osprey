@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # [IR-LEAN-SAFETY] [FAILURE-EXPLICIT] Prove Osprey's emitted checked-arithmetic
-# LLVM IR (`safeAdd`, `safeSub`, `safeMul`, `safeSquare`) via ir_lean and Osprey's proof kernel:
-#   osprey --llvm --memory=arc -> mlir-translate | mlir-opt -> ir_lean -> Lean
-# Every theorem is replayed across gc, arc and wasm32, and three LLVM IR mutants
-# (inverted overflow branch, wrong sub intrinsic, wrong mul intrinsic) must each
+# LLVM IR (`safeAdd`, `safeSub`, `safeMul`, `safeSquare`, `tryMulAdd`, `price`, `quoteCode`) via ir_lean and Osprey's proof kernel:
+#   osprey --llvm --memory=arc -> extract checked functions -> opt -O2
+#   -> mlir-translate | mlir-opt -> ir_lean -> Lean
+# Every theorem is replayed across gc, arc and wasm32, and four LLVM IR mutants
+# (inverted overflow branch, wrong sub intrinsic, wrong mul intrinsic, collapsed
+# error case) must each
 # be rejected by Lean's kernel.
 #   safety-ir-lean.sh <osprey>
 set -euo pipefail
 root=$(cd "$(dirname "$0")/../.." && pwd)
 out="$root/target/proof/safety-ir-lean"
+out="${OSPREY_SAFETY_PROOF_OUT:-$out}"
 tools="$root/src/toolchain/benchmarks/proof/tools"
 program="$root/src/osprey/examples/proof/safety/checked_arith.osp"
 source "$root/scripts/proof/replay.sh"
@@ -24,8 +27,13 @@ lean_path=$(lake env printenv LEAN_PATH)
 translate() {
   local ir=$1 dir=$2
   mkdir -p "$dir"
-  "$mlir_bin/mlir-translate" --import-llvm "$ir" 2> /dev/null | "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
-  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare > "$dir/EmittedSafetyMod.lean"
+  # Keep every definition visible to the optimizer. The literal translator
+  # arguments below declare the proved functions to the coverage reader.
+  "$mlir_bin/llvm-extract" --rfunc '.*' -S "$ir" -o "$dir/checked.ll"
+  "$mlir_bin/opt" -O2 -S "$dir/checked.ll" -o "$dir/optimized.ll"
+  "$mlir_bin/mlir-translate" --import-llvm "$dir/optimized.ll" 2> /dev/null |
+    "$mlir_bin/mlir-opt" --mlir-print-op-generic > "$dir/emitted.mlir"
+  "$out/ir_lean" "$dir/emitted.mlir" EmittedSafetyMod safeAdd safeSub safeMul safeSquare tryIntDiv tryIntRem tryFloatRem tryMulAdd price quoteCode osp.any.str.union.ArithKind > "$dir/EmittedSafetyMod.lean"
   if grep -q 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean"; then
     grep 'IR-LEAN-FAILED\|REFUSED' "$dir/EmittedSafetyMod.lean" >&2
     return 1
@@ -36,7 +44,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedSafetyChecks.olean" EmittedSafetyChecks.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 4 of ' "$out/emitted/EmittedSafetyMod.lean"
+grep -m1 'Translated 11 of ' "$out/emitted/EmittedSafetyMod.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -48,10 +56,17 @@ export_and_replay() {
 for name in safeAdd_in_range safeAdd_overflow_pos safeAdd_overflow_neg \
             safeSub_in_range safeSub_overflow \
             safeMul_in_range safeMul_overflow \
-            safeSquare_in_range safeSquare_overflow; do
+            safeSquare_in_range safeSquare_overflow \
+            tryIntDiv_in_range tryIntDiv_div_zero tryIntDiv_min_neg1_overflow \
+            tryIntRem_in_range tryIntRem_rem_zero tryIntRem_min_neg1_zero \
+            tryFloatRem_in_range tryFloatRem_pos_zero tryFloatRem_neg_zero \
+            tryMulAdd_in_range tryMulAdd_first_fault_wins tryMulAdd_add_overflow tryMulAdd_add_underflow \
+            price_priced price_overflowed_keeps_operands price_out_of_stock \
+            quoteCode_priced quoteCode_overflowed quoteCode_out_of_stock \
+            arithKind_name_overflow arithKind_name_div_zero arithKind_name_rem_zero; do
   spawn export_and_replay "$name" "none"
 done
-for name in safeAdd_ledger safeSub_ledger safeMul_ledger safeSquare_ledger; do
+for name in safeAdd_ledger safeSub_ledger safeMul_ledger safeSquare_ledger tryIntDiv_ledger tryIntRem_ledger tryFloatRem_ledger tryMulAdd_ledger price_ledger quoteCode_ledger arithKind_name_ledger; do
   spawn export_and_replay "$name" "propext, Quot.sound"
 done
 await_all
@@ -81,4 +96,16 @@ reject invert-overflow 's/br i1 %r1, label %L0, label %L1/br i1 %r1, label %L1, 
 # 2. Wrong sub intrinsic (uses sadd instead of ssub).
 reject wrong-sub 's/call \{ i64, i1 \} @llvm\.ssub\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeSub_in_range
 # 3. Wrong mul intrinsic (uses sadd instead of smul).
-reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow safeSquare_in_range safeSquare_overflow
+reject wrong-mul 's/call \{ i64, i1 \} @llvm\.smul\.with\.overflow\.i64/call { i64, i1 } @llvm.sadd.with.overflow.i64/' safeMul_in_range safeMul_overflow safeSquare_in_range safeSquare_overflow tryMulAdd_in_range tryMulAdd_first_fault_wins price_priced quoteCode_priced
+# 4. Collapsed error case (the out-of-stock case is stored with the overflow tag).
+reject collapsed-error 's/store i64 2, (i64\* %r[0-9]+)$/store i64 1, \1/' price_out_of_stock quoteCode_out_of_stock
+# 5. Wrong Result discriminant (tags overflow as string Error=1 instead of typed ArithFault=2).
+reject wrong-fault-disc 's/select i1 (%r[0-9]+), i8 2, i8 0/select i1 \1, i8 1, i8 0/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow
+# 6. Wrong ArithFault record tag (stores tag 9 instead of 0 on ArithFault).
+reject wrong-fault-tag 's/store i64 0, (i64\* %r6)$/store i64 9, \1/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow
+# 7. Wrong ArithKind singleton global (replaces @Overflow.sgl with @osp.any.desc.union.ArithKind).
+reject wrong-fault-kind 's/bitcast \(i64\* getelementptr inbounds \(\{ i64, i32, i32, i64 \}, \{ i64, i32, i32, i64 \}\* @Overflow\.sgl, i64 0, i32 3\) to i8\*\)/bitcast ({ i64, i8* }* @osp.any.desc.union.ArithKind to i8*)/' safeAdd_overflow_pos safeSub_overflow safeMul_overflow tryIntDiv_min_neg1_overflow
+# 8. Swapped DivideByZero kind (turns intDiv zero into RemainderByZero — the historical kind bug).
+reject wrong-div-zero-kind 's/\* @DivideByZero\.sgl, i64 0, i32 3/* @RemainderByZero.sgl, i64 0, i32 3/g' tryIntDiv_div_zero
+# 9. Swapped RemainderByZero kind (turns % zero into DivideByZero on int and float).
+reject wrong-rem-zero-kind 's/\* @RemainderByZero\.sgl, i64 0, i32 3/* @DivideByZero.sgl, i64 0, i32 3/g' tryIntRem_rem_zero tryFloatRem_pos_zero tryFloatRem_neg_zero

@@ -12,8 +12,10 @@ mod entrypoints;
 #[cfg(test)]
 mod reuse_tests;
 pub use entrypoints::{
-    compile_host_program, compile_library, compile_program, compile_program_coverage,
-    compile_program_debug, compile_program_symbolic, compile_wasm_library, compile_wasm_program,
+    compile_direct_wasm, compile_host_program, compile_library, compile_program,
+    compile_program_arith_trace, compile_program_coverage, compile_program_debug,
+    compile_program_symbolic, compile_wasm_library, compile_wasm_program,
+    compile_wasm_program_arith_trace,
 };
 
 /// `options` with the GPU kernel lowering resolved from the environment. The
@@ -144,6 +146,55 @@ fn solve_fresh(
     Ok((lowered, prog))
 }
 
+type ModuleEntry<'a> = (
+    Vec<&'a Stmt>,
+    Option<(&'a Expr, Option<Position>)>,
+    &'a [Parameter],
+);
+
+fn collect_module_entry(program: &Program) -> ModuleEntry<'_> {
+    let mut top_level: Vec<&Stmt> = Vec::new();
+    let mut user_main: Option<(&Expr, Option<Position>)> = None;
+    let mut main_parameters: &[Parameter] = &[];
+    for stmt in &program.statements {
+        match stmt {
+            Stmt::Function {
+                name,
+                parameters,
+                body,
+                position,
+                ..
+            } if name == "main" => {
+                user_main = Some((body, *position));
+                main_parameters = parameters;
+            }
+            Stmt::Let { .. } | Stmt::Assignment { .. } | Stmt::Expr { .. } => {
+                top_level.push(stmt);
+            }
+            _ => {}
+        }
+    }
+    (top_level, user_main, main_parameters)
+}
+
+fn emit_module_functions(cg: &mut Codegen, program: &Program) -> Result<()> {
+    for stmt in &program.statements {
+        if let Stmt::Function {
+            name,
+            parameters,
+            body,
+            position,
+            ..
+        } = stmt
+            && name != "main"
+            && !cg.fn_defs.contains_key(name)
+        {
+            gen_function(cg, name, parameters, body, *position)?;
+        }
+    }
+    Ok(())
+}
+
 fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> Result<String> {
     let reused = REUSED_CHECK.with(std::cell::Cell::take);
     reject_opaque_aliases(program)?;
@@ -158,6 +209,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     let elaborated = prog.elaborate_calls(program);
     let program = &elaborated;
     let mut cg = Codegen::with_options(prog, options);
+    cg.operations = osprey_ast::OperationTable::collect(program);
     // Seed the coverage denominator from the source, not from what lowering
     // happens to reach [TESTING-COVERAGE-CODEGEN].
     cg.cov_seed(original);
@@ -169,24 +221,12 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     record_declarations(&mut cg, program);
     crate::arc::infer_owned_parameters(&mut cg, program);
     crate::arc::infer_non_escaping_params(&mut cg, program);
+    crate::arc::infer_pure_cell_fns(&mut cg, program);
     crate::gpu_device::record(&mut cg, program);
+    crate::effects::record_mutual_recursion(&mut cg, program);
+    crate::effects::record_deadlines(&mut cg, program);
 
-    let mut top_level: Vec<&Stmt> = Vec::new();
-    let mut user_main: Option<(&Expr, Option<Position>)> = None;
-    for stmt in &program.statements {
-        match stmt {
-            Stmt::Function {
-                name,
-                body,
-                position,
-                ..
-            } if name == "main" => user_main = Some((body, *position)),
-            Stmt::Let { .. } | Stmt::Assignment { .. } | Stmt::Expr { .. } => {
-                top_level.push(stmt);
-            }
-            _ => {}
-        }
-    }
+    let (top_level, user_main, main_parameters) = collect_module_entry(program);
     // File-scope bindings the functions read need module storage, declared
     // before the first function is emitted so a forward call that inlines a
     // generic body still finds the slot [MODULES-FILE-SCOPE-BINDING].
@@ -196,21 +236,7 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     // A binding with no runtime value resolves by name instead, so its tables
     // must be populated before the readers are emitted too ([`crate::stmt`]).
     crate::stmt::seed_name_bindings(&mut cg, program, &read_by_functions)?;
-    for stmt in &program.statements {
-        match stmt {
-            // A generic function is specialised by inlining at each call site
-            // (recorded in `fn_defs`), so it is not emitted as a monomorphic def.
-            Stmt::Function { name, .. } if name == "main" || cg.fn_defs.contains_key(name) => {}
-            Stmt::Function {
-                name,
-                parameters,
-                body,
-                position,
-                ..
-            } => gen_function(&mut cg, name, parameters, body, *position)?,
-            _ => {}
-        }
-    }
+    emit_module_functions(&mut cg, program)?;
 
     let main_position = user_main.and_then(|(_, position)| position).or_else(|| {
         top_level
@@ -237,6 +263,14 @@ fn compile_module(program: &Program, options: CodegenOptions, library: bool) -> 
     if let Some((body, position)) = user_main {
         cg.cov_hit(position);
         cg.cell_vars = crate::effects::captured_mut_vars(body);
+        // The checker admits only `main(daemon: DaemonToken)`: the token is an
+        // identity word no program can forge ([ERR-MODEL-GAPS-DAEMON]).
+        for parameter in main_parameters {
+            cg.bind(
+                parameter.name.clone(),
+                Value::new("0".to_owned(), LType::I64),
+            );
+        }
         let result = cg.within_source_function("main", |cg| crate::expr::gen_body(cg, body))?;
         exit_status = (!library && result.ty == LType::I64 && result.osp_ty.is_none())
             .then(|| cg.emit_reg(format!("trunc i64 {} to i32", result.operand)));
@@ -401,6 +435,10 @@ fn emit_function_body(
     position: Option<Position>,
     param_sig: &[(ParamSig, Option<String>)],
 ) -> Result<()> {
+    let abort_abi = crate::effects::user_fn_abort_abi(cg, name);
+    let decl_ret = crate::effects::declared_user_ret_spelling(cg, name);
+    cg.abort.set_abi(abort_abi, Some(decl_ret));
+    let emit_name = crate::effects::callee_symbol(cg, name);
     // Record any function-typed parameters so a call through one lowers to an
     // indirect call (the higher-order `f(x)` in `fn apply(f, x) = f(x)`).
     let fn_ptr_params: Vec<(String, osprey_types::Type)> =
@@ -441,10 +479,16 @@ fn emit_function_body(
         return Ok(());
     }
     let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, &params);
-    let body_val = gen_fn_body(cg, name, body)?;
+    if self_tco.is_none() && crate::effects::fn_needs_deadline_poll(cg, name) {
+        crate::effects::emit_deadline_poll(cg);
+    }
+    cg.tail.position = true;
+    let pure_cell = cg.ownership.pure_cell_fns.contains(name);
+    let body_val =
+        crate::arc::with_elided_cell_pin(cg, pure_cell, |cg| gen_fn_body(cg, name, body))?;
     let jumped_all = cg.tail.jumped;
     cg.tail = crate::tco::TailState::default();
-    if self_tco.is_some() && jumped_all {
+    if jumped_all || body_val.is_never() {
         cg.emit("unreachable");
         let ret_ty = cg.prog.return_type(name).map_or_else(
             || {
@@ -461,7 +505,10 @@ fn emit_function_body(
                 }
             },
         );
-        cg.finish_function(&ret_ty, name, &params);
+        cg.finish_function(&ret_ty, &emit_name, &params);
+        if emit_name != name {
+            crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
+        }
         return Ok(());
     }
     crate::iter::reject_escape(cg, &body_val)?;
@@ -469,8 +516,12 @@ fn emit_function_body(
     // Returns transfer +1; everything else the function owned drops here
     // [GC-ARC-PERCEUS].
     crate::arc::epilogue(cg, Some(&ret));
-    cg.emit(format!("ret {} {}", ret.llvm_ty(), ret.operand));
-    cg.finish_function(&ret.llvm_ty(), name, &params);
+    let ret_ty = ret.llvm_ty();
+    crate::effects::emit_fn_return(cg, &ret_ty, &ret.operand);
+    cg.finish_function(&ret_ty, &emit_name, &params);
+    if emit_name != name {
+        crate::effects::emit_library_wrapper(cg, &ret_ty, name, &params);
+    }
     Ok(())
 }
 

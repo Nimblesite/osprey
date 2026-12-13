@@ -7,21 +7,11 @@ namespace bench;
 /// The `Arith` policy and the seed, hash and collection helpers every
 /// benchmark case shares.
 module Bench {
-    /// Run `work` under the benchmark policy: a trapped integer overflow or
-    /// zero divisor prints the failure and substitutes a defined value instead
-    /// of aborting, so each case still prints one deterministic answer.
-    export fn guarded(work) = {
-        handle Arith {
-            overflow _ _ _ wrapped => {
-                print("unexpected integer overflow")
-                wrapped
-            }
-            remainderByZero _ => {
-                print("unexpected zero divisor")
-                0
-            }
-        }
-        work()
+    /// Run `work` under `try`: a trapped arithmetic fault prints the failure
+    /// so each case still produces one deterministic answer.
+    export fn guarded(work) = match try work() {
+        Success { value: _ } => {}
+        Error { message: error } => print("unexpected arithmetic fault: ${error.kind}")
     }
 
     /// `a + b`, checked by `guarded`.
@@ -50,11 +40,14 @@ module Bench {
     export fn mulM(a, b) = modp(mul(a, b), 1000000007)
 
     /// A fresh cryptographically-secure seed in `1..=2147483646`.
-    fn randSeed() = match randomBelow(2147483646) { Success { value } => add(value, 1)  Error _ => 1 }
+    fn randSeed() = match randomBelow(2147483646) { Success { value } => add(value, 1)  Error { message: _ } => 1 }
 
     /// The run mode: `"0"` keeps the fixed seed `1` (deterministic, oracled);
     /// anything else draws a fresh secure seed for the same workload.
-    export fn seedOf(s) = match parseInt(s) { Success { value } => match value { 0 => 1  _ => randSeed() }  Error _ => 1 }
+    export fn seedOf(line) = match line {
+        Some { value } => match parseInt(value) { Success { value: n } => match n { 0 => 1  _ => randSeed() }  Error { message: _ } => 1 }
+        None => 1
+    }
 
     /// A persistent `List<int>` of `n` generator values, each below `cap`.
     export fn buildList(s, n, cap) = range(0, n) |> fold(List(), |acc, i| => listAppend(acc, modp(hashAt(s, i), cap)))

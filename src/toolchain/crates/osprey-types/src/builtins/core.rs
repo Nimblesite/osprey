@@ -11,7 +11,7 @@ fn conversion_name(target: Numeric) -> String {
 
 pub(super) fn declare(e: &mut TypeEnv) {
     runtime_mono(e, "print", vec![any()], u());
-    runtime_mono(e, "input", vec![], s());
+    runtime_mono(e, "input", vec![], Type::option(s()));
     // [BUILTIN-PROCESS-ARGS] [BUILTIN-PROCESS-ENV]
     runtime_mono(e, "args", vec![], Type::list(s()));
     runtime_mono(e, "env", vec![s()], res(s()));
@@ -116,10 +116,13 @@ fn numbers(e: &mut TypeEnv) {
     // magnitudes outside the i64 range are Error, so it is a Result and not a
     // kernel (is_gpu_scalar rejects the Error return).
     e.insert("floatToInt", open_float_scheme("floatToInt", 1, res(i())));
-    // Named equivalents of the overflow-checked integer operators, carrying the
-    // runtime builtins' generic Error channel.
+    // Named equivalents of the overflow-checked integer operators, returning
+    // `Result<T, ArithFault>` ([ARITH-EFFECT-OPS]).
     for checked in ["checkedAdd", "checkedSub", "checkedMul"] {
-        e.insert(checked, open_integer_scheme(checked, 2, res(Type::Var(0))));
+        e.insert(
+            checked,
+            open_integer_scheme(checked, 2, super::arith_checked(Type::Var(0))),
+        );
     }
 }
 
@@ -127,7 +130,7 @@ fn randomness(e: &mut TypeEnv) {
     // Cryptographically-secure randomness (random_runtime.c). `random` yields a
     // uniform non-negative int; `randomBelow(n)` an unbiased int in [0, n),
     // Error when n <= 0. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW].
-    mono(e, "random", vec![], i());
+    mono(e, "random", vec![], res(i()));
     mono(e, "randomBelow", vec![i()], res(i()));
     // [BUILTIN-RANDOM-BYTES] `n` CSPRNG bytes as 0..=255, for keys and nonces.
     mono(e, "secureRandomBytes", vec![i()], res(Type::list(i())));

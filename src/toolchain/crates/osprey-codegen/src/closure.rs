@@ -53,7 +53,7 @@ pub(crate) struct Capture {
 /// collide with the bare name [`emit_forwarder`] registers for a monomorphic
 /// forwarder in the same map.
 pub(crate) fn specialisation_key(target: &str, sig: &FnSig) -> String {
-    let (ret, plist) = spelling_with_env(sig);
+    let (ret, plist) = spelling(sig);
     let semantic_params = sig
         .0
         .iter()
@@ -111,7 +111,17 @@ pub(crate) fn cell_value(
     caps: &[Capture],
     sig: &FnSig,
 ) -> Value {
-    let fnptr = fnptr_const(fn_name, sig);
+    let fnptr = fnptr_const(cg, fn_name, sig);
+    cell_value_raw(cg, id, &fnptr, cell_ty, caps)
+}
+
+pub(crate) fn cell_value_raw(
+    cg: &mut Codegen,
+    id: usize,
+    fnptr: &str,
+    cell_ty: &str,
+    caps: &[Capture],
+) -> Value {
     if caps.is_empty() {
         let g = format!("@__closure_cell_{id}");
         cg.add_global(format!(
@@ -203,8 +213,10 @@ pub(crate) fn c_callback(
     sig: &FnSig,
 ) -> Value {
     let returns_unit = sig.5.as_ref() == Some(&osprey_types::Type::unit());
-    let target = if returns_unit {
-        void_thunk(cg, symbol, (ret, plist), sig)
+    let needs_abort_thunk = cg.only_entry_is_external()
+        && crate::effects::user_fn_abort_abi(cg, symbol) != crate::effects::FnAbortAbi::None;
+    let target = if returns_unit || needs_abort_thunk {
+        crate::effects::emit_c_entry_thunk(cg, symbol, (ret, plist), sig, returns_unit)
     } else {
         symbol.to_owned()
     };
@@ -213,29 +225,9 @@ pub(crate) fn c_callback(
     Value::new(reg, LType::Ptr)
 }
 
-/// The thunk keeps each parameter's C scalar extension (`signext`/`zeroext` on a
-/// sub-word integer): C extends the register, and the callee may rely on it.
-fn void_thunk(cg: &mut Codegen, symbol: &str, (ret, plist): (&str, &str), sig: &FnSig) -> String {
-    let name = format!("{symbol}$void");
-    if cg.void_callbacks.insert(name.clone()) {
-        let params: Vec<String> = plist
-            .split(", ")
-            .filter(|p| !p.is_empty())
-            .zip(&sig.0)
-            .enumerate()
-            .map(|(i, (ty, param))| format!("{ty} {}%a{i}", cg.c_scalar_extension(param.ty)))
-            .collect();
-        let params = params.join(", ");
-        cg.add_global(format!(
-            "define internal void @{name}({params}) {{\nentry:\n  %r = call {ret} @{symbol}({params})\n  ret void\n}}"
-        ));
-    }
-    name
-}
-
 /// The constant-expression spelling of a closure function's address as `i8*`.
-fn fnptr_const(fn_name: &str, sig: &FnSig) -> String {
-    let (ret, plist) = spelling_with_env(sig);
+fn fnptr_const(cg: &Codegen, fn_name: &str, sig: &FnSig) -> String {
+    let (ret, plist) = spelling_with_env(cg, sig);
     format!("bitcast ({ret} ({plist})* @{fn_name} to i8*)")
 }
 
@@ -289,7 +281,9 @@ pub(crate) fn cell_call_exprs(
 ) -> Result<Value> {
     let mut vals = Vec::with_capacity(exprs.len());
     for e in exprs {
-        vals.push(gen_expr(cg, e)?);
+        let v = gen_expr(cg, e)?;
+        crate::arc::share_cell_argument(cg, e, &v);
+        vals.push(v);
     }
     cell_call_values(cg, handle, sig, vals)
 }
@@ -314,13 +308,20 @@ pub(crate) fn cell_call(
     sig: &FnSig,
     typed_args: &[String],
 ) -> Value {
-    let (ret_spelling, plist) = spelling_with_env(sig);
+    crate::effects::emit_deadline_poll(cg);
+    let (ret_spelling, plist) = spelling_with_env(cg, sig);
     let cellp = cg.emit_reg(format!("bitcast i8* {handle} to {{ i8* }}*"));
     let fp8 = crate::aggregate::load_field(cg, "{ i8* }", &cellp, 0, LType::Str);
     let fp = cg.emit_reg(format!("bitcast i8* {fp8} to {ret_spelling} ({plist})*"));
-    let mut args = vec![format!("i8* {handle}")];
+    let mut args = Vec::with_capacity(typed_args.len() + 2);
+    if !crate::effects::is_wasm(cg) {
+        let ctx = crate::effects::ctx_ptr(cg);
+        args.push(format!("i8* {ctx}"));
+    }
+    args.push(format!("i8* {handle}"));
     args.extend_from_slice(typed_args);
     let r = cg.emit_reg(format!("call {ret_spelling} {fp}({})", args.join(", ")));
+    crate::effects::check_after_call(cg);
     let v = returned(r, sig);
     // Closure functions transfer +1 on return (their `ret_as_sig` epilogue).
     crate::arc::own(cg, &v);
@@ -408,9 +409,15 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
         cg.add_extern(format!("declare {real_ret} @{name}({parameters})"));
     }
     let fwd = format!("__fnval_{name}");
+    let abi = crate::effects::user_fn_abort_abi(cg, name);
+    let callee = crate::effects::callee_symbol(cg, name);
     let saved = cg.enter_nested_fn();
+    cg.abort.set_param(!crate::effects::is_wasm(cg));
     let mut params = vec![(LType::Ptr, String::from("__env"))];
     let mut typed = Vec::new();
+    if abi == crate::effects::FnAbortAbi::CtxParam {
+        typed.push(String::from("i8* %__ctx"));
+    }
     for (i, t) in sig.0.iter().enumerate() {
         let reg = crate::llty::param_register(i);
         typed.push(format!(
@@ -419,7 +426,23 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
         ));
         params.push((t.ty, reg));
     }
-    let r = cg.emit_call_result(&real_ret, name, &typed.join(", "));
+    let needs_check = matches!(
+        abi,
+        crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
+    );
+    let r = if matches!(
+        abi,
+        crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
+    ) {
+        crate::effects::call_arith_abi_callee(cg, abi, &callee, &real_ret, &typed.join(", "), false)
+            .unwrap_or_default()
+    } else {
+        let r = cg.emit_call_result(&real_ret, &callee, &typed.join(", "));
+        if needs_check {
+            crate::effects::check_after_call(cg);
+        }
+        r
+    };
     let rv = returned(r, &sig);
     // The forwarded call's +1 must be owned so `ret_as_sig`'s epilogue
     // transfers exactly one reference out [GC-ARC-PERCEUS].
@@ -428,7 +451,7 @@ fn emit_forwarder(cg: &mut Codegen, name: &str) -> Result<String> {
     cg.exit_nested_fn(saved, &ret_spelling, &fwd, &params);
     emitted?;
     let g = format!("@__fnval_cell_{name}");
-    let fnptr = fnptr_const(&fwd, &sig);
+    let fnptr = fnptr_const(cg, &fwd, &sig);
     cg.add_global(format!(
         "{g} = private unnamed_addr constant {{ i8* }} {{ i8* {fnptr} }}"
     ));
@@ -461,14 +484,19 @@ fn spelling(sig: &FnSig) -> (String, String) {
     )
 }
 
-/// [`spelling`] with the hidden leading `i8*` env parameter — the ABI every
-/// closure function and every [`cell_call`] share.
-fn spelling_with_env(sig: &FnSig) -> (String, String) {
+/// [`spelling`] with the hidden leading `i8*` env (and on native, `i8*` ctx)
+/// parameter — the uniform ABI every closure function and [`cell_call`] share.
+fn spelling_with_env(cg: &Codegen, sig: &FnSig) -> (String, String) {
     let (ret, params) = spelling(sig);
-    if params.is_empty() {
-        (ret, String::from("i8*"))
+    let prefix = if crate::effects::is_wasm(cg) {
+        "i8*"
     } else {
-        (ret, format!("i8*, {params}"))
+        "i8*, i8*"
+    };
+    if params.is_empty() {
+        (ret, prefix.to_owned())
+    } else {
+        (ret, format!("{prefix}, {params}"))
     }
 }
 
@@ -482,6 +510,10 @@ fn closure_return(cg: &mut Codegen, body: &Expr, sig: &FnSig) -> Result<()> {
 
 /// All callback returns use their semantic target, including container erasure.
 fn ret_as_sig(cg: &mut Codegen, value: Value, sig: &FnSig) -> Result<()> {
+    if value.is_never() {
+        cg.emit("unreachable");
+        return Ok(());
+    }
     let fitted = crate::expr::fit_lambda_return(cg, value, Some(sig))?;
     emit_return(cg, &fitted);
     Ok(())
@@ -491,8 +523,12 @@ fn ret_as_sig(cg: &mut Codegen, value: Value, sig: &FnSig) -> Result<()> {
 /// locals drop [GC-ARC-PERCEUS]. A scalar return makes the retain a no-op. The
 /// one definition of the nested-body return discipline.
 pub(crate) fn emit_return(cg: &mut Codegen, value: &Value) {
+    if value.is_never() {
+        cg.emit("unreachable");
+        return;
+    }
     crate::arc::epilogue(cg, Some(value));
-    cg.emit(format!("ret {} {}", value.llvm_ty(), value.operand));
+    crate::effects::emit_fn_return(cg, &value.llvm_ty(), &value.operand);
 }
 
 /// Lower a nested function body in VALUE position and emit its `ret`: the body
@@ -518,22 +554,45 @@ pub(crate) fn lower_fn_body(cg: &mut Codegen, body: &Expr, own: Option<&FnSig>) 
 /// callee's +1 — callee epilogues transfer +1 on every return
 /// [GC-ARC-PERCEUS]. The one direct call-by-symbol: extracted GPU kernels and
 /// monomorphised instantiations.
-pub(crate) fn call_symbol(
+pub(crate) fn call_symbol_abi(
     cg: &mut Codegen,
     symbol: &str,
     sig: &FnSig,
     leading: &[Value],
     args: Vec<Value>,
+    abi: crate::effects::FnAbortAbi,
 ) -> Result<Value> {
     let typed = coerce_typed_args(cg, sig, args)?;
     let ret = crate::llty::ret_spelling(sig.1, sig.2);
-    let operands = leading
-        .iter()
-        .map(Value::typed)
-        .chain(typed)
-        .collect::<Vec<_>>()
-        .join(", ");
-    let reg = cg.emit_reg(format!("call {ret} @{symbol}({operands})"));
+    let takes_ctx = abi == crate::effects::FnAbortAbi::CtxParam;
+    let mut parts = Vec::with_capacity(leading.len() + typed.len() + usize::from(takes_ctx));
+    if takes_ctx {
+        let ctx = crate::effects::ctx_ptr(cg);
+        parts.push(format!("i8* {ctx}"));
+    }
+    parts.extend(leading.iter().map(Value::typed));
+    parts.extend(typed);
+    let operands = parts.join(", ");
+    let reg = if matches!(
+        abi,
+        crate::effects::FnAbortAbi::ArithTag | crate::effects::FnAbortAbi::SwiftError
+    ) {
+        let Some(reg) =
+            crate::effects::call_arith_abi_callee(cg, abi, symbol, &ret, &operands, false)
+        else {
+            return Ok(Value::never());
+        };
+        reg
+    } else {
+        let reg = cg.emit_reg(format!("call {ret} @{symbol}({operands})"));
+        if matches!(
+            abi,
+            crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
+        ) {
+            crate::effects::check_after_call(cg);
+        }
+        reg
+    };
     let value = returned(reg, sig);
     crate::arc::own(cg, &value);
     Ok(value)

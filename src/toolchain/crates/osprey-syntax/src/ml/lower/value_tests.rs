@@ -216,9 +216,12 @@ fn fn_typed_field_renders_with_parenthesised_arg() {
 fn spawned_body(src: &str) -> Expr {
     match ml_one_stmt(src) {
         Stmt::Let {
-            value: Expr::Spawn(inner),
+            value: Expr::Spawn {
+                body,
+                deadline: None,
+            },
             ..
-        } => *inner,
+        } => *body,
         s => panic!("expected spawn, got {s:?}"),
     }
 }

@@ -37,7 +37,7 @@ module Core {
         match indexOf(s, sep) {
             Success { value: i } => {
                 let left = substring(s, 0, i) ?: ""
-                let right = substring(s, i + length(sep), length(s)) ?: ""
+                let right = substring(s, wrapAdd(i, length(sep)), length(s)) ?: ""
                 [left, right]
             }
             Error { message: _ } => [s]
@@ -121,7 +121,7 @@ module Core {
         }
     }
 
-    export fn Uri_tryParse(raw: string) -> Result<Uri, Unit> = Success { value: Uri_parse(raw) }
+    export fn Uri_tryParse(raw: string) -> Option<Uri> = Some { value: Uri_parse(raw) }
     export fn Uri_decodeComponent(raw: string) -> string = raw
     export fn Uri_encodeComponent(raw: string) -> string = raw
     export fn Uri_decodeFull(raw: string) -> string = raw
@@ -229,7 +229,7 @@ module Core {
     export type UnsupportedError = UnsupportedError { message: string }
     export type FormatException = FormatException { message: string }
     export type Exception = Exception { message: string }
-    export type AssertionError = AssertionError { message: Result<string, Unit> }
+    export type AssertionError = AssertionError { message: Option<string> }
     export type FlutterError = FlutterError { message: string }
     export type ByteData = ByteData { lengthInBytes: int }
     export type Expando<T> = Expando { name: string }
@@ -243,8 +243,8 @@ module Core {
     export let StackTrace_empty: string = ""
     export let StackTrace_current: string = ""
     export fn scheduleMicrotask(f: fn() -> Unit) -> Unit = f()
-    export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Result<R, Unit> =
-        Success { value: body() }
+    export fn runZonedGuarded<R>(body: fn() -> R, _onError: fn(any, string) -> Unit) -> Option<R> =
+        Some { value: body() }
     export type Iterator<T> = Iterator { items: List<T>, index: int, current: T }
     export fn dartIterator<T>(items: List<T>) -> Iterator<T> = {
         let cur = match listGet(items, 0) {
@@ -261,7 +261,7 @@ module Core {
     export type Stream<T> = Stream { items: List<T> }
     export type StreamController<T> = StreamController { stream: Stream<T>, isClosed: bool }
     export type StreamSubscription<T> = StreamSubscription { active: bool }
-    export type RegExpMatch = RegExpMatch { input: string, start: int, end: int, groups: List<Result<string, Unit>> }
+    export type RegExpMatch = RegExpMatch { input: string, start: int, end: int, groups: List<Option<string>> }
     export type RegExp = RegExp { pattern: string, caseSensitive: bool }
     export type DateTime = DateTime { millisecondsSinceEpoch: int, microsecondsSinceEpoch: int }
     export type Comparable<T> = Comparable { value: T }
@@ -272,10 +272,10 @@ module Core {
     export type Converter<S, T> = Converter { id: int }
 
     export let Zone_current: Zone = Zone { id: 0 }
-    export fn RangeError_checkValidRange(_start: int, end: Result<int, Unit>, len: int) -> int = {
+    export fn RangeError_checkValidRange(_start: int, end: Option<int>, len: int) -> int = {
         match end {
-            Success { value: e } => e
-            Error { message: _ } => len
+            Some { value: e } => e
+            None => len
         }
     }
 
@@ -285,7 +285,7 @@ module Core {
     export fn List_generate<T>(count: int, gen: fn(int) -> T) -> List<T> = generatedFrom(0, count, gen, [])
     fn generatedFrom<T>(index: int, count: int, gen: fn(int) -> T, built: List<T>) -> List<T> = match index >= count {
         true => built
-        false => generatedFrom(index + 1, count, gen, listAppend(built, gen(index)))
+        false => generatedFrom(wrapAdd(index, 1), count, gen, listAppend(built, gen(index)))
     }
     export fn DateTime_now() -> DateTime = DateTime { millisecondsSinceEpoch: 0, microsecondsSinceEpoch: 0 }
     export fn identical(_a: any, _b: any) -> bool = false
@@ -296,10 +296,10 @@ module Core {
             let idx = listGet(acc, 0) ?: 0
             let found = listGet(acc, 1) ?: -1
             match found >= 0 {
-                true => [idx + 1, found]
+                true => [wrapAdd(idx, 1), found]
                 false => match pred(item) {
-                    true => [idx + 1, idx]
-                    false => [idx + 1, -1]
+                    true => [wrapAdd(idx, 1), idx]
+                    false => [wrapAdd(idx, 1), -1]
                 }
             }
         })
@@ -314,19 +314,16 @@ module Core {
         listLength(filterList(items, pred)) == listLength(items)
     export fn dartListExpand<T, U>(items: List<T>, f: fn(T) -> List<U>) -> List<U> =
         foldList(items, [], fn(acc, item) => listConcat(acc, f(item)))
-    fn dartUnit() -> Unit = {
-        let _u = 0
-    }
-    export fn dartListFirstOrNull<T>(items: List<T>) -> Result<T, Unit> = {
+    export fn dartListFirstOrNull<T>(items: List<T>) -> Option<T> = {
         match listGet(items, 0) {
-            Success { value: v } => Success { value: v }
-            Error { message: _ } => Error { message: dartUnit() }
+            Success { value: v } => Some { value: v }
+            Error { message: _ } => None
         }
     }
-    export fn dartListLastOrNull<T>(items: List<T>) -> Result<T, Unit> = {
-        match listGet(items, listLength(items) - 1) {
-            Success { value: v } => Success { value: v }
-            Error { message: _ } => Error { message: dartUnit() }
+    export fn dartListLastOrNull<T>(items: List<T>) -> Option<T> = {
+        match listGet(items, wrapSub(listLength(items), 1)) {
+            Success { value: v } => Some { value: v }
+            Error { message: _ } => None
         }
     }
     export fn dartListTake<T>(items: List<T>, n: int) -> List<T> = {
@@ -358,22 +355,24 @@ module Core {
         let total = listLength(items)
         match n >= total {
             true => []
-            false => listReverse(dartListTake(listReverse(items), total - n))
+            false => listReverse(dartListTake(listReverse(items), wrapSub(total, n)))
         }
     }
-    export fn dartListNonNulls<T>(items: List<Result<T, Unit>>) -> List<T> = {
+    // `Some(value)` with the payload erased at the parameter ([TYPE-ANY-REIFIED]).
+    export fn dartSomeAny(value: any) -> Option<any> = Some { value: value }
+    export fn dartListNonNulls<T>(items: List<Option<T>>) -> List<T> = {
         foldList(items, [], fn(acc, item) => match item {
-            Success { value: v } => listAppend(acc, v)
-            Error { message: _ } => acc
+            Some { value: v } => listAppend(acc, v)
+            None => acc
         })
     }
     fn dartListSetStep<T>(xs: List<T>, idx: int, next: T, i: int, acc: List<T>) -> List<T> = {
         match i == listLength(xs) {
             true => acc
             false => match i == idx {
-                true => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, next))
+                true => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, next))
                 false => match listGet(xs, i) {
-                    Success { value: v } => dartListSetStep(xs, idx, next, i + 1, listAppend(acc, v))
+                    Success { value: v } => dartListSetStep(xs, idx, next, wrapAdd(i, 1), listAppend(acc, v))
                     Error { message: _ } => acc
                 }
             }
@@ -480,7 +479,7 @@ impl Lowerer<'_> {
             "Uri" => Some(self.lower_uri_ctor(args)),
             "AssertionError" => {
                 let msg = args.first().map_or_else(nullable::null_expr, |a| {
-                    super::lower_forms::success_expr(self.lower_expr(&a.value))
+                    nullable::some_expr(self.lower_expr(&a.value))
                 });
                 Some(super::lower_forms::single_field_ctor(
                     "AssertionError",
@@ -738,7 +737,14 @@ impl Lowerer<'_> {
             }
             ("List", "generate") => {
                 let count = self.first_arg_or(args, || Expr::Integer(0));
-                let generator = args.get(1).map(|a| self.lower_expr(&a.value))?;
+                let int_ty = DartType::Named {
+                    name: "int".to_owned(),
+                    args: Vec::new(),
+                    pos,
+                };
+                let generator = args
+                    .get(1)
+                    .map(|a| self.lower_list_callback(&a.value, Some(&int_ty)))?;
                 Some(positional_call("List_generate", vec![count, generator]))
             }
             ("List" | "Set" | "Iterable", "from" | "of" | "unmodifiable") => {

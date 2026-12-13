@@ -1,29 +1,65 @@
 //! Effect row validate handlers.
+#[path = "callback_boundaries.rs"]
+mod callback_boundaries;
+pub(super) use callback_boundaries::{extern_callable_value, BoundaryContext};
+use callback_boundaries::{walk_boundary_children, Boundary};
+
 use super::{
-    fibered_operation, operation_pairs, validate_gpu_kernel, validate_statement_handlers,
-    walk_children, Analyzer, CallableEnv, Expr, TypeError,
+    validate_gpu_kernel, validate_statement_handlers, Analyzer, CallableEnv, Expr, Summary,
+    TypeError,
 };
 
 pub(super) fn validate_handler_arms(
-    analyzer: &Analyzer<'_>,
-    axis: &crate::multiplicity::OperationAxis,
+    context: &BoundaryContext<'_>,
     expression: &Expr,
     scope: &[String],
     env: &CallableEnv,
     errors: &mut Vec<TypeError>,
 ) {
+    let analyzer = context.analyzer;
     validate_gpu_kernel(analyzer, expression, scope, env, errors);
     if let Expr::Block {
-        statements, value, ..
+        statements,
+        value,
+        position,
     } = expression
     {
         let mut local = env.clone();
-        validate_statement_handlers(analyzer, axis, statements, scope, &mut local, errors);
+        validate_statement_handlers(context, statements, scope, &mut local, errors);
         if let Some(value) = value {
-            validate_handler_arms(analyzer, axis, value, scope, &local, errors);
+            let reported = errors.len();
+            validate_handler_arms(context, value, scope, &local, errors);
+            anchor_since(errors, reported, *position);
         }
         return;
     }
+    if matches!(expression, Expr::Handler { .. }) {
+        validate_handler_site(context, expression, scope, env, errors);
+        return;
+    }
+    if let Expr::Match { value, arms } = expression {
+        validate_handler_arms(context, value, scope, env, errors);
+        for (arm, local) in analyzer.arm_environments(value, arms, scope, env) {
+            validate_handler_arms(context, &arm.body, scope, &local, errors);
+        }
+        return;
+    }
+    validate_crossings(context, expression, scope, env, errors);
+    walk_boundary_children(expression, |child| {
+        validate_handler_arms(context, child, scope, env, errors);
+    });
+}
+
+/// A `handle` expression: its arms must finish and keep their multiplicity,
+/// a static handler stays static, and its `finally` crosses nothing.
+fn validate_handler_site(
+    context: &BoundaryContext<'_>,
+    expression: &Expr,
+    scope: &[String],
+    env: &CallableEnv,
+    errors: &mut Vec<TypeError>,
+) {
+    let (analyzer, axis) = (context.analyzer, context.axis);
     if let Expr::Handler {
         effect,
         arms,
@@ -31,23 +67,20 @@ pub(super) fn validate_handler_arms(
         return_clause,
         finally,
         stage,
+        position,
         ..
     } = expression
     {
-        // The row [MULTI-REPLAY-COARSE] reads: every operation the handled
-        // expression requires, before this handler discharges any of them.
-        let handled_row = operation_pairs(&analyzer.expression(body, scope, env));
-        let fibered = fibered_operation(analyzer, effect, body, scope, env);
-        for arm in arms {
-            errors.extend(crate::multiplicity::arm_errors(
-                axis,
-                effect,
-                arm,
-                &handled_row,
-                fibered.as_deref(),
-            ));
-            let local = analyzer.handler_arm_env(effect, arm, body, *stage, scope, env);
+        let site = super::handlers::HandlerSite::new(effect, arms, body, *position, *stage);
+        // The body sees every cell an arm reassigns, as the row analysis does.
+        let (flowed, arm_envs) = analyzer.handler_body_env(&site, scope, env);
+        for (arm, local) in arms.iter().zip(arm_envs) {
+            errors.extend(crate::multiplicity::arm_errors(axis, effect, arm));
             let row = analyzer.expression(&arm.body, scope, &local);
+            if row.diverges {
+                let place = format!("The handler arm `{effect}.{}`", arm.operation);
+                errors.push(TypeError::new(div_message(&place)).with_pos(arm.position));
+            }
             if stage.is_compile_time() && !row.runtime_builtins.is_empty() {
                 errors.push(
                     TypeError::new(format!(
@@ -67,21 +100,181 @@ pub(super) fn validate_handler_arms(
             // delegates part of an interface outward. With no outer handler the
             // requirement survives to program entry and is reported there as an
             // unhandled operation. Implements [EFFECTS-STATIC-DISCHARGE].
-            validate_handler_arms(analyzer, axis, &arm.body, scope, &local, errors);
+            validate_handler_arms(context, &arm.body, scope, &local, errors);
         }
         if stage.is_compile_time() {
             validate_static_escape(analyzer, expression, scope, env, errors);
         }
-        let body_env = env.under_handler(effect, arms, *stage);
-        validate_handler_arms(analyzer, axis, body, scope, &body_env, errors);
+        let body_env = flowed.under_handler(effect, arms, *stage);
+        validate_handler_arms(context, body, scope, &body_env, errors);
         for clause in return_clause.iter().chain(finally) {
-            validate_handler_arms(analyzer, axis, clause, scope, env, errors);
+            validate_handler_arms(context, clause, scope, env, errors);
         }
-        return;
+        if let Some(cleanup) = finally {
+            let at = Crossing {
+                context,
+                scope,
+                env,
+            };
+            let row = at.row(cleanup);
+            let cleanup_pos = crate::capability_escape::first_position(cleanup).or(*position);
+            if row.diverges {
+                errors.push(
+                    TypeError::new(div_message("The `finally` clause")).with_pos(cleanup_pos),
+                );
+            }
+            errors.extend(at.crossing_errors(&row, cleanup_pos, FINALLY));
+        }
     }
-    walk_children(expression, |child| {
-        validate_handler_arms(analyzer, axis, child, scope, env, errors);
-    });
+}
+
+/// A `spawn`, a C callback, or a call handing a function across one of them
+/// or into a `finally` clause or handler arm ([ERR-FIBER], [ERR-DEADLINE]).
+fn validate_crossings(
+    context: &BoundaryContext<'_>,
+    expression: &Expr,
+    scope: &[String],
+    env: &CallableEnv,
+    errors: &mut Vec<TypeError>,
+) {
+    let at = Crossing {
+        context,
+        scope,
+        env,
+    };
+    if let Expr::Spawn { body, deadline } = expression {
+        let pos = crate::capability_escape::first_position(body);
+        let row = at.row(body);
+        if row.diverges && deadline.is_none() && !daemon_worker(body) {
+            errors.push(TypeError::new(UNTIMED_DIV_SPAWN).with_pos(pos));
+        }
+        errors.extend(at.crossing_errors(&row, pos, SPAWN));
+    }
+    for (row, pos) in context.callback_rows(expression, scope, env) {
+        errors.extend(at.control_errors(&row, pos, callback_message));
+    }
+    for (row, pos) in context.untimed_callback_rows(expression, scope, env) {
+        if row.diverges {
+            errors.push(TypeError::new(div_message("The C callback")).with_pos(pos));
+        }
+    }
+    for (boundary, place) in [(Boundary::Spawn, SPAWN), (Boundary::Finally, FINALLY)] {
+        for (row, pos) in context.forwarded_rows(boundary, expression, scope, env) {
+            errors.extend(at.crossing_errors(&row, pos, place));
+        }
+    }
+    let finally_div = div_message(FINALLY.0);
+    let arm_div = div_message("A handler arm");
+    for (boundary, message) in [
+        (Boundary::UntimedSpawn, UNTIMED_DIV_SPAWN),
+        (Boundary::Finally, finally_div.as_str()),
+        (Boundary::Arm, arm_div.as_str()),
+    ] {
+        let rows = context.forwarded_rows(boundary, expression, scope, env);
+        errors.extend(
+            rows.into_iter()
+                .filter(|(row, _)| row.diverges && !row.unresolved_dynamic_call)
+                .map(|(_, pos)| TypeError::new(message).with_pos(pos)),
+        );
+    }
+}
+
+/// What a boundary check reads the crossing expression's row with.
+struct Crossing<'a, 'b> {
+    context: &'a BoundaryContext<'b>,
+    scope: &'a [String],
+    env: &'a CallableEnv,
+}
+
+impl Crossing<'_, '_> {
+    fn row(&self, expression: &Expr) -> Summary {
+        self.context
+            .analyzer
+            .expression(expression, self.scope, self.env)
+    }
+
+    /// A control operation still needed where no handler can follow: one in
+    /// `finally` could stop cleanup early or suspend it
+    /// ([EFFECTS-FINALLY-TOTAL]); one in a `spawn` body or a C callback would
+    /// reach for a handler on another fiber or through a C frame ([ERR-FIBER]).
+    fn control_errors(
+        &self,
+        row: &Summary,
+        position: Option<osprey_ast::Position>,
+        message: fn(&str, &str) -> String,
+    ) -> Vec<TypeError> {
+        row.required
+            .iter()
+            .filter(|need| self.context.axis.is_control(&need.effect, &need.operation))
+            .map(|need| TypeError::new(message(&need.effect, &need.operation)).with_pos(position))
+            .collect()
+    }
+
+    /// [`Self::control_errors`], failing closed on a call whose effects Osprey
+    /// cannot see, such as a function read out of a list ([ERR-FIBER]).
+    fn crossing_errors(
+        &self,
+        row: &Summary,
+        position: Option<osprey_ast::Position>,
+        (place, message): Place,
+    ) -> Vec<TypeError> {
+        let unseen = row
+            .unresolved_dynamic_call
+            .then(|| TypeError::new(unseen_message(place)).with_pos(position));
+        self.control_errors(row, position, message)
+            .into_iter()
+            .chain(unseen)
+            .collect()
+    }
+}
+
+/// A boundary's name in messages and its control-operation message.
+type Place = (&'static str, fn(&str, &str) -> String);
+const SPAWN: Place = ("The `spawn` body", spawn_message);
+const FINALLY: Place = ("The `finally` clause", finally_message);
+
+fn unseen_message(place: &str) -> String {
+    format!(
+        "{place} calls a function whose effects Osprey cannot see, so a control operation could cross it. Call a named function, or pass the function in as a parameter."
+    )
+}
+
+/// Handler arms, `finally` and C callbacks must finish: none may carry `div`
+/// ([ERR-DEADLINE]).
+fn div_message(place: &str) -> String {
+    format!(
+        "{place} may run forever: Osprey cannot prove that the code it calls terminates. Move that work out of it, or call only code that terminates (an `extern` declared `![]`)."
+    )
+}
+
+fn finally_message(effect: &str, operation: &str) -> String {
+    format!(
+        "The `finally` clause performs `{effect}.{operation}`, a control operation, so cleanup could stop early or suspend. Handle `{effect}` inside the clause, or make `{operation}` a value operation."
+    )
+}
+
+fn callback_message(effect: &str, operation: &str) -> String {
+    format!(
+        "The C callback performs `{effect}.{operation}`, a control operation, but no handler crosses a C frame. Handle `{effect}` inside the callback, or make `{operation}` a value operation."
+    )
+}
+
+fn spawn_message(effect: &str, operation: &str) -> String {
+    format!(
+        "The `spawn` body performs `{effect}.{operation}`, a control operation, but no handler crosses into the new fiber. Handle `{effect}` inside the `spawn` body, or make `{operation}` a value operation."
+    )
+}
+
+/// Anchor each error reported since `from` that has no position of its own at
+/// the statement or function that holds it ([TYPE-ERROR-LOCATED]).
+pub(super) fn anchor_since(
+    errors: &mut [TypeError],
+    from: usize,
+    position: Option<osprey_ast::Position>,
+) {
+    for error in errors.iter_mut().skip(from) {
+        error.position = error.position.or(position);
+    }
 }
 
 // Fail closed rather than bind future operations to the construction handler.
@@ -146,57 +339,6 @@ pub(super) struct StaticEscape {
 }
 
 impl Analyzer<'_> {
-    pub(super) fn record_replay_bounds(
-        &self,
-        mut row: super::Summary,
-        effect: &str,
-        arms: &[osprey_ast::HandlerArm],
-    ) -> super::Summary {
-        if row.parameter_uses.is_empty() {
-            return row;
-        }
-        for arm in arms {
-            if self
-                .index
-                .operations
-                .multiplicity_of(effect, &arm.operation)
-                == osprey_ast::Multiplicity::Many
-            {
-                let at = arm.position.map_or((0, 0), |p| (p.line, p.column));
-                row = row.under(&super::Scope::Replay {
-                    effect: effect.into(),
-                    operation: arm.operation.clone(),
-                    at,
-                });
-            }
-        }
-        row
-    }
-
-    pub(super) fn validate_callback_scopes(
-        &self,
-        row: super::Summary,
-        scopes: &[super::Scope],
-    ) -> super::Summary {
-        scopes.iter().fold(row, |row, scope| {
-            if let super::Scope::Replay {
-                effect,
-                operation,
-                at,
-            } = scope
-                && let Some(message) = crate::multiplicity::non_replayable_entry(
-                    &self.index.operations,
-                    effect,
-                    operation,
-                    &operation_pairs(&row),
-                )
-            {
-                self.record_deferred_error(*at, TypeError::new(message));
-            }
-            row.in_scope(scope)
-        })
-    }
-
     fn record_deferred_error(&self, (line, column): (u32, u32), error: TypeError) {
         let key = (line, column, error.message.clone());
         drop(
@@ -306,4 +448,18 @@ fn latent_operations(value: &super::Value) -> super::Requirements {
         operations.extend(latent_operations(nested));
     }
     operations
+}
+
+/// An untimed worker that may run forever needs a budget or the daemon
+/// token ([ERR-DEADLINE], [ERR-MODEL-GAPS-DAEMON]).
+const UNTIMED_DIV_SPAWN: &str = "This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.";
+
+/// Whether a spawn body is a `spawnDaemon(token) body` worker: it opens with
+/// the daemon grant, which only the token's holder can call.
+fn daemon_worker(body: &Expr) -> bool {
+    let Expr::Block { statements, .. } = body else {
+        return false;
+    };
+    matches!(statements.first(), Some(osprey_ast::Stmt::Expr { value: Expr::Call { function, .. }, .. })
+        if matches!(function.as_ref(), Expr::Identifier(name) if name == osprey_ast::DAEMON_GRANT))
 }

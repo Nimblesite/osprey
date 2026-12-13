@@ -39,7 +39,7 @@ interface String {}
 
 // `int` and the sized numeric types are aliases of `number` for `tsc`. Osprey
 // keeps each distinct: an `int` is a 64-bit integer whose arithmetic follows
-// the `Arith` policy, not binary64.
+// the sealed `Arith` effect, not binary64.
 type int = number;
 type int8 = number;
 type int16 = number;
@@ -69,14 +69,21 @@ interface Error {
   readonly __osprey: "Error";
 }
 
-/** An expected failure is a value: `success` with its value, or `error` with its message. */
-type Result<T, E = Error> =
+/** An expected failure is a value: `success` with its value, or `failure` with its error payload. */
+type Result<T, E = string> =
   | { readonly kind: "success"; readonly value: T }
-  | { readonly kind: "error"; readonly message: string };
+  | { readonly kind: "error"; readonly message: E };
 /** Construct the `success` variant of a `Result`. */
 declare function Success<T>(value: T): { readonly kind: "success"; readonly value: T };
-/** Construct the `error` variant of a `Result`. */
-declare function Error(message: string): { readonly kind: "error"; readonly message: string };
+/** Construct the `failure` variant of a `Result`. */
+declare function Error<E = string>(error: E): { readonly kind: "error"; readonly message: E };
+
+/** An optional value: `some` with its value, or `none`. */
+type Option<T> =
+  | { readonly kind: "some"; readonly value: T }
+  | { readonly kind: "none" };
+declare function Some<T>(value: T): { readonly kind: "some"; readonly value: T };
+declare const None: { readonly kind: "none" };
 
 /** `Requires<T, [Log]>` is `T`; the frontend reads the closed effect row. [FLAVOR-TS-EFFECTS] */
 type Requires<T, Effects extends readonly unknown[]> = T;
@@ -129,8 +136,17 @@ declare const console: { log(value: unknown): void };
 
 // ---- Prelude functions ----------------------------------------------------
 
-/** Continue with `next` on success; pass an error through unchanged. */
-declare function andThen<T, R>(result: Result<T>, next: (value: T) => R): R | { readonly kind: "error"; readonly message: string };
+/** Continue with `next` on success; pass a failure through unchanged. */
+declare function andThen<T, R, E = string>(result: Result<T, E>, next: (value: T) => R): R | { readonly kind: "error"; readonly message: E };
+
+/** Return the success value or `fallback` on failure. */
+declare function orDefault<T, E = string>(result: Result<T, E>, fallback: T): T;
+
+/** Drop the failure payload, turning a `Result` into an `Option`. */
+declare function discardError<T, E = string>(result: Result<T, E>): Option<T>;
+
+/** Transform a `Result`'s failure payload while preserving success. */
+declare function mapError<T, E, F>(result: Result<T, E>, f: (error: E) => F): Result<T, F>;
 
 /** Default `result ?: fallback`: the fallback is evaluated only for an error. */
 declare function unwrapOr<T = any>(result: Result<T>, fallback: T): T;
@@ -145,8 +161,6 @@ interface StaticEffect {}
 type Control<T> = T;
 type Abort<T> = T;
 type Once<T> = T;
-type Many<T> = T;
-type Replayable<T> = T;
 /** `perform<E>().op(args)` requests operation `op` of effect `E`. */
 declare function perform<E>(): E;
 /** The arms of a handler for `E`: one function per operation, and the clauses. */
@@ -159,14 +173,13 @@ declare function handle<E, T = any>(arms: Arms<E>, body: () => T): T;
 declare function handleStatic<E, T = any>(arms: Arms<E>, body: () => T): T;
 /** Resume the performer of a control operation with `value`. */
 declare function resume(value?: unknown): any;
-/** The integer and float arithmetic policy every program has. */
-interface Arith extends Effect {
-  overflow(op: string, lhs: int, rhs: int, wrapped: int): int;
-  divideByZero(op: string, lhs: number): number;
-  remainderByZero(lhs: int): int;
-}
+/** Run a thunk and turn its first arithmetic fault into a typed failure. */
+declare function attempt<T>(work: () => T): Result<T, ArithFault>;
+type ArithKind = { readonly kind: "overflow" | "divideByZero" | "remainderByZero" };
+interface ArithFault { readonly kind: ArithKind; }
 /** Fibers are Osprey fibers, not promises. */
 declare function spawn<T>(work: () => T): Fiber<T>;
+declare function spawn<T>(work: () => T, options: { deadline: int }): Fiber<Result<T, DeadlineExceeded>>;
 declare function awaitFiber<T>(fiber: Fiber<T>): T;
 declare function yieldFiber(value?: unknown): void;
 declare function send<T>(channel: Channel<T>, value: T): Result<int>;
@@ -176,6 +189,7 @@ declare function recv<T>(channel: Channel<T>): Result<T>;
 
 interface Iterator<T> { readonly __osprey: "Iterator"; readonly __item: T; }
 interface Fiber<T> { readonly __osprey: "Fiber"; readonly __result: T; }
+type DeadlineExceeded = { readonly kind: "deadlineExceeded" };
 interface Channel<T> { readonly __osprey: "Channel"; readonly __item: T; }
 
 // ---- Builtins: appended by lint.mjs ---------------------------------------

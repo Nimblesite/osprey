@@ -87,7 +87,7 @@ def path_of(url):
     match indexOf(url, "?"):
         case Success(value=at):
             return take(url, at)
-        case Error():
+        case Error:
             return url
 
 
@@ -105,7 +105,7 @@ def field(document, name):
     match jsonField(document, name):
         case Success(value=value):
             return value
-        case Error():
+        case Error:
             return JsonNull
 
 
@@ -115,7 +115,7 @@ def decoded_member(document, name, decode, fallback):
     match decode(field(document, name)):
         case Success(value=value):
             return value
-        case Error():
+        case Error:
             return fallback
 
 
@@ -210,7 +210,7 @@ def openai_arguments(arguments):
             match jsonDecode(raw):
                 case Success(value=decoded):
                     return object_or(decoded, arguments)
-                case Error():
+                case Error:
                     return arguments
         case _:
             return arguments
@@ -243,7 +243,7 @@ def quoted(message):
     match jsonQuote(message):
         case Success(value=literal):
             return literal
-        case Error():
+        case Error:
             return "\"error message is not encodable\""
 
 

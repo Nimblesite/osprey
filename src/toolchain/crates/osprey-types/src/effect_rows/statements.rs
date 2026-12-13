@@ -26,6 +26,45 @@ impl Analyzer<'_> {
         out
     }
 
+    /// Each arm of `match value` beside the environment its pattern binds, so
+    /// a function taken out of the matched value keeps its effects.
+    pub(super) fn arm_environments<'m>(
+        &self,
+        value: &Expr,
+        arms: &'m [osprey_ast::MatchArm],
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Vec<(&'m osprey_ast::MatchArm, CallableEnv)> {
+        let matched = self.value(value, scope, env);
+        let owner = self.field_owner(value);
+        arms.iter()
+            .map(|arm| {
+                let mut local = env.clone();
+                super::bind_pattern(
+                    &arm.pattern,
+                    matched.as_ref(),
+                    &owner,
+                    self.index,
+                    &mut local,
+                );
+                (arm, local)
+            })
+            .collect()
+    }
+
+    /// Flow the bindings and assignments of every statement in `statements`
+    /// without computing or discarding their immediate effect rows.
+    pub(super) fn statement_environments(
+        &self,
+        statements: &[Stmt],
+        scope: &[String],
+        env: &mut CallableEnv,
+    ) {
+        for statement in statements {
+            self.statement_environment(statement, scope, env);
+        }
+    }
+
     /// Flow the bindings and assignments a statement executes. Constructing the
     /// file environment needs these values, while its discarded effect row is
     /// checked separately after convergence. A standalone call therefore need
@@ -49,6 +88,31 @@ impl Analyzer<'_> {
         }
         if let Some(name) = name {
             self.rebind_value(name, value, scope, env);
+        }
+        self.mark_knotted_cell(statement, env);
+    }
+
+    /// A `mut` cell some arm gives a function the checker cannot follow back
+    /// to it holds `div` on every call through it ([`super::knots`]). Only the
+    /// cell itself: an unrelated binding of the same name is not touched.
+    pub(super) fn mark_knotted_cell(&self, statement: &Stmt, env: &mut CallableEnv) {
+        let (Stmt::Let {
+            name,
+            mutable: true,
+            ..
+        }
+        | Stmt::Assignment { name, .. }) = statement
+        else {
+            return;
+        };
+        if !self.index.opaque_cells.contains(name) {
+            return;
+        }
+        if let Some(value) = env.values.get(name).cloned() {
+            drop(
+                env.values
+                    .insert(name.clone(), super::knots::diverging(value)),
+            );
         }
     }
 

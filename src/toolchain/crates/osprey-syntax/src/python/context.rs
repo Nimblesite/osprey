@@ -9,6 +9,7 @@ pub(super) type Result<T> = std::result::Result<T, SyntaxError>;
 pub(super) struct Lowerer<'s> {
     pub(super) source: &'s str,
     scopes: Vec<Scope>,
+    owners: Vec<Position>,
     generated: usize,
     pub(super) errors: Vec<SyntaxError>,
     pub(super) bindings: Vec<BindingRange>,
@@ -86,6 +87,7 @@ impl<'s> Lowerer<'s> {
         Self {
             source,
             scopes: vec![Scope::new(true)],
+            owners: Vec::new(),
             generated: 0,
             errors: Vec::new(),
             bindings: Vec::new(),
@@ -397,13 +399,53 @@ impl<'s> Lowerer<'s> {
     }
 
     pub(super) fn binding(&mut self, node: Node<'_>, owner: Node<'_>, kind: BindingKind) {
+        self.push_binding(node, Some(position(owner)), kind);
+    }
+
+    pub(super) fn pattern_binding(&mut self, node: Node<'_>) {
+        self.push_binding(
+            node,
+            self.owners.last().copied(),
+            BindingKind::PatternBinding,
+        );
+    }
+
+    fn push_binding(
+        &mut self,
+        node: Node<'_>,
+        owner_position: Option<Position>,
+        kind: BindingKind,
+    ) {
         self.bindings.push(BindingRange {
-            owner_position: Some(position(owner)),
+            owner_position,
             kind,
             name: self.text(node).to_owned(),
             occurrence: 0,
             range: node.byte_range(),
         });
+    }
+
+    pub(super) fn with_owner<T>(
+        &mut self,
+        owner: Position,
+        action: impl FnOnce(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        self.owners.push(owner);
+        let result = action(self);
+        let _ = self.owners.pop();
+        result
+    }
+
+    pub(super) fn with_top_owner<T>(
+        &mut self,
+        node: Node<'_>,
+        action: impl FnOnce(&mut Self) -> Result<T>,
+    ) -> Result<T> {
+        if self.owners.is_empty() {
+            self.with_owner(position(node), action)
+        } else {
+            action(self)
+        }
     }
 }
 

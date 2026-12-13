@@ -1,0 +1,1 @@
+6:18: Operation `Fail.fail` is declared `abort`, so it never returns, but its result type is `int`. Declare its result `never`.

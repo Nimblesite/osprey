@@ -210,7 +210,7 @@ Each action carries its exact diagnostic, a preferred-action marker and a versio
 
 The VS Code language client converts protocol edits to a `WorkspaceEdit` without retaining its version. The Osprey extension therefore guards the final apply command with the captured document version and source, together with the set, versions and sources of all open Osprey documents. If the target or an open sibling has changed, or that set has changed, the command returns without editing and asks the reader to request the action again. Before applying, the extension also requests a fresh compiler proof and requires the exact original edits and document version to remain available. This catches changes to closed project sources and the manifest. It checks the open-document snapshots again after that request; a failed request or any mismatch leaves the source untouched. Applying a valid action is one editor edit: it supports save, undo and redo, and normal document synchronization republishes diagnostics for the resulting source.
 
-Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../language/0004-TypeSystem.md#unused-symbols-type-warnings-unused). They have Warning severity, source `osprey`, an identifier range and the LSP `Unnecessary` tag. They have no removal action.
+Unused-symbol diagnostics use the four rules in [TYPE-WARNINGS-UNUSED](../language/0004-TypeSystem.md#unused-symbols-type-warnings-unused) and `[ERR-LINT-UNUSED]` ([0008](../language/0008-BlockExpressions.md#discarded-values-block-discard), proved in [`SpecConsistencyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean) `unused_result_binding_warns` and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) `unused_result_defaults_to_warn`). They have Warning severity, source `osprey`, an identifier range and the LSP `Unnecessary` tag. They have no removal action.
 
 ## Unused import quick fix `[LSP-CODE-ACTIONS-IMPORTS]`
 
@@ -233,7 +233,7 @@ permitted operation actually occurs. Inferred requirements are presented separat
 
 ### Inferred effect requirements `[LSP-EFFECT-REQUIREMENTS]`
 
-Function hover, signature-help documentation, completion documentation, symbol JSON and generated API pages share the checker's final closed-program operation summary. The summary describes full application, including curried parameters. It follows transitive calls, callback provenance and arithmetic; a handler removes only the operations and generic instances it covers. Operations performed by a recovery arm remain requirements of the enclosing policy. A written row remains a separate upper bound and is never copied into the inferred requirements.
+Function hover, signature-help documentation, completion documentation, symbol JSON and generated API pages share the checker's final closed-program operation summary. The summary describes full application, including curried parameters. It follows transitive calls, callback provenance, `Arith`, and `div`; `try` (or `attempt`) removes `Arith`, and a handler removes only the operations and generic instances it covers. A written row remains a separate upper bound and is never copied into the inferred requirements.
 
 `effectRequirements` in symbol JSON contains sorted `operations`, sorted `runtimeBuiltins`, `unresolvedCallbacks` and their shared Markdown `description`. Generic operation names retain concrete arguments (`Read<int>.get`); unresolved argument types use `_`, never private inference IDs. Host runtime builtins are listed separately. An unresolved callback or dynamic callable must produce an explicit uncertainty statement, even when the known operation list is empty. Absence of a report, including on externs, is not a purity guarantee. These summaries do not implement independently quantified rows in function types.
 
@@ -358,9 +358,9 @@ rather than rendered: a wholly-unknown parameter stays bare, and a wholly
 unknown return type drops the arrow entirely. The arrow used to fall back to
 `-> Unit`, which is a positive claim rather than an absent one — and one the
 checker refutes, since annotating
-`fn bothArms(f) = if f { Success { value: 1 } } else { Error { message: "e" } }`
-with `-> Unit` fails as *cannot unify Unit with `Result<t5, t6>`*. That
-function now reports `-> Result<int, _>`.
+`fn onlySuccess() = Success { value: 1 }`
+with `-> Unit` fails as *cannot unify Unit with `Result<int, t6>`*. That
+function now reports `-> Result<int, _>` ([TYPE-RENDER-HOLES](../language/0004-TypeSystem.md#reporting-a-partly-inferred-type--type-render-holes)).
 
 Implemented by `render_with_holes` in
 [`src/toolchain/crates/osprey-types/src/ty.rs`](../../../src/toolchain/crates/osprey-types/src/ty.rs) and
@@ -396,7 +396,7 @@ declarations:
 ### Keywords `[LSP-HOVER-KEYWORD]`
 
 Every reserved keyword hovers to a one-line meaning — `match`, `handle`, `in`,
-`fn`, `let`, `effect`, `perform`, `resume`, `spawn`, and the rest. A keyword is
+`fn`, `let`, `effect`, `perform`, `resume`, `try`, `spawn`, and the rest. A keyword is
 reserved, so it can never be a declared symbol, a built-in, a parameter or a
 written type; it reaches hover as an ordinary word that no declaration-driven
 path can answer, and previously returned nothing — even though the highlighter
@@ -487,15 +487,18 @@ Identity is the declaration, not the instantiation: `handle static Tensor<List<f
 both this query read in the opposite direction.
 
 On a handler arm, `textDocument/implementation` returns every `perform` site the
-arm can answer. For an arm of a `many` operation that set IS the replay set the
-author is responsible for, so the server surfaces it before the arm is written
-([MULTI-TRACE](../language/0017-AlgebraicEffects.md#effect-trace--multi-trace)).
+arm can answer.
 
-On a handler region whose arms are all tail-resumptive over operations declared
-`once`, the server publishes an informational diagnostic:
+On a handler region for a dynamic value effect that meets static coverage and
+purity obligations ([STAGE-STATIC-TOTAL](../language/0017-AlgebraicEffects.md#static-handlers--stage-handle-static),
+[MULTI-STAGE](../language/0017-AlgebraicEffects.md#relation-to-stage--multi-stage);
+proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)
+`static_hint_requires_value_mode`, `control_once_never_suggested_static`), the
+server publishes an informational diagnostic (never for `control once` or `abort`,
+which cannot be `static`):
 
 ```text
-handler for Log is tail-resumptive on every arm; declaring Log static would
+handler for Log covers pure value operations on every arm; declaring Log static would
 remove it from the runtime
 ```
 

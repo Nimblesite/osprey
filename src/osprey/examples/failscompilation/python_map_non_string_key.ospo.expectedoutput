@@ -1,0 +1,2 @@
+4:0: This map literal key is `int`, but map literal keys must be strings. Write the key as a string, or build the map with `mapSet`.
+4:0: This map literal key is `bool`, but map literal keys must be strings. Write the key as a string, or build the map with `mapSet`.

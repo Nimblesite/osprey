@@ -12,7 +12,7 @@ const CROSSING: &str = "type Field = { label: string, edit: fn(string) -> string
 
 const EMPTY_GATE: &str = "type Gate<in T> = Gate { admit: fn(T) -> bool } | Open\n\
     fn runGate(gate) = match gate { Gate(callback) => callback(7) Open => false }\n";
-const RESULT_GATE: &str = "fn runResult(result) = match result { Success { value } => runGate(value) Error { message } => message != \"skipped\" }\n";
+const RESULT_GATE: &str = "fn runResult(result) = match result { Success { value } => runGate(value) Error { message: message } => message != \"skipped\" }\n";
 const FACTORY_GATE: &str = "type Factory = { make: fn() -> Gate<int> }\n\
     fn openGate() = Open\n\
     fn chooseFactory(flag, holder) = match flag { true => openGate false => holder.make }\n";
@@ -207,7 +207,7 @@ fn an_unmodelled_list_element_cannot_prove_all_callbacks_absent() {
 #[test]
 fn unmodelled_map_and_handler_values_do_not_prove_callbacks_absent() {
     for source in [
-        "let gate = match mapGet({ \"open\": Open, \"opaque\": makeBox().gate }, \"opaque\") { Success { value } => value Error { message } => Open }\n",
+        "let gate = match mapGet({ \"open\": Open, \"opaque\": makeBox().gate }, \"opaque\") { Success { value } => value Error { message: message } => Open }\n",
         "effect Choice { control pick: fn() -> Gate<int> }\nlet gate = { handle Choice { pick => Open }\nmakeBox().gate }\n",
     ] {
         assert_rejected_with(
@@ -237,6 +237,22 @@ fn opaque_collection_concatenation_keeps_callback_provenance_unknown() {
             &["a function value is called whose effects cannot be tracked"],
         );
     }
+}
+
+#[test]
+fn missing_registrar_callback_keeps_independent_effect_diagnostics() {
+    assert_rejected_with(
+        &format!(
+            "{EMPTY_GATE}extern fn foreignGates() -> List<Gate<int>>\n\
+             let answers = mapList([Open] + foreignGates(), fn(gate) => runGate(gate))\n\
+             print(length(answers))\n\
+             let process = spawnProcess()\nprint(process)\n"
+        ),
+        &[
+            "This call passes 0 arguments, but the function takes 2.",
+            "a function value is called whose effects cannot be tracked",
+        ],
+    );
 }
 
 #[test]
@@ -280,7 +296,7 @@ fn handler_assignments_do_not_keep_stale_callback_absence() {
 fn arm_local_mutations_do_not_escape_their_scope() {
     assert_accepted(&format!(
         "{EMPTY_GATE}\
-        type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair\n\
+        type Pair = {{ gate: Gate<int> }}\nextern fn makeBox() -> Pair ![]\n\
         effect Replace {{ replace: fn() -> Unit }}\n\
         let answer = {{ mut gate = Open\n\
             handle Replace {{ replace => {{ mut gate = Open\ngate = makeBox().gate }} }}\n\

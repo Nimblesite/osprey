@@ -119,7 +119,10 @@ impl Builder<'_> {
             self.error(
                 contribution.source,
                 import.position,
-                format!("module `{}` is private", target.source_name()),
+                format!(
+                    "Module `{}` is private, so code outside its parent module cannot reach into it. Use its items from inside that parent module.",
+                    target.source_name()
+                ),
             );
             return;
         }

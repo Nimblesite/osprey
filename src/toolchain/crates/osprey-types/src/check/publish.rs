@@ -78,15 +78,25 @@ fn published_capabilities(checker: &Checker) -> HashMap<(u32, u32), String> {
 }
 
 /// Runtime layouts for file-level bindings shared across functions.
-fn published_top_level_lets(checker: &Checker) -> HashMap<String, Type> {
+fn published_top_level_lets(checker: &Checker) -> HashMap<crate::info::TopLevelLetKey, Type> {
     checker
         .top_level_let_tys
         .iter()
-        .map(|(name, ty)| {
+        .map(|(key, ty)| {
             let resolved = checker.ctx.apply(ty);
-            (name.clone(), runtime_site_type(&checker.ctx, &resolved))
+            (key.clone(), runtime_site_type(&checker.ctx, &resolved))
         })
         .collect()
+}
+
+fn publish_handlers(checker: &mut Checker) -> HashMap<(u32, u32), crate::info::HandlerSite> {
+    dedupe_sites(checker.handler_tys.iter().map(|(pos, raw)| {
+        let mut site = raw.clone();
+        for ty in crate::info::Typed::types_mut(&mut site) {
+            *ty = checker.ctx.apply(ty);
+        }
+        ((pos.line, pos.column), site)
+    }))
 }
 
 pub(super) fn publish_program(
@@ -133,14 +143,15 @@ pub(super) fn publish_program(
         };
         ((pos.line, pos.column), site)
     }));
-    let handler_ops = dedupe_sites(checker.handler_tys.iter().map(|(pos, raw)| {
-        let mut site = raw.clone();
-        for ty in crate::info::Typed::types_mut(&mut site) {
-            *ty = checker.ctx.apply(ty);
-        }
-        ((pos.line, pos.column), site)
-    }));
+    let handler_ops = publish_handlers(&mut checker);
+    let failure_binders = checker
+        .failure_binders
+        .iter()
+        .filter(|(_, _, ty)| checker.ctx.apply(ty).is_named(crate::ty::names::RESULT))
+        .map(|(at, name, _)| ((at.line, at.column), name.clone()))
+        .collect::<HashSet<_>>();
     ProgramTypes {
+        failure_binders: Arc::new(failure_binders),
         obligations: Arc::new(publish_obligations(&mut checker)),
         methods: crate::methods::collect(program, &checker.methods).into(),
         resolved_deferred_methods: crate::methods::collect_resolved(

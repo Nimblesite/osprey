@@ -180,7 +180,7 @@ impl Lowerer<'_> {
                 let value = value
                     .as_ref()
                     .map_or_else(unit_expr, |v| self.lower_returned(v));
-                (Flow::Return, Some(returned(value)))
+                (Flow::Return, Some(super::nullable::some_expr(value)))
             }
             DartStmt::Rethrow(pos) => return Some(self.lower_rethrow(*pos)),
             // A `throw` ends its region: its generic `raise` takes the
@@ -342,7 +342,7 @@ impl Lowerer<'_> {
         } else {
             self.lower_block(rest, pos)
         };
-        let value = crate::desugar::result_default(field(JOIN, RET), after);
+        let value = super::nullable::or_default(field(JOIN, RET), after, false);
         Joined::Done(finish_block(std::mem::take(out_stmts), Some(value), pos))
     }
 }
@@ -393,7 +393,7 @@ impl Lowerer<'_> {
                     && let Some(Some(cur)) = self.bindings.get(name)
                     && !matches!(cur, super::ast::DartType::Nullable(_))
                 {
-                    value = returned(value);
+                    value = super::nullable::some_expr(value);
                 }
                 FieldAssignment {
                     name: name.clone(),
@@ -426,17 +426,6 @@ impl Lowerer<'_> {
         } else {
             super::nullable::null_expr()
         }
-    }
-}
-
-pub(super) fn returned(value: Expr) -> Expr {
-    Expr::TypeConstructor {
-        name: "Success".to_owned(),
-        type_args: Vec::new(),
-        fields: vec![FieldAssignment {
-            name: "value".to_owned(),
-            value,
-        }],
     }
 }
 

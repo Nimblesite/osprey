@@ -51,7 +51,7 @@ const SHADOWED_HANDLER_STATE_ML: &str = "mut stored = \"outer\"\neffect Storage\
 
 #[test]
 fn handler_capture_quarantine_preserves_shadowing_and_read_only_globals() {
-    let result_default = SHADOWED_HANDLER_STATE.replace("mut stored = before\n        stored = \"inner\"\n        stored", "mut stored = parseInt(\"1\")\n        stored = parseInt(\"2\")\n        match stored { Success { value } => before + toString(value) Error _ => before }");
+    let result_default = SHADOWED_HANDLER_STATE.replace("mut stored = before\n        stored = \"inner\"\n        stored", "mut stored = parseInt(\"1\")\n        stored = parseInt(\"2\")\n        match stored { Success { value } => before + toString(value) Error { message: _ } => before }");
     let result_ml = SHADOWED_HANDLER_STATE_ML.replace("mut stored = before\n            stored := \"inner\"\n            stored", "mut stored = parseInt \"1\"\n            stored := parseInt \"2\"\n            match stored\n                Success value => before + toString value\n                Error _ => before");
     for (flavor, source) in [
         (Flavor::Default, SHADOWED_HANDLER_STATE),
@@ -147,7 +147,11 @@ fn handler_owned_mutable_state_threads_through_a_heap_cell() {
              fn main() -> int { mut c = 0\n\
                let r = {\n\
                    handle State {\n\
-                       get => c set v => { c = v }\n\
+                       get => {\n\
+                           let _ = yield 0\n\
+                           c\n\
+                       }\n\
+                       set v => { c = v }\n\
                    }\n\
                    bump()\n\
                }\n\
@@ -166,6 +170,16 @@ fn handler_owned_mutable_state_threads_through_a_heap_cell() {
     shows(&ir, &["@osp_alloc"]);
     // each arm is emitted with the hidden leading env parameter
     shows(&ir, &["i8* %__env"]);
+    // The direct assignment may bypass admission before thread publication.
+    // The yielding arm must take a turn on either side of that boundary.
+    assert_eq!(
+        ir.matches("call i32 @osp_mem_is_multithreaded()").count(),
+        1
+    );
+    assert_eq!(
+        ir.matches("call i32 @__osprey_handler_turn_enter(").count(),
+        2
+    );
 }
 
 #[test]
@@ -224,10 +238,10 @@ fn fiber_result_shape_survives_named_and_closure_function_boundaries() {
             .count()
     }
 
-    // `checkedAdd` is the Result-producing arithmetic ([ARITH-EFFECT]).
+    // `checkedAdd` is the Result-producing arithmetic ([ARITH-EFFECT-OPS]).
     let named = module(
-        "fn start(n: int) -> Fiber<Result<int, string>> = spawn(checkedAdd(n, 1))\n\
-             fn finish(f: Fiber<Result<int, string>>) -> Result<int, string> = await(f)\n\
+        "fn start(n: int) -> Fiber<Result<int, ArithFault>> = spawn(checkedAdd(n, 1))\n\
+             fn finish(f: Fiber<Result<int, ArithFault>>) -> Result<int, ArithFault> = await(f)\n\
              let through_return = await(start(9223372036854775807))\n\
              let through_parameter = finish(spawn(checkedAdd(9223372036854775807, 1)))\n",
     );
@@ -238,8 +252,8 @@ fn fiber_result_shape_survives_named_and_closure_function_boundaries() {
     );
 
     let closure = module(
-        "let start = fn(n: int) -> Fiber<Result<int, string>> => spawn(checkedAdd(n, 1))\n\
-             let finish = fn(f: Fiber<Result<int, string>>) -> Result<int, string> => await(f)\n\
+        "let start = fn(n: int) -> Fiber<Result<int, ArithFault>> => spawn(checkedAdd(n, 1))\n\
+             let finish = fn(f: Fiber<Result<int, ArithFault>>) -> Result<int, ArithFault> => await(f)\n\
              let through_return = await(start(9223372036854775807))\n\
              let through_parameter = finish(spawn(checkedAdd(9223372036854775807, 1)))\n",
     );
@@ -392,7 +406,7 @@ fn fibers_channels_yield_and_done() {
              }\n\
              fn main() -> Unit = match Channel(1) {\n\
                Success { value } => exchange(value)\n\
-               Error { message } => print(message)\n\
+               Error { message: message } => print(message)\n\
              }\n",
         // A channel is a managed handle like a fiber, and both are let go of
         // through one cleanup ([CONCURRENCY-CHANNEL-LIFETIME]).
@@ -423,9 +437,9 @@ fn select_calls_the_runtime_and_switches_on_the_arm_it_performed() {
              fn main() -> Unit = match Channel(1) {\n\
                Success { value } => match Channel(1) {\n\
                  Success { value: d } => pick(value, d)\n\
-                 Error { message } => print(message)\n\
+                 Error { message: message } => print(message)\n\
                }\n\
-               Error { message } => print(message)\n\
+               Error { message: message } => print(message)\n\
              }\n",
         &[
             "@channel_select(i64 2, i64* ",

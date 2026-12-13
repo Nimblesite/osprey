@@ -168,7 +168,8 @@ impl Parser {
     fn parse_multiplicative(&mut self) -> DartExpr {
         self.parse_left_assoc(Self::parse_unary, |k| match k {
             TokenKind::Star => Some("*"),
-            TokenKind::Slash | TokenKind::TildeSlash => Some("/"),
+            TokenKind::Slash => Some("/"),
+            TokenKind::TildeSlash => Some("~/"),
             TokenKind::Percent => Some("%"),
             _ => None,
         })

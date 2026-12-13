@@ -331,11 +331,27 @@ impl Analyzer<'_> {
         )
     }
 
+    /// Invoking a callable substitutes its arguments into its summary, which
+    /// may invoke them in turn. Self-application through a recursive type
+    /// (`u(x)` where `x` holds `u`, Landin's knot) never bottoms out, so past
+    /// [`super::invocation_depth::INVOCATION_DEPTH`] nested invocations the call fails closed: it may
+    /// diverge and nothing proves what it invokes ([FAILURE-EXPLICIT]).
     pub(super) fn invoke_with_arguments(
         &self,
         callee: Callable,
         arguments: CallArguments,
     ) -> Summary {
+        let Some(_nested) = super::invocation_depth::InvocationDepth::enter() else {
+            return Summary {
+                diverges: true,
+                unresolved_dynamic_call: true,
+                ..Summary::default()
+            };
+        };
+        self.invoke_unbounded(callee, arguments)
+    }
+
+    fn invoke_unbounded(&self, callee: Callable, arguments: CallArguments) -> Summary {
         match callee {
             Callable::Alternatives(choices) => {
                 let mut summary = Summary::default();
@@ -369,7 +385,7 @@ impl Analyzer<'_> {
                 }]
                 .into_iter()
                 .collect(),
-                unresolved_dynamic_call: false,
+                ..Summary::default()
             },
         }
     }

@@ -34,12 +34,13 @@ pub(crate) use moves::{
     begin as begin_moves, begin_statement as begin_statement_moves, end as end_moves,
     sealed as sealed_moves,
 };
-#[cfg(test)]
-pub(crate) use ownership::with_thread_ownership;
 pub(crate) use ownership::{
-    second_owner, second_owner_of, verdict as ownership_verdict, OwnershipCheck,
+    is_gc_mode, is_requested as is_ownership_mode, second_owner, second_owner_of,
+    verdict as ownership_verdict, OwnershipCheck,
 };
-pub use ownership::{set_ownership_check, Need, OtherUse, SecondOwner};
+pub use ownership::{set_gc_mode, set_ownership_check, Need, OtherUse, SecondOwner};
+#[cfg(test)]
+pub(crate) use ownership::{with_thread_gc_mode, with_thread_ownership};
 pub(crate) use phi::{borrowed_phi_arms, move_phi_owners, promote_phi_arm};
 
 const RETAIN_DECL: &str = "declare void @osp_retain(i8*)";
@@ -110,6 +111,9 @@ pub(crate) struct ArcLedger {
     fields: takes::FieldReads,
     /// Joins that borrow on some paths and made a value on others.
     mixed: std::collections::HashSet<String>,
+    /// Non-zero while lowering a cell-mutation-free function or non-borrowing
+    /// consumer whose ARC mutable-cell reads cannot dangle (Pi11 #4).
+    pub(super) cell_pin_elide_depth: usize,
 }
 
 impl ArcLedger {
@@ -131,10 +135,14 @@ impl ArcLedger {
             borrows: borrows::Borrows::default(),
             fields: takes::FieldReads::new(),
             mixed: std::collections::HashSet::new(),
+            cell_pin_elide_depth: 0,
         }
     }
     pub(crate) fn frame_depth(&self) -> usize {
         self.frames.len().saturating_sub(1)
+    }
+    pub(crate) fn elide_cell_pin(&self) -> bool {
+        self.cell_pin_elide_depth > 0
     }
 }
 
@@ -338,6 +346,14 @@ fn take_owner_anywhere(cg: &mut Codegen, v: &Value) -> bool {
     false
 }
 
+/// Remove an entry from the innermost frame and null its spill slot so closing
+/// that frame does not release a value transferring into an outer join phi.
+pub(crate) fn detach_entry(cg: &mut Codegen, operand: &str) {
+    if let Some(entry) = take_entry(cg, operand) {
+        cg.emit(format!("store i8* null, i8** {}", entry.slot));
+    }
+}
+
 /// Remove and return the innermost-frame entry registered under `operand`.
 fn take_entry(cg: &mut Codegen, operand: &str) -> Option<Entry> {
     let frame = cg.arc.frames.last_mut()?;
@@ -465,33 +481,52 @@ pub(crate) fn escape_retain(cg: &mut Codegen, v: &Value) {
     retain_val(cg, v);
 }
 
+/// [`escape_retain`] for a value leaving its function: when this function owns
+/// it, MOVE that owner across the boundary instead of adding a second one
+/// (the Perceus return transfer [`epilogue`] makes). [GC-ARC-PERCEUS]
+pub(crate) fn escape_transfer(cg: &mut Codegen, v: &Value) {
+    if !take_owner_anywhere(cg, v) {
+        escape_retain(cg, v);
+    }
+}
+
+mod cell_purity;
 mod conditionals;
 mod constructors;
-use conditionals::conditional_floor;
-pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
 mod frames;
-pub(crate) use frames::{
-    drop_frame_inline, leave_scope_preserving, pop_frame, push_frame, release_frames_from,
-    FrameKind,
-};
-use frames::{release_entries, release_exit_entries};
 mod last_use;
 mod lends;
+mod scrutinee;
+mod takes;
+mod unwind;
+pub(crate) mod versions;
+mod views;
+pub(crate) use cell_purity::{
+    can_elide_cell_pins_for_call, expr_may_mutate, expr_reads_mutable_cell, infer_pure_cell_fns,
+    with_elided_cell_pin,
+};
+use conditionals::conditional_floor;
+pub(crate) use conditionals::{close_conditional, frame_mark, open_conditional};
+pub(crate) use constructors::{
+    consume_into_store, give_binding, move_to_abort, store_owned, transfer_iteration_or_retain,
+    transfer_loop_owner_or_retain, transfer_or_retain,
+};
+pub(crate) use frames::{
+    detach_or_retain, drop_fn_symbol, drop_frame_inline, leave_scope_preserving, pop_frame,
+    push_frame, release_frames_from, release_named_slots, release_slot_range, FrameKind,
+};
+use frames::{release_entries, release_exit_entries};
+pub(crate) use last_use::release_dead_after;
 pub(crate) use lends::{
     allow_lent_captures, hold_capture, hold_field, hold_temporary, is_lent, lends, lends_list,
     mark_lent, reading, set_lending, take_lent_capture, take_reading, Held,
 };
-mod takes;
-pub(crate) use takes::note_field;
-mod unwind;
-pub(crate) mod versions;
-mod views;
-pub(crate) use constructors::{
-    consume_into_store, give_binding, store_owned, transfer_iteration_or_retain,
-    transfer_loop_owner_or_retain, transfer_or_retain,
+pub(crate) use scrutinee::{
+    guard_cell_before_effect, hold_cell_scrutinee, is_mutable_cell, pin_cell_read,
+    share_cell_argument, share_cell_argument_for, share_cell_callee,
 };
-pub(crate) use last_use::release_dead_after;
-pub(crate) use unwind::instrument as instrument_unwind;
+pub(crate) use takes::note_field;
+pub(crate) use unwind::{instrument as instrument_unwind, program_has_control};
 pub(crate) use views::{
     expr_non_escaping, infer as infer_non_escaping_params, is_non_escaping_param, returns_rodata,
     NonEscapingParams,

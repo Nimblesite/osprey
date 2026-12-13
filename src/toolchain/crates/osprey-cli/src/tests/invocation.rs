@@ -315,6 +315,10 @@ fn debug_controls_select_metadata_and_artifact_policies() -> Result<(), String> 
     assert_eq!(cli.output.as_deref(), Some("chosen"));
     assert!(cli.debug_options.preserve_ir && cli.debug_options.preserve_symbols);
     assert!(cli.debug_options.keeps_artifacts());
+    let traced = parse_args(&args(&["main.osp", "--run", "--arith-trace"]))?;
+    assert!(traced.arith_trace.enabled() && !traced.debug);
+    let traced_opts = NativeOptions::from_cli(&traced);
+    assert!(traced_opts.arith_trace && !traced_opts.cacheable());
     Ok(())
 }
 

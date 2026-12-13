@@ -388,7 +388,7 @@ fn generic_record_updates_enforce_each_instantiated_field_row() {
         "let first=change(other)\nlet changed=change(original)",
         "let changed=change(original)\nlet last=change(other)",
         "let edit=change\nlet changed=edit(original)",
-        "let cap=instance Alarm\nlet answer={handle cap {ring=>1}\nperform cap.ring()}\nlet changed=change(original)",
+        "let answer={handle Alarm as cap {ring=>1}\nperform cap.ring()}\nlet changed=change(original)",
     ] {
         crate::effect_rows_tests::assert_rejected_with(
             &format!("{prefix}{calls}"),

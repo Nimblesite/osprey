@@ -1,0 +1,16 @@
+// [ERR-MODEL-GAPS-DAEMON] A worker Osprey cannot prove terminates starts with the
+// `DaemonToken` only `main` receives; a timed worker needs no token. Each awaited
+// value still arrives, whatever the order and however deep the worker recurses.
+
+fn pump(n, acc) = match n {
+    0 => acc
+    _ => pump(wrapSub(n, 1), wrapAdd(acc, n))
+}
+
+fn main(daemon: DaemonToken) = {
+    let small = spawnDaemon(daemon) pump(9, 0)
+    let deep = spawnDaemon(daemon) pump(100000, 0)
+    let text = spawnDaemon(daemon) "w${pump(3, 0)}"
+    let timed = spawn(deadline: 600000) 5
+    print("daemon ${await(small)} ${await(deep)} ${await(text)} timed ${await(timed) ?: 0} again ${await(small)}")
+}

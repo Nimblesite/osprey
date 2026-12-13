@@ -310,7 +310,7 @@ fn closure_captures_map_list_object_and_interpolation_free_vars() {
                let o = { x: b, y: a }\n\
                let xs = [a, b]\n\
                let shown = \"${a} ${b} ${listLength(xs)}\"\n\
-               match a + b { Success { value } => value Error { message } => a }\n\
+               match a + b { Success { value } => value Error { message: message } => a }\n\
              }\n\
              fn main() -> Unit = {\n\
                let g = make(1, 2)\n\
@@ -373,10 +373,7 @@ fn union_match_binds_variant_fields_and_catch_all() {
                Square { s } => s * s\n\
                _ => 0\n\
              }\n\
-             fn main() -> Unit = {\n\
-               handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-               print(\"a=${area(Circle { r: 3 })}\")\n\
-             }\n",
+             fn main() -> Unit = print(\"a=${try area(Circle { r: 3 }) ?: 0}\")\n",
     );
     shows(&ir, &["load i64, i64*", "icmp eq i64"]);
     assert_eq!(
@@ -528,7 +525,7 @@ fn result_match_success_and_error_arms() {
                let found = listGet(xs, 0)\n\
                match found {\n\
                  Success { value } => print(\"v=${value}\")\n\
-                 Error { message } => print(\"e=${message}\")\n\
+                 Error { message: message } => print(\"e=${message}\")\n\
                }\n\
              }\n",
         &["icmp eq i8"],

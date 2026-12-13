@@ -5,7 +5,12 @@ effect Noise
     blip : Unit => Unit
 
 runIt f = match toGpu [1]
-    Success value => gpuMap (value, f)
-    Error message => Error(message = message)
+    Success value =>
+        _ = gpuMap (value, f)
+        0
+    Error _ => 0
 
-main () = runIt (\x => x)
+main () =
+    handle GpuBackend
+        fail _ => 0
+    runIt (\x => x)

@@ -45,6 +45,10 @@ impl Codegen {
         &self.cur_block
     }
 
+    pub(crate) fn emission_position(&self) -> usize {
+        self.cur_lines.len()
+    }
+
     // ---- emission ----
 
     pub(crate) fn emit(&mut self, line: impl Into<String>) {
@@ -82,6 +86,17 @@ impl Codegen {
         other
     }
 
+    /// Like [`Self::open_guard`], marking the taken branch cold (`!prof !0`).
+    pub(crate) fn open_cold_guard(&mut self, cond: &str) -> String {
+        let (taken, other) = (self.fresh_label(), self.fresh_label());
+        let prof = self.cold_branch_suffix();
+        self.emit(format!(
+            "br i1 {cond}, label %{taken}, label %{other}{prof}"
+        ));
+        self.start_block(&taken);
+        other
+    }
+
     pub(crate) fn emit_reg(&mut self, rhs: impl std::fmt::Display) -> String {
         let r = self.fresh_reg();
         self.emit(format!("{r} = {rhs}"));
@@ -104,7 +119,16 @@ impl Codegen {
     }
 
     pub(crate) fn add_extern(&mut self, decl: impl Into<String>) {
-        let _ = self.externs.insert(decl.into());
+        let decl = decl.into();
+        if decl.contains("@__osprey_arith_last_site(") && self.abort_mod.arith_trace_file.is_some()
+        {
+            return;
+        }
+        let _ = self.externs.insert(decl);
+    }
+
+    pub(crate) fn remove_extern(&mut self, decl: &str) {
+        let _ = self.externs.remove(decl);
     }
 
     /// Append a module-level global definition: closure cells, counter
@@ -144,8 +168,32 @@ impl Codegen {
         handle
     }
 
+    /// Write the exact constant words to the existing fresh list allocation.
+    pub(crate) fn copy_f64_list_constants(&mut self, data: &str, values: &[Value]) -> bool {
+        const MIN_BULK_WORDS: usize = 32;
+        if values.len() < MIN_BULK_WORDS || !values.iter().all(is_f64_immediate) {
+            return false;
+        }
+        let name = format!("@.f64.list.{}", self.globals.len());
+        let array = format!("[{} x double]", values.len());
+        let words = values
+            .iter()
+            .map(|value| format!("double {}", value.operand))
+            .collect::<Vec<_>>()
+            .join(", ");
+        self.add_global(format!(
+            "{name} = private unnamed_addr constant {array} [{words}], align 8"
+        ));
+        self.add_extern("declare void @llvm.memcpy.p0i8.p0i8.i64(i8*, i8*, i64, i1)");
+        let bytes = values.len() * 8;
+        self.emit(format!("call void @llvm.memcpy.p0i8.p0i8.i64(i8* {data}, i8* bitcast ({array}* {name} to i8*), i64 {bytes}, i1 false)"));
+        true
+    }
+
     /// Intern a string literal as a private global and return an `i8*` pointing
-    /// at its first byte.
+    /// at its first byte. Literals containing embedded NUL bytes are copied
+    /// into an `OSP_MEM_STRING` allocation so `osp_mem_string_length` preserves
+    /// the full byte length ([PORT-STRING-NUL-CODEGEN], OF-15).
     pub(crate) fn string_constant(&mut self, text: &str) -> Value {
         let (escaped, len) = escape_c_string(text);
         let name = format!("@.str.{}", self.glob_count);
@@ -156,8 +204,42 @@ impl Codegen {
         let reg = self.emit_reg(format!(
             "getelementptr [{len} x i8], [{len} x i8]* {name}, i64 0, i64 0"
         ));
+        if text.contains('\0') {
+            let byte_len = text.len().to_string();
+            let owned = self.call(
+                "i8*",
+                "osp_string_from_bytes",
+                "i8*, i64",
+                &[&reg, &byte_len],
+            );
+            let value = Value::new(owned, LType::Str);
+            crate::arc::own(self, &value);
+            return value;
+        }
         let _ = self.rodata_regs.insert(reg.clone());
         Value::new(reg, LType::Str)
+    }
+
+    /// Emit a `, !prof !N` cold-branch metadata suffix biasing the true edge
+    /// (`abort` / `fault`) away from the hot path (`1 : 1048575`).
+    pub(crate) fn cold_branch_suffix(&mut self) -> String {
+        let id = if let Some(id) = self.abort_mod.cold_prof_id {
+            id
+        } else {
+            let id = if let Some(debug) = self.debug.as_mut() {
+                let id = debug.alloc_id();
+                debug.dynamic.push((
+                    id,
+                    format!("!{id} = !{{!\"branch_weights\", i32 1, i32 1048575}}"),
+                ));
+                id
+            } else {
+                0
+            };
+            self.abort_mod.cold_prof_id = Some(id);
+            id
+        };
+        format!(", !prof !{id}")
     }
 
     /// Assemble the final module text: header, externals, globals, functions.
@@ -198,7 +280,20 @@ impl Codegen {
                 out.push_str(&line);
                 out.push('\n');
             }
+        } else if let Some(id) = self.abort_mod.cold_prof_id {
+            out.push('\n');
+            writeln!(out, "!{id} = !{{!\"branch_weights\", i32 1, i32 1048575}}")
+                .unwrap_or_default();
         }
         out
     }
+}
+
+fn is_f64_immediate(value: &Value) -> bool {
+    value.ty == LType::F64
+        && value.result_inner.is_none()
+        && (value.operand.parse::<f64>().is_ok_and(f64::is_finite)
+            || value.operand.strip_prefix("0x").is_some_and(|bits| {
+                bits.len() == 16 && bits.bytes().all(|byte| byte.is_ascii_hexdigit())
+            }))
 }

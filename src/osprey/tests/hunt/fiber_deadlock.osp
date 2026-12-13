@@ -1,13 +1,13 @@
 /// A fiber waits for a value nothing sends, and the program waits for the
 /// fiber: every fiber is blocked, which the engine reports where the wait is
-/// [SYMEX-MOCK-THREADS] [CONCURRENCY-DEADLOCK].
-fn allBlocked() = {
+/// [SYMEX-MOCK-THREADS] [CONCURRENCY-DEADLOCK]: the daemon blocks in `recvInt`. A daemon may block forever.
+fn allBlocked(daemon) = {
     use box <- andThen(Channel(1))
-    Success { value: print("started ${await(spawn recvInt(box))}") }
+    Success { value: print("started ${await(spawnDaemon(daemon) recvInt(box))}") }
 }
-match allBlocked() {
+fn main(daemon: DaemonToken) = match allBlocked(daemon) {
     Success { value } => value
-    Error { message } => print(message)
+    Error { message: message } => print(message)
 }
 
 /// Reads the int that nothing sends; the annotation pins the channel's element type.

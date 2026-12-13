@@ -20,7 +20,7 @@
     event.preventDefault();
     const at = Number(link.dataset.seek);
     history.replaceState(null, "", at ? `?t=${at}` : location.pathname);
-    player.scrollIntoView({ behavior: "smooth", block: "center" });
+    player.scrollIntoView({ block: "center" });
     seek(at, true);
   });
 })();

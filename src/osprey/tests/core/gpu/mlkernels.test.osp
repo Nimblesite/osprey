@@ -1,4 +1,4 @@
-// withBuffer, gpuSatisfies, withIndices and exactArithmetic are the testing
+// withBuffer, gpuSatisfies and withIndices are the testing
 // prelude's [TESTING-ARITH-POLICY] GPU helpers: naming one attaches the one
 // shared copy, so this file declares none of its own.
 // AI/ML workloads and their closure captures: dot products, SAXPY, weighted sums, mean and variance, normalisation,
@@ -41,11 +41,7 @@ fn meanIs(b, expected) = meanOf(b, fn(mean) => mean == expected)
 /// varianceIs is the two-pass variance of `b`, which must be `expected`.
 fn varianceIs(b, expected) = varianceOf(b, fn(spread) => spread == expected)
 /// Empty statistics and zero-spread normalisation choose an explicit boundary value.
-fn degenerate(value, work) = {
-    handle Arith { divideByZero _ _ => value }
-    work()
-}
-fn meanFrom(xs, total) = degenerate(0.0, fn() => total / toFloat32(gpuLength(xs)))
+fn meanFrom(xs, total) = try (total / toFloat32(gpuLength(xs))) ?: toFloat32(0.0)
 fn meanOf(xs, predicate) = sumOf(xs, fn(total) => predicate(meanFrom(xs, total)))
 /// dotOf is BLAS level 1: fuse an elementwise product into a reduction, which is
 /// the shape varianceOf reuses twice — fold a mean, then capture it inside the
@@ -62,15 +58,15 @@ fn softmaxEach(scores, work) = match gpuFold(scores, at(scores, 0), maxF) {
     Success { peak } => match gpuMap(scores, fn(s) => softWeight(peak - s)) {
         Success { weights } => match gpuFold(weights, toFloat32(0.0), addF) {
             Success { partition } => withBuffer(gpuMap(weights, fn(w) => w / partition), work)
-            Error { message } => gpuFailed(message)
+            Error { message: message } => gpuFailed(message)
         }
-        Error { message } => gpuFailed(message)
+        Error { message: message } => gpuFailed(message)
     }
-    Error { message } => gpuFailed(message)
+    Error { message: message } => gpuFailed(message)
 }
 /// rowDot walks one row of a flat row-major matrix against a vector. The
 /// recursion carries the same captured buffers through every column.
-fn rowDot(m, v, cols, r, c) = match c == cols {
+fn rowDot(m, v, cols, r, c) = match c >= cols {
     true => toFloat32(0.0)
     false => at(m, r * cols + c) * at(v, c) + rowDot(m, v, cols, r, c + 1)
 }
@@ -218,7 +214,7 @@ fn captureDegenerateCase() = {
     use input5 <- withUpload ([toFloat32(7.0)])
     let zero = toFloat32(0.0)
     let one = toFloat32(1.0)
-    withBuffer(degenerate(0.0 - 1.0, fn() => gpuMap(input0, fn(x) => x / zero)), fn(divided) =>
+    withBuffer(gpuMap(input0, fn(x) => try (x / zero) ?: toFloat32(-1.0)), fn(divided) =>
         checkAll("degenerate captures", [
                 sumIs(divided, toFloat32(-3.0)), elementIs(divided, 0, toFloat32(0.0), toFloat32(-1.0)), sumsTo(gpuMap(input0, fn(x) => zero * x), toFloat32(0.0)), sumsTo(gpuMap(input0, fn(x) => one * x), toFloat32(6.0)), sumsTo(gpuMap(input0, fn(x) => zero + x), toFloat32(6.0)), sumsTo(gpuMap(input0, fn(_x) => one), toFloat32(3.0)), gpuLengthIs(gpuFilter(input1, fn(x) => x > zero), 0), gpuEquals(gpuFold(input2, one, fn(a, x) => a + zero * x), toFloat32(1.0)), sumsTo(gpuMap(input3, fn(x) => one * x), toFloat32(5.0)), gpuLengthIs(gpuZipWith(input0, input4, fn(x, y) => zero * x + y), 0), gpuLengthIs(gpuZipWith(input5, input0, fn(x, y) => one * x + y), 1), sumsTo(gpuMap(emptyIndices, fn(i) => one * toFloat32(i)), toFloat32(0.0))
     ]))
@@ -264,7 +260,7 @@ fn varianceCase() = {
     withMean(input0, fn(mean) =>
         withBuffer(gpuMap(input0, fn(v) => (v - mean) / sd), fn(z) =>
             checkAll("variance and z-scores", [
-                    mean == toFloat32(5.0), varianceIs(input0, toFloat32(4.0)), sd * sd == toFloat32(4.0), sumIs(z, toFloat32(0.0)), elementsAt(z, toFloat32(9.9), [0, 4], [toFloat32(-1.5), toFloat32(0.0)]), elementIs(z, 7, toFloat32(0.0), toFloat32(2.0)), meanIs(z, toFloat32(0.0)), varianceIs(z, toFloat32(1.0)), varianceIs(input1, toFloat32(0.0)), varianceIs(input2, toFloat32(0.0)), degenerate(0.0, fn() => gpuSatisfies(gpuMap(input3, fn(v) => (v - toFloat32(3.0)) / toFloat32(0.0)), fn(flat) => sumIs(flat, toFloat32(0.0))))
+                    mean == toFloat32(5.0), varianceIs(input0, toFloat32(4.0)), sd * sd == toFloat32(4.0), sumIs(z, toFloat32(0.0)), elementsAt(z, toFloat32(9.9), [0, 4], [toFloat32(-1.5), toFloat32(0.0)]), elementIs(z, 7, toFloat32(0.0), toFloat32(2.0)), meanIs(z, toFloat32(0.0)), varianceIs(z, toFloat32(1.0)), varianceIs(input1, toFloat32(0.0)), varianceIs(input2, toFloat32(0.0)), gpuSatisfies(gpuMap(input3, fn(v) => try ((v - toFloat32(3.0)) / toFloat32(0.0)) ?: toFloat32(0.0)), fn(flat) => sumIs(flat, toFloat32(0.0)))
     ])))
 }
 /// normalizeCase pins the min-max rescale: both extremes are folded out and
@@ -276,7 +272,7 @@ fn normalizeCase() = {
     use hi <- peaked(input0)
     use scaled <- withBuffer(gpuMap(input0, fn(v) => (v - lo) / (hi - lo)))
     checkAll("normalisation", [
-                    lo == toFloat32(1.0), hi == toFloat32(9.0), elementIs(scaled, 0, toFloat32(9.9), toFloat32(0.0)), elementsFrom(scaled, 1, toFloat32(0.0), [toFloat32(0.25), toFloat32(0.5), toFloat32(1.0)]), sumIs(scaled, toFloat32(1.75)), meanIs(scaled, toFloat32(0.4375)), sumsTo(gpuMap(input0, fn(v) => (hi - v) / (hi - lo)), toFloat32(2.25)), gpuEquals(gpuFold(input0, hi, minF), toFloat32(1.0)), gpuLengthIs(gpuFilter(input0, fn(v) => v > lo), 3), degenerate(0.5, fn() => gpuSatisfies(gpuMap(input1, fn(v) => (v - toFloat32(4.0)) / toFloat32(0.0)), fn(flat) => sumIs(flat, toFloat32(1.0))))
+                    lo == toFloat32(1.0), hi == toFloat32(9.0), elementIs(scaled, 0, toFloat32(9.9), toFloat32(0.0)), elementsFrom(scaled, 1, toFloat32(0.0), [toFloat32(0.25), toFloat32(0.5), toFloat32(1.0)]), sumIs(scaled, toFloat32(1.75)), meanIs(scaled, toFloat32(0.4375)), sumsTo(gpuMap(input0, fn(v) => (hi - v) / (hi - lo)), toFloat32(2.25)), gpuEquals(gpuFold(input0, hi, minF), toFloat32(1.0)), gpuLengthIs(gpuFilter(input0, fn(v) => v > lo), 3), gpuSatisfies(gpuMap(input1, fn(v) => try ((v - toFloat32(4.0)) / toFloat32(0.0)) ?: toFloat32(0.5)), fn(flat) => sumIs(flat, toFloat32(1.0)))
 ])
 }
 /// Compare clamping and active-unit counts with captured slopes and reflected inputs.
@@ -360,25 +356,23 @@ fn trainCase() = {
                 w - toFloat32(2.0) < toFloat32(0.01), toFloat32(2.0) - w < toFloat32(0.01), w > toFloat32(1.0), hi - toFloat32(2.0) < toFloat32(0.01), toFloat32(2.0) - hi < toFloat32(0.01), hi < toFloat32(3.0), trainOf(toFloat32(2.0), input0, input1, 0, fn(start) => start == toFloat32(2.0)), trainOf(toFloat32(2.0), input0, input1, 10, fn(settled) => settled == toFloat32(2.0)), gradStepOf(toFloat32(2.0), input0, input1, fn(stepped) => stepped == toFloat32(2.0)), mseOf(toFloat32(2.0), input0, input1, fn(loss) => loss == toFloat32(0.0)), mseOf(toFloat32(3.0), input0, input1, fn(above) => mseOf(toFloat32(1.0), input0, input1, fn(below) => above == below)), mseOf(toFloat32(0.0), input0, input1, fn(unfit) => mseOf(w, input0, input1, fn(fitted) => unfit > fitted))
 ])
 }
-exactTests([
-        { name: "dot product fuses zip and fold", work: dotCase },
-        { name: "saxpy runs elementwise over buffer pairs", work: saxpyCase },
-        { name: "a kernel closes over one host scalar", work: captureScalarCase },
-        { name: "one kernel closes over several distinct scalars", work: captureManyCase },
-        { name: "one capture is spent by every combinator", work: captureSharedCase },
-        { name: "a capture folded from one buffer drives a kernel over another", work: captureFoldedCase },
-        { name: "captures survive gather, nesting, branching and shadowing", work: captureShapeCase },
-        { name: "degenerate captures stay total on empty and ragged buffers", work: captureDegenerateCase },
-        { name: "weighted sums normalise through a captured weight total", work: weightedSumCase },
-        { name: "mean centering pipes a scalar back into a kernel", work: meanCase },
-        { name: "variance and z-scores normalise a feature column", work: varianceCase },
-        { name: "min-max rescaling captures both folded extremes", work: normalizeCase },
-        { name: "relu clamps, leaks and counts active units", work: reluCase },
-        { name: "a softmax-shaped pipeline is a shift-invariant distribution", work: softmaxCase },
-        { name: "matrix-vector product gathers rows via iota", work: matVecCase },
-        { name: "dense layers stack bias and activation over gathered rows", work: layerCase },
-        { name: "gradient descent converges on the true weight", work: trainCase }
-])
+testGpu("dot product fuses zip and fold", dotCase)
+testGpu("saxpy runs elementwise over buffer pairs", saxpyCase)
+testGpu("a kernel closes over one host scalar", captureScalarCase)
+testGpu("one kernel closes over several distinct scalars", captureManyCase)
+testGpu("one capture is spent by every combinator", captureSharedCase)
+testGpu("a capture folded from one buffer drives a kernel over another", captureFoldedCase)
+testGpu("captures survive gather, nesting, branching and shadowing", captureShapeCase)
+testGpu("degenerate captures stay total on empty and ragged buffers", captureDegenerateCase)
+testGpu("weighted sums normalise through a captured weight total", weightedSumCase)
+testGpu("mean centering pipes a scalar back into a kernel", meanCase)
+testGpu("variance and z-scores normalise a feature column", varianceCase)
+testGpu("min-max rescaling captures both folded extremes", normalizeCase)
+testGpu("relu clamps, leaks and counts active units", reluCase)
+testGpu("a softmax-shaped pipeline is a shift-invariant distribution", softmaxCase)
+testGpu("matrix-vector product gathers rows via iota", matVecCase)
+testGpu("dense layers stack bias and activation over gathered rows", layerCase)
+testGpu("gradient descent converges on the true weight", trainCase)
 
 /// Folded GPU reductions, each buffer freed when `next` returns.
 fn summed(xs, next) = withBuffer(gpuFold(xs, toFloat32(0.0), addF), next)

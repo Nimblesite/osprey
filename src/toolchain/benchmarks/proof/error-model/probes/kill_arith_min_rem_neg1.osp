@@ -1,0 +1,14 @@
+// Live probe for Rule 3 (signed MIN % -1, OspreyPi5): LLVM `srem` is poison here, so codegen swaps
+// the divisor for 1. Rule 3 (dbe4e5a4b) specifies MIN % -1 = 0 mathematically, with no fault, at
+// every signed width.
+// [PROBE-EXPECT] run: i8=Success(0) i16=Success(0) i32=Success(0) i64=Success(0)
+fn main() = {
+    let a: int8 = -128
+    let b: int8 = -1
+    let c: int16 = -32768
+    let d: int16 = -1
+    let e: int32 = -2147483648
+    let f: int32 = -1
+    let g = -9223372036854775807 - 1
+    print("i8=${try a % b} i16=${try c % d} i32=${try e % f} i64=${try g % -1}")
+}

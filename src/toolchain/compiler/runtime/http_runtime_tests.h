@@ -24,6 +24,8 @@ extern int64_t http_delete(int64_t client_id, char *path, char *headers);
 
 extern int64_t http_create_server(int64_t port, char *address);
 extern int64_t http_listen(int64_t server_id, HttpRequestHandler handler);
+extern int64_t http_listen_timed(int64_t server_id, HttpRequestHandler handler,
+                                  int64_t deadline_ms);
 extern int64_t http_stop_server(int64_t server_id);
 
 extern int64_t http_get_response(int64_t client_id, char *path, char *headers);
@@ -46,6 +48,7 @@ int server_test_connect(int port);
 void server_test_read_to_eof(int fd, char *out, size_t capacity);
 void server_test_exchange(int port, const char *request, char *reply,
                           size_t capacity);
+void http_test_await_claimed_client(int64_t server_id);
 
 // A raw TCP origin answering with exact bytes, NULs included, defined in
 // http_origin_tests.c.
@@ -147,6 +150,8 @@ void test_server_stop_ends_idle_connections(void);
 void test_server_serves_concurrent_keep_alive_clients(void);
 void test_server_names_statuses_as_node_does(void);
 void test_server_head_is_framed_once_in_the_handlers_order(void);
+void test_server_answers_503_when_a_timed_handler_overruns(void);
+void test_server_write_deadline_closes_a_stalled_response(void);
 void test_server_handle_exhaustion(void);
 
 #endif // HTTP_RUNTIME_TESTS_H

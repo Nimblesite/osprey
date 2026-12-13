@@ -1,23 +1,10 @@
-//! Fibers, channels, and `yield`, lowered to the same C fiber runtime
-//! every compiled Osprey program links (`fiber_runtime.c` in
-//! `libfiber_runtime.a`). `spawn e` lowers `e` as a zero-parameter closure
-//! (`crate::closure`): the thunk takes the closure cell as its env, reloads the
-//! captures `e` closes over, and is handed to `fiber_spawn_env_owned` together
-//! with its per-spawn heap cell — so two in-flight spawns from one site never share
-//! capture state (the runtime restores the spawner's effect-handler snapshot
-//! inside the fiber, so `perform` works there). `await`/`fiberDone` map to
-//! `fiber_await`/`fiber_done`, the non-blocking probe a foreground loop can
-//! animate against while the fiber works. A `Fiber<T>` is a managed handle
-//! the memory backend reclaims like any value, and the fiber dies with the
-//! last of its handle, its runner and its awaits
-//! ([CONCURRENCY-FIBER-LIFETIME]). Channels are
-//! `channel_create`/`channel_send`/`channel_recv` on a managed handle
-//! of the same kind, whose channel dies with it and releases whatever a
-//! program never received ([CONCURRENCY-CHANNEL-LIFETIME]).
-//! `yield e` performs the runtime's
-//! cooperative hand-off (`fiber_yield`) and evaluates to its operand.
-//! Implements [CONCURRENCY-SPAWN-AWAIT], [CONCURRENCY-CHANNEL], and
-//! [CONCURRENCY-YIELD].
+//! Fibers, channels, and `yield` lowered to `fiber_runtime.c`
+//! (`libfiber_runtime.a`). `spawn e` lowers `e` as a zero-parameter closure
+//! handed to `fiber_spawn_env_owned` with its per-spawn heap cell so concurrent
+//! spawns never share capture state and inherit the spawner's effect handlers.
+//! `Fiber<T>` and `Channel<T>` are managed handles reclaimed by the memory
+//! backend ([CONCURRENCY-FIBER-LIFETIME], [CONCURRENCY-CHANNEL-LIFETIME]).
+//! Implements [CONCURRENCY-SPAWN-AWAIT], [CONCURRENCY-CHANNEL], [CONCURRENCY-YIELD].
 
 use crate::builder::Codegen;
 use crate::conv::{as_i64, box_to_i64};
@@ -26,58 +13,93 @@ use crate::expr::gen_expr;
 use crate::llty::{LType, Value};
 use osprey_ast::{Expr, MatchArm, Pattern, SelectOperation};
 
-/// The thunk's value-ABI signature: no parameters, returns the boxed `i64`
-/// fiber result.
-const THUNK_SIG: (LType, Option<LType>) = (LType::I64, None);
 /// The `Error` message of a `Channel(capacity)` the runtime refused.
 const CHANNEL_REFUSED: &str = "Channel capacity must be positive and fit in memory";
 
 /// `spawn e` — lower `e` as a zero-parameter closure and start it on a real
 /// fiber via `fiber_spawn_env_owned(thunk, cell, result_managed)`.
-pub(crate) fn gen_spawn(cg: &mut Codegen, e: &Expr) -> Result<Value> {
+pub(crate) fn gen_spawn(cg: &mut Codegen, e: &Expr, deadline: Option<&Expr>) -> Result<Value> {
     cg.lowered.fibers = true;
+    let budget = deadline.map(|d| gen_expr(cg, d)).transpose()?;
     let id = cg.next_lambda_id();
     let thunk = format!("__fiber_thunk_{id}");
     let caps = crate::closure::capture_list(cg, &[], e);
     let cell_ty = crate::closure::cell_struct_ty(&caps);
     let saved = cg.enter_nested_body(e);
     crate::closure::reload_captures(cg, &cell_ty, &caps);
-    let elem = thunk_body(cg, e);
+    let elem = thunk_body(cg, e, budget.is_some());
     cg.exit_nested_fn(saved, "i64", &thunk, &[(LType::Ptr, String::from("__env"))]);
     let elem = elem?;
-    let sig = (Vec::new(), THUNK_SIG.0, THUNK_SIG.1, None, None, None);
-    let cell = crate::closure::cell_value(cg, id, &thunk, &cell_ty, &caps, &sig);
+    let fnptr = format!("bitcast (i64 (i8*)* @{thunk} to i8*)");
+    let cell = crate::closure::cell_value_raw(cg, id, &fnptr, &cell_ty, &caps);
     let result_managed = i64::from(elem.ty.is_managed_ptr()).to_string();
-    let r = cg.call(
-        "i8*",
-        "fiber_spawn_env_owned",
-        "i64 (i8*)*, i8*, i64",
-        &[&format!("@{thunk}"), &cell.operand, &result_managed],
-    );
-    // Tag the handle with the fiber's element type so `await` recovers it. The
-    // runtime hands the handle over at +1, like a constructor.
+    let args: [&str; 3] = [&format!("@{thunk}"), &cell.operand, &result_managed];
+    let r = spawn_call(cg, id, &args, budget)?;
     let handle = Value::new(r, LType::Ptr).with_fiber_elem(&elem);
     crate::arc::own(cg, &handle);
     Ok(handle)
 }
 
+fn spawn_call(
+    cg: &mut Codegen,
+    id: usize,
+    args: &[&str; 3],
+    budget: Option<Value>,
+) -> Result<String> {
+    let Some(budget) = budget else {
+        return Ok(cg.call("i8*", "fiber_spawn_env_owned", "i64 (i8*)*, i8*, i64", args));
+    };
+    let failure = format!("__fiber_deadline_{id}");
+    emit_deadline_failure(cg, &failure)?;
+    Ok(cg.call(
+        "i8*",
+        "fiber_spawn_env_timed",
+        "i64 (i8*)*, i8*, i64, i64, i64 ()*",
+        &[
+            args[0],
+            args[1],
+            args[2],
+            &budget.operand,
+            &format!("@{failure}"),
+        ],
+    ))
+}
+
+fn emit_deadline_failure(cg: &mut Codegen, name: &str) -> Result<()> {
+    let saved = cg.enter_nested_fn();
+    let tag = Expr::Identifier(osprey_types::names::DEADLINE_EXCEEDED.to_owned());
+    let result = gen_expr(cg, &tag).and_then(|tag| crate::result::make_error(cg, tag));
+    if let Ok(value) = &result {
+        return_fiber_value(cg, value.clone());
+    }
+    cg.exit_nested_fn(saved, "i64", name, &[]);
+    result.map(|_| ())
+}
+
 /// Lower the spawned expression into the thunk and box its result to the
 /// uniform `i64` fiber-result ABI; returns the element type so the spawn site
 /// can tag the handle for `await` to unbox.
-fn thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
+fn thunk_body(cg: &mut Codegen, e: &Expr, timed: bool) -> Result<Value> {
+    if timed {
+        return crate::effects::emit_timed_thunk_body(cg, e);
+    }
     let v = crate::expr::gen_body(cg, e)?;
     // Await restores the runtime list ABI, so materialize an inlined generic
     // call's literal result before its pointer crosses the fiber boundary.
     let v = crate::listlit::escaping(cg, v);
-    let elem = v.clone();
+    return_fiber_value(cg, v.clone());
+    Ok(v)
+}
+
+fn return_fiber_value(cg: &mut Codegen, v: Value) {
     // The result escapes boxed across the fiber boundary: dup it before the
     // thunk's owners drop, so the runtime's completed-result slot holds +1
-    // until main's fiber cleanup [GC-ARC-PERCEUS].
-    crate::arc::escape_retain(cg, &v);
+    // until main's fiber cleanup [GC-ARC-PERCEUS]. A value the thunk owns,
+    // such as a timed worker's fresh `Success`, moves there instead.
+    crate::arc::escape_transfer(cg, &v);
     let b = box_to_i64(cg, v);
     crate::arc::epilogue(cg, None);
     cg.emit(format!("ret i64 {}", b.operand));
-    Ok(elem)
 }
 
 /// `await(fiber)` — block on the C runtime until the fiber completes, then
@@ -119,27 +141,52 @@ fn handle_word(cg: &mut Codegen, handle: &Value) -> String {
 /// this ARC region like an ordinary function return [GC-ARC-PERCEUS]
 /// [MEM-FIBER-ISOLATION]. A handle whose element type did not travel here is
 /// the hard error `missing`.
+fn is_any_channel(ch: &Value) -> bool {
+    ch.fiber_elem == Some(LType::Any)
+        || ch
+            .element_type(osprey_types::names::CHANNEL)
+            .is_some_and(|ty| crate::types::ltype_of(&ty) == LType::Any)
+}
+
+fn resolve_handle_elem(handle: &mut Value) {
+    if handle.fiber_elem.is_none() {
+        let inferred = handle
+            .element_type(osprey_types::names::CHANNEL)
+            .or_else(|| handle.element_type(osprey_types::names::FIBER));
+        if inferred.is_some_and(|ty| crate::types::ltype_of(&ty) == LType::Any) {
+            handle.fiber_elem = Some(LType::Any);
+        }
+    }
+}
+
 fn adopt_from_runtime(
     cg: &mut Codegen,
-    handle: Value,
+    mut handle: Value,
     (runtime, parameter, wire): (&str, &str, &str),
     missing: &str,
 ) -> Result<Value> {
+    resolve_handle_elem(&mut handle);
     if handle.fiber_elem.is_none() {
         return Err(CodegenError::invalid(missing));
     }
     let r = cg.call("i64", runtime, parameter, &[wire]);
+    crate::effects::emit_deadline_expired_check(cg);
     adopt_word(cg, handle, &r, missing)
 }
 
 /// Unbox a wire word received for `handle` and register its +1 reference.
-fn adopt_word(cg: &mut Codegen, handle: Value, word: &str, missing: &str) -> Result<Value> {
+fn adopt_word(cg: &mut Codegen, mut handle: Value, word: &str, missing: &str) -> Result<Value> {
+    resolve_handle_elem(&mut handle);
     let Some(elem) = handle.fiber_elem else {
         return Err(CodegenError::invalid(missing));
     };
+    let inferred = handle
+        .element_type(osprey_types::names::FIBER)
+        .or_else(|| handle.element_type(osprey_types::names::CHANNEL));
     let mut out = crate::effects::unbox_coro_value(cg, word, elem, handle.fiber_elem_result_inner)
         .with_owner(handle.fiber_elem_owner);
     out.payload_owner = handle.fiber_elem_payload_owner;
+    out.inferred_type = inferred;
     crate::arc::own(cg, &out);
     Ok(out)
 }
@@ -167,6 +214,7 @@ pub(crate) fn gen_send(cg: &mut Codegen, channel: &Expr, value: &Expr) -> Result
         "i8*, i64, i64",
         &[&wire.id, &wire.word, &wire.managed],
     );
+    crate::effects::emit_deadline_expired_check(cg);
     Ok(Value::new(r, LType::I64))
 }
 
@@ -189,32 +237,34 @@ fn send_wire(cg: &mut Codegen, channel: &Expr, value: &Expr) -> Result<SendWire>
             "Result-valued channels are not yet represented losslessly; handle the Result before sending",
         ));
     }
-    // The channel wire word is a uniform `i64`. Record what the element really
-    // is on the channel BINDING so `recv` can unbox it back: without this a
-    // received list, map or string arrives as an integer and every later read
-    // of it reads a pointer's bits as a value — a `Channel<List<List<int>>>`
-    // came back as `List<int>` and every nested access answered its fallback
-    // ([CONCURRENCY-CHANNEL]).
-    // A channel send is an ESCAPE like a function return or a record field: the
-    // receiver sees only `Channel<List<T>>` and reads the value as an
-    // `OspreyList`, so a flat `{ length, data }` literal must be materialized
-    // here or its header is misread ([`crate::listlit::escaping`]). Without
-    // this `send(ch, [1, 2, 3])` put a literal on the wire and every read of
-    // the received value ran off the end of a 16-byte header.
+    // Materialize escaping list literals before boxing to the uniform `i64`
+    // channel word, then box concrete sends into `AnyBox` on `Channel<any>`
+    // ([CONCURRENCY-CHANNEL], #547).
     let v = crate::listlit::escaping(cg, v);
-    // Tag AFTER materializing: the binding must record what actually went on
-    // the wire, not the literal shape it started as.
+    let boxed_here = is_any_channel(&ch) && v.ty != LType::Any;
+    let v = if boxed_here {
+        crate::anybox::box_any(cg, v)?
+    } else {
+        v
+    };
     if let Expr::Identifier(name) = channel {
         let elem = v.clone();
-        cg.retag(name, |held| held.with_fiber_elem(&elem));
+        cg.retag(name, |held| {
+            if held.fiber_elem == Some(LType::Any) {
+                held
+            } else {
+                held.with_fiber_elem(&elem)
+            }
+        });
     }
-    // The sent value escapes boxed into the channel buffer: the receiver's
-    // side owns +1 [GC-ARC-PERCEUS] [MEM-FIBER-ISOLATION].
-    // The channel owns that reference until a `recv` adopts it, so it has to
-    // know the value is managed: a send the runtime rejects releases it again,
-    // and the channel releases whatever was never received when it is freed.
+    // Receiver adopts +1 on `recv`; channel releases any undelivered item on free
+    // [GC-ARC-PERCEUS] [MEM-FIBER-ISOLATION].
     let managed = i64::from(v.ty.is_managed_ptr()).to_string();
-    crate::arc::escape_retain(cg, &v);
+    if boxed_here {
+        crate::arc::escape_transfer(cg, &v);
+    } else {
+        crate::arc::escape_retain(cg, &v);
+    }
     let v = box_to_i64(cg, v);
     Ok(SendWire {
         id,
@@ -282,6 +332,7 @@ pub(crate) fn gen_select(
         }
     }
     let (chosen, received) = select_call(cg, &channels, waits.as_deref().unwrap_or("-1"));
+    crate::effects::emit_deadline_expired_check(cg);
     let (end, mut phi_in, mark) = crate::pattern::select_state(cg);
     let labels = channels
         .iter()
@@ -402,6 +453,14 @@ pub(crate) fn gen_builtin(cg: &mut Codegen, name: &str, args: &[Expr]) -> Result
         }
         // `fiber_yield(v)` called as an ordinary function shares `yield`'s
         // lowering — the same runtime hand-off, forwarding `v`.
+        // The daemon grant a `spawnDaemon(token) body` worker opens with: the
+        // token only authorises the worker, so nothing runs ([ERR-MODEL-GAPS-DAEMON]).
+        osprey_ast::DAEMON_GRANT => {
+            if let Some(token) = args.first() {
+                drop(gen_expr(cg, token)?);
+            }
+            Value::unit()
+        }
         "fiber_yield" => gen_yield(cg, args.first())?,
         // `fiberDone(f)` — the C runtime's non-blocking completion probe
         // [CONCURRENCY-YIELD].

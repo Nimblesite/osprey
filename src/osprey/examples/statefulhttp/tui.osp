@@ -71,7 +71,7 @@ fn shift(a, b) = satAdd(a, b)
 // ---- list helpers (the cached text is split into rows for rendering) --------
 fn rows(text) = match split(text, "\n") {
     Success { value } => value
-    Error => List()
+    Error { message: _ } => List()
 }
 
 // The server's list ends with a trailing newline, so the final split piece is
@@ -85,7 +85,7 @@ fn rowCount(text) = match length(text) {
 // tasks from 1). Pure string rewriting — no list indexing.
 fn highlight(text, sel) = match replace(text, "#${toString(inc(sel))} ", invert(" #${toString(inc(sel))} ")) {
     Success { value } => value
-    Error => text
+    Error { message: _ } => text
 }
 
 fn cursorLine(text, sel) = match rowCount(text) {
@@ -131,15 +131,15 @@ fn endApp() ![Out, Term] = {
     perform Out.line("\e[?25h" + green("  goodbye!"))
 }
 
-fn loop() ![Out, Term, Net, Model] = {
+fn loop() ![Out, Term, Net, Model, div] = {
     draw()
     match perform Term.readKey() {
         Success { value } => dispatch(value)
-        Error  => endApp()
+        Error { message: _ } => endApp()
     }
 }
 
-fn dispatch(key) ![Out, Term, Net, Model] = match key {
+fn dispatch(key) ![Out, Term, Net, Model, div] = match key {
     "q" | "Esc"   => endApp()
     "j" | "Down"  => step(1)
     "k" | "Up"    => step(dec(0))
@@ -148,14 +148,14 @@ fn dispatch(key) ![Out, Term, Net, Model] = match key {
     _       => loop()
 }
 
-fn step(delta) ![Out, Term, Net, Model] = {
+fn step(delta) ![Out, Term, Net, Model, div] = {
     perform Model.moveSel(delta)
     loop()
 }
 
 // Run an effectful action, then re-enter the loop (sequences a Unit action
 // before the recursive call without a statement-level side effect in `match`).
-fn continueAfter(_done) ![Out, Term, Net, Model] = loop()
+fn continueAfter(_done) ![Out, Term, Net, Model, div] = loop()
 
 // ---- INTERPRETATION: the only place real I/O and client state live ---------
 fn diagFile() = "/tmp/osprey_tui.log"
@@ -163,7 +163,7 @@ fn baseUrl() = "http://127.0.0.1:8080"
 
 fn bodyOf(h) = match httpResponseBody(h) {
     Success { value } => value
-    Error => "(no body)\n"
+    Error { message: _ } => "(no body)\n"
 }
 
 fn readFree(h) = {
@@ -183,7 +183,7 @@ fn httpFetch() = {
             perform Diag.log("GET  /        ok   ${toString(length(b))}B")
             b
         }
-        Error { message } => {
+        Error { message: message } => {
             perform Diag.log("GET  /        ERR  ${message}")
             "(GET failed — see ${diagFile()})\n"
         }

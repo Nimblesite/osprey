@@ -8,6 +8,8 @@ tags: ["blog", "language-design", "flavors", "functional-programming", "ml-synta
 author: "Christian Findlay"
 readingTime: 3
 image: /assets/images/blog/osprey-flavors.png
+imageWebp: /assets/images/blog/osprey-flavors.webp
+imageAlt: "Multiple cyan syntax streams converging into a single luminous AST core on a midnight-blue background."
 ---
 
 A flavor is a surface syntax, not a separate language. Each flavor parses its
@@ -34,6 +36,8 @@ The compiler tests these explicit-curry forms for AST equivalence. A Default
 multi-parameter function, such as `fn add(x, y)`, is intentionally different:
 it accepts two arguments at once rather than returning a function.
 
+{% figure "/assets/images/guides/flavors-one-program.png", "Four side-by-side panels showing the same Shape area program written in Default (.osp), ML (.ospml), Python (.py), and TypeScript (.ts) flavors, with terminal runs all printing area: 9.0.", "One program written in Default, ML, Python, and TypeScript flavors, lowering to the same canonical AST and printing area: 9.0." %}
+
 ML layout and matching are available in runnable examples:
 
 ```osprey-ml
@@ -47,6 +51,8 @@ classify n =
 Flavor selection works per file through `.osp` or `.ospml`, a leading source marker such as `# osprey: flavor=python`, or `--flavor` for a single-file build. A project can mix flavors and import across them.
 
 Default and ML support `effect`, `perform`, `handle` and `handler`, and the Python flavor spells the same effects with `@effect` classes, `perform(...)`, handler classes and `with`; see [Effect Handlers You Can Call](/blog/2026-10-05-effect-handlers-you-can-call/).
+
+{% figure "/assets/images/guides/flavors-missing-arm.png", "Terminal output showing all four Osprey flavors emitting the same compile-time exhaustiveness error when the Square arm is omitted from match Shape.", "Because every flavor shares one type checker, removing the Square arm emits the exact same diagnostic across all four syntaxes." %}
 
 See the [tested examples](https://github.com/Nimblesite/osprey/tree/main/src/osprey/tests/regressions)
 and [language-flavor specification](/spec/0023-languageflavors/).

@@ -61,6 +61,7 @@ pub(super) struct Lowerer<'a> {
     pub(super) sealed_bases: BTreeMap<String, Vec<usize>>,
     pub(super) class_scope: Option<&'a DartClass>,
     pub(super) enum_names: BTreeSet<String>,
+    pub(super) local_member_types: BTreeMap<(String, String), DartType>,
     pub(super) enum_scope: Option<(&'a str, &'a [String], &'a [DartFn])>,
     pub(super) static_modules: BTreeSet<String>,
     pub(super) local_top_getters: BTreeSet<String>,
@@ -89,8 +90,6 @@ pub(super) struct Lowerer<'a> {
     /// Exception binders of the enclosing `catch` clauses, innermost last,
     /// for `rethrow` ([FLAVOR-DART-THROW]).
     pub(super) catching: Vec<String>,
-    /// Whether this file lifts a branch into `T?` ([FLAVOR-DART-NULLABLE]).
-    pub(super) lifts_nullable: bool,
     /// Return-type flags of the function currently being lowered.
     pub(super) fn_ret: FnReturnFlags,
     /// Name of the function currently being lowered (for extension sibling lookup).
@@ -113,6 +112,7 @@ impl<'a> Lowerer<'a> {
             sealed_bases: BTreeMap::new(),
             class_scope: None,
             enum_names: BTreeSet::new(),
+            local_member_types: BTreeMap::new(),
             enum_scope: None,
             static_modules: BTreeSet::new(),
             local_top_getters: BTreeSet::new(),
@@ -133,7 +133,6 @@ impl<'a> Lowerer<'a> {
             hoisted: Vec::new(),
             pending_stmts: None,
             catching: Vec::new(),
-            lifts_nullable: false,
             fn_ret: FnReturnFlags::default(),
             current_fn_name: None,
             raises_null_check: false,
@@ -228,9 +227,6 @@ impl<'a> Lowerer<'a> {
         }
 
         statements.append(&mut self.hoisted);
-        if self.lifts_nullable {
-            drop(statements.splice(0..0, super::nullable::lift_declaration()));
-        }
         drop(statements.splice(0..0, self.mutable_import_decls()));
         drop(statements.splice(0..0, self.vtable_root_import_decls(file)));
         if self.project.is_some() {
@@ -239,7 +235,6 @@ impl<'a> Lowerer<'a> {
         if self.raises_null_check && self.library.is_none() {
             super::nullable::wrap_dart_main(&mut statements);
         }
-        super::dart_arith::install(&mut statements);
         let in_module = header.module.is_some();
         let mut statements = header.module_contribution(
             statements,
@@ -318,6 +313,37 @@ impl<'a> Lowerer<'a> {
         header
     }
 
+    fn index_local_getters(&mut self, owner: &str, methods: &[DartFn]) {
+        for method in methods {
+            if let Some(ret) = &method.return_type {
+                drop(
+                    self.local_member_types
+                        .insert((owner.to_owned(), method.name.clone()), ret.clone()),
+                );
+            }
+        }
+    }
+
+    fn index_local_class_members(&mut self, class: &DartClass) {
+        for field in &class.fields {
+            if let Some(ty) = &field.ty {
+                drop(
+                    self.local_member_types
+                        .insert((class.name.clone(), field.name.clone()), ty.clone()),
+                );
+            }
+        }
+        let getters: Vec<&DartFn> = class.methods.iter().filter(|m| m.is_getter).collect();
+        for method in getters {
+            if let Some(ret) = &method.return_type {
+                drop(
+                    self.local_member_types
+                        .insert((class.name.clone(), method.name.clone()), ret.clone()),
+                );
+            }
+        }
+    }
+
     fn index_declarations(&mut self, file: &DartFile) {
         let state_count = file
             .decls
@@ -331,8 +357,9 @@ impl<'a> Lowerer<'a> {
             }
         }
         for decl in &file.decls {
-            if let DartDecl::Enum { name, .. } = decl {
+            if let DartDecl::Enum { name, methods, .. } = decl {
                 let _ = self.enum_names.insert(name.clone());
+                self.index_local_getters(name, methods);
             }
             if let DartDecl::Function(func) = decl
                 && func.is_getter
@@ -345,6 +372,7 @@ impl<'a> Lowerer<'a> {
                 let _ = self.local_top_getters.insert(var.name.clone());
             }
             if let DartDecl::Class(class) = decl {
+                self.index_local_class_members(class);
                 if (class.is_sealed || class.is_abstract)
                     && !matches!(
                         class.name.as_str(),
@@ -371,6 +399,7 @@ impl<'a> Lowerer<'a> {
         }
         for (idx, decl) in file.decls.iter().enumerate() {
             if let DartDecl::Class(class) = decl {
+                self.index_local_class_members(class);
                 if class.is_abstract {
                     continue;
                 }
@@ -1048,14 +1077,7 @@ impl<'a> Lowerer<'a> {
         if !self.fn_ret.nullable || matches!(expr, DartExpr::Null) {
             return value;
         }
-        match hint {
-            Some(DartType::Nullable(_)) => value,
-            Some(_) => super::imperative::returned(value),
-            None => {
-                self.lifts_nullable = true;
-                super::nullable::lift(value)
-            }
-        }
+        super::nullable::lift(value, hint.as_ref())
     }
 
     fn lower_plain_named_ctor_body(
@@ -1328,7 +1350,7 @@ pub(super) fn dart_type_string(ty: &DartType) -> String {
             let rendered: Vec<String> = params.iter().map(dart_type_string).collect();
             format!("fn({}) -> {}", rendered.join(", "), dart_type_string(ret))
         }
-        DartType::Nullable(inner) => format!("Result<{}, Unit>", dart_type_string(inner)),
+        DartType::Nullable(inner) => format!("Option<{}>", dart_type_string(inner)),
     }
 }
 
@@ -1377,8 +1399,8 @@ pub(super) fn dart_lower_type(ty: &DartType) -> TypeExpr {
             te
         }
         DartType::Nullable(inner) => {
-            let mut te = TypeExpr::named("Result");
-            te.generic_params = vec![dart_lower_type(inner), TypeExpr::named("Unit")];
+            let mut te = TypeExpr::named("Option");
+            te.generic_params = vec![dart_lower_type(inner)];
             te
         }
     }

@@ -1,1 +1,1 @@
-10:4: This `handle static` names `audit`, which is not a declared effect. A compile-time handler needs a declared effect, not a capability made by `instance`; declare the effect, or handle it at run time.
+9:4: This `handle static` names `audit`, which is not a declared effect. A compile-time handler needs a declared effect, not a capability bound with `as`. Declare the effect, or handle it at run time.

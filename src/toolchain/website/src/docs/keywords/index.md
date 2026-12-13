@@ -25,6 +25,7 @@ Start with the [effects guide](/docs/effects/). The [effect specification](/spec
 | Keyword | Purpose |
 | --- | --- |
 | [let](let/) | Bind an immutable value in Default syntax. |
+| `use` | Flatten nested callbacks by passing the rest of the block as the final argument ([block expressions](/spec/0008-blockexpressions/#flat-binding-with-use-block-use)). |
 | `mut` | Declare a cell whose reassignment belongs to an effect handler; see [bindings](/spec/0003-syntax/#bindings). |
 | [fn](fn/) | Declare a function in Default syntax. |
 | [type](type/) | Declare an alias, tagged union or record type. |

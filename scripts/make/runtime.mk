@@ -39,7 +39,7 @@ _runtime:
 	  done
 	@$(MAKE) --no-print-directory -s $(NATIVE_RUNTIME_STAMP)
 
-GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_device_lib.metal
+GPU_SHADER_SRC := src/toolchain/compiler/runtime/gpu_f64.metal src/toolchain/compiler/runtime/gpu_math64.metal src/toolchain/compiler/runtime/gpu_math_ext.metal src/toolchain/compiler/runtime/gpu_device_lib.metal src/toolchain/compiler/runtime/gpu_quant_lib.metal
 src/toolchain/compiler/bin/gpu_shader_source.h: $(GPU_SHADER_SRC) scripts/make/embed_gpu_shader.awk
 	@$(MKDIR) src/toolchain/compiler/bin
 	awk -f scripts/make/embed_gpu_shader.awk $(GPU_SHADER_SRC) > $@
@@ -160,6 +160,10 @@ _runtime_wasm:
 	  $(WASM_AR) rcs bin/$(WASM_ARC_LIB) $(addprefix bin/wasm/arc/,$(addsuffix .o,$(WASM_ARC_RT_SRC))) && \
 	  $(WASM_CC) $(WASM_CFLAGS) runtime/memory_ownership.c -o bin/wasm/arc/memory_ownership.o && \
 	  $(WASM_AR) rcs bin/$(WASM_OWNERSHIP_LIB) $(addprefix bin/wasm/arc/,$(addsuffix .o,$(WASM_OWNERSHIP_RT_SRC))) && \
+	  if [ -n "$(WASM_NM)" ]; then \
+	    bad=$$($(WASM_NM) -u bin/$(WASM_ARC_LIB) bin/$(WASM_OWNERSHIP_LIB) | grep -E ' U (abort|exit)$$' || true); \
+	    if [ -n "$$bad" ]; then echo "ERROR: WASI runtime archive imports abort/exit [FAILURE-EXPLICIT]: $$bad" >&2; exit 1; fi; \
+	  fi && \
 	  cp bin/$(WASM_ARC_LIB) bin/$(WASM_OWNERSHIP_LIB) lib/
 
 # The runtime modules `wasm32-direct` joins with each program, one per memory

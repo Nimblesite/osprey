@@ -76,6 +76,9 @@ fn assert_closed_abi(definitions: &[&str]) {
 const CLOSED_KERNELS: [(&str, Flavor); 2] = [
     (
         r"fn main() = {
+    handle GpuBackend {
+        fail fault => fault.message
+    }
     let enabled = true
     let keep = fn(x) => enabled
     let choose = fn(a, x) => match enabled { true => a false => x }
@@ -88,17 +91,17 @@ const CLOSED_KERNELS: [(&str, Flavor); 2] = [
                 Success(_) => match gpuFilter(xs, keep) {
                     Success(_) => match gpuZipWith(xs, xs, choose) {
                         Success(_) => match gpuScan(xs, 0.0, choose) {
-                            Success(_) => gpuFold(xs, 0.0, choose)
-                            Error { message } => Error { message: message }
+                            Success(_) => toString(gpuFold(xs, 0.0, choose))
+                            Error { message: error } => toString(error)
                         }
-                        Error { message } => Error { message: message }
+                        Error { message: error } => toString(error)
                     }
-                    Error { message } => Error { message: message }
+                    Error { message: error } => toString(error)
                 }
-                Error { message } => Error { message: message }
+                Error { message: error } => toString(error)
             }
         }
-        Error { message } => Error { message: message }
+        Error { message: message } => message
     }
 }
 ",
@@ -106,6 +109,8 @@ const CLOSED_KERNELS: [(&str, Flavor); 2] = [
     ),
     (
         r"main () =
+    handle GpuBackend
+        fail fault => fault.message
     enabled = true
     keep = \x => enabled
     choose = \(a, x) => match enabled
@@ -120,12 +125,12 @@ const CLOSED_KERNELS: [(&str, Flavor); 2] = [
             Success _ => match gpuFilter xs keep
                 Success _ => match gpuZipWith (xs, xs, choose)
                     Success _ => match gpuScan (xs, 0.0, choose)
-                        Success _ => gpuFold (xs, 0.0, choose)
-                        Error message => Error(message = message)
-                    Error message => Error(message = message)
-                Error message => Error(message = message)
-            Error message => Error(message = message)
-        Error message => Error(message = message)
+                        Success _ => toString (gpuFold (xs, 0.0, choose))
+                        Error error => toString error
+                    Error error => toString error
+                Error error => toString error
+            Error error => toString error
+        Error message => message
 ",
         Flavor::Ml,
     ),
@@ -156,27 +161,42 @@ fn extraction_floors_require_definitions_and_both_fixture_flavors() {
 fn extracted_kernel_debug_scopes_keep_uniforms_and_source_parameters() -> Result<(), String> {
     for (source, flavor) in [
         (
-            r"fn main() = {
+            r"fn run() = {
     let n = 2
     match toGpu([40]) {
-        Success { value } => gpuMap(value, fn(x) => {
+        Success { value } => match gpuMap(value, fn(x) => {
             let sum = wrapAdd(x, n)
             sum
-        })
-        Error { message } => Error { message: message }
+        }) {
+            Success { value: _ } => 0
+            Error { message: _ } => 0
+        }
+        Error { message: _ } => 0
     }
+}
+fn main() = {
+    handle GpuBackend {
+        fail _ => 0
+    }
+    run()
 }
 ",
             Flavor::Default,
         ),
         (
-            r"main () =
+            r"run () =
     n = 2
     match toGpu [40]
-        Success xs => gpuMap xs (\x =>
-            sum = wrapAdd x n
-            sum)
-        Error message => Error(message = message)
+        Success xs => match gpuMap xs (\x =>
+                sum = wrapAdd x n
+                sum)
+            Success _ => 0
+            Error _ => 0
+        Error _ => 0
+main () =
+    handle GpuBackend
+        fail _ => 0
+    run ()
 ",
             Flavor::Ml,
         ),
@@ -218,8 +238,13 @@ fn kernel_debug_ir(
         _ => "",
     };
     let wrapped = match flavor {
-        Flavor::Default => format!("fn main() = {{\n{setup}{body}\n}}"),
-        Flavor::Ml => format!("main () =\n{}", indent(&format!("{setup}{body}"), 4)),
+        Flavor::Default => format!(
+            "fn main() = {{\n    handle GpuBackend {{\n        fail _ => 0\n    }}\n{setup}{body}\n}}"
+        ),
+        Flavor::Ml => format!(
+            "main () =\n    handle GpuBackend\n        fail _ => 0\n{}",
+            indent(&format!("{setup}{body}"), 4)
+        ),
         Flavor::Python | Flavor::TypeScript | Flavor::Dart => {
             return Err("GPU debug fixture requires Default or ML".to_owned());
         }
@@ -237,18 +262,26 @@ fn indent(source: &str, spaces: usize) -> String {
 }
 
 fn with_uploads(source: &str, flavor: Flavor, inputs: &[(&str, &str)]) -> String {
-    inputs.iter().rev().fold(source.to_owned(), |body, (name, values)| {
-        match flavor {
-            Flavor::Default => format!(
-                "match toGpu([{values}]) {{\n    Success {{ value }} => {{\n        let {name} = value\n{}\n    }}\n    Error {{ message }} => Error {{ message: message }}\n}}",
-                indent(&body, 8)
-            ),
-            Flavor::Ml => format!(
-                "match toGpu [{values}]\n    Success {name} =>\n{}\n    Error message => Error(message = message)",
-                indent(&body, 8)
-            ),
-            Flavor::Python | Flavor::TypeScript | Flavor::Dart => body,
-        }
+    if inputs.is_empty() {
+        return source.to_owned();
+    }
+    let leaf = match flavor {
+        Flavor::Default => format!(
+            "match {source} {{\n    Success {{ value: _ }} => 0\n    Error {{ message: _ }} => 0\n}}"
+        ),
+        Flavor::Ml => format!("match {source}\n    Success _ => 0\n    Error _ => 0"),
+        Flavor::Python | Flavor::TypeScript | Flavor::Dart => source.to_owned(),
+    };
+    inputs.iter().rev().fold(leaf, |body, (name, values)| match flavor {
+        Flavor::Default => format!(
+            "match toGpu([{values}]) {{\n    Success {{ value }} => {{\n        let {name} = value\n{}\n    }}\n    Error {{ message: _ }} => 0\n}}",
+            indent(&body, 8)
+        ),
+        Flavor::Ml => format!(
+            "match toGpu [{values}]\n    Success {name} =>\n{}\n    Error _ => 0",
+            indent(&body, 8)
+        ),
+        Flavor::Python | Flavor::TypeScript | Flavor::Dart => body,
     })
 }
 
@@ -335,10 +368,17 @@ fn buffer_ir(default: &str, ml: &str, inputs: &[(&str, &str)]) -> Result<Vec<Str
         .into_iter()
         .map(|(expression, flavor)| {
             let body = with_uploads(expression, flavor, inputs);
-            let source = match flavor {
-                Flavor::Default => format!("fn main() = {{\n{body}\n}}"),
-                Flavor::Ml => format!("main () =\n{}", indent(&body, 4)),
-                Flavor::Python | Flavor::TypeScript | Flavor::Dart => {
+            let source = match (flavor, inputs.is_empty()) {
+                (Flavor::Default, true) => format!("fn main() = {{\n{body}\n}}"),
+                (Flavor::Ml, true) => format!("main () =\n{}", indent(&body, 4)),
+                (Flavor::Default, false) => format!(
+                    "fn main() = {{\n    handle GpuBackend {{\n        fail _ => 0\n    }}\n{body}\n}}"
+                ),
+                (Flavor::Ml, false) => format!(
+                    "main () =\n    handle GpuBackend\n        fail _ => 0\n{}",
+                    indent(&body, 4)
+                ),
+                (Flavor::Python | Flavor::TypeScript | Flavor::Dart, _) => {
                     return Err("GPU buffer fixture requires Default or ML".to_owned());
                 }
             };

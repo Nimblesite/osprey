@@ -15,3 +15,4 @@ Package registry, evidence and GitHub automation.
 - [Osprey GitHub Action](0033-OspreyGitHubAction.md)
 - [Python-Flavor Package Ports](0043-PythonFlavorPorts.md)
 - [Performance Gate](PerformanceGate.md)
+- [Issue Graph](IssueGraph.md)

@@ -8,7 +8,7 @@ Osprey is uncompromising: **safe, elegant and fast**, with no trade between them
 
 Write the logic once and the compiler checks all of it. Handlers decide where it runs: SwiftUI or WinUI, CPU or GPU, the real disk or a test.
 
-Osprey is actively evolving. Try it on your own projects and check it against your workload before you rely on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.
 
 ## Write the logic once; the edge picks the disk
 
@@ -21,7 +21,7 @@ effect Log { info: fn(string) -> Unit }
 // Deep in the app: no disk or logger is passed in.
 fn writeLock(lock) = match perform Files.write("osprey.lock", lock) {
     Success _ => "installed"
-    Error { message } => "rolled back: ${message}"
+    Error { message: message } => "rolled back: ${message}"
 }
 fn install(name) = {
     perform Log.info("resolving ${name}")

@@ -3,10 +3,7 @@
 fn scale(x) = x * 1.5
 fn divide(left, right) = left / right
 let badScale = scale("text")
-let badDivision = {
-    handle Arith { divideByZero _ _ => 0.0 }
-    divide(true, "text")
-}
+let badDivision = try divide(true, "text") ?: 0.0
 
 let absolute = abs
 let badAbsolute = absolute("text")

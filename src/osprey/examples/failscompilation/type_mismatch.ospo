@@ -17,12 +17,16 @@ fn refuse(n) -> Result<int, Refusal> = if n < 0 { Error { message: n } } else { 
 fn legacy(n) -> Result<int, Error> = checkedAdd(n, n)
 fn decode(r: Result<int, Refusal>) -> string = match r {
     Success { value } => toString(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 // A list read fails with the built-in `IndexOutOfBounds` record: it is not
 // a string, and a program cannot declare its own. [BUILTIN-LIST-GET]
 fn firstOr(xs: List<int>) -> string = match xs[0] {
     Success { value } => toString(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 type IndexOutOfBounds = { at: string }
+
+// [ERR-DEADLINE] A deadline budget is an integer in milliseconds.
+let fiber = spawn(deadline: "10") 7
+print(await(fiber) ?: 0)

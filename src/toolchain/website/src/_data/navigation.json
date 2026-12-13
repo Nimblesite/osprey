@@ -2,24 +2,28 @@
   "main": [
     {
       "text": "Docs",
+      "icon": "book-open",
       "url": "/docs/"
     },
     {
       "text": "Playground",
+      "icon": "play",
       "url": "/playground/"
     },
     {
       "text": "Blog",
+      "icon": "newspaper",
       "url": "/blog/"
     },
     {
       "text": "GitHub",
+      "icon": "github",
       "url": "https://github.com/Nimblesite/osprey",
       "external": true
     },
     {
       "text": "Discord",
-      "url": "https://discord.gg/EGk3XhcGyy",
+      "url": "https://discord.gg/VvFk7kuBNE",
       "external": true,
       "cta": true
     }
@@ -27,6 +31,7 @@
   "docs": [
     {
       "title": "Start",
+      "icon": "rocket",
       "items": [
         {
           "text": "Documentation home",
@@ -52,6 +57,7 @@
     },
     {
       "title": "Flavors",
+      "icon": "layers",
       "items": [
         {
           "text": "Flavors",
@@ -65,6 +71,7 @@
     },
     {
       "title": "Build applications",
+      "icon": "box",
       "items": [
         {
           "text": "What runs on Osprey",
@@ -82,10 +89,23 @@
     },
     {
       "title": "Language",
+      "icon": "code-xml",
       "items": [
         {
-          "text": "Algebraic effects",
+          "text": "Error handling",
+          "url": "/docs/error-handling/"
+        },
+        {
+          "text": "Memory and memory safety",
+          "url": "/docs/memory/"
+        },
+        {
+          "text": "Effects and handlers",
           "url": "/docs/effects/"
+        },
+        {
+          "text": "Resumptions",
+          "url": "/docs/resumptions/"
         },
         {
           "text": "Reactive signals",
@@ -93,7 +113,8 @@
         },
         {
           "text": "Specification",
-          "url": "/spec/language/"
+          "url": "/spec/language/",
+          "also": ["/spec/"]
         },
         {
           "text": "Feature status",
@@ -103,6 +124,7 @@
     },
     {
       "title": "Profiling",
+      "icon": "chart-no-axes-combined",
       "items": [
         {
           "text": "CPU profiler and leaks",
@@ -112,6 +134,7 @@
     },
     {
       "title": "Test and ship",
+      "icon": "flask-conical",
       "items": [
         {
           "text": "Testing",
@@ -129,6 +152,7 @@
     },
     {
       "title": "Proofs",
+      "icon": "shield-check",
       "items": [
         {
           "text": "Formal verification",
@@ -146,11 +170,16 @@
     },
     {
       "title": "Reference",
+      "icon": "book-text",
       "items": [
         {
           "text": "API reference",
           "url": "/docs/stdlib/",
           "also": ["/docs/functions/", "/docs/types/", "/docs/operators/", "/docs/keywords/"]
+        },
+        {
+          "text": "Grammar",
+          "url": "/docs/grammar/"
         },
         {
           "text": "Benchmarks",
@@ -159,6 +188,10 @@
         {
           "text": "Releases",
           "url": "/docs/releases/"
+        },
+        {
+          "text": "Issue graph",
+          "url": "/docs/issue-graph/"
         },
         {
           "text": "Contributing",
@@ -209,7 +242,15 @@
           "url": "/docs/proofs/"
         },
         {
-          "text": "Algebraic Effects",
+          "text": "Error handling",
+          "url": "/docs/error-handling/"
+        },
+        {
+          "text": "Memory and memory safety",
+          "url": "/docs/memory/"
+        },
+        {
+          "text": "Effects and handlers",
           "url": "/docs/effects/"
         },
         {
@@ -264,7 +305,7 @@
         },
         {
           "text": "Discord",
-          "url": "https://discord.gg/EGk3XhcGyy"
+          "url": "https://discord.gg/VvFk7kuBNE"
         },
         {
           "text": "GitHub",

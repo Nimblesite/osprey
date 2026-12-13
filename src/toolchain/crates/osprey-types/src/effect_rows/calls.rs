@@ -5,6 +5,12 @@ use super::{
     NamedArgument, Requirement, Summary, Value,
 };
 
+fn missing_eager_c_callback(name: &str, argument_count: usize) -> bool {
+    eager_callback_slots(name)
+        .iter()
+        .any(|&slot| argument_count <= slot && crate::builtins::is_c_callback_slot(name, slot))
+}
+
 #[derive(Clone, Copy)]
 struct SourceCall<'a> {
     function: &'a Expr,
@@ -81,7 +87,7 @@ impl Analyzer<'_> {
         crate::methods::parts(expression).is_none()
             && (expression_name(function) != Some("Channel") || env.shadowed.contains("Channel"))
             && self.builtin_callee(function, scope, env).is_none()
-            && !self.foreign_callee(function, scope, env)
+            && self.foreign_totality(function, scope, env).is_none()
             && self.known_callee_source(function, scope, env)
     }
 
@@ -198,8 +204,18 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &CallableEnv,
     ) -> Summary {
+        let builtin = self.builtin_callee(function, scope, env);
+        if builtin.is_some_and(|name| {
+            missing_eager_c_callback(name, arguments.iter().count() + named_arguments.len())
+        }) {
+            // An invalid registrar call has no callback to invoke. Its
+            // arguments' own effects are still checked by call_children.
+            return Summary::default();
+        }
+
         let mut out = Summary::default();
-        if self.foreign_callee(function, scope, env) {
+        if let Some(terminates) = self.foreign_totality(function, scope, env) {
+            out.diverges = !terminates;
             out.union(self.foreign_argument_effects(
                 function,
                 arguments,
@@ -223,7 +239,7 @@ impl Analyzer<'_> {
             // it to the actual operand before the residual program is checked.
             out.unresolved_dynamic_call = true;
         }
-        if let Some(name) = self.builtin_callee(function, scope, env) {
+        if let Some(name) = builtin {
             if matches!(
                 name,
                 "signalDependencies" | "signalSnapshot" | "signalRefresh"
@@ -243,7 +259,14 @@ impl Analyzer<'_> {
                     super::reports::report(self.instances, query),
                 ));
             }
-            for operation in crate::arithmetic::total_builtin_operations(name, arguments) {
+            let width = arguments.first().and_then(|argument| {
+                self.instances
+                    .expression_types
+                    .borrow()
+                    .get(&expression_site(argument))
+                    .and_then(crate::numeric::Numeric::of_type)
+            });
+            for operation in crate::arithmetic::total_builtin_operations(name, arguments, width) {
                 let _ = out.required.remove(&Requirement::new(
                     osprey_ast::ARITH_EFFECT,
                     operation,
@@ -257,13 +280,7 @@ impl Analyzer<'_> {
             {
                 out.union(iterator.deferred);
             }
-            // Stage legality permits host arithmetic but cannot discharge it.
-            // GPU callbacks execute here like other eager callbacks. [ARITH-EFFECT-DISCHARGE]
-            for index in eager_callback_slots(name)
-                .iter()
-                .copied()
-                .chain(gpu_kernel_slot(name))
-            {
+            for index in eager_callback_slots(name).iter().copied() {
                 if let Some(argument) = arguments.get(index).or_else(|| {
                     matches!(name, "signalSnapshot" | "signalRefresh")
                         .then(|| super::names::named_value(named_arguments, "work"))
@@ -273,6 +290,27 @@ impl Analyzer<'_> {
                     let callback_arguments =
                         self.eager_callback_arguments(name, arguments, scope, env);
                     out.union(self.invoke_with_values(callback, &callback_arguments));
+                }
+            }
+            // [ERR-MODEL-GAPS-GPU] / [GPU-KERNEL-FAILURE]: the five GPU combinators
+            // handle their kernel's `Arith` row (returning `Result<_, ArithFault>`)
+            // and require `GpuBackend.fail` for backend/allocation/dispatch/readback errors.
+            if let Some(slot) = gpu_kernel_slot(name) {
+                let _ = out.required.insert(Requirement::new(
+                    crate::names::GPU_BACKEND,
+                    crate::names::GPU_BACKEND_FAIL,
+                    Vec::new(),
+                ));
+                if let Some(argument) = arguments.get(slot)
+                    && let Some(callback) = self.callable(argument, scope, env)
+                {
+                    let callback_arguments =
+                        self.eager_callback_arguments(name, arguments, scope, env);
+                    let mut kernel = self.invoke_with_values(callback, &callback_arguments);
+                    kernel
+                        .required
+                        .retain(|requirement| requirement.effect != osprey_ast::ARITH_EFFECT);
+                    out.union(kernel);
                 }
             }
         }

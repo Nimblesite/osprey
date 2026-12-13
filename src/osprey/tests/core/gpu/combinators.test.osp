@@ -1,4 +1,4 @@
-// withBuffer, gpuSatisfies, withIndices, iotaError and exactArithmetic are the testing prelude's [TESTING-ARITH-POLICY] GPU helpers: naming one attaches the one shared copy, so this file declares none of its own.
+// withBuffer, gpuSatisfies, withIndices and iotaError are the testing prelude's [TESTING-ARITH-POLICY] GPU helpers: naming one attaches the one shared copy, so this file declares none of its own.
 // GPU combinator algebra: how gpuMap, gpuFilter, gpuScan, gpuZipWith and gpuFold behave alone, at their degenerate edges, and composed into deep chains — the empty and one-element buffer, ragged truncation to the shorter operand, order-preserving compaction, the inclusive-prefix seed, the initial value a fold returns with nothing to reduce, and the left-to-right traversal the host backend documents ([GPU-MAP], [GPU-FOLD], [GPU-ZIPWITH], [GPU-IOTA], [GPU-GET], [GPU-SCAN], [GPU-FILTER], [GPU-BUFFER-FUSE], [GPU-CONVERT], [GPU-BACKEND-HOST], [GPU-DEVICE] — docs/specs/runtime/0034-GPUComputation.md).
 /// The zero-length buffers every combinator is pushed through; the annotation supplies the element type an empty literal cannot.
 fn emptyInts() -> Result<GpuBuffer<int>, string> = toGpu([])
@@ -47,7 +47,7 @@ fn mixAdd(i, x) = toFloat(i) + x
 /// oobMessage renders a gpuGet outcome as text so the Error [GPU-GET] returns is visible in an assertion instead of being swallowed by a `?:` default.
 fn oobMessage(buf, i) = match gpuGet(buf, i) {
     Success { value } => "value ${value}"
-    Error { message } => message
+    Error { message: message } => message
 }
 /// rendersAs is one gpuGet outcome as text, so an element's own type stays visible.
 fn rendersAs(b, index, text) = oobMessage(b, index) == text
@@ -327,14 +327,21 @@ fn getWith(indices3) = {
 fn deviceCase() = checkAll("device", [
         gpuDevice() == "host", length(gpuDevice()) == 4, gpuDevice() != "cuda:0"
 ])
-exactTests([
-    { name: "every combinator over an empty buffer stays empty", work: emptyShapeCase }, { name: "gpuFold over an empty buffer is the initial value", work: emptyFoldCase },
-    { name: "every combinator handles a one-element buffer", work: singletonCase }, { name: "gpuZipWith truncates to the shorter operand in both orders", work: raggedCase },
-    { name: "gpuZipWith produces the kernel's element type", work: zipTypeCase }, { name: "gpuFilter keeps all, none, or alternates in source order", work: filterKeepCase },
-    { name: "gpuFilter predicates compose comparisons and boolean operators", work: filterPredicateCase }, { name: "gpuScan is an inclusive prefix element by element", work: scanPrefixCase },
-    { name: "gpuScan seeds element zero with the initial value", work: scanSeedCase }, { name: "non-commutative combines pin the traversal order", work: orderCase },
-    { name: "five-stage and longer chains stay exact", work: deepChainCase }, { name: "shape-changing combinators compose", work: mixedChainCase },
-    { name: "kernels move elements between all three scalar types", work: typeChangeCase }, { name: "an iterator pipeline fuses into a buffer with no list", work: fusionSourceCase },
-    { name: "a fused buffer feeds every combinator", work: fusionStageCase }, { name: "gpuIota builds the index buffer", work: iotaCase },
-    { name: "gpuGet reads typed elements and errors out of bounds", work: getCase }, { name: "gpuDevice names the active backend", work: deviceCase }
-])
+testGpu("every combinator over an empty buffer stays empty", emptyShapeCase)
+testGpu("gpuFold over an empty buffer is the initial value", emptyFoldCase)
+testGpu("every combinator handles a one-element buffer", singletonCase)
+testGpu("gpuZipWith truncates to the shorter operand in both orders", raggedCase)
+testGpu("gpuZipWith produces the kernel's element type", zipTypeCase)
+testGpu("gpuFilter keeps all, none, or alternates in source order", filterKeepCase)
+testGpu("gpuFilter predicates compose comparisons and boolean operators", filterPredicateCase)
+testGpu("gpuScan is an inclusive prefix element by element", scanPrefixCase)
+testGpu("gpuScan seeds element zero with the initial value", scanSeedCase)
+testGpu("non-commutative combines pin the traversal order", orderCase)
+testGpu("five-stage and longer chains stay exact", deepChainCase)
+testGpu("shape-changing combinators compose", mixedChainCase)
+testGpu("kernels move elements between all three scalar types", typeChangeCase)
+testGpu("an iterator pipeline fuses into a buffer with no list", fusionSourceCase)
+testGpu("a fused buffer feeds every combinator", fusionStageCase)
+testGpu("gpuIota builds the index buffer", iotaCase)
+testGpu("gpuGet reads typed elements and errors out of bounds", getCase)
+testGpu("gpuDevice names the active backend", deviceCase)

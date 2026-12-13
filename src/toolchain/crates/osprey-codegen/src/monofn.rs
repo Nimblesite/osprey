@@ -49,6 +49,7 @@ pub(crate) fn instantiable(cg: &Codegen, name: &str) -> bool {
 pub(crate) struct Instantiation {
     symbol: String,
     sig: FnSig,
+    abort_abi: crate::effects::FnAbortAbi,
 }
 
 /// Whether `body` references `name` — direct self-recursion, which inlining
@@ -82,7 +83,11 @@ pub(crate) fn specialize(
     // call of `name` selects its own instantiation ([TYPE-GENERICS-APPLY]).
     let values = cg.with_caller_types(|cg| {
         args.iter()
-            .map(|a| gen_expr(cg, a))
+            .map(|a| {
+                let v = gen_expr(cg, a)?;
+                crate::arc::share_cell_argument_for(cg, Some(name), a, &v);
+                Ok(v)
+            })
             .collect::<Result<Vec<_>>>()
     })?;
     specialize_values(cg, name, parameters, body, values)
@@ -168,7 +173,15 @@ fn emit(
     let ret = return_slot(cg, name)?;
     let params: Vec<ParamSig> = values.iter().map(param_of).collect();
     let owners: Vec<Option<String>> = values.iter().map(|v| v.osp_ty.clone()).collect();
-    emit_at(cg, name, key, parameters, body, (&params, ret, &owners))
+    emit_at(
+        cg,
+        name,
+        key,
+        parameters,
+        body,
+        (&params, ret, &owners),
+        false,
+    )
 }
 
 /// One instantiation's lowered ABI: the parameter slots, the return slot paired
@@ -192,8 +205,11 @@ fn emit_at(
     parameters: &[Parameter],
     body: &Expr,
     slots: Abi<'_>,
+    is_callback: bool,
 ) -> Result<Instantiation> {
     let (params, ret, owners) = slots;
+    let abort_abi = crate::effects::monofn_abort_abi(cg, name, is_callback);
+    let spelling = crate::llty::ret_spelling(ret.0, ret.1);
     let target = Instantiation {
         symbol: format!("{name}{MONO_INFIX}{}", cg.next_monofn_id()),
         sig: (
@@ -204,9 +220,11 @@ fn emit_at(
             ret.2.clone(),
             Some(ret.3.clone()),
         ),
+        abort_abi,
     };
     drop(cg.monofns.insert(key, target.clone()));
     let saved = cg.enter_nested_fn();
+    cg.abort.set_abi(abort_abi, Some(spelling.clone()));
     let position = cg.fn_defs.get(name).and_then(|(_, _, position)| *position);
     // The body is its own caller: a call written inside it, the self-call
     // included, takes its argument types from this instantiation, not from
@@ -234,7 +252,6 @@ fn emit_at(
         })
     });
     cg.application_caller = selecting_caller;
-    let spelling = crate::llty::ret_spelling(ret.0, ret.1);
     // Restore the enclosing function BEFORE propagating, so a failed body never
     // leaves the host's emission state clobbered ([`crate::gpu_kernel`] does
     // the same).
@@ -284,7 +301,15 @@ pub(crate) fn specialize_callback(
         return_owner(cg, ret_type),
         ret_type.clone(),
     );
-    let target = emit_at(cg, name, key, &parameters, &body, (&params, ret, &owners))?;
+    let target = emit_at(
+        cg,
+        name,
+        key,
+        &parameters,
+        &body,
+        (&params, ret, &owners),
+        true,
+    )?;
     Ok(Some(target.symbol))
 }
 
@@ -385,7 +410,11 @@ fn lower_body(
     // and the read after the `handle` sees the initial value
     // ([EFFECTS-HANDLER-STATE]).
     cg.cell_vars = crate::effects::captured_mut_vars(body);
-    let _self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, plist);
+    let self_tco = crate::tco::begin_self_tco(cg, name, parameters, body, param_sig, plist);
+    if self_tco.is_none() && crate::effects::fn_needs_deadline_poll(cg, name) {
+        crate::effects::emit_deadline_poll(cg);
+    }
+    cg.tail.position = true;
     let result = crate::closure::lower_fn_body(cg, body, Some(sig));
     cg.tail = crate::tco::TailState::default();
     result
@@ -417,7 +446,7 @@ fn own_parameters(cg: &mut Codegen, name: &str, parameters: &[Parameter]) {
 /// Call one instantiation with the argument values the call site lowered.
 fn call(cg: &mut Codegen, target: &Instantiation, args: Vec<Value>) -> Result<Value> {
     crate::arc::give_arguments(cg, &target.symbol, &args);
-    crate::closure::call_symbol(cg, &target.symbol, &target.sig, &[], args)
+    crate::closure::call_symbol_abi(cg, &target.symbol, &target.sig, &[], args, target.abort_abi)
 }
 
 #[cfg(test)]
@@ -440,7 +469,7 @@ mod tests {
     fn expansion_budget_preserves_stateful_handle_parameter_metadata() {
         let helpers = crate::genfn::tests::fanout_helpers();
         let source = format!(
-            "fn leaf(x) = x\n{helpers}fn greet() = \"done\"\nfn waitIt(f) = await(f)\nfn takeIt(ch) = recv(ch)\nlet warm = l8(\"z\")\nmatch Channel(1) {{\n  Success {{ value: ch }} => {{\n    send(ch, \"message\")\n    print(\"${{warm}}${{waitIt(spawn greet())}}${{takeIt(ch)}}\")\n  }}\n  Error {{ message }} => print(message)\n}}\n"
+            "fn leaf(x) = x\n{helpers}fn greet() = \"done\"\nfn waitIt(f) = await(f)\nfn takeIt(ch) = recv(ch)\nlet warm = l8(\"z\")\nmatch Channel(1) {{\n  Success {{ value: ch }} => {{\n    send(ch, \"message\")\n    print(\"${{warm}}${{waitIt(spawn greet())}}${{takeIt(ch)}}\")\n  }}\n  Error {{ message: message }} => print(message)\n}}\n"
         );
         let parsed = osprey_syntax::parse_program_for_path("fiber-fanout.osp", &source);
         assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);

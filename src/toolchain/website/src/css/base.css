@@ -3,7 +3,6 @@
    dependency); entrance motion is additive only.
    ============================================================================ */
 html {
-  scroll-behavior: smooth;
   scroll-padding-top: calc(var(--header-height) + var(--space-4));
   -webkit-text-size-adjust: 100%;
 }
@@ -115,7 +114,6 @@ pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
   transition: transform var(--transition-fast), background var(--transition-fast),
     box-shadow var(--transition-fast), border-color var(--transition-fast);
 }
-.btn:hover { transform: translateY(-1px); }
 .btn-lg { padding: 0.95rem 1.6rem; font-size: 1rem; }
 
 .btn-primary {
@@ -149,13 +147,9 @@ pre code { background: none; padding: 0; font-size: inherit; color: inherit; }
 }
 ::-webkit-scrollbar-thumb:hover { background: var(--outline-variant); }
 
-/* ---- Entrance motion (additive — content is visible without JS) ---- */
 @media (prefers-reduced-motion: no-preference) {
-  .animate-on-scroll {
-    animation: fade-up 0.7s cubic-bezier(0.34, 1.56, 0.64, 1) both;
-  }
-  @keyframes fade-up {
-    from { opacity: 0; transform: translateY(16px); }
-    to { opacity: 1; transform: none; }
-  }
+  html { scroll-behavior: smooth; }
+  @view-transition { navigation: auto; }
+  ::view-transition-group(root) { animation-duration: 150ms; }
+  @media (hover: hover) { .btn:hover { transform: translateY(-1px); } }
 }

@@ -1,7 +1,7 @@
 ---
 layout: page.njk
 title: "Effect Handlers You Can Call"
-excerpt: "Osprey handlers are now ordinary values, operations declare whether they can be abandoned, and integer overflow is an effect the compiler makes you handle."
+excerpt: "Osprey handlers are now ordinary values, operations declare whether they can be abandoned, and integer overflow is a sealed effect the compiler makes you catch."
 description: "What changed in Osprey's algebraic effects: callable handler values, rest-of-block handle, declared control operations, return clauses, arithmetic effects and compile-time handlers."
 tags: ["blog", "algebraic-effects", "handlers", "language-design", "koka", "ocaml"]
 author: "Christian Findlay"
@@ -13,7 +13,7 @@ imageAlt: "A glass function module between two interchangeable handler modules b
 
 An algebraic effect is a typed request for work: load a record, write a log line, ask the user a question. A handler answers the request. The code making the request doesn't know or care which handler that is.
 
-Osprey's handlers changed shape over the last month. A handler is now a value you call. `handle` covers the rest of its block. An operation's declaration decides whether its handler may abandon the work. Integer overflow is an effect. The website's test suite compiles every program below and checks that it prints the output shown, or fails with the error shown.
+Osprey's handlers changed shape over the last month. A handler is now a value you call. `handle` covers the rest of its block. An operation's declaration decides whether its handler may abandon the work. Integer overflow is a sealed effect. The website's test suite compiles every program below and checks that it prints the output shown, or fails with the error shown.
 
 ## A handler is a value
 
@@ -26,6 +26,8 @@ Osprey's handlers changed shape over the last month. A handler is now a value yo
 ```
 
 `handler` builds a value; creating it runs nothing. `disk(onSave)` installs storage around the whole call chain: `onSave` → `saveDraft` → `Drafts.save`. The program writes one draft. Neither intermediate function needs a storage parameter. A test can replace `writeFile(path, text)` in the handler with `Error { message: "offline" }` to exercise the same callback's retry path without writing a file.
+
+{% figure "/assets/images/blog/handlers-callable-drafts-playground.png", "Osprey Playground running a callable Drafts handler around saveDraft and printing Saved 8 bytes", "Building a Drafts handler as an ordinary value and calling it around saveDraft without threading storage parameters." %}
 
 The ML flavor spells the same program with layout and currying:
 
@@ -50,6 +52,8 @@ print(saveDraft())
 ```
 
 The checker follows requests through helpers, lambdas passed to higher-order functions and fibers. Editor hover, signature help and generated API docs list the operations a function's callers must provide, including ones requested deep inside its helpers.
+
+{% figure "/assets/images/blog/handlers-missing-handler-error.png", "Osprey Playground compile diagnostic rejecting unhandled Drafts.save at program entry", "Leaving Drafts.save unhandled stops the build immediately and names the missing handler and operation." %}
 
 ## `handle` covers the rest of the block
 
@@ -100,6 +104,8 @@ print(console(|| => tagged(transfer)))
 done
 ```
 
+{% figure "/assets/images/blog/handlers-compose-audit-playground.png", "Osprey Playground composing console and tagged Log handlers to prefix every line with [audit]", "An inner handler arm runs outside itself, forwarding [audit]-prefixed messages to the outer console handler." %}
+
 ## The declaration decides value or control
 
 An ordinary operation returns its arm's value to `perform`, and the caller carries on. An operation declared `control` hands its arm the rest of the computation. The arm can `resume` it once, or return an answer and abandon it:
@@ -129,7 +135,7 @@ Osprey used to infer the mode by searching an arm for `resume`, so a `resume` in
 effect Drafts { save: fn(string, string) -> Result<int, string> }
 fn saveDraft() = match perform Drafts.save("draft.txt", "Ship it.") {
     Success _ => "Saved"
-    Error { message } => "Retry: ${message}"
+    Error { message: error } => "Retry: ${error}"
 }
 
 let report = handler Drafts {
@@ -147,7 +153,7 @@ The `return` clause rewrites normal completion. A control arm that abandons the 
 
 ## Arithmetic is an effect
 
-Integer `+`, `-` and `*` can overflow. In Osprey that is neither a silent wraparound nor a crash: the operation requests `Arith.overflow`, and the compiler requires a handler for it.
+Integer `+`, `-` and `*` can overflow. In Osprey that is neither a silent wraparound nor a crash: the operation aborts the sealed `Arith` effect, and the compiler requires you to catch it.
 
 ```osprey
 fn area(w, h) = w * h
@@ -156,25 +162,24 @@ print(area(big, 4))
 ```
 
 ```text
-3:0: Nothing handles `Arith.overflow` at program entry. Put the code that performs it inside a handler for `Arith` with an arm for `overflow`. Each `Arith` arm returns the number to use when the arithmetic fails.
+3:0: Nothing handles `Arith.overflow` at program entry. Wrap the arithmetic in `try` (or `attempt(() => ...)`) and handle the `Result`.
 ```
 
-The handler chooses the policy for its region, including calls into helpers:
+`try` turns the abort into a `Result` for its whole region, including calls into helpers. Where wraparound or saturation is the intent, say so with `wrapMul` or `satMul`:
 
 ```osprey
 fn area(w, h) = w * h
-
-let wrapping = handler Arith { overflow _ _ _ wrapped => wrapped }
-let capped = handler Arith { overflow _ _ _ _ => 9223372036854775807 }
 let big = 4611686018427387904
-print("${wrapping(|| => area(big, 4))} / ${capped(|| => area(big, 4))}")
+print("${try area(big, 4)} / ${try area(3, 4)} / ${wrapMul(big, 4)} / ${satMul(big, 4)}")
 ```
 
 ```text
-0 / 9223372036854775807
+Error({ kind: Overflow }) / Success(12) / 0 / 9223372036854775807
 ```
 
-Constant expressions are folded at compile time, and division by a non-zero literal needs no handler. Code where wraparound is the intent, such as a hash, can call `wrapAdd`, `wrapSub` and `wrapMul` without a handler. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) covers division, remainders and floating point.
+{% figure "/assets/images/blog/handlers-control-confirm-arith-playground.png", "Osprey Playground showing control Confirm resume vs cancel alongside sealed Arith overflow caught by try, wrapMul, and satMul", "Declared control arms resume or cancel explicitly, while try catches sealed Arith overflow alongside wrapMul and satMul." %}
+
+`Arith` is sealed: no user handler may answer it with a substitute number, so a fault is either caught as a `Error` or chosen away up front. Constant expressions are folded at compile time, and division by a non-zero literal needs no `try`. The [arithmetic effects specification](/spec/0037-arithmeticeffects/) covers division, remainders and floating point.
 
 ## Interpret a handler at compile time
 
@@ -197,12 +202,14 @@ https://eu.example.com
 
 The LLVM IR for this program contains no handler-stack calls. Ordinary computation, such as the string concatenation, still runs. The compiler rejects a static handler for a `control` operation, or one whose arm calls a runtime builtin such as `print`.
 
+{% figure "/assets/images/blog/handlers-static-llvm-ir.png", "Side-by-side handle static Config source, emitted LLVM IR with zero handler-stack calls, and verified program output", "handle static resolves Config.region at compile time, emitting LLVM IR with no runtime handler lookup." %}
+
 At runtime, the compiler gives each effect operation a dense number, so finding the active handler for a `perform` is one array read.
 
 ## What isn't finished
 
-- A `once` continuation is deep and single-shot, and only the native target resumes it. WebAssembly, iOS and Android support value handlers, `handle static` and multi-shot `control many` regions, and reject a `once` `control` operation outside such a region before linking.
+- A resumable `control` handler (`once`, a single-shot continuation) runs on native targets only. WebAssembly, iOS and Android support regular handlers and `handle static`, and reject resumable `control` operations before linking.
 - Effect rows are not yet part of function types. The `!e` annotation is a closed-program prototype.
-- Multi-shot continuations have shipped since this post: `control many` runs on native and WebAssembly with identical output. Named handler instances, masking and finalizers followed.
+- Multi-shot continuations are deferred ([effects specification](/spec/0017-algebraiceffects/#multiplicity--multi-axis)). Masking and finalizers have landed; early-exit `control abort` and `try` for arithmetic faults are tracked in [the error-model plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/error-model.md).
 
 [The effects plan](https://github.com/Nimblesite/osprey/blob/main/docs/plans/algebraic-effects-and-structured-concurrency.md) tracks the evidence and the remaining work. To try handlers, start with the [effects guide](/docs/effects/) or the [playground](/playground/).

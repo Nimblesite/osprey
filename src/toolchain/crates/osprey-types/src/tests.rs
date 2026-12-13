@@ -10,33 +10,25 @@ use crate::testutil::{accepts, bad, bad_with, ok, rejects_with};
 use osprey_syntax::{parse_program_with_flavor, Flavor};
 
 #[test]
-fn replay_state_follows_both_local_callable_forms_to_the_captured_cell() {
-    let fixture = include_str!(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../../../osprey/examples/failscompilation/multi_many_indirect_mut.ospo"
-    ));
-    for source in [
-        fixture.to_owned(),
-        fixture.replace("let note = fn(t) => {", "fn note(t) = {"),
-    ] {
-        rejects_with(
-            Flavor::Default,
-            source,
-            "The handler arm for `Choice.pick` uses the mutable variable `log`, but a `many` arm cannot keep state between resumptions. Combine the results through the value `resume` returns.",
-        );
-    }
-}
-
-#[test]
 fn checks_arithmetic_and_let() {
     // A constant initializer folds at file scope; a fallible call runs
-    // inside the region that installs its policy ([ARITH-EFFECT-CONST]).
+    // inside `try` ([ARITH-EFFECT-CONST]).
     ok("fn inc(x) = x + 1\n\
         let base = 40 + 1\n\
         fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          let y = inc(base)\n\
+          let y = try inc(base) ?: 0\n\
         }\n");
+    // [ARITH-EFFECT-OPS]: `Arith` is sealed — direct handle, handler, perform,
+    // mask and `handle … as` forms are rejected.
+    for source in [
+        "fn main() = {\n  handle Arith { overflow f => 0 }\n  1 + 2\n}\n",
+        "let h = handler Arith { overflow f => 0 }\n",
+        "fn main() = perform Arith.overflow(ArithFault { kind: Overflow })\n",
+        "fn main() = mask Arith { 1 + 2 }\n",
+        "fn main() = {\n  handle Arith as cap { overflow f => 0 }\n  0\n}\n",
+    ] {
+        bad_with(source, "`Arith` is a sealed effect");
+    }
 }
 
 #[test]
@@ -154,9 +146,8 @@ fn float_helpers_accept_both_numeric_types() {
     }
     ok("fn divide(a, b) = a / b\n\
         fn main() = {\n\
-          handle Arith { divideByZero _ lhs => lhs }\n\
-          let a = divide(3, 1.5)\n\
-          let b = divide(2.5, 3)\n\
+          let a = try divide(3, 1.5) ?: 0.0\n\
+          let b = try divide(2.5, 3) ?: 0.0\n\
         }\n");
     ok("let value = (4.0 / 2.0) * 1.5\n");
 }
@@ -216,7 +207,7 @@ fn records_field_access_and_update() {
 fn result_pattern_binds_payload_type() {
     ok("fn unwrap(r: Result<int, string>) -> int = match r {\n\
           Success { value } => value\n\
-          Error { message } => 0\n\
+          Error { message: message } => 0\n\
         }\n");
 }
 
@@ -233,7 +224,7 @@ fn user_variant_shadowing_success_still_matches_real_results() {
         }\n\
         fn total(r: Result<int, string>) -> int = match r {\n\
           Success { value } => value\n\
-          Error { message } => 0\n\
+          Error { message: message } => 0\n\
         }\n");
 }
 
@@ -354,7 +345,7 @@ fn an_ordinary_success_arm_still_auto_wraps_a_plain_scrutinee() {
     // construction be matched without a real Result.
     ok("let label = match 5 {\n\
           Success { value } => toString(value)\n\
-          Error { message } => message\n\
+          Error { message: message } => message\n\
         }\n");
 }
 
@@ -374,8 +365,7 @@ fn higher_order_function_application() {
         "fn applyFn(value: int, func: (int) -> int) -> int = func(value)\n\
         fn double(x: int) -> int = x * 2\n\
         fn main() = {\n\
-          handle Arith { overflow _ _ _ wrapped => wrapped }\n\
-          let r = applyFn(value: 10, func: double)\n\
+          let r = try applyFn(value: 10, func: double) ?: 0\n\
         }\n",
     );
 }

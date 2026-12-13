@@ -109,6 +109,14 @@ impl Parser<'_> {
             };
         }
         while self.starts_atom() || self.at_negative_literal_arg() {
+            if self.at_named_deadline_arg() {
+                let arg = self.named_deadline_arg();
+                func = MlExpr::App {
+                    func: Box::new(func),
+                    arg: Box::new(arg),
+                };
+                continue;
+            }
             // `f (a, b)` — a parenthesised comma-list argument is the uncurried
             // saturated call: a single multi-argument `Call` ([FLAVOR-ML-CALL]).
             // A lone `f (a)` has no top-level comma and stays plain grouping.
@@ -155,6 +163,26 @@ impl Parser<'_> {
         }
     }
 
+    fn at_named_deadline_arg(&self) -> bool {
+        matches!(self.peek(), TokKind::LParen)
+            && matches!(self.peek_at(1), TokKind::Ident(word) if word == "deadline")
+            && matches!(self.peek_at(2), TokKind::Colon)
+    }
+
+    fn named_deadline_arg(&mut self) -> MlExpr {
+        self.advance(); // `(`
+        self.advance(); // `deadline`
+        self.advance(); // `:`
+        let value = self.expr(0);
+        if !self.eat(&TokKind::RParen) {
+            self.error(crate::missing(")", " after the deadline budget"));
+        }
+        MlExpr::NamedArg {
+            name: String::from("deadline"),
+            value: Box::new(value),
+        }
+    }
+
     /// `( e ( , e )* )` — the parenthesised comma-list arguments of an uncurried
     /// saturated call, lowered to a single multi-argument `Call` ([FLAVOR-ML-CALL]).
     pub(in crate::ml) fn uncurried_args(&mut self) -> Vec<MlExpr> {
@@ -162,7 +190,18 @@ impl Parser<'_> {
         let mut args = Vec::new();
         if !matches!(self.peek(), TokKind::RParen) {
             loop {
-                args.push(self.expr(0));
+                if matches!(self.peek(), TokKind::Ident(word) if word == "deadline")
+                    && matches!(self.peek_at(1), TokKind::Colon)
+                {
+                    self.advance();
+                    self.advance();
+                    args.push(MlExpr::NamedArg {
+                        name: String::from("deadline"),
+                        value: Box::new(self.expr(0)),
+                    });
+                } else {
+                    args.push(self.expr(0));
+                }
                 if !self.more_in_list(&TokKind::RParen) {
                     break;
                 }
@@ -293,12 +332,12 @@ impl Parser<'_> {
             }
             TokKind::KwMatch => self.match_expr(),
             TokKind::KwIf => self.if_expr(),
-            TokKind::KwSpawn => self.spawn_expr(),
+            TokKind::KwSpawn | TokKind::KwSpawnDaemon => self.spawn_expr(),
+            TokKind::KwTry => self.try_expr(),
             TokKind::KwPerform => self.perform_expr(),
             TokKind::KwHandler => self.handler_value_expr(),
             TokKind::KwResume => self.resume_expr(),
             TokKind::KwMask => self.mask_expr(),
-            TokKind::KwInstance => self.instance_expr(),
             TokKind::KwAwait => self.await_expr(),
             TokKind::KwYield => self.yield_expr(),
             TokKind::KwSend => self.send_expr(),

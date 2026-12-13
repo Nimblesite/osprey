@@ -4,6 +4,7 @@
 #ifndef OSPREY_EFFECTS_RUNTIME_H
 #define OSPREY_EFFECTS_RUNTIME_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 // Every (effect instantiation, operation) pair a program can perform is
@@ -18,9 +19,26 @@
 // pointer.
 typedef struct HandlerSnapshot HandlerSnapshot;
 
+#ifndef __wasm__
+typedef struct {
+    const void *owner;
+    const void *previous;
+} OspEffectTurn;
+typedef int64_t (*OspTurnBudget)(void);
+
+const void *osp_effect_turn_current(void);
+const void *osp_effect_turn_swap(const void *owner);
+int osp_effect_turn_enter(OspEffectTurn *turn, OspTurnBudget remaining);
+void osp_effect_turn_leave(OspEffectTurn *turn);
+int __osprey_handler_turn_enter(OspTurnBudget remaining);
+int __osprey_coro_mail_turn_enter(void *mail, OspTurnBudget remaining);
+#endif
+
 size_t __osprey_handler_try_snapshot(HandlerSnapshot **out);
 HandlerSnapshot *__osprey_handler_snapshot(void);
+void __osprey_handler_snapshot_free(HandlerSnapshot *snap);
 void __osprey_handler_restore(HandlerSnapshot *snap);
+int64_t __osprey_handler_run_snapshot(HandlerSnapshot *snap, int64_t (*body)(void *), void *env);
 
 // All entries installed by one activation share its starting depth. Suspending
 // an arm removes that activation and intervening scopes until its call returns.
@@ -28,6 +46,7 @@ void __osprey_handler_restore(HandlerSnapshot *snap);
 typedef struct HandlerScope HandlerScope;
 int __osprey_handler_depth(void);
 int __osprey_handler_push_scoped(int operation_id, void *handler_func_ptr, void *env, int base);
+int __osprey_handler_pop(void);
 HandlerScope *__osprey_handler_suspend_scope(int operation_id);
 void __osprey_handler_restore_scope(HandlerScope *scope);
 
@@ -47,6 +66,7 @@ typedef void (*OspFinalizer)(void *env);
 void __osprey_finalizer_push(OspFinalizer run, void *env);
 void __osprey_finalizer_finish(void);
 void __osprey_finalizer_unwind(void);
+void __osprey_coro_set_abort_ctx(void *coro, void *ctx);
 
 // Stack-resident owner frames mirror codegen's null-initialized ARC slots.
 // Abandonment runs user finalizers before releasing the remaining owners.

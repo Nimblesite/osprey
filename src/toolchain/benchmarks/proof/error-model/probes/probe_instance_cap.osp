@@ -1,0 +1,15 @@
+// Live probe for [EFFECTS-INSTANCE] lexical capabilities: 0.39.0 could not pass a capability to a
+// helper (`cap is not a capability: its type is t3`). `handle E as cap` binds one, a parameter
+// typed `instance E` receives it, and each perform reaches its own handler.
+// [PROBE-EXPECT] run: caughtA(lib:1) | caughtB(lib:2)
+effect Fail {
+    raise: fn(string) -> string
+}
+
+fn libWork(cap: instance Fail, x) = perform cap.raise("lib:" + x)
+
+fn main() = {
+    handle Fail as capA { raise msg => "caughtA(" + msg + ")" }
+    handle Fail as capB { raise msg => "caughtB(" + msg + ")" }
+    print(libWork(capA, "1") + " | " + libWork(capB, "2"))
+}

@@ -88,15 +88,23 @@ impl Lowerer<'_> {
             "expression_statement" => return self.expression_statement(Self::first(node)?),
             "pass_statement" => return Ok(None),
             "if_statement" => {
-                Self::expression_statement_value(self.if_expression(node, false)?, node)
+                let expr =
+                    self.with_top_owner(node, |lowerer| lowerer.if_expression(node, false))?;
+                Self::expression_statement_value(expr, node)
             }
             "with_statement" => {
-                Self::expression_statement_value(self.with_handler(node, false)?, node)
+                let expr =
+                    self.with_top_owner(node, |lowerer| lowerer.with_handler(node, false))?;
+                Self::expression_statement_value(expr, node)
             }
             "match_statement" => {
-                Self::expression_statement_value(self.matching(node, false)?, node)
+                let expr = self.with_top_owner(node, |lowerer| lowerer.matching(node, false))?;
+                Self::expression_statement_value(expr, node)
             }
-            "for_statement" => Self::expression_statement_value(self.for_statement(node)?, node),
+            "for_statement" => {
+                let expr = self.with_top_owner(node, |lowerer| lowerer.for_statement(node))?;
+                Self::expression_statement_value(expr, node)
+            }
             _ => return self.unsupported(node),
         };
         Ok(Some(statement))
@@ -118,7 +126,7 @@ impl Lowerer<'_> {
             }
             return self.assignment(node).map(Some);
         }
-        let value = self.expr(node)?;
+        let value = self.with_top_owner(node, |lowerer| lowerer.expr(node))?;
         Ok(Some(Stmt::Expr {
             value,
             doc: None,
@@ -128,7 +136,16 @@ impl Lowerer<'_> {
 
     fn assignment(&mut self, node: Node<'_>) -> Result<Stmt> {
         let name = self.identifier(Self::field(node, "left")?)?;
-        let value = match self.expr(Self::field(node, "right")?) {
+        let annotation = node.child_by_field_name("type");
+        let is_reassign =
+            annotation.is_none() && self.assignment_kind(self.text(name)) == Some(true);
+        let right = Self::field(node, "right")?;
+        let lowered = if is_reassign {
+            self.expr(right)
+        } else {
+            self.with_owner(position(name), |lowerer| lowerer.expr(right))
+        };
+        let value = match lowered {
             Ok(value) => value,
             Err(error) => {
                 // The name is still this scope's, so the reads after it report
@@ -139,8 +156,7 @@ impl Lowerer<'_> {
                 return Err(error);
             }
         };
-        let annotation = node.child_by_field_name("type");
-        if annotation.is_none() && self.assignment_kind(self.text(name)) == Some(true) {
+        if is_reassign {
             return Ok(Stmt::Assignment {
                 name: self.text(name).into(),
                 value,
@@ -179,21 +195,23 @@ impl Lowerer<'_> {
     }
 
     fn function_body(&mut self, node: Node<'_>) -> Result<Stmt> {
-        let parameters = self.parameters(node)?;
-        let return_type = self.return_annotation(node)?;
-        let body = self.suite(Self::field(node, "body")?, true)?;
-        let doc = self.docstring(Self::field(node, "body")?, osprey_ast::DocScope::Outer)?;
-        Ok(Stmt::Function {
-            name: self.text(Self::field(node, "name")?).into(),
-            type_params: self.type_parameters(node)?,
-            parameters,
-            return_type,
-            effects: Vec::new(),
-            effect_tail: None,
-            effect_row_present: false,
-            body,
-            doc,
-            position: Some(position(node)),
+        self.with_owner(position(node), |lowerer| {
+            let parameters = lowerer.parameters(node)?;
+            let return_type = lowerer.return_annotation(node)?;
+            let body = lowerer.suite(Self::field(node, "body")?, true)?;
+            let doc = lowerer.docstring(Self::field(node, "body")?, osprey_ast::DocScope::Outer)?;
+            Ok(Stmt::Function {
+                name: lowerer.text(Self::field(node, "name")?).into(),
+                type_params: lowerer.type_parameters(node)?,
+                parameters,
+                return_type,
+                effects: Vec::new(),
+                effect_tail: None,
+                effect_row_present: false,
+                body,
+                doc,
+                position: Some(position(node)),
+            })
         })
     }
 
@@ -245,8 +263,19 @@ impl Lowerer<'_> {
     }
 
     fn returned(&mut self, node: Node<'_>) -> Result<Expr> {
-        let value = children(node).into_iter().next();
-        value.map_or_else(|| Ok(unit()), |value| self.expr(value))
+        match children(node).into_iter().next() {
+            Some(value) if value.kind() != "none" || !self.returns_none(node) => self.expr(value),
+            _ => Ok(unit()),
+        }
+    }
+
+    /// Whether the `def` enclosing `node` is annotated `-> None`: PEP 484's
+    /// `None` type is `Unit`, so its one value `None` is `Unit` there too.
+    fn returns_none(&self, node: Node<'_>) -> bool {
+        std::iter::successors(node.parent(), Node::parent)
+            .find(|ancestor| ancestor.kind() == "function_definition")
+            .and_then(|function| function.child_by_field_name("return_type"))
+            .is_some_and(|ty| self.text(ty) == "None")
     }
 
     /// `for name in iterator:` lowers to `forEach(iterator, callback)`; the

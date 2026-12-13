@@ -1,0 +1,16 @@
+// osprey: flavor=ml
+// [MULTI-DEFERRED] The ML declaration rejects `control many` and `replayable`
+// exactly as Default does; bare `control` stays valid.
+effect Choice
+    control many pick : int => int
+    replayable count : Unit => int
+    control step : int => int
+
+main () =
+    answer =
+        handle Choice
+            pick option => resume option
+            count => 1
+            step n => resume n
+        perform Choice.step 1
+    print "${answer}"

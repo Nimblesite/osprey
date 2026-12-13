@@ -438,7 +438,7 @@
       "daw",
       "FerroUI"
     ],
-    "durationSeconds": 150.0
+    "durationSeconds": 150
   },
   "prism-daw-editing": {
     "name": "Perception: edit a song, then hear it",
@@ -459,7 +459,7 @@
       "audio",
       "daw"
     ],
-    "durationSeconds": 59.0
+    "durationSeconds": 59
   },
   "testing": {
     "name": "Testing in Osprey: real code, fake services",
@@ -484,5 +484,47 @@
       "TAP"
     ],
     "durationSeconds": 256.926
+  },
+  "tic-tac-toe-proof": {
+    "name": "Mathematical Proofs Explained With Tic-Tac-Toe",
+    "description": "A hunch about tic-tac-toe, why no number of wins proves it, and the logical proof, checked by the Lean and Osprey proof kernels, that the strategy never loses.",
+    "kind": "intro",
+    "content": "/assets/videos/osprey-tic-tac-toe-proof.mp4",
+    "poster": "/assets/videos/osprey-tic-tac-toe-proof-poster.jpg",
+    "posterAlt": "A tic-tac-toe board with the Osprey logo and the title Mathematical Proofs Explained With Tic-Tac-Toe.",
+    "captions": "/assets/videos/osprey-tic-tac-toe-proof.en.vtt",
+    "chapters": "/assets/videos/osprey-tic-tac-toe-proof.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-12-11T19:00:00+11:00",
+    "tags": [
+      "Osprey",
+      "proofs",
+      "tic-tac-toe",
+      "formal verification"
+    ],
+    "durationSeconds": 153.828
+  },
+  "error-handling": {
+    "name": "Error handling in Osprey",
+    "description": "Learn how to match a Result, chain steps with use, check arithmetic with try, run cleanup with finally, handle deadlines and resume a continuation in Osprey.",
+    "kind": "intro",
+    "content": "/assets/videos/osprey-error-handling.mp4",
+    "poster": "/assets/videos/osprey-error-handling-poster.jpg",
+    "posterAlt": "Three ways to handle failure in Osprey. Return a Result, stop at a handler or resume the work.",
+    "captions": "/assets/videos/osprey-error-handling.en.vtt",
+    "chapters": "/assets/videos/osprey-error-handling.chapters.vtt",
+    "width": 1920,
+    "height": 1080,
+    "uploadDate": "2026-12-13T11:24:00+11:00",
+    "tags": [
+      "Osprey",
+      "error handling",
+      "checked arithmetic",
+      "Result",
+      "effect handlers",
+      "continuations"
+    ],
+    "durationSeconds": 109.148
   }
 }

@@ -49,7 +49,7 @@ fn outline_covers_every_declaration_form() {
         "\"name\":\"Shade\",\"kind\":\"type\",\"type\":\"type\",\"line\":1,\"column\":1",
         "\"name\":\"Log\",\"kind\":\"type\",\"type\":\"effect\",\"line\":2",
         "\"name\":\"puts\",\"kind\":\"function\"",
-        "\"signature\":\"fn puts(s: string) -> int\"",
+        "\"signature\":\"fn puts(s: string) -> int ![]\"",
         "\"name\":\"limit\",\"kind\":\"variable\",\"type\":\"int\",\"line\":4",
         "\"name\":\"multiply\",\"kind\":\"function\"",
         "\"signature\":\"fn multiply(a: int, b: int) -> int\"",
@@ -65,7 +65,7 @@ fn outline_covers_every_declaration_form() {
     let json = symbols_json(&crate::test_support::parsed(
         "type Shade = Light | Dark\n\
              effect Log { info: fn(string) -> Unit }\n\
-             extern fn puts(s: string) -> int\n\
+             extern fn puts(s: string) -> int ![]\n\
              let limit: int = 10\n\
              fn multiply(a: int, b: int) -> int = (a * b) ?: 0\n\
              type Box<T> = { item: T }\n\

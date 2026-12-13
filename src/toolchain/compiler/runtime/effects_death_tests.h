@@ -1,8 +1,9 @@
 // The effect runtime's fatal guards [FAILURE-EXPLICIT]: a mailbox read with no
 // mailbox, out of its arity or before its first slot, a start with no
-// continuation or body, a lying arity and a second resume all abort naming
-// what went wrong, and the death watchdog kills a body that stalls. Included
-// once by effects_runtime_tests.c, like effects_scope_tests.h.
+// continuation or body, a lying arity and a second resume all stop cleanly
+// (status 1, never SIGABRT) naming what went wrong, and the death watchdog
+// kills a body that stalls. Included once by effects_runtime_tests.c, like
+// effects_scope_tests.h.
 #ifndef OSPREY_EFFECTS_DEATH_TESTS_H
 #define OSPREY_EFFECTS_DEATH_TESTS_H
 
@@ -72,11 +73,11 @@ static void death_second_resume_of_a_finished_continuation(void) {
 }
 
 static void check_death(OspDeathBody body, const char *what) {
-  int signalled = osp_death_signal(body);
-  if (signalled != SIGABRT) {
-    fprintf(stderr, "expected %s to abort, got signal %d\n", what, signalled);
+  int ended = osp_death_exit(body);
+  if (ended != OSP_DEATH_EXITED + 1) {
+    fprintf(stderr, "expected %s to stop with status 1, got %d\n", what, ended);
   }
-  CHECK(signalled == SIGABRT);
+  CHECK(ended == OSP_DEATH_EXITED + 1);
 }
 
 // Not a guard: the harness's own watchdog. `check_death` above waits on the
@@ -112,7 +113,7 @@ static void check_stall(OspDeathBody body, const char *what) {
             signalled);
   }
   CHECK(signalled == OSP_DEATH_STALLED);
-  CHECK(signalled != SIGABRT); // and never mistaken for a guard that fired
+  CHECK(signalled != OSP_DEATH_EXITED + 1); // and never mistaken for a guard that fired
 }
 
 static void t_death_watchdog_kills_a_body_that_stalls(void) {
@@ -130,13 +131,8 @@ static void t_fatal_guards_abort(void) {
   check_death(death_start_without_a_body, "start with no body");
   check_death(death_perform_declaring_arguments_it_did_not_send,
               "perform declaring arguments it did not send");
-  // The one guard that exits instead of aborting [EFFECTS-RESUME],
-  // [MULTI-HANDLE-ONCE].
-  int ended = osp_death_exit(death_second_resume_of_a_finished_continuation);
-  if (ended != OSP_DEATH_EXITED + 1) {
-    fprintf(stderr, "expected a second resume to exit 1, got %d\n", ended);
-  }
-  CHECK(ended == OSP_DEATH_EXITED + 1);
+  check_death(death_second_resume_of_a_finished_continuation,
+              "second resume of a finished continuation");
 }
 
 #endif

@@ -42,6 +42,12 @@ impl Checker {
         disc: &Type,
         local: &mut TypeEnv,
     ) {
+        if let Some(at) = self.pattern_arm
+            && name == names::ERROR
+            && self.is_result_pattern(name, disc)
+        {
+            self.record_failure_binders(at, fields, sub_patterns, disc);
+        }
         if !sub_patterns.is_empty() && self.is_result_pattern(name, disc) {
             self.bind_result_slot(name, fields, sub_patterns, disc, local);
             return;
@@ -50,7 +56,7 @@ impl Checker {
             self.bind_named_aliases(name, fields, sub_patterns, disc, local);
             return;
         }
-        // `Success { value }` / `Error { message }` over a real `Result` always
+        // `Success { value }` / `Error { message: error }` over a real `Result` always
         // bind the built-in variant's fields, even when a user union shadows
         // those constructor names.
         if is_result_variant(name) && is_result(&self.ctx.expose(disc)) {
@@ -106,6 +112,26 @@ impl Checker {
                     .ctors
                     .get(name)
                     .is_some_and(|ctor| ctor.owner == names::RESULT))
+    }
+
+    fn record_failure_binders(
+        &mut self,
+        at: osprey_ast::Position,
+        fields: &[String],
+        sub_patterns: &[Pattern],
+        disc: &Type,
+    ) {
+        let disc = self.ctx.expose(disc);
+        let names = if sub_patterns.is_empty() {
+            fields.to_vec()
+        } else {
+            sub_patterns
+                .iter()
+                .flat_map(super::pattern_binder_names)
+                .collect()
+        };
+        self.failure_binders
+            .extend(names.into_iter().map(|name| (at, name, disc.clone())));
     }
 
     /// `Success(p)`, `Error { message: p }`: the one slot is matched at the
@@ -258,7 +284,7 @@ impl Checker {
             // `Success`/`Error` bind by ROLE, not by spelling
             // ([FLAVOR-ML-MATCH], [PATTERN-RESULT-BINDERS]): `Success section` binds the success payload
             // under `section` exactly as `Success value` binds it under `value`,
-            // and `Error message` binds the error payload. Binding a renamed
+            // and `Error error` binds the error payload. Binding a renamed
             // positional binder to a fresh variable detached it from the
             // payload, so a generic callee reached through it (`find` in a
             // nested match) kept an unconstrained element type and codegen

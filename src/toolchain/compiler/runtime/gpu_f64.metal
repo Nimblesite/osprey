@@ -16,6 +16,7 @@ using namespace metal;
 #define GPU_SIMD_XOR(v, off) simd_shuffle_xor(v, off)
 #define GPU_LOCAL threadgroup
 #define GPU_PRIVATE thread
+#define GPU_FAULT_WORD atomic_uint
 #define GPU_LOCAL_INDEX local_index
 #define GPU_BARRIER() threadgroup_barrier(mem_flags::mem_threadgroup)
 #elif defined(__OPENCL_VERSION__) || defined(__OPENCL_C_VERSION__)
@@ -30,10 +31,12 @@ using namespace metal;
 #define GPU_SIMD_XOR(v, off) (v)
 #define GPU_LOCAL __local
 #define GPU_PRIVATE
+#define GPU_FAULT_WORD uint
 #define GPU_LOCAL_INDEX ((uint)get_local_id(0))
 #define GPU_BARRIER() barrier(CLK_LOCAL_MEM_FENCE)
 #else
 #include <stdbool.h>
+#include <stdatomic.h>
 #include <stdint.h>
 typedef uint64_t ulong;
 typedef unsigned int uint;
@@ -48,6 +51,7 @@ typedef uint16_t ushort;
 #define GPU_SIMD_XOR(v, off) (v)
 #define GPU_LOCAL
 #define GPU_PRIVATE
+#define GPU_FAULT_WORD atomic_uint
 #define GPU_LOCAL_INDEX local_index
 #define GPU_BARRIER()
 #define constant static const

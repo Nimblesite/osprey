@@ -1,3 +1,9 @@
+# @osprey/go_router
+
+Osprey port of flutter/packages go_router 16.3.0. Only `src/` is implemented; see [NOTICE.md](NOTICE.md). This is not the official package and is not endorsed by its authors. The upstream README follows verbatim under BSD-3-Clause.
+
+---
+
 # go_router
 A declarative routing package for Flutter that uses the Router API to provide a
 convenient, url-based API for navigating between different screens. You can

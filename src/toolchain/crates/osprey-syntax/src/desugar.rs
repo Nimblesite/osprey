@@ -6,10 +6,13 @@
 //! Stating the shape once here is what makes that true by construction rather
 //! than by review.
 
-use osprey_ast::{Expr, MatchArm, Pattern, Stmt, TypeExpr};
+use osprey_ast::{
+    Expr, FieldAssignment, HandlerArm, MatchArm, Parameter, Pattern, Position, Stage, Stmt,
+    TypeExpr,
+};
 
 /// The built-in `Result` constructors. Their payload binds by ROLE — `value`
-/// carries the success payload, `message` the error text — rather than by
+/// carries the success payload, `error` the failure payload — rather than by
 /// column, so they are the one constructor pattern whose binders stay in
 /// `fields` in both flavors.
 const RESULT_OK: &str = "Success";
@@ -29,6 +32,18 @@ pub(crate) fn is_result_ctor(name: &str) -> bool {
 /// no field did ([TYPE-UNION-POSITIONAL], [FLAVOR-LOWER-CONTRACT]).
 pub(crate) fn ctor_pattern(name: String, binders: Vec<String>) -> Pattern {
     if is_result_ctor(&name) {
+        if binders.as_slice() == ["_"] {
+            let field = if name == RESULT_OK {
+                "value"
+            } else {
+                "message"
+            };
+            return Pattern::Constructor {
+                name,
+                fields: vec![field.to_string()],
+                sub_patterns: vec![Pattern::Wildcard],
+            };
+        }
         return Pattern::Constructor {
             name,
             fields: binders,
@@ -115,8 +130,8 @@ pub(crate) fn result_default(scrutinee: Expr, fallback: Expr) -> Expr {
             MatchArm {
                 pattern: Pattern::Constructor {
                     name: RESULT_ERR.to_string(),
-                    fields: Vec::new(),
-                    sub_patterns: Vec::new(),
+                    fields: vec!["message".to_string()],
+                    sub_patterns: vec![Pattern::Wildcard],
                 },
                 body: fallback,
             },
@@ -131,6 +146,85 @@ fn bool_arm(matches: bool, body: Expr) -> MatchArm {
     }
 }
 
+/// [ARITH-CHECKED] One sealed handler for every surface of checked arithmetic.
+pub(crate) fn arithmetic_try(body: Expr, cleanup: Option<Expr>, position: Position) -> Expr {
+    let arms = osprey_ast::ARITH_FAULT_OPERATIONS
+        .into_iter()
+        .map(try_arm)
+        .collect();
+    let value = osprey_ast::TRY_VALUE_BINDER;
+    let complete = Expr::Lambda {
+        parameters: vec![Parameter {
+            name: value.to_owned(),
+            ty: None,
+            inline_constraint: false,
+        }],
+        return_type: None,
+        body: Box::new(result_variant(RESULT_OK, "value", value)),
+        position: None,
+    };
+    Expr::Handler {
+        stage: Stage::Dynamic,
+        effect: osprey_ast::ARITH_EFFECT.to_owned(),
+        arms,
+        return_clause: Some(Box::new(complete)),
+        finally: cleanup.map(Box::new),
+        body: Box::new(normalize_block(body)),
+        position: Some(position),
+    }
+}
+
+/// Uniform issue+remedy diagnostic when `attempt(...)` receives the wrong
+/// arguments in Python, TypeScript or Dart flavors ([ARITH-CHECKED]).
+pub(crate) const ATTEMPT_ARITY_MESSAGE: &str =
+    "`attempt` expects one zero-argument function. Pass a single thunk to `attempt`.";
+
+/// `attempt(work)` runs the thunk under the same sealed handler as `try`.
+pub(crate) fn arithmetic_attempt(work: Expr, position: Position) -> Expr {
+    let body = match work {
+        Expr::Lambda {
+            parameters,
+            return_type: None,
+            body,
+            ..
+        } if parameters.is_empty() => *body,
+        work => Expr::call(work, Vec::new()),
+    };
+    arithmetic_try(body, None, position)
+}
+
+fn try_arm(operation: &str) -> HandlerArm {
+    let fault = osprey_ast::TRY_FAULT_BINDER;
+    HandlerArm {
+        operation: operation.to_owned(),
+        params: vec![fault.to_owned()],
+        body: result_variant(RESULT_ERR, "message", fault),
+        position: None,
+    }
+}
+
+fn result_variant(variant: &str, field: &str, binder: &str) -> Expr {
+    Expr::TypeConstructor {
+        name: variant.to_owned(),
+        type_args: Vec::new(),
+        fields: vec![FieldAssignment {
+            name: field.to_owned(),
+            value: Expr::Identifier(binder.to_owned()),
+        }],
+    }
+}
+
+pub(crate) fn normalize_block(expr: Expr) -> Expr {
+    match expr {
+        Expr::Block {
+            statements,
+            value,
+            position,
+        } => block(statements, value, position),
+        expr => expr,
+    }
+}
+
 /// A layout block: its statements and trailing value. A block with no
 /// statements IS its value — an ML layout body and a Default `handle` region
 /// lower to one node ([FLAVOR-IR-EQUIV]). Braces the user wrote are not layout
@@ -138,7 +232,7 @@ fn bool_arm(matches: bool, body: Expr) -> MatchArm {
 pub(crate) fn block(
     statements: Vec<Stmt>,
     value: Option<Box<Expr>>,
-    position: Option<osprey_ast::Position>,
+    position: Option<Position>,
 ) -> Expr {
     match (statements.is_empty(), value) {
         (true, Some(value)) => *value,
@@ -150,9 +244,31 @@ pub(crate) fn block(
     }
 }
 
+/// `spawnDaemon(token) body` is an untimed `spawn` whose body first presents
+/// the token ([ERR-MODEL-GAPS-DAEMON]); no AST node of its own.
+pub(crate) fn spawn_daemon(token: Expr, body: Expr, position: Option<Position>) -> Expr {
+    let grant = Expr::Call {
+        function: Box::new(Expr::Identifier(osprey_ast::DAEMON_GRANT.to_owned())),
+        arguments: vec![token],
+        named_arguments: Vec::new(),
+    };
+    Expr::Spawn {
+        body: Box::new(Expr::Block {
+            statements: vec![Stmt::Expr {
+                value: grant,
+                doc: None,
+                position,
+            }],
+            value: Some(Box::new(body)),
+            position,
+        }),
+        deadline: None,
+    }
+}
+
 /// Preserve an executable expression's source anchor without adding work.
 /// Implements [TESTING-COVERAGE-CODEGEN]; position-blind rendering erases this scope.
-pub(crate) fn positioned(value: Expr, position: Option<osprey_ast::Position>) -> Expr {
+pub(crate) fn positioned(value: Expr, position: Option<Position>) -> Expr {
     Expr::Block {
         statements: Vec::new(),
         value: Some(Box::new(value)),
@@ -178,4 +294,39 @@ pub(crate) fn field_type(ty: &TypeExpr) -> String {
         );
     }
     osprey_ast::effect_name::instantiated(&ty.name, &ty.generic_params)
+}
+
+/// `handle E as cap { … }` over its region: `cap` names a fresh instance of
+/// `E` for that region only, and the handler answers that instance. The
+/// instance is internal: source has no free-standing `instance` expression
+/// ([EFFECTS-INSTANCE]). Without `as`, the handler answers `E` itself.
+/// `instance E`, the type of a capability parameter: `Capability<E>`, whose
+/// identity the checker leaves open so any `handle E as cap` may pass one.
+pub(crate) fn capability_type(effect: TypeExpr) -> TypeExpr {
+    let mut capability = TypeExpr::named("Capability");
+    capability.generic_params = vec![effect];
+    capability
+}
+
+pub(crate) fn capability_region(
+    capability: Option<String>,
+    effect: String,
+    position: Option<Position>,
+    handler: impl FnOnce(String) -> Expr,
+) -> Expr {
+    let Some(capability) = capability else {
+        return handler(effect);
+    };
+    Expr::Block {
+        statements: vec![Stmt::Let {
+            name: capability.clone(),
+            mutable: false,
+            ty: None,
+            value: Expr::Instance { effect, position },
+            doc: None,
+            position,
+        }],
+        value: Some(Box::new(handler(capability))),
+        position,
+    }
 }

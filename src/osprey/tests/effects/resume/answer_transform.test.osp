@@ -35,6 +35,67 @@ fn twoValues() = wrapAdd(perform ValueAsk.value(), wrapMul(perform ValueAsk.valu
 
 let prefix = "done="
 
+fn sharedTurnThroughControl(resuming) = {
+    mut total = 0
+    handle ValueAsk {
+        value => total
+    }
+    let answer = {
+        handle ControlAsk {
+            value => {
+                let observed = perform ValueAsk.value()
+                match resuming {
+                    true => resume(wrapAdd(observed, 1))
+                    false => wrapAdd(observed, 6)
+                }
+            }
+        }
+        handle ValueAsk {
+            value => {
+                total = wrapAdd(total, 2)
+                perform ControlAsk.value()
+            }
+        }
+        perform ValueAsk.value()
+    }
+    [answer, perform ValueAsk.value()]
+}
+
+fn checkSharedControlTurns() = {
+    mut total = 0
+    let install = fn(tag) => {
+        handle ControlAsk {
+            value => {
+                let beforeTurn = total
+                let _ = yield 0
+                total = wrapAdd(beforeTurn, tag)
+                resume(tag)
+            }
+        }
+        perform ControlAsk.value()
+    }
+    let left = spawn install(2)
+    let right = spawn install(3)
+    checkAll("separate control activations serialize their shared capture", [
+        await(left) == 2, await(right) == 3, total == 5
+    ])
+}
+
+fn aResumedBodyKeepsTheTurn() = {
+    mut total = 0
+    handle ValueAsk {
+        value => total
+    }
+    handle ControlAsk {
+        value => {
+            total = wrapAdd(total, 2)
+            resume(1)
+        }
+    }
+    let first = perform ControlAsk.value()
+    [first, perform ValueAsk.value()]
+}
+
 /// A value handler whose return clause turns the int body into text.
 let replace = handler ValueAsk {
     value => 41
@@ -140,7 +201,7 @@ fn resumeBoxText(values: List<any>) = match values {
 fn resumeBoxWork() = resumeBoxText(perform ErasedBoxAsk.value())
 fn resumeResultBoxWork() = match perform ErasedBoxResultAsk.value() {
     Success { value } => resumeBoxText(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 
 let plainBoxResume = handler ErasedBoxAsk { value => resume(resumeBoxValues()) }
@@ -159,7 +220,7 @@ fn nestedResumeText(values) = match values {
 fn nestedResumeWork() = nestedResumeText(perform NestedBoxAsk.value())
 fn nestedResultResumeWork() = match perform NestedBoxResultAsk.value() {
     Success { value } => nestedResumeText(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 
 let plainNestedResume = handler NestedBoxAsk { value => resume(nestedResumeValues()) }
@@ -175,6 +236,26 @@ fn nestedResumeChecks() = checkAll("nested lists preserve erased resume payloads
     errorNestedResume(nestedResultResumeWork) == "nested error"
 ])
 
+type DenialKind = Missing | Refused
+type Denial = { kind: DenialKind }
+
+/// A control arm can supply the checked error type of the handler's answer.
+fn denialResult(accepted, kind) = {
+    handle ControlAsk {
+        value => Error { message: Denial { kind: kind } }
+        return n => Success { value: n }
+    }
+    match accepted {
+        true => 5
+        false => perform ControlAsk.value()
+    }
+}
+
+fn denialAnswer(accepted, kind) = match denialResult(accepted, kind) {
+    Success { value } => toString(value)
+    Error { message: error } => toString(error.kind)
+}
+
 /// A resumed branch answer is already transformed; an abandoned one never is.
 fn controlAnswerCase() = {
     let opened = gate(true)
@@ -188,8 +269,18 @@ fn controlAnswerCase() = {
         plainBoxResume(resumeBoxWork) == "boxed",
         promotedBoxResume(resumeResultBoxWork) == "boxed",
         wrappedBoxResume(resumeResultBoxWork) == "boxed",
-        errorBoxResume(resumeResultBoxWork) == "resume error"
+        errorBoxResume(resumeResultBoxWork) == "resume error",
+        denialAnswer(true, Refused) == "5",
+        denialAnswer(false, Refused) == "Refused",
+        denialAnswer(false, Missing) == "Missing"
     ])
+    checkAll("the captured turn follows control and releases on both exits", [
+        structuralEquals(sharedTurnThroughControl(true), [3, 2]),
+        structuralEquals(sharedTurnThroughControl(false), [8, 2]),
+        structuralEquals(sharedTurnThroughControl(true), [3, 2]),
+        structuralEquals(aResumedBodyKeepsTheTurn(), [1, 2])
+    ])
+    checkSharedControlTurns()
     nestedResumeChecks()
 }
 

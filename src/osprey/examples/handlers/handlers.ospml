@@ -22,4 +22,4 @@ report () =
     helloAgain = ada greet
     "${first}\n${second}\n${helloAda}\n${helloGrace}\n${helloAgain}"
 
-printExact report
+print (try (report ()) ?: "arithmetic fault")

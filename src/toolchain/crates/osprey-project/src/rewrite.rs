@@ -125,7 +125,7 @@ impl Resolver<'_> {
                     locals.values = saved;
                 }
                 if let Some(validation) = validation_func {
-                    self.rewrite_value_name(validation, context, false);
+                    self.rewrite_value_name(validation, context);
                 }
                 *name = type_link;
             }
@@ -274,10 +274,15 @@ impl Resolver<'_> {
                     self.rewrite_type(argument, context, locals);
                 }
             }
-            Expr::Unary { operand, .. }
-            | Expr::Spawn(operand)
-            | Expr::Await(operand)
-            | Expr::Recv(operand) => self.rewrite_expr(operand, context, locals),
+            Expr::Unary { operand, .. } | Expr::Await(operand) | Expr::Recv(operand) => {
+                self.rewrite_expr(operand, context, locals);
+            }
+            Expr::Spawn { body, deadline } => {
+                if let Some(budget) = deadline {
+                    self.rewrite_expr(budget, context, locals);
+                }
+                self.rewrite_expr(body, context, locals);
+            }
             Expr::Call {
                 function,
                 arguments,

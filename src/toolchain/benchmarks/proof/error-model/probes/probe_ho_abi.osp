@@ -1,0 +1,26 @@
+// Live ABI probe across --memory=gc, --memory=arc and wasm32: mixes `![Arith]` and `![]`
+// closures in one List and one record field (row inclusion), so every Osprey function must
+// share one calling convention.
+// [PROBE-EXPECT] run: Success(42 42 6 6 11 11)
+type Step = { run: fn(int) -> int ![Arith] }
+
+fn apply(f, x) = f(x)
+
+fn values() = {
+    let inc = fn(x) => x + 1
+    let winc = fn(x) => wrapAdd(x, 1)
+    let fns = [inc, winc]
+    let s1 = Step { run: inc }
+    let s2 = Step { run: winc }
+    let c = match listGet(fns, 0) {
+        Success { value } => value(10)
+        Error { message: _ } => 0
+    }
+    let d = match listGet(fns, 1) {
+        Success { value } => value(10)
+        Error { message: _ } => 0
+    }
+    "${apply(inc, 41)} ${apply(winc, 41)} ${s1.run(5)} ${s2.run(5)} ${c} ${d}"
+}
+
+fn main() = print("${try values()}")

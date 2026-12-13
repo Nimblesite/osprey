@@ -129,12 +129,37 @@ static void check_nul_bodies(void) {
   }
 }
 
+// Calling http_chunks_complete with an empty prefix (len == 0) must not
+// underflow w->searched to SIZE_MAX and read raw[-1] on the next call (OF-07).
+static void check_empty_chunk_walk(void) {
+  static const char wire[] = "5\r\nhello\r\n0\r\n\r\n";
+  size_t full = sizeof wire - 1;
+  char *buf = malloc(full);
+  assert(buf != NULL);
+  memcpy(buf, wire, full);
+  ChunkWalk w = {0};
+  size_t frame_end = 0;
+  assert(!http_chunks_complete(&w, buf, 0, &frame_end));
+  assert(w.searched == 0);
+  assert(http_chunks_complete(&w, buf, full, &frame_end));
+  assert(frame_end == full);
+  ChunkWalk step = {0};
+  for (size_t n = 0; n < full; n++) {
+    assert(!http_chunks_complete(&step, buf, n, &frame_end));
+    assert(step.searched <= n);
+  }
+  assert(http_chunks_complete(&step, buf, full, &frame_end));
+  assert(frame_end == full);
+  free(buf);
+}
+
 void run_http_chunked_spec_tests(void) {
   check_final_coding();
   check_size_edges();
   check_zero_spellings();
   check_chunk_counts();
   check_nul_bodies();
+  check_empty_chunk_walk();
   printf("  ok  chunked spec permutations\n");
 }
 

@@ -60,7 +60,6 @@ fn specialize_answers<A>(
 
 fn specialize_scope(scope: &mut Scope, bindings: &HashMap<String, String>) {
     match scope {
-        Scope::Replay { .. } => {}
         Scope::Handled(answers) => specialize_answers(answers, bindings),
         Scope::Masked { arguments, .. } => {
             for argument in arguments {

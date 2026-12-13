@@ -16,12 +16,17 @@ impl Checker {
     ) {
         let value_ty = self.infer_expr(value, env);
         if name == DISCARD_BINDING {
-            // `let _ = e` is a deliberate discard, so it answers to the same
-            // rule a bare statement does — which lets an ordinary value through
-            // and still refuses a `Result`, whose error channel `_` cannot
-            // consent to losing. Implements [BLOCK-DISCARD], [ERROR-RESULT-DISCARD].
-            self.discards.push(Discard::explicit(value_ty.clone(), pos));
+            // `let _ = e` answers to the bare-statement rule: an ordinary value
+            // passes, a `Result` is refused because `_` cannot consent to losing
+            // its error channel. Implements [BLOCK-DISCARD], [ERROR-RESULT-DISCARD].
+            self.discards.push(Discard {
+                ty: value_ty.clone(),
+                position: pos,
+                explicit: true,
+            });
         }
+        let carried = self.note_binding(name, value, mutable, env, pos);
+        let c_callee = self.c_callee_target(value, env);
         let binding_ty = if let Some(te) = ty {
             let binder = self.current_fn_typarams.clone();
             let annotated = self.annotation_type(te, &binder, te.position.or(pos));
@@ -43,8 +48,9 @@ impl Checker {
                 .push(((self.current_fn.clone(), p), binding_ty.clone()));
         }
         if self.current_fn.is_none() {
+            let key = pos.map(|p| (p.line, p.column));
             self.top_level_let_tys
-                .push((name.to_owned(), binding_ty.clone()));
+                .push(((name.to_owned(), key), binding_ty.clone()));
         }
         // A let-bound value carries obligations exactly as a named function
         // does: quantifying a variable that still holds a pending arithmetic
@@ -70,6 +76,12 @@ impl Checker {
             env.insert_mutable(name, scheme);
         } else {
             env.insert(name, scheme);
+        }
+        if let Some(capability) = carried {
+            env.set_carrier(name, capability);
+        }
+        if let Some(target) = c_callee {
+            env.set_c_callee(name, target);
         }
     }
 
@@ -147,6 +159,7 @@ impl Checker {
         pos: Option<Position>,
     ) {
         let value_ty = self.infer_expr(value, env);
+        self.note_assignment(name, value, env, pos);
         match env.get(name).cloned() {
             Some(scheme) => {
                 if !env.is_mutable(name) {

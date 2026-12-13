@@ -30,7 +30,7 @@ static effect Tensor<B> {
 }
 fn andThen(result, next) = match result {
     Success { value } => next(value)
-    Error { message } => Error { message: message }
+    Error { message: message } => Error { message: message }
 }
 fn onLists(work) = {
     handle static Tensor<List<float>> {
@@ -43,7 +43,12 @@ fn onLists(work) = {
 }
 fn onGpu(work) = {
     handle static Tensor<GpuBuffer<float>> {
-        build n f => andThen(toGpu(range(0, n)), fn(xs) => gpuMap(xs, f))
+        build n f => {
+            handle GpuBackend {
+                fail fault => Error { message: fault.message }
+            }
+            andThen(toGpu(range(0, n)), fn(xs) => mapError(gpuMap(xs, f), fn(e) => toString(e)))
+        }
         get b i => gpuGet(b, i) ?: 0.0
         matMul a b rows inner cols => gpuMatMul(a, b, rows, inner, cols)
         fromList xs => toGpu(xs)
@@ -60,16 +65,9 @@ fn corner() = andThen(vector([1.0, 2.0, 3.0, 4.0]), fn(left) =>
                 Success { value: at(product, 3) + at(second, 2) }))))
 fn answerText(result) = match result {
     Success { value } => toString(value)
-    Error { message } => message
+    Error { message: message } => message
 }
-fn main() = {
-    handle Arith {
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
-    }
-    print("${answerText(onLists(corner))} ${answerText(onGpu(corner))}")
-}
+fn main() = print("${try answerText(onLists(corner)) ?: "arith"} ${try answerText(onGpu(corner)) ?: "arith"}")
 "#;
 
 const TWO_BACKENDS_ML: &str = r#"
@@ -88,8 +86,10 @@ onLists work =
 onGpu work =
     handle static Tensor<GpuBuffer<float>>
         build n f =>
+            handle GpuBackend
+                fail fault => Error(message = fault.message)
             match toGpu (range (0, n))
-                Success xs => gpuMap xs f
+                Success xs => mapError (gpuMap xs f, \e => toString e)
                 Error message => Error(message = message)
         get b i => gpuGet b i ?: 0.0
         matMul a b rows inner cols => gpuMatMul a b rows inner cols
@@ -115,12 +115,7 @@ answerText result =
     match result
         Success value => toString value
         Error message => message
-main () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
-    print "${answerText (onLists corner)} ${answerText (onGpu corner)}"
+main () = print "${try answerText (onLists corner) ?: "arith"} ${try answerText (onGpu corner) ?: "arith"}"
 "#;
 
 const BOTH_ANSWERS: &str = "54.0 54.0\n";
@@ -136,7 +131,7 @@ static effect Tensor<B> {
 type Pair<B> = { left: B, right: B }
 fn andThen(result, next) = match result {
     Success { value } => next(value)
-    Error { message } => Error { message: message }
+    Error { message: message } => Error { message: message }
 }
 fn onLists(work) = {
     handle static Tensor<List<float>> {
@@ -159,7 +154,7 @@ fn emptyPair() = andThen(perform Tensor.fromList([]), fn(e) =>
     Success { value: Pair { left: e, right: e } })
 fn pairOrEmpty(pairs, i) = match listGet(pairs, i) {
     Success { value } => Success { value: value }
-    Error => emptyPair()
+    Error { message: _ } => emptyPair()
 }
 fn sum(p) = perform Tensor.get(p.left, 1) + perform Tensor.get(p.right, 0)
 fn run() = {
@@ -174,16 +169,9 @@ fn run() = {
 }
 fn answerText(result) = match result {
     Success { value } => toString(value)
-    Error { message } => message
+    Error { message: message } => message
 }
-fn main() = {
-    handle Arith {
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
-    }
-    print("${answerText(onLists(run))} ${answerText(onGpu(run))}")
-}
+fn main() = print("${try answerText(onLists(run)) ?: "arith"} ${try answerText(onGpu(run)) ?: "arith"}")
 "#;
 
 /// A `Stash<string>` region does not answer a request inference instantiates
@@ -216,14 +204,17 @@ const KERNEL_REJECTION: &str =
 #[test]
 fn both_interpretations_are_discharged_before_the_program_runs() {
     let ir = compile_staged(TWO_BACKENDS);
-    // The only handler runtime left is the dynamic `Arith` policy `main`
-    // installs: registering it names the effect, so a `Tensor` registration
-    // would name that effect too, and the IR never mentions it.
+    // Static `Tensor` regions discharge completely; `try` and `GpuBackend`
+    // lower via inline `OspAbortCtx` with no coroutine handler runtime.
+    for symbol in HANDLER_RUNTIME_SYMBOLS {
+        assert!(
+            !ir.contains(symbol),
+            "static Tensor + abort-only GpuBackend should leave no coroutine `{symbol}`"
+        );
+    }
     assert!(
-        HANDLER_RUNTIME_SYMBOLS
-            .iter()
-            .any(|symbol| ir.contains(symbol)),
-        "the dynamic Arith policy must still register a handler"
+        ir.contains("@__osprey_abort_lookup"),
+        "the dynamic GpuBackend handler must still lower through abort lookup"
     );
     assert!(
         !ir.contains("Tensor"),

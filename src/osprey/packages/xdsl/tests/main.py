@@ -221,6 +221,7 @@ def oracle_attribute_cases():
 
 
 def attribute_cases():
+    expect(attr("-9223372036854775808 : i64"), Success(value="-9223372036854775808:i64"))
     expect(attr("0x7FF0000000000000 : f64"), Success(value="error line 1: expected an integer that fits 64 bits, found '0x7FF0000000000000'"))
     expect(attr("\"a\\nb\\t\\\\\\\"\\41\" : i8"), Success(value="str(a\nb\t\\\"A)"))
     expect(attr("dense<0> : tensor<1xi8>"), Success(value="raw(dense < 0 >)"))

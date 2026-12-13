@@ -222,7 +222,7 @@
       "topic": "Integer arithmetic contract differs between the recorded development binary and current specifications",
       "specifications": [
         "../specs/language/0004-TypeSystem.md",
-        "../specs/language/0013-ErrorHandling.md"
+        "../specs/language/0037-ArithmeticEffects.md"
       ],
       "specified": "Current specifications give plain integer multiplication type int; checkedMul explicitly returns Result.",
       "chapter3Scope": "Chapter3 displays the integer input fields separately and makes no arithmetic-result claim.",

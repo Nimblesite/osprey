@@ -32,7 +32,7 @@ Each test installs its own `Payments` handler, then calls the real `checkout`:
 
 - **Stubs** give canned answers: `approved` always approves and `declined` always declines.
 - **Spies** record what the code asked for: the third test counts charges and checks there were none.
-- **Failure injection** is a stub that returns `Error`. Every failure path is one handler away.
+- **Error injection** is a stub that returns `Error`. Every failure path is one handler away.
 
 `exactly` makes integer arithmetic in a test fail the case on overflow instead of wrapping, so a test cannot pass on a wrong number.
 
@@ -88,8 +88,8 @@ Add `--coverage` to see which lines ran:
 
 ```text
 # coverage: 100.0% (5/5 lines) …/src/checkout.osp
-# coverage: 84.6% (11/13 lines) …/tests/checkout.test.osp
-# coverage total: 88.9% (16/18 lines)
+# coverage: 85.7% (12/14 lines) …/tests/checkout.test.osp
+# coverage total: 89.5% (17/19 lines)
 ```
 
 The two uncovered lines are the spy's charge arm: the bank was never called. `--coverage-json <path>` writes the report for CI.
@@ -106,11 +106,11 @@ The [Osprey extension](/docs/installation/) lists every test file and case in th
 | `check(label, expected, actual)` | the same, with a label in the failure message |
 | `expectTrue(x)`, `expectFalse(x)` | `x` is `true`, or `false` |
 | `expectAll([a, b, …])`, `checkAll(label, [a, b, …])` | every condition holds; each is reported separately |
-| `expectError(result, payload)` | `result` is an `Error` carrying `payload` |
+| `expectError(result, payload)` | `result` is a `Error` carrying `payload` |
 
 Values compare whole: records, unions, lists and `Result`s at any depth. Comparing values of different types is a compile error, so `expect(5, "5")` never builds.
 
-[Hunt for bugs](/docs/hunt/) searches for crashing inputs; [formal verification](/docs/proofs/formal-verification/) proves a property for every input. The [testing specification](/spec/0027-testingframework/) has the full contract.
+[Error handling](/docs/error-handling/) covers the `Error` / `try` model. [Hunt for bugs](/docs/hunt/) searches for crashing inputs; [formal verification](/docs/proofs/formal-verification/) proves a property for every input. The [testing specification](/spec/0027-testingframework/) has the full contract.
 
 ## Transcript
 

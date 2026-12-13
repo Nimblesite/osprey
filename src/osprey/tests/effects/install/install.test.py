@@ -16,7 +16,7 @@ def commit_lock(previous, lock):
             match perform(Files.write("osprey.toml", previous)):
                 case Success():
                     return f"rolled back: {message}"
-                case Error():
+                case Error:
                     return f"manifest left changed: {message}"
 
 

@@ -35,10 +35,13 @@ mod builtins;
 mod callback;
 #[cfg(test)]
 mod callback_tests;
+mod capability_escape;
+mod capability_escape_params;
 mod check;
 mod comparison;
 mod convert;
 mod ctx;
+mod daemon_token;
 #[cfg(test)]
 mod deferred_arith_tests;
 mod effect_rows;
@@ -82,12 +85,10 @@ mod generics_variance_shape_tests;
 mod generics_variance_tests;
 mod handler_scope;
 mod info;
+mod init_order;
 mod lint_level;
 #[cfg(test)]
 mod located_error_tests;
-mod many;
-pub use many::captured_effects;
-mod init_order;
 mod methods;
 mod multiplicity;
 pub mod numeric;
@@ -144,7 +145,9 @@ pub use builtin_constraints::is_gpu_scalar;
 pub use builtin_docs::{
     builtin_doc_view, builtin_hover_markdown, builtin_names, BuiltinDocView, BuiltinParam,
 };
-pub use builtins::{builtin_callback_type, builtin_function_type, builtin_signature, list_read};
+pub use builtins::{
+    arith_checked, builtin_callback_type, builtin_function_type, builtin_signature, list_read,
+};
 pub use callback::{redundant_callbacks, REDUNDANT_CALLBACK};
 pub use check::{
     check_and_publish, check_program, check_program_exports, effect_check_count, erased_var,
@@ -170,11 +173,13 @@ pub use repeated_literal::{repeated_literals, REPEATED_LITERAL};
 pub use source_warnings::source_warnings;
 pub use staging::{lower_static_checked, signal_dependencies};
 pub use ty::{
-    any_type_var, has_type_var, names, render_with_holes, with_constraints, Scheme, Type, VarId,
-    HOLE,
+    any_type_var, effect_instance_key, has_type_var, names, render_with_holes, with_constraints,
+    Scheme, Type, VarId, HOLE,
 };
 pub use undocumented::{documentation_warnings, UNDOCUMENTED_EXPORT, UNEXAMPLED_EXPORT};
-pub use unused::{checked_method_reads, unused_symbols, UnusedKind, UnusedSymbol};
+pub use unused::{
+    checked_method_reads, unused_symbols, unused_symbols_for, UnusedKind, UnusedSymbol,
+};
 pub use unused_private::{unused_privates, UNUSED_PRIVATE};
 #[cfg(test)]
 mod tests;

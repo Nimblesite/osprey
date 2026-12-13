@@ -155,6 +155,36 @@ fn later_prelude_units_rebase_cleanly_into_ranges_past_every_earlier_unit() {
         (3, TESTING_GPU, (&units().testing_gpu), &[]),
         (4, TESTING_RESULT, (&units().testing_result), &[]),
         (6, TESTING_SETUP, (&units().testing_setup), &[]),
+        (
+            7,
+            OPTION,
+            (&units().option),
+            &[(&units().testing_setup)][..],
+        ),
+        (
+            8,
+            RESULT_OPTION,
+            (&units().result_option),
+            &[(&units().option)][..],
+        ),
+        (
+            9,
+            DEADLINE,
+            (&units().deadline),
+            &[(&units().result_option)][..],
+        ),
+        (
+            10,
+            ARITH_FAULT,
+            (&units().arith_fault),
+            &[(&units().deadline)][..],
+        ),
+        (
+            13,
+            TESTING_ARITH,
+            (&units().testing_arith),
+            &[(&units().testing_ports)][..],
+        ),
     ] {
         let base = PRELUDE_LINE_BASE + index * PRELUDE_UNIT_STRIDE;
         assert_in_range(source, unit, base, |line| line >= base, earlier);
@@ -237,10 +267,11 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                 "test(\"n\", fn() => checkTrue(listLengthIs([4, 5], 2)))\n",
                 "test(\"h\", fn() => checkTrue(listHolds([4, 5], 1, 0, 5)))\n",
                 "test(\"s\", fn() => withIndices(3, fn(b) => checkTrue(floatSumsTo(b, 0, 3))))\n",
+                "testGpu(\"g\", fn() => withIndices(3, fn(b) => checkTrue(floatSumsTo(b, 0, 3))))\n",
             ][..],
-            "withBuffer gpuSatisfies withIndices iotaError",
+            "withBuffer gpuSatisfies withIndices iotaError testGpu",
             Some(
-                "test(\"all\", fn() => exactArithmetic(fn() => withIndices(3, fn(b) => checkAll(\"gpu\", [gpuSatisfies(gpuMap(b, fn(x) => x * 2), fn(d) => gpuLength(d) == 3), iotaError(0 - 1) != \"\", elementIs(b, 2, 0, 2), elementIs(b, 9, 7, 7), lengthIs(b, 3), emptyUploads(), oobMessage() != \"\", elementsFrom(b, 0, 0, [0, 1, 2]), !elementsFrom(b, 1, 0, [2]), floatSumsTo(b, 10, 13), listLengthIs([], 0), listHolds([7], 3, 9, 9), gpuSatisfies(gpuFold(b, 0, addF), fn(total) => total == 3)]))))\n",
+                "testGpu(\"all\", fn() => withIndices(3, fn(b) => checkAll(\"gpu\", [gpuSatisfies(gpuMap(b, fn(x) => x * 2), fn(d) => gpuLength(d) == 3), iotaError(0 - 1) != \"\", elementIs(b, 2, 0, 2), elementIs(b, 9, 7, 7), lengthIs(b, 3), emptyUploads(), oobMessage() != \"\", elementsFrom(b, 0, 0, [0, 1, 2]), !elementsFrom(b, 1, 0, [2]), floatSumsTo(b, 10, 13), listLengthIs([], 0), listHolds([7], 3, 9, 9), gpuSatisfies(gpuFold(b, 0, addF), fn(total) => total == 3)])))\n",
             ),
         ),
         (
@@ -250,9 +281,9 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
                 "test(\"l\", fn() => checkTrue(allListed([1, 2], [2])))\n",
                 "test(\"o\", fn() => checkTrue(noneListed([1, 2], [3])))\n",
                 "test(\"h\", fn() => checkTrue(answersHold(fn(x) => x * 2, [1, 2], [2, 4])))\n",
-                "test(\"f\", fn() => faultsAre(fn() => 2 + 3, 5, \"\"))\n",
+                "testCases([{ name: \"c\", work: fn() => checkTrue(true) }])\n",
             ][..],
-            "containsAll containsNone allListed noneListed answersHold faultsAre exactArithmetic",
+            "containsAll containsNone allListed noneListed answersHold testCases",
             Some(
                 "test(\"text\", fn() => checkAll(\"parts\", [containsAll(\"12|spare|9\", [\"12|\", \"|spare|\", \"|9\"]), containsNone(\"12|spare|9\", [\"2.5\", \"|13|\"]), !containsAll(\"ab\", [\"a\", \"c\"]), !containsNone(\"ab\", [\"b\"]), containsAll(\"\", []), containsNone(\"\", []), allListed([3, 1, 2], [1, 3]), !allListed([1], [1, 4]), noneListed([1, 2], []), !noneListed([1, 2], [2]), answersHold(fn(s) => length(s), [\"ab\", \"\"], [2, 0]), !answersHold(fn(x) => x, [1], [2])]))\n",
             ),
@@ -263,6 +294,11 @@ fn naming_any_offered_declaration_attaches_units_once_and_the_examples_type_chec
             Some(
                 "test(\"div\", fn() => checkAll(\"division\", [(divideResult(1.0, 4.0) ?: 0.0) == 0.25, (divideResult(1.0, 0.0) ?: -1.0) == -1.0]))\n",
             ),
+        ),
+        (
+            &["let p = testPort(0)\nprint(toString(p))\n"][..],
+            "testPort",
+            Some("let p = testPort(4)\nprint(toString(p))\n"),
         ),
     ] {
         assert_offers_attach_once(sources, offered);
@@ -311,30 +347,42 @@ fn a_program_declaring_its_own_signal_effect_keeps_it_and_gets_no_signals_unit()
 }
 
 #[test]
-fn naming_the_testing_policy_attaches_it_once_and_no_json_or_signals() {
+fn naming_a_testing_helper_attaches_it_once_and_legacy_arith_policies_are_absent() {
     let sources = [
-        "test(\"sum\", fn() => exactArithmetic(fn() => expect(1 + 2, 3)))\n",
-        "fn case() = check(\"q\", \"2\", toString(7 / 3))\ntest(\"q\", fn() => exactArithmetic(case))\n",
-        "let policy = exactArithmetic\npolicy(fn() => print(toString(9 * 9)))\n",
-        "exactArithmetic fn () => print (toString (2 + 2))\n",
+        "testCases([{ name: \"sum\", work: fn() => expect(1, 1) }])\n",
+        "fn case() = check(\"q\", \"2\", toString(2))\ntestCases([{ name: \"q\", work: case }])\n",
+        "let runner = testCases\nrunner([{ name: \"r\", work: fn() => checkTrue(true) }])\n",
     ];
-    assert_offers_attach_once(&sources[..3], "exactArithmetic");
-    for source in &sources[..3] {
-        assert_none_attached(&attached_names(source), &["Json", "SignalFrame"]);
+    assert_offers_attach_once(&sources, "testCases");
+    for source in &sources {
+        assert_none_attached(
+            &attached_names(source),
+            &[
+                "Json",
+                "SignalFrame",
+                "exactArithmetic",
+                "wrappingArithmetic",
+            ],
+        );
+    }
+    for removed in ["exactArithmetic", "wrappingArithmetic"] {
+        let errs = crate::check_program(&program(&format!("{removed}(fn() => 1)\n")));
+        assert!(
+            errs.iter().any(|e| e.message.contains("is not defined")),
+            "{removed} must be deleted from prelude: {errs:?}"
+        );
     }
 }
 
 #[test]
-fn a_program_declaring_its_own_testing_policy_keeps_its_own() {
-    let names = attached_names(
-        "fn exactArithmetic(work) = work()\ntest(\"own\", fn() => exactArithmetic(fn() => expect(1, 1)))\n",
-    );
-    assert_program_shadow_wins(&names, "exactArithmetic");
+fn a_program_declaring_its_own_testing_helper_keeps_its_own() {
+    let names = attached_names("fn testCases(work) = work\nlet x = testCases(1)\n");
+    assert_program_shadow_wins(&names, "testCases");
     assert_left_as_written(&["test(\"plain\", fn() => expect(1, 1))\n"]);
 }
 
 #[test]
-fn the_testing_policy_discharges_every_arith_fault_in_the_work_it_runs() {
+fn try_discharges_every_arith_fault_in_the_work_it_runs() {
     for body in [
         "expect(9223372036854775807 + 0, 9223372036854775807)",
         "check(\"div\", \"2.5\", toString(5 / 2))",
@@ -342,27 +390,27 @@ fn the_testing_policy_discharges_every_arith_fault_in_the_work_it_runs() {
         "expect(abs(0 - 5) * 2, 10)",
     ] {
         let source = format!(
-            "fn rest(n) = 7 % n\ntest(\"faults\", fn() => exactArithmetic(fn() => {body}))\n"
+            "fn rest(n) = 7 % n\ntest(\"faults\", fn() => match try {{ {body} }} {{ Success {{ value: _ }} => {{}} Error {{ message: _ }} => expect(false, true) }})\n"
         );
         assert_type_checks(&source, body);
     }
     let unhandled = program("fn rest(n) = 7 % n\ntest(\"bare\", fn() => expect(rest(3), 1))\n");
     assert!(
         !crate::check_program(&unhandled).is_empty(),
-        "without the policy the program is rejected"
+        "without try the program is rejected"
     );
 }
 
-/// A program whose own union declares `Success` names only the arithmetic
-/// policy: it gets that unit and none of the GPU helpers, whose `Success`
-/// patterns its variant would capture. [TESTING-ARITH-POLICY]
+/// A program whose own union declares `Success` names only the testing helper
+/// it uses: it gets that unit and none of the GPU helpers, whose `Success`
+/// patterns its variant would capture.
 #[test]
 fn a_program_with_its_own_success_variant_gets_only_the_testing_unit_it_names() {
     let source = "type Outcome = Success | Failed\n\
          fn score(outcome) = match outcome {\n    Success => 1\n    Failed => 0\n}\n\
-         fn main() = exactArithmetic(fn() => print(toString(score(Success))))\n";
+         fn main() = print(toString(containsAll(\"ok\", [\"o\"]) && score(Success) == 1))\n";
     let names = attached_names(source);
-    assert!(names.contains(&"exactArithmetic".to_string()), "{names:?}");
+    assert!(names.contains(&"containsAll".to_string()), "{names:?}");
     assert_none_attached(
         &names,
         &["withBuffer", "gpuSatisfies", "withIndices", "iotaError"],
@@ -406,15 +454,24 @@ fn naming_and_then_attaches_the_result_unit_once() {
 fn only_naming_settled_work_attaches_the_test_setup_unit() {
     for source in [
         "fn main() = print(toString(andThen(Success { value: 1 }, fn(v) => Success { value: v + 1 })))\n",
+        "fn main() = print(toString(orDefault(Success { value: 1 }, 0)))\n",
         "fn main() = print(toString(divideResult(1.0, 2.0)))\n",
         "fn main() = {\n    let settled = 3\n    print(toString(settled))\n}\n",
     ] {
         let names = attached_names(source);
-        assert!(!names.contains(&"settledWork".to_string()), "{names:?}");
+        assert_none_attached(&names, &["settledWork", "testTrying", "expectFault"]);
     }
+    let arith = attached_names("fn main() = testTrying(\"ok\", fn() => expect(1 + 1, 2))\n");
+    assert!(
+        arith.contains(&"testTrying".to_string()) && arith.contains(&"expectFault".to_string()),
+        "{arith:?}"
+    );
     let named = attached_names(
         "fn main() = test(\"t\", fn() => settledWork(fn() => Success { value: expect(1, 1) }))\n",
     );
     assert!(named.contains(&"settledWork".to_string()), "{named:?}");
     assert!(!named.contains(&"divideResult".to_string()), "{named:?}");
 }
+
+#[path = "tests_results.rs"]
+mod tests_results;

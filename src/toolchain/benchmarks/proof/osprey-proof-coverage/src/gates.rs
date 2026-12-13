@@ -36,6 +36,8 @@ pub enum Target {
         memory: String,
         /// The `ir_lean` function prefixes.
         prefixes: Vec<String>,
+        /// Whether the gate passes `--allow-declared` to `ir_lean`.
+        allow_declared: bool,
     },
 }
 
@@ -113,6 +115,7 @@ fn target(script: &str) -> Result<Option<Target>, String> {
     let program = assignment(script, "program").ok_or("ir_lean without --func or a program")?;
     let memory =
         program_memory(script).ok_or("the program is never compiled with --llvm --memory=")?;
+    let allow_declared = call.iter().any(|arg| arg == "--allow-declared");
     let prefixes: Vec<String> = call
         .into_iter()
         .filter(|arg| !arg.starts_with("--"))
@@ -124,6 +127,7 @@ fn target(script: &str) -> Result<Option<Target>, String> {
         program,
         memory,
         prefixes,
+        allow_declared,
     }))
 }
 

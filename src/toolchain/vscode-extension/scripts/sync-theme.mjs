@@ -1,5 +1,5 @@
 // Implements [EDITOR-VSCODE-THEME]: the Osprey Midnight colour theme, built from the design system's one set
-// of tokens (src/toolchain/website/src/css/variables.css, the palette in docs/designs/design.md). VS Code reads
+// of tokens (src/toolchain/website/src/css/variables.css, the palette in docs/designs/website/design.md). VS Code reads
 // a theme from a JSON file inside the package, so it is generated at build time (precompile) and gitignored,
 // never a second copy of the palette.
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";

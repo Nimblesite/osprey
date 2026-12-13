@@ -17,5 +17,5 @@ languages = ["Osprey", "Osprey ML", "Osprey Python"]
 
 [grammars.osprey]
 repository = "https://github.com/Nimblesite/osprey"
-rev = "14516349835febf7fe32d89530511b36a2c3756c"
+rev = "be28c26e1e658aa6c24f67588aecbadfd78f237c"
 path = "src/toolchain/tree-sitter-osprey"

@@ -178,27 +178,11 @@ The ceiling counts what the heap holds, not what the program has allocated in to
 - **GC** counts the bytes of every tracked block. Before a request would pass the ceiling the collector runs, so garbage is reclaimed first. While other threads are slow to park it asks again, for about a second in total.
 - **ARC** counts the bytes it holds from the system allocator, which includes dead blocks parked for reuse. Before a request would pass the ceiling every parked block is returned to the system.
 
-A request that still does not fit has two outcomes:
-
-- A single block larger than the whole ceiling is refused. The allocator returns no block, as it does for any size the system cannot serve, and the runtime operation that asked reports its own typed error.
-- Otherwise the heap is full of blocks still in use. The runtime writes one line to standard error and ends the process with status 71, after flushing standard output:
-
-  ```text
-  osprey: heap limit exceeded: backend=gc limit_bytes=67108864 peak_bytes=67102720 request_bytes=8192
-  ```
-
-  `peak_bytes` is the most the heap ever held and never exceeds `limit_bytes`.
-
-Ending the process is a runtime quarantine, not a language operation: compiled code allocates at sites that have no failure branch, so a refusal there would be a store through a null pointer, and growing without a bound takes memory from every other process on the machine. Making exhaustion a value the program can handle needs allocation to be an effect, which is not planned.
-
-Symbolic runs have no ceiling; the engine bounds their memory. Checked by `t_heap_ceiling` in `memory_gc_thread_tests.c` and `memory_arc_tests.c`, and by `a_heap_that_only_grows_ends_at_its_ceiling` in `src/toolchain/crates/osprey-cli/tests/fiber_gc_memory.rs`.
+A refused request follows a typed failure path ([FAILURE-EXPLICIT]). The runtime currently exits with status 71 for a full heap when the allocation site has no failure branch. Replacing that exit is open in the [runtime hardening plan](../../plans/memory-safety-and-compile-time-ownership.md#runtime-hardening). The symbolic engine sets its own memory bound.
 
 ### Refused Blocks and Exhausted Stacks [MEM-REFUSED-STOP]
 
-Two more failures have no branch in compiled code to take, so each ends the run as a quarantine with the same status 71, after flushing standard output:
-
-- **A refused block a builtin must have.** `listSort` and the list builders return a list, never a `Result`, so when the allocator refuses one of their blocks the runtime writes `osprey: allocation refused: <builtin> request_bytes=<n>` to standard error instead of storing through a null pointer (`memory_refused.h`). Checked by `test_refused_sort_buffers_end_the_run_by_name` in `list_sort_tests.c`.
-- **Recursion past a thread's stack.** Every thread that runs Osprey code, the main thread from `osp_mem_boot` and every other one from `osp_thread_start`, has an alternate signal stack. A fault on its own stack writes `osprey: stack exhausted: a call went deeper than the thread's stack allows` to standard error. Any other fault goes to the handler that was installed before (`stack_guard.h`, macOS and Linux). Checked by `recursion_past_the_stack_ends_by_name` in `src/toolchain/crates/osprey-cli/tests/fiber_gc_memory.rs`, on the main thread and in a fiber under both backends.
+Allocation refusal in builtins and stack exhaustion also require typed failure paths. The runtime still diagnoses both and exits with status 71. The hardening plan tracks the missing branches.
 
 ### Conservative Tracing GC [GC-TRACE-CONSERVATIVE]
 
@@ -459,7 +443,7 @@ The regex translators described below are being replaced by the IR to Lean frame
 | `OwnershipLowering.compiledGrow` | For every integer list and element, the emitted specialization of `grow` returns the appended list as its only live list root and frees the input root exactly once. | The caller supplies one owned root. The append helper returns a fresh root with persistent-list contents. |
 | `OwnershipLowering.compiledGrowWhen` | For both Boolean inputs, the emitted function follows the corresponding path through the join. Enabling append frees the original root and returns the appended list. Disabling it returns the original root alive. | The reflector follows branches, resolves LLVM phi operands by predecessor and preserves null frees. The execution model checks those calls against the compiled runtime guard. Lean checks the resulting loads, frees and return against the ownership semantics. |
 | `OwnershipLowering.compiledPairFields` | For any two supplied children, the emitted `pairUp` writes the left and right arguments at words 1 and 2 of its fresh record. Its allocation layout equals that of the compiled 64-bit C masked walk, which reads byte 8, calls the child drop with that pointer, then does the same at byte 16. | The proof specializes the shipped walk at the record size and layout with Clang `-O2`. It assumes two distinct owned children, successful allocation, dispatch to the masked walk and a child drop that preserves the parent and sibling. Recursive deallocation and other record layouts remain open. |
-| `OwnershipLowering.compiledResultTake` | On the error arm of the emitted `missing` match, the compiler reads the message, clears its field, frees the wrapper once and returns the original message. When the message is null it returns the static `"Error"` fallback. The complete path contains no free of the returned pointer. | Assumes `find` supplies a valid, exclusively owned Result with a nonzero tag and a distinct owned message or null. Both message cases are checked through the actual branch, phi predecessor and stack-slot contents. The behavior of `find`, the success arm and general Result lowering are separate obligations. |
+| `OwnershipLowering.compiledResultTake` | On the `Error` arm of the emitted `missing` match, the compiler reads the error payload, clears its field, frees the wrapper once and returns the original payload. When the payload is null it returns a static fallback string. The complete path contains no free of the returned pointer. | Assumes `find` supplies a valid, exclusively owned Result with a nonzero tag and a distinct owned message or null. Both message cases are checked through the actual branch, phi predecessor and stack-slot contents. The behavior of `find`, the success arm and general Result lowering are separate obligations. |
 | `OwnershipLowering.compiledResultBorrow` and `compiledResultBorrowUses` | In `missingKept`, the first match borrows the message for its length. The second match formats that same message while the Result remains live, using the static fallback for both reads when the field is null. On success and error, every formatting input is live and initialized, every temporary is freed once, and only the initialized output buffer remains at return. | Both tag branches and both message-presence cases are reflected from the emitted function. The checker assumes a valid owned Result, a valid string or null message, fresh successful allocations, and synchronous, non-owning calls to the known formatting helpers. The proof concerns ownership and pointer use. Formatting capacity and output contents are separate obligations. |
 | `OwnershipLowering.compiledChildDrop` | The compiled child-drop function looks up the incoming address and forwards that child and its resolved header. A registry miss returns immediately. For every header state, the proof checks the read at byte 8 and all subsequent actions. An owned child (1) is passed to the worklist push once. A moving child (2) becomes owned without a push. All other states leave the header and worklist untouched. | The proof follows both compiled C functions and assumes a correct registry lookup, a valid header on a hit and the native header layout. The moving state belongs to the current collection handoff protocol. Its proof must change with that protocol when the runtime becomes allocation/free only. Reallocation and destruction of queued descendants remain open. |
 | `OwnershipLowering.compiledWorklistPush` | With spare capacity, the compiled push writes the incoming address to the old top slot, increments the depth once and stays within capacity. | The existing buffer has valid storage for its declared capacity of 64-bit addresses. The growth branch has separate obligations. |
@@ -505,8 +489,8 @@ A binding can't borrow a value read from a `mut` binding or a file-scope
 binding, which can be replaced while the borrower still reads it, and is
 refused as needing a second owner.
 
-**Lent Results.** `Success { value: made }` and `Error { message: text }`
-hold their payload and their message the same way a record holds a field: a
+**Lent Results.** `Success { value: made }` and `Error { message: cause }`
+hold their value and error payload the same way a record holds a field: a
 binding at its last use moves in, a fresh value is owned, and a binding that is
 read again is lent and left out of the Result's drop walk. A Result that lends
 can be read, matched and passed to a function; it can't be returned, stored or
@@ -625,7 +609,7 @@ specialization of [Reinking 2021], with the count removed. The same
 holds for a value the function owns under a name, a binding or an owned
 parameter, at its last read: `let who = made.name` where nothing reads `made`
 again, and `fn show(outcome) = match outcome { Done { result } => result }`. The
-message of an `Error` is a field of its Result and is taken the same way. A
+error of a `Error` is a field of its Result and is taken the same way. A
 record update `base { field: value }` takes each field it keeps out of a base
 nothing reads again, and a function that updates a parameter owns it; a base
 that is read again, in the update's own new fields included, is refused.
@@ -701,13 +685,12 @@ refused"; the rest are the contract the remaining phases build.
   owns them; a value `perform` lends that an arm keeps in a cell is copied
   first, as in `fault = "${op}"`.
   `perform` lends its arguments to the handler until it resumes, and the
-  resumed value moves to the performer. A continuation that owns managed
-  values is resumed at most once. If the handler discards it, the discard
-  path drops those owners exactly once. A continuation is eligible for
-  repeated resumption only if the compiler can prove that doing so neither
-  duplicates an owner nor outlives a borrow. Tang, Hillerström, Lindley and
-  Morris formalize the resource obligations for discarding and duplicating
-  continuations. [Soundly Handling Linearity (POPL 2024)](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf)
+  resumed value moves to the performer. The [target error model](../../plans/error-model.md)
+  requires exact-once `finally` and ownership release when a continuation is
+  abandoned ([`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean)). Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)); if it
+  returns, `ownership` must still reject `control many`, because resuming twice would duplicate owned values
+  ([Tang 2024](https://www.research.ed.ac.uk/files/407801113/Soundly_Handling_TANG_DOA07112023_VOR_CC_BY.pdf);
+  van Rooij & Krebbers, POPL 2025; [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean)).
 - **Host libraries [MEM-OWNERSHIP-STATIC-HOSTS].** A managed result returned
   over the C ABI belongs to the host, which hands it back through the
   exported release function exactly once. Arguments a host passes are lent
@@ -732,7 +715,7 @@ No single published system gives a functional language static memory safety with
 | Precise reference counting [Reinking 2021; Ullrich 2019; Lorenzen 2022] | Ownership can be inferred from last uses, and a program can be garbage free: it retains only live values. Parameter modes can be inferred. Borrowing can raise peak memory without bound. | The ledger is the Perceus analysis with `dup` made an error. Owned parameters are inferred ([MEM-OWNERSHIP-STATIC-PARAMETERS]). | Run-time counts. The space bound is not yet met, see below. |
 | Second-class values and modes [Osvald 2016; Lorenzen 2024b] | A value that can't be stored or returned can't escape, with no lifetime written. | Lent closures, lent list literals, `...rest` views and collection reads ([MEM-OWNERSHIP-STATIC-CLOSURES]). | Mode annotations on types and bindings. |
 | Isolation between threads [Clebsch 2015; Fähndrich 2006] | A value that moves between threads of control, leaving no alias behind, needs no lock and no shared count. | `spawn`, `await`, `send` and `recv` move ([MEM-OWNERSHIP-STATIC-FIBERS]). | Capability annotations and a separate exchange heap. |
-| Effects and linearity [Tang 2024] | A handler may drop or re-run a continuation, so a linear value captured by one is unsound unless the operation is known to resume exactly once. | A continuation that owns values is resumed at most once, and frees them when dropped ([MEM-OWNERSHIP-STATIC-CLOSURES]). | A linearity annotation on operations. `control` and `many` already say it. |
+| Effects and linearity [Tang 2024] | A handler may drop or re-run a continuation, so a linear value captured by one is unsound unless the operation is known to resume at most once. | `control abort` and `control once` release owned values on exit; multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)) and a future `control many` stays rejected under `ownership` ([MEM-OWNERSHIP-STATIC-CLOSURES]). | A linearity annotation on operations. `abort` and `once` already say it. |
 | Mutable value semantics [Racordon 2022] | Single-owner collections with no references in the language, copying when a value is used twice. | Values with no observable sharing. | The implicit copy. Osprey refuses the second use so that cost stays visible. |
 | Fully inferred reclamation [Proust 2017] | Frees can be inferred with no annotation, scanning at run time where the analysis is imprecise. | No annotations, ever. | The run-time scan. Osprey refuses the program, which still runs under `gc` or `arc`. |
 
@@ -755,7 +738,7 @@ Rust is the reference point for static ownership. This backend has to do better 
 - **No aliasing model to obey. Built.** Rust needs Stacked Borrows or Tree Borrows to say which unsafe programs are defined [Jung 2020; Villani 2025]. Osprey values are immutable, so read-only borrows never conflict, and a `mut` binding, the only thing that changes, can't be borrowed.
 - **Freed at the last use. Built for owners.** Rust runs a destructor at the end of the binding's scope. Osprey releases an owner after its last read, the garbage-free property of [Reinking 2021]. A borrowed argument still lives for the whole call, see below.
 - **Refusal never changes a program. Built.** A Rust program the borrow checker refuses must be rewritten, often with `Rc<RefCell<T>>`, which moves the check to run time and can panic. A program `ownership` refuses compiles unchanged under `gc` or `arc` and gives the same output ([MEM-OPAQUE]).
-- **Effects and continuations under one rule. Built as refusal.** Rust has no effect handlers. Osprey applies [Tang 2024]: today every handler of a `control` or `many` operation is refused; the target is to accept one that resumes at most once.
+- **Continuation multiplicity.** Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Exact-once cleanup for abort and discard is tracked in the [error model plan](../../plans/error-model.md).
 - **In-place update of persistent collections. Decided, not built.** A derived version whose source is at its last use may overwrite it [Lorenzen 2023]. Rust has no persistent collections in its language to do this for.
 - **A proof of the shipped checker. Built for the model, open for the lowering.** Rust's proofs are of models: λRust [Jung 2018], Oxide [Weiss 2019] and Featherweight Rust [Pearce 2021], not of `rustc`. Osprey's ledger is a mechanised transition system whose accepted paths are proved to keep one owner per allocation and a live lender for every borrow, with a theorem for each lowering rule, replayed by Osprey's own proof kernel ([MEM-OWNERSHIP-STATIC-MODEL]). The emitted code of selected functions is proved against it ([MEM-OWNERSHIP-STATIC-VERIFICATION-COMPILER]). Open: that every function the compiler emits is a path of the model. The backend is not declared shipped without it.
 - **A space bound. Not built.** [Lorenzen 2022] show that unrestricted borrowing can raise peak memory by an arbitrary amount and define the frame-limited bound that avoids it. Osprey must meet that bound: a value at its last use is given to a callee that can free it earlier. Until then, benchmarks report peak live bytes for `ownership` beside `gc` and `arc`, separately from exit-time leaks.

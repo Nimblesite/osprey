@@ -51,7 +51,7 @@ build, mismatches its oracle or fails timing, nothing is published at all. It ne
 
 The **`TypeScript`** column runs each `<name>.ts` with `node`, which strips the types and runs the file. There is no ahead-of-time build, so its time includes Node's start-up and JIT warm-up, about 40 ms on the recorded machine, and its memory is the whole Node.js process. Where a value can pass 2^53 the TypeScript case uses `bigint`; everywhere else it uses `number`. `BENCH_LANGS=typescript zsh src/toolchain/benchmarks/run.sh` re-times this column alone.
 
-All WebAssembly columns run under Wasmtime with an explicit 4 MiB call-stack budget (`-W max-wasm-stack=4194304`). The `ackermann` workload exhausts Wasmtime's default budget; with the shared budget it prints the required `8189`. This changes host capacity, not the workload or correctness oracle.
+All WebAssembly columns run under Wasmtime with the same 4 MiB call-stack budget (`-W max-wasm-stack=4194304`) across versions. The LLVM Wasm `ackermann` module also prints the required `8189` at Wasmtime's default stack limit, which the CLI regression tests check.
 
 > **Memory backends.** The **`Osprey (ARC)`** and **`Osprey (GC)`** columns compile the same source
 > with `--memory=arc` / `--memory=gc`, and both reclaim unused values. The **`Osprey (ownership)`** column compiles it again
@@ -155,6 +155,15 @@ The two sorts build every partition and merged run as a new persistent list, so 
 4. **Memory.** `/usr/bin/time` peak resident set size, max over a few runs
    (`-l` on macOS, `-v` on Linux).
 5. **Missing toolchains are skipped,** not fatal.
+6. **Regression verdicts need a quiet machine ([BENCH-QUIET]).** Timing on a
+   loaded machine is noise, not evidence. A claim that one Osprey build is
+   slower than another needs all four: a load average under 2 with no builds,
+   tests or other benchmarks running (agents pause behind the `BENCH-QUIET`
+   lock); the retired instruction count (`/usr/bin/time -l` on macOS,
+   cachegrind on Linux) beside the minimum user time; at least five runs that
+   alternate the two builds; and byte-identical output from both. Compare
+   Osprey builds only (the last release against the branch): never rebuild
+   or rerun the other languages for a verdict.
 
 Compile commands (source of truth: [`run.sh`](run.sh)):
 

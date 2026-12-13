@@ -29,6 +29,9 @@ impl Lowerer<'_> {
                 };
             }
             [decorator] => *decorator,
+            [first, second] if definition.kind() == "function_definition" => {
+                return self.decorated_extern(definition, *first, *second);
+            }
             _ => return self.unsupported(node),
         };
         self.decorated_statement(definition, decorator)
@@ -36,7 +39,7 @@ impl Lowerer<'_> {
 
     fn decorated_statement(&mut self, definition: Node<'_>, decorator: Node<'_>) -> Result<Stmt> {
         match (self.text(decorator).trim(), definition.kind()) {
-            ("extern", "function_definition") => self.external(definition),
+            ("extern", "function_definition") => self.external(definition, false),
             ("effect", "class_definition") => self.effect(definition, osprey_ast::Stage::Dynamic),
             ("static_effect", "class_definition") => {
                 self.effect(definition, osprey_ast::Stage::Static)
@@ -68,7 +71,27 @@ impl Lowerer<'_> {
         Ok(decorators)
     }
 
-    fn external(&mut self, node: Node<'_>) -> Result<Stmt> {
+    fn decorated_extern(
+        &mut self,
+        definition: Node<'_>,
+        first: Node<'_>,
+        second: Node<'_>,
+    ) -> Result<Stmt> {
+        let requirements = match (self.text(first), self.text(second)) {
+            ("extern", _) => second,
+            (_, "extern") => first,
+            _ => return self.unsupported(definition),
+        };
+        if !self.empty_extern_requirements(requirements)? {
+            return Err(Self::error(
+                requirements,
+                "Use `@requires()` to declare that this foreign call terminates.",
+            ));
+        }
+        self.external(definition, true)
+    }
+
+    fn external(&mut self, node: Node<'_>, terminates: bool) -> Result<Stmt> {
         self.signature_only(node)?;
         self.reject_field(node, "type_parameters")?;
         let name = self.declaration_name(node)?;
@@ -79,6 +102,7 @@ impl Lowerer<'_> {
                 name: lowerer.text(name).into(),
                 parameters,
                 return_type,
+                terminates,
                 doc: lowerer.declaration_doc(node)?,
                 position: Some(position(node)),
             })

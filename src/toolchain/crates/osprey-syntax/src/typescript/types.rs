@@ -46,6 +46,7 @@ impl Lowerer<'_> {
             TSType::TSStringKeyword(_) => TypeExpr::named("string"),
             TSType::TSBooleanKeyword(_) => TypeExpr::named("bool"),
             TSType::TSVoidKeyword(_) => TypeExpr::named("Unit"),
+            TSType::TSNeverKeyword(_) => TypeExpr::named("never"),
             // Both spell Osprey `any`, which keeps its own rule: a value is
             // matched to a concrete type before it is used ([FLAVOR-TS-TYPES]).
             TSType::TSAnyKeyword(_) | TSType::TSUnknownKeyword(_) => TypeExpr::named("any"),

@@ -1,0 +1,28 @@
+// Total select-with-timeout bridge for Python-flavor modules that bound
+// potentially diverging work under `spawn(lambda: ..., deadline=ms)` ([ERR-DEADLINE]).
+module Bounded {
+    export type Reply<T> = ReplyOk { value: T } | ReplyErr { error: string }
+
+    export fn pack(result) = match result {
+        Success { value } => ReplyOk { value: value }
+        Error { message: error } => ReplyErr { error: error }
+    }
+
+    export fn attemptResult(label, work) = match try work() {
+        Success { value } => value
+        Error { message: error } => Error { message: "${label} arithmetic fault: ${toString(error)}" }
+    }
+
+    export fn awaitChannel(ch, budgetMs, fallback) = select {
+        value = recv(ch) => value
+        timeout(budgetMs) => fallback
+    }
+
+    export fn finishResult(ch, _worker, budgetMs, timeoutError) = match select {
+        reply = recv(ch) => reply
+        timeout(budgetMs) => ReplyErr { error: timeoutError }
+    } {
+        ReplyOk { value } => Success { value: value }
+        ReplyErr { error } => Error { message: error }
+    }
+}

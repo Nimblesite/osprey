@@ -6,11 +6,14 @@
 # at the path it had before the split; those paths are gitignored here. Only CI tests read them: the
 # canaries, the compiler-side tests that build their programs and the checks that the package manager
 # still builds on each platform.
-# Usage: scripts/ci/downstream.sh [name...]; no name lays every repository. A repository already
+# Usage: scripts/ci/downstream.sh [--checkout-only] [name...]
+# With no name, fetch every repository. A repository already
 # checked out under target/downstream/<name> (CI checks out its main) is used as it is; otherwise
 # main is cloned, or fetched and reset when the clone exists.
 set -euo pipefail
 root=$(git rev-parse --show-toplevel)
+checkout_only=false
+if [ "${1:-}" = --checkout-only ]; then checkout_only=true; shift; fi
 [ "$#" -gt 0 ] || set -- osprey-native osprey-packages perception
 for name in "$@"; do
     dir="$root/target/downstream/$name"
@@ -19,6 +22,10 @@ for name in "$@"; do
     elif [ -z "${CI:-}" ]; then
         git -C "$dir" fetch --quiet --depth 1 origin main
         git -C "$dir" reset --quiet --hard FETCH_HEAD
+    fi
+    if "$checkout_only"; then
+        echo "downstream: $name at main $(git -C "$dir" rev-parse --short HEAD) in $dir"
+        continue
     fi
     if [ ! -f "$dir/paths" ]; then
         # Its released toolchain's @osprey packages, which the package workspace builds on. The

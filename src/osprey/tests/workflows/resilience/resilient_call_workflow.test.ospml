@@ -1,0 +1,467 @@
+(** [EFFECTS-WORKFLOW] ML twin of `resilient_call_workflow.test.osp`, sharing its
+    golden and verifying every invariant in `WorkflowProofs.lean` with a controlled
+    clock, controlled transport, and timed workers ([RESILIENCE-RETRY],
+    [RESILIENCE-BREAKER], [RESILIENCE-ALGORITHM], [BLOCK-USE], [ERR-DEADLINE]). *)
+
+type Health = Healthy | Unavailable | Cancelled
+
+type Decision = Retryable | Terminal | Rejected
+
+type RemoteError = TimedOut | CircuitOpen | CallFailed(code : int)
+
+type Circuit = Closed(gen : int, failures : int) | Open(gen : int, until : int) | HalfOpen(gen : int, owner : int) | Exhausted
+
+type Policy =
+    budgetMs : int
+    maxAttempts : int
+    baseDelayMs : int
+    maxDelayMs : int
+    threshold : int
+    cooldownMs : int
+
+type Permit =
+    gen : int
+    policy : Policy
+    end : int
+    probe : bool
+
+type Admission = Admitted(permit : Permit) | Expired | Refused
+
+type Ticket = Issued(value : int) | NoTicket
+
+type Report = Finished(gen : int, health : Health) | Abandoned
+
+type Outcome =
+    result : Result<int, RemoteError>
+    health : Health
+
+effect Clock
+    now : Unit => int
+    advance : int => Unit
+
+effect Breaker
+    ticket : Unit => Ticket
+    admit : (int, int) => Admission
+    complete : (int, Report) => Unit
+    snapshot : Unit => string
+
+effect Transport
+    request : int => Result<int, int>
+
+effect Cancel
+    control abort cancel : string => never
+
+effect Route
+    choose : string => string
+
+effect CallScope
+    enter : Unit => int
+
+effect Audit
+    note : string => Unit
+
+withAudit work =
+    mut trace = ""
+    handle Audit
+        note s => trace := "${trace}${s}"
+    out = work ()
+    "${out}#${trace}"
+
+withCleanup (release, work) =
+    handle CallScope
+        enter => 0
+        finally => release ()
+    _ = perform CallScope.enter ()
+    work ()
+
+withClock (start, work) =
+    mut tick = start
+    handle Clock
+        now => tick
+        advance ms => tick := satAdd (tick, ms)
+    work ()
+
+advanceGen (gen, build) =
+    next = satAdd (gen, 1)
+    match next == gen
+        true => Exhausted
+        false => build next
+
+reopen (gen, policy, now) =
+    advanceGen (gen, \next => Open (gen = next, until = satAdd (now, policy.cooldownMs)))
+
+onAdmit (c, ticket, now) =
+    match c
+        Open (gen = gen, until = until) =>
+            match now >= until
+                true => advanceGen (gen, \next => HalfOpen (gen = next, owner = ticket))
+                false => c
+        _ => c
+
+admitPermit (gen, policy, end, probe) =
+    Admitted (permit = Permit (gen = gen, policy = policy, end = end, probe = probe))
+
+grant (c, ticket, policy, end) =
+    match c
+        Closed (gen = gen, failures = _) => admitPermit (gen, policy, end, false)
+        HalfOpen (gen = gen, owner = owner) =>
+            match ticket == owner
+                true => admitPermit (gen, policy, end, true)
+                false => Refused
+        _ => Refused
+
+settleProbe (c, gen, report, policy, now) =
+    match report
+        Abandoned => reopen (gen, policy, now)
+        Finished (gen = reported, health = health) =>
+            match reported != gen
+                true => c
+                false =>
+                    match health
+                        Healthy => advanceGen (gen, \next => Closed (gen = next, failures = 0))
+                        _ => reopen (gen, policy, now)
+
+settleClosed (c, gen, failures, report, policy, now) =
+    match report
+        Abandoned => c
+        Finished (gen = reported, health = health) =>
+            match reported != gen
+                true => c
+                false =>
+                    match health
+                        Healthy => Closed (gen = gen, failures = 0)
+                        Unavailable =>
+                            count = satAdd (failures, 1)
+                            match count >= policy.threshold
+                                true => reopen (gen, policy, now)
+                                false => Closed (gen = gen, failures = count)
+                        Cancelled => c
+
+circuitLabel c =
+    match c
+        Closed (gen = gen, failures = failures) => "closed:${gen}:${failures}"
+        Open (gen = gen, until = until) => "open:${gen}:${until}"
+        HalfOpen (gen = gen, owner = owner) => "half:${gen}:${owner}"
+        Exhausted => "exhausted"
+
+breakerFrom (initialCircuit, initialSerial, policy, work) =
+    mut circuit = initialCircuit
+    mut serial = initialSerial
+    handle Breaker
+        ticket =>
+            next = satAdd (serial, 1)
+            match next == serial
+                true => NoTicket
+                false =>
+                    serial := next
+                    Issued (value = next)
+        admit ticket started =>
+            end = satAdd (started, policy.budgetMs)
+            now = perform Clock.now ()
+            match now >= end
+                true => Expired
+                false =>
+                    circuit := onAdmit (circuit, ticket, now)
+                    grant (circuit, ticket, policy, end)
+        complete ticket report =>
+            now = perform Clock.now ()
+            circuit :=
+                match circuit
+                    HalfOpen (gen = gen, owner = owner) =>
+                        match ticket == owner
+                            true => settleProbe (circuit, gen, report, policy, now)
+                            false => circuit
+                    Closed (gen = gen, failures = failures) => settleClosed (circuit, gen, failures, report, policy, now)
+                    _ => circuit
+        snapshot => circuitLabel circuit
+    work ()
+
+breaker (policy, work) = breakerFrom (Closed (gen = 0, failures = 0), 0, policy, work)
+
+classifyStatus code =
+    match code == 429 || code == 502 || code == 503 || code == 504
+        true => Retryable
+        false =>
+            match code >= 500
+                true => Terminal
+                false => Rejected
+
+healthOf decision =
+    match decision
+        Rejected => Healthy
+        _ => Unavailable
+
+isRetryable decision =
+    match decision
+        Retryable => true
+        _ => false
+
+attempts (permit, n, delay) =
+    remaining = satSub (permit.end, perform Clock.now ())
+    match remaining <= 0
+        true => Outcome (result = Error (message = TimedOut), health = Cancelled)
+        false =>
+            answer = perform Transport.request remaining
+            match perform Clock.now () >= permit.end
+                true => Outcome (result = Error (message = TimedOut), health = Unavailable)
+                false =>
+                    match answer
+                        Success value => Outcome (result = Success (value = value), health = Healthy)
+                        Error error => retryOrStop (permit, n, delay, error)
+
+retryOrStop (permit, n, delay, code) =
+    decision = classifyStatus code
+    limit =
+        match permit.probe
+            true => 1
+            false => permit.policy.maxAttempts
+    remaining = satSub (permit.end, perform Clock.now ())
+    match remaining <= 0
+        true => Outcome (result = Error (message = TimedOut), health = healthOf decision)
+        false =>
+            match !(isRetryable decision) || n >= limit || delay >= remaining
+                true => Outcome (result = Error (message = CallFailed (code = code)), health = healthOf decision)
+                false =>
+                    perform Clock.advance delay
+                    attempts (permit, satAdd (n, 1), min (satMul (delay, 2), permit.policy.maxDelayMs))
+
+withAbandon (ticket, work) =
+    use <- withCleanup (\() => perform Breaker.complete ticket Abandoned)
+    work ()
+
+runAdmitted (started, ticket) =
+    use <- withAbandon ticket
+    match perform Breaker.admit ticket started
+        Expired => Error (message = TimedOut)
+        Refused => Error (message = CircuitOpen)
+        Admitted (permit = permit) =>
+            outcome = attempts (permit, 1, min (permit.policy.baseDelayMs, permit.policy.maxDelayMs))
+            perform Breaker.complete ticket (Finished (gen = permit.gen, health = outcome.health))
+            outcome.result
+
+resilientCall () =
+    started = perform Clock.now ()
+    match perform Breaker.ticket ()
+        NoTicket => Error (message = CircuitOpen)
+        Issued (value = value) => runAdmitted (started, value)
+
+awaitRemote worker =
+    match await worker
+        Success value => value
+        Error DeadlineExceeded => Error (message = TimedOut)
+
+showRemote : Result<int, RemoteError> -> string
+showRemote res =
+    match res
+        Success value => "ok:${value}"
+        Error TimedOut => "timeout"
+        Error CircuitOpen => "open"
+        Error (CallFailed (code = code)) => "fail:${code}"
+
+stdPolicy = Policy (budgetMs = 500, maxAttempts = 3, baseDelayMs = 100, maxDelayMs = 400, threshold = 2, cooldownMs = 1000)
+
+countFailing (code, work) =
+    mut calls = 0
+    out =
+        handle Transport
+            request _rem =>
+                calls := wrapAdd (calls, 1)
+                Error (message = code)
+        work ()
+    "${out}:${calls}"
+
+cleanupOrderTest () =
+    summary = withAudit (\() =>
+        normal = withCleanup (\() => perform Audit.note "N,", \() => 42)
+        arithRes = try withCleanup (\() => perform Audit.note "A,", \() => intDiv (10, 0))
+        arithTag =
+            match arithRes
+                Success value => "ok:${value}"
+                Error error =>
+                    match error.kind
+                        DivideByZero => "div0"
+                        _ => "other"
+        aborted =
+            handle Cancel
+                cancel reason => "cancelled:${reason}"
+            withCleanup (\() => perform Audit.note "C,", \() =>
+                perform Cancel.cancel "stop"
+                "unreachable")
+        "${normal}|${arithTag}|${aborted}")
+    expect (summary, "42|div0|cancelled:stop#N,A,C,")
+
+retryAndBudgetTest () =
+    use <- withClock 100
+    mut count = 0
+    mut budgets = ""
+    handle Transport
+        request rem =>
+            count := wrapAdd (count, 1)
+            budgets := "${budgets}${rem},"
+            match count < 3
+                true => Error (message = 503)
+                false => Success (value = 200)
+    use <- breaker stdPolicy
+    r1 = showRemote (resilientCall ())
+    tAfterRetry = perform Clock.now ()
+    cAfterRetry = count
+    r400 = countFailing (400, \() => "${showRemote (resilientCall ())}|${showRemote (resilientCall ())}|${showRemote (resilientCall ())}")
+    snapAfter400 = perform Breaker.snapshot ()
+    tightPolicy = Policy (budgetMs = 100, maxAttempts = 3, baseDelayMs = 100, maxDelayMs = 100, threshold = 5, cooldownMs = 500)
+    rTight =
+        use <- breaker tightPolicy
+        countFailing (503, \() => showRemote (resilientCall ()))
+    rAtDeadline =
+        use <- breaker tightPolicy
+        handle Transport
+            request rem =>
+                perform Clock.advance rem
+                Error (message = 503)
+        showRemote (resilientCall ())
+    checkAll ("controlled clock verifies retries, backoff equality, deadline equality, and 400 health", [
+        r1 == "ok:200",
+        cAfterRetry == 3,
+        budgets == "500,400,200,",
+        tAfterRetry == 400,
+        r400 == "fail:400|fail:400|fail:400:3",
+        snapAfter400 == "closed:0:0",
+        rTight == "fail:503:1",
+        rAtDeadline == "timeout"
+    ])
+
+nextTicket () =
+    match perform Breaker.ticket ()
+        Issued (value = value) => value
+        NoTicket => -1
+
+cancelWithAbandon (ticket, admitFirst, reason) =
+    handle Cancel
+        cancel why => why
+    use <- withAbandon ticket
+    _ =
+        match admitFirst
+            true => perform Breaker.admit ticket (perform Clock.now ())
+            false => Refused
+    perform Cancel.cancel reason
+    "unreachable"
+
+breakerProofTransitionsTest () =
+    use <- withClock 0
+    use <- breaker stdPolicy
+    handle Transport
+        request _rem => Error (message = 599)
+    tInFlight = nextTicket ()
+    aInFlight = perform Breaker.admit tInFlight (perform Clock.now ())
+    openPair =
+        handle Transport
+            request _rem => Error (message = 500)
+        "${showRemote (resilientCall ())}|${showRemote (resilientCall ())}"
+    snapOpen = perform Breaker.snapshot ()
+    refusedWhileOpen = showRemote (resilientCall ())
+    inFlightDone =
+        handle Transport
+            request _rem => Success (value = 202)
+        match aInFlight
+            Admitted (permit = permit) =>
+                outcome = attempts (permit, 1, 100)
+                perform Breaker.complete tInFlight (Finished (gen = permit.gen, health = outcome.health))
+                showRemote outcome.result
+            _ => "bad"
+    snapAfterInFlight = perform Breaker.snapshot ()
+    perform Clock.advance 1000
+    t1 = nextTicket ()
+    t2 = nextTicket ()
+    a1 = perform Breaker.admit t1 (perform Clock.now ())
+    p1Gen =
+        match a1
+            Admitted (permit = permit) => permit.gen
+            _ => -1
+    a2 = perform Breaker.admit t2 (perform Clock.now ())
+    a2Refused =
+        match a2
+            Refused => true
+            _ => false
+    snapHalf = perform Breaker.snapshot ()
+    perform Breaker.complete t2 (Finished (gen = p1Gen, health = Healthy))
+    afterForeign = perform Breaker.snapshot ()
+    perform Breaker.complete t1 (Finished (gen = 0, health = Healthy))
+    afterStale = perform Breaker.snapshot ()
+    cancelRes = cancelWithAbandon (t1, false, "cancelled-probe")
+    snapReopened = perform Breaker.snapshot ()
+    perform Clock.advance 1000
+    tUndel = nextTicket ()
+    undelRes = cancelWithAbandon (tUndel, true, "cancelled-undelivered")
+    snapUndel = perform Breaker.snapshot ()
+    perform Clock.advance 1000
+    healed =
+        handle Transport
+            request _rem => Success (value = 201)
+        showRemote (resilientCall ())
+    snapClosed = perform Breaker.snapshot ()
+    maxInt = 9223372036854775807
+    exhaustedGen = breakerFrom (Open (gen = maxInt, until = 0), 0, stdPolicy, \() => showRemote (resilientCall ()))
+    exhaustedTicket = breakerFrom (Closed (gen = 0, failures = 0), maxInt, stdPolicy, \() => showRemote (resilientCall ()))
+    checkAll ("breaker transitions match WorkflowProofs.lean", [
+        openPair == "fail:500|fail:500",
+        snapOpen == "open:1:1000",
+        refusedWhileOpen == "open",
+        inFlightDone == "ok:202",
+        snapAfterInFlight == "open:1:1000",
+        p1Gen == 2,
+        a2Refused,
+        snapHalf == "half:2:5",
+        afterForeign == "half:2:5",
+        afterStale == "half:2:5",
+        cancelRes == "cancelled-probe",
+        snapReopened == "open:3:2000",
+        undelRes == "cancelled-undelivered",
+        snapUndel == "open:5:3000",
+        healed == "ok:201",
+        snapClosed == "closed:7:0",
+        exhaustedGen == "open",
+        exhaustedTicket == "open"
+    ])
+
+remoteStatus code =
+    match code >= 200 && code <= 299
+        true => Success (value = code)
+        false => Error (message = CallFailed (code = code))
+
+withNoteCleanup (tag, work) = withCleanup (\() => perform Audit.note tag, work)
+
+withClientAndBreaker work =
+    use <- withNoteCleanup "client-closed"
+    use <- withNoteCleanup "breaker-closed,"
+    work ()
+
+timedWorkersAndControlPolicyTest () =
+    summary = withAudit (\() => withClientAndBreaker (\() =>
+        fast = spawn (deadline: 600000) (remoteStatus 204)
+        failed = spawn (deadline: 600000) (remoteStatus 503)
+        expired = spawn (deadline: 0) (remoteStatus 200)
+        fastOut = showRemote (awaitRemote fast)
+        failOut = showRemote (awaitRemote failed)
+        expOut = showRemote (awaitRemote expired)
+        perform Audit.note "workers-drained,"
+        "${fastOut}|${failOut}|${expOut}"))
+    cancelUnwind = withAudit (\() =>
+        handle Cancel
+            cancel why => "cancelled:${why}"
+        withClientAndBreaker (\() =>
+            perform Cancel.cancel "user-cancel"
+            "unreachable"))
+    routed =
+        handle Route
+            choose target => "primary:${target}"
+        picked = perform Route.choose "/orders"
+        picked + ":ok"
+    checkAll ("timed workers drain before cleanup, deadline maps to TimedOut, and Route chooses", [
+        summary == "ok:204|fail:503|timeout#workers-drained,breaker-closed,client-closed",
+        cancelUnwind == "cancelled:user-cancel#breaker-closed,client-closed",
+        routed == "primary:/orders:ok"
+    ])
+
+test "withCleanup runs once across normal, arithmetic fault, and unrelated abort" cleanupOrderTest
+test "controlled clock verifies retries, backoff equality, deadline equality, and 400 health" retryAndBudgetTest
+test "breaker state transitions satisfy all WorkflowProofs.lean invariants" breakerProofTransitionsTest
+test "timed workers drain before resource cleanup and map DeadlineExceeded to TimedOut" timedWorkersAndControlPolicyTest

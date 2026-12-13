@@ -384,6 +384,13 @@ static void runtime_line_at_bound(long cap, long length, long newline) {
   prepare_runtime_line(cap, length, newline);
   long end = newline >= 0 && newline < length ? newline : length;
   char *line = osp_input();
+  if (length == 0) {
+    hunt_check(line == NULL, about("EOF with nothing read returns NULL (None)", cap, length));
+    hunt_check(osp_hunt_calls[OSP_HUNT_CALL_READ] == 1,
+               about("EOF read consumes one EOF poll", length, newline));
+    hunt_check(getchar() == -1, about("EOF leaves stdin at EOF", length, newline));
+    return;
+  }
   hunt_check(line != NULL, about("runtime line allocates its result", cap, length));
   if (line == NULL) {
     return;
@@ -433,15 +440,20 @@ static void runtime_line_preserves_embedded_nul_and_later_reads(void) {
 
 static void runtime_line_matches_bytes(const char *bytes, long length, long *cursor) {
   long start = *cursor;
+  int at_eof = start >= length;
   while (*cursor < length && bytes[*cursor] != '\n') (*cursor)++;
   long count = *cursor - start;
   unsigned reads = osp_hunt_calls[OSP_HUNT_CALL_READ];
   char *line = osp_input();
-  hunt_check(line != NULL, "every byte pattern allocates an input line");
-  if (line != NULL) {
-    hunt_check(memcmp(line, bytes + start, (size_t)count) == 0 && line[count] == '\0',
-               "input preserves raw bytes through the first newline or EOF");
-    free(line);
+  if (at_eof) {
+    hunt_check(line == NULL, "EOF returns NULL (None) rather than an empty line");
+  } else {
+    hunt_check(line != NULL, "every byte pattern allocates an input line");
+    if (line != NULL) {
+      hunt_check(memcmp(line, bytes + start, (size_t)count) == 0 && line[count] == '\0',
+                 "input preserves raw bytes through the first newline or EOF");
+      free(line);
+    }
   }
   hunt_check(osp_hunt_calls[OSP_HUNT_CALL_READ] - reads == (unsigned)count + 1,
              "each input consumes exactly the line and delimiter or EOF read");

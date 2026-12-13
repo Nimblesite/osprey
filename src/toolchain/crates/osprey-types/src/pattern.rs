@@ -48,50 +48,66 @@ fn starts_uppercase(name: &str) -> bool {
 }
 
 impl Checker {
-    /// Which parts of the discriminant are erased: the whole value, or a
-    /// `Result`'s `Success` or `Error` payload.
+    /// Whether the top-level match scrutinee is erased `any`. Nested erased
+    /// slots at any depth are tracked per pattern node in `erased_patterns`.
     fn erasure(&mut self, disc: &Type) -> usefulness::Erasure {
-        let exposed = self.ctx.expose(disc);
-        let args = match &exposed {
-            Type::Con { name, args } if name == names::RESULT => args.clone(),
-            _ => Vec::new(),
-        };
-        let mut erased =
-            |ty: Option<&Type>| ty.is_some_and(|ty| self.ctx.expose(ty).is_named(names::ANY));
         usefulness::Erasure {
-            whole: exposed.is_named(names::ANY),
-            success: erased(args.first()),
-            error: erased(args.get(1)),
+            whole: self.ctx.expose(disc).is_named(names::ANY),
         }
     }
 
     pub(crate) fn infer_match(&mut self, value: &Expr, arms: &[MatchArm], env: &TypeEnv) -> Type {
         let disc = self.infer_expr(value, env);
+        let carrier = self
+            .value_carries_capability(value, env)
+            .map(|(cap, _)| cap);
+        let previous_patterns = std::mem::take(&mut self.result_patterns);
+        let previous_erased = std::mem::take(&mut self.erased_patterns);
         let result = self.ctx.fresh();
         let bodies = arms
             .iter()
-            .map(|arm| self.infer_arm(arm, &disc, env))
+            .map(|arm| self.infer_arm_with_carrier(arm, &disc, carrier.as_deref(), env))
             .collect::<Vec<_>>();
-        let result = self.match_result(result, &bodies);
+        let result = self.match_result(result, bodies);
         let erasure = self.erasure(&disc);
+        self.check_failure_coverage(arms, erasure);
         if arms
             .iter()
-            .any(|arm| usefulness::nested(&arm.pattern, erasure))
+            .any(|arm| usefulness::nested(&arm.pattern, &self.erased_patterns))
         {
-            self.check_nested_match(arms, erasure);
+            self.check_nested_match(&disc, arms, erasure);
         } else {
             self.check_exhaustive(&disc, arms);
             self.check_redundant_arms(arms, &disc);
         }
+        self.result_patterns = previous_patterns;
+        self.erased_patterns = previous_erased;
         result
     }
 
     /// Infer one arm's body type after binding its pattern against the exact
     /// discriminant type.
     pub(crate) fn infer_arm(&mut self, arm: &MatchArm, disc: &Type, env: &TypeEnv) -> Type {
+        self.infer_arm_with_carrier(arm, disc, None, env)
+    }
+
+    fn infer_arm_with_carrier(
+        &mut self,
+        arm: &MatchArm,
+        disc: &Type,
+        carrier: Option<&str>,
+        env: &TypeEnv,
+    ) -> Type {
         let mut local = env.child();
         self.reject_rebound_names(&arm.pattern);
+        let position = match &arm.body {
+            Expr::Block { position, .. } => *position,
+            _ => None,
+        };
+        let previous_arm = std::mem::replace(&mut self.pattern_arm, position);
         self.bind_pattern(&arm.pattern, disc, &mut local);
+        self.pattern_arm = previous_arm;
+        self.propagate_pattern_carriers(&arm.pattern, carrier, &mut local);
         self.record_arm_binders(arm, &local);
         self.infer_expr(&arm.body, &local)
     }
@@ -136,6 +152,11 @@ impl Checker {
     }
 
     fn bind_pattern(&mut self, pattern: &Pattern, disc: &Type, local: &mut TypeEnv) {
+        if self.ctx.expose(disc).is_named(names::ANY) {
+            let _ = self
+                .erased_patterns
+                .insert(std::ptr::from_ref(pattern).addr());
+        }
         if self.reject_reading_erased(pattern, disc, local) {
             return;
         }
@@ -162,6 +183,13 @@ impl Checker {
                 self.bind_list_pattern(elements, rest.as_deref(), disc, local);
             }
             Pattern::Or(alternatives) => self.bind_alternatives(alternatives, disc, local),
+        }
+        if matches!(pattern, Pattern::Binding(name) | Pattern::Constructor { name, .. } if is_result_variant(name))
+            && is_result(&self.ctx.expose(disc))
+        {
+            let _ = self
+                .result_patterns
+                .insert(std::ptr::from_ref(pattern).addr());
         }
     }
 

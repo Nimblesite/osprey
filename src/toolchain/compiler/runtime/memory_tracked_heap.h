@@ -273,30 +273,46 @@ static inline void *arc_fast_pop(int64_t size, int64_t meta, int zero) {
   return NULL;
 }
 
+_Atomic uint8_t g_osp_has_nul_string = 0;
+
+__attribute__((noinline))
+static void *arc_alloc_string_tagged(int64_t size, int zero) {
+  if (size < 1 || (uint64_t)size > UINT32_MAX) return NULL;
+  osp_mark_nul_string();
+  void *fast = arc_fast_pop(size, OSP_MEM_STRING, zero);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, OSP_MEM_STRING, zero);
+}
+
 void *osp_alloc_tagged(int64_t size, int64_t meta) {
+  if (__builtin_expect(OSP_ARC_KIND(meta) == OSP_MEM_STRING, 0))
+    return arc_alloc_string_tagged(size, 1);
   void *fast = arc_fast_pop(size, meta, 1);
   return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 1);
+}
+void *osp_alloc_string(size_t size) {
+  if (size < 1 || size > UINT32_MAX) return NULL;
+  void *fast = arc_fast_pop((int64_t)size, OSP_MEM_STRING, 1);
+  return __builtin_expect(fast != NULL, 1) ? fast : arc_request((int64_t)size, OSP_MEM_STRING, 1);
 }
 // [PORT-STRING-NUL-OWNERSHIP] The live allocation header owns the exact length.
 int64_t osp_mem_string_length(const void *p) {
   uintptr_t addr = (uintptr_t)p;
   if (__builtin_expect(!heap_is_mt(), 1)) {
     OspArcHdr *h = arc_lookup_body(addr);
-    return h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size
-               ? (int64_t)h->size - 1 : -1;
+    return h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size ? (int64_t)h->size - 1 : -1;
   }
   int held = g_lock_owned;
   if (!held) heap_lock();
   OspArcHdr *h = arc_lookup_body(addr);
-  int64_t length = h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size
-                       ? (int64_t)h->size - 1 : -1;
+  int64_t length = h && h->rc != 0 && OSP_ARC_KIND(h->meta) == OSP_MEM_STRING && h->size ? (int64_t)h->size - 1 : -1;
   if (!held) heap_unlock();
   return length;
 }
 
-// Fully-initialized-by-caller twin: skip the drop-safety pre-zero (see
-// arc_init_body). Every masked word MUST be stored before the block can drop.
+// Fully-initialized-by-caller twin: skip drop-safety pre-zero (see arc_init_body).
 void *osp_alloc_tagged_noinit(int64_t size, int64_t meta) {
+  if (__builtin_expect(OSP_ARC_KIND(meta) == OSP_MEM_STRING, 0))
+    return arc_alloc_string_tagged(size, 0);
   void *fast = arc_fast_pop(size, meta, 0);
   return __builtin_expect(fast != NULL, 1) ? fast : arc_request(size, meta, 0);
 }
@@ -314,25 +330,19 @@ void osp_mem_notify_multithreaded(void) {
 #ifdef __wasi__
   // No WASI threads are implemented; accepting this notification would lie.
   fputs("FATAL: WASI ARC cannot activate multiple threads\n", stderr);
-  abort();
+  osp_invariant_stop();
 #else
   atomic_store_explicit(&g_arc_fast_alloc, 0, memory_order_relaxed);
   atomic_store_explicit(&g_heap_mt, 1, memory_order_release);
 #endif
 }
 
-// Immortalize a shared C-runtime singleton (memory_hooks.h): rc < 0 makes
-// every later dup/drop skip it, so alias returns of e.g. the empty-list
-// singleton can never free it. Foreign pointers probe-miss (no-op).
+// Immortalize a shared C-runtime singleton (memory_hooks.h): rc < 0 skips dup/drop.
 void osp_mem_immortal(void *p) {
-  if (!p) {
-    return;
-  }
+  if (!p) return;
   heap_lock();
   OspArcHdr *h = arc_lookup_body((uintptr_t)p);
-  if (h) {
-    h->rc = -1;
-  }
+  if (h) h->rc = -1;
   heap_unlock();
 }
 
@@ -344,16 +354,13 @@ int osp_mem_sole_owner(const void *body, int64_t meta) {
   return sole;
 }
 
-// Stamp a shim-allocated object with its layout word (memory_hooks.h): the
-// value-container units allocate through the zeroing `calloc` redirect and tag
-// afterwards, which is what keeps a PTR_ARRAY walk over allocation slack safe.
+// Stamp a shim-allocated object with its layout word (memory_hooks.h).
 void osp_mem_set_layout(void *p, int64_t meta) {
-  if (!p) {
-    return;
-  }
+  if (!p) return;
   heap_lock();
   OspArcHdr *h = arc_lookup_body((uintptr_t)p);
   if (h) {
+    if (OSP_ARC_KIND(meta) == OSP_MEM_STRING) osp_mark_nul_string();
     h->meta = meta;
   }
   heap_unlock();
@@ -380,23 +387,9 @@ size_t osp_arc_live_bytes(void) {
   return n;
 }
 
-// High-water mark of live bytes since arming (or the last reset). A memory
-// spike between two checkpoints is visible here even when the live set has
-// already returned to baseline — the property RSS assertions cannot give.
-size_t osp_arc_peak_bytes(void) {
-  heap_lock();
-  size_t n = g_peak_bytes;
-  heap_unlock();
-  return n;
-}
-
-// Restart the high-water mark at the current live level, so a test can bound
-// one workload's transient footprint in isolation.
-void osp_arc_peak_reset(void) {
-  heap_lock();
-  g_peak_bytes = g_live_bytes;
-  heap_unlock();
-}
+#ifdef OSP_TEST_MEMORY_SEAMS
+#include "tests/memory_arc_test_seams.h"
+#endif
 
 // --- allocation shim for the C runtime units (osp_arc_shim.h)
 // --------------------- Value-producing units (list/map/string/json) are

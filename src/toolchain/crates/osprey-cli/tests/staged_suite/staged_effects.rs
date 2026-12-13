@@ -275,19 +275,20 @@ static effect Tile { size: fn() -> int }
 fn shade(px) = satMul(px, perform Tile.size())
 fn main() = {
     let out = {
+        handle GpuBackend { fail fault => Error { message: fault.message } }
         @inside@
         match toGpu([1, 2, 3]) {
             Success { value } => match gpuMap(value, shade) {
                 Success { value } => fromGpu(value)
-                Error { message } => Error { message: message }
+                Error { message: error } => Error { message: toString(error) }
             }
-            Error { message } => Error { message: message }
+            Error { message: message } => Error { message: message }
         }
     }
     @outside@
     match out {
         Success { value } => print(listLength(value))
-        Error { message } => print(toString(message))
+        Error { message: message } => print(toString(message))
     }
 }
 ";
@@ -495,7 +496,7 @@ fn a_static_arith_region_is_refused_without_calling_arith_unknown() {
     ] {
         let errors = diagnostics(source, flavor);
         let refusal = format!(
-            "`{region} Arith` is not available, because `Arith` is handled only at run time. Use `handle Arith` instead."
+            "`{region} Arith` is not available, because `Arith` is a sealed effect. Write `try <expr>` instead."
         );
         assert!(errors.contains(&refusal), "{flavor:?}: {errors}");
         assert!(!errors.contains("unknown effect"), "{flavor:?}: {errors}");

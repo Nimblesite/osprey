@@ -225,12 +225,12 @@ fn no_ffi_rejects_foreign_declarations() {
 fn websocket_language_surface_links_to_runtime() {
     // [BUILTIN-WEBSOCKET] This crosses the language/codegen/archive boundary;
     // an accidental camel-case external symbol fails at link time.
-    let o = run_source(
-        "websocket_runtime",
-        "let server = websocketCreateServer(19093, \"127.0.0.1\", \"/chat\")\n\
-         print(server > 0)\n",
-        &["--run"],
+    let port = super::testkit::test_port(0).expect("loopback test port");
+    let source = format!(
+        "let server = websocketCreateServer({port}, \"127.0.0.1\", \"/chat\")\n\
+         print(server > 0)\n"
     );
+    let o = run_source("websocket_runtime", &source, &["--run"]);
     assert_eq!(o.code, Some(0), "stderr={}", o.stderr);
     assert_eq!(o.stdout, "true\n");
 }
@@ -247,18 +247,18 @@ fn run_argv_language_surface_captures_streams_and_status() {
                  print(\"out=${{toString(contains(runStdout(value), \"osprey\"))}} err=${{toString(length(runStderr(value)) == 0)}}\")\n\
                  match runFree(value) {{\n\
                      Success {{ value: freed }} => print(\"freed=${{toString(freed)}}\")\n\
-                     Error {{ message }} => print(\"free-err=${{message}}\")\n\
+                     Error {{ message: message }} => print(\"free-err=${{message}}\")\n\
                  }}\n\
              }}\n\
-             Error {{ message }} => print(\"run-err=${{message}}\")\n\
+             Error {{ message: message }} => print(\"run-err=${{message}}\")\n\
          }}\n\
          match runArgv(\"osprey_missing_binary_99999\", [], \"\") {{\n\
              Success {{ value }} => print(\"unexpected=${{toString(value)}}\")\n\
-             Error {{ message }} => print(\"missing=${{toString(contains(message, \"runArgv\"))}}\")\n\
+             Error {{ message: message }} => print(\"missing=${{toString(contains(message, \"runArgv\"))}}\")\n\
          }}\n\
          match runFree(999) {{\n\
              Success {{ value }} => print(\"unexpected-free=${{toString(value)}}\")\n\
-             Error {{ message }} => print(\"bad-free=${{toString(contains(message, \"runFree\"))}}\")\n\
+             Error {{ message: message }} => print(\"bad-free=${{toString(contains(message, \"runFree\"))}}\")\n\
          }}\n"
     );
     let o = run_source("run_argv_runtime", &source, &["--run"]);

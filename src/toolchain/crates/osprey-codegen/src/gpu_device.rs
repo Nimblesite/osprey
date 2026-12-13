@@ -16,6 +16,7 @@
 //! selected and aborts when a device is ([GPU-BACKEND-DEVICE]).
 //! Foreign calls are rejected during code generation before a launch is emitted.
 
+mod branches;
 mod dialect;
 mod emit;
 mod entries;
@@ -136,6 +137,7 @@ pub(crate) struct DeviceBody {
     params: Vec<Ty>,
     param_storage: Vec<Ty>,
     uniforms: Vec<Uniform>,
+    may_fault: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -173,6 +175,7 @@ impl DeviceFailure {
 pub(crate) struct DeviceKernel {
     name: String,
     kinds: String,
+    may_fault: bool,
 }
 
 /// Module-wide device emission state.
@@ -354,6 +357,7 @@ fn install(cg: &mut Codegen, body: &DeviceBody, shape: Shape) -> DeviceKernel {
     DeviceKernel {
         name,
         kinds: body.uniforms.iter().map(Uniform::kind).collect(),
+        may_fault: body.may_fault,
     }
 }
 

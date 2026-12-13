@@ -3,12 +3,52 @@ fn safeAdd(a, b) = checkedAdd(a, b)
 fn safeSub(a, b) = checkedSub(a, b)
 fn safeMul(a, b) = checkedMul(a, b)
 fn safeSquare(a) = checkedMul(a, a)
+fn tryIntDiv(a, b) = try intDiv(a, b)
+fn tryIntRem(a, b) = try (a % b)
+fn tryFloatRem(a, b) = try (a % b)
+
+// [ERR-MODEL-SEVEN] Two checked operators as one expression: the first fault ends the
+// whole expression, and no operand is invented for the operator that failed.
+fn tryMulAdd(a, b, c) = match checkedMul(a, b) {
+  Success { value: product } => checkedAdd(product, c)
+  Error { message: message } => Error { message: message }
+}
+
+// [ERR-MODEL-SEVEN] A declared error set: every way `price` can fail is its own case
+// carrying the operands that failed, and `quoteCode` matches all of them with no catch-all.
+type Quote = Priced { value: int } | Overflowed { left: int, right: int } | OutOfStock { wanted: int }
+
+fn price(a, b, stock) = match stock {
+  0 => OutOfStock { wanted: a }
+  _ => match checkedMul(a, b) {
+    Success { value } => Priced { value: value }
+    Error { message: _ } => Overflowed { left: a, right: b }
+  }
+}
+
+fn quoteCode(a, b, stock) = match price(a, b, stock) {
+  Priced { value } => value
+  Overflowed { left: _, right: _ } => -1
+  OutOfStock { wanted: _ } => -2
+}
 
 fn main() = match safeAdd(1, 2) {
   Success { value } => match safeSub(value, 1) {
     Success { value: v2 } => match safeMul(v2, 3) {
       Success { value: v3 } => match safeSquare(v3) {
-        Success { value: v4 } => v4
+        Success { value: v4 } => match tryIntDiv(v4, 2) {
+          Success { value: v4d } => match tryIntRem(v4d, 5) {
+            Success { value: v4r } => match tryFloatRem(5.0, 2.0) {
+              Success { value: _ } => match tryMulAdd(v4r, 1, 0) {
+                Success { value: v5 } => quoteCode(v5, 1, 1)
+                Error { message: _ } => 0
+              }
+              Error { message: _ } => 0
+            }
+            Error { message: _ } => 0
+          }
+          Error { message: _ } => 0
+        }
         Error { message: _ } => 0
       }
       Error { message: _ } => 0

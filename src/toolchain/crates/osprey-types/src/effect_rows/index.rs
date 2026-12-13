@@ -8,11 +8,9 @@ impl<'a> Index<'a> {
             effects: HashMap::from([(osprey_ast::ARITH_EFFECT.to_owned(), 0)]),
             effect_operations: HashMap::from([(
                 osprey_ast::ARITH_EFFECT.to_owned(),
-                vec![
-                    "overflow".to_owned(),
-                    "divideByZero".to_owned(),
-                    "remainderByZero".to_owned(),
-                ],
+                osprey_ast::ARITH_FAULT_OPERATIONS
+                    .map(str::to_owned)
+                    .to_vec(),
             )]),
             ..Self::default()
         };
@@ -76,8 +74,14 @@ impl<'a> Index<'a> {
                     let names = operations.iter().map(|op| op.name.clone()).collect();
                     drop(self.effect_operations.insert(name.clone(), names));
                 }
+                Stmt::Let { name, .. } => {
+                    let _ = self.bindings.insert(qualify(scope, name));
+                }
                 Stmt::Extern {
-                    name, parameters, ..
+                    name,
+                    parameters,
+                    terminates,
+                    ..
                 } => {
                     let names: Vec<_> = parameters.iter().map(|p| p.name.clone()).collect();
                     self.register_callable(
@@ -86,6 +90,7 @@ impl<'a> Index<'a> {
                         IndexedCallable::Extern {
                             parameters: names,
                             signature: name.clone(),
+                            terminates: *terminates,
                         },
                     );
                 }
@@ -93,8 +98,13 @@ impl<'a> Index<'a> {
                     name,
                     variants,
                     type_params,
+                    alias,
                     ..
-                } => self.collect_type(name, type_params, variants),
+                } => {
+                    self.positivity
+                        .collect(name, type_params, variants, alias.as_ref());
+                    self.collect_type(name, type_params, variants);
+                }
                 Stmt::Namespace { name, body, .. } => {
                     let mut nested = scope.to_vec();
                     nested.push(name.label().to_string());
@@ -135,6 +145,17 @@ impl<'a> Index<'a> {
         }
     }
 
+    pub(super) fn has_shadow(&self, scope: &[String], name: &str) -> bool {
+        if resolve_named(&self.qualified, &self.bare, scope, name).is_some() {
+            return true;
+        }
+        (0..=scope.len()).rev().any(|depth| {
+            scope
+                .get(..depth)
+                .is_some_and(|prefix| self.bindings.contains(&qualify(prefix, name)))
+        })
+    }
+
     pub(super) fn resolve(&self, scope: &[String], name: &str) -> Option<usize> {
         match resolve_named(&self.qualified, &self.bare, scope, name)? {
             IndexedCallable::Function(id) => Some(*id),
@@ -152,6 +173,13 @@ impl<'a> Index<'a> {
     pub(super) fn extern_signature_name(&self, scope: &[String], name: &str) -> Option<&str> {
         match resolve_named(&self.qualified, &self.bare, scope, name)? {
             IndexedCallable::Extern { signature, .. } => Some(signature),
+            IndexedCallable::Function(_) => None,
+        }
+    }
+
+    pub(super) fn extern_totality(&self, scope: &[String], name: &str) -> Option<bool> {
+        match resolve_named(&self.qualified, &self.bare, scope, name)? {
+            IndexedCallable::Extern { terminates, .. } => Some(*terminates),
             IndexedCallable::Function(_) => None,
         }
     }
@@ -189,21 +217,5 @@ pub(super) fn qualify(scope: &[String], name: &str) -> String {
         name.to_string()
     } else {
         format!("{}::{name}", scope.join("::"))
-    }
-}
-
-/// Call resolution exactly as the effect proof performs it, for a pass that
-/// must agree with that proof about which declaration a name reaches.
-pub(crate) struct Callables<'a>(Index<'a>);
-
-impl<'a> Callables<'a> {
-    pub(crate) fn collect(program: &'a Program) -> Self {
-        Self(Index::collect(program))
-    }
-
-    /// The qualified name of the function `name` reaches from `scope`.
-    pub(crate) fn resolve(&self, scope: &[String], name: &str) -> Option<&str> {
-        let id = self.0.resolve(scope, name)?;
-        self.0.functions.get(id).map(|f| f.qualified.as_str())
     }
 }

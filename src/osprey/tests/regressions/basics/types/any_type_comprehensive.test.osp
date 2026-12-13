@@ -31,11 +31,11 @@ fn forward(x) -> any = x
 fn forwardedHeap() = processAny(forward("dyn" + "amic"))
 
 print("Explicit any return type works\ngetDynamicValue() = ${getDynamicValue()}")
-exactArithmetic(fn() => print("processAnyValue(5) = ${processAnyValue(5)}"))
+try print("processAnyValue(5) = ${processAnyValue(5)}") ?: expectTrue(false)
 
 /// Test storing any values without auto-conversion
 let result1 = getDynamicValue()
-let result2 = exactArithmetic(fn() => processAnyValue(5))
+let result2 = try processAnyValue(5) ?: 0
 print("Any values stored without auto-conversion")
 
 /// Test getRegularArgumentPosition coverage
@@ -195,7 +195,7 @@ fn erasedInList() = match [forward("bo" + "xed"), forward(7)] {
 fn erasedInRuntimeList() =
     match listGet(listAppend(listAppend(List(), forward("ap" + "pended")), forward(8)), 0) {
         Success { value } => "Success(${value})"
-        Error => "miss"
+        Error { message: _ } => "miss"
     }
 
 /// A fold's loop-carried accumulator crosses a representation boundary as a
@@ -282,4 +282,4 @@ fn anyTypeBehaviorCase() = {
     ])
 }
 
-test("any values retain usable behavior across typed boundaries", exactly(anyTypeBehaviorCase))
+testTrying("any values retain usable behavior across typed boundaries", anyTypeBehaviorCase)

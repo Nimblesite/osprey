@@ -20,7 +20,7 @@ def path_of(url):
     match indexOf(url, '?'):
         case Success(value=index):
             return take(url, index)
-        case Error():
+        case Error:
             return url
 
 def query_of(url):
@@ -69,7 +69,7 @@ def utf8(text, remaining, scalar, minimum, maximum):
 
 def extend_utf8(text, remaining, scalar, minimum, maximum):
     match continuation(text):
-        case Error():
+        case Error:
             return replacement(text)
         case Success(value=byte):
             if byte < minimum or byte > maximum:
@@ -94,7 +94,7 @@ def encoded_byte(byte, rest):
 
 def percent_piece(text):
     match hex_byte(drop(text, 1)):
-        case Error():
+        case Error:
             return Success(value=piece('%', drop(text, 1)))
         case Success(value=byte):
             return encoded_byte(byte, drop(text, 3))

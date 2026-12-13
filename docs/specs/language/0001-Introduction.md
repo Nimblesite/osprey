@@ -1,10 +1,10 @@
 # Introduction
 
-Osprey is a statically typed functional language built around algebraic effects. Application code requests typed operations; handlers supply their implementation. Osprey compiles through LLVM to native code, WebAssembly, and C ABI libraries for iOS, macOS and Android. Default (`.osp`), ML (`.ospml`) and [Python flavor](0041-PythonFlavorSyntax.md) (`.py` with the Osprey marker) lower to `osprey_ast::Program` before type checking and code generation. Their shared language and flavor-specific boundaries are defined in [Language Flavors](0023-LanguageFlavors.md). Python flavor implements a documented subset of Python syntax; CPython libraries use the separate [interop boundary](../platforms/0042-PythonInterop.md).
+Osprey is a statically typed functional language built around algebraic effects. Application code requests typed operations; handlers supply their implementation. Osprey compiles through LLVM to native code, WebAssembly, and C ABI libraries for iOS, macOS and Android. Default (`.osp`), ML (`.ospml`), [Python flavor](0041-PythonFlavorSyntax.md), [TypeScript flavor](0054-TypeScriptFlavorSyntax.md) and [Dart flavor](0057-DartFlavorSyntax.md) lower to `osprey_ast::Program` before type checking and code generation. Their shared language and flavor-specific boundaries are defined in [Language Flavors](0023-LanguageFlavors.md). Python flavor implements a documented subset of Python syntax; CPython libraries use the separate [interop boundary](../platforms/0042-PythonInterop.md).
 
 ## Language shape
 
-- Callable algebraic-effect handlers: `handler E { ... }` creates a policy, and `h(work)` runs a callback under it. `handle E { ... }` handles the rest of its block.
+- Callable algebraic-effect handlers: `handler E { ... }` creates a reusable handler, and `h(work)` runs a callback under it. `handle E { ... }` handles the rest of its block.
 - Hindley-Milner inference with optional, constraining type annotations.
 - Immutable bindings and explicit mutable bindings.
 - Expression-oriented branching through `match`, ternaries, and the Default
@@ -14,10 +14,7 @@ Osprey is a statically typed functional language built around algebraic effects.
 
 ## Failure safety — [FAILURE-EXPLICIT]
 
-Every operation that can fail MUST expose that possibility in its static type,
-either as `Result<T, E>` or as an algebraic effect that is discharged by a
-statically known handler. A language operation MUST NOT panic, silently wrap,
-substitute a zero value, or erase an error in order to produce a plain `T`.
+Every failure appears in the static type as `Result<T, E>` or as a typed abort in the effect row. See [`Result`](0004-TypeSystem.md#resultt-e--err-result).
 
 Osprey has no panic, abort or exit operation, and none may be added: no
 builtin, prelude function, runtime entry point or `extern` binding may end the
@@ -30,14 +27,8 @@ yields an `int`, that value is the process exit status, truncated by the
 operating system to its status width; any other `main` and a program without a
 `main` exit `0`. A failed test outranks `main`'s status ([TESTING-EXIT]).
 
-There is no implicit conversion from `Result<T, E>` to `T`. In particular,
-bindings and assignments, function arguments (including concurrency
-operations), comparisons, interpolation, function-value calls, and declared
-scalar returns preserve the `Result` wrapper or are rejected. A caller obtains
-a `T` only by exhaustively matching the `Result` or by supplying an explicit
-fallback with `?:`.
-
-Arithmetic uses plain numeric values. The required [totality contract](0037-ArithmeticEffects.md#the-guarantee--arith-total) forbids implicit traps and silent wraparound; the host runtime discharges faults through an installed `Arith` policy. Current device kernels instead abort on recorded arithmetic faults, even with a recovering host policy. [Device recovery](0037-ArithmeticEffects.md#device-recovery-arith-device-recovery) records that delivery gap and the explicit total helpers available to kernels.
+`try` turns a sealed `Arith` abort into a `Result`; `?:` supplies an explicit
+fallback ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked); proved across all five flavors in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)).
 
 Raw foreign declarations may expose a C integer status as ABI data. Safe
 Osprey-facing APIs MUST translate a failing status into `Result` or a typed

@@ -77,7 +77,7 @@ handle to the entry fiber, so user code cannot cancel program entry.
 
 ```osprey
 let answer = scope {
-    let ticker = spawn forever(channel)
+    let ticker = spawn(deadline: tickerDeadline) forever(channel)
     let result = compute()
     cancel(ticker)
     result
@@ -92,7 +92,7 @@ boundary instead of letting the fiber escape.
 
 A fiber observes cancellation only at suspension points: `await`, `send`, `recv`, `sleep`, `yield`, and control operations that suspend. A value operation may reach suspension points through its arm; its transitive requirements remain visible under the canonical row rules.
 
-Code with no suspending operations cannot be interrupted. Long-running computation can use `yield` to permit cancellation. Backends MUST NOT introduce hidden suspension points. Cleanup shielding follows [CANCEL-FINALLY]; effect masking follows [Algebraic Effects](0017-AlgebraicEffects.md).
+Code with no suspending operations cannot be interrupted, except at the deadline polls the compiler emits in `div` code ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). Backends introduce no other hidden suspension points. Cleanup shielding follows [CANCEL-FINALLY]; effect masking follows [Algebraic Effects](0017-AlgebraicEffects.md).
 
 ### Delivery: decline to resume — [CANCEL-DELIVERY]
 
@@ -110,29 +110,30 @@ stateDiagram-v2
     Cancelled --> [*]
 ```
 
-There is no edge from `Running` to `Finalizing`: cancellation never preempts
-executing code. And there is no "catch" state: cancellation is **not a value
+There is no edge from `Running` to `Finalizing` for explicit `cancel`:
+cancellation never preempts executing code outside suspension points; only
+`div` deadline polls can interrupt a running fiber ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). And there is no "catch" state: cancellation is **not a value
 and not an exception**. No expression can observe it from inside and decide to
 keep running; code can only finalize. This makes the Kotlin bug class of a
 swallowed `CancellationException` — a fiber that ignores its own cancellation
 — unrepresentable rather than discouraged.
 
-Cancellation abandons the owned continuation under [MULTI-COST-ABORT](0017-AlgebraicEffects.md). It does not change the operation's declared mode or multiplicity. Reusable continuations retain the same ownership and cleanup obligations.
+Cancellation abandons the suspended continuation under [MULTI-COST-ABORT](0017-AlgebraicEffects.md). It does not change the operation's declared mode or multiplicity.
 
 ### Finalizers — [CANCEL-FINALLY]
 
-Finalizer syntax, lifetime, ordering and behavior under reusable continuations are defined in [Algebraic Effects](0017-AlgebraicEffects.md). Cancellation requests the same cleanup as other abandonment.
+Finalizer syntax, lifetime and ordering are defined in [Algebraic Effects](0017-AlgebraicEffects.md). Cancellation requests the same cleanup as other abandonment.
 
-While cleanup runs, the fiber is shielded: further cancellation requests MUST NOT interrupt it, including at its suspension points. Shielding ends with cleanup; pending cancellation then continues unwinding. Finalizers SHOULD NOT spawn work and MUST NOT hide unbounded work from the enclosing scope.
+While cleanup runs, the fiber is shielded from further cancellation and deadline expiry; pending cancellation continues unwinding once cleanup completes. Finalizers are total and perform no control operation or `div` ([EFFECTS-FINALLY-TOTAL](0017-AlgebraicEffects.md#finalization-effects-finalization)).
 
 ### Observing completion — [CANCEL-JOIN]
 
 `await` keeps its type, `Fiber<T> -> T`. Awaiting a fiber that was cancelled
 cannot produce a `T`, so cancellation **propagates along the await edge**: the
 awaiter itself unwinds as cancelled. Results flow up; cancellation flows down
-and across await edges. At program entry, awaiting a cancelled fiber runs the
-entry finalizers and exits the process with a nonzero status and a one-line
-diagnostic naming the fiber's spawn site.
+and across await edges. At program entry, `main` unwinds the same way: its finalizers
+run and the program ends as cancelled, with a one-line diagnostic naming the
+fiber's spawn site. Each awaiter's finalizer runs once, in await order ([`cancel_reaches_main`, `done_reaches_main`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)).
 
 To observe instead of propagate, `join` is the firewall:
 
@@ -146,25 +147,15 @@ Osprey handles every other expected condition, as a case the compiler checks.
 
 ### Deadlines and races — [CANCEL-DEADLINE]
 
-Timeouts and races are derived forms — sugar over a scope plus `cancel`,
-with no additional runtime authority:
+A deadline belongs to a fiber: `spawn(deadline: d) e` ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). `DeadlineExceeded` is ordinary data, so `?:` and `match` apply.
 
-```ebnf
-withinExpr ::= "within" "(" expr ")" blockExpr
-```
-
-- `within(ms) { ... } -> Result<T, TimedOut>` runs its block in a new scope
-  with a deadline. On expiry the runtime cancels the scope's children and the
-  block's pending suspension, waits for finalizers, and the expression
-  evaluates to the `TimedOut` error value. A timeout is expected failure —
-  ordinary data, so `?:` and `match` apply.
 - `race(a: Fiber<T>, b: Fiber<T>) -> T` waits for the first fiber to complete
   `Done` and cancels the other. It is specified over the channel-selection
   primitive of [CONCURRENCY-SELECT](0011-LightweightFibersAndConcurrency.md#choosing-among-channel-operations-concurrency-select) and MUST define
   deterministic-mode tie-breaking with it.
 
 ```osprey
-let page = within(500) { fetch(url) } ?: cachedPage
+let page = await(spawn(deadline: d) fetch(url)) ?: cachedPage
 
 let nearest = scope {
     race(spawn probe(mirrorA), spawn probe(mirrorB))
@@ -172,8 +163,6 @@ let nearest = scope {
 ```
 
 ```osprey-ml
-page = (within 500 (fetch url)) ?: cachedPage
-
 nearest = scope
     race (spawn (probe mirrorA)) (spawn (probe mirrorB))
 ```
@@ -190,7 +179,7 @@ Findler, PLDI 2004):
   discarded and the fiber then unwinds. A fiber cancelled while still queued
   for a turn is dequeued without the arm running. Handler state never
   witnesses a half-turn.
-- Captured resources are released according to the canonical [continuation ownership rules](0017-AlgebraicEffects.md), under every memory backend.
+- Captured resources are released according to the canonical [finalization and cleanup rules](0017-AlgebraicEffects.md#finalization-effects-finalization), under every memory backend.
 
 ## Part 2 — Turn isolation: reentrancy and serialization
 
@@ -213,7 +202,7 @@ A **turn** is an operation's arm evaluation under one logical owner. State mutat
 - State changes occur only within a turn. Cancellation of its performer follows [CANCEL-KILLSAFE].
 - Statically discharged handlers ([Algebraic Effects](0017-AlgebraicEffects.md)) leave erased dispatch absent from the runtime turn graph; their residual memory access still requires the same synchronization or exclusivity proof.
 
-Serialization does not prove that captured resources can be duplicated. Reusable continuations also satisfy the canonical replay and ownership rules.
+Serialization governs turn ordering for shared handler state; multishot replay remains deferred under [MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis).
 
 ```mermaid
 sequenceDiagram
@@ -309,7 +298,7 @@ let receipt = atomic {
   only turn-safe operations: no `spawn`, `await`, `send`, `recv`, `sleep`,
   and no operation of a handler that performs outside work. A block that
   logs inside `atomic` is a compile error.
-- Every repeated attempt satisfies [MULTI-REPLAY](0017-AlgebraicEffects.md), including captured-state and resource obligations. A restricted row alone does not prove safe replay.
+- Every repeated `atomic` attempt must avoid duplicate external actions and preserve captured-state isolation (the separate `replayable` continuation modifier is deferred under [MULTI-DEFERRED](0017-AlgebraicEffects.md#multiplicity--multi-axis)).
 
 ### Minimal contention — [SERIAL-CONTENTION]
 

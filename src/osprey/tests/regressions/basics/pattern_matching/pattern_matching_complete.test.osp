@@ -39,7 +39,7 @@ fn nestedErased(items: List<any>) = match items {
 
 fn nestedErasedResult(items: Result<List<any>, string>) = match items {
     Success { value } => nestedErased(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 
 fn deeplyErased(items) = match items {
@@ -49,7 +49,7 @@ fn deeplyErased(items) = match items {
 
 fn deeplyErasedResult(items: Result<List<List<any>>, string>) = match items {
     Success { value } => deeplyErased(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 
 fn threeLevelsErased(items) = match items {
@@ -225,7 +225,7 @@ fn patternMatchingCase() = {
     let extracted = structuralValue { value } ? value : "fallback"
     let divisionFailed = match divide(a: 10, b: 0) {
         Success => false
-        Error { message } => message != ""
+        Error { message: message } => message != ""
     }
     checkAll("literal, union, structural, and Result patterns", [
         analyze(0) == "Zero",

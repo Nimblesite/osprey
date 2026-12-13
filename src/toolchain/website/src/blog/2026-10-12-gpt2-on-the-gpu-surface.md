@@ -49,11 +49,15 @@ def product(a, b, rows, inner, cols):
 
 The [Python flavor guide](/docs/flavors/#python-flavor) covers functions, records, `match`, effects, handlers and mixed-flavor projects. Calls to CPython libraries use an explicit [Python-hosted bridge](/spec/0042-pythoninterop/); this GPT-2 port runs natively without CPython. Generation is available in both syntax flavors; the training example is currently Default-only.
 
+{% figure "/assets/images/blog/gpt2-python-flavor-check.png", "Python-flavor GPT-2 backend source with # osprey: flavor=python marker and live osprey --check output passing 122 statements", "The Python-flavor GPT-2 generator type-checks cleanly through osprey --check with zero CPython runtime." %}
+
 ## Write the model once
 
 Osprey provides typed GPU buffers and operations that apply ordinary Osprey functions to their contents. The compiler turns supported functions into GPU kernels—the small programs a GPU executes. You write the calculation in Osprey; you do not need a separate CUDA or Metal version of the model.
 
 GPT-2 describes its calculations through a small set of array operations, declared as the algebraic effect `Tensor`. Two handlers answer those operations: one with CPU lists, one with GPU buffers executed through Metal or OpenCL. The model performs the operations and never names a buffer type, so the handler the program installs decides where the arithmetic runs. Choosing the handler is the only change; the model’s calculations stay the same. The effect is static, so the compiler resolves the handler before the program runs and nothing is looked up at run time. [AI and machine learning](/docs/apps/#ai-and-machine-learning) walks through it, and both [Default](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/model) and [Python](https://github.com/Nimblesite/osprey/tree/main/src/osprey/examples/llms/gpt2/python) sources are available to read.
+
+{% figure "/assets/images/guides/product-host.png", "Osprey GPT-2 generator running on the host CPU handler and producing coherent text output", "Running the Tensor-effect GPT-2 model under the host CPU handler." %}
 
 ## What actually runs on the GPU?
 
@@ -86,6 +90,8 @@ These measurements used an Apple M4 Max through Metal and OpenCL, not every supp
 | Generate 20 tokens | **6.5 s** | 6.9 s | 6.8 s |
 
 These recorded measurements are from 16 October 2026: Apple M4 Max, release build, ARC memory mode, a five-token prompt and the median of three runs. Times include loading the weights.
+
+{% figure "/assets/images/guides/product-metal.png", "Osprey GPT-2 running on Apple Metal GPU backend printing Metal device execution and generated text", "Swapping in the Metal GPU handler runs the same model source on Apple Silicon hardware." %}
 
 Training gives the GPU larger pieces of work and gets a clear speedup. Short text generation still pays for many small GPU launches. Combining those jobs and adding faster numerical formats are further work; this version uses carefully checked 64-bit arithmetic.
 

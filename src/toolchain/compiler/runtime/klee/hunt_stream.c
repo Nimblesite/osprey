@@ -126,6 +126,13 @@ static long copy_initial_line(char *out, const struct osp_hunt_file *stream, lon
 }
 
 static char *initial_line(struct osp_hunt_file *stream, long cap) {
+  if (stream->len == 0) {
+    stream->pos = 0;
+    stream->eof = 1;
+    osp_hunt_calls[OSP_HUNT_CALL_READ] += 1;
+    (void)fflush(osp_hunt_stdout);
+    return NULL;
+  }
   char *out = malloc((size_t)cap + 1);
   if (out == NULL) {
     return NULL;

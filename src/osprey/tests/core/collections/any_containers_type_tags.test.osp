@@ -1,0 +1,103 @@
+// Containers and generic aggregates instantiated at `any` preserve exact runtime
+// type tags alongside boxed values across List, Map, Channel, Option, and GBox
+// (OF-10, #547). Default only: ML has no type-annotated patterns on `any`.
+
+type TaggedBox<out T> = { payload: T }
+
+fn tagOf(v: any) = match v {
+    n: int => "${toString(v)}=int:${n}"
+    s: string => "${toString(v)}=str:${s}"
+    b: bool => "${toString(v)}=bool:${b}"
+    _ => "${toString(v)}=other"
+}
+
+fn formatTaggedList(xs: List<any>) =
+    join(mapList(xs, fn(item) => tagOf(item)), "|")
+
+fn formatTaggedKeys(m: Map<string, any>, keys) =
+    join(mapList(keys, fn(k) => match mapGet(m, k) {
+        Success { value } => tagOf(value)
+        Error { message: _ } => "missing"
+    }), "|")
+
+fn formatTaggedOpt(o: Option<any>) = match o {
+    Some { value } => tagOf(value)
+    None => "none"
+}
+
+fn boxAny(v: any) -> any = v
+fn mapConcreteInts() -> Map<string, any> = { "a": 42, "b": 99 }
+fn optFromInt(n: int) -> Option<any> = Some { value: n }
+fn taggedBoxInt(n: int) -> TaggedBox<any> = TaggedBox { payload: n }
+
+test("listAppend and listPrepend box concrete elements into List<any>", fn() => {
+    let base: List<any> = [boxAny("hi")]
+    let grown = listPrepend(listAppend(listAppend(base, 42), "hello"), true)
+    expect(formatTaggedList(grown), "true=bool:true|hi=str:hi|42=int:42|hello=str:hello")
+
+    let empty: List<any> = List()
+    let pair = listAppend(listPrepend(empty, 99), "ok")
+    expect(formatTaggedList(pair), "99=int:99|ok=str:ok")
+})
+
+test("List<any> literals box concrete elements in every order", fn() => {
+    let mixed: List<List<any>> = [
+        [boxAny(42), "hello"],
+        ["hello", boxAny(42)],
+        [42, boxAny("hello")]
+    ]
+    expect(
+        join(mapList(mixed, formatTaggedList), ";"),
+        "42=int:42|hello=str:hello;hello=str:hello|42=int:42;42=int:42|hello=str:hello"
+    )
+})
+
+test("mapSet and Map<string, any> literals box concrete values in every order", fn() => {
+    let seed: Map<string, any> = { "x": boxAny(1) }
+    let updated = mapSet(mapSet(seed, "y", "hello"), "z", 42)
+    expect(formatTaggedKeys(updated, ["x", "y", "z"]), "1=int:1|hello=str:hello|42=int:42")
+
+    let strFirst: Map<string, any> = { "a": "hello", "b": boxAny(42) }
+    let intFirst: Map<string, any> = { "a": 42, "b": boxAny("hello") }
+    expect(formatTaggedKeys(strFirst, ["a", "b"]), "hello=str:hello|42=int:42")
+    expect(formatTaggedKeys(intFirst, ["a", "b"]), "42=int:42|hello=str:hello")
+    expect(formatTaggedKeys(mapConcreteInts(), ["a", "b"]), "42=int:42|99=int:99")
+})
+
+test("Channel<any> boxes concrete sends and never downgrades element type", fn() => {
+    let firstSummary = match Channel(4) {
+        Success { value: ch } => {
+            let chAny: Channel<any> = ch
+            let _ = send(chAny, boxAny("hi"))
+            let _ = send(chAny, 42)
+            let _ = send(chAny, "bye")
+            formatTaggedList([recv(chAny), recv(chAny), recv(chAny)])
+        }
+        Error { message: _ } => "channel-failed"
+    }
+    expect(firstSummary, "hi=str:hi|42=int:42|bye=str:bye")
+
+    let secondSummary = match Channel(4) {
+        Success { value: ch } => {
+            let chAny: Channel<any> = ch
+            let _ = send(chAny, 7)
+            let _ = send(chAny, boxAny("ok"))
+            formatTaggedList([recv(chAny), recv(chAny)])
+        }
+        Error { message: _ } => "channel-failed"
+    }
+    expect(secondSummary, "7=int:7|ok=str:ok")
+})
+
+test("generic Option<any> and GBox<any> box concrete payloads on construction", fn() => {
+    let optInt: Option<any> = Some { value: 42 }
+    let optStr: Option<any> = Some { value: "hello" }
+    let optNone: Option<any> = None
+    let opts: List<Option<any>> = [optInt, optStr, optNone, optFromInt(9)]
+    expect(join(mapList(opts, formatTaggedOpt), "|"), "42=int:42|hello=str:hello|none|9=int:9")
+
+    let boxInt: TaggedBox<any> = TaggedBox { payload: 42 }
+    let boxStr: TaggedBox<any> = TaggedBox { payload: "hello" }
+    let boxes: List<TaggedBox<any>> = [boxInt, boxStr, taggedBoxInt(11)]
+    expect(join(mapList(boxes, fn(b) => tagOf(b.payload)), "|"), "42=int:42|hello=str:hello|11=int:11")
+})

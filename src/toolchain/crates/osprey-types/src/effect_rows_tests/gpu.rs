@@ -33,6 +33,14 @@ fn gpu_kernels_must_be_pure_even_under_a_matching_handler() {
         ),
         &[DYNAMIC_KERNEL_ERROR],
     );
+    assert_rejected_with(
+        &logging_program(
+            "extern fn wait_foreign(x: int) -> int\nfn loud(x) = wait_foreign(x)",
+            &steps,
+            "print(gpuLength(mapped))",
+        ),
+        &["cannot prove that this GPU kernel terminates"],
+    );
 }
 
 #[test]
@@ -84,7 +92,7 @@ fn pure_gpu_kernels_are_accepted_beside_declared_effects() {
 /// to diagnose at the combinator.
 fn logging_program(kernel: &str, steps: &[(&str, &str)], tail: &str) -> String {
     format!(
-        "effect Log {{ write: fn(string) -> Unit }}\n{kernel}\nfn main() = {{\nhandle Log {{\nwrite m => print(m)\n}}\n{}\n}}\n",
+        "effect Log {{ write: fn(string) -> Unit }}\n{kernel}\nfn main() = {{\nhandle Log {{\nwrite m => print(m)\n}}\nhandle GpuBackend {{\nfail fault => print(fault)\n}}\n{}\n}}\n",
         gpu_chain(Flavor::Default, steps, tail, 0),
     )
 }
@@ -127,9 +135,9 @@ fn every_gpu_combinator_checks_transitive_effects_in_all_flavors() {
 
 fn transitive_kernel(flavor: Flavor, combinator: &Combinator, dynamic: bool) -> String {
     let body = kernel_leaf(flavor, dynamic);
-    // Python nests the chain inside the handler's `with` suite.
+    // Python nests the chain inside both handlers' `with` suites.
     let indent = match flavor {
-        Flavor::Python => 8,
+        Flavor::Python => 12,
         _ => 4,
     };
     let chain = sources_chain(
@@ -143,16 +151,16 @@ fn transitive_kernel(flavor: Flavor, combinator: &Combinator, dynamic: bool) -> 
         Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
         Flavor::Default => {
             format!(
-                "effect Log {{ write: fn(string) -> Unit }}\nfn third(x) = {body}\nfn second(x) = third(x)\nfn first(x) = second(x)\nfn main() = {{\n handle Log {{ write m => print(m) }}\n {chain}\n perform Log.write(\"host\")\n}}"
+                "effect Log {{ write: fn(string) -> Unit }}\nfn third(x) = {body}\nfn second(x) = third(x)\nfn first(x) = second(x)\nfn main() = {{\n handle Log {{ write m => print(m) }}\n handle GpuBackend {{ fail fault => print(fault) }}\n {chain}\n perform Log.write(\"host\")\n}}"
             )
         }
         Flavor::Ml => {
             format!(
-                "effect Log\n    write : string => Unit\nthird x = {body}\nsecond x = third x\nfirst x = second x\nmain () =\n    handle Log\n        write m => print m\n{chain}    perform Log.write \"host\"\n"
+                "effect Log\n    write : string => Unit\nthird x = {body}\nsecond x = third x\nfirst x = second x\nmain () =\n    handle Log\n        write m => print m\n    handle GpuBackend\n        fail fault => print fault\n{chain}    perform Log.write \"host\"\n"
             )
         }
         Flavor::Python => format!(
-            "@effect\nclass Log:\n    def write(message: str) -> None: ...\n@handler(Log)\nclass Logging:\n    def write(message):\n        print(message)\ndef third(x):\n    {body}\ndef second(x):\n    return third(x)\ndef first(x):\n    return second(x)\ndef main():\n    with Logging:\n{chain}        perform(Log.write(\"host\"))\n"
+            "@effect\nclass Log:\n    def write(message: str) -> None: ...\n@handler(Log)\nclass Logging:\n    def write(message):\n        print(message)\n@handler(GpuBackend)\nclass HandleGpu:\n    def fail(fault):\n        print(fault)\ndef third(x):\n    {body}\ndef second(x):\n    return third(x)\ndef first(x):\n    return second(x)\ndef main():\n    with Logging:\n        with HandleGpu:\n{chain}            perform(Log.write(\"host\"))\n"
         ),
     }
 }
@@ -259,88 +267,88 @@ const UNKNOWN_CALLBACKS: [Combinator; 5] = [
     ),
 ];
 
-/// [ARITH-TOTAL] Extractable builtins still require an explicit host policy.
+/// [ERR-MODEL-GAPS-GPU] / [GPU-KERNEL-FAILURE] Builtin kernels have their `Arith`
+/// row handled by the combinator (returning `Result<_, ArithFault>`) and require `GpuBackend.fail`.
 #[test]
-fn scalar_builtin_kernels_cannot_invent_an_arithmetic_policy() {
-    for (flavor, sources, call, operation) in [
-        (
-            Flavor::Default,
-            &["[-1]"][..],
-            "gpuMap(b0, abs)",
-            "Arith.overflow",
-        ),
-        (Flavor::Ml, &["[-1]"][..], "gpuMap b0 abs", "Arith.overflow"),
+fn scalar_builtin_kernels_handle_arith_and_require_gpu_backend() {
+    for (flavor, sources, call) in [
+        (Flavor::Default, &["[-1]"][..], "gpuMap(b0, abs)"),
+        (Flavor::Ml, &["[-1]"][..], "gpuMap b0 abs"),
         (
             Flavor::Default,
             &["[1]", "[0]"][..],
             "gpuZipWith(b0, b1, intDiv)",
-            "Arith.remainderByZero",
         ),
         (
             Flavor::Ml,
             &["[1]", "[0]"][..],
             "gpuZipWith (b0, b1, intDiv)",
-            "Arith.remainderByZero",
         ),
     ] {
-        let source = scalar_kernel_program(flavor, sources, call);
+        let unhandled = scalar_kernel_program(flavor, sources, call, false);
         rejects_with(
             flavor,
-            &source,
-            "at program entry. Put the code that performs",
+            &unhandled,
+            "Nothing handles `GpuBackend.fail` at program entry",
         );
-        rejects_with(flavor, &source, operation);
+        accepts(flavor, scalar_kernel_program(flavor, sources, call, true));
     }
 }
 
-fn scalar_kernel_program(flavor: Flavor, sources: &[&str], call: &str) -> String {
+fn scalar_kernel_program(
+    flavor: Flavor,
+    sources: &[&str],
+    call: &str,
+    handle_backend: bool,
+) -> String {
     let chain = sources_chain(flavor, sources, call, unit_tail(flavor), 4);
-    match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
-        Flavor::Default => format!("fn main() = {{\n{chain}}}\n"),
-        Flavor::Ml => format!("main () =\n{chain}"),
-        Flavor::Python => format!("def main():\n{chain}"),
+    match (flavor, handle_backend) {
+        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
+        (Flavor::Default, false) => format!("fn main() = {{\n{chain}}}\n"),
+        (Flavor::Default, true) => format!(
+            "fn main() = {{\n    handle GpuBackend {{ fail fault => print(fault) }}\n{chain}}}\n"
+        ),
+        (Flavor::Ml, false) => format!("main () =\n{chain}"),
+        (Flavor::Ml, true) => {
+            format!("main () =\n    handle GpuBackend\n        fail fault => print fault\n{chain}")
+        }
+        (Flavor::Python, _) => format!("def main():\n{chain}"),
     }
 }
 
-/// [ARITH-EFFECT-DISCHARGE] Every host GPU callback contributes to its caller's row.
+/// [ERR-MODEL-GAPS-GPU] / [GPU-KERNEL-FAILURE] Combinators handle kernel `Arith`,
+/// require `GpuBackend.fail`, keep outer operand `Arith`, and obey `[ERR-FIBER]`.
 #[test]
-fn every_gpu_combinator_propagates_arithmetic_and_outer_recovery_requirements() {
+fn every_gpu_combinator_handles_kernel_arith_and_requires_gpu_backend() {
     for combinator in &ARITHMETIC_KERNELS {
         for flavor in [Flavor::Default, Flavor::Ml, Flavor::Python] {
-            let unhandled = arithmetic_program(flavor, combinator, "");
             rejects_with(
                 flavor,
-                unhandled,
-                "Nothing handles `Arith.overflow` at program entry",
+                arithmetic_program(flavor, combinator, false, ""),
+                "Nothing handles `GpuBackend.fail` at program entry",
             );
-            accepts(flavor, arithmetic_program(flavor, combinator, "wrapped"));
+            accepts(flavor, arithmetic_program(flavor, combinator, true, "0"));
             rejects_with(
                 flavor,
-                arithmetic_program(flavor, combinator, "wrapped + 1"),
+                arithmetic_program(flavor, combinator, true, "bump(1)"),
                 "Arith.overflow",
             );
         }
     }
+    assert_rejected_with(
+        "fn main() = {\n    handle GpuBackend { fail fault => print(fault) }\n    let f = spawn match toGpu([1]) { Success { value: b } => match gpuMap(b, fn(x) => x + 1) { Success { value: _ } => 0 Error { message: _ } => 1 } Error { message: _ } => 2 }\n    print(await f)\n}\n",
+        &["GpuBackend.fail"],
+    );
 }
 
-fn arithmetic_program(flavor: Flavor, combinator: &Combinator, recovery: &str) -> String {
-    let handler = match (flavor, recovery.is_empty()) {
-        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
-        (_, true) => String::new(),
-        (Flavor::Default, false) => {
-            format!("handle Arith {{ overflow _ _ _ wrapped => {recovery} }}\n")
-        }
-        (Flavor::Ml, false) => {
-            format!("    handle Arith\n        overflow _ _ _ wrapped => {recovery}\n")
-        }
-        (Flavor::Python, false) => format!(
-            "@handler(Arith)\nclass Policy:\n    def overflow(_op, _left, _right, wrapped):\n        return {recovery}\n"
-        ),
-    };
-    // Python's handled case nests one suite deeper than its unhandled twin.
-    let indent = match (flavor, recovery.is_empty()) {
-        (Flavor::Python, false) => 8,
+fn arithmetic_program(
+    flavor: Flavor,
+    combinator: &Combinator,
+    wrapped: bool,
+    after: &str,
+) -> String {
+    let indent = match (flavor, wrapped) {
+        (Flavor::Python, true) => 8,
         _ => 4,
     };
     let chain = sources_chain(
@@ -350,12 +358,20 @@ fn arithmetic_program(flavor: Flavor, combinator: &Combinator, recovery: &str) -
         unit_tail(flavor),
         indent,
     );
-    match flavor {
-        Flavor::TypeScript | Flavor::Dart => crate::testutil::no_typescript_fixture(),
-        Flavor::Default => format!("fn main() = {{ {handler}\n{chain}}}\n"),
-        Flavor::Ml => format!("main () =\n{handler}{chain}"),
-        Flavor::Python if recovery.is_empty() => format!("def main():\n{chain}"),
-        Flavor::Python => format!("{handler}def main():\n    with Policy:\n{chain}"),
+    match (flavor, wrapped) {
+        (Flavor::TypeScript | Flavor::Dart, _) => crate::testutil::no_typescript_fixture(),
+        (Flavor::Default, false) => format!("fn main() = {{\n{chain}}}\n"),
+        (Flavor::Default, true) => format!(
+            "fn bump(n) = n + 1\nfn main() = {{\n    handle GpuBackend {{ fail fault => print(fault) }}\n{chain}    let _ = {after}\n}}\n"
+        ),
+        (Flavor::Ml, false) => format!("main () =\n{chain}"),
+        (Flavor::Ml, true) => format!(
+            "bump n = n + 1\nmain () =\n    handle GpuBackend\n        fail fault => print fault\n{chain}    _ = {after}\n"
+        ),
+        (Flavor::Python, false) => format!("def main():\n{chain}"),
+        (Flavor::Python, true) => format!(
+            "@handler(GpuBackend)\nclass HandleGpu:\n    def fail(fault):\n        print(fault)\ndef bump(n):\n    return n + 1\ndef main():\n    with HandleGpu:\n{chain}        _ = {after}\n"
+        ),
     }
 }
 
@@ -452,7 +468,7 @@ fn default_chain<Name: AsRef<str>, Step: AsRef<str>>(steps: &[(Name, Step)], tai
         )
         .unwrap_or_default();
     }
-    let closed = " } Error { message } => print(message) }".repeat(steps.len());
+    let closed = " } Error { message: message } => print(message) }".repeat(steps.len());
     format!("{opened}{tail}{closed}")
 }
 

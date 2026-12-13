@@ -2,7 +2,7 @@
 use super::{
     boxed_arg, combine_handles, element_word, handle_arg, list_builder_new_of,
     list_builder_push_borrowed, list_builder_seal, list_owner, managed_flag, map_owner, own_handle,
-    stored_boxed_arg, stored_element, tagged_map_elem, try_read, unboxed_arg, MAP_TAG,
+    stored_element, tagged_map_elem, try_read, unboxed_arg, MAP_TAG,
 };
 use crate::arc::versions;
 use crate::builder::Codegen;
@@ -19,15 +19,28 @@ use osprey_types::numeric::Numeric;
 /// crosses.
 pub(super) fn map_set(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let m = handle_arg(cg, args, 0)?;
-    let (k, _) = stored_boxed_arg(cg, args, 1)?;
+    // Evaluate both key and value BEFORE transferring either out of the ARC
+    // unwind frame: if evaluating `args[2]` aborts, `raw_key` must still drop
+    // on unwind ([GC-ARC-PERCEUS] [MULTI-COST-ABORT]).
+    let raw_key = unboxed_arg(cg, args, 1)?;
     // Read the value's type BEFORE the `i64` erasure: it is what the new
     // handle's tag records, and the only place it is still visible. A literal
     // still spelled at its default type is fitted to the width the map already
     // records, so `Map<string, float32>` never stores double bits
     // ([TYPE-NUMERIC-WORD]).
     let raw = unboxed_arg(cg, args, 2)?;
-    let raw = crate::conv::fit_literal(cg, raw, map_value_numeric(cg, &m))?;
-    let elem = crate::llty::elem_spelling(&raw).or_else(|| tagged_map_elem(&m));
+    let is_any = map_value_is_any(cg, &m);
+    let raw = if is_any {
+        coerce_to(cg, raw, LType::Any)?
+    } else {
+        crate::conv::fit_literal(cg, raw, map_value_numeric(cg, &m))?
+    };
+    let elem = if is_any {
+        Some(crate::llty::ANY_TAG_SPELLING.to_string())
+    } else {
+        crate::llty::elem_spelling(&raw).or_else(|| tagged_map_elem(&m))
+    };
+    let (k, _) = stored_element(cg, raw_key)?;
     let (v, managed) = stored_element(cg, raw)?;
     let operands = [
         m.operand.as_str(),
@@ -50,19 +63,28 @@ pub(super) fn map_set(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     Ok(owned(cg, r))
 }
 
-/// The sized numeric value type a map's handle records: the checker's
-/// annotation on the receiver first, else the element tag an earlier entry
-/// established ([TYPE-NUMERIC-WORD]: a sized value element boxes at its own
-/// width, so a literal's default spelling must not stand).
-fn map_value_numeric(cg: &Codegen, m: &Value) -> Option<Numeric> {
+/// Element tag a map's handle records: the checker's annotation on the receiver
+/// first (resolving aliases), else the element tag an earlier entry established.
+fn map_value_tag(cg: &Codegen, m: &Value) -> Option<String> {
     let annotated = m.inferred_type.as_ref().and_then(|ty| match ty {
         osprey_types::Type::Con { name, args } if name == osprey_types::names::MAP => args.get(1),
         _ => None,
     });
-    let tag = annotated
+    annotated
         .and_then(|ty| crate::types::elem_tag(&cg.prog, Some(ty)))
-        .or_else(|| tagged_map_elem(m))?;
-    crate::llty::sized_of_spelling(&tag)
+        .or_else(|| tagged_map_elem(m))
+}
+
+/// True when the map's value slot is erased (`any`) ([TYPE-ANY]).
+fn map_value_is_any(cg: &Codegen, m: &Value) -> bool {
+    map_value_tag(cg, m).as_deref() == Some(crate::llty::ANY_TAG_SPELLING)
+}
+
+/// The sized numeric value type a map's handle records ([TYPE-NUMERIC-WORD]: a
+/// sized value element boxes at its own width, so a literal's default spelling
+/// must not stand).
+fn map_value_numeric(cg: &Codegen, m: &Value) -> Option<Numeric> {
+    crate::llty::sized_of_spelling(&map_value_tag(cg, m)?)
 }
 
 /// A map runtime op on `(map handle, boxed key)` — the shared shape of
@@ -183,6 +205,20 @@ pub(super) fn map_to_list(cg: &mut Codegen, args: &[Expr], take_key: bool) -> Re
 
 /// `{ k: v, … }` — build a runtime string-key map [TYPE-MAP-LITERAL].
 pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]) -> Result<Value> {
+    let mut pairs = Vec::with_capacity(entries.len());
+    for e in entries {
+        let k_raw = gen_expr(cg, &e.key)?;
+        let k = coerce_to(cg, k_raw, LType::Str)?;
+        let v_raw = gen_expr(cg, &e.value)?;
+        let v = crate::listlit::escaping(cg, v_raw);
+        if v.result_inner.is_some() {
+            return Err(CodegenError::unsupported(
+                "Result-valued map entries are not yet supported; handle the Result before storing it",
+            ));
+        }
+        pairs.push((k, v));
+    }
+    let any_erased = pairs.iter().any(|(_, v)| v.ty == LType::Any);
     // OSPREY_KEY_STRING = 1.
     let bld = cg.call("i8*", "osprey_map_builder_new", "i32", &["1"]);
     // The sealed handle's tag records the entries' value type; an empty
@@ -192,28 +228,20 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
     // one left open (`None` then `Some { value: 65 }`) decides the literal's
     // type ([TYPE-ANY-REIFIED]).
     let mut built: Vec<osprey_types::Type> = Vec::new();
-    for e in entries {
-        let k = gen_expr(cg, &e.key)?;
-        let k = coerce_to(cg, k, LType::Str)?;
+    for (k, raw) in pairs {
         // The map stores both key and value: dup before the i64 erasure, and
         // hand the value's kind over so the sealed map walks it on death
-        // (see stored_boxed_arg) [GC-ARC-PERCEUS].
+        // (see stored_element) [GC-ARC-PERCEUS].
         crate::arc::transfer_or_retain(cg, &k);
         let k = box_to_i64(cg, k);
-        // Stored, so a nested literal escapes into its slot for the same
-        // reason it does in [`unboxed_arg`].
-        let raw = gen_expr(cg, &e.value)?;
-        let v = crate::listlit::escaping(cg, raw);
-        if v.result_inner.is_some() {
-            return Err(CodegenError::unsupported(
-                "Result-valued map entries are not yet supported; handle the Result before storing it",
-            ));
-        }
-        // The first entry fixes the value's width; a later literal still
-        // spelled at its default type is fitted to it, so every entry boxes
-        // at the width the map's tag will record ([TYPE-NUMERIC-WORD]).
-        let established = elem.as_deref().and_then(crate::llty::sized_of_spelling);
-        let v = crate::conv::fit_literal(cg, v, established)?;
+        // Any erased entry boxes every entry to `LType::Any` so reading back an
+        // earlier scalar entry never dereferences it as an `AnyBox*` [TYPE-ANY].
+        let v = if any_erased {
+            coerce_to(cg, raw, LType::Any)?
+        } else {
+            let established = elem.as_deref().and_then(crate::llty::sized_of_spelling);
+            crate::conv::fit_literal(cg, raw, established)?
+        };
         let managed = managed_flag(&v);
         crate::arc::transfer_or_retain(cg, &v);
         elem = crate::llty::elem_spelling(&v);
@@ -263,4 +291,55 @@ pub(crate) fn runtime_map_get(cg: &mut Codegen, m: &Value, k: &Value) -> Result<
     let is_err = cg.emit_reg(format!("icmp eq i32 {has}, 0"));
     crate::arc::reading(cg);
     crate::result::make_result_if_err(cg, value, inner, &is_err, Some("mapGet: key not found"))
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn erased_any_literals_map_set_and_abort_arms_box_scalar_elements() {
+        let source = "\
+            effect Boom { control abort a: fn() -> never\n\
+                          control abort b: fn() -> never }\n\
+            fn toAny(s: string) -> any = s\n\
+            fn makeList() -> List<any> = [42, toAny(\"boom\")]\n\
+            fn makeMap() -> Map<string, any> = mapSet({\"a\": 42, \"b\": toAny(\"boom\")}, \"c\", \"hello\")\n\
+            fn run(flag: bool) -> any = {\n\
+                handle Boom { a => 42\n b => toAny(\"boom\") }\n\
+                match flag { true => perform Boom.a() false => perform Boom.b() }\n\
+            }\n";
+        let parsed = osprey_syntax::parse_program(source);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let ir = crate::compile_program(&parsed.program).expect("codegen should succeed");
+        // Every entry in `makeMap` (literal + mapSet) stores managed `AnyBox*` (`i32 1`).
+        assert!(
+            !ir.contains("osprey_map_builder_put_of(i8* ") || !ir.contains(", i32 0)\n"),
+            "Map<string, any> literal must store every entry as a managed AnyBox*:\n{ir}"
+        );
+        assert!(
+            ir.contains("@osprey_map_set_take(i8* ") && ir.contains(", i32 1)")
+                || ir.contains("@osprey_map_set_of(i8* ") && ir.contains(", i32 1)"),
+            "mapSet on Map<string, any> must box concrete values and mark them managed:\n{ir}"
+        );
+        // `makeList` allocates `i8*` slots (not `i64*`) and boxes `42` into an AnyBox.
+        let list_fn = ir
+            .split("@makeList(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .expect("makeList function body");
+        assert!(
+            list_fn.contains("bitcast i8* ") && list_fn.contains("to i8**"),
+            "List<any> literal starting with scalar 42 must allocate i8* (AnyBox*) slots:\n{list_fn}"
+        );
+        // 2-arm `-> any` abort handler returns `i8*` (`AnyBox*`) and boxes `42`
+        // with `@osp.any.desc.int`, never folding `any` to `i64` via `ptrtoint`.
+        let run_fn = ir
+            .split("define internal i8* @run(")
+            .nth(1)
+            .and_then(|rest| rest.split("\n}\n").next())
+            .expect("run function returning i8*");
+        assert!(
+            run_fn.contains("@osp.any.desc.int") && run_fn.contains("phi i8*"),
+            "2-arm `-> any` abort handler must box scalar arm and join via phi i8*:\n{run_fn}"
+        );
+    }
 }

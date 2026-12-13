@@ -70,7 +70,7 @@ def finished(stack):
     A number, literal or enum member completes at the byte after it, so at the end of
     the text the stack itself has to say whether the value is complete."""
     if len(stack) == 0:
-        return Success(value=None)
+        return Success(value=())
     else:
         return ending(last(stack), len(stack) == 1)
 
@@ -83,7 +83,7 @@ def ending(frame, outermost):
     number = listContains(["numZero", "numInt", "numFrac", "numExpDigit"], frame.stage)
     literal = (frame.stage == "lit" or frame.stage == "enum") and listContains(frame.candidates, frame.text)
     if outermost and (number or literal):
-        return Success(value=None)
+        return Success(value=())
     else:
         return Error(message=ToolSchema.violation("json", frame.stage, "the value is incomplete"))
 

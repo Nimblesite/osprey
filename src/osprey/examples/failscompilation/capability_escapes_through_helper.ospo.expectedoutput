@@ -1,0 +1,5 @@
+39:10: `relay` lets its parameter `f` outlive the call (it performs, sends, spawns, stores or hands it to C), so `cap`, a capability, would escape its `handle`. Use `cap` inside the `handle`, or pass `relay` a value without it.
+40:14: `forwarded` lets its parameter `g` outlive the call (it performs, sends, spawns, stores or hands it to C), so `cap`, a capability, would escape its `handle`. Use `cap` inside the `handle`, or pass `forwarded` a value without it.
+41:21: `launch` lets its parameter `f` outlive the call (it performs, sends, spawns, stores or hands it to C), so `cap`, a capability, would escape its `handle`. Use `cap` inside the `handle`, or pass `launch` a value without it.
+42:31: `runProc` lets its parameter `cb` outlive the call (it performs, sends, spawns, stores or hands it to C), so `cap`, a capability, would escape its `handle`. Use `cap` inside the `handle`, or pass `runProc` a value without it.
+43:18: `serve` lets its parameter `cb` outlive the call (it performs, sends, spawns, stores or hands it to C), so `cap`, a capability, would escape its `handle`. Use `cap` inside the `handle`, or pass `serve` a value without it.

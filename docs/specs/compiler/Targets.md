@@ -1,6 +1,6 @@
 # Targets [TARGET]
 
-Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in the [backend toolkit research](../../research/backend-toolkits/README.md).
+Status: specified; only the AST model ([TARGET-STAGES-MODELS]) is built. Delivery is tracked in [the targets plan](../../plans/compile-targets-and-code-generation.md#target-model-and-emitters-target-plan). The choice of toolkits is argued in [WASM-TARGET-DIRECT-WHY](0022-WebAssemblyTarget.md#why-direct-wasm-wasm-target-direct-why).
 
 A **target** decides where a program runs, what file is produced and which output language the compiler writes. This is the one contract every target meets. Each target's own rules stay in its own document ([WebAssembly](0022-WebAssemblyTarget.md), [iOS](iOSCodegen.md), [Android](AndroidCodegen.md), [embedded](EmbeddedTargets.md), [KLEE](KleeCodegen.md)).
 
@@ -53,7 +53,7 @@ type Target { name: String platform: Platform emitter: Emitter artifact: Artifac
 
 - A capability is a named facility a program may need: fibers, sockets, files, processes, terminal, foreign calls, one-shot continuations, GPU kernels.
 - The checker collects the capabilities a program needs. A target that lacks one rejects the program before lowering, with an error that names the feature and the target. This is the existing rule ([WASM-TARGET-CAPABILITIES](0022-WebAssemblyTarget.md#target-capability-checking-wasm-target-capabilities)), read from the target's row, not from a match on its name.
-- Multi-shot continuations are not a capability. Every target has them ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)). A `once` or `abort` control operation outside every `many` region needs the one-shot capability, on every target alike.
+- Multishot is deferred ([MULTI-DEFERRED](../language/0017-AlgebraicEffects.md#multiplicity--multi-axis)). Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation on every target ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)); only a `once` control operation needs the one-shot capability (shipped wasm32 and mobile targets still require it for `abort` until Draft 7 lands).
 
 ## Lowered program [TARGET-LOWERED]
 

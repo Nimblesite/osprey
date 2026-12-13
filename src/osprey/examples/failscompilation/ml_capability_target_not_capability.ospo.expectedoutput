@@ -1,2 +1,2 @@
-10:4: `log2` is not a capability: its type is `int`; an effect form names an effect or a value created by `instance`
+10:4: `log2` is not a capability: its type is `int`. An effect form names an effect, or a capability bound by `handle E as log2`.
 7:0: Nothing handles `log2.write` at program entry. Put the code that performs it inside a handler for `log2` with an arm for `write`.

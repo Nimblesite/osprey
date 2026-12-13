@@ -51,7 +51,7 @@ archiveNotes (book, archive) =
         false => 0
 
 (** A fresh 126-bit random suffix isolates concurrent executions of either flavor. *)
-diskBook = "osprey_storage_injection_${random ()}_${random ()}.txt"
+diskBook = "osprey_storage_injection_${random () ?: 0}_${random () ?: 0}.txt"
 diskArchive = "${diskBook}.archive.txt"
 
 (** The production implementation, passed in as a handler: every operation
@@ -147,7 +147,7 @@ diskStorageCase () =
         entryCount onDisk == 2
     ]
 
-test "injected disk handler persists the notebook to real files" (\() => exactArithmetic (diskStorageCase))
+testTrying ("injected disk handler persists the notebook to real files", diskStorageCase)
 
 (** This case runs the identical logic against the in-memory double and
     verifies both the answers and the calls the logic made. *)
@@ -204,7 +204,7 @@ mockStorageCase () =
         archiveAbsent
     ]
 
-test "injected mock handler replaces the file system and records every call" (\() => exactArithmetic (mockStorageCase))
+testTrying ("injected mock handler replaces the file system and records every call", mockStorageCase)
 
 (** This case swaps in a third policy to show the logic is unchanged by it. *)
 readOnlyStorageCase () =
@@ -236,4 +236,4 @@ readOnlyStorageCase () =
         (readFile diskBook ?: "") == twoNoteBook
     ]
 
-test "swapping the injected handler swaps the policy, not the logic" (\() => exactArithmetic (readOnlyStorageCase))
+testTrying ("swapping the injected handler swaps the policy, not the logic", readOnlyStorageCase)

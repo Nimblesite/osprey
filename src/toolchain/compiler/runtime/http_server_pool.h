@@ -42,7 +42,4 @@ void http_pool_shutdown_clients(HttpServer *server);
 void http_pool_enter_handler(HttpServer *server);
 void http_pool_leave_handler(HttpServer *server);
 
-// How many connections workers are serving right now.
-size_t http_pool_serving(HttpServer *server);
-
 #endif

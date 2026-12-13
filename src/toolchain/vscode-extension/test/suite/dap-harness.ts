@@ -11,6 +11,7 @@
 
 import * as assert from "assert";
 import * as vscode from "vscode";
+import { isBreakpointVerified, isSessionLive, lastStop, normDebugPath } from "./dap-tracker";
 import { testDeadline } from "./osprey-test-env";
 
 /** A source breakpoint: a bare 1-based line, or a line with a hit condition. */
@@ -49,49 +50,41 @@ export interface DapStop {
 const DEFAULT_STACK_LEVELS = 20;
 const POLL_INTERVAL_MS = 100;
 
-/** Long enough for compile + lldb-dap launch + the stepping each test drives. */
 export const LAUNCH_TIMEOUT_MS = testDeadline(45_000);
 const STEP_TIMEOUT_MS = testDeadline(30_000);
 
-/** Remove every breakpoint VS Code currently holds. */
 export function clearDebugBreakpoints(): void {
   vscode.debug.removeBreakpoints(vscode.debug.breakpoints);
 }
 
-/**
- * Stop the debug session that is still running, if any. Cleanup that races a
- * session which is already terminating is expected and swallowed.
- */
 export async function stopActiveDebugSession(): Promise<void> {
-  if (vscode.debug.activeDebugSession) {
-    try {
-      await vscode.debug.stopDebugging();
-    } catch {
-      // The session can terminate naturally while cleanup races it.
-    }
+  const active = vscode.debug.activeDebugSession;
+  if (!active) {
+    return;
+  }
+  try {
+    await vscode.debug.stopDebugging(active);
+    await waitForDebugSessionEnd(STEP_TIMEOUT_MS, active.id);
+  } catch {
+    // Session can terminate naturally while cleanup races it.
   }
 }
 
-/** Replace all breakpoints with one per spec on `filePath` (1-based lines). */
-export function setSourceBreakpoints(
-  filePath: string,
-  specs: BreakpointSpec[],
-): void {
+export function setSourceBreakpoints(filePath: string, specs: BreakpointSpec[]): void {
   clearDebugBreakpoints();
   vscode.debug.addBreakpoints(
     specs.map((spec) => {
       const line = typeof spec === "number" ? spec : spec.line;
       const condition = typeof spec === "number" ? undefined : spec.condition;
-      const location = new vscode.Location(
-        vscode.Uri.file(filePath),
-        new vscode.Position(line - 1, 0),
+      return new vscode.SourceBreakpoint(
+        new vscode.Location(vscode.Uri.file(filePath), new vscode.Position(line - 1, 0)),
+        true,
+        condition,
       );
-      return new vscode.SourceBreakpoint(location, true, condition);
     }),
   );
 }
 
-/** Resolve with the next started debug session, or reject on timeout. */
 export async function waitForDebugSessionStart(
   timeoutMs = STEP_TIMEOUT_MS,
 ): Promise<vscode.DebugSession> {
@@ -108,7 +101,6 @@ export async function waitForDebugSessionStart(
   });
 }
 
-/** Resolve once no (matching) session is active, or reject on timeout. */
 export async function waitForDebugSessionEnd(
   timeoutMs = STEP_TIMEOUT_MS,
   sessionId?: string,
@@ -116,7 +108,9 @@ export async function waitForDebugSessionEnd(
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     const active = vscode.debug.activeDebugSession;
-    if (!active || (sessionId && active.id !== sessionId)) {
+    const activeGone = !active || (sessionId !== undefined && active.id !== sessionId);
+    const trackerGone = sessionId === undefined || !isSessionLive(sessionId);
+    if (activeGone && trackerGone) {
       return;
     }
     await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
@@ -124,7 +118,6 @@ export async function waitForDebugSessionEnd(
   throw new Error(`Debug session did not end within ${timeoutMs}ms`);
 }
 
-/** The stack trace for a thread. */
 export async function getStackTrace(
   session: vscode.DebugSession,
   threadId: number,
@@ -136,73 +129,46 @@ export async function getStackTrace(
   }) as Promise<{ stackFrames: DapStackFrame[] }>;
 }
 
-/** The scopes of a stack frame. */
 export async function getScopes(
   session: vscode.DebugSession,
   frameId: number,
 ): Promise<{ scopes: DapScope[] }> {
-  return session.customRequest("scopes", { frameId }) as Promise<{
-    scopes: DapScope[];
-  }>;
+  return session.customRequest("scopes", { frameId }) as Promise<{ scopes: DapScope[] }>;
 }
 
-/** The variables under a variablesReference. */
 export async function getVariables(
   session: vscode.DebugSession,
   variablesReference: number,
 ): Promise<{ variables: DapVariable[] }> {
-  return session.customRequest("variables", {
-    variablesReference,
-  }) as Promise<{ variables: DapVariable[] }>;
+  return session.customRequest("variables", { variablesReference }) as Promise<{
+    variables: DapVariable[];
+  }>;
 }
 
-/** Evaluate an expression in a frame (watch/repl/hover context). */
 export async function evaluate(
   session: vscode.DebugSession,
   expression: string,
   frameId: number,
   context: "watch" | "repl" | "hover" = "watch",
 ): Promise<{ result: string; type?: string; variablesReference: number }> {
-  return session.customRequest("evaluate", {
-    expression,
-    frameId,
-    context,
-  }) as Promise<{ result: string; type?: string; variablesReference: number }>;
+  return session.customRequest("evaluate", { expression, frameId, context }) as Promise<{
+    result: string;
+    type?: string;
+    variablesReference: number;
+  }>;
 }
 
-/** Step over (DAP `next`). */
-export function stepOver(
+export const stepOver = (session: vscode.DebugSession, threadId: number): Thenable<unknown> =>
+  session.customRequest("next", { threadId });
+export const stepIn = (session: vscode.DebugSession, threadId: number): Thenable<unknown> =>
+  session.customRequest("stepIn", { threadId });
+export const stepOut = (session: vscode.DebugSession, threadId: number): Thenable<unknown> =>
+  session.customRequest("stepOut", { threadId });
+export const continueExecution = (
   session: vscode.DebugSession,
   threadId: number,
-): Thenable<unknown> {
-  return session.customRequest("next", { threadId });
-}
+): Thenable<unknown> => session.customRequest("continue", { threadId });
 
-/** Step into (DAP `stepIn`). */
-export function stepIn(
-  session: vscode.DebugSession,
-  threadId: number,
-): Thenable<unknown> {
-  return session.customRequest("stepIn", { threadId });
-}
-
-/** Step out (DAP `stepOut`). */
-export function stepOut(
-  session: vscode.DebugSession,
-  threadId: number,
-): Thenable<unknown> {
-  return session.customRequest("stepOut", { threadId });
-}
-
-/** Resume (DAP `continue`). */
-export function continueExecution(
-  session: vscode.DebugSession,
-  threadId: number,
-): Thenable<unknown> {
-  return session.customRequest("continue", { threadId });
-}
-
-/** Flatten every referenceable scope's variables for a frame. */
 export async function readFrameVariables(
   session: vscode.DebugSession,
   frameId: number,
@@ -216,80 +182,34 @@ export async function readFrameVariables(
   return groups.flatMap((group) => group.variables);
 }
 
-/** Find a named local/argument in a frame, or undefined. */
 export async function findVariable(
   session: vscode.DebugSession,
   frameId: number,
   name: string,
 ): Promise<DapVariable | undefined> {
-  const all = await readFrameVariables(session, frameId);
-  return all.find((variable) => variable.name === name);
+  return (await readFrameVariables(session, frameId)).find((variable) => variable.name === name);
 }
 
-/** DAP requests that resume the debuggee. The adapter answers them before the
- * debuggee stops again and sends no `continued` event for them, so the request
- * itself is what marks the debuggee running. */
-const RESUME_REQUESTS = new Set([
-  "continue",
-  "next",
-  "stepIn",
-  "stepOut",
-  "stepBack",
-  "reverseContinue",
-  "goto",
-  "restartFrame",
-]);
-
-/** DAP events after which the debuggee is no longer stopped. */
-const RUNNING_EVENTS = new Set(["continued", "exited", "terminated"]);
-
-/** Per session id, the thread of the last `stopped` event, held until a resume
- * request or a running event. A session absent from the map is not stopped. */
-const stops = new Map<string, { threadId?: number }>();
-
-function trackStops(session: vscode.DebugSession): vscode.DebugAdapterTracker {
-  return {
-    onWillReceiveMessage: (message: { command?: string }) => {
-      if (RESUME_REQUESTS.has(message.command ?? "")) {
-        stops.delete(session.id);
-      }
-    },
-    onDidSendMessage: (message: {
-      type?: string;
-      event?: string;
-      body?: { threadId?: number };
-    }) => {
-      if (message.type !== "event") {
-        return;
-      }
-      if (message.event === "stopped") {
-        stops.set(session.id, { threadId: message.body?.threadId });
-      } else if (RUNNING_EVENTS.has(message.event ?? "")) {
-        stops.delete(session.id);
-      }
-    },
-    onWillStopSession: () => stops.delete(session.id),
-  };
+/** Wait until the adapter acknowledges a breakpoint at `filePath:line` as verified. */
+export async function waitForBreakpointVerified(
+  session: vscode.DebugSession,
+  filePath: string,
+  line: number,
+  timeoutMs = STEP_TIMEOUT_MS,
+): Promise<void> {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (isBreakpointVerified(session.id, filePath, line)) {
+      return;
+    }
+    await new Promise((resolve) => setTimeout(resolve, POLL_INTERVAL_MS));
+  }
+  throw new Error(`Breakpoint at ${filePath}:${line} was not verified within ${timeoutMs}ms`);
 }
 
-// Registered when the harness loads, before any test starts a session, so no
-// session's `stopped` event is missed.
-vscode.debug.registerDebugAdapterTrackerFactory("*", {
-  createDebugAdapterTracker: trackStops,
-});
+/** Scaled grace for entry/non-source stops before accepting an unresolved frame. */
+const SOURCE_RESOLVE_GRACE_MS = testDeadline(2_000);
 
-/** How long to keep polling for a *source-resolved* top frame before accepting
- * an unresolved one. lldb-dap can briefly report the top frame's source as `.`
- * and its line as 0 on the first `stackTrace` of a fresh session, before the
- * module's line table finishes loading, then correct both. Re-polling within
- * this grace makes source/line assertions robust to that cold start without
- * masking a genuinely unresolved frame. */
-const SOURCE_RESOLVE_GRACE_MS = 2_000;
-
-/** A top frame lldb-dap has fully resolved: a real source path (not the cold
- * "." placeholder) on a real 1-based line (not the cold 0). A frame that simply
- * has no source — e.g. the C entry stub a `stopOnEntry` launch pauses in — is
- * not "resolvable", so callers fall back to it once the grace elapses. */
 function topFrameResolved(stop: DapStop): boolean {
   const top = stop.stack.stackFrames[0];
   const path = top?.source?.path;
@@ -309,15 +229,8 @@ async function stoppedThreadIds(
   return (response.threads ?? []).map((thread) => thread.id);
 }
 
-/** The stack of the thread the adapter last reported `stopped`, or undefined
- * while the debuggee runs. Thread state is never read without that event:
- * between `launch` and resuming, lldb-dap answers `stackTrace` with the loader
- * entry (`ld-linux`'s `_start`, `_dyld_start`) and reports no stop, and right
- * after a step request it still answers with the pre-step frame. */
-async function readStop(
-  session: vscode.DebugSession,
-): Promise<DapStop | undefined> {
-  const stopped = stops.get(session.id);
+async function readStop(session: vscode.DebugSession): Promise<DapStop | undefined> {
+  const stopped = lastStop(session.id);
   if (!stopped) {
     return undefined;
   }
@@ -330,10 +243,9 @@ async function readStop(
   return undefined;
 }
 
-/** Poll until the adapter has reported the debuggee stopped and a stack frame
- * is readable; throws on timeout. Prefers a source-resolved top frame (see
- * {@link SOURCE_RESOLVE_GRACE_MS}) so the cold-start `.`/line-0 transient does
- * not race callers that assert on the frame's source path or line. */
+/** Poll until the adapter has reported the debuggee stopped and a stack frame is readable.
+ * Breakpoint and step stops always wait for a resolved source frame (never returning a
+ * cold-start `.`/line-0 transient under load); entry stops fall back after the scaled grace. */
 export async function waitForStop(
   session: vscode.DebugSession,
   timeoutMs = STEP_TIMEOUT_MS,
@@ -347,11 +259,10 @@ export async function waitForStop(
       if (stop && topFrameResolved(stop)) {
         return stop;
       }
+      const reason = lastStop(session.id)?.reason;
+      const expectResolved = reason === "breakpoint" || reason === "step";
       unresolved = stop && { stop, since: unresolved?.since ?? Date.now() };
-      if (
-        unresolved &&
-        Date.now() - unresolved.since >= SOURCE_RESOLVE_GRACE_MS
-      ) {
+      if (!expectResolved && unresolved && Date.now() - unresolved.since >= SOURCE_RESOLVE_GRACE_MS) {
         return unresolved.stop;
       }
     } catch (error) {
@@ -362,9 +273,7 @@ export async function waitForStop(
   if (unresolved) {
     return unresolved.stop;
   }
-  throw new Error(
-    `Timed out waiting for the debuggee to stop after ${timeoutMs}ms (${lastError})`,
-  );
+  throw new Error(`Timed out waiting for the debuggee to stop after ${timeoutMs}ms (${lastError})`);
 }
 
 /** Accepts a substring, a RegExp, or a predicate to match a rendered value. */
@@ -433,8 +342,7 @@ export async function assertWatch(
   return result.result;
 }
 
-/** Compare two source paths regardless of separator or case. */
-const norm = (p: string): string => p.replace(/\\/g, "/").toLowerCase();
+const norm = normDebugPath;
 
 /** The top frame of `stop`, asserted to sit in `sourcePath`. */
 export function assertTopFrameInSource(

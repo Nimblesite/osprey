@@ -20,6 +20,11 @@ pub use kernel::kernel_runtime_effects;
 mod lower_static;
 mod model;
 pub use model::*;
+
+/// The built-in a `spawnDaemon(token) body` worker opens with: it takes
+/// `main`'s `DaemonToken`, so only the token's holder can start a worker
+/// allowed to run forever ([ERR-MODEL-GAPS-DAEMON]).
+pub const DAEMON_GRANT: &str = "spawnDaemon";
 pub mod multiplicity;
 pub mod mutate;
 mod pattern;
@@ -209,6 +214,45 @@ pub fn generated_name(role: &str, index: usize) -> String {
 /// The compiler-declared arithmetic effect, in scope in every program and
 /// never redeclarable. Implements [ARITH-EFFECT-OPS].
 pub const ARITH_EFFECT: &str = "Arith";
+/// The internal operation for each arithmetic fault kind ([ARITH-EFFECT-OPS]).
+pub const ARITH_FAULT_OPERATIONS: [&str; 3] = ["overflow", "divideByZero", "remainderByZero"];
+/// The generated arm parameter of `try` ([ARITH-CHECKED]).
+pub const TRY_FAULT_BINDER: &str = "$arithFault";
+/// The generated return-clause parameter of `try` ([ARITH-CHECKED]).
+pub const TRY_VALUE_BINDER: &str = "$arithValue";
+
+/// Whether `name` is the compiler-generated binder `base` (or its
+/// `lower_static` hygiene-renamed counterpart `<base>$stageN`).
+fn is_try_binder(name: &str, base: &str) -> bool {
+    name == base
+        || name
+            .strip_prefix(base)
+            .is_some_and(|suffix| suffix.starts_with("$stage"))
+}
+
+/// Whether a handler node is the compiler's own desugaring of `try` /
+/// `attempt` ([ARITH-CHECKED], [ARITH-EFFECT]). Source syntax cannot spell
+/// `$arithFault` or `$arithValue`, so a user-written `handle Arith` never matches.
+#[must_use]
+pub fn is_sealed_arith_try(
+    stage: Stage,
+    effect: &str,
+    arms: &[HandlerArm],
+    return_clause: Option<&Expr>,
+) -> bool {
+    stage == Stage::Dynamic
+        && effect == ARITH_EFFECT
+        && arms.len() == ARITH_FAULT_OPERATIONS.len()
+        && arms.iter().zip(ARITH_FAULT_OPERATIONS).all(|(arm, op)| {
+            arm.operation == op
+                && matches!(arm.params.as_slice(), [param] if is_try_binder(param, TRY_FAULT_BINDER))
+        })
+        && matches!(
+            return_clause,
+            Some(Expr::Lambda { parameters, .. })
+                if matches!(parameters.as_slice(), [param] if is_try_binder(&param.name, TRY_VALUE_BINDER))
+        )
+}
 
 /// The generated payload binder of the `Success` arm that `result ?: fallback`
 /// desugars to ([PATTERN-RESULT-DEFAULT]). It is named here, rather than inside

@@ -213,7 +213,7 @@ fn wasm_accepts_fibers_and_channels() -> std::io::Result<()> {
             &["@fiber_id"][..],
         ),
         (
-            "match Channel(1) {\n  Success { value } => {\n    send(value, 2)\n    print(recv(value))\n  }\n  Error { message } => print(message)\n}\n",
+            "match Channel(1) {\n  Success { value } => {\n    send(value, 2)\n    print(recv(value))\n  }\n  Error { message: message } => print(message)\n}\n",
             &["@channel_create", "@channel_send", "@channel_recv"][..],
         ),
         ("sleep(1)\n", &["@fiber_sleep"][..]),
@@ -228,45 +228,55 @@ fn wasm_accepts_fibers_and_channels() -> std::io::Result<()> {
     Ok(())
 }
 
-/// Each WASI libc symbol must be declared once and called once through the C
-/// ABI, so a second declaration or a missing call cannot satisfy the contract.
-fn assert_wasi_void_calls(ir: &str) {
-    for expected in [
-        "declare void @perror(i8*)",
-        "declare void @abort()",
-        "call void @perror(i8*",
-        "call void @abort()",
-    ] {
+/// The WASI libc diagnostic import must be declared once and called once
+/// through the C ABI, with no process-terminating `abort` import emitted.
+fn assert_wasi_perror_call(ir: &str) {
+    for expected in ["declare void @perror(i8*)", "call void @perror(i8*"] {
         assert_eq!(
             ir.matches(expected).count(),
             1,
             "expected exactly one `{expected}`:\n{ir}"
         );
     }
+    assert!(
+        !ir.contains("@abort"),
+        "wasm32 must not declare or call @abort:\n{ir}"
+    );
 }
 
-/// Both first-class imports get one forwarder at the Osprey function-value ABI.
-fn assert_wasi_closures(ir: &str) {
-    for wrapper in [
-        "define internal i64 @__fnval_perror(",
-        "define internal i64 @__fnval_abort(",
-    ] {
-        assert_eq!(
-            ir.matches(wrapper).count(),
-            1,
-            "expected exactly one `{wrapper}`:\n{ir}"
-        );
-    }
+/// First-class `perror` gets one forwarder at the Osprey function-value ABI.
+fn assert_wasi_perror_closure(ir: &str) {
+    let wrapper = "define internal i64 @__fnval_perror(";
+    assert_eq!(
+        ir.matches(wrapper).count(),
+        1,
+        "expected exactly one `{wrapper}`:\n{ir}"
+    );
 }
 
-/// WASI libc supplies `void perror(const char*)` and `void abort(void)`, so a
-/// wasm32 program may import both and the emitted module must carry exactly one
-/// declaration and one call per symbol. [WASI-LIBC-ABI]
+/// WASI libc supplies `void perror(const char*)`, so a wasm32 program may
+/// import it and the emitted module must carry exactly one declaration and one
+/// call. [WASI-LIBC-ABI]
 #[test]
-fn wasm_accepts_wasi_libc_perror_and_abort() -> std::io::Result<()> {
-    let source = "extern fn perror(message: string) -> Unit\nextern fn abort() -> Unit\n\
-                  perror(\"wasm libc\")\nabort()\n";
-    assert_wasi_void_calls(&accepts(source, "wasm32")?);
+fn wasm_accepts_wasi_libc_perror() -> std::io::Result<()> {
+    let source = "extern fn perror(message: string) -> Unit\nperror(\"wasm libc\")\n";
+    assert_wasi_perror_call(&accepts(source, "wasm32")?);
+    Ok(())
+}
+
+/// Process-terminating WASI libc symbols (`abort`, `exit`, `_exit`) are
+/// rejected on wasm32 before emission. [WASI-LIBC-ABI] [FAILURE-EXPLICIT]
+#[test]
+fn wasm_rejects_wasi_libc_abort_and_exit_imports() -> std::io::Result<()> {
+    for source in [
+        "extern fn abort() -> Unit\nabort()\n",
+        "extern fn abort() -> int\nprint(abort())\n",
+        "extern fn abort(code: int) -> Unit\nprint(41)\n",
+        "extern fn exit(code: int) -> Unit\nexit(1)\n",
+        "extern fn _exit(code: int) -> Unit\n_exit(1)\n",
+    ] {
+        rejects(source, "wasm32", "foreign C import")?;
+    }
     Ok(())
 }
 
@@ -305,12 +315,10 @@ fn wasm_accepts_the_shared_frame_writers_its_runtime_carries() -> std::io::Resul
 #[test]
 fn wasm_wraps_wasi_libc_imports_as_first_class_values() -> std::io::Result<()> {
     let source = "extern fn perror(message: string) -> Unit\n\
-                  extern fn abort() -> Unit\n\
-                  fn main() =\n\
-                      print(\"${toString(listLength([perror]))}${toString(listLength([abort]))}\")\n";
+                  fn main() = print(toString(listLength([perror])))\n";
     let ir = accepts(source, "wasm32")?;
-    assert_wasi_closures(&ir);
-    assert_wasi_void_calls(&ir);
+    assert_wasi_perror_closure(&ir);
+    assert_wasi_perror_call(&ir);
     Ok(())
 }
 
@@ -322,8 +330,6 @@ fn wasm_rejects_wrong_wasi_libc_signatures() -> std::io::Result<()> {
     for source in [
         "extern fn perror(value: int) -> Unit\nprint(41)\n",
         "extern fn perror(message: string) -> int\nprint(perror(\"x\"))\n",
-        "extern fn abort(code: int) -> Unit\nprint(41)\n",
-        "extern fn abort() -> int\nprint(abort())\n",
     ] {
         rejects(source, "wasm32", "WASI libc ABI")?;
     }

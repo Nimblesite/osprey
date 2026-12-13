@@ -119,7 +119,10 @@ fn a_brace_head_is_an_update_or_a_construction_by_its_spelling() {
 
 #[test]
 fn spawn_and_yield_lower() {
-    assert!(matches!(let_value("let f = spawn g()\n"), Expr::Spawn(_)));
+    assert!(matches!(
+        let_value("let f = spawn g()\n"),
+        Expr::Spawn { deadline: None, .. }
+    ));
     assert!(matches!(let_value("let y = yield\n"), Expr::Yield(None)));
 }
 

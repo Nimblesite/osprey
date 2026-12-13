@@ -28,8 +28,37 @@ impl Checker {
         if self.callback_arity_mismatch(fname.as_deref(), &ft, arguments) {
             return self.ctx.fresh();
         }
+        if fname.as_deref() == Some("httpListen") && !arguments.is_empty() && !named.is_empty() {
+            return self.infer_timed_http_listen(&ft, arguments, named, env);
+        }
         let args = self.ordered_arg_types(fname.as_deref(), &ft, arguments, named, env);
+        self.reject_callback_capabilities(fname.as_deref(), arguments, named, env);
+        self.reject_escaping_arguments(fname.as_deref(), arguments, named, env);
         self.apply_bound_fn(fname.as_deref(), &ft, args, env)
+    }
+
+    /// Typecheck `httpListen(server, handle, deadline: ms)` ([ERR-FIBER-SERVER-DEADLINE]).
+    fn infer_timed_http_listen(
+        &mut self,
+        ft: &Type,
+        arguments: &[Expr],
+        named: &[NamedArgument],
+        env: &TypeEnv,
+    ) -> Type {
+        let args = self.positional_arg_types(ft, arguments, env);
+        for na in named {
+            let ty = self.infer_expr(&na.value, env);
+            if na.name == "deadline" {
+                self.push_unify(&ty, &Type::int());
+            } else {
+                self.errors.push(TypeError::new(format!(
+                    "`httpListen` does not accept named argument `{}`; use `deadline:` to set a per-request budget.",
+                    na.name
+                )));
+            }
+        }
+        self.reject_callback_capabilities(Some("httpListen"), arguments, named, env);
+        self.apply_bound_fn(Some("httpListen"), ft, args, env)
     }
 
     pub(super) fn infer_callee(
@@ -145,6 +174,11 @@ impl Checker {
     /// [COMPILER-RED-FAILS].
     fn applied_constructors(&mut self, written: &Type) -> Type {
         match written {
+            Type::Con { name, args }
+                if let (true, [effect]) = (name == names::CAPABILITY, args.as_slice()) =>
+            {
+                self.capability_parameter(effect)
+            }
             Type::Con { name, args } if args.is_empty() => {
                 let arity = crate::variance::constructor_arity(&self.ctx, name);
                 let args = (0..arity).map(|_| self.ctx.fresh()).collect();

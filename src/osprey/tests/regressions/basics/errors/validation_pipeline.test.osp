@@ -30,19 +30,19 @@ fn checkAgeRange(n) = match n < minAge() {
 /// range-check it. parseInt's failure becomes our own "not a number" reason.
 fn parseAge(s) = match parseInt(s) {
     Success { value }   => checkAgeRange(value)
-    Error => rejectNonNumber()
+    Error { message: _ } => rejectNonNumber()
 }
 
 /// Validate one input: print either the accepted value or the threaded reason.
 fn validate(s) = match parseAge(s) {
     Success { value }   => print("input \"${s}\" -> accepted age ${value}")
-    Error   { message } => print("input \"${s}\" -> rejected: ${message}")
+    Error { message: message } => print("input \"${s}\" -> rejected: ${message}")
 }
 
 /// The inputs to drive the validator over, indexed by position.
 fn inputAt(i) = match ["30", "-4", "999", "abc"][i] {
     Success { value }   => value
-    Error => ""
+    Error { message: _ } => ""
 }
 
 /// No loop construct: walk the inputs by index via tail recursion.
@@ -54,16 +54,16 @@ fn runAll(i, n) = match i < n {
 }
 
 print("=== Validation Pipeline ===")
-let _ = exactArithmetic(fn() => runAll(0, 4))
+let topRun = try runAll(0, 4) ?: -999
 
 // Direct proof: each user-constructed Error message reaches the Error arm
 // and is re-interpolated into another string ([ERR-PAYLOAD]). A nested
 // match distinguishes the two distinct rejection reasons.
 match parseAge("abc") {
     Success   => print("unexpected success")
-    Error   { message } => match parseAge("999") {
+    Error { message: message } => match parseAge("999") {
         Success  => print("unexpected success")
-        Error   { reason2 } => print("threaded reasons = \"${message}\" / \"${reason2}\"")
+        Error { message: reason2 } => print("threaded reasons = \"${message}\" / \"${reason2}\"")
     }
 }
 print("=== Validation Pipeline Complete ===")
@@ -71,13 +71,13 @@ print("=== Validation Pipeline Complete ===")
 /// Checks the accepted payload of a validated age.
 fn accepts(s, expected) = match parseAge(s) {
     Success { value } => value == expected
-    Error => false
+    Error { message: _ } => false
 }
 
 /// Checks the exact rejection reason threaded through the pipeline.
 fn rejects(s, expected) = match parseAge(s) {
     Success => false
-    Error { message } => message == expected
+    Error { message: message } => message == expected
 }
 
 /// Exercises parsing, both range branches, boundaries, and recursive driving.
@@ -86,7 +86,8 @@ fn validationPipelineCase() = checkAll("age validation pipeline", [
     structuralEquals([rejects("abc", "not a number"), rejects("-4", "age must be non-negative")], [true, true]),
     rejects("999", "age unrealistically large"),
     structuralEquals([inputAt(0), inputAt(3), inputAt(9)], ["30", "abc", ""]),
+    topRun == 0,
     runAll(0, 4) == 0
 ])
 
-test("age validation preserves values and rejection reasons", exactly(validationPipelineCase))
+testTrying("age validation preserves values and rejection reasons", validationPipelineCase)

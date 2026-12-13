@@ -1,0 +1,374 @@
+//! Timed-fiber deadline polls and sealed `OSP_ABORT_DEADLINE` (`target == 1`)
+//! propagation [ERR-DEADLINE] [ERR-MODEL-SEVEN].
+//!
+//! Programs with no `spawn(deadline: ...)` pay zero overhead: `record_deadlines`
+//! leaves `has_timed_spawn == false`, so `effects_abort_abi` keeps `SwiftError`
+//! / `None` and no deadline poll is emitted anywhere.
+
+use super::abort_ctx::{
+    abort_target_address, ctx_struct_ptr, emit_unhandled_die, is_wasm, wasm_target_address,
+    AbortRegion, ABORT_CTX_TY,
+};
+use crate::builder::Codegen;
+use crate::error::Result;
+use crate::llty::{LType, Value};
+use osprey_ast::{AstNode, Expr, Program, Stmt};
+use std::collections::{HashMap, HashSet};
+
+/// Scan `program` once before emitting functions: detect any `spawn(deadline: …)`
+/// and, when present, mark every function that can reach a blocking channel or
+/// fiber primitive (`select`, `await`, `recv`, `send`) or a handler turn so
+/// even a bounded wait carries `%__ctx` and aborts on worker deadline expiry.
+pub(crate) fn record_deadlines(cg: &mut Codegen, program: &Program) {
+    let has_timed = program.statements.iter().any(stmt_has_timed_spawn);
+    cg.abort_mod.has_timed_spawn = has_timed;
+    if !has_timed {
+        return;
+    }
+    let mut direct = HashSet::new();
+    let mut callers: HashMap<String, Vec<String>> = HashMap::new();
+    for stmt in &program.statements {
+        collect_fn_blocking(stmt, &mut direct, &mut callers);
+    }
+    let mut stack: Vec<String> = direct.iter().cloned().collect();
+    while let Some(callee) = stack.pop() {
+        if let Some(parents) = callers.get(&callee) {
+            for parent in parents {
+                if direct.insert(parent.clone()) {
+                    stack.push(parent.clone());
+                }
+            }
+        }
+    }
+    cg.abort_mod.blocking_fns = direct;
+}
+
+fn stmt_has_timed_spawn(stmt: &Stmt) -> bool {
+    let mut found = false;
+    AstNode::Statement(stmt).for_each_child(|child| {
+        if !found {
+            found = match child {
+                AstNode::Expression(e) => expr_has_timed_spawn(e),
+                AstNode::Statement(s) => stmt_has_timed_spawn(s),
+            };
+        }
+    });
+    found
+}
+
+fn is_timed_http_listen(expr: &Expr) -> bool {
+    matches!(
+        expr,
+        Expr::Call {
+            function,
+            named_arguments,
+            ..
+        } if matches!(function.as_ref(), Expr::Identifier(name) if name == "httpListen")
+            && named_arguments.iter().any(|arg| arg.name == "deadline")
+    )
+}
+
+fn expr_has_timed_spawn(expr: &Expr) -> bool {
+    if matches!(
+        expr,
+        Expr::Spawn {
+            deadline: Some(_),
+            ..
+        }
+    ) || is_timed_http_listen(expr)
+    {
+        return true;
+    }
+    let mut found = false;
+    AstNode::Expression(expr).for_each_child(|child| {
+        if !found {
+            found = match child {
+                AstNode::Expression(e) => expr_has_timed_spawn(e),
+                AstNode::Statement(s) => stmt_has_timed_spawn(s),
+            };
+        }
+    });
+    found
+}
+
+fn collect_fn_blocking(
+    stmt: &Stmt,
+    direct: &mut HashSet<String>,
+    callers: &mut HashMap<String, Vec<String>>,
+) {
+    if let Stmt::Function { name, body, .. } = stmt {
+        let mut has_blocking = false;
+        let mut calls = HashSet::new();
+        scan_expr_blocking(body, &mut has_blocking, &mut calls);
+        if has_blocking {
+            let _ = direct.insert(name.clone());
+        }
+        for callee in calls {
+            callers.entry(callee).or_default().push(name.clone());
+        }
+        return;
+    }
+    AstNode::Statement(stmt).for_each_child(|child| {
+        if let AstNode::Statement(inner) = child {
+            collect_fn_blocking(inner, direct, callers);
+        }
+    });
+}
+
+fn scan_expr_blocking(expr: &Expr, has_blocking: &mut bool, calls: &mut HashSet<String>) {
+    match expr {
+        Expr::Select { .. }
+        | Expr::Await(_)
+        | Expr::Recv(_)
+        | Expr::Send { .. }
+        | Expr::Perform { .. } => {
+            *has_blocking = true;
+        }
+        Expr::Call { function, .. } => {
+            if let Expr::Identifier(name) = function.as_ref() {
+                let _ = calls.insert(name.clone());
+            }
+        }
+        _ => {}
+    }
+    AstNode::Expression(expr).for_each_child(|child| match child {
+        AstNode::Expression(e) => scan_expr_blocking(e, has_blocking, calls),
+        AstNode::Statement(s) => scan_stmt_blocking(s, has_blocking, calls),
+    });
+}
+
+fn scan_stmt_blocking(stmt: &Stmt, has_blocking: &mut bool, calls: &mut HashSet<String>) {
+    AstNode::Statement(stmt).for_each_child(|child| match child {
+        AstNode::Expression(e) => scan_expr_blocking(e, has_blocking, calls),
+        AstNode::Statement(s) => scan_stmt_blocking(s, has_blocking, calls),
+    });
+}
+
+/// True when `name` may diverge or run a blocking primitive in a program that
+/// spawns timed fibers, so its entry / loop back-edges must poll the deadline.
+pub(crate) fn fn_needs_deadline_poll(cg: &Codegen, name: &str) -> bool {
+    if !cg.abort_mod.has_timed_spawn {
+        return false;
+    }
+    cg.abort_mod.blocking_fns.contains(name)
+        || cg.prog.function_effects.get(name).is_some_and(|req| {
+            req.unresolved_callbacks
+                || req.unresolved_instances
+                || req.operations.iter().any(|op| op == "div")
+        })
+}
+
+/// Poll the monotonic clock for the current timed fiber; on expiry, raise the
+/// sealed `OSP_ABORT_DEADLINE` abort so pending `finally` clauses run and inner
+/// `try` handlers are bypassed [ERR-DEADLINE].
+/// The clock call sits behind an inline load of the runtime's per-thread
+/// armed flag, set only while an uncommitted timed fiber runs, so untimed
+/// threads skip the call while every timed back-edge still polls. The flag's
+/// address comes from one `osp_fiber_poll_armed_ptr()` call hoisted to the
+/// function entry.
+pub(crate) fn emit_deadline_poll(cg: &mut Codegen) {
+    if !cg.abort_mod.has_timed_spawn {
+        return;
+    }
+    let flag_p = poll_armed_ptr(cg);
+    let armed = cg.emit_reg(format!("load i8, i8* {flag_p}"));
+    let on = cg.emit_reg(format!("icmp ne i8 {armed}, 0"));
+    let poll_lbl = cg.fresh_label();
+    let skip_lbl = cg.fresh_label();
+    let prof = cg.cold_branch_suffix();
+    cg.emit(format!(
+        "br i1 {on}, label %{poll_lbl}, label %{skip_lbl}{prof}"
+    ));
+    cg.start_block(&poll_lbl);
+    emit_deadline_check(cg, "fiber_deadline_reached");
+    cg.emit(format!("br label %{skip_lbl}"));
+    cg.start_block(&skip_lbl);
+}
+
+fn poll_armed_ptr(cg: &mut Codegen) -> String {
+    if let Some(reg) = &cg.abort.poll_armed {
+        return reg.clone();
+    }
+    cg.add_extern("declare i8* @osp_fiber_poll_armed_ptr()");
+    let reg = cg.hoist_entry("call i8* @osp_fiber_poll_armed_ptr()");
+    cg.abort.poll_armed = Some(reg.clone());
+    reg
+}
+
+/// Check whether the immediately preceding blocking runtime primitive
+/// (`fiber_await`, `channel_recv`, `channel_send`, `channel_select`) exited due
+/// to worker-deadline expiry without re-reading the clock, so a just-committed
+/// value is never dropped and an expired raw `0`/`count` is never used.
+pub(crate) fn emit_deadline_expired_check(cg: &mut Codegen) {
+    emit_deadline_check(cg, "fiber_deadline_expired");
+}
+
+fn emit_deadline_check(cg: &mut Codegen, runtime_fn: &str) {
+    if !cg.abort_mod.has_timed_spawn {
+        return;
+    }
+    let expired = cg.call("i64", runtime_fn, "", &[]);
+    let hit = cg.emit_reg(format!("icmp ne i64 {expired}, 0"));
+    branch_to_deadline_abort(cg, &hit);
+}
+
+/// A handler arm whose contested turn ran out of deadline budget raises the
+/// deadline abort; an uncontested arm (a `finally` after expiry) still runs,
+/// so the fiber's sticky expired flag is not consulted here [ERR-DEADLINE].
+pub(crate) fn emit_turn_missed_abort(cg: &mut Codegen, acquired: &str) {
+    if !cg.abort_mod.has_timed_spawn {
+        return;
+    }
+    let hit = cg.emit_reg(format!("icmp eq i32 {acquired}, 0"));
+    branch_to_deadline_abort(cg, &hit);
+}
+
+pub(super) fn branch_to_deadline_abort(cg: &mut Codegen, hit: &str) {
+    let raise_lbl = cg.fresh_label();
+    let cont = cg.fresh_label();
+    let prof = cg.cold_branch_suffix();
+    cg.emit(format!(
+        "br i1 {hit}, label %{raise_lbl}, label %{cont}{prof}"
+    ));
+    cg.start_block(&raise_lbl);
+    raise_deadline_abort(cg);
+    cg.start_block(&cont);
+}
+
+fn raise_deadline_abort(cg: &mut Codegen) {
+    let ctx_p = ctx_struct_ptr(cg);
+    let tgt_p = abort_target_address(cg, Some(&ctx_p));
+    cg.emit(format!("store i64 1, {tgt_p}"));
+    super::abort_try::branch_to_outer_abort(cg, &ctx_p);
+}
+
+struct SavedWasmAbortCtx {
+    context: String,
+    slot: String,
+    target: Option<String>,
+}
+
+fn save_wasm_abort_ctx(cg: &mut Codegen) -> Option<SavedWasmAbortCtx> {
+    if !is_wasm(cg) {
+        return None;
+    }
+    let ctx_p = ctx_struct_ptr(cg);
+    let saved = cg.hoist_slot(ABORT_CTX_TY);
+    let cur = cg.emit_reg(format!("load {ABORT_CTX_TY}, {ABORT_CTX_TY}* {ctx_p}"));
+    cg.emit(format!(
+        "store {ABORT_CTX_TY} {cur}, {ABORT_CTX_TY}* {saved}"
+    ));
+    cg.emit(format!(
+        "store {ABORT_CTX_TY} zeroinitializer, {ABORT_CTX_TY}* {ctx_p}"
+    ));
+    let target = wasm_target_address(cg).map(|address| {
+        let previous = cg.emit_reg(format!("load i64, {address}"));
+        cg.emit(format!("store i64 0, {address}"));
+        previous
+    });
+    Some(SavedWasmAbortCtx {
+        context: ctx_p,
+        slot: saved,
+        target,
+    })
+}
+
+fn restore_wasm_abort_ctx(cg: &mut Codegen, saved: Option<&SavedWasmAbortCtx>) {
+    if let Some(saved) = saved {
+        let prev = cg.emit_reg(format!(
+            "load {ABORT_CTX_TY}, {ABORT_CTX_TY}* {}",
+            saved.slot
+        ));
+        cg.emit(format!(
+            "store {ABORT_CTX_TY} {prev}, {ABORT_CTX_TY}* {}",
+            saved.context
+        ));
+        if let Some(previous) = &saved.target {
+            let address = abort_target_address(cg, Some(&saved.context));
+            cg.emit(format!("store i64 {previous}, {address}"));
+        }
+    }
+}
+
+/// Lower a `spawn(deadline: ms)` worker thunk with a sealed deadline abort
+/// boundary: normal completion commits before cleanup, while an expired worker
+/// or deadline abort releases its slots and returns `0` so `run_fiber_body`
+/// produces `Error { message: DeadlineExceeded }` [ERR-DEADLINE].
+pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
+    let wasm_saved = save_wasm_abort_ctx(cg);
+    let abort_lbl = cg.fresh_label();
+    cg.abort.regions.push(AbortRegion {
+        unwind_label: abort_lbl.clone(),
+    });
+    let body_res = crate::expr::gen_body(cg, e);
+    drop(cg.abort.regions.pop());
+    let v = body_res?;
+    let slot_end = cg.arc_slot_count;
+    if v.is_never() {
+        cg.emit("unreachable");
+        emit_timed_abort_block(cg, &abort_lbl, slot_end, wasm_saved.as_ref());
+        return Ok(Value::result("0", LType::I64));
+    }
+    let committed = cg.call("i64", "fiber_commit_result", "", &[]);
+    let ok = cg.emit_reg(format!("icmp ne i64 {committed}, 0"));
+    let ok_lbl = cg.fresh_label();
+    let expired_lbl = cg.fresh_label();
+    cg.emit(format!("br i1 {ok}, label %{ok_lbl}, label %{expired_lbl}"));
+
+    cg.start_block(&ok_lbl);
+    let wrapped = wrap_committed_value(cg, v, wasm_saved.as_ref())?;
+
+    cg.start_block(&expired_lbl);
+    crate::arc::release_slot_range(cg, 0, slot_end);
+    restore_wasm_abort_ctx(cg, wasm_saved.as_ref());
+    cg.emit("ret i64 0");
+
+    emit_timed_abort_block(cg, &abort_lbl, slot_end, wasm_saved.as_ref());
+    Ok(wrapped)
+}
+
+fn wrap_committed_value(
+    cg: &mut Codegen,
+    v: Value,
+    wasm_saved: Option<&SavedWasmAbortCtx>,
+) -> Result<Value> {
+    let v = crate::listlit::escaping(cg, v);
+    let inner_ty = v.inferred_type.clone();
+    let inner = v.ty;
+    let mut wrapped = crate::result::make_ok(cg, v, inner)?;
+    if let Some(ty) = inner_ty {
+        wrapped.inferred_type = Some(osprey_types::Type::con(
+            osprey_types::names::RESULT,
+            vec![
+                ty,
+                osprey_types::Type::con(osprey_types::names::DEADLINE_EXCEEDED, vec![]),
+            ],
+        ));
+    }
+    crate::arc::escape_transfer(cg, &wrapped);
+    let boxed = crate::conv::box_to_i64(cg, wrapped.clone());
+    crate::arc::epilogue(cg, None);
+    restore_wasm_abort_ctx(cg, wasm_saved);
+    cg.emit(format!("ret i64 {}", boxed.operand));
+    Ok(wrapped)
+}
+
+fn emit_timed_abort_block(
+    cg: &mut Codegen,
+    abort_lbl: &str,
+    slot_end: usize,
+    wasm_saved: Option<&SavedWasmAbortCtx>,
+) {
+    cg.start_block(abort_lbl);
+    let ctx_p = ctx_struct_ptr(cg);
+    let tgt_p = abort_target_address(cg, Some(&ctx_p));
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
+    let is_deadline = cg.emit_reg(format!("icmp eq i64 {tgt}, 1"));
+    let bad_lbl = cg.open_guard(&is_deadline);
+    cg.emit(format!("store i64 0, {tgt_p}"));
+    crate::arc::release_slot_range(cg, 0, slot_end);
+    restore_wasm_abort_ctx(cg, wasm_saved);
+    cg.emit("ret i64 0");
+    cg.start_block(&bad_lbl);
+    emit_unhandled_die(cg, "Abort", "unhandled");
+}

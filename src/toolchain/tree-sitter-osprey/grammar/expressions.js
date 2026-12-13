@@ -16,6 +16,7 @@ module.exports = {
       $.handler_value_expression,
       $.kernel_expression,
       $.select_expression,
+      $.try_expression,
       $.ternary_expression,
       $.binary_expression,
       $.unary_expression,
@@ -28,6 +29,12 @@ module.exports = {
     prec.dynamic(2, seq('match', field('value', $.expression), '{', repeat($.match_arm), '}')),
 
   match_arm: ($) => seq(field('pattern', $.pattern), '=>', field('body', $.expression)),
+
+  // [ARITH-CHECKED] Capture arithmetic under comparisons but leave `?:` outside.
+  try_expression: ($) => prec.right(PREC.try, seq('try', choice(
+    field('body', $.expression),
+    seq(field('body', $.block), 'finally', field('cleanup', $.block)),
+  ))),
 
   // Populist Default-flavor conditional [GRAMMAR-IF-ELSE]
   // (Kotlin/Swift/Rust shape). Osprey is
@@ -60,7 +67,7 @@ module.exports = {
   // discharges the same region during compilation. Explicit computations use
   // callable handler values. Implements [EFFECTS-HANDLE-REST], [STAGE-HANDLE-STATIC].
   handler_expression: ($) =>
-    seq('handle', optional(field('stage', $.static_stage)), field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), '{', $._handler_clauses, '}'),
+    seq('handle', optional(field('stage', $.static_stage)), field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), optional(seq('as', field('capability', $.identifier))), '{', $._handler_clauses, '}'),
   // `handler E { arm… }` is the handler ITSELF, with no region attached: a
   // value that can be bound, passed and called. Calling it with a
   // zero-argument computation runs that computation under these arms, so one
@@ -190,7 +197,7 @@ module.exports = {
   argument_list: ($) =>
     choice(
       $.named_argument_list,
-      sep1(',', $.expression),
+      seq(sep1(',', $.expression), optional(seq(',', $.named_argument_list))),
     ),
   named_argument_list: ($) => sep1(',', $.named_argument),
   named_argument: ($) => seq(field('name', $.identifier), ':', field('value', $.expression)),
@@ -204,7 +211,6 @@ module.exports = {
       $.recv_call,
       $.perform_expression,
       $.mask_expression,
-      $.instance_expression,
       $.resume_expression,
       $.type_constructor,
       $.update_expression,
@@ -220,7 +226,16 @@ module.exports = {
       seq('(', $.expression, ')'),
     ),
 
-  spawn_expression: ($) => prec.right(seq('spawn', $.expression)),
+  spawn_expression: ($) => prec.right(choice(
+    seq(
+      'spawn',
+      optional(seq('(', field('budget_name', $.identifier), ':', field('deadline', $.expression), ')')),
+      field('body', $.expression),
+    ),
+    // `spawnDaemon(token) body`: an untimed worker `main`'s `DaemonToken`
+    // authorises to run forever ([ERR-MODEL-GAPS-DAEMON]).
+    seq('spawnDaemon', '(', field('daemon', $.expression), ')', field('body', $.expression)),
+  )),
   yield_expression: ($) => prec.right(seq('yield', optional($.expression))),
   await_call: ($) => seq('await', '(', $.expression, ')'),
   send_call: ($) => seq('send', '(', $.expression, ',', $.expression, ')'),
@@ -229,9 +244,6 @@ module.exports = {
   // capability) while `body` runs. Implements [EFFECTS-MASK].
   mask_expression: ($) =>
     seq('mask', field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), field('body', $.block)),
-  // `instance E` creates a fresh capability identity. Implements [EFFECTS-INSTANCE].
-  instance_expression: ($) =>
-    prec.right(seq('instance', field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)))),
   perform_expression: ($) =>
     seq('perform', field('effect', choice($.qualified_path, $.identifier)), optional(field('instantiation', $.type_arguments)), '.', field('operation', $.identifier), '(', optional($.argument_list), ')'),
   // `resume(v)` resumes the performer's delimited continuation with `v`;

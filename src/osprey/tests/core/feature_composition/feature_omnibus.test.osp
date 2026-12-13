@@ -24,7 +24,7 @@ fn parseOr(text) = fn(fallback) => parseInt(text) ?: fallback
 /// Converts both Result branches into user-facing status text.
 fn parseStatus(text) = match parseInt(text) {
     Success { value } => "parsed ${value}"
-    Error => "parseInt rejected ${text}"
+    Error { message: _ } => "parseInt rejected ${text}"
 }
 
 /// Counter models a handled state-changing capability with an integer payload.
@@ -147,12 +147,10 @@ fn stringInteractions() = {
 }
 
 // Register the union, Result, and scalar interaction.
-exactTests([
-    { name: "unions, Results and scalar operations compose", work: unionsResultsAndScalars },
-    // Register the function, boolean, and pipeline interaction.
-    { name: "functions, forward calls, booleans and pipes compose", work: functionsPipesAndBooleans },
-    // Register the effect and persistent-collection interaction.
-    { name: "effects mutate handled state beside persistent collections", work: effectsAndCollections },
-    // Register the cross-feature string interaction.
-    { name: "string transformations consume values from other features", work: stringInteractions }
-])
+testTrying("unions, Results and scalar operations compose", unionsResultsAndScalars)
+// Register the function, boolean, and pipeline interaction.
+testTrying("functions, forward calls, booleans and pipes compose", functionsPipesAndBooleans)
+// Register the effect and persistent-collection interaction.
+testTrying("effects mutate handled state beside persistent collections", effectsAndCollections)
+// Register the cross-feature string interaction.
+testTrying("string transformations consume values from other features", stringInteractions)

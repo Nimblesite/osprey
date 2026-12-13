@@ -1,4 +1,4 @@
 3:12: The operator `*` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.
 4:25: The operator `/` works only on `int` or `float` values, but this one is `bool`. Convert it to a number first.
 4:25: The operator `/` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.
-11:0: The operator `abs` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.
+8:0: The operator `abs` works only on `int` or `float` values, but this one is `string`. Convert it to a number first.

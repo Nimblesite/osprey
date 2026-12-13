@@ -2,45 +2,8 @@
 
 use crate::model::SymbolKey;
 use crate::{ProjectError, SourceMetadata};
-use osprey_ast::{Expr, Pattern, Position, Stmt};
+use osprey_ast::{Expr, Position, Stmt};
 use std::collections::BTreeSet;
-
-pub(crate) fn pattern_names(pattern: &Pattern, names: &mut BTreeSet<String>) {
-    match pattern {
-        Pattern::Constructor {
-            fields,
-            sub_patterns,
-            ..
-        } => {
-            if sub_patterns.is_empty() {
-                names.extend(fields.iter().cloned());
-            }
-            for nested in sub_patterns {
-                pattern_names(nested, names);
-            }
-        }
-        Pattern::TypeAnnotated { name, .. } | Pattern::Binding(name) => {
-            let _ = names.insert(name.clone());
-        }
-        Pattern::Structural { fields, .. } => {
-            for (_, slot) in fields {
-                pattern_names(slot, names);
-            }
-        }
-        Pattern::List { elements, rest } => {
-            for nested in elements {
-                pattern_names(nested, names);
-            }
-            names.extend(rest.iter().cloned());
-        }
-        Pattern::Or(alternatives) => {
-            for alternative in alternatives {
-                pattern_names(alternative, names);
-            }
-        }
-        Pattern::Wildcard | Pattern::Literal(_) => {}
-    }
-}
 
 /// Prepend `cells` to a function body, wrapping a non-block body in a block so
 /// the statements have somewhere to live. Injecting nothing is a no-op — it

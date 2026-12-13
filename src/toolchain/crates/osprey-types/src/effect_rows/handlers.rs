@@ -33,39 +33,77 @@ impl<'a> HandlerSite<'a> {
     }
 }
 
+/// Whether `expression` contains a `resume(...)` that can read `env.resume_result`.
+fn uses_resume(expression: &Expr) -> bool {
+    if matches!(expression, Expr::Resume(_)) {
+        return true;
+    }
+    if matches!(expression, Expr::Lambda { .. }) {
+        return false;
+    }
+    let mut found = false;
+    walk_children(expression, |child| found = found || uses_resume(child));
+    found
+}
+
 impl Analyzer<'_> {
-    pub(super) fn handler_arm_env(
+    pub(super) fn handler_arm_envs(
         &self,
-        effect: &str,
+        site: &HandlerSite<'_>,
+        scope: &[String],
+        env: &CallableEnv,
+    ) -> Vec<CallableEnv> {
+        let mut continuation: Option<Option<Value>> = None;
+        site.arms
+            .iter()
+            .map(|arm| {
+                let mut local = self.arm_parameter_env(site, arm, scope, env);
+                local.resume_result = if uses_resume(&arm.body) {
+                    continuation
+                        .get_or_insert_with(|| {
+                            self.continuation_result(site.body, site.effect, scope, env)
+                        })
+                        .clone()
+                } else {
+                    None
+                };
+                local
+            })
+            .collect()
+    }
+
+    fn arm_parameter_env(
+        &self,
+        site: &HandlerSite<'_>,
         arm: &HandlerArm,
-        body: &Expr,
-        stage: osprey_ast::Stage,
         scope: &[String],
         env: &CallableEnv,
     ) -> CallableEnv {
+        let mut local = env.clone();
+        if arm.params.is_empty() {
+            return local;
+        }
         let mut arguments = vec![None; arm.params.len()];
         self.collect_operation_arguments(
-            body,
-            effect,
+            site.body,
+            site.effect,
             &arm.operation,
             &arm.params,
             scope,
             env,
             &mut arguments,
         );
-        let mut local = env.clone();
         for (index, parameter) in arm.params.iter().enumerate() {
             let _ = local.shadowed.insert(parameter.clone());
             if let Some(value) = arguments.get(index).cloned().flatten() {
                 drop(local.values.insert(parameter.clone(), value));
             } else {
                 drop(local.values.remove(parameter));
-                if stage.is_compile_time() {
+                if site.stage.is_compile_time() {
                     let _ = local.deferred_arm_parameters.insert(parameter.clone());
                 }
             }
         }
-        local.resume_result = self.continuation_result(body, effect, scope, env);
         local
     }
 
@@ -93,30 +131,30 @@ impl Analyzer<'_> {
         site: &HandlerSite<'_>,
         scope: &[String],
         env: &CallableEnv,
-    ) -> CallableEnv {
+    ) -> (CallableEnv, Vec<CallableEnv>) {
         let arguments = self.instance_arguments(
             site.effect,
             site.position,
             &self.instances.handlers,
             "handler",
         );
+        let arm_envs = self.handler_arm_envs(site, scope, env);
         let mut local = env.clone();
-        for arm in site.arms {
+        for (arm, arm_env) in site.arms.iter().zip(&arm_envs) {
             // Arms execute outside this handler, so resolve their returned
             // values using only the outer handler environment.
-            let mut arm_env =
-                self.handler_arm_env(site.effect, arm, site.body, site.stage, scope, env);
-            let changes = self.flow_callable_assignments(&arm.body, scope, &mut arm_env);
+            let mut eval_env = arm_env.clone();
+            let changes = self.flow_callable_assignments(&arm.body, scope, &mut eval_env);
             local.values.merge(changes);
             let value = self
-                .returned_value(&arm.body, scope, &mut arm_env)
+                .returned_value(&arm.body, scope, &mut eval_env)
                 .unwrap_or_else(Value::unknown_value);
             drop(local.handler_returns.insert(
                 Requirement::new(site.effect, &arm.operation, arguments.clone()),
                 value,
             ));
         }
-        local
+        (local, arm_envs)
     }
 
     #[expect(

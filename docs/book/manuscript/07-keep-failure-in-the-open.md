@@ -13,9 +13,9 @@ The reader parses a text estimate. Invalid input becomes data the caller must ha
 ## Core sections
 
 1. Expected failure belongs in the result
-2. `Success` carries a value; `Error` carries information
+2. `Success` carries a value; `Error` carries error information
 3. Match both routes explicitly
-4. `checkedAdd`, `checkedSub`, and `checkedMul` return explicit results; ordinary arithmetic uses `Arith`, with handlers explained in Chapter 9
+4. `checkedAdd`, `checkedSub`, and `checkedMul` return `Result<int, ArithFault>`; ordinary arithmetic uses sealed `Arith` caught with `try`
 5. Preserve the first failure while composing work
 6. Use `?:` only for an intentional fallback
 7. Why ordinary failure needs no exception or panic
@@ -36,4 +36,4 @@ Parse an estimate, show a successful duration, and retain the exact parser messa
 
 ## Source map
 
-`0001-Introduction`, `0007-PatternMatching`, `0013-ErrorHandling`, `0037-ArithmeticEffects`
+`0001-Introduction`, `0007-PatternMatching`, `0004-TypeSystem`, `0008-BlockExpressions`, `0037-ArithmeticEffects`

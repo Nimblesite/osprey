@@ -4,9 +4,7 @@
 
 use crate::imports::ImportScope;
 use crate::model::{ProjectGraph, SymbolKey};
-use crate::state_support::{
-    inject, owned_cell_names, owned_effect_names, pattern_names, push_error,
-};
+use crate::state_support::{inject, owned_cell_names, owned_effect_names, push_error};
 use crate::{ProjectError, SourceMetadata};
 use osprey_ast::{Expr, HandlerArm, MatchArm, ModuleItem, ModuleKind, Position, Stmt};
 use std::collections::BTreeSet;
@@ -245,7 +243,12 @@ impl<'a> Inspector<'a> {
             | Expr::Recv(operand) => {
                 self.expr(operand, in_owner_arm, position);
             }
-            Expr::Spawn(operand) => self.escaping(operand, position),
+            Expr::Spawn { body, deadline } => {
+                if let Some(budget) = deadline {
+                    self.expr(budget, in_owner_arm, position);
+                }
+                self.escaping(body, position);
+            }
             Expr::Call {
                 function,
                 arguments,
@@ -411,8 +414,7 @@ impl<'a> Inspector<'a> {
     }
 
     fn match_arm(&mut self, arm: &MatchArm, in_owner_arm: bool, position: Option<Position>) {
-        let mut names = BTreeSet::new();
-        pattern_names(&arm.pattern, &mut names);
+        let names: BTreeSet<String> = arm.pattern.bound_names().into_iter().collect();
         self.scoped(names, |this| this.expr(&arm.body, in_owner_arm, position));
     }
 

@@ -102,13 +102,25 @@ pub(crate) fn build_with_memory(
     memory: &str,
     scope: &crate::ios_abi::ExportScope,
 ) -> Result<(), ExitCode> {
+    build_with_options(target, path, program, out, memory, scope, None)
+}
+
+pub(crate) fn build_with_options(
+    target: &Target,
+    path: &str,
+    program: &osprey_ast::Program,
+    out: &Path,
+    memory: &str,
+    scope: &crate::ios_abi::ExportScope,
+    arith_trace_file: Option<String>,
+) -> Result<(), ExitCode> {
     crate::target_capabilities::validate(program, target)
         .map_err(|error| fail(&format!("{path}: {error}")))?;
     let web_dispatch = web_dispatch_export(program);
     let shared = shared_boundary(target, path, program, scope).map_err(|e| fail(&e))?;
     let (ir, exports) = match shared {
         Some(ir) => (ir, boundary_exports()),
-        None => match program_ir(program) {
+        None => match program_ir_traced(program, arith_trace_file) {
             Ok(ir) => (
                 with_web_dispatch_thunk(&with_entry_thunk(&ir), web_dispatch),
                 Vec::new(),
@@ -185,9 +197,18 @@ fn boundary_exports() -> Vec<String> {
 }
 
 /// Browser exports continue using module globals after the WASI entry returns.
-pub(crate) fn program_ir(program: &osprey_ast::Program) -> osprey_codegen::Result<String> {
+pub(crate) fn direct_program_ir(program: &osprey_ast::Program) -> osprey_codegen::Result<String> {
+    osprey_codegen::compile_direct_wasm(program, web_dispatch_export(program).is_some())
+}
+
+pub(crate) fn program_ir_traced(
+    program: &osprey_ast::Program,
+    arith_trace_file: Option<String>,
+) -> osprey_codegen::Result<String> {
     if web_dispatch_export(program).is_some() {
         osprey_codegen::compile_wasm_library(program)
+    } else if let Some(file) = arith_trace_file {
+        osprey_codegen::compile_wasm_program_arith_trace(program, file)
     } else {
         osprey_codegen::compile_wasm_program(program)
     }
@@ -200,15 +221,17 @@ pub(crate) fn run(
     program: &osprey_ast::Program,
     memory: &str,
     args: &[String],
+    arith_trace_file: Option<String>,
 ) -> ExitCode {
     let wasm = std::env::temp_dir().join(format!("{}.wasm", scratch_stem(path)));
-    if let Err(code) = build_with_memory(
+    if let Err(code) = build_with_options(
         target,
         path,
         program,
         &wasm,
         memory,
         &crate::ios_abi::ExportScope::EntryOnly,
+        arith_trace_file,
     ) {
         return code;
     }
@@ -265,9 +288,22 @@ fn link(
     linked
 }
 
-/// clang argv to lower textual IR to an optimized wasm object.
+/// clang argv to lower textual IR to an optimized wasm object with multi-value
+/// returns (`{ T, i64 }` on the Wasm stack for sealed-`Arith` functions).
 fn clang_argv(ll: &Path, obj: &Path) -> Vec<String> {
-    crate::desktop::object_argv(&[format!("--target={TRIPLE}"), "-O2".into()], ll, obj)
+    crate::desktop::object_argv(
+        &[
+            format!("--target={TRIPLE}"),
+            "-O2".into(),
+            "-mmultivalue".into(),
+            "-Xclang".into(),
+            "-target-abi".into(),
+            "-Xclang".into(),
+            "experimental-mv".into(),
+        ],
+        ll,
+        obj,
+    )
 }
 
 /// `wasm-ld` argv: the sysroot's `crt1-command.o` `_start`, the program object,

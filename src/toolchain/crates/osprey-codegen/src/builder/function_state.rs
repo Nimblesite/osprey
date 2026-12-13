@@ -23,11 +23,30 @@ impl Codegen {
     pub(crate) fn only_entry_is_external(&self) -> bool {
         matches!(self.linkage, Linkage::Executable)
     }
+
+    /// Whether `effect.operation` is a declared `control abort` operation
+    /// (including sealed `Arith`), lowered via `OspAbortCtx` with no coroutine.
+    pub(crate) fn is_abort_op(&self, effect: &str, operation: &str) -> bool {
+        let base = osprey_ast::effect_name::base(effect);
+        self.operations.mode_of(base, operation).is_control()
+            && self.operations.multiplicity_of(base, operation) == osprey_ast::Multiplicity::Abort
+    }
+
+    /// Whether `effect.operation` is a suspending `control` (`once`) operation
+    /// that captures a coroutine continuation.
+    pub(crate) fn is_suspending_control_op(&self, effect: &str, operation: &str) -> bool {
+        let base = osprey_ast::effect_name::base(effect);
+        self.operations.mode_of(base, operation).is_control()
+            && self.operations.multiplicity_of(base, operation) != osprey_ast::Multiplicity::Abort
+    }
 }
 
 impl Linkage {
     /// The linkage keyword `define` takes for `name`, with its trailing space.
     fn keyword(self, name: &str) -> &'static str {
+        if name.ends_with("$osp") {
+            return "internal ";
+        }
         match self {
             Linkage::Executable if name != ENTRY => "internal ",
             _ => "",
@@ -126,6 +145,8 @@ impl Codegen {
             cell_slots: std::mem::take(&mut self.cell_slots),
             handler_value_captures: std::mem::take(&mut self.handler_value_captures),
             resume_ctx: self.resume_ctx.take(),
+            local_try: self.local_try.take(),
+            abort: std::mem::take(&mut self.abort),
             arc: std::mem::take(&mut self.arc),
             arc_slot_count: self.arc_slot_count,
             tail: std::mem::take(&mut self.tail),
@@ -191,6 +212,8 @@ impl Codegen {
         self.cell_slots = saved.cell_slots;
         self.handler_value_captures = saved.handler_value_captures;
         self.resume_ctx = saved.resume_ctx;
+        self.local_try = saved.local_try;
+        self.abort = saved.abort;
         self.arc = saved.arc;
         self.arc_slot_count = saved.arc_slot_count;
         self.tail = saved.tail;
@@ -248,6 +271,8 @@ impl Codegen {
         self.cell_slots.clear();
         self.handler_value_captures.clear();
         self.resume_ctx = None;
+        self.local_try = None;
+        self.abort = crate::effects::AbortFnState::default();
         self.arc = crate::arc::ArcLedger::new();
         self.arc_slot_count = 0;
         self.tail = crate::tco::TailState::default();
@@ -295,6 +320,11 @@ impl Codegen {
         }
     }
 
+    /// Take the in-progress function's emitted IR lines during function close.
+    pub(crate) fn take_cur_lines(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.cur_lines)
+    }
+
     pub(crate) fn finish_function(&mut self, ret: &str, name: &str, params: &[(LType, String)]) {
         self.finish_function_with_abi(ret, name, params, false);
     }
@@ -306,20 +336,27 @@ impl Codegen {
         params: &[(LType, String)],
         c_boundary: bool,
     ) {
-        let lines = std::mem::take(&mut self.cur_lines);
+        let (lines, prepend_ctx, append_swift_err, actual_ret) =
+            crate::effects::finish_function_abort(self, ret, c_boundary);
         self.cur_lines = crate::arc::instrument_unwind(self, self.arc_slot_count, lines);
-        let param_list = params
-            .iter()
-            .map(|(ty, n)| {
-                let extension = if c_boundary {
-                    self.c_scalar_extension(*ty)
-                } else {
-                    ""
-                };
-                format!("{ty} {extension}%{n}")
-            })
-            .collect::<Vec<_>>()
-            .join(", ");
+        let mut rendered: Vec<String> = Vec::with_capacity(
+            params.len() + usize::from(prepend_ctx) + usize::from(append_swift_err),
+        );
+        if prepend_ctx {
+            rendered.push(String::from("i8* %__ctx"));
+        }
+        rendered.extend(params.iter().map(|(ty, n)| {
+            let extension = if c_boundary {
+                self.c_scalar_extension(*ty)
+            } else {
+                ""
+            };
+            format!("{ty} {extension}%{n}")
+        }));
+        if append_swift_err {
+            rendered.push(String::from("i8** swifterror %__arith_err"));
+        }
+        let param_list = rendered.join(", ");
         let body = std::mem::take(&mut self.cur_lines).join("\n");
         let dbg = self
             .debug
@@ -327,7 +364,7 @@ impl Codegen {
             .and_then(|d| d.current_function)
             .map_or_else(String::new, |id| format!(" !dbg !{id}"));
         self.funcs.push(format!(
-            "define {}{ret} @{name}({param_list}) #0{dbg} {{\n{body}\n}}",
+            "define {}{actual_ret} @{name}({param_list}) #0{dbg} {{\n{body}\n}}",
             self.linkage.keyword(name)
         ));
         self.pop_scope();

@@ -1,5 +1,7 @@
-// Public maps use string keys [TYPE-MAP].
+// Public maps use string keys [TYPE-MAP]: through `mapSet` and in a map
+// literal, where each non-string key is reported with its type.
 fn main() -> int {
   let m = mapSet(Map(), 1, "one")
+  let literal = {1: "one", "two": "2", false: "three"}
   0
 }

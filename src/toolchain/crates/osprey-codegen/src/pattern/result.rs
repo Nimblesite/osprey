@@ -105,7 +105,7 @@ fn split_state(
 }
 
 /// Select the first matching variant or catch-all, preserving source order.
-fn result_arm<'a>(arms: &'a [MatchArm], variant: &'a str) -> Option<&'a MatchArm> {
+pub(super) fn result_arm<'a>(arms: &'a [MatchArm], variant: &'a str) -> Option<&'a MatchArm> {
     side_arms(arms, variant).next()
 }
 
@@ -160,28 +160,31 @@ fn emit_result_side(
 }
 
 /// Whether a Result match can fuse with its `listGet` scrutinee: every arm
-/// is a Result arm or `_`, and none tests its payload.
-fn fusible(arms: &[MatchArm]) -> bool {
+/// is a Result arm or `_`, and none tests its payload (including type-annotated
+/// arms over erased `any` payloads [TYPE-ANY-REIFIED]).
+pub(super) fn fusible(arms: &[MatchArm]) -> bool {
     arms.iter().all(|arm| {
         (is_result_arm(&arm.pattern) || matches!(arm.pattern, Pattern::Wildcard))
-            && refutable_payload(arm, false).is_none()
+            && refutable_payload(arm, true).is_none()
     })
 }
 
-/// `match listGet(xs, i) { … }` without the Result: branch on the bounds check
-/// itself, read the element only on the Success path, and build the
-/// `IndexOutOfBounds` record on the Error one only when that arm binds it. The
-/// Result block the call would allocate exists only to be taken apart by these
-/// arms, so a lookup costs no allocation -- and a scan over a list is a loop of
-/// lookups [BUILTIN-LIST-GET].
+/// `match` over a builtin `Result` constructor (`listGet`, `mapGet`,
+/// `checkedAdd`, `checkedSub`, `checkedMul`) without building the `Result`
+/// block: branch directly on the lookup/overflow bit and construct the failure
+/// record only on the `Error` path when that arm reads it [BUILTIN-LIST-GET]
+/// [ARITH-EFFECT-OPS].
 ///
-/// `None` when the scrutinee is not a builtin `listGet` call, or when an arm
-/// binds the whole Result and so needs it to exist.
+/// `None` when the scrutinee is not one of those builtins, or when an arm
+/// binds the whole `Result` or tests its payload.
 pub(super) fn gen_list_get_match(
     cg: &mut Codegen,
     value: &Expr,
     arms: &[MatchArm],
 ) -> Result<Option<Value>> {
+    if let Some(fused) = super::result_fused::try_fuse_local_try(cg, value, arms)? {
+        return Ok(Some(fused));
+    }
     let Expr::Call {
         function,
         arguments,
@@ -200,23 +203,27 @@ pub(super) fn gen_list_get_match(
         callee = function;
     }
     let builtin_name = match callee {
-        Expr::Identifier(name) if name == "listGet" || name == "mapGet" => name.as_str(),
+        Expr::Identifier(name)
+            if matches!(
+                name.as_str(),
+                "listGet" | "mapGet" | "checkedAdd" | "checkedSub" | "checkedMul"
+            ) =>
+        {
+            name.as_str()
+        }
         _ => return Ok(None),
     };
     let builtin = named_arguments.is_empty()
         && arguments.len() == 2
-        && cg.lookup(builtin_name).is_none()
-        && cg.lambda_def(builtin_name).is_none();
+        && !crate::builtin_values::shadowed(cg, builtin_name);
     if !builtin || !fusible(arms) {
         return Ok(None);
     }
     let payload = success_type(cg, value);
-    within(cg, callee, &applications, &mut |cg| {
-        if builtin_name == "mapGet" {
-            fused_map_get(cg, arguments, arms, payload.as_ref())
-        } else {
-            fused_list_get(cg, arguments, arms, payload.as_ref())
-        }
+    within(cg, callee, &applications, &mut |cg| match builtin_name {
+        "mapGet" => fused_map_get(cg, arguments, arms, payload.as_ref()),
+        "listGet" => fused_list_get(cg, arguments, arms, payload.as_ref()),
+        _ => fused_checked_arith(cg, builtin_name, arguments, arms, payload.as_ref()),
     })
     .map(Some)
 }
@@ -259,6 +266,37 @@ fn typed_element(mut element: Value, payload: Option<&osprey_types::Type>) -> Va
     element
 }
 
+fn emit_fused_split(
+    cg: &mut Codegen,
+    cond: &str,
+    arms: &[MatchArm],
+    on_success: impl FnOnce(&mut Codegen) -> Result<Value>,
+    on_failure: impl FnOnce(&mut Codegen, Option<&MatchArm>) -> Result<Value>,
+) -> Result<Value> {
+    let (sl, el, end, mark, mut phi_in) = split_state(cg, cond);
+    cg.start_block(&sl);
+    let value = on_success(cg)?;
+    emit_result_body(cg, result_arm(arms, "Success"), value, None, &mut phi_in)?;
+    cg.start_block(&el);
+    let error = result_arm(arms, "Error");
+    let reason = on_failure(cg, error)?;
+    emit_result_body(cg, error, reason, None, &mut phi_in)?;
+    finish_phi(cg, &phi_in, &end, mark)
+}
+
+fn guard_collection_operands(cg: &mut Codegen, arguments: &[Expr], handle: &Value) {
+    if let [collection, rest @ ..] = arguments {
+        let later: Vec<&Expr> = rest.iter().collect();
+        crate::arc::guard_cell_before_effect(cg, collection, handle, &later);
+    }
+}
+
+fn hold_collection_elem(cg: &mut Codegen, arguments: &[Expr], elem: &Value) {
+    if let Some(collection) = arguments.first() {
+        crate::arc::hold_cell_scrutinee(cg, collection, elem);
+    }
+}
+
 fn fused_list_get(
     cg: &mut Codegen,
     arguments: &[Expr],
@@ -266,27 +304,32 @@ fn fused_list_get(
     payload: Option<&osprey_types::Type>,
 ) -> Result<Value> {
     let (list, index) = crate::collections::list_get_operands(cg, arguments)?;
+    guard_collection_operands(cg, arguments, &list);
     let slot = cg.hoist_slot("i64");
     let operands = [list.operand.as_str(), index.operand.as_str(), slot.as_str()];
     let has = cg.call("i32", "osprey_list_try_get", "i8*, i64, i64*", &operands);
     let cond = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
-    let (sl, el, end, mark, mut phi_in) = split_state(cg, &cond);
-    cg.start_block(&sl);
-    let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
-    let element = typed_element(crate::collections::elem_value(cg, &list, &raw), payload);
-    emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
-    cg.start_block(&el);
-    let error = result_arm(arms, "Error");
-    // The record is built only for an arm that reads it: a miss in a scan is
-    // otherwise as free as a hit [BUILTIN-LIST-GET].
-    let reason = if error.is_some_and(reads_payload) {
-        let length = crate::collections::list_length(cg, &list);
-        crate::aggregate::index_out_of_bounds(cg, &index.operand, &length)?
-    } else {
-        Value::new("null", LType::Ptr)
-    };
-    emit_result_body(cg, error, reason, None, &mut phi_in)?;
-    finish_phi(cg, &phi_in, &end, mark)
+    emit_fused_split(
+        cg,
+        &cond,
+        arms,
+        |cg| {
+            let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
+            let elem = typed_element(crate::collections::elem_value(cg, &list, &raw), payload);
+            hold_collection_elem(cg, arguments, &elem);
+            Ok(elem)
+        },
+        |cg, error| {
+            // The record is built only for an arm that reads it: a miss in a
+            // scan is otherwise as free as a hit [BUILTIN-LIST-GET].
+            if error.is_some_and(reads_payload) {
+                let length = crate::collections::list_length(cg, &list);
+                crate::aggregate::index_out_of_bounds(cg, &index.operand, &length)
+            } else {
+                Ok(Value::new("null", LType::Ptr))
+            }
+        },
+    )
 }
 
 fn fused_map_get(
@@ -296,20 +339,77 @@ fn fused_map_get(
     payload: Option<&osprey_types::Type>,
 ) -> Result<Value> {
     let (map, key) = crate::collections::list_get_operands(cg, arguments)?;
+    guard_collection_operands(cg, arguments, &map);
     let slot = cg.hoist_slot("i64");
     let operands = [map.operand.as_str(), key.operand.as_str(), slot.as_str()];
     let has = cg.call("i32", "osprey_map_try_get", "i8*, i64, i64*", &operands);
     let cond = cg.emit_reg(format!("icmp ne i32 {has}, 0"));
-    let (sl, el, end, mark, mut phi_in) = split_state(cg, &cond);
-    cg.start_block(&sl);
-    let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
-    let element = typed_element(crate::collections::map_elem_value(cg, &map, &raw), payload);
-    emit_result_body(cg, result_arm(arms, "Success"), element, None, &mut phi_in)?;
-    cg.start_block(&el);
-    let error = result_arm(arms, "Error");
-    let reason = cg.string_constant("mapGet: key not found");
-    emit_result_body(cg, error, reason, None, &mut phi_in)?;
-    finish_phi(cg, &phi_in, &end, mark)
+    emit_fused_split(
+        cg,
+        &cond,
+        arms,
+        |cg| {
+            let raw = cg.emit_reg(format!("load i64, i64* {slot}"));
+            let elem = typed_element(crate::collections::map_elem_value(cg, &map, &raw), payload);
+            hold_collection_elem(cg, arguments, &elem);
+            Ok(elem)
+        },
+        |cg, _| Ok(cg.string_constant("mapGet: key not found")),
+    )
+}
+
+fn checked_arith_operands(cg: &mut Codegen, arguments: &[Expr]) -> Result<(Value, Value)> {
+    let [left_expr, right_expr] = arguments else {
+        return Err(crate::error::CodegenError::invalid(
+            "checked arithmetic expects two operands",
+        ));
+    };
+    let saved_tail = std::mem::replace(&mut cg.tail.arm_position, false);
+    let pair = (|| {
+        let left = crate::expr::gen_expr(cg, left_expr)?;
+        let right = crate::expr::gen_expr(cg, right_expr)?;
+        Ok((left, right))
+    })();
+    cg.tail.arm_position = saved_tail;
+    pair
+}
+
+fn fused_checked_arith(
+    cg: &mut Codegen,
+    name: &str,
+    arguments: &[Expr],
+    arms: &[MatchArm],
+    payload: Option<&osprey_types::Type>,
+) -> Result<Value> {
+    let (left, right) = checked_arith_operands(cg, arguments)?;
+    let numeric = payload
+        .and_then(osprey_types::numeric::Numeric::of_type)
+        .filter(|n| !n.is_float())
+        .unwrap_or_else(|| crate::arithmetic::operand_numeric(&left, &right));
+    let stem = match name {
+        "checkedSub" => "sub",
+        "checkedMul" => "mul",
+        _ => "add",
+    };
+    let (wrapped, bad) = crate::expr::emit_overflow_arith(cg, stem, numeric, left, right)?;
+    let ok = cg.emit_reg(format!("xor i1 {bad}, true"));
+    emit_fused_split(
+        cg,
+        &ok,
+        arms,
+        |cg| {
+            let reg = cg.emit_reg(wrapped);
+            Ok(typed_element(Value::new(reg, LType::Num(numeric)), payload))
+        },
+        |cg, error| {
+            crate::effects::record_arith_trace_site(cg, "overflow");
+            if error.is_some_and(reads_payload) {
+                crate::aggregate::arith_fault(cg, osprey_types::names::ARITH_OVERFLOW)
+            } else {
+                Ok(Value::new("null", LType::Ptr))
+            }
+        },
+    )
 }
 
 /// The arm's bindings and body in the current block. A catch-all binds the
@@ -339,7 +439,7 @@ fn emit_result_body(
 
 /// Whether the arm's body reads the payload it binds. `Error _message` binds a
 /// name the body never uses, exactly like `Error`.
-fn reads_payload(arm: &MatchArm) -> bool {
+pub(super) fn reads_payload(arm: &MatchArm) -> bool {
     payload_binder(arm).is_some_and(|name| {
         let mut free = std::collections::BTreeSet::new();
         osprey_ast::freevars::free_idents(&arm.body, &mut free);
@@ -349,7 +449,7 @@ fn reads_payload(arm: &MatchArm) -> bool {
 
 /// The name a variant arm binds its payload to: its first field, or its first
 /// sub-pattern when that is a plain binding.
-fn payload_binder(arm: &MatchArm) -> Option<&String> {
+pub(super) fn payload_binder(arm: &MatchArm) -> Option<&String> {
     let Pattern::Constructor {
         fields,
         sub_patterns,

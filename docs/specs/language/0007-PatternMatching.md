@@ -25,11 +25,11 @@ This applies equally to literal catch-all bindings, Result and union payloads, l
 
 ### Result binder roles — [PATTERN-RESULT-BINDERS]
 
-A Result binder's spelling never changes the constructor's payload role. A `Success` binder named `message` retains the successful value's type, including records and callable values; an `Error` binder named `value` retains the error payload ([ERR-PAYLOAD](0013-ErrorHandling.md#resultt-e--err-result)). Python keyword labels select payload slots and create only their written binders, so `Success(value=message)` never creates a hidden `value` binding.
+A Result binder's spelling never changes the constructor's payload role. A `Success` binder named `message` retains the successful value's type, including records and callable values; a `Error` binder named `value` retains the error payload ([ERR-PAYLOAD](0004-TypeSystem.md#resultt-e--err-result)). Python keyword labels select payload slots and create only their written binders, so `Success(value=message)` never creates a hidden `value` binding.
 
 ## Union patterns
 
-A bare variant name matches that variant and binds nothing, whether or not the variant carries a payload. A payload has two destructuring forms, and the **form written** — not how the payload was declared — decides how binders map onto slots:
+A bare variant name matches that variant and binds nothing, whether or not the variant carries a payload — except `Error` under [ERR-MATCH](#handling-a-failure--err-match), which requires an explicit `error` field. A payload has two destructuring forms, and the **form written** — not how the payload was declared — decides how binders map onto slots:
 
 - `Ctor { a, b }` binds each binder to the field of that same name, independent
   of their order in the pattern.
@@ -48,7 +48,7 @@ nothing, and one that named the *wrong* field silently loaded another slot —
 returning a payload pointer out of an `-> int` function.
 
 ```osprey
-type Option = Some { value: int } | None
+// Option<T> is the prelude type: Some { value: T } | None
 type Tree = Leaf | Node(Tree, Tree)
 
 let message = match option {
@@ -211,7 +211,7 @@ Exhaustiveness and reachability ([TYPE-MATCH-EXHAUSTIVE](#exhaustiveness-and-unr
 
 ## Or-patterns — [PATTERN-OR]
 
-**Status: implemented** in all four flavors, in the checker and on every backend. [The or-patterns and min/max plan](../../plans/or-patterns-and-min-max.md) tracks the tooling still to come (formatter, editor, flavor conversion, symbolic execution). Inside an open row, the checker compares alternatives by field name. An earlier `{ kind: "s", .. }` makes the `"s"` alternative unreachable in `{ kind: "s" | "m", size, .. }`.
+**Status: implemented** across Default, ML, Python, TypeScript and Dart ([FLAVOR-DART-SWITCH-OR](0057-DartFlavorSyntax.md#logical-or-switch-patterns--flavor-dart-switch-or)), in the checker and on every backend. [The or-patterns and min/max plan](../../plans/or-patterns-and-min-max.md) tracks the tooling still to come (formatter, editor, flavor conversion, symbolic execution). Inside an open row, the checker compares alternatives by field name. An earlier `{ kind: "s", .. }` makes the `"s"` alternative unreachable in `{ kind: "s" | "m", size, .. }`.
 
 An or-pattern is two or more patterns separated by `|`. It matches a value when any of its alternatives does, so arms that share a body are written once.
 
@@ -259,6 +259,7 @@ Each flavor uses its own spelling for the same node:
 | ML | `Space \| Tab => body` |
 | Python | `case Space() \| Tab():` |
 | TypeScript | Adjacent `case` labels with no statements between them: `case "space": case "tab": return body;` |
+| Dart | `case Space() \|\| Tab():` ([FLAVOR-DART-SWITCH-OR](0057-DartFlavorSyntax.md#logical-or-switch-patterns--flavor-dart-switch-or)) |
 
 TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVOR-TS-UNIONS](0054-TypeScriptFlavorSyntax.md)); only labels with nothing between them join into one or-pattern.
 
@@ -270,12 +271,13 @@ TypeScript keeps rejecting fallthrough out of a case that has statements ([FLAVO
 
 **[PATTERN-OR-EXHAUSTIVE]** An or-pattern covers the union of what its alternatives cover. Exhaustiveness and reachability ([TYPE-MATCH-EXHAUSTIVE](#exhaustiveness-and-unreachable-arms-type-match-exhaustive)) treat `A | B => body` as the arms `A => body` and `B => body` in that order. An alternative no value can reach, because an earlier arm or an earlier alternative of the same pattern already covers it, is rejected as unreachable, and the diagnostic points at that alternative, not the whole arm.
 
-**[PATTERN-OR-BODY]** The arm body is checked and compiled once. The result equals writing one arm per alternative with that body, without the duplicated code: every flavor lowers to one `Pattern::Or` node, never to copied arms. The body's effects are its own. A `many` continuation captured in the body of an or-pattern arm resumes as it does in a plain arm, with the same answers under GC, ARC and wasm32 ([MULTI-WASM-MANY](0017-AlgebraicEffects.md)).
+**[PATTERN-OR-BODY]** The arm body is checked and compiled once. The result equals writing one arm per alternative with that body, without the duplicated code: every flavor lowers to one `Pattern::Or` node, never to copied arms. The body's effects are its own.
 
 ## Exhaustiveness and unreachable arms [TYPE-MATCH-EXHAUSTIVE]
 
-A match over `bool`, `Result`, or a known union must cover every case, either
-explicitly or with a catch-all. Literal arms never cover a number or a
+A match over `bool`, `Result`, or a known union must cover every case.
+[ERR-MATCH](#handling-a-failure--err-match) restricts catch-alls for `Result`.
+Literal arms never cover a number or a
 `string`, so a match over one needs a `_` or binding arm, and a match with no
 arms covers nothing; the checker rejects both rather than let an unmatched value
 trap at run time. A duplicate variant arm is unreachable, as is
@@ -303,11 +305,36 @@ let calculation = checkedAdd(9223372036854775807, 1)
 
 match calculation {
     Success { value }   => print("result=${value}")
-    Error { message }   => print("error=${message}")
+    Error { message: error }   => print("error=${error}")
 }
 ```
 
-Arithmetic operators produce no `Result` and are matched no differently from any other total expression ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+### Handling a failure — [ERR-MATCH]
+
+Payloads are ordinary types. At each position where an arm names a `Result` constructor, every reachable failure must match `Error` with an explicit `error` field. A wildcard, binding, omitted field, rest pattern or or-pattern alternative that covers such a failure is a compile error. Within a single `match`, at any payload position where a `Error` arm names a case of a closed union, every reachable case there must be named explicitly — a sibling wildcard or catch-all covering remaining cases of that closed union inside `Error` is a compile error. A wildcard remains valid when the whole payload is ignored (`Error { message: _ }`) and no sibling arm inspects cases of that union. A separate `match` on a bound payload uses ordinary exhaustiveness; the check follows structural patterns within the match and tracks no origin through bindings or calls.
+
+```osprey
+type LoadError = Arith { fault: ArithFault } | Parse { at: int }
+
+match load(path) {
+    Success { value } => value
+    Error { message: Arith { fault: _ } } => 0
+    Error { message: Parse { at } } => at
+}
+```
+
+The check reads lowered patterns in every flavor and skips type variables. A match can bind and forward a whole `Result` without inspecting it.
+
+When an exported `LoadError = NotFound | Parse` gains `Timeout`, an unchanged consumer is rebuilt against it:
+
+| Consumer | Result |
+| --- | --- |
+| Names `NotFound` and `Parse` | Rejected, naming `Timeout` |
+| Names `NotFound` beside `Error { message: _ }` in the same `match` | Rejected: closed union inspected inside `Error` cannot use a catch-all |
+| Ignores the whole payload (`Error { message: _ }` alone) or matches bound `error` separately | Accepted |
+| Names `NotFound`, `Parse` and `Timeout` | Accepted |
+
+[`cross_module_exhaustiveness.sh`](../../../src/toolchain/benchmarks/proof/error-model/probes/cross_module_exhaustiveness.sh) runs each consumer against a separately compiled provider in every flavor. Kernel-checked proofs: [`Draft7AdversarialProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/Draft7AdversarialProofs.lean) (`rule7_value_check_rejects_iff_unwritten_failure_reachable`), [`ErrorModelKernelProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) (`result_match_rejects_catch_all_reaching_failure`, `guarded_failure_does_not_discharge_catch_all`), [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`new_case_breaks_every_strict_match`), [`FailurePatternProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/FailurePatternProofs.lean) (`whole_failure_discard_accepted`, `partial_failure_wildcard_rejected`, `explicit_exhaustive_failure_accepted`, `adding_timeout_breaks_missing_arm`, `separate_ordinary_match_allows_wildcard`, and the activation theorems `wildcard_only_match_is_inactive`, `whole_result_forwarding_accepted`, `success_arm_activates_failure_check`, `every_named_case_activates_sibling_wildcard_rejection`), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`wildcard_reaching_failure_always_rejected`, `python_and_ts_short_failure_arms_accepted`).
 
 ### Non-Result Scrutinees Auto-Wrap — [PATTERN-RESULT-AUTOWRAP]
 
@@ -353,11 +380,11 @@ evaluates `fallback` for `Error`.
 
 ```osprey
 let safe = checkedAdd(10, 2) ?: 0
-let failed = checkedAdd(9223372036854775807, 1) ?: 0
+let q = try a / b ?: 0
 ```
 
-`?:` is right-associative and binds below every other operator
-([Syntax](0003-Syntax.md#expressions)). The same spelling is available in ML.
+`?:` is right-associative and binds below every other operator, `try` included
+([Syntax](0003-Syntax.md#expressions)). It desugars to a `match` whose failure arm is `Error { message: _ }`. The same spelling is available in ML.
 It is an explicit handling operation: the result of `?:` is the unwrapped
 success type, and the fallback must have that same plain type.
 
@@ -365,6 +392,16 @@ The scrutinee must be a `Result`; `?:` is not a boolean operator and never
 reinterprets a plain value as `Success`. Use the ordinary boolean ternary for a
 boolean condition. This separation prevents Result handling from becoming an
 implicit truthiness conversion.
+
+### Dropping a failure on purpose — [ERR-DROP]
+
+| Form | Meaning |
+| --- | --- |
+| `r ?: d` | `d` evaluates only on failure |
+| `orDefault(r, d)` | same, `d` evaluated first |
+| `discardError(r)` | `Option<T>` |
+
+TypeScript spells `?:` as `unwrapOr` and Python spells it `unwrap_or`. Proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`elvis_lazy`), [`PlannedChecks.lean`](../../../src/toolchain/benchmarks/proof/error-model/compare/PlannedChecks.lean), and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`orDefault_keeps_success`, `orDefault_uses_default_on_failure`, `discardError_none_iff_failure`, `all_five_flavors_lower_drop_identically`).
 
 ### Boolean ternary
 
@@ -386,4 +423,4 @@ fn tier(score) = if score >= 2000 { Epic } else if score >= 500 { Solid } else {
 ```
 
 Lowering produces nested two-arm boolean matches; no `if` node reaches type
-checking or code generation. ML writes the matches directly.
+checking or code generation. ML provides its own `if` expression ([FLAVOR-ML-IF](0024-MLFlavorSyntax.md#conditionals)).

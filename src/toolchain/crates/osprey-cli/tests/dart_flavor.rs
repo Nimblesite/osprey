@@ -1,6 +1,8 @@
 //! Dart flavor programs compiled and run end to end under GC and ARC.
 //! Implements [FLAVOR-DART-NULLABLE].
 
+#[path = "dart_flavor/arithmetic.rs"]
+mod arithmetic;
 #[path = "dart_flavor/casts.rs"]
 mod casts;
 #[path = "dart_flavor/core_library.rs"]

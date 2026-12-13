@@ -8,7 +8,7 @@ use crate::Cli;
 use osprey_ast::Program;
 use serde_json::{json, Value};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitCode};
+use std::process::ExitCode;
 
 const CALL: &str = "osprey_python_call";
 const OBJECT: &str = "osprey_python_object";
@@ -167,7 +167,7 @@ fn link(
     source: &str,
     memory: &str,
 ) -> Result<(), ExitCode> {
-    let mut command = Command::new(crate::native::c_compiler());
+    let mut command = crate::native::c_compiler_command();
     let _ = command
         .args([ll, bridge])
         .arg("-o")

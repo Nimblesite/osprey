@@ -1,0 +1,137 @@
+[
+ [
+  {
+   "number": 10,
+   "title": "Parent pipeline work",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/10",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [],
+   "issue_field_values": [
+    {
+     "issue_field_name": "Priority",
+     "data_type": "single_select",
+     "single_select_option": {
+      "id": 1,
+      "name": "Critical",
+      "color": "red"
+     }
+    }
+   ],
+   "assignees": [],
+   "sub_issue_numbers": [
+    11
+   ],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
+  },
+  {
+   "number": 11,
+   "title": "Cache implementation",
+   "body": "Related to #12",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/11",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [],
+   "issue_field_values": [
+    {
+     "issue_field_name": "Priority",
+     "data_type": "single_select",
+     "single_select_option": {
+      "id": 1,
+      "name": "Normal",
+      "color": "red"
+     }
+    }
+   ],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
+  },
+  {
+   "number": 12,
+   "title": "Release verification",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/12",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [
+    {
+     "name": "fixed-on-main",
+     "color": "ff0000",
+     "description": "fixed-on-main label"
+    }
+   ],
+   "issue_field_values": [
+    {
+     "issue_field_name": "Priority",
+     "data_type": "single_select",
+     "single_select_option": {
+      "id": 1,
+      "name": "Showstopper",
+      "color": "red"
+     }
+    }
+   ],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
+  }
+ ],
+ [
+  {
+   "number": 20,
+   "title": "Dependent work",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/20",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [],
+   "issue_field_values": [],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [
+    10
+   ],
+   "blocking_numbers": [
+    30
+   ]
+  },
+  {
+   "number": 30,
+   "title": "Open blocked work",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/30",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [],
+   "issue_field_values": [],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [
+    20
+   ],
+   "blocking_numbers": []
+  },
+  {
+   "number": 31,
+   "title": "A pull request",
+   "body": "",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/31",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [],
+   "issue_field_values": [],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": [],
+   "pull_request": {
+    "url": "x"
+   }
+  }
+ ]
+]

@@ -48,6 +48,7 @@ pub(crate) struct SelfTailLoop {
     pub(crate) loop_frame_depth: usize,
     pub(crate) varying: Vec<VaryingParam>,
     pub(crate) invariants: Vec<(usize, String)>,
+    pub(crate) wasm_remainder: Option<String>,
 }
 
 impl SelfTailLoop {
@@ -94,6 +95,7 @@ pub(crate) fn begin_self_tco(
         return None;
     }
     let invariants = record_invariants(cg, parameters, &is_varying)?;
+    let wasm_remainder = super::remainder::prepare(cg, name, &param_names, body);
     let varying = allocate_varying_slots(
         cg,
         parameters,
@@ -108,6 +110,7 @@ pub(crate) fn begin_self_tco(
         param_names,
         varying,
         invariants,
+        wasm_remainder,
     ))
 }
 
@@ -163,6 +166,7 @@ fn enter_loop_header(
     param_names: Vec<String>,
     varying: Vec<VaryingParam>,
     invariants: Vec<(usize, String)>,
+    wasm_remainder: Option<String>,
 ) -> SelfTailLoop {
     let loop_label = cg.fresh_label();
     cg.emit(format!("br label %{loop_label}"));
@@ -170,6 +174,9 @@ fn enter_loop_header(
     crate::arc::push_frame(cg, crate::arc::FrameKind::Scope);
     let loop_frame_depth = cg.arc.frame_depth();
     load_varying_params(cg, &varying);
+    if crate::effects::fn_needs_deadline_poll(cg, name) {
+        crate::effects::emit_deadline_poll(cg);
+    }
     let state = SelfTailLoop {
         name: name.to_owned(),
         param_names,
@@ -177,6 +184,7 @@ fn enter_loop_header(
         loop_frame_depth,
         varying,
         invariants,
+        wasm_remainder,
     };
     cg.tail = TailState {
         active: Some(state.clone()),
@@ -223,8 +231,12 @@ fn make_varying_slot(
     let ty_str = pty.ty.as_str();
     let slot = cg.hoist_slot(ty_str);
     let incoming = format!("%{reg}");
-    if managed && !borrowed_view && !crate::arc::take_parameter_entry(cg, &p.name) {
-        crate::arc::retain_operand(cg, &incoming);
+    if managed && !borrowed_view {
+        cg.emit(format!("store {ty_str} null, {ty_str}* {slot}"));
+        cg.abort.tco_owned_slots.push(slot.clone());
+        if !crate::arc::take_parameter_entry(cg, &p.name) {
+            crate::arc::retain_operand(cg, &incoming);
+        }
     }
     cg.emit(format!("store {ty_str} {incoming}, {ty_str}* {slot}"));
     let inferred_type = pty.inferred_type.clone().or_else(|| {
@@ -310,7 +322,6 @@ fn eval_next_varying<'a>(
     ordered: &[&Expr],
 ) -> Result<Option<Vec<(&'a VaryingParam, Value)>>> {
     let mut next_vals = Vec::with_capacity(state.varying.len());
-    let mut moved_slots = std::collections::HashSet::new();
     for vp in &state.varying {
         let Some(&arg_expr) = ordered.get(vp.index) else {
             return Ok(None);
@@ -320,15 +331,18 @@ fn eval_next_varying<'a>(
         let raw_op = escaped.operand.clone();
         let coerced = crate::cast::coerce_param(cg, escaped, &vp.sig)?;
         crate::arc::same_value(cg, &coerced.operand, &raw_op);
+        next_vals.push((vp, coerced));
+    }
+    let mut moved_slots = std::collections::HashSet::new();
+    for (vp, coerced) in &next_vals {
         if vp.managed && !vp.borrowed_view {
             crate::arc::transfer_loop_owner_or_retain(
                 cg,
-                &coerced,
+                coerced,
                 state.loop_frame_depth,
                 &mut moved_slots,
             );
         }
-        next_vals.push((vp, coerced));
     }
     Ok(Some(next_vals))
 }

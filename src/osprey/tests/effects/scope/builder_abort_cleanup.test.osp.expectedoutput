@@ -1,0 +1,3 @@
+ok 1 - aborting list builders, sort buffers, and managed folds release all allocations
+1..1
+# tests=1 passed=1 failed=0 skipped=0

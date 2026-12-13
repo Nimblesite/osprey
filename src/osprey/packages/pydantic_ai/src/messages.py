@@ -45,7 +45,11 @@ def map_indexed(xs, read):
     def show():
         print(f"{toString(Messages.map_indexed(["a", "b", "c"], lambda i: i * 10))}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     [0, 10, 20]
@@ -595,7 +599,7 @@ def args_as_dict(part) -> dict[str, Json]:
         match J.decode(raw):
             case Success(value=value):
                 return J.to_map(value) if has_object_shape(value) else {"INVALID_JSON": JsonString(raw)}
-            case Error():
+            case Error:
                 return {"INVALID_JSON": JsonString(raw)}
 
 
@@ -623,7 +627,7 @@ def is_object_text(raw):
     match J.decode(raw):
         case Success(value=value):
             return has_object_shape(value)
-        case Error():
+        case Error:
             return False
 
 

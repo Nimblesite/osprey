@@ -74,6 +74,9 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         cg.expression_type = enclosing;
         let mut value = value?;
         match inferred {
+            // A diverging value keeps its marker so every join drops it,
+            // whatever type the checker gave the call ([TYPE-NEVER-BOTTOM]).
+            _ if value.is_never() => {}
             Some(ty) if !osprey_types::has_type_var(&ty) => value.inferred_type = Some(ty),
             // A half-known type matters only where the value becomes an `any`
             // ([TYPE-ANY-REIFIED]).
@@ -86,12 +89,51 @@ pub(crate) fn gen_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
 
 /// A spawned fiber, typed for a conversion to `any` by what it runs
 /// ([TYPE-ANY-REIFIED]).
-fn spawned(cg: &mut Codegen, body: &Expr) -> Result<Value> {
-    let element = static_type(cg, body);
-    let mut fiber = crate::fiber::gen_spawn(cg, body)?;
-    fiber.reified =
-        element.map(|element| osprey_types::Type::con(osprey_types::names::FIBER, vec![element]));
+fn spawned(cg: &mut Codegen, body: &Expr, deadline: Option<&Expr>) -> Result<Value> {
+    let element =
+        static_type(cg, body).map(|elem| osprey_types::Type::fiber(elem, deadline.is_some()));
+    let mut fiber = crate::fiber::gen_spawn(cg, body, deadline)?;
+    fiber.reified = element;
     Ok(fiber)
+}
+
+fn with_position<T>(
+    cg: &mut Codegen,
+    position: Option<Position>,
+    emit: impl FnOnce(&mut Codegen) -> T,
+) -> T {
+    let prev = cg.abort_mod.trace_pos;
+    if position.is_some() {
+        cg.abort_mod.trace_pos = position;
+    }
+    let res = emit(cg);
+    cg.abort_mod.trace_pos = prev;
+    res
+}
+
+fn gen_handler_expr(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
+    let Expr::Handler {
+        effect,
+        arms,
+        return_clause,
+        finally,
+        body,
+        position,
+        ..
+    } = expr
+    else {
+        return Err(CodegenError::invalid("expected handler expression"));
+    };
+    with_position(cg, *position, |cg| {
+        crate::effects::gen_handler(
+            cg,
+            effect,
+            arms,
+            body,
+            [return_clause.as_deref(), finally.as_deref()],
+            *position,
+        )
+    })
 }
 
 fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
@@ -113,8 +155,11 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             }),
         },
         Expr::Binary {
-            op, left, right, ..
-        } => gen_binary(cg, op, left, right),
+            op,
+            left,
+            right,
+            position,
+        } => with_position(cg, *position, |cg| gen_binary(cg, op, left, right)),
         Expr::Unary { op, operand } => gen_unary(cg, op, operand),
         Expr::Call {
             function,
@@ -151,7 +196,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
         Expr::List(elements, position) => crate::listlit::gen_list(cg, elements, *position),
         Expr::Map(entries) => crate::collections::gen_map_literal(cg, entries),
         Expr::Index { target, index } => crate::listlit::gen_index(cg, target, index),
-        Expr::Spawn(e) => spawned(cg, e),
+        Expr::Spawn { body, deadline } => spawned(cg, body, deadline.as_deref()),
         Expr::Await(e) => crate::fiber::gen_await(cg, e),
         Expr::Yield(e) => crate::fiber::gen_yield(cg, e.as_deref()),
         Expr::Send { channel, value } => crate::fiber::gen_send(cg, channel, value),
@@ -164,22 +209,7 @@ fn gen_expr_raw(cg: &mut Codegen, expr: &Expr) -> Result<Value> {
             position,
             ..
         } => crate::effects::gen_perform(cg, effect, operation, arguments, *position),
-        Expr::Handler {
-            stage: _,
-            effect,
-            arms,
-            return_clause,
-            finally,
-            body,
-            position,
-        } => crate::effects::gen_handler(
-            cg,
-            effect,
-            arms,
-            body,
-            [return_clause.as_deref(), finally.as_deref()],
-            *position,
-        ),
+        Expr::Handler { .. } => gen_handler_expr(cg, expr),
         Expr::Resume(value) => crate::effects::gen_resume(cg, value.as_deref()),
         Expr::Mask {
             effect,
@@ -263,33 +293,45 @@ fn fmt_double(f: f64) -> String {
 /// Collect the string operands in evaluation order. Adjacent literal fragments
 /// form one constant, even when the parser splits an escape into its own part.
 fn gen_interpolation(cg: &mut Codegen, parts: &[InterpolatedPart]) -> Result<Value> {
-    let mut parts = parts
+    let parts: Vec<&InterpolatedPart> = parts
         .iter()
         .filter(|part| !matches!(part, InterpolatedPart::Text(t) if t.is_empty()))
-        .peekable();
+        .collect();
     let mut operands = Vec::new();
-    while let Some(part) = parts.next() {
+    let mut idx = 0;
+    while let Some(part) = parts.get(idx).copied() {
         let mut rendered = matches!(part, InterpolatedPart::Text(_));
         let value = match part {
             InterpolatedPart::Text(text) => {
                 let mut joined = text.clone();
-                while let Some(InterpolatedPart::Text(next)) =
-                    parts.next_if(|part| matches!(part, InterpolatedPart::Text(_)))
-                {
+                while let Some(InterpolatedPart::Text(next)) = parts.get(idx + 1).copied() {
                     joined.push_str(next);
+                    idx += 1;
                 }
                 cg.string_constant(&joined)
             }
             InterpolatedPart::Expr(expr) => {
                 let value = gen_expr(cg, expr)?;
                 rendered = !cg.ownership.on && value.ty != LType::Str;
-                to_string_value(cg, value)?
+                let string_val = to_string_value(cg, value)?;
+                let later: Vec<&Expr> = parts
+                    .get(idx + 1..)
+                    .unwrap_or_default()
+                    .iter()
+                    .filter_map(|p| match p {
+                        InterpolatedPart::Expr(e) => Some(e),
+                        InterpolatedPart::Text(_) => None,
+                    })
+                    .collect();
+                crate::arc::guard_cell_before_effect(cg, expr, &string_val, &later);
+                string_val
             }
         };
+        idx += 1;
         // A string segment may be borrowed (an extern's buffer, a field), and
         // under ownership a rendered bool or Result may borrow its string too:
         // concatenation gives a single such segment its own storage.
-        if operands.is_empty() && parts.peek().is_none() && rendered {
+        if operands.is_empty() && idx == parts.len() && rendered {
             return Ok(value);
         }
         operands.push(value.operand);
@@ -307,11 +349,7 @@ pub(crate) fn first_arg<'a>(arguments: &'a [Expr], named: &'a [NamedArgument]) -
 /// order — for callees with a fixed parameter list (runtime builtins, indirect
 /// calls) that bind by position rather than reordering by parameter name.
 pub(crate) fn arg_exprs<'a>(args: &'a [Expr], named: &'a [NamedArgument]) -> Vec<&'a Expr> {
-    if named.is_empty() {
-        args.iter().collect()
-    } else {
-        named.iter().map(|n| &n.value).collect()
-    }
+    args.iter().chain(named.iter().map(|n| &n.value)).collect()
 }
 
 fn describe(expr: &Expr) -> String {
@@ -326,7 +364,7 @@ fn describe(expr: &Expr) -> String {
         Expr::Lambda { .. } => "lambda",
         Expr::TypeConstructor { .. } => "type constructor",
         Expr::Update { .. } => "record update",
-        Expr::Spawn(_) => "spawn",
+        Expr::Spawn { .. } => "spawn",
         Expr::Await(_) => "await",
         Expr::Perform { .. } => "perform",
         Expr::Handler { .. } => "handler",

@@ -1,11 +1,33 @@
 # Algebraic Effects
 
-Effects let application code ask for work without fixing its implementation. A handler decides how that work happens. Use them to manage logging, storage, configuration, retries and other interactions at a clear application boundary. The compiler tracks the required operations and rejects an application that has not provided them.
+Effects let application code ask for work without fixing its implementation. A handler decides how that work happens. The compiler tracks the required operations and rejects an application that has not provided them.
+
+`[EFFECTS-WORKFLOW]` Each need has one mechanism:
+
+| Need | Use |
+| --- | --- |
+| The caller can act on a failure | Return `Result<T, E>` and match the cases the caller inspects. |
+| A block must stop early and release what it holds | A local abort handler whose arms produce the boundary's `Result`, with release in a total `finally`. |
+| A clock, store, policy or shared state | A value operation. Keep each turn short and total, and pass ordinary data between turns. |
+| I/O, retries or several steps | Ordinary functions and explicit Results in the caller's fiber; pass the remaining budget to each blocking call, and bound `div` fibers with `spawn(deadline:)` ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). Expiry becomes a typed failure. |
+| Choosing what runs next | A `control` operation, resumed at most once. |
+
+A policy is a function that installs a handler around a callback; inside a block, `use <- breaker(policy)` runs the rest of that block under it ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)).
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
 to [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md); the
 [runnable guide](../../../src/osprey/examples/handlers/README.md) identifies what the current
 prototype can execute.
+
+## Worked example: bounded retries [EFFECT-WORKFLOW-RESILIENCE]
+
+Resilient calls combine the first four rows in a budgeted HTTP workflow (model-proved in [`WorkflowProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean) and [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean)).
+
+`[RESILIENCE-RETRY]` One monotonic budget starts before breaker admission. Only retryable failures grant permission to replay the request. A request rejection can confirm reachability even when the call fails. Every request gets the remaining budget, and the adapter bounds DNS, connect, TLS, reads, writes and cleanup by it before any hard-timeout claim ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)).
+
+`[RESILIENCE-BREAKER]` Admission and completion are short, serialized value operations. Each change between Closed, Open and HalfOpen mints a fresh generation; an exhausted generation or ticket counter fails closed. A caller registers cleanup with a fresh ticket before admission, so cancellation can settle its probe and no other ticket can. Calls already admitted in Closed can finish within their budget even after the breaker opens ([kill-safety](0036-StructuredConcurrency.md#kill-safety--cancel-killsafe)).
+
+`[RESILIENCE-ALGORITHM]` Workers run in a scope inside the breaker and client lifetimes, so they drain before either closes. A worker's finalizer abandons a live probe, and only a timed worker's `DeadlineExceeded` maps to `TimedOut`. Ordinary cancellation still unwinds. The reference implementation is [`resilient_call_workflow.test.osp`](../../../src/osprey/tests/workflows/resilience/resilient_call_workflow.test.osp), run against a controlled clock and transport.
 
 ## Manage an effect
 
@@ -35,7 +57,7 @@ Default `handler E { op args => body }` and ML `handler E` with indented arms
 produce callable values. `h(work)` / `h work` installs `h` while calling the
 zero-argument function `work`. Construction installs nothing. Handler factories,
 parameters, return values and ordinary function composition work normally:
-`outer(|| => inner(work))` installs `outer` around `inner` in Default.
+`outer(|| => inner(work))`, or `use <- outer()` before `inner(work)`, installs `outer` around `inner`.
 
 `[EFFECTS-HANDLER-VALUE-STATE]` A factory invocation captures its own environment.
 Repeated calls of the resulting handler share its captured cells; independent
@@ -57,7 +79,7 @@ fn runReport() = {
 
 ```ebnf
 effectDecl ::= [ "static" ] "effect" IDENT [ "<" typeParams ">" ] "{" opDecl* "}"
-opDecl ::= [ "control" [ "abort" | "once" | "many" ] ] [ "replayable" ] IDENT ":" fnType
+opDecl ::= [ "control" [ "abort" | "once" ] ] IDENT ":" fnType
 ```
 
 ML uses layout and `payload => result` operation types; the semantic fields
@@ -66,11 +88,10 @@ are identical. Modifiers are contextual. A modifier followed immediately by
 operations.
 
 An undecorated **value operation**, on normal completion of its arm, returns a value to the caller, which continues once. Value mode alone does not prove termination or exclude effects requested by that arm. A **control operation** gives the handler its suspended
-remainder, called a continuation. Its multiplicity defaults to `once`;
-`abort` permits no resumption and `many` permits repeated resumption. Mode is
+remainder, called a continuation. Bare `control` and `control once` resume at
+most once; `abort` permits no resumption. `control many` is rejected ([MULTI-DEFERRED](#multiplicity--multi-axis)). Mode is
 part of the operation's interface, so substituting a handler cannot change it.
 Searching an arm for `resume`, including unreachable code, never selects mode.
-`replayable` is independent of mode; see [Replayability](#replayability--multi-replay).
 
 `[EFFECTS-OP-TYPING]` Operations must be declared; performs and arm parameters
 must match their positional arity and types. Unknown or duplicate arms are
@@ -112,7 +133,7 @@ memory(|| => audit("A-17"))
 
 - `[EFFECTS-IMPLICIT-SCOPE]` An effect name in `perform`, `handler`, `handle` or `mask` that resolves to no declaration implies an effect owned by the module where it is performed. A module that only handles a name and imports no effect of that name has an unknown effect: an error. The same name implied in two modules is two effects; a handler outside both names the one it means by module path, and an ambiguous name is an error listing both.
 - `[EFFECTS-IMPLICIT-OPS]` The implied operations are those named by the owning module's performs and handler arms. Each operation's type is inferred by unification over all of them, and is generalised like a top-level function's. A use that leaves a type unconstrained is an error that asks for a declaration; no type is defaulted. A handler in another module is checked against the implied interface: an arm for an operation the interface lacks is an error with the nearest operation suggested, and an implied operation no perform uses is a warning.
-- `[EFFECTS-IMPLICIT-MODE]` Implied operations are value operations of a dynamic effect, and may be installed statically ([STAGE-HANDLE-STATIC](#static-handlers--stage-handle-static)). Control operations, `replayable`, `static effect`, type parameters and variance require a written declaration.
+- `[EFFECTS-IMPLICIT-MODE]` Implied operations are value operations of a dynamic effect, and may be installed statically ([STAGE-HANDLE-STATIC](#static-handlers--stage-handle-static)). Control operations, `static effect`, type parameters and variance require a written declaration.
 - `[EFFECTS-IMPLICIT-SAME]` An implied effect is identical to the written declaration of its interface: rows, identity, discharge, lowering and diagnostics. Writing the declaration out changes no output. Test: every corpus program with an implicit effect compiles to the same IR with the implied declaration inserted.
 - `[EFFECTS-IMPLICIT-OUTLINE]` The effect and operation names are known from the parse, so they are part of the module's outline ([META-ORDER-OUTLINE](0056-Metaprogramming.md#order-of-expansion-meta-order)); the operation types are known after inference.
 - `[EFFECTS-IMPLICIT-SHOW]` Diagnostics and hovers print the implied declaration, and the editor offers to write it out ([LSP-EFFECTS-IMPLICIT](../tooling/0020-LanguageServerAndEditors.md#implied-effect-interfaces-lsp-effects-implicit)).
@@ -134,39 +155,38 @@ unhandled-effect error. Deep resumption reinstalls the suspended activation and
 all intervening scopes for the resumed computation.
 
 ```ebnf
-instanceExpr ::= "instance" effectRef
-handlerTarget ::= effectRef | capabilityName
-handlerValue ::= "handler" [ "static" ] handlerTarget "{" clauses "}"
-maskExpr ::= "mask" handlerTarget "{" expr "}"
+handleExpr   ::= "handle" [ "static" ] effectRef [ "as" identifier ] "{" clauses "}"
+handlerValue ::= "handler" [ "static" ] effectRef [ "as" identifier ] "{" clauses "}"
+maskExpr     ::= "mask" ( effectRef | capabilityName ) "{" expr "}"
 clauses ::= { handlerArm } [ returnClause ] { handlerArm } [ finallyClause ] { handlerArm }
           | { handlerArm } finallyClause { handlerArm } [ returnClause ] { handlerArm }
 returnClause ::= "return" identifier "=>" expr
 finallyClause ::= "finally" "=>" expr
 ```
 
-Here `capabilityName` resolves to an ordinary bound instance value; effect names resolve to declarations. ML replaces braces with layout. `instance` accepts a declaration/instantiation, not an existing `@capability` row reference. Block-scoped `handle` uses the same target and clauses as `handler`.
+`[EFFECTS-IDENTITY]` An effect's identity is its declaration, not its name: two modules that each declare `effect Fail<E>` have two effects, and a handler for one never catches the other. An effect is private to its module unless exported. The prelude declares no shared failure effect.
 
-`[EFFECTS-INSTANCE]` `let db = instance Store<T>` creates a fresh typed capability
-identity, without installing an implementation. `handler db { … }` / `handle db`
-installs one; `perform db.get(key)` selects only implementations of that identity.
-Unnamed `Store<T>` operations use the default identity for that instantiation.
-Handles may be passed and captured; their identity and lifetime remain in types.
-A named row entry `Store<T>@db` refers to that capability. A formal capability
-parameter binds the corresponding row identity; unrelated instances never unify.
-A fresh identity can escape only with its lifetime/requirements preserved, never
-as a claim that its future operations have already been handled.
+`[EFFECTS-INSTANCE]` An instance exists only as one entry into one handler: `handle Fail<ParseError> as cap { … }` binds `cap` for the handled code, and each entry mints a fresh runtime identity. `perform cap.die(e)` goes to that instance only. A parameter takes it as `cap: instance Fail<ParseError>`, keyed by the declaration. There is no free-standing `instance` expression. An instance is second-class, and so is any closure that captures one: it can be passed down and used, never returned, assigned to `mut`, stored, spawned or passed to C. Passing it to an ordinary function counts as what that function does with the parameter: a helper that performs, sends, spawns, stores or hands its parameter to C, directly, through a local alias or by forwarding it to another such helper, refuses the instance at the call (`capability_escapes_through_helper.ospo` and its ML twin). A helper that only calls its parameter accepts it. No operation is ever performed on a dead handler.
 
-The compiler fixes each capability's identity at its `instance` site: the type
-is `Capability<E, #line:col>`, so two `instance` expressions never unify, even
-of the same effect. A capability name in `perform`, `handle`, `handler` or
-`mask` resolves lexically to a binding before any effect declaration. The
-static effect proof tracks each capability as its own requirement (rendered
-`Store@3:15.get` in diagnostics), and an unhandled capability operation is an
-ordinary unhandled-effect error. An effect form that names a binding whose type
-is not a capability is rejected. A compile-time handler (`handle static`) cannot
-answer a capability, because a capability is a runtime identity. At runtime each
-`instance` draws a fresh identity and the default identity is `0`. A handler
-answers only requests carrying its own identity.
+```osprey
+type ParseError = BadSyntax { offset: int } | TooLarge
+effect ParseFail { control abort die: fn(ParseError) -> never }
+
+type IntPair = { first: int, second: int }
+
+fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
+    handle ParseFail as cap {
+        die err => Error { message: err }
+        return pair => Success { value: pair }
+    }
+    IntPair { first: parseWith(cap, a), second: parseWith(cap, b) }
+}
+
+fn parseWith(cap: instance ParseFail, raw: string) -> int ! ParseFail = match parseInt(raw) {
+    Success { value } => value
+    Error { message: _ } => perform cap.die(BadSyntax { offset: 0 })
+}
+```
 
 `[EFFECTS-MASK]` Default `mask E { body }` and ML `mask E` with an indented body
 skip one enclosing activation for that resolved effect instance while evaluating
@@ -278,8 +298,19 @@ only when every declaration writes a row; the call performs their union. A field
 row has no open tail. Each entry names a declared effect, and a generic effect
 names its instance (`![Signal<Query>]`). A field of type `Result<F, E>`
 with `F` a function type may write a row too: a construction stores a function
-that fits the row or an `Error` value, which holds no function. A row on a field
-that holds no function is rejected.
+that fits the row or a `Error` value, which holds no function. A row on a field
+that holds no function is rejected. `[EFFECTS-DIV-POSITIVITY]` A row never vouches
+for termination when a parameter of the field's function type leads back to the
+record itself, through declared fields and aliases, or to `any`, which can hold
+it, or when the function type names a non-positive type directly: one that occurs
+left of an arrow in a field of a type in its own strongly connected component (a
+positive `Bag` that holds a `Knot` is not one). A
+generic field is judged at its instance, so `Holder<Knot>` with
+`hold: fn(X) -> int ![]` takes a `Knot`. `type Coil = { u: fn(Coil) -> int ![] }`
+with `fn unroll(f) = f.u(f)` hands the stored function itself, so a call through
+such a field carries `div`, and so does a call through `Kit<Coil>` or a
+`Maker<Coil>` that returns one; `Kit<int>` stays total
+([`Positivity.lean`](../../../src/toolchain/benchmarks/proof/error-model/Positivity.lean)).
 
 ```osprey
 effect Alarm { ring: fn() -> int }
@@ -327,52 +358,32 @@ print(answering(|| => perform Ask.value()))
 `[EFFECTS-RESUME]` Inside a control arm, `resume(v)` supplies `R` and runs the
 captured remainder deeply; it returns that branch's answer `B`. `resume()`
 supplies `Unit`. A control arm can run more code after a resume returns.
-Returning without resuming or transferring the continuation abandons its
-remainder and answers `B`. Value and abort arms have no usable continuation.
+Returning without resuming abandons the remainder and answers `B`. Value and
+abort arms have no usable continuation.
 
-`[EFFECTS-CONTINUATION-OWNERSHIP]` Bare `resume` denotes the continuation value in both flavors, including in tail position. It never implicitly calls or drops it. Default `resume()` and ML `resume ()` invoke with `Unit`; ML `resume value` supplies an argument. Returning bare `resume` transfers ownership into the answer and requires a compatible answer type; otherwise it is a type error.
-`let k = resume`, passing it to an owning parameter or capturing it in an
-escaping closure transfers ownership and removes the former owner's right to
-use it. Its type records input `R`, answer `B`, residual row, multiplicity and
-captured lifetimes. Latent resume effects and drop/finalizer effects are tracked separately: both explicit and implicit drop must discharge cleanup requirements at that site, or retain the required handler context through owned captures. Escaping cannot silently lose finalizer handlers. A once call consumes it; a many call borrows its reusable
-snapshot for one branch. An owning alias can outlive the original arm only
-when every captured resource permits that lifetime. Borrowed callbacks cannot
-retain it. A scope exit drops untransferred ownership; `drop(k)` explicitly
-drops an owned continuation. Transfer delays abandonment and cleanup until the
-new owner consumes or drops it. Ordinary copying of a continuation's ownership
-is rejected; reusable invocation does not imply unrestricted copying.
+`[EFFECTS-CONTINUATION-OWNERSHIP]` `resume` is second-class, like a handler instance: it is used inside its arm and cannot be captured by a closure, returned, stored or spawned. A continuation therefore never outlives the handlers, instances or `try` it was captured under. Returning without resuming drops it, running its cleanup.
 
 `[EFFECTS-RESUME-NESTING]` The continuation includes intervening suspended arm
 frames up to its answering handler. Their post-resume work settles from the
-innermost live frame outward; crossing a handler boundary can make this differ
-from reversing perform-entry order. Preserve this behavior under nested partial
-handlers and owned continuation transfer.
+innermost live frame outward, including under nested partial handlers.
 
 ### Finalization `[EFFECTS-FINALIZATION]`
 
 `finally => cleanup` in a handler is a `Unit` cleanup clause. It runs exactly
-once when that activation's ownership ends, after normal completion, abandoned
-work or cancellation. It runs outside its own activation with cleanup's effects
-accounted for in the enclosing row. Cleanup cannot resume the dropped
-continuation. Cancellation cannot interrupt cleanup; scheduling is specified by
-[CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally).
+once when that activation ends: normal completion, abandonment, cancellation or
+an abort from the body or a `once` arm before it resumes. Every
+abort releases every captured environment on its way out. On normal completion
+the return clause runs first.
 
-On normal body completion, the return clause transforms the answer before the activation finalizer runs. Cleanup returns `Unit` and cannot replace that answer; any explicit outward control transfer during cleanup follows ordinary outer-handler semantics.
+`[EFFECTS-FINALLY-TOTAL]` The row of a `finally` clause excludes `div`
+and unhandled control operations. A compile error names any unhandled control
+operation. Cleanup can handle arithmetic faults locally with `try`. A handler
+arm also excludes `div`; the resumed body's `div` belongs to the handler
+expression. See [`finallyAdmissible`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)
+and `finally_rule_matches_the_kernel_model`.
 
-A shared delimiting activation remains alive while any owned continuation or
-active branch retains it. Each independently owned inner branch scope finalizes
-once when that branch finishes or is abandoned; the shared activation finalizes
-once after its last owner is released. Capturing many does not implicitly clone
-an affine resource or copy a finalizer's authority to release a shared resource.
-Nested finalizers execute inner to outer. A finalizer that itself transfers
-control must still unwind the remaining outer finalizers; already-run cleanup
-is never repeated.
-
-Runtime handlers register their cleanup on a per-thread finalizer stack before
-the activation starts. Normal completion runs the top entry after the return
-clause. A dropped continuation unwinds the stack inner to outer as its body
-thread exits. Each entry runs once either way. A compile-time handler's cleanup
-is discharged into the program as `let answer = body; cleanup; answer`.
+Nested finalizers execute inner to outer. A compile-time handler discharges its
+cleanup into the program as `let answer = body; cleanup; answer`.
 
 ## Runtime transport obligations
 
@@ -454,7 +465,7 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## GPU legality — [STAGE-GPU-LEGAL]
 
-`[STAGE-GPU-LEGAL]` A kernel requires an empty residual dynamic row after validated static discharge, and must satisfy the target's data-type, memory and control-flow restrictions. An empty row alone does not prove an arbitrary program executable on a GPU.
+`[STAGE-GPU-LEGAL]` After validated static discharge, a kernel's residual row admits only `Arith` (handled by the GPU combinator or `try`) and kernel-local scalar `control abort -> never` without `finally` ([ARITH-DEVICE-RECOVERY](0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)). `once`, `div`, `finally`, unhandled user aborts and non-scalar aborts are rejected, and the kernel must satisfy the target's data-type, memory and control-flow restrictions. An empty row alone does not prove an arbitrary program executable on a GPU.
 
 `[STAGE-GPU-KERNEL]` A `kernel` region supplies static interpretations for its device operations. It is checked using the same transformation and residual obligations as other static regions.
 
@@ -462,28 +473,18 @@ Source validation evidence, mutation authority and replay-relevant operation and
 
 ## WebAssembly — [STAGE-WASM]
 
-`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Multi-shot (`many`) control is supported on wasm32 without exception ([MULTI-WASM-MANY]). A `once` or `abort` continuation outside every `many` region is the only dynamic control that still depends on a target capability.
+`[STAGE-WASM]` Static discharge requires no runtime continuation and is portable when the resulting ordinary program is supported. Dynamic value handlers likewise need no captured continuation. Under the [target error model](../../plans/error-model.md), `control abort -> never` (and `try`) lower without capturing a continuation and run on every target; only `once` depends on a target's one-shot capability (shipped wasm32 and mobile builds still reject `abort` until Draft 7 lands).
 
 ### Multiplicity on wasm32 — [MULTI-WASM]
 
-`[MULTI-WASM]` Continuation semantics are independent of the target. Every backend, wasm32 included, MUST run `many` ([MULTI-WASM-MANY]); no backend may lack it. For `once` and `abort` outside a `many` region, a backend without the required capability MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
+`[MULTI-WASM]` Continuation semantics are independent of the target. A backend without the one-shot capability a `once` continuation needs (and shipped `abort` until Draft 7 lands) MUST reject the program before linking, naming the effect, operation and capability. Host-native pthread support does not imply support in a native mobile library.
 
 | Operation shape | Backend obligation |
 |---|---|
 | Static value | Validated discharge and supported residual code |
 | Dynamic value | Value dispatch without capturing a continuation |
-| Control `abort` | Non-local transfer plus complete cleanup |
-| Control `once` | Owned affine continuation |
-| Control `many` | Reusable continuation with independent branches, on every target ([MULTI-WASM-MANY]) |
-
-`[MULTI-WASM-MANY]` wasm32 fully supports multi-shot continuations. This is an invariant of the language, with no exception:
-
-- A program whose `many` regions compile and run on a native target MUST compile and run on wasm32, and MUST print the same bytes.
-- The compiler MUST NOT reject a `many` operation, its handler, or any effect a `many` region captures on wasm32 for want of a continuation capability. A `many` continuation is an ordinary heap closure that the compiler writes, so it needs no stack switching, no threads and no platform primitive ([EFFECTS-INV-MULTISHOT-PORTABLE](../../plans/algebraic-effects-and-structured-concurrency.md)).
-- An effect whose handler sits between a `many` request and the handler that answers it is captured with it and runs the same way, so a `once` or non-resuming `control` operation inside a `many` region is supported on wasm32 too.
-- A `many` program MUST NOT be skipped, downgraded to `once`, or given a separate expected output on wasm32. The test corpus runs every `many` program under GC, ARC and wasm32 against one golden, and that run is a required CI check ([CI-MULTISHOT-WASM](../compiler/0022-WebAssemblyTarget.md#effect-support-wasm-target-effects)).
-
-A `once` continuation outside every `many` region still needs the target's one-shot stack primitive and is rejected by name until wasm32 provides it. That limit never applies to `many`.
+| Control `abort` | Non-local transfer plus exact-once cleanup on every target (no continuation capture under [ERR-MODEL-SEVEN](../../plans/error-model.md)) |
+| Control `once` | Second-class affine continuation (no escape) |
 
 ## Reactive signals — [STAGE-SIGNALS]
 
@@ -523,6 +524,8 @@ A `once` continuation outside every `many` region still needs the target's one-s
 
 ## Multiplicity — [MULTI-AXIS]
 
+`[MULTI-DEFERRED]` **Multishot is a non-goal.** Remove the `many` and `replayable` modifiers in every flavor. Both diagnostics name the operation. One suggests `control` in place of `control many`, and the other says to remove `replayable`. Bare `control` is valid and means `once`. See the [modifier model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and `modifier_error_matches_the_kernel_model`. The rules below about `many`, reusable continuations and replay describe a possible future design. Do not implement, extend or test that design. Only `abort` and `once` are in force.
+
 `[MULTI-AXIS]` A control operation declares how often its captured continuation may be resumed: `abort` means zero, `once` means at most one, and `many` permits repeated use. Multiplicity is an upper bound, not a promise to resume. In particular, `once` is affine, not linear.
 
 A value arm returns the operation result and implicitly continues on normal return. A control arm returns the handler answer and may decline to resume. These meanings do not depend on whether `resume` text occurs in the arm. Dropping a continuation is legal only with correct ownership release and finalization.
@@ -531,9 +534,9 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 ## Declaring multiplicity — [MULTI-DECL]
 
-`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations. Independently, `replayable` may decorate either a value or control operation: the promise concerns repeating that operation when some enclosing continuation is replayed, not whether this operation captures a continuation itself. Control operations default to `once`. A value operation cannot claim `abort` or `many`; its normal return supplies one answer.
+`[MULTI-DECL]` The [operation grammar](#effect-declarations) permits multiplicity only on control operations, which default to `once`. A value operation's normal return supplies one answer. In the deferred design, `replayable` on a value or control operation would permit replay of that operation by an enclosing continuation.
 
-`[MULTI-DECL-ABORT-RESULT]` An `abort` operation never returns to its perform site. Its written result type describes an unreachable result; use of that result does not make the operation resumable. The operation's arguments and the handler's answer type remain checked.
+`[MULTI-DECL-ABORT-RESULT]` A `control abort` operation accepts any payload type and requires a [`never` result](0004-TypeSystem.md#the-never-type--type-never-bottom). Any other result is a compile error naming the operation and its declared result type. The call has no returning edge. For example, `effect Refuse { control abort refuse: fn(string) -> int }` is rejected. See the [`declError` kernel model](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean) and `abort_result_rule_matches_the_kernel_model`.
 
 ## Handler obligations — [MULTI-HANDLE]
 
@@ -541,13 +544,99 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-HANDLE-ABORT]` An `abort` arm MUST NOT resume. Its answer completes the handler region after required cleanup.
 
+An abort is also a non-failure early exit; the return clause answers normal completion:
+
+```osprey
+effect Found { control abort hit: fn(int) -> never }
+
+fn firstPositive(first, second) = {
+    handle Found {
+        hit item => Some { value: item }
+        return _ => None
+    }
+    if first > 0 {
+        perform Found.hit(first)
+    } else if second > 0 {
+        perform Found.hit(second)
+    } else { 0 }
+}
+
+print("${firstPositive(4, 6)}, ${firstPositive(0, 6)}, ${firstPositive(0, 0)}")
+// Some { value: 4 }, Some { value: 6 }, None
+```
+
 `[MULTI-HANDLE-ABORT-MODE]` The operation declaration determines its arm mode as specified in [Effect declarations](#effect-declarations). Unreachable branches cannot change an arm from value interpretation to continuation control.
 
-`[MULTI-HANDLE-ONCE]` Each `once` continuation is an affine owned value. Moving it transfers the right to resume; copying that right or consuming it twice is rejected. One resume on each alternative control-flow branch is permitted. Abandonment releases its captured resources.
+`[MULTI-HANDLE-ONCE]` A `once` arm may resume at most once on each execution path. Abandonment releases its captured resources.
 
 `[MULTI-HANDLE-MANY]` Each resume of a `many` continuation starts from the same captured remainder and returns that branch's handler answer. It does not rerun work performed before capture. The runtime must preserve the captured environment and handler scope independently for each branch.
 
-`[MULTI-HANDLE-MANY-LEXICAL]` Resumptions may be passed to callbacks or stored in an explicitly owned continuation value whose lifetime keeps the required frames and handler environment alive. Escape is governed by ownership and resource lifetime, not a blanket ban based on lambda syntax. Borrowed resumptions cannot escape their owner. The continuation-value surface is [EFFECTS-CONTINUATION-OWNERSHIP]; finalization is [EFFECTS-FINALIZATION].
+`[MULTI-HANDLE-MANY-ABORT]` An abort never returns, so it is replayable and fallible arithmetic is legal inside a `many` region. Every abort handler inside the region, `try` included, is reinstalled per resumption with a fresh instance, so each branch gets its own `Result`. An abort handled outside the `many` handler leaves through `resume`, ends every branch and drops each unfinished continuation with its cleanup.
+
+`[MULTI-HANDLE-MANY-FINALLY]` A `many` request inside a `finally` region answered by a handler outside it is a compile error: the region would release once per resumption. A `many` handler wholly inside the region is allowed. `many` does not compile under `--memory=ownership`, and no multishot continuation spans a fiber.
+
+`[MULTI-HANDLE-MANY-EXAMPLES]` A `try` inside the captured region gives each branch its own `Result`:
+
+```osprey
+effect Choose { control many pick: fn() -> bool }
+
+fn divisor() = if perform Choose.pick() { 0 } else { 2 }
+
+fn both() = {
+    handle Choose { pick => listConcat(resume(true), resume(false)) }
+    [try intDiv(10, divisor())]
+}
+// [Error { message: { kind: DivideByZero } }, Success { value: 5 }]
+```
+
+A `try` outside the `many` handler ends every branch at the first fault, which leaves through `resume`:
+
+```osprey
+fn outer() = try {
+    handle Choose { pick => wrapAdd(wrapMul(resume(true), 100), resume(false)) }
+    intDiv(10, divisor())
+}
+// Error { message: { kind: DivideByZero } }; resume(false) never runs
+```
+
+A `many` request answered outside a `finally` region is rejected; a `many` handler inside it cleans up once:
+
+```osprey
+effect Res { release: fn() -> Unit }
+effect Guard { open: fn() -> Unit }
+
+fn spanning() = {
+    handle Guard {
+        open => {}
+        finally => perform Res.release()
+    }
+    if perform Choose.pick() { 1 } else { 2 }   // compile error: Choose is answered outside the region
+}
+
+fn inside() = {
+    handle Guard {
+        open => {}
+        finally => perform Res.release()
+    }
+    perform Guard.open()
+    {
+        handle Choose { pick => wrapAdd(resume(true), resume(false)) }
+        if perform Choose.pick() { 1 } else { 2 }   // 3, and Res.release runs once
+    }
+}
+```
+
+`resume` is second-class. Returning `fn(x) => resume(x)` from the arm is a compile error. The existing checked addition helper also lets each resumption return its own result:
+
+```osprey
+fn amounts() = {
+    handle Choose { pick => listConcat(resume(true), resume(false)) }
+    let cents = if perform Choose.pick() { 9223372036854775807 } else { 499 }
+    [checkedAdd(cents, 1)]
+}
+```
+
+The [archived examples](../../../src/toolchain/benchmarks/proof/error-model/probes/probe_many_accepted.osp) document the possible multishot design. Their [outcome and trace proofs](../../../src/toolchain/benchmarks/proof/error-model/LossyCounterProofs.lean) and the [Draft 7 models](../../../src/toolchain/benchmarks/proof/error-model/ErrorModelKernelProofs.lean) preserve the examples as evidence.
 
 ## Replayability — [MULTI-REPLAY]
 
@@ -559,11 +648,11 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[MULTI-REPLAY-STATE]` Branches MUST NOT implicitly share mutable cells that were assumed isolated. Immutable state may be threaded through results. A handler implementing a `replayable` operation must establish the promised semantics from its operations and captures. Immutable captured values and explicitly threaded immutable branch state are the baseline; a mutable or external resource requires a checked replay-capable abstraction with specified share/snapshot behavior. An annotation alone cannot turn an arbitrary captured cell into such a resource. Static origin alone does not prove arbitrary captured state replayable. Discharge preserves this evidence even when state access becomes ordinary residual code and the original operation no longer appears in its row.
 
-`[MULTI-REPLAY-FIBER]` A reusable continuation MUST NOT duplicate a live fiber's execution, wait-queue membership or affine resources. Cross-fiber use requires an ownership-transfer protocol; implementations lacking it reject that use with the originating perform site. Serializing an arm is not proof that its continuation is safely cloneable.
+`[MULTI-REPLAY-FIBER]` A continuation stays within its fiber. Cross-fiber use is a compile error at the originating operation ([ERR-FIBER](0011-LightweightFibersAndConcurrency.md#fibers-and-c-callbacks-err-fiber)).
 
 ## Cost model — [MULTI-COST]
 
-`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs transfer and cleanup; once needs an affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once` and `abort`. A `many` continuation MUST use a representation every target runs, with no machine-stack copying ([MULTI-WASM-MANY]). One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
+`[MULTI-COST]` Static interpretation eliminates handler dispatch; value interpretation needs no captured continuation; abort needs only non-local transfer and exact-once cleanup (no continuation capture, portable to every target under [ERR-MODEL-SEVEN](../../plans/error-model.md): a never-resumed continuation computes what direct early exit does ([`abort_needs_no_continuation`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean))); once needs a second-class affine continuation; many needs reusable branch state. CPS, persistent frames and safe stack segments are permitted implementation choices for `once`. A future `many` continuation would need a representation every target runs, with no machine-stack copying. One-shot limits uses of a captured continuation, not the number of runtime switches. No representation implies a universal performance advantage.
 
 `[MULTI-COST-ABORT]` Dropping a continuation runs the finalizers of abandoned regions in nesting order and releases every owned operand. The rule applies to early exit, cancellation and abort. A successful resume transfers ownership appropriately; it must not make finalizers run twice. [EFFECTS-FINALIZATION] owns lifetime and ordering; [CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally) owns cancellation shielding.
 
@@ -589,10 +678,12 @@ A value arm returns the operation result and implicitly continues on normal retu
 
 `[STAGE-FALSIFY]` Acceptance requires both-flavor tests for static/dynamic observational equivalence, shadowed captures and helpers, once-only ordered argument evaluation, wrong used/unused arm contracts, generic instances, cross-module resolution, nested regions, kernel residual effects, dependency-report precision and absence of static dispatch in IR. Shared higher-order code must work with both static and dynamic callbacks.
 
-`[MULTI-FALSIFY]` Acceptance requires an operation-level retry that does not repeat a later external action; rejection of unsafe replay; a pure search producing all alternatives; the same higher-order combinator serving affine and reusable operations; stored-continuation lifetime checks; independent branch state; finalization under resume, abandonment and cancellation; and target-specific capability tests. Compiler success or clean IR alone is insufficient: observable output and ownership must agree with the contracts.
+`[MULTI-FALSIFY]` Tests cover rejection of `control many` and `replayable` in every flavor, acceptance of bare `control`, `control once` and `control abort`, rejection of escaping `resume` and second resumption, and exact-once finalization on each backend. Multishot replay and multi-branch gates remain deferred under [MULTI-DEFERRED](#multiplicity--multi-axis).
 
 ## References — [STAGE-RESEARCH]
 
+- Exception operations discard the continuation, and a handler's return clause answers normal completion. [Plotkin and Pretnar, *Handling Algebraic Effects*, LMCS 2013](https://arxiv.org/abs/1312.1399).
+- Evidence passing for dispatch to the active handler. [Xie and Leijen, *Generalized Evidence Passing for Effect Handlers*, ICFP 2021](https://doi.org/10.1145/3473576).
 - [Koka handbook: effect handlers](https://koka-lang.github.io/koka/doc/book.html#sec-handlers): operation modes, handler abstraction, masking, reusable resumptions and finalization.
 - [OCaml Effect.Deep](https://ocaml.org/manual/5.3/api/Effect.Deep.html): typed handlers and affine continuations.
 - [Effekt handlers](https://effekt-lang.org/docs/concepts/effect-handlers): scoped capability interpretation.

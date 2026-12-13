@@ -1,0 +1,7 @@
+// The flaw this plan starts from: a 0.39 handler arm answered a failed remainder with a made-up
+// `0`, so "10 divides evenly by 5" and "the divisor was zero" looked the same. `try` keeps them
+// apart: one is `Success(0)`, the other `Error` naming `RemainderByZero`.
+// [PROBE-EXPECT] run: evenly=Success(0) by_zero=Error({ kind: RemainderByZero }) same=false
+fn leftover(total, parts) = try total % parts
+
+fn main() = print("evenly=${leftover(10, 5)} by_zero=${leftover(10, 0)} same=${toString(leftover(10, 5)) == toString(leftover(10, 0))}")

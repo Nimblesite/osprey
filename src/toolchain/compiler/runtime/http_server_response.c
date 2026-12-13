@@ -1,8 +1,25 @@
 #include "http_server_internal.h"
+#include "memory_parked_wait.h"
+
+#ifndef _WIN32
+#include <fcntl.h>
+#include <poll.h>
+#endif
 
 #include <limits.h>
 #include <strings.h> // strncasecmp
 #include <time.h>
+
+#ifndef HTTP_RESPONSE_POLL
+#ifdef _WIN32
+#define HTTP_RESPONSE_POLL WSAPoll
+#else
+#define HTTP_RESPONSE_POLL poll
+#endif
+#endif
+#ifndef HTTP_RESPONSE_CLOCK
+#define HTTP_RESPONSE_CLOCK osp_monotonic_ms
+#endif
 
 typedef struct {
   int64_t status;
@@ -56,19 +73,54 @@ static const char *const read_status_names[] = {
     "io_error", "timeout",    "unsupported_framing",
 };
 
-static int send_some(int socket_fd, const char *data, size_t length) {
-  int chunk = length > (size_t)INT_MAX ? INT_MAX : (int)length;
-  int written = send(socket_fd, data, chunk, HTTP_SEND_FLAGS);
-  if (written > 0) {
-    return written;
+static int64_t write_time_left(uint64_t started) {
+  uint64_t now = HTTP_RESPONSE_CLOCK();
+  if (started == 0 || now < started || now - started >= HTTP_WRITE_TIMEOUT_MS) {
+    return 0;
   }
-  return written < 0 && http_socket_interrupted() ? 0 : -1;
+  return HTTP_WRITE_TIMEOUT_MS - (int64_t)(now - started);
 }
 
-int http_send_all(int socket_fd, const char *data, size_t length) {
+static int wait_for_write(struct pollfd *client, int timeout_ms) {
+  jmp_buf registers;
+  OSP_SPILL_REGISTERS(registers);
+  osp_mem_baton_park(&registers);
+  int ready = HTTP_RESPONSE_POLL(client, 1, timeout_ms);
+  bool retry = ready < 0 && http_socket_interrupted();
+  osp_mem_baton_unpark();
+  return retry ? -1 : ready > 0 && (client->revents & POLLOUT) != 0;
+}
+
+static bool poll_for_write(int socket_fd, uint64_t started) {
+  struct pollfd client = {.fd = socket_fd, .events = POLLOUT};
+  for (;;) {
+    int64_t left = write_time_left(started);
+    if (left == 0) return false;
+    int ready = wait_for_write(&client, (int)left);
+    if (ready >= 0) return ready > 0;
+  }
+}
+
+static int send_some(int socket_fd, const char *data, size_t length,
+                     uint64_t started) {
+  int chunk = length > (size_t)INT_MAX ? INT_MAX : (int)length;
+  while (write_time_left(started) > 0) {
+    int written = send(socket_fd, data, chunk, HTTP_RESPONSE_SEND_FLAGS);
+    if (written > 0) return written;
+    if (written == 0) return -1;
+    if (http_socket_interrupted()) continue;
+    if (!osp_socket_timed_out(osp_socket_error()) || !poll_for_write(socket_fd, started)) {
+      return -1;
+    }
+  }
+  return -1;
+}
+
+static int http_send_all(int socket_fd, const char *data, size_t length,
+                         uint64_t started) {
   size_t offset = 0;
   while (offset < length) {
-    int written = send_some(socket_fd, data + offset, length - offset);
+    int written = send_some(socket_fd, data + offset, length - offset, started);
     if (written < 0) {
       return -1;
     }
@@ -78,7 +130,10 @@ int http_send_all(int socket_fd, const char *data, size_t length) {
 }
 
 bool http_configure_client_socket(int socket_fd) {
-  return osp_socket_configure_no_sigpipe(socket_fd);
+  const struct linger no_linger = {0};
+  return setsockopt(socket_fd, SOL_SOCKET, SO_LINGER,
+                    (const char *)&no_linger, sizeof(no_linger)) == 0 &&
+         osp_socket_configure_no_sigpipe(socket_fd);
 }
 
 static const char *status_reason(int64_t status) {
@@ -197,10 +252,29 @@ static void compose_head(ReplyHead *head, int64_t status, const char *headers, s
 
 bool http_send_response(int client_fd, int64_t status, const char *headers,
                         const char *body, size_t body_bytes, bool keep_alive) {
+  uint64_t started = HTTP_RESPONSE_CLOCK();
   ReplyHead head = {.length = 0, .fits = true};
   compose_head(&head, status, headers, body_bytes, keep_alive);
-  return head.fits && http_send_all(client_fd, head.bytes, head.length) == 0 &&
-         http_send_all(client_fd, body, body_bytes) == 0;
+  if (!head.fits) return false;
+  // The write deadline needs a non-blocking socket: macOS ignores
+  // MSG_DONTWAIT, so a stalled peer would hold a blocking send() forever.
+#ifdef _WIN32
+  u_long nonblocking = 1;
+  if (ioctlsocket(client_fd, FIONBIO, &nonblocking) != 0) return false;
+#else
+  int mode = fcntl(client_fd, F_GETFL);
+  if (mode >= 0 && fcntl(client_fd, F_SETFL, mode | O_NONBLOCK) != 0) return false;
+#endif
+  bool sent = http_send_all(client_fd, head.bytes, head.length, started) == 0 &&
+              http_send_all(client_fd, body, body_bytes, started) == 0;
+  // Only a reusable connection needs its blocking read mode back.
+#ifdef _WIN32
+  nonblocking = 0;
+  if (sent && keep_alive) sent = ioctlsocket(client_fd, FIONBIO, &nonblocking) == 0;
+#else
+  if (sent && keep_alive && mode >= 0) sent = fcntl(client_fd, F_SETFL, mode) == 0;
+#endif
+  return sent;
 }
 
 static const char *read_status_name(RequestReadStatus status) {

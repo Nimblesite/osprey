@@ -91,9 +91,9 @@ function resultArm(cfg, literal, message, success) {
 }
 export function resultMatch(ir, source, name) {
   const match = ['fn missing(n) = match find(n) {', '    Success { value } => "found${toString(value)}"',
-    '    Error { message } => message', '}'].join('\n')
+    '    Error { message: message } => message', '}'].join('\n')
   const kept = ['fn missingKept(n) = {', '    let outcome = find(n)', '    let size = match outcome {',
-    '        Success { value } => value', '        Error { message } => length(message)', '    }',
+    '        Success { value } => value', '        Error { message: message } => length(message)', '    }',
     '    "${toString(size)}/${found(outcome)}"', '}'].join('\n')
   if (!source.includes(name === 'missing' ? match : kept)) throw Error('unsupported source Result match')
   const fn = new RegExp('^define internal i8\\* @' + name + '\\(i64 %\\$p0\\) #\\d+ \\{\\n([\\s\\S]*?)^\\}', 'm').exec(ir)

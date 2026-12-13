@@ -29,6 +29,13 @@ typedef struct OspreyListNode {
   OSP_MEM_LAYOUT_DIRECT(OSP_MEM_WORD(offsetof(OspreyList, root)) |             \
                         OSP_MEM_WORD(offsetof(OspreyList, tail)) |             \
                         OSP_MEM_WORD(offsetof(OspreyList, front)))
+/* A transient builder owns its root and tail trie nodes identically to a
+ * header: if a frame aborts before sealing, releasing the builder walks both
+ * nodes and every managed element already pushed; sealing clears both slots
+ * before freeing the builder header [GC-ARC-PERCEUS] [MULTI-COST-ABORT]. */
+#define LIST_BUILDER_LAYOUT                                                    \
+  OSP_MEM_LAYOUT_DIRECT(OSP_MEM_WORD(offsetof(OspreyListBuilder, root)) |      \
+                        OSP_MEM_WORD(offsetof(OspreyListBuilder, tail)))
 /* All 32 slots are managed pointers: true of every internal node (children)
  * AND of a leaf whose ELEMENTS are managed — one layout word, so the clone's
  * dup loop and the drop walk serve both. Internal-vs-leaf is intrinsic: growth
@@ -83,10 +90,6 @@ struct OspreyListBuilder {
   OspreyListNode *root;
   OspreyListNode *tail;
   int32_t elem_managed;
-  /* The thread's other unsealed builders: an abandoned computation discards
-     them (osprey_list_builders_discard). */
-  OspreyListBuilder *live_prev;
-  OspreyListBuilder *live_next;
 };
 
 /* ARC can publish the layout at allocation. Fresh nodes need empty slots;

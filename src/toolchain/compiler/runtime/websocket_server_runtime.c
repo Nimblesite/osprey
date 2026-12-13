@@ -1,20 +1,32 @@
 #include "http_shared.h"
-#include "json_escape.h"
 #include "socket_safety.h"
 #include "memory_hooks.h"
 #include "osprey_thread.h"
 #include <signal.h>
 
+#include "websocket_echo.h"
+
 #ifdef _WIN32
-#define WS_SHUTDOWN_BOTH SD_BOTH
+#define ws_poll WSAPoll
 #else
-#define WS_SHUTDOWN_BOTH SHUT_RDWR
+#include <poll.h>
+#define ws_poll poll
 #endif
+
+// How long the accept thread waits for a client before it rechecks the stop.
+#define WS_ACCEPT_POLL_MS 100
+
+// True once a client is waiting. The accept thread polls rather than parking
+// in `accept()`, which a stop cannot always wake: a listener shut down just
+// before the call leaves it blocked forever on macOS (OF-22, #559).
+static bool ws_accept_ready(const WebSocketServer *server) {
+  struct pollfd listener = {.fd = server->socket_fd, .events = POLLIN};
+  return ws_poll(&listener, 1, WS_ACCEPT_POLL_MS) > 0;
+}
 
 // Native text-frame server transport [BUILTIN-WEBSOCKET-SERVER]
 // (docs/specs/runtime/0015-WebSockets.md). Lifecycle: [BUILTIN-WEBSOCKET-LIFECYCLE].
 
-// Global variable for runtime lifecycle
 static volatile int keep_runtime_running = 1;
 
 static bool valid_websocket_server_id(int64_t server_id) {
@@ -96,76 +108,6 @@ static void unregister_connection(WebSocketServer *server, WebSocket *ws) {
   }
   pthread_mutex_unlock(&server->mutex);
   free(ws);
-}
-
-#define WS_ECHO_PREFIX "Server received: "
-#define JSON_ESCAPE_WIDEST 6 // \u00XX
-#define WS_ECHO_FRAME_BYTES 96 // the reply's fixed keys and its timestamp
-
-// A reply buffer sized up front for the widest escape of every byte, so quoting
-// never grows it and every byte stays with this unit's allocator.
-typedef struct {
-  char *data;
-  size_t len;
-  size_t cap;
-} EchoText;
-
-static bool echo_append(void *sink, const char *bytes, size_t n) {
-  EchoText *text = (EchoText *)sink;
-  if (n >= text->cap - text->len) {
-    return false;
-  }
-  memcpy(text->data + text->len, bytes, n);
-  text->len += n;
-  text->data[text->len] = '\0';
-  return true;
-}
-
-static bool echo_put(EchoText *text, const char *bytes) { return echo_append(text, bytes, strlen(bytes)); }
-
-// The echo reply as JSON, the client's text quoted by the shared JSON escaper,
-// so a quote or a control byte cannot end a string early and no length is cut
-// off (#414). `quoted` gets the original alone, for the log line. False when
-// the text is not UTF-8 or the buffers cannot be had.
-static bool echo_reply(EchoText *reply, EchoText *quoted, const char *text, size_t length) {
-  size_t prefix = sizeof(WS_ECHO_PREFIX) - 1;
-  size_t widest = (prefix + length) * JSON_ESCAPE_WIDEST + 2;
-  *quoted = (EchoText){malloc(widest + 1), 0, widest + 1};
-  *reply = (EchoText){malloc(2 * widest + WS_ECHO_FRAME_BYTES), 0, 2 * widest + WS_ECHO_FRAME_BYTES};
-  char *echoed = malloc(prefix + length);
-  bool built = quoted->data && reply->data && echoed;
-  if (built) {
-    memcpy(echoed, WS_ECHO_PREFIX, prefix);
-    memcpy(echoed + prefix, text, length);
-    char stamp[48];
-    (void)snprintf(stamp, sizeof(stamp), ",\"timestamp\":\"%lld\"}", (long long)time(NULL));
-    built = json_quote_to(echo_append, quoted, text, length) &&
-            echo_put(reply, "{\"type\":\"echo\",\"original\":") && echo_put(reply, quoted->data) &&
-            echo_put(reply, ",\"echo\":") && json_quote_to(echo_append, reply, echoed, prefix + length) &&
-            echo_put(reply, stamp);
-  }
-  free(echoed);
-  return built;
-}
-
-// The echo the server answers each text message with. The log line carries the
-// same quoted form, so control and ANSI bytes never reach a terminal raw. A text
-// the escaper refuses ends the connection with 1011 rather than a broken reply,
-// and an echo that cannot be sent whole ends it too, never silently dropped.
-static bool echo_message(int fd, const char *text, size_t length) {
-  EchoText reply;
-  EchoText quoted;
-  bool built = echo_reply(&reply, &quoted, text, length);
-  if (built) {
-    fprintf(stderr, "WebSocket received: %s\n", quoted.data);
-  }
-  bool sent = built && send_websocket_frame(fd, reply.data) >= 0;
-  if (!sent) {
-    send_websocket_close(fd, WS_CLOSE_INTERNAL);
-  }
-  free(reply.data);
-  free(quoted.data);
-  return sent;
 }
 
 // Acts on every event the bytes held make: false once the connection is over.
@@ -270,6 +212,9 @@ void *websocket_server_thread(void *arg) {
   socklen_t client_len = sizeof(client_addr);
 
   while (server->is_listening) {
+    if (!ws_accept_ready(server)) {
+      continue;
+    }
     int client_fd =
         accept(server->socket_fd, (struct sockaddr *)&client_addr, &client_len);
     if (client_fd < 0) {
@@ -348,7 +293,6 @@ int64_t websocket_create_server(int64_t port, char *address, char *path) {
   pthread_mutex_init(&server->mutex, NULL);
   pthread_cond_init(&server->handlers_gone, NULL);
 
-  // Initialize connections array
   for (int i = 0; i < MAX_CONNECTIONS_PER_SERVER; i++) {
     server->connections[i] = NULL;
   }
@@ -360,41 +304,45 @@ int64_t websocket_create_server(int64_t port, char *address, char *path) {
   return id;
 }
 
-// The server registered under `server_id`, or NULL for an id out of range or
-// a slot that holds none.
-static WebSocketServer *registered_server(int64_t server_id) {
+// The server registered under `server_id` with its mutex held, or NULL for an
+// id out of range or an empty slot. Lock order runtime_mutex -> server->mutex:
+// the record is pinned before the slot lock drops, so a racing stop waits for
+// the caller to unlock it (OF-22, #559).
+static WebSocketServer *pinned_server(int64_t server_id) {
   if (!valid_websocket_server_id(server_id)) {
     return NULL;
   }
   pthread_mutex_lock(&runtime_mutex);
   WebSocketServer *server = websocket_servers[server_id];
+  if (server) {
+    pthread_mutex_lock(&server->mutex);
+  }
   pthread_mutex_unlock(&runtime_mutex);
   return server;
 }
 
-// Start WebSocket server listening - returns 0 on success
-int64_t websocket_server_listen(int64_t server_id) {
-  WebSocketServer *server = registered_server(server_id);
-  if (!server) {
-    return -1;
-  }
+// Closes a listen that failed and forgets its descriptor, so a later stop
+// cannot close whatever socket reuses the number. Returns `status`.
+static int64_t abandon_listen(WebSocketServer *server, int64_t status) {
+  close(server->socket_fd);
+  server->socket_fd = -1;
+  return status;
+}
 
-  // Create socket
+// Binds and starts the accept thread for a server whose mutex the caller holds.
+static int64_t listen_pinned(WebSocketServer *server) {
   server->socket_fd = socket(AF_INET, SOCK_STREAM, 0);
   if (server->socket_fd < 0) {
     return -2;
   }
 
-  // Set socket options
   int opt = 1;
   // optval is `const char *` on Winsock, `const void *` on POSIX.
   if (setsockopt(server->socket_fd, SOL_SOCKET, OSP_LISTEN_REUSE, (const char *)&opt,
                  sizeof(opt)) < 0) {
-    close(server->socket_fd);
-    return -3;
+    return abandon_listen(server, -3);
   }
 
-  // Bind socket
   struct sockaddr_in server_addr;
   server_addr.sin_family = AF_INET;
   server_addr.sin_port = htons(server->port);
@@ -402,30 +350,36 @@ int64_t websocket_server_listen(int64_t server_id) {
 
   if (bind(server->socket_fd, (struct sockaddr *)&server_addr,
            sizeof(server_addr)) < 0) {
-    close(server->socket_fd);
-    return -4;
+    return abandon_listen(server, -4);
   }
 
-  // Start listening
   if (listen(server->socket_fd, SOMAXCONN) < 0) {
-    close(server->socket_fd);
-    return -5;
+    return abandon_listen(server, -5);
   }
 
   server->is_listening = true;
 
   // The server thread accepts and dispatches concurrently with the caller.
   osp_mem_notify_multithreaded();
-  // Start server thread
   if (pthread_create(&server->server_thread, NULL, websocket_server_thread,
                      server) != 0) {
-    close(server->socket_fd);
     server->is_listening = false;
-    return -6;
+    return abandon_listen(server, -6);
   }
   server->thread_started = true;
 
   return 0;
+}
+
+// Start WebSocket server listening - returns 0 on success
+int64_t websocket_server_listen(int64_t server_id) {
+  WebSocketServer *server = pinned_server(server_id);
+  if (!server) {
+    return -1;
+  }
+  int64_t result = listen_pinned(server);
+  pthread_mutex_unlock(&server->mutex);
+  return result;
 }
 
 // Broadcast message to all connections - returns number of connections sent to
@@ -433,13 +387,12 @@ int64_t websocket_server_broadcast(int64_t server_id, char *message) {
   if (!message) {
     return -1;
   }
-  WebSocketServer *server = registered_server(server_id);
+  WebSocketServer *server = pinned_server(server_id);
   if (!server) {
     return -2;
   }
 
   int sent_count = 0;
-  pthread_mutex_lock(&server->mutex);
   for (int i = 0; i < server->connection_count; i++) {
     WebSocket *ws = server->connections[i];
     if (ws && ws->is_connected) {
@@ -449,7 +402,7 @@ int64_t websocket_server_broadcast(int64_t server_id, char *message) {
         // It missed a frame, or got part of one, so its stream can't go on. Its
         // handler wakes to this and unlists it.
         ws->is_connected = false;
-        (void)shutdown(ws->socket_fd, WS_SHUTDOWN_BOTH);
+        (void)shutdown(ws->socket_fd, SHUT_RDWR);
       }
     }
   }
@@ -466,7 +419,7 @@ static void end_connections(WebSocketServer *server) {
   for (int i = 0; i < server->connection_count; i++) {
     WebSocket *ws = server->connections[i];
     ws->is_connected = false;
-    (void)shutdown(ws->socket_fd, WS_SHUTDOWN_BOTH);
+    (void)shutdown(ws->socket_fd, SHUT_RDWR);
   }
   while (server->handler_count > 0) {
     pthread_cond_wait(&server->handlers_gone, &server->mutex);
@@ -486,7 +439,11 @@ int64_t websocket_stop_server(int64_t server_id) {
   if (!server) {
     return 0;
   }
+  // Wait out a listen or broadcast still holding the record, then read the
+  // state it left (OF-22, #559).
+  pthread_mutex_lock(&server->mutex);
   atomic_store(&server->is_listening, false);
+  pthread_mutex_unlock(&server->mutex);
   // SHUT DOWN before closing, or the join below never returns. A `close()`
   // does NOT interrupt a thread already blocked in `accept()` on Linux — the
   // descriptor goes away and the thread stays parked on it forever. macOS
@@ -496,11 +453,15 @@ int64_t websocket_stop_server(int64_t server_id) {
   // and `is_listening` is already false above, so the loop ends rather than
   // spinning on the error.
   if (server->socket_fd >= 0) {
-    (void)shutdown(server->socket_fd, WS_SHUTDOWN_BOTH);
-    close(server->socket_fd);
+    (void)shutdown(server->socket_fd, SHUT_RDWR);
   }
   if (server->thread_started) {
     pthread_join(server->server_thread, NULL);
+  }
+  // Closed only after the join, so the accept thread never polls a number
+  // that another socket has reused.
+  if (server->socket_fd >= 0) {
+    close(server->socket_fd);
   }
   end_connections(server);
   free(server->address);

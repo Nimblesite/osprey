@@ -61,7 +61,8 @@ static void capacity_is_limited_to_the_live_exact_input_object(void) {
 void hunt_mock_parse_tests(void) {
   capacity_is_limited_to_the_live_exact_input_object();
   every_byte_matches_the_host_parser();
-  check_parse("", 0);
+  hunt_check(queued_line("", 0) == NULL, "empty EOF stdin returns NULL (None)");
+  check_parse("\n", 1);
   check_parse("-9223372036854775809", 20);
   check_parse("9223372036854775808", 19);
   check_parse("18446744073709551616", 20);

@@ -42,6 +42,6 @@ target/release/osprey docs/book/examples/chapter-10/native/http-title.osp --run
 
 The output matches `native/http-title.expectedoutput`: `Success(Build a small Osprey CLI)`. Stop the fixture server with Ctrl-C afterwards. If port 18872 is occupied, stop your own fixture server or choose another port in both commands and the source; do not stop an unrelated process.
 
-The adapter has been exercised against a loopback server returning HTTP 200 and HTTP 404, and with no listener. A 404 becomes `Error(HTTP 404)`. A connection failure remains an `Error`; the runtime may provide a generic message. The adapter frees each successfully acquired response handle and closes the client after either request outcome. Its cleanup-error policy reports a cleanup failure if cleanup itself fails.
+The adapter has been exercised against a loopback server returning HTTP 200 and HTTP 404, and with no listener. A 404 becomes `Error(HTTP 404)`. A connection failure remains a `Error`; the runtime may provide a generic message. The adapter frees each successfully acquired response handle and closes the client after either request outcome. Its cleanup-error policy reports a cleanup failure if cleanup itself fails.
 
 Native HTTP builtins are unavailable on WebAssembly and mobile C ABI targets. Mobile applications send commands to their native host and receive completion events. File availability on WebAssembly depends on the WASI host's permissions.

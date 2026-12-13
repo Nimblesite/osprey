@@ -1,0 +1,15 @@
+// Live 0.39.1 soundness bug found by OspreyPi6 (`osprey-types/src/handler_scope.rs:123-126`): a
+// capability keyed by source site let `make()` return two instances with one static type, so a
+// handler for the first discharged a perform on the second and crashed with `unhandled effect`.
+// Draft 7 Rule 5 makes capabilities second-class: `make` cannot return the one it binds.
+// [PROBE-EXPECT] reject: The capability `h` escapes the `handle` that binds it
+effect Fail {
+    die: fn(string) -> int
+}
+
+fn make() = {
+    handle Fail as h { die m => 1 }
+    h
+}
+
+fn main() = print("${make()}")

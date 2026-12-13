@@ -1,11 +1,13 @@
 /- [IR-LEAN-ARC] [GC-ARC-PERCEUS] The Perceus ARC runtime, proved of the code
    that runs. `EmittedArc` is generated on every run by `scripts/proof/arc-ir-lean.sh`
    from `src/toolchain/compiler/runtime/memory_arc.c` as clang compiles it
-   (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`), so each statement is about
+   (`osp_retain`, `osp_retain_body`, `osp_mem_sole_owner`, `tracked_drop`, `arc_drop_hdr`,
+   `osp_mem_set_layout`), so each statement is about
    those exact LLVM instructions.
 
    State layout:
-   - Block 0 (24 bytes): runtime probe `{ lockDepth : i64 @ 0, reclaimed : i64 @ 8, wlPushed : i64 @ 16 }`.
+   - Block 0 (32 bytes): runtime probe `{ lockDepth : i64 @ 0, reclaimed : i64 @ 8, wlPushed : i64 @ 16,
+     nulMarked : i64 @ 24 }`.
    - Block 1 (16 bytes): `OspArcHdr { meta : i64 @ 0, rc : i32 @ 8, size : u32 @ 12 }`.
 
    The helper dispatch (`runtimeCall`) models the internal helpers:
@@ -14,6 +16,7 @@
    - `arc_lookup_body(p)`: returns `.ptr 1 0` when `p` is the managed body `.ptr 1 0`, else null (`.int 0`).
    - `arc_release_zero_locked(p)`: faults unless `lockDepth = 1` and `p = .ptr 1 0`, sets `reclaimed = 1`.
    - `arc_wl_push(p)`: faults unless `p = .ptr 1 0`, sets `wlPushed = 1`.
+   - `osp_mark_nul_string()`: sets `nulMarked = 1` (a string layout may hold an embedded NUL).
 
    Every theorem proves BOTH the exact header/reclaim transition AND lock balance (`lockDepth = 0`),
    and refines directly to `ArcLifetime.step` and `ArcLifetime.reclaims`. -/
@@ -71,13 +74,16 @@ def runtimeCall : CallFn := fun index args =>
       writeProbe 16 1
       pure (.int 0)
     | _ => fault .badArguments
+  else if index = EmittedArc.«osp_mark_nul_string» then do
+    writeProbe 24 1
+    pure (.int 0)
   else fault .noFunction
 
 /-- Initial heap: probe block (block 0) + a managed block (block 1): its
     `OspArcHdr` with refcount `rc` in bytes 0-15 and its 16-byte body after it,
     so the body address is `.ptr 1 16`. -/
 def arcState (rc : Int) : St :=
-  let s0 := St.empty.allocated true 24 0 [(0, .int 0), (8, .int 0), (16, .int 0)] .raw
+  let s0 := St.empty.allocated true 32 0 [(0, .int 0), (8, .int 0), (16, .int 0), (24, .int 0)] .raw
   s0.allocated true 32 0 [(0, .int 0), (8, .int rc), (12, .int 16)] .raw
 
 /-- Run compiled function `index` of `EmittedArc` on `args`. -/
@@ -100,6 +106,45 @@ def seen (ran : Except Fault (Val × St)) : Except Fault Seen :=
     | some probe, some hdr =>
       ⟨probe.cells.lookup 0, probe.cells.lookup 8, probe.cells.lookup 16, hdr.cells.lookup 8⟩
     | _, _ => ⟨none, none, none, none⟩
+
+/-! ### `osp_mem_set_layout` -/
+
+/-- Observable post-state of a layout write: lock depth, the NUL-string mark
+    and the header's `meta` word. -/
+def seenLayout (ran : Except Fault (Val × St)) : Except Fault (Option Val × Option Val × Option Val) :=
+  ran.map fun (_, s) =>
+    match s.mem[0]?, s.mem[1]? with
+    | some probe, some hdr => (probe.cells.lookup 0, probe.cells.lookup 24, hdr.cells.lookup 0)
+    | _, _ => (none, none, none)
+
+/-- `osp_mem_set_layout(NULL, m)` touches neither the lock nor any header. -/
+theorem set_layout_null (m : Int) :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.int 0, .int m] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 0)) := by kernel_rfl
+
+/-- A foreign pointer takes and releases the lock and writes no header. -/
+theorem set_layout_foreign (m : Int) :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.int 4096, .int m] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 0)) := by kernel_rfl
+
+/-- A managed body gets the new `meta`, lock-balanced, with no NUL mark for a
+    non-string kind. -/
+theorem set_layout_managed :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 3] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 3)) := by kernel_rfl
+
+/-- A string layout (kind 7) is marked as possibly holding an embedded NUL. -/
+theorem set_layout_string :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 7] (arcState 1))
+      = .ok (some (.int 0), some (.int 1), some (.int 7)) := by kernel_rfl
+
+/-- A kind one off a string (6, 8) is not marked. -/
+theorem set_layout_near_string :
+    seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 6] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 6))
+    ∧ seenLayout (run EmittedArc.«osp_mem_set_layout» [.ptr 1 0, .int 8] (arcState 1))
+      = .ok (some (.int 0), some (.int 0), some (.int 8)) := by
+  constructor <;> kernel_rfl
 
 /-! ### `osp_retain` -/
 
@@ -138,10 +183,12 @@ theorem retain_near_max :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState 2147483646))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 2147483647)⟩ := by kernel_rfl
 
-/-- `osp_retain` on ANY immortal block (`rc < 0`, i.e. `Int.negSucc k`) leaves `rc` unchanged. -/
-theorem retain_immortal_any (k : Nat) :
+/-- `osp_retain` on ANY negative `i32` immortal block (`rc ∈ [-2^31, -1]`) leaves `rc` unchanged. -/
+theorem retain_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-! ### `osp_retain_body`: the dup of a block the caller allocated, with no
     registry probe. The body is the address 16 bytes past its header. -/
@@ -156,10 +203,12 @@ theorem retain_body_parked :
     seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState 0))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
-/-- ANY immortal block (`rc < 0`) keeps its count. -/
-theorem retain_body_immortal_any (k : Nat) :
+/-- ANY negative `i32` immortal block (`rc ∈ [-2^31, -1]`) keeps its count. -/
+theorem retain_body_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«osp_retain_body» [.ptr 1 16] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- At `INT32_MAX` the count saturates to immortal: no signed overflow. -/
 theorem retain_body_saturates :
@@ -194,9 +243,11 @@ theorem sole_owner_shared : soleOwner 2 0 = .ok (.int 0, some (.int 0)) := by ke
 /-- A parked block is nobody's. -/
 theorem sole_owner_parked : soleOwner 0 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
 
-/-- NO immortal block is ever written in place. -/
-theorem sole_owner_immortal_any (k : Nat) :
-    soleOwner (Int.negSucc k) 0 = .ok (.int 0, some (.int 0)) := by kernel_rfl
+/-- NO negative `i32` immortal block is ever written in place. -/
+theorem sole_owner_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
+    soleOwner (Int.negSucc k) 0 = .ok (.int 0, some (.int 0)) := by
+  conv => lhs; unfold soleOwner; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- A block of another layout (a lent view's header) is refused even with one owner. -/
 theorem sole_owner_other_layout : soleOwner 1 513 = .ok (.int 0, some (.int 0)) := by kernel_rfl
@@ -229,10 +280,12 @@ theorem drop_last :
     seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState 1))
       = .ok ⟨some (.int 0), some (.int 1), some (.int 0), some (.int 0)⟩ := by kernel_rfl
 
-/-- `tracked_drop` on ANY immortal block (`rc < 0`, i.e. `Int.negSucc k`) leaves `rc` unchanged and never reclaims. -/
-theorem drop_immortal_any (k : Nat) :
+/-- `tracked_drop` on ANY negative `i32` immortal block (`rc ∈ [-2^31, -1]`) leaves `rc` unchanged and never reclaims. -/
+theorem drop_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- `tracked_drop` on `rc = 2` decrements to `1` without reclaiming. -/
 theorem drop_two :
@@ -266,10 +319,12 @@ theorem drop_hdr_last :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState 1))
       = .ok ⟨some (.int 0), some (.int 0), some (.int 1), some (.int 0)⟩ := by kernel_rfl
 
-/-- `arc_drop_hdr` on ANY immortal child (`rc < 0`) leaves `rc` unchanged and does NOT push. -/
-theorem drop_hdr_immortal_any (k : Nat) :
+/-- `arc_drop_hdr` on ANY negative `i32` immortal child (`rc ∈ [-2^31, -1]`) leaves `rc` unchanged and does NOT push. -/
+theorem drop_hdr_immortal_any (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     seen (run EmittedArc.«arc_drop_hdr» [.ptr 1 0, .ptr 1 0] (arcState (Int.negSucc k)))
-      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by kernel_rfl
+      = .ok ⟨some (.int 0), some (.int 0), some (.int 0), some (.int (Int.negSucc k))⟩ := by
+  conv => lhs; unfold seen; arg 2; whnf
+  rw [asSigned_32_negSucc k hk]; kernel_rfl
 
 /-- `arc_drop_hdr` on a shared child (`rc = 2`) decrements to `1` and does NOT push. -/
 theorem drop_hdr_two :
@@ -297,11 +352,11 @@ theorem retain_saturates_is_step :
   rw [retain_saturates]
   rfl
 
-/-- Compiled `osp_retain` on any immortal object refines `ArcLifetime.step .immortal .retain`. -/
-theorem retain_immortal_is_step (k : Nat) :
+/-- Compiled `osp_retain` on any negative `i32` immortal object refines `ArcLifetime.step .immortal .retain`. -/
+theorem retain_immortal_is_step (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     (seen (run EmittedArc.«osp_retain» [.ptr 1 0] (arcState (Int.negSucc k)))).map model
       = .ok (some (step .immortal .retain, reclaims .immortal .retain)) := by
-  rw [retain_immortal_any]
+  rw [retain_immortal_any k hk]
   rfl
 
 /-- Compiled `tracked_drop` on the last owner refines `ArcLifetime.step (.live 0) .release`. -/
@@ -325,11 +380,11 @@ theorem drop_parked_is_step :
   rw [drop_parked]
   rfl
 
-/-- Compiled `tracked_drop` on any immortal block refines `ArcLifetime.step .immortal .release`. -/
-theorem drop_immortal_is_step (k : Nat) :
+/-- Compiled `tracked_drop` on any negative `i32` immortal block refines `ArcLifetime.step .immortal .release`. -/
+theorem drop_immortal_is_step (k : Nat) (hk : Nat.ble k 2147483647 = true) :
     (seen (run EmittedArc.«tracked_drop» [.ptr 1 0] (arcState (Int.negSucc k)))).map model
       = .ok (some (step .immortal .release, reclaims .immortal .release)) := by
-  rw [drop_immortal_any]
+  rw [drop_immortal_any k hk]
   rfl
 
 end EmittedArcRuntime

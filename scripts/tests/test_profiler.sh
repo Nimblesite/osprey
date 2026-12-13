@@ -30,9 +30,12 @@ fn fib(n) = match n {
     1 => 1
     _ => add(fib(sub(n, 1)), fib(sub(n, 2)))
 }
-let worker = spawn fib(33)
+let worker = spawn(deadline: 30000) fib(33)
 let local = fib(35)
-print("${add(local, await(worker))}")
+match await(worker) {
+    Success { value } => print("${add(local, value)}")
+    Error { message: _ } => print("profiler worker exceeded its deadline")
+}
 EOF
 
 cd "$TMP"

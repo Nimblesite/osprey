@@ -1,10 +1,14 @@
 // osprey: flavor=ml
-// [GPU-KERNEL-FORM]: an unresolvable recursive return type fails closed.
+// [GPU-KERNEL-FORM] [ERR-DEADLINE]: an unresolvable recursive return type never terminates.
 spin i = spin (i - 1)
 
 main () =
-    handle Arith
-        overflow _ _ _ wrapped => wrapped
-    match gpuIota 3
-        Success value => gpuMap (value, \i => spin i)
-        Error message => Error(message = message)
+    handle GpuBackend
+        fail _ => 0
+    _ = try
+        match gpuIota 3
+            Success value =>
+                _ = gpuMap (value, \i => spin i)
+                0
+            Error _ => 0
+    0

@@ -1,7 +1,6 @@
-// Osprey-only: three questions MediatR cannot ask. Each installs ONE handler
-// around the unchanged pipeline, and that handler resumes the SAME captured
-// request more than once ([EXAMPLE-CLEANARCH-INV-MULTISHOT]). A `next()`
-// delegate runs once; a continuation runs as often as its handler resumes it.
+// Osprey-only: three questions MediatR cannot ask. Each runs the unchanged
+// pipeline once per case under a handler that answers that case, and undoes
+// every case's writes and events before the next ([EXAMPLE-CLEANARCH-INV-ONESHOT]).
 
 namespace todo;
 
@@ -11,50 +10,32 @@ type TitleFix = Trimmed | CutShort
 
 /// What-if questions over the real pipeline.
 module TodoProbe {
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-AUTHZ]: who may run `request`? One answer
-    /// per principal in `principals()` order, from one sent request. Each
-    /// branch's writes and events are undone before the next ([MULTI-REPLAY]).
-    export fn whoMayRun(request) = {
+    /// Who may run `request`? One answer per principal in `principals()` order.
+    export fn whoMayRun(request) = eachCase(principals(), fn(principal) => {
         handle Auth {
-            who => {
-                let base = perform Store.dump()
-                let mark = perform Events.mark()
-                listConcat(undone(base, mark, resume(anonymous())), listConcat(
-                    undone(base, mark, resume(member())),
-                    undone(base, mark, resume(administrator()))))
-            }
+            who => principal
         }
         dryRun(request)
-    }
+    })
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-VALIDATE]: which fix makes `request`
-    /// valid? One answer per fix in `fixes()` order. Validation still
-    /// collects every failure in each branch.
-    export fn whichFixesWork(request) = {
+    /// Which fix makes `request` valid? One answer per fix in `fixes()` order.
+    /// Validation still collects every failure in each case.
+    export fn whichFixesWork(request) = eachCase([fn(sent) => sent, fn(sent) => retitled(sent, Trimmed),
+        fn(sent) => retitled(sent, CutShort), recoloured], fn(fix) => {
         handle Rules {
-            candidate sent => {
-                let base = perform Store.dump()
-                let mark = perform Events.mark()
-                listConcat(undone(base, mark, resume(sent)), listConcat(
-                    undone(base, mark, resume(retitled(sent, Trimmed))),
-                    listConcat(
-                        undone(base, mark, resume(retitled(sent, CutShort))),
-                        undone(base, mark, resume(recoloured(sent))))))
-            }
+            candidate sent => fix(sent)
         }
         dryRun(request)
-    }
+    })
 
-    /// [EXAMPLE-CLEANARCH-MULTISHOT-PLAN]: one pagination query, answered for
-    /// every page shape in `shapes()` order.
-    export fn pagePlan(listId) = {
+    /// One pagination query, answered for every page shape in `shapes()` order.
+    export fn pagePlan(listId) = eachCase([fn(asked) => shaped(asked, 1, 5), fn(asked) => shaped(asked, 2, 5),
+        fn(asked) => shaped(asked, 1, 10), fn(asked) => shaped(asked, 1, 50)], fn(shape) => {
         handle Paging {
-            window asked => listConcat(resume(shaped(asked, 1, 5)), listConcat(
-                resume(shaped(asked, 2, 5)),
-                listConcat(resume(shaped(asked, 1, 10)), resume(shaped(asked, 1, 50)))))
+            window asked => shape(asked)
         }
         dryRun(ItemsWithPagination { query: shaped(ItemQuery { listId: listId, pageNumber: 1, pageSize: 10 }, 1, 10) })
-    }
+    })
 
     /// The principals `whoMayRun` answers for, in order.
     export fn principals() = [anonymous(), member(), administrator()]
@@ -65,9 +46,14 @@ module TodoProbe {
     /// The page shapes `pagePlan` reads, in order.
     export fn shapes() = ["page 1 of 5", "page 2 of 5", "page 1 of 10", "page 1 of 50"]
 
-    /// The pipeline for one branch. Logging is handled here, inside the
-    /// replayed region, and discarded: the compiler rejects a multi-shot
-    /// region whose replay could log twice ([MULTI-REPLAY-CHECK]).
+    /// Every case's answers in order, each case run from the same rows and events.
+    fn eachCase(cases, run) = {
+        let base = perform Store.dump()
+        let mark = perform Events.mark()
+        foldList(cases, [], fn(answers, case) => listConcat(answers, undone(base, mark, run(case))))
+    }
+
+    /// The pipeline for one case, its log discarded.
     fn dryRun(request) = {
         handle Log {
             info _line => {}
@@ -77,7 +63,7 @@ module TodoProbe {
         [TodoDispatch::dispatch(request)]
     }
 
-    /// A branch's answers, once its writes and events are rolled back.
+    /// A case's answers, once its writes and events are rolled back.
     fn undone(base, mark, answers) = {
         perform Store.load(base)
         perform Events.rewind(mark)

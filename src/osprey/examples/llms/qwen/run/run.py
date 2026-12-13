@@ -83,7 +83,7 @@ def nth_count(found, i):
     match listGet(found, i):
         case Success(value=word):
             return count_of(word)
-        case Error():
+        case Error:
             return Error(message="ids: index out of bounds")
 
 
@@ -135,9 +135,16 @@ def loaded(model, j):
     return probed(model, j.prompt, j.probe) if len(j.probe) > 0 else generated(model, j.prompt, j.count)
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def run():
-    with Qwen3_5Device.wrapping:
-        return andThen(job(input(), input(), input()), lambda j: answered(j))
+    return Qwen3_5Device.guarded(lambda: andThen(job(read_line(), read_line(), read_line()), lambda j: answered(j)))
 
 
 def main():

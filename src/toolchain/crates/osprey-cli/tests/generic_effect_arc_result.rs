@@ -90,7 +90,7 @@ fn choose(fresh, old) = match fresh {
 }
 fn nested(fresh, old) = match fresh { true => match fresh { true => old false => choose(true, old) } false => choose(false, old) }
 fn wrappedChoice(fresh, old) = match fresh { true => Success { value: choose(true, Node { text: "unused" }) } false => old }
-fn resultText(result) = match result { Success { value } => value.text Error { message } => message }
+fn resultText(result) = match result { Success { value } => value.text Error { message: message } => message }
 type Viewed = { text: string }
 fn erasedChoice(fresh, old: any) = match fresh { true => Viewed { text: "fresh:${42}" } false => old }
 fn erasedText(value: any) = match value { { text } => text _ => "unexpected erased shape" }
@@ -169,7 +169,7 @@ module Names {
 
     fn split(body) = match indexOf(body, "/") {
         Success { value } => Success { value: Key { scope: take(body, value), name: drop(body, satAdd(value, 1)) } }
-        Error => Error { message: "name.missing-slash" }
+        Error { message: _ } => Error { message: "name.missing-slash" }
     }
 
     export fn parse(text) = match startsWith(text, "@") {
@@ -219,22 +219,22 @@ module Manifest {
 
     fn after(text, marker) = match indexOf(text, marker) {
         Success { value } => Success { value: drop(text, satAdd(value, byteLength(marker))) }
-        Error => Error { message: "manifest.package.missing" }
+        Error { message: _ } => Error { message: "manifest.package.missing" }
     }
 
     fn quoted(text) = match indexOf(text, "\"") {
         Success { value } => take(text, value)
-        Error => text
+        Error { message: _ } => text
     }
 
     fn withKey(text) = match Names::parse(quoted(text)) {
         Success { value } => Accepted { manifest: Model::Manifest { publication: Maybe::some(Model::Publication { package: value }) } }
-        Error { message } => Rejected { problem: Problem { code: message } }
+        Error { message: message } => Rejected { problem: Problem { code: message } }
     }
 
     export fn parse(text) = match after(text, "[package]\nname = \"") {
         Success { value } => withKey(value)
-        Error { message } => Rejected { problem: Problem { code: message } }
+        Error { message: message } => Rejected { problem: Problem { code: message } }
     }
 
     export fn accepted(verdict) = match verdict {
@@ -256,7 +256,7 @@ fn publicationKey(m) = Maybe::fold(m.publication, "none", fn(p) => Names::displa
 
 fn identityOf(text) = match Manifest::accepted(Manifest::parse(text)) {
     Success { value } => publicationKey(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 
 fn main() = {

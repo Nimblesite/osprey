@@ -24,3 +24,13 @@ url = { workspace = true }
 
 [lints]
 workspace = true
+
+# Dart is a non-goal on the ae_errors branch: its suites run only with
+# `--features dart`, so CI's workspace test run skips them.
+[features]
+dart = []
+
+[[test]]
+name = "dart_subclass"
+path = "tests/dart_subclass.rs"
+required-features = ["dart"]

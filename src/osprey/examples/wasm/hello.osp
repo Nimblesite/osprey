@@ -112,4 +112,4 @@ wasm width fixes
   length = ${length(who)}
   2 * 1500000000 = ${big}"
 }
-printExact(report)
+print(try report() ?: "arithmetic fault")

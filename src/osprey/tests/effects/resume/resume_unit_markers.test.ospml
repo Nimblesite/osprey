@@ -47,4 +47,4 @@ resumeUnitMarkersCase () =
         beforeLabels != afterLabels
     ]
 
-test "Unit operations resume and unwind in LIFO order" (exactly resumeUnitMarkersCase)
+testTrying ("Unit operations resume and unwind in LIFO order", resumeUnitMarkersCase)

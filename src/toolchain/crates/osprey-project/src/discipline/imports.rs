@@ -203,12 +203,17 @@ impl Exports {
         let types = well_typed(source, &assembled)?;
         for (namespace, module, exports) in exported_functions(source) {
             let key = format!("{namespace}::{module}");
-            let items = exports
+            let (items, left_out): (Vec<_>, Vec<_>) = exports
                 .iter()
                 .filter_map(|name| item(&assembled, &types, &namespace, &module, name))
-                .collect::<Vec<_>>();
-            let signature = format!("signature {module}\n{}", items.join(""));
-            self.insert(key, HM, signature, omitted_of(source, &module));
+                .partition(Result::is_ok);
+            let signature = format!(
+                "signature {module}\n{}",
+                items.into_iter().flatten().collect::<String>()
+            );
+            let mut omitted = omitted_of(source, &module);
+            omitted.extend(left_out.into_iter().filter_map(Result::err));
+            self.insert(key, HM, signature, omitted);
         }
         Ok(())
     }
@@ -278,14 +283,16 @@ fn assemble_for(
 
 /// One `    name : type` line for an exported function, from the inferred
 /// types; `None` for an export that is not a function (a type or a value),
-/// which the first version of the seam leaves out of the signature.
+/// which the first version of the seam leaves out of the signature. A function
+/// whose type holds a structural record has no ML spelling, so it is left out
+/// too, as `Err("function name")` for the omitted list.
 fn item(
     assembled: &crate::AssembledProject,
     types: &osprey_types::ProgramTypes,
     namespace: &str,
     module: &str,
     name: &str,
-) -> Option<String> {
+) -> Option<Result<String, String>> {
     let source_name = format!("{namespace}::{module}::{name}");
     if !assembled.public_api.contains_key(&source_name) {
         return None;
@@ -294,13 +301,28 @@ fn item(
     let (params, ret) = types.functions.get(&mangled)?;
     let mut params = params.clone();
     let mut ret = ret.clone();
+    if params.iter().chain(std::iter::once(&ret)).any(holds_record) {
+        return Some(Err(format!("function {name}")));
+    }
     let count = renumber(&mut params, &mut ret);
     let binders = type_binders(count);
     let params = params.iter().map(ToString::to_string).collect::<Vec<_>>();
-    Some(format!(
+    Some(Ok(format!(
         "    {name}{binders} : ({}) -> {ret}\n",
         params.join(", ")
-    ))
+    )))
+}
+
+/// Whether `ty` mentions a structural record, which ML cannot spell.
+fn holds_record(ty: &osprey_types::Type) -> bool {
+    match ty {
+        osprey_types::Type::Record { .. } => true,
+        osprey_types::Type::Con { args, .. } => args.iter().any(holds_record),
+        osprey_types::Type::Fun { params, ret } => {
+            params.iter().any(holds_record) || holds_record(ret)
+        }
+        osprey_types::Type::Var(_) | osprey_types::Type::Union { .. } => false,
+    }
 }
 
 /// `<t0, t1>` for the `count` type variables of a polymorphic export, so the
@@ -345,12 +367,8 @@ fn rename_vars(
             }
             rename_vars(ret, names);
         }
-        osprey_types::Type::Record { fields, .. } => {
-            for field in fields.iter_mut().map(|(_, field)| field) {
-                rename_vars(field, names);
-            }
-        }
-        osprey_types::Type::Union { .. } => {}
+        // A record never reaches renumbering: `item` leaves its function out.
+        osprey_types::Type::Record { .. } | osprey_types::Type::Union { .. } => {}
     }
 }
 

@@ -19,7 +19,7 @@ mlir_bin=${MLIR_BIN:-$(dirname "$(command -v mlir-translate || echo /opt/homebre
 mkdir -p "$out/emitted" "$out/mutations"
 "$1" "$root/src/osprey/examples/proof/ir_lean" --compile --quiet --no-warnings -o "$out/ir_lean"
 "$cc" -S -emit-llvm -O2 -fno-inline -std=c11 -D_GNU_SOURCE -I "$runtime" "$runtime/memory_arc.c" -o "$out/runtime.ll"
-"$mlir_bin/llvm-extract" -S --func=osp_retain --func=osp_retain_body --func=osp_mem_sole_owner --func=tracked_drop --func=arc_drop_hdr "$out/runtime.ll" \
+"$mlir_bin/llvm-extract" -S --func=osp_retain --func=osp_retain_body --func=osp_mem_sole_owner --func=tracked_drop --func=arc_drop_hdr --func=osp_mem_set_layout "$out/runtime.ll" \
   | sed -E 's/, !tbaa ![0-9]+//' > "$out/emitted.ll"
 cd "$tools"
 lake build LlvmSubset ArcLifetime lean4export
@@ -41,7 +41,7 @@ translate() {
 prove_module() { LEAN_PATH="$1:$lean_path" lean -DwarningAsError=true -o "$1/EmittedArcRuntime.olean" EmittedArcRuntime.lean; }
 
 translate "$out/emitted.ll" "$out/emitted"
-grep -m1 'Translated 5 of 5' "$out/emitted/EmittedArc.lean"
+grep -m1 'Translated 6 of 6' "$out/emitted/EmittedArc.lean"
 prove_module "$out/emitted"
 
 export_and_replay() {
@@ -69,7 +69,8 @@ for name in retain_null retain_foreign retain_parked retain_immortal retain_immo
             drop_hdr_null drop_hdr_parked drop_hdr_immortal drop_hdr_immortal_any \
             drop_hdr_last drop_hdr_two \
             retain_one_is_step retain_saturates_is_step retain_immortal_is_step \
-            drop_last_is_step drop_two_is_step drop_parked_is_step drop_immortal_is_step; do
+            drop_last_is_step drop_two_is_step drop_parked_is_step drop_immortal_is_step \
+            set_layout_null set_layout_foreign set_layout_managed set_layout_string set_layout_near_string; do
   spawn export_and_replay EmittedArcRuntime "$name" "none"
 done
 await_all
@@ -104,4 +105,8 @@ reject leak-drop 's/add nsw i32 (%[0-9]+), -1/add nsw i32 \1, 1/' drop_last drop
 # 4. Saturation bug (wrapping at INT32_MAX instead of immortalizing to -1).
 reject no-saturation 's/select i1 (%[0-9]+), i32 -1, i32 (%[0-9]+)/select i1 \1, i32 \2, i32 -1/' retain_saturates retain_one
 # 5. Missing unlock (calling heap_lock instead of heap_unlock on exit).
-reject missing-unlock 's/call fastcc void @heap_unlock\(\)/call fastcc void @heap_lock()/' retain_one drop_last
+reject missing-unlock 's/call fastcc void @heap_unlock\(\)/call fastcc void @heap_lock()/' retain_one drop_last set_layout_managed
+# 6. Wrong layout kind (marking every non-string layout and no string one).
+reject wrong-kind 's/icmp eq i64 (%[0-9]+), 7$/icmp ne i64 \1, 7/' set_layout_managed set_layout_string
+# 7. Dropped layout write (the header keeps its old `meta`).
+reject dropped-layout 's/store i64 %1, ptr %6, align 8/store i64 0, ptr %6, align 8/' set_layout_managed set_layout_string

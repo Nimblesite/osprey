@@ -18,15 +18,15 @@ effect Store {
 
 fn load() = match perform Store.read() {
     Success { value } => decodeTitle(value)
-    Error { message } => Error { message: message }
+    Error { message: error } => Error { message: error }
 }
 ```
 
 `Store.read` asks for text. `Store.write` supplies text and, on success, receives a byte count. Neither operation takes a path. This application has one title to store, so the handler can own its location. The core does not need permission to select arbitrary files.
 
-The declared result has two routes. `Success` carries the requested value. `Error` carries information about a failure. The built-in file operations use the error type spelled `Error`, so this contract matches them directly. In a pattern such as `Error { message }`, `message` is the explanation that the program can retain or display.
+The declared result has two routes. `Success` carries the requested value. `Error` carries information about a failure. The built-in file operations return `Result<T, string>`, whose failure case is spelled `Error { message: error }`, so this contract matches them directly. In a pattern such as `Error { message: error }`, `error` is the explanation that the program can retain or display.
 
-The effect and the result answer different questions. The effect asks, “Which implementation should perform this operation here?” The result asks, “Did that implementation succeed?” Installing a handler does not make the disk reliable. Returning an `Error` does not leave the effect unhandled: the handler answered the operation with a valid failure value.
+The effect and the result answer different questions. The effect asks, “Which implementation should perform this operation here?” The result asks, “Did that implementation succeed?” Installing a handler does not make the disk reliable. Returning a `Error` does not leave the effect unhandled: the handler answered the operation with a valid failure value.
 
 Every operation in this chapter is a **value operation**. Its handler arm returns a value to the `perform` call. There is no `control` declaration and no `resume`. Expected file and request failures need ordinary branching over results.
 
@@ -67,7 +67,7 @@ The order is deliberate. A title file ending with a newline is convenient to edi
 
 The `Entry` record says that a title is a string. Its declaration alone does not prohibit an empty string. Our loading path establishes the additional rule by constructing its entry through `decodeTitle`. If another part of the program constructs an entry directly, that part must respect the same rule. Do not credit the type checker with validation that the program has not expressed.
 
-The supplied `preview` function matches `load`: it sends a successful entry to `summary`, or produces `Cannot load: ${message}`. That is the display boundary. The lower functions preserve a failure as data until there is a real decision about presenting it.
+The supplied `preview` function matches `load`: it sends a successful entry to `summary`, or produces `Cannot load: ${error}`. That is the display boundary. The lower functions preserve a failure as data until there is a real decision about presenting it.
 
 ## Change the handler to explore failure
 
@@ -114,7 +114,7 @@ An **adapter** translates one interface into another. The native storage handler
 fn saveAndLoad() =
     match perform Store.write("Build a small Osprey CLI") {
         Success { value } => "Saved ${value} bytes; ${preview()}"
-        Error { message } => "Cannot save: ${message}"
+        Error { message: error } => "Cannot save: ${error}"
     }
 
 fn nativeExample() = {
@@ -162,7 +162,7 @@ effect Web {
 
 fn download() = match perform Web.title() {
     Success { value } => "Received title: ${value}"
-    Error { message } => "Cannot download: ${message}"
+    Error { message: error } => "Cannot download: ${error}"
 }
 ```
 
@@ -251,6 +251,6 @@ The Flight Log can now cross a real boundary without concealing where work or fa
 ### Authoritative sources
 
 - Osprey [Effects and handlers](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0017-AlgebraicEffects.md): callable handlers, value operations, operation typing, and required handlers.
-- Osprey [Built-In Functions](https://github.com/Nimblesite/osprey/blob/main/docs/specs/runtime/0012-Built-InFunctions.md): `[BUILTIN-FILE]`, `[BUILTIN-FILE-ERRMSG]`, and string operations; [Error Handling](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0013-ErrorHandling.md): results and their preservation.
+- Osprey [Built-In Functions](https://github.com/Nimblesite/osprey/blob/main/docs/specs/runtime/0012-Built-InFunctions.md) for file and string operations and [Type System](https://github.com/Nimblesite/osprey/blob/main/docs/specs/language/0004-TypeSystem.md) for Result preservation.
 - Osprey [HTTP](https://github.com/Nimblesite/osprey/blob/main/docs/specs/runtime/0014-HTTP.md): integer status conventions and `[HTTP-RESPONSE-HANDLE]`; [WebAssembly Target](https://github.com/Nimblesite/osprey/blob/main/docs/specs/compiler/0022-WebAssemblyTarget.md): host-dependent file access and excluded networking APIs.
 - Executable evidence: this chapter's sources and goldens; the runtime corpus at `src/osprey/tests/regressions/basics/files/file_io_json_workflow.test.osp` and `src/osprey/tests/regressions/http/http_response_handle.test.osp`; the one Talon Bank app every host runs, in `src/osprey/examples/talon/app/`.

@@ -33,15 +33,35 @@ pub mod names {
     pub const FUNCTION: &str = "Function";
     /// The unit type, returned by expressions with no meaningful value.
     pub const UNIT: &str = "Unit";
+    /// The bottom type of expressions that cannot return a value.
+    pub const NEVER: &str = "never";
+    /// The `Option<value>` sum type ([ERR-RESULT]).
+    pub const OPTION: &str = "Option";
+    /// `Option`'s present-variant constructor (`Some { value }`).
+    pub const SOME: &str = "Some";
+    /// `Option`'s absent-variant constructor (`None`).
+    pub const NONE: &str = "None";
     /// The `Result<ok, err>` sum type.
     pub const RESULT: &str = "Result";
     /// `Result`'s ok-variant constructor (`Success { value }`).
     pub(crate) const SUCCESS: &str = "Success";
-    /// `Result`'s error-variant constructor (`Error { message }`).
+    /// `Result`'s error-variant constructor (`Error { message: error }`).
     pub const ERROR: &str = "Error";
     /// The record a failed list read holds: `{ index, length }`
     /// ([BUILTIN-LIST-GET]).
     pub const INDEX_OUT_OF_BOUNDS: &str = "IndexOutOfBounds";
+    /// Which arithmetic operation faulted (`Overflow | DivideByZero | RemainderByZero`)
+    /// ([ARITH-EFFECT-OPS]).
+    pub const ARITH_KIND: &str = "ArithKind";
+    /// The record a checked arithmetic or `try` failure holds: `{ kind: ArithKind }`
+    /// ([ARITH-EFFECT-OPS]).
+    pub const ARITH_FAULT: &str = "ArithFault";
+    /// The `Overflow` case of [`ARITH_KIND`] ([ARITH-EFFECT-OPS]).
+    pub const ARITH_OVERFLOW: &str = "Overflow";
+    /// The `DivideByZero` case of [`ARITH_KIND`] ([ARITH-EFFECT-OPS]).
+    pub const ARITH_DIVIDE_BY_ZERO: &str = "DivideByZero";
+    /// The `RemainderByZero` case of [`ARITH_KIND`] ([ARITH-EFFECT-OPS]).
+    pub const ARITH_REMAINDER_BY_ZERO: &str = "RemainderByZero";
     /// The `List<elem>` collection type.
     pub const LIST: &str = "List";
     /// The `Map<key, value>` collection type.
@@ -53,6 +73,11 @@ pub mod names {
     pub const ITERATOR: &str = "Iterator";
     /// The lightweight concurrent execution context type.
     pub const FIBER: &str = "Fiber";
+    /// The typed failure of a timed fiber ([ERR-DEADLINE]).
+    pub const DEADLINE_EXCEEDED: &str = "DeadlineExceeded";
+    /// The opaque authority `main(daemon: DaemonToken)` receives to start an
+    /// untimed worker with `spawnDaemon(token)` ([ERR-MODEL-GAPS-DAEMON]).
+    pub const DAEMON_TOKEN: &str = "DaemonToken";
     /// The inter-fiber message-passing channel type.
     pub const CHANNEL: &str = "Channel";
     /// The opaque foreign pointer type used for C interop.
@@ -60,6 +85,12 @@ pub mod names {
     /// The dense scalar buffer for GPU computation [GPU-BUFFER]
     /// (docs/specs/runtime/0034-GPUComputation.md).
     pub const GPU_BUFFER: &str = "GpuBuffer";
+    /// The GPU backend abort effect ([GPU-KERNEL-FAILURE]).
+    pub const GPU_BACKEND: &str = "GpuBackend";
+    /// The abort operation of [`GPU_BACKEND`] ([GPU-KERNEL-FAILURE]).
+    pub const GPU_BACKEND_FAIL: &str = "fail";
+    /// The typed failure record carried by [`GPU_BACKEND`] ([GPU-KERNEL-FAILURE]).
+    pub const GPU_BACKEND_FAULT: &str = "GpuBackendFault";
     /// A capability identity created by `instance E`: `Capability<E, #site>`
     /// ([EFFECTS-INSTANCE]).
     pub const CAPABILITY: &str = "Capability";
@@ -145,13 +176,24 @@ impl Type {
     pub(crate) fn prim(name: impl Into<String>) -> Type {
         Type::con(name, Vec::new())
     }
+
+    /// A worker running `value`, with a typed expiry result when timed.
+    #[must_use]
+    pub fn fiber(value: Type, timed: bool) -> Type {
+        let element = if timed {
+            Type::result(value, Type::prim(names::DEADLINE_EXCEEDED))
+        } else {
+            value
+        };
+        Type::con(names::FIBER, vec![element])
+    }
     prim_types! {
         /// The `int` primitive type.
         pub(crate) int = INT;
         /// The `float` primitive type.
         pub(crate) float = FLOAT;
         /// The `string` primitive type.
-        pub(crate) string = STRING;
+        pub string = STRING;
         /// The `bool` primitive type.
         pub(crate) bool = BOOL;
         /// The `Unit` primitive type.
@@ -188,6 +230,8 @@ impl Type {
     }
 
     applied_types! {
+        /// `Option<value>`.
+        pub option = OPTION(value);
         /// `Result<ok, err>`.
         pub(crate) result = RESULT(ok, err);
         /// `List<elem>`.
@@ -337,7 +381,9 @@ pub(crate) fn vars_of(ty: &Type) -> Vec<VarId> {
 }
 
 /// Canonical effect identity shared by inference and field contracts.
-pub(crate) fn effect_instance_key(ty: &Type, nullary_record: &impl Fn(&str) -> bool) -> String {
+/// Canonical effect-instantiation type key shared between the effect-row proof
+/// and runtime codegen ([EFFECTS-GENERIC-INSTANTIATION], [EFFECTS-GENERIC-RUNTIME]).
+pub fn effect_instance_key(ty: &Type, nullary_record: &impl Fn(&str) -> bool) -> String {
     let keys = |types: &[Type]| {
         types
             .iter()

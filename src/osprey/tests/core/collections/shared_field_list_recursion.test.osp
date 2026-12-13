@@ -50,13 +50,13 @@ fn foundAt(first, rest, wanted) = match first.name == wanted {
 /// The `ty` of the element named `wanted`, or `-1`.
 fn tyOf(context, wanted) = match found(context, wanted) {
     Success { value } => value.ty
-    Error { _message } => -1
+    Error { message: _ } => -1
 }
 
 /// The `name` read back off the found element, or the error message.
 fn nameOf(context, wanted) = match found(context, wanted) {
     Success { value } => value.name
-    Error { message } => message
+    Error { message: message } => message
 }
 
 /// No binders, typed so the walks below see a `List<Binder>`.

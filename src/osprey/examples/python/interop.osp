@@ -3,11 +3,9 @@
 extern fn osprey_python_call(moduleName: string, name: string, args: string) -> string
 extern fn osprey_python_object(operation: string, objectId: int, name: string, args: string) -> string
 
-effect Python { call: fn(string, string, string) -> Result<string, string> }
-
 fn decodedValue(doc) = match jsonGet(doc, "ok") {
     Success { value } => Success { value: value }
-    Error => Error { message: jsonGet(doc, "error.message") ?: "invalid Python reply" }
+    Error { message: _ } => Error { message: jsonGet(doc, "error.message") ?: "invalid Python reply" }
 }
 
 fn decode(reply) = match jsonParse(reply) {
@@ -16,25 +14,26 @@ fn decode(reply) = match jsonParse(reply) {
         let released = jsonFree(value)
         match released {
             Success(_value) => result
-            Error => Error { message: "could not release Python reply document" }
+            Error { message: _ } => Error { message: "could not release Python reply document" }
         }
     }
-    Error => Error { message: "invalid Python reply JSON" }
+    Error { message: _ } => Error { message: "invalid Python reply JSON" }
 }
 
-let live = handler Python { call moduleName name args => decode(osprey_python_call(moduleName, name, args)) }
-let fake = handler Python { call _ _ _ => Success { value: "test answer" } }
+// The capability is a function: Python may block, so the live call stays out of handler arms ([ERR-DEADLINE]).
+fn live(moduleName, name, args) = decode(osprey_python_call(moduleName, name, args))
+fn fake(_moduleName, _name, _args) = Success { value: "test answer" }
 
-fn squareRoot(value: float) = perform Python.call("math", "sqrt", "[${toString(value)}]")
+fn squareRoot(call, value: float) = call("math", "sqrt", "[${toString(value)}]")
 
 fn answerText(computed) = match computed {
     Success { value } => value
-    Error { message } => "error: ${message}"
+    Error { message: message } => "error: ${message}"
 }
 
-fn squareRootText(value) = answerText(live(fn() => squareRoot(value)))
+fn squareRootText(value) = answerText(squareRoot(live, value))
 
-fn mockedSquareRoot() = answerText(fake(fn() => squareRoot(81.0)))
+fn mockedSquareRoot() = answerText(squareRoot(fake, 81.0))
 
 // Returns a result-object handle envelope; the tensor payload stays in Python.
 fn scaleTensor(objectId) = osprey_python_object("call", objectId, "mul", "{\"args\":[{\"value\":2.0}]}")

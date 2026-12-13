@@ -21,6 +21,26 @@ void fiber_release(Fiber *fiber);
 extern const size_t fiber_record_bytes;
 
 void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_managed);
+void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed,
+                            int64_t budget_ms, int64_t (*deadline_failure)(void));
+int64_t fiber_deadline_reached(void);
+int64_t fiber_deadline_remaining_ms(void);
+int64_t fiber_deadline_expired(void);
+uint8_t *osp_fiber_poll_armed_ptr(void);
+int64_t fiber_commit_result(void);
+int fiber_run_with_deadline(int64_t budget_ms, int64_t (*fn)(void *), void *env,
+                            int64_t *out_result);
+
+// [ERR-MODEL-GAPS-CLOCK] Nonpositive budgets have no time left at the first poll.
+static inline int64_t fiber_cutoff_ms(int64_t now, int64_t budget) {
+  if (now < 0 || budget <= 0) return now;
+  return now > INT64_MAX - budget ? INT64_MAX : now + budget;
+}
+
+static inline int64_t fiber_ms_left(int64_t now, int64_t cutoff) {
+  return now < 0 || now >= cutoff ? 0 : cutoff - now;
+}
+
 int64_t fiber_await(void *handle);
 int64_t fiber_done(void *handle);
 int64_t fiber_id(void *handle);

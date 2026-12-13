@@ -43,7 +43,7 @@ fn printFailed(label, message) = print("${label} FAILED: ${message}\n")
 /// its message.
 fn printSuccessAs(printer, label, outcome) = match outcome {
     Success { value } => printer(label, value)
-    Error { message } => printFailed(label, message)
+    Error { message: message } => printFailed(label, message)
 }
 
 /// Prints the `Success` value of `outcome` bare, or FAILED with its message.
@@ -58,13 +58,13 @@ fn printUnexpected(label) = print("${label} unexpected\n")
 /// Prints that `outcome` succeeding was unexpected, or its rejection message.
 fn printRejection(label, outcome) = match outcome {
     Success => printUnexpected(label)
-    Error { message } => printValue(label, message)
+    Error { message: message } => printValue(label, message)
 }
 
 /// Prints that `outcome` succeeding was unexpected, or that it was rejected.
 fn printRejected(label, outcome) = match outcome {
     Success => printUnexpected(label)
-    Error => print("${label} rejected\n")
+    Error { message: _ } => print("${label} rejected\n")
 }
 
 /// Renders `label` and `outcome` with `whenOk` when `ok` holds and with
@@ -118,7 +118,7 @@ fn allHold(wanted) = match wanted {
 /// True when `outcome` is an `Error` whose message is exactly `wanted`.
 fn rejectsWith(outcome, wanted) = match outcome {
     Success => false
-    Error { message } => message == wanted
+    Error { message: message } => message == wanted
 }
 
 /// True when `outcome` is an `Error` carrying a non-empty message.
@@ -150,7 +150,7 @@ fn holeIsToString(v) = toString(v) == "${v}"
 /// ([BUILTIN-STRING-SPLIT]); a rejected split matches no count.
 fn splitPartsAre(text, sep, wanted) = match split(text, sep) {
     Success { value } => listLength(value) == wanted
-    Error => false
+    Error { message: _ } => false
 }
 
 /// `toUpperCase(s)` folds to `upper` and `toLowerCase(s)` folds to `lower`.
@@ -250,12 +250,12 @@ fn needlesHold(found, held, absent) = allHold(mapList(held, found)) && allHold(m
   // Round-trip: encode U+00E9 then decode byte 0 back to the same scalar.
   match fromCodePoint(233) {
     Success { value } => printOutcome("roundtrip", codePointAt(value, 0))
-    Error { message } => print("roundtrip FAILED: ${message}\n")
+    Error { message: message } => print("roundtrip FAILED: ${message}\n")
   }
 
   // ---- real error payloads reach the Error arm ([ERR-PAYLOAD]) ----
   printRejection("pi-msg", parseInt("oops"))
-exactArithmetic(fn() => printRejection("div-msg", divideResult(10, 0)))
+  printRejection("div-msg", divideResult(10, 0))
   printRejection("user-msg", failWith("custom boom"))
 
   print("=== Edge Cases Complete ===\n")
@@ -264,7 +264,7 @@ exactArithmetic(fn() => printRejection("div-msg", divideResult(10, 0)))
 fn stringEdgeCase() = {
     let roundTrip = match fromCodePoint(233) {
         Success { value } => (codePointAt(value, 0) ?: 0) == 233
-        Error => false
+        Error { message: _ } => false
     }
     let customPayload = rejectsWith(failWith("custom boom"), "custom boom")
 
@@ -320,7 +320,7 @@ fn stringEdgeCase() = {
     ])
 }
 
-test("string edge cases preserve values and error payloads", exactly(stringEdgeCase))
+testTrying("string edge cases preserve values and error payloads", stringEdgeCase)
 
 /// [STRING-INTERPOLATION] Rendering: "Integers, floats, and booleans use their
 /// normal scalar rendering"; [BUILTIN-TOSTRING] "Uses the same accepted types and
@@ -829,13 +829,11 @@ third"
 }
 
 // Registration order fixes the TAP order in the shared golden.
-exactTests([
-    { name: "interpolation renders every printable scalar", work: interpolationScalarCase },
-    { name: "a Result is never unwrapped at an interpolation hole", work: interpolationResultCase },
-    { name: "escape sequences resolve to their exact bytes", work: escapeSequenceCase },
-    { name: "search builtins scan every substring position", work: substringPositionCase },
-    { name: "ASCII case folding is total and round-trips", work: caseFoldingCase },
-    { name: "concatenation and length arithmetic hold", work: concatLengthCase },
-    { name: "interpolation composes expressions and preserves text", work: interpolationCompositionCase },
-    { name: "a byte count never splits a UTF-8 character", work: utf8CutCase }
-])
+testTrying("interpolation renders every printable scalar", interpolationScalarCase)
+testTrying("a Result is never unwrapped at an interpolation hole", interpolationResultCase)
+testTrying("escape sequences resolve to their exact bytes", escapeSequenceCase)
+testTrying("search builtins scan every substring position", substringPositionCase)
+testTrying("ASCII case folding is total and round-trips", caseFoldingCase)
+testTrying("concatenation and length arithmetic hold", concatLengthCase)
+testTrying("interpolation composes expressions and preserves text", interpolationCompositionCase)
+testTrying("a byte count never splits a UTF-8 character", utf8CutCase)

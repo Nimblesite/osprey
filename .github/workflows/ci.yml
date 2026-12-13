@@ -168,11 +168,6 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Fetch extension icon and README media
         run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
       - uses: actions/setup-node@v7
@@ -211,31 +206,9 @@ jobs:
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
 
-      # The extension's CI tests drive its package features against the laid package manager's
-      # main; the shipped VSIX bundles none of it [REPO-SPLIT].
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
-
-      # Cache the SHA256-verified workbench tools and locked packages (~20 MB); workbench-bundle.sh
-      # always recompiles workbench.wasm fresh with this PR's compiler, saving ~2 min of fetches.
-      - name: Restore workbench packages cache
-        id: workbench-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: target/workbench
-          key: ${{ runner.os }}-${{ runner.arch }}-workbench-${{ hashFiles('scripts/ci/workbench-release', 'scripts/ci/workbench/osprey.lock') }}
-
-      - name: Build the extension bundle and its package test fixtures
-        run: make _vsix_bundle_packages
-
-      - name: Save workbench packages cache
-        if: steps.workbench-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: target/workbench
-          key: ${{ steps.workbench-cache.outputs.cache-primary-key }}
+      # CIRCUIT BREAKER (#561): no Osprey Native app or package client until the split repositories migrate.
+      - name: Build the extension bundle
+        run: make _vsix_bundle
 
       - name: Build the Zed WASM extension
         run: |
@@ -243,7 +216,7 @@ jobs:
           make -C src/toolchain/zed-extension build
 
       - name: Package the CI test VSIX
-        run: make _vsix_package VSIX_PACKAGES=1
+        run: make _vsix_package
 
       - name: Upload extension artifacts
         uses: actions/upload-artifact@v7
@@ -255,14 +228,11 @@ jobs:
           retention-days: 7
           if-no-files-found: error
 
-      - name: Upload package and Zed tools
+      - name: Upload Zed tools
         uses: actions/upload-artifact@v7
         with:
           name: osprey-extension-tools
           path: |
-            target/osprey-pkg
-            target/osprey-registry
-            target/package-workspace.wasm
             target/wasm32-wasip2/debug/osprey_zed.wasm
           retention-days: 7
           if-no-files-found: error
@@ -347,6 +317,11 @@ jobs:
       - name: Package licence guard regressions
         run: node --test scripts/packages/test-package-licenses.mjs
 
+      # NOTICE.md files say upstream code is reproduced unchanged; this keeps
+      # that true by checking every vendored file against its upstream blob.
+      - name: Vendored upstream sources unchanged
+        run: node scripts/packages/verify-vendored-upstreams.mjs
+
       - name: Package coverage wiring contracts
         run: |
           python3 scripts/packages/test-package-coverage.py
@@ -394,11 +369,6 @@ jobs:
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v7
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -428,11 +398,6 @@ jobs:
         shard: [packages, corpus, rest]
     steps:
       - uses: actions/checkout@v7
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -482,32 +447,23 @@ jobs:
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey
 
-      # The compiler-side tests that build the package manager's client and editor and render
-      # Perception's songs run against the split repositories' main branches. [REPO-SPLIT-CANARY]
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
-      - name: Lay Perception (Nimblesite/perception)
-        if: ${{ matrix.shard == 'rest' }}
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
-
       - name: Build the wasm runtime archive
         run: make _runtime_wasm
 
       - name: Install cargo-llvm-cov
         run: bash scripts/ci/install-cargo-llvm-cov.sh
 
-      - name: Install DAW render tools
-        if: ${{ matrix.shard == 'rest' }}
-        run: sudo apt-get install -y ffmpeg xxd
-
       - name: Tests with coverage
+        id: rust-tests
         run: make _test_rust_shard RUST_SHARD=${{ matrix.shard }}
 
+      - name: Recover Rust coverage after a test failure
+        id: recover-rust-coverage
+        if: ${{ failure() && steps.rust-tests.outcome == 'failure' }}
+        run: cargo llvm-cov report --manifest-path src/toolchain/Cargo.toml --profile ci --lcov --output-path target/coverage/lcov.info
+
       - name: Upload Rust coverage
+        if: ${{ !cancelled() && (steps.rust-tests.outcome == 'success' || steps.recover-rust-coverage.outcome == 'success') }}
         uses: actions/upload-artifact@v7
         with:
           name: coverage-rust-${{ matrix.shard }}
@@ -526,54 +482,6 @@ jobs:
 
   # [PKG-COVERAGE-GATE] Each package has its own source threshold. Keep this
   # collection independent of the Rust workspace's existing time budget.
-  # The split repositories' app smoke canaries [REPO-SPLIT-CANARY]: two journeys each of Osprey Native's
-  # casting player, Perception Studio and the package manager's CLI, laid from each repository's main,
-  # with this build's compiler; their full suites run in their own CI. A change here that turns one red
-  # is fixed on that repository's main first.
-  test-canary:
-    name: "Tests: app smoke canaries"
-    needs: [changes, build, build-extension]
-    if: ${{ needs.changes.outputs.code == 'true' }}
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v7
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
-      - name: Setup Osprey toolchain (no rebuild)
-        uses: ./.github/actions/setup-osprey-compiler
-        with:
-          build: "false"
-          rust: "false"
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-build
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-extension-tools
-          path: target
-      - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/osprey-pkg
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
-      - name: Lay Perception (Nimblesite/perception)
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
-      - name: App smoke canaries
-        run: make _canaries
-      # Every laid project built on Osprey Native's @osprey/signal_flow compiles with this compiler;
-      # Perception builds in its own checkout and the canaries run it. [PKG-CONSUMERS-BUILD]
-      - name: Laid projects compile with this compiler
-        run: |
-          node --test scripts/make/package-consumers.test.mjs
-          node scripts/make/package-consumers.mjs target/release/osprey signal_flow
-
   test-packages:
     name: "Tests: package source coverage"
     needs: [changes, build]
@@ -582,11 +490,6 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Setup Osprey toolchain (no rebuild)
         uses: ./.github/actions/setup-osprey-compiler
         with:
@@ -855,16 +758,19 @@ jobs:
       matrix:
         include:
           - part: Lean speed gate
+          - part: error-model, fiber and compiler proofs
           - part: emitted IR (ARC runtime)
             gates: _test_gate_arc-ir-lean
           - part: emitted IR (ownership runtime, host rules, safety)
-            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean
-          - part: emitted IR (ownership, ARC codegen)
-            gates: _test_gate_ir-lean _test_gate_arc-codegen-ir-lean
+            gates: _test_gate_ownership-runtime-ir-lean _test_gate_host-rules-ir-lean _test_gate_safety-ir-lean _test_gate_try-finally-ir-lean
+          - part: emitted IR (ownership)
+            gates: _test_gate_ir-lean
+          - part: emitted IR (ARC codegen)
+            gates: _test_gate_arc-codegen-ir-lean
           - part: emitted IR (bounds)
             gates: _test_gate_bounds-phi-ir-lean
           - part: emitted IR (fiber)
-            gates: _test_gate_fiber-ir-lean
+            gates: _test_gate_fiber-ir-lean _test_gate_deadline-ir-lean _test_gate_deadline-runtime-ir-lean
           - part: emitted IR (tail calls and inline lambdas)
             gates: _test_gate_tco-inline-ir-lean
     steps:
@@ -973,18 +879,26 @@ jobs:
         if: ${{ matrix.part == 'Lean speed gate' }}
         run: make -j3 _test_proof_ci
 
+      - name: Verify the error-model proofs and mutants in every kernel
+        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
+        run: make _check_error_model_proofs
+
       - name: Verify the fiber lifetime and deadlock proofs
-        if: ${{ matrix.part == 'Lean speed gate' }}
+        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
         run: make _check_fiber_proofs
 
+      # Every error-model probe behaves as its [PROBE-EXPECT] line says on GC,
+      # ARC, ownership and wasm32 (144 checks, under a minute).
+      - name: Error-model probes on every backend
+        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
+        run: make _check_error_model_probes
+
       - name: Verify compiler ARC borrow, phi-join and effect-row proofs
-        if: ${{ matrix.part == 'Lean speed gate' }}
+        if: ${{ matrix.part == 'error-model, fiber and compiler proofs' }}
         run: make _test_compiler_proofs
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
         if: ${{ matrix.gates }}
-        env:
-          PROOF_BACKENDS: ${{ matrix.backends }}
         run: make ${{ matrix.gates }}
 
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
@@ -1096,11 +1010,6 @@ jobs:
       - uses: actions/checkout@v7
       # `pretest` compiles the extension, which copies its icon from this
       # LFS-stored logo; packaging also requires the README GIFs. Refuse pointers.
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Fetch extension icon and README media
         run: git lfs install --local && git lfs pull --include="src/toolchain/website/src/assets/images/logo.png,src/toolchain/vscode-extension/media/**"
       - uses: actions/setup-node@v7
@@ -1160,7 +1069,7 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: osprey-extension-tools
-          path: target
+          path: target/wasm32-wasip2/debug
       # Stage 1 already compiled the extension; restoring out/ lets `tsc -b`
       # no-op instead of rebuilding what has been built once.
       - uses: actions/download-artifact@v8
@@ -1180,13 +1089,8 @@ jobs:
           mkdir -p src/toolchain/vscode-extension/bin
           cp -R "$bundle_dir/extension/bin/." src/toolchain/vscode-extension/bin/
       - name: Restore artifact permissions
-        run: chmod +x target/release/osprey target/osprey-pkg target/osprey-registry src/toolchain/vscode-extension/bin/linux-x64/osprey src/toolchain/vscode-extension/bin/linux-x64/osprey-pkg src/toolchain/vscode-extension/bin/linux-x64/osprey-registry
+        run: chmod +x target/release/osprey src/toolchain/vscode-extension/bin/linux-x64/osprey
 
-      # The package features are tested against the laid package manager's main [REPO-SPLIT].
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
       - name: Extension suite with V8 coverage
         run: xvfb-run -a make _test_vscode_extension
 
@@ -1306,12 +1210,6 @@ jobs:
         shard: [1, 2, 3, 4, 5]
     steps:
       - uses: actions/checkout@v7
-      # signal_flow, uitest and vscode build on @osprey/native, laid from its
-      # main [REPO-SPLIT-CANARY]; its own examples are its repository's to run.
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1339,12 +1237,6 @@ jobs:
     timeout-minutes: 8
     steps:
       - uses: actions/checkout@v7
-      # signal_flow, uitest and vscode build on @osprey/native, laid from its
-      # main [REPO-SPLIT-CANARY]; its own examples are its repository's to run.
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - *setup-osprey-no-rebuild
       - *download-osprey-build
       - *restore-osprey-permissions
@@ -1476,11 +1368,6 @@ jobs:
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v7
-      # Osprey Native's packages, hosts and apps (with their LFS goldens) are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - uses: actions/setup-node@v7
         with:
           node-version: ${{ env.NODE_VERSION }}
@@ -1533,18 +1420,19 @@ jobs:
         run: |
           set -euo pipefail
           cd src/toolchain/webcompiler
-          docker build -t osprey-web-compiler-ci -f Dockerfile ../../..
-          docker run -d --name osprey-web-compiler-ci -p 3001:3001 \
+          image="$(docker build --quiet -f Dockerfile ../../..)"
+          cid="$(docker run -d -p 127.0.0.1::3001 \
             -e NODE_ENV=production -e PORT=3001 \
-            --memory=256m --memory-reservation=256m \
-            osprey-web-compiler-ci
+            --memory=256m --memory-reservation=256m "$image")"
+          trap 'docker rm -f "$cid" >/dev/null' EXIT
+          address="$(docker port "$cid" 3001/tcp)"
+          export WEB_TEST_URL="http://$address"
           for _ in $(seq 1 60); do
-            curl -fsS http://localhost:3001/api >/dev/null 2>&1 && break
+            curl -fsS "$WEB_TEST_URL/api" >/dev/null 2>&1 && break
             sleep 1
           done
-          chmod +x test.sh && ./test.sh
-          docker stop osprey-web-compiler-ci
-          docker rm osprey-web-compiler-ci
+          curl -fsS "$WEB_TEST_URL/api" >/dev/null
+          bash test.sh
 
   # iOS/macOS device and simulator builds and simulator tests. The iOS parts
   # run on macos-26. Both images are ARM64,
@@ -1624,9 +1512,6 @@ jobs:
           - part: macOS
             minutes: 15
             run: make -C src/toolchain/targets/macos/tests examples
-          - part: Canaries
-            minutes: 15
-            run: make _canaries
           - part: Qwen pull
             minutes: 5
             run: make -C src/toolchain/targets/tests qwen-pull-headless
@@ -1635,11 +1520,6 @@ jobs:
         with:
           lfs: true
 
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - name: Install jq
         run: command -v jq >/dev/null || brew install jq
 
@@ -1651,17 +1531,6 @@ jobs:
       # OSPREY_PREBUILT tells every make recipe to use this binary rather than compile its own.
       - name: Restore artifact permissions
         run: chmod +x target/release/osprey && echo OSPREY_PREBUILT=1 >> "$GITHUB_ENV"
-
-      - name: Lay the package manager (Nimblesite/osprey-packages)
-        if: ${{ matrix.part == 'Canaries' }}
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-packages
-      - name: Lay Perception (Nimblesite/perception)
-        if: ${{ matrix.part == 'Canaries' }}
-        uses: ./.github/actions/downstream
-        with:
-          name: perception
 
       - name: ${{ matrix.part }} builds, ABI, goldens and app tests
         env:
@@ -1765,46 +1634,48 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Require successful coverage producers
-        id: producers
         env:
           NEEDS: ${{ toJSON(needs) }}
         run: |
           failed=$(jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<< "$NEEDS")
           if [ -n "$failed" ]; then echo "$failed"; exit 1; fi
       - uses: actions/checkout@v7
+        if: ${{ !cancelled() }}
 
-      # Osprey Native's packages, hosts and apps are laid from its main [REPO-SPLIT-CANARY].
-      - name: Lay Osprey Native (Nimblesite/osprey-native)
-        uses: ./.github/actions/downstream
-        with:
-          name: osprey-native
       - uses: actions/download-artifact@v8
+        id: download-rust
+        if: ${{ !cancelled() }}
         with:
           pattern: coverage-rust-*
           path: target/coverage/rust/
       - name: Merge the Rust shards' coverage
         id: merge-rust
+        if: ${{ !cancelled() && steps.download-rust.outcome == 'success' }}
         run: |
           python3 scripts/ci/merge_lcov.py target/coverage/rust/{coverage-rust-packages,coverage-rust-corpus,coverage-rust-rest}/lcov.info > target/coverage/lcov.info.tmp
           mv target/coverage/lcov.info.tmp target/coverage/lcov.info
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: extension-report
+        if: ${{ !cancelled() && needs.test-extension.result == 'success' }}
         with:
           name: coverage-extension
           path: src/toolchain/vscode-extension/coverage/
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: package-report
+        if: ${{ !cancelled() && needs.test-packages.result == 'success' }}
         with:
           name: coverage-packages
           path: target/coverage/packages/
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: c-runtime-report
+        if: ${{ !cancelled() && needs.test-c-runtime.result == 'success' }}
         with:
           name: coverage-c-runtime
           path: src/toolchain/compiler/bin/cov/
 
       - uses: actions/download-artifact@v8
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        id: ferroui-report
+        if: ${{ !cancelled() && needs.test-ferroui-linux.result == 'success' && needs.test-ferroui-macos.result == 'success' }}
         with:
           # One directory per OS: both runs write headless-gc.json, so merging them would clobber one.
           pattern: coverage-ferroui-*
@@ -1815,19 +1686,19 @@ jobs:
         run: make _coverage_check_rust
 
       - name: VS Code extension thresholds
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.extension-report.outcome == 'success' }}
         run: make _coverage_check_vscode_extension
 
       - name: Package thresholds
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.package-report.outcome == 'success' }}
         run: make _coverage_check_packages
 
       - name: C runtime thresholds
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.c-runtime-report.outcome == 'success' }}
         run: make _coverage_check_c_runtime
 
       - name: "@osprey/ferroui threshold"
-        if: ${{ !cancelled() && steps.producers.outcome == 'success' }}
+        if: ${{ !cancelled() && steps.ferroui-report.outcome == 'success' }}
         run: make _coverage_check_ferroui
 
       - name: Upload combined coverage
@@ -1870,7 +1741,6 @@ jobs:
       - analyse
       - check-programs
       - test-rust
-      - test-canary
       - test-packages
       - test-python-app-ports
       - test-gpt2-parity

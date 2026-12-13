@@ -1,0 +1,28 @@
+# osprey: flavor=python
+# [ERR-FIBER] [FFI-CALLBACKS] No control operation crosses a C callback,
+# exactly as in Default: the unhandled `Ask.ask` in `asking` is rejected.
+from typing import Callable
+
+
+@effect
+class Ask:
+    @control
+    def ask() -> int: ...
+
+
+@extern
+def register_callback(callback: Callable[[int], int], token: int) -> int: ...
+
+
+def asking(n: int) -> int:
+    return wrapAdd(n, perform(Ask.ask()))
+
+
+@handler(Ask)
+class answer:
+    def ask():
+        return resume(3)
+
+
+with answer:
+    print(f"{register_callback(asking, 1)}")

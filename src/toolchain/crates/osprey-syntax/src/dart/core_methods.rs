@@ -406,8 +406,13 @@ impl Lowerer<'_> {
                 )
             }),
             "fold" => {
+                let init_hint = args
+                    .first()
+                    .and_then(|a| self.expression_type_hint(&a.value));
                 let init = args.first().map(|a| self.lower_expr(&a.value))?;
-                let combine = args.get(1).map(|a| self.lower_expr(&a.value))?;
+                let combine = args
+                    .get(1)
+                    .map(|a| self.lower_fold_combine(&a.value, init_hint, elem_ty.cloned()))?;
                 Some(positional_call(
                     "foldList",
                     vec![self.lower_expr(target), init, combine],
@@ -418,7 +423,7 @@ impl Lowerer<'_> {
                 self.raises_null_check = true;
                 let list = self.lower_expr(target);
                 let len = positional_call("listLength", vec![list.clone()]);
-                let last_idx = super::lower_forms::bin_op("-", len, Expr::Integer(1), Some(pos));
+                let last_idx = positional_call("wrapSub", vec![len, Expr::Integer(1)]);
                 Some(unwrap_list_item(
                     positional_call("listGet", vec![list, last_idx]),
                     "RangeError: list is empty",
@@ -637,11 +642,12 @@ impl Lowerer<'_> {
                 let found = super::lower_forms::match_success(
                     positional_call("indexOf", vec![tail, p]),
                     None,
-                    super::lower_forms::bin_op(
-                        "+",
-                        Expr::Identifier("value".to_owned()),
-                        Expr::Identifier(start_var.to_owned()),
-                        Some(pos),
+                    positional_call(
+                        "wrapAdd",
+                        vec![
+                            Expr::Identifier("value".to_owned()),
+                            Expr::Identifier(start_var.to_owned()),
+                        ],
                     ),
                     Expr::Integer(-1),
                 );
@@ -798,7 +804,7 @@ impl Lowerer<'_> {
                     self.expression_type_hint(target),
                     Some(DartType::Nullable(_))
                 ) {
-                    return Some(super::lower_forms::match_success(
+                    return Some(nullable::match_present(
                         lowered,
                         None,
                         positional_call("Uri_toString", vec![Expr::Identifier("value".to_owned())]),
@@ -984,7 +990,7 @@ fn nullable_from_result(call: Expr) -> Expr {
     super::lower_forms::match_success(
         call,
         None,
-        super::imperative::returned(Expr::Identifier("value".to_owned())),
+        nullable::some_expr(Expr::Identifier("value".to_owned())),
         nullable::null_expr(),
     )
 }

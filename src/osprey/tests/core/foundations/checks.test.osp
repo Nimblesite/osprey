@@ -51,13 +51,11 @@ fn stringsAndListsCase() = {
 }
 
 // Register the arithmetic foundation interaction.
-exactTests([
-    { name: "arithmetic checks share derived values", work: arithmeticCase },
-    // Register the classification interaction.
-    { name: "classification checks include computed inputs", work: classifyCase },
-    // Register the standard-library composition interaction.
-    { name: "strings and lists mix with matching", work: stringsAndListsCase }
-])
+testTrying("arithmetic checks share derived values", arithmeticCase)
+// Register the classification interaction.
+testTrying("classification checks include computed inputs", classifyCase)
+// Register the standard-library composition interaction.
+testTrying("strings and lists mix with matching", stringsAndListsCase)
 
 /// Assertions are valid outside any case; a passing one prints nothing.
 checkTrue("assertions run outside a test case", startsWith("osprey", "osp"))
@@ -76,8 +74,8 @@ fn equalityCase() = {
     expect(checkedAdd(2, 3), 5)
     expect(toString(checkedAdd(2, 3)), "Success(5)")
     check("a Success is decoded with ?:", 42, checkedMul(6, 7) ?: 0)
-    check("an Error renders its payload", "Error(integer overflow)", toString(checkedMul(4294967296, 4294967296)))
-    check("subtraction overflow is an Error too", "Error(integer overflow)", toString(checkedSub(-9223372036854775808, 1)))
+    check("an Error renders its payload", "Error({ kind: Overflow })", toString(checkedMul(4294967296, 4294967296)))
+    check("subtraction overflow is an Error too", "Error({ kind: Overflow })", toString(checkedSub(-9223372036854775808, 1)))
     check("an interpolated Success keeps its constructor", "Success(5)", "${checkedAdd(2, 3)}")
     check("strings compare by content", "osprey", toLowerCase("OSPREY"))
     check("a float renders like its literal", "0.25", toString(0.25))
@@ -103,8 +101,8 @@ fn expectErrorCase() = {
     expectError(parsed([]), "usage")
     expectError(parsed(["a", "b"]), "too many: 2")
     expectError(parsed(["a", "b", "c"]), "too many: ${1 + 2}")
-    expectError(checkedMul(4294967296, 4294967296), "integer overflow")
-    expectError(checkedSub(-9223372036854775808, 1), "integer overflow")
+    expectError(checkedMul(4294967296, 4294967296), ArithFault { kind: Overflow })
+    expectError(checkedSub(-9223372036854775808, 1), ArithFault { kind: Overflow })
     forEachList([["a", "b"], ["c", "d"]], |argv| => expectError(parsed(argv), "too many: 2"))
 }
 
@@ -112,7 +110,7 @@ fn expectErrorCase() = {
 type ParseError = { code: int, why: string }
 
 /// A failure with several cases, so its `E` is a union.
-type MathError = DivZero | Overflow { by: int }
+type MathError = DivZero | OverLimit { by: int }
 
 fn parseLen(s) = match s == "" {
     true => Error { message: ParseError { code: 1, why: "empty" } }
@@ -127,7 +125,7 @@ fn code(n) = match n < 0 {
 fn ratio(n) = match n == 0 {
     true => Error { message: DivZero }
     false => match n > 99 {
-        true => Error { message: Overflow { by: n } }
+        true => Error { message: OverLimit { by: n } }
         false => Success { value: n }
     }
 }
@@ -149,24 +147,24 @@ fn nested(n) = match n > 9 {
 
 fn describe(e) = match e {
     DivZero => "div by zero"
-    Overflow { by } => "overflow by ${by}"
+    OverLimit { by } => "overflow by ${by}"
 }
 
 fn rated(n) = match ratio(n) {
     Success { value } => "ok ${value}"
-    Error { message } => describe(message)
+    Error { message: message } => describe(message)
 }
 
 fn parsedLen(s) = match parseLen(s) {
     Success { value } => "ok ${value}"
-    Error { message } => "parse ${message.code}: ${message.why}"
+    Error { message: message } => "parse ${message.code}: ${message.why}"
 }
 
 /// A list read's value, or the index it asked for and the length it met.
 /// [BUILTIN-LIST-GET]
 fn readAt(xs, index) = match xs[index] {
     Success { value } => "got ${value}"
-    Error { message } => "${message.index} of ${message.length}"
+    Error { message: message } => "${message.index} of ${message.length}"
 }
 
 /// `E` is inferred from the payload and is that exact value on the way out:
@@ -179,7 +177,7 @@ fn typedErrorCase() = {
     expectError(nested(12), code(-3))
     expectError(parseLen(""), ParseError { code: 1, why: "empty" })
     expectError(ratio(0), DivZero)
-    expectError(ratio(500), Overflow { by: 500 })
+    expectError(ratio(500), OverLimit { by: 500 })
     expect(code(7), 7)
     expect(code(-1) ?: 44, 44)
     expect(parsedLen(""), "parse 1: empty")
@@ -192,15 +190,15 @@ fn typedErrorCase() = {
     expect(range(-2, 3) |> fold(0, |sum, n| => satAdd(sum, code(n) ?: 100)), 203)
     expectError(listGet(tens, 7), IndexOutOfBounds { index: 7, length: 3 })
     expectError(listAppend(tens, 40)[-2], IndexOutOfBounds { index: -2, length: 4 })
-    expect("${parseLen("")} ${ratio(500)} ${ratio(0)} ${toString(ParseError { code: 2, why: "odd" })}", "Error({ code: 1, why: \"empty\" }) Error(Overflow { by: 500 }) Error(DivZero) { code: 2, why: \"odd\" }")
-    expect("${[Overflow { by: 1 }, DivZero]} ${[["a"], []]} ${[parseLen(""), parseLen("ab")]}", "[Overflow { by: 1 }, DivZero] [[\"a\"], []] [Error({ code: 1, why: \"empty\" }), Success(2)]")
+    expect("${parseLen("")} ${ratio(500)} ${ratio(0)} ${toString(ParseError { code: 2, why: "odd" })}", "Error({ code: 1, why: \"empty\" }) Error(OverLimit { by: 500 }) Error(DivZero) { code: 2, why: \"odd\" }")
+    expect("${[OverLimit { by: 1 }, DivZero]} ${[["a"], []]} ${[parseLen(""), parseLen("ab")]}", "[OverLimit { by: 1 }, DivZero] [[\"a\"], []] [Error({ code: 1, why: \"empty\" }), Success(2)]")
     let inline = match listLength([1]) > 0 {
         true => Error { message: DivZero }
         false => Success { value: 1 }
     }
     expectError(inline, DivZero)
     expect(ParseError { code: 1, why: "x" }, ParseError { code: 1, why: "x" })
-    check("lists and unions compare by rendering", [Overflow { by: 2 }, DivZero], [Overflow { by: 2 }, DivZero])
+    check("lists and unions compare by rendering", [OverLimit { by: 2 }, DivZero], [OverLimit { by: 2 }, DivZero])
     check("a record payload compares whole", parseLen(""), parseLen(""))
     expect("${readAt(tens, 1)} ${readAt(tens, 3)} ${readAt(listAppend(List(), 5), 9)} ${[1, 2][4] ?: -1}", "got 20 3 of 3 9 of 1 -1")
     // A nested string reads as its literal: quoted, escapes spelled out. [BUILTIN-PRINT-FORM]
@@ -220,14 +218,14 @@ fn leftDepth(tree) = match tree {
 fn explain(result) = match result {
     Success { value: 0 } => "zero"
     Success { value } => "got ${value}"
-    Error { message: Overflow { by } } => "over by ${by}"
+    Error { message: OverLimit { by } } => "over by ${by}"
     Error { message: DivZero } => "divided by zero"
 }
 
 /// A Result inside a Result, three levels down, every arm a different test.
 fn layered(r) = match r {
     Error { message: Error { message: -3 } } => "inner -3"
-    Error { message: Error { message } } => "inner ${message}"
+    Error { message: Error { message: message } } => "inner ${message}"
     Error { message: Success { value } } => "inner ok ${value}"
     Success { value: 7 } => "seven"
     Success { value } => "plain ${value}"
@@ -235,10 +233,13 @@ fn layered(r) = match r {
 
 /// List elements, variants and Results nest into each other.
 fn firstTwo(results) = match results {
-    [Error { message: DivZero }, Error { message: Overflow { by } }] => "div then over ${by}"
-    [Success { value: 1 }, ...rest] => "one then ${listLength(rest)}"
-    [Success { value }, _] => "ok ${value} then any"
-    _ => "other"
+    [Error { message: DivZero }, Error { message: OverLimit { by } }] => "div then over ${by}"
+    [Success { value: 1 }, Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }, ...rest] => "one then ${satAdd(1, listLength(rest))}"
+    [Success { value: 1 }] => "one then 0"
+    [Success { value }, Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }] => "ok ${value} then any"
+    [Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }, Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }, ..._] => "other"
+    [Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }] => "other"
+    [] => "other"
 }
 
 fn wrap(n) = match n > 0 {

@@ -11,7 +11,7 @@ paths:
 
 # Rust, C runtime and the compiler pipeline
 
-- `src/toolchain/crates/` pipeline: tree-sitter parse (`osprey-syntax`, grammar `src/toolchain/tree-sitter-osprey/`) → AST (`osprey-ast`) → HM inference (`osprey-types`) → LLVM IR (`osprey-codegen`) → CLI (`osprey-cli`, `osprey` binary); `osprey-runtime-sys` links the C runtime
+- `src/toolchain/crates/` pipeline: tree-sitter parse (`osprey-syntax`, grammar `src/toolchain/tree-sitter-osprey/`) → AST (`osprey-ast`) → HM inference (`osprey-types`) → LLVM IR (`osprey-codegen`) → CLI (`osprey-cli`, `osprey` binary)
 - `src/toolchain/compiler/runtime/`: pure-C runtime (fibers, HTTP/WebSocket, system ops); hardened (`-D_FORTIFY_SOURCE=2`, `-fstack-protector-strong`), warnings = errors. Perf-critical code stays C
 - The root Cargo workspace is `src/toolchain/Cargo.toml`: run `cd src/toolchain && cargo ...` or pass `--manifest-path`; artifacts stay in root `target/`
 - ❌ `panic!`/`unwrap()` outside quarantine → `Result` + match. Run `make ci` often; let clippy auto-fix

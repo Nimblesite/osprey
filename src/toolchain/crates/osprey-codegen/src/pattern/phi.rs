@@ -5,6 +5,30 @@ use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 
+/// The arms that reach the join. A `never` arm ([MULTI-DECL-ABORT-RESULT]) ends in
+/// `unreachable` instead of an edge; when every arm is `never`, the join block
+/// opens with no predecessor and the match itself is `never` (`None`).
+fn reachable_arms(
+    cg: &mut Codegen,
+    phi_in: &[(Value, String)],
+    end: &str,
+) -> Option<Vec<(Value, String)>> {
+    let (never, live): (Vec<_>, Vec<_>) = phi_in
+        .iter()
+        .cloned()
+        .partition(|(value, _)| value.is_never());
+    for (_, exit) in &never {
+        cg.start_block(exit);
+        cg.emit("unreachable");
+    }
+    if live.is_empty() && !never.is_empty() {
+        cg.start_block(end);
+        crate::arc::close_conditional(cg);
+        return None;
+    }
+    Some(live)
+}
+
 /// Join the arm values with a `phi`. A single arm needs none. `Str`/`Ptr` count
 /// as the same type (both `i8*`). A common owner / payload-owner across arms is
 /// preserved so a matched handle (record, nested list) stays field-accessible /
@@ -19,6 +43,10 @@ pub(super) fn finish_phi(
     end: &str,
     mark: usize,
 ) -> Result<Value> {
+    let Some(live) = reachable_arms(cg, phi_in, end) else {
+        return Ok(Value::never());
+    };
+    let phi_in = live.as_slice();
     let target_result_inner = result_join_inner(phi_in).map_err(|error| match error {
         CodegenError::Invalid(why) => CodegenError::Invalid(format!(
             "{why}{}",
@@ -52,11 +80,11 @@ pub(super) fn finish_phi(
     cg.start_block(end);
     crate::arc::close_conditional(cg);
 
+    // Every arm returned directly (a self-tail jump or a sibling tail call), so
+    // nothing reaches the join and the whole match has already returned.
     let Some((first_val, _)) = incoming_values.first() else {
-        if cg.tail.active.is_some() && phi_in.is_empty() {
-            cg.emit("unreachable");
-            cg.tail.jumped = true;
-        }
+        cg.emit("unreachable");
+        cg.tail.jumped = true;
         return Ok(Value::unit());
     };
     let ty = first_val.ty;

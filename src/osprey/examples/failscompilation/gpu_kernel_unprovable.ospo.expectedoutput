@@ -1,1 +1,2 @@
-cannot prove GPU kernel pure; pass a named function or an inline lambda
+9:27: cannot prove GPU kernel pure; pass a named function or an inline lambda
+9:27: This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.

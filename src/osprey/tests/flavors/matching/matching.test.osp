@@ -93,7 +93,7 @@ fn resultScope(input) = {
     let message = "outer"
     let selected = match input {
         Success { value } => "${value}:${message}"
-        Error { message } => "${value}:${message}"
+        Error { message: message } => "${value}:${message}"
     }
     "${selected}:${value}:${message}"
 }
@@ -235,7 +235,7 @@ fn callablePayloadCase() = {
     let wrapped = Success { value: fn(n) => wrapAdd(n, 1) }
     let selected = match wrapped {
         Success { value } => value(2)
-        Error { message } => length(message)
+        Error { message: message } => length(message)
     }
     let callbacks = [fn(n) => wrapAdd(n, 2)]
     let listed = match callbacks { [] => 0 [value, ...rest] => wrapAdd(value(2), listLength(rest)) }
@@ -250,9 +250,9 @@ test("callable payload patterns preserve function values", callablePayloadCase)
 fn directCallablePatternCase() = {
     let result = match Success { value: fn(n) => wrapAdd(n, 1) } {
         Success { value } => value(2)
-        Error { message } => length(message)
+        Error { message: message } => length(message)
     }
-    let listed = match [fn(n) => wrapAdd(n, 2)] { [] => 0 [value] => value(2) }
+    let listed = match [fn(n) => wrapAdd(n, 2)] { [] => 0 [value] => value(2) [_, _, ..._] => 0 }
     let called = match (fn(n) => wrapAdd(n, 3)) { call => call(2) }
     checkAll("direct scrutinees keep their callable payloads", [result == 3, listed == 4, called == 5])
 }
@@ -265,7 +265,7 @@ fn joinedCallable(flag) = match flag {
 }
 fn applyJoined(flag) = match joinedCallable(flag) {
     Success { value } => value(1.25)
-    Error { message } => toFloat(length(message))
+    Error { message: message } => toFloat(length(message))
 }
 fn joinedCallablePatternCase() = checkAll("joined callable Results retain their float ABI", [
     applyJoined(true) == 2.5, applyJoined(false) == 3.75
@@ -335,7 +335,7 @@ fn openBand(r: Sized) = match r {
 fn deepBlank(r) = match r {
     Success { value: Cell(Space | Tab, 0 | 1) } | Error { message: "blank" } => "deep blank"
     Success { value: Cell(Letter { c: "x" | "y" }, _) } => "deep letter"
-    _ => "deep other"
+    Error { message: _ } | Success { value: _ } => "deep other"
 }
 
 fn orStructureCase() = checkAll("or-pattern Result, payload, list, row and nested alternatives", [

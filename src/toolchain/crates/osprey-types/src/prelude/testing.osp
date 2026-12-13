@@ -1,73 +1,8 @@
-//! The policy test programs install around exact-value work. Every program
-//! that names it gets this file compiled beside it, so no test declares its
-//! own copy; a program that declares its own `exactArithmetic` keeps it.
-//! Installing it is still explicit and by name ([ARITH-TOTAL]): it is never
-//! ambient. Implements [TESTING-ARITH-POLICY].
-
-/// Runs `work` and records any arithmetic fault in it as a failed assertion
-/// that names the operator, so an exact-value test cannot pass on a wrapped
-/// or substituted value.
-fn exactArithmetic(work) = {
-    handle Arith {
-        overflow op _ _ wrapped => {
-            check("unexpected arithmetic overflow", "none", op)
-            wrapped
-        }
-        divideByZero op _ => {
-            check("unexpected zero divisor", "none", op)
-            0.0
-        }
-        remainderByZero _ => {
-            expectFalse(true)
-            0
-        }
-    }
-    work()
-}
-
-/// Runs `work` under the lenient policy documentation examples share: an
-/// overflow keeps the wrapped value, a zero divisor gives zero. Implements
-/// [TESTING-ARITH-POLICY].
-fn wrappingArithmetic(work) = {
-    handle Arith {
-        overflow _ _ _ wrapped => wrapped
-        divideByZero _ _ => 0.0
-        remainderByZero _ => 0
-    }
-    work()
-}
-
-/// Prints `work`'s report, or `REJECTED:` and the last arithmetic fault it
-/// raised, so a whole report is published exactly or not at all.
-fn printExact(work) = {
-    mut fault = ""
-    handle Arith {
-        overflow op lhs _ _ => {
-            fault = "overflow in ${op}"
-            lhs
-        }
-        divideByZero op lhs => {
-            fault = "zero divisor in ${op}"
-            lhs
-        }
-        remainderByZero lhs => {
-            fault = "zero remainder divisor"
-            lhs
-        }
-    }
-    let report = work()
-    print(match fault { "" => report _ => "REJECTED: ${fault}" })
-}
-
-/// The test body that runs `work` under [`exactArithmetic`], so a test case
-/// registers as `test("name", exactly(work))`.
-fn exactly(work) = fn() => exactArithmetic(work)
+//! Shared test assertion helpers attached on demand to programs that name
+//! them. Implements [TESTING-ARITH-POLICY].
 
 /// Registers each `{ name, work }` case, in order, as `test(name, work)`.
 fn testCases(cases) = forEachList(cases, fn(c) => test(c.name, c.work))
-
-/// Registers each `{ name, work }` case, in order, as `test(name, exactly(work))`.
-fn exactTests(cases) = forEachList(cases, fn(c) => test(c.name, exactly(c.work)))
 
 /// Whether `text` contains every one of `parts`; true for no parts.
 fn containsAll(text, parts) = foldList(parts, true, fn(found, part) => found && contains(text, part))
@@ -84,26 +19,3 @@ fn noneListed(xs, absent) = foldList(absent, true, fn(clear, item) => clear && !
 
 /// Whether `f` maps `inputs` onto exactly `wants`, pair by pair.
 fn answersHold(f, inputs, wants) = structuralEquals(mapList(inputs, f), wants)
-
-/// Runs `work` under a recording Arith policy, then checks its value is
-/// `expected` and that the faults it raised, in order, spell `wantedFaults`
-/// (`overflow(op,lhs,rhs,wrapped);`, `zero(op,lhs);`, `remainder(lhs);`).
-fn faultsAre(work, expected, wantedFaults) = {
-    mut faults = ""
-    handle Arith {
-        overflow op lhs rhs wrapped => {
-            faults = faults + "overflow(${op},${lhs},${rhs},${wrapped});"
-            wrapped
-        }
-        divideByZero op lhs => {
-            faults = faults + "zero(${op},${lhs});"
-            -0.5
-        }
-        remainderByZero lhs => {
-            faults = faults + "remainder(${lhs});"
-            0
-        }
-    }
-    expect(work(), expected)
-    expect(faults, wantedFaults)
-}

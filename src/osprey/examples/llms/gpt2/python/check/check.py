@@ -48,6 +48,14 @@ def run():
     print("@device:" + Model.device() + "\n" + small + sequence(1) + sequence(2) + sequence(3) + block_lines())
 
 
+def read_line():
+    match input():
+        case Some(value=s):
+            return s
+        case None:
+            return ""
+
+
 def main():
-    backend = input()
+    backend = read_line()
     return Backends.reported(Backends.strictly(lambda: Backends.under(backend, run)), "check")

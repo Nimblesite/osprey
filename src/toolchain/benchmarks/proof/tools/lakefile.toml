@@ -72,6 +72,13 @@ name = "FiberLifetime"
 [[lean_lib]]
 name = "FiberDeadlock"
 
+# [ERR-MODEL-SEVEN-DEADLINE] Divergence is not algebraic; a settled fiber stops within a bound.
+[[lean_lib]]
+name = "FiberDeadline"
+
+[[lean_lib]]
+name = "FiberDeadlineService"
+
 # [IR-LEAN] The ownership ledger and the LLVM subset semantics built on it.
 [[lean_lib]]
 name = "OwnershipLedger"
@@ -90,3 +97,7 @@ name = "ArcAnalysis"
 # [EFFECT-ROWS] Algebraic effect-row inference, handler discharge & entry validation.
 [[lean_lib]]
 name = "EffectRows"
+
+# [PROOF-TICTACTOE] A tic-tac-toe strategy that never loses (Osprey proof films).
+[[lean_lib]]
+name = "TicTacToe"

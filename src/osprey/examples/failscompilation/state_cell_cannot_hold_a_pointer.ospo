@@ -3,7 +3,7 @@
 // so a cell can neither be declared as one nor be assigned one later.
 namespace app;
 
-extern fn osprey_ffi_null() -> Ptr
+extern fn osprey_ffi_null() -> Ptr ![]
 
 state module Db {
     mut conn: Ptr = 0

@@ -393,7 +393,11 @@ async function debugCurrentFile() {
     window.showErrorMessage("Please open a .osp or .ospml file to debug");
     return;
   }
-  await debug.startDebugging(undefined, config);
+  if (!(await debug.startDebugging(undefined, config))) {
+    window.showErrorMessage(
+      `Osprey could not start debugging ${config.program}. See the Osprey output channel.`,
+    );
+  }
 }
 
 export function deactivate(): Promise<void> | undefined {

@@ -18,16 +18,143 @@ module Ledger
         count : Unit => int
         activity : Unit => string
 
-    // Construction captures the connection; applying the handler runs work.
-    export sqlite db = handler Store
-        open name => openSql db name
-        credit id cents note => creditSql db id cents note
-        debit id cents note => debitSql db id cents note
-        transfer fromId toId cents note => transferSql db fromId toId cents note
-        balance id => balanceSql db id
-        owner id => ownerSql db id
-        count => countSql db
-        activity => activitySql db
+    sqlBudgetMs = 5000
+    storageTimeout () = Refused(why = "storage timeout")
+
+    type DbReply =
+        IntReply
+            value : int
+        TextReply
+            value : string
+        OutcomeReply
+            value : Outcome
+
+    type DbRequest =
+        OpenReq
+            name : string
+            reply : Channel<DbReply>
+        CreditReq
+            id : int
+            cents : int
+            note : string
+            reply : Channel<DbReply>
+        DebitReq
+            id : int
+            cents : int
+            note : string
+            reply : Channel<DbReply>
+        TransferReq
+            fromId : int
+            toId : int
+            cents : int
+            note : string
+            reply : Channel<DbReply>
+        BalanceReq
+            id : int
+            reply : Channel<DbReply>
+        OwnerReq
+            id : int
+            reply : Channel<DbReply>
+        CountReq
+            reply : Channel<DbReply>
+        ActivityReq
+            reply : Channel<DbReply>
+        CloseReq
+
+    // Exclusive owner of a SQLite connection: one daemon actor executes every
+    // SQL call serially and closes `db` only on `CloseReq`, so a timed-out
+    // handler arm can never race with another arm or `sqlite3_close` ([ERR-DEADLINE]).
+    export type Session =
+        db : Ptr
+        inbox : Channel<DbRequest>
+        closeReply : Channel<int>
+        worker : Fiber<int>
+
+    dbLoop : Ptr -> Channel<DbRequest> -> Channel<int> -> int ! div
+    dbLoop db inbox closeReply = match recv inbox
+        OpenReq name reply =>
+            _s = send reply (IntReply(value = openSql db name))
+            dbLoop db inbox closeReply
+        CreditReq id cents note reply =>
+            _s = send reply (IntReply(value = creditSql db id cents note))
+            dbLoop db inbox closeReply
+        DebitReq id cents note reply =>
+            _s = send reply (OutcomeReply(value = debitSql db id cents note))
+            dbLoop db inbox closeReply
+        TransferReq fromId toId cents note reply =>
+            _s = send reply (OutcomeReply(value = transferSql db fromId toId cents note))
+            dbLoop db inbox closeReply
+        BalanceReq id reply =>
+            _s = send reply (IntReply(value = balanceSql db id))
+            dbLoop db inbox closeReply
+        OwnerReq id reply =>
+            _s = send reply (TextReply(value = ownerSql db id))
+            dbLoop db inbox closeReply
+        CountReq reply =>
+            _s = send reply (IntReply(value = countSql db))
+            dbLoop db inbox closeReply
+        ActivityReq reply =>
+            _s = send reply (TextReply(value = activitySql db))
+            dbLoop db inbox closeReply
+        CloseReq =>
+            rc = Sqlite::shutdown db
+            _s = send closeReply rc
+            rc
+
+    export openSession : DaemonToken -> Ptr -> Result<Session, string>
+    openSession daemon db = match Channel 64
+        Error message =>
+            _closed = Sqlite::shutdown db
+            Error(message = message)
+        Success inbox => match Channel 1
+            Error message =>
+                _closed = Sqlite::shutdown db
+                Error(message = message)
+            Success closeReply =>
+                worker = spawnDaemon (daemon) (dbLoop db inbox closeReply)
+                Success(value = Session(db = db, inbox = inbox, closeReply = closeReply, worker = worker))
+
+    // Interrupt any in-flight SQLite step while `db` is still guaranteed alive,
+    // instruct the single-owner actor to close `db`, and join the actor fiber.
+    export closeSession : Session -> int ! div
+    closeSession session =
+        Sqlite::interrupt session.db
+        _sent = send session.inbox CloseReq
+        _closed = recv session.closeReply
+        await session.worker
+
+    asInt reply = match reply
+        IntReply value => value
+        _ => 0
+
+    asText reply = match reply
+        TextReply value => value
+        _ => ""
+
+    asOutcome reply = match reply
+        OutcomeReply value => value
+        _ => storageTimeout ()
+
+    ask (inbox, makeReq, extract, fallback) = match Channel 1
+        Error _ => fallback
+        Success reply => select
+            send inbox (makeReq reply) => select
+                answer = recv reply => extract answer
+                timeout sqlBudgetMs => fallback
+            timeout sqlBudgetMs => fallback
+
+    // Construction captures the single-owner session; each arm talks to the
+    // actor via bounded `select` timeouts so arms stay provably total with zero
+    // detached fibers or concurrent SQLite access.
+    export sqlite session = handler Store
+        open name => ask (session.inbox, \r => OpenReq(name = name, reply = r), asInt, 0)
+        credit id cents note => ask (session.inbox, \r => CreditReq(id = id, cents = cents, note = note, reply = r), asInt, 0)
+        debit id cents note => ask (session.inbox, \r => DebitReq(id = id, cents = cents, note = note, reply = r), asOutcome, storageTimeout ())
+        transfer fromId toId cents note => ask (session.inbox, \r => TransferReq(fromId = fromId, toId = toId, cents = cents, note = note, reply = r), asOutcome, storageTimeout ())
+        balance id => ask (session.inbox, \r => BalanceReq(id = id, reply = r), asInt, 0)
+        owner id => ask (session.inbox, \r => OwnerReq(id = id, reply = r), asText, "")
+        count => ask (session.inbox, \r => CountReq(reply = r), asInt, 0)
+        activity => ask (session.inbox, \r => ActivityReq(reply = r), asText, "[]")
 
     // Idempotent reset-and-create: the demo starts from a known-empty ledger
     // no matter what a previous run left in the database file.
@@ -107,23 +234,28 @@ module Ledger
     export countSql db = Sqlite::queryScalar db "SELECT COUNT(*) FROM accounts"
 
     // Walk the journal newest-first with the library's cursor API and render
-    // it as the JSON the API serves. SQLITE_ROW is 100.
-    feedRows cursor sep =
-        stepped = Sqlite::step cursor
-        match stepped == 100
+    // it as the JSON the API serves. SQLITE_ROW is 100; `remaining` mirrors
+    // the query's LIMIT 50 so the handler arm is provably total.
+    feedRows (cursor, sep, remaining) =
+        match remaining > 0
             false => ""
             true =>
-                id = Sqlite::intAt cursor 0
-                account = Sqlite::intAt cursor 1
-                kind = Sqlite::textAt cursor 2
-                cents = Sqlite::intAt cursor 3
-                note = Sqlite::textAt cursor 4
-                who = Sqlite::textAt cursor 5
-                entry = Json::obj (Json::numField "id" id + "," + Json::numField "account" account + "," + Json::strField "kind" kind + "," + Json::numField "cents" cents + "," + Json::strField "note" note + "," + Json::strField "owner" who)
-                "${sep}${entry}${feedRows cursor ","}"
+                stepped = Sqlite::step cursor
+                match stepped == 100
+                    false => ""
+                    true =>
+                        id = Sqlite::intAt cursor 0
+                        account = Sqlite::intAt cursor 1
+                        kind = Sqlite::textAt cursor 2
+                        cents = Sqlite::intAt cursor 3
+                        note = Sqlite::textAt cursor 4
+                        who = Sqlite::textAt cursor 5
+                        entry = Json::obj (Json::numField "id" id + "," + Json::numField "account" account + "," + Json::strField "kind" kind + "," + Json::numField "cents" cents + "," + Json::strField "note" note + "," + Json::strField "owner" who)
+                        rest = feedRows (cursor, ",", wrapSub (remaining, 1))
+                        "${sep}${entry}${rest}"
 
     export activitySql db =
         cursor = Sqlite::query db "SELECT e.id, e.account, e.kind, e.cents, e.note, a.owner FROM entries e JOIN accounts a ON a.id = e.account ORDER BY e.id DESC LIMIT 50"
-        listing = feedRows cursor ""
+        listing = feedRows (cursor, "", 50)
         _closed = Sqlite::closeQuery cursor
         "[${listing}]"

@@ -71,20 +71,17 @@ fn dec(x) = satSub(x, 1)
 fn gap(a, b) = match a < b { true => satSub(b, a) false => satSub(a, b) }
 // `%` returns int; these positive constant divisors need no Arith policy.
 // A zero-sized animation cycle has a stationary first frame.
-fn modv(a, b) = {
-    handle Arith { remainderByZero _ => 0 }
-    a % b
-}
+fn modv(a, b) = try a % b ?: 0
 
 // ---- Result-unwrapping helpers (one expression each) ------------------------
 fn pad(s, n) = match padEnd(s, n, " ") {
     Success { value } => value
-    Error => s
+    Error { message: _ } => s
 }
 
 fn field(doc, path) = match jsonGet(doc, path) {
     Success { value } => value
-    Error => "?"
+    Error { message: _ } => "?"
 }
 
 // ============================================================================
@@ -125,8 +122,8 @@ fn waveCell(i, pos, frame) = match gap(a: i, b: pos) {
     2 => "\e[36m▒\e[0m"
     _ => "\e[2m░\e[0m"
 }
-fn waveBar(i, pos, frame) = match i < waveWidth() {
-    true  => waveCell(i: i, pos: pos, frame: frame) + waveBar(i: inc(i), pos: pos, frame: frame)
+fn waveBar(i, width, pos, frame) = match i < width {
+    true  => waveCell(i: i, pos: pos, frame: frame) + waveBar(wrapAdd(i, 1), width, pos, frame)
     false => ""
 }
 
@@ -135,7 +132,7 @@ fn loaderFrame(frame) =
     "\e[?25l\e[2J\e[H\n\n\n\n" +
     "          " + bold(cyan("O S P R E Y")) + dim("  github browser") + "\n\n" +
     "          " + comet(frame) + bold("   Talking to GitHub") + hue(frame) + dots(frame) + "\e[0m\n\n" +
-    "       " + waveBar(i: 0, pos: wavePos(frame), frame: frame) + "\n\n" +
+    "       " + waveBar(0, waveWidth(), wavePos(frame), frame) + "\n\n" +
     "          " + dim("live HTTPS  -  api.github.com  -  press q to quit")
 
 // ---- list rendering: each row is a string, the list folds via recursion -----
@@ -252,33 +249,33 @@ fn contentsPath(repo, path) = {
 }
 
 // Build the path string for the repository list's "Enter" action.
-fn openRepo(doc, sel, n) ![Console, Terminal, Http] = {
+fn openRepo(doc, sel, n) ![Console, Terminal, Http, div] = {
     browseDir(repo: field(doc: doc, path: "[${sel}].name"), path: "")
     uiLoop(doc: doc, sel: sel, n: n)
 }
 
 // Fetch a directory listing (animated loader fires inside the handler) and run
 // the interactive browser over it. Returns when the user navigates back out.
-fn browseDir(repo, path) ![Console, Terminal, Http] =
+fn browseDir(repo, path) ![Console, Terminal, Http, div] =
     match perform Http.fetch(contentsPath(repo: repo, path: path)) {
         Success { text } => openTree(repo: repo, path: path, body: text)
-        Error => waitMessage(msg: "Could not open /" + path)
+        Error { message: _ } => waitMessage(msg: "Could not open /" + path)
     }
 
-fn openTree(repo, path, body) ![Console, Terminal, Http] = match jsonParse(body) {
+fn openTree(repo, path, body) ![Console, Terminal, Http, div] = match jsonParse(body) {
     Success { tree } => browseLoop(repo: repo, path: path, tree: tree, sel: 0, n: jsonLength(tree, ""))
-    Error => waitMessage(msg: "Could not read /" + path)
+    Error { message: _ } => waitMessage(msg: "Could not read /" + path)
 }
 
-fn browseLoop(repo, path, tree, sel, n) ![Console, Terminal, Http] = {
+fn browseLoop(repo, path, tree, sel, n) ![Console, Terminal, Http, div] = {
     perform Console.print(treeScreen(repo: repo, path: path, tree: tree, sel: sel, n: n))
     match perform Terminal.readKey() {
         Success { value } => browseKey(repo: repo, path: path, tree: tree, sel: sel, n: n, key: value)
-        Error => perform Console.print("")
+        Error { message: _ } => perform Console.print("")
     }
 }
 
-fn browseKey(repo, path, tree, sel, n, key) ![Console, Terminal, Http] = match key {
+fn browseKey(repo, path, tree, sel, n, key) ![Console, Terminal, Http, div] = match key {
     "Enter" => openEntry(repo: repo, path: path, tree: tree, sel: sel, n: n)
     "Esc" | "u" => perform Console.print("")
     _       => browseLoop(repo: repo, path: path, tree: tree, sel: nextSel(sel: sel, n: n, key: key), n: n)
@@ -286,7 +283,7 @@ fn browseKey(repo, path, tree, sel, n, key) ![Console, Terminal, Http] = match k
 
 // Enter on a dir descends (recursion); Enter on a file views its source. Either
 // way, control flows back here afterwards to re-display this directory level.
-fn openEntry(repo, path, tree, sel, n) ![Console, Terminal, Http] = {
+fn openEntry(repo, path, tree, sel, n) ![Console, Terminal, Http, div] = {
     let entry = entField(tree: tree, i: sel, key: "path")
     match entField(tree: tree, i: sel, key: "type") {
         "dir" => browseDir(repo: repo, path: entry)
@@ -298,7 +295,7 @@ fn openEntry(repo, path, tree, sel, n) ![Console, Terminal, Http] = {
 fn viewFile(repo, file) ![Console, Terminal, Http] =
     match perform Http.fetchRaw(contentsPath(repo: repo, path: file)) {
         Success { text } => showCode(file: file, code: text)
-        Error => waitMessage(msg: "Could not read " + file)
+        Error { message: _ } => waitMessage(msg: "Could not read " + file)
     }
 
 fn showCode(file, code) ![Console, Terminal] = {
@@ -312,15 +309,15 @@ fn waitMessage(msg) ![Console, Terminal] = {
 }
 
 // ---- the render / input loop (recursion stands in for a while-loop) ---------
-fn uiLoop(doc, sel, n) ![Console, Terminal, Http] = {
+fn uiLoop(doc, sel, n) ![Console, Terminal, Http, div] = {
     drawScreen(doc: doc, sel: sel, n: n)
     match perform Terminal.readKey() {
         Success { value } => handleKey(doc: doc, sel: sel, n: n, key: value)
-        Error  => endApp()
+        Error { message: _ } => endApp()
     }
 }
 
-fn handleKey(doc, sel, n, key) ![Console, Terminal, Http] = match key {
+fn handleKey(doc, sel, n, key) ![Console, Terminal, Http, div] = match key {
     "q" | "Esc" => endApp()
     "Enter" => openRepo(doc: doc, sel: sel, n: n)
     _       => uiLoop(doc: doc, sel: nextSel(sel: sel, n: n, key: key), n: n)
@@ -328,18 +325,18 @@ fn handleKey(doc, sel, n, key) ![Console, Terminal, Http] = match key {
 
 // startUi enters raw mode + the alternate screen and runs the loop over the
 // live repository list. Raw mode is requested as an effect, not a syscall.
-fn startUi(bodyText) ![Console, Terminal, Http] = match jsonParse(bodyText) {
+fn startUi(bodyText) ![Console, Terminal, Http, div] = match jsonParse(bodyText) {
     Success { value } => {
         perform Terminal.raw(1)
         uiLoop(doc: value, sel: 0, n: jsonLength(value, ""))
     }
-    Error => perform Console.print("JSON parse failed")
+    Error { message: _ } => perform Console.print("JSON parse failed")
 }
 
 // The whole program in one effectful expression: fetch, then browse the result.
-fn app() ![Console, Terminal, Http] = match perform Http.fetch("/users/${githubUser()}/repos?per_page=30&sort=updated") {
+fn app() ![Console, Terminal, Http, div] = match perform Http.fetch("/users/${githubUser()}/repos?per_page=30&sort=updated") {
     Success { text } => startUi(text)
-    Error { message } => perform Console.print("Request failed: ${message}")
+    Error { message: message } => perform Console.print("Request failed: ${message}")
 }
 
 // ============================================================================
@@ -355,19 +352,27 @@ fn rawHeaders() = "User-Agent: osprey-tui\r\nAccept: application/vnd.github.raw\
 // Runs on a fiber. Returns the response handle (> 0), or 0 to signal failure.
 fn rawGet(clientId, path, headers) = match httpGetResponse(clientId, path, headers) {
     Success { value } => value
-    Error => 0
+    Error { message: _ } => 0
 }
 
-// Foreground animation loop: paint a frame, nap, re-probe - exit the instant
-// the fiber finishes and hand back the (awaited) response handle.
-fn awaitSpinning(fib, frame) = match fiberDone(fib) {
-    1 => await(fib)
-    _ => spinFrame(fib: fib, frame: frame)
-}
-fn spinFrame(fib, frame) = {
-    print(loaderFrame(frame))
-    sleep(60)
-    awaitSpinning(fib: fib, frame: inc(frame))
+// Foreground animation loop: wait up to 60 ms for the response channel; while
+// waiting, paint one spinner frame and step down a bounded budget (past the
+// 10 s HTTP timeout) so the handler arm is provably total.
+fn awaitSpinning(ch, frame, remaining) = match remaining > 0 {
+    true => {
+        let got = select {
+            resp = recv(ch) => Some { value: resp }
+            timeout(60) => None
+        }
+        match got {
+            Some { value } => value
+            None => {
+                print(loaderFrame(frame))
+                awaitSpinning(ch, inc(frame), wrapSub(remaining, 1))
+            }
+        }
+    }
+    false => 0
 }
 
 fn fetchBody(path) =
@@ -378,12 +383,21 @@ fn fetchRawBody(path) =
 
 fn collectFrom(path, headers) = match httpCreateClient("https://api.github.com", 10000) {
     Success { value } => collect(clientId: value, path: path, headers: headers)
-    Error { message } => Error { message: message }
+    Error { message: message } => Error { message: message }
 }
 
-fn collect(clientId, path, headers) =
-    finish(clientId: clientId,
-           resp: awaitSpinning(fib: spawn rawGet(clientId: clientId, path: path, headers: headers), frame: 0))
+fn collect(clientId, path, headers) = match Channel(1) {
+    Success { value: ch } => {
+        let _ = spawn(deadline: 12000) {
+            let _ = send(ch, rawGet(clientId: clientId, path: path, headers: headers))
+        }
+        finish(clientId: clientId, resp: awaitSpinning(ch, 0, 200))
+    }
+    Error { message: message } => {
+        let _ = httpCloseClient(clientId) ?: 0
+        Error { message: message }
+    }
+}
 
 /// Read the body, then release the response handle and close the client on
 /// every path. Both releases are best-effort — a failed free or close must not

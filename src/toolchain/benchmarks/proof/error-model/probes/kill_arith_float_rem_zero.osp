@@ -1,0 +1,7 @@
+// Live probe for Rule 3 (float % 0.0 fault kind, found by OspreyPi5 in 0.39.1): float `%` once
+// delegated to `division` and reported `divideByZero`. Rule 3 requires `RemainderByZero` for `%`
+// and `DivideByZero` for `/`, so a caller can tell the two apart.
+// [PROBE-EXPECT] run: frem=Error({ kind: RemainderByZero }) fdiv=Error({ kind: DivideByZero })
+fn rem(x, y) = x % y
+
+fn main() = print("frem=${try rem(1.0, 0.0)} fdiv=${try 1.0 / 0.0}")

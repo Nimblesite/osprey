@@ -5,7 +5,7 @@ Default source is tokenized by `tree-sitter-osprey`; ML source uses the lexer in
 and `NEWLINE` tokens. Both frontends share string unescaping and interpolation
 scanning.
 
-This chapter describes Default and ML tokens. The third frontend uses Python's concrete syntax; its marker, indentation, literals and supported forms are specified in [Python Flavor Syntax](0041-PythonFlavorSyntax.md).
+This chapter describes Default and ML tokens. Python, TypeScript and Dart frontends use their own concrete lexers ([0041](0041-PythonFlavorSyntax.md), [0054](0054-TypeScriptFlavorSyntax.md), [0057](0057-DartFlavorSyntax.md)).
 
 ## Identifiers
 
@@ -22,14 +22,11 @@ continuation positions, plus `_`; digits remain continuation-only.
 
 The Default grammar reserves the words used by its declarations and
 expressions, including `let`, `mut`, `fn`, `extern`, `type`, `where`, `effect`,
-`perform`, `handle`, `handler`, `mask`, `instance`, `finally`, `in`, `resume`, `spawn`, `await`, `yield`, `send`, `recv`,
+`perform`, `handle`, `handler`, `mask`, `instance`, `finally`, `in`, `resume`, `try`, `never`, `spawn`, `await`, `yield`, `send`, `recv`,
 `select`, `match`, `if`, `else`, `import`, `namespace`, `module`, `signature`,
 `export`, `opaque`, `state`, `as`, `true`, and `false`.
 
-ML reserves the corresponding words its surface uses. It deliberately does not
-reserve Default-only `let`, `fn`, `if`, or `else`. `handler` constructs a callable
-handler in both flavors; `do` remains reserved in ML. ML reserves `mask` and
-`instance`; `finally` is a keyword there only at the head of a handler clause.
+ML reserves the corresponding words its surface uses, including `try`, `never`, `mask`, `instance`, `handler` and `do`; it does not reserve Default-only `let`, `fn`, `if` or `else`. `finally` is a keyword in ML only at the head of a handler clause. `try` is a keyword (never a function) in Default and ML ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
 `in` and `out` are variance markers inside type-parameter declarations
 ([TYPE-VARIANCE-DECL](0004-TypeSystem.md#generics-and-variance)). Outside that
@@ -78,7 +75,7 @@ are defined in [Type System](0004-TypeSystem.md).
 
 ## Operators
 
-- Arithmetic: `+`, `-`, `*`, `/`, `%`. Integer `+`, `-`, `*`, `%` and unary `-` have type `int`; `/` has type `float`; floating-point `+`, `-`, `*`, and unary `-` are plain IEEE-754 operations. No arithmetic operator can trap, panic, wrap silently, or yield an unspecified value; an unrepresentable result is discharged by an `Arith` handler or the program is rejected ([ARITH-CHECKED](0013-ErrorHandling.md#arithmetic--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+- Arithmetic: `+`, `-`, `*`, `/`, `%`. Integer `+`, `-`, `*`, `%` and unary `-` have type `int`; `/` has type `float`; floating-point `+`, `-`, `*`, and unary `-` are IEEE-754 binary64. No arithmetic operator traps, panics, wraps silently, or fakes a value; a fault aborts through the sealed `Arith` effect and becomes a `Result` only under `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked), [ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total); proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean)).
 - Comparison: `==`, `!=`, `<`, `>`, `<=`, `>=`.
 - Boolean: `&&`, `||`, `!`. `&&` and `||` short-circuit.
 - Calls and data access: `()`, `.`, `[]`.
@@ -94,7 +91,7 @@ general imperative variable; where its reassignment is valid is defined in
 effect handler arm.
 
 `[LEX-RESULT-DEFAULT-TOKEN]` `?:` is a single token and is matched before bare `?` or `:`. Its semantics are
-defined by [PATTERN-RESULT-DEFAULT](0007-PatternMatching.md#result-default---pattern-result-default).
+defined by [PATTERN-RESULT-DEFAULT](0007-PatternMatching.md#result-default---pattern-result-default) (proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) and [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean)).
 
 ## Statement Boundaries
 

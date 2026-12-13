@@ -1,5 +1,6 @@
 #include "http_runtime_tests.h"
 #include "http_server_internal.h"
+#include "socket_platform.h"
 #include <assert.h>
 #include <errno.h>
 #include <pthread.h>
@@ -139,7 +140,7 @@ void test_server_serves_a_client_while_another_is_silent(void) {
   int64_t server = start_connection_server();
   int silent = open_client();
   send_text(silent, "GET /slow HTTP/1.1\r\nHost: x\r\n");
-  usleep(50000); // the silent connection is accepted first
+  http_test_await_claimed_client(server);
   int prompt = open_client();
   send_text(prompt, "GET / HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n");
   char reply[1024];
@@ -338,4 +339,78 @@ void test_server_head_is_framed_once_in_the_handlers_order(void) {
               "HTTP/1.1 200 OK\r\nContent-Length: 5\r\nX-A: 1\r\nDate: <date>\r\nConnection: close\r\n\r\nhello");
   expect_head("Date: Sun, 06 Nov 1994 08:49:37 GMT\r\nConnection: keep-alive\r\nX-B: 2", false,
               "HTTP/1.1 200 OK\r\nDate: <date>\r\nConnection: close\r\nX-B: 2\r\nContent-Length: 5\r\n\r\nhello");
+}
+
+// [ERR-FIBER-SERVER-DEADLINE] A server listened with a per-request deadline
+// serves a handler that finishes in time on a kept-alive connection, answers
+// one that overruns with 503 and closes that connection, and stays healthy for
+// the next client. The fast handler returns immediately and the slow handler
+// sleeps past the request budget.
+#define TIMED_BUDGET_MS 1000
+#define SLOW_HANDLER_US 1500000
+
+static HttpResponse *timed_handler(char *method, char *path, char *headers, char *body) {
+  (void)method, (void)headers, (void)body;
+  if (strcmp(path, "/slow") == 0) {
+    usleep(SLOW_HANDLER_US);
+  }
+  atomic_fetch_add(&g_served, 1);
+  return &g_reply;
+}
+
+static void expect_unavailable_and_closed(int fd, const char *request) {
+  char reply[1024];
+  send_text(fd, request);
+  read_reply(fd, reply, sizeof(reply));
+  assert(strstr(reply, "HTTP/1.1 503 Service Unavailable\r\n") == reply);
+  assert(strstr(reply, "Content-Type: text/plain\r\n") != NULL);
+  assert(strstr(reply, "Content-Length: 19\r\n") != NULL);
+  assert(strstr(reply, CLOSED) != NULL);
+  assert(strstr(reply, "\r\n\r\nService Unavailable") != NULL);
+  assert(strstr(reply, "served") == NULL);
+  expect_closed_and_finish(fd);
+}
+
+void test_server_answers_503_when_a_timed_handler_overruns(void) {
+  atomic_store(&g_served, 0);
+  int64_t server = http_create_server(CONNECTION_TEST_PORT, (char *)(uintptr_t) "127.0.0.1");
+  assert(server > 0 && http_listen_timed(server, timed_handler, TIMED_BUDGET_MS) == 0);
+  int fd = open_client();
+  expect_reply(fd, "GET /fast HTTP/1.1\r\nHost: t\r\n\r\n", KEPT);
+  expect_reply(fd, "GET /again HTTP/1.1\r\nHost: t\r\n\r\n", KEPT);
+  expect_unavailable_and_closed(fd, "GET /slow HTTP/1.1\r\nHost: t\r\n\r\n");
+  int next = open_client();
+  expect_reply(next, "GET /fast HTTP/1.1\r\nHost: t\r\nConnection: close\r\n\r\n", CLOSED);
+  expect_closed_and_finish(next);
+  assert(atomic_load(&g_served) == 4 && "the overrun handler still ran to its end");
+  assert(http_stop_server(server) == 0);
+}
+
+// A stalled reader receives one valid response prefix, then the writer
+// abandons the incomplete body after its shared write deadline.
+void test_server_write_deadline_closes_a_stalled_response(void) {
+  enum { BODY_BYTES = 65536 };
+  static char body[BODY_BYTES];
+  static char reply[BODY_BYTES + 512];
+  int sockets[2];
+  int send_buffer = 4096;
+  assert(socketpair(AF_UNIX, SOCK_STREAM, 0, sockets) == 0);
+  assert(setsockopt(sockets[0], SOL_SOCKET, SO_SNDBUF, &send_buffer, sizeof(send_buffer)) == 0);
+  memset(body, 'x', sizeof(body));
+  uint64_t started = osp_monotonic_ms();
+  assert(!http_send_response(sockets[0], 200, "Content-Type: text/plain\r\n",
+                             body, sizeof(body), false));
+  assert(osp_monotonic_ms() - started >= HTTP_WRITE_TIMEOUT_MS);
+  assert(close(sockets[0]) == 0);
+  server_test_read_to_eof(sockets[1], reply, sizeof(reply));
+  assert(close(sockets[1]) == 0);
+  assert(strstr(reply, "HTTP/1.1 200 OK\r\n") == reply);
+  assert(strstr(reply, "Content-Length: 65536\r\n") != NULL);
+  assert(strstr(reply, CLOSED) != NULL);
+  const char *payload = strstr(reply, "\r\n\r\n");
+  assert(payload != NULL);
+  payload += 4;
+  size_t received = strlen(payload);
+  assert(received > 0 && received < sizeof(body));
+  assert(memcmp(payload, body, received) == 0);
 }

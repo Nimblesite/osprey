@@ -293,21 +293,8 @@ jobs:
           name: osprey-${{ matrix.platform }}
           path: dist/*.tar.gz*
 
-      # The proof workbench, built once from its locked registry package, @osprey/workbench, with this
-      # release's compiler and wasm toolchain [WORKBENCH-VSIX-PICKUP]; every VSIX leg bundles it.
-      - name: Build the proof workbench from its registry package (Linux)
-        if: runner.os == 'Linux'
-        shell: bash
-        run: |
-          set -euo pipefail
-          OSPREY_WASI_SYSROOT=/opt/wasi-sdk/share/wasi-sysroot bash scripts/ci/workbench-bundle.sh target/release/osprey target/apps
-
-      - uses: actions/upload-artifact@v7
-        if: runner.os == 'Linux'
-        with:
-          name: osprey-apps
-          path: target/apps/
-          if-no-files-found: error
+      # CIRCUIT BREAKER (#561): no proof workbench rides in the VSIX until Osprey Native builds with
+      # the new error model [EDITOR-VSIX-WORKBENCH].
 
   # --------------------------------------------------------------------------
   github-release:
@@ -438,8 +425,9 @@ jobs:
 
   # --------------------------------------------------------------------------
   # Scoop bucket — shape from templates/gh-actions/publish-scoop-bucket.yml.
-  # Windows install depends on llvm + gcc (MinGW) since osprey shells out to
-  # llc/clang/gcc at compile time.
+  # Windows install depends on llvm + mingw (POSIX/SEH/UCRT MinGW-w64 with
+  # winpthreads, matching the UCRT64 runtime — not Scoop's Nuwen `gcc`, which
+  # uses Win32 threads / MSVCRT and lacks winpthreads; #168).
   scoop:
     name: Publish Scoop manifest
     needs: [version, github-release, preflight, audit]
@@ -470,7 +458,7 @@ jobs:
             description: process.env.DESCRIPTION,
             homepage: process.env.HOMEPAGE,
             license: "MIT",
-            depends: ["llvm", "gcc"],
+            depends: ["llvm", "mingw"],
             architecture: { "64bit": { url, hash, extract_dir: `osprey-${v}-win32-x64` } },
             bin: "osprey.exe",
             checkver: { github: `https://github.com/${process.env.PRODUCT_REPO}` },
@@ -540,10 +528,6 @@ jobs:
         with:
           name: osprey-${{ matrix.artifact }}
           path: dist
-      - uses: actions/download-artifact@v8
-        with:
-          name: osprey-apps
-          path: src/toolchain/vscode-extension/bin/${{ matrix.target }}/apps
       - name: Stage bundled compiler + manifest
         shell: bash
         env:
@@ -572,7 +556,7 @@ jobs:
       - name: Package VSIX
         working-directory: src/toolchain/vscode-extension
         run: |
-          node scripts/verify-package-client.mjs --apps osprey.workbench.open
+          node scripts/verify-package-client.mjs
           npx vsce package --target ${{ matrix.target }}
           node scripts/verify-readme.mjs osprey-${{ matrix.target }}-${{ needs.version.outputs.version }}.vsix
       - name: Verify bundled binary is inside the VSIX
@@ -585,10 +569,6 @@ jobs:
           py=$(command -v python3 || command -v python)
           "$py" -c 'import sys, zipfile; print("\n".join(zipfile.ZipFile(sys.argv[1]).namelist()))' ./*.vsix > "$RUNNER_TEMP/vsix-files.txt"
           grep -F "extension/bin/${{ matrix.target }}/osprey${exe}" "$RUNNER_TEMP/vsix-files.txt"
-          # The proof workbench is Nimblesite/osprey-native's; its pinned release rides in every VSIX [EDITOR-VSIX-WORKBENCH].
-          for part in workbench.wasm vscode-host.json bundle.json workbench/lessons/catalogue.json; do
-            grep -F "extension/bin/${{ matrix.target }}/apps/workbench/$part" "$RUNNER_TEMP/vsix-files.txt"
-          done
           # The package manager is Nimblesite/osprey-packages' to ship [REPO-SPLIT]: no client,
           # registry server or package workspace rides in the VSIX.
           if grep -E "extension/bin/${{ matrix.target }}/(osprey-pkg|osprey-registry|package-workspace\.wasm|registry/)" "$RUNNER_TEMP/vsix-files.txt"; then
@@ -728,6 +708,7 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
+      issues: read
       pages: write
       id-token: write
 

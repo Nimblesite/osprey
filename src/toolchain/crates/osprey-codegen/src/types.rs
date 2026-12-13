@@ -60,7 +60,7 @@ fn ltype_of_con(name: &str, args: &[Type]) -> LType {
         // are managed handles the memory backend reclaims
         // ([CONCURRENCY-FIBER-LIFETIME], [CONCURRENCY-CHANNEL-LIFETIME]): the
         // wildcard's pointer.
-        names::UNIT | names::CAPABILITY => LType::I64,
+        names::UNIT | names::CAPABILITY | names::DAEMON_TOKEN => LType::I64,
         // An erased `any` is a pointer to its shape-carrying box
         // ([`crate::anybox`], [TYPE-ANY]) — never a bare machine word.
         names::ANY => LType::Any,
@@ -71,8 +71,9 @@ fn ltype_of_con(name: &str, args: &[Type]) -> LType {
         names::STRING => LType::Str,
         names::BOOL => LType::I1,
         // `Value::result` separately records the discriminant-bearing pointer
-        // ABI; this is the success-slot type inside that block.
-        names::RESULT => args.first().map_or(LType::I64, ltype_of),
+        // ABI; this is the success-slot type inside that block. A nested
+        // `Result<Result<…>, _>` stores the inner Result as a managed pointer.
+        names::RESULT => args.first().map_or(LType::I64, result_payload_ltype),
         // Collections and pointers — opaque runtime handles. A nullary user
         // type name (nominal record/union referenced by name) is also an
         // opaque handle, so the wildcard covers them all.
@@ -148,6 +149,7 @@ pub(crate) fn owner_name(prog: &ProgramTypes, ty: &Type) -> Option<String> {
             | names::ITERATOR
             | names::FIBER
             | names::CHANNEL
+            | names::DAEMON_TOKEN
             | names::PTR => None,
             names::GPU_BUFFER => Some(crate::gpu::buffer_owner(prog, args.first())),
             // A `List<T>` handle carries its element the same way, so a float
@@ -257,9 +259,17 @@ pub(crate) fn proven_heap_name(ty: &Type) -> Option<&str> {
 
 /// When `ty` is `Result<T, E>`, the inner success type `T` as an [`LType`].
 /// Used to carry the `{ T, i8 }*` Result block across call/return boundaries.
+fn result_payload_ltype(payload: &Type) -> LType {
+    if payload.is_named(names::RESULT) {
+        LType::Ptr
+    } else {
+        ltype_of(payload)
+    }
+}
+
 pub(crate) fn result_inner(ty: &Type) -> Option<LType> {
     match ty {
-        Type::Con { name, args } if name == names::RESULT => args.first().map(ltype_of),
+        Type::Con { name, args } if name == names::RESULT => args.first().map(result_payload_ltype),
         _ => None,
     }
 }

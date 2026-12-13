@@ -184,7 +184,7 @@ def collected(calls, seen, at, kept_calls):
     match listGet(calls, satAdd(seen, at)):
         case Success(value=call):
             return collected(calls, seen, satAdd(at, 1), listAppend(kept_calls, call))
-        case Error():
+        case Error:
             return Success(value=kept_calls) if satAdd(seen, at) >= Lists.count(calls) else Error(message="index out of bounds")
 
 
@@ -209,7 +209,7 @@ def calls_checked(draft):
     match first_failed(draft.calls):
         case Success(value=call):
             return Error(message=tool_failure(call))
-        case Error():
+        case Error:
             return Success(value=Turn(pieces=draft.pieces, calls=draft.calls, prompt_tokens=draft.prompt_tokens, eval_tokens=satSub(Lists.count(draft.history), draft.prompt_tokens), reason=termination(draft)))
 
 
@@ -218,7 +218,7 @@ def first_failed(calls):
     match listGet(filterList(calls, lambda call: call.error != ""), 0):
         case Success(value=call):
             return Success(value=call)
-        case Error():
+        case Error:
             return Error(message="index out of bounds")
 
 

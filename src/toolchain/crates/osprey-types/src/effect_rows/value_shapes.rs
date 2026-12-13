@@ -129,6 +129,7 @@ fn leaf_metadata(value: &Value) -> Value {
         result_payload: None,
         fiber_payload: None,
         channel_sites: value.channel_sites.clone(),
+        c_registrar: value.c_registrar.clone(),
         deferred: value.deferred.clone(),
     }
 }
@@ -291,9 +292,10 @@ pub(super) fn arithmetic_builtin_operations(
     ty: Option<&crate::ty::Type>,
 ) -> &'static [&'static str] {
     match name {
-        "abs" if !crate::arithmetic::absolute_overflow_possible(ty) => &[],
+        "abs" if !crate::arithmetic::signed_overflow_possible(ty) => &[],
         "abs" => &["overflow"],
-        "intDiv" => &["overflow", "remainderByZero"],
+        "intDiv" if !crate::arithmetic::signed_overflow_possible(ty) => &["divideByZero"],
+        "intDiv" => &["overflow", "divideByZero"],
         _ if crate::arithmetic::conversion_overflow_possible(name, ty) => &["overflow"],
         _ => &[],
     }
@@ -352,26 +354,32 @@ pub(super) fn builtin_callable_value(name: &str, ty: Option<&crate::ty::Type>) -
     let crate::ty::Type::Fun { params, ret } = &env.get(name)?.ty else {
         return None;
     };
-    Some(Value::from_callable(Callable::Known(Box::new(
-        KnownCallable {
-            parameters: (0..params.len())
-                .map(|index| format!("arg{index}"))
+    let slots: BTreeSet<usize> = (0..params.len())
+        .filter(|&index| crate::builtins::is_c_callback_slot(name, index))
+        .collect();
+    let parameter_uses = slots
+        .iter()
+        .map(|&i| super::ParameterUse::direct(i))
+        .collect();
+    let mut value = Value::from_callable(Callable::Known(Box::new(KnownCallable {
+        parameters: (0..params.len()).map(|i| format!("arg{i}")).collect(),
+        summary: Summary {
+            runtime_builtins: env
+                .is_runtime_builtin(name)
+                .then(|| name.to_owned())
+                .into_iter()
                 .collect(),
-            summary: Summary {
-                runtime_builtins: env
-                    .is_runtime_builtin(name)
-                    .then(|| name.to_owned())
-                    .into_iter()
-                    .collect(),
-                required: arithmetic_builtin_operations(name, ty)
-                    .iter()
-                    .map(|op| Requirement::new(osprey_ast::ARITH_EFFECT, op, Vec::new()))
-                    .collect(),
-                ..Summary::default()
-            },
-            returned: value_shape(ret).map(Box::new),
+            required: arithmetic_builtin_operations(name, ty)
+                .iter()
+                .map(|op| Requirement::new(osprey_ast::ARITH_EFFECT, op, Vec::new()))
+                .collect(),
+            parameter_uses,
+            ..Summary::default()
         },
-    ))))
+        returned: value_shape(ret).map(Box::new),
+    })));
+    value.c_registrar.slots = slots;
+    Some(value)
 }
 
 pub(super) fn value_shape(ty: &crate::ty::Type) -> Option<Value> {

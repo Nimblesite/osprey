@@ -143,7 +143,7 @@ fn allowedLabel() = Success { value: counterLabel() }
 fn deniedLabel() = Error { message: "denied" }
 
 /// The payload `result` carries, whichever variant it holds.
-fn answerOf(result) = match result { Success { value } => value Error { message } => message }
+fn answerOf(result) = match result { Success { value } => value Error { message: message } => message }
 fn cachedResultsKeepBothVariants() = {
     let first = snapshotOf(allowedLabel)
     let next = refreshedFrom(first, deniedLabel)

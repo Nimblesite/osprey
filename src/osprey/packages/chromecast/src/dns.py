@@ -18,7 +18,7 @@ SCRATCH = ".osprey/scratch"
 
 
 def ignore(_pid, _kind, _text):
-    return None
+    return
 
 
 def run(command):
@@ -28,7 +28,11 @@ def run(command):
     ```osprey native
     def show():
         print(f"{run('exit 3')} {run('exit 0')}")
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     3 0
@@ -39,7 +43,7 @@ def run(command):
             code = awaitProcess(pid)
             cleanupProcess(pid)
             return code
-        case Error():
+        case Error:
             return -1
 
 
@@ -55,10 +59,14 @@ def discover(seconds: int) -> list[Discovery.Device]:
     def found(devices):
         return "no Cast device answered" if isEmpty(devices) else join(mapList(devices, lambda d: f"{d.name} at {d.host}:{d.port}"), ", ")
 
-    wrappingArithmetic(lambda: print(found(discover(2))))
+    match attempt(lambda: print(found(discover(2)))):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
 """
-    out = f"{SCRATCH}/googlecast-{random()}.txt"
+    out = f"{SCRATCH}/googlecast-{unwrap_or(random(), 0)}.txt"
     _browsed = run(f"mkdir -p {SCRATCH} && perl -e 'alarm {seconds}; exec @ARGV' dns-sd -Z _googlecast._tcp local > {out} 2>/dev/null")
     text = unwrap_or(readFile(out), "")
     _removed = run(f"rm -f {out}")

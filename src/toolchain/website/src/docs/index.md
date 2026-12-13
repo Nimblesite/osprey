@@ -29,7 +29,9 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 
 ## Core ideas
 
-- **[Algebraic effects](/docs/effects/)**: declare what code needs, and let the caller decide how it happens. Swap the handler in a test.
+- **[Error handling](/docs/error-handling/)**: learn when to return a `Result`, stop at a handler or resume a continuation.
+- **[Effects and handlers](/docs/effects/)**: declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
+- **[Resumptions](/docs/resumptions/)**: pause, wrap, or stop a function mid-flight with `control` and `resume`.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.
 
 ## Test, profile, ship
@@ -49,4 +51,4 @@ Osprey checks proofs with its own kernel and compares its answers with Lean.
 
 **[Functions](/docs/functions/)** · **[Types](/docs/types/)** · **[Operators](/docs/operators/)** · **[Keywords](/docs/keywords/)** · **[Specification](/spec/)** · **[Feature status](/status/)** · **[Releases](/docs/releases/)**
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.

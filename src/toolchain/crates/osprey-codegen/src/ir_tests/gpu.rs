@@ -26,7 +26,7 @@ const NARROW_INTEGER_TARGETS: [(&str, &str); 6] = [
 
 fn conversion_program(source: &str, builtin: &str, values: &str) -> String {
     format!(
-        "let policy = handler Arith {{ overflow _ _ _ wrapped => wrapped }}\nfn main() = policy(fn() => {{\nlet values: List<{source}> = [{values}]\nmatch toGpu(values) {{\nSuccess {{ value }} => match gpuMap(value, {builtin}) {{\nSuccess {{ value }} => print(gpuLength(value))\nError {{ message }} => print(message)\n}}\nError {{ message }} => print(message)\n}}\n}})\n"
+        "fn main() = match try {{\nlet values: List<{source}> = [{values}]\nmatch toGpu(values) {{\nSuccess {{ value }} => match gpuMap(value, {builtin}) {{\nSuccess {{ value }} => print(gpuLength(value))\nError {{ message: message }} => print(message)\n}}\nError {{ message: message }} => print(message)\n}}\n}} {{ Success {{ value: _ }} => 0 Error {{ message: _ }} => 1 }}\n"
     )
 }
 
@@ -42,7 +42,15 @@ fn assert_conversion_pair(source: Numeric, target: Numeric) {
     };
     let ir = module(&conversion_program(ty, &builtin, values));
     assert!(!ir.contains("@osprey_gpu_declined"), "{ty} -> {name}: {ir}");
-    shows(&ir, &["call i32 @osprey_gpu_launch("]);
+    let launch = ir
+        .lines()
+        .find(|line| line.contains("call i32 @osprey_gpu_launch("))
+        .expect("device launch");
+    let may_fault = i32::from(source != target && source.is_integer() && target.is_integer());
+    assert!(
+        launch.ends_with(&format!(", i32 {may_fault})")),
+        "{ty} -> {name}: {launch}"
+    );
 }
 #[test]
 fn every_valid_numeric_conversion_pair_has_a_device_form() {
@@ -59,7 +67,7 @@ fn captured_half_uniforms_convert_from_their_binary32_compute_type() {
     // [GPU-DEVICE-NATIVE]: a half uniform is stored as bits but bound as float.
     for target in ["Float", "Float32", "Float16"] {
         let ir = module(&format!(
-            "fn main() = {{\nlet seed = toFloat16(1.5)\nmatch toGpu([0]) {{ Success {{ value }} => match gpuMap(value, fn(_index) => to{target}(seed)) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message }} => print(message) }} Error {{ message }} => print(message) }}\n}}\n"
+            "fn main() = {{\nlet seed = toFloat16(1.5)\nmatch toGpu([0]) {{ Success {{ value }} => match gpuMap(value, fn(_index) => to{target}(seed)) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message: message }} => print(message) }} Error {{ message: message }} => print(message) }}\n}}\n"
         ));
         assert!(!ir.contains("@osprey_gpu_declined"), "to{target}: {ir}");
     }
@@ -85,7 +93,7 @@ fn dense_buffer_allocations_follow_the_inferred_element_width() {
     // [GPU-BUFFER-ELEM]: storage width is independent of the boxed list ABI.
     for (ty, value, width, storage) in DENSE_ROWS {
         let ir = module(&format!(
-            "let values: List<{ty}> = [{value}]\nmatch toGpu(values) {{ Success {{ value }} => {{ let buffer = value\nmatch toGpu(range(0, 1)) {{ Success {{ value }} => {{ let indices = value\nmatch gpuZipWith(indices, buffer, fn(index, value) => gpuGet(buffer, index) ?: value) {{ Success {{ value }} => print(fromGpu(value)) Error {{ message }} => print(message) }} }} Error {{ message }} => print(message) }} }} Error {{ message }} => print(message) }}\n"
+            "let values: List<{ty}> = [{value}]\nmatch toGpu(values) {{ Success {{ value }} => {{ let buffer = value\nmatch toGpu(range(0, 1)) {{ Success {{ value }} => {{ let indices = value\nmatch gpuZipWith(indices, buffer, fn(index, value) => gpuGet(buffer, index) ?: value) {{ Success {{ value }} => print(fromGpu(value)) Error {{ message: message }} => print(message) }} }} Error {{ message: message }} => print(message) }} }} Error {{ message: message }} => print(message) }}\n"
         ));
         let host = function_body(&ir, "define i32 @main()");
         shows(&host, &["icmp slt i32", "call i32 @osprey_gpu_readable("]);
@@ -127,12 +135,12 @@ fn gpu_reads_check_readback_before_loading_a_scalar() {
     // and bulk readback (`fromGpu`) carries the same reason as `gpuGet`.
     let cases: [(&str, &[&str], &[&str]); 2] = [
         (
-            "fn read() = match toGpu([1.5]) { Success { value } => match gpuGet(value, 0) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\n",
+            "fn read() = match toGpu([1.5]) { Success { value } => match gpuGet(value, 0) { Success { value } => print(value) Error { message: message } => print(message) } Error { message: message } => print(message) }\nprint(read())\n",
             &["icmp sle i32", "br i1"],
             &[],
         ),
         (
-            "fn read() = match toGpu([1.5]) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\nprint(read())\nprint(1)\n",
+            "fn read() = match toGpu([1.5]) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message: message } => print(message) } Error { message: message } => print(message) }\nprint(read())\nprint(1)\n",
             &["select i1"],
             &["fromGpu: buffer unavailable"],
         ),
@@ -158,7 +166,7 @@ fn gpu_reads_check_readback_before_loading_a_scalar() {
 fn an_immediately_called_lambda_keeps_its_device_capture() {
     // [GPU-KERNEL-FORM] The ML workload calls nested lambdas over captures.
     let ir = module(
-        "let k = toFloat32(3.0)\nmatch toGpu([toFloat32(2.0)]) { Success { value } => match gpuMap(value, fn(x) => (fn(z) => k * z)(x)) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) } Error { message } => print(message) }\n",
+        "let k = toFloat32(3.0)\nmatch toGpu([toFloat32(2.0)]) { Success { value } => match gpuMap(value, fn(x) => (fn(z) => k * z)(x)) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message: message } => print(message) } Error { message: message } => print(message) } Error { message: message } => print(message) }\n",
     );
     assert!(!ir.contains("a computed callee has no device form"), "{ir}");
 }
@@ -166,7 +174,7 @@ fn an_immediately_called_lambda_keeps_its_device_capture() {
 fn boolean_device_inputs_and_captured_buffers_use_byte_storage() {
     // [GPU-BUFFER-ELEM]: a word pointer would stride eight byte-sized booleans.
     lowers(
-        "let values: List<bool> = [true, false]\nmatch toGpu(values) { Success { value } => { let table = value\nmatch gpuMap(table, fn(value) => value && (gpuGet(table, 0) ?: false)) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) } } Error { message } => print(message) }\n",
+        "let values: List<bool> = [true, false]\nmatch toGpu(values) { Success { value } => { let table = value\nmatch gpuMap(table, fn(value) => value && (gpuGet(table, 0) ?: false)) { Success { value } => match fromGpu(value) { Success { value } => print(value) Error { message: message } => print(message) } Error { message: message } => print(message) } } Error { message: message } => print(message) }\n",
         &["GPU_GLOBAL const bool *in0", "GPU_GLOBAL const bool *u0"],
     );
 }
@@ -176,7 +184,7 @@ fn foreign_intrinsics_keep_host_identity_and_refuse_device_emission() {
     shows(&ir, &["call i64 @abs(i64"]);
     testkit::contents(&ir, &[], &["osprey_abs(p0, fault)"]);
     let error = compile_err(
-        "extern fn abs(value: int) -> int\nmatch toGpu([-3, 4]) { Success { value } => match gpuMap(value, fn(x) => abs(x)) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n",
+        "extern fn abs(value: int) -> int\nmatch toGpu([-3, 4]) { Success { value } => match gpuMap(value, fn(x) => abs(x)) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n",
     );
     assert!(error
         .to_string()
@@ -192,7 +200,7 @@ fn foreign_calls_fail_before_each_gpu_launch_form() {
         "gpuFold(buffer, 0, fn(total, value) => abs(wrapAdd(total, value)))",
     ] {
         let error = compile_err(&format!(
-            "extern fn abs(value: int) -> int\nfn helper(value) = abs(value)\nlet foreign = abs\nmatch toGpu([-3, 4]) {{ Success {{ value }} => {{ let buffer = value\nmatch toGpu([-3]) {{ Success {{ single }} => match toGpu([4]) {{ Success {{ value }} => {{ let other = value\nmatch {expression} {{ Success => print(\"ok\") Error {{ message }} => print(message) }}\n}} Error {{ message }} => print(message) }} Error {{ message }} => print(message) }}\n}} Error {{ message }} => print(message) }}\n"
+            "extern fn abs(value: int) -> int\nfn helper(value) = abs(value)\nlet foreign = abs\nmatch toGpu([-3, 4]) {{ Success {{ value }} => {{ let buffer = value\nmatch toGpu([-3]) {{ Success {{ single }} => match toGpu([4]) {{ Success {{ value }} => {{ let other = value\nmatch {expression} {{ Success => print(\"ok\") Error {{ message: message }} => print(message) }}\n}} Error {{ message: message }} => print(message) }} Error {{ message: message }} => print(message) }}\n}} Error {{ message: message }} => print(message) }}\n"
         ));
         assert!(error
             .to_string()
@@ -202,7 +210,7 @@ fn foreign_calls_fail_before_each_gpu_launch_form() {
 #[test]
 fn foreign_kernel_aliases_do_not_capture_a_nearer_local_function() {
     let ir = module(
-        "extern fn importedWord(value: int) -> int\nfn main() = {\nlet importedWord = fn(value) => wrapMul(value, 2)\nlet selected = importedWord\nmatch toGpu([3]) { Success { value } => match gpuMap(value, selected) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n}\n",
+        "extern fn importedWord(value: int) -> int\nfn main() = {\nlet importedWord = fn(value) => wrapMul(value, 2)\nlet selected = importedWord\nmatch toGpu([3]) { Success { value } => match gpuMap(value, selected) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n}\n",
     );
     shows(&ir, &["mul i64"]);
     testkit::contents(&ir, &[], &["call i64 @importedWord("]);
@@ -210,7 +218,7 @@ fn foreign_kernel_aliases_do_not_capture_a_nearer_local_function() {
 #[test]
 fn named_device_callbacks_keep_their_defining_scope() {
     let ir = module(
-        "let factor = 2.0\nfn scale(x) = x * factor\nfn apply(f, x) = f(x)\nfn caller(factor, x) = apply(scale, x)\nfn main() = {\n    match toGpu([3.0]) { Success { value } => match gpuMap(value, fn(x) => caller(100.0, x)) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n}\n",
+        "let factor = 2.0\nfn scale(x) = x * factor\nfn apply(f, x) = f(x)\nfn caller(factor, x) = apply(scale, x)\nfn main() = {\n    match toGpu([3.0]) { Success { value } => match gpuMap(value, fn(x) => caller(100.0, x)) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n}\n",
     );
     testkit::contents(&ir, &[], &["call i32 @osprey_gpu_declined("]);
     shows(&ir, &["0x4000000000000000ul"]);
@@ -227,7 +235,7 @@ fn a_lambda_kernel_is_lifted_to_one_function_the_loop_calls() {
     // symbol is defined exactly once however many elements run through it.
     let ir = module(
         "fn f() = {\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => v * 2.0) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => v * 2.0) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -240,7 +248,7 @@ fn a_lambda_kernel_is_lifted_to_one_function_the_loop_calls() {
             .count(),
         1
     );
-    let host = function_body(&ir, "define internal i64 @f()");
+    let host = function_body(&ir, "define internal i64 @f(i8* %__ctx)");
     shows(&host, &["call double @__gpu_kernel_0(double "]);
     testkit::contents(&host, &[], &["fmul double"]);
 }
@@ -248,7 +256,7 @@ fn a_lambda_kernel_is_lifted_to_one_function_the_loop_calls() {
 fn each_distinct_kernel_gets_its_own_symbol() {
     let ir = module(
         "fn f() = {\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => v * 2.0) { Success { value } => match gpuMap(value, fn(v) => v + 1.0) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => v * 2.0) { Success { value } => match gpuMap(value, fn(v) => v + 1.0) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -279,14 +287,14 @@ fn captures_become_leading_parameters_sorted_by_name() {
         "fn f() = {\n\
                let beta = 5.0\n\
                let alpha = 2.0\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => beta * v + alpha) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => beta * v + alpha) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
     let kernel = uniform_kernel(&ir);
     shows(&kernel, &["fmul double %$p1, %$p2", "fadd double"]);
     testkit::contents(&kernel, &[], &["__env"]);
-    let host = function_body(&ir, "define internal i64 @f()");
+    let host = function_body(&ir, "define internal i64 @f(i8* %__ctx)");
     shows(&host, &["@__gpu_kernel_0(double 2.0, double 5.0, double "]);
 }
 #[test]
@@ -294,7 +302,7 @@ fn a_captured_buffer_handle_travels_as_a_uniform() {
     lowers(
         "fn f() = {\n\
                match toGpu([10.0, 20.0]) { Success { value } => { let w = value\n\
-               match toGpu(range(0, 2)) { Success { value } => match gpuMap(value, fn(i) => gpuGet(w, i) ?: 0.0) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) } } Error { message } => print(message) }\n\
+               match toGpu(range(0, 2)) { Success { value } => match gpuMap(value, fn(i) => gpuGet(w, i) ?: 0.0) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) } } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
         &["define internal double @__gpu_kernel_0(i8* %$p0, i64 %$p1)"],
@@ -305,7 +313,7 @@ fn a_fold_kernel_takes_uniforms_then_accumulator_then_element() {
     let ir = module(
         "fn f() = {\n\
                let k = 3.0\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuFold(value, 0.0, fn(acc, v) => acc + k * v) { Success { value } => print(value) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuFold(value, 0.0, fn(acc, v) => acc + k * v) { Success { value } => print(value) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(\"${f()}\")\n",
     );
@@ -323,18 +331,19 @@ fn a_named_kernel_reuses_its_own_definition() {
         // symbol for the loop to call.
         "fn twice(x: float) -> float = x * 2.0\n\
              fn f() = {\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, twice) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, twice) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
     assert!(!ir.contains(KERNEL_PREFIX), "{ir}");
     assert_eq!(ir.matches("define internal double @twice(").count(), 1);
-    assert!(function_body(&ir, "define internal i64 @f()").contains("call double @twice(double "));
+    assert!(function_body(&ir, "define internal i64 @f(i8* %__ctx)")
+        .contains("call double @twice(double "));
 }
 #[test]
 fn a_known_let_bound_kernel_is_extracted() {
     let ir = module(
-        "fn f() = { let k = fn(v) => v * 2.0\n match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, k) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) } }\nprint(f())\n",
+        "fn f() = { let k = fn(v) => v * 2.0\n match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, k) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) } }\nprint(f())\n",
     );
     assert_eq!(
         ir.matches("define internal double @__gpu_kernel_").count(),
@@ -345,7 +354,7 @@ fn a_known_let_bound_kernel_is_extracted() {
         &ir,
         &["define internal double @__gpu_kernel_0(double %$p0)"],
     );
-    let host = function_body(&ir, "define internal i64 @f()");
+    let host = function_body(&ir, "define internal i64 @f(i8* %__ctx)");
     shows(&host, &["call double @__gpu_kernel_0(double "]);
     testkit::contents(&host, &[], &["fmul double"]);
 }
@@ -356,7 +365,7 @@ fn a_closure_valued_kernel_keeps_its_cell_call() {
         "fn make(scale) = fn(v) => v * scale\n\
              fn f() = {\n\
                let k = make(2.0)\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, k) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, k) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -369,7 +378,7 @@ fn a_result_returning_kernel_keeps_its_scalar_diagnostic() {
     // did, with the same message.
     let err = compile_err(
         "fn f() = {\n\
-               match toGpu([1, 2]) { Success { value } => match gpuMap(value, fn(v) => checkedMul(v, 2)) { Success => print(\"ok\") Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1, 2]) { Success { value } => match gpuMap(value, fn(v) => checkedMul(v, 2)) { Success => print(\"ok\") Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -386,7 +395,7 @@ fn twin_flavors_number_their_kernels_identically() {
     let default_ir = module(
         "fn f() = {\n\
                let m = 2.0\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => v - m) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, fn(v) => v - m) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -432,7 +441,7 @@ fn gpu_matmul_is_one_bracketed_runtime_call() {
     let ir = module(
         "fn operand() = toGpu([1.0, 2.0])\n\
              fn f() = {\n\
-               match operand() { Success { value } => match gpuMatMul(value, value, 1, 2, 1) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match operand() { Success { value } => match gpuMatMul(value, value, 1, 2, 1) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -442,7 +451,7 @@ fn gpu_matmul_is_one_bracketed_runtime_call() {
 fn gpu_load_is_one_bracketed_runtime_call() {
     let ir = module(
         "fn f() = {\n\
-               match gpuLoad(\"w.bin\", 8, 2) { Success { value } => print(gpuLength(value)) Error { message } => print(message) }\n\
+               match gpuLoad(\"w.bin\", 8, 2) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -453,7 +462,7 @@ fn gpu_load_tensor_is_one_bracketed_runtime_call() {
     let ir = module(
         "fn f() = {\n\
                match gpuLoadTensor(\"m.safetensors\", \"wte\") { Success { value } => { let w: GpuBuffer<float> = value\n\
-               print(gpuLength(w)) } Error { message } => print(message) }\n\
+               print(gpuLength(w)) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -482,7 +491,7 @@ fn a_float_function_by_name_is_an_extracted_kernel_in_both_flavors() {
     // intrinsic call — no closure cell, no environment [GPU-KERNEL-EXTRACT].
     let default_ir = module(
         "fn f() = {\n\
-               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, exp) { Success { value } => print(gpuLength(value)) Error { message } => print(message) } Error { message } => print(message) }\n\
+               match toGpu([1.0, 2.0]) { Success { value } => match gpuMap(value, exp) { Success { value } => print(gpuLength(value)) Error { message: message } => print(message) } Error { message: message } => print(message) }\n\
              }\n\
              print(f())\n",
     );
@@ -513,9 +522,37 @@ fn floating_remainder_kernels_keep_their_checked_device_form() {
         ("float16", "toFloat16", "osprey_frem32"),
     ] {
         let ir = module(&format!(
-            "let xs: List<{ty}> = [1.5, -0.0]\nmatch toGpu(xs) {{ Success {{ value }} => match gpuMap(value, fn(x) => x % {convert}(1.0)) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message }} => print(message) }} Error {{ message }} => print(message) }}\n"
+            "let xs: List<{ty}> = [1.5, -0.0]\nmatch toGpu(xs) {{ Success {{ value }} => match gpuMap(value, fn(x) => x % {convert}(1.0)) {{ Success {{ value }} => print(gpuLength(value)) Error {{ message: message }} => print(message) }} Error {{ message: message }} => print(message) }}\n"
         ));
         assert!(!ir.contains("@osprey_gpu_declined"), "{ty}: {ir}");
         shows(&ir, &[helper]);
     }
+}
+
+#[test]
+fn kernel_local_result_match_lowers_on_device_and_routes_backend_abort() {
+    let ir = module(
+        "fn recover(a: int, b: int) = match try intDiv(a, b) {\n\
+           Success { value } => value\n\
+           Error { message: error } => match error.kind {\n\
+             Overflow => 41\n\
+             DivideByZero => 42\n\
+             RemainderByZero => 43\n\
+           }\n\
+         }\n\
+         fn main() = {\n\
+           handle GpuBackend { fail f => print(f.message) }\n\
+           match toGpu([1]) { Success { value: xs } => match toGpu([0]) { Success { value: ys } => match gpuZipWith(xs, ys, recover) { Success { value: o } => print(gpuLength(o)) Error { message: e } => print(e.kind) } Error { message: m } => print(m) } Error { message: m } => print(m) }\n\
+         }\n",
+    );
+    assert!(!ir.contains("@osprey_gpu_declined"), "{ir}");
+    shows(
+        &ir,
+        &[
+            "GPU_PRIVATE ulong *fault = &",
+            "== 1ul",
+            "== 2ul",
+            "@__osprey_abort_lookup",
+        ],
+    );
 }

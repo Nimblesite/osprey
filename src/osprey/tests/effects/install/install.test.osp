@@ -8,17 +8,17 @@ effect Files {
 /// Write the lock file; if that fails, put the old manifest back.
 fn commitLock(previous, lock) = match perform Files.write("osprey.lock", lock) {
     Success _ => "installed"
-    Error { message } => match perform Files.write("osprey.toml", previous) {
+    Error { message: message } => match perform Files.write("osprey.toml", previous) {
         Success _ => "rolled back: ${message}"
-        Error _ => "manifest left changed: ${message}"
+        Error { message: _ } => "manifest left changed: ${message}"
     }
 }
 
 /// Update the manifest, then commit the lock. It never names a disk.
 fn install(manifest, lock) = match perform Files.read("osprey.toml") {
-    Error { message } => "no manifest: ${message}"
+    Error { message: message } => "no manifest: ${message}"
     Success { value } => match perform Files.write("osprey.toml", manifest) {
-        Error { message } => "manifest not written: ${message}"
+        Error { message: message } => "manifest not written: ${message}"
         Success _ => commitLock(value, lock)
     }
 }

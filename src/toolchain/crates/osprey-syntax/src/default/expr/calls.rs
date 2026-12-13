@@ -69,18 +69,19 @@ impl Lowerer<'_> {
         let Some(list) = self.named_of_kind(node, "argument_list").into_iter().next() else {
             return (Vec::new(), Vec::new());
         };
-        if let Some(nal) = self.first_child_of_kind(list, "named_argument_list") {
-            let nodes = self.named_of_kind(nal, "named_argument");
-            let named = self.lower_name_value(&nodes, |name, value| NamedArgument { name, value });
-            return (Vec::new(), named);
-        }
         let mut cursor = list.walk();
-        let positional = list
+        let positional: Vec<Expr> = list
             .named_children(&mut cursor)
             .filter(|c| c.kind() == "expression")
             .map(|c| self.lower_expr(c))
             .collect();
-        (positional, Vec::new())
+        let named = self
+            .first_child_of_kind(list, "named_argument_list")
+            .map_or_else(Vec::new, |nal| {
+                let nodes = self.named_of_kind(nal, "named_argument");
+                self.lower_name_value(&nodes, |name, value| NamedArgument { name, value })
+            });
+        (positional, named)
     }
 
     /// A match or `select` arm's body, carrying the arm's own source position,
@@ -275,10 +276,24 @@ impl Lowerer<'_> {
     }
 
     /// Install the handler over the remaining block items.
+    /// `handle E as cap` first binds `cap` for the region ([EFFECTS-INSTANCE]).
     fn handling_rest(&self, handler: Node<'_>, rest: &[Node<'_>]) -> Expr {
+        let capability = handler
+            .child_by_field_name("capability")
+            .map(|name| self.text(name));
+        let position = Some(self.pos(handler));
+        crate::desugar::capability_region(
+            capability,
+            self.mentioned_effect(handler),
+            position,
+            |effect| self.handler_over(handler, effect, rest),
+        )
+    }
+
+    fn handler_over(&self, handler: Node<'_>, effect: String, rest: &[Node<'_>]) -> Expr {
         Expr::Handler {
             stage: self.stage(handler),
-            effect: self.mentioned_effect(handler),
+            effect,
             arms: self.lower_handler_arms(handler),
             return_clause: self.lower_handler_return(handler),
             finally: self.lower_handler_finally(handler),

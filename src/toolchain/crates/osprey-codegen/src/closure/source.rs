@@ -197,6 +197,7 @@ fn emit_closure_fn(
 ) -> Result<()> {
     let (ret_spelling, _) = spelling(definition.sig);
     let saved = cg.enter_nested_body(definition.body);
+    cg.abort.set_param(!crate::effects::is_wasm(cg));
     begin_named_source(cg, fn_name, definition.source_name, definition.position);
     cg.cov_hit(definition.source_name.and(definition.position)); // [TESTING-COVERAGE-CODEGEN]
     let params = prepare_body(cg, cell_ty, caps, definition);

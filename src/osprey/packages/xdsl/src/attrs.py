@@ -28,7 +28,11 @@ def items(ts, i, close, item, acc):
         parsed = unwrap_or(AttrParser.items(ts, 0, ")", AttrParser.parse_type, []), Ir.Parsed(value=[], next=0))
         print(f"{len(parsed.value)} {parsed.next}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     2 4
@@ -97,7 +101,11 @@ def string_contents(literal):
     def show():
         print(AttrParser.string_contents('"hello"'))
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     hello
@@ -218,7 +226,7 @@ def or_unregistered(ts, i, parsed):
     match parsed:
         case Success(value=value):
             return Success(value=value)
-        case Error():
+        case Error:
             return unregistered(ts, i, wrapAdd(i, 1))
 
 
@@ -254,7 +262,11 @@ def parse_function_type(ts, i):
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     FunctionType { inputs: [IntegerType { width: 32 }, IntegerType { width: 64 }], outputs: [IntegerType { width: 1 }] } 7
@@ -286,7 +298,11 @@ def parse_type(ts, i):
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     IntegerType { width: 32 } 1
@@ -321,22 +337,22 @@ def hex_int(text, i, acc):
         return hex_int(text, wrapAdd(i, 1), wrapAdd(wrapMul(acc, 16), digit))
 
 
-def int_literal(text):
+def int_literal(text, sign):
     """A decimal literal, or a `0x` literal of at most `HEX_DIGITS_MAX` digits."""
     if startsWith(text, "0x") and len(text) > 2 and len(text) <= wrapAdd(HEX_DIGITS_MAX, 2):
-        return hex_int(text, 2, 0)
+        return andThen(hex_int(text, 2, 0), lambda value: Success(value=wrapMul(sign, value)))
     elif startsWith(text, "0x"):
         return Error(message="hexadecimal literal too long")
     else:
-        return parseInt(text)
+        return parseInt("-" + text if sign < 0 else text)
 
 
 def integer_attr(ts, i, sign):
     """An integer literal at `i` with an optional `: type`; the default type is `i64`."""
-    match int_literal(Ir.peek(ts, i).text):
+    match int_literal(Ir.peek(ts, i).text, sign):
         case Success(value=value):
-            return typed_integer(ts, wrapAdd(i, 1), wrapMul(sign, value))
-        case Error():
+            return typed_integer(ts, wrapAdd(i, 1), value)
+        case Error:
             return Ir.fail(ts, i, "an integer that fits 64 bits")
 
 
@@ -364,7 +380,7 @@ def dense_int(ts, i):
         match parseInt(Ir.peek(ts, i).text):
             case Success(value=value):
                 return Ir.done(value, wrapAdd(i, 1))
-            case Error():
+            case Error:
                 return Ir.fail(ts, i, "an integer")
 
 
@@ -410,7 +426,11 @@ def parse_dictionary(ts, i):
         parsed = unwrap_or(AttrParser.parse_dictionary(ts, 0), Ir.Parsed(value=[], next=0))
         print(f"{len(parsed.value)} entries, next token {parsed.next}")
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     4 entries, next token 26
@@ -444,7 +464,11 @@ def parse_attr(ts, i):
             case Error(message=m):
                 print(m)
 
-    wrappingArithmetic(show)
+    match attempt(show):
+        case Success(_):
+            pass
+        case Error(message=e):
+            print(e)
     ```
     ```output
     IntegerAttr { value: 42, type: IntegerType { width: 64 } } 3

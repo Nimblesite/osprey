@@ -275,7 +275,7 @@ pub struct Value {
     /// block. Every fallible producer in the backend builds this exact shape.
     pub(crate) result_inner: Option<LType>,
     /// Whether `result_inner` is only the semantic placeholder type chosen
-    /// by a bare `Error { message }` constructor.  An Error has no success
+    /// by a bare `Error { message: error }` constructor.  An Error has no success
     /// payload from which to discover `T`, so joins and contextual boundaries
     /// must adapt it to the concrete success type before the Result escapes.
     pub(crate) result_inner_is_placeholder: bool,
@@ -346,6 +346,14 @@ impl Value {
         self.fiber_elem_result_inner = elem.result_inner;
         self.fiber_elem_payload_owner
             .clone_from(&elem.payload_owner);
+        if self.inferred_type.is_none()
+            && let Some(ty) = &elem.inferred_type
+        {
+            self.inferred_type = Some(osprey_types::Type::con(
+                osprey_types::names::FIBER,
+                vec![ty.clone()],
+            ));
+        }
         self
     }
 
@@ -377,6 +385,25 @@ impl Value {
     #[must_use]
     pub(crate) fn unit() -> Value {
         Value::new("0", LType::I64)
+    }
+
+    /// The value of an expression that cannot return: it reaches no join, so
+    /// [`crate::pattern`] drops it from every `phi` ([MULTI-DECL-ABORT-RESULT]).
+    pub(crate) fn never() -> Value {
+        Value {
+            inferred_type: Some(osprey_types::Type::con(
+                osprey_types::names::NEVER,
+                Vec::new(),
+            )),
+            ..Self::unit()
+        }
+    }
+
+    /// Whether this is [`Value::never`]: control never reaches its use.
+    pub(crate) fn is_never(&self) -> bool {
+        self.inferred_type
+            .as_ref()
+            .is_some_and(|ty| ty.is_named(osprey_types::names::NEVER))
     }
 
     /// The checked payload type of a named generic container.

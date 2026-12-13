@@ -318,8 +318,11 @@ impl Lowerer<'_> {
                 },
                 pos,
             ));
+            let value_hint = self.expression_type_hint(value);
             super::lower_forms::apply_compound_op(
                 bin_op,
+                None,
+                value_hint.as_ref(),
                 Expr::Identifier(old.to_owned()),
                 rhs,
                 pos,

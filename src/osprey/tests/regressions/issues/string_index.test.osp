@@ -1,0 +1,11 @@
+// #506: `s[i]` on a string passed --check but codegen refused it. Postfix indexing
+// reads one byte as a string, `Result<string, string>` [SYNTAX-INDEX]: an index
+// before the start or past the end is a Error, never a crash.
+
+let word = "abc"
+let two = 2
+fn letter(s, i) = match s[i] {
+    Success { value } => value
+    Error { message: why } => "(${why})"
+}
+print("first ${word[0]} middle ${word[1]} last ${word[two]} past ${word[3]} negative ${word[-1]} empty ${""[0]} param ${letter("xyz", 2)} missing ${letter("xyz", 9)}")

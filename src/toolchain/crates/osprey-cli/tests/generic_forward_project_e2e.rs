@@ -125,7 +125,7 @@ fn generic_helper_in_a_later_file_instantiates_per_call_site_default() {
     run_project("default", ORDER_OUTPUT, |root| {
         write_project(
             root,
-            "module Later {\n    fn step<T, U>(out: List<U>, items: List<T>, f: fn(T) -> U, index: int) -> List<U> = match listGet(items, index) {\n        Success { value } => listAppend(out, f(value))\n        Error => out\n    }\n\n    export fn apply<T, U>(items: List<T>, f: fn(T) -> U) -> List<U> = range(0, length(items)) |> fold([], fn(out, index) => step(out, items, f, index))\n}\n",
+            "module Later {\n    fn step<T, U>(out: List<U>, items: List<T>, f: fn(T) -> U, index: int) -> List<U> = match listGet(items, index) {\n        Success { value } => listAppend(out, f(value))\n        Error { message: _ } => out\n    }\n\n    export fn apply<T, U>(items: List<T>, f: fn(T) -> U) -> List<U> = range(0, length(items)) |> fold([], fn(out, index) => step(out, items, f, index))\n}\n",
             "module Early {\n    export fn labels(values) = Later::apply(values, fn(value) => toString(value))\n\n    export fn sizes(texts) = Later::apply(texts, fn(text) => length(text))\n}\n",
             "print(\"${join(Early::labels([1, 2]), \",\")} ${listLength(Early::sizes([\"a\", \"bb\"]))}\")\n",
             "src/main.osp",

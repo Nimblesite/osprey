@@ -80,7 +80,7 @@ range (1, 7) |> filter isEven |> toList   // [2, 4, 6]
 
 ## Callbacks and Accumulators — [BUILTIN-ITER-CALLBACK]
 
-Callbacks may be lambdas, named functions, or function values. Generic named functions are specialized at the call site. Iterator combinators preserve a callback's complete return type, including `Result<T, E>`; they never unwrap a failure channel. Arithmetic in a callback needs no fallback, because it produces no `Result`; an arithmetic fault inside a lambda passed to a combinator propagates to the enclosing `Arith` handler, or the program is rejected ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
+Callbacks may be lambdas, named functions, or function values. Generic named functions are specialized at the call site. Iterator combinators preserve a callback's complete return type, including `Result<T, E>`; they never unwrap a failure channel. Arithmetic in a callback needs no fallback, because it produces no `Result`; an arithmetic fault inside a lambda passed to a combinator propagates through the combinator's row to the enclosing `try`, or the program is rejected ([ARITH-TOTAL](0037-ArithmeticEffects.md#the-guarantee--arith-total)).
 
 ```osprey
 fn energy(p) = p.mass + p.spin      // generic: inferred, no annotations

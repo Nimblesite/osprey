@@ -1,2 +1,2 @@
-3:14: The effect `Missing` is not declared here. Check its spelling, or declare or import it.
-4:18: The effect `Ghost` is not declared here. Check its spelling, or declare or import it.
+3:4: The effect `Missing` is not declared here. Check its spelling, or declare or import it.
+6:18: The effect `Ghost` is not declared here. Check its spelling, or declare or import it.

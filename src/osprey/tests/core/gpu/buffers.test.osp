@@ -1,4 +1,4 @@
-// withBuffer, gpuSatisfies, withIndices, iotaError and exactArithmetic are the
+// withBuffer, gpuSatisfies, withIndices and iotaError are the
 // testing prelude's [TESTING-ARITH-POLICY] GPU helpers: naming one attaches the
 // one shared copy, so this file declares none of its own.
 // Dense GPU construction, round-trips and bounds checks; element tags survive lets, pipes, calls, returns and aliases.
@@ -22,7 +22,7 @@ fn same(x) = x
 /// readback renders one gpuGet outcome as text — the element for a hit, the error payload for a miss. Being polymorphic over the element type, it is itself the assertion that gpuGet recovers int, float and bool alike.
 fn readback(b, i) = match gpuGet(b, i) {
     Success { value } => toString(value)
-    Error { message } => message
+    Error { message: message } => message
 }
 /// lastOf computes the final index from the length: the read that sits exactly on the in-bounds boundary.
 fn lastOf(b) = gpuGet(b, (gpuLength(b) - 1) )
@@ -284,12 +284,12 @@ fn blockBodiedKernelCase() = {
 }
 /// [GPU-BUFFER-ELEM]: one index read back through gpuGet must equal the source list's element — the exact gpuGet round-trip for that index.
 fn denseRead(buffer, values, i) = match gpuGet(buffer, i) {
-    Success { actual } => match listGet(values, i) { Success { expected } => actual == expected Error _ => false }
-    Error _ => false
+    Success { actual } => match listGet(values, i) { Success { expected } => actual == expected Error { message: _ } => false }
+    Error { message: _ } => false
 }
 /// [GPU-BUFFER-ELEM]: an out-of-bounds gpuGet errors rather than yielding a sentinel element.
 fn denseOutOfBounds(buffer, index) = match gpuGet(buffer, index) {
-    Error _ => true
+    Error { message: _ } => true
     Success _ => false
 }
 /// [GPU-BUFFER-ELEM]: every scalar width narrows into dense storage and widens back exactly — gpuGet reads each index at the element's own width, the identity kernel and fromGpu both return the source list, and out-of-bounds reads error.
@@ -342,7 +342,7 @@ fn quantWeights() = {
     let bytes = listConcat(q4KBlock(1), q4KBlock(2))
     toGpu(bytes)
 }
-fn quantMessage(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Error { message } => toString(message) }
+fn quantMessage(result) = match result { Success { value } => "unexpected success ${gpuLength(value)}" Error { message: message } => toString(message) }
 /// The exact reason gpuMatMulQuant reports for `x` against the Q4_K weights `w` under `kind`, `rows`, `inner` and `cols` is `message`.
 fn rejectsAs(x, w, kind, rows, inner, cols, message) = quantMessage(gpuMatMulQuant(x, w, kind, rows, inner, cols)) == message
 fn quantCase() = {
@@ -354,23 +354,21 @@ fn quantCase() = {
     lengthIs(out, 2), elementsFrom(out, 0, toFloat32(0.0), [toFloat32(496.0), toFloat32(992.0)]), rejectsAs(x, w, "Q2_K", 1, 256, 2, "gpuMatMulQuant: weights: unsupported tensor type; expected Q4_K, Q8_0, Q6_K, Q5_K, Q3_K, IQ4_NL, IQ4_XS, IQ3_S"), rejectsAs(x, w, "Q4_K", 1, 200, 2, "gpuMatMulQuant: inner: must be a positive multiple of 256"), rejectsAs(x, w, "Q4_K", 1, 256, 3, "gpuMatMulQuant: weights: has 288 elements, the stated shape needs 432"), rejectsAs(x, w, "Q4_K", 2, 256, 2, "gpuMatMulQuant: x operand: has 256 elements, the stated shape needs 512")
 ])
 }
-exactTests([
-    { name: "buffer literals store elements densely at constant indices", work: literalCase },
-    { name: "a list value copies into a buffer element for element", work: listCopyCase },
-    { name: "gpu buffers round-trip lists densely", work: roundTripCase },
-    { name: "the empty buffer answers every builtin without elements", work: emptyCase },
-    { name: "a one-element buffer bounds gpuGet to index zero", work: singletonCase },
-    { name: "gpuGet errors identically at both ends of every buffer", work: boundsCase },
-    { name: "gpuIota spans zero, one and two hundred thousand indices", work: iotaCase },
-    { name: "int, float and bool words survive the identity kernel", work: elementCase },
-    { name: "buffers keep their tag through lets, pipes, params and returns", work: flowCase },
-    { name: "aliased bindings observe one immutable buffer", work: aliasCase },
-    { name: "a fused iterator buffer is addressable element by element", work: fusionCase },
-    { name: "pure int kernels map and fold on buffers", work: intKernelCase },
-    { name: "float kernels keep element bits through map and fold", work: floatKernelCase },
-    { name: "kernels may change the element scalar type", work: boolKernelCase },
-    { name: "the copy path stays exact at a hundred thousand elements", work: bigCase },
-    { name: "a block-bodied kernel keeps its internal let bindings", work: blockBodiedKernelCase },
-    { name: "every scalar width survives dense storage and round-trips through gpuGet", work: denseWidthsCase },
-    { name: "the quantized product decodes Q4_K blocks in place on every backend", work: quantCase }
-])
+testGpu("buffer literals store elements densely at constant indices", literalCase)
+testGpu("a list value copies into a buffer element for element", listCopyCase)
+testGpu("gpu buffers round-trip lists densely", roundTripCase)
+testGpu("the empty buffer answers every builtin without elements", emptyCase)
+testGpu("a one-element buffer bounds gpuGet to index zero", singletonCase)
+testGpu("gpuGet errors identically at both ends of every buffer", boundsCase)
+testGpu("gpuIota spans zero, one and two hundred thousand indices", iotaCase)
+testGpu("int, float and bool words survive the identity kernel", elementCase)
+testGpu("buffers keep their tag through lets, pipes, params and returns", flowCase)
+testGpu("aliased bindings observe one immutable buffer", aliasCase)
+testGpu("a fused iterator buffer is addressable element by element", fusionCase)
+testGpu("pure int kernels map and fold on buffers", intKernelCase)
+testGpu("float kernels keep element bits through map and fold", floatKernelCase)
+testGpu("kernels may change the element scalar type", boolKernelCase)
+testGpu("the copy path stays exact at a hundred thousand elements", bigCase)
+testGpu("a block-bodied kernel keeps its internal let bindings", blockBodiedKernelCase)
+testGpu("every scalar width survives dense storage and round-trips through gpuGet", denseWidthsCase)
+testGpu("the quantized product decodes Q4_K blocks in place on every backend", quantCase)

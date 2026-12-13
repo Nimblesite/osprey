@@ -45,17 +45,17 @@ module TodoHost {
         work()
     }
 
-    /// IUser: the signed-in party, answered once per request. `who` is `many`, so the
-    /// request's log lines are held inside the region and logged once it settles.
+    /// IUser: the signed-in party, answered once per request. The request's log
+    /// lines are held inside the region and logged once it settles.
     export fn withAuth(principal, work) = relog({
         handle Auth {
-            who => resume(principal)
+            who => principal
         }
         holdingLog(work)
     })
 
-    /// `work` with its log lines held: `{ settled, lines }`. A multi-shot region that
-    /// runs it logs nothing itself, so a replay cannot log twice ([MULTI-REPLAY-CHECK]).
+    /// `work` with its log lines held: `{ settled, lines }`, so a probe that runs
+    /// the request once per case logs nothing itself.
     export fn holdingLog(work) = {
         mut lines: List<LogLine> = []
         handle Log {

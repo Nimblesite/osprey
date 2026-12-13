@@ -1,0 +1,6 @@
+ok 1 - withCleanup runs once across normal, arithmetic fault, and unrelated abort
+ok 2 - controlled clock verifies retries, backoff equality, deadline equality, and 400 health
+ok 3 - breaker state transitions satisfy all WorkflowProofs.lean invariants
+ok 4 - timed workers drain before resource cleanup and map DeadlineExceeded to TimedOut
+1..4
+# tests=4 passed=4 failed=0 skipped=0

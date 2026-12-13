@@ -361,3 +361,85 @@ fn unit_ffi_callback_thunks_keep_the_c_scalar_extensions() {
     );
     assert_eq!(attrs("%r = call i64 @__callback_0("), callee, "{ir}");
 }
+
+/// Matching `checkedAdd`/`checkedSub`/`checkedMul` (or `?:`) branches on the
+/// overflow intrinsic without allocating a `Result` or `AnyBox`; a bound
+/// `Error` arm builds `ArithFault` only past the branch ([ARITH-EFFECT-OPS]).
+#[test]
+fn matching_checked_arithmetic_allocates_no_result() {
+    let ir = module(
+        "fn addPlain(a: int, b: int) -> int = match checkedAdd(a, b) {\n\
+             Success { value } => value  Error { message: _ } => 0\n\
+         }\n\
+         fn subDefault(a: int, b: int) -> int = checkedSub(a, b) ?: -1\n\
+         fn mulBound(a: int, b: int) -> string = match checkedMul(a, b) {\n\
+             Success { value } => toString(value)\n\
+             Error { message: fault } => match fault.kind { Overflow => \"ov\"  DivideByZero => \"dz\"  RemainderByZero => \"rz\" }\n\
+         }\n\
+         fn addByte(a: uint8, b: uint8) -> uint8 = checkedAdd(a, b) ?: 0\n\
+         fn sumLoop(n: int, acc: int) -> int = if n <= 0 { acc } else {\n\
+             match checkedAdd(acc, 1) { Success { value } => sumLoop(n - 1, value)  Error { message: _ } => 0 }\n\
+         }\n\
+         print(\"${addPlain(1, 2) + subDefault(5, 3)} ${mulBound(9223372036854775807, 2)} ${addByte(200, 100)} ${sumLoop(10, 0)}\")\n",
+    );
+    for (sig, intrinsic) in [
+        (
+            "i64 @addPlain(i64 %$p0, i64 %$p1)",
+            "sadd.with.overflow.i64",
+        ),
+        (
+            "i64 @subDefault(i64 %$p0, i64 %$p1)",
+            "ssub.with.overflow.i64",
+        ),
+        ("i8 @addByte(i8 %$p0, i8 %$p1)", "uadd.with.overflow.i8"),
+        (
+            "i64 @sumLoop(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
+            "sadd.with.overflow.i64",
+        ),
+    ] {
+        let body = function_body(&ir, &format!("define internal {sig}"));
+        testkit::contents(
+            &body,
+            &[&format!("@llvm.{intrinsic}")],
+            &["@osp_alloc", "@osp_release"],
+        );
+    }
+    let loop_body = function_body(
+        &ir,
+        "define internal i64 @sumLoop(i64 %$p0, i64 %$p1, i8** swifterror %__arith_err)",
+    );
+    testkit::contents(&loop_body, &["br label %L0"], &["@sumLoop"]);
+    let bound = function_body(&ir, "define internal i8* @mulBound(i64 %$p0, i64 %$p1)");
+    testkit::contents(&bound, &["@llvm.smul.with.overflow.i64"], &["@osp_any_box"]);
+    let overflow = bound
+        .find("@llvm.smul.with.overflow.i64")
+        .unwrap_or(usize::MAX);
+    let alloc = bound.find("@osp_alloc").unwrap_or(usize::MAX);
+    assert!(
+        alloc != usize::MAX && alloc > overflow,
+        "ArithFault must build after overflow:\n{bound}"
+    );
+}
+
+#[test]
+fn long_immediate_f64_lists_copy_into_fresh_storage() {
+    let constants = vec!["0.1"; 31].join(", ");
+    let source = |init: &str| module(&format!("let words = [{init}]\nprint(length(words))\n"));
+    let bulk = source(&format!("{constants}, 2.0"));
+    assert_eq!(bulk.matches("call void @llvm.memcpy.").count(), 1);
+    shows(
+        &bulk,
+        &[
+            "private unnamed_addr constant [32 x double]",
+            "double 0x3FB999999999999A",
+            "call i8* @osp_alloc(i64 256)",
+            "i64 256, i1 false)",
+        ],
+    );
+    for plain in [
+        source(&constants),
+        source(&format!("{constants}, toFloat(monotonicMillis())")),
+    ] {
+        testkit::contents(&plain, &["store double "], &["call void @llvm.memcpy."]);
+    }
+}

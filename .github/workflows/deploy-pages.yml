@@ -14,6 +14,8 @@ on:
 
 permissions:
   contents: read
+  # The /docs/issue-graph/ page draws the repository's open issues [ISSUE-GRAPH-CI].
+  issues: read
   pages: write
   id-token: write
 
@@ -95,6 +97,13 @@ jobs:
 
       - name: Build runtimes and website WebAssembly demo
         run: make _runtime && make -C src/toolchain/website wasm-site
+
+      # The website inlines target/issue-graph/graph.svg on /docs/issue-graph/, so
+      # every release publishes the issues and relationships open at that moment.
+      - name: Draw the open-issue graph
+        run: make -C src/osprey/packages issue-graph
+        env:
+          GH_TOKEN: ${{ github.token }}
 
       - name: Build website (regenerates reference docs from the compiler)
         working-directory: ./src/toolchain/website

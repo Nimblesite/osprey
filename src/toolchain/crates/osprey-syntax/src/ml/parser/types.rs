@@ -1,6 +1,34 @@
 //! ML types parsing.
 use super::{MlType, Parser, TokKind};
 
+/// `instance E`, the type of a capability parameter ([EFFECTS-INSTANCE]).
+const INSTANCE: &str = "instance";
+
+/// `instance E a…` is `Capability<E<a…>>`: the effect applied to the rest.
+fn capability_type(mut args: Vec<MlType>) -> MlType {
+    let effect = match (args.is_empty(), args.first()) {
+        (false, Some(MlType::Name(effect))) => {
+            let head = effect.clone();
+            let rest = args.split_off(1);
+            if rest.is_empty() {
+                MlType::Name(head)
+            } else {
+                MlType::App { head, args: rest }
+            }
+        }
+        _ => {
+            return MlType::App {
+                head: INSTANCE.to_owned(),
+                args,
+            }
+        }
+    };
+    MlType::App {
+        head: "Capability".to_owned(),
+        args: vec![effect],
+    }
+}
+
 impl Parser<'_> {
     /// A type: arrows are right-associative (`a -> b -> c` = `a -> (b -> c)`).
     pub(in crate::ml) fn ty(&mut self) -> MlType {
@@ -22,6 +50,7 @@ impl Parser<'_> {
             args.push(self.ty_atom());
         }
         match head {
+            MlType::Name(head) if head == INSTANCE => capability_type(args),
             MlType::Name(head) if !args.is_empty() => MlType::App { head, args },
             head => head,
         }

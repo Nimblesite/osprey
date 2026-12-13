@@ -1,0 +1,28 @@
+// [ERR-DEADLINE] [IR-LEAN-DEADLINE] Emitted deadline conversion, poll and
+// commit-before-cleanup ordering verified via ir_lean and Osprey's proof kernel.
+type Box = Box { value: int }
+
+fn spin(n) =
+  if n == 0 { 0 } else { spin(wrapAdd(n, 1)) }
+
+fn timedSpin(budget) =
+  await(spawn(deadline: budget) spin(1))
+
+fn timedBoxed(budget, x) =
+  await(spawn(deadline: budget) {
+    let b = Box { value: wrapAdd(x, 1) }
+    match b {
+      Box { value } => value
+    }
+  })
+
+fn showOutcome(res) = match res {
+  Success { value } => "${value}"
+  Error { message: _ } => "expired"
+}
+
+fn main() = {
+  let expired = showOutcome(timedSpin(0))
+  let ok = showOutcome(timedBoxed(5000, 41))
+  print("${expired} ${ok}")
+}

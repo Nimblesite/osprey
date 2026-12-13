@@ -459,7 +459,7 @@ print(packet(Success { value: Packet { payload: "packet" } }) + ":" + packet(Err
 packet result = match result
     Success message => message.payload
     Error value => value
-print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Error(message = "refused")))
+print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Error(message= "refused")))
 "#,
         ),
     ] {
@@ -483,7 +483,7 @@ print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Erro
         ),
         (
             "result_field",
-            "def read(item):\n    match item:\n        case Success(message=other):\n            return other\n        case Error():\n            return 0\nprint(read(Success(value=1)))\n",
+            "def read(item):\n    match item:\n        case Success(message=other):\n            return other\n        case Error:\n            return 0\nprint(read(Success(value=1)))\n",
             "expected pattern field `value`",
         ),
     ] {

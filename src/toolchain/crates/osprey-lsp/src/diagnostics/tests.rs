@@ -4,6 +4,82 @@ const U16: PositionEncoding = PositionEncoding::Utf16;
 const OSP: &str = "file:///a.osp";
 
 #[test]
+fn a_discarded_result_statement_is_an_error_in_each_flavor() {
+    for (uri, source, line) in [
+        (OSP, "fn main() = {\n    parseInt(\"bad\")\n    print(\"ok\")\n}\n", 1),
+        ("file:///a.ospml", "main () =\n    parseInt \"bad\"\n    print \"ok\"\n", 1),
+        ("file:///a.py", "# osprey: flavor=python\ndef main() -> None:\n    parseInt(\"bad\")\n    print(\"ok\")\n", 2),
+        ("file:///a.ts", "// osprey: flavor=typescript\nfunction main() {\n    parseInt(\"bad\");\n    print(\"ok\");\n}\n", 2),
+    ] {
+        let diagnostics = compute(source, uri, U16);
+        let [error] = diagnostics.as_slice() else {
+            panic!("{uri}: expected one discarded-Result error: {diagnostics:?}");
+        };
+        assert_eq!(error.severity, Severity::Error, "{uri}");
+        assert_eq!(error.code.as_deref(), Some("type-error"), "{uri}");
+        assert_eq!(error.range.0, line, "{uri}");
+        assert!(error.message.starts_with("This `Result` is thrown away"), "{uri}: {}", error.message);
+    }
+}
+
+#[test]
+fn file_scope_result_warning_marks_the_binding_name() {
+    for (uri, source, line, column) in [
+        (
+            OSP,
+            "let dropped = parseInt(\"bad\")\nprint(\"ok\")\n",
+            0,
+            4,
+        ),
+        (
+            "file:///a.ospml",
+            "dropped = parseInt \"bad\"\nprint \"ok\"\n",
+            0,
+            0,
+        ),
+        (
+            "file:///a.py",
+            "# osprey: flavor=python\ndropped = parseInt(\"bad\")\nprint(\"ok\")\n",
+            1,
+            0,
+        ),
+        (
+            "file:///a.ts",
+            "// osprey: flavor=typescript\nconst dropped = parseInt(\"bad\");\nprint(\"ok\");\n",
+            1,
+            6,
+        ),
+    ] {
+        let diagnostics = compute(source, uri, U16);
+        let [warning] = diagnostics.as_slice() else {
+            panic!("{uri}: expected one unused Result warning: {diagnostics:?}");
+        };
+        assert_eq!(warning.code.as_deref(), Some("unused-result"), "{uri}");
+        assert_eq!(warning.range, (line, column, line, column + 7), "{uri}");
+        assert_eq!(warning.severity, Severity::Warning, "{uri}");
+    }
+}
+
+#[test]
+fn unused_private_module_binding_warns_at_the_cli_span() {
+    // Starts where the CLI reports `2:4` and, like every warning, runs to the end of the line.
+    for (uri, source, end) in [
+        (OSP, "module Inner {\n    let hidden = 5\n    export fn shown() -> int = 1\n}\n\nfn main() = print(Inner::shown())\n", 18),
+        ("file:///a.ospml", "module Inner\n    hidden = 5\n    export shown () = 1\n\nmain () = print (Inner::shown ())\n", 14),
+    ] {
+        let diagnostics = compute(source, uri, U16);
+        let warning = diagnostics
+            .iter()
+            .find(|diagnostic| diagnostic.code.as_deref() == Some("unused-private"))
+            .unwrap_or_else(|| panic!("{uri}: private module binding should warn: {diagnostics:?}"));
+        assert_eq!(warning.range, (1, 4, 1, end), "{uri}");
+        assert_eq!(warning.severity, Severity::Warning, "{uri}");
+        assert!(warning.message.contains("The private value `Inner::hidden` is never used. Delete it."), "{uri}: {}", warning.message);
+        assert_eq!(diagnostics.len(), 1, "{uri}: {diagnostics:?}");
+    }
+}
+
+#[test]
 fn inferred_program_is_clean_and_redundant_return_is_a_warning() {
     assert!(compute("fn main() = print(\"hi\")\n", OSP, U16).is_empty());
     let diags = compute("fn main() -> Unit = print(\"hi\")\n", OSP, U16);

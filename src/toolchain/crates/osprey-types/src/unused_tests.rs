@@ -157,7 +157,7 @@ fn nested_pattern_bindings_have_independent_arm_scopes() {
 fn handlers_and_fibers_preserve_outer_captures() {
     reports(
         Flavor::Default,
-        "effect Pick { control choose: fn(int, int) -> int }\nfn work(seed) = {\n    handle Pick {\n        choose first second => resume(first)\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = work(7)\n",
+        "effect Pick { choose: fn(int, int) -> int }\nfn work(seed) = {\n    handle Pick {\n        choose first second => first\n    }\n    await (spawn (perform Pick.choose(seed, 2)))\n}\nlet result = work(7)\n",
         &[(
             "unused-handler-parameter",
             "The parameter `second` of handler `Pick.choose` is never used. Remove it. Only if the operation's signature requires it, rename it `_second`.",
@@ -475,4 +475,37 @@ fn nested_expression_statements_keep_their_enclosing_function_owner() {
             Some(Position { line: 1, column })
         );
     }
+}
+
+#[test]
+fn failure_payload_position_and_alias_classification_work_across_flavors() {
+    let py = "# osprey: flavor=python\ndef check_named(r: Result[int, str]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case Error(message=e):\n            return 0\n";
+    let py_warn = warnings(Flavor::Python, py);
+    assert_eq!(py_warn.len(), 1, "{py_warn:?}");
+    let py_first = py_warn.first().expect("python failure payload warning");
+    assert_eq!(
+        (py_first.warning.rule, py_first.warning.position),
+        ("unused-result", Some(Position { line: 6, column: 8 }))
+    );
+    let ts = "// osprey: flavor=typescript\nfunction f(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": { const msg = r.error; return 0; }\n  }\n}\nfunction ok(r: Result<int, string>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": { const _ = r.error; return 0; }\n  }\n}\n";
+    let parsed = parse_program_with_flavor(ts, Flavor::TypeScript);
+    assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+    let ts_warn = unused_symbols(&parsed.program);
+    assert_eq!(ts_warn.len(), 1, "{ts_warn:?}");
+    let ts_first = ts_warn.first().expect("ts failure alias warning");
+    assert_eq!(
+        (
+            ts_first.warning.rule,
+            ts_first.warning.position,
+            ts_first.name.as_str()
+        ),
+        (
+            "unused-result",
+            Some(Position {
+                line: 5,
+                column: 26
+            }),
+            "msg"
+        )
+    );
 }
