@@ -15,10 +15,11 @@ An argument names a job to prioritise (still report every failure).
 
 If other agents work in this repo (check Too Many Cooks `status`):
 
-- 📢 Post your plan, read theirs, and agree who owns which failing job. One job per agent; ❌ two agents on one failure.
+- 📢 Post your plan and read theirs.
+- ✂️ **DIVIDE UP THE WORK. CRITICAL.** Split the CI jobs, and every known remaining failure, among the agents: each owner named on TMC, one failure per agent, ❌ two agents on one failure, ❌ one agent doing it all while others idle.
 - 🔒 `lock` every file before editing it; release it when done.
 - 🚦 Only the `PUSH-<branch>` lock holder runs the final `make ci` and pushes. Everyone else commits locally (explicit paths) and sends the holder the SHA.
-- 🧠 Strategise together: share failure lists early, split the work so the slowest checks start first, and report each fix with its SHA.
+- 🧠 Share failure lists early, start the slowest checks first, report each fix with its SHA.
 
 ## Step 1 — 📥 Is the PR red?
 
@@ -27,14 +28,10 @@ On a PR (`gh pr view`) whose checks are failing (`gh pr checks`)? Grab the logs 
 ## Step 2 — 📖 Read the CI workflows
 
 1. Read **every** file in `.github/workflows/` (`ci.yml`, `ci-windows.yml`, …), every job and step.
-2. The core job runs `make lint → make test → make build`, but CI also runs: Shipwright validation (`npm run test:shipwright` in `vscode-extension`), example compile/run checks, the 🐳 Docker web-compiler test (`src/toolchain/webcompiler/`), the `rust` job (fmt, clippy, `cargo test --workspace`, the differential harness) and the website Playwright suite. Re-derive this list every time; ❌ trust it.
+2. Beyond `make lint → make test → make build`, CI runs Shipwright validation, example checks, the 🐳 Docker web-compiler test, fmt, clippy, the differential harness and website Playwright. Re-derive this list every time; ❌ trust it.
 3. Note env vars, matrices and platform-only jobs (e.g. `ci-windows.yml`: run the closest local equivalent and flag the gap).
 
-Flag extra targets beyond the 7 standard ones (e.g. `make fmt-check`): agent-pmo should consolidate them.
-
 ## Step 3 — 🍒 Low-hanging fruit first
-
-Clear the cheap, noisy failures before the slow ones:
 
 1. 🎨 **Formatting**: run the auto-formatters (`cargo fmt`, prettier, …).
 2. 🧹 **Lint**: clippy, eslint, tsc, Osprey `--warnings-as-errors`. Fix the code pattern.
@@ -54,21 +51,17 @@ While checks run, review the diff (`git diff origin/main...HEAD`) yourself:
 
 ## 🎲 CRITICAL: kill flake, cut runtime
 
-🛑 **Flake causes the most delays.** Every intermittent failure is a bug: find the nondeterminism (timing, ordering, shared ports or temp files, wall clocks, unsynchronised threads) and remove it. ❌ reruns, ❌ "unrelated flake", ❌ longer timeouts as the fix.
+🛑 **Flake causes the most delays.** Every intermittent failure is a bug: find the nondeterminism (timing, ordering, shared ports or temp files, wall clocks) and remove it. ❌ reruns, ❌ "unrelated flake", ❌ longer timeouts as the fix.
 
 ⚡ Cut runtime wherever it weakens no test: parallelise, cache, drop duplicate runs, shrink sleeps into readiness waits. ❌ fewer cases, assertions or permutations.
 
 ## 📈 Leave it better (no detours)
 
-All things being equal, and only where it costs no detour from green CI, nudge each fix toward:
-
-- 🧹 **Leaner code:** dead and duplicated code gone, static analysis one notch stricter, code reshaped to match [AGENTS.md](../../../AGENTS.md), tools and packages current.
-- ⚡ **Faster and cheaper:** profiled hot paths, shorter CI runs, smaller cloud, Supabase, GitHub and AI bills.
+Where it costs no detour from green CI, nudge each fix toward the [AGENTS.md](../../../AGENTS.md) quality mandate: leaner code, stricter analysis, faster and cheaper CI.
 
 ## Repo specifics
 
-- 🧾 A dirty tree never excuses a skipped check. `make ci`'s clean-checkout guard only protects the `target/ci-green` stamp. On a shared tree run `make preflight` and every recipe line of `make ci` directly (`make audit`, `make _ci-contracts`, `make lint`, `make test`, `make -C src/toolchain hawk`, bank, docs-html-test, inbox, bank-app). Re-read the `ci:` recipe each time.
-- 🦀 Compiler: Rust workspace in `src/toolchain/crates/`, binary `target/release/osprey`; C runtime via `make _runtime`.
+- 🧾 A dirty tree never excuses a skipped check: `make ci`'s clean-checkout guard only protects its stamp. On a shared tree run `make preflight` and every recipe line of `make ci` directly (`make audit`, `make _ci-contracts`, `make lint`, `make test`, `make -C src/toolchain hawk`, bank, docs-html-test, inbox, bank-app). Re-read the `ci:` recipe each time.
 - 🧪 Differential harness: `zsh src/toolchain/crates/run_test_corpus.sh [default|gc|arc]` must report `TEST_CORPUS_FAIL=0`, `TEST_CORPUS_GOLDEN_FAIL=0`, `TEST_CORPUS_GOLDEN_MISSING=0` at or above the printed golden floor. `OSPREY_TARGET=wasm32` runs it on wasm32 under Node's WASI. The must-reject ratchet is in `cargo test` (`examples_compile.rs`).
 - 🐳 Docker down? `open -a Docker`, wait, then run. ❌ skipping it.
 
@@ -82,7 +75,7 @@ All things being equal, and only where it costs no detour from green CI, nudge e
 
 ## Step 5 — 🚀 Commit/Push
 
-Once everything passes locally: commit (❌ yourself as author). The `PUSH-<branch>` holder pushes and watches CI; red → back to Step 1.
+All green locally: commit (❌ yourself as author); the `PUSH-<branch>` holder pushes and watches CI; red → Step 1.
 
 ## ✅ Success criteria
 
@@ -92,4 +85,4 @@ Once everything passes locally: commit (❌ yourself as author). The `PUSH-<bran
 
 ## 🗣️ Final answer: is it CI-ready?
 
-Report each step's result (pass / fail / fixed), regressions found and anything unfixed. Then, in your own words: **are you confident this branch gets through every CI check?** Say yes or no, why, and what risk is left (flake, a platform you could not run, an unverified job). If the answer is no, you are not done: fix it, then ask again.
+Report each step's result, regressions found and anything unfixed. Then: **are you confident this branch gets through every CI check?** Say yes or no, why, and what risk is left (flake, a platform you could not run, an unverified job). If the answer is no, you are not done: fix it, then ask again.
