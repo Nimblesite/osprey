@@ -12,18 +12,22 @@ Effects let application code ask for work without fixing its implementation. A h
 | I/O, retries or several steps | Ordinary functions and explicit Results in the caller's fiber; pass the remaining budget to each blocking call, and bound `div` fibers with `spawn(deadline:)` ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)). Expiry becomes a typed failure. |
 | Choosing what runs next | A `control` operation, resumed at most once. |
 
-A policy is a function that installs a handler around a callback; inside a block, `use <- breaker(policy)` runs the rest of that block under it ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)). Resilient calls combine the first four rows in a budgeted HTTP workflow (model-proved in [`WorkflowProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean) and [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean)).
-
-`[RESILIENCE-RETRY]` One monotonic budget starts before breaker admission. Each failure is classified as retryable, terminal or a request rejection; only a retryable one may replay the request. Every request gets the remaining budget, and the adapter bounds DNS, connect, TLS, reads, writes and cleanup by it before any hard-timeout claim ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)).
-
-`[RESILIENCE-BREAKER]` Admission and completion are short, serialized value operations. Each change between Closed, Open and HalfOpen mints a fresh generation; an exhausted generation or ticket counter fails closed. A caller registers cleanup with a fresh ticket before admission, so cancellation can settle its probe and no other ticket can ([kill-safety](0036-StructuredConcurrency.md#kill-safety--cancel-killsafe)).
-
-`[RESILIENCE-ALGORITHM]` Workers run in a scope inside the breaker and client lifetimes, so they drain before either closes. A worker's finalizer abandons a live probe, and only a timed worker's `DeadlineExceeded` maps to `TimedOut`. The reference implementation is [`resilient_call_workflow.test.osp`](../../../src/osprey/tests/workflows/resilience/resilient_call_workflow.test.osp), run against a controlled clock and transport.
+A policy is a function that installs a handler around a callback; inside a block, `use <- breaker(policy)` runs the rest of that block under it ([BLOCK-USE](0008-BlockExpressions.md#flat-binding-with-use-block-use)).
 
 This is the normative effects contract shared by Default, ML and Python flavors, including staging and continuations. Examples below use Default and ML; [Python Flavor Syntax](0041-PythonFlavorSyntax.md#effect-declarations--flavor-python-effect) specifies Python's supported effect and handler notation. Delivery status and independent comparisons belong
 to [the effects plan](../../plans/algebraic-effects-and-structured-concurrency.md); the
 [runnable guide](../../../src/osprey/examples/handlers/README.md) identifies what the current
 prototype can execute.
+
+## Worked example: bounded retries [EFFECT-WORKFLOW-RESILIENCE]
+
+Resilient calls combine the first four rows in a budgeted HTTP workflow (model-proved in [`WorkflowProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean) and [`MultiDeferredAndUseProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/MultiDeferredAndUseProofs.lean)).
+
+`[RESILIENCE-RETRY]` One monotonic budget starts before breaker admission. Only retryable failures grant permission to replay the request. A request rejection can confirm reachability even when the call fails. Every request gets the remaining budget, and the adapter bounds DNS, connect, TLS, reads, writes and cleanup by it before any hard-timeout claim ([ERR-DEADLINE](0011-LightweightFibersAndConcurrency.md#deadlines-and-divergence-err-deadline)).
+
+`[RESILIENCE-BREAKER]` Admission and completion are short, serialized value operations. Each change between Closed, Open and HalfOpen mints a fresh generation; an exhausted generation or ticket counter fails closed. A caller registers cleanup with a fresh ticket before admission, so cancellation can settle its probe and no other ticket can. Calls already admitted in Closed can finish within their budget even after the breaker opens ([kill-safety](0036-StructuredConcurrency.md#kill-safety--cancel-killsafe)).
+
+`[RESILIENCE-ALGORITHM]` Workers run in a scope inside the breaker and client lifetimes, so they drain before either closes. A worker's finalizer abandons a live probe, and only a timed worker's `DeadlineExceeded` maps to `TimedOut`. Ordinary cancellation still unwinds. The reference implementation is [`resilient_call_workflow.test.osp`](../../../src/osprey/tests/workflows/resilience/resilient_call_workflow.test.osp), run against a controlled clock and transport.
 
 ## Manage an effect
 

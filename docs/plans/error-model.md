@@ -110,7 +110,7 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 
 ## Workflow examples
 
-- [ ] Run [EFFECTS-WORKFLOW](../specs/language/0017-AlgebraicEffects.md) examples in the corpus. Exercise `use`, value effects and typed failures. For timed workers, use a controlled clock and transport to verify [the workflow proofs](../../src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean) and the [structured concurrency plan](algebraic-effects-and-structured-concurrency.md#structured-concurrency): scope drains children before resource release, cancellation abandons an undelivered permit, and only deadline expiry returns typed timeout. Gate HTTP on the [transport checks](../specs/language/0017-AlgebraicEffects.md).
+- [ ] Run [EFFECTS-WORKFLOW](../specs/language/0017-AlgebraicEffects.md) examples in the corpus. Exercise `use`, value effects and typed failures. For timed workers, use a controlled clock and transport to verify [the workflow proofs](../../src/toolchain/benchmarks/proof/error-model/WorkflowProofs.lean) and the [structured concurrency plan](algebraic-effects-and-structured-concurrency.md#structured-concurrency): scope drains children before resource release, cancellation abandons an undelivered permit, and only deadline expiry returns typed timeout. Gate HTTP on the [transport checks](../specs/language/0017-AlgebraicEffects.md#worked-example-bounded-retries-effect-workflow-resilience).
 - [x] Fix the HTTP chunk scanner's empty-prefix underflow (OF-07, [#544](https://github.com/Nimblesite/osprey/issues/544)). `8ef5f051d` guards the empty prefix and bounds the scan offset. The empty-chunk regression passes the HTTP runtime ASan and coverage suites.
 
 ## Docs and gate

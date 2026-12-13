@@ -26,12 +26,11 @@ Each rule names its source and the rule that implements it.
 
 Shipped systems teach the same rules from the other side:
 
-- Racket and Lean 4 cannot parse a file without expanding it; Rust's token trees keep files parseable ([META-KERNEL-PARSE]).
-- Rust's unsandboxed procedural macros are a supply-chain risk and the hardest part of rust-analyzer ([META-SECURITY]).
+- Racket can extend its reader. Lean 4 uses syntax declarations in scope to parse source before macro expansion. Osprey keeps macro arguments in token trees ([META-KERNEL-PARSE]). [Racket reader extensions](https://docs.racket-lang.org/guide/hash-reader.html), [Lean parser and elaboration](https://lean-lang.org/doc/reference/latest/Elaboration-and-Compilation/).
+- Rust procedural macros run with the compiler's resources, including file access. Osprey restricts expansion privileges ([META-SECURITY]). [Rust procedural macros](https://doc.rust-lang.org/reference/procedural-macros.html).
 - Swift macros declare their role and the names they add, run sandboxed and only add code ([SE-0382](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0382-expression-macros.md), [SE-0389](https://github.com/swiftlang/swift-evolution/blob/main/proposals/0389-attached-macros.md); [META-KERNEL-ADDITIVE]).
-- Dart cancelled its macros in January 2025: deep semantic introspection missed editor and hot-reload latency, so a macro asks only for what caches per declaration ([META-ORDER]).
+- Dart ended its macro effort in January 2025 after finding that deep compile-time introspection impaired IDE performance and incremental compilation. Osprey limits macro queries to information cached per declaration ([META-ORDER]). [Dart macros update](https://dart.dev/blog/an-update-on-dart-macros-data-serialization).
 - D's string mixins lose locations and hygiene; Osprey macros compute on syntax, never on text.
-- No published system yet combines hygienic macros, typed staging and declaration macros behind one incremental engine with measured editor latency, and hygiene is proved for pattern macros only [Herman and Wand 2008; Adams 2015]. The plan measures and proves within those limits.
 
 ## Definitions `[META-DEF]`
 

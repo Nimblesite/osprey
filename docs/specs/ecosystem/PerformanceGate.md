@@ -12,9 +12,9 @@ The gate measures instruction counts, which do not depend on runner speed: `valg
 
 ## Profiling findings [PERF-GATE-FINDINGS]
 
-Timings live in [`results.json`](../../../src/toolchain/benchmarks/results/results.json). The 2026-12-04 profiling pass (Apple M4 Max, `sample` and `objdump -d`) brought ARC to a 1.17× geomean of unchecked C over 24 cases. These results constrain later work:
+Timings live in [`results.json`](../../../src/toolchain/benchmarks/results/results.json). The 2026-12-04 profiling pass (Apple M4 Max, `sample` and `objdump -d`) brought ARC to a 1.17× geomean of unchecked C over 24 cases. The profiling pass found the following:
 
-- A cold fault path must not cost the hot path anything. Fault strings are built inside the cold block, and the branch carries unlikely weights. The cold thunk is `preserve_mostcc` plus `notail`, because LLVM AArch64 rejects `coldcc`. This gave `pascal` 1.15×.
+- Fault strings are built inside the cold block, and the branch carries unlikely weights. The cold thunk is `preserve_mostcc` plus `notail`, because LLVM AArch64 rejects `coldcc`. This gave `pascal` 1.15×.
 - Tail-chaining children in the ARC drop loop regressed `binarytrees` (140.8 → 149.1 ms) on 50/50 branch mispredictions and was reverted. Re-measure before trying again.
 - A `[h, ...t]` traversal must not heap-allocate a view per step, and `listGet` is one runtime call ([#520](https://github.com/Nimblesite/osprey/issues/520)). These gave `mergesort` and `quicksort` about 2×.
 - Under ARC, a fold accumulator read and then updated (`mapGet(m, k)` then `mapSet(m, k, v)`) must still update in place. Losing that cost `wordfreq` 3.4× and broke `--memory=ownership`.
