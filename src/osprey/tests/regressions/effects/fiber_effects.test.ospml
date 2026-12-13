@@ -198,7 +198,9 @@ giftTally work =
     mut tagProduct = 1
     handle Gift
         get tag =>
-            turns := turns + 1
+            previousTurns = turns
+            _ = yield 0
+            turns := previousTurns + 1
             tagSum := tagSum + tag
             tagProduct := tagProduct * tag
             tag * 10
@@ -435,13 +437,27 @@ awaitReplaysOneEffectfulRunCase () =
 // Register the cached-result rule for a fiber that performs.
 testTrying ("awaiting a finished effectful fiber replays one cached run", awaitReplaysOneEffectfulRunCase)
 
-(** [EFFECTS-FIBER-PERFORM]: "Concurrent performs into one resuming handler are
-    serialized for the full suspend-to-resume round trip. This prevents arguments
-    or results from being delivered to the wrong performer." The order in which
-    concurrent fibers reach the region is NOT specified, so the handler's own
-    counters are asserted as order-blind totals (sum, product, turn count) while
-    each fiber's private answer is asserted through a positional weight. *)
+(** Separate installations must serialize when their arms capture one cell. *)
+checkAliasedGiftActivations () =
+    mut total = 0
+    install = \tag =>
+        handle Gift
+            get value =>
+                saved = total
+                _ = yield 0
+                total := wrapAdd saved value
+                value
+        ask tag
+    left = spawn (install 2)
+    right = spawn (install 3)
+    checkAll "separate Gift activations serialize the captured cell" [
+        (await left) == 2, (await right) == 3, total == 5
+    ]
+
+(** [EFFECTS-FIBER-PERFORM] Each performer keeps its own answer. The handler
+    tallies turns and operands independently of the order in which they arrive. *)
 concurrentPerformsKeepTheirOwnAnswersCase () =
+    checkAliasedGiftActivations ()
 
     (** Four DISTINCT tags in flight at once; answers 10, 20, 30, 40. DUPLICATE
         tags follow: four performers ask the same question and each still gets its

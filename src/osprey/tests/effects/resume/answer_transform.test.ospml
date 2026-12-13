@@ -32,6 +32,51 @@ twoValues () = wrapAdd (perform ValueAsk.value ()) (wrapMul (perform ValueAsk.va
 
 prefix = "done="
 
+sharedTurnThroughControl resuming =
+    mut total = 0
+    handle ValueAsk
+        value => total
+    answer =
+        handle ControlAsk
+            value =>
+                observed = perform ValueAsk.value ()
+                match resuming
+                    true => resume (wrapAdd observed 1)
+                    false => wrapAdd observed 6
+        handle ValueAsk
+            value =>
+                total := wrapAdd total 2
+                perform ControlAsk.value ()
+        perform ValueAsk.value ()
+    [answer, perform ValueAsk.value ()]
+
+checkSharedControlTurns () =
+    mut total = 0
+    install = \tag =>
+        handle ControlAsk
+            value =>
+                beforeTurn = total
+                _ = yield 0
+                total := wrapAdd beforeTurn tag
+                resume tag
+        perform ControlAsk.value ()
+    left = spawn (install 2)
+    right = spawn (install 3)
+    checkAll "separate control activations serialize their shared capture" [
+        (await left) == 2, (await right) == 3, total == 5
+    ]
+
+aResumedBodyKeepsTheTurn () =
+    mut total = 0
+    handle ValueAsk
+        value => total
+    handle ControlAsk
+        value =>
+            total := wrapAdd total 2
+            resume 1
+    first = perform ControlAsk.value ()
+    [first, perform ValueAsk.value ()]
+
 (** A value handler whose return clause turns the int body into text. *)
 replace = handler ValueAsk
     value => 41
@@ -204,6 +249,13 @@ controlAnswerCase () =
         denialAnswer (false, Refused) == "Refused",
         denialAnswer (false, Missing) == "Missing"
     ]
+    checkAll "the captured turn follows control and releases on both exits" [
+        structuralEquals (sharedTurnThroughControl true) [3, 2],
+        structuralEquals (sharedTurnThroughControl false) [8, 2],
+        structuralEquals (sharedTurnThroughControl true) [3, 2],
+        structuralEquals (aResumedBodyKeepsTheTurn ()) [1, 2]
+    ]
+    checkSharedControlTurns ()
     nestedResumeChecks ()
 
 (** Repeated applications share a factory's cells; separate factories do not. *)
