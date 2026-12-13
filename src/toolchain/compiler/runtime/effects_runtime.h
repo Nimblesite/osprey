@@ -25,6 +25,13 @@ void __osprey_handler_snapshot_free(HandlerSnapshot *snap);
 void __osprey_handler_restore(HandlerSnapshot *snap);
 int64_t __osprey_handler_run_snapshot(HandlerSnapshot *snap, int64_t (*body)(void *), void *env);
 
+// A body's handler, finalizer and owner stacks on the current thread (effects_context.h).
+typedef struct OspEffectContext OspEffectContext;
+OspEffectContext *__osprey_context_enter(HandlerSnapshot *snap);
+void __osprey_context_leave(OspEffectContext *caller);
+OspEffectContext *__osprey_context_detach(OspEffectContext *caller);
+void __osprey_context_abandon(OspEffectContext *body);
+
 // All entries installed by one activation share its starting depth. Suspending
 // an arm removes that activation and intervening scopes until its call returns.
 // The returned scope owns a saved tail and must be restored in nesting order.

@@ -259,6 +259,7 @@ fn emit_unhandled_guard(cg: &mut Codegen, raw: &str, lookup_key: &str, operation
 fn declare_coro(cg: &mut Codegen) {
     cg.add_extern("declare i8* @__osprey_coro_new(i8*)");
     cg.add_extern("declare void @__osprey_coro_start(i8*, i64 (i8*)*, i8*, i8*)");
+    cg.add_extern("declare void @__osprey_coro_start_inline(i8*, i64 (i8*)*, i8*, i8*)");
     cg.add_extern("declare i64 @__osprey_coro_suspend(i8*, i64, i64*, i8*, i64)");
     cg.add_extern("declare i64 @__osprey_coro_resume(i8*, i64)");
     cg.add_extern("declare i64 @__osprey_coro_done(i8*)");

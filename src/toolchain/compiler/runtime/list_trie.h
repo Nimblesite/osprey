@@ -84,7 +84,7 @@ struct OspreyListBuilder {
   OspreyListNode *tail;
   int32_t elem_managed;
   /* The thread's other unsealed builders: an abandoned computation discards
-     them (osprey_list_builders_discard). */
+     them (osprey_list_builders_discard_to). */
   OspreyListBuilder *live_prev;
   OspreyListBuilder *live_next;
 };

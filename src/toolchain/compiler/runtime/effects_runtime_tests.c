@@ -489,6 +489,7 @@ static void t_multishot_resume_exits(void) {
 
 #include "effects_death_tests.h"
 #include "effects_coro_held_tests.h"
+#include "effects_coro_inline_tests.h"
 
 int main(void) {
   // The ARC live-object counters are armed by OSPREY_ARC_DEBUG at boot and read
@@ -515,6 +516,7 @@ int main(void) {
   t_region_guard_frees_its_continuation_and_env();
   t_mail_free_unlinks_an_older_mailbox();
   t_abandoned_body_retires_held_mailboxes();
+  t_inline_regions();
   t_multishot_resume_exits();
   t_fatal_guards_abort();
   t_death_watchdog_kills_a_body_that_stalls();

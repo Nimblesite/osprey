@@ -171,7 +171,7 @@ pub(super) fn gen_resuming_handler(
     // resume (#470) [GC-ARC-PERCEUS] [MULTI-COST-ABORT].
     cg.call_void("__osprey_coro_region_guard", "i8*, i8*", &[&coro, &env]);
     cg.call_void(
-        "__osprey_coro_start",
+        start_fn(arms, &drive_arms),
         "i8*, i64 (i8*)*, i8*, i8*",
         &[&coro, &format!("@{body_fn}"), &env, &snap],
     );
@@ -181,6 +181,21 @@ pub(super) fn gen_resuming_handler(
     // The body fn escape-retained its answer at the boxing site: own it here.
     crate::arc::own(cg, &out);
     Ok(out)
+}
+
+/// A region none of whose arms resumes never suspends its body, only ends it, so the body
+/// runs on the caller's thread: it keeps that thread's identity and costs no thread. Every
+/// `try` is such a region. Implements [EFFECTS-INLINE-ABORT].
+fn start_fn(arms: &[HandlerArm], drive_arms: &[DriveArm]) -> &'static str {
+    let abort_only = drive_arms.iter().all(|arm| arm.sig.mode.is_control())
+        && arms
+            .iter()
+            .all(|arm| osprey_ast::resumes_on_one_path(&arm.body) == 0);
+    if abort_only {
+        "__osprey_coro_start_inline"
+    } else {
+        "__osprey_coro_start"
+    }
 }
 
 pub(super) fn emit_resuming_body_fn(

@@ -49,9 +49,13 @@ OspreyListBuilder *osprey_list_builder_new_of(int em) {
   return b;
 }
 
-/* Release every unsealed builder on this thread and the elements it took. */
-void osprey_list_builders_discard(void) {
-  while (g_live_builders != NULL) {
+/* This thread's newest unsealed builder: the mark an abandoned region discards back to. */
+void *osprey_list_builders_mark(void) { return g_live_builders; }
+
+/* Release every unsealed builder newer than `mark` (NULL: every one on this thread) and the
+   elements it took. */
+void osprey_list_builders_discard_to(void *mark) {
+  while (g_live_builders != NULL && g_live_builders != mark) {
     OspreyListBuilder *b = g_live_builders;
     builder_unlink(b);
     osp_release(b->tail);

@@ -543,20 +543,4 @@ void __osprey_handler_restore(HandlerSnapshot *snap) {
     __osprey_handler_snapshot_free(previous);
 }
 
-// [EFFECTS-FIBER-PERFORM] A worker can run on its awaiter's thread. In that
-// case the saved activation, cleanup and owner stacks belong to the awaiter.
-int64_t __osprey_handler_run_snapshot(HandlerSnapshot *snap, int64_t (*body)(void *), void *env) {
-    HandlerStack *caller_handlers = g_handler_stack;
-    FinalizerStack caller_finalizers = g_finalizers;
-    OspOwnerFrame *caller_owners = g_owner_frames;
-    g_handler_stack = NULL;
-    g_finalizers = (FinalizerStack){0};
-    g_owner_frames = NULL;
-    __osprey_handler_restore(snap);
-    int64_t result = body(env);
-    __osprey_handler_stack_cleanup();
-    g_handler_stack = caller_handlers;
-    g_finalizers = caller_finalizers;
-    g_owner_frames = caller_owners;
-    return result;
-}
+#include "effects_context.h"

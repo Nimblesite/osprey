@@ -635,6 +635,8 @@ The [archived examples](../../research/error-model-evidence/probes/probe_many_ac
 
 `[MULTI-COST-ABORT]` Dropping a continuation runs the finalizers of abandoned regions in nesting order and releases every owned operand. The rule applies to early exit, cancellation and abort. A successful resume transfers ownership appropriately; it must not make finalizers run twice. [EFFECTS-FINALIZATION] owns lifetime and ordering; [CANCEL-FINALLY](0036-StructuredConcurrency.md#finalizers--cancel-finally) owns cancellation shielding.
 
+`[EFFECTS-INLINE-ABORT]` A region none of whose arms resumes, as every `try` is, runs its body on the thread that entered it: an operation into the region ends the body and the arm answers. The body keeps that thread's identity, which a thread-affine C library such as a UI toolkit requires, and a `try` costs no thread. Finalizers of the abandoned body still run after the arm, as [MULTI-COST-ABORT] orders them. A region with a resuming arm runs its body on a continuation thread.
+
 ## Effect trace — [MULTI-TRACE]
 
 `[MULTI-TRACE]` A trace records the resolved perform site, actual runtime handler instance and resumption branch. The handler implementation may be selected dynamically. Reusable continuations produce a branching logical trace; physical stack frames alone need not describe it. Static-dispatched operations have no runtime trace entry. Debugger and language-server views preserve source attribution and distinguish possible static handlers from the actual runtime selection.

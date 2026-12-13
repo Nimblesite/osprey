@@ -79,6 +79,7 @@ typedef struct OspreyCoro {
     int64_t resume_value;
     int64_t result;
     void *region_env;
+    struct InlineRegion *inline_region; // non-NULL: an abort-only body on its caller's thread
 } OspreyCoro;
 
 typedef struct CoroStartArgs {
@@ -88,7 +89,7 @@ typedef struct CoroStartArgs {
     HandlerSnapshot *snapshot;
 } CoroStartArgs;
 
-static void abandon_body(void);
+static void abandon_body(void) __attribute__((noreturn));
 
 // A body that ended abandoned takes this thread down with it. The region's
 // guard finalizer, registered before the body started, frees `coro` during the
@@ -182,6 +183,7 @@ void *__osprey_coro_new(void *env) {
     coro->resume_value = 0;
     coro->result = 0;
     coro->region_env = env;
+    coro->inline_region = NULL;
     return coro;
 }
 
@@ -262,25 +264,20 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     finish_wait(coro);
 }
 
-// Every mailbox this thread holds, retired as its dispatchers would have.
-static void held_mail_retire_all(void) {
-    while (held_mail != NULL) {
-        OpMailbox *mail = held_mail;
-        held_mail = mail->held_next;
-        mailbox_free(mail);
-    }
-}
+#include "effects_coro_inline.h"
 
 // The dropped continuation still owns its activations: finalize them inner to
 // outer on this body thread, then end it. A finalizer that performs into the
 // aborting region re-enters here and continues with the ones still pending.
 // Implements [MULTI-COST-ABORT] and [EFFECTS-FINALIZATION].
 static void abandon_body(void) {
+    inline_abandon();
     __osprey_finalizer_unwind();
     __osprey_owner_frames_unwind();
-    held_mail_retire_all();
-    osprey_list_builders_discard();
+    held_mail_retire_to(NULL);
+    osprey_list_builders_discard_to(NULL);
     pthread_exit(NULL);
+    __builtin_unreachable(); // winpthreads does not declare pthread_exit noreturn
 }
 
 int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, const uint8_t *kinds,
@@ -291,6 +288,9 @@ int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, con
         // mailbox, and without a continuation there is nothing to build one.
         release_operands(args, kinds, arg_count);
         return 0;
+    }
+    if (coro->inline_region != NULL) {
+        inline_suspend(coro, mailbox_new(op_id, args, kinds, arg_count));
     }
     pthread_mutex_lock(&coro->lock);
     // Claim the channel [EFFECTS-FIBER-PERFORM]: a second concurrent perform
@@ -396,6 +396,11 @@ int64_t __osprey_coro_resume(void *raw, int64_t value) {
     if (coro == NULL) {
         return 0;
     }
+    // Quarantine: codegen runs a body inline only when no arm of its region resumes.
+    if (coro->inline_region != NULL) {
+        fprintf(stderr, "FATAL: an abort-only region was resumed\n");
+        abort();
+    }
     pthread_mutex_lock(&coro->lock);
     // Multi-shot rejection [EFFECTS-RESUME]: the thread-as-continuation model is
     // single-shot — a consumed (completed) pthread stack cannot be re-run. A
@@ -448,6 +453,12 @@ void __osprey_coro_abort(void *raw) {
     if (coro == NULL) {
         return;
     }
+    if (coro->inline_region != NULL) {
+        if (!coro->done) {
+            inline_end(coro);
+        }
+        return;
+    }
     pthread_mutex_lock(&coro->lock);
     if (!coro->done) {
         coro->abort = true;
@@ -468,6 +479,9 @@ void __osprey_coro_free(void *raw) {
     OspreyCoro *coro = (OspreyCoro *)raw;
     if (coro == NULL) {
         return;
+    }
+    if (coro->inline_region != NULL) {
+        inline_free(coro);
     }
     if (coro->started && !coro->joined) {
         if (!coro->done) {
