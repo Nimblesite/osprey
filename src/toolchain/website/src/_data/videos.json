@@ -438,7 +438,7 @@
       "daw",
       "FerroUI"
     ],
-    "durationSeconds": 150.0
+    "durationSeconds": 150
   },
   "prism-daw-editing": {
     "name": "Perception: edit a song, then hear it",
@@ -459,7 +459,7 @@
       "audio",
       "daw"
     ],
-    "durationSeconds": 59.0
+    "durationSeconds": 59
   },
   "testing": {
     "name": "Testing in Osprey: real code, fake services",
