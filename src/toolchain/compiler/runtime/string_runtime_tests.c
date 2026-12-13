@@ -432,7 +432,9 @@ int main(int argc, char **argv) {
     test_repeat_matrix();
     test_pad_matrix();
     test_show_matrix();
+    assert(!osp_has_nul_string());
     test_embedded_nul_text();
+    assert(osp_has_nul_string());
     test_embedded_nul_text_ops();
     test_embedded_nul_lists();
     test_parse_int();
