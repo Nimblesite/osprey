@@ -355,16 +355,8 @@ print "${viaParameter "param"} ${viaLocal ()} ${inBlock} ${viaShadow ()} ${viaSh
     );
 }
 
-/// An outer arm that drops a continuation an inner arm resumed, or an abort
-/// raised in an inner arm, unwinds every activation once: each `finally` runs,
-/// the inner continuation is freed exactly once (it was freed twice and
-/// crashed), and ARC ends with nothing live. [MULTI-COST-ABORT]
-/// [EFFECTS-FINALIZATION] [EFFECTS-RESUME-NESTING]
-#[test]
-fn dropping_a_continuation_an_inner_arm_resumed_unwinds_every_activation_once() {
-    assert_both(
-        "drop_resumed_continuation",
-        r#"
+/// Default-flavor source of the dropped-continuation scenario below.
+const DROP_RESUMED_OSP: &str = r#"
 effect Fail {
     control abort fail: fn(string) -> never
 }
@@ -429,8 +421,10 @@ fn caught(tag) = {
 }
 
 print("${told("a")} | ${dropped("b")} | ${caught("c")} | ${dropped("d")}")
-"#,
-        r#"
+"#;
+
+/// ML-flavor twin of [`DROP_RESUMED_OSP`].
+const DROP_RESUMED_OSPML: &str = r#"
 effect Fail
     control abort fail : string => never
 effect Tell
@@ -478,7 +472,19 @@ caught tag =
     "${failing tag} never"
 
 print "${told "a"} | ${dropped "b"} | ${caught "c"} | ${dropped "d"}"
-"#,
+"#;
+
+/// An outer arm that drops a continuation an inner arm resumed, or an abort
+/// raised in an inner arm, unwinds every activation once: each `finally` runs,
+/// the inner continuation is freed exactly once (it was freed twice and
+/// crashed), and ARC ends with nothing live. [MULTI-COST-ABORT]
+/// [EFFECTS-FINALIZATION] [EFFECTS-RESUME-NESTING]
+#[test]
+fn dropping_a_continuation_an_inner_arm_resumed_unwinds_every_activation_once() {
+    assert_both(
+        "drop_resumed_continuation",
+        DROP_RESUMED_OSP,
+        DROP_RESUMED_OSPML,
         "finally a [\"a\"]\nfinally b [\"b\", \"b\"]\nrecovered c\nfinally c\nfinally d [\"d\", \"d\"]\n\
          wrapped told after a! | dropped after b! | caught arm c | dropped after d!\n",
     );
