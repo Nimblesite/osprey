@@ -94,7 +94,7 @@
     {
       "id": "midnight-synthetic",
       "kind": "visual-authority",
-      "path": "../designs/design.md",
+      "path": "../designs/website/design.md",
       "use": "authoritative palette, typography, spacing, shape, and component direction"
     },
     {

@@ -71,7 +71,7 @@
   .add-form { flex-direction: column; align-items: stretch; }
   .add-form input,
   .add-form select { width: 100%; }
-  /* Blog cards stack in one dark column (docs/designs/blog-grid-mobile). */
+  /* Blog cards stack in one dark column (docs/designs/website/blog/mobile). */
   .blog-posts { grid-template-columns: 1fr; }
   .blog-posts .card:first-child .card-title { font-size: var(--fs-h3); }
 }

@@ -1,7 +1,7 @@
 /* ============================================================================
    Prism token colours — one scheme for every code block on the site
    (home cards, prose, blog). Tuned for the navy Material-3 surface; mirrors
-   the palette in docs/designs/prose.
+   the palette in docs/designs/website/prose.
    ============================================================================ */
 code[class*="language-"], pre[class*="language-"] {
   color: var(--on-surface);

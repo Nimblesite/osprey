@@ -4,7 +4,7 @@ Osprey looks safe, elegant and fast: a midnight canvas, luminous cyan, precise t
 
 ## Source of truth
 
-[Design palette](../../../docs/designs/design.md) defines the brand; [CSS tokens](src/css/variables.css) supply its working values. Use those tokens directly. Video pages import the same CSS and the Osprey code grammar rather than inventing another palette or copying code. The TikTok repository supplies rendering, narration, and music; its social-reel styling is not Osprey's website styling.
+[Design palette](../../../docs/designs/website/design.md) defines the brand; [CSS tokens](src/css/variables.css) supply its working values. Use those tokens directly. Video pages import the same CSS and the Osprey code grammar rather than inventing another palette or copying code. The TikTok repository supplies rendering, narration, and music; its social-reel styling is not Osprey's website styling.
 
 ## Color and depth
 
