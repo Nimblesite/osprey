@@ -542,3 +542,47 @@ fn storeFinally() = {
 
 fn stored() = await(spawn storeKnot())
 fn tiedGet() = await(spawn tiedThroughGet())
+
+// The same knot through data: the stored function sits in a record field or a
+// list element, and the call reaches it through the field or the list.
+type Boxed = { f: fn(int) -> int }
+effect BoxStore {
+    get: fn() -> Boxed
+    set: fn(Boxed) -> Unit
+}
+effect ListStore {
+    get: fn() -> List<fn(int) -> int>
+    set: fn(List<fn(int) -> int>) -> Unit
+}
+
+fn headCall(items: List<fn(int) -> int>, n: int) -> int = match items {
+    [f, ..._] => f(n)
+    [] => n
+}
+
+fn boxKnot() -> int = {
+    mut cell = Boxed { f: fn(x: int) -> int => x }
+    handle BoxStore {
+        get => cell
+        set g => {
+            cell = g
+        }
+    }
+    perform BoxStore.set(Boxed { f: fn(n: int) -> int => perform BoxStore.get().f(n) })
+    perform BoxStore.get().f(1)
+}
+
+fn listKnot() -> int = {
+    mut cell = [fn(x: int) -> int => x]
+    handle ListStore {
+        get => cell
+        set g => {
+            cell = g
+        }
+    }
+    perform ListStore.set([fn(n: int) -> int => headCall(perform ListStore.get(), n)])
+    headCall(perform ListStore.get(), 1)
+}
+
+fn boxed() = await(spawn boxKnot())
+fn listed() = await(spawn listKnot())

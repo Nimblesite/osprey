@@ -371,3 +371,42 @@ storeFinally () =
 
 stored () = await (spawn (storeKnot ()))
 tiedGet () = await (spawn (tiedThroughGet ()))
+
+(** The same knot through data: the stored function sits in a record field or a
+    list element. *)
+type Boxed =
+    f : (int) -> int
+
+effect BoxStore
+    get : Unit => Boxed
+    set : Boxed => Unit
+
+effect ListStore
+    get : Unit => List<(int) -> int>
+    set : List<(int) -> int> => Unit
+
+headCall : List<(int) -> int> -> int -> int
+headCall items n = match items
+    [f, ..._] => f n
+    [] => n
+
+boxKnot () =
+    mut cell = Boxed(f = \x => wrapAdd x 0)
+    handle BoxStore
+        get => cell
+        set g =>
+            cell := g
+    perform BoxStore.set (Boxed(f = \n => (perform BoxStore.get ()).f n))
+    (perform BoxStore.get ()).f 1
+
+listKnot () =
+    mut cell = [\x => wrapAdd x 0]
+    handle ListStore
+        get => cell
+        set g =>
+            cell := g
+    perform ListStore.set [\n => headCall (perform ListStore.get ()) n]
+    headCall (perform ListStore.get ()) 1
+
+boxed () = await (spawn (boxKnot ()))
+listed () = await (spawn (listKnot ()))
