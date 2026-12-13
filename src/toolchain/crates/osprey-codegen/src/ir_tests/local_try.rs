@@ -100,6 +100,31 @@ fn arith_tag_mutual_tail_call_and_zero_owner_frames() {
 }
 
 #[test]
+fn wasm_mutual_tail_returns_leave_pending_aborts_for_the_parent() {
+    let src = "fn isEven(n: int) -> int = if n == 0 { 1 } else { isOdd(n - 1) }\n\
+               fn isOdd(n: int) -> int = if n == 0 { 0 } else { isEven(n - 1) }\n\
+               fn parent(n: int) = try isEven(n)\n\
+               fn main() = print(\"${parent(10)}\")\n";
+    let ir = compile_wasm_program(&parsed(src, Flavor::Default)).expect("wasm codegen");
+    for (caller, callee) in [("isEven", "isOdd"), ("isOdd", "isEven")] {
+        let body = function_body(&ir, &format!("define internal i64 @{caller}(i64 %$p0)"));
+        let call_site = format!(" = tail call i64 @{callee}(");
+        let mut lines = body.lines().map(str::trim);
+        let forwarded = lines.find_map(|line| line.split_once(&call_site).map(|(value, _)| value));
+        assert!(
+            forwarded
+                .is_some_and(|value| lines.next() == Some(format!("ret i64 {value}").as_str())),
+            "{caller} must return {callee}'s result directly:\n{body}"
+        );
+    }
+    let body = function_body(&ir, "@parent(i64 %$p0)");
+    shows(
+        &body,
+        &["call i64 @isEven(", "@__osprey_abort_ctx", "icmp ne i64"],
+    );
+}
+
+#[test]
 fn fused_match_try_and_elvis_allocate_no_result() {
     let ir = module(
         "fn incMatch(a: int) -> int = match try (a + 1) {\n\

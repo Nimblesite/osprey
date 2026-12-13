@@ -351,6 +351,11 @@ try_finally_mutants = [
      "  | .other _ => .answer (.failure .overflow)",
      "other_abort_passes_through",
      "try-finally catches another effect's abort"),
+    ("wasm-parent-drops-pending-abort",
+     "  | some pending => .unwinding pending",
+     "  | some _ => .answer (.success result.value)",
+     "wasm_empty_frame_tail_return",
+     "parent reads the ignored return value instead of the pending abort"),
 ]
 gap_mutants = [
     ("gap1-extern-omitted-total",

@@ -252,16 +252,17 @@ fn can_direct_tail_call(cg: &Codegen, want: FnAbortAbi, ret_ty: &str, is_tail: b
         && cg.abort.ret_ty.as_deref() == Some(ret_ty)
 }
 
-/// Emit a direct tail call for a `CtxParam` callee when safe, skipping post-call
-/// `%__ctx` checking so mutual and non-self tail calls stay loops.
+/// Tail-return through the same abort context. The parent still reads the
+/// pending abort target, and this frame has no catch or cleanup to run.
 pub(crate) fn try_ctx_tail_call(
     cg: &mut Codegen,
+    abi: FnAbortAbi,
     callee: &str,
     ret_ty: &str,
     typed_args: &str,
     is_tail: bool,
 ) -> bool {
-    if !can_direct_tail_call(cg, FnAbortAbi::CtxParam, ret_ty, is_tail) {
+    if !can_direct_tail_call(cg, abi, ret_ty, is_tail) {
         return false;
     }
     if ret_ty == "void" {

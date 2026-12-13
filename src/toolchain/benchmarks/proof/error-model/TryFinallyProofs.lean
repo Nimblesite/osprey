@@ -107,4 +107,26 @@ theorem cleanup_runs_last (n : Nat) (o : Outcome) :
 theorem no_finally_is_plain_try (n : Nat) (o : Outcome) :
     tryFinally (steps n) o false = (steps n ++ [], handleArith o) := rfl
 
+/-- The outgoing value and pending abort record in the shared Wasm context. -/
+structure WasmReturn where
+  value : Nat
+  pending : Option Nat
+
+/-- A caller without a handler or cleanup can only replace the unused abort value with zero. -/
+def checkEmptyWasmFrame (result : WasmReturn) : WasmReturn :=
+  match result.pending with
+  | none => result
+  | some pending => ⟨0, some pending⟩
+
+def observeWasmReturn (result : WasmReturn) : Seen :=
+  match result.pending with
+  | none => .answer (.success result.value)
+  | some pending => .unwinding pending
+
+/-- Returning directly preserves the observation at the parent that checks the same context. -/
+theorem wasm_empty_frame_tail_return (value : Nat) (pending : Option Nat) :
+    observeWasmReturn (checkEmptyWasmFrame ⟨value, pending⟩) =
+      observeWasmReturn ⟨value, pending⟩ := by
+  cases pending <;> rfl
+
 end TryFinally

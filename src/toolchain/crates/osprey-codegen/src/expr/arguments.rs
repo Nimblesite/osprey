@@ -249,19 +249,18 @@ fn emit_user_call(
     } else {
         typed.to_owned()
     };
-    if !is_extern
-        && abi == crate::effects::FnAbortAbi::CtxParam
-        && crate::effects::try_ctx_tail_call(cg, &callee, &rty, &typed, is_tail)
+    let uses_abort_context = !is_extern
+        && matches!(
+            abi,
+            crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
+        );
+    if uses_abort_context
+        && crate::effects::try_ctx_tail_call(cg, abi, &callee, &rty, &typed, is_tail)
     {
         return None;
     }
     let reg = cg.emit_call_result(&rty, &callee, &typed);
-    if !is_extern
-        && matches!(
-            abi,
-            crate::effects::FnAbortAbi::CtxParam | crate::effects::FnAbortAbi::WasmGlobal
-        )
-    {
+    if uses_abort_context {
         crate::effects::check_after_call(cg);
     }
     Some(reg)
