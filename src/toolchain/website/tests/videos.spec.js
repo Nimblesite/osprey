@@ -358,7 +358,7 @@ test("find the error handling film on a phone and run all three badge policies",
   await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
   await page.goto("/docs/");
   const menu = page.locator(".docs-nav-mobile");
-  await menu.getByText("Browse documentation", { exact: true }).click();
+  await menu.getByText("Docs", { exact: true }).click();
   await menu.locator("summary", { hasText: /^Language$/ }).click();
   await menu.getByRole("link", { name: "Error handling", exact: true }).click();
   await expect(page).toHaveURL(/\/docs\/error-handling\/$/);

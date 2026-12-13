@@ -1,5 +1,4 @@
-// The one documentation side panel: grouped sections, the current page, the
-// page's own headings, independent desktop scrolling and the mobile menu.
+// [WEBSITE-PROSE-NAVIGATION] Page tree and article outline.
 const { test, expect } = require("@playwright/test");
 const { expectRedirect } = require("./helpers");
 
@@ -132,7 +131,7 @@ test.describe("documentation sub-page navigation", () => {
   });
 
   for (const height of [600, 900]) {
-    test(`the one side panel stays in view and scrolls on its own at ${height}px`, async ({ page }) => {
+    test(`each navigation column stays in view and scrolls on its own at ${height}px`, async ({ page }) => {
       await page.setViewportSize({ width: 1440, height });
       await page.goto("/docs/effects/");
       const navigation = page.locator(".docs-nav-desktop");
@@ -142,7 +141,14 @@ test.describe("documentation sub-page navigation", () => {
       await page.mouse.wheel(0, 4000);
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(2000);
       await expect(navigation).toBeInViewport();
-      const active = navigation.locator(".toc-link.active");
+      const outline = page.getByRole("navigation", { name: "On this page" });
+      const active = outline.locator('.toc-link.active[aria-current="location"]');
+      const article = await page.locator(".prose").boundingBox();
+      const tree = await navigation.boundingBox();
+      expect(tree.x + tree.width).toBeLessThan(article.x);
+      expect((await outline.boundingBox()).x).toBeGreaterThan(article.x + article.width);
+      await expect(navigation.locator(".toc-link")).toHaveCount(0);
+      await expect(navigation.locator(".active")).toHaveCount(1);
       await expect(active).toHaveCount(1);
       await expect(active).toBeInViewport();
       const pageScroll = await page.evaluate(() => window.scrollY);
@@ -213,7 +219,7 @@ test.describe("documentation sub-page navigation", () => {
   });
 });
 
-test("every long-form page carries the same single side panel; only documentation pages list the documentation", async ({ page }) => {
+test("long-form pages share an outline and only documentation pages include the page tree", async ({ page }) => {
   for (const [width, panel] of [[1440, ".docs-nav-desktop"], [390, ".docs-nav-mobile"]]) {
     await page.setViewportSize({ width, height: 900 });
     for (const url of ["/docs/", "/docs/effects/", "/spec/0001-introduction/", "/credits/", "/status/", "/docs/types/"]) {
@@ -225,29 +231,29 @@ test("every long-form page carries the same single side panel; only documentatio
     for (const url of ["/blog/2026-11-03-osprey-agent-and-pydantic-ai-port/", "/blog/2026-10-05-effect-handlers-you-can-call/", "/blog/2026-10-25-python-packages-osprey-uv/"]) {
       await page.goto(url);
       await expect(page.locator(".toc-aside"), url).toHaveCount(1);
-      await expect(page.locator(".toc-aside .docs-nav-section-title"), url).toHaveText(["On this page", "On this page"]);
+      await expect(page.locator(".prose-outline > summary, .prose-outline-title"), url).toHaveText(["On this page", "On this page"]);
       await expect(page.locator(".toc-aside").getByText(/Start here|Documentation|Browse documentation|Mathlib/), url).toHaveCount(0);
-      if (width < 1024) await page.locator(".docs-nav-mobile > summary").click();
-      const first = page.locator(`${panel} .toc-link`).first();
+      if (width < 1024) await page.locator(".prose-outline > summary").click();
+      const first = page.locator(`.prose-outline .toc-link`).first();
       await expect(first, url).toBeVisible();
       const target = (await first.getAttribute("href")).slice(1);
       await first.click();
-      await expect(page.locator(`${panel} .toc-link.active`), url).toHaveAttribute("href", `#${target}`);
+      await expect(page.locator(`.prose-outline .toc-link.active`), url).toHaveAttribute("href", `#${target}`);
     }
   }
 });
 
-for (const [width, height, panel] of [[1440, 900, ".docs-nav-desktop"], [390, 844, ".docs-nav-mobile"]]) {
+for (const [width, height] of [[1440, 900], [390, 844]]) {
   test(`choosing a heading in the side panel selects it at ${width}px`, async ({ browser }) => {
     const context = await browser.newContext({ viewport: { width, height }, hasTouch: width < 1024 });
     const page = await context.newPage();
     await page.goto("/docs/my-first-app/");
     const names = ["Model JSON as data", "Encode every case", "Decode at the boundary", "Run it twice", "Create the app", "Update and save"];
     for (const name of names) {
-      if (panel === ".docs-nav-mobile") await page.locator(".docs-nav-mobile > summary").click();
-      const link = page.locator(`${panel} .toc-link`, { hasText: name });
+      if (width < 1024) await page.locator(".prose-outline > summary").click();
+      const link = page.locator(`.prose-outline .toc-link`, { hasText: name });
       await (width < 1024 ? link.tap() : link.click());
-      await expect(page.locator(`${panel} .toc-link.active`), `${name} is selected`).toHaveText(name);
+      await expect(page.locator(`.prose-outline .toc-link.active`), `${name} is selected`).toHaveText(name);
       const id = (await link.getAttribute("href")).slice(1);
       // The heading settles in view, below the sticky header and (on mobile) the sticky menu bar.
       const clear = await page.evaluate(() => Math.max(...[".site-header", ".toc-aside"].map((s) => {
@@ -263,7 +269,7 @@ for (const [width, height, panel] of [[1440, 900, ".docs-nav-desktop"], [390, 84
     await page.mouse.move(width / 2, height / 2);
     await page.mouse.wheel(0, -400);
     await page.keyboard.press("Home");
-    await expect(page.locator(`${panel} .toc-link.active`)).toHaveText("Create the app");
+    await expect(page.locator(`.prose-outline .toc-link.active`)).toHaveText("Create the app");
     await context.close();
   });
 }
@@ -310,6 +316,35 @@ const SAFARI_PAGES = [...require("../src/_data/navigation.json").docs.map((secti
 const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1024, height: 768 }];
 
 test.describe("mobile documentation menu", () => {
+  test("phone panels are mutually exclusive and dismissible @safari", async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 568 });
+    await page.goto("/docs/");
+    const docs = page.locator(".docs-nav-mobile > summary");
+    const outline = page.locator(".prose-outline > summary");
+    const pages = page.getByRole("navigation", { name: "Documentation pages" });
+    const headings = page.getByRole("navigation", { name: "On this page" });
+    for (const control of [docs, outline]) {
+      await expect(control).toBeInViewport({ ratio: 1 });
+      expect((await control.boundingBox()).height).toBeGreaterThanOrEqual(48);
+    }
+    await docs.click();
+    await expect(pages).toBeVisible();
+    await outline.click();
+    await expect(pages).toBeHidden();
+    await expect(headings).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(headings).toBeHidden();
+    await expect(outline).toBeFocused();
+    await docs.click();
+    await page.locator("#mobile-menu-toggle").click();
+    await expect(pages).toBeHidden();
+    await expect(page.locator("#site-navigation")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await outline.click();
+    await page.mouse.click(10, 550);
+    await expect(headings).toBeHidden();
+  });
+
   test("WebKit covers both menu layouts", () => {
     expect(SAFARI_PAGES.filter((url) => !DOC_PAGES.includes(url))).toEqual([]);
     expect(SAFARI_PAGES).toContain("/benchmarks/");
@@ -330,7 +365,7 @@ test.describe("mobile documentation menu", () => {
         const box = summary?.getBoundingClientRect(), current = menu?.querySelector(`${links}[href="${url}"]`);
         return {
           summary: shown(summary), text: summary?.textContent.trim(), desktop: shown(document.querySelector(".docs-nav-desktop")),
-          inView: !!box && box.top >= 0 && box.bottom <= innerHeight, height: box?.height ?? 0, width: box?.width ?? 0,
+          inView: !!box && box.top >= 0 && box.bottom <= innerHeight, height: box?.height ?? 0, width: menu?.parentElement.getBoundingClientRect().width ?? 0,
           open: menu?.open ?? false, sections: [...(menu?.querySelectorAll(".docs-nav-section-title") ?? [])].map((el) => el.textContent.trim()),
           hrefs: [...(menu?.querySelectorAll(links) ?? [])].map((a) => a.getAttribute("href")),
           current: current?.getAttribute("aria-current") ?? null, currentShown: shown(current),
@@ -340,8 +375,8 @@ test.describe("mobile documentation menu", () => {
         await page.setViewportSize(viewport);
         const at = `${url} at ${viewport.width}px`, closed = await snapshot();
         expect([closed.summary, closed.text, closed.inView, closed.desktop, closed.open], `${at} shows the closed menu, not the desktop panel`)
-          .toEqual([true, "Browse documentation", true, false, false]);
-        expect(closed.height, `${at}: the menu is a full-size touch target`).toBeGreaterThanOrEqual(44);
+          .toEqual([true, "Docs", true, false, false]);
+        expect(closed.height, `${at}: the menu is a full-size touch target`).toBeGreaterThanOrEqual(48);
         expect(closed.width, `${at}: the menu spans the content column`).toBeGreaterThan(Math.min(viewport.width, 700) * 0.8);
         await summary.click();
         await expect(menu).toHaveAttribute("open", "");

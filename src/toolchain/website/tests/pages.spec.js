@@ -233,6 +233,12 @@ test.describe("mobile interactions", () => {
       const controls = page.locator("#site-navigation > li > a");
       await expect(controls).toHaveText(["Docs", "Error handling", "Playground", "Blog", "GitHub"]);
       await expectNavigationFits(controls);
+      const rows = await controls.evaluateAll(links => links.map(link => link.getBoundingClientRect()));
+      rows.forEach((row, i) => {
+        expect(row.width).toBeGreaterThan(viewport.width * 0.8);
+        expect(row.height).toBeGreaterThanOrEqual(48);
+        if (i) expect(row.top).toBeGreaterThanOrEqual(rows[i - 1].bottom);
+      });
       await expectNavigationFits(page.locator(".nav-cta"));
     });
   }
@@ -247,11 +253,11 @@ test.describe("mobile interactions", () => {
     expect(widths.btn).toBeGreaterThan(widths.actions * 0.9);
   });
 
-  test("the one side panel is a sticky menu on mobile", async ({ page }) => {
+  test("the article outline is a sticky menu on mobile", async ({ page }) => {
     for (const url of ["/spec/0001-introduction/", "/docs/effects/", "/blog/2026-10-05-effect-handlers-you-can-call/"]) {
       await page.goto(url);
       await expect(page.locator(".docs-nav-desktop")).toBeHidden();
-      const menu = page.locator(".docs-nav-mobile");
+      const menu = page.locator(".prose-outline");
       await page.evaluate(() => window.scrollTo(0, 2000));
       const summary = menu.locator(":scope > summary");
       await expect(summary).toBeInViewport();

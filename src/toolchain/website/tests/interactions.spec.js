@@ -230,10 +230,10 @@ test.describe("desktop interactions", () => {
     expect(runBody.code).toContain("fn install(manifest, lock)");
   });
 
-  test("prose page headings join the one side panel with scroll-spy", async ({ page }) => {
+  test("prose page headings track scrolling in their own outline", async ({ page }) => {
     await page.goto("/spec/0001-introduction/");
     await expect(page.locator(".toc, .toc-aside nav:not(.docs-nav)")).toHaveCount(0);
-    const links = page.locator(".docs-nav-desktop .toc-link");
+    const links = page.locator(".prose-outline .toc-link");
     expect(await links.count()).toBeGreaterThan(0);
 
     // Clicking a TOC link jumps to that section.
@@ -245,7 +245,7 @@ test.describe("desktop interactions", () => {
     expect(targetVisible).toBeTruthy();
 
     // Scrolling by hand clears the clicked section and updates the active link.
-    const active = page.locator(".docs-nav-desktop .toc-link.active");
+    const active = page.locator(".prose-outline .toc-link.active");
     await expect(active).toHaveAttribute("href", href);
     await page.locator(href).hover();
     await page.mouse.wheel(0, -10_000);
