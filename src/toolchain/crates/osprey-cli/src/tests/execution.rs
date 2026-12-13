@@ -333,15 +333,40 @@ fn an_executable_drops_a_helper_once_it_is_inlined() {
     );
 }
 
-/// The targets plan (generated-code performance): only the outlined cold fault functions reach the fault
-/// machinery (the handler stack or the fault exit), so a checked operation adds one rarely taken branch
-/// to a hot function. A hot function must actually call an outlined fault entry: a declaration alone
-/// proves nothing.
+/// The targets plan (generated-code performance): checked arithmetic keeps its
+/// slow path cold and out of the fault machinery. Pure sealed-`Arith` functions
+/// propagate faults via the `swifterror` register slot on cold `!prof` branches
+/// without calling into fault machinery; effectful (`CtxParam`) functions outline
+/// fault reporting into cold, `noinline` `@osp.arith.*` entries that hot code calls.
 #[test]
 fn a_checked_operation_keeps_its_slow_path_out_of_line() {
-    let module = optimised_ir(
+    assert_swifterror_checked_slow_path(
         "fn add(a, b) = a + b\nfn scale(a, b) = a * b\nfn total(n) = match n {\n 0 => 0\n _ => add(n, scale(total(n - 1), 2))\n}\nfn main() = print(toString(try total(9) ?: 0))\n",
     );
+    assert_outlined_checked_slow_path(
+        "effect Fail { control abort fail: fn(int) -> never }\nfn total(n) = if n < 0 { perform Fail.fail(1) } else { match n {\n 0 => 0\n _ => n + total(n - 1) * 2\n} }\nfn main() = {\n let r = {\n  handle Fail { fail code => code }\n  try total(9) ?: 0\n }\n print(toString(r))\n}\n",
+    );
+}
+
+fn assert_swifterror_checked_slow_path(src: &str) {
+    let module = optimised_ir(src);
+    let body = definition(&module, "total").expect("total");
+    assert!(
+        body.contains("swifterror")
+            && body.contains("!prof")
+            && body.contains("inttoptr (i64 1 to ptr)"),
+        "pure checked arithmetic did not keep its slow path on a cold swifterror branch:\n{body}"
+    );
+    assert!(
+        !body.contains("@osp.arith.")
+            && !body.contains("@__osprey_handler_lookup")
+            && !body.contains("@osp_alloc_tagged("),
+        "pure checked arithmetic should not call fault machinery:\n{body}"
+    );
+}
+
+fn assert_outlined_checked_slow_path(src: &str) {
+    let module = optimised_ir(src);
     let (faults, hot): (Vec<_>, Vec<_>) = defined_functions(&module)
         .into_iter()
         .partition(|(name, _, _)| name.starts_with("osp.arith."));
@@ -352,10 +377,10 @@ fn a_checked_operation_keeps_its_slow_path_out_of_line() {
             "fault entry @{name} is not cold and out of line: {attributes}\n{module}"
         );
     }
-    let calls = hot
+    let calls: Vec<_> = hot
         .iter()
         .flat_map(|(_, _, body)| fault_entry_calls(body))
-        .collect::<Vec<_>>();
+        .collect();
     assert!(
         !calls.is_empty(),
         "no hot function calls an outlined fault entry:\n{module}"
