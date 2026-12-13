@@ -1,0 +1,9 @@
+/// [TYPE-RECORD-ANON] An anonymous row is written as a parameter and a return
+/// annotation, and its layout survives updates through them (Default-only
+/// syntax; ML does not yet have `{ field: Type }` record type annotations).
+fn anonymousDescribe(p: { x: int, y: int }) = "${p.x},${p.y}"
+fn anonymousShift(p) -> { x: int, y: int } = p { x: wrapAdd(p.x, 1) }
+
+let origin = { y: 0, x: 0 }
+let moved = anonymousShift(anonymousShift(origin))
+print("${anonymousDescribe(origin)}|${anonymousDescribe(moved)}|${anonymousDescribe({ x: 3, y: 4 })}|${moved.y == origin.y}")
