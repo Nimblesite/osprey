@@ -300,7 +300,7 @@ fn shared_widening(
     uses.into_iter()
         .map(|mut use_| {
             map_parameter_use_values(&mut use_, |value| {
-                *value = widen_value_budget(std::mem::take(value), depth + 1, share);
+                widen_value_budget(value, depth + 1, share);
             });
             use_
         })

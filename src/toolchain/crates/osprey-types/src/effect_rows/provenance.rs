@@ -111,14 +111,16 @@ pub(super) fn merge_boxed_value(slot: &mut Option<Box<Value>>, incoming: Value) 
 /// layers reach the depth limit, so the sweep count stays bounded.
 const CALL_NESTING_STEP: usize = MAX_PROVENANCE_DEPTH / 4;
 
-pub(super) fn widen_value(value: Value, depth: usize) -> Value {
-    widen_value_budget(value, depth, MAX_PROVENANCE_NODES)
+pub(super) fn widen_value(mut value: Value, depth: usize) -> Value {
+    widen_value_budget(&mut value, depth, MAX_PROVENANCE_NODES);
+    value
 }
 
-pub(super) fn widen_value_budget(mut value: Value, depth: usize, budget: usize) -> Value {
+pub(super) fn widen_value_budget(value: &mut Value, depth: usize, budget: usize) {
     let children = value.child_count();
     if depth >= MAX_PROVENANCE_DEPTH || budget <= children {
-        return terminal_value(value);
+        *value = terminal_value(std::mem::take(value));
+        return;
     }
     let child_budget = (budget - 1) / children.max(1);
     value.deferred.widen_at_budget(depth, child_budget);
@@ -126,20 +128,17 @@ pub(super) fn widen_value_budget(mut value: Value, depth: usize, budget: usize) 
         .callable
         .take()
         .map(|callable| widen_callable(callable, depth, child_budget, &mut value.deferred));
-    value.fields = value
-        .fields
-        .into_iter()
-        .map(|(name, nested)| (name, widen_value_budget(nested, depth + 1, child_budget)))
-        .collect();
+    for nested in value.fields.values_mut() {
+        widen_value_budget(nested, depth + 1, child_budget);
+    }
     widen_payload(&mut value.element, depth, child_budget);
     widen_payload(&mut value.result_payload, depth, child_budget);
     widen_payload(&mut value.fiber_payload, depth, child_budget);
-    value
 }
 
 pub(super) fn widen_payload(payload: &mut Option<Box<Value>>, depth: usize, budget: usize) {
-    if let Some(nested) = payload.take() {
-        *payload = Some(Box::new(widen_value_budget(*nested, depth + 1, budget)));
+    if let Some(nested) = payload.as_deref_mut() {
+        widen_value_budget(nested, depth + 1, budget);
     }
 }
 
@@ -175,8 +174,7 @@ pub(super) fn widen_callable(
             map_projection_values(&mut projection, |_| values += 1);
             let share = budget / values.max(1);
             map_projection_values(&mut projection, |value| {
-                *value =
-                    widen_value_budget(std::mem::take(value), depth + CALL_NESTING_STEP, share);
+                widen_value_budget(value, depth + CALL_NESTING_STEP, share);
             });
             Callable::Parameter {
                 level,

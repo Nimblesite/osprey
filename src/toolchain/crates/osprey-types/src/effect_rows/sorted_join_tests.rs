@@ -295,7 +295,8 @@ fn owned_transform_widening_preserves_depth_and_budget() {
 
 fn assert_child_widening(depth: usize, budget: usize) {
     let child = Value::parameter(1, 3);
-    let expected_child = widen_value_budget(child.clone(), depth + CALL_NESTING_STEP, budget);
+    let mut expected_child = child.clone();
+    widen_value_budget(&mut expected_child, depth + CALL_NESTING_STEP, budget);
     let expected = parameter_with_child(expected_child);
     let mut deferred = Summary::default();
     let actual = widen_callable(parameter_with_child(child), depth, budget, &mut deferred);
