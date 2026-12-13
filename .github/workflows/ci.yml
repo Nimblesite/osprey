@@ -898,8 +898,6 @@ jobs:
 
       - name: Verify emitted LLVM IR via ir_lean (ownership, ARC, safety, bounds, fiber)
         if: ${{ matrix.gates }}
-        env:
-          PROOF_BACKENDS: ${{ matrix.backends }}
         run: make ${{ matrix.gates }}
 
       # [PROOF-COVERAGE-CROSSCHECK] Each gate's own translated Lean, which the
