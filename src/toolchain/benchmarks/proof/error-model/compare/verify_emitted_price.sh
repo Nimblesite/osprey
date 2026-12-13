@@ -72,24 +72,18 @@ prove() {
   LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$here" -o "$dir/$proof.olean" "$here/$proof.lean"
 }
 
-export_and_replay() {
-  local dir=$1 proof=$2 name=$3 axioms=$4
-  local theorem="$proof.$name"
-  LEAN_PATH="$dir:$lean_path" "$exporter" "$proof" -- "$theorem" > "$dir/$name.ndjson"
-  replay "$name.ndjson" "$theorem" "$axioms" "$dir"
-}
-
 replay_proofs() {
-  local dir=$1 proof=$2 name axioms replayed=0
+  local dir=$1 proof=$2 name axioms theorems=() specs=()
   prove "$dir" "$proof"
   while read -r _ name _; do
     axioms=none
     [[ $name == *_ledger ]] && axioms='propext, Quot.sound'
-    spawn export_and_replay "$dir" "$proof" "$name" "$axioms"
-    replayed=$((replayed + 1))
+    theorems+=("$proof.$name")
+    specs+=("$proof.$name=$axioms")
   done < <(grep -E '^theorem ' "$here/$proof.lean")
-  await_all
-  test "$replayed" -gt 0
+  (( ${#theorems[@]} > 0 ))
+  LEAN_PATH="$dir:$lean_path" "$exporter" "$proof" -- "${theorems[@]}" > "$dir/$proof.ndjson"
+  replay_batch "$proof.ndjson" "$dir" "${specs[@]}"
 }
 
 reject_mutant() {
@@ -122,24 +116,26 @@ check_prototype() {
 source="$here/try_expr.c" wrapper=price_wrapper module=PriceIR proof=EmittedPriceChecks
 functions=(checked_price)
 check_prototype
-reject_mutant no-zero-check '/^    if (d == 0) goto fault;$/d' handles_zero_divisor
-reject_mutant no-overflow-check '/^    if (c == INT64_MIN && d == -1) goto fault;$/d' handles_division_overflow
+spawn reject_mutant no-zero-check '/^    if (d == 0) goto fault;$/d' handles_zero_divisor
+spawn reject_mutant no-overflow-check '/^    if (c == INT64_MIN && d == -1) goto fault;$/d' handles_division_overflow
+await_all
 
 source="$here/../bench_elegance_perf.c" wrapper=deadline_wrapper module=DeadlineIR proof=EmittedDeadlineChecks
 functions=(deadline_worker loop_div_poll_every_iter)
 check_prototype
-reject_mutant late-expiry 's/< ctx->deadline/<= ctx->deadline/' poll_at_deadline
-reject_mutant unchecked-commit 's/return poll_expired(ctx) ? 0 : value;/(void)ctx; return value;/' \
+spawn reject_mutant late-expiry 's/< ctx->deadline/<= ctx->deadline/' poll_at_deadline
+spawn reject_mutant unchecked-commit 's/return poll_expired(ctx) ? 0 : value;/(void)ctx; return value;/' \
   commit_at_deadline_without_loop every_return_checks_deadline_after_work
-reject_mutant unused-commit-clock \
+spawn reject_mutant unused-commit-clock \
   's/return poll_expired(ctx) ? 0 : value;/(void)atomic_load_explicit(\&ctx->tick, memory_order_relaxed); return value;/' \
   commit_at_deadline_without_loop every_return_checks_deadline_after_work
-test "$(grep -c 'load atomic i64.*monotonic' "$out/unused-commit-clock/prototype.ll")" -eq 2
-reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
+spawn reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
   s/uint64_t acc = 1;/uint64_t acc = 1; int elapsed = poll_expired(ctx);/
   s/for (uint64_t i = 0;/_Pragma("clang loop unroll(disable)") _Pragma("clang loop vectorize(disable)") for (uint64_t i = 0;/
   s/__builtin_expect(poll_expired(ctx), 0)/__builtin_expect(elapsed, 0)/
 }' every_cycle_checks_deadline
+await_all
+test "$(grep -c 'load atomic i64.*monotonic' "$out/unused-commit-clock/prototype.ll")" -eq 2
 
 # [ERR-MODEL-SEVEN] Hand-written IR of the planned `try`, `?:`, Result sum
 # payloads and `spawn(deadline:)` lowerings, in the compiler's output shape: no C, no Clang.
@@ -147,14 +143,15 @@ planned_wrapper() { :; }
 source="$here/planned.ll" wrapper=planned_wrapper module=PlannedIR proof=PlannedChecks
 functions=(share_try blend_try remainder_try blendOrZero report load describe collatz_deadline steps)
 check_prototype
-reject_mutant unchecked-product 's/br i1 %mo, label %fault, label %sum/br i1 false, label %fault, label %sum/' blend_product_overflow report_overflow
-reject_mutant wrong-remainder-kind 's/store i64 2, ptr %rerr/store i64 1, ptr %rerr/' blend_remainder_by_zero report_remainder_by_zero
-reject_mutant no-minus-one-guard 's/%nminus = icmp eq i64 %n, -1/%nminus = icmp eq i64 %n, -2/' remainder_least_by_minus_one_is_zero
-reject_mutant fallback-on-success 's/\[ %v, %success \], \[ 0, %entry \]/[ 0, %success ], [ 0, %entry ]/' or_zero_success
-reject_mutant collapsed-parse 's/store i64 1, ptr %pe, align 8/store i64 0, ptr %pe, align 8/' load_parse_keeps_position describe_parse
-reject_mutant lost-fault-kind 's/store i64 %ikind, ptr %fkind, align 8/store i64 0, ptr %fkind, align 8/' load_wraps_divide_by_zero describe_divide_by_zero
-reject_mutant planned-dead-poll 's/br i1 %live, label %body, label %expired/br label %body/' collatz_at_deadline every_cycle_polls
-reject_mutant planned-late-expiry 's/icmp ult i64 %tick, %deadline/icmp ule i64 %tick, %deadline/' collatz_at_deadline
-reject_mutant planned-signed-tick 's/icmp ult i64 %tick, %deadline/icmp slt i64 %tick, %deadline/' every_cycle_polls
-reject_mutant deadline-not-compared 's/icmp ult i64 %tick, %deadline/icmp ult i64 %tick, %n/' every_cycle_polls
-reject_mutant expiry-returns-success 's/store i64 1, ptr %etag/store i64 0, ptr %etag/' collatz_at_deadline every_cycle_polls
+spawn reject_mutant unchecked-product 's/br i1 %mo, label %fault, label %sum/br i1 false, label %fault, label %sum/' blend_product_overflow report_overflow
+spawn reject_mutant wrong-remainder-kind 's/store i64 2, ptr %rerr/store i64 1, ptr %rerr/' blend_remainder_by_zero report_remainder_by_zero
+spawn reject_mutant no-minus-one-guard 's/%nminus = icmp eq i64 %n, -1/%nminus = icmp eq i64 %n, -2/' remainder_least_by_minus_one_is_zero
+spawn reject_mutant fallback-on-success 's/\[ %v, %success \], \[ 0, %entry \]/[ 0, %success ], [ 0, %entry ]/' or_zero_success
+spawn reject_mutant collapsed-parse 's/store i64 1, ptr %pe, align 8/store i64 0, ptr %pe, align 8/' load_parse_keeps_position describe_parse
+spawn reject_mutant lost-fault-kind 's/store i64 %ikind, ptr %fkind, align 8/store i64 0, ptr %fkind, align 8/' load_wraps_divide_by_zero describe_divide_by_zero
+spawn reject_mutant planned-dead-poll 's/br i1 %live, label %body, label %expired/br label %body/' collatz_at_deadline every_cycle_polls
+spawn reject_mutant planned-late-expiry 's/icmp ult i64 %tick, %deadline/icmp ule i64 %tick, %deadline/' collatz_at_deadline
+spawn reject_mutant planned-signed-tick 's/icmp ult i64 %tick, %deadline/icmp slt i64 %tick, %deadline/' every_cycle_polls
+spawn reject_mutant deadline-not-compared 's/icmp ult i64 %tick, %deadline/icmp ult i64 %tick, %n/' every_cycle_polls
+spawn reject_mutant expiry-returns-success 's/store i64 1, ptr %etag/store i64 0, ptr %etag/' collatz_at_deadline every_cycle_polls
+await_all
