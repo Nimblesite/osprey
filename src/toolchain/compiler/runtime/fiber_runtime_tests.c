@@ -412,12 +412,6 @@ static void fiber_proc_event_sink(int64_t process_id, int64_t event_type,
   (void)data;
 }
 
-static int stdout_cb_calls = 0;
-static void fiber_proc_stdout_cb(char *data) {
-  (void)data;
-  stdout_cb_calls++;
-}
-
 // Spawn under the event sink and check the exit code comes back.
 static int64_t await_exit_code(const char *command, int64_t expected) {
   int64_t pid = spawn_process_with_handler(command, fiber_proc_event_sink);
@@ -427,17 +421,8 @@ static int64_t await_exit_code(const char *command, int64_t expected) {
   return pid;
 }
 
-// The callback form answers the exit code too, with or without a callback.
-static void await_with_callback(void (*callback)(char *)) {
-  int64_t pid = spawn_process_with_handler("true", fiber_proc_event_sink);
-  assert(pid > 0 && fiber_await_process_with_callback(pid, callback) == 0 &&
-         "the callback await form should report the exit code");
-  fiber_cleanup_process(pid);
-}
-
 // The fiber-side process bridge forwards to the process runtime: exact exit
-// codes come back through both await forms, invalid ids are rejected, and
-// cleanup makes an id unknown.
+// codes come back, invalid ids are rejected, and cleanup makes an id unknown.
 void test_fiber_process_bridge(void) {
   assert(fiber_await_process(-1) == -1);
   assert(fiber_await_process(0) == -1);
@@ -445,8 +430,6 @@ void test_fiber_process_bridge(void) {
   int64_t ok = await_exit_code("true", 0);
   assert(fiber_await_process(ok) == -1); // cleaned up: id no longer resolves
   (void)await_exit_code("sh -c 'exit 5'", 5);
-  await_with_callback(fiber_proc_stdout_cb);
-  await_with_callback(NULL); // NULL: plain await
 }
 
 #include "fiber_runtime_spec_tests.h"

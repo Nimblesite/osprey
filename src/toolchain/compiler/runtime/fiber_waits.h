@@ -166,16 +166,6 @@ int64_t fiber_await_process(int64_t process_id) {
   return await_process(process_id);
 }
 
-// Await process completion with stdout callback in fiber context
-int64_t fiber_await_process_with_callback(int64_t process_id,
-                                          void (*stdout_callback)(char *)) {
-  if (!stdout_callback) {
-    return await_process(process_id);
-  }
-
-  return fiber_await_process(process_id);
-}
-
 // Clean up process resources
 void fiber_cleanup_process(int64_t process_id) { cleanup_process(process_id); }
 #endif
