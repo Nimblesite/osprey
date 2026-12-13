@@ -21,22 +21,22 @@ fn isFail(res) = match res {
     Failure { error: _ } => 1
 }
 
-// A1: mid-record-literal abort (heap field 1 allocated before field 2 aborts).
+/// A1: mid-record-literal abort (heap field 1 allocated before field 2 aborts).
 fn caseRecordLit(i) = isFail(try Pair { first: mk("rec", i), second: failArith(i) })
 
-// A2: mid-list-literal abort (heap items allocated before last element aborts).
+/// A2: mid-list-literal abort (heap items allocated before last element aborts).
 fn caseListLit(i) = isFail(try [mk("l1", i), mk("l2", i), failArith(i)])
 
-// A3: mid-map-literal abort (heap key/value pairs allocated before abort).
+/// A3: mid-map-literal abort (heap key/value pairs allocated before abort).
 fn caseMapLit(i) = isFail(try { mk("k1", i): mk("v1", i), mk("k2", i): failArith(i) })
 
-// A4: mid-string-interpolation abort (heap segments allocated before abort).
+/// A4: mid-string-interpolation abort (heap segments allocated before abort).
 fn caseInterp(i) = isFail(try "${mk("s1", i)}-${mk("s2", i)}-${failArith(i)}")
 
-// A5: mid-call-arguments abort (heap args evaluated before final arg aborts).
+/// A5: mid-call-arguments abort (heap args evaluated before final arg aborts).
 fn caseCallArgs(i) = isFail(try joinThree(mk("a1", i), mk("a2", i), failArith(i)))
 
-// A6: closure capturing heap value built before aborting in same frame.
+/// A6: closure capturing heap value built before aborting in same frame.
 fn caseClosureCap(i) = {
     let r = try {
         let held = mk("cap", i)
@@ -47,7 +47,7 @@ fn caseClosureCap(i) = {
     isFail(r)
 }
 
-// A7: unfused `let r = try { ... }; match r` across both Success and Failure.
+/// A7: unfused `let r = try { ... }; match r` across both Success and Failure.
 fn caseUnfusedTry(i) = {
     let ok = try mk("ok", i)
     let fail = try {
@@ -67,7 +67,7 @@ fn caseUnfusedTry(i) = {
     }
 }
 
-// A8: match scrutinee and matched binding aborting mid-arm.
+/// A8: match scrutinee and matched binding aborting mid-arm.
 fn caseMatchScrutinee(i) = {
     let r = try {
         match Pair { first: mk("m1", i), second: mk("m2", i) } {
@@ -77,7 +77,7 @@ fn caseMatchScrutinee(i) = {
     isFail(r)
 }
 
-// A10: `try..finally` allocating heap values in both aborting body and cleanup.
+/// A10: `try..finally` allocating heap values in both aborting body and cleanup.
 fn caseTryFinally(i) = {
     let r = try {
         let bodyVal = mk("body", i)
@@ -88,7 +88,7 @@ fn caseTryFinally(i) = {
     isFail(r)
 }
 
-// A12: deep recursion allocating heap strings in every frame before aborting.
+/// A12: deep recursion allocating heap strings in every frame before aborting.
 fn deepAbort(depth, i) = {
     let local = mk("frame", wrapAdd(depth, i))
     match depth <= 0 {
@@ -99,7 +99,7 @@ fn deepAbort(depth, i) = {
 
 fn caseDeepRec(i) = isFail(try deepAbort(12, i))
 
-// A13: `listAppend` chain aborting after building transient heap list nodes.
+/// A13: `listAppend` chain aborting after building transient heap list nodes.
 fn caseListAppend(i) = {
     let r = try {
         let xs = listAppend(listAppend(List(), mk("la1", i)), mk("la2", i))
@@ -108,7 +108,7 @@ fn caseListAppend(i) = {
     isFail(r)
 }
 
-// A14: `mapSet` chain aborting after building transient HAMT nodes.
+/// A14: `mapSet` chain aborting after building transient HAMT nodes.
 fn caseMapSet(i) = {
     let r = try {
         let m = mapSet(mapSet(Map(), mk("mk1", i), mk("mv1", i)), mk("mk2", i), mk("mv2", i))
@@ -117,7 +117,7 @@ fn caseMapSet(i) = {
     isFail(r)
 }
 
-// A15: user `control abort` carrying a fresh heap payload out of nested frames.
+/// A15: user `control abort` carrying a fresh heap payload out of nested frames.
 fn abortNested(depth, i) = {
     let keep = mk("uframe", wrapAdd(depth, i))
     match depth <= 0 {
@@ -137,7 +137,7 @@ fn caseUserAbort(i) = {
     }
 }
 
-// A16: timed worker expiring at deadline 0 while holding heap allocations.
+/// A16: timed worker expiring at deadline 0 while holding heap allocations.
 fn timedAllocWorker(i) = {
     let a = mk("tw1", i)
     let b = mk("tw2", i)
