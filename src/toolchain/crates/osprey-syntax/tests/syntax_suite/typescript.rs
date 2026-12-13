@@ -161,8 +161,8 @@ fn typescript_expressions_equal_default_ast() {
             "const greeting = `total ${n} of ${toString(m)}`;\nconst plain = `no holes`;\n",
         ),
         (
-            "fn read(text) = { let parsed = parseInt(text)\n match parsed { Success { value } => value\n Error { message: error } => length(error) } }\nlet good = Success { value: 1 }\nlet bad = Error { message: \"no\" }\n",
-            "function read(text) {\n  const parsed = parseInt(text);\n  switch (parsed.kind) {\n    case \"success\":\n      return parsed.value;\n    case \"error\":\n      return length(parsed.error);\n  }\n}\nconst good = Success(1);\nconst bad = Error(\"no\");\n",
+            "fn read(text) = { let parsed = parseInt(text)\n match parsed { Success { value } => value\n Error { message } => length(message) } }\nlet good = Success { value: 1 }\nlet bad = Error { message: \"no\" }\n",
+            "function read(text) {\n  const parsed = parseInt(text);\n  switch (parsed.kind) {\n    case \"success\":\n      return parsed.value;\n    case \"error\":\n      return length(parsed.message);\n  }\n}\nconst good = Success(1);\nconst bad = Error(\"no\");\n",
         ),
         // [TYPE-RECORD-CONTEXT]: with no type in sight the literal is the
         // anonymous record Default writes; the shared checker gives it the

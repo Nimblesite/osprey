@@ -374,7 +374,7 @@ fn the_result_default_lowers_to_an_exhaustive_result_match() {
                 arms[1].pattern,
                 osprey_ast::Pattern::Constructor {
                     name: "Error".to_owned(),
-                    fields: vec!["error".to_owned()],
+                    fields: vec!["message".to_owned()],
                     sub_patterns: vec![osprey_ast::Pattern::Wildcard],
                 }
             );

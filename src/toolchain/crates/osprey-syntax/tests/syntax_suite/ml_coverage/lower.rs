@@ -86,7 +86,7 @@ fn constructor_pattern_with_payload_fields_lowers() {
                 arms[1].pattern,
                 Pattern::Constructor {
                     name: "Error".to_owned(),
-                    fields: vec!["error".to_owned()],
+                    fields: vec!["message".to_owned()],
                     sub_patterns: vec![Pattern::Wildcard],
                 }
             );
