@@ -143,6 +143,7 @@ def excerpts():
         Check.equal("excerpt.fence", field_of(g, 5, lambda i: i.excerpt), ["Real summary."]),
         Check.equal("excerpt.cut", field_of(g, 6, lambda i: i.excerpt), [unwrap_or(repeat(ELLIPSIS_BODY, 277), "") + "…"]),
         Check.equal("excerpt.decoration", field_of(g, 7, lambda i: i.excerpt), ["code line Second line."]),
+        Check.equal("excerpt.markup", field_of(g, 8, lambda i: i.excerpt), ["The bold link text and under words, see docs too. #12 broke it."]),
         Check.equal("excerpt.author", field_of(g, 7, lambda i: f"{i.author.login} {i.author.avatar}"), ["grace https://avatars/grace"]),
         Check.equal("excerpt.no.author", field_of(g, 1, lambda i: i.author.login), [""]),
         Check.equal("excerpt.assignee", field_of(g, 7, lambda i: mapList(i.assignees, lambda a: f"{a.login} {a.avatar}")), [["ada https://avatars/ada"]]),
@@ -166,13 +167,13 @@ def rendered(svg):
     return [
         svg_has("root", svg, "<svg xmlns=\"http://www.w3.org/2000/svg\" class=\"ig\" viewBox=\"0 0 1280 "),
         svg_has("title", svg, "<title id=\"ig-title\">Open issues in Nimblesite/Deslop</title>"),
-        svg_has("desc", svg, "7 open issues, 0 of them linked by 0 relationships. Published 2026-09-14T22:00:00Z."),
+        svg_has("desc", svg, "8 open issues, 0 of them linked by 0 relationships. Published 2026-09-14T22:00:00Z."),
         svg_has("escaped", svg, "#7 · Normal · Escape &lt;me&gt; &amp; &quot;quote&quot; — code line Second line."),
         svg_has("node", svg, "<a id=\"ig-n1\" class=\"ig-node g0 p0\" href=\"https://github.com/Nimblesite/Deslop/issues/1\""),
         svg_has("centre", svg, "transform=\"translate(640 "),
         svg_has("css", svg, ".ig-node-ring { fill: none; stroke: var(--c); stroke-width: 1.5; }"),
         svg_has("stamp", svg, "Published 2026-09-14 22:00:00 UTC"),
-        svg_has("cluster", svg, "Normal<tspan class=\"ig-cluster-count\" dx=\"8\">7</tspan>"),
+        svg_has("cluster", svg, "Normal<tspan class=\"ig-cluster-count\" dx=\"8\">8</tspan>"),
         Check.truth("svg.unescaped", not contains(svg, "<me>"), "a title reached the SVG unescaped")]
 
 

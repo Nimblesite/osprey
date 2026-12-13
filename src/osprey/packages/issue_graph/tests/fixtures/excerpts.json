@@ -106,6 +106,20 @@
    "sub_issue_numbers": [],
    "blocked_by_numbers": [],
    "blocking_numbers": []
+  },
+  {
+   "number": 8,
+   "title": "Markup",
+   "body": "## Summary\nThe **bold** [link text](https://x.y/z) and __under__ words, see [docs](a/b.md) too.\n| a | b |\n|---|---|\n<!-- note -->\n#12 broke it.",
+   "html_url": "https://github.com/Nimblesite/Deslop/issues/8",
+   "created_at": "2026-08-01T00:00:00Z",
+   "updated_at": "2026-08-02T00:00:00Z",
+   "labels": [],
+   "issue_field_values": [],
+   "assignees": [],
+   "sub_issue_numbers": [],
+   "blocked_by_numbers": [],
+   "blocking_numbers": []
   }
  ]
 ]

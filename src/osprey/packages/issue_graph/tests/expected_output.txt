@@ -43,6 +43,7 @@ ok excerpt.none
 ok excerpt.fence
 ok excerpt.cut
 ok excerpt.decoration
+ok excerpt.markup
 ok excerpt.author
 ok excerpt.no.author
 ok excerpt.assignee
@@ -96,4 +97,4 @@ ok message.status.ok
 ok message.status.fail
 ok message.published
 ok fail.repo
-96 passed, 0 failed
+97 passed, 0 failed

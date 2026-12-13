@@ -13,7 +13,7 @@ __all__ = ["excerpt"]
 
 SOFT_LIMIT = 260
 HARD_LIMIT = 280
-DECORATION = "#>*- "
+DECORATION = ">*- "
 HEADING_NOISE = " ;:.-_!*`'\""
 FENCE = "```"
 
@@ -29,9 +29,44 @@ def without(s, chars):
     return without(unwrap_or(replace(s, head, ""), s), drop(chars, 1)) if head != "" else s
 
 
+def before_bracket(text):
+    """`text` without its last `[`, which opens the link whose URL follows."""
+    pieces = unwrap_or(split(text, "["), [text])
+    last = unwrap_or(listGet(listReverse(pieces), 0), "")
+    return join(listReverse(listDrop(listReverse(pieces), 1)), "[") + last if len(pieces) > 1 else text
+
+
+def after_paren(text):
+    """`text` after the first `)`, which closes a link's URL."""
+    pieces = unwrap_or(split(text, ")"), [text])
+    return join(listDrop(pieces, 1), ")") if len(pieces) > 1 else text
+
+
+def unlinked(text):
+    """`[words](url)` -> `words`."""
+    parts = unwrap_or(split(text, "]("), [text])
+    return foldList(listDrop(parts, 1), unwrap_or(listGet(parts, 0), text), lambda acc, part: before_bracket(acc) + after_paren(part))
+
+
+def unemphasised(text):
+    return unwrap_or(replace(unwrap_or(replace(text, "**", ""), text), "__", ""), text)
+
+
 def readable(line):
-    """One body line without its markdown decoration."""
-    return without(strip_leading(trim(line), DECORATION), "`")
+    """One body line as plain prose: no markdown decoration, emphasis, code ticks or link targets."""
+    return unlinked(unemphasised(without(strip_leading(trim(line), DECORATION), "`")))
+
+
+def heading(line):
+    """`# Title` to `###### Title`; `#12 broke` is prose that starts with an issue reference."""
+    stripped = trim(line)
+    return startsWith(stripped, "##") or startsWith(stripped, "# ")
+
+
+def prose(raw, text):
+    """Not a heading, image (markdown or HTML: GitHub pastes screenshots as `<img>`), other HTML or table row."""
+    bare = strip_leading(trim(raw), DECORATION)
+    return text != "" and not heading(raw) and not startsWith(bare, "![") and not startsWith(bare, "<") and not startsWith(bare, "|")
 
 
 def heading_key(line):
@@ -40,18 +75,17 @@ def heading_key(line):
 
 
 def keep(scan, line):
-    """Adds a readable line; images, markdown or HTML (GitHub pastes screenshots as `<img>`), and other HTML lines are not prose."""
     text = readable(line)
-    return update(scan, lines=listAppend(scan.lines, text)) if text != "" and not startsWith(text, "![") and not startsWith(text, "<") else scan
+    return update(scan, lines=listAppend(scan.lines, text)) if prose(line, text) else scan
 
 
 def tldr_step(scan, raw):
     stripped = trim(raw)
-    heading = startsWith(stripped, "#")
+    titled = heading(stripped)
     return (scan if scan.done or (scan.in_code and not startsWith(stripped, FENCE))
             else update(scan, in_code=not scan.in_code) if startsWith(stripped, FENCE)
-            else update(scan, done=True) if heading and scan.found
-            else update(scan, found=heading_key(stripped) == "tldr") if heading
+            else update(scan, done=True) if titled and scan.found
+            else update(scan, found=heading_key(stripped) == "tldr") if titled
             else keep(scan, raw) if scan.found else scan)
 
 
@@ -104,7 +138,7 @@ def excerpt(body):
             print(e)
     ```
     ```output
-    The parser **drops** #[attr] lines.
+    The parser drops #[attr] lines.
     ```
     """
     tldr = foldList(lines(body), start(), tldr_step)
