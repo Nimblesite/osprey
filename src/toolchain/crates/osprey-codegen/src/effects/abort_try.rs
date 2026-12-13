@@ -235,24 +235,47 @@ pub(crate) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
         super::arith_tag::FnAbortAbi::ArithTag | super::arith_tag::FnAbortAbi::SwiftError
     ) && cg.abort.regions.is_empty()
     {
-        let tgt_p = abort_target_address(cg, Some(ctx_p));
-        let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
-        let is_arith = cg.emit_reg(format!("icmp eq i64 {tgt}, 2"));
-        let non_arith = cg.open_guard(&is_arith);
-        let op_p = field_ptr(cg, ctx_p, 3);
-        let op = cg.emit_reg(format!("load i64, i64* {op_p}"));
-        let tag = cg.emit_reg(format!("add i64 {op}, 1"));
-        exit_to_arith_abi(cg, &tag);
-        cg.start_block(&non_arith);
-        let is_deadline = cg.emit_reg(format!("icmp eq i64 {tgt}, 1"));
-        let bad_lbl = cg.open_guard(&is_deadline);
-        exit_to_arith_abi(cg, "4");
-        cg.start_block(&bad_lbl);
-        super::abort_ctx::emit_unhandled_die(cg, "Abort", "unhandled");
+        forward_ctx_abort_to_arith_abi(cg, ctx_p);
         return;
     }
     let outer = abort_exit_label(cg);
     cg.emit(format!("br label %{outer}"));
+}
+
+fn forward_ctx_abort_to_arith_abi(cg: &mut Codegen, ctx_p: &str) {
+    let tgt_p = abort_target_address(cg, Some(ctx_p));
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
+    let is_arith = is_outer_arith_target(cg, ctx_p, &tgt);
+    let non_arith = cg.open_guard(&is_arith);
+    clear_wasm_target(cg, &tgt_p);
+    let op_p = field_ptr(cg, ctx_p, 3);
+    let op = cg.emit_reg(format!("load i64, i64* {op_p}"));
+    let tag = cg.emit_reg(format!("add i64 {op}, 1"));
+    exit_to_arith_abi(cg, &tag);
+    cg.start_block(&non_arith);
+    let is_deadline = cg.emit_reg(format!("icmp eq i64 {tgt}, 1"));
+    let bad_lbl = cg.open_guard(&is_deadline);
+    clear_wasm_target(cg, &tgt_p);
+    exit_to_arith_abi(cg, "4");
+    cg.start_block(&bad_lbl);
+    super::abort_ctx::emit_unhandled_die(cg, "Abort", "unhandled");
+}
+
+fn is_outer_arith_target(cg: &mut Codegen, ctx_p: &str, tgt: &str) -> String {
+    if !super::abort_ctx::is_wasm(cg) {
+        return cg.emit_reg(format!("icmp eq i64 {tgt}, 2"));
+    }
+    let arith_p = field_ptr(cg, ctx_p, 2);
+    let arith_tgt = cg.emit_reg(format!("load i64, i64* {arith_p}"));
+    let nz = cg.emit_reg(format!("icmp ne i64 {tgt}, 0"));
+    let eq = cg.emit_reg(format!("icmp eq i64 {tgt}, {arith_tgt}"));
+    cg.emit_reg(format!("and i1 {nz}, {eq}"))
+}
+
+fn clear_wasm_target(cg: &mut Codegen, tgt_p: &str) {
+    if super::abort_ctx::is_wasm(cg) {
+        cg.emit(format!("store i64 0, {tgt_p}"));
+    }
 }
 
 fn exit_to_arith_abi(cg: &mut Codegen, tag: &str) {

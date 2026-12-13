@@ -26,6 +26,8 @@ pub(super) const MOD_ARITH_DIE: u8 = 1 << 2;
 pub(super) const MOD_FAULT_TAG: u8 = 1 << 3;
 pub(super) const MOD_ARITH_TRACE: u8 = 1 << 4;
 const MOD_WASM_TARGET: u8 = 1 << 5;
+const MOD_WASM_SMUL: u8 = 1 << 6;
+const MOD_WASM_UMUL: u8 = 1 << 7;
 
 #[derive(Default)]
 pub(crate) struct AbortModuleState {
@@ -54,6 +56,10 @@ impl AbortModuleState {
         }
         self.emitted |= bit;
         true
+    }
+
+    pub(crate) fn take_wasm_mul(&mut self, signed: bool) -> bool {
+        self.take_once(if signed { MOD_WASM_SMUL } else { MOD_WASM_UMUL })
     }
 }
 
@@ -94,14 +100,11 @@ impl AbortFnState {
     }
 
     pub(crate) fn set_abi(&mut self, abi: super::arith_tag::FnAbortAbi, ret_ty: Option<String>) {
-        self.abi = abi;
-        self.ret_ty = ret_ty;
-        self.source = match abi {
-            super::arith_tag::FnAbortAbi::CtxParam => AbortCtxSource::Param,
-            super::arith_tag::FnAbortAbi::None
-            | super::arith_tag::FnAbortAbi::ArithTag
-            | super::arith_tag::FnAbortAbi::SwiftError
-            | super::arith_tag::FnAbortAbi::WasmGlobal => AbortCtxSource::None,
+        (self.abi, self.ret_ty) = (abi, ret_ty);
+        self.source = if abi == super::arith_tag::FnAbortAbi::CtxParam {
+            AbortCtxSource::Param
+        } else {
+            AbortCtxSource::None
         };
     }
 
@@ -119,12 +122,14 @@ pub(crate) fn is_wasm(cg: &Codegen) -> bool {
 }
 
 pub(crate) fn callee_symbol(cg: &Codegen, name: &str) -> String {
+    use super::arith_tag::{
+        user_fn_abort_abi,
+        FnAbortAbi::{ArithTag, CtxParam, SwiftError},
+    };
     if !cg.only_entry_is_external()
         && matches!(
-            super::arith_tag::user_fn_abort_abi(cg, name),
-            super::arith_tag::FnAbortAbi::ArithTag
-                | super::arith_tag::FnAbortAbi::SwiftError
-                | super::arith_tag::FnAbortAbi::CtxParam
+            user_fn_abort_abi(cg, name),
+            ArithTag | SwiftError | CtxParam
         )
     {
         format!("{name}$osp")
@@ -346,29 +351,24 @@ fn pack_single_arg(cg: &mut Codegen, value: &Value) -> (String, String) {
 }
 
 fn pack_multi_args(cg: &mut Codegen, args: &[Value]) -> (String, String) {
-    let sty = format!(
-        "{{ {} }}",
-        args.iter()
-            .map(Value::llvm_ty)
-            .collect::<Vec<_>>()
-            .join(", ")
-    );
-    let mf: Vec<_> = args
+    let tys: Vec<_> = args.iter().map(Value::llvm_ty).collect();
+    let sty = format!("{{ {} }}", tys.join(", "));
+    let mf: Vec<_> = tys
         .iter()
-        .map(|v| crate::meta::MetaField::of_slot_ty(&v.llvm_ty()))
+        .map(|t| crate::meta::MetaField::of_slot_ty(t))
         .collect();
-    let meta = cg.struct_meta(&mf);
-    let blk = cg.malloc_struct(&sty, meta);
-    for (i, arg) in args.iter().enumerate() {
+    let blk = cg.malloc_struct(&sty, cg.struct_meta(&mf));
+    for (i, (arg, ty)) in args.iter().zip(&tys).enumerate() {
         let _ = crate::arc::move_to_abort(cg, arg);
-        let ty = arg.llvm_ty();
         let slot = cg.emit_reg(format!("getelementptr {sty}, {sty}* {blk}, i32 0, i32 {i}"));
         cg.emit(format!("store {ty} {}, {ty}* {slot}", arg.operand));
     }
     let raw = cg.emit_reg(format!("bitcast {sty}* {blk} to i8*"));
     let word = cg.emit_reg(format!("ptrtoint i8* {raw} to i64"));
-    let drop_fn = crate::arc::drop_fn_symbol(cg).unwrap_or("null").to_owned();
-    (word, drop_fn)
+    (
+        word,
+        crate::arc::drop_fn_symbol(cg).unwrap_or("null").to_owned(),
+    )
 }
 
 pub(crate) fn finish_function_abort(
@@ -376,8 +376,7 @@ pub(crate) fn finish_function_abort(
     ret: &str,
     c_boundary: bool,
 ) -> (Vec<String>, bool, bool, String) {
-    let is_arith_tag =
-        cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && !c_boundary && !is_wasm(cg);
+    let is_arith_tag = cg.abort.abi == super::arith_tag::FnAbortAbi::ArithTag && !c_boundary;
     let is_swift_err =
         cg.abort.abi == super::arith_tag::FnAbortAbi::SwiftError && !c_boundary && !is_wasm(cg);
     if cg.abort.used_abort_exit {
@@ -411,9 +410,9 @@ fn hoist_abort_entry(
         hoist_entry_lines(
             lines,
             &[
-                "  %__se.z0 = load i8*, i8** %__arith_err".to_owned(),
-                "  %__se.z1 = icmp eq i8* %__se.z0, null".to_owned(),
-                "  call void @llvm.assume(i1 %__se.z1)".to_owned(),
+                "  %__se.z0 = load i8*, i8** %__arith_err",
+                "  %__se.z1 = icmp eq i8* %__se.z0, null",
+                "  call void @llvm.assume(i1 %__se.z1)",
             ],
         );
     }
@@ -421,8 +420,8 @@ fn hoist_abort_entry(
         hoist_entry_lines(
             lines,
             &[
-                "  %__local_arith_err = alloca swifterror i8*".to_owned(),
-                "  store i8* null, i8** %__local_arith_err".to_owned(),
+                "  %__local_arith_err = alloca swifterror i8*",
+                "  store i8* null, i8** %__local_arith_err",
             ],
         );
     }
@@ -430,37 +429,40 @@ fn hoist_abort_entry(
         AbortCtxSource::EnvSlot => hoist_entry_lines(
             lines,
             &[
-                "  %__ctx.envp = bitcast i8* %__env to i8**".to_owned(),
-                "  %__ctx = load i8*, i8** %__ctx.envp".to_owned(),
+                "  %__ctx.envp = bitcast i8* %__env to i8**",
+                "  %__ctx = load i8*, i8** %__ctx.envp",
             ],
         ),
         AbortCtxSource::LocalAlloca => {
-            hoist_entry_lines(lines, &local_alloca_init(is_arith_tag || is_swift_err));
+            let init = local_alloca_init(is_arith_tag || is_swift_err);
+            let refs: Vec<&str> = init.iter().map(String::as_str).collect();
+            hoist_entry_lines(lines, &refs);
         }
         AbortCtxSource::None | AbortCtxSource::Param => {}
     }
 }
 
 fn local_alloca_init(arith_sentinel: bool) -> Vec<String> {
-    let (next_id, arith_id) = if arith_sentinel { (3, 2) } else { (0, 0) };
-    let fields: [(usize, &str, String); 7] = [
-        (0, "i64", "0".into()),
-        (1, "i64", next_id.to_string()),
-        (2, "i64", arith_id.to_string()),
-        (3, "i64", "0".into()),
-        (4, "i64", "0".into()),
-        (5, "void (i8*)*", "null".into()),
-        (6, "i8*", "null".into()),
-    ];
     let mut out = vec![
         format!("  %__ctx.mem = alloca {ABORT_CTX_TY}"),
         format!("  %__ctx = bitcast {ABORT_CTX_TY}* %__ctx.mem to i8*"),
     ];
-    for (idx, ty, val) in fields {
-        out.push(format!(
-            "  %__ctx.f{idx} = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %__ctx.mem, i32 0, i32 {idx}"
-        ));
-        out.push(format!("  store {ty} {val}, {ty}* %__ctx.f{idx}"));
+    let (next_id, arith_id) = if arith_sentinel {
+        ("3", "2")
+    } else {
+        ("0", "0")
+    };
+    let vals = [
+        ("i64", "0"),
+        ("i64", next_id),
+        ("i64", arith_id),
+        ("i64", "0"),
+        ("i64", "0"),
+        ("void (i8*)*", "null"),
+        ("i8*", "null"),
+    ];
+    for (idx, (ty, val)) in vals.into_iter().enumerate() {
+        out.push(format!("  %__ctx.f{idx} = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %__ctx.mem, i32 0, i32 {idx}\n  store {ty} {val}, {ty}* %__ctx.f{idx}"));
     }
     out
 }
@@ -475,29 +477,27 @@ fn emit_abort_exit_block(cg: &mut Codegen, ret: &str) {
     cg.emit(zero_return(ret));
 }
 
-fn hoist_entry_lines(lines: &mut Vec<String>, extra: &[String]) {
+fn hoist_entry_lines(lines: &mut Vec<String>, extra: &[&str]) {
     if lines.first().is_some_and(|l| l == "entry:") {
         let tail = lines.split_off(1);
-        lines.extend(extra.iter().cloned());
+        lines.extend(extra.iter().map(|&s| s.to_owned()));
         lines.extend(tail);
     }
 }
 
 pub(super) fn zero_operand(ret: &str) -> &'static str {
-    if ret.ends_with('*') {
-        "null"
-    } else if matches!(ret, "double" | "float" | "half") {
-        "0.0"
-    } else if ret.starts_with('{') {
-        "zeroinitializer"
-    } else {
-        "0"
+    match ret {
+        r if r.ends_with('*') => "null",
+        "double" | "float" | "half" => "0.0",
+        r if r.starts_with('{') => "zeroinitializer",
+        _ => "0",
     }
 }
 
 pub(crate) fn zero_return(ret: &str) -> String {
     if ret == "void" {
-        return String::from("ret void");
+        String::from("ret void")
+    } else {
+        format!("ret {ret} {}", zero_operand(ret))
     }
-    format!("ret {ret} {}", zero_operand(ret))
 }

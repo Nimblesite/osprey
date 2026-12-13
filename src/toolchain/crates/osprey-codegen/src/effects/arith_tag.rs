@@ -5,13 +5,15 @@
 //! post-call memory loads, constant-folds checks after inlined arithmetic
 //! helpers, and preserves sibling tail calls (`mutual`, `ackermann`, `gcdsum`).
 
+use std::collections::{BTreeSet, HashMap, HashSet};
+
 use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 
 use super::abort_ctx::{
-    abort_exit_label, abort_target_address, ctx_ptr, emit_unhandled_die, field_ptr, is_wasm,
-    zero_operand, ABORT_CTX_TY,
+    abort_exit_label, abort_target_address, ctx_ptr, ctx_struct_ptr, emit_unhandled_die, field_ptr,
+    is_wasm, zero_operand,
 };
 
 const FAULT_TAG_FN: &str = "osp.arith.fault.tag";
@@ -23,32 +25,22 @@ pub(crate) enum FnAbortAbi {
     /// Pure function (`![]`), `main`, extern, or pure wasm32: plain `<ret> @f(args)`.
     #[default]
     None,
-    /// Mutually-recursive sealed-`Arith` function: returns `{ <ret>, i64 }` so
-    /// LLVM preserves sibling tail-call elimination (`b _odd` / `jmp odd`).
+    /// Sealed-`Arith` `{ <ret>, i64 }` ABI (native mutual recursion + LLVM wasm32).
     ArithTag,
-    /// Non-mutually-recursive sealed-`Arith` function: returns plain `<ret>`
-    /// with a trailing `i8** swifterror %__arith_err` register slot (`x21` on
-    /// ARM64, `%r12` on `x86_64`) — zero struct packing, full shrink-wrapping,
-    /// and clean scalar inlining into loops.
+    /// Non-mutually-recursive native sealed-`Arith`: trailing `i8** swifterror` slot.
     SwiftError,
-    /// User `control abort`, value effects, or unresolved callbacks/instances:
-    /// prepends `i8* %__ctx` and returns plain `<ret>`.
+    /// User `control abort`, value effects, or unresolved callbacks/instances (`i8* %__ctx`).
     CtxParam,
-    /// wasm32 function that may abort via the module context: plain
-    /// `<ret> @f(args)` signature, caller checks the pending target.
+    /// wasm32 non-Arith-only abort via `@__osprey_abort_ctx` / `@__osprey_abort_target`.
     WasmGlobal,
 }
 
-/// Record every top-level function belonging to a mutual-recursion cycle
-/// (`f -> g -> ... -> f` with `g != f`), so mutually-recursive `Arith` functions
-/// keep [`FnAbortAbi::ArithTag`] sibling tail calls while all other `Arith`
-/// functions use [`FnAbortAbi::SwiftError`].
+/// Record top-level functions in a mutual-recursion cycle (`f -> g -> ... -> f`, `g != f`).
 pub(crate) fn record_mutual_recursion(cg: &mut Codegen, program: &osprey_ast::Program) {
-    let mut edges: std::collections::HashMap<&str, std::collections::BTreeSet<String>> =
-        std::collections::HashMap::new();
+    let mut edges: HashMap<&str, BTreeSet<String>> = HashMap::new();
     for stmt in &program.statements {
         if let osprey_ast::Stmt::Function { name, body, .. } = stmt {
-            let mut refs = std::collections::BTreeSet::new();
+            let mut refs = BTreeSet::new();
             osprey_ast::freevars::free_idents(body, &mut refs);
             drop(edges.insert(name.as_str(), refs));
         }
@@ -60,23 +52,17 @@ pub(crate) fn record_mutual_recursion(cg: &mut Codegen, program: &osprey_ast::Pr
     }
 }
 
-fn in_mutual_cycle(
-    start: &str,
-    edges: &std::collections::HashMap<&str, std::collections::BTreeSet<String>>,
-) -> bool {
-    let mut visited = std::collections::HashSet::new();
-    let mut stack: Vec<&str> = edges
-        .get(start)
-        .into_iter()
-        .flatten()
+fn in_mutual_cycle(start: &str, edges: &HashMap<&str, BTreeSet<String>>) -> bool {
+    let mut visited = HashSet::new();
+    let mut stack: Vec<&str> = edges[start]
+        .iter()
         .map(String::as_str)
         .filter(|&n| n != start && edges.contains_key(n))
         .collect();
     while let Some(node) = stack.pop() {
-        if !visited.insert(node) {
-            continue;
-        }
-        if let Some(nexts) = edges.get(node) {
+        if visited.insert(node)
+            && let Some(nexts) = edges.get(node)
+        {
             if nexts.contains(start) {
                 return true;
             }
@@ -108,10 +94,18 @@ pub(crate) fn monofn_abort_abi(cg: &Codegen, source_name: &str, is_callback: boo
 
 fn abi_for_target(cg: &Codegen, name: &str) -> FnAbortAbi {
     let abi = effects_abort_abi(cg, name, cg.prog.function_effects.get(name));
-    if is_wasm(cg) && abi != FnAbortAbi::None {
-        FnAbortAbi::WasmGlobal
+    if !is_wasm(cg) || abi == FnAbortAbi::None {
+        return abi;
+    }
+    let web_entry = name == "osprey_web_dispatch"
+        || name.ends_with("_19x6f73707265795f7765625f6469737061746368");
+    if cg.abort_mod.wasm_abort_target_global
+        && !web_entry
+        && matches!(abi, FnAbortAbi::ArithTag | FnAbortAbi::SwiftError)
+    {
+        FnAbortAbi::ArithTag
     } else {
-        abi
+        FnAbortAbi::WasmGlobal
     }
 }
 
@@ -153,20 +147,19 @@ fn effects_abort_abi(
     if cg.abort_mod.has_timed_spawn && cg.abort_mod.blocking_fns.contains(name) {
         return FnAbortAbi::CtxParam;
     }
-    if has_arith {
-        if cg.abort_mod.mutually_recursive.contains(name) {
-            FnAbortAbi::ArithTag
-        } else {
-            FnAbortAbi::SwiftError
-        }
+    if !has_arith {
+        return FnAbortAbi::None;
+    }
+    if cg.abort_mod.mutually_recursive.contains(name) {
+        FnAbortAbi::ArithTag
     } else {
-        FnAbortAbi::None
+        FnAbortAbi::SwiftError
     }
 }
 
 pub(crate) fn wrapped_ret_ty(ret: &str) -> String {
     if ret == "void" {
-        String::from("i64")
+        "i64".into()
     } else {
         format!("{{ {ret}, i64 }}")
     }
@@ -423,9 +416,13 @@ fn call_arith_tag_callee(
 
 fn emit_arith_fault_by_tag(cg: &mut Codegen, tag: &str) {
     ensure_arith_fault_tag_fn(cg);
-    let ctx = ctx_ptr(cg);
+    let args = if is_wasm(cg) {
+        format!("i64 {tag}")
+    } else {
+        format!("i8* {}, i64 {tag}", ctx_ptr(cg))
+    };
     cg.emit(format!(
-        "notail call preserve_mostcc void @{FAULT_TAG_FN}(i8* {ctx}, i64 {tag})"
+        "notail call preserve_mostcc void @{FAULT_TAG_FN}({args})"
     ));
     let exit = abort_exit_label(cg);
     cg.emit(format!("br label %{exit}"));
@@ -436,26 +433,25 @@ pub(crate) fn ensure_arith_die_fn(cg: &mut Codegen) -> &'static str {
         return ARITH_DIE_FN;
     }
     let saved = cg.enter_nested_fn();
-    let (ovf, div, rem, deadline) = (
+    let (ovf, div, rem, dl) = (
         cg.fresh_label(),
         cg.fresh_label(),
         cg.fresh_label(),
         cg.fresh_label(),
     );
     cg.emit(format!(
-        "switch i64 %tag, label %{rem} [ i64 1, label %{ovf} i64 2, label %{div} i64 4, label %{deadline} ]"
+        "switch i64 %tag, label %{rem} [ i64 1, label %{ovf} i64 2, label %{div} i64 4, label %{dl} ]"
     ));
     for (lbl, eff, op) in [
         (&ovf, osprey_ast::ARITH_EFFECT, "overflow"),
         (&div, osprey_ast::ARITH_EFFECT, "divideByZero"),
         (&rem, osprey_ast::ARITH_EFFECT, "remainderByZero"),
-        (&deadline, "Fiber", "deadlineExceeded"),
+        (&dl, "Fiber", "deadlineExceeded"),
     ] {
         cg.start_block(lbl);
         emit_unhandled_die(cg, eff, op);
     }
-    let tag_param = [(LType::I64, String::from("tag"))];
-    cg.exit_nested_fn(saved, "void", ARITH_DIE_FN, &tag_param);
+    cg.exit_nested_fn(saved, "void", ARITH_DIE_FN, &[(LType::I64, "tag".into())]);
     cg.mark_last_function_cold();
     ARITH_DIE_FN
 }
@@ -465,31 +461,30 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
         return;
     }
     let (die, saved) = (ensure_arith_die_fn(cg), cg.enter_nested_fn());
-    cg.abort.set_param(true);
-    let ctx_p = cg.emit_reg(format!("bitcast i8* %__ctx to {ABORT_CTX_TY}*"));
+    cg.abort.set_param(!is_wasm(cg));
+    let ctx_p = ctx_struct_ptr(cg);
     let is_dl = cg.emit_reg("icmp eq i64 %tag, 4");
     let arith_lbl = cg.open_guard(&is_dl);
     let dl_tgt_p = abort_target_address(cg, Some(&ctx_p));
-    cg.emit(format!("store i64 1, {dl_tgt_p}"));
-    cg.emit("ret void");
+    cg.emit(format!("store i64 1, {dl_tgt_p}\n  ret void"));
     cg.start_block(&arith_lbl);
     let arith_p = field_ptr(cg, &ctx_p, 2);
     let arith_tgt = cg.emit_reg(format!("load i64, i64* {arith_p}"));
     let unhandled = cg.emit_reg(format!("icmp eq i64 {arith_tgt}, 0"));
     let raise_lbl = cg.open_guard(&unhandled);
-    cg.emit(format!("notail call preserve_mostcc void @{die}(i64 %tag)"));
-    cg.emit("unreachable");
+    cg.emit(format!(
+        "notail call preserve_mostcc void @{die}(i64 %tag)\n  unreachable"
+    ));
     cg.start_block(&raise_lbl);
     let op = cg.emit_reg("sub i64 %tag, 1");
     let (tgt_p, op_p) = (
         abort_target_address(cg, Some(&ctx_p)),
         field_ptr(cg, &ctx_p, 3),
     );
-    cg.emit(format!("store i64 {arith_tgt}, {tgt_p}"));
-    cg.emit(format!("store i64 {op}, i64* {op_p}"));
-    cg.emit("ret void");
-    let tag_param = [(LType::I64, String::from("tag"))];
-    cg.exit_nested_fn(saved, "void", FAULT_TAG_FN, &tag_param);
+    cg.emit(format!(
+        "store i64 {arith_tgt}, {tgt_p}\n  store i64 {op}, i64* {op_p}\n  ret void"
+    ));
+    cg.exit_nested_fn(saved, "void", FAULT_TAG_FN, &[(LType::I64, "tag".into())]);
     cg.mark_last_function_cold();
 }
 

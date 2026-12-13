@@ -101,9 +101,15 @@ fn arith_tag_mutual_tail_call_and_zero_owner_frames() {
 
 #[test]
 fn wasm_mutual_tail_returns_leave_pending_aborts_for_the_parent() {
-    let src = "fn isEven(n: int) -> int = if n == 0 { 1 } else { isOdd(n - 1) }\n\
-               fn isOdd(n: int) -> int = if n == 0 { 0 } else { isEven(n - 1) }\n\
-               fn parent(n: int) = try isEven(n)\n\
+    let src = "effect Stop { control abort stop: fn(int) -> never }\n\
+               fn isEven(n: int) -> int ! Stop = if n == 0 { 1 } else if n < 0 { perform Stop.stop(-1) } else { isOdd(n - 1) }\n\
+               fn isOdd(n: int) -> int ! Stop = if n == 0 { 0 } else { isEven(n - 1) }\n\
+               fn parent(n: int) -> int = {\n\
+                   handle Stop {\n\
+                       stop code => code\n\
+                   }\n\
+                   isEven(n)\n\
+               }\n\
                fn main() = print(\"${parent(10)}\")\n";
     let ir = compile_wasm_program(&parsed(src, Flavor::Default)).expect("wasm codegen");
     for (caller, callee) in [("isEven", "isOdd"), ("isOdd", "isEven")] {
@@ -121,6 +127,44 @@ fn wasm_mutual_tail_returns_leave_pending_aborts_for_the_parent() {
     shows(
         &body,
         &["call i64 @isEven(", "@__osprey_abort_ctx", "icmp ne i64"],
+    );
+}
+
+#[test]
+fn wasm_arith_tag_returns_multivalue_and_avoids_multi3() {
+    let src = "effect Stop { control abort stop: fn(int) -> never }\n\
+               fn fib(n: int) -> int = if n < 2 { n } else { fib(n - 1) + fib(n - 2) }\n\
+               fn scaled(a: int, b: int) -> int = a * b + satMul(a, b)\n\
+               fn bridged(x: int) -> int = {\n\
+                   handle Stop { stop code => code }\n\
+                   intDiv(10, x)\n\
+               }\n\
+               fn main() = print(\"${fib(10) + scaled(3, 4)} ${try bridged(0)}\")\n";
+    let ir = compile_wasm_program(&parsed(src, Flavor::Default)).expect("wasm codegen");
+    let fib = function_body(&ir, "define internal { i64, i64 } @fib(i64 %$p0)");
+    testkit::contents(
+        &fib,
+        &["call { i64, i64 } @fib(", "ret { i64, i64 }"],
+        &["@__osprey_abort_target", "@__osprey_abort_ctx"],
+    );
+    let scaled = function_body(
+        &ir,
+        "define internal { i64, i64 } @scaled(i64 %$p0, i64 %$p1)",
+    );
+    testkit::contents(
+        &scaled,
+        &["call { i64, i1 } @osp.wasm.smul.ovf("],
+        &["@llvm.smul.with.overflow.i64", "mul i128"],
+    );
+    let tag_fn = function_body(
+        &ir,
+        "define internal preserve_mostcc void @osp.arith.fault.tag(i64 %tag)",
+    );
+    testkit::contents(&tag_fn, &["@__osprey_abort_ctx"], &["%__ctx"]);
+    let bridged = function_body(&ir, "define internal { i64, i64 } @bridged(i64 %$p0)");
+    shows(
+        &bridged,
+        &["store i64 0, i64 addrspace(1)* @__osprey_abort_target"],
     );
 }
 

@@ -288,9 +288,22 @@ fn link(
     linked
 }
 
-/// clang argv to lower textual IR to an optimized wasm object.
+/// clang argv to lower textual IR to an optimized wasm object with multi-value
+/// returns (`{ T, i64 }` on the Wasm stack for sealed-`Arith` functions).
 fn clang_argv(ll: &Path, obj: &Path) -> Vec<String> {
-    crate::desktop::object_argv(&[format!("--target={TRIPLE}"), "-O2".into()], ll, obj)
+    crate::desktop::object_argv(
+        &[
+            format!("--target={TRIPLE}"),
+            "-O2".into(),
+            "-mmultivalue".into(),
+            "-Xclang".into(),
+            "-target-abi".into(),
+            "-Xclang".into(),
+            "experimental-mv".into(),
+        ],
+        ll,
+        obj,
+    )
 }
 
 /// `wasm-ld` argv: the sysroot's `crt1-command.o` `_start`, the program object,

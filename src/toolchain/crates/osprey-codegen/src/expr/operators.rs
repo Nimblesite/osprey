@@ -163,6 +163,14 @@ pub(crate) fn emit_overflow_arith(
     let sign = if numeric.is_signed() { 's' } else { 'u' };
     let li = as_num(cg, l, numeric)?;
     let ri = as_num(cg, r, numeric)?;
+    if cg.abort_mod.wasm_abort_target_global && stem == "mul" && ty == "i64" {
+        return Ok(crate::arithmetic::wasm_mul::emit_mul_ovf(
+            cg,
+            numeric.is_signed(),
+            &li.operand,
+            &ri.operand,
+        ));
+    }
     let intrinsic = format!("llvm.{sign}{stem}.with.overflow.{ty}");
     cg.add_extern(format!("declare {pair} @{intrinsic}({ty}, {ty})"));
     let result = cg.emit_reg(format!(

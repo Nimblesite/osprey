@@ -8,6 +8,7 @@ use osprey_types::numeric::Numeric;
 
 mod math;
 mod unary;
+pub(crate) mod wasm_mul;
 pub(crate) use math::{
     binary_float_function, bit_not, bitwise, float_bits_view, float_to_int,
     is_binary_float_function, is_float_bits_builtin, is_word_builtin,
@@ -310,6 +311,12 @@ pub(crate) fn total(cg: &mut Codegen, name: &str, left: Value, right: Value) -> 
     if name.starts_with("wrap") {
         return Ok(Value::new(
             cg.emit_reg(format!("{op} {ty} {}, {}", left.operand, right.operand)),
+            LType::Num(n),
+        ));
+    }
+    if cg.abort_mod.wasm_abort_target_global && op == "mul" && ty == "i64" {
+        return Ok(Value::new(
+            wasm_mul::emit_sat_mul(cg, n.is_signed(), &left.operand, &right.operand),
             LType::Num(n),
         ));
     }
