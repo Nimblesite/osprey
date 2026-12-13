@@ -88,8 +88,8 @@ Add `--coverage` to see which lines ran:
 
 ```text
 # coverage: 100.0% (5/5 lines) …/src/checkout.osp
-# coverage: 84.6% (11/13 lines) …/tests/checkout.test.osp
-# coverage total: 88.9% (16/18 lines)
+# coverage: 85.7% (12/14 lines) …/tests/checkout.test.osp
+# coverage total: 89.5% (17/19 lines)
 ```
 
 The two uncovered lines are the spy's charge arm: the bank was never called. `--coverage-json <path>` writes the report for CI.

@@ -548,7 +548,7 @@ test("Testing guide shows the example suite's real passing, failing, filtered an
   const filtered = run(path.join(example, "tests"), "--filter", "a declined card says why");
   expect(tap(filtered.stdout)).toBe("ok 1 - a declined card says why\n1..1\n# tests=1 passed=1 failed=0 skipped=0\n# suites: 1 passed, 0 failed");
   const coverage = run(path.join(example, "tests"), "--coverage").stdout;
-  for (const row of ["100.0% (5/5 lines)", "84.6% (11/13 lines)", "# coverage total: 88.9% (16/18 lines)"]) {
+  for (const row of ["100.0% (5/5 lines)", "85.7% (12/14 lines)", "# coverage total: 89.5% (17/19 lines)"]) {
     expect(coverage, row).toContain(row);
     await expect(page.locator(".prose")).toContainText(row);
   }
