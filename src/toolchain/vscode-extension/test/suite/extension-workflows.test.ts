@@ -11,7 +11,7 @@ import { ModuleExplorerProvider, projectChildren, type ProjectNode } from "../..
 import { renderFrame } from "../../client/src/osprey-ui/frame";
 import { renderShown } from "../../client/src/osprey-ui/webview/render";
 import { FLAGS, type Control, type Shown } from "../../client/src/osprey-ui/webview/rows";
-import { activateWithServer } from "./profiler-kit";
+import { EXTENSION_ID } from "./profiler-kit";
 
 const BASE_FRAME = {
   grow: false, width: 0, height: 0, top: 4, right: 4, bottom: 4, left: 4, radius: 2, fill: "", line: "",
@@ -115,7 +115,11 @@ suite("Extension Workflows", () => {
 
   test("Module Explorer filter, clearFilter and sort commands execute against the active extension", async function () {
     this.timeout(30000);
-    await activateWithServer();
+    // extension.test.ts calls deactivate() right before this suite, stopping the
+    // LSP client; these local commands only need extension activation.
+    const ext = vscode.extensions.getExtension(EXTENSION_ID);
+    assert.ok(ext, `${EXTENSION_ID} must be installed in the test host`);
+    if (!ext.isActive) await ext.activate();
     const sandbox = sinon.createSandbox();
     try {
       const inputStub = sandbox.stub(vscode.window, "showInputBox");
