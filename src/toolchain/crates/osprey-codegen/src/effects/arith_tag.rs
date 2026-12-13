@@ -10,7 +10,8 @@ use crate::error::{CodegenError, Result};
 use crate::llty::{LType, Value};
 
 use super::abort_ctx::{
-    abort_exit_label, ctx_ptr, emit_unhandled_die, field_ptr, is_wasm, zero_operand, ABORT_CTX_TY,
+    abort_exit_label, abort_target_address, ctx_ptr, emit_unhandled_die, field_ptr, is_wasm,
+    zero_operand, ABORT_CTX_TY,
 };
 
 const FAULT_TAG_FN: &str = "osp.arith.fault.tag";
@@ -33,8 +34,8 @@ pub(crate) enum FnAbortAbi {
     /// User `control abort`, value effects, or unresolved callbacks/instances:
     /// prepends `i8* %__ctx` and returns plain `<ret>`.
     CtxParam,
-    /// wasm32 function that may abort via global `@__osprey_abort_ctx`: plain
-    /// `<ret> @f(args)` signature, caller checks `@__osprey_abort_ctx.target`.
+    /// wasm32 function that may abort via the module context: plain
+    /// `<ret> @f(args)` signature, caller checks the pending target.
     WasmGlobal,
 }
 
@@ -468,8 +469,8 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     let ctx_p = cg.emit_reg(format!("bitcast i8* %__ctx to {ABORT_CTX_TY}*"));
     let is_dl = cg.emit_reg("icmp eq i64 %tag, 4");
     let arith_lbl = cg.open_guard(&is_dl);
-    let dl_tgt_p = field_ptr(cg, &ctx_p, 0);
-    cg.emit(format!("store i64 1, i64* {dl_tgt_p}"));
+    let dl_tgt_p = abort_target_address(cg, Some(&ctx_p));
+    cg.emit(format!("store i64 1, {dl_tgt_p}"));
     cg.emit("ret void");
     cg.start_block(&arith_lbl);
     let arith_p = field_ptr(cg, &ctx_p, 2);
@@ -480,8 +481,11 @@ fn ensure_arith_fault_tag_fn(cg: &mut Codegen) {
     cg.emit("unreachable");
     cg.start_block(&raise_lbl);
     let op = cg.emit_reg("sub i64 %tag, 1");
-    let (tgt_p, op_p) = (field_ptr(cg, &ctx_p, 0), field_ptr(cg, &ctx_p, 3));
-    cg.emit(format!("store i64 {arith_tgt}, i64* {tgt_p}"));
+    let (tgt_p, op_p) = (
+        abort_target_address(cg, Some(&ctx_p)),
+        field_ptr(cg, &ctx_p, 3),
+    );
+    cg.emit(format!("store i64 {arith_tgt}, {tgt_p}"));
     cg.emit(format!("store i64 {op}, i64* {op_p}"));
     cg.emit("ret void");
     let tag_param = [(LType::I64, String::from("tag"))];

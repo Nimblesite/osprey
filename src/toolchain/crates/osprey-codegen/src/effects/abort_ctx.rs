@@ -7,6 +7,10 @@ use crate::builder::Codegen;
 use crate::error::{CodegenError, Result};
 use crate::llty::Value;
 
+mod target;
+pub(crate) use target::abort_target_address;
+pub(super) use target::wasm_target_address;
+
 pub(crate) const ABORT_CTX_TY: &str = "{ i64, i64, i64, i64, i64, void (i8*)*, i8* }";
 pub(crate) const ABORT_HANDLER_TY: &str = "{ i8*, i32, i32, i64, i64 }";
 const WASM_GLOBAL: &str = "@__osprey_abort_ctx";
@@ -21,6 +25,7 @@ pub(super) const MOD_LOOKUP_FN: u8 = 1 << 1;
 pub(super) const MOD_ARITH_DIE: u8 = 1 << 2;
 pub(super) const MOD_FAULT_TAG: u8 = 1 << 3;
 pub(super) const MOD_ARITH_TRACE: u8 = 1 << 4;
+const MOD_WASM_TARGET: u8 = 1 << 5;
 
 #[derive(Default)]
 pub(crate) struct AbortModuleState {
@@ -31,12 +36,14 @@ pub(crate) struct AbortModuleState {
     pub(crate) mutually_recursive: std::collections::HashSet<String>,
     pub(crate) has_timed_spawn: bool,
     pub(crate) blocking_fns: std::collections::HashSet<String>,
+    pub(super) wasm_abort_target_global: bool,
 }
 
 impl AbortModuleState {
-    pub(crate) fn with_arith_trace(arith_trace_file: Option<String>) -> Self {
+    pub(crate) fn new(arith_trace_file: Option<String>, wasm_abort_target_global: bool) -> Self {
         Self {
             arith_trace_file,
+            wasm_abort_target_global,
             ..Self::default()
         }
     }
@@ -170,9 +177,8 @@ pub(crate) fn alloc_activation_id(cg: &mut Codegen, ctx_p: &str) -> String {
 }
 
 pub(crate) fn check_after_call(cg: &mut Codegen) {
-    let raw = ctx_ptr(cg);
-    let tgt_p = cg.emit_reg(format!("bitcast i8* {raw} to i64*"));
-    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let tgt_p = abort_target_address(cg, None);
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let aborted = cg.emit_reg(format!("icmp ne i64 {tgt}, 0"));
     let cont = cg.fresh_label();
     let prof = cg.cold_branch_suffix();
@@ -186,7 +192,7 @@ pub(crate) fn check_after_call(cg: &mut Codegen) {
             "br i1 {aborted}, label %{bridge}, label %{cont}{prof}"
         ));
         cg.start_block(&bridge);
-        let ctx_p = cg.emit_reg(format!("bitcast i8* {raw} to {ABORT_CTX_TY}*"));
+        let ctx_p = ctx_struct_ptr(cg);
         super::abort_try::branch_to_outer_abort(cg, &ctx_p);
     } else {
         let exit = abort_exit_label(cg);
@@ -254,9 +260,9 @@ fn emit_arith_fault_helper(cg: &mut Codegen, name: &str, operation: &str) -> Res
     let raise_lbl = cg.open_guard(&unhandled);
     emit_unhandled_die(cg, osprey_ast::ARITH_EFFECT, operation);
     cg.start_block(&raise_lbl);
-    let tgt_p = field_ptr(cg, &ctx_p, 0);
+    let tgt_p = abort_target_address(cg, Some(&ctx_p));
     let op_p = field_ptr(cg, &ctx_p, 3);
-    cg.emit(format!("store i64 {arith_tgt}, i64* {tgt_p}"));
+    cg.emit(format!("store i64 {arith_tgt}, {tgt_p}"));
     cg.emit(format!("store i64 {tag}, i64* {op_p}"));
     cg.emit("ret void");
     cg.exit_nested_fn(saved, "void", name, &[]);

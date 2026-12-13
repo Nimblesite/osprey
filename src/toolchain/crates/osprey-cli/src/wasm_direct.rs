@@ -45,7 +45,8 @@ pub(crate) fn build(cli: &Cli, input: &CompilationInput, out: &Path) -> Result<(
     let (program, path) = (input.backend_program(), input.debug_path());
     crate::target_capabilities::validate(program, cli.target)
         .map_err(|error| fail(&format!("{path}: {error}")))?;
-    let ir = crate::wasm::program_ir(program).map_err(|error| fail(&format!("{path}: {error}")))?;
+    let ir = crate::wasm::direct_program_ir(program)
+        .map_err(|error| fail(&format!("{path}: {error}")))?;
     let runtime = runtime(cli.target, &cli.memory).map_err(|error| fail(&error))?;
     let module =
         osprey_wasm::compile(&ir, &runtime).map_err(|error| fail(&format!("{path}: {error}")))?;

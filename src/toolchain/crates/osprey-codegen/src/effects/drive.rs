@@ -93,9 +93,8 @@ pub(super) fn emit_drive_fn(
 /// If a handler arm aborted via `OspAbortCtx`, tear down the suspended
 /// coroutine before returning `0` so the enclosing handler catches the abort.
 fn emit_coro_abort_check(cg: &mut Codegen) {
-    let raw = super::abort_ctx::ctx_ptr(cg);
-    let tgt_p = cg.emit_reg(format!("bitcast i8* {raw} to i64*"));
-    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let tgt_p = super::abort_ctx::abort_target_address(cg, None);
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let aborted = cg.emit_reg(format!("icmp ne i64 {tgt}, 0"));
     let ok = cg.open_guard(&aborted);
     cg.call_void("__osprey_coro_abort", "i8*", &["%__coro"]);

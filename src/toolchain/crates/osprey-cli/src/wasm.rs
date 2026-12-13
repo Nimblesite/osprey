@@ -197,8 +197,8 @@ fn boundary_exports() -> Vec<String> {
 }
 
 /// Browser exports continue using module globals after the WASI entry returns.
-pub(crate) fn program_ir(program: &osprey_ast::Program) -> osprey_codegen::Result<String> {
-    program_ir_traced(program, None)
+pub(crate) fn direct_program_ir(program: &osprey_ast::Program) -> osprey_codegen::Result<String> {
+    osprey_codegen::compile_direct_wasm(program, web_dispatch_export(program).is_some())
 }
 
 pub(crate) fn program_ir_traced(

@@ -4,8 +4,9 @@ use super::{elem_owner, GPU_OWNER};
 use crate::arc::FrameKind;
 use crate::builder::Codegen;
 use crate::effects::{
-    alloc_activation_id, branch_to_outer_abort, build_arith_failure, ctx_struct_ptr, field_ptr,
-    raise_user_abort, AbortRegion, Cleanup, LocalTryTarget, DEFAULT_INSTANCE,
+    abort_target_address, alloc_activation_id, branch_to_outer_abort, build_arith_failure,
+    ctx_struct_ptr, field_ptr, raise_user_abort, AbortRegion, Cleanup, LocalTryTarget,
+    DEFAULT_INSTANCE,
 };
 use crate::error::Result;
 use crate::llty::{LType, Value, RESULT_STRUCT};
@@ -216,11 +217,11 @@ fn emit_combinator_unwind(
     cg.start_block(&op.unwind);
     cg.emit(format!("store i64 {}, i64* {}", op.prev_arith, op.arith_p));
     crate::arc::release_slot_range(cg, op.slot_start, slot_end);
-    let tgt_p = field_ptr(cg, &op.ctx_p, 0);
-    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let tgt_p = abort_target_address(cg, Some(&op.ctx_p));
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {}", op.id));
     let outer_lbl = cg.open_guard(&is_ours);
-    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    cg.emit(format!("store i64 0, {tgt_p}"));
     let err = build_arith_failure(cg, &op.ctx_p, inner, Cleanup::None)?;
     let from_err = cg.snapshot_to(done);
     cg.start_block(&outer_lbl);

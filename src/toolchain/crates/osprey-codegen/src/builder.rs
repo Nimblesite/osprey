@@ -15,7 +15,7 @@ pub(crate) use function_state::Linkage;
 mod function_types;
 mod layouts;
 mod options;
-pub(crate) use options::{CodegenOptions, ImportAbi};
+pub(crate) use options::{CodegenOptions, ImportAbi, TargetLayout};
 mod signatures;
 pub(crate) use signatures::{FiberSig, FnSig, ParamSig};
 
@@ -384,7 +384,9 @@ impl Codegen {
             file_lambdas: HashMap::new(),
             application_caller: None,
             expression_type: None,
-            pointer_bytes: crate::meta::pointer_bytes_for(options.wasm32),
+            pointer_bytes: crate::meta::pointer_bytes_for(
+                options.target_layout != TargetLayout::Native,
+            ),
             file_lambda_prefix: HashMap::new(),
             file_aliases: HashMap::new(),
             lambda_envs: HashMap::new(),
@@ -419,12 +421,13 @@ impl Codegen {
             local_try: None,
             lowered: Lowered::default(),
             debug: options.debug_source.clone().map(DebugState::new),
-            abort_mod: crate::effects::AbortModuleState::with_arith_trace(
+            abort_mod: crate::effects::AbortModuleState::new(
                 options.arith_trace_file.or_else(|| {
                     (!options.symbolic)
                         .then(|| options.debug_source.as_ref().map(|d| d.filename.clone()))
                         .flatten()
                 }),
+                options.target_layout == TargetLayout::Wasm,
             ),
             coverage: options
                 .coverage

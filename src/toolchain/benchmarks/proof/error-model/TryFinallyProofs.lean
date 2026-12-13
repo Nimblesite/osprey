@@ -129,4 +129,38 @@ theorem wasm_empty_frame_tail_return (value : Nat) (pending : Option Nat) :
       observeWasmReturn ⟨value, pending⟩ := by
   cases pending <;> rfl
 
+/-- The remaining context fields can keep their linear-memory layout. -/
+structure WasmAbortRecord (Fields : Type) where
+  target : UInt64
+  fields : Fields
+
+structure SplitWasmAbortRecord (Fields : Type) where
+  targetGlobal : UInt64
+  memoryFields : Fields
+
+def splitWasmAbortRecord (record : WasmAbortRecord Fields) : SplitWasmAbortRecord Fields :=
+  ⟨record.target, record.fields⟩
+
+def joinWasmAbortRecord (record : SplitWasmAbortRecord Fields) : WasmAbortRecord Fields :=
+  ⟨record.targetGlobal, record.memoryFields⟩
+
+theorem wasm_split_reads_same_target (record : WasmAbortRecord Fields) :
+    ((splitWasmAbortRecord record).targetGlobal != 0) = (record.target != 0) := rfl
+
+theorem wasm_split_writes_same_target (record : WasmAbortRecord Fields) (target : UInt64) :
+    joinWasmAbortRecord { splitWasmAbortRecord record with targetGlobal := target } =
+      { record with target := target } := rfl
+
+def restoreWasmAbortRecord (saved _worker : SplitWasmAbortRecord Fields) :
+    SplitWasmAbortRecord Fields :=
+  ⟨saved.targetGlobal, saved.memoryFields⟩
+
+/-- A worker may leave any target and payload behind. Resuming the parent
+restores the entire saved record, including a nonzero target. -/
+theorem wasm_split_restores_parent_record (parent : WasmAbortRecord Fields)
+    (worker : SplitWasmAbortRecord Fields) :
+    joinWasmAbortRecord (restoreWasmAbortRecord (splitWasmAbortRecord parent) worker) = parent := by
+  cases parent
+  rfl
+
 end TryFinally

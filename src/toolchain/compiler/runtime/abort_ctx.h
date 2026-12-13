@@ -2,7 +2,8 @@
 // Native code allocates one OspAbortCtx on the stack of main(), each fiber
 // entry wrapper, and each C-callback thunk, threading `i8* %__ctx` through
 // abort-capable functions and uniform `(ctx, env, args)` closures. Wasm32 uses
-// one module-internal global `@__osprey_abort_ctx` of the same layout.
+// one module-internal `@__osprey_abort_ctx` of the same layout. LLVM wasm32
+// stores the pending target separately in `@__osprey_abort_target`.
 //
 // Keep field order and types in exact lockstep with
 // `src/toolchain/crates/osprey-codegen/src/effects/abort_ctx.rs`.

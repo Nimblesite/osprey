@@ -2,7 +2,8 @@
 //! and shared inline finalizer helpers [ERR-MODEL-SEVEN] [MULTI-COST-ABORT].
 
 use super::abort_ctx::{
-    abort_exit_label, alloc_activation_id, ctx_struct_ptr, field_ptr, AbortRegion,
+    abort_exit_label, abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr,
+    AbortRegion,
 };
 use super::captures::{build_env, capture_list};
 use super::local_try::{attach_answer_type, resolved_inner};
@@ -122,11 +123,11 @@ fn finish_try_unwind(
     cleanup: Cleanup<'_>,
     done: &str,
 ) -> Result<(Value, String)> {
-    let tgt_p = field_ptr(cg, ctx_p, 0);
-    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let tgt_p = abort_target_address(cg, Some(ctx_p));
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {id}"));
     let outer_lbl = cg.open_guard(&is_ours);
-    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    cg.emit(format!("store i64 0, {tgt_p}"));
     let err = build_arith_failure(cg, ctx_p, inner, cleanup)?;
     let from_err = cg.snapshot_to(done);
 
@@ -234,8 +235,8 @@ pub(crate) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
         super::arith_tag::FnAbortAbi::ArithTag | super::arith_tag::FnAbortAbi::SwiftError
     ) && cg.abort.regions.is_empty()
     {
-        let tgt_p = field_ptr(cg, ctx_p, 0);
-        let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+        let tgt_p = abort_target_address(cg, Some(ctx_p));
+        let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
         let is_arith = cg.emit_reg(format!("icmp eq i64 {tgt}, 2"));
         let non_arith = cg.open_guard(&is_arith);
         let op_p = field_ptr(cg, ctx_p, 3);
@@ -267,15 +268,15 @@ fn exit_to_arith_abi(cg: &mut Codegen, tag: &str) {
 }
 
 fn run_cleanup_preserving_abort(cg: &mut Codegen, ctx_p: &str, cleanup: Cleanup<'_>) -> Result<()> {
-    let tgt_p = field_ptr(cg, ctx_p, 0);
+    let tgt_p = abort_target_address(cg, Some(ctx_p));
     let op_p = field_ptr(cg, ctx_p, 3);
     let pay_p = field_ptr(cg, ctx_p, 4);
     let drop_p = field_ptr(cg, ctx_p, 5);
-    let s_tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let s_tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let s_op = cg.emit_reg(format!("load i64, i64* {op_p}"));
     let s_pay = cg.emit_reg(format!("load i64, i64* {pay_p}"));
     let s_drop = cg.emit_reg(format!("load void (i8*)*, void (i8*)** {drop_p}"));
-    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    cg.emit(format!("store i64 0, {tgt_p}"));
     cg.emit(format!("store void (i8*)* null, void (i8*)** {drop_p}"));
 
     let fin_abort = cg.fresh_label();
@@ -297,7 +298,7 @@ fn run_cleanup_preserving_abort(cg: &mut Codegen, ctx_p: &str, cleanup: Cleanup<
     res?;
     let slot_end = cg.arc_slot_count;
     crate::arc::pop_frame(cg);
-    cg.emit(format!("store i64 {s_tgt}, i64* {tgt_p}"));
+    cg.emit(format!("store i64 {s_tgt}, {tgt_p}"));
     cg.emit(format!("store i64 {s_op}, i64* {op_p}"));
     cg.emit(format!("store i64 {s_pay}, i64* {pay_p}"));
     cg.emit(format!("store void (i8*)* {s_drop}, void (i8*)** {drop_p}"));

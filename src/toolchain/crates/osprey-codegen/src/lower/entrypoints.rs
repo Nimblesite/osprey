@@ -1,5 +1,5 @@
 use super::{compile_module, compile_program_with_options};
-use crate::builder::{CodegenOptions, ImportAbi};
+use crate::builder::{CodegenOptions, ImportAbi, TargetLayout};
 use crate::error::Result;
 use osprey_ast::Program;
 use osprey_debug::DebugSource;
@@ -33,7 +33,7 @@ pub fn compile_library(program: &Program) -> Result<String> {
 ///
 /// Returns `Err` under the same conditions as [`compile_program`].
 pub fn compile_wasm_program(program: &Program) -> Result<String> {
-    compile_program_with_options(program, wasm_options())
+    compile_program_with_options(program, wasm_options(TargetLayout::Wasm))
 }
 
 /// Compile app logic for wasm32 whose module state remains live after the
@@ -43,13 +43,25 @@ pub fn compile_wasm_program(program: &Program) -> Result<String> {
 ///
 /// Returns `Err` under the same conditions as [`compile_program`].
 pub fn compile_wasm_library(program: &Program) -> Result<String> {
-    compile_module(program, wasm_options(), true)
+    compile_module(program, wasm_options(TargetLayout::Wasm), true)
 }
 
-/// The codegen options every wasm32 compilation shares.
-fn wasm_options() -> CodegenOptions {
+/// Compile for the direct Wasm backend with a linear-memory abort context.
+///
+/// # Errors
+/// Returns `Err` under the same conditions as [`compile_program`].
+pub fn compile_direct_wasm(program: &Program, library: bool) -> Result<String> {
+    let options = wasm_options(TargetLayout::WasmDirect);
+    if library {
+        compile_module(program, options, true)
+    } else {
+        compile_program_with_options(program, options)
+    }
+}
+
+fn wasm_options(target_layout: TargetLayout) -> CodegenOptions {
     CodegenOptions {
-        wasm32: true,
+        target_layout,
         ..CodegenOptions::default()
     }
 }
@@ -80,9 +92,8 @@ pub fn compile_wasm_program_arith_trace(program: &Program, source_file: String) 
     compile_program_with_options(
         program,
         CodegenOptions {
-            wasm32: true,
             arith_trace_file: Some(source_file),
-            ..CodegenOptions::default()
+            ..wasm_options(TargetLayout::Wasm)
         },
     )
 }

@@ -2,7 +2,8 @@
 //! abort-guarded value handlers [ERR-MODEL-SEVEN] [MULTI-COST-ABORT].
 
 use super::abort_ctx::{
-    alloc_activation_id, ctx_struct_ptr, field_ptr, AbortRegion, ABORT_HANDLER_TY,
+    abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr, AbortRegion,
+    ABORT_HANDLER_TY,
 };
 use super::abort_try::{
     forward_outer_abort, prepare_cleanup, run_cleanup_guarding, run_with_finally_guard, Cleanup,
@@ -301,11 +302,11 @@ fn emit_abort_dispatch(
     answer: &mut Option<AnswerShape>,
     edges: &mut Vec<(Value, String)>,
 ) -> Result<()> {
-    let tgt_p = field_ptr(cg, dispatch.ctx_p, 0);
-    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let tgt_p = abort_target_address(cg, Some(dispatch.ctx_p));
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {}", dispatch.id));
     let outer_lbl = cg.open_guard(&is_ours);
-    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    cg.emit(format!("store i64 0, {tgt_p}"));
     let op_p = field_ptr(cg, dispatch.ctx_p, 3);
     let pay_p = field_ptr(cg, dispatch.ctx_p, 4);
     let drop_p = field_ptr(cg, dispatch.ctx_p, 5);

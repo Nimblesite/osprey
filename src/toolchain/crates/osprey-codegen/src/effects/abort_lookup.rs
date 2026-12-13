@@ -3,7 +3,7 @@
 
 use crate::builder::Codegen;
 
-use super::abort_ctx::{ABORT_CTX_TY, ABORT_HANDLER_TY, MOD_LOOKUP_FN};
+use super::abort_ctx::{wasm_target_address, ABORT_CTX_TY, ABORT_HANDLER_TY, MOD_LOOKUP_FN};
 
 pub(super) const LOOKUP_FN: &str = "__osprey_abort_lookup";
 
@@ -11,6 +11,15 @@ pub(crate) fn ensure_lookup_fn(cg: &mut Codegen) {
     if !cg.abort_mod.take_once(MOD_LOOKUP_FN) {
         return;
     }
+    let (field_pointer, target_address) = match wasm_target_address(cg) {
+        Some(address) => (String::new(), address),
+        None => (
+            format!(
+                "  %tgt_p = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %ctx, i32 0, i32 0\n"
+            ),
+            "i64* %tgt_p",
+        ),
+    };
     cg.add_global(format!(
         "define internal i64 @{LOOKUP_FN}(i8* %ctx_raw, i32 %op_id, i64 %inst) #0 {{\n\
 entry:\n\
@@ -58,8 +67,7 @@ found:\n\
   %arm_p = getelementptr {ABORT_HANDLER_TY}, {ABORT_HANDLER_TY}* %node, i32 0, i32 2\n\
   %arm32 = load i32, i32* %arm_p\n\
   %arm64 = sext i32 %arm32 to i64\n\
-  %tgt_p = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %ctx, i32 0, i32 0\n\
-  store i64 %act, i64* %tgt_p\n\
+{field_pointer}  store i64 %act, {target_address}\n\
   %cop_p = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %ctx, i32 0, i32 3\n\
   store i64 %arm64, i64* %cop_p\n\
   ret i64 %act\n\

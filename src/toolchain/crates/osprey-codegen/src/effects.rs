@@ -36,9 +36,9 @@ mod requests;
 mod return_clause;
 mod scope;
 pub(crate) use abort_ctx::{
-    alloc_activation_id, callee_symbol, check_after_call, ctx_ptr, ctx_struct_ptr, field_ptr,
-    finish_function_abort, is_wasm, raise_user_abort, AbortCtxSource, AbortFnState,
-    AbortModuleState, AbortRegion,
+    abort_target_address, alloc_activation_id, callee_symbol, check_after_call, ctx_ptr,
+    ctx_struct_ptr, field_ptr, finish_function_abort, is_wasm, raise_user_abort, AbortCtxSource,
+    AbortFnState, AbortModuleState, AbortRegion,
 };
 pub(crate) use abort_try::{
     arith_kind_from_tag, branch_to_outer_abort, build_arith_failure, forward_outer_abort,

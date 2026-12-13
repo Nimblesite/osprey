@@ -88,11 +88,11 @@ fn fused_abort_try(
     cg.start_block(&unwind_lbl);
     cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
     crate::arc::release_slot_range(cg, slot_start, slot_end);
-    let tgt_p = crate::effects::field_ptr(cg, &ctx_p, 0);
-    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let tgt_p = crate::effects::abort_target_address(cg, Some(&ctx_p));
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {id}"));
     let outer_lbl = cg.open_guard(&is_ours);
-    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    cg.emit(format!("store i64 0, {tgt_p}"));
     let error = result_arm(arms, "Failure");
     let reads = error.is_some_and(reads_payload);
     let saved_tag = reads.then(|| {

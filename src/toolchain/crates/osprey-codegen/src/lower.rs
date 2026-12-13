@@ -12,9 +12,10 @@ mod entrypoints;
 #[cfg(test)]
 mod reuse_tests;
 pub use entrypoints::{
-    compile_host_program, compile_library, compile_program, compile_program_arith_trace,
-    compile_program_coverage, compile_program_debug, compile_program_symbolic,
-    compile_wasm_library, compile_wasm_program, compile_wasm_program_arith_trace,
+    compile_direct_wasm, compile_host_program, compile_library, compile_program,
+    compile_program_arith_trace, compile_program_coverage, compile_program_debug,
+    compile_program_symbolic, compile_wasm_library, compile_wasm_program,
+    compile_wasm_program_arith_trace,
 };
 
 /// `options` with the GPU kernel lowering resolved from the environment. The

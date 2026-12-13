@@ -64,6 +64,63 @@ fn the_tour_runs_with_no_llvm_tool_under_both_backends() {
 }
 
 #[cfg(unix)]
+#[test]
+fn wasm_targets_preserve_nested_cleanup_and_forwarded_aborts() {
+    let root = super::repo_root().join("src/osprey/tests/effects/scope");
+    let source = root.join("try_finally.test.osp").display().to_string();
+    let golden = std::fs::read_to_string(root.join("try_finally.test.osp.expectedoutput"))
+        .unwrap_or_default();
+    assert!(!golden.is_empty(), "the golden is missing");
+
+    let llvm = super::finish(super::osprey().args([&source, "--target=wasm32", "--llvm"]));
+    assert_eq!(llvm.code, Some(0), "{}", llvm.stderr);
+    for instruction in [
+        "@__osprey_abort_target = internal addrspace(1) global i64 0",
+        "load i64, i64 addrspace(1)* @__osprey_abort_target",
+        "store i64 %act, i64 addrspace(1)* @__osprey_abort_target",
+    ] {
+        assert!(
+            llvm.stdout.contains(instruction),
+            "{instruction}\n{}",
+            llvm.stdout
+        );
+    }
+
+    let llvm_run =
+        super::finish(super::osprey().args([&source, "--target=wasm32", "--run", "--quiet"]));
+    let direct_run = direct(&[&source, "--target=wasm32-direct", "--run", "--quiet"]);
+    for (target, output) in [("wasm32", llvm_run), ("wasm32-direct", direct_run)] {
+        assert_eq!(output.code, Some(0), "{target}: {}", output.stderr);
+        assert_eq!(output.stdout, golden, "{target}");
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn wasm_ackermann_fits_the_default_host_stack() {
+    let project = super::repo_root().join("src/toolchain/benchmarks/cases/ackermann");
+    let expected = std::fs::read_to_string(project.join("expected.txt")).unwrap_or_default();
+    assert!(!expected.is_empty(), "the golden is missing");
+    let directory = super::temp_dir("wasm_ackermann_stack");
+    let module = directory.join("ackermann.wasm");
+    let built = super::finish(
+        super::osprey()
+            .arg(project)
+            .args(["--target=wasm32", "--compile", "-o"])
+            .arg(&module),
+    );
+    assert_eq!(built.code, Some(0), "{}", built.stderr);
+    let ran = super::finish(
+        std::process::Command::new("wasmtime")
+            .arg("run")
+            .arg(module),
+    );
+    drop(std::fs::remove_dir_all(directory));
+    assert_eq!(ran.code, Some(0), "{}", ran.stderr);
+    assert_eq!(ran.stdout.trim(), expected.trim());
+}
+
+#[cfg(unix)]
 /// `--compile` writes one validated WASI command module that exports only `memory` and
 /// `_start` and imports nothing from the browser bridge [WASM-TARGET-DIRECT-JOIN].
 #[test]

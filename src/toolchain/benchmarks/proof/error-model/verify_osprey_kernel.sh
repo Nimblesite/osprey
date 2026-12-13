@@ -356,6 +356,11 @@ try_finally_mutants = [
      "  | some _ => .answer (.success result.value)",
      "wasm_empty_frame_tail_return",
      "parent reads the ignored return value instead of the pending abort"),
+    ("wasm-worker-overwrites-parent-target",
+     "  ⟨saved.targetGlobal, saved.memoryFields⟩",
+     "  ⟨_worker.targetGlobal, saved.memoryFields⟩",
+     "wasm_split_restores_parent_record",
+     "worker leaves its own target in the restored parent context"),
 ]
 gap_mutants = [
     ("gap1-extern-omitted-total",

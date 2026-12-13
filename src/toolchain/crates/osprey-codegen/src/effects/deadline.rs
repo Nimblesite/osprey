@@ -6,7 +6,8 @@
 //! / `None` and no deadline poll is emitted anywhere.
 
 use super::abort_ctx::{
-    ctx_struct_ptr, emit_unhandled_die, field_ptr, is_wasm, AbortRegion, ABORT_CTX_TY,
+    abort_target_address, ctx_struct_ptr, emit_unhandled_die, is_wasm, wasm_target_address,
+    AbortRegion, ABORT_CTX_TY,
 };
 use crate::builder::Codegen;
 use crate::error::Result;
@@ -217,12 +218,18 @@ fn emit_deadline_check(cg: &mut Codegen, runtime_fn: &str) {
 
 fn raise_deadline_abort(cg: &mut Codegen) {
     let ctx_p = ctx_struct_ptr(cg);
-    let tgt_p = field_ptr(cg, &ctx_p, 0);
-    cg.emit(format!("store i64 1, i64* {tgt_p}"));
+    let tgt_p = abort_target_address(cg, Some(&ctx_p));
+    cg.emit(format!("store i64 1, {tgt_p}"));
     super::abort_try::branch_to_outer_abort(cg, &ctx_p);
 }
 
-fn save_wasm_abort_ctx(cg: &mut Codegen) -> Option<(String, String)> {
+struct SavedWasmAbortCtx {
+    context: String,
+    slot: String,
+    target: Option<String>,
+}
+
+fn save_wasm_abort_ctx(cg: &mut Codegen) -> Option<SavedWasmAbortCtx> {
     if !is_wasm(cg) {
         return None;
     }
@@ -235,15 +242,32 @@ fn save_wasm_abort_ctx(cg: &mut Codegen) -> Option<(String, String)> {
     cg.emit(format!(
         "store {ABORT_CTX_TY} zeroinitializer, {ABORT_CTX_TY}* {ctx_p}"
     ));
-    Some((ctx_p, saved))
+    let target = wasm_target_address(cg).map(|address| {
+        let previous = cg.emit_reg(format!("load i64, {address}"));
+        cg.emit(format!("store i64 0, {address}"));
+        previous
+    });
+    Some(SavedWasmAbortCtx {
+        context: ctx_p,
+        slot: saved,
+        target,
+    })
 }
 
-fn restore_wasm_abort_ctx(cg: &mut Codegen, saved: Option<&(String, String)>) {
-    if let Some((ctx_p, slot)) = saved {
-        let prev = cg.emit_reg(format!("load {ABORT_CTX_TY}, {ABORT_CTX_TY}* {slot}"));
-        cg.emit(format!(
-            "store {ABORT_CTX_TY} {prev}, {ABORT_CTX_TY}* {ctx_p}"
+fn restore_wasm_abort_ctx(cg: &mut Codegen, saved: Option<&SavedWasmAbortCtx>) {
+    if let Some(saved) = saved {
+        let prev = cg.emit_reg(format!(
+            "load {ABORT_CTX_TY}, {ABORT_CTX_TY}* {}",
+            saved.slot
         ));
+        cg.emit(format!(
+            "store {ABORT_CTX_TY} {prev}, {ABORT_CTX_TY}* {}",
+            saved.context
+        ));
+        if let Some(previous) = &saved.target {
+            let address = abort_target_address(cg, Some(&saved.context));
+            cg.emit(format!("store i64 {previous}, {address}"));
+        }
     }
 }
 
@@ -287,7 +311,7 @@ pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value>
 fn wrap_committed_value(
     cg: &mut Codegen,
     v: Value,
-    wasm_saved: Option<&(String, String)>,
+    wasm_saved: Option<&SavedWasmAbortCtx>,
 ) -> Result<Value> {
     let v = crate::listlit::escaping(cg, v);
     let inner_ty = v.inferred_type.clone();
@@ -314,15 +338,15 @@ fn emit_timed_abort_block(
     cg: &mut Codegen,
     abort_lbl: &str,
     slot_end: usize,
-    wasm_saved: Option<&(String, String)>,
+    wasm_saved: Option<&SavedWasmAbortCtx>,
 ) {
     cg.start_block(abort_lbl);
     let ctx_p = ctx_struct_ptr(cg);
-    let tgt_p = field_ptr(cg, &ctx_p, 0);
-    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let tgt_p = abort_target_address(cg, Some(&ctx_p));
+    let tgt = cg.emit_reg(format!("load i64, {tgt_p}"));
     let is_deadline = cg.emit_reg(format!("icmp eq i64 {tgt}, 1"));
     let bad_lbl = cg.open_guard(&is_deadline);
-    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    cg.emit(format!("store i64 0, {tgt_p}"));
     crate::arc::release_slot_range(cg, 0, slot_end);
     restore_wasm_abort_ctx(cg, wasm_saved);
     cg.emit("ret i64 0");
