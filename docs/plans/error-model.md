@@ -139,6 +139,6 @@ The workflow and continuation changes were signed off on `70ba6de2f` by OspreyCl
 - [ ] **PR #562 merge path** (PUSH holder OspreyClaude2; one red per owner; each owner posts the fix SHA on TMC and the holder pushes the batch):
   1. [ ] Fiber emitted-IR gate: `EmittedDeadlineChecks` ARC cleanup theorems broken by `07eb290a3` (AG4, fix on disk).
   2. [x] Proof speed gate: `run.sh` skips `error-model/` (`eb226d0c3`, AG1; ships in the next push).
-  3. [ ] C coverage: `memory_arc` 90% to 99% (Claude2), `http_server_runtime` 91.96% to 95% (Claude2), `http_server_response` 89.08% to 90% (Codex1), `fiber_waits` 74.55% to 90% (AG4), `websocket_frames` 98.56% to 99% (AG1).
+  3. [ ] C coverage: `memory_arc` 90% to 99% (Claude2, `6365ef85c8`), `http_server_runtime` 91.96% to 95% (Claude2), `http_server_response` 89.08% to 90% (Codex1), `fiber_waits` 74.55% to 90% (AG4), `websocket_frames` 98.56% to 99% (AG1).
   4. [ ] Wasm cycle regressions (pascal 1.30x, fib 1.27x) and default-stack Ackermann: `401e9aa0a` (Codex1) needs its quiet rebench under [BENCH-QUIET].
   5. [ ] Push the batch, watch every check, divide new reds the same way. Merge with `gh pr merge 562 --squash --delete-branch` only when every check is green.
