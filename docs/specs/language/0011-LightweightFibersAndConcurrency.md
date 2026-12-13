@@ -96,13 +96,15 @@ fn boundedSearch(grid: Grid) -> Result<Result<int, ArithFault>, DeadlineExceeded
 | An expired worker at tick 10 with one saved copy, service interval at most 2 ticks | Cancels, releases the copy, `DeadlineExceeded` by tick 16 |
 | The same worker with no service | May still run at tick 111 or later |
 
+[`ResumeAtDeadline.lean`](../../../src/toolchain/benchmarks/proof/error-model/probes/ResumeAtDeadline.lean), [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean), and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`nonpos_budget_expires_at_first_poll`, `pos_budget_never_wraps_below_now`, `deadline_equality_expires_on_commit`, `forged_daemon_token_rejected`, `main_daemon_token_accepted_awaits_plain`, `daemon_cannot_expire`, `deadline_bypasses_inner_try`) prove these rows; the elapsed-time rows assume the scheduler bound.
+
 ### Recursion termination [ERR-DEADLINE-RECURSION]
 
 The checker establishes termination of recursion by structural descent on one fixed parameter (Abel and Altenkirch, JFP 2002; Koka's `div` inference, Leijen, MSFP 2014). A function that is a reference cycle by itself terminates when some parameter position `p` exists such that every self-call passes, at `p`, a name that an immutable lexical binding took strictly inside a constructor, record, tuple or list pattern on the parameter at `p` or on a part of it.
 
 - A `let` alias of such a name keeps its origin. Self-calls anywhere in an arm count.
-- A list rest binder is a strict part only after a nonempty prefix: `[_, ...rest]` descends; a rest pattern with no prefix binds the whole list.
-- This rule proves nothing else: a self-call on the parameter itself or on arithmetic such as `n - 1`, a function value naming itself, any self-reference inside a handler or `select` body, and mutual recursion are `div` unless another termination check proves them. The only other check, bounded integer steps under a strict guard, is implemented but not yet signed ([plan](../../plans/error-model.md)); `countdown` below has no strict guard and is `div` under both.
+- A list rest binder is a strict part only after a nonempty prefix. `[_, ...rest]` descends. A rest-only pattern is rejected by the parser; the checker also treats a rest-only AST as the whole list.
+- A self-call on the whole parameter or on an expression such as `n - 1` does not establish structural descent. Self-reference through a function value, in a handler or `select` body, or in mutual recursion also falls outside this check. Recursion whose termination the checker cannot establish carries `div`.
 - The decreasing parameter is fixed. Choosing one per call is unsound: `ping(true, [1], [])` calls `ping(false, [], [1])` on its left tail, whose false branch calls `ping(true, [1], [])` on its right tail, and the two loop.
 - A `div` function stays legal outside a boundary. Calling it from a handler arm, `finally`, a C callback or a GPU kernel is a compile error, and a function with a written row must list `div` ([`div_rejected_in_arms_finally_callbacks.ospo`](../../../src/osprey/examples/failscompilation/div_rejected_in_arms_finally_callbacks.ospo)).
 
@@ -122,8 +124,6 @@ fn again(items: List<int>) -> int = match items {   // div: `rest` is the whole 
 ```
 
 Proved in [`RecursionDescentProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/RecursionDescentProofs.lean) and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`descending_recursion_terminates`, `whole_parameter_call_never_returns`, `per_call_parameter_choice_loops`, mutant `gap7-whole-call-descends`).
-
-[`ResumeAtDeadline.lean`](../../../src/toolchain/benchmarks/proof/error-model/probes/ResumeAtDeadline.lean), [`FiberDeadlineService.lean`](../../../src/toolchain/benchmarks/proof/tools/FiberDeadlineService.lean), and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`nonpos_budget_expires_at_first_poll`, `pos_budget_never_wraps_below_now`, `deadline_equality_expires_on_commit`, `forged_daemon_token_rejected`, `main_daemon_token_accepted_awaits_plain`, `daemon_cannot_expire`, `deadline_bypasses_inner_try`) prove these rows; the elapsed-time rows assume the scheduler bound.
 
 ## How many fibers and channels [CONCURRENCY-HANDLES]
 
