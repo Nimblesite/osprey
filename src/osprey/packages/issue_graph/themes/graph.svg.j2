@@ -1,0 +1,72 @@
+{# Markup for the issue graph [ISSUE-GRAPH-THEME]. Structure only: every colour, font and
+    effect comes from the stylesheet through the classes and custom properties named here.
+    Hovering or focusing a node lights its links: each link gets one rule setting --lit. #}
+<svg xmlns="http://www.w3.org/2000/svg" class="ig" viewBox="0 0 {{ scene.width }} {{ scene.height }}" role="img" aria-labelledby="ig-title ig-desc">
+<title id="ig-title">Open issues in {{ scene.repo }}</title>
+<desc id="ig-desc">{{ scene.summary.open }} open issues, {{ scene.summary.linked }} of them linked by {{ scene.summary.edges }} relationships. Published {{ scene.published_at }}.</desc>
+<style>
+{{ css }}
+{% for l in scene.links %}
+.ig:has(#ig-n{{ l.source }}:hover, #ig-n{{ l.source }}:focus-visible, #ig-n{{ l.target }}:hover, #ig-n{{ l.target }}:focus-visible) #ig-l{{ loop.index0 }} { --lit: 1; }
+{% endfor %}
+</style>
+<defs>
+  <pattern id="ig-dots" width="24" height="24" patternUnits="userSpaceOnUse"><circle class="ig-dot" cx="12" cy="12" r="1"/></pattern>
+  <filter id="ig-blur" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="7"/></filter>
+  <radialGradient id="ig-sky" cx="50%" cy="0%" r="90%"><stop class="ig-sky-top" offset="0"/><stop class="ig-sky-bottom" offset="1"/></radialGradient>
+{% for c in scene.clusters %}
+  <radialGradient id="ig-halo{{ c.index }}" class="g{{ c.index }}"><stop class="ig-halo-in" offset="0"/><stop class="ig-halo-mid" offset="0.72"/><stop class="ig-halo-out" offset="1"/></radialGradient>
+  <radialGradient id="ig-sphere{{ c.index }}" class="g{{ c.index }}" cx="38%" cy="32%" r="70%"><stop class="ig-sphere-light" offset="0"/><stop class="ig-sphere-body" offset="0.55"/><stop class="ig-sphere-shade" offset="1"/></radialGradient>
+{% endfor %}
+{% for kind in ["blocks", "sub_issue", "reference"] %}
+  <marker id="ig-arrow-{{ kind }}" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ig-arrow ig-arrow--{{ kind }}" d="M0 1 L9 5 L0 9 z"/></marker>
+{% endfor %}
+</defs>
+<rect class="ig-canvas" width="{{ scene.width }}" height="{{ scene.height }}" rx="20"/>
+<rect class="ig-sky" fill="url(#ig-sky)" width="{{ scene.width }}" height="{{ scene.height }}" rx="20"/>
+<rect fill="url(#ig-dots)" width="{{ scene.width }}" height="{{ scene.height }}" rx="20"/>
+<g class="ig-head">
+  <text class="ig-eyebrow" x="56" y="62">ISSUE GRAPH · {{ scene.repo }}</text>
+  <text class="ig-stamp" x="56" y="134">Published {{ scene.published_at | replace("T", " ") | replace("Z", " UTC") }} from GitHub issues, sub-issues, dependencies and #mentions</text>
+  <text class="ig-title" x="56" y="104">{{ scene.summary.open }} open issues<tspan class="ig-title-soft"> · {{ scene.summary.edges }} links</tspan></text>
+{% set stats = [["linked", scene.summary.linked], ["prioritised", scene.summary.urgent], ["relationships", scene.summary.edges]] %}
+{% for s in stats %}
+  <g class="ig-stat" transform="translate({{ scene.width - 470 + loop.index0 * 140 }} 52)"><rect class="ig-stat-card" width="124" height="68" rx="12"/><text class="ig-stat-value" x="16" y="36">{{ s[1] }}</text><text class="ig-stat-label" x="16" y="56">{{ s[0] }}</text></g>
+{% endfor %}
+</g>
+<g class="ig-clusters">
+{% for c in scene.clusters %}
+  <g class="ig-cluster g{{ c.index }}">
+    <circle class="ig-halo" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.radius }}" fill="url(#ig-halo{{ c.index }})"/>
+    <circle class="ig-orbit" cx="{{ c.cx }}" cy="{{ c.cy }}" r="{{ c.radius }}"/>
+    <text class="ig-cluster-name" x="{{ c.cx }}" y="{{ c.label_y }}">{{ c.name }}<tspan class="ig-cluster-count" dx="8">{{ c.count }}</tspan></text>
+  </g>
+{% endfor %}
+</g>
+<g class="ig-links">
+{% for l in scene.links %}
+  <path id="ig-l{{ loop.index0 }}" class="ig-link ig-link--{{ l.kind }}" d="{{ l.path }}"{% if l.kind != "reference" %} marker-end="url(#ig-arrow-{{ l.kind }})"{% endif %}/>
+{% endfor %}
+</g>
+<g class="ig-nodes">
+{% for n in scene.nodes %}
+  <a id="ig-n{{ n.number }}" class="ig-node g{{ n.group_index }} p{{ n.priority_rank }}" href="{{ n.url }}" target="_top" transform="translate({{ n.x }} {{ n.y }})">
+    <title>#{{ n.number }} · {{ n.priority_name }} · {{ n.title }}{% if n.excerpt %} — {{ n.excerpt }}{% endif %}{% if n.labels %} [{{ n.labels }}]{% endif %}</title>
+    <circle class="ig-node-glow" r="{{ n.r + 7 }}" filter="url(#ig-blur)"/>
+    {% if n.priority_rank == 0 %}<circle class="ig-node-ring" r="{{ n.r + 4 }}"/>{% endif %}
+    <circle class="ig-node-dot" r="{{ n.r }}" fill="url(#ig-sphere{{ n.group_index }})"/>
+    <text class="ig-node-label" y="0.5">{{ n.number }}</text>
+  </a>
+{% endfor %}
+</g>
+<g class="ig-legend" transform="translate(56 {{ scene.height - 52 }})">
+{% for c in scene.clusters %}
+  <g class="g{{ c.index }}" transform="translate({{ loop.index0 * 150 }} 0)"><circle class="ig-swatch" r="6" cy="-4"/><text class="ig-legend-text" x="14">{{ c.name }}</text></g>
+{% endfor %}
+  <g transform="translate({{ (scene.clusters | length) * 150 }} 0)">
+    <path class="ig-link ig-link--blocks" d="M0 -4 H28" marker-end="url(#ig-arrow-blocks)"/><text class="ig-legend-text" x="38">blocks</text>
+    <path class="ig-link ig-link--sub_issue" d="M110 -4 H138" marker-end="url(#ig-arrow-sub_issue)"/><text class="ig-legend-text" x="148">sub-issue</text>
+    <path class="ig-link ig-link--reference" d="M236 -4 H264"/><text class="ig-legend-text" x="274">mentions</text>
+  </g>
+</g>
+</svg>

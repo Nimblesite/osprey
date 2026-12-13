@@ -1,0 +1,25 @@
+/* The package's default issue-graph theme [ISSUE-GRAPH-THEME]: light, neutral, scoped under .ig. */
+.ig { --idle: .45; --ink: #1d2330; --soft: #5b6475; --line: #c9d0dc; font-family: system-ui, sans-serif; }
+.ig:has(.ig-node:hover, .ig-node:focus-visible) { --idle: .08; }
+.ig .g0 { --c: #d1495b; } .ig .g1 { --c: #edae49; } .ig .g2 { --c: #00798c; } .ig .g3 { --c: #30638e; }
+.ig .g4 { --c: #6a4c93; } .ig .g5 { --c: #3a7d44; } .ig .g6 { --c: #8c5e58; } .ig .g7 { --c: #7a8597; }
+.ig-canvas { fill: #ffffff; stroke: var(--line); }
+.ig-sky-top { stop-color: #f3f6fb; } .ig-sky-bottom { stop-color: #ffffff; stop-opacity: 0; }
+.ig-dot { fill: #e3e7ee; }
+.ig-eyebrow { fill: var(--soft); font-size: 13px; letter-spacing: .12em; }
+.ig-title { fill: var(--ink); font-size: 32px; font-weight: 600; } .ig-title-soft { fill: var(--soft); font-weight: 400; }
+.ig-stat-card { fill: #f5f7fa; stroke: var(--line); }
+.ig-stat-value { fill: var(--ink); font-size: 24px; font-weight: 600; } .ig-stat-label { fill: var(--soft); font-size: 12px; }
+.ig-halo-in { stop-color: var(--c); stop-opacity: .14; } .ig-halo-mid { stop-color: var(--c); stop-opacity: .07; } .ig-halo-out { stop-color: var(--c); stop-opacity: 0; }
+.ig-orbit { fill: none; stroke: var(--c); stroke-opacity: .25; stroke-dasharray: 2 6; }
+.ig-cluster-name { fill: var(--ink); font-size: 16px; font-weight: 600; text-anchor: middle; } .ig-cluster-count { fill: var(--c); }
+.ig-link { fill: none; stroke: var(--soft); stroke-width: 1.4; stroke-opacity: calc(var(--idle) + var(--lit, 0) * (1 - var(--idle))); }
+.ig-link--blocks { stroke: #d1495b; } .ig-link--sub_issue { stroke: #30638e; } .ig-link--reference { stroke-dasharray: 3 4; }
+.ig-arrow--blocks { fill: #d1495b; } .ig-arrow--sub_issue { fill: #30638e; } .ig-arrow--reference { fill: var(--soft); }
+.ig-sphere-light { stop-color: #ffffff; stop-opacity: .9; } .ig-sphere-body { stop-color: var(--c); } .ig-sphere-shade { stop-color: var(--c); }
+.ig-node-glow { fill: var(--c); opacity: 0; }
+.ig-node-ring { fill: none; stroke: var(--c); stroke-width: 1.5; }
+.ig-node-label { fill: #ffffff; font-size: 8px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.ig-node:hover .ig-node-glow, .ig-node:focus-visible .ig-node-glow { opacity: .5; }
+.ig-node:focus-visible { outline: none; }
+.ig-swatch { fill: var(--c); } .ig-legend-text, .ig-stamp { fill: var(--soft); font-size: 12px; }

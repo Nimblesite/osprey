@@ -1,0 +1,50 @@
+/* The Osprey website's issue-graph theme [ISSUE-GRAPH-THEME], from design_system.md:
+   a midnight canvas, luminous cyan, tonal depth. Site tokens win when the SVG is inlined;
+   the fallbacks keep the standalone file identical. Every selector sits under .ig. */
+.ig {
+  --idle: .42; --ink: var(--on-surface, #dce1fb); --soft: var(--on-surface-variant, #bdc8cd);
+  --line: var(--outline-variant, #3e484c); --cyan: var(--primary-container, #77d7f4);
+  font-family: var(--font-sans, "Geist", system-ui, sans-serif); max-width: 100%; height: auto; display: block;
+}
+.ig:has(.ig-node:hover, .ig-node:focus-visible) { --idle: .06; }
+.ig .g0 { --c: #ff8f84; } .ig .g1 { --c: var(--tertiary-container, #ffbe65); } .ig .g2 { --c: var(--cyan); }
+.ig .g3 { --c: var(--secondary, #bbc5ec); } .ig .g4 { --c: var(--primary, #bdeeff); } .ig .g5 { --c: var(--tertiary, #ffe1c0); }
+.ig .g6 { --c: #adb7dd; } .ig .g7 { --c: var(--outline, #889297); }
+.ig-canvas { fill: var(--surface-lowest, #070d1f); stroke: var(--line); stroke-opacity: .6; }
+.ig-sky-top { stop-color: var(--surface-container, #191f32); } .ig-sky-bottom { stop-color: #070d1f; stop-opacity: 0; }
+.ig-dot { fill: #1c2a48; }
+.ig-eyebrow { fill: var(--cyan); font: 500 12px var(--font-mono, "JetBrains Mono", monospace); letter-spacing: .16em; }
+.ig-title { fill: var(--ink); font-size: 34px; font-weight: 600; letter-spacing: -.02em; }
+.ig-title-soft { fill: var(--soft); font-weight: 400; }
+.ig-stamp { fill: var(--soft); fill-opacity: .7; font-size: 13px; }
+.ig-stat-card { fill: var(--surface-container, #191f32); fill-opacity: .72; stroke: var(--line); }
+.ig-stat-value { fill: var(--ink); font-size: 26px; font-weight: 600; letter-spacing: -.02em; }
+.ig-stat-label { fill: var(--soft); font: 11px var(--font-mono, "JetBrains Mono", monospace); letter-spacing: .04em; }
+.ig-stat:first-of-type .ig-stat-value { fill: var(--cyan); }
+.ig-halo-in { stop-color: var(--c); stop-opacity: .17; } .ig-halo-mid { stop-color: var(--c); stop-opacity: .06; }
+.ig-halo-out { stop-color: var(--c); stop-opacity: 0; }
+.ig-orbit { fill: none; stroke: var(--c); stroke-opacity: .22; stroke-dasharray: 1 7; stroke-linecap: round; stroke-width: 1.5; }
+.ig-cluster-name { fill: var(--ink); font-size: 17px; font-weight: 600; text-anchor: middle; letter-spacing: -.01em; }
+.ig-cluster-count { fill: var(--c); font: 500 14px var(--font-mono, "JetBrains Mono", monospace); }
+.ig-link { fill: none; stroke: var(--cyan); stroke-width: 1.6; stroke-linecap: round;
+  stroke-opacity: calc(var(--idle) + var(--lit, 0) * (1 - var(--idle))); transition: stroke-opacity .2s; }
+.ig-link--blocks { stroke: #ff8f84; stroke-width: 2; } .ig-link--sub_issue { stroke: var(--primary, #bdeeff); }
+.ig-link--reference { stroke-dasharray: 2 5; }
+.ig-arrow--blocks { fill: #ff8f84; } .ig-arrow--sub_issue { fill: var(--primary, #bdeeff); } .ig-arrow--reference { fill: var(--cyan); }
+.ig-sphere-light { stop-color: #ffffff; stop-opacity: .95; } .ig-sphere-body { stop-color: var(--c); }
+.ig-sphere-shade { stop-color: var(--c); stop-opacity: .55; }
+.ig-node { cursor: pointer; }
+.ig-node-glow { fill: var(--c); opacity: .22; transition: opacity .2s; }
+.ig-node-dot { transform-box: fill-box; transform-origin: center; transition: transform .2s; }
+.ig-node-ring { fill: none; stroke: var(--c); stroke-width: 1.5; stroke-opacity: .8; }
+.ig-node-label { fill: var(--surface-lowest, #070d1f); font: 700 8px var(--font-mono, "JetBrains Mono", monospace);
+  text-anchor: middle; dominant-baseline: middle; pointer-events: none; }
+.ig-node:hover .ig-node-glow, .ig-node:focus-visible .ig-node-glow { opacity: .85; }
+.ig-node:hover .ig-node-dot, .ig-node:focus-visible .ig-node-dot { transform: scale(1.22); }
+.ig-node:focus-visible { outline: none; }
+.ig-node:focus-visible .ig-node-ring, .ig-node:hover .ig-node-ring { stroke: var(--cyan); stroke-opacity: 1; }
+.ig-swatch { fill: var(--c); } .ig-legend-text { fill: var(--soft); font-size: 13px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ig .p0 .ig-node-ring { animation: ig-breathe 3.2s ease-in-out infinite; transform-box: fill-box; transform-origin: center; }
+  @keyframes ig-breathe { 50% { stroke-opacity: .25; transform: scale(1.12); } }
+}
