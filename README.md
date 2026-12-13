@@ -21,7 +21,7 @@ effect Log { info: fn(string) -> Unit }
 // Deep in the app: no disk or logger is passed in.
 fn writeLock(lock) = match perform Files.write("osprey.lock", lock) {
     Success _ => "installed"
-    Error { error: message } => "rolled back: ${message}"
+    Error { message: message } => "rolled back: ${message}"
 }
 fn install(name) = {
     perform Log.info("resolving ${name}")
@@ -38,7 +38,7 @@ print(shipped)
 
 // A test swaps in a full disk. The app code does not change.
 test("a full disk rolls back", fn() => {
-    handle Files { write _ _ => Error { error: "disk full" } }
+    handle Files { write _ _ => Error { message: "disk full" } }
     handle Log { info text => expect(text, "resolving serde") }
     expect(install("serde"), "rolled back: disk full")
 })

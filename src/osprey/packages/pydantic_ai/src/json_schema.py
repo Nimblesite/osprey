@@ -56,7 +56,7 @@ def transform(schema) -> Transformed:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

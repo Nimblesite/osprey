@@ -54,7 +54,7 @@ def agent(model, system_prompt):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -88,7 +88,7 @@ def tool_plain(a, t):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -124,7 +124,7 @@ def all_messages(result) -> list[M.ModelMessage]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -161,7 +161,7 @@ def new_messages(result) -> list[M.ModelMessage]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -209,7 +209,7 @@ def run_sync(a, user_prompt, message_history) -> E.Outcome[AgentRunResult]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -275,9 +275,9 @@ def call_named(a, call, name, i):
                 match t.function(M.args_as_dict(call)):
                     case Success(value=content):
                         return M.ToolReturnPart(tool_name=name, content=content, tool_call_id=M.tool_call_id_of(call))
-                    case Error(error=message):
+                    case Error(message=message):
                         return M.RetryPromptPart(content=message, tool_name=name, tool_call_id=M.tool_call_id_of(call))
             else:
                 return call_named(a, call, name, i + 1)
-        case Error(error=_m):
+        case Error(message=_m):
             return M.RetryPromptPart(content=f"Unknown tool name: '{name}'. Available tools: {join(mapList(a.tools, lambda t: t.name), ", ")}", tool_name=name, tool_call_id=M.tool_call_id_of(call))

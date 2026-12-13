@@ -21,7 +21,7 @@ fn edge(i) = match i {
 
 fn term(i) = match tryPrice(edge(i % 12), edge(intDiv(i, 12) % 12), edge(intDiv(i, 144) % 12), edge(intDiv(i, 1728) % 12)) {
     Success { value } => value
-    Error { error } => match error.kind {
+    Error { message: error } => match error.kind {
         Overflow => 1000003
         DivideByZero => 2000003
         RemainderByZero => 2000003

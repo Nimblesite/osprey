@@ -100,7 +100,7 @@ after `--` to the program unchanged, including words that look like flags; under
 ```osprey
 match listGet(args(), 0) {
     Success { value } => print("first: ${value}")
-    Error { error: _ } => print("usage: tool <name>")
+    Error { message: _ } => print("usage: tool <name>")
 }
 ```
 
@@ -480,7 +480,7 @@ Each has signature `(a: int, b: int) -> Result<int, ArithFault>`. Overflow-check
 integer addition, subtraction, and multiplication, lowering to
 `llvm.sadd.with.overflow`, `llvm.ssub.with.overflow`, and
 `llvm.smul.with.overflow` respectively. An overflowing operation returns
-`Error { error: { kind: Overflow } }`; otherwise `Success(result)`. They are `try a + b` without the `try` ([ARITH-CHECKED](../language/0037-ArithmeticEffects.md#try--arith-checked)). Their `Success` payload is never implicitly unwrapped.
+`Error { message: { kind: Overflow } }`; otherwise `Success(result)`. They are `try a + b` without the `try` ([ARITH-CHECKED](../language/0037-ArithmeticEffects.md#try--arith-checked)). Their `Success` payload is never implicitly unwrapped.
 
 ```osprey
 checkedAdd(2, 3)                      // Success(5)
@@ -527,7 +527,7 @@ non-positive `n` returns `Error`; otherwise `Success(value)` with
 
 ```osprey
 let die = randomBelow(6) ?: 0          // a fair face 0..5
-match randomBelow(0) { Success { value } => value  Error { error: _ } => 0 - 1 }  // Error
+match randomBelow(0) { Success { value } => value  Error { message: _ } => 0 - 1 }  // Error
 ```
 
 ```osprey-ml
@@ -761,9 +761,9 @@ type CharStep = { codePoint: int, nextIndex: int }
 fn nextChar(s, i) = match codePointAt(s, i) {
     Success { value: cp } => match codePointWidth(cp) {
         Success { value: w } => Success { value: CharStep { codePoint: cp, nextIndex: i + w } }
-        Error   { error }  => Error { error }
+        Error   { message: error }  => Error { message: error }
     }
-    Error { error } => Error { error }
+    Error { message } => Error { message }
 }
 ```
 
@@ -777,8 +777,8 @@ nextChar (s, i) =
         Success cp =>
             match codePointWidth cp
                 Success w => Success(value = CharStep(codePoint = cp, nextIndex = i + w))
-                Error error => Error(error = error)
-        Error error => Error(error = error)
+                Error error => Error(message = error)
+        Error error => Error(message = error)
 ```
 
 #### `codePointWidth(codepoint: int) -> Result<int, string>` — [BUILTIN-STRING-CODEPOINTWIDTH]
@@ -816,7 +816,7 @@ Splits `s` on every occurrence of `separator`. Returns `Error` with
 ```osprey
 match split("a,b,c", ",") {
     Success { value }   => forEachList(value, print)   // "a" "b" "c"
-    Error   { error } => print("split error: ${error}")
+    Error   { message: error } => print("split error: ${error}")
 }
 ```
 
@@ -909,7 +909,7 @@ Reads at most `count` bytes of the file at `path`, starting at byte `offset`, as
 ```osprey
 match readFileBytes("model.gguf", 0, 4) {
     Success { value } => print("${listLength(value)} bytes")
-    Error { error } => print(error)  // readFileBytes: model.gguf: No such file or directory
+    Error { message: error } => print(error)  // readFileBytes: model.gguf: No such file or directory
 }
 ```
 
@@ -920,7 +920,7 @@ Writes `bytes` to the file at `path` as binary, replacing any file there, and re
 ```osprey
 match writeFileBytes("logo.png", [137, 80, 78, 71]) {
     Success { value } => print("${value} bytes written")
-    Error { error } => print(error)
+    Error { message: error } => print(error)
 }
 ```
 
@@ -931,7 +931,7 @@ The byte length of the regular file at `path`, as `stat` reports it, so a reader
 ```osprey
 match fileSize("model.gguf") {
     Success { value } => print("${value} bytes")
-    Error { error } => print(error)  // fileSize: model.gguf: No such file or directory
+    Error { message: error } => print(error)  // fileSize: model.gguf: No such file or directory
 }
 ```
 
@@ -942,7 +942,7 @@ The entries of one directory, as full child paths built by the runtime's single 
 ```osprey
 match listDir("src") {
     Success { value } => forEachList(listSort(value), print)  // src/main.osp, src/util/
-    Error { error } => print(error)  // listDir: src: No such file or directory
+    Error { message: error } => print(error)  // listDir: src: No such file or directory
 }
 ```
 
@@ -961,7 +961,7 @@ Classifies one path without following a symbolic link (`lstat` on POSIX, `GetFil
 ```osprey
 match pathKind("osprey.lock") {
     Success { value } => print(value)
-    Error { error } => print(error)
+    Error { message: error } => print(error)
 }
 ```
 
@@ -972,7 +972,7 @@ Returns the permission bits of one path (`st_mode & 0o7777`, so `0o755` is `493`
 ```osprey
 match fileMode("run.sh") {
     Success { value } => print("mode: ${toString(value)}")
-    Error { error } => print(error)
+    Error { message: error } => print(error)
 }
 ```
 
@@ -1015,7 +1015,7 @@ Locates the first runnable program named `name` along `PATH`, matching `command 
 ```osprey
 match findOnPath("git") {
     Success { value } => print(value)
-    Error { error } => print(error)
+    Error { message: error } => print(error)
 }
 ```
 
@@ -1026,7 +1026,7 @@ Reads the tensor `name` out of the safetensors file at `path` as a host list. Ev
 ```osprey
 match loadTensor("model.safetensors", "wte.weight") {
     Success { value } => print("${listLength(value)} floats")
-    Error { error } => print(error)  // loadTensor: wte.weight: no tensor of that name in the header
+    Error { message: error } => print(error)  // loadTensor: wte.weight: no tensor of that name in the header
 }
 ```
 
@@ -1038,7 +1038,7 @@ operating system's own explanation:
 ```osprey
 match writeFile("out/report.txt", body) {
     Success { value } => print("wrote ${toString(value)} bytes")
-    Error { error } => print(error)  // writeFile: out/report.txt: No such file or directory
+    Error { message: error } => print(error)  // writeFile: out/report.txt: No such file or directory
 }
 ```
 
@@ -1123,7 +1123,7 @@ match runArgv("git", ["rev-parse", "--short", "HEAD"], "") {
         print("status=${runStatus(value) ?: -1} out=${trim(runStdout(value) ?: "")}")
         let _ = runFree(value)
     }
-    Error { error } => print(error)
+    Error { message: error } => print(error)
 }
 ```
 
@@ -1326,7 +1326,7 @@ type IndexOutOfBounds = { index: int, length: int }
 
 match listGet([10, 20, 30], 7) {
     Success { value }   => print("${value}")
-    Error   { error } => print("no element ${error.index} in a list of ${error.length}")
+    Error   { message: error } => print("no element ${error.index} in a list of ${error.length}")
 }
 ```
 

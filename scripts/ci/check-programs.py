@@ -252,7 +252,7 @@ def checked():
     match attempt(main_report):
         case Success(value=report):
             return report
-        case Error(error=_):
+        case Error(message=_):
             return "an arithmetic fault stopped the check, 1 failed"
 
 

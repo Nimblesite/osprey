@@ -58,7 +58,7 @@ fn garbage_made_with_fibers_is_reclaimed_in_every_backend() -> io::Result<()> {
 }
 
 /// Garbage to force collections, and a sum that reads every element of `items`.
-const LIVE_PRELUDE: &str = "fn churn(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, length(listAppend([1, 2, 3, 4, 5, 6, 7, 8], i))))\nfn total(items) = forEachSum(items, 0, 0)\nfn forEachSum(items, index, sum) = match listGet(items, index) {\n  Success { value } => forEachSum(items, wrapAdd(index, 1), wrapAdd(sum, value))\n  Error { error: _ } => sum\n}\nfn made(n) = range(0, n) |> fold([], fn(items, i) => listAppend(items, wrapAdd(i, 1)))\n";
+const LIVE_PRELUDE: &str = "fn churn(n) = range(0, n) |> fold(0, fn(sum, i) => wrapAdd(sum, length(listAppend([1, 2, 3, 4, 5, 6, 7, 8], i))))\nfn total(items) = forEachSum(items, 0, 0)\nfn forEachSum(items, index, sum) = match listGet(items, index) {\n  Success { value } => forEachSum(items, wrapAdd(index, 1), wrapAdd(sum, value))\n  Error { message: _ } => sum\n}\nfn made(n) = range(0, n) |> fold([], fn(items, i) => listAppend(items, wrapAdd(i, 1)))\n";
 
 /// [MEM-GC-SAFEPOINT] Collections now run while fibers do, so everything only the
 /// runtime or another thread's stack holds must survive them: a wrong answer or a
@@ -78,22 +78,22 @@ fn values_only_the_runtime_holds_survive_collections_during_fibers() -> io::Resu
         ),
         (
             "values_buffered_in_a_channel",
-            "fn buffer(c) = {\n  send(c, made(10))\n  send(c, made(20))\n  let f = spawn churn(500000)\n  print(\"${await(f)}\\n${total(recv(c))}\\n${total(recv(c))}\")\n}\nmatch Channel(4) {\n  Success { value } => buffer(value)\n  Error { error: message } => print(message)\n}\n",
+            "fn buffer(c) = {\n  send(c, made(10))\n  send(c, made(20))\n  let f = spawn churn(500000)\n  print(\"${await(f)}\\n${total(recv(c))}\\n${total(recv(c))}\")\n}\nmatch Channel(4) {\n  Success { value } => buffer(value)\n  Error { message: message } => print(message)\n}\n",
             "4500000\n55\n210\n",
         ),
         (
             "a_blocked_fiber_keeps_its_stack",
-            "fn block(daemon: DaemonToken, c) = {\n  let f = spawnDaemon(daemon) { let mine = made(50)\n    let n = recv(c)\n    wrapAdd(total(mine), n) }\n  print(churn(500000))\n  send(c, 7)\n  print(await(f))\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => block(daemon, value)\n    Error { error: message } => print(message)\n  }\n  0\n}\n",
+            "fn block(daemon: DaemonToken, c) = {\n  let f = spawnDaemon(daemon) { let mine = made(50)\n    let n = recv(c)\n    wrapAdd(total(mine), n) }\n  print(churn(500000))\n  send(c, 7)\n  print(await(f))\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => block(daemon, value)\n    Error { message: message } => print(message)\n  }\n  0\n}\n",
             "4500000\n1282\n",
         ),
         (
             "a_sleeping_fiber_keeps_its_stack",
-            "fn runSleep(daemon: DaemonToken, ready) = {\n  let f = spawnDaemon(daemon) { let mine = made(50)\n    send(ready, 1)\n    sleep(200)\n    total(mine) }\n  let _ = recv(ready)\n  print(churn(1000000))\n  print(await(f))\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => runSleep(daemon, value)\n    Error { error: message } => print(message)\n  }\n  0\n}\n",
+            "fn runSleep(daemon: DaemonToken, ready) = {\n  let f = spawnDaemon(daemon) { let mine = made(50)\n    send(ready, 1)\n    sleep(200)\n    total(mine) }\n  let _ = recv(ready)\n  print(churn(1000000))\n  print(await(f))\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => runSleep(daemon, value)\n    Error { message: message } => print(message)\n  }\n  0\n}\n",
             "9000000\n1275\n",
         ),
         (
             "fibers_trading_lists_through_channels",
-            "fn trade(daemon: DaemonToken, a, b) = {\n  let f = spawnDaemon(daemon) { let x = recv(a)\n    let c = churn(300000)\n    send(b, listAppend(x, c))\n    total(x) }\n  send(a, made(30))\n  let d = churn(300000)\n  print(\"${d}\\n${total(recv(b))}\\n${await(f)}\")\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => match Channel(1) {\n      Success { value: b } => trade(daemon, value, b)\n      Error { error: message } => print(message)\n    }\n    Error { error: message } => print(message)\n  }\n  0\n}\n",
+            "fn trade(daemon: DaemonToken, a, b) = {\n  let f = spawnDaemon(daemon) { let x = recv(a)\n    let c = churn(300000)\n    send(b, listAppend(x, c))\n    total(x) }\n  send(a, made(30))\n  let d = churn(300000)\n  print(\"${d}\\n${total(recv(b))}\\n${await(f)}\")\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(1) {\n    Success { value } => match Channel(1) {\n      Success { value: b } => trade(daemon, value, b)\n      Error { message: message } => print(message)\n    }\n    Error { message: message } => print(message)\n  }\n  0\n}\n",
             "2700000\n2700465\n465\n",
         ),
         (
@@ -332,7 +332,7 @@ fn write_case_files(file: &Path, marker: &Path) -> io::Result<()> {
     std::fs::write(
         file,
         format!(
-            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => sleep(600000)\n  Error {{ error: message }} => print(message)\n}}\n",
+            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => sleep(600000)\n  Error {{ message: message }} => print(message)\n}}\n",
             marker.display()
         ),
     )
@@ -425,7 +425,7 @@ fn named_run(case: &str, runner: u32) -> io::Result<(bool, Option<i32>, String)>
     std::fs::write(
         &osp,
         format!(
-            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => print(\"ran\")\n  Error {{ error: message }} => print(message)\n}}\n",
+            "match writeFile(\"{}\", \"up\") {{\n  Success {{ value }} => print(\"ran\")\n  Error {{ message: message }} => print(message)\n}}\n",
             marker.display()
         ),
     )?;

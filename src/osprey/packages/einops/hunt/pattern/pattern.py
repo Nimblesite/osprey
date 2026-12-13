@@ -22,16 +22,16 @@ def read_line():
 def run():
     pattern = read_line()
     match parse(pattern, False, False):
-        case Error(error=_):
+        case Error(message=_):
             print("parse-error")
         case Success(value=_):
             print("parsed")
     match prepare(pattern, "rearrange", [], 4):
-        case Error(error=_):
+        case Error(message=_):
             print("prepare-error")
         case Success(value=value):
             match reconstruct(value, [2, 3, 4, 5], []):
-                case Error(error=_):
+                case Error(message=_):
                     print("reconstruct-error")
                 case Success(value=_):
                     print("cooked")

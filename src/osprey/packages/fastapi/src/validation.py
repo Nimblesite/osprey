@@ -117,7 +117,7 @@ def required(location, result):
                     case Error:
                         return "none"
 
-    print(f"[{kind(Success(value='hi'))}] [{kind(Error(error='Field required'))}] [{kind(Error(error='bad escape'))}]")
+    print(f"[{kind(Success(value='hi'))}] [{kind(Error(message='Field required'))}] [{kind(Error(message='bad escape'))}]")
     ```
     ```output
     [valid: hi] [missing: Field required] [value_error: bad escape]
@@ -126,7 +126,7 @@ def required(location, result):
     match result:
         case Success(value=text):
             return M.Valid(value=text)
-        case Error(error=message):
+        case Error(message=message):
             return M.Invalid(issues=[E.issue(location, "missing" if message == "Field required" else "value_error", message, "", True, M.NoContext())])
 
 
@@ -136,7 +136,7 @@ def defaulted(result, fallback):
     # Examples
     ```osprey
     from fastapi import Validation
-    print(f"[{toString(Validation.defaulted(Error(error='Field required'), '10'))}] [{toString(Validation.defaulted(Success(value='7'), '0'))}] [{toString(Validation.defaulted(Error(error='bad escape'), '0'))}]")
+    print(f"[{toString(Validation.defaulted(Error(message='Field required'), '10'))}] [{toString(Validation.defaulted(Success(value='7'), '0'))}] [{toString(Validation.defaulted(Error(message='bad escape'), '0'))}]")
     ```
     ```output
     [Success(10)] [Success(7)] [Error(bad escape)]
@@ -145,8 +145,8 @@ def defaulted(result, fallback):
     match result:
         case Success(value=text):
             return Success(value=text)
-        case Error(error=message):
-            return Success(value=fallback) if message == "Field required" else Error(error=message)
+        case Error(message=message):
+            return Success(value=fallback) if message == "Field required" else Error(message=message)
 
 
 def choice(location, result, allowed):
@@ -206,7 +206,7 @@ def separators(text, previous_digit):
 
 def whole_number(text):
     spelling = trim(text)
-    return andThen(replace(spelling, "_", ""), decimal_number) if separators(spelling, False) else Error(error="Not an integer")
+    return andThen(replace(spelling, "_", ""), decimal_number) if separators(spelling, False) else Error(message="Not an integer")
 
 
 def decimal_number(text):
@@ -215,7 +215,7 @@ def decimal_number(text):
             return parseInt(text)
         case Success(value=index):
             fraction = drop(drop(text, index), 1)
-            return andThen(replace(fraction, "0", ""), lambda rest: parseInt(take(text, index)) if fraction != "" and rest == "" else Error(error="Not an integer"))
+            return andThen(replace(fraction, "0", ""), lambda rest: parseInt(take(text, index)) if fraction != "" and rest == "" else Error(message="Not an integer"))
 
 
 def bound(location, text, number, minimum, maximum):

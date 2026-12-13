@@ -88,7 +88,7 @@ stagedValue =
             pairTotal ()
         installer = firstOnly ()
         left = stagedPair (Success(value = 3))
-        right = stagedPair (Error(error = 9))
+        right = stagedPair (Error(message = 9))
         "${direct}|${helper}|${installer}|${left}|${right}"
     tried ?: ""
 

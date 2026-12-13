@@ -93,7 +93,7 @@ def walked_step(tools, constraint, record, machine, want, step, text):
     match ToolConstrain.advance(machine, tools, token):
         case Success(value=advanced):
             return walk(tools, constraint, record, advanced, want, step + 1, text + token)
-        case Error(error=message):
+        case Error(message=message):
             return f"rejected {unwrap_or(jsonQuote(token), token)} at {toString(step)}: {message}"
 
 

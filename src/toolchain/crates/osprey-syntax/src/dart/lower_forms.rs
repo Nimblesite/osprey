@@ -1493,7 +1493,7 @@ pub(super) fn match_result(
             MatchArm {
                 pattern: Pattern::Constructor {
                     name: "Error".to_owned(),
-                    fields: vec!["error".to_owned()],
+                    fields: vec!["message".to_owned()],
                     sub_patterns: vec![Pattern::Wildcard],
                 },
                 body: err_body,
@@ -1558,7 +1558,7 @@ pub(super) fn match_or_default(
 pub(super) fn failure_wildcard() -> Pattern {
     Pattern::Constructor {
         name: "Error".to_owned(),
-        fields: vec!["error".to_owned()],
+        fields: vec!["message".to_owned()],
         sub_patterns: vec![Pattern::Wildcard],
     }
 }
@@ -2012,7 +2012,7 @@ fn build_list_set_helper_fn(
             MatchArm {
                 pattern: Pattern::Constructor {
                     name: "Error".to_owned(),
-                    fields: vec!["error".to_owned()],
+                    fields: vec!["message".to_owned()],
                     sub_patterns: vec![Pattern::Wildcard],
                 },
                 body: acc_ident.clone(),

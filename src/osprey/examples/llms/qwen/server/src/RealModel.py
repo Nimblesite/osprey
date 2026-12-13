@@ -97,8 +97,8 @@ def typed(result):
     match result:
         case Success(value=value):
             return Success(value=value)
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def exchanged(session, state, history, sampling):
@@ -108,9 +108,9 @@ def exchanged(session, state, history, sampling):
         case Success(value=advance):
             send(session.slot, advance.left)
             return Success(value=Inference.Stepped(token=advance.token, model=same(session)))
-        case Error(error=message):
+        case Error(message=message):
             send(session.slot, state)
-            return Error(error=message)
+            return Error(message=message)
 
 
 def same(session):
@@ -213,7 +213,7 @@ def fed(model, state, tokens):
     """The state after the cache has taken `tokens` in one prefill ([LLM-PREFILL]),
     with the logits of the last."""
     if Lists.count(tokens) == 0:
-        return Success(value=state) if Lists.count(state.logits) > 0 else Error(error="step: the history is empty")
+        return Success(value=state) if Lists.count(state.logits) > 0 else Error(message="step: the history is empty")
     else:
         return andThen(Qwen3_5Model.prefill(model, state.cache, tokens), lambda next: hosted(state, tokens, Fed(cache=next.walk.cache, logits=next.logits)))
 
@@ -223,5 +223,5 @@ def hosted(state, tokens, last):
     match fromGpu(last.logits):
         case Success(value=values):
             return Success(value=at(state, last.cache, listConcat(state.seen, tokens), values))
-        case Error(error=message):
-            return Error(error=f"step: {toString(message)}")
+        case Error(message=message):
+            return Error(message=f"step: {toString(message)}")

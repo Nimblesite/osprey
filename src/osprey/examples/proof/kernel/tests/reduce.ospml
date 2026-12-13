@@ -61,7 +61,7 @@ module ReduceTests
     comparisonEnvironment () = foldList (comparisonDeclarations (), Success(value = Environment::empty ()), comparisonDeclaration)
 
     comparisonDeclaration (progress, decl) = match progress
-        Error message => Error(error = message)
+        Error message => Error(message = message)
         Success env => Checked::declare (env, decl)
 
     comparisonDeclarations () = [Decl(name = "A", params = [], ty = closed (), body = Definition (Sort Zero)), Decl(name = "B", params = [], ty = closed (), body = Axiom), comparisonFunction "F", comparisonFunction "G", comparisonDefinition ("identity", BVar 0), comparisonDefinition ("identityAgain", BVar 0), comparisonDefinition ("erase", Sort Zero), Decl(name = "H", params = [], ty = Terms::pi ("T", closed (), Terms::pi ("U", closed (), closed ())), body = Axiom), comparisonDefinitionValue ("partialH", Terms::app (Const "H" [], Sort Zero))]

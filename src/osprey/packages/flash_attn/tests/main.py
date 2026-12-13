@@ -138,7 +138,7 @@ def varlen_checks(i):
         case Success(value=r):
             checks = close_all_each(f"varlen{i}", [".out", ".lse"], [r.out, r.lse], [row(Expected.VARLEN_OUT, i), row(Expected.VARLEN_LSE, i)])
             return listConcat(checks, probs_checks(f"varlen{i}", o.ret, r.probs, row(Expected.VARLEN_PROBS, i)))
-        case Error(error=m):
+        case Error(message=m):
             return [Check.failed(f"varlen{i}", m)]
 
 
@@ -147,7 +147,7 @@ def varlen_error(q, k, v, cu):
     match Attention.flash_attn_varlen_func(q, k, v, cu, cu, 0, 0, 1, 1, 1, 1.0, False, -1, -1, [], False):
         case Success():
             return "no error"
-        case Error(error=m):
+        case Error(message=m):
             return m
 
 

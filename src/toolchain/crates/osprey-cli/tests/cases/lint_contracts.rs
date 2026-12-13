@@ -131,7 +131,7 @@ fn unused_results_follow_the_configured_lint_level() {
              let saved = parseInt(\"bad\")\n\
              let seen = match parseInt(\"bad\") {\n\
                  Success { value } => value\n\
-                 Error { error: message } => 0\n\
+                 Error { message: message } => 0\n\
              }\n\
              print(satAdd(seen, ignore(parseInt(\"42\"))))\n\
          }\n",
@@ -292,7 +292,7 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
             "    match r:\n",
             "        case Success(value=v):\n",
             "            return v\n",
-            "        case Error(error=e):\n",
+            "        case Error(message=e):\n",
             "            return 0\n",
             "def check_discard(r: Result[int, str]) -> int:\n",
             "    match r:\n",
@@ -347,7 +347,7 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
     run_file(&ts, &["--check"]).expect_stderr(
         0,
         &[
-            "5:28  warning: The failure payload `msg` is never read.",
+            "5:26  warning: The failure payload `msg` is never read.",
             "1 warning (unused-result)",
         ],
         &["unused-variable"],
@@ -358,7 +358,7 @@ fn python_and_typescript_unused_result_report_exact_arm_and_alias_lines() {
     )
     .expect("deny unused-result for TypeScript");
     run_file(&ts, &["--check"]).expect_rejected(&[
-        "5:28  error: The failure payload `msg` is never read.",
+        "5:26  error: The failure payload `msg` is never read.",
         "1 error, 0 warnings (unused-result)",
     ]);
 }

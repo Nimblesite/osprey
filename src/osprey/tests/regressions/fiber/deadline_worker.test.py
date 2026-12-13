@@ -29,7 +29,7 @@ def expired_tag(res, label: str):
     match res:
         case Success(value=_):
             return f"UNEXPECTED_{label}"
-        case Error(error=DeadlineExceeded()):
+        case Error(message=DeadlineExceeded()):
             return f"{label}_ok"
 
 
@@ -42,7 +42,7 @@ def await_slow(slow: Fiber[Result[str, DeadlineExceeded]]):
     match await_fiber(slow):
         case Success(value=v):
             return v
-        case Error(error=DeadlineExceeded()):
+        case Error(message=DeadlineExceeded()):
             return "inner"
 
 
@@ -61,7 +61,7 @@ def unwrap_ok(res: Result[str, DeadlineExceeded]):
     match res:
         case Success(value=v):
             return v
-        case Error(error=DeadlineExceeded()):
+        case Error(message=DeadlineExceeded()):
             return "UNEXPECTED_ok"
 
 

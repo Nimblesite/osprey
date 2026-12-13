@@ -176,7 +176,7 @@ type IntPair = { first: int, second: int }
 
 fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
     handle ParseFail as cap {
-        die err => Error { error: err }
+        die err => Error { message: err }
         return pair => Success { value: pair }
     }
     IntPair { first: parseWith(cap, a), second: parseWith(cap, b) }
@@ -184,7 +184,7 @@ fn parsePair(a: string, b: string) -> Result<IntPair, ParseError> = {
 
 fn parseWith(cap: instance ParseFail, raw: string) -> int ! ParseFail = match parseInt(raw) {
     Success { value } => value
-    Error { error: _ } => perform cap.die(BadSyntax { offset: 0 })
+    Error { message: _ } => perform cap.die(BadSyntax { offset: 0 })
 }
 ```
 
@@ -586,7 +586,7 @@ fn both() = {
     handle Choose { pick => listConcat(resume(true), resume(false)) }
     [try intDiv(10, divisor())]
 }
-// [Error { error: { kind: DivideByZero } }, Success { value: 5 }]
+// [Error { message: { kind: DivideByZero } }, Success { value: 5 }]
 ```
 
 A `try` outside the `many` handler ends every branch at the first fault, which leaves through `resume`:
@@ -596,7 +596,7 @@ fn outer() = try {
     handle Choose { pick => wrapAdd(wrapMul(resume(true), 100), resume(false)) }
     intDiv(10, divisor())
 }
-// Error { error: { kind: DivideByZero } }; resume(false) never runs
+// Error { message: { kind: DivideByZero } }; resume(false) never runs
 ```
 
 A `many` request answered outside a `finally` region is rejected; a `many` handler inside it cleans up once:

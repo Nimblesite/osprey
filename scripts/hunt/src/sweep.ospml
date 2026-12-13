@@ -27,8 +27,8 @@ module Sweep
     prepare () = match makeDir "target/hunt"
         Success _ => match makeDir (RUNS)
             Success _ => makeDir (Path::join (RUNS, "log"))
-            Error error => Error(error = error)
-        Error error => Error(error = error)
+            Error error => Error(message = error)
+        Error error => Error(message = error)
 
     batches (programs, from, unportable, acc) = match from < length programs
         true => batches (programs, satAdd (from, JOBS), unportable, listConcat (acc, batch (programs, from, unportable)))

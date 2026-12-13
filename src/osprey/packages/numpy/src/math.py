@@ -35,7 +35,7 @@ def exp_of(x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -59,7 +59,7 @@ def sqrt_of(x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -83,7 +83,7 @@ def tanh_of(x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -107,7 +107,7 @@ def ln_of(x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -131,7 +131,7 @@ def pow10(n):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -157,7 +157,7 @@ def trunc_int(x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -193,7 +193,7 @@ def ceil_int(x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -218,7 +218,7 @@ def floor_int(x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -243,7 +243,7 @@ def variance(total, count, ddof):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

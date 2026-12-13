@@ -80,12 +80,12 @@ def empty():
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -117,12 +117,12 @@ def value_of(tape, i):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -158,12 +158,12 @@ def leaf(tape, value):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -216,12 +216,12 @@ def backward(tape, loss_id, seed):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -351,12 +351,12 @@ def grad(f, x):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -386,12 +386,12 @@ def vjp(f, x, v):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -434,12 +434,12 @@ def add(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -469,12 +469,12 @@ def sub(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -504,12 +504,12 @@ def mul(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -539,12 +539,12 @@ def div(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -578,12 +578,12 @@ def neg(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -610,12 +610,12 @@ def exp(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -642,12 +642,12 @@ def log(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -674,12 +674,12 @@ def sqrt(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -706,12 +706,12 @@ def square(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -738,12 +738,12 @@ def tanh(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -770,12 +770,12 @@ def sigmoid(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -802,12 +802,12 @@ def relu(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -835,12 +835,12 @@ def leaky_relu(tape, a, slope):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -869,12 +869,12 @@ def gelu(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -901,12 +901,12 @@ def silu(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -939,12 +939,12 @@ def sum_all(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -979,12 +979,12 @@ def sum_axis(tape, a, axis, keepdims):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1011,12 +1011,12 @@ def mean_all(tape, a):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1043,12 +1043,12 @@ def mean_axis(tape, a, axis, keepdims):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1082,12 +1082,12 @@ def matmul(tape, a, b):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1128,12 +1128,12 @@ def softmax(tape, a, dim):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1161,12 +1161,12 @@ def log_softmax(tape, a, dim):
         match Host.on_host(lambda: Errors.checked(work)):
             case Success():
                 pass
-            case Error(error=message):
+            case Error(message=message):
                 print(f"error: {message}")
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

@@ -207,7 +207,7 @@ fn records_field_access_and_update() {
 fn result_pattern_binds_payload_type() {
     ok("fn unwrap(r: Result<int, string>) -> int = match r {\n\
           Success { value } => value\n\
-          Error { error: message } => 0\n\
+          Error { message: message } => 0\n\
         }\n");
 }
 
@@ -224,7 +224,7 @@ fn user_variant_shadowing_success_still_matches_real_results() {
         }\n\
         fn total(r: Result<int, string>) -> int = match r {\n\
           Success { value } => value\n\
-          Error { error: message } => 0\n\
+          Error { message: message } => 0\n\
         }\n");
 }
 
@@ -345,7 +345,7 @@ fn an_ordinary_success_arm_still_auto_wraps_a_plain_scrutinee() {
     // construction be matched without a real Result.
     ok("let label = match 5 {\n\
           Success { value } => toString(value)\n\
-          Error { error: message } => message\n\
+          Error { message: message } => message\n\
         }\n");
 }
 

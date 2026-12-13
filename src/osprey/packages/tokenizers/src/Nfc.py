@@ -35,7 +35,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -54,7 +54,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -107,7 +107,7 @@ def combining_class(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -129,7 +129,7 @@ def decompose_cp(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -168,7 +168,7 @@ def decompose(cps):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -198,7 +198,7 @@ def canonical_order(cps):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -248,7 +248,7 @@ def composite(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -293,7 +293,7 @@ def compose(cps):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -338,7 +338,7 @@ def nfd_cps(cps):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -359,7 +359,7 @@ def nfc_cps(cps):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -380,7 +380,7 @@ def nfd_text(text):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -403,7 +403,7 @@ def nfc_text(text):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

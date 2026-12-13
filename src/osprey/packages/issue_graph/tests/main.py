@@ -55,7 +55,7 @@ def checked(name, written, checks):
     match andThen(written, lambda _: graph(name)):
         case Success(value=g):
             return checks(g)
-        case Error(error=e):
+        case Error(message=e):
             return [Check.failed(f"{name}.written", e)]
 
 
@@ -197,7 +197,7 @@ def build_svg(name, argv, checks):
     match andThen(run(argv), lambda _: readFile(f"{out(name)}/graph.svg")):
         case Success(value=svg):
             return checks(svg)
-        case Error(error=e):
+        case Error(message=e):
             return [Check.failed(f"{name}.svg", e)]
 
 
@@ -221,7 +221,7 @@ def fails(name, argv, want):
     match run(argv):
         case Success(value=message):
             return Check.failed(f"fail.{name}", f"succeeded: {message}")
-        case Error(error=e):
+        case Error(message=e):
             return Check.truth(f"fail.{name}", startsWith(e, want), e)
 
 
@@ -248,7 +248,7 @@ def no_repo():
     match Cli.execute(["data"], "", PUBLISHED):
         case Success(value=m):
             return Check.failed("fail.repo", m)
-        case Error(error=e):
+        case Error(message=e):
             return Check.equal("fail.repo", e, "No repository given. Pass --repo OWNER/NAME or set GITHUB_REPOSITORY.")
 
 

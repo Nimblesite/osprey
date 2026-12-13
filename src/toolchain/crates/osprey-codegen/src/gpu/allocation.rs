@@ -52,7 +52,7 @@ impl Pending {
 
 /// [ERR-MODEL-GAPS-GPU] [GPU-KERNEL-FAILURE] Scoped combinator boundary:
 /// kernel `Arith` faults (device statuses `-2`/`-3`/`-4` or host kernel loop)
-/// return `Error { error: ArithFault { kind } }`, while allocation, decline,
+/// return `Error { message: ArithFault { kind } }`, while allocation, decline,
 /// dispatch, negative-count and readback errors abort through `GpuBackend.fail`.
 pub(super) struct Operation {
     op_name: &'static str,

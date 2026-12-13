@@ -206,13 +206,13 @@ def scene(graph, width) -> Models.Scene:
             case Success(value=g):
                 s = scene(g, 1280)
                 print(f"{s.width}x{s.height}: {join(mapList(s.nodes, lambda n: f'#{n.number}@{n.x},{n.y}'), ' ')}; {len(s.links)} link")
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

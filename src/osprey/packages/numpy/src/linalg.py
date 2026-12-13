@@ -63,7 +63,7 @@ def product_data(product, left):
     match product:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             _g = Errors.fail(message)
             return left
 
@@ -101,7 +101,7 @@ def matmul(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -159,7 +159,7 @@ def dot(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -192,7 +192,7 @@ def outer(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -218,7 +218,7 @@ def inner(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -259,7 +259,7 @@ def vdot(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -288,7 +288,7 @@ def trace(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

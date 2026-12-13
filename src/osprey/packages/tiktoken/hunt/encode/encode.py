@@ -14,7 +14,7 @@ def vocab():
     match Educational.bpe_train("hello world hello there", 262, Pattern.Gpt2()):
         case Success(value=value):
             return value
-        case Error(error=_):
+        case Error(message=_):
             return Bpe.base_ranks()
 
 
@@ -32,7 +32,7 @@ def round_trip(enc, text):
     match Core.encode_ordinary(enc, text):
         case Success(value=value):
             return decode_of(enc, value)
-        case Error(error=message):
+        case Error(message=message):
             return print(message)
 
 
@@ -41,7 +41,7 @@ def decode_of(enc, ids):
     match Core.decode(enc, ids):
         case Success(value=value):
             return print(len(ids) + len(value))
-        case Error(error=message):
+        case Error(message=message):
             return print(message)
 
 

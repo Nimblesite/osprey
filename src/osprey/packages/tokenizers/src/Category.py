@@ -28,7 +28,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -47,7 +47,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -66,7 +66,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -85,7 +85,7 @@ def is_letter(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -105,7 +105,7 @@ def is_mark(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -125,7 +125,7 @@ def is_number(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

@@ -16,7 +16,7 @@ def unwrapped(text):
         return Success(value=text)
 
 def bad_character(text, original):
-    return andThen(mapError(checkedSub(len(original), len(text)), lambda e: toString(e)), lambda offset: andThen(mapError(checkedAdd(offset, 1), lambda e: toString(e)), lambda index: Error(error="invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `" + take(text, 1) + f"` at {index}")))
+    return andThen(mapError(checkedSub(len(original), len(text)), lambda e: toString(e)), lambda offset: andThen(mapError(checkedAdd(offset, 1), lambda e: toString(e)), lambda index: Error(message="invalid character: expected an optional prefix of `urn:uuid:` followed by [0-9a-fA-F-], found `" + take(text, 1) + f"` at {index}")))
 
 
 def characters(text, original):
@@ -36,16 +36,16 @@ def lengths(parts):
             return group_length(a, 8, 0, group_length(b, 4, 1, group_length(c, 4, 2, group_length(d, 4, 3, group_length(e, 12, 4, Success(value=()))))))
         case _:
             count = len(parts)
-            return Error(error=f'invalid group count: expected 5, found {count}')
+            return Error(message=f'invalid group count: expected 5, found {count}')
 
 def group_length(text, expected, group, next):
     found = len(text)
-    return next if found == expected else Error(error=f'invalid group length in group {group}: expected {expected}, found {found}')
+    return next if found == expected else Error(message=f'invalid group length in group {group}: expected {expected}, found {found}')
 
 def formatted(text, wrapped):
     if not contains(text, '-') and not wrapped:
         found = len(text)
-        return Success(value=canonical(toLowerCase(text))) if found == 32 else Error(error=f'invalid length: expected length 32 for simple format, found {found}')
+        return Success(value=canonical(toLowerCase(text))) if found == 32 else Error(message=f'invalid length: expected length 32 for simple format, found {found}')
     else:
         return andThen(split(text, '-'), lambda parts: andThen(lengths(parts), lambda _unused: Success(value=toLowerCase(text))))
 
@@ -90,5 +90,5 @@ def uuid(location, result):
             match parsed(text):
                 case Success(value=normalized):
                     return M.Valid(value=normalized)
-                case Error(error=message):
+                case Error(message=message):
                     return invalid_uuid(location, text, message)

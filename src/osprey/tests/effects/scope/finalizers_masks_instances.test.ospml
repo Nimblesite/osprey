@@ -218,7 +218,7 @@ fiberCase () = match Channel 4
             structuralEquals [(await short) ?: 0, (await long) ?: 0] [10, 44],
             length churn == 43
         ]
-    Error(error = _) => checkAll (fiberCaseName ()) [false]
+    Error(message = _) => checkAll (fiberCaseName ()) [false]
 
 testCases [
     { name = "a finalizer runs exactly once when its activation ends", work = finalizerCase },

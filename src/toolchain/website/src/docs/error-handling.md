@@ -29,12 +29,12 @@ Save a block as `badge.osp` and run `osprey badge.osp --run` with the native dev
 
 ```osprey
 fn checkName(name) -> Result<string, string> =
-    if name == "" { Error { error: "Missing name" } }
+    if name == "" { Error { message: "Missing name" } }
     else { Success { value: name } }
 
 fn badge(name) = match checkName(name) {
     Success { value } => "Hello, ${value}!"
-    Error { error } => error
+    Error { message: error } => error
 }
 
 print("${badge("Ada")}\n${badge("")}")
@@ -178,11 +178,11 @@ type Customer =
 findCustomer id = match id
     1 => Success(value = Customer(name = "Ada", credit = 500))
     2 => Success(value = Customer(name = "Bob", credit = 50))
-    _ => Error(error = "no customer ${id}")
+    _ => Error(message = "no customer ${id}")
 
 checkCredit (c, amount) = match c.credit >= amount
     true => Success(value = c)
-    false => Error(error = "${c.name} needs ${amount}, has ${c.credit}")
+    false => Error(message = "${c.name} needs ${amount}, has ${c.credit}")
 
 charge (id, amount) =
     use customer <- andThen (findCustomer id)
@@ -213,7 +213,7 @@ fn prepare(ms) = {
     let job = spawn(deadline: ms) { "Ready" }
     match await(job) {
         Success { value } => value
-        Error { error: DeadlineExceeded } => "Timed out"
+        Error { message: DeadlineExceeded } => "Timed out"
     }
 }
 

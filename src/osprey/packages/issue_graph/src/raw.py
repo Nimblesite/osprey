@@ -22,9 +22,9 @@ def pages(text):
     """Every element of a `gh api --paginate --slurp` response, pages flattened."""
     match jsonDecode(text):
         case Success(value=doc):
-            return Success(value=foldList(Doc.items(doc), [], lambda acc, page: listConcat(acc, page_items(page)))) if Doc.kind(doc) == "list" else Error(error=f"GitHub's response is a {Doc.kind(doc)}, not a list of issues")
-        case Error(error=e):
-            return Error(error=f"GitHub's response is not JSON: {e}")
+            return Success(value=foldList(Doc.items(doc), [], lambda acc, page: listConcat(acc, page_items(page)))) if Doc.kind(doc) == "list" else Error(message=f"GitHub's response is a {Doc.kind(doc)}, not a list of issues")
+        case Error(message=e):
+            return Error(message=f"GitHub's response is not JSON: {e}")
 
 
 def label(doc):
@@ -67,7 +67,7 @@ def issues(text) -> Result[list[Models.RawIssue], str]:
     match issues(response):
         case Success(value=found):
             print(join(mapList(found, lambda i: f"#{i.number} {i.title} [{join(mapList(i.labels, lambda l: l.name), ',')}]"), "; "))
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -77,8 +77,8 @@ def issues(text) -> Result[list[Models.RawIssue], str]:
     match pages(text):
         case Success(value=docs):
             return Success(value=filterList(mapList(docs, raw_issue), lambda issue: not issue.pull_request))
-        case Error(error=e):
-            return Error(error=e)
+        case Error(message=e):
+            return Error(message=e)
 
 
 def open_numbers(text) -> Result[list[int], str]:
@@ -89,7 +89,7 @@ def open_numbers(text) -> Result[list[int], str]:
     match open_numbers('[[{"number": 3, "state": "open"}, {"number": 4, "state": "closed"}], [{"number": 5, "state": "open"}]]'):
         case Success(value=numbers):
             print(numbers)
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -99,5 +99,5 @@ def open_numbers(text) -> Result[list[int], str]:
     match pages(text):
         case Success(value=docs):
             return Success(value=mapList(filterList(docs, lambda d: Doc.text(d, "state") == "open"), lambda d: Doc.number(d, "number")))
-        case Error(error=e):
-            return Error(error=e)
+        case Error(message=e):
+            return Error(message=e)

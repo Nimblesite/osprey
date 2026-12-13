@@ -64,7 +64,7 @@ def json_reply(status, document):
     match encode(document):
         case Success(value=body):
             return reply(status, JSON, body)
-        case Error(error=message):
+        case Error(message=message):
             return failed(500, message)
 
 
@@ -73,7 +73,7 @@ def failed(status, message):
     match jsonQuote(message):
         case Success(value=quoted):
             return reply(status, JSON, f"{{\"error\":{quoted}}}")
-        case Error(error=problem):
+        case Error(message=problem):
             return text_reply(500, f"{message}\n{problem}")
 
 
@@ -96,8 +96,8 @@ def decode(body):
     match jsonDecode(body):
         case Success(value=document):
             return Success(value=document)
-        case Error(error=message):
-            return Error(error=f"request body: {message}")
+        case Error(message=message):
+            return Error(message=f"request body: {message}")
 
 
 def field(document, name):
@@ -150,12 +150,12 @@ def openai_history(messages):
 
 def openai_next(acc, message):
     match acc:
-        case Error(error=reason):
-            return Error(error=reason)
+        case Error(message=reason):
+            return Error(message=reason)
         case Success(value=history):
             match openai_content(message):
-                case Error(error=reason):
-                    return Error(error=reason)
+                case Error(message=reason):
+                    return Error(message=reason)
                 case Success(value=normalized):
                     return Success(value=listConcat(history, [openai_message(normalized)]))
 
@@ -164,8 +164,8 @@ def openai_content(message):
     match field(message, "content"):
         case JsonArray(parts):
             match foldList(parts, Success(value=""), content_part):
-                case Error(error=reason):
-                    return Error(error=reason)
+                case Error(message=reason):
+                    return Error(message=reason)
                 case Success(value=joined):
                     return Success(value=map_field(message, "content", lambda _value: JsonString(joined)))
         case JsonString():
@@ -173,19 +173,19 @@ def openai_content(message):
         case JsonNull():
             return Success(value=message)
         case _:
-            return Error(error="OpenAI content must be text or text parts")
+            return Error(message="OpenAI content must be text or text parts")
 
 
 def content_part(acc, part):
     match acc:
-        case Error(error=reason):
-            return Error(error=reason)
+        case Error(message=reason):
+            return Error(message=reason)
         case Success(value=joined):
             match field(part, "text"):
                 case JsonString(value):
-                    return Success(value=joined + value) if text(part, "type") == "text" else Error(error="OpenAI content supports text parts only")
+                    return Success(value=joined + value) if text(part, "type") == "text" else Error(message="OpenAI content supports text parts only")
                 case _:
-                    return Error(error="OpenAI content part requires text")
+                    return Error(message="OpenAI content part requires text")
 
 
 def openai_message(message):
@@ -267,5 +267,5 @@ def encoded(document):
     match encode(document):
         case Success(value=body):
             return body
-        case Error(error=message):
+        case Error(message=message):
             return f"{{\"error\":{quoted(message)}}}"

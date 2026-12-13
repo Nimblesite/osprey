@@ -38,7 +38,6 @@ impl Checker {
             use_sites: HashMap::new(),
             scheme_obligations: HashMap::new(),
             discards: Vec::new(),
-            result_warnings: Vec::new(),
             pattern_arm: None,
             failure_binders: Vec::new(),
             result_patterns: HashSet::new(),
@@ -106,9 +105,9 @@ impl Checker {
     /// Built-in `Result` constructors `Success { value: T }` / `Error { message: E }`.
     pub(super) fn register_result_ctors(&mut self) {
         self.insert_result_ctor(names::SUCCESS, ("value", "T"));
-        // The payload IS the error type: `Error { error: e }` infers `E`
+        // The payload IS the error type: `Error { message: e }` infers `E`
         // from `e`, whatever its type. Implements [ERR-PAYLOAD].
-        self.insert_result_ctor(names::ERROR, ("error", "E"));
+        self.insert_result_ctor(names::ERROR, ("message", "E"));
         drop(self.union_variants.insert(
             names::RESULT.into(),
             vec![names::SUCCESS.into(), names::ERROR.into()],

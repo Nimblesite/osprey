@@ -221,7 +221,7 @@ resumeWholeResultCase () =
                 calls := calls + 1 
                 answer = match key
                     "ready" => resume (Success(value = 7))
-                    _ => resume (Error(error = "missing"))
+                    _ => resume (Error(message = "missing"))
                 settled := settled + 1 
                 answer
         resultValue "ready" + resultValue "absent" 

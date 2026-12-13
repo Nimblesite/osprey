@@ -10,15 +10,15 @@ const GPU_DECLINED: &str = "@osprey_gpu_declined";
 
 const BACKEND_ABORT_DEFAULT: &str = r#"
 fn selectBackend(work) = {
-    handle GpuBackend { fail fault => Error { error: fault } }
+    handle GpuBackend { fail fault => Error { message: fault } }
     match try { work() } finally { print("cleanup") } {
         Success { value } => Success { value: value }
-        Error { error } => Success { value: "arith:${error.kind}" }
+        Error { message: error } => Success { value: "arith:${error.kind}" }
     }
 }
 fn describe(res) = match res {
     Success { value } => "ok:${value}"
-    Error { error: GpuBackendFault { operation, message } } => "backend:${operation}:${message}"
+    Error { message: GpuBackendFault { operation, message } } => "backend:${operation}:${message}"
 }
 fn main() = {
     let label = "tag"
@@ -27,14 +27,14 @@ fn main() = {
         Success { value: xs } => {
             print(describe(selectBackend(fn() => match gpuMap(xs, hostOnly) {
                 Success { value: ys } => "${gpuGet(ys, 0) ?: -1},${gpuGet(ys, 1) ?: -1}"
-                Error { error } => "kernel:${error.kind}"
+                Error { message: error } => "kernel:${error.kind}"
             })))
             print(describe(selectBackend(fn() => match gpuMap(xs, fn(v) => wrapAdd(v, 1)) {
                 Success { value: ys } => "${gpuGet(ys, 0) ?: -1},${gpuGet(ys, 1) ?: -1}"
-                Error { error } => "kernel:${error.kind}"
+                Error { message: error } => "kernel:${error.kind}"
             })))
         }
-        Error { error: msg } => print("upload:${msg}")
+        Error { message: msg } => print("upload:${msg}")
     }
 }
 "#;
@@ -42,7 +42,7 @@ fn main() = {
 const BACKEND_ABORT_ML: &str = r#"
 selectBackend work =
     handle GpuBackend
-        fail fault => Error(error = fault)
+        fail fault => Error(message = fault)
     res =
         try
             work ()
@@ -78,7 +78,7 @@ fn lane(x) = match x == 0 {
 }
 fn recover(x) = match try intDiv(12, x) {
     Success { value } => value
-    Error { error } => match error.kind {
+    Error { message: error } => match error.kind {
         DivideByZero => 100
         Overflow => 200
         RemainderByZero => 300
@@ -89,13 +89,13 @@ fn runOrder(xs) = {
     let outer = try match toGpu(xs) {
         Success { value: buf } => match gpuMap(buf, lane) {
             Success { value: _ } => "inner-ok"
-            Error { error } => "inner-${error.kind}"
+            Error { message: error } => "inner-${error.kind}"
         }
-        Error { error: msg } => "upload:${msg}"
+        Error { message: msg } => "upload:${msg}"
     }
     match outer {
         Success { value } => "outer-ok:${value}"
-        Error { error } => "outer-err:${error.kind}"
+        Error { message: error } => "outer-err:${error.kind}"
     }
 }
 fn main() = {
@@ -106,11 +106,11 @@ fn main() = {
         Success { value: buf } => match gpuMap(buf, recover) {
             Success { value: out } => match fromGpu(out) {
                 Success { value: vs } => print(join(mapList(vs, toString), ","))
-                Error { error: msg } => print("read:${msg}")
+                Error { message: msg } => print("read:${msg}")
             }
-            Error { error } => print("rec:${error.kind}")
+            Error { message: error } => print("rec:${error.kind}")
         }
-        Error { error: msg } => print("up:${msg}")
+        Error { message: msg } => print("up:${msg}")
     }
 }
 "#;
@@ -278,7 +278,7 @@ fn abort_handler_frame_exit_preserves_arc_and_rejects_ownership_uaf() {
     );
     std::fs::remove_file(path).expect("remove borrow fixture");
 
-    let uaf_src = "fn selectEscaping(work) = {\n    handle GpuBackend { fail fault => Error { error: fault } }\n    let res = try { work() } finally { print(\"cleanup\") }\n    match res {\n        Success { value } => Success { value: value }\n        Error { error } => Success { value: \"arith:${error.kind}\" }\n    }\n}\nfn main() = match selectEscaping(fn() => \"${11},${12}\") {\n    Success { value } => print(\"ok:${value}\")\n    Error { error } => print(error.operation)\n}\n";
+    let uaf_src = "fn selectEscaping(work) = {\n    handle GpuBackend { fail fault => Error { message: fault } }\n    let res = try { work() } finally { print(\"cleanup\") }\n    match res {\n        Success { value } => Success { value: value }\n        Error { message: error } => Success { value: \"arith:${error.kind}\" }\n    }\n}\nfn main() = match selectEscaping(fn() => \"${11},${12}\") {\n    Success { value } => print(\"ok:${value}\")\n    Error { message: error } => print(error.operation)\n}\n";
     let uaf_path = program("uaf_abort", "osp", uaf_src).expect("write uaf fixture");
     let (arc_code, arc_out, arc_err) = run_with_memory(&uaf_path, "host", "arc");
     assert_eq!(arc_code, Some(0), "arc uaf: {arc_err}");

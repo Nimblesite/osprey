@@ -414,7 +414,7 @@ label result =
 Patterns include `_`, literals, bindings, constructor patterns, rows, tuples and
 list patterns such as `[]`, `[one]`, and `[head, ...tail]`. A constructor's
 slots nest as its construction does: `Node (Node l _) Leaf` positionally, and
-`Error(error = Fault f)` by field
+`Error(message = Fault f)` by field
 ([PATTERN-NESTED](0007-PatternMatching.md#nested-patterns--pattern-nested)).
 `A | B => body` is an or-pattern; a nested one in a juxtaposed slot takes parentheses, as in
 `Digit (0 | 1)` ([PATTERN-OR](0007-PatternMatching.md#or-patterns--pattern-or)).
@@ -599,7 +599,7 @@ total (a, b) =
 | `namespace`, `module`, `state`, `signature`, `import` | shared project AST nodes |
 | `extern f (x : T) -> U` | `Stmt::Extern` |
 | `type`, inline unions | `Stmt::Type` and `TypeVariant` |
-| `try e`, `r ?: d` | sealed `Arith` handler, lazy `Error { error: _ }` match |
+| `try e`, `r ?: d` | sealed `Arith` handler, lazy `Error { message: _ }` match |
 | `match` and equational clauses | `Expr::Match` |
 | `if c => a else b`, `else if`, multi-way `if` | Boolean `Expr::Match` |
 | uppercase record head / lowercase update head | `Expr::TypeConstructor` / `Expr::Update` |

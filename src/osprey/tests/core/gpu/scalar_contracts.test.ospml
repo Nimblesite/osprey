@@ -78,7 +78,7 @@ gpuIeeeNaN (infinityBuffer, infinity, nanBuffer) =
                     ])))
 (** gpuOpError turns a refused GPU operation into the failed check that names it. *)
 gpuOpError message = check ("GPU operation", "success", toString message)
-(** [ERR-MODEL-GAPS-GPU] Kernel arithmetic faults return `Error { error: ArithFault { kind } }` on host and device. *)
+(** [ERR-MODEL-GAPS-GPU] Kernel arithmetic faults return `Error { message: ArithFault { kind } }` on host and device. *)
 gpuFaulted (outcome, kind) = match outcome
     Success _ => false
     Error error => error.kind == kind

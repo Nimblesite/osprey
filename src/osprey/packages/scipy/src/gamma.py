@@ -150,7 +150,7 @@ def gamma(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -238,7 +238,7 @@ def lgam_sgn(x: float) -> Signed:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -274,7 +274,7 @@ def gammaln(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -295,7 +295,7 @@ def loggamma(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -381,7 +381,7 @@ def psi(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -435,7 +435,7 @@ def digamma(z: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -459,7 +459,7 @@ def polygamma(n: int, x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -502,7 +502,7 @@ def rgamma(x: float) -> float:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

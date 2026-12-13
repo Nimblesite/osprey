@@ -73,7 +73,7 @@ def verdict_text(verdict):
     match verdict:
         case Success(_accepted):
             return ""
-        case Error(error=message):
+        case Error(message=message):
             return violation(message)
 
 
@@ -107,7 +107,7 @@ def parsed_turn(tools, wire):
     match ToolParser.parse(tools, wire):
         case Success(value=step):
             return step
-        case Error(error=message):
+        case Error(message=message):
             return ToolParser.Step(state=ToolParser.start(tools), text=message, think="", calls=[])
 
 

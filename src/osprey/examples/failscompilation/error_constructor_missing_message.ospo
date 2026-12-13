@@ -2,7 +2,7 @@
 // `Error` requires its `error` field.
 // Implements [PATTERN-RESULT-AUTOWRAP]
 
-type Result = Success { value: Int } | Error { error: String }
+type Result = Success { value: Int } | Error { message: String }
 
 let result = Error { text: "failed" }  // Missing 'error' field
 print(result)

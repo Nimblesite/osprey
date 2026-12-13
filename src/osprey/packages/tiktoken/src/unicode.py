@@ -37,7 +37,7 @@ def map_indexed(xs, read):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -60,7 +60,7 @@ def at(xs, i):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -83,7 +83,7 @@ def at_str(xs, i):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -106,7 +106,7 @@ def at_list(xs, i):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -129,7 +129,7 @@ def max_int(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -152,7 +152,7 @@ def min_int(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -175,7 +175,7 @@ def code_points(s):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -206,7 +206,7 @@ def cp_len(s):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -229,7 +229,7 @@ def text_of(cps):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -267,7 +267,7 @@ def is_letter(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -290,7 +290,7 @@ def is_number(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -313,7 +313,7 @@ def is_space(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -336,7 +336,7 @@ def is_other(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -359,7 +359,7 @@ def class_of(cp):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -389,7 +389,7 @@ def utf8_of_cp(cp, acc):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -427,7 +427,7 @@ def utf8_range(cps, start, stop):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -450,7 +450,7 @@ def utf8_text(s):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -473,7 +473,7 @@ def ints_text(values):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -503,7 +503,7 @@ def decode_utf8(octets, errors):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -512,7 +512,7 @@ def decode_utf8(octets, errors):
     ```
     """
     if errors != "replace" and errors != "ignore" and errors != "strict":
-        return Error(error=f"unknown error handler name '{errors}'")
+        return Error(message=f"unknown error handler name '{errors}'")
     else:
         return decode_chunks(octets, 0, "", errors)
 
@@ -524,8 +524,8 @@ def decode_chunks(octets, i, acc, errors):
         match decode_one(octets, i, errors):
             case Success(value=value):
                 return decode_chunks(octets, value.next, acc + value.text, errors)
-            case Error(error=message):
-                return Error(error=message)
+            case Error(message=message):
+                return Error(message=message)
 
 
 def decode_one(octets, i, errors):
@@ -547,7 +547,7 @@ def decode_one(octets, i, errors):
 def ascii_chunk(b, i):
     """A one-byte code point; U+0000 is unrepresentable and errors."""
     if b == 0:
-        return Error(error="cannot decode U+0000: an Osprey string cannot hold NUL")
+        return Error(message="cannot decode U+0000: an Osprey string cannot hold NUL")
     else:
         return Success(value=Chunk(text=unwrap_or(fromCodePoint(b), "?"), next=i + 1))
 
@@ -628,7 +628,7 @@ def malformed(octets, start, at_byte, errors):
     elif errors == "ignore":
         return Success(value=Chunk(text="", next=end))
     else:
-        return Error(error=f"'utf-8' codec can't decode byte sequence at {start}")
+        return Error(message=f"'utf-8' codec can't decode byte sequence at {start}")
 
 
 def cmp_text(a, b):
@@ -645,7 +645,7 @@ def cmp_text(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

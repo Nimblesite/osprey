@@ -355,7 +355,7 @@ fn try_precedence_finally_and_attempt_diagnostics() {
     assert_eq!(strip_pos(&ml_tf), (true, true));
     for (flavor, src) in [
         (Flavor::Default, "fn f(a) = try { a + 1 } finally { print(\"c\") } ?: 0\n"),
-        (Flavor::Default, "fn f(a) = match try { a + 1 } finally { print(\"c\") } { Success { value } => value  Error { error: _ } => 0 }\n"),
+        (Flavor::Default, "fn f(a) = match try { a + 1 } finally { print(\"c\") } { Success { value } => value  Error { message: _ } => 0 }\n"),
         (Flavor::Default, "fn f(a) = {\n  let r = try { a + 1 }\n  let y = 2\n  r\n}\n"),
         (Flavor::Ml, "f a =\n  r = try a + 1\n  finally = 2\n  r\n"),
     ] {

@@ -24,7 +24,7 @@ def main():
     match Discovery.named(devices, "Family room TV"):
         case Success(value=tv):
             return Wire.Native(lambda: print(unwrap_or(Cast.cast(tv, "/Users/me/Music/song.mp3", print), "failed")))
-        case Error(error=message):
+        case Error(message=message):
             return print(message)
 ```
 
@@ -91,7 +91,7 @@ All I/O is a `Wire` effect. `Wire.Native(work)` answers it with real TLS, routin
 
 - **No peer verification.** Cast devices present self-signed certificates, so the session accepts any certificate, as the reference did with `CERT_NONE` [FFI-TLS-UNVERIFIED].
 - **Discovery returns host names.** The reference resolved each host to an IP with `gethostbyname`. The port keeps the `.local` name and lets the TLS dial resolve it. `Discovery.browse` consumes a caller-supplied `dns-sd` transcript.
-- **Errors are values.** `sys.exit("ERROR ...")` becomes `Error(error="ERROR ...")`. Connection loss is a `Error` naming the reason.
+- **Errors are values.** `sys.exit("ERROR ...")` becomes `Error(message="ERROR ...")`. Connection loss is a `Error` naming the reason.
 - **Media controls extend the reference CLI.** Media-command payloads follow the CAST v2 media namespace; volume uses receiver SET_VOLUME. `src/osprey/packages/chromecast/oracle/chromecast.cpython` checks their payloads with `json.dumps`.
 - **No pickers.** The macOS `osascript` file and device pickers are UI. They belong in the application above this package.
 - **audio/mpeg only.** Like the reference, every LOAD and the file server use `audio/mpeg`.

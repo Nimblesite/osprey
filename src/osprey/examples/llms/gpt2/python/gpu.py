@@ -15,8 +15,8 @@ def then(result, next):
     match result:
         case Success(value=value):
             return next(value)
-        case Error(error=message):
-            return Error(error=toString(message))
+        case Error(message=message):
+            return Error(message=toString(message))
 
 
 def answered(result):
@@ -29,7 +29,7 @@ class _gpu_backend:
     """Turn a typed backend abort into the Tensor arm's `Error` message."""
 
     def fail(fault):
-        return Error(error=f"{fault.operation}: {fault.message}")
+        return Error(message=f"{fault.operation}: {fault.message}")
 
 
 @static_handler(Tensor[GpuBuffer[float32]])

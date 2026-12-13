@@ -12,6 +12,6 @@ def execute(name, body):
     match Check.strictly(body):
         case Success():
             return
-        case Error(error=message):
+        case Error(message=message):
             print(name + " failed: " + message)
             return test(name, lambda: checkAll("arithmetic fault", [False]))

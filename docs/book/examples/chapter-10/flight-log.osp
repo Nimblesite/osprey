@@ -8,9 +8,9 @@ effect Store {
 fn decodeTitle(raw) = {
     let title = trim(raw)
     if title == "" {
-        Error { error: "title is empty" }
+        Error { message: "title is empty" }
     } else if contains(title, "\n") || contains(title, "\r") {
-        Error { error: "title must be one line" }
+        Error { message: "title must be one line" }
     } else {
         Success { value: Entry { title: title } }
     }
@@ -20,12 +20,12 @@ fn summary(entry) = "Flight Log: ${entry.title}"
 
 fn load() = match perform Store.read() {
     Success { value } => decodeTitle(value)
-    Error { error } => Error { error: error }
+    Error { message: error } => Error { message: error }
 }
 
 fn preview() = match load() {
     Success { value } => summary(value)
-    Error { error } => "Cannot load: ${error}"
+    Error { message: error } => "Cannot load: ${error}"
 }
 
 let flightLogTitle = "Build a small Osprey CLI"
@@ -33,7 +33,7 @@ let flightLogTitle = "Build a small Osprey CLI"
 fn saveAndLoad() =
     match perform Store.write(flightLogTitle) {
         Success { value } => "Saved ${value} bytes; ${preview()}"
-        Error { error } => "Cannot save: ${error}"
+        Error { message: error } => "Cannot save: ${error}"
     }
 
 fn fixture(raw) = handler Store {
@@ -41,7 +41,7 @@ fn fixture(raw) = handler Store {
     write text => if text == flightLogTitle {
         Success { value: byteLength(text) }
     } else {
-        Error { error: "unexpected title" }
+        Error { message: "unexpected title" }
     }
 }
 
@@ -49,11 +49,11 @@ fn fixtureExamples() = {
     let ready = fixture(flightLogTitle)
     let invalid = fixture("  \n  ")
     let unreadable = handler Store {
-        read => Error { error: "permission denied" }
+        read => Error { message: "permission denied" }
     }
     let unwritable = handler Store {
-        read => Error { error: "read must not follow failed save" }
-        write _text => Error { error: "disk full" }
+        read => Error { message: "read must not follow failed save" }
+        write _text => Error { message: "disk full" }
     }
     let loaded = ready(preview)
     let rejected = invalid(preview)

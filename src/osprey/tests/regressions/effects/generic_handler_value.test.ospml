@@ -9,7 +9,7 @@ effect Fault
     control halt : string => int
 
 halting = handler Fault
-    halt fault => Error(error = fault)
+    halt fault => Error(message = fault)
 
 checked work = halting (\() => Success(value = work ()))
 

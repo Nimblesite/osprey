@@ -739,7 +739,7 @@ def takesResultApart : List ResultArm → Bool
 
 /-- At an inspected `Result<T, E>` position (for any ordinary type `E`, no
     `error type` keyword), a `catchAll` reachable by `Error` is rejected.
-    Only a whole, unguarded `Error { error }` / `Error { error: _ }` arm
+    Only a whole, unguarded `Error { message: error }` / `Error { message: _ }` arm
     (`guarded = false ∧ partialPayload = false`) discharges `Error`
     reachability; a guarded or partial-payload `Error` arm does not. -/
 def checkResultArms : List ResultArm → Bool → Bool

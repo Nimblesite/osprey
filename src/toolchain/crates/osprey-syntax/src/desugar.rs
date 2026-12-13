@@ -33,7 +33,11 @@ pub(crate) fn is_result_ctor(name: &str) -> bool {
 pub(crate) fn ctor_pattern(name: String, binders: Vec<String>) -> Pattern {
     if is_result_ctor(&name) {
         if binders.as_slice() == ["_"] {
-            let field = if name == RESULT_OK { "value" } else { "error" };
+            let field = if name == RESULT_OK {
+                "value"
+            } else {
+                "message"
+            };
             return Pattern::Constructor {
                 name,
                 fields: vec![field.to_string()],
@@ -126,7 +130,7 @@ pub(crate) fn result_default(scrutinee: Expr, fallback: Expr) -> Expr {
             MatchArm {
                 pattern: Pattern::Constructor {
                     name: RESULT_ERR.to_string(),
-                    fields: vec!["error".to_string()],
+                    fields: vec!["message".to_string()],
                     sub_patterns: vec![Pattern::Wildcard],
                 },
                 body: fallback,
@@ -194,7 +198,7 @@ fn try_arm(operation: &str) -> HandlerArm {
     HandlerArm {
         operation: operation.to_owned(),
         params: vec![fault.to_owned()],
-        body: result_variant(RESULT_ERR, "error", fault),
+        body: result_variant(RESULT_ERR, "message", fault),
         position: None,
     }
 }

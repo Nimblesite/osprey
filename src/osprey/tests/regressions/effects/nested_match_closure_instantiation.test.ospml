@@ -21,7 +21,7 @@ type Focus =
 
 find<T> : (List<T>, (T) -> bool) -> Result<T, string>
 find (xs, p) = match xs
-    [] => Error(error = "missing")
+    [] => Error(message = "missing")
     [head, ...tail] => match p head
         true => Success(value = head)
         false => find (tail, p)
@@ -29,10 +29,10 @@ find (xs, p) = match xs
 detail () =
     focus = perform Signal<Focus>.read ()
     match perform Signal<Result<Section, string>>.read ()
-        Error _ => Error(error = "no section")
+        Error _ => Error(message = "no section")
         Success section => match find (section.records, \record => record.evidenceId == focus.picked)
             Success record => Success(value = record)
-            Error _ => Error(error = "not found")
+            Error _ => Error(message = "not found")
 
 runCase () =
     handle static Signal<Focus>

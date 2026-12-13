@@ -62,5 +62,5 @@ fn main(daemon: DaemonToken) = match Channel(3) {
         send(ch, 1)
         print("twice total=${twice(daemon, ch, "Z")}")
     }
-    Error { error } => print(error)
+    Error { message: error } => print(error)
 }

@@ -13,7 +13,7 @@ module Gpu {
     /// A GPU result with the runtime's failure reason as text.
     fn answered(result) = match result {
         Success { value } => Success { value: value }
-        Error { error: message } => Error { error: toString(message) }
+        Error { message: message } => Error { message: toString(message) }
     }
 
     /// GPU buffers, and `device` reports which backend executes them. Kernels
@@ -34,30 +34,30 @@ module Gpu {
     export fn onGpu(work) = {
         handle static Tensor<GpuBuffer<float32>> {
             build n f => {
-                handle GpuBackend { fail fault => Error { error: "${fault.operation}: ${fault.message}" } }
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
                 match gpuIota(n) {
                     Success { value } => answered(gpuMap(value, f))
-                    Error { error: message } => Error { error: toString(message) }
+                    Error { message: message } => Error { message: toString(message) }
                 }
             }
             get b i => gpuGet(b, i) ?: toFloat32(0.0)
             length b => gpuLength(b)
             zipWith a b f => {
-                handle GpuBackend { fail fault => Error { error: "${fault.operation}: ${fault.message}" } }
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
                 answered(gpuZipWith(a, b, f))
             }
             reduce b seed f => {
-                handle GpuBackend { fail fault => Error { error: "${fault.operation}: ${fault.message}" } }
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
                 answered(gpuFold(b, seed, f))
             }
             indexOf b x => {
-                handle GpuBackend { fail fault => Error { error: "${fault.operation}: ${fault.message}" } }
+                handle GpuBackend { fail fault => Error { message: "${fault.operation}: ${fault.message}" } }
                 match gpuIota(gpuLength(b)) {
                     Success { value } => match gpuMap(value, fn(i) => hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, gpuLength(b))) {
                         Success { value } => answered(gpuFold(value, gpuLength(b), minI))
-                        Error { error: message } => Error { error: toString(message) }
+                        Error { message: message } => Error { message: toString(message) }
                     }
-                    Error { error: message } => Error { error: toString(message) }
+                    Error { message: message } => Error { message: toString(message) }
                 }
             }
             matMul a b rows inner cols => answered(gpuMatMul(a, b, rows, inner, cols))

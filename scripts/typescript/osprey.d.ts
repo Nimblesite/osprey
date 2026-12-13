@@ -72,11 +72,11 @@ interface Error {
 /** An expected failure is a value: `success` with its value, or `failure` with its error payload. */
 type Result<T, E = string> =
   | { readonly kind: "success"; readonly value: T }
-  | { readonly kind: "error"; readonly error: E };
+  | { readonly kind: "error"; readonly message: E };
 /** Construct the `success` variant of a `Result`. */
 declare function Success<T>(value: T): { readonly kind: "success"; readonly value: T };
 /** Construct the `failure` variant of a `Result`. */
-declare function Error<E = string>(error: E): { readonly kind: "error"; readonly error: E };
+declare function Error<E = string>(error: E): { readonly kind: "error"; readonly message: E };
 
 /** An optional value: `some` with its value, or `none`. */
 type Option<T> =
@@ -137,7 +137,7 @@ declare const console: { log(value: unknown): void };
 // ---- Prelude functions ----------------------------------------------------
 
 /** Continue with `next` on success; pass a failure through unchanged. */
-declare function andThen<T, R, E = string>(result: Result<T, E>, next: (value: T) => R): R | { readonly kind: "error"; readonly error: E };
+declare function andThen<T, R, E = string>(result: Result<T, E>, next: (value: T) => R): R | { readonly kind: "error"; readonly message: E };
 
 /** Return the success value or `fallback` on failure. */
 declare function orDefault<T, E = string>(result: Result<T, E>, fallback: T): T;

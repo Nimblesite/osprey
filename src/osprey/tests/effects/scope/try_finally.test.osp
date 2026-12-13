@@ -38,7 +38,7 @@ fn formatKind(kind) = match kind {
 
 fn formatResult(res: Result<string, ArithFault>) = match res {
     Success { value } => "ok:${value}"
-    Error { error } => "err:${formatKind(error.kind)}"
+    Error { message: error } => "err:${formatKind(error.kind)}"
 }
 
 fn recording(work) = {
@@ -106,7 +106,7 @@ test("nested try finally closes inner before outer on return, Arith fault, and a
         let _ = withConnection("inner", fn(i) => {
             perform Log.note("in:${i.name}")
             "${intDiv(1, zero)}"
-        })
+        }) ?: ""
         "${o.name}:${intDiv(1, zero)}"
     })))
     let aborted = recording(fn() => {
@@ -116,7 +116,7 @@ test("nested try finally closes inner before outer on return, Arith fault, and a
         formatResult(withConnection("outer", fn(o) => {
             let _ = withConnection("inner", fn(i) => {
                 perform Bail.stop("${o.name}->${i.name}")
-            })
+            }) ?: ""
             "unreachable"
         }))
     })

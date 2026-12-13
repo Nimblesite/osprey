@@ -247,18 +247,18 @@ fn run_argv_language_surface_captures_streams_and_status() {
                  print(\"out=${{toString(contains(runStdout(value), \"osprey\"))}} err=${{toString(length(runStderr(value)) == 0)}}\")\n\
                  match runFree(value) {{\n\
                      Success {{ value: freed }} => print(\"freed=${{toString(freed)}}\")\n\
-                     Error {{ error: message }} => print(\"free-err=${{message}}\")\n\
+                     Error {{ message: message }} => print(\"free-err=${{message}}\")\n\
                  }}\n\
              }}\n\
-             Error {{ error: message }} => print(\"run-err=${{message}}\")\n\
+             Error {{ message: message }} => print(\"run-err=${{message}}\")\n\
          }}\n\
          match runArgv(\"osprey_missing_binary_99999\", [], \"\") {{\n\
              Success {{ value }} => print(\"unexpected=${{toString(value)}}\")\n\
-             Error {{ error: message }} => print(\"missing=${{toString(contains(message, \"runArgv\"))}}\")\n\
+             Error {{ message: message }} => print(\"missing=${{toString(contains(message, \"runArgv\"))}}\")\n\
          }}\n\
          match runFree(999) {{\n\
              Success {{ value }} => print(\"unexpected-free=${{toString(value)}}\")\n\
-             Error {{ error: message }} => print(\"bad-free=${{toString(contains(message, \"runFree\"))}}\")\n\
+             Error {{ message: message }} => print(\"bad-free=${{toString(contains(message, \"runFree\"))}}\")\n\
          }}\n"
     );
     let o = run_source("run_argv_runtime", &source, &["--run"]);

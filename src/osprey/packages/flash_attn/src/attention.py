@@ -94,7 +94,7 @@ def flash_attn_func(q, k, v, shapes, softmax_scale, causal, window_left, window_
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -113,8 +113,8 @@ def append_seq(acc, q, k, v, cu_q, cu_k, hq, hk, hd, scale, causal, wl, wr, alib
     """One varlen sequence's flash_attn_func result appended to the running total,
     or the first error: a run the cumulative lengths name outside the inputs."""
     match acc:
-        case Error(error=m):
-            return Error(error=m)
+        case Error(message=m):
+            return Error(message=m)
         case Success(value=total):
             sq = unwrap_or(listGet(cu_q, b + 1), 0) - unwrap_or(listGet(cu_q, b), 0)
             sk = unwrap_or(listGet(cu_k, b + 1), 0) - unwrap_or(listGet(cu_k, b), 0)
@@ -127,16 +127,16 @@ def append_seq(acc, q, k, v, cu_q, cu_k, hq, hk, hd, scale, causal, wl, wr, alib
 def with_slices(total, qs, ks, vs, shapes, scale, causal, wl, wr, alibi, ret):
     """flash_attn_func over three sliced inputs appended to `total`, or the first slice's error."""
     match qs:
-        case Error(error=m):
-            return Error(error=m)
+        case Error(message=m):
+            return Error(message=m)
         case Success(value=q):
             match ks:
-                case Error(error=m):
-                    return Error(error=m)
+                case Error(message=m):
+                    return Error(message=m)
                 case Success(value=k):
                     match vs:
-                        case Error(error=m):
-                            return Error(error=m)
+                        case Error(message=m):
+                            return Error(message=m)
                         case Success(value=v):
                             r = flash_attn_func(q, k, v, shapes, scale, causal, wl, wr, alibi, ret)
                             return Success(value=FlashResult(out=listConcat(total.out, r.out), lse=listConcat(total.lse, r.lse), probs=listConcat(total.probs, r.probs)))
@@ -157,7 +157,7 @@ def flash_attn_varlen_func(q, k, v, cu_seqlens_q, cu_seqlens_k, _max_seqlen_q, _
         match result:
             case Success(value=r):
                 return f"[{toString(r.out)}] [{toString(r.lse)}]"
-            case Error(error=m):
+            case Error(message=m):
                 return m
 
     def show():
@@ -169,7 +169,7 @@ def flash_attn_varlen_func(q, k, v, cu_seqlens_q, cu_seqlens_k, _max_seqlen_q, _
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

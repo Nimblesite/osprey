@@ -310,7 +310,7 @@ fn closure_captures_map_list_object_and_interpolation_free_vars() {
                let o = { x: b, y: a }\n\
                let xs = [a, b]\n\
                let shown = \"${a} ${b} ${listLength(xs)}\"\n\
-               match a + b { Success { value } => value Error { error: message } => a }\n\
+               match a + b { Success { value } => value Error { message: message } => a }\n\
              }\n\
              fn main() -> Unit = {\n\
                let g = make(1, 2)\n\
@@ -525,7 +525,7 @@ fn result_match_success_and_error_arms() {
                let found = listGet(xs, 0)\n\
                match found {\n\
                  Success { value } => print(\"v=${value}\")\n\
-                 Error { error: message } => print(\"e=${message}\")\n\
+                 Error { message: message } => print(\"e=${message}\")\n\
                }\n\
              }\n",
         &["icmp eq i8"],

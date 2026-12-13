@@ -464,7 +464,7 @@ fn variant_pattern(name: String, fields: Vec<(String, String)>) -> Pattern {
         if name == "Error" {
             return Pattern::Constructor {
                 name,
-                fields: vec!["error".to_owned()],
+                fields: vec!["message".to_owned()],
                 sub_patterns: vec![Pattern::Wildcard],
             };
         }

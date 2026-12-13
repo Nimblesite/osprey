@@ -67,5 +67,5 @@ def main():
             written = generated(handle)
             freed = runFree(handle)
             print(f"models: {written} {freed}")
-        case Error(error=e):
+        case Error(message=e):
             print(f"models: typediagram did not run: {e}")

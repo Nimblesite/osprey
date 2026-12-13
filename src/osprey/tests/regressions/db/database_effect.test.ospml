@@ -67,7 +67,7 @@ openReal path =
     opened = withCell (\cell => sqlite3_open path cell)
     match opened.rc
         0 => Success(value = opened.value)
-        _ => Error(error = "open failed")
+        _ => Error(message = "open failed")
 
 execReal (db, sql) =
     nullptr = osprey_ffi_null ()

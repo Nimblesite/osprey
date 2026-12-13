@@ -227,7 +227,7 @@ class Account:
 def withdraw(account, amount):
     perform(Log.write(f"{account.owner} withdraws {amount}"))
     if amount > account.balance:
-        return Error(error=f"{account.owner} has only {account.balance}")
+        return Error(message=f"{account.owner} has only {account.balance}")
     else:
         return Success(value=update(account, balance=account.balance - amount))
 
@@ -236,7 +236,7 @@ def report(result):
     match result:
         case Success(value=value):
             return f"{value.owner} now has {value.balance}"
-        case Error(error=message):
+        case Error(message=message):
             return f"declined: {message}"
 
 

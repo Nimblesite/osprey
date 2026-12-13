@@ -45,7 +45,7 @@ def model_request(model, messages, model_settings, model_request_parameters) -> 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -80,7 +80,7 @@ def events_of(response) -> list[M.ModelResponseStreamEvent]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -114,7 +114,7 @@ def model_request_stream(model, messages, model_settings, model_request_paramete
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -144,7 +144,7 @@ def get(stream) -> M.ModelResponse:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

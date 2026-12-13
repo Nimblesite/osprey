@@ -18,7 +18,7 @@ export function asset(config: Config, res: Response, name: string, type: string)
     case "success":
       return res.type(type).send(text.value);
     case "error":
-      return failed(res, text.error);
+      return failed(res, text.message);
   }
 }
 
@@ -33,7 +33,7 @@ function checked(config: Config, res, path, work) {
     case "success":
       return work(safe.value);
     case "error":
-      return problem(res, 400, safe.error);
+      return problem(res, 400, safe.message);
   }
 }
 
@@ -53,7 +53,7 @@ function saving(res, path, outcome) {
     case "success":
       return res.json(savedJson(path, outcome.value));
     case "error":
-      return failed(res, outcome.error);
+      return failed(res, outcome.message);
   }
 }
 
@@ -94,6 +94,6 @@ function sent(res: Response, text) {
     case "success":
       return res.type(TEXT).send(text.value);
     case "error":
-      return failed(res, text.error);
+      return failed(res, text.message);
   }
 }

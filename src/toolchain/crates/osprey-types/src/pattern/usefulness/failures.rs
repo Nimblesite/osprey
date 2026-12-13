@@ -292,7 +292,7 @@ mod tests {
     #[test]
     fn wildcards_may_cover_only_values_left_by_explicit_failure_arms() {
         let error = crate::ty::names::ERROR;
-        let field = "error";
+        let field = "message";
         let prefix = "type LoadError = NotFound | Corrupt\n";
         for arms in [
             "Success { value } => value\n_ => 0".to_string(),

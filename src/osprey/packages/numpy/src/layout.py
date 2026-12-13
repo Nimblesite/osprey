@@ -37,7 +37,7 @@ def map_indexed(xs, read):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -62,7 +62,7 @@ def flat_size(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -86,7 +86,7 @@ def second_dim(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -110,7 +110,7 @@ def diag_extent(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -137,7 +137,7 @@ def strides_of(shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -163,7 +163,7 @@ def offset_of(i, shape, strides):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -188,7 +188,7 @@ def coords_of(i, shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -212,7 +212,7 @@ def ravel_index(coords, shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -255,7 +255,7 @@ def broadcast_two(a, b):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -280,7 +280,7 @@ def compatible(a, b):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -335,7 +335,7 @@ def broadcast_shapes(shapes):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -361,7 +361,7 @@ def broadcast_strides(shape, out_shape):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -389,7 +389,7 @@ def normalize_axis(axis, span, prefix):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -415,7 +415,7 @@ def axis_of(a, axis):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -443,7 +443,7 @@ def contains(xs, x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -473,7 +473,7 @@ def normalize_axes(axes, ndim):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -500,7 +500,7 @@ def drop_at(xs, i):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -524,7 +524,7 @@ def insert_at(xs, i, x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -548,7 +548,7 @@ def set_at(xs, i, x):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -572,7 +572,7 @@ def permuted(shape, axes):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -596,7 +596,7 @@ def swap_perm(ndim, a, b):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -633,7 +633,7 @@ def moveaxis_perm(ndim, sources, dests):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -686,7 +686,7 @@ def resolve_reshape(size, requested):
     match attempt(lambda: print(Errors.checked(work))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

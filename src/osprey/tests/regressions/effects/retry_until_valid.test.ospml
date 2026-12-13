@@ -455,8 +455,8 @@ retryPayloadChannelMatrixCase () =
             checked n =>
                 checkedTrail := channelTag (checkedTrail, "", n)
                 match n
-                    1 => resume (Error(error = "cold"))
-                    2 => resume (Error(error = "warm"))
+                    1 => resume (Error(message = "cold"))
+                    2 => resume (Error(message = "warm"))
                     _ => resume (Success(value = 4200))
         takeChecked 1
 

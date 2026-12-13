@@ -79,7 +79,7 @@ def kv_head(shapes, h):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -108,7 +108,7 @@ def q_index(shapes, b, i, h, d):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -132,7 +132,7 @@ def kv_index(shapes, b, j, h, d):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -157,7 +157,7 @@ def v_at(v, shapes, b, j, h, d):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -183,7 +183,7 @@ def dot(q, k, shapes, b, i, h, j):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -216,7 +216,7 @@ def mask_bounds(shapes, causal, window_left, window_right, i):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -244,7 +244,7 @@ def alibi_bias(alibi_slopes, shapes, h, i, j):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -274,7 +274,7 @@ def dim4(_shape_a, shape_b, shape_c, shape_d, s):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -305,7 +305,7 @@ def slice_flat(xs, start, n):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -315,4 +315,4 @@ def slice_flat(xs, start, n):
     outside = start < 0 or n < 0 or start + n > len(xs)
     # Every index is inside `xs` when `outside` is false, so the fallback is never read.
     inside = lambda: Success(value=toList(map(range(n), lambda i: unwrap_or(listGet(xs, start + i), 0.0))))
-    return Error(error=f"slice_flat: elements [{start}, {start + n}) are outside a list of {len(xs)}") if outside else inside()
+    return Error(message=f"slice_flat: elements [{start}, {start + n}) are outside a list of {len(xs)}") if outside else inside()

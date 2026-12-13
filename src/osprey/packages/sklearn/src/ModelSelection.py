@@ -39,7 +39,7 @@ def train_test_split(permutation, test_size):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -84,7 +84,7 @@ def kfold_splits(n_samples, n_splits):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -168,7 +168,7 @@ def stratified_kfold_splits(y, n_splits):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

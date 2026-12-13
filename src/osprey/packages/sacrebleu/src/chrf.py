@@ -228,7 +228,7 @@ def score_sentence(chrf, hypothesis, references):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -255,7 +255,7 @@ def score_corpus(chrf, hypotheses, references):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -286,7 +286,7 @@ def sentence_chrf(hypothesis, references, char_order, word_order, beta, remove_w
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -311,7 +311,7 @@ def corpus_chrf(hypotheses, references, char_order, word_order, beta, remove_whi
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

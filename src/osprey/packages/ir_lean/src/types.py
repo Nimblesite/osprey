@@ -35,13 +35,13 @@ def collect(items, convert, i, acc):
         match andThen(Types.collect(["a", "b"], lambda s: Success(value=s + "!"), 0, []), lambda texts: Success(value=join(texts, " "))):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -72,18 +72,18 @@ def ty(attr) -> Result[str, str]:
         match Types.ty(Ir.LLVMStructType(struct_name="", elements=[Ir.IntegerType(width=64), Ir.LLVMPointerType()])):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
         match Types.ty(Ir.UnregisteredAttr(text="f32")):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -101,9 +101,9 @@ def ty(attr) -> Result[str, str]:
         case Ir.LLVMArrayType(size=size, elt=elt):
             return andThen(ty(elt), lambda inner: Success(value=f"(.array {size} {inner})"))
         case Ir.UnregisteredAttr(text=text):
-            return Success(value=".f64") if text == "f64" else Error(error=f"type {text} is outside the subset")
+            return Success(value=".f64") if text == "f64" else Error(message=f"type {text} is outside the subset")
         case _:
-            return Error(error="an attribute that is not a first-class type")
+            return Error(message="an attribute that is not a first-class type")
 
 
 def numbered(table, name, kind):
@@ -112,7 +112,7 @@ def numbered(table, name, kind):
         case Success(value=number):
             return Success(value=toString(number))
         case Error:
-            return Error(error=f"{kind} {name} is not defined in this function")
+            return Error(message=f"{kind} {name} is not defined in this function")
 
 
 def reg(scope, name) -> Result[str, str]:
@@ -127,18 +127,18 @@ def reg(scope, name) -> Result[str, str]:
         match Types.reg(scope, "%b"):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
         match Types.reg(scope, "%z"):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -161,13 +161,13 @@ def regs(scope, names) -> Result[str, str]:
         match Types.regs(scope, ["%0", "%a"]):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -189,18 +189,18 @@ def block(scope, name) -> Result[str, str]:
         match Types.block(scope, "^bb1"):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
         match Types.block(scope, "^bb9"):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

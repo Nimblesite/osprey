@@ -99,19 +99,19 @@ fn summary(lesson) =
 fn parseEstimate(text) = match parseInt(text) {
     Success { value } => match value >= 1 && value <= 60 {
         true => Success { value: value }
-        false => Error { error: "estimate must be 1 to 60 minutes" }
+        false => Error { message: "estimate must be 1 to 60 minutes" }
     }
-    Error { error } => Error { error: error }
+    Error { message: error } => Error { message: error }
 }
 
 fn accepts(text, expected) = match parseEstimate(text) {
     Success { value } => value == expected
-    Error { error: _ } => false
+    Error { message: _ } => false
 }
 
 fn rejects(text, expected) = match parseEstimate(text) {
     Success => false
-    Error { error } => error == expected
+    Error { message: error } => error == expected
 }
 
 test("each status has its own label", fn() => {
@@ -252,7 +252,7 @@ The message gives a file and the incompatible types; it does not provide a line 
 
 ### Compiler-feedback exercise
 
-Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Error { error }` arm, display the error. First predict what `"25"` prints, then try `"soon"`.
+Repair a copy so it matches the result. In the `Success { value }` arm, call `fitsSession(value)` and display its boolean result. In the `Error { message: error }` arm, display the error. First predict what `"25"` prints, then try `"soon"`.
 
 The answers are `true` and `parseInt: invalid integer`, respectively. The repair chooses behavior for both outcomes; changing an annotation would not extract the integer. Keep the stored rejection fixture unchanged: it records a program the compiler must continue to reject.
 

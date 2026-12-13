@@ -178,14 +178,16 @@ fn long_recursive_spines_keep_their_precise_provenance() {
 
 fn nested_try(depth: usize, inner: &str) -> String {
     (0..depth).fold(inner.to_owned(), |acc, _| {
-        format!("(match try ({acc}) {{ Success {{ value }} => value  Error {{ error: _ }} => 0 }})")
+        format!(
+            "(match try ({acc}) {{ Success {{ value }} => value  Error {{ message: _ }} => 0 }})"
+        )
     })
 }
 
 fn nested_try_let(depth: usize, inner: &str) -> String {
     (0..depth).fold(inner.to_owned(), |acc, _| {
         format!(
-            "match try {{\nlet r = {acc}\nr\n}} {{ Success {{ value }} => value  Error {{ error: _ }} => 0 }}"
+            "match try {{\nlet r = {acc}\nr\n}} {{ Success {{ value }} => value  Error {{ message: _ }} => 0 }}"
         )
     })
 }
@@ -244,7 +246,7 @@ fn return_clause_callback_and_block_assignment_keep_exact_provenance() {
                 let received = recv(channel)\n\
                 received()\n\
             }\n\
-            Error { error: _ } => 0\n\
+            Error { message: _ } => 0\n\
         }\n";
     crate::effect_rows_tests::assert_rejected_with(nested_send, &["Alarm.ring"]);
 }
@@ -348,7 +350,7 @@ fn c_callbacks_and_spawn_reject_control_across_aliases_forwards_and_builtins_wit
          fn main() = {{\n\
              let _ = forward(fn(x) => wrapAdd(x, 1))\n\
              let _ = c_run(handled)\n\
-             let _ = spawnProcess(\"echo hi\", fn(_p, _k, _d) => print(\"ok\"))\n\
+             let spawned = spawnProcess(\"echo hi\", fn(_p, _k, _d) => print(\"ok\"))\n\
              0\n\
          }}\n"
     );

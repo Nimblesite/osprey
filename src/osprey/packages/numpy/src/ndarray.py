@@ -54,7 +54,7 @@ def scalar(value):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -78,7 +78,7 @@ def empty():
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -103,7 +103,7 @@ def array(values, shape):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -128,7 +128,7 @@ def array1(values):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -164,7 +164,7 @@ def array2(rows):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -191,7 +191,7 @@ def array3(blocks):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -227,7 +227,7 @@ def full(shape, value):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -250,7 +250,7 @@ def zeros(shape):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -273,7 +273,7 @@ def ones(shape):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -297,7 +297,7 @@ def full_like(a, value):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -321,7 +321,7 @@ def zeros_like(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -345,7 +345,7 @@ def ones_like(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -374,7 +374,7 @@ def arange(start, stop, step):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -399,7 +399,7 @@ def linspace(start, stop, num):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -428,7 +428,7 @@ def eye(n):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -451,7 +451,7 @@ def eye_m(n, m):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -475,7 +475,7 @@ def identity(n):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -500,7 +500,7 @@ def diag(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -531,7 +531,7 @@ def tri(n):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -555,7 +555,7 @@ def tri_k(n, m, k):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -583,7 +583,7 @@ def tolist(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -607,7 +607,7 @@ def flatten(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -631,7 +631,7 @@ def size(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -655,7 +655,7 @@ def ndim(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -681,7 +681,7 @@ def reshape(a, shape):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -706,7 +706,7 @@ def ravel(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -741,7 +741,7 @@ def transpose(a, axes):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -765,7 +765,7 @@ def transpose_all(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -795,7 +795,7 @@ def swapaxes(a, axis1, axis2):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -821,7 +821,7 @@ def moveaxis(a, source, dest):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -845,7 +845,7 @@ def expand_dims(a, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -870,7 +870,7 @@ def squeeze(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -894,7 +894,7 @@ def squeeze_axis(a, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -919,7 +919,7 @@ def broadcast_shapes(shapes):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -943,7 +943,7 @@ def broadcast_to(a, shape):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1000,7 +1000,7 @@ def concatenate(arrays, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1061,7 +1061,7 @@ def stack(arrays, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1101,7 +1101,7 @@ def take(a, indices, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1174,7 +1174,7 @@ def flip(a, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1198,7 +1198,7 @@ def flip_all(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1228,7 +1228,7 @@ def roll(a, shift, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1252,7 +1252,7 @@ def repeat(a, repeats, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1285,7 +1285,7 @@ def tile(a, reps):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1406,7 +1406,7 @@ def add(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1430,7 +1430,7 @@ def subtract(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1454,7 +1454,7 @@ def multiply(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1478,7 +1478,7 @@ def divide(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1502,7 +1502,7 @@ def maximum(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1526,7 +1526,7 @@ def minimum(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1550,7 +1550,7 @@ def where(cond, a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1578,7 +1578,7 @@ def equal(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1602,7 +1602,7 @@ def not_equal(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1626,7 +1626,7 @@ def less(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1650,7 +1650,7 @@ def less_equal(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1674,7 +1674,7 @@ def greater(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1698,7 +1698,7 @@ def greater_equal(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1722,7 +1722,7 @@ def clip(a, lo, hi):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1781,7 +1781,7 @@ def negative(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1804,7 +1804,7 @@ def absolute(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1827,7 +1827,7 @@ def exp(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1850,7 +1850,7 @@ def log(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1873,7 +1873,7 @@ def sqrt(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1896,7 +1896,7 @@ def tanh(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1920,7 +1920,7 @@ def square(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1943,7 +1943,7 @@ def reciprocal(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -1966,7 +1966,7 @@ def sign(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2072,7 +2072,7 @@ def sum(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2096,7 +2096,7 @@ def sum_axis(a, axis, keepdims):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2120,7 +2120,7 @@ def mean(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2144,7 +2144,7 @@ def mean_axis(a, axis, keepdims):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2174,7 +2174,7 @@ def max(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2198,7 +2198,7 @@ def max_axis(a, axis, keepdims):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2222,7 +2222,7 @@ def min(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2246,7 +2246,7 @@ def min_axis(a, axis, keepdims):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2270,7 +2270,7 @@ def prod(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2294,7 +2294,7 @@ def prod_axis(a, axis, keepdims):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2318,7 +2318,7 @@ def var(a, ddof):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2344,7 +2344,7 @@ def var_axis(a, axis, keepdims, ddof):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2371,7 +2371,7 @@ def std(a, ddof):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2395,7 +2395,7 @@ def std_axis(a, axis, keepdims, ddof):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2424,7 +2424,7 @@ def argmax(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2448,7 +2448,7 @@ def argmin(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2477,7 +2477,7 @@ def argmax_axis(a, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2502,7 +2502,7 @@ def argmin_axis(a, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2557,7 +2557,7 @@ def all(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2581,7 +2581,7 @@ def all_axis(a, axis, keepdims):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2605,7 +2605,7 @@ def any(a):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2629,7 +2629,7 @@ def any_axis(a, axis, keepdims):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2657,7 +2657,7 @@ def cumsum(a, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -2680,7 +2680,7 @@ def cumprod(a, axis):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

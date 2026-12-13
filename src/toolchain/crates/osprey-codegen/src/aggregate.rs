@@ -205,7 +205,7 @@ fn own_struct_handle(
 }
 
 /// Build a `Success`/`Error` value in the Result ABI. `Success { value }`
-/// stores its field as the payload (slot 0, disc `0`); `Error { error }`
+/// stores its field as the payload (slot 0, disc `0`); `Error { message: error }`
 /// stores its field — of any type — as the error payload
 /// ([`crate::result::make_error`]), so the matching arm and `toString` read
 /// exactly what was written. Implements [ERR-PAYLOAD].

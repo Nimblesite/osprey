@@ -81,13 +81,13 @@ def render(scene, template, css) -> Result[str, str]:
         match Codec.decode('{"repo": "acme/<app>", "issues": []}'):
             case Success(value=g):
                 print(render(Layout.scene(g, 1280), "{{ scene.repo }} has {{ scene.nodes | length }} nodes{{ css }}", "!"))
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

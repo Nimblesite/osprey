@@ -336,7 +336,7 @@ fn every_gpu_combinator_handles_kernel_arith_and_requires_gpu_backend() {
         }
     }
     assert_rejected_with(
-        "fn main() = {\n    handle GpuBackend { fail fault => print(fault) }\n    let f = spawn match toGpu([1]) { Success { value: b } => match gpuMap(b, fn(x) => x + 1) { Success { value: _ } => 0 Error { error: _ } => 1 } Error { error: _ } => 2 }\n    print(await f)\n}\n",
+        "fn main() = {\n    handle GpuBackend { fail fault => print(fault) }\n    let f = spawn match toGpu([1]) { Success { value: b } => match gpuMap(b, fn(x) => x + 1) { Success { value: _ } => 0 Error { message: _ } => 1 } Error { message: _ } => 2 }\n    print(await f)\n}\n",
         &["GpuBackend.fail"],
     );
 }
@@ -468,7 +468,7 @@ fn default_chain<Name: AsRef<str>, Step: AsRef<str>>(steps: &[(Name, Step)], tai
         )
         .unwrap_or_default();
     }
-    let closed = " } Error { error: message } => print(message) }".repeat(steps.len());
+    let closed = " } Error { message: message } => print(message) }".repeat(steps.len());
     format!("{opened}{tail}{closed}")
 }
 
@@ -515,7 +515,7 @@ fn python_chain<Name: AsRef<str>, Step: AsRef<str>>(
     }
     writeln!(out, "{}{tail}", pad(2 * steps.len())).unwrap_or_default();
     for index in (0..steps.len()).rev() {
-        writeln!(out, "{}case Error(error=message):", pad(2 * index + 1)).unwrap_or_default();
+        writeln!(out, "{}case Error(message=message):", pad(2 * index + 1)).unwrap_or_default();
         writeln!(out, "{}print(message)", pad(2 * index + 2)).unwrap_or_default();
     }
     out

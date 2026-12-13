@@ -187,7 +187,7 @@ fn structuralOutcome(record: Outcome) = match record {
     { answer, note } => toString(answer) == "Success(42)" && note == "copy"
 }
 fn resultRecordCase() = {
-    let failed = Outcome { answer: Error { error: "kept" }, note: "first" }
+    let failed = Outcome { answer: Error { message: "kept" }, note: "first" }
     let success = failed { answer: 42 }
     let copied = success { note: "copy" }
     let erased: any = copied
@@ -195,7 +195,7 @@ fn resultRecordCase() = {
 }
 fn genericResultRecordCase() = {
     let floating = GenericOutcome { answer: Success { value: 2.5 }, note: "float" }
-    let failed = floating { answer: Error { error: "float error" } }
+    let failed = floating { answer: Error { message: "float error" } }
     let promoted = failed { answer: 1.25 }
     let nested = GenericOutcome { answer: Success { value: Point { x: 4, y: 5 } }, note: "nested" }
     let erasedFloat: any = floating
@@ -209,7 +209,7 @@ fn genericResultRecordCase() = {
 }
 fn anonymousResultRecordCase() = {
     let original = { answer: Success { value: false }, note: "anonymous" }
-    let failed = original { answer: Error { error: "bool error" } }
+    let failed = original { answer: Error { message: "bool error" } }
     let copied = failed { note: "copy" }
     let success = copied { answer: true }
     toString(original.answer) == "Success(false)" && toString(failed.answer) == "Error(bool error)" && toString(readOutcome(copied)) == "Error(bool error)" && toString(success.answer) == "Success(true)" && copied.note == "copy"
@@ -223,7 +223,7 @@ fn deliveryResult(delivery) = match delivery {
     Delivered { answer } => toString(answer)
 }
 fn resultTransportCase() = {
-    mut current = Outcome { answer: Error { error: "initial" }, note: "cell" }
+    mut current = Outcome { answer: Error { message: "initial" }, note: "cell" }
     let read = fn() => current.answer
     let before = read()
     handle ReplaceOutcome {
@@ -234,8 +234,8 @@ fn resultTransportCase() = {
     }
     let changed = perform ReplaceOutcome.replace(42)
     let boxed = Box { held: read() }
-    let errorBox = Box { held: Error { error: "generic error" } }
-    changed == 42 && toString(before) == "Error(initial)" && toString(read()) == "Success(42)" && toString(boxed.held) == "Success(42)" && toString(errorBox.held) == "Error(generic error)" && deliveryResult(Delivered { answer: 2.5 }) == successTwoPointFive && deliveryResult(Delivered { answer: Error { error: "delivery" } }) == "Error(delivery)" && deliveryResult(Waiting) == "waiting"
+    let errorBox = Box { held: Error { message: "generic error" } }
+    changed == 42 && toString(before) == "Error(initial)" && toString(read()) == "Success(42)" && toString(boxed.held) == "Success(42)" && toString(errorBox.held) == "Error(generic error)" && deliveryResult(Delivered { answer: 2.5 }) == successTwoPointFive && deliveryResult(Delivered { answer: Error { message: "delivery" } }) == "Error(delivery)" && deliveryResult(Waiting) == "waiting"
 }
 
 /// [TYPE-RECORD-RESULT] Generic union slots preserve concrete Result payloads.
@@ -247,7 +247,7 @@ fn parcelText(parcel) = match parcel {
 fn genericUnionResultCase() = {
     let floating = Packed { answer: Success { value: 2.5 } }
     let boolean = Packed { answer: Success { value: false } }
-    let failed = Packed { answer: Error { error: "parcel" } }
+    let failed = Packed { answer: Error { message: "parcel" } }
     let erasedFloat: any = floating
     let erasedBool: any = boolean
     parcelText(floating) == successTwoPointFive && parcelText(boolean) == "Success(false)" && parcelText(failed) == "Error(parcel)" && parcelText(Absent) == "absent" && toString(erasedFloat) == "Packed { answer: Success(2.5) }" && toString(erasedBool) == "Packed { answer: Success(false) }"

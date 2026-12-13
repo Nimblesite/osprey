@@ -139,7 +139,7 @@ fn gen_arith(cg: &mut Codegen, op: &str, l: Value, r: Value) -> Result<Value> {
 
 /// Explicit Result-producing `checkedAdd`, `checkedSub` and `checkedMul`.
 /// The overflow intrinsic returns the wrapped value paired with an overflow
-/// bit; the bit selects `Error { error: ArithFault { kind: Overflow } }`.
+/// bit; the bit selects `Error { message: ArithFault { kind: Overflow } }`.
 /// Implements [ARITH-EFFECT-OPS].
 pub(super) fn gen_checked_arith(cg: &mut Codegen, stem: &str, l: Value, r: Value) -> Result<Value> {
     let numeric = crate::arithmetic::operand_numeric(&l, &r);

@@ -86,7 +86,7 @@ module Support
     (** Two attempts to declare `name` in a fresh environment. *)
     export twice name = match Environment::add (Environment::empty (), decl (name, Axiom))
         Success env => Environment::add (env, decl (name, Axiom))
-        Error message => Error(error = message)
+        Error message => Error(message = message)
 
     (** The error text of a result, or an obvious marker. *)
     export messageOf result = match result

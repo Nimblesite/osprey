@@ -141,12 +141,12 @@ effect OrderAbort { control abort fail: fn(OrderError) -> never }
 
 fn orFail<T>(r: Result<T, OrderError>) -> T ! OrderAbort = match r {
     Success { value } => value
-    Error { error } => perform OrderAbort.fail(error)
+    Error { message: error } => perform OrderAbort.fail(error)
 }
 
 fn placeOrder(qty: int, unitCents: int, balance: int) -> Result<int, OrderError> = {
     handle OrderAbort {
-        fail err => Error { error: err }
+        fail err => Error { message: err }
         return total => Success { value: total }
     }
     let validQty = orFail(validateQty(qty))

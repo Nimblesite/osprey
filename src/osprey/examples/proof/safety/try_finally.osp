@@ -16,7 +16,7 @@ fn tryWithCleanup(a, b) = {
   }
   match res {
     Success { value } => wrapAdd(wrapMul(value, 100), closed)
-    Error { error: _ } => wrapAdd(-100, closed)
+    Error { message: _ } => wrapAdd(-100, closed)
   }
 }
 
@@ -33,14 +33,14 @@ fn tryNestedCleanup(a, b) = {
     }
     match inner {
       Success { value } => value + 1
-      Error { error: _ } => intDiv(a, b)
+      Error { message: _ } => intDiv(a, b)
     }
   } finally {
     perform Close.mark(2)
   }
   match outer {
     Success { value } => wrapAdd(wrapMul(value, 100), trail)
-    Error { error: _ } => wrapAdd(-100, trail)
+    Error { message: _ } => wrapAdd(-100, trail)
   }
 }
 

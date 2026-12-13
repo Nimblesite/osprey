@@ -43,7 +43,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -65,7 +65,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -87,7 +87,7 @@ def key_char(b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -110,7 +110,7 @@ def key(bs):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -134,7 +134,7 @@ def bytes_of_key(k):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -158,7 +158,7 @@ def pair_key(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -182,7 +182,7 @@ def base_ranks():
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -206,7 +206,7 @@ def ranks_with_merges(merges):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -237,7 +237,7 @@ def entries_by_rank(ranks):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -264,7 +264,7 @@ def key_of_rank(entries, rank, lo, hi) -> Result[str, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -272,7 +272,7 @@ def key_of_rank(entries, rank, lo, hi) -> Result[str, str]:
     ```
     """
     if lo > hi:
-        return Error(error=f"no token with rank {rank}")
+        return Error(message=f"no token with rank {rank}")
     else:
         mid = (lo + hi) // 2
         entry = unwrap_or(listGet(entries, mid), Ranked(key="", rank=-1))
@@ -299,7 +299,7 @@ def merges_of(ranks):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -324,7 +324,7 @@ def bpe_encode(ranks, piece) -> Result[list[int], str]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -378,7 +378,7 @@ def merge_all(syms, first, second, i, acc) -> list[str]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -405,7 +405,7 @@ def ids_of(ranks, syms, i, acc) -> Result[list[int], str]:
             case Success(value=value):
                 return ids_of(ranks, syms, i + 1, listAppend(acc, value))
             case Error:
-                return Error(error=f"no token for byte sequence {Unicode.ints_text(bytes_of_key(Unicode.at_str(syms, i)))}")
+                return Error(message=f"no token for byte sequence {Unicode.ints_text(bytes_of_key(Unicode.at_str(syms, i)))}")
 
 
 class Hit:
@@ -432,7 +432,7 @@ def earliest_special(tokens, cps, start):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

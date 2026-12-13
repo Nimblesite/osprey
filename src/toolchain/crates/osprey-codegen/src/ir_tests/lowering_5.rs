@@ -369,16 +369,16 @@ fn unit_ffi_callback_thunks_keep_the_c_scalar_extensions() {
 fn matching_checked_arithmetic_allocates_no_result() {
     let ir = module(
         "fn addPlain(a: int, b: int) -> int = match checkedAdd(a, b) {\n\
-             Success { value } => value  Error { error: _ } => 0\n\
+             Success { value } => value  Error { message: _ } => 0\n\
          }\n\
          fn subDefault(a: int, b: int) -> int = checkedSub(a, b) ?: -1\n\
          fn mulBound(a: int, b: int) -> string = match checkedMul(a, b) {\n\
              Success { value } => toString(value)\n\
-             Error { error: fault } => match fault.kind { Overflow => \"ov\"  DivideByZero => \"dz\"  RemainderByZero => \"rz\" }\n\
+             Error { message: fault } => match fault.kind { Overflow => \"ov\"  DivideByZero => \"dz\"  RemainderByZero => \"rz\" }\n\
          }\n\
          fn addByte(a: uint8, b: uint8) -> uint8 = checkedAdd(a, b) ?: 0\n\
          fn sumLoop(n: int, acc: int) -> int = if n <= 0 { acc } else {\n\
-             match checkedAdd(acc, 1) { Success { value } => sumLoop(n - 1, value)  Error { error: _ } => 0 }\n\
+             match checkedAdd(acc, 1) { Success { value } => sumLoop(n - 1, value)  Error { message: _ } => 0 }\n\
          }\n\
          print(\"${addPlain(1, 2) + subDefault(5, 3)} ${mulBound(9223372036854775807, 2)} ${addByte(200, 100)} ${sumLoop(10, 0)}\")\n",
     );

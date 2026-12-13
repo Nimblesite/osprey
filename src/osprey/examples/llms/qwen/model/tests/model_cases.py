@@ -150,7 +150,7 @@ def compare(name, buffer, want):
     match fromGpu(buffer):
         case Success(value=got):
             return close_list(name, got, want, MODEL_RTOL, MODEL_ATOL)
-        case Error(error=message):
+        case Error(message=message):
             return Check.failed(name, toString(message))
 
 
@@ -159,7 +159,7 @@ def compare_rows(name, buffer, start, count, want):
     match fromGpu(buffer):
         case Success(value=got):
             return close_list(name, take_row(got, start, count), want, MODEL_RTOL, MODEL_ATOL)
-        case Error(error=message):
+        case Error(message=message):
             return Check.failed(name, toString(message))
 
 
@@ -178,7 +178,7 @@ def started(model, label, run):
     match Qwen3_5Cache.empty(model.config, model.shapes):
         case Success(value=cache):
             return run(cache)
-        case Error(error=message):
+        case Error(message=message):
             return [Check.failed(f"{label}_cache", message)]
 
 
@@ -212,7 +212,7 @@ def greedy_case(label, next):
     match fromGpu(next.logits):
         case Success(value=values):
             return Check.equal(f"{label}_greedy", next.best, argmax(values))
-        case Error(error=message):
+        case Error(message=message):
             return Check.failed(f"{label}_greedy", toString(message))
 
 
@@ -235,7 +235,7 @@ def compare_heads(name, buffer, positions, cfg, want):
     match fromGpu(buffer):
         case Success(value=got):
             return close_list(name, head_major(got, positions, cfg.num_key_value_heads, cfg.head_dim), want, MODEL_RTOL, MODEL_ATOL)
-        case Error(error=message):
+        case Error(message=message):
             return Check.failed(name, toString(message))
 
 
@@ -248,7 +248,7 @@ def refusal(name, result, want):
     match result:
         case Success(value=_):
             return Check.failed(name, "loaded a checkpoint that should have been refused")
-        case Error(error=message):
+        case Error(message=message):
             return Check.equal(name, message, want)
 
 

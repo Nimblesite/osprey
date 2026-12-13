@@ -6,7 +6,7 @@ encode (samples, i, frames, parts) = match i >= frames
     false =>
         sample = listGet samples i ?: 0.0
         match sample == sample
-            false => Error(error = "nonfinite")
+            false => Error(message = "nonfinite")
             true => encode (samples, satAdd i 1, frames, listAppend parts "0123456789abcdef")
 
 (** A literal argument selects its own instantiation; the tail call inside it passes a runtime

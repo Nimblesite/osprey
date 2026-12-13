@@ -231,8 +231,8 @@ module Reduce
     majorArity (env, rule) = match Environment::find (env, rule.ruleCtor)
         Success ctor => match ctor.body
             Constructor info => Success(value = satAdd info.ctorParams rule.ruleFields)
-            _ => Error(error = "not a constructor")
-        Error message => Error(error = message)
+            _ => Error(message = "not a constructor")
+        Error message => Error(message = message)
 
     iotaStep (_env, term, spine, elim, at, major, rule, arity, rhs) = match rhs
         Success body => Again (Terms::apps (Terms::apps (Terms::apps (body, Terms::prefix (spine.spineArgs, satAdd (satAdd elim.elimParams elim.elimMotives) elim.elimMinors)), Terms::suffix (major.spineArgs, satSub arity rule.ruleFields)), Terms::suffix (spine.spineArgs, satAdd at 1)))
@@ -271,7 +271,7 @@ module Reduce
         [] => Success(value = ty)
         [arg, ...rest] => match ty
             Pi _ _ body _ => appliedType (Terms::instantiate (body, arg), rest)
-            _ => Error(error = "constructor parameters do not match its type")
+            _ => Error(message = "constructor parameters do not match its type")
 
     kTyped (env, term, spine, decl, elim, levels, at, rule, candidate, result) = match result
         Success ty => match kIndices (env, spine.spineArgs, elim, Terms::spine ty)

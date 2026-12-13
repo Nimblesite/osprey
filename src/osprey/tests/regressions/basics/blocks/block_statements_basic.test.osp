@@ -59,7 +59,7 @@ fn matrixBlock() = {
     let m = cell * 10
     match m {
         Success { result } => result
-        Error { error: _ } => 0
+        Error { message: _ } => 0
     }
 }
 let r5 = try matrixBlock() ?: 0
@@ -76,12 +76,12 @@ fn conditionalBlock(value) = {
                 let added = (scoreMap["test1"] ?: 0) + 10
                 match added {
                     Success { value } => value
-                    Error { error: _ } => 0
+                    Error { message: _ } => 0
                 }
             }
             _ => 0
         }
-        Error { error: _ } => 0
+        Error { message: _ } => 0
     }
 }
 let r6 = try conditionalBlock(value) ?: 0

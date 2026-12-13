@@ -28,7 +28,7 @@ let intMinText = "-9223372036854775808"
 fn intMin() = ((0 - 9223372036854775807) - 1)
 
 /// A user-declared fallible function: its Error message must reach the arm.
-fn failWith(reason) -> Result<int, string> = Error { error: reason }
+fn failWith(reason) -> Result<int, string> = Error { message: reason }
 
 /// Prints `label` and `value` joined by `=` on one line.
 fn printValue(label, value) = print("${label}=${value}\n")
@@ -43,7 +43,7 @@ fn printFailed(label, message) = print("${label} FAILED: ${message}\n")
 /// its message.
 fn printSuccessAs(printer, label, outcome) = match outcome {
     Success { value } => printer(label, value)
-    Error { error: message } => printFailed(label, message)
+    Error { message: message } => printFailed(label, message)
 }
 
 /// Prints the `Success` value of `outcome` bare, or FAILED with its message.
@@ -58,13 +58,13 @@ fn printUnexpected(label) = print("${label} unexpected\n")
 /// Prints that `outcome` succeeding was unexpected, or its rejection message.
 fn printRejection(label, outcome) = match outcome {
     Success => printUnexpected(label)
-    Error { error: message } => printValue(label, message)
+    Error { message: message } => printValue(label, message)
 }
 
 /// Prints that `outcome` succeeding was unexpected, or that it was rejected.
 fn printRejected(label, outcome) = match outcome {
     Success => printUnexpected(label)
-    Error { error: _ } => print("${label} rejected\n")
+    Error { message: _ } => print("${label} rejected\n")
 }
 
 /// Renders `label` and `outcome` with `whenOk` when `ok` holds and with
@@ -118,7 +118,7 @@ fn allHold(wanted) = match wanted {
 /// True when `outcome` is an `Error` whose message is exactly `wanted`.
 fn rejectsWith(outcome, wanted) = match outcome {
     Success => false
-    Error { error: message } => message == wanted
+    Error { message: message } => message == wanted
 }
 
 /// True when `outcome` is an `Error` carrying a non-empty message.
@@ -150,7 +150,7 @@ fn holeIsToString(v) = toString(v) == "${v}"
 /// ([BUILTIN-STRING-SPLIT]); a rejected split matches no count.
 fn splitPartsAre(text, sep, wanted) = match split(text, sep) {
     Success { value } => listLength(value) == wanted
-    Error { error: _ } => false
+    Error { message: _ } => false
 }
 
 /// `toUpperCase(s)` folds to `upper` and `toLowerCase(s)` folds to `lower`.
@@ -250,7 +250,7 @@ fn needlesHold(found, held, absent) = allHold(mapList(held, found)) && allHold(m
   // Round-trip: encode U+00E9 then decode byte 0 back to the same scalar.
   match fromCodePoint(233) {
     Success { value } => printOutcome("roundtrip", codePointAt(value, 0))
-    Error { error: message } => print("roundtrip FAILED: ${message}\n")
+    Error { message: message } => print("roundtrip FAILED: ${message}\n")
   }
 
   // ---- real error payloads reach the Error arm ([ERR-PAYLOAD]) ----
@@ -264,7 +264,7 @@ fn needlesHold(found, held, absent) = allHold(mapList(held, found)) && allHold(m
 fn stringEdgeCase() = {
     let roundTrip = match fromCodePoint(233) {
         Success { value } => (codePointAt(value, 0) ?: 0) == 233
-        Error { error: _ } => false
+        Error { message: _ } => false
     }
     let customPayload = rejectsWith(failWith("custom boom"), "custom boom")
 

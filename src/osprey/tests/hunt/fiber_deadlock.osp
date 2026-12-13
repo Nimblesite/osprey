@@ -7,7 +7,7 @@ fn allBlocked(daemon) = {
 }
 fn main(daemon: DaemonToken) = match allBlocked(daemon) {
     Success { value } => value
-    Error { error: message } => print(message)
+    Error { message: message } => print(message)
 }
 
 /// Reads the int that nothing sends; the annotation pins the channel's element type.

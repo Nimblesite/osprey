@@ -187,13 +187,13 @@ def allowedLabel():
     return Success(value=counterLabel())
 
 def deniedLabel():
-    return Error(error="denied")
+    return Error(message="denied")
 
 def answerOf(result):
     match result:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             return message
 
 def cachedResultsKeepBothVariants():

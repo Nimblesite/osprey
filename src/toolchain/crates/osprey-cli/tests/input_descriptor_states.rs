@@ -438,7 +438,7 @@ def is_ok(res):
     match res:
         case Success(value=_):
             return True
-        case Error(error=_):
+        case Error(message=_):
             return False
 
 def is_none(opt: Option[int]) -> bool:

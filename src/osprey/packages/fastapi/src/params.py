@@ -81,7 +81,7 @@ def query_all(request, name):
 def first(values):
     match values:
         case []:
-            return Error(error='Field required')
+            return Error(message='Field required')
         case [value, *_rest]:
             return Success(value=value)
 

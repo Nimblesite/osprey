@@ -66,7 +66,7 @@ module Telescope
 
     appliedInto (ty, first, rest) = match ty
         Pi _ _ body _ => applied (Terms::instantiate (body, first), rest)
-        _ => Error(error = "not enough Pi binders to instantiate the type")
+        _ => Error(message = "not enough Pi binders to instantiate the type")
 
     (** `binders` with every variable at or above `cutoff` raised by `by`;
         each binder sits under the ones before it, so its cutoff is one

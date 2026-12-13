@@ -11,7 +11,7 @@
 ;   fn blendOrZero(a, b, c, d) = try blend(a, b, c, d) ?: 0
 ;   fn report(a, b, c, d) = match try blend(a, b, c, d) {
 ;       Success { value } => value
-;       Error { error } => match error.kind { Overflow => -1  DivideByZero => -2  RemainderByZero => -3 }
+;       Error { message: error } => match error.kind { Overflow => -1  DivideByZero => -2  RemainderByZero => -3 }
 ;   }
 ;
 ; `try e` lowers to e's operations with one exit per fault: no handler frame, no jump
@@ -179,11 +179,11 @@ join:
 ; Rule 7: an ordinary sum payload in Result. A case with a payload is a boxed block.
 ;
 ;   type LoadError = Fault { fault: ArithFault } | Parse { at: int }
-;   fn load(raw, parts) = if raw < 0 { Error { error: Parse { at: raw } } }
+;   fn load(raw, parts) = if raw < 0 { Error { message: Parse { at: raw } } }
 ;                         else { mapError(try intDiv(raw, parts), fn(f) => Fault { fault: f }) }
 ;   fn describe(raw, parts) = match load(raw, parts) {
 ;       Success { value } => value
-;       Error { error } => match error {
+;       Error { message: error } => match error {
 ;           Fault { fault } => match fault.kind { Overflow => -1  DivideByZero => -2  RemainderByZero => -3 }
 ;           Parse { at: _ } => -4
 ;       }
@@ -281,7 +281,7 @@ join:
 ;       else { collatz(x / 2, wrapAdd(k, 1)) }
 ;   fn steps(n) = match await(spawn(deadline: d) collatz(n, 0)) {
 ;       Success { value } => value
-;       Error { error: DeadlineExceeded } => -1
+;       Error { message: DeadlineExceeded } => -1
 ;   }
 ;
 ; The fiber context holds the runtime's tick @0 and the deadline @8. The tail call is a

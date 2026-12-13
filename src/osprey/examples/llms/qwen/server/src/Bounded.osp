@@ -5,12 +5,12 @@ module Bounded {
 
     export fn pack(result) = match result {
         Success { value } => ReplyOk { value: value }
-        Error { error } => ReplyErr { error: error }
+        Error { message: error } => ReplyErr { error: error }
     }
 
     export fn attemptResult(label, work) = match try work() {
         Success { value } => value
-        Error { error } => Error { error: "${label} arithmetic fault: ${toString(error)}" }
+        Error { message: error } => Error { message: "${label} arithmetic fault: ${toString(error)}" }
     }
 
     export fn awaitChannel(ch, budgetMs, fallback) = select {
@@ -23,6 +23,6 @@ module Bounded {
         timeout(budgetMs) => ReplyErr { error: timeoutError }
     } {
         ReplyOk { value } => Success { value: value }
-        ReplyErr { error } => Error { error: error }
+        ReplyErr { error } => Error { message: error }
     }
 }

@@ -27,7 +27,7 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
         "env",
         "Reads one environment variable; a Error when it is not set.",
         ["name" => "The variable's name"],
-        "match env(\"HOME\") {\n    Success { value } => print(value)\n    Error { error } => print(error)\n}",
+        "match env(\"HOME\") {\n    Success { value } => print(value)\n    Error { message: error } => print(error)\n}",
     ),
     builtin_doc!(
         "toString",
@@ -399,7 +399,7 @@ pub(crate) static CORE: &[BuiltinDoc] = &[
         "floatToInt",
         "Checked truncation toward zero: Success(n) when x is finite and inside the int range, Error for NaN, infinities and out-of-range magnitudes.",
         ["x" => "The float to truncate"],
-        "fn describe(x) = match floatToInt(x) {\n    Success { value } => toString(value)\n    Error { error } => error\n}\nprint(\"${describe(-2.9)}\\n${describe(sqrt(-1.0))}\")",
+        "fn describe(x) = match floatToInt(x) {\n    Success { value } => toString(value)\n    Error { message: error } => error\n}\nprint(\"${describe(-2.9)}\\n${describe(sqrt(-1.0))}\")",
     ),
     builtin_doc!(
         "bitAnd",

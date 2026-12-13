@@ -223,7 +223,7 @@ module SceneBase {
     /// Run the scene under `try`, reporting any arithmetic fault cleanly.
     fn withArithmeticPolicy(title, work) = match try work() {
         Success { value: _ } => 0
-        Error { error } => {
+        Error { message: error } => {
             print("${title}: arithmetic fault (${error.kind})")
             1
         }

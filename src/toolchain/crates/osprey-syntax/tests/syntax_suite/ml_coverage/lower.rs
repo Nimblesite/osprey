@@ -62,7 +62,7 @@ fn string_pattern_in_match_lowers_to_a_literal() {
 #[test]
 fn constructor_pattern_with_payload_fields_lowers() {
     // `Success value` binds one payload field; `Error error` another;
-    // `Error _` lowers to `Error { error: _ }`.
+    // `Error _` lowers to `Error { message: _ }`.
     match let_value(
         "r =\n    match res\n        Success value => value\n        Error error => error\n",
     ) {

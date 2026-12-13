@@ -176,7 +176,7 @@ module Recursors
     recursionOf (spec, peeled) = recursionHead (spec, peeled, Terms::spine peeled.peeledRest)
 
     // What every branch answers when the type ends in no family of the group.
-    notRecursive = Error(error = "not recursive")
+    notRecursive = Error(message = "not recursive")
 
     recursionHead (spec, peeled, spine) = match spine.spineHead
         Const name levels => recursionNamed (spec, peeled, spine, familyOf (spec, name, levels))

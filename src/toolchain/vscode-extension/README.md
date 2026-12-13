@@ -25,7 +25,7 @@ effect Files { write: fn(string, string) -> Result<int, string> }
 
 fn install(name) = match perform Files.write("osprey.lock", "${name} = 2") {
     Success _ => "installed"
-    Error { error } => "rolled back: ${error}"
+    Error { message: error } => "rolled back: ${error}"
 }
 
 let shipped = {
@@ -35,7 +35,7 @@ let shipped = {
 print(shipped)
 
 test("a full disk rolls back", fn() => {
-    handle Files { write _ _ => Error { error: "disk full" } }
+    handle Files { write _ _ => Error { message: "disk full" } }
     expect(install("serde"), "rolled back: disk full")
 })
 ```

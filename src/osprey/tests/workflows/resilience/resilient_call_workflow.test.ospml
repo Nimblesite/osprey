@@ -199,11 +199,11 @@ isRetryable decision =
 attempts (permit, n, delay) =
     remaining = satSub (permit.end, perform Clock.now ())
     match remaining <= 0
-        true => Outcome (result = Error (error = TimedOut), health = Cancelled)
+        true => Outcome (result = Error (message = TimedOut), health = Cancelled)
         false =>
             answer = perform Transport.request remaining
             match perform Clock.now () >= permit.end
-                true => Outcome (result = Error (error = TimedOut), health = Unavailable)
+                true => Outcome (result = Error (message = TimedOut), health = Unavailable)
                 false =>
                     match answer
                         Success value => Outcome (result = Success (value = value), health = Healthy)
@@ -217,10 +217,10 @@ retryOrStop (permit, n, delay, code) =
             false => permit.policy.maxAttempts
     remaining = satSub (permit.end, perform Clock.now ())
     match remaining <= 0
-        true => Outcome (result = Error (error = TimedOut), health = healthOf decision)
+        true => Outcome (result = Error (message = TimedOut), health = healthOf decision)
         false =>
             match !(isRetryable decision) || n >= limit || delay >= remaining
-                true => Outcome (result = Error (error = CallFailed (code = code)), health = healthOf decision)
+                true => Outcome (result = Error (message = CallFailed (code = code)), health = healthOf decision)
                 false =>
                     perform Clock.advance delay
                     attempts (permit, satAdd (n, 1), min (satMul (delay, 2), permit.policy.maxDelayMs))
@@ -232,8 +232,8 @@ withAbandon (ticket, work) =
 runAdmitted (started, ticket) =
     use <- withAbandon ticket
     match perform Breaker.admit ticket started
-        Expired => Error (error = TimedOut)
-        Refused => Error (error = CircuitOpen)
+        Expired => Error (message = TimedOut)
+        Refused => Error (message = CircuitOpen)
         Admitted (permit = permit) =>
             outcome = attempts (permit, 1, min (permit.policy.baseDelayMs, permit.policy.maxDelayMs))
             perform Breaker.complete ticket (Finished (gen = permit.gen, health = outcome.health))
@@ -242,13 +242,13 @@ runAdmitted (started, ticket) =
 resilientCall () =
     started = perform Clock.now ()
     match perform Breaker.ticket ()
-        NoTicket => Error (error = CircuitOpen)
+        NoTicket => Error (message = CircuitOpen)
         Issued (value = value) => runAdmitted (started, value)
 
 awaitRemote worker =
     match await worker
         Success value => value
-        Error DeadlineExceeded => Error (error = TimedOut)
+        Error DeadlineExceeded => Error (message = TimedOut)
 
 showRemote : Result<int, RemoteError> -> string
 showRemote res =
@@ -266,7 +266,7 @@ countFailing (code, work) =
         handle Transport
             request _rem =>
                 calls := wrapAdd (calls, 1)
-                Error (error = code)
+                Error (message = code)
         work ()
     "${out}:${calls}"
 
@@ -299,7 +299,7 @@ retryAndBudgetTest () =
             count := wrapAdd (count, 1)
             budgets := "${budgets}${rem},"
             match count < 3
-                true => Error (error = 503)
+                true => Error (message = 503)
                 false => Success (value = 200)
     use <- breaker stdPolicy
     r1 = showRemote (resilientCall ())
@@ -316,7 +316,7 @@ retryAndBudgetTest () =
         handle Transport
             request rem =>
                 perform Clock.advance rem
-                Error (error = 503)
+                Error (message = 503)
         showRemote (resilientCall ())
     checkAll ("controlled clock verifies retries, backoff equality, deadline equality, and 400 health", [
         r1 == "ok:200",
@@ -349,12 +349,12 @@ breakerProofTransitionsTest () =
     use <- withClock 0
     use <- breaker stdPolicy
     handle Transport
-        request _rem => Error (error = 599)
+        request _rem => Error (message = 599)
     tInFlight = nextTicket ()
     aInFlight = perform Breaker.admit tInFlight (perform Clock.now ())
     openPair =
         handle Transport
-            request _rem => Error (error = 500)
+            request _rem => Error (message = 500)
         "${showRemote (resilientCall ())}|${showRemote (resilientCall ())}"
     snapOpen = perform Breaker.snapshot ()
     refusedWhileOpen = showRemote (resilientCall ())
@@ -425,7 +425,7 @@ breakerProofTransitionsTest () =
 remoteStatus code =
     match code >= 200 && code <= 299
         true => Success (value = code)
-        false => Error (error = CallFailed (code = code))
+        false => Error (message = CallFailed (code = code))
 
 withNoteCleanup (tag, work) = withCleanup (\() => perform Audit.note tag, work)
 

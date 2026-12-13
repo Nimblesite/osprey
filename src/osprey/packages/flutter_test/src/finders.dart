@@ -166,7 +166,7 @@ bool _matchesIcon(RenderNode candidate, IconData expected) =>
 
 bool _matchesString(String? value, String expected) => switch (value) {
   Success(value: final text) => text == expected,
-  Error(error: _) => false,
+  Error(message: _) => false,
 };
 
 /// Mirrors Flutter's `_TooltipWidgetFinder` matching tooltip widgets on `candidate.widget`.
@@ -212,7 +212,7 @@ List<int> _select(List<_Entry> entries, Finder finder) {
 List<int> _atIndex(List<int> indices, int i) {
   return switch (listGet(indices, i)) {
     Success(value: final index) => [index],
-    Error(error: _) => [],
+    Error(message: _) => [],
   };
 }
 
@@ -253,7 +253,7 @@ List<PlacedNode> findPlacedNodes(RenderNode root, Finder finder) {
   return foldList(selected, [], (acc, idx) {
     return switch (listGet(all, idx)) {
       Success(value: final entry) => listAppend(acc, entry.placed),
-      Error(error: _) => acc,
+      Error(message: _) => acc,
     };
   });
 }

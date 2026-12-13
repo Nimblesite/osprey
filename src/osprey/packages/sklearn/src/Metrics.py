@@ -148,7 +148,7 @@ def accuracy_score(y_true, y_pred):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -176,7 +176,7 @@ def precision_score(y_true, y_pred, average, zero_division):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -203,7 +203,7 @@ def recall_score(y_true, y_pred, average, zero_division):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -230,7 +230,7 @@ def f1_score(y_true, y_pred, average, zero_division):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -256,7 +256,7 @@ def confusion_matrix(y_true, y_pred, labels):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -343,7 +343,7 @@ def roc_curve(y_true, y_score):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -388,7 +388,7 @@ def roc_auc_score(y_true, y_score):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -417,7 +417,7 @@ def precision_recall_curve(y_true, y_score):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -453,7 +453,7 @@ def average_precision_score(y_true, y_score):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -491,7 +491,7 @@ def log_loss(y_true, y_proba):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -534,7 +534,7 @@ def mean_squared_error(y_true, y_pred):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -559,7 +559,7 @@ def mean_absolute_error(y_true, y_pred):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -604,7 +604,7 @@ def r2_score(y_true, y_pred):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -630,7 +630,7 @@ def explained_variance_score(y_true, y_pred):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -681,7 +681,7 @@ def matthews_corrcoef(y_true, y_pred):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -741,7 +741,7 @@ def top_k_accuracy_score(y_true, y_score, k):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

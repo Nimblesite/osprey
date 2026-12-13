@@ -6,8 +6,8 @@
 // [PROBE-EXPECT] run: GPU_INTDIV_FAULT: Overflow\nGPU_FDIV_FAULT: Overflow\nGPU_DIV_ZERO_FAULT: DivideByZero\nGPU_REM_ZERO_FAULT: RemainderByZero
 fn report(label, outcome) = match outcome {
     Success { value: Success { value: _ } } => print("${label}_OK")
-    Success { value: Error { error: ArithFault { kind } } } => print("${label}_FAULT: ${toString(kind)}")
-    Error { error: ArithFault { kind } } => print("${label}_OUTER: ${toString(kind)}")
+    Success { value: Error { message: ArithFault { kind } } } => print("${label}_FAULT: ${toString(kind)}")
+    Error { message: ArithFault { kind } } => print("${label}_OUTER: ${toString(kind)}")
 }
 
 fn main() = {
@@ -19,6 +19,6 @@ fn main() = {
             report("GPU_DIV_ZERO", try gpuMap(buf, fn(x) => intDiv(4, wrapSub(x, 1))))
             report("GPU_REM_ZERO", try gpuMap(buf, fn(x) => 4 % wrapSub(x, 1)))
         }
-        Error { error } => print("ALLOC_ERR: ${error}")
+        Error { message: error } => print("ALLOC_ERR: ${error}")
     }
 }

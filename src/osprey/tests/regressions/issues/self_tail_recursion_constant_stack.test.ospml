@@ -9,7 +9,7 @@ scan (xs, i, acc, tag: string) = match i >= listLength xs
         x = listGet xs i ?: 0.0
         match length frame > 0
             true => scan (xs, satAdd i 1, acc + x, tag)
-            false => Error(error = "unreachable")
+            false => Error(message = "unreachable")
 
 swapLoop (a, b: string, n) = match n <= 0
     true => "${a}:${b}"
@@ -25,7 +25,7 @@ earlyErr (xs, i, acc) = match i >= listLength xs
         v = listGet xs i ?: 0
         item = "n=${toString v}"
         match v < 0
-            true => Error(error = "neg:${item}")
+            true => Error(message = "neg:${item}")
             false => earlyErr (xs, satAdd i 1, listAppend acc item)
 
 closureLoop (xs, n, acc) = match n == 0

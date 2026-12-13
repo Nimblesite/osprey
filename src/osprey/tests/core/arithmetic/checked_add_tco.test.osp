@@ -83,7 +83,7 @@ fn runPerformTrace(n) = {
     }
     let outcome = match try withPerform(n) {
         Success { value } => "ok:${value}"
-        Error { error } => "err:${error.kind}"
+        Error { message: error } => "err:${error.kind}"
     }
     "${trace}|${outcome}"
 }

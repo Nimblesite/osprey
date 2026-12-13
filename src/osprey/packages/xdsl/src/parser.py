@@ -142,13 +142,13 @@ def parse_operation(ts, i):
         match Parser.parse_operation(ts, 0):
             case Success(value=p):
                 print(f"{p.value.name} {p.value.results} {p.next}")
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -244,13 +244,13 @@ def parse_module(source) -> Result[Ir.Operation, str]:
         match Parser.parse_module('"builtin.module"() ({}) : () -> ()'):
             case Success(value=op):
                 print(f"{op.name} {len(op.regions)}")
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

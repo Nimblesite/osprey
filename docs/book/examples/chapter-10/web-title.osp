@@ -4,7 +4,7 @@ effect Web {
 
 fn download() = match perform Web.title() {
     Success { value } => "Received title: ${value}"
-    Error { error } => "Cannot download: ${error}"
+    Error { message: error } => "Cannot download: ${error}"
 }
 
 fn main() = {
@@ -12,10 +12,10 @@ fn main() = {
         title => Success { value: "Build a small Osprey CLI" }
     }
     let missing = handler Web {
-        title => Error { error: "HTTP 404" }
+        title => Error { message: "HTTP 404" }
     }
     let offline = handler Web {
-        title => Error { error: "connection unavailable" }
+        title => Error { message: "connection unavailable" }
     }
     print("${available(download)}\n${missing(download)}\n" +
         offline(download))

@@ -21,7 +21,7 @@ fn abortPinned(i) = {
     }
     match try (cell + resetAndFail(i)) {
         Success { value: _ } => 0
-        Error { error: _ } => 1
+        Error { message: _ } => 1
     }
 }
 

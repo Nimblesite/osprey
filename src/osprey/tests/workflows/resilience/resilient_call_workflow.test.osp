@@ -196,14 +196,14 @@ fn isRetryable(decision) = match decision {
 fn attempts(permit, n, delay) = {
     let remaining = satSub(permit.end, perform Clock.now())
     match remaining <= 0 {
-        true => Outcome { result: Error { error: TimedOut }, health: Cancelled }
+        true => Outcome { result: Error { message: TimedOut }, health: Cancelled }
         false => {
             let answer = perform Transport.request(remaining)
             match perform Clock.now() >= permit.end {
-                true => Outcome { result: Error { error: TimedOut }, health: Unavailable }
+                true => Outcome { result: Error { message: TimedOut }, health: Unavailable }
                 false => match answer {
                     Success { value } => Outcome { result: Success { value: value }, health: Healthy }
-                    Error { error } => retryOrStop(permit, n, delay, error)
+                    Error { message: error } => retryOrStop(permit, n, delay, error)
                 }
             }
         }
@@ -215,9 +215,9 @@ fn retryOrStop(permit, n, delay, code) = {
     let limit = if permit.probe { 1 } else { permit.policy.maxAttempts }
     let remaining = satSub(permit.end, perform Clock.now())
     match remaining <= 0 {
-        true => Outcome { result: Error { error: TimedOut }, health: healthOf(decision) }
+        true => Outcome { result: Error { message: TimedOut }, health: healthOf(decision) }
         false => match !isRetryable(decision) || n >= limit || delay >= remaining {
-            true => Outcome { result: Error { error: CallFailed { code: code } }, health: healthOf(decision) }
+            true => Outcome { result: Error { message: CallFailed { code: code } }, health: healthOf(decision) }
             false => {
                 perform Clock.advance(delay)
                 attempts(permit, satAdd(n, 1), min(satMul(delay, 2), permit.policy.maxDelayMs))
@@ -234,8 +234,8 @@ fn withAbandon(ticket, work) = {
 fn runAdmitted(started, ticket) = {
     use <- withAbandon(ticket)
     match perform Breaker.admit(ticket, started) {
-        Expired => Error { error: TimedOut }
-        Refused => Error { error: CircuitOpen }
+        Expired => Error { message: TimedOut }
+        Refused => Error { message: CircuitOpen }
         Admitted { permit } => {
             let outcome = attempts(permit, 1, min(permit.policy.baseDelayMs, permit.policy.maxDelayMs))
             perform Breaker.complete(ticket, Finished { gen: permit.gen, health: outcome.health })
@@ -247,21 +247,21 @@ fn runAdmitted(started, ticket) = {
 fn resilientCall() = {
     let started = perform Clock.now()
     match perform Breaker.ticket() {
-        NoTicket => Error { error: CircuitOpen }
+        NoTicket => Error { message: CircuitOpen }
         Issued { value } => runAdmitted(started, value)
     }
 }
 
 fn awaitRemote(worker) = match await(worker) {
     Success { value } => value
-    Error { error: DeadlineExceeded } => Error { error: TimedOut }
+    Error { message: DeadlineExceeded } => Error { message: TimedOut }
 }
 
 fn showRemote(res: Result<int, RemoteError>) = match res {
     Success { value } => "ok:${value}"
-    Error { error: TimedOut } => "timeout"
-    Error { error: CircuitOpen } => "open"
-    Error { error: CallFailed { code } } => "fail:${code}"
+    Error { message: TimedOut } => "timeout"
+    Error { message: CircuitOpen } => "open"
+    Error { message: CallFailed { code } } => "fail:${code}"
 }
 
 let stdPolicy = Policy {
@@ -279,7 +279,7 @@ fn countFailing(code, work) = {
         handle Transport {
             request _rem => {
                 calls = wrapAdd(calls, 1)
-                Error { error: code }
+                Error { message: code }
             }
         }
         work()
@@ -293,7 +293,7 @@ fn cleanupOrderTest() = {
         let arithRes = try withCleanup(fn() => perform Audit.note("A,"), fn() => intDiv(10, 0))
         let arithTag = match arithRes {
             Success { value } => "ok:${value}"
-            Error { error } => match error.kind {
+            Error { message: error } => match error.kind {
                 DivideByZero => "div0"
                 _ => "other"
             }
@@ -318,7 +318,7 @@ fn retryAndBudgetTest() = {
         request rem => {
             count = wrapAdd(count, 1)
             budgets = "${budgets}${rem},"
-            if count < 3 { Error { error: 503 } } else { Success { value: 200 } }
+            if count < 3 { Error { message: 503 } } else { Success { value: 200 } }
         }
     }
     use <- breaker(stdPolicy)
@@ -340,7 +340,7 @@ fn retryAndBudgetTest() = {
         handle Transport {
             request rem => {
                 perform Clock.advance(rem)
-                Error { error: 503 }
+                Error { message: 503 }
             }
         }
         showRemote(resilientCall())
@@ -370,11 +370,11 @@ fn cancelWithAbandon(ticket, admitFirst, reason) = {
 fn breakerProofTransitionsTest() = {
     use <- withClock(0)
     use <- breaker(stdPolicy)
-    handle Transport { request _rem => Error { error: 599 } }
+    handle Transport { request _rem => Error { message: 599 } }
     let tInFlight = nextTicket()
     let aInFlight = perform Breaker.admit(tInFlight, perform Clock.now())
     let openPair = {
-        handle Transport { request _rem => Error { error: 500 } }
+        handle Transport { request _rem => Error { message: 500 } }
         "${showRemote(resilientCall())}|${showRemote(resilientCall())}"
     }
     let snapOpen = perform Breaker.snapshot()
@@ -441,7 +441,7 @@ fn breakerProofTransitionsTest() = {
 }
 
 fn remoteStatus(code) =
-    if code >= 200 && code <= 299 { Success { value: code } } else { Error { error: CallFailed { code: code } } }
+    if code >= 200 && code <= 299 { Success { value: code } } else { Error { message: CallFailed { code: code } } }
 
 fn withNoteCleanup(tag, work) = withCleanup(fn() => perform Audit.note(tag), work)
 

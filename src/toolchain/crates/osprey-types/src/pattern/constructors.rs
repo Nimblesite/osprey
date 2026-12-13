@@ -56,7 +56,7 @@ impl Checker {
             self.bind_named_aliases(name, fields, sub_patterns, disc, local);
             return;
         }
-        // `Success { value }` / `Error { error }` over a real `Result` always
+        // `Success { value }` / `Error { message: error }` over a real `Result` always
         // bind the built-in variant's fields, even when a user union shadows
         // those constructor names.
         if is_result_variant(name) && is_result(&self.ctx.expose(disc)) {
@@ -147,7 +147,7 @@ impl Checker {
         let expected = if name == names::SUCCESS {
             "value"
         } else {
-            "error"
+            "message"
         };
         if !fields.is_empty() && fields != [expected] {
             self.errors.push(TypeError::new(format!(
@@ -293,7 +293,7 @@ impl Checker {
                 _ if index == 0 && variant == names::SUCCESS => ok.clone(),
                 _ if index == 0 => err.clone(),
                 "value" | osprey_ast::RESULT_DEFAULT_PAYLOAD => ok.clone(),
-                "error" => err.clone(),
+                "message" => err.clone(),
                 _ => self.ctx.fresh(),
             };
             local.insert(fname.clone(), Scheme::mono(ft));

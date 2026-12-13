@@ -38,7 +38,7 @@ joined (context, acc) = match context
 (** The element named `wanted`, found by two mutually recursive functions,
     so the `Result` payload crosses a specialised call and an inlined phi. *)
 found (context, wanted) = match context
-    [] => Error(error = "no ${wanted}")
+    [] => Error(message = "no ${wanted}")
     [first, ...rest] => foundAt (first, rest, wanted)
 
 (** One step of `found`: this element, or the search of the rest. *)

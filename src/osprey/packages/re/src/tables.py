@@ -24,7 +24,7 @@ DIGITS = [[48, 57], [1632, 1641], [1776, 1785], [1984, 1993], [2406, 2415], [253
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -42,7 +42,7 @@ WORDS = [[48, 57], [65, 90], [95, 95], [97, 122], [170, 170], [178, 179], [181, 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -60,7 +60,7 @@ SPACES = [[9, 13], [28, 32], [133, 133], [160, 160], [5760, 5760], [8192, 8202],
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -78,7 +78,7 @@ LOWER = [[65, 97], [66, 98], [67, 99], [68, 100], [69, 101], [70, 102], [71, 103
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -96,7 +96,7 @@ UPPER = [[97, 65], [98, 66], [99, 67], [100, 68], [101, 69], [102, 70], [103, 71
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

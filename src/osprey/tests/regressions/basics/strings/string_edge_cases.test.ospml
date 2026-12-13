@@ -34,7 +34,7 @@ intMin () = ((0 - 9223372036854775807) - 1)
 intMinText = "-9223372036854775808"
 
 failWith : string -> Result int string
-failWith reason = Error(error = reason)
+failWith reason = Error(message = reason)
 (** Prints `label` and `value` joined by `=` on one line. *)
 printValue (label, value) = print "${label}=${value}\n"
 

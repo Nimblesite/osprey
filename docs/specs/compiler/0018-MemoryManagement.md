@@ -489,7 +489,7 @@ A binding can't borrow a value read from a `mut` binding or a file-scope
 binding, which can be replaced while the borrower still reads it, and is
 refused as needing a second owner.
 
-**Lent Results.** `Success { value: made }` and `Error { error: cause }`
+**Lent Results.** `Success { value: made }` and `Error { message: cause }`
 hold their value and error payload the same way a record holds a field: a
 binding at its last use moves in, a fresh value is owned, and a binding that is
 read again is lent and left out of the Result's drop walk. A Result that lends

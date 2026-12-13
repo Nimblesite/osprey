@@ -362,7 +362,7 @@ export function listen(app: Application, port: int, callback: () => void): Serve
  *     case "success":
  *       return "listener stopped";
  *     case "error":
- *       return outcome.error;
+ *       return outcome.message;
  *   }
  * };
  * print(`[${shown(stopped)}]`);
@@ -398,7 +398,7 @@ function serving(server, app) {
     case "success":
       return Success(server);
     case "error":
-      return released(server, listening.error);
+      return released(server, listening.message);
   }
 }
 
@@ -409,7 +409,7 @@ function released(server, message) {
     case "success":
       return Error(message);
     case "error":
-      return Error(`${message}; releasing the server failed: ${stopped.error}`);
+      return Error(`${message}; releasing the server failed: ${stopped.message}`);
   }
 }
 
@@ -489,7 +489,7 @@ function followed(response, app, index, base, parts) {
     case "passed":
       return route(app, satAdd(index, 1), base, parts);
     case "raised":
-      return Success(caught(app, 0, signal.error, base));
+      return Success(caught(app, 0, signal.message, base));
   }
 }
 
@@ -517,7 +517,7 @@ function recaught(response, app, index, error, base) {
     case "passed":
       return caught(app, satAdd(index, 1), error, base);
     case "raised":
-      return caught(app, satAdd(index, 1), signal.error, base);
+      return caught(app, satAdd(index, 1), signal.message, base);
   }
 }
 
@@ -628,7 +628,7 @@ function finalPage(message) {
  *     case "success":
  *       return `${document.value}`;
  *     case "error":
- *       return document.error;
+ *       return document.message;
  *   }
  * };
  * print(`[${shown(document)}] [${shown(plain)}] [${shown(broken)}]`);

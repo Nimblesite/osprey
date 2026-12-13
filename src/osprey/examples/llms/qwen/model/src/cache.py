@@ -78,7 +78,7 @@ def slot_at(cache, index) -> Result[Slot, str]:
         case Success(value=slot):
             return Success(value=slot)
         case Error:
-            return Error(error="index out of bounds")
+            return Error(message="index out of bounds")
 
 
 def grown(cache, slot) -> Cache:

@@ -115,7 +115,7 @@ def loaded(fixture):
     match Reader.read(fixture.data):
         case Success(value=file):
             return file
-        case Error(error=_problem):
+        case Error(message=_problem):
             return empty_file()
 
 
@@ -249,7 +249,7 @@ def checked(tag, result, compare):
     match result:
         case Success(value=got):
             return compare(tag, got)
-        case Error(error=problem):
+        case Error(message=problem):
             return Check.failed(tag, problem)
 
 
@@ -283,7 +283,7 @@ def error_case(tag, result):
     match result:
         case Success(value=_got):
             return Check.failed(tag, "the read returned a value where gguf rejects the input")
-        case Error(error=_problem):
+        case Error(message=_problem):
             return Check.passed(tag)
 
 

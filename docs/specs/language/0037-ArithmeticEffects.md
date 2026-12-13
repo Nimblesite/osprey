@@ -54,7 +54,7 @@ fn settleLedger(entries: List<int>, feeBps: int) = {
 fn reportSettlement(entries: List<int>, feeBps: int) =
     match try settleLedger(entries, feeBps) {
         Success { value } => "settled ${value} cents"
-        Error { error } => match error.kind {
+        Error { message: error } => match error.kind {
             Overflow        => "rejected: ledger overflow"
             DivideByZero    => "rejected: zero divisor"
             RemainderByZero => "rejected: zero modulus"

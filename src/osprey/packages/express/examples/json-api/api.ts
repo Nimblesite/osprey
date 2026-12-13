@@ -38,7 +38,7 @@ function created(req, res) {
   const body = jsonBody(req);
   switch (body.kind) {
     case "error":
-      return req.fail(problem(MALFORMED, body.error));
+      return req.fail(problem(MALFORMED, body.message));
     case "success":
       return noted(req, res, andThen(jsonField(body.value, "text"), (text) => jsonText(text)));
   }

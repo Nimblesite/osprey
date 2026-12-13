@@ -93,7 +93,7 @@ def dispatch(routes, request):
     match Urls.decode(path_of(request.url), False):
         case Success(value=path):
             return select(routes, request, path)
-        case Error(error=message):
+        case Error(message=message):
             return E.exception_response(E.exception(400, message, ""))
 
 
@@ -147,5 +147,5 @@ def redirect_request(request):
                     return R.redirect(f"http://{host}{path}")
                 case Error:
                     return R.redirect(path)
-        case Error(error=message):
+        case Error(message=message):
             return E.exception_response(E.exception(400, message, ""))

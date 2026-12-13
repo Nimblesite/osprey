@@ -309,7 +309,7 @@ module Model {
     /// # Examples
     /// ```osprey
     /// let kept = Backends::strictly(fn() => orStop(Success { value: toFloat32(1.0) }, fn() => toFloat32(0.0)))
-    /// let stopped = Backends::strictly(fn() => orStop(Error { error: "no such tensor" }, fn() => toFloat32(0.0)))
+    /// let stopped = Backends::strictly(fn() => orStop(Error { message: "no such tensor" }, fn() => toFloat32(0.0)))
     /// print("${kept} ${stopped}")
     /// ```
     /// ```output
@@ -317,7 +317,7 @@ module Model {
     /// ```
     export fn orStop(result, abandoned) = match result {
         Success { value } => value
-        Error { error: message } => {
+        Error { message: message } => {
             let _ = Backends::stop(message)
             abandoned()
         }
@@ -725,5 +725,5 @@ module Model {
     /// ```output
     /// Success([[], [], [], [], [], [], [], [], [], [], [], []])
     /// ```
-    export fn qkvCaches(trace) = range(0, layerCount) |> fold([], fn(acc, i) => listAppend(acc, match listGet(trace.acts, i) { Success { value } => value.qkv  Error { error: _ } => empty() }))
+    export fn qkvCaches(trace) = range(0, layerCount) |> fold([], fn(acc, i) => listAppend(acc, match listGet(trace.acts, i) { Success { value } => value.qkv  Error { message: _ } => empty() }))
 }

@@ -45,7 +45,7 @@ def turn(model, request):
         case Success(value=finished):
             reply_id = f"{unwrap_or(random(), 0)}-{unwrap_or(random(), 0)}"
             return Wire.reply(200, Wire.SSE, stream(events(finished, reply_id))) if request.stream else Wire.ok(completion(finished, reply_id))
-        case Error(error=message):
+        case Error(message=message):
             return failed(400, message)
 
 

@@ -153,7 +153,7 @@ def step_byte(machine, tools, byte):
 def try_stage(machine, tools, byte, attempt):
     """Run one stage; a stage that finishes without taking the byte hands it to the next."""
     if attempt >= STAGE_ATTEMPTS:
-        return Error(error=ToolSchema.violation("constrain", machine.stage, "no stage accepts this byte"))
+        return Error(message=ToolSchema.violation("constrain", machine.stage, "no stage accepts this byte"))
     else:
         return staged(tools, byte, attempt, ToolCallGrammar.step_call(machine, tools, byte))
 
@@ -162,8 +162,8 @@ def staged(tools, byte, attempt, outcome):
     match outcome:
         case Success(value=consumed):
             return Success(value=consumed.machine) if consumed.consumed else try_stage(consumed.machine, tools, byte, attempt + 1)
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def free_byte(machine, byte):

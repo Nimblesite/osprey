@@ -7,13 +7,13 @@
 
 (** A user-declared fallible function — its Error reason must render in toString. *)
 boom : Unit -> Result<int, string>
-boom () = Error(error = "user boom")
+boom () = Error(message = "user boom")
 
 (** A list read with its `IndexOutOfBounds` failure spelled as a message: the
     index asked for and the length it met ([BUILTIN-LIST-GET]). *)
 readOrMessage read = match read
     Success value => Success(value = value)
-    Error message => Error(error = "index ${message.index} of ${message.length}")
+    Error message => Error(message = "index ${message.index} of ${message.length}")
 
 (** A Result payload is a runtime value of ANY length, so `toString` must size
     its buffer from the string it is handed. The fixed 64-byte block it used to
@@ -23,7 +23,7 @@ readOrMessage read = match read
 longText () = "a Result payload far longer than the sixty-four byte block toString once formatted into, which made printing one a heap overflow"
 
 longFailure : Unit -> Result<int, string>
-longFailure () = Error(error = longText ())
+longFailure () = Error(message = longText ())
 
 longSuccess : Unit -> Result<string, string>
 longSuccess () = Success(value = longText ())

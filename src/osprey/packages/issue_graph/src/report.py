@@ -130,13 +130,13 @@ def build(raws, options) -> Models.IssueGraph:
             case Success(value=options):
                 g = build(raws, options)
                 print(f"{g.summary.open} open, {g.summary.edges} edge, groups {join(mapList(g.groups, lambda x: f'{x.id}:{x.count}'), ' ')}")
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

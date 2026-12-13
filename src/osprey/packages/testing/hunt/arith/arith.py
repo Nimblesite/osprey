@@ -12,7 +12,7 @@ def run(name, work):
     match Check.strictly(work):
         case Success(value=_):
             return print(f"{name}: ok")
-        case Error(error=message):
+        case Error(message=message):
             return print(f"{name}: {message}")
 
 

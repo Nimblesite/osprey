@@ -8,17 +8,17 @@ effect Files {
 /// Write the lock file; if that fails, put the old manifest back.
 fn commitLock(previous, lock) = match perform Files.write("osprey.lock", lock) {
     Success _ => "installed"
-    Error { error: message } => match perform Files.write("osprey.toml", previous) {
+    Error { message: message } => match perform Files.write("osprey.toml", previous) {
         Success _ => "rolled back: ${message}"
-        Error { error: _ } => "manifest left changed: ${message}"
+        Error { message: _ } => "manifest left changed: ${message}"
     }
 }
 
 /// Update the manifest, then commit the lock. It never names a disk.
 fn install(manifest, lock) = match perform Files.read("osprey.toml") {
-    Error { error: message } => "no manifest: ${message}"
+    Error { message: message } => "no manifest: ${message}"
     Success { value } => match perform Files.write("osprey.toml", manifest) {
-        Error { error: message } => "manifest not written: ${message}"
+        Error { message: message } => "manifest not written: ${message}"
         Success _ => commitLock(value, lock)
     }
 }
@@ -34,12 +34,12 @@ let healthyDisk = handler Files {
 
 let fullDisk = handler Files {
     read _ => Success { value: "version = 1" }
-    write path text => if path == "osprey.lock" { Error { error: "disk full" } } else { Success { value: byteLength(text) } }
+    write path text => if path == "osprey.lock" { Error { message: "disk full" } } else { Success { value: byteLength(text) } }
 }
 
 let readOnlyDisk = handler Files {
     read _ => Success { value: "version = 1" }
-    write _ _ => Error { error: "read-only" }
+    write _ _ => Error { message: "read-only" }
 }
 
 fn upgrade() = install("version = 2", "locked")

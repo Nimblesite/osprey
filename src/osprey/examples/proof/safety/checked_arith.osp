@@ -11,7 +11,7 @@ fn tryFloatRem(a, b) = try (a % b)
 // whole expression, and no operand is invented for the operator that failed.
 fn tryMulAdd(a, b, c) = match checkedMul(a, b) {
   Success { value: product } => checkedAdd(product, c)
-  Error { error: message } => Error { error: message }
+  Error { message: message } => Error { message: message }
 }
 
 // [ERR-MODEL-SEVEN] A declared error set: every way `price` can fail is its own case
@@ -22,7 +22,7 @@ fn price(a, b, stock) = match stock {
   0 => OutOfStock { wanted: a }
   _ => match checkedMul(a, b) {
     Success { value } => Priced { value: value }
-    Error { error: _ } => Overflowed { left: a, right: b }
+    Error { message: _ } => Overflowed { left: a, right: b }
   }
 }
 
@@ -41,19 +41,19 @@ fn main() = match safeAdd(1, 2) {
             Success { value: v4r } => match tryFloatRem(5.0, 2.0) {
               Success { value: _ } => match tryMulAdd(v4r, 1, 0) {
                 Success { value: v5 } => quoteCode(v5, 1, 1)
-                Error { error: _ } => 0
+                Error { message: _ } => 0
               }
-              Error { error: _ } => 0
+              Error { message: _ } => 0
             }
-            Error { error: _ } => 0
+            Error { message: _ } => 0
           }
-          Error { error: _ } => 0
+          Error { message: _ } => 0
         }
-        Error { error: _ } => 0
+        Error { message: _ } => 0
       }
-      Error { error: _ } => 0
+      Error { message: _ } => 0
     }
-    Error { error: _ } => 0
+    Error { message: _ } => 0
   }
-  Error { error: _ } => 0
+  Error { message: _ } => 0
 }

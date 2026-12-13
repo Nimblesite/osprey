@@ -23,7 +23,7 @@ flowchart LR
   Math --> Cleanup["finally { release() }<br/>Runs once on every exit"]
   Cleanup --> Match["match Result"]
   Match --> Ok["Success { value }"]
-  Match --> Err["Error { error }"]
+  Match --> Err["Error { message }"]
 ```
 
 ## Result type vs exceptions: why both sides complain
@@ -86,7 +86,7 @@ fn settleLedger(entries: List<int>, feeBps: int) = {
 fn reportSettlement(entries: List<int>, feeBps: int) =
     match try settleLedger(entries, feeBps) {
         Success { value } => "settled ${value} cents"
-        Error { error } => match error.kind {
+        Error { message: error } => match error.kind {
             Overflow        => "rejected: ledger overflow"
             DivideByZero    => "rejected: zero divisor"
             RemainderByZero => "rejected: zero modulus"
@@ -110,10 +110,10 @@ This works consistently across Osprey's syntax flavors: Default and ML use `try`
 
 Shipped `0.39.2` spells errors `Error { message }` with a `string` payload. The new error model upgrades every part of that contract:
 
-- **Typed `Error { error }` payloads.** `E` in `Result<T, E>` can be any union, record, or primitive—never forced into a string. If you inspect cases of a failure union in a `match` and later add a new failure case, the compiler rejects every incomplete `match`.
+- **Typed `Error { message }` payloads.** `E` in `Result<T, E>` can be any union, record, or primitive—never forced into a string. If you inspect cases of a failure union in a `match` and later add a new failure case, the compiler rejects every incomplete `match`.
 - **No forgotten results.** The new `unused-result` lint catches discarded `Result` values in both the CLI and the editor, and there is no `.unwrap()` escape hatch anywhere in the prelude.
 - **`Option<T>` for absence, not failure.** Missing values (`input()`, `discardError`) use `Option<T>` (`Some { value }` | `None`), keeping normal absence distinct from errors—with zero `null` references.
-- **Typed deadlines on background work.** `spawn(deadline: 2000)` bounds a worker in milliseconds and turns expiry into `Error { error: DeadlineExceeded }` instead of a hung task.
+- **Typed deadlines on background work.** `spawn(deadline: 2000)` bounds a worker in milliseconds and turns expiry into `Error { message: DeadlineExceeded }` instead of a hung task.
 - **Simpler, predictable control flow.** We also cut multi-shot branching (`control many` / `replayable`) across every flavor so control flow stays single-shot and predictable, while planned early-exit `control abort` runs cleanly on native, WebAssembly, and mobile targets.
 
 {% figure "/assets/images/blog/error-handling-missing-arith-arm-error.png", "Osprey Playground compile error rejecting an incomplete match on ArithKind that omits DivideByZero and RemainderByZero", "Omitting any case from a closed Error union stops compilation and lists every missing arm." %}
@@ -126,7 +126,7 @@ We keep docs honest about what is in your installed binary versus what is active
 
 | Capability | Shipped (`0.39.2`) | Next release (in progress) |
 | --- | --- | --- |
-| `Result`, `?:`, exhaustive `match`, no `unwrap()` | Yes (`Error { message }`) | Upgraded to typed `Error { error }` |
+| `Result`, `?:`, exhaustive `match`, no `unwrap()` | Yes (`Error { message }`) | Upgraded to typed `Error { message }` |
 | Flat pipelines (`use x <-`, `use <-`) | Yes | Yes |
 | `Option<T>`, `orDefault`, `discardError`, `mapError`, `unused-result` lint | — | Landed on development branch |
 | `try`, `try … finally`, `ArithFault`, `attempt(...)` | Per-region overflow rules | Arithmetic faults caught by `try` on host and GPU |

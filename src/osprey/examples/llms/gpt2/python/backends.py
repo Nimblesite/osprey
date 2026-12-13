@@ -223,7 +223,7 @@ class Fault:
 @handler(Fault)
 class halting:
     def halt(fault):
-        return Error(error=fault)
+        return Error(message=fault)
 
 
 def stop(reason):
@@ -289,8 +289,8 @@ def strictly(work) -> Result[None, str]:
         match attempt(work):
             case Success(value=value):
                 return Success(value=value)
-            case Error(error=fault):
-                return Error(error=_arith_fault_label(fault))
+            case Error(message=fault):
+                return Error(message=_arith_fault_label(fault))
 
 
 def under(name, work):
@@ -331,5 +331,5 @@ def reported(run, label):
     match run:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             return print(f"{label} stopped: {message}")

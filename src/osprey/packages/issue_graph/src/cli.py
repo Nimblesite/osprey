@@ -81,7 +81,7 @@ def execute(argv, repo, published_at) -> Result[str, str]:
     match attempt(lambda: execute(["render"], "acme/app", "2026-01-01T00:00:00Z")):
         case Success(value=result):
             print(result)
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -96,7 +96,7 @@ def reported(result):
         case Success(value=message):
             print(message)
             return 0
-        case Error(error=e):
+        case Error(message=e):
             print(e)
             return 1
 
@@ -116,6 +116,6 @@ def status(argv, repo) -> int:
     match attempt(lambda: execute(argv, repo, Clock.now())):
         case Success(value=result):
             return reported(result)
-        case Error(error=fault):
+        case Error(message=fault):
             print(f"The tool stopped on an arithmetic fault: {fault}. Report it as a bug.")
             return 1

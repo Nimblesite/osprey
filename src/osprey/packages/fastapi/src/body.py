@@ -24,8 +24,8 @@ def invalid_at(location, kind, message, input):
     match jsonEncode(input):
         case Success(value=encoded):
             return Success(value=M.Invalid(issues=[M.ValidationIssue(location=location, kind=kind, message=message, input=encoded, missing=False, json_input=True, context=M.NoContext())]))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def body_path():
@@ -347,7 +347,7 @@ def extras(document, allowed, validation):
                         return "valid"
                     case M.Invalid(issues=issues):
                         return f"invalid: {toString(mapList(issues, lambda issue: issue.kind))}"
-            case Error(error=message):
+            case Error(message=message):
                 return f"error: {message}"
 
     body = JsonObject([JsonMember("tenant_id", JsonString("acme")), JsonMember("_secret", JsonString("x"))])
@@ -364,7 +364,7 @@ def extras(document, allowed, validation):
             unknown = filterList(members, lambda member: not listContains(allowed, member_name(member)))
             return extra_results(unknown, validation)
         case _:
-            return Error(error="Body extras require a validated object")
+            return Error(message="Body extras require a validated object")
 
 
 def extra_results(unknown, validation):
@@ -375,8 +375,8 @@ def extra_results(unknown, validation):
             match extra_issue(member):
                 case Success(value=issue):
                     return extra_results(tail, M.Invalid(issues=listConcat(V.issues_of(validation), [issue])))
-                case Error(error=message):
-                    return Error(error=message)
+                case Error(message=message):
+                    return Error(message=message)
 
 
 def member_name(member):
@@ -522,7 +522,7 @@ def bind(request, decoder, endpoint):
         match jsonDecodePython(source):
             case Success(value=document):
                 return bound_document(document, decoder, endpoint)
-            case Error(error=message):
+            case Error(message=message):
                 return json_error(source, message)
     else:
         return rendered(decoder(JsonString(request.body)), endpoint)
@@ -588,7 +588,7 @@ def json_error_response(source, number, reason):
 
 def json_error_location(position, reason):
     match position:
-        case Error(error=message):
+        case Error(message=message):
             return E.exception_response(E.exception(500, message, ""))
         case Success(value=offset):
             error = JsonObject([JsonMember("type", JsonString("json_invalid")), JsonMember("loc", JsonArray([JsonString("body"), JsonInt(offset)])), JsonMember("msg", JsonString("JSON decode error")), JsonMember("input", JsonObject([])), JsonMember("ctx", JsonObject([JsonMember("error", JsonString(reason))]))])

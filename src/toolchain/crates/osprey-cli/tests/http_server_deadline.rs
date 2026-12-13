@@ -59,12 +59,12 @@ fn fetch(port: int, path: string) -> string = {
                     let _ = httpResponseFree(resp)
                     "${st}:${body}"
                 }
-                Error { error } => "req-err:${error}"
+                Error { message: error } => "req-err:${error}"
             }
             let _ = httpCloseClient(client)
             out
         }
-        Error { error } => "client-err:${error}"
+        Error { message: error } => "client-err:${error}"
     }
 }
 
@@ -78,7 +78,7 @@ fn main() = {
                     print("ok=${r1}")
                     let dup = match httpListen(server, route, deadline: 5000) {
                         Success => "unexpected-ok"
-                        Error { error: _ } => "refused"
+                        Error { message: _ } => "refused"
                     }
                     print("dup=${dup}")
                     let r2 = fetch(port, "/app503")
@@ -95,11 +95,11 @@ fn main() = {
                     let r6 = fetch(port, "/ok")
                     print("after=${r6}")
                 }
-                Error { error } => print("listen-err:${error}")
+                Error { message: error } => print("listen-err:${error}")
             }
             let _ = httpStopServer(server)
         }
-        Error { error } => print("create-err:${error}")
+        Error { message: error } => print("create-err:${error}")
     }
 }
 "#;

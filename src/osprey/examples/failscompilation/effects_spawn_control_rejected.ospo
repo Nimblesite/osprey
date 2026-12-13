@@ -13,7 +13,7 @@ fn viaHelper(work) = onFiber(work)
 
 fn firstOnFiber(works) = match listGet(works, 0) {
     Success { value: work } => await(spawn(deadline: 1000) work()) ?: 0
-    Error { error: _ } => 0
+    Error { message: _ } => 0
 }
 
 fn main() = {

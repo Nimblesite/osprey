@@ -21,7 +21,7 @@ def first_or_error(found, failure):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -31,8 +31,8 @@ def first_or_error(found, failure):
     match listGet(found, 0):
         case Success(value=value):
             return Success(value=value)
-        case Error(error=_problem):
-            return Error(error=failure)
+        case Error(message=_problem):
+            return Error(message=failure)
 
 
 def walk_checked(count, start, step):
@@ -51,7 +51,7 @@ def walk_checked(count, start, step):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -60,6 +60,6 @@ def walk_checked(count, start, step):
     """
     walk = fold(range(count), start, step)
     if walk.problem != "":
-        return Error(error=walk.problem)
+        return Error(message=walk.problem)
     else:
         return Success(value=walk)

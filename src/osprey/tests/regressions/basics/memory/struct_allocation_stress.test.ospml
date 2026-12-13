@@ -22,7 +22,7 @@ keepItems (items, keep) =
 keepSuccess (items, ok) =
     selected = match ok
         true => Success(value = 1)
-        false => Error(error = "absent")
+        false => Error(message = "absent")
     match selected
         Success => Kept(items = items)
         Error _ => Kept(items = [])

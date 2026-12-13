@@ -100,7 +100,7 @@ def status(text):
     match parseInt(text):
         case Success(value=value):
             return f"ok:{value}"
-        case Error(error=message):
+        case Error(message=message):
             return "bad"
 
 
@@ -108,8 +108,8 @@ def carried(text, separator):
     match split(text, separator):
         case Success(value=parts):
             return Success(value=join(filterList(parts, lambda part: part != ""), ":"))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 
@@ -137,7 +137,7 @@ def main():
     match Check.strictly(work):
         case Success():
             return
-        case Error(error=message):
+        case Error(message=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
 
@@ -167,15 +167,15 @@ def doubled(result):
     match result:
         case Success(value=value):
             return Success(value=value * 2)
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def status(result):
     match result:
         case Success(value=value):
             return f"ok:{value}"
-        case Error(error=message):
+        case Error(message=message):
             return "error"
 
 
@@ -183,8 +183,8 @@ def parse_pair(text, separator):
     match split(text, separator):
         case Success(value=parts):
             return Success(value=join(parts, "-"))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def head_of(mapping, key):
@@ -193,10 +193,10 @@ def head_of(mapping, key):
             match listGet(items, 0):
                 case Success(value=first):
                     return Success(value=first)
-                case Error(error=missed):
-                    return Error(error=f"no item {missed.index} of {missed.length}")
-        case Error(error=message):
-            return Error(error=message)
+                case Error(message=missed):
+                    return Error(message=f"no item {missed.index} of {missed.length}")
+        case Error(message=message):
+            return Error(message=message)
 
 
 def summarize(texts):
@@ -217,7 +217,7 @@ def main():
     match Check.strictly(work):
         case Success():
             return
-        case Error(error=message):
+        case Error(message=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
 
@@ -260,15 +260,15 @@ def carried(text, separator):
     match split(text, separator):
         case Success(value=parts):
             return Success(value=join(filterList(parts, lambda part: part != ""), ":"))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def status(text):
     match parseInt(text):
         case Success(value=value):
             return f"ok:{value}"
-        case Error(error=message):
+        case Error(message=message):
             return "error"
 "#;
 
@@ -307,7 +307,7 @@ def main():
     match Check.strictly(work):
         case Success():
             return
-        case Error(error=message):
+        case Error(message=message):
             return print(f"unexpected arithmetic failure: {message}")
 "#;
 
@@ -374,7 +374,7 @@ fn python_modules_share_closures_results_and_lookups_across_the_project() {
 const NUL_FILE_READER: &str = r#"# osprey: flavor=python
 def describe(path):
     match readFile(path):
-        case Error(error=message):
+        case Error(message=message):
             return "NUL" if contains(message, "NUL") else f"wrong-error:{message}"
         case Success(value=text):
             return f"value:{text}"

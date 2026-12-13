@@ -8,11 +8,11 @@ minAge () = 0
 maxAge () = 150
 
 rejectNonNumber : Unit -> Result int string
-rejectNonNumber () = Error(error = "not a number")
+rejectNonNumber () = Error(message = "not a number")
 rejectNegative : Unit -> Result int string
-rejectNegative () = Error(error = "age must be non-negative")
+rejectNegative () = Error(message = "age must be non-negative")
 rejectTooLarge : Unit -> Result int string
-rejectTooLarge () = Error(error = "age unrealistically large")
+rejectTooLarge () = Error(message = "age unrealistically large")
 acceptAge : int -> Result int string
 acceptAge n = Success(value = n)
 

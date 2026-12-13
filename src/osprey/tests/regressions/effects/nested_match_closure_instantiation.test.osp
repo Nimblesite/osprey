@@ -14,7 +14,7 @@ type Section = { records: List<Evidence> }
 type Focus = { picked: string }
 
 fn find<T>(xs, p) -> Result<T, string> = match xs {
-    [] => Error { error: "missing" }
+    [] => Error { message: "missing" }
     [head, ...tail] => match p(head) {
         true => Success { value: head }
         false => find(tail, p)
@@ -24,10 +24,10 @@ fn find<T>(xs, p) -> Result<T, string> = match xs {
 fn detail() = {
     let focus = perform Signal<Focus>.read()
     match perform Signal<Result<Section, string>>.read() {
-        Error { error: _ } => Error { error: "no section" }
+        Error { message: _ } => Error { message: "no section" }
         Success { section } => match find(section.records, fn(record) => record.evidenceId == focus.picked) {
             Success { record } => Success { value: record }
-            Error { error: _ } => Error { error: "not found" }
+            Error { message: _ } => Error { message: "not found" }
         }
     }
 }
@@ -37,7 +37,7 @@ fn runCase() = {
     handle static Signal<Result<Section, string>> { read => Success { value: Section { records: [Evidence { evidenceId: "a" }, Evidence { evidenceId: "b" }] } } }
     match detail() {
         Success { value } => value.evidenceId
-        Error { error: message } => message
+        Error { message: message } => message
     }
 }
 

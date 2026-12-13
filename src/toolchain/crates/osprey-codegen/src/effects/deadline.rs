@@ -289,7 +289,7 @@ fn restore_wasm_abort_ctx(cg: &mut Codegen, saved: Option<&SavedWasmAbortCtx>) {
 /// Lower a `spawn(deadline: ms)` worker thunk with a sealed deadline abort
 /// boundary: normal completion commits before cleanup, while an expired worker
 /// or deadline abort releases its slots and returns `0` so `run_fiber_body`
-/// produces `Error { error: DeadlineExceeded }` [ERR-DEADLINE].
+/// produces `Error { message: DeadlineExceeded }` [ERR-DEADLINE].
 pub(crate) fn emit_timed_thunk_body(cg: &mut Codegen, e: &Expr) -> Result<Value> {
     let wasm_saved = save_wasm_abort_ctx(cg);
     let abort_lbl = cg.fresh_label();

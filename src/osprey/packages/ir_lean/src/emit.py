@@ -90,14 +90,14 @@ def located(op, translated) -> Result[str, str]:
     match translated:
         case Success(value=text):
             return Success(value=text)
-        case Error(error=message):
-            return Error(error=f"line {op.line}: {message}")
+        case Error(message=message):
+            return Error(message=f"line {op.line}: {message}")
 
 
 def instr_text(scope, op):
     """One operation of a block's body; a terminator there is a failure."""
     if Ops.is_term(op):
-        return Error(error=f"line {op.line}: terminator {op.name} is not the last operation of its block")
+        return Error(message=f"line {op.line}: terminator {op.name} is not the last operation of its block")
     else:
         return located(op, Ops.instr(scope, op))
 
@@ -107,7 +107,7 @@ def end_text(scope, op):
     if Ops.is_term(op):
         return located(op, Ops.term(scope, op))
     else:
-        return Error(error=f"line {op.line}: a block ends in {op.name}, which is not a terminator")
+        return Error(message=f"line {op.line}: a block ends in {op.name}, which is not a terminator")
 
 
 def list_slice(items, start, end):
@@ -148,7 +148,7 @@ def block_text(scope, blk):
         case Success(value=end):
             return andThen(Types.regs(scope, blk.args), lambda params: andThen(body_text(scope, blk.ops, 0, last, []), lambda instrs: andThen(end_text(scope, end), lambda term: Success(value=f"⟨{params}, {instrs},\n    {term}⟩"))))
         case Error:
-            return Error(error=f"block {blk.name} is empty")
+            return Error(message=f"block {blk.name} is empty")
 
 
 def function_text(fn, funcs, globals):
@@ -170,7 +170,7 @@ def definition(fn, funcs, globals, wanted):
         match function_text(fn, funcs, globals):
             case Success(value=text):
                 return f"/-- `@{fn.name}` -/\ndef fn{fn.index} : Func := {text}"
-            case Error(error=message):
+            case Error(message=message):
                 return f"-- @{fn.name}: REFUSED: {message}\ndef fn{fn.index} : Func := ⟨[]⟩"
 
 
@@ -263,13 +263,13 @@ def coverage(source, wanted, allow_declared) -> Result[str, str]:
         match Emit.coverage('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64, i64)>, sym_name = "add"}> ({ ^bb0(%arg0: i64, %arg1: i64): %0 = "llvm.add"(%arg0, %arg1) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> () }) : () -> () }) : () -> ()', [], False):
             case Success(value=text):
                 print(text)
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -295,13 +295,13 @@ def lean_module(source, namespace, wanted, allow_declared) -> Result[str, str]:
         match Emit.lean_module('"builtin.module"() ({ "llvm.func"() <{function_type = !llvm.func<i64 (i64, i64)>, sym_name = "add"}> ({ ^bb0(%arg0: i64, %arg1: i64): %0 = "llvm.add"(%arg0, %arg1) : (i64, i64) -> i64 "llvm.return"(%0) : (i64) -> () }) : () -> () }) : () -> ()', "Demo", [], False):
             case Success(value=text):
                 print(join(filterList(unwrap_or(split(text, "\\n"), []), lambda line: line != ""), "\\n"))
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -346,7 +346,7 @@ def rodata_entry(g, defs_text):
                         return f"({g.index}, [])" if text == "dense < 0 >" or startsWith(text, "dense<0>") else ""
                     case Success(value=_):
                         return ""
-                    case Error(error=_):
+                    case Error(message=_):
                         return ""
 
 

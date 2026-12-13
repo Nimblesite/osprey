@@ -4,6 +4,6 @@ fn main() = {
     handle GpuBackend { fail f => f.message }
     match toGpu([1, 2]) {
         Success { value } => toString(gpuFold(value, 0, fn(a, v) => checkedAdd(a, v)))
-        Error { error: message } => message
+        Error { message: message } => message
     }
 }

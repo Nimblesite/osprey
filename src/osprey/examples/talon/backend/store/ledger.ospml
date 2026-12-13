@@ -105,11 +105,11 @@ module Ledger
     openSession daemon db = match Channel 64
         Error message =>
             _closed = Sqlite::shutdown db
-            Error(error = message)
+            Error(message = message)
         Success inbox => match Channel 1
             Error message =>
                 _closed = Sqlite::shutdown db
-                Error(error = message)
+                Error(message = message)
             Success closeReply =>
                 worker = spawnDaemon (daemon) (dbLoop db inbox closeReply)
                 Success(value = Session(db = db, inbox = inbox, closeReply = closeReply, worker = worker))

@@ -11,5 +11,5 @@
 /// owner of `work` under ownership [MEM-OWNERSHIP-STATIC].
 fn settledWork(work) = match work() {
     Success { value } => value
-    Error { error } => check("setup refused", "none", error)
+    Error { message: error } => check("setup refused", "none", error)
 }

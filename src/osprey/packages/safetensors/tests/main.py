@@ -249,7 +249,7 @@ def bifurcate(result, on_success, on_error):
     match result:
         case Success(value=value):
             return on_success(value)
-        case Error(error=message):
+        case Error(message=message):
             return on_error(message)
 
 

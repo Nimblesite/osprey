@@ -77,21 +77,21 @@ Reading is where things go wrong: the file can hold broken JSON, a missing field
 fn readTags(items, tags) -> Result<List<string>, string> = match items {
     [] => Success { value: tags }
     [head, ...tail] => match jsonText(head) {
-        Error { error: _ } => Error { error: "every tag must be a string" }
+        Error { message: _ } => Error { message: "every tag must be a string" }
         Success { value } => readTags(tail, listAppend(tags, value))
     }
 }
 
 fn fromJson(document) = match jsonText(jsonField(document, "title") ?: JsonNull) {
-    Error { error: _ } => Error { error: "title must be a string" }
+    Error { message: _ } => Error { message: "title must be a string" }
     Success { value: title } => match jsonInt(jsonField(document, "runs") ?: JsonNull) {
-        Error { error: _ } => Error { error: "runs must be a whole number" }
+        Error { message: _ } => Error { message: "runs must be a whole number" }
         Success { value: runs } => match jsonField(document, "tags") ?: JsonNull {
             JsonArray(items) => match readTags(items, []) {
-                Error { error } => Error { error: error }
+                Error { message: error } => Error { message: error }
                 Success { value: tags } => Success { value: AppState { title: title, runs: runs, tags: tags } }
             }
-            _ => Error { error: "tags must be an array" }
+            _ => Error { message: "tags must be an array" }
         }
     }
 }
@@ -105,19 +105,19 @@ Counting the run uses `checkedAdd`, which fails instead of wrapping around if th
 
 ```osprey
 fn advance(app) = match checkedAdd(app.runs, 1) {
-    Error { error: _ } => Error { error: "runs is too large to count further" }
+    Error { message: _ } => Error { message: "runs is too large to count further" }
     Success { value: runs } => Success { value: AppState { title: app.title, runs: runs, tags: app.tags } }
 }
 
 fn save(path, app) = match jsonEncode(toJson(app)) {
-    Error { error } => Error { error: error }
+    Error { message: error } => Error { message: error }
     Success { value: text } => writeFile(path, "${text}\n")
 }
 
 fn load(path) = match readFile(path) {
-    Error { error: _ } => Success { value: defaultState() }
+    Error { message: _ } => Success { value: defaultState() }
     Success { value: text } => match jsonDecode(text) {
-        Error { error } => Error { error: error }
+        Error { message: error } => Error { message: error }
         Success { value } => fromJson(value)
     }
 }
@@ -125,11 +125,11 @@ fn load(path) = match readFile(path) {
 fn main() = {
     let path = "first-app.json"
     match load(path) {
-        Error { error } => print("Could not load ${path}: ${error}")
+        Error { message: error } => print("Could not load ${path}: ${error}")
         Success { value } => match advance(value) {
-            Error { error } => print("Could not update ${path}: ${error}")
+            Error { message: error } => print("Could not update ${path}: ${error}")
             Success { value: next } => match save(path, next) {
-                Error { error } => print("Could not save ${path}: ${error}")
+                Error { message: error } => print("Could not save ${path}: ${error}")
                 Success { value: _ } => print("Run ${next.runs} of ${next.title}, saved to ${path}")
             }
         }

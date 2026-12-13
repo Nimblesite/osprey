@@ -33,16 +33,16 @@ effect Files {
 // lock write fails, put the old manifest back. It never touches a disk.
 fn commitLock(previous, lock) = match perform Files.write("osprey.lock", lock) {
     Success _ => "installed"
-    Error { error: message } => match perform Files.write("osprey.toml", previous) {
+    Error { message: message } => match perform Files.write("osprey.toml", previous) {
         Success _ => "rolled back: ${message}"
-        Error { error: _ } => "manifest left changed: ${message}"
+        Error { message: _ } => "manifest left changed: ${message}"
     }
 }
 
 fn install(manifest, lock) = match perform Files.read("osprey.toml") {
-    Error { error: message } => "no manifest: ${message}"
+    Error { message: message } => "no manifest: ${message}"
     Success { value } => match perform Files.write("osprey.toml", manifest) {
-        Error { error: message } => "manifest not written: ${message}"
+        Error { message: message } => "manifest not written: ${message}"
         Success _ => commitLock(value, lock)
     }
 }
@@ -64,7 +64,7 @@ fn memory(full) = {
             let denied = full && path == "osprey.lock"
             manifest = if path == "osprey.toml" { text } else { manifest }
             written = if denied { written } else { "${written}${path} " }
-            if denied { Error { error: "disk full" } } else { Success { value: byteLength(text) } }
+            if denied { Error { message: "disk full" } } else { Success { value: byteLength(text) } }
         }
         return outcome => "${outcome} | ${written}| ${manifest}"
     }
@@ -142,21 +142,21 @@ def commit_lock(previous, lock):
     match perform(Files.write("osprey.lock", lock)):
         case Success():
             return "installed"
-        case Error(error=message):
+        case Error(message=message):
             match perform(Files.write("osprey.toml", previous)):
                 case Success():
                     return f"rolled back: {message}"
-                case Error(error=_):
+                case Error(message=_):
                     return f"manifest left changed: {message}"
 
 
 def install(manifest, lock):
     match perform(Files.read("osprey.toml")):
-        case Error(error=message):
+        case Error(message=message):
             return f"no manifest: {message}"
         case Success(value=previous):
             match perform(Files.write("osprey.toml", manifest)):
-                case Error(error=message):
+                case Error(message=message):
                     return f"manifest not written: {message}"
                 case Success():
                     return commit_lock(previous, lock)
@@ -188,7 +188,7 @@ class full_disk:
         return Success(value="version = 1")
 
     def write(path, text):
-        return Error(error="disk full") if path == "osprey.lock" else Success(value=byteLength(text))
+        return Error(message="disk full") if path == "osprey.lock" else Success(value=byteLength(text))
 
 
 @handler(Files)
@@ -197,7 +197,7 @@ class read_only_disk:
         return Success(value="version = 1")
 
     def write(_path, _text):
-        return Error(error="read-only")
+        return Error(message="read-only")
 
 
 def upgrade():
@@ -263,7 +263,7 @@ memory full =
                 true => text
                 false => manifest
             match full && path == "osprey.lock"
-                true => Error(error = "disk full")
+                true => Error(message = "disk full")
                 false =>
                     written := "${written}${path} "
                     Success(value = byteLength text)

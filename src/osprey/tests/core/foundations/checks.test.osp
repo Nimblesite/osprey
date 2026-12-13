@@ -91,9 +91,9 @@ type Parsed = { project: string, region: string }
 
 /// Parses a tiny command line: nothing is a usage error, one word a project.
 fn parsed(argv) = match argv {
-    [] => Error { error: "usage" }
+    [] => Error { message: "usage" }
     [project] => Success { value: Parsed { project: project, region: "all" } }
-    _ => Error { error: "too many: ${listLength(argv)}" }
+    _ => Error { message: "too many: ${listLength(argv)}" }
 }
 
 /// One line asserts a failed Result whatever its Success holds. [TESTING-BUILTIN-EXPECT-ERROR]
@@ -113,35 +113,35 @@ type ParseError = { code: int, why: string }
 type MathError = DivZero | OverLimit { by: int }
 
 fn parseLen(s) = match s == "" {
-    true => Error { error: ParseError { code: 1, why: "empty" } }
+    true => Error { message: ParseError { code: 1, why: "empty" } }
     false => Success { value: length(s) }
 }
 
 fn code(n) = match n < 0 {
-    true => Error { error: n }
+    true => Error { message: n }
     false => Success { value: n }
 }
 
 fn ratio(n) = match n == 0 {
-    true => Error { error: DivZero }
+    true => Error { message: DivZero }
     false => match n > 99 {
-        true => Error { error: OverLimit { by: n } }
+        true => Error { message: OverLimit { by: n } }
         false => Success { value: n }
     }
 }
 
 fn flag(n) = match n > 9 {
-    true => Error { error: true }
+    true => Error { message: true }
     false => Success { value: n }
 }
 
 fn frac(n) = match n > 9 {
-    true => Error { error: 2.5 }
+    true => Error { message: 2.5 }
     false => Success { value: n }
 }
 
 fn nested(n) = match n > 9 {
-    true => Error { error: code(-3) }
+    true => Error { message: code(-3) }
     false => Success { value: n }
 }
 
@@ -152,19 +152,19 @@ fn describe(e) = match e {
 
 fn rated(n) = match ratio(n) {
     Success { value } => "ok ${value}"
-    Error { error: message } => describe(message)
+    Error { message: message } => describe(message)
 }
 
 fn parsedLen(s) = match parseLen(s) {
     Success { value } => "ok ${value}"
-    Error { error: message } => "parse ${message.code}: ${message.why}"
+    Error { message: message } => "parse ${message.code}: ${message.why}"
 }
 
 /// A list read's value, or the index it asked for and the length it met.
 /// [BUILTIN-LIST-GET]
 fn readAt(xs, index) = match xs[index] {
     Success { value } => "got ${value}"
-    Error { error: message } => "${message.index} of ${message.length}"
+    Error { message: message } => "${message.index} of ${message.length}"
 }
 
 /// `E` is inferred from the payload and is that exact value on the way out:
@@ -193,7 +193,7 @@ fn typedErrorCase() = {
     expect("${parseLen("")} ${ratio(500)} ${ratio(0)} ${toString(ParseError { code: 2, why: "odd" })}", "Error({ code: 1, why: \"empty\" }) Error(OverLimit { by: 500 }) Error(DivZero) { code: 2, why: \"odd\" }")
     expect("${[OverLimit { by: 1 }, DivZero]} ${[["a"], []]} ${[parseLen(""), parseLen("ab")]}", "[OverLimit { by: 1 }, DivZero] [[\"a\"], []] [Error({ code: 1, why: \"empty\" }), Success(2)]")
     let inline = match listLength([1]) > 0 {
-        true => Error { error: DivZero }
+        true => Error { message: DivZero }
         false => Success { value: 1 }
     }
     expectError(inline, DivZero)
@@ -218,32 +218,32 @@ fn leftDepth(tree) = match tree {
 fn explain(result) = match result {
     Success { value: 0 } => "zero"
     Success { value } => "got ${value}"
-    Error { error: OverLimit { by } } => "over by ${by}"
-    Error { error: DivZero } => "divided by zero"
+    Error { message: OverLimit { by } } => "over by ${by}"
+    Error { message: DivZero } => "divided by zero"
 }
 
 /// A Result inside a Result, three levels down, every arm a different test.
 fn layered(r) = match r {
-    Error { error: Error { error: -3 } } => "inner -3"
-    Error { error: Error { error: message } } => "inner ${message}"
-    Error { error: Success { value } } => "inner ok ${value}"
+    Error { message: Error { message: -3 } } => "inner -3"
+    Error { message: Error { message: message } } => "inner ${message}"
+    Error { message: Success { value } } => "inner ok ${value}"
     Success { value: 7 } => "seven"
     Success { value } => "plain ${value}"
 }
 
 /// List elements, variants and Results nest into each other.
 fn firstTwo(results) = match results {
-    [Error { error: DivZero }, Error { error: OverLimit { by } }] => "div then over ${by}"
-    [Success { value: 1 }, Success { value: _ } | Error { error: DivZero | OverLimit { by: _ } }, ...rest] => "one then ${satAdd(1, listLength(rest))}"
+    [Error { message: DivZero }, Error { message: OverLimit { by } }] => "div then over ${by}"
+    [Success { value: 1 }, Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }, ...rest] => "one then ${satAdd(1, listLength(rest))}"
     [Success { value: 1 }] => "one then 0"
-    [Success { value }, Success { value: _ } | Error { error: DivZero | OverLimit { by: _ } }] => "ok ${value} then any"
-    [Success { value: _ } | Error { error: DivZero | OverLimit { by: _ } }, Success { value: _ } | Error { error: DivZero | OverLimit { by: _ } }, ..._] => "other"
-    [Success { value: _ } | Error { error: DivZero | OverLimit { by: _ } }] => "other"
+    [Success { value }, Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }] => "ok ${value} then any"
+    [Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }, Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }, ..._] => "other"
+    [Success { value: _ } | Error { message: DivZero | OverLimit { by: _ } }] => "other"
     [] => "other"
 }
 
 fn wrap(n) = match n > 0 {
-    true => Error { error: code(satSub(n, 10)) }
+    true => Error { message: code(satSub(n, 10)) }
     false => Success { value: n }
 }
 

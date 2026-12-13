@@ -272,7 +272,7 @@ def report(outcomes):
     match attempt(lambda: Check.report([Check.passed("equal.zero"), Check.failed("equal.one", "got 1, want 0")])):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -299,7 +299,7 @@ class Fault:
 
         def halt_message():
             match Check.strictly(lambda: print(toString(perform(Check.Fault.halt("integer overflow: 9223372036854775807 + 1"))))):
-                case Error(error=message):
+                case Error(message=message):
                     return message
                 case Success():
                     return "no fault"
@@ -316,7 +316,7 @@ class Fault:
 @handler(Fault)
 class halting:
     def halt(fault):
-        return Error(error=fault)
+        return Error(message=fault)
 
 
 def _arith_fault_label(fault: ArithFault):
@@ -343,7 +343,7 @@ def strictly(work) -> Result[None, str]:
 
     def verdict(work):
         match Check.strictly(work):
-            case Error(error=message):
+            case Error(message=message):
                 return message
             case Success():
                 return "the suite finished"
@@ -358,8 +358,8 @@ def strictly(work) -> Result[None, str]:
         match attempt(work):
             case Success(value=value):
                 return Success(value=value)
-            case Error(error=fault):
-                return Error(error=_arith_fault_label(fault))
+            case Error(message=fault):
+                return Error(message=_arith_fault_label(fault))
 
 
 def run(cases):
@@ -404,7 +404,7 @@ def run_or_print(work, label):
     match strictly(work):
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             return print(f"{label} stopped: {message}")
 
 

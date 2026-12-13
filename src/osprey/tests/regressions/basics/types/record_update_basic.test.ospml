@@ -195,7 +195,7 @@ matchOutcome record = match record
 structuralOutcome (record: Outcome) = match record
     { answer, note } => toString answer == "Success(42)" && note == "copy"
 resultRecordCase () =
-    failed = Outcome(answer = Error(error = "kept"), note = "first")
+    failed = Outcome(answer = Error(message = "kept"), note = "first")
     success = failed(answer = 42)
     copied = success(note = "copy")
     erased : any
@@ -203,7 +203,7 @@ resultRecordCase () =
     toString failed.answer == "Error(kept)" && toString success.answer == "Success(42)" && success.note == "first" && toString (readOutcome copied) == "Success(42)" && matchOutcome copied && structuralOutcome copied && toString erased == "{ answer: Success(42), note: \"copy\" }"
 genericResultRecordCase () =
     floating = GenericOutcome(answer = Success(value = 2.5), note = "float")
-    failed = floating(answer = Error(error = "float error"))
+    failed = floating(answer = Error(message = "float error"))
     promoted = failed(answer = 1.25)
     nested = GenericOutcome(answer = Success(value = Point(x = 4, y = 5)), note = "nested")
     erasedFloat : any
@@ -218,7 +218,7 @@ genericResultRecordCase () =
     toString floating.answer == successTwoPointFive && toString failed.answer == "Error(float error)" && toString promoted.answer == "Success(1.25)" && point.x == 4 && point.y == 5 && toString erasedFloat == "{ answer: Success(2.5), note: \"float\" }" && toString erasedError == "{ answer: Error(float error), note: \"float\" }" && toString erasedNested == "{ answer: Success({ x: 4, y: 5 }), note: \"nested\" }"
 anonymousResultRecordCase () =
     original = { answer = Success(value = false), note = "anonymous" }
-    failed = original(answer = Error(error = "bool error"))
+    failed = original(answer = Error(message = "bool error"))
     copied = failed(note = "copy")
     success = copied(answer = true)
     toString original.answer == "Success(false)" && toString failed.answer == "Error(bool error)" && toString (readOutcome copied) == "Error(bool error)" && toString success.answer == "Success(true)" && copied.note == "copy"
@@ -231,7 +231,7 @@ deliveryResult delivery = match delivery
     Waiting => "waiting"
     Delivered answer => toString answer
 resultTransportCase () =
-    mut current = Outcome(answer = Error(error = "initial"), note = "cell")
+    mut current = Outcome(answer = Error(message = "initial"), note = "cell")
     read = \() => current.answer
     before = read ()
     handle ReplaceOutcome
@@ -240,8 +240,8 @@ resultTransportCase () =
             number
     changed = perform ReplaceOutcome.replace 42
     boxed = Box(held = read ())
-    errorBox = Box(held = Error(error = "generic error"))
-    changed == 42 && toString before == "Error(initial)" && toString (read ()) == "Success(42)" && toString boxed.held == "Success(42)" && toString errorBox.held == "Error(generic error)" && deliveryResult (Delivered(answer = 2.5)) == successTwoPointFive && deliveryResult (Delivered(answer = Error(error = "delivery"))) == "Error(delivery)" && deliveryResult Waiting == "waiting"
+    errorBox = Box(held = Error(message = "generic error"))
+    changed == 42 && toString before == "Error(initial)" && toString (read ()) == "Success(42)" && toString boxed.held == "Success(42)" && toString errorBox.held == "Error(generic error)" && deliveryResult (Delivered(answer = 2.5)) == successTwoPointFive && deliveryResult (Delivered(answer = Error(message = "delivery"))) == "Error(delivery)" && deliveryResult Waiting == "waiting"
 
 (** [TYPE-RECORD-RESULT] Generic union slots preserve concrete Result payloads. *)
 type Parcel T = Absent | Packed(answer: Result<T, string>)
@@ -251,7 +251,7 @@ parcelText parcel = match parcel
 genericUnionResultCase () =
     floating = Packed(answer = Success(value = 2.5))
     boolean = Packed(answer = Success(value = false))
-    failed = Packed(answer = Error(error = "parcel"))
+    failed = Packed(answer = Error(message = "parcel"))
     erasedFloat : any
     erasedFloat = floating
     erasedBool : any

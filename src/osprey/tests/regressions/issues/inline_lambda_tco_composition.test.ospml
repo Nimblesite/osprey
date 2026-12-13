@@ -3,11 +3,11 @@
     self-tail-call loop lowering (#507). *)
 
 carried (outcome, step) = match outcome
-    Error why => Error(error = why)
+    Error why => Error(message = why)
     Success value => step value
 
 checked value = match value == value && abs value <= 1000000.0
-    false => Error(error = "bad")
+    false => Error(message = "bad")
     true => Success(value = value)
 
 viaClosure (xs, i, n) = match i >= n

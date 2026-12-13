@@ -173,8 +173,8 @@ fn run_removes_temporary_native_artifacts() {
 fn run_keeps_test_file_output_out_of_the_callers_directory() {
     const OUTPUT: &str = "relative_output.txt";
     let osp = "let saved = writeFile(\"relative_output.txt\", \"kept\")\n\
-               match saved {\n    Success => print(\"saved\")\n    Error { error: _ } => print(\"failed\")\n}\n\
-               match readFile(\"relative_output.txt\") {\n    Success => print(\"read\")\n    Error { error: _ } => print(\"lost\")\n}\n";
+               match saved {\n    Success => print(\"saved\")\n    Error { message: _ } => print(\"failed\")\n}\n\
+               match readFile(\"relative_output.txt\") {\n    Success => print(\"read\")\n    Error { message: _ } => print(\"lost\")\n}\n";
     let ospml = "saved = writeFile \"relative_output.txt\" \"kept\"\n\
                  match saved\n    Success _value => print \"saved\"\n    Error _message => print \"failed\"\n\
                  match readFile \"relative_output.txt\"\n    Success _value => print \"read\"\n    Error _message => print \"lost\"\n";
@@ -346,7 +346,7 @@ fn socket_twin_sources(port: u16) -> (String, String) {
              let id = (httpCreateServer({port}, \"127.0.0.1\") ?: -1)\n\
              let ok = match httpListen(id, reply) {{\n\
                  Success => true\n\
-                 Error {{ error: _ }} => false\n\
+                 Error {{ message: _ }} => false\n\
              }}\n\
              let _wait = sleep(1000)\n\
              let _done = (httpStopServer(id) ?: -1)\n\

@@ -68,17 +68,17 @@ def complete(model, prompt, sampling, tools):
     match perform(Inference.Generator.encode(model, prompt)):
         case Success(value=tokens):
             return bounded(model, tokens, sampling, tools)
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def bounded(model, tokens, sampling, tools):
     """A turn for a prompt that fits the context, and an error for one that does not."""
     room = satSub(sampling.num_ctx, Lists.count(tokens))
     if Lists.count(tokens) > sampling.num_ctx:
-        return Error(error=f"prompt is {Lists.count(tokens)} tokens, over num_ctx {sampling.num_ctx}; a prompt is never truncated")
+        return Error(message=f"prompt is {Lists.count(tokens)} tokens, over num_ctx {sampling.num_ctx}; a prompt is never truncated")
     elif room == 0:
-        return Error(error=f"prompt is {Lists.count(tokens)} tokens and fills num_ctx {sampling.num_ctx}; no room to generate")
+        return Error(message=f"prompt is {Lists.count(tokens)} tokens and fills num_ctx {sampling.num_ctx}; no room to generate")
     else:
         start = Draft(model=model, prompt_tokens=Lists.count(tokens), tools=tools, raw="", history=tokens, pieces=[], calls=[], text_length=0, think_length=0, done=False)
         return run(start, sampling, budget(sampling, room))
@@ -94,8 +94,8 @@ def run(start, sampling, limit):
     match fold(range(limit), Success(value=start), lambda result, _step: next_step(result, sampling)):
         case Success(value=draft):
             return finished_turn(draft)
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def next_step(result, sampling):
@@ -107,7 +107,7 @@ def attended(draft, sampling):
     """The next token while the client still waits; a client that hung up ends the
     turn, so the queue moves on instead of generating for nobody ([LLM-API-QUEUE])."""
     if httpClientGone() == 1:
-        return Error(error="client disconnected; generation cancelled")
+        return Error(message="client disconnected; generation cancelled")
     else:
         return one_step(draft, sampling)
 
@@ -185,7 +185,7 @@ def collected(calls, seen, at, kept_calls):
         case Success(value=call):
             return collected(calls, seen, satAdd(at, 1), listAppend(kept_calls, call))
         case Error:
-            return Success(value=kept_calls) if satAdd(seen, at) >= Lists.count(calls) else Error(error="index out of bounds")
+            return Success(value=kept_calls) if satAdd(seen, at) >= Lists.count(calls) else Error(message="index out of bounds")
 
 
 def finished_turn(draft):
@@ -208,7 +208,7 @@ def calls_checked(draft):
     """The finished turn, or an error naming the call that failed its tool's schema."""
     match first_failed(draft.calls):
         case Success(value=call):
-            return Error(error=tool_failure(call))
+            return Error(message=tool_failure(call))
         case Error:
             return Success(value=Turn(pieces=draft.pieces, calls=draft.calls, prompt_tokens=draft.prompt_tokens, eval_tokens=satSub(Lists.count(draft.history), draft.prompt_tokens), reason=termination(draft)))
 
@@ -219,7 +219,7 @@ def first_failed(calls):
         case Success(value=call):
             return Success(value=call)
         case Error:
-            return Error(error="index out of bounds")
+            return Error(message="index out of bounds")
 
 
 def tool_failure(call):
@@ -227,7 +227,7 @@ def tool_failure(call):
     match ToolParser.error_field(call.error, "detail"):
         case Success(value=detail):
             return f"tool call {call.name}: {detail}"
-        case Error(error=message):
+        case Error(message=message):
             return f"tool call {call.name}: {call.error} ({message})"
 
 

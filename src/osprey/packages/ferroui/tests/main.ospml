@@ -167,7 +167,7 @@ test ("ABI checks, error reporting, and core helpers work end to end", \() => gu
     expect (isError (ferroui::readResult 42), true)
     ferroui::ferro_clear_error ()
     ferroui::report ("ok", Success(value = "ok"))
-    ferroui::report ("expected", Error(error = "handled"))
+    ferroui::report ("expected", Error(message = "handled"))
     expect (ferroui::run (toInt32 (-1)), 1)))
 
 test ("Layer 1 fluent objects, getters, setters, children, and events round-trip on libferroui_capi", \() =>

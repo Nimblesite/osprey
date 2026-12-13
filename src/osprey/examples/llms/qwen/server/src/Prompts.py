@@ -57,7 +57,7 @@ def render(messages, tools):
     start = Lists.count(systems)
     fault = history_fault(messages, start)
     if fault != "":
-        return Error(error=fault)
+        return Error(message=fault)
     else:
         return Success(value=prompt(messages, tools, merged_text(systems), start))
 

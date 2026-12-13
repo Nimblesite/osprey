@@ -227,7 +227,7 @@ cannot. `xs [0]` is rejected: [LEX-STATEMENT-BREAK](0002-LexicalStructure.md#the
 9. Prefix `try` (`try e`, `try { ... }`, `try { ... } finally { ... }`) — covers arithmetic, comparison and logical operators, desugared to the sealed `Arith` handler (and its `finally` clause when written, [ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)); `try a + b == c` parses as `try ((a + b) == c)`, comparing two `Result`s uses `structuralEquals`, and using `try` as an operand takes parentheses (`x + (try y ?: 0)`). Precedence, `try … finally` cleanup and Result comparison are proved in [`TrySurfaceProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TrySurfaceProofs.lean) (`A_limit_accepted`, `B_limit_rejected`, `precedence_dispute_never_runs_wrong`), [`TryFinallyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/TryFinallyProofs.lean) (`cleanup_exactly_once`, `cleanup_runs_last`), and [`SpecConsistencyProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean) (`eq_rejects_result`, `seqRes_sound`)
 10. Ternary `? :` and Result default `?:`, both right-associative
 
-`?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Error { error: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.
+`?:` supplies a lazy fallback for a `Result`, desugaring to `match r { Success { value } => value; Error { message: _ } => fallback }` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)). `try a / b ?: 0` parses as `(try (a / b)) ?: 0`; bare arithmetic never appears on the left of `?:` without `try`.
 
 `x |> f(a)` lowers to `f(x, a)`. The two Default lambda spellings lower to
 `Expr::Lambda`:
@@ -269,7 +269,7 @@ Postfix indexing on lists, maps, and strings returns a `Result` ([ERR-RESULT](00
 ```osprey
 match values[0] {
     Success { value } => print(value)
-    Error { error } => print("no element ${error.index} in ${error.length}")
+    Error { message: error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 

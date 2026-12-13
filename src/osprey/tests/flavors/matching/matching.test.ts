@@ -137,7 +137,7 @@ function resultScope(input) {
     case "success":
       return `${input.value}:${message}:${value}:${message}`;
     case "error":
-      return `${value}:${input.error}:${value}:${message}`;
+      return `${value}:${input.message}:${value}:${message}`;
   }
 }
 
@@ -314,7 +314,7 @@ function callablePayloadCase() {
   const selected = ((result) => {
     switch (result.kind) {
       case "success": return result.value(2);
-      case "error": return length(result.error);
+      case "error": return length(result.message);
     }
   })(wrapped);
   const callbacks = [(n) => wrapAdd(n, 2)];
@@ -340,7 +340,7 @@ function directCallablePatternCase() {
   const result = ((wrapped) => {
     switch (wrapped.kind) {
       case "success": return wrapped.value(2);
-      case "error": return length(wrapped.error);
+      case "error": return length(wrapped.message);
     }
   })(Success((n) => wrapAdd(n, 1)));
   const listed = ((xs) => (xs.length === 0 ? 0 : or(listGet(xs, 0), (n) => n)(2)))([(n) => wrapAdd(n, 2)]);
@@ -357,7 +357,7 @@ function applyJoined(flag) {
   return ((wrapped) => {
     switch (wrapped.kind) {
       case "success": return wrapped.value(1.25);
-      case "error": return toFloat(length(wrapped.error));
+      case "error": return toFloat(length(wrapped.message));
     }
   })(joinedCallable(flag));
 }

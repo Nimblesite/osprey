@@ -427,7 +427,7 @@ impl Checker {
             }
             _ if args.is_empty() => name.clone(),
             names::SUCCESS => format!("Success {{ value: {} }}", shown.join(", ")),
-            names::ERROR => format!("Error {{ error: {} }}", shown.join(", ")),
+            names::ERROR => format!("Error {{ message: {} }}", shown.join(", ")),
             _ => match name.strip_prefix(ROW) {
                 Some(row) => labelled("", row.split(',').map(str::to_owned), &shown, false),
                 None => self.render_ctor(name, &shown),

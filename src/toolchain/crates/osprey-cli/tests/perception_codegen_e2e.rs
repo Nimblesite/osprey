@@ -176,7 +176,7 @@ module Extra
     export opaque type Secret =
         code : int
     export empty = []
-    export bad = Error(error = "boom")
+    export bad = Error(message = "boom")
     base = Config(label = "ok", scale = 3)
     derived = base(scale = 9)
     nested = [base, derived]
@@ -281,7 +281,7 @@ fn issue_507_self_tail_recursion_with_live_locals_lowers_to_constant_stack_loop(
                 false => "ffffffff"
             frame = "${tag}${tag}"
             match l == l && r == r
-                false => Error(error = "nonfinite")
+                false => Error(message = "nonfinite")
                 true => encode (left, right, satAdd i 1, frames, listAppend parts frame)
 
 main () =
@@ -325,7 +325,7 @@ earlyErr (xs: List<int>, i: int, acc: List<string>) = match i >= listLength xs
         v = listGet xs i ?: 0
         item = "n=${toString v}"
         match v < 0
-            true => Error(error = "neg:${item}")
+            true => Error(message = "neg:${item}")
             false => earlyErr (xs, satAdd i 1, listAppend acc item)
 
 main () =
@@ -387,11 +387,11 @@ main () =
 #[test]
 fn issue_512_carried_lambda_beta_reduces_without_closure_and_loops_via_tco() {
     let src = r#"carried (outcome, step) = match outcome
-    Error why => Error(error = why)
+    Error why => Error(message = why)
     Success value => step value
 
 checked value = match value == value && abs value <= 1000000.0
-    false => Error(error = "bad")
+    false => Error(message = "bad")
     true => Success(value = value)
 
 viaClosure (xs, i, n) = match i >= n

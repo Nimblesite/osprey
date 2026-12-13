@@ -108,7 +108,7 @@ buildParams rows = foldList rows (Success(value = [])) (\(acc, row) =>
     Success(value = listAppend built value))
 unpackParams ws = match ws
     [ln1gain, ln1bias, qkvWeight, qkvBias, projWeight, projBias, ln2gain, ln2bias, fcWeight, fcBias, outWeight, outBias] => Success(value = { ln1gain = ln1gain, ln1bias = ln1bias, qkvWeight = qkvWeight, qkvBias = qkvBias, projWeight = projWeight, projBias = projBias, ln2gain = ln2gain, ln2bias = ln2bias, fcWeight = fcWeight, fcBias = fcBias, outWeight = outWeight, outBias = outBias })
-    _ => Error(error = "twelve block parameters")
+    _ => Error(message = "twelve block parameters")
 blockParams () = andThen(buildParams (paramRows ()), unpackParams)
 
 sumRange (x, start, n) = range start (start + n) |> fold 0.0 (\(a, i) => a + at (x, i))

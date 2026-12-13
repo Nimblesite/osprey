@@ -479,7 +479,7 @@ fn nested_expression_statements_keep_their_enclosing_function_owner() {
 
 #[test]
 fn failure_payload_position_and_alias_classification_work_across_flavors() {
-    let py = "# osprey: flavor=python\ndef check_named(r: Result[int, str]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case Error(error=e):\n            return 0\n";
+    let py = "# osprey: flavor=python\ndef check_named(r: Result[int, str]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case Error(message=e):\n            return 0\n";
     let py_warn = warnings(Flavor::Python, py);
     assert_eq!(py_warn.len(), 1, "{py_warn:?}");
     let py_first = py_warn.first().expect("python failure payload warning");

@@ -19,11 +19,11 @@ test(\"wrong error\", fn() => expectError(checkedMul(4294967296, 4294967296), Ar
 test(\"not an error\", fn() => expectError(checkedAdd(1, 2), ArithFault { kind: Overflow }))\n\
 type MathError = DivZero | OverLimit { by: int }\n\
 type Point = { x: int, tag: string }\n\
-fn ratio(n) = if n > 9 { Error { error: OverLimit { by: n } } } else { Success { value: n } }\n\
+fn ratio(n) = if n > 9 { Error { message: OverLimit { by: n } } } else { Success { value: n } }\n\
 test(\"typed payloads\", fn() => {\n\
     expectError(ratio(12), DivZero)\n\
     expectError(ratio(1), DivZero)\n\
-    expectError(if 1 > 0 { Error { error: OverLimit { by: 3 } } } else { Success { value: 1 } }, OverLimit { by: 4 })\n\
+    expectError(if 1 > 0 { Error { message: OverLimit { by: 3 } } } else { Success { value: 1 } }, OverLimit { by: 4 })\n\
     expect(Point { x: 1, tag: \"a\" }, Point { x: 2, tag: \"a\" })\n\
     expect([DivZero, OverLimit { by: 1 }], [DivZero])\n\
     check(\"nested\", [ratio(12)], [ratio(3)])\n\

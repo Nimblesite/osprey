@@ -29,12 +29,12 @@ healthyDisk = handler Files
 fullDisk = handler Files
     read _ => Success(value = "version = 1")
     write path text => match path == "osprey.lock"
-        true => Error(error = "disk full")
+        true => Error(message = "disk full")
         false => Success(value = byteLength text)
 
 readOnlyDisk = handler Files
     read _ => Success(value = "version = 1")
-    write _ _ => Error(error = "read-only")
+    write _ _ => Error(message = "read-only")
 
 upgrade () = install ("version = 2", "locked")
 

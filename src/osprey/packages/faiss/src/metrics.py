@@ -206,7 +206,7 @@ def topk(k, metric, values, ids):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

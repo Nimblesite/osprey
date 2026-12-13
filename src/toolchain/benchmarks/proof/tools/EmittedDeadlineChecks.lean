@@ -84,12 +84,12 @@ theorem thunk_boxed_tie_expires_and_frees_box :
     runThunkBoxed 41 0 = some (false, 0, -1, 1, 0) := by
   kernel_rfl
 
-/-- `@__fiber_deadline_0` constructs `Error { error: DeadlineExceeded }` (`tag = 2`). -/
+/-- `@__fiber_deadline_0` constructs `Error { message: DeadlineExceeded }` (`tag = 2`). -/
 theorem deadline_failure_0_builds_failure :
     runDeadlineFailure EmittedDeadlineMod.«__fiber_deadline_0» = some 2 := by
   kernel_rfl
 
-/-- `@__fiber_deadline_1` constructs `Error { error: DeadlineExceeded }` (`tag = 2`). -/
+/-- `@__fiber_deadline_1` constructs `Error { message: DeadlineExceeded }` (`tag = 2`). -/
 theorem deadline_failure_1_builds_failure :
     runDeadlineFailure EmittedDeadlineMod.«__fiber_deadline_1» = some 2 := by
   kernel_rfl

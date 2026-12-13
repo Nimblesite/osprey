@@ -30,7 +30,7 @@ I_BIT = 2
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -47,7 +47,7 @@ M_BIT = 8
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -64,7 +64,7 @@ S_BIT = 16
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -81,7 +81,7 @@ X_BIT = 64
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -144,7 +144,7 @@ def read_name(cps, j, n, term):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -172,7 +172,7 @@ def at(xs, i):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -192,7 +192,7 @@ def pair_value(pair):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -212,7 +212,7 @@ def pair_next(pair, fallback):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -231,7 +231,7 @@ def fail(msg, pos):
         match result:
             case Success(value=value):
                 return "ok " + show(value)
-            case Error(error=message):
+            case Error(message=message):
                 return "error " + message
 
     def same(text):
@@ -242,14 +242,14 @@ def fail(msg, pos):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
     error missing ), unterminated subpattern at position 0
     ```
 """
-    return Error(error=f"{msg} at position {pos}")
+    return Error(message=f"{msg} at position {pos}")
 
 
 def has(flags, bit):
@@ -262,7 +262,7 @@ def has(flags, bit):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -282,7 +282,7 @@ def add_bit(flags, bit):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -302,7 +302,7 @@ def drop_bits(flags, dele):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -328,7 +328,7 @@ def ins(op):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -349,7 +349,7 @@ def ins_a(op, a):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -370,7 +370,7 @@ def ins_ab(op, a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -391,7 +391,7 @@ def ins_class(negate, icase, ranges):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -412,7 +412,7 @@ def ins_lit(cp, icase):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -435,7 +435,7 @@ def shift(frag, delta):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -468,7 +468,7 @@ def concat(left, right):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -488,7 +488,7 @@ def append_match(frag):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -509,7 +509,7 @@ def groups_len(prog):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -529,7 +529,7 @@ def range_piece(lo, hi):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -550,7 +550,7 @@ def cat_piece(code):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

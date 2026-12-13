@@ -40,9 +40,9 @@ module NumericTests
     loaded (file) = match file
         "canonical-defs.ndjson" => exportedEmpty (Fixtures::numericPrefix ())
         "forged-ble-defs.ndjson" => match Fixtures::numericFalse ()
-            Error message => Error(error = message)
+            Error message => Error(message = message)
             Success text => exportedEmpty text
-        _ => Error(error = "unknown numeric test fixture")
+        _ => Error(message = "unknown numeric test fixture")
 
     (** A nat literal with the given limbs, well formed or forged. *)
     limbs (values) = NatLit (Natural(naturalLimbs = values))
@@ -133,10 +133,10 @@ module NumericTests
     (** `decl`'s definition body wrapped as `(fun f => body) f` and re-checked at its own type. *)
     betaReference (env, decl) = match decl.body
         Definition value => checkedBeta (env, decl, Terms::app (Terms::lam ("f", decl.ty, BVar 0), value))
-        _ => Error(error = "the numeric reference is not a definition")
+        _ => Error(message = "the numeric reference is not a definition")
 
     checkedBeta (env, decl, value) = match Infer::check (env, [], value, decl.ty)
-        Error message => Error(error = message)
+        Error message => Error(message = message)
         Success _ => Success(value = replaced (env, decl(body = Definition value)))
 
     differentialResult (env, name, left, right, wrapped) = match wrapped
@@ -188,7 +188,7 @@ module NumericTests
 
     (** `apply` over the declaration `name`, or the lookup error unchanged. *)
     withDeclaration (env, name, apply) = match Environment::find (env, name)
-        Error message => Error(error = message)
+        Error message => Error(message = message)
         Success decl => apply decl
     mutated (env, name, body) = withDeclaration (env, name, \decl => Success(value = replaced (env, decl(body = body))))
     replaced (env, decl) = Environment::withPins (mapSet (env.decls, decl.name, decl), env.order)
@@ -206,9 +206,9 @@ module NumericTests
             "k" => mutated (env, decl.name, Recursor (elim(elimK = true)))
             "minors" => mutated (env, decl.name, Recursor (elim(elimMinors = 1)))
             _ => changedRule (env, decl.name, elim, kind, elim.elimRules)
-        _ => Error(error = "missing recursor body")
+        _ => Error(message = "missing recursor body")
     changedRule (env, name, elim, kind, rules) = match rules
-        [] => Error(error = "missing recursor rule")
+        [] => Error(message = "missing recursor rule")
         [first, ...rest] => match kind == "rhs"
             true => mutated (env, name, Recursor (elim(elimRules = listPrepend (rest, first(ruleRhs = Const "Nat.zero" [])))))
             false => mutated (env, name, Recursor (elim(elimRules = listPrepend (rest, first(ruleFields = 1)))))

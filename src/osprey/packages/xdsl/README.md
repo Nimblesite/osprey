@@ -10,7 +10,7 @@ from xdsl import Parser
 match Parser.parse_module(unwrap_or(readFile("module.mlir"), "")):
     case Success(value=module):
         print(module.name)
-    case Error(error=message):
+    case Error(message=message):
         print(message)
 ```
 

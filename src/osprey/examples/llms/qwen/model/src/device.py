@@ -47,13 +47,13 @@ class strictly:
     """The fault becomes the `Error` of the region's `Result`."""
 
     def halt(message):
-        return Error(error=message)
+        return Error(message=message)
 
     def halt_ints(message):
-        return Error(error=message)
+        return Error(message=message)
 
     def halt_values(message):
-        return Error(error=message)
+        return Error(message=message)
 
 
 @handler(GpuBackend)
@@ -61,7 +61,7 @@ class _gpu_backend:
     """Any GPU backend failure becomes the `Error` of the region's `Result`."""
 
     def fail(fault):
-        return Error(error=f"{fault.operation}: {fault.message}")
+        return Error(message=f"{fault.operation}: {fault.message}")
 
 
 def guarded(work):
@@ -71,8 +71,8 @@ def guarded(work):
             match attempt(work):
                 case Success(value=result):
                     return result
-                case Error(error=fault):
-                    return Error(error=f"arithmetic fault: {toString(fault)}")
+                case Error(message=fault):
+                    return Error(message=f"arithmetic fault: {toString(fault)}")
 
 
 def must(result) -> GpuBuffer[float32]:
@@ -80,7 +80,7 @@ def must(result) -> GpuBuffer[float32]:
     match result:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             return perform(Fault.halt(toString(message)))
 
 
@@ -89,7 +89,7 @@ def must_ints(result) -> GpuBuffer[int]:
     match result:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             return perform(Fault.halt_ints(toString(message)))
 
 
@@ -98,7 +98,7 @@ def must_values(result) -> list[float32]:
     match result:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             return perform(Fault.halt_values(toString(message)))
 
 

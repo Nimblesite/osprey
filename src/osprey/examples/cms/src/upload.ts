@@ -61,7 +61,7 @@ function joined(config, path, parts) {
     case "success":
       return andThen(commitUpload(config, path), (saved) => Success({ kind: "stored", saved: saved } satisfies Progress));
     case "error":
-      return refused(`the parts of ${path} are not valid base64: ${decoded.error}`);
+      return refused(`the parts of ${path} are not valid base64: ${decoded.message}`);
   }
 }
 

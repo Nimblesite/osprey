@@ -8,6 +8,6 @@ fn main() = {
     try match gpuIota(3) {
         Success { value } => { let _ = gpuMap(value, fn(i) => spin(i))
             0 }
-        Error { error: _ } => 0
+        Error { message: _ } => 0
     } ?: 0
 }

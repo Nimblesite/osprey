@@ -122,7 +122,7 @@ def result_scope(input, value, message):
     match input:
         case Success(value=value):
             return f"{value}:{message}"
-        case Error(error=message):
+        case Error(message=message):
             return f"{value}:{message}"
 
 def list_scope(input, head):
@@ -144,7 +144,7 @@ def sibling_case():
     message = "outer"
     return checkAll("sibling arms", [
         result_scope(Success(value=2), value, message) == "2:outer",
-        result_scope(Error(error="bad"), value, message) == "100:bad",
+        result_scope(Error(message="bad"), value, message) == "100:bad",
         list_scope([2, 3], value) == 3, list_scope([], value) == 100,
         chosen_reader(Pick(value=2), value)() == 2, chosen_reader(Other(), value)() == 100,
         value == 100, message == "outer"
@@ -206,7 +206,7 @@ def unwrap_call(input):
     match input:
         case Success(value=apply):
             return apply(2)
-        case Error(error=message):
+        case Error(message=message):
             return len(message)
 
 def list_call(callbacks):
@@ -225,7 +225,7 @@ def call_payload_case():
     outer = lambda n: wrapAdd(n, 100)
     return checkAll("callable payloads", [
         unwrap_call(Success(value=lambda n: wrapAdd(n, 1))) == 3,
-        unwrap_call(Error(error="oops")) == 4,
+        unwrap_call(Error(message="oops")) == 4,
         list_call([lambda n: wrapAdd(n, 2)]) == 4,
         list_call([lambda n: n, outer]) == 3, outer(2) == 102
     ])
@@ -432,7 +432,7 @@ def or_deep_blank(r):
 
 def or_structure_case():
     return checkAll("or-pattern Result, payload, list, row and nested alternatives", [
-        or_result_text(Success(value="a")) == "got a", or_result_text(Error(error="b")) == "got b",
+        or_result_text(Success(value="a")) == "got a", or_result_text(Error(message="b")) == "got b",
         or_on_axis(Pt(x=0, y=5)) == "axis", or_on_axis(Pt(x=5, y=0)) == "axis", or_on_axis(Pt(x=0, y=0)) == "axis",
         or_on_axis(Pt(x=2, y=3)) == "plane",
         or_axis_pair(0, 8) == 8, or_axis_pair(9, 0) == 9, or_axis_pair(2, 3) == -1,
@@ -447,12 +447,12 @@ def or_structure_case():
         or_open_band(Sized(kind="s", n=3)) == 2, or_open_band(Sized(kind="s", n=4)) == 0,
         or_deep_blank(Success(value=Cell(g=Space(), n=0))) == "deep blank",
         or_deep_blank(Success(value=Cell(g=Tab(), n=1))) == "deep blank",
-        or_deep_blank(Error(error="blank")) == "deep blank",
+        or_deep_blank(Error(message="blank")) == "deep blank",
         or_deep_blank(Success(value=Cell(g=Space(), n=2))) == "deep other",
         or_deep_blank(Success(value=Cell(g=Letter(c="x"), n=9))) == "deep letter",
         or_deep_blank(Success(value=Cell(g=Letter(c="y"), n=9))) == "deep letter",
         or_deep_blank(Success(value=Cell(g=Letter(c="z"), n=9))) == "deep other",
-        or_deep_blank(Error(error="other")) == "deep other",
+        or_deep_blank(Error(message="other")) == "deep other",
     ])
 
 test("or-patterns cover Results, payloads, lists, rows and three-level nests", or_structure_case)
@@ -484,7 +484,7 @@ def or_binding_case():
         or_first_wins(Tri(a=5, b=0, c=0)) == 5, or_first_wins(Tri(a=3, b=7, c=0)) == 7,
         or_first_wins(Tri(a=5, b=1, c=7)) == -1,
         or_pick_call(Success(value=lambda x: wrapMul(x, 2))) == 20,
-        or_pick_call(Error(error=lambda x: wrapAdd(x, 1))) == 11,
+        or_pick_call(Error(message=lambda x: wrapAdd(x, 1))) == 11,
         or_axis_pair(4, 0) == 4, n == 100,
         or_adder(Pt(x=3, y=0))(1) == 4, or_adder(Pt(x=0, y=6))(1) == 7, or_adder(Pt(x=2, y=2))(1) == 1,
     ])

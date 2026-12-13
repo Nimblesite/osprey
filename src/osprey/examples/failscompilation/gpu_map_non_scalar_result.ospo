@@ -6,6 +6,6 @@ fn main() = {
     match toGpu([1, 2]) {
         Success { value } => { let _ = gpuMap(value, fn(v) => "${v}")
             0 }
-        Error { error: _ } => 0
+        Error { message: _ } => 0
     }
 }

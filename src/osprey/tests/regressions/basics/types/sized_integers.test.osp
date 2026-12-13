@@ -74,7 +74,7 @@ fn conversions() = {
 /// Unwrap a `Result` and adjust its value, or answer with `fallback`.
 fn unboxed(result, fallback, adjust) = match result {
     Success { value } => adjust(value)
-    Error { error: _ } => fallback
+    Error { message: _ } => fallback
 }
 
 fn journeys() = {
@@ -136,7 +136,7 @@ let u8Step: uint8 = 10
 
 fn counted(seen, work) = match try work() {
     Success { value: _ } => seen
-    Error { error: _ } => wrapAdd(seen, u8Step)
+    Error { message: _ } => wrapAdd(seen, u8Step)
 }
 
 fn counting() = {

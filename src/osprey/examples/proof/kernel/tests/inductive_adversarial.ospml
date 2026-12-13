@@ -47,7 +47,7 @@ module InductiveAdversarialTests
         Error message => "fixture rename failed: ${message}"
 
     forged (source, name, from, to) = match replace (source, from, to)
-        Error message => Error(error = "fixture mutation failed: ${message}")
+        Error message => Error(message = "fixture mutation failed: ${message}")
         Success changed => replace (changed, listGet (lines source, 0) ?: "missing fixture header", (listGet (lines source, 0) ?: "missing fixture header") + "\n{\"in\":999999984,\"str\":{\"pre\":0,\"str\":\"${name}\"}}")
 
     collisionVerdict outcome = match outcome

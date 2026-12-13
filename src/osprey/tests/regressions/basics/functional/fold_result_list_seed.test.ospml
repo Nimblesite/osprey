@@ -5,9 +5,9 @@
     [BUILTIN-LIST-APPEND]. *)
 step (acc, line) = match acc
     Success value => match line == ""
-        true => Error(error = "blank line")
+        true => Error(message = "blank line")
         false => Success(value = listAppend value line)
-    Error message => Error(error = message)
+    Error message => Error(message = message)
 
 shown parsed = match parsed
     Success value => "${toString (length value)}:${join value ","}"
@@ -19,12 +19,12 @@ type FoldEntry =
 
 makeEntry ok = match ok
     true => Success(value = FoldEntry(key = "ok"))
-    false => Error(error = "no")
+    false => Error(message = "no")
 
 appendEntry (pending, request) = match pending
-    Error message => Error(error = message)
+    Error message => Error(message = message)
     Success values => match request
-        Error message => Error(error = message)
+        Error message => Error(message = message)
         Success item => Success(value = listAppend values item)
 
 entryCount items = match foldList items (Success(value = [])) appendEntry

@@ -39,7 +39,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -59,7 +59,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -79,7 +79,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -99,7 +99,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -133,7 +133,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -189,7 +189,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -246,7 +246,7 @@ def show():
 match attempt(show):
     case Success(_):
         pass
-    case Error(error=e):
+    case Error(message=e):
         print(e)
 ```
 ```output
@@ -268,7 +268,7 @@ def value_type(id):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -281,7 +281,7 @@ def value_type(id):
 def find_type(types, i, id) -> Result[ValueType, str]:
     """Scan `types` from index `i` for wire id `id`."""
     if i >= len(types):
-        return Error(error=toString(id) + " is not a valid GGUFValueType")
+        return Error(message=toString(id) + " is not a valid GGUFValueType")
     else:
         found = unwrap_or(listGet(types, i), ValueType(id=-1, name=""))
         if found.id == id:
@@ -303,7 +303,7 @@ def quant_type(id):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -316,7 +316,7 @@ def quant_type(id):
 def find_quant(types, i, id) -> Result[QuantType, str]:
     """Scan `types` from index `i` for wire id `id`."""
     if i >= len(types):
-        return Error(error=toString(id) + " is not a valid GGMLQuantizationType")
+        return Error(message=toString(id) + " is not a valid GGMLQuantizationType")
     else:
         found = unwrap_or(listGet(types, i), QuantType(id=-1, name="", block=1, size=1))
         if found.id == id:

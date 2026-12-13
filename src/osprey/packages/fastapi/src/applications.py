@@ -141,7 +141,7 @@ def serve(port, host, app):
         match Applications.serve(18993, "127.0.0.1", app):
             case Success(value=server):
                 return f"listener up, stop={toString(httpStopServer(server))}"
-            case Error(error=message):
+            case Error(message=message):
                 return f"error: {message}"
 
     print(report())
@@ -151,8 +151,8 @@ def serve(port, host, app):
     ```
     """
     match httpCreateServer(port, host):
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
         case Success(value=server):
             listening = httpListen(
                 server,
@@ -162,8 +162,8 @@ def serve(port, host, app):
             match listening:
                 case Success():
                     return Success(value=server)
-                case Error(error=message):
-                    return after_cleanup(Error(error=message), httpStopServer(server), "listener cleanup")
+                case Error(message=message):
+                    return after_cleanup(Error(message=message), httpStopServer(server), "listener cleanup")
 
 
 def with_lifespan(port, host, startup, build, run, shutdown):
@@ -182,7 +182,7 @@ def with_lifespan(port, host, startup, build, run, shutdown):
         match outcome:
             case Success(value=result):
                 return f"lifespan result: {result}"
-            case Error(error=message):
+            case Error(message=message):
                 return f"error: {message}"
 
     print(report())
@@ -192,8 +192,8 @@ def with_lifespan(port, host, startup, build, run, shutdown):
     ```
     """
     match startup():
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
         case Success(value=state):
             result = run_listener(port, host, build(state), run)
             return after_cleanup(result, shutdown(state), "lifespan shutdown")
@@ -201,8 +201,8 @@ def with_lifespan(port, host, startup, build, run, shutdown):
 
 def run_listener(port, host, app, run):
     match serve(port, host, app):
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
         case Success(value=server):
             result = run(server)
             return after_cleanup(result, httpStopServer(server), "listener cleanup")
@@ -212,12 +212,12 @@ def after_cleanup(result, cleanup, phase):
     match cleanup:
         case Success():
             return result
-        case Error(error=error):
+        case Error(message=error):
             match result:
                 case Success():
-                    return Error(error=error)
-                case Error(error=message):
-                    return Error(error=f"{message}; {phase} failed: {error}")
+                    return Error(message=error)
+                case Error(message=message):
+                    return Error(message=f"{message}; {phase} failed: {error}")
 
 
 def latin1(text):
@@ -230,7 +230,7 @@ def native_request(app, method, url, headers, body):
     match latin1(headers):
         case Success(value=decoded):
             return R.native(dispatch(app, M.Request(method=method, url=url, headers=decoded, body=body, path_params={})))
-        case Error(error=message):
+        case Error(message=message):
             return R.native(E.exception_response(E.exception(500, message, "")))
 
 

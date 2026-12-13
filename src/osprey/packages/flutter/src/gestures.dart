@@ -38,7 +38,7 @@ bool tapWidget(Widget widget, bool fire) {
 bool _tap(VoidCallback? callback, bool fire) {
   return switch (callback) {
     Success(value: final onTap) => fire ? _fired(onTap) : true,
-    Error(error: _) => false,
+    Error(message: _) => false,
   };
 }
 

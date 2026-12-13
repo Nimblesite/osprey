@@ -16,7 +16,7 @@ fn pipe_into_call_and_bare_function() {
 #[test]
 fn fused_iterator_functions_reject_materialized_lists() {
     ok("fn main() = {\n\
-          let _ = try { range(0, 3) |> map(fn(x) => x + 1) |> forEach(print) }\n\
+          let ran = try { range(0, 3) |> map(fn(x) => x + 1) |> forEach(print) }\n\
         }\n");
     let errs = bad("[1, 2, 3] |> map(fn(x) => x + 1) |> forEach(print)\n");
     assert!(errs
@@ -54,7 +54,7 @@ fn covers_every_simple_expression_form() {
               send(value, 42)\n\
               print(toString(recv(value)))\n\
             }\n\
-            Error { error: message } => print(message)\n\
+            Error { message: message } => print(message)\n\
           }\n\
           yield\n\
           perform Logger.log(\"hello\")\n\

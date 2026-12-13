@@ -52,7 +52,7 @@ module StructureEtaTests
 
     coreEnvironment () = match split (Fixtures::coreProdMap (), "\n")
         Success lines => declared (Checked::exportedDeclaring (Environment::empty (), join (filterList (lines, \line => !startsWith (line, "{\"thm\":")), "\n"), "Prod.map"), "the actual core definitions check")
-        Error message => declared (Error(error = message), "the actual core export splits")
+        Error message => declared (Error(message = message), "the actual core export splits")
 
     coreContext () = [binder ("p", pType ()), binder ("β", Sort (Succ (Param "v"))), binder ("α", Sort (Succ (Param "u")))]
     corePair () = prodTypeUnder ()

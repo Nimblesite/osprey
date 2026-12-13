@@ -43,7 +43,7 @@ effect Vocabulary
 
 (** The gateway declines the first settlement of an amount and accepts the next. *)
 settle (amount, attempt) = match attempt
-    1 => Error(error = "gateway timeout")
+    1 => Error(message = "gateway timeout")
     _ => Success(value = amount)
 
 (** One order: settle it, then send exactly one receipt for what was settled. *)
@@ -181,7 +181,7 @@ refusedAt (n, depth) =
         handle Audit
             line message => transcript := "${transcript}${message}"
         handle Refuse
-            refuse why => Error(error = why)
+            refuse why => Error(message = why)
             finally => perform Audit.line "closed\n"
         Success(value = nestedAmount (n, depth))
     shown = match outcome

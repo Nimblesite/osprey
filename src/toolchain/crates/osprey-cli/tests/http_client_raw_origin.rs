@@ -98,7 +98,7 @@ fn shown(index, status, body) = {
         true => "${index} ${status} len=${length(body)}"
         false => match jsonEncode(JsonString(body)) {
             Success { value } => "${index} ${status} ${value}"
-            Error { error: message } => "${index} Error ${message}"
+            Error { message: message } => "${index} Error ${message}"
         }
     }
 }
@@ -109,7 +109,7 @@ fn answered(index, responseId) = match httpResponseBody(responseId) {
         let _freed = httpResponseFree(responseId)
         shown(index, status, value)
     }
-    Error { error: message } => {
+    Error { message: message } => {
         let _freed = httpResponseFree(responseId)
         "${index} Error ${message}"
     }
@@ -117,7 +117,7 @@ fn answered(index, responseId) = match httpResponseBody(responseId) {
 
 fn answer(index, response) = match response {
     Success { value } => answered(index, value)
-    Error { error: message } => "${index} Error ${message}"
+    Error { message: message } => "${index} Error ${message}"
 }
 
 fn fetch(index) = {
@@ -394,12 +394,12 @@ const BINARY_OSP: &str = r#"fn save(client, idx, out) = match httpGetResponse(cl
         match bytes {
             Success { value } => match writeFileBytes(out, value) {
                 Success { value } => "ok=${toString(value)}"
-                Error { error: message } => "werr=${message}"
+                Error { message: message } => "werr=${message}"
             }
-            Error { error: message } => "berr=${message}"
+            Error { message: message } => "berr=${message}"
         }
     }
-    Error { error: message } => "herr=${message}"
+    Error { message: message } => "herr=${message}"
 }
 fn main() = match httpCreateClient("http://127.0.0.1:@@PORT@@", 5000) {
     Success { value } => {
@@ -409,15 +409,15 @@ fn main() = match httpCreateClient("http://127.0.0.1:@@PORT@@", 5000) {
         let _closed = httpCloseClient(value)
         let d = match writeFileBytes("@@DIR@@/lit.bin", [137, 80, 78, 71, 0, 255]) {
             Success { value } => "lit=${toString(value)}"
-            Error { error: message } => "lerr=${message}"
+            Error { message: message } => "lerr=${message}"
         }
         let e = match writeFileBytes("@@DIR@@/lit.bin", [1, 256]) {
             Success { value } => "bad=${toString(value)}"
-            Error { error: message } => "refused=${toString(contains(message, "outside 0..255"))}"
+            Error { message: message } => "refused=${toString(contains(message, "outside 0..255"))}"
         }
         print("${a}|${b}|${c}|${d}|${e}")
     }
-    Error { error: message } => print("cerr=${message}")
+    Error { message: message } => print("cerr=${message}")
 }
 "#;
 

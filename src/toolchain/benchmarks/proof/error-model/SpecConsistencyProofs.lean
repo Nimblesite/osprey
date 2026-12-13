@@ -11,7 +11,7 @@
    9. [CANCEL-JOIN]: cancellation unwinds every awaiter to `main`, running each finalizer once.
   10. [ERR-RESULT]/[BUILTIN-STRING-REPEAT]: `Option<out T>` variance; `repeat(s, 0)` is `Success ""`.
   11. [ARITH-EFFECT]/[BUILTIN-INTDIV]: int `/` answers `float` (never overflows); `intDiv` overflows at `MIN / -1`.
-  12. [ERR-RESULT]: renaming the field of `Error { message }` to `Error { error }` is a match-preserving bijection. -/
+  12. [ERR-RESULT]: renaming the field of `Error { message }` to `Error { message: error }` is a match-preserving bijection. -/
 
 namespace SpecConsistency
 
@@ -329,7 +329,7 @@ theorem dead_wait_diverges : ∀ (fuel t : Nat), waitFor (fun _ => false) .none 
   | fuel + 1, t => dead_wait_diverges fuel (t + 1)
 
 /-- Under `spawn(deadline: d)` the same wait is
-    `Error { error: DeadlineExceeded }` exactly when the deadline arrives. -/
+    `Error { message: DeadlineExceeded }` exactly when the deadline arrives. -/
 theorem dead_wait_reaches_deadline : ∀ (k t : Nat),
     waitFor (fun _ => false) (.some k) (k + 1) t = .some (.failure .deadlineExceeded)
   | 0, _ => rfl
@@ -458,7 +458,7 @@ inductive ShippedRes (T E : Type) where
   | success : T → ShippedRes T E
   | error : E → ShippedRes T E
 
-/-- The port: `Error { message }` becomes `Error { error }`. -/
+/-- The port: `Error { message }` becomes `Error { message: error }`. -/
 def port {T E : Type} : ShippedRes T E → Res T E
   | .success v => .success v
   | .error m => .failure m

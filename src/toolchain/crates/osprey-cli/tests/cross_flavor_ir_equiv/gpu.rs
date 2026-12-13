@@ -92,16 +92,16 @@ const CLOSED_KERNELS: [(&str, Flavor); 2] = [
                     Success(_) => match gpuZipWith(xs, xs, choose) {
                         Success(_) => match gpuScan(xs, 0.0, choose) {
                             Success(_) => toString(gpuFold(xs, 0.0, choose))
-                            Error { error } => toString(error)
+                            Error { message: error } => toString(error)
                         }
-                        Error { error } => toString(error)
+                        Error { message: error } => toString(error)
                     }
-                    Error { error } => toString(error)
+                    Error { message: error } => toString(error)
                 }
-                Error { error } => toString(error)
+                Error { message: error } => toString(error)
             }
         }
-        Error { error: message } => message
+        Error { message: message } => message
     }
 }
 ",
@@ -169,7 +169,7 @@ fn extracted_kernel_debug_scopes_keep_uniforms_and_source_parameters() -> Result
             sum
         })
             0 }
-        Error { error: _ } => 0
+        Error { message: _ } => 0
     }
 }
 fn main() = {
@@ -270,7 +270,7 @@ fn with_uploads(source: &str, flavor: Flavor, inputs: &[(&str, &str)]) -> String
     };
     inputs.iter().rev().fold(leaf, |body, (name, values)| match flavor {
         Flavor::Default => format!(
-            "match toGpu([{values}]) {{\n    Success {{ value }} => {{\n        let {name} = value\n{}\n    }}\n    Error {{ error: _ }} => 0\n}}",
+            "match toGpu([{values}]) {{\n    Success {{ value }} => {{\n        let {name} = value\n{}\n    }}\n    Error {{ message: _ }} => 0\n}}",
             indent(&body, 8)
         ),
         Flavor::Ml => format!(

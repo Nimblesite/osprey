@@ -62,7 +62,7 @@ def wordpiece_decode(tokens, prefix, cleanup):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -85,7 +85,7 @@ def metaspace_decode_chain(tokens, replacement, scheme):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -123,7 +123,7 @@ def byte_fallback_decode_chain(tokens):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -245,7 +245,7 @@ def utf8_decode(bytes, i, acc) -> Result[str, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -254,7 +254,7 @@ def utf8_decode(bytes, i, acc) -> Result[str, str]:
     """
     walk = fold(range(i, len(bytes)), Walk(next=i, cps=[], bad=-1), lambda st, k: utf8_step(bytes, st, k))
     if walk.bad >= 0:
-        return Error(error="bad utf8 at byte " + toString(walk.bad))
+        return Error(message="bad utf8 at byte " + toString(walk.bad))
     else:
         return Success(value=acc + cps_text(walk.cps))
 
@@ -309,7 +309,7 @@ def bytelevel_decode(tokens) -> Result[str, str]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -319,8 +319,8 @@ def bytelevel_decode(tokens) -> Result[str, str]:
     match bytelevel_raw(join(tokens, "")):
         case Success(value=octets):
             return Success(value=cps_text(lossy_cps(octets)))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def lossy_cps(octets):

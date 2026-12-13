@@ -58,34 +58,34 @@ print("normalized=\"${normalized}\"\n\nisGetRequest=${normalized |> startsWith("
 // ----- Substring & search (fallible — Result<T,E>) -----
 match indexOf(raw, "?") {
     Success { value }   => print("query starts at ${value}\n")
-    Error { error: _ } => print("no query string\n")
+    Error { message: _ } => print("no query string\n")
 }
 match substring("hello world", 6, 11) {
     Success { value }   => print("substring=\"${value}\"\n")
-    Error { error: _ } => print("substring err\n")
+    Error { message: _ } => print("substring err\n")
 }
 
 // ----- Transformation (fallible) -----
-match replace("a-b-c-d", "-", "/") { Success { value } => print("replace=\"${value}\"\n") Error { error: _ } => print("replace err\n") }
-match repeat ("ab", 4)             { Success { value } => print("repeat=\"${value}\"\n")  Error { error: _ } => print("repeat err\n")  }
-match padStart("42", 5, "0")       { Success { value } => print("padS=\"${value}\"\n")    Error { error: _ } => print("padS err\n")    }
-match padEnd  ("42", 5, "0")       { Success { value } => print("padE=\"${value}\"\n")    Error { error: _ } => print("padE err\n")    }
+match replace("a-b-c-d", "-", "/") { Success { value } => print("replace=\"${value}\"\n") Error { message: _ } => print("replace err\n") }
+match repeat ("ab", 4)             { Success { value } => print("repeat=\"${value}\"\n")  Error { message: _ } => print("repeat err\n")  }
+match padStart("42", 5, "0")       { Success { value } => print("padS=\"${value}\"\n")    Error { message: _ } => print("padS err\n")    }
+match padEnd  ("42", 5, "0")       { Success { value } => print("padE=\"${value}\"\n")    Error { message: _ } => print("padE err\n")    }
 
 /// ----- take/drop/reverse (UFCS form) -----
 let hello = "hello"
 print("take ufcs=\"${hello.take(3)}\"\n\ndrop ufcs=\"${hello.drop(3)}\"\n\nreverse=\"${"abc".reverse()}\"\n")
 
 // ----- Parsing -----
-match parseInt("123")  { Success { value } => print("parseInt=${value}\n")    Error { error: _ } => print("pi err\n") }
-match parseInt("oops") { Success { value } => print("oops=${value}\n")        Error { error: _ } => print("parseInt strict: rejects 'oops'\n") }
-match parseFloat("3.14") { Success { value } => print("parseFloat=${value}\n") Error { error: _ } => print("pf err\n") }
+match parseInt("123")  { Success { value } => print("parseInt=${value}\n")    Error { message: _ } => print("pi err\n") }
+match parseInt("oops") { Success { value } => print("oops=${value}\n")        Error { message: _ } => print("parseInt strict: rejects 'oops'\n") }
+match parseFloat("3.14") { Success { value } => print("parseFloat=${value}\n") Error { message: _ } => print("pf err\n") }
 
 /// ----- Split/lines/words → List<string> -----
 let multi  = "a\nb\nc"
 let spaced = "  hello   world  "
 print("lines count=${listLength(lines(multi))}\n\nwords count=${listLength(words(spaced))}\n")
-match split("a,b,c", ",") { Success { value } => print("split count=${listLength(value)}\n") Error { error: _ } => print("split err\n") }
-match split("anything", "") { Success => print("split empty unexpected\n") Error { error: _ } => print("split empty rejected\n") }
+match split("a,b,c", ",") { Success { value } => print("split count=${listLength(value)}\n") Error { message: _ } => print("split err\n") }
+match split("anything", "") { Success => print("split empty unexpected\n") Error { message: _ } => print("split empty rejected\n") }
 
 // ----- HTTP-routing via startsWith + pattern matching -----
 print("${route(method: "GET",    path: "/health")}\n\n${route(method: "GET",    path: "/api/users/42")}\n\n${route(method: "GET",    path: "/api/orders")}\n\n${route(method: "POST",   path: "/api/users")}\n\n${route(method: "GET",    path: "/random")}\n\n${route(method: "DELETE", path: "/anything")}\n\n=== Pipeline Complete ===\n")
@@ -96,19 +96,19 @@ fn stringPipelineCase() = {
     let cleaned = source |> trim |> toLowerCase
     let splitCount = match split("a,b,c", ",") {
         Success { value } => listLength(value)
-        Error { error: _ } => (0 - 1) 
+        Error { message: _ } => (0 - 1) 
     }
     let splitEmptyRejected = match split("anything", "") {
         Success => false
-        Error { error: message } => message != ""
+        Error { message: message } => message != ""
     }
     let invalidIntegerRejected = match parseInt("oops") {
         Success => false
-        Error { error: message } => message != ""
+        Error { message: message } => message != ""
     }
     let missingIndexRejected = match indexOf("hello", "xyz") {
         Success => false
-        Error { error: message } => message != ""
+        Error { message: message } => message != ""
     }
     checkAll("string inspection and transformations", [
         length(source) == 36,

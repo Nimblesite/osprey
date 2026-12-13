@@ -20,7 +20,7 @@ checkedSpin n = match n == -1
 
 expiredTag (res, label) = match res
     Success _ => "UNEXPECTED_${label}"
-    Error(error = DeadlineExceeded) => "${label}_ok"
+    Error(message = DeadlineExceeded) => "${label}_ok"
 
 sendPayload chFull =
     _ = send chFull "payload_${42}"
@@ -28,7 +28,7 @@ sendPayload chFull =
 
 awaitSlow slow = match await slow
     Success value => value
-    Error(error = DeadlineExceeded) => "inner"
+    Error(message = DeadlineExceeded) => "inner"
 
 blockingSummary (chEmpty, chFull) =
     _ = send chFull "occupied"
@@ -37,7 +37,7 @@ blockingSummary (chEmpty, chFull) =
     slow = spawn (deadline: 500) (recv chEmpty)
     r3 = expiredTag (await (spawn (deadline: 15) (awaitSlow slow)), "await")
     _ = send chEmpty "unblock"
-    _ = await slow
+    _ = await slow ?: ""
     "${r1}:${r2}:${r3}"
 
 a = expiredTag (await (spawn (deadline: 15) (spinManaged (0, "seed"))), "tco")
@@ -45,7 +45,7 @@ b = expiredTag (await (spawn (deadline: 15) (ping 0)), "mut")
 c = expiredTag (await (spawn (deadline: 15) (try checkedSpin 0 ?: -1)), "chk")
 ok = match await (spawn (deadline: 60000) "fast_${42}")
     Success value => value
-    Error(error = DeadlineExceeded) => "UNEXPECTED_ok"
+    Error(message = DeadlineExceeded) => "UNEXPECTED_ok"
 blocking = match Channel 1
     Error _ => "ch_err"
     Success chEmpty => match Channel 1

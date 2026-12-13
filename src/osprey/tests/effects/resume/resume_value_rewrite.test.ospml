@@ -702,7 +702,7 @@ resumeManagedPayloadsCase () =
                         resume (Success(value = 12))
                     _ =>
                         parseGave := noted (parseGave, "bad=Error")
-                        resume (Error(error = "nope!"))
+                        resume (Error(message = "nope!"))
         parsedPair ()
 
     (* "[][x][a1, b2!][abab]" is 20 bytes: eight brackets around 0 + 1 + 7 + 4

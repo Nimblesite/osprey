@@ -42,7 +42,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -65,7 +65,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -87,7 +87,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -109,7 +109,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -131,7 +131,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -154,7 +154,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -176,7 +176,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -198,7 +198,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -220,7 +220,7 @@ class Buffer[B]:
         match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
             case Success(_):
                 pass
-            case Error(error=e):
+            case Error(message=e):
                 print(e)
         ```
         ```output
@@ -243,12 +243,12 @@ def built(result):
     from numpy import Errors, Host, Storage
 
     def work():
-        print(f"{Errors.checked_values(lambda: Storage.lower(Storage.built(Success(value=[1.0, 2.0]))))} {Errors.checked_values(lambda: Storage.lower(Storage.built(Error(error="upload failed"))))}")
+        print(f"{Errors.checked_values(lambda: Storage.lower(Storage.built(Success(value=[1.0, 2.0]))))} {Errors.checked_values(lambda: Storage.lower(Storage.built(Error(message="upload failed"))))}")
 
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -259,7 +259,7 @@ def built(result):
     match result:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             _g = Errors.fail(message)
             return lift([])
 
@@ -275,12 +275,12 @@ def reduced(result):
     from numpy import Errors, Host, Storage
 
     def work():
-        print(f"{Errors.checked_float(lambda: Storage.reduced(Success(value=2.5)))} {Errors.checked_float(lambda: Storage.reduced(Error(error="kernel failed")))}")
+        print(f"{Errors.checked_float(lambda: Storage.reduced(Success(value=2.5)))} {Errors.checked_float(lambda: Storage.reduced(Error(message="kernel failed")))}")
 
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -291,7 +291,7 @@ def reduced(result):
     match result:
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             _g = Errors.fail(message)
             return 0.0
 
@@ -310,7 +310,7 @@ def at(buffer, index):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -334,7 +334,7 @@ def length_of(buffer):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -360,7 +360,7 @@ def lift(values):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -384,7 +384,7 @@ def lower(buffer):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -395,7 +395,7 @@ def lower(buffer):
     match perform(Buffer.to_list(buffer)):
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             _g = Errors.fail(message)
             return []
 
@@ -413,7 +413,7 @@ def add_f(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -437,7 +437,7 @@ def mul_f(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -461,7 +461,7 @@ def max_f(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -485,7 +485,7 @@ def min_f(a, b):
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -509,7 +509,7 @@ def infinity():
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -534,7 +534,7 @@ def not_a_number():
     match attempt(lambda: print(Host.on_host(lambda: Errors.checked(work)))):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

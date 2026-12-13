@@ -11,7 +11,7 @@ table = ["C", "D", "E", "F", "G", "A", "B"]
 derived = listAppend table "C2"
 middleC = Note(name = "C4", midi = 60)
 emptyList = []
-defaultErr = Error(error = "none")
+defaultErr = Error(message = "none")
 
 lookup i = listGet derived i ?: "?"
 

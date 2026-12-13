@@ -18,7 +18,7 @@ fn timedBoxed(budget, x) =
 
 fn showOutcome(res) = match res {
   Success { value } => "${value}"
-  Error { error: _ } => "expired"
+  Error { message: _ } => "expired"
 }
 
 fn main() = {

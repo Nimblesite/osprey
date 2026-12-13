@@ -5,7 +5,7 @@ extern fn osprey_python_object(operation: string, objectId: int, name: string, a
 
 fn decodedValue(doc) = match jsonGet(doc, "ok") {
     Success { value } => Success { value: value }
-    Error { error: _ } => Error { error: jsonGet(doc, "error.message") ?: "invalid Python reply" }
+    Error { message: _ } => Error { message: jsonGet(doc, "error.message") ?: "invalid Python reply" }
 }
 
 fn decode(reply) = match jsonParse(reply) {
@@ -14,10 +14,10 @@ fn decode(reply) = match jsonParse(reply) {
         let released = jsonFree(value)
         match released {
             Success(_value) => result
-            Error { error: _ } => Error { error: "could not release Python reply document" }
+            Error { message: _ } => Error { message: "could not release Python reply document" }
         }
     }
-    Error { error: _ } => Error { error: "invalid Python reply JSON" }
+    Error { message: _ } => Error { message: "invalid Python reply JSON" }
 }
 
 // The capability is a function: Python may block, so the live call stays out of handler arms ([ERR-DEADLINE]).
@@ -28,7 +28,7 @@ fn squareRoot(call, value: float) = call("math", "sqrt", "[${toString(value)}]")
 
 fn answerText(computed) = match computed {
     Success { value } => value
-    Error { error: message } => "error: ${message}"
+    Error { message: message } => "error: ${message}"
 }
 
 fn squareRootText(value) = answerText(squareRoot(live, value))

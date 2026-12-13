@@ -39,13 +39,13 @@ module Shapes
     (** The statement of declaration `name`, as the reader produced it. *)
     export statementOf (text, name) = match declOf (text, name)
         Success decl => Success(value = decl.ty)
-        Error message => Error(error = message)
+        Error message => Error(message = message)
 
     (** The type the kernel infers for the value of `name`, in an
         environment holding every other declaration of the export. *)
     export proofTypeOf (text, name) = match Export::read text
         Success items => valueTypeIn (others (declarations (items), name), found (declarations (items), name))
-        Error message => Error(error = message)
+        Error message => Error(message = message)
 
     (** The kind of the kernel's rejection of `name`'s statement as a type,
         or `a type` when it is one, in an environment holding every other
@@ -76,7 +76,7 @@ module Shapes
 
     declOf (text, name) = match Export::read text
         Success items => found (declarations (items), name)
-        Error message => Error(error = message)
+        Error message => Error(message = message)
 
     (** Every declaration an export carries, an inductive block's members
         included, in file order. *)
@@ -87,7 +87,7 @@ module Shapes
         Group block => listConcat (block.formers, listConcat (block.ctors, block.recursors))
 
     found (decls, name) = match decls
-        [] => Error(error = "the export declares no `${name}`")
+        [] => Error(message = "the export declares no `${name}`")
         [first, ...rest] => foundAt (first, rest, name)
 
     foundAt (first, rest, name) = match first.name == name
@@ -102,10 +102,10 @@ module Shapes
 
     valueTypeIn (env, decl) = match decl
         Success target => valueType (env, target.body)
-        Error message => Error(error = message)
+        Error message => Error(message = message)
 
     valueType (env, body) = match body
         Theorem value => Infer::infer (env, [], value)
         Definition value => Infer::infer (env, [], value)
-        Axiom => Error(error = "an axiom has no value")
-        _ => Error(error = "an inductive constant has no value")
+        Axiom => Error(message = "an axiom has no value")
+        _ => Error(message = "an inductive constant has no value")

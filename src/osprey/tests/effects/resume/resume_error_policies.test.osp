@@ -243,7 +243,7 @@ effect ResultRecovery {
 /// The caller, not the handler, decides how Success and Error become integers.
 fn resultValue(key) !ResultRecovery = match perform ResultRecovery.fetch(key) {
     Success { value } => value
-    Error { error: message } => length(message)
+    Error { message: message } => length(message)
 }
 
 /// Resume preserves both Result constructors and their payloads.
@@ -256,7 +256,7 @@ fn resumeWholeResultCase() = {
                 calls = calls + 1 
                 let answer = match key {
                     "ready" => resume(Success { value: 7 })
-                    _ => resume(Error { error: "missing" })
+                    _ => resume(Error { message: "missing" })
                 }
                 settled = settled + 1 
                 answer

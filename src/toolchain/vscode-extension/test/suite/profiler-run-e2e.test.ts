@@ -33,7 +33,7 @@ let worker = spawn(deadline: 60000) fib(33)
 let local = fib(35)
 print(match await(worker) {
     Success { value } => "\${add(local, value)}"
-    Error { error } => "the worker missed its deadline: \${error}"
+    Error { message: error } => "the worker missed its deadline: \${error}"
 })
 `;
 const PROGRAM_OUTPUT = "12752043";

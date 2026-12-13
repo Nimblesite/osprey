@@ -35,13 +35,13 @@ def post_json(base_url, path, body, headers) -> Result[P.HttpReply, str]:
         match outcome:
             case Success(value=reply):
                 print(f"{listening}{stopped} {reply.status} {reply.body}")
-            case Error(error=message):
+            case Error(message=message):
                 print(f"{listening}{stopped} error {message}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -51,8 +51,8 @@ def post_json(base_url, path, body, headers) -> Result[P.HttpReply, str]:
     match httpCreateClient(base_url, REQUEST_TIMEOUT_MS):
         case Success(value=client):
             return after_close(post_with(client, provider_path(base_url, path), body, headers), httpCloseClient(client))
-        case Error(error=message):
-            return Error(error=f"httpCreateClient failed: {message}")
+        case Error(message=message):
+            return Error(message=f"httpCreateClient failed: {message}")
 
 
 def provider_path(base_url, path):
@@ -80,8 +80,8 @@ def post_with(client, path, body, headers):
             status = httpResponseStatus(handle)
             text = httpResponseBody(handle)
             return reply_of(status, text, httpResponseFree(handle))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def reply_of(status, text, freed) -> Result[P.HttpReply, str]:
@@ -95,19 +95,19 @@ def reply_of(status, text, freed) -> Result[P.HttpReply, str]:
         match result:
             case Success(value=reply):
                 return f"reply {reply.status} {reply.body}"
-            case Error(error=message):
+            case Error(message=message):
                 return f"error {message}"
 
     def show():
         read = ProvidersHttp.reply_of(200, Success(value='{"ok":1}'), Success(value=0))
         leaky = ProvidersHttp.reply_of(200, Success(value=""), Success(value=-1))
-        unread = ProvidersHttp.reply_of(200, Error(error="out of memory"), Success(value=0))
+        unread = ProvidersHttp.reply_of(200, Error(message="out of memory"), Success(value=0))
         print(f"{described(read)}|{described(leaky)}|{described(unread)}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -117,8 +117,8 @@ def reply_of(status, text, freed) -> Result[P.HttpReply, str]:
     match text:
         case Success(value=body):
             return released(Success(value=P.HttpReply(status=status, body=body)), "httpResponseFree", freed)
-        case Error(error=message):
-            return Error(error=f"httpResponseBody failed: {message}")
+        case Error(message=message):
+            return Error(message=f"httpResponseBody failed: {message}")
 
 
 def after_close(result, closed) -> Result[P.HttpReply, str]:
@@ -133,19 +133,19 @@ def after_close(result, closed) -> Result[P.HttpReply, str]:
         match result:
             case Success(value=reply):
                 return f"reply {reply.status} {reply.body}"
-            case Error(error=message):
+            case Error(message=message):
                 return f"error {message}"
 
     def show():
         kept = ProvidersHttp.after_close(Success(value=Providers.reply(200, "kept")), Success(value=0))
-        leaky = ProvidersHttp.after_close(Success(value=Providers.reply(200, "kept")), Error(error="unknown client"))
-        refused = ProvidersHttp.after_close(Error(error="connection refused"), Error(error="unknown client"))
+        leaky = ProvidersHttp.after_close(Success(value=Providers.reply(200, "kept")), Error(message="unknown client"))
+        refused = ProvidersHttp.after_close(Error(message="connection refused"), Error(message="unknown client"))
         print(f"{described(kept)}|{described(leaky)}|{described(refused)}")
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -155,17 +155,17 @@ def after_close(result, closed) -> Result[P.HttpReply, str]:
     match result:
         case Success(value=_reply):
             return released(result, "httpCloseClient", closed)
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def released(result, call, code) -> Result[P.HttpReply, str]:
     """`result` when the runtime `call` that releases it returned 0, otherwise the release failure."""
     match code:
         case Success(value=value):
-            return result if value == 0 else Error(error=f"{call} returned {value}")
-        case Error(error=message):
-            return Error(error=f"{call} failed: {message}")
+            return result if value == 0 else Error(message=f"{call} returned {value}")
+        case Error(message=message):
+            return Error(message=f"{call} failed: {message}")
 
 
 def provider(name, base_url, api_key):

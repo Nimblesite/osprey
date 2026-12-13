@@ -212,10 +212,10 @@ module Backends {
     /// Success(4) Error(division by zero)
     /// ```
     export fn strictly(work) = {
-        handle Fault { halt fault => Error { error: fault } }
+        handle Fault { halt fault => Error { message: fault } }
         match try work() {
             Success { value } => Success { value: value }
-            Error { error } => Error { error: match error.kind {
+            Error { message: error } => Error { message: match error.kind {
                 Overflow => "integer overflow"
                 DivideByZero => "division by zero"
                 RemainderByZero => "remainder by zero"
@@ -229,7 +229,7 @@ module Backends {
     /// ```osprey
     /// match strictly(fn() => under("cpu", fn() => print("ran"))) {
     ///     Success { _ } => print("nothing ran")
-    ///     Error { error: message } => print(message)
+    ///     Error { message: message } => print(message)
     /// }
     /// ```
     /// ```output

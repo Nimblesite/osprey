@@ -28,7 +28,7 @@ def pow2i(e):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -52,7 +52,7 @@ def le_bytes(data, off, n):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -75,7 +75,7 @@ def le16(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -98,7 +98,7 @@ def le32(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -122,7 +122,7 @@ def le64(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -158,7 +158,7 @@ def read_bytes(data, off, n):
         match result:
             case Success(value=vs):
                 return toString(vs)
-            case Error(error=m):
+            case Error(message=m):
                 return m
 
     def show():
@@ -169,7 +169,7 @@ def read_bytes(data, off, n):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -177,7 +177,7 @@ def read_bytes(data, off, n):
     ```
     """
     if off < 0 or n < 0 or off > len(data) or n > len(data) - off:
-        return Error(error="read_bytes: out of range")
+        return Error(message="read_bytes: out of range")
     else:
         return Success(value=toList(map(range(n), lambda i: unwrap_or(listGet(data, off + i), 0))))
 
@@ -194,7 +194,7 @@ def read_u64(data, off):
         match result:
             case Success(value=v):
                 return toString(v)
-            case Error(error=m):
+            case Error(message=m):
                 return m
 
     def show():
@@ -206,7 +206,7 @@ def read_u64(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -214,11 +214,11 @@ def read_u64(data, off):
     ```
     """
     if off < 0 or off + 8 > len(data):
-        return Error(error="read_u64: out of range")
+        return Error(message="read_u64: out of range")
     else:
         hi = le16(data, off + 6)
         if hi != 0:
-            return Error(error="read_u64: value too large")
+            return Error(message="read_u64: value too large")
         else:
             return Success(value=le64(data, off))
 
@@ -237,7 +237,7 @@ def pow2(e):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -279,7 +279,7 @@ def f16_from_bits(bits: int16) -> float16:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -302,7 +302,7 @@ def bf16_from_bits(bits):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -325,7 +325,7 @@ def f32_from_bits(bits: int32) -> float32:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -349,7 +349,7 @@ def f64_from_parts(sign, exp, frac):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -372,7 +372,7 @@ def decode_f16(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -395,7 +395,7 @@ def decode_bf16(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -418,7 +418,7 @@ def decode_f32(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -441,7 +441,7 @@ def decode_f64(data, off):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -467,7 +467,7 @@ def bytes_to_string(data):
         match result:
             case Success(value=s):
                 return s
-            case Error(error=m):
+            case Error(message=m):
                 return m
 
     def show():
@@ -478,7 +478,7 @@ def bytes_to_string(data):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -488,8 +488,8 @@ def bytes_to_string(data):
     match utf8_decode(data):
         case Success(value=value):
             return Success(value=join(value, ""))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def u8_of(v):
@@ -523,7 +523,7 @@ def int_bytes(v, n):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -690,7 +690,7 @@ def f64_bytes(x):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -713,7 +713,7 @@ def f32_bytes(x: float):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -736,7 +736,7 @@ def f16_bytes(x: float):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -759,7 +759,7 @@ def bf16_bytes(x):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -781,7 +781,7 @@ def utf8_decode(data):
     """The codepoints of `data` as strings. A fold, so long text can't exhaust the stack."""
     walk = fold(range(len(data)), Utf8Walk(next=0, pieces=[], bad=-1), lambda acc, i: utf8_step(data, acc, i))
     if walk.bad >= 0:
-        return Error(error="invalid utf-8 sequence of 1 bytes from index " + toString(walk.bad))
+        return Error(message="invalid utf-8 sequence of 1 bytes from index " + toString(walk.bad))
     else:
         return Success(value=walk.pieces)
 
@@ -794,7 +794,7 @@ def utf8_step(data, acc, i):
         match utf8_one(data, i):
             case Success(value=value):
                 return Utf8Walk(next=value.next, pieces=listAppend(acc.pieces, unwrap_or(fromCodePoint(value.cp), "")), bad=-1)
-            case Error(error=_message):
+            case Error(message=_message):
                 return Utf8Walk(next=acc.next, pieces=acc.pieces, bad=i)
 
 
@@ -824,7 +824,7 @@ def utf8_one(data, i):
     elif b0 >= 240 and b0 <= 244 and is_cont(data, i + 1) and is_cont(data, i + 2) and is_cont(data, i + 3):
         return utf8_four(data, i, b0)
     else:
-        return Error(error="bad utf-8 lead byte")
+        return Error(message="bad utf-8 lead byte")
 
 
 def utf8_three(data, i, b0):
@@ -833,7 +833,7 @@ def utf8_three(data, i, b0):
     b2 = unwrap_or(listGet(data, i + 2), 0)
     cp = (b0 - 224) * 4096 + (b1 - 128) * 64 + b2 - 128
     if cp < 2048 or (b0 == 224 and b1 < 160) or (b0 == 237 and b1 >= 160):
-        return Error(error="bad utf-8 3-byte sequence")
+        return Error(message="bad utf-8 3-byte sequence")
     else:
         return Success(value=Utf8Step(cp=cp, next=i + 3))
 
@@ -845,7 +845,7 @@ def utf8_four(data, i, b0):
     b3 = unwrap_or(listGet(data, i + 3), 0)
     cp = (b0 - 240) * 262144 + (b1 - 128) * 4096 + (b2 - 128) * 64 + b3 - 128
     if cp < 65536 or cp > 1114111 or (b0 == 240 and b1 < 144) or (b0 == 244 and b1 >= 144):
-        return Error(error="bad utf-8 4-byte sequence")
+        return Error(message="bad utf-8 4-byte sequence")
     else:
         return Success(value=Utf8Step(cp=cp, next=i + 4))
 
@@ -863,7 +863,7 @@ def checked_mul(a, b):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

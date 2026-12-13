@@ -59,7 +59,7 @@ function formatResult(res: Result<string, ArithFault>) {
     case "success":
       return `ok:${res.value}`;
     case "error": {
-      const fault = res.error;
+      const fault = res.message;
       return `err:${formatKind(fault.kind)}`;
     }
   }

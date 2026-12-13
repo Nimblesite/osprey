@@ -79,7 +79,7 @@ A tool reports every part of a type the checker proved, and writes `_` for a
 part it proved nothing about.
 
 ```osprey
-fn bothArms(f) = if f { Success { value: 1 } } else { Error { error: "e" } }
+fn bothArms(f) = if f { Success { value: 1 } } else { Error { message: "e" } }
 // reported: fn bothArms(f: bool) -> Result<int, string>
 
 fn onlySuccess() = Success { value: 1 }
@@ -524,13 +524,13 @@ follow the [LLVM conversion contract](https://llvm.org/docs/LangRef.html#llvm-fp
 ## `Result<T, E>` — [ERR-RESULT]
 
 ```osprey
-type Result<T, E> = Success { value: T } | Error { error: E }
+type Result<T, E> = Success { value: T } | Error { message: E }
 type Option<T> = Some { value: T } | None
 ```
 
 `Option<T>` is an absent value, not a failure: `discardError` and `input()` return it.
 
-`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { error }` binds the exact value the producer built, on every backend and memory mode.
+`E` is any type: a `string`, a record, a union, another `Result`. **[ERR-PAYLOAD]** Matching `Error { message }` binds the exact value the producer built, on every backend and memory mode.
 
 A `Result` is never unwrapped implicitly and has no `unwrap`: an argument, binding, plain-`T` return, comparison or function-value call keeps the whole `Result` or is rejected. It is consumed only by `match` ([ERR-MATCH](0007-PatternMatching.md#handling-a-failure--err-match)), `?:`, `orDefault`, `discardError` ([ERR-DROP](0007-PatternMatching.md#dropping-a-failure-on-purpose--err-drop)), `andThen`, `mapError` or a user-written `orFail` ([BLOCK-USE-RESULT](0008-BlockExpressions.md#sequencing-results--block-use-result)). The one implicit step runs the other way, a bare `T` promoted to `Success` ([TYPE-VARIANCE-COERCION](#generics-and-variance)). Arithmetic faults abort `Arith` until a `try` ([ARITH-CHECKED](0037-ArithmeticEffects.md#try--arith-checked)).
 
@@ -810,7 +810,7 @@ let n = person.name        // ok
 // Result: match before access
 match personResult {
     Success { value }   => print(value.name)
-    Error   { error } => print(error)
+    Error   { message: error } => print(error)
 }
 
 // Union: discriminate first
@@ -974,7 +974,7 @@ let total = sumOfInts([])                // ok if sumOfInts: (List<int>) -> int
 
 match numbers[0] {
     Success { value }   => print(value)
-    Error   { error } => print("no element ${error.index} in ${error.length}")
+    Error   { message: error } => print("no element ${error.index} in ${error.length}")
 }
 ```
 
@@ -1037,7 +1037,7 @@ Index lookup returns `Result<V, string>`:
 ```osprey
 match ages["Alice"] {
     Success { value }   => print(toString(value))
-    Error   { error } => print(error)
+    Error   { message: error } => print(error)
 }
 ```
 

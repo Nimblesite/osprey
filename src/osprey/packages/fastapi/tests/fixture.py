@@ -73,7 +73,7 @@ def reached(result, step):
     match result:
         case Success(value=value):
             return step(value)
-        case Error(error=message):
+        case Error(message=message):
             return failed(400, message)
 
 def failed(status, message):
@@ -133,7 +133,7 @@ def reset_trace(path, request, next: Callable[[M.Request], M.Response]):
         match writeFile(path, ""):
             case Success():
                 return next(request)
-            case Error(error=message):
+            case Error(message=message):
                 return failed(500, message)
 
 def logged(path, message, result):
@@ -142,9 +142,9 @@ def logged(path, message, result):
             match writeFile(path, previous + message + "\n"):
                 case Success():
                     return M.Provided(value=result)
-                case Error(error=error):
+                case Error(message=error):
                     return refused(500, error)
-        case Error(error=error):
+        case Error(message=error):
             return refused(500, error)
 
 def trace_lines(path):
@@ -155,7 +155,7 @@ def open_session(path, _request, _children):
         case Success(value=previous):
             identity = satAdd(len(filterList(previous, lambda line: startsWith(line, "open:"))), 1)
             return logged(path, f"open:{identity}", SessionValue(id=identity))
-        case Error(error=error):
+        case Error(message=error):
             return refused(500, error)
 
 def close_session(path, resource):
@@ -183,7 +183,7 @@ def authenticate(path, request, identity):
                 match V.defaulted(P.header(request, "X-Role"), "member"):
                     case Success(value=role):
                         return logged(path, f"auth:{identity}", IdentityValue(id=identity, role=role))
-                    case Error(error=error):
+                    case Error(message=error):
                         return refused(500, error)
             else:
                 return M.Rejected(error=E.exception(401, "not_authenticated", "WWW-Authenticate: Bearer"))
@@ -275,7 +275,7 @@ def trace_response(path, _request):
         case Success(value=trace):
             lines = filterList(trace, lambda line: line != "")
             return E.json_response(200, JsonObject([JsonMember("trace", JsonArray(mapList(lines, lambda line: JsonString(line))))]), "")
-        case Error(error=error):
+        case Error(message=error):
             return failed(500, error)
 
 def passthrough(_request, children):
@@ -331,7 +331,7 @@ def sum_second(first, second):
             match checkedAdd(first, number):
                 case Success(value=total):
                     return E.json_response(200, JsonObject([JsonMember("sum", JsonInt(total))]), "")
-                case Error(error=error):
+                case Error(message=error):
                     return failed(500, toString(error))
         case _:
             return failed(500, "Expected second number")

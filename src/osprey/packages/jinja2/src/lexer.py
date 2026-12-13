@@ -186,7 +186,7 @@ def parse_tag(source, content_start, i, closer, balance) -> Result[TagEnd, str]:
     if st.done:
         return Success(value=tag_end(source, content_start, st.end))
     else:
-        return Error(error="unexpected end of template, expected 'end of print statement'")
+        return Error(message="unexpected end of template, expected 'end of print statement'")
 
 
 def tag_step(source, st, closer):
@@ -278,7 +278,7 @@ def scan(template, trim_blocks, lstrip_blocks) -> Result[list[Chunk], str]:
         match result:
             case Success(value=chunks):
                 return f"{len(chunks)}: " + join(toList(map(range(len(chunks)), lambda i: chunk_at(chunks, i).kind + "=" + chunk_at(chunks, i).text)), " | ")
-            case Error(error=m):
+            case Error(message=m):
                 return f"error: {m}"
 
     def show():
@@ -290,7 +290,7 @@ def scan(template, trim_blocks, lstrip_blocks) -> Result[list[Chunk], str]:
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -325,8 +325,8 @@ def scan_tag(src, tb, lb, head, closer, chunks2) -> Result[list[Chunk], str]:
         case Success(value=value):
             c = consume_end(src, value.end, value.rsign, head.kind, tb)
             return scan_from(src, tb, lb, c.pos, append_tag(chunks2, head.kind, value.content), c.ended_nl)
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def append_tag(chunks, kind, content):

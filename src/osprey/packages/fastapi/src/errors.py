@@ -136,7 +136,7 @@ def validation(issues):
     match collected:
         case Success(value=encoded):
             return json_response(422, JsonObject([JsonMember("detail", JsonArray(encoded))]), "")
-        case Error(error=message):
+        case Error(message=message):
             return R.response(500, f"Invalid validation issue input: {message}", "text/plain; charset=utf-8", "")
 
 

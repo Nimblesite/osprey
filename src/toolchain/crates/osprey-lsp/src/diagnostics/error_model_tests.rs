@@ -114,9 +114,9 @@ fn explicit_failure_matching_rejected_in_all_match_flavors() {
         assert_error_at(uri, source, code, line, &[issue, remedy]);
     }
     let union_cases = [
-        (DEF, "type LoadErr = NotFound | Timeout\nfn read(r: Result<int, LoadErr>) -> int = match r {\n    Success { value } => value\n    Error { error: NotFound } => 1\n    Error { error: _ } => 2\n}\n", 4, "Timeout", "Name each reachable case"),
-        (ML, "type LoadErr = NotFound | Timeout\nread (r: Result<int, LoadErr>) = match r\n    Success value => value\n    Error(error = NotFound) => 1\n    Error _ => 2\n", 4, "Timeout", "Name each reachable case"),
-        (PY, "# osprey: flavor=python\n@union\nclass LoadErr:\n    class NotFound:\n        pass\n    class Timeout:\n        pass\ndef read(r: Result[int, LoadErr]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case Error(error=NotFound()):\n            return 1\n        case Error:\n            return 2\n", 13, "Timeout", "Name each reachable case"),
+        (DEF, "type LoadErr = NotFound | Timeout\nfn read(r: Result<int, LoadErr>) -> int = match r {\n    Success { value } => value\n    Error { message: NotFound } => 1\n    Error { message: _ } => 2\n}\n", 4, "Timeout", "Name each reachable case"),
+        (ML, "type LoadErr = NotFound | Timeout\nread (r: Result<int, LoadErr>) = match r\n    Success value => value\n    Error(message = NotFound) => 1\n    Error _ => 2\n", 4, "Timeout", "Name each reachable case"),
+        (PY, "# osprey: flavor=python\n@union\nclass LoadErr:\n    class NotFound:\n        pass\n    class Timeout:\n        pass\ndef read(r: Result[int, LoadErr]) -> int:\n    match r:\n        case Success(value=v):\n            return v\n        case Error(message=NotFound()):\n            return 1\n        case Error:\n            return 2\n", 13, "Timeout", "Name each reachable case"),
         (TS, "// osprey: flavor=typescript\ntype LoadErr = { kind: \"notFound\" } | { kind: \"timeout\" };\nfunction describe(error: LoadErr): int {\n  switch (error.kind) {\n    case \"notFound\": return 1;\n  }\n}\nfunction read(r: Result<int, LoadErr>): int {\n  switch (r.kind) {\n    case \"success\": return r.value;\n    case \"error\": return describe(r.error);\n  }\n}\n", 3, "Timeout", "has no arm for"),
     ];
     for (uri, source, line, issue, remedy) in union_cases {

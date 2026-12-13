@@ -36,7 +36,7 @@ formatKind kind = match kind
 formatResult : Result string ArithFault -> string
 formatResult res = match res
     Success(value = v) => "ok:${v}"
-    Error(error = err) => "err:${formatKind err.kind}"
+    Error(message = err) => "err:${formatKind err.kind}"
 
 recording work =
     mut trail = ""
@@ -89,14 +89,14 @@ test "nested try finally closes inner before outer on return, Arith fault, and a
     arith = recording (\() => formatResult (withConnection ("outer", \o =>
         _ = withConnection ("inner", \i =>
             perform Log.note "in:${i.name}"
-            "${intDiv (1, zero)}")
+            "${intDiv (1, zero)}") ?: ""
         "${o.name}:${intDiv (1, zero)}")))
     aborted = recording (\() =>
         handle Bail
             stop reason => "caught:${reason}"
         formatResult (withConnection ("outer", \o =>
             _ = withConnection ("inner", \i =>
-                perform Bail.stop "${o.name}->${i.name}")
+                perform Bail.stop "${o.name}->${i.name}") ?: ""
             "unreachable")))
     expect normal "ok:ok:outer/inner|open:outer;open:inner;close:inner;close:outer;"
     expect arith "err:DivideByZero|open:outer;open:inner;in:inner;close:inner;close:outer;"

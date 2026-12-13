@@ -399,7 +399,7 @@ fn comparison_over_results_requires_explicit_handling() {
         ),
         (
             osprey_syntax::Flavor::Default,
-            "fn main() = try 1 + 2 != Error { error: ArithFault { kind: Overflow } }\n",
+            "fn main() = try 1 + 2 != Error { message: ArithFault { kind: Overflow } }\n",
         ),
         (
             osprey_syntax::Flavor::Ml,

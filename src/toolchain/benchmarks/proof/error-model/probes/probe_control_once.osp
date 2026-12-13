@@ -13,7 +13,7 @@ fn work(x) = if x == 0 { perform Fatal.halt("zero") } else { x }
 fn main() = {
     let r = {
         handle Fatal {
-            halt msg => Error { error: msg }
+            halt msg => Error { message: msg }
         }
         Success { value: work(0) }
     }

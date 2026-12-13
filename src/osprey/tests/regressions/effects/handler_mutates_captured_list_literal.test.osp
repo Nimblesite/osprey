@@ -170,7 +170,7 @@ fn fieldProjectionsAfterReset() = {
             let _ = poisoned()
             s
         }
-        Error { error: _ } => "miss"
+        Error { message: _ } => "miss"
     }
     let matchedMapGet = match mapGet(b.entries, "k") {
         Success { value: s } => {
@@ -178,7 +178,7 @@ fn fieldProjectionsAfterReset() = {
             let _ = poisoned()
             s
         }
-        Error { error: _ } => "miss"
+        Error { message: _ } => "miss"
     }
     "${matchedTail} ${matchedNested} ${matchedListGet} ${matchedMapGet}"
 }

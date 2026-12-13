@@ -86,9 +86,9 @@ type Parsed =
 
 (** Parses a tiny command line: nothing is a usage error, one word a project. *)
 parsed argv = match argv
-    [] => Error(error = "usage")
+    [] => Error(message = "usage")
     [project] => Success(value = Parsed(project = project, region = "all"))
-    _ => Error(error = "too many: ${listLength argv}")
+    _ => Error(message = "too many: ${listLength argv}")
 
 (** One line asserts a failed Result whatever its Success holds. [TESTING-BUILTIN-EXPECT-ERROR] *)
 expectErrorCase () =
@@ -108,29 +108,29 @@ type ParseError =
 type MathError = DivZero | OverLimit(by : int)
 
 parseLen s = match s == ""
-    true => Error(error = ParseError(code = 1, why = "empty"))
+    true => Error(message = ParseError(code = 1, why = "empty"))
     false => Success(value = length s)
 
 code n = match n < 0
-    true => Error(error = n)
+    true => Error(message = n)
     false => Success(value = n)
 
 ratio n = match n == 0
-    true => Error(error = DivZero)
+    true => Error(message = DivZero)
     false => match n > 99
-        true => Error(error = OverLimit(by = n))
+        true => Error(message = OverLimit(by = n))
         false => Success(value = n)
 
 flag n = match n > 9
-    true => Error(error = true)
+    true => Error(message = true)
     false => Success(value = n)
 
 frac n = match n > 9
-    true => Error(error = 2.5)
+    true => Error(message = 2.5)
     false => Success(value = n)
 
 nested n = match n > 9
-    true => Error(error = code (-3))
+    true => Error(message = code (-3))
     false => Success(value = n)
 
 describe e = match e
@@ -177,7 +177,7 @@ typedErrorCase () =
     expect "${parseLen ""} ${ratio 500} ${ratio 0} ${toString (ParseError(code = 2, why = "odd"))}" "Error({ code: 1, why: \"empty\" }) Error(OverLimit { by: 500 }) Error(DivZero) { code: 2, why: \"odd\" }"
     expect "${[OverLimit(by = 1), DivZero]} ${[["a"], []]} ${[parseLen "", parseLen "ab"]}" "[OverLimit { by: 1 }, DivZero] [[\"a\"], []] [Error({ code: 1, why: \"empty\" }), Success(2)]"
     inline = match listLength [1] > 0
-        true => Error(error = DivZero)
+        true => Error(message = DivZero)
         false => Success(value = 1)
     expectError inline DivZero
     expect (ParseError(code = 1, why = "x")) (ParseError(code = 1, why = "x"))
@@ -198,29 +198,29 @@ leftDepth tree = match tree
 explain result = match result
     Success(value = 0) => "zero"
     Success value => "got ${value}"
-    Error(error = OverLimit by) => "over by ${by}"
-    Error(error = DivZero) => "divided by zero"
+    Error(message = OverLimit by) => "over by ${by}"
+    Error(message = DivZero) => "divided by zero"
 
 (** A Result inside a Result, three levels down, every arm a different test. *)
 layered r = match r
-    Error(error = Error(error = -3)) => "inner -3"
-    Error(error = Error message) => "inner ${message}"
-    Error(error = Success value) => "inner ok ${value}"
+    Error(message = Error(message = -3)) => "inner -3"
+    Error(message = Error message) => "inner ${message}"
+    Error(message = Success value) => "inner ok ${value}"
     Success(value = 7) => "seven"
     Success value => "plain ${value}"
 
 (** List elements, variants and Results nest into each other. *)
 firstTwo results = match results
-    [Error(error = DivZero), Error(error = OverLimit by)] => "div then over ${by}"
-    [Success(value = 1), Success _ | Error(error = DivZero | OverLimit _), ...rest] => "one then ${satAdd 1 (listLength rest)}"
+    [Error(message = DivZero), Error(message = OverLimit by)] => "div then over ${by}"
+    [Success(value = 1), Success _ | Error(message = DivZero | OverLimit _), ...rest] => "one then ${satAdd 1 (listLength rest)}"
     [Success(value = 1)] => "one then 0"
-    [Success value, Success _ | Error(error = DivZero | OverLimit _)] => "ok ${value} then any"
-    [Success _ | Error(error = DivZero | OverLimit _), Success _ | Error(error = DivZero | OverLimit _), ..._] => "other"
-    [Success _ | Error(error = DivZero | OverLimit _)] => "other"
+    [Success value, Success _ | Error(message = DivZero | OverLimit _)] => "ok ${value} then any"
+    [Success _ | Error(message = DivZero | OverLimit _), Success _ | Error(message = DivZero | OverLimit _), ..._] => "other"
+    [Success _ | Error(message = DivZero | OverLimit _)] => "other"
     [] => "other"
 
 wrap n = match n > 0
-    true => Error(error = code (satSub n 10))
+    true => Error(message = code (satSub n 10))
     false => Success(value = n)
 
 (** Patterns nest to any depth: each slot is tested as its own match would

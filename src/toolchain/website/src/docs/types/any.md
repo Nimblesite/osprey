@@ -34,7 +34,7 @@ Erasing a record keeps its fields, including complete `Result` values. A record 
 
 ```osprey
 type Outcome = { answer: Result<int, string>, note: string }
-let original = Outcome { answer: Error { error: "saved" }, note: "first" }
+let original = Outcome { answer: Error { message: "saved" }, note: "first" }
 let copied = original { note: "copy" }
 let erased: any = copied
 print(toString(erased))
@@ -45,7 +45,7 @@ print(toString(erased))
 type Outcome =
     answer: Result<int, string>
     note: string
-original = Outcome(answer = Error(error = "saved"), note = "first")
+original = Outcome(answer = Error(message = "saved"), note = "first")
 copied = original(note = "copy")
 erased : any
 erased = copied

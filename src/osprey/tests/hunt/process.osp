@@ -4,5 +4,5 @@ fn onEvent(_processID: int, _eventType: int, data: string) = print(data)
 let started = spawnProcess("echo hi", onEvent)
 print(match started {
     Success _ => "spawned"
-    Error { error: _ } => "refused"
+    Error { message: _ } => "refused"
 })

@@ -4,11 +4,11 @@
 // [PROBE-EXPECT] run: ok0=0 bad=0 equal=true
 fn sneak(r) = match r {
     Success { value } => value
-    Error { error: message } => if length(message) >= 0 { 0 } else { 1 }
+    Error { message: message } => if length(message) >= 0 { 0 } else { 1 }
 }
 
 fn main() = {
     let ok0 = sneak(Success { value: 0 })
-    let bad = sneak(Error { error: "overflow" })
+    let bad = sneak(Error { message: "overflow" })
     print("ok0=${ok0} bad=${bad} equal=${ok0 == bad}")
 }

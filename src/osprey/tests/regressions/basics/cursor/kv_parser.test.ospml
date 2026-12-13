@@ -36,14 +36,14 @@ parsePair seg =
     match findEq (seg, 0) == notFound ()
         true  =>
             Error
-                error = "no '=' in entry '${seg}'"
+                message = "no '=' in entry '${seg}'"
         false => buildPair (seg, (findEq (seg, 0)))
 buildPair (seg, eq) =
     match substring seg 0 eq
         Success value => buildValue (value, seg, eq)
         Error message =>
             Error
-                error = message
+                message = message
 buildValue (k, seg, eq) =
     match substring seg ((eq + 1) ) (length seg)
         Success value =>
@@ -51,7 +51,7 @@ buildValue (k, seg, eq) =
                 value = "key='${k}' value='${value}'"
         Error message =>
             Error
-                error = message
+                message = message
 
 (** --- Report a single parsed entry, exercising both Result arms. *)
 report seg =

@@ -94,7 +94,7 @@ def TemperatureLogitsWarper(temperature):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[0.5, 1.0]] [[2.0, 4.0]]
@@ -119,7 +119,7 @@ def TopKLogitsWarper(top_k, filter_value, min_tokens_to_keep):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[-inf, 3.0, 2.0]] [[-inf, 3.0, -inf]]
@@ -144,7 +144,7 @@ def TopPLogitsWarper(top_p, filter_value, min_tokens_to_keep):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[-inf, 1.0, 1.0]] [[1.0, 1.0, 1.0]]
@@ -169,7 +169,7 @@ def MinPLogitsWarper(min_p, filter_value, min_tokens_to_keep):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[2.0, -inf, -inf]] [[2.0, 1.0, -inf]]
@@ -194,7 +194,7 @@ def TypicalLogitsWarper(mass, filter_value, min_tokens_to_keep):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[2.0, 1.0, -inf]] [[2.0, 1.0, 0.0]]
@@ -219,7 +219,7 @@ def EpsilonLogitsWarper(epsilon, filter_value, min_tokens_to_keep):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[2.0, 1.0, -inf]] [[2.0, -inf, -inf]]
@@ -243,7 +243,7 @@ def EtaLogitsWarper(epsilon, filter_value, min_tokens_to_keep):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[2.0, 1.0, -inf]] [[]]
@@ -269,7 +269,7 @@ def RepetitionPenaltyLogitsProcessor(penalty, prompt_ignore_length):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[1.0, -4.0, 1.0]] [[2.0, -4.0, 1.0]]
@@ -293,7 +293,7 @@ def NoRepeatNGramLogitsProcessor(ngram_size):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[1.0, 2.0, 3.0, -inf, 5.0]] [[1.0, 2.0, 3.0, 4.0, 5.0]]
@@ -317,7 +317,7 @@ def MinLengthLogitsProcessor(min_length, eos_ids):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[1.0, -inf, 3.0]] [[1.0, 2.0, 3.0]]
@@ -342,7 +342,7 @@ def MinNewTokensLengthLogitsProcessor(prompt_length_to_skip, min_new_tokens, eos
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[1.0, 2.0, -inf]] [[1.0, 2.0, 3.0]]
@@ -366,7 +366,7 @@ def ForcedBOSTokenLogitsProcessor(bos_token_id):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[0.0, -inf, -inf]] [[1.0, 2.0, 3.0]]
@@ -390,7 +390,7 @@ def ForcedEOSTokenLogitsProcessor(max_length, eos_ids):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[-inf, -inf, 0.0]] [[1.0, 2.0, 3.0]]
@@ -414,7 +414,7 @@ def SuppressTokensLogitsProcessor(suppress_ids):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[-inf, 2.0, -inf]] [[1.0, 2.0, 3.0]]
@@ -439,7 +439,7 @@ def NoBadWordsLogitsProcessor(bad_words_ids, eos_ids):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[1.0, 2.0, -inf, 4.0]] [[1.0, 2.0, 3.0, -inf]]
@@ -465,7 +465,7 @@ def apply_list(processors, input_ids, scores: list[float32]):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[-inf, -inf, -inf]] [[-inf, 2.0, -inf]]
@@ -488,7 +488,7 @@ def apply(processor: Processor, input_ids, scores: list[float32]):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```output
     [[0.5, 1.0, 1.5]] [[-inf, -inf, 3.0]]

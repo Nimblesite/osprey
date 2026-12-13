@@ -23,7 +23,7 @@ checkedSpin n = match n == -1
 expiredTag : (Result (Result string ArithFault) DeadlineExceeded, string) -> string
 expiredTag (res, label) = match res
     Success(value = _) => "UNEXPECTED_${label}"
-    Error(error = DeadlineExceeded) => "${label}_ok"
+    Error(message = DeadlineExceeded) => "${label}_ok"
 
 test "timed div self-TCO, mutual recursion, and checked-add TCO run finally and release managed state" (\() =>
     mut trace = ""
@@ -81,7 +81,7 @@ runBlockingChecks (chEmpty, chFull) =
             perform Note.log "sel"
     ticker = spawn (deadline: 25) (ping 0)
     s3 = expiredTag (await selFiber, "sel")
-    _ = await ticker
+    _ = await ticker ?: 0
     r4Fiber = spawn (deadline: 15)
         m = "unsent_${99}"
         select
@@ -90,7 +90,7 @@ runBlockingChecks (chEmpty, chFull) =
     r4 = await (r4Fiber)
     s4 = match r4
         Success(value = _) => "UNEXPECTED_sel2"
-        Error(error = DeadlineExceeded) => "sel2_ok"
+        Error(message = DeadlineExceeded) => "sel2_ok"
     slow = spawn (deadline: 500)
         s = recv chEmpty
         s
@@ -98,19 +98,19 @@ runBlockingChecks (chEmpty, chFull) =
         inner = await slow
         match inner
             Success(value = value) => value
-            Error(error = DeadlineExceeded) => "inner"
+            Error(message = DeadlineExceeded) => "inner"
     r5 = await (r5Fiber)
     s5 = match r5
         Success(value = _) => "UNEXPECTED_await"
-        Error(error = DeadlineExceeded) => "await_ok"
+        Error(message = DeadlineExceeded) => "await_ok"
     _ = send chEmpty "unblock"
-    _ = await slow
+    _ = await slow ?: ""
     "${s1}:${s2}:${s3}:${s4}:${s5}|${trace}"
 
 test "timed recv, send, select, and await raise sealed deadline abort without reading null or timeout arm" (\() =>
     summary = match Channel 1
-        Error(error = _) => "ch_err"
+        Error(message = _) => "ch_err"
         Success(value = chEmpty) => match Channel 1
-            Error(error = _) => "ch_err"
+            Error(message = _) => "ch_err"
             Success(value = chFull) => runBlockingChecks (chEmpty, chFull)
     expect summary "recv_ok:send_ok:sel_ok:sel2_ok:await_ok|recv;send;sel;")

@@ -5,13 +5,13 @@
 // Spec: [BUILTIN-STRING-CURSOR], [ERR-PAYLOAD], [TYPE-LIST], [TYPE-MAP].
 
 /// A user-declared fallible function — its Error reason must render in toString.
-fn boom() -> Result<int, string> = Error { error: "user boom" }
+fn boom() -> Result<int, string> = Error { message: "user boom" }
 
 /// A list read with its `IndexOutOfBounds` failure spelled as a message: the
 /// index asked for and the length it met ([BUILTIN-LIST-GET]).
 fn readOrMessage(read) = match read {
     Success { value } => Success { value: value }
-    Error { error: message } => Error { error: "index ${message.index} of ${message.length}" }
+    Error { message: message } => Error { message: "index ${message.index} of ${message.length}" }
 }
 
 /// A Result payload is a runtime value of ANY length, so `toString` must size
@@ -21,7 +21,7 @@ fn readOrMessage(read) = match read {
 /// corrupted whatever followed it. [BUILTIN-TOSTRING]
 fn longText() = "a Result payload far longer than the sixty-four byte block toString once formatted into, which made printing one a heap overflow"
 
-fn longFailure() -> Result<int, string> = Error { error: longText() }
+fn longFailure() -> Result<int, string> = Error { message: longText() }
 
 fn longSuccess() -> Result<string, string> = Success { value: longText() }
 
@@ -34,7 +34,7 @@ fn printArm(name, wrong, detail) = print("${name}: ${surprise(wrong)}${detail}\n
 /// Prints a Result under its label, marking "unexpected" on whichever half is wrong.
 fn reportUnder(name, result, wrongOnSuccess) = match result {
     Success { value } => printArm(name, wrongOnSuccess, toString(value))
-    Error { error: message } => printArm(name, !wrongOnSuccess, message)
+    Error { message: message } => printArm(name, !wrongOnSuccess, message)
 }
 
 /// Prints a fallible call under its label: the reason on Error, "unexpected" on Success.
@@ -47,7 +47,7 @@ fn reportOk(name, result) = reportUnder(name, result, false)
 /// Like `report`, for a payload whose type has no toString.
 fn reportPlain(name, result) = match result {
     Success => print("${name}: unexpected\n")
-    Error { error: message } => print("${name}: ${message}\n")
+    Error { message: message } => print("${name}: ${message}\n")
 }
 
 /// Prints one toString(Result) rendering under its aligned label.
@@ -146,7 +146,7 @@ let mapKeyErr = prices["mango"]
 /// Every failing Result must carry a usable diagnostic payload.
 fn hasDiagnostic(result) = match result {
     Success => false
-    Error { error: message } => length(toString(message)) > 0
+    Error { message: message } => length(toString(message)) > 0
 }
 
 /// Checks that two fallible calls both fail with a diagnostic payload.
@@ -156,7 +156,7 @@ fn bothDiagnosed(a, b) = structuralEquals([hasDiagnostic(a), hasDiagnostic(b)], 
 fn numericErrorCase() = {
     let userFailure = match userBoom {
         Success => false
-        Error { error: message } => message == "user boom"
+        Error { message: message } => message == "user boom"
     }
     checkAll("numeric Result diagnostics", [
         bothDiagnosed(parseIntErr, parseFloatErr),
@@ -185,7 +185,7 @@ fn cursorErrorCase() = checkAll("cursor Result diagnostics", [
 fn collectionAndSuccessCase() = {
     let divisionWorks = match divideOk {
         Success { value } => value == 3.5
-        Error { error: _ } => false
+        Error { message: _ } => false
     }
     checkAll("collection errors and successful Results", [
         hasDiagnostic(listIndexErr),

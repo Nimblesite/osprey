@@ -48,7 +48,7 @@ def map_indexed(xs, read):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -812,7 +812,7 @@ def validate_request_part(value):
     elif kind == "tool-return": return Success(value=ToolReturnPart(tool_name=field_at(value, "tool_name"), content=object_text(value, "content"), tool_call_id=tool_call_id))
     elif kind == "retry-prompt": return Success(value=RetryPromptPart(content=content, tool_name=field_at(value, "tool_name"), tool_call_id=tool_call_id))
     elif kind == "instruction": return Success(value=InstructionPart(content=content))
-    else: return Error(error=f"unknown request part_kind: {kind}")
+    else: return Error(message=f"unknown request part_kind: {kind}")
 
 
 def content_text(value):
@@ -843,7 +843,7 @@ def validate_response_part(value):
     if kind == "text": return Success(value=TextPart(content=content))
     elif kind == "thinking": return Success(value=ThinkingPart(content=content))
     elif kind == "tool-call": return Success(value=ToolCallPart(tool_name=field_at(value, "tool_name"), args=object_text(value, "args"), tool_call_id=field_at(value, TOOL_CALL_ID)))
-    else: return Error(error=f"unknown response part_kind: {kind}")
+    else: return Error(message=f"unknown response part_kind: {kind}")
 
 
 def validate_usage(value) -> Usage.RequestUsage:
@@ -868,7 +868,7 @@ def collect(items, validate):
     from pydantic_ai import Messages
 
     def positive(n):
-        return Success(value=n) if n > 0 else Error(error=f"not positive: {n}")
+        return Success(value=n) if n > 0 else Error(message=f"not positive: {n}")
 
     print(f"{Messages.collect([1, 2], positive)}|{Messages.collect([1, -2, 3], positive)}")
     ```
@@ -885,10 +885,10 @@ def collect_step(acc, r):
             match r:
                 case Success(value=item):
                     return Success(value=listAppend(items, item))
-                case Error(error=message):
-                    return Error(error=message)
-        case Error(error=message):
-            return Error(error=message)
+                case Error(message=message):
+                    return Error(message=message)
+        case Error(message=message):
+            return Error(message=message)
 
 
 def validate_message(data) -> Result[ModelMessage, str]:
@@ -914,7 +914,7 @@ def validate_message(data) -> Result[ModelMessage, str]:
     elif kind == "response":
         return J.rewrap(collect(J.list_at(data, "parts"), validate_response_part), lambda parts: Response(response=ModelResponse(parts=parts, usage=validate_usage(J.object_at(data, "usage")), model_name=J.text_at(data, "model_name", ""), provider_name=J.text_at(data, "provider_name", ""), provider_response_id=J.text_at(data, "provider_response_id", ""), finish_reason=J.text_at(data, "finish_reason", ""))))
     else:
-        return Error(error=f"unknown message kind: {kind}")
+        return Error(message=f"unknown message kind: {kind}")
 
 
 def validate_messages(value) -> Result[list[ModelMessage], str]:
@@ -939,4 +939,4 @@ def validate_messages(value) -> Result[list[ModelMessage], str]:
         case JsonArray(items):
             return collect(items, validate_message)
         case _:
-            return Error(error="messages must be a JSON array")
+            return Error(message="messages must be a JSON array")

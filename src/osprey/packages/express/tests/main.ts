@@ -79,7 +79,7 @@ function abandoned(stopped, attempt) {
     case "success":
       return retried(attempt);
     case "error":
-      return Error(`releasing port ${HELD_PORT} failed: ${stopped.error}`);
+      return Error(`releasing port ${HELD_PORT} failed: ${stopped.message}`);
   }
 }
 
@@ -139,7 +139,7 @@ function checked(outcome, status, body) {
 function typed(outcome, status, body, contentType) {
   switch (outcome.kind) {
     case "error":
-      return check(httpTransport, "success", outcome.error);
+      return check(httpTransport, "success", outcome.message);
     case "success": {
       expect(httpResponseStatus(outcome.value), status);
       expect(httpResponseBody(outcome.value), Success(body));
@@ -155,7 +155,7 @@ function typed(outcome, status, body, contentType) {
 function headed(outcome, name, value, status, body) {
   switch (outcome.kind) {
     case "error":
-      return check(httpTransport, "success", outcome.error);
+      return check(httpTransport, "success", outcome.message);
     case "success": {
       expect(httpResponseHeader(outcome.value, name), Success(value));
       return checked(outcome, status, body);
@@ -167,7 +167,7 @@ function headed(outcome, name, value, status, body) {
 function missing(outcome, shown) {
   switch (outcome.kind) {
     case "error":
-      return check(httpTransport, "success", outcome.error);
+      return check(httpTransport, "success", outcome.message);
     case "success": {
       expect(httpResponseHeader(outcome.value, "Content-Security-Policy"), Success("default-src 'none'"));
       expect(httpResponseHeader(outcome.value, "X-Content-Type-Options"), Success("nosniff"));
@@ -219,7 +219,7 @@ function occupied() {
   const holder = held(0);
   switch (holder.kind) {
     case "error":
-      return check("held port", "success", holder.error);
+      return check("held port", "success", holder.message);
     case "success": {
       refusedOn(HELD_PORT);
       return expect(httpStopServer(holder.value), Success(0));
@@ -347,7 +347,7 @@ function exercised(listener, which) {
   const client = httpCreateClient(`http://127.0.0.1:${listener.port}`, 5000);
   switch (client.kind) {
     case "error":
-      return check("HTTP client", "success", client.error);
+      return check("HTTP client", "success", client.message);
     case "success": {
       exercise(which, client.value);
       return expect(httpCloseClient(client.value), Success(0));
@@ -358,7 +358,7 @@ function exercised(listener, which) {
 function lifecycle(opened, which) {
   switch (opened.kind) {
     case "error":
-      return check("loopback listener", "success", opened.error);
+      return check("loopback listener", "success", opened.message);
     case "success": {
       exercised(opened.value, which);
       return expect(close(opened.value.server), Success(0));

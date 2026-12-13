@@ -13,7 +13,7 @@ namespace catalog {
     module Provider {
         export type LoadError = NotFound { reason: string } | Parse { reason: string }$1
         export fn sample() -> LoadError = $2 { reason: "diagnostic" }
-        export fn fetch() -> Result<int, LoadError> = Error { error: $2 { reason: "diagnostic" } }
+        export fn fetch() -> Result<int, LoadError> = Error { message: $2 { reason: "diagnostic" } }
     }
 }
 EOF_PROVIDER
@@ -180,31 +180,31 @@ EOF_DEF_RES
     expect_output failed
     write_result_consumer $'        case _:\n            return "swallowed"'
     expect_diagnostic "Error"
-    write_result_consumer $'        case Error(error=Provider.NotFound()):\n            return "not found"\n        case Error:\n            return "swallowed"'
+    write_result_consumer $'        case Error(message=Provider.NotFound()):\n            return "not found"\n        case Error:\n            return "swallowed"'
     expect_diagnostic "Error"
-    write_result_consumer $'        case Error(error=Provider.NotFound()):\n            return "not found"\n        case Error(error=Provider.Parse()):\n            return "parse"'
-    expect_diagnostic "Error { error: catalog::Provider::Timeout"
-    write_result_consumer $'        case Error(error=Provider.NotFound()):\n            return "not found"\n        case Error(error=Provider.Parse()):\n            return "parse"\n        case Error(error=Provider.Timeout()):\n            return "timeout"'
+    write_result_consumer $'        case Error(message=Provider.NotFound()):\n            return "not found"\n        case Error(message=Provider.Parse()):\n            return "parse"'
+    expect_diagnostic "Error { message: catalog::Provider::Timeout"
+    write_result_consumer $'        case Error(message=Provider.NotFound()):\n            return "not found"\n        case Error(message=Provider.Parse()):\n            return "parse"\n        case Error(message=Provider.Timeout()):\n            return "timeout"'
   elif [[ $entry == *.ospml ]]; then
     write_result_consumer '    Error _ => "failed"'
     expect_output failed
     write_result_consumer '    _ => "swallowed"'
     expect_diagnostic "Error"
-    write_result_consumer $'    Error(error = Provider::NotFound _) => "not found"\n    Error _ => "swallowed"'
+    write_result_consumer $'    Error(message = Provider::NotFound _) => "not found"\n    Error _ => "swallowed"'
     expect_diagnostic "Error"
-    write_result_consumer $'    Error(error = Provider::NotFound _) => "not found"\n    Error(error = Provider::Parse _) => "parse"'
-    expect_diagnostic "Error { error: catalog::Provider::Timeout"
-    write_result_consumer $'    Error(error = Provider::NotFound _) => "not found"\n    Error(error = Provider::Parse _) => "parse"\n    Error(error = Provider::Timeout _) => "timeout"'
+    write_result_consumer $'    Error(message = Provider::NotFound _) => "not found"\n    Error(message = Provider::Parse _) => "parse"'
+    expect_diagnostic "Error { message: catalog::Provider::Timeout"
+    write_result_consumer $'    Error(message = Provider::NotFound _) => "not found"\n    Error(message = Provider::Parse _) => "parse"\n    Error(message = Provider::Timeout _) => "timeout"'
   else
-    write_result_consumer '    Error { error: _ } => "failed"'
+    write_result_consumer '    Error { message: _ } => "failed"'
     expect_output failed
     write_result_consumer '    _ => "swallowed"'
     expect_diagnostic "Error"
-    write_result_consumer $'    Error { error: Provider::NotFound { _ } } => "not found"\n    Error { error: _ } => "swallowed"'
+    write_result_consumer $'    Error { message: Provider::NotFound { _ } } => "not found"\n    Error { message: _ } => "swallowed"'
     expect_diagnostic "Error"
-    write_result_consumer $'    Error { error: Provider::NotFound { _ } } => "not found"\n    Error { error: Provider::Parse { _ } } => "parse"'
-    expect_diagnostic "Error { error: catalog::Provider::Timeout"
-    write_result_consumer $'    Error { error: Provider::NotFound { _ } } => "not found"\n    Error { error: Provider::Parse { _ } } => "parse"\n    Error { error: Provider::Timeout { _ } } => "timeout"'
+    write_result_consumer $'    Error { message: Provider::NotFound { _ } } => "not found"\n    Error { message: Provider::Parse { _ } } => "parse"'
+    expect_diagnostic "Error { message: catalog::Provider::Timeout"
+    write_result_consumer $'    Error { message: Provider::NotFound { _ } } => "not found"\n    Error { message: Provider::Parse { _ } } => "parse"\n    Error { message: Provider::Timeout { _ } } => "timeout"'
   fi
   expect_output timeout
   printf '%s PASS [ERR-MATCH]: whole Error accepted, outer/nested catch-all rejected, Timeout named\n' "$entry"
@@ -263,7 +263,7 @@ write_ts_consumer ", NotFound, Parse, Timeout" '    case "timeout": return "time
 expect_output timeout
 printf 'main.ts PASS: explicit case imports work, old match and default rejected, named Timeout ran\n'
 
-# [ERR-MATCH] TypeScript Result<int, LoadError> checks (`case "error":` -> `Error { error: _ }`).
+# [ERR-MATCH] TypeScript Result<int, LoadError> checks (`case "error":` -> `Error { message: _ }`).
 write_ts_result_consumer() {
   cat > "$project/src/main.ts" <<EOF_TS_RES
 // osprey: namespace=catalog

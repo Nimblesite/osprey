@@ -51,7 +51,7 @@ effect Vocabulary {
 
 /// The gateway declines the first settlement of an amount and accepts the next.
 fn settle(amount, attempt) = match attempt {
-    1 => Error { error: "gateway timeout" }
+    1 => Error { message: "gateway timeout" }
     _ => Success { value: amount }
 }
 
@@ -85,7 +85,7 @@ fn runChargedOrder(amount, limit, verify) = {
                 attempts = attempts + 1 
                 match settle(asked, attempts) {
                     Success { value } => resume(value)
-                    Error { error: message } => match (limit - attempts) {
+                    Error { message: message } => match (limit - attempts) {
                         0 => {
                             perform Audit.line(refusalLine(asked, limit, message))
                             "declined: ${message}"
@@ -95,7 +95,7 @@ fn runChargedOrder(amount, limit, verify) = {
                             attempts = attempts + 1 
                             match settle(asked, attempts) {
                                 Success { value } => resume(value)
-                                Error { error: message } => "declined: ${message}"
+                                Error { message: message } => "declined: ${message}"
                             }
                         }
                     }
@@ -224,14 +224,14 @@ fn refusedAt(n, depth) = {
             line message => { transcript = "${transcript}${message}" }
         }
         handle Refuse {
-            refuse why => Error { error: why }
+            refuse why => Error { message: why }
             finally => perform Audit.line("closed\n")
         }
         Success { value: nestedAmount(n, depth) }
     }
     let shown = match outcome {
         Success { value } => "ok ${toString(value)}"
-        Error { error: message } => "refused ${message}"
+        Error { message: message } => "refused ${message}"
     }
     "${shown} ${transcript}"
 }

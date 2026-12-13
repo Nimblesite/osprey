@@ -343,7 +343,7 @@ fn build_and_run_end_to_end_when_toolchain_present() {
                    let product = try 21 * factor ?: 0\n\
                    let overflow = match try large * large {\n\
                      Success { value: _ } => false\n\
-                     Error { error } => match error.kind {\n\
+                     Error { message: error } => match error.kind {\n\
                        Overflow => true\n\
                        DivideByZero => false\n\
                        RemainderByZero => false\n\

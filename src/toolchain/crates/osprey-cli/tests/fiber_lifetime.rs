@@ -42,11 +42,11 @@ fn finished_fibers_are_reclaimed_in_every_backend() -> io::Result<()> {
 
 /// Makes, fills and drains a fresh 256-slot channel one after another, half
 /// carrying ints and half strings, so only one is ever live.
-const FINISHED_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Error { error: message } => sum\n})\nfn texts(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, toString(i))\n    wrapAdd(sum, length(recv(box)))\n  }\n  Error { error: message } => sum\n})\nprint(\"${ints(300000)} ${texts(300000)}\")\n";
+const FINISHED_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Error { message: message } => sum\n})\nfn texts(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, toString(i))\n    wrapAdd(sum, length(recv(box)))\n  }\n  Error { message: message } => sum\n})\nprint(\"${ints(300000)} ${texts(300000)}\")\n";
 const FINISHED_CHANNELS_ANSWER: &str = "44999850000 1688890\n";
 /// The same count of channels for `--memory=ownership`, which refuses a string
 /// handed to a channel ([MEM-OWNERSHIP-STATIC]), so every one carries an int.
-const FINISHED_INT_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Error { error: message } => sum\n})\nprint(\"${ints(600000)}\")\n";
+const FINISHED_INT_CHANNELS: &str = "fn ints(n) = range(0, n) |> fold(0, fn(sum, i) => match Channel(256) {\n  Success { value: box } => {\n    send(box, i)\n    wrapAdd(sum, recv(box))\n  }\n  Error { message: message } => sum\n})\nprint(\"${ints(600000)}\")\n";
 const FINISHED_INT_CHANNELS_ANSWER: &str = "179999700000\n";
 
 /// [CONCURRENCY-FIBER-LIFETIME] [CONCURRENCY-CHANNEL] [CONCURRENCY-WASM] A
@@ -115,7 +115,7 @@ fn failure(label: &str, run: &bounded::Bounded) -> String {
 /// room for every value, as wasm32 runs a fiber to completion), one
 /// at file scope shared with a fiber that outlives the statement, and 2000
 /// more made, shared and dropped in a loop.
-const SHARED_CHANNELS: &str = "fn produce(box, n) = range(0, n) |> fold(0, fn(sum, i) => {\n  send(box, i)\n  wrapAdd(sum, 1)\n})\nfn consume(box, n) = range(0, n) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(box)))\nfn relay(daemon: DaemonToken, n) = match Channel(64) {\n  Success { value: box } => {\n    let maker = spawnDaemon(daemon) produce(box, n)\n    let taker = spawnDaemon(daemon) consume(box, n)\n    wrapAdd(await(maker), await(taker))\n  }\n  Error { error: message } => 0\n}\nfn share(daemon: DaemonToken, shared) = {\n  let late = spawnDaemon(daemon) recv(shared)\n  send(shared, 7)\n  print(\"${relay(daemon, 50)} ${relay(daemon, 3)} ${await(late)} ${range(0, 2000) |> fold(0, fn(sum, _) => wrapAdd(sum, relay(daemon, 2)))}\")\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(2) {\n    Success { value } => share(daemon, value)\n    Error { error: message } => print(message)\n  }\n  0\n}\n";
+const SHARED_CHANNELS: &str = "fn produce(box, n) = range(0, n) |> fold(0, fn(sum, i) => {\n  send(box, i)\n  wrapAdd(sum, 1)\n})\nfn consume(box, n) = range(0, n) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(box)))\nfn relay(daemon: DaemonToken, n) = match Channel(64) {\n  Success { value: box } => {\n    let maker = spawnDaemon(daemon) produce(box, n)\n    let taker = spawnDaemon(daemon) consume(box, n)\n    wrapAdd(await(maker), await(taker))\n  }\n  Error { message: message } => 0\n}\nfn share(daemon: DaemonToken, shared) = {\n  let late = spawnDaemon(daemon) recv(shared)\n  send(shared, 7)\n  print(\"${relay(daemon, 50)} ${relay(daemon, 3)} ${await(late)} ${range(0, 2000) |> fold(0, fn(sum, _) => wrapAdd(sum, relay(daemon, 2)))}\")\n}\nfn main(daemon: DaemonToken) = {\n  match Channel(2) {\n    Success { value } => share(daemon, value)\n    Error { message: message } => print(message)\n  }\n  0\n}\n";
 const SHARED_CHANNELS_ANSWER: &str = "1275 6 7 6000\n";
 
 /// [CONCURRENCY-CHANNEL-LIFETIME] [MEM-OWNERSHIP-STATIC-HANDLES] A channel is
@@ -222,7 +222,7 @@ fn compiled_run(
 /// a channel only it can name. `main` observes all 20 signals, then waits until
 /// the runtime has registered all 20 waits (`fiber_channel_waits`), so every
 /// fiber is blocked before exit regardless of scheduler load, with no timer.
-const STRANDED_FIBERS: &str = "extern fn fiber_channel_waits() -> int32 ![]\nfn strand(daemon: DaemonToken, ready) = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawnDaemon(daemon) {\n      send(ready, 1)\n      wrapAdd(recv(box), 1)\n    }\n    1\n  }\n  Error { error: message } => 0\n}\nfn parked(attempt) = match attempt < 60000 {\n  true => match fiber_channel_waits() >= 20 {\n    true => true\n    false => {\n      sleep(1)\n      parked(wrapAdd(attempt, 1))\n    }\n  }\n  false => false\n}\nfn main(daemon: DaemonToken) = match Channel(20) {\n  Success { value: ready } => {\n    let stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand(daemon, ready)))\n    let _ = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(ready)))\n    print(match parked(0) {\n      true => \"${stranded}\"\n      false => \"the fibers never parked\"\n    })\n    0\n  }\n  Error { error: message } => {\n    print(message)\n    1\n  }\n}\n";
+const STRANDED_FIBERS: &str = "extern fn fiber_channel_waits() -> int32 ![]\nfn strand(daemon: DaemonToken, ready) = match Channel(1) {\n  Success { value: box } => {\n    let waiting = spawnDaemon(daemon) {\n      send(ready, 1)\n      wrapAdd(recv(box), 1)\n    }\n    1\n  }\n  Error { message: message } => 0\n}\nfn parked(attempt) = match attempt < 60000 {\n  true => match fiber_channel_waits() >= 20 {\n    true => true\n    false => {\n      sleep(1)\n      parked(wrapAdd(attempt, 1))\n    }\n  }\n  false => false\n}\nfn main(daemon: DaemonToken) = match Channel(20) {\n  Success { value: ready } => {\n    let stranded = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, strand(daemon, ready)))\n    let _ = range(0, 20) |> fold(0, fn(sum, _) => wrapAdd(sum, recv(ready)))\n    print(match parked(0) {\n      true => \"${stranded}\"\n      false => \"the fibers never parked\"\n    })\n    0\n  }\n  Error { message: message } => {\n    print(message)\n    1\n  }\n}\n";
 const STRANDED_REPORT: &str = "fiber(s) blocked for ever: only blocked fibers can reach the channel each waits on [CONCURRENCY-DEADLOCK]";
 
 /// [CONCURRENCY-DEADLOCK] A fiber waiting on a channel that only waiting fibers
@@ -251,7 +251,7 @@ fn fibers_blocked_for_ever_are_named_by_the_collector() -> io::Result<()> {
 }
 
 /// A program waiting for a value no fiber will ever send.
-const BLOCKED_FOREVER: &str = "match Channel(1) {\n  Success { value: box } => {\n    print(\"started\")\n    let received = recv(box)\n    print(wrapAdd(received, 0))\n  }\n  Error { error: message } => print(message)\n}\n";
+const BLOCKED_FOREVER: &str = "match Channel(1) {\n  Success { value: box } => {\n    print(\"started\")\n    let received = recv(box)\n    print(wrapAdd(received, 0))\n  }\n  Error { message: message } => print(message)\n}\n";
 
 /// [ERR-DEADLINE] An unbounded wait with no possible sender reports once and
 /// diverges on wasm32's one thread.

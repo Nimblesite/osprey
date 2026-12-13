@@ -141,7 +141,7 @@ unresolvedChangesRebuild () =
 allowedLabel () = Success(value = counterLabel ())
 
 (** The denial a refused signal read answers. *)
-deniedLabel () = Error(error = "denied")
+deniedLabel () = Error(message = "denied")
 
 (** The payload `result` carries, whichever variant it holds. *)
 answerOf result = match result

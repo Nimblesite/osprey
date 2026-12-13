@@ -61,7 +61,7 @@ def naive_attention(q, k, v, shapes, softmax_scale, causal, window_left, window_
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

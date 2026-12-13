@@ -78,7 +78,7 @@ impl Lowerer<'_> {
         if self.text(name) == "Error" {
             return Ok(Pattern::Constructor {
                 name: "Error".into(),
-                fields: vec!["error".into()],
+                fields: vec!["message".into()],
                 sub_patterns: vec![Pattern::Wildcard],
             });
         }

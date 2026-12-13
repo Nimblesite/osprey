@@ -161,7 +161,7 @@ fn typescript_expressions_equal_default_ast() {
             "const greeting = `total ${n} of ${toString(m)}`;\nconst plain = `no holes`;\n",
         ),
         (
-            "fn read(text) = { let parsed = parseInt(text)\n match parsed { Success { value } => value\n Error { error } => length(error) } }\nlet good = Success { value: 1 }\nlet bad = Error { error: \"no\" }\n",
+            "fn read(text) = { let parsed = parseInt(text)\n match parsed { Success { value } => value\n Error { message: error } => length(error) } }\nlet good = Success { value: 1 }\nlet bad = Error { message: \"no\" }\n",
             "function read(text) {\n  const parsed = parseInt(text);\n  switch (parsed.kind) {\n    case \"success\":\n      return parsed.value;\n    case \"error\":\n      return length(parsed.error);\n  }\n}\nconst good = Success(1);\nconst bad = Error(\"no\");\n",
         ),
         // [TYPE-RECORD-CONTEXT]: with no type in sight the literal is the
@@ -221,7 +221,7 @@ fn typescript_records_unions_and_switches_equal_default_ast() {
 #[test]
 fn typescript_narrowed_fields_never_capture_a_same_named_binding() {
     equal(
-        "fn total(value, parsed) = match parsed { Success(parsedValue) => value + parsedValue\n Error { error: _ } => value }\n",
+        "fn total(value, parsed) = match parsed { Success(parsedValue) => value + parsedValue\n Error { message: _ } => value }\n",
         "function total(value, parsed) {\n  switch (parsed.kind) {\n    case \"success\":\n      return value + parsed.value;\n    case \"error\":\n      return value;\n  }\n}\n",
     );
     let shapes = "type Shape = { readonly kind: \"square\"; readonly side: int } | { readonly kind: \"circle\"; readonly r: int };\n";

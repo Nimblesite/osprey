@@ -242,7 +242,7 @@ mod suite_context {
                 cleanupProcess(value)
                 code
             }
-            Error { error: _ } => -1
+            Error { message: _ } => -1
         }
         let found = lines(readFile(fixture) ?: "")
         checkAll("the suite child records both variables", [

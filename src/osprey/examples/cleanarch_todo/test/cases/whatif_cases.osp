@@ -46,8 +46,8 @@ fn titlesOf(lists) = mapList(lists, fn(list) => list.title)
 
 /// The conflict's explanation, or "" for any other outcome.
 fn conflictWhy(outcome) = match outcome {
-    Error { error: Conflict { why } } => why
-    Error { error: ValidationFault _ | Unauthorized | Forbidden _ | NotFound _ } | Success { value: _ } => ""
+    Error { message: Conflict { why } } => why
+    Error { message: ValidationFault _ | Unauthorized | Forbidden _ | NotFound _ } | Success { value: _ } => ""
 }
 
 module WhatIfCases {
@@ -57,8 +57,8 @@ module WhatIfCases {
     export fn whoMayPurgeCase() = {
         let probe = TodoHarness::probed(TodoHarness::anonymous(), authzTwoLists(), authzThreeItems(), WhoMayRun { request: PurgeTodoLists })
         expect(probe.answers, [
-            Error { error: Unauthorized },
-            Error { error: Forbidden { why: "not in role" } },
+            Error { message: Unauthorized },
+            Error { message: Forbidden { why: "not in role" } },
             Success { value: Purged { count: 2 } }
         ])
         checkAll("three cases; the purge that ran is rolled back", [
@@ -107,22 +107,22 @@ module WhatIfCases {
     export fn whichFixesWorkCase() = {
         let hopeless = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), [], WhichFixesWork { request: newList(retryWide(201), "#HotPink") })
         expect(hopeless.answers, [
-            Error { error: tooLongAndHotPink },
-            Error { error: tooLongAndHotPink },
-            Error { error: ValidationFault { problems: [hotPinkUnsupported] } },
-            Error { error: titleTooLong }
+            Error { message: tooLongAndHotPink },
+            Error { message: tooLongAndHotPink },
+            Error { message: ValidationFault { problems: [hotPinkUnsupported] } },
+            Error { message: titleTooLong }
         ])
         let fixable = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), [], WhichFixesWork { request: newList(retryWide(201), "#AB47BC") })
         expect(fixable.answers, [
-            Error { error: titleTooLong },
-            Error { error: titleTooLong },
+            Error { message: titleTooLong },
+            Error { message: titleTooLong },
             Success { value: CreatedId { value: 3 } },
-            Error { error: titleTooLong }
+            Error { message: titleTooLong }
         ])
         let padded = TodoHarness::probed(TodoHarness::admin(), authzTwoLists(), [], WhichFixesWork { request: newList("  Shopping  ", "") })
         expect(padded.answers, [
             Success { value: CreatedId { value: 3 } },
-            Error { error: ValidationFault { problems: ["'Title' must be unique."] } },
+            Error { message: ValidationFault { problems: ["'Title' must be unique."] } },
             Success { value: CreatedId { value: 3 } },
             Success { value: CreatedId { value: 3 } }
         ])

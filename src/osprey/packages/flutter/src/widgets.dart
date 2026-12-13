@@ -1057,13 +1057,13 @@ class Divider extends Widget {
   static BorderSide createBorderSide(BuildContext? context, {int? color, double? width}) {
     final fallbackColor = switch (context) {
       Success(value: final c) => c.theme.colorScheme.outlineVariant,
-      Error(error: _) => Colors.black,
+      Error(message: _) => Colors.black,
     };
     final effectiveColor = color ?? fallbackColor;
     final effectiveWidth = width ??
         switch (context) {
           Success(value: final c) => c.theme.useMaterial3 ? 1.0 : 0.0,
-          Error(error: _) => 0.0,
+          Error(message: _) => 0.0,
         };
     return BorderSide(color: effectiveColor, width: effectiveWidth);
   }

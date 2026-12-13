@@ -339,7 +339,7 @@ def parsed(text):
     match parseInt(text):
         case Success(value=value):
             return value
-        case Error(error=message):
+        case Error(message=message):
             return 0
 def split_rows(text, separator):
     return split(text, separator)
@@ -347,8 +347,8 @@ def kept(text, separator):
     match split_rows(text, separator):
         case Success(value=parts):
             return Success(value=join(filterList(parts, lambda part: part != ""), ":"))
-        case Error(error=message):
-            return Error(error=message)
+        case Error(message=message):
+            return Error(message=message)
 numbers = [alias(7), held("ignored")]
 words = {"answer": alias("seven")}
 print(f"{numbers[0]}:{numbers[1]}:{words["answer"]}:{identity(True)}:{parsed("42")}:{parsed("bad")}:{nested(held)}:{kept("a,,b", ",")}:{kept("x", "")}")
@@ -395,7 +395,7 @@ def result_alias(value, result):
     match result:
         case Success(value=inside):
             return value + ":" + inside
-        case Error(error=inside):
+        case Error(message=inside):
             return value + ":error:" + inside
 def ignored(item):
     match item:
@@ -405,7 +405,7 @@ def callable_packet(result):
     match result:
         case Success(value=message):
             return message("call")
-        case Error(error=value):
+        case Error(message=value):
             return len(value)
 class Packet:
     payload: str
@@ -413,13 +413,13 @@ def packet(result):
     match result:
         case Success(value=message):
             return message.payload
-        case Error(error=value):
+        case Error(message=value):
             return value
 def main():
     left = Issue(issues=["left"])
     right = Issue(issues=["right"])
     pair = Pair(first="first", second="second")
-    print(f"{combine(left, right)}:{combine(right, left)}|{siblings([left, right])}|{siblings([right, left])}|{siblings([])}|{retained(["outer"], right)}|{reordered(pair)}|{partial(pair)}|{result_alias("outer", Success(value="inner"))}|{result_alias("outer", Error(error="bad"))}|{ignored(left)}|{packet(Success(value=Packet(payload="packet")))}:{packet(Error(error="refused"))}|{callable_packet(Success(value=lambda word: len(word)))}:{callable_packet(Error(error="denied"))}")
+    print(f"{combine(left, right)}:{combine(right, left)}|{siblings([left, right])}|{siblings([right, left])}|{siblings([])}|{retained(["outer"], right)}|{reordered(pair)}|{partial(pair)}|{result_alias("outer", Success(value="inner"))}|{result_alias("outer", Error(message="bad"))}|{ignored(left)}|{packet(Success(value=Packet(payload="packet")))}:{packet(Error(message="refused"))}|{callable_packet(Success(value=lambda word: len(word)))}:{callable_packet(Error(message="denied"))}")
 "#;
 
 /// [FLAVOR-PYTHON-CLASS], [PATTERN-RESULT-BINDERS]: labels never bind hidden names.
@@ -439,7 +439,7 @@ fn packet(result) = match result {
     Success { message } => message.payload
     Error { value } => value
 }
-print(packet(Success { value: Packet { payload: "packet" } }) + ":" + packet(Error { error: "refused" }))
+print(packet(Success { value: Packet { payload: "packet" } }) + ":" + packet(Error { message: "refused" }))
 "#,
         ),
         (
@@ -449,7 +449,7 @@ fn packet(result) = match result {
     Success(found) => found.payload
     Error(reason) => reason
 }
-print(packet(Success { value: Packet { payload: "packet" } }) + ":" + packet(Error { error: "refused" }))
+print(packet(Success { value: Packet { payload: "packet" } }) + ":" + packet(Error { message: "refused" }))
 "#,
         ),
         (
@@ -459,7 +459,7 @@ print(packet(Success { value: Packet { payload: "packet" } }) + ":" + packet(Err
 packet result = match result
     Success message => message.payload
     Error value => value
-print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Error(error= "refused")))
+print (packet (Success(value = Packet(payload = "packet"))) + ":" + packet (Error(message= "refused")))
 "#,
         ),
     ] {

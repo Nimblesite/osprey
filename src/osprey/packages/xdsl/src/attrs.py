@@ -31,7 +31,7 @@ def items(ts, i, close, item, acc):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -104,7 +104,7 @@ def string_contents(literal):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -259,13 +259,13 @@ def parse_function_type(ts, i):
         match AttrParser.parse_function_type(ts, 0):
             case Success(value=p):
                 print(f"{p.value} {p.next}")
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -295,13 +295,13 @@ def parse_type(ts, i):
         match AttrParser.parse_type(ts, 0):
             case Success(value=p):
                 print(f"{p.value} {p.next}")
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -332,7 +332,7 @@ def hex_int(text, i, acc):
     if i >= len(text):
         return Success(value=acc)
     elif digit < 0:
-        return Error(error="not a hexadecimal digit")
+        return Error(message="not a hexadecimal digit")
     else:
         return hex_int(text, wrapAdd(i, 1), wrapAdd(wrapMul(acc, 16), digit))
 
@@ -342,7 +342,7 @@ def int_literal(text, sign):
     if startsWith(text, "0x") and len(text) > 2 and len(text) <= wrapAdd(HEX_DIGITS_MAX, 2):
         return andThen(hex_int(text, 2, 0), lambda value: Success(value=wrapMul(sign, value)))
     elif startsWith(text, "0x"):
-        return Error(error="hexadecimal literal too long")
+        return Error(message="hexadecimal literal too long")
     else:
         return parseInt("-" + text if sign < 0 else text)
 
@@ -429,7 +429,7 @@ def parse_dictionary(ts, i):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -461,13 +461,13 @@ def parse_attr(ts, i):
         match AttrParser.parse_attr(ts, 0):
             case Success(value=p):
                 print(f"{p.value} {p.next}")
-            case Error(error=m):
+            case Error(message=m):
                 print(m)
 
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

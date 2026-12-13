@@ -122,7 +122,7 @@ type Parcel out T =
 integerParcel () = Parcel(held = 11)
 erasedParcelValue (parcel : Parcel<any>) = toString parcel.held
 failedFeed : Unit -> Feed<Result<int, string>>
-failedFeed () = Feed(supply = Error(error = "kept error"))
+failedFeed () = Feed(supply = Error(message = "kept error"))
 successfulFeed () = Feed(supply = Success(value = 13))
 erasedResultFeedValue (feed : Feed<Result<any, string>>) = match feed
     Feed value => toString value
@@ -136,7 +136,7 @@ erasedFeedListValue feeds = match feeds
     _ => "empty"
 integerFeedResult () = Success(value = integerFeed ())
 failedFeedResult : Unit -> Result<Feed<int>, string>
-failedFeedResult () = Error(error = "wrapped error")
+failedFeedResult () = Error(message = "wrapped error")
 erasedFeedResultValue (result) = match result
     Success value => erasedFeedValue value
     Error message => message
@@ -190,7 +190,7 @@ runGates gates = match gates
 anyGateResult : Unit -> Result<Gate<any>, string>
 anyGateResult () = Success(value = anyGate ())
 failedGateResult : Unit -> Result<Gate<any>, string>
-failedGateResult () = Error(error = "gate error")
+failedGateResult () = Error(message = "gate error")
 anyGateResults () = [anyGateResult ()]
 runGateResults results = match results
     [first, ..._rest] => runGateResult first

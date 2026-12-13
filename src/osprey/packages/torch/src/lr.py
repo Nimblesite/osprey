@@ -27,7 +27,7 @@ def step_lr(base_lr, step, step_size, gamma):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -48,7 +48,7 @@ def multi_step_lr(base_lr, step, milestones, gamma):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -69,7 +69,7 @@ def exponential_lr(base_lr, step, gamma):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -90,7 +90,7 @@ def lambda_lr(base_lr, step, lr_lambda):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output
@@ -113,7 +113,7 @@ def linear_lr(initial_lr, step, start_factor, end_factor, total_iters):
     match attempt(show):
         case Success(_):
             pass
-        case Error(error=e):
+        case Error(message=e):
             print(e)
     ```
     ```output

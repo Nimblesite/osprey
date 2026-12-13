@@ -13,7 +13,7 @@ report (name, outcome) = match outcome
 (** M1 and M2: an export and a surface theorem go through `Checked`. *)
 typed (env, text) = match Surface::theorem text
     Success parsed => Checked::theorem (env, parsed.theoremName, parsed.statement, parsed.proof)
-    Error message => Error(error = message)
+    Error message => Error(message = message)
 
 surfaceReport (env, text) = match Surface::theorem text
     Success parsed => report (parsed.theoremName, typed (env, text))

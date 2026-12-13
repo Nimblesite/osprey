@@ -110,7 +110,7 @@ A kernel is an ordinary function or lambda over device scalars. Under [ERR-MODEL
 
 ### Kernel failures — [GPU-KERNEL-FAILURE]
 
-The five combinators handle their kernel's `Arith` row and return `Result<_, ArithFault> ! GpuBackend`. On both host and device, an arithmetic fault escaping the kernel becomes `Error { error: ArithFault { kind } }` for the lowest failing index ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)).
+The five combinators handle their kernel's `Arith` row and return `Result<_, ArithFault> ! GpuBackend`. On both host and device, an arithmetic fault escaping the kernel becomes `Error { message: ArithFault { kind } }` for the lowest failing index ([ARITH-DEVICE-RECOVERY](../language/0037-ArithmeticEffects.md#gpu-kernels--arith-device-recovery)).
 
 Backend failures — forced-backend decline, initialization, compilation, allocation, dispatch and readback failure — abort through `effect GpuBackend { control abort fail: fn(GpuBackendFault) -> never }` carrying the calling operation and its backend diagnostic, with no silent host retry under a selected device. The selecting handler returns `Result<R, GpuBackendFault>` for a body returning `R`. `GpuBackend.fail` crosses `try` untouched, runs pending `finally` cleanup, and obeys `[ERR-FIBER]` and the ordinary effect-boundary checks. Proved in [`DocAuditProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/DocAuditProofs.lean) (`gpu_arith_fault_ne_declined_launch`) and [`GapResolutionProofs.lean`](../../../src/toolchain/benchmarks/proof/error-model/GapResolutionProofs.lean) (`gpu_arith_fault_stays_bare_result`, `outer_try_yields_success_of_arith_failure`, `backend_abort_crosses_try_untouched`, `backend_abort_runs_cleanup_and_reaches_selector`, `forced_device_decline_never_retries_host`, `gpu_oom_never_fabricates_empty_or_arith`).
 
@@ -459,7 +459,7 @@ fn onGpu(work) = {
 fn halves(n) = perform Tensor.build(n, fn(i) => toFloat(i) * 1.5)
 fn report() = match halves(4) {
     Success { value } => "${perform Tensor.device()}: ${perform Tensor.get(value, 3)}"
-    Error { error } => "${perform Tensor.device()}: ${error}"
+    Error { message: error } => "${perform Tensor.device()}: ${error}"
 }
 
 print("${onLists(report)} / ${onGpu(report)}")  // lists: 4.5 / host: 4.5

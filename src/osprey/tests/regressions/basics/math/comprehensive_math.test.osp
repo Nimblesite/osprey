@@ -9,7 +9,7 @@ let remainderByZeroFault = "remainder by zero"
 
 fn observed(work) = match try work() {
     Success { value } => Measurement { value: value, fault: "" }
-    Error { error } => {
+    Error { message: error } => {
         let why = match error.kind {
             Overflow => overflowFault
             DivideByZero => divideByZeroFault
@@ -120,13 +120,13 @@ print("classify ${classify(0)} / ${classify(1)} / ${classify(n)}")
 /// harness. Implements [BUILTIN-RANDOM], [BUILTIN-RANDOM-BELOW], [BUILTIN-INPUT].
 let rNonNeg = match random() {
     Success { value } => match value >= 0 { true => "yes"  false => "no" }
-    Error { error: _ } => "err"
+    Error { message: _ } => "err"
 }
 let rBounded = match randomBelow(100) {
     Success { value } => match (value >= 0) && (value < 100) { true => "in-range"  false => "OOB" }
-    Error { error: _ } => "err"
+    Error { message: _ } => "err"
 }
-let rGuard = match randomBelow(0) { Success => "no-error"  Error { error: _ } => "rejected" }
+let rGuard = match randomBelow(0) { Success => "no-error"  Error { message: _ } => "rejected" }
 let stdinLabel = match input() { Some { value } => value  None => "none" }
 print("random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGuard}, stdin=[${stdinLabel}]\n=== Math Showcase Complete ===")
 
@@ -134,7 +134,7 @@ print("random>=0 ${rNonNeg}, randomBelow(100) ${rBounded}, randomBelow(0) ${rGua
 fn comprehensiveMathCase() = {
     let overflowRejected = match checkedAdd(9223372036854775807, 1) {
         Success => false
-        Error { error } => match error.kind {
+        Error { message: error } => match error.kind {
             Overflow => true
             DivideByZero => false
             RemainderByZero => false
@@ -146,11 +146,11 @@ fn comprehensiveMathCase() = {
     let zeroRemainderRejected = zeroRem.fault == remainderByZeroFault && zeroRem.value == 0
     let boundedRandom = match randomBelow(100) {
         Success { value } => (value >= 0) && (value < 100)
-        Error { error: _ } => false
+        Error { message: _ } => false
     }
     let invalidRandomBound = match randomBelow(0) {
         Success => false
-        Error { error: message } => message != ""
+        Error { message: message } => message != ""
     }
     let eofInput = match input() {
         Some { value: _ } => false
