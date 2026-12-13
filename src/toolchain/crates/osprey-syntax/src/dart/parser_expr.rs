@@ -677,12 +677,14 @@ impl Parser {
         let mut arms = Vec::new();
         while !matches!(self.peek(), TokenKind::RBrace | TokenKind::Eof) {
             let (pattern, guard) = self.parse_guarded_pattern();
+            let pos = self.pos();
             self.expect(&TokenKind::Arrow, "`=>`");
             let body = self.parse_expr();
             arms.push(DartSwitchArm {
                 pattern,
                 guard,
                 body,
+                pos,
             });
             if !self.eat(&TokenKind::Comma) {
                 break;

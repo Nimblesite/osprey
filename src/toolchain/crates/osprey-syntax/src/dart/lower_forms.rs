@@ -1388,11 +1388,13 @@ impl Lowerer<'_> {
         self.with_pattern_bindings(&arm.pattern, |lowerer| {
             let hint = lowerer.expression_type_hint(&arm.body);
             let body = lowerer.lower_expr(&arm.body);
-            if nullable && !matches!(arm.body, DartExpr::Null) {
+            let body = if nullable && !matches!(arm.body, DartExpr::Null) {
                 nullable::lift(body, hint.as_ref())
             } else {
                 body
-            }
+            };
+            // The arm's own line, so coverage and diagnostics see each arm.
+            crate::desugar::positioned(body, Some(arm.pos))
         })
     }
 

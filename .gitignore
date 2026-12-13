@@ -21,6 +21,12 @@
 /src/toolchain/hosts/swift/
 /src/toolchain/hosts/android/
 /src/toolchain/hosts/ferroui/
+/src/osprey/packages/ferroui/*.rs
+/src/osprey/packages/ferroui/adapters/
+/src/osprey/packages/ferroui/Cargo.*
+/src/osprey/packages/ferroui/LICENSE-FerroUI
+/src/osprey/packages/ferroui/README.md
+/src/osprey/packages/ferroui/.gitignore
 /src/osprey/packages/workbench/
 /src/osprey/packages/markup/
 /scripts/studio-packages.sh
