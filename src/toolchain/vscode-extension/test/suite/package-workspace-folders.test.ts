@@ -9,9 +9,10 @@ import * as sinon from "sinon";
 import { commands, ConfigurationTarget, ExtensionContext, Uri, WebviewPanel, window, workspace } from "vscode";
 import { folderFor, hostBridge } from "../../client/src/package-workspace";
 import { OFFICIAL_REGISTRY, registryFor, resolveRegistry } from "../../client/src/local-registry";
-import { activateWithServer } from "./profiler-kit";
+import { activateWithServer, lspClient, waitFor } from "./profiler-kit";
 import { withRegistrySetting } from "./real-registry-kit";
-import { present } from "./osprey-test-env";
+import { present, resolveBuiltOsprey } from "./osprey-test-env";
+import { inWorkspace } from "../../client/src/client-config";
 
 const roots = ["one", "two"].map((name, index) => ({ name, index, uri: Uri.file(`/work/${name}`) }));
 
@@ -236,6 +237,43 @@ suite("package registry setting", () => {
       await firstCfg().update("packages.registry", prev?.workspaceFolderValue, ConfigurationTarget.WorkspaceFolder);
       await rootCfg().update("packages.registry", prev?.workspaceValue, ConfigurationTarget.Workspace);
       await rootCfg().update("packages.registry", prev?.globalValue, ConfigurationTarget.Global);
+    }
+  });
+});
+
+// #570: a repository pins the compiler it builds with a RELATIVE path in its
+// checked-in settings; the language server must run that build, not the
+// bundled release that predates the branch's language changes. [EDITOR-VERSIONING]
+suite("workspace-relative compiler path", () => {
+  test("a relative compiler path names the workspace's own build, and every other shape passes through", async () => {
+    await activateWithServer();
+    const client = lspClient();
+    const spawned = (): string | undefined =>
+      client.isRunning() ? (client as unknown as { _serverProcess?: { spawnfile?: string } })._serverProcess?.spawnfile : undefined;
+    const built = resolveBuiltOsprey();
+    assert.ok(built, "build the Osprey compiler before this suite");
+    const root = workspace.workspaceFolders?.[0]?.uri.fsPath;
+    assert.ok(root, "the fixture workspace has a first folder");
+    const exe = path.basename(built);
+    const local = path.join(root, "build-570", exe);
+    fs.mkdirSync(path.dirname(local), { recursive: true });
+    fs.copyFileSync(built, local);
+    fs.chmodSync(local, 0o755);
+    assert.strictEqual(inWorkspace(`build-570/${exe}`), local, "a relative path resolves in the first folder");
+    assert.strictEqual(inWorkspace(`./build-570/${exe}`), local, "so does one that leads with ./");
+    assert.strictEqual(inWorkspace(built), built, "an absolute path is left alone");
+    assert.strictEqual(inWorkspace("osprey"), "osprey", "a bare command stays for PATH lookup");
+    assert.strictEqual(inWorkspace(""), "", "no setting stays no setting");
+    const config = workspace.getConfiguration("osprey");
+    const before = config.inspect<string>("server.compilerPath")?.globalValue || built;
+    try {
+      await config.update("server.compilerPath", `build-570/${exe}`, ConfigurationTarget.Global);
+      await waitFor(spawned, (file) => file === local, 30_000, "the server restarted on the workspace build");
+      assert.ok(client.isRunning(), "and it serves");
+    } finally {
+      await config.update("server.compilerPath", before, ConfigurationTarget.Global);
+      await waitFor(spawned, (file) => file === before, 30_000, "the server back on the original compiler");
+      fs.rmSync(path.dirname(local), { recursive: true, force: true });
     }
   });
 });
