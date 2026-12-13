@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { test } from 'node:test'
-import { runKernelSchedule, runSchedule, benchmarkSetup } from './ci-proof-fixture.mjs'
+import { runKernelSchedule, runSchedule, benchmarkSetup, benchmarkCases, benchmarkIsTooling } from './ci-proof-fixture.mjs'
 
 test('proof kernel schedules all three backends concurrently and retains every check', () => {
   const result = runKernelSchedule()
@@ -76,4 +79,16 @@ test('proof benchmark setup retains the release compiler by default', () => {
   const result = benchmarkSetup()
   assert.equal(result.status, 0, result.stderr)
   assert.equal(result.stdout, `${process.cwd()}/target/release/osprey`)
+})
+
+test('proof speed gate selects only speed cases and refuses unrecognised broken directories', () => {
+  const cases = benchmarkCases()
+  assert.equal(cases.status, 0, cases.stderr)
+  assert.deepEqual(cases.stdout.trim().split('\n').sort(), ['m0_identity', 'm1_export'])
+  const broken = mkdtempSync(join(tmpdir(), 'osprey-proof-broken-case-'))
+  try {
+    assert.notEqual(benchmarkIsTooling(broken).status, 0, 'broken empty directory must not be skipped as tooling')
+  } finally {
+    rmSync(broken, { recursive: true, force: true })
+  }
 })

@@ -67,6 +67,21 @@ export function benchmarkSetup(compiler) {
   return spawnSync('zsh', ['-c', script + '\nprint -rn -- "$OSP"', resolve('src/toolchain/benchmarks/proof/run.sh')], { encoding: 'utf8', env })
 }
 
+function isToolingSnippet() {
+  const match = readFileSync('src/toolchain/benchmarks/proof/run.sh', 'utf8').match(/^is_tooling\(\)[^\n]+$/m)
+  if (!match) throw new Error('is_tooling helper missing from proof run.sh')
+  return match[0]
+}
+
+export function benchmarkCases() {
+  const probe = `${isToolingSnippet()}\nfor dir in "$1"/*/; do dir=\${dir%/}; is_tooling "$dir" && continue; print -r -- "\${dir:t}"; done`
+  return spawnSync('zsh', ['-c', probe, 'probe', resolve('src/toolchain/benchmarks/proof')], { encoding: 'utf8' })
+}
+
+export function benchmarkIsTooling(dir) {
+  return spawnSync('zsh', ['-c', `${isToolingSnippet()}\nis_tooling "$1"`, 'probe', dir], { encoding: 'utf8' })
+}
+
 function barrier(root, memory) {
   writeFileSync(join(root, `started-${memory}`), '')
   const deadline = Date.now() + 2000
