@@ -157,13 +157,21 @@ fetch cap key = perform cap.get key
 both : instance Store -> instance Store -> int
 both first second = wrapAdd (perform first.get "a") (wrapMul (perform second.get "b") 10)
 
+invokeScoped callback = callback ()
+
+forwardScoped callback =
+    invoke = invokeScoped
+    invoke callback
+
 (** One function serves two capabilities: each call reaches its own region. *)
 passedDown () =
     handle Store as left
         get _ => 1
     handle Store as right
         get _ => 2
-    structuralEquals [wrapAdd (fetch left "a") (wrapMul (fetch right "b") 10), both left right, both right left] [21, 21, 12]
+    structuralEquals [wrapAdd (fetch left "a") (wrapMul (fetch right "b") 10), both left right, both right left,
+        forwardScoped (\() => perform left.get "a"),
+        forwardScoped (\() => perform right.get "b")] [21, 21, 12, 1, 2]
 
 (** Under an inner default `Store`, a passed capability still reaches its own region. *)
 passedPastDefault () =
