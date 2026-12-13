@@ -249,6 +249,8 @@ This section explains how fibers run where there are no threads. WASI preview 1 
 
 Every fiber shares the one stack, and both wasm hosts give it a native program's depth ([WASM-TARGET-NODE](../compiler/0022-WebAssemblyTarget.md)), so `fiber_showcase` recurses 80,000 frames inside a fiber on wasm32 as it does natively. `sleep` sleeps the thread through WASI's own clock subscription.
 
+One fiber at a time also means no fiber ever waits for a handler turn another fiber holds ([EFFECTS-FIBER-PERFORM](0017-AlgebraicEffects.md)). A timed worker therefore never misses its `try` on a contested turn ([ERR-DEADLINE](#deadlines-and-divergence-err-deadline)) on wasm32: its `try` finishes as it would with no rival. That case is tested natively only, by [`contended_turn_deadline`](../../../src/toolchain/crates/osprey-cli/tests/effects_suite/contended_turn_deadline.rs) under gc, arc and ownership.
+
 A wait that no queued fiber can satisfy could only be woken by another thread, and there is none. The runtime writes `osprey: every fiber is blocked: this wait can never be woken` to stderr once. An unbounded wait diverges. A deadline on an enclosing `spawn` ends the wait as `Error { message: DeadlineExceeded }` when it expires ([ERR-DEADLINE](#deadlines-and-divergence-err-deadline), [`dead_wait_diverges`, `dead_wait_reaches_deadline`, `dead_wait_not_early`](../../../src/toolchain/benchmarks/proof/error-model/SpecConsistencyProofs.lean)). A `select` with nothing queued takes its `timeout` arm at once, as in [sequential execution](#deterministic-execution-concurrency-deterministic).
 
 ## Buffered channels [CONCURRENCY-CHANNEL]
