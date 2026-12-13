@@ -60,10 +60,7 @@ pub(super) fn callee(function: &Expr) -> &Expr {
 }
 
 /// `gpuGet(buffer, index) ?: fallback`, as the parser desugars it.
-pub(super) fn elvis_gather<'a>(
-    value: &'a Expr,
-    arms: &'a [MatchArm],
-) -> Option<(&'a Expr, &'a Expr, &'a Expr)> {
+pub(super) fn gpu_get(value: &Expr) -> Option<(&Expr, &Expr)> {
     let Expr::Call {
         function,
         arguments,
@@ -75,14 +72,20 @@ pub(super) fn elvis_gather<'a>(
     let [buffer, index] = arguments.as_slice() else {
         return None;
     };
+    matches!(callee(function), Expr::Identifier(name) if name == "gpuGet")
+        .then_some((buffer, index))
+}
+
+pub(super) fn elvis_fallback(arms: &[MatchArm]) -> Option<&Expr> {
     let [ok, err] = arms else {
         return None;
     };
-    let is_get = matches!(callee(function), Expr::Identifier(name) if name == "gpuGet");
-    let is_ok = matches!((&ok.pattern, &ok.body), (Pattern::Constructor { name, fields, .. }, Expr::Identifier(bound))
-        if name == RESULT_OK && fields.first() == Some(bound));
-    let is_err = matches!(&err.pattern, Pattern::Constructor { name, .. } if name == RESULT_ERR);
-    (is_get && is_ok && is_err).then_some((buffer, index, &err.body))
+    let is_ok = matches!((&ok.pattern, &ok.body),
+        (Pattern::Constructor { name, fields, sub_patterns }, Expr::Identifier(bound))
+        if name == RESULT_OK && sub_patterns.is_empty() && matches!(fields.as_slice(), [field] if field == bound));
+    let is_err = matches!(&err.pattern, Pattern::Constructor { name, sub_patterns, .. }
+        if name == RESULT_ERR && matches!(sub_patterns.as_slice(), [Pattern::Wildcard]));
+    (is_ok && is_err).then_some(&err.body)
 }
 
 /// A two-arm boolean match, in either order; a wildcard second arm is the

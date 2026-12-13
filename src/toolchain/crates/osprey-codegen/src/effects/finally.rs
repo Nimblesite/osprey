@@ -40,7 +40,7 @@ pub(super) fn guarded(
         return Ok(Value::never());
     }
     let escaped = crate::listlit::escaping(cg, answer);
-    crate::arc::detach_entry(cg, &escaped.operand);
+    crate::arc::detach_or_retain(cg, &escaped);
     crate::arc::pop_frame(cg);
     super::run_cleanup_guarding(cg, super::Cleanup::Runtime, &escaped)?;
     let done = cg.fresh_label();

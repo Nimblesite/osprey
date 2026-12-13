@@ -260,7 +260,7 @@ mod on_disk {
         declaration: (BACKENDS, "zipWith: fn(B, B, Combine) -> Result<B, string>"),
         arms: [
             (CPU, "zipWith a b f => Success { value: range"),
-            (GPU, "zipWith a b f => answered(gpuZipWith"),
+            (GPU, "zipWith a b f => {"),
         ],
         performs: &[
             (MODEL, "perform Backends::Tensor.zipWith(a, b, addF)"),

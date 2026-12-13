@@ -12,11 +12,13 @@ loud i =
 twice n = perform Build.build n loud
 
 out =
+    handle GpuBackend
+        fail f => Failure(error = f.message)
     handle Log
         write m => print m
     handle static Build
         build n f => match gpuIota n
-            Success value => gpuMap (value, f)
+            Success value => mapError (gpuMap (value, f), \e => toString e)
             Failure message => Failure(error = message)
     twice 3
 match out

@@ -1,1 +1,1 @@
-26:12: This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.
+27:12: This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.

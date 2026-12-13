@@ -41,5 +41,6 @@ fn run() = orReport(inputs(), fn(x) => orReport(matrix(0, 14745600), fn(q) => {
     print("${toFloat(gpuGet(y, 0) ?: toFloat32(0.0))}")
 }))
 fn main() = {
+    handle GpuBackend { fail fault => print("${fault.operation}: ${fault.message}") }
     let _ = try run()
 }

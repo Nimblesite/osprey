@@ -3,7 +3,11 @@
 // kernel check rejects it before codegen could ask for an annotation.
 fn spin(i) = spin(i - 1)
 
-fn main() = try match gpuIota(3) {
-    Success { value } => gpuMap(value, fn(i) => spin(i))
-    Failure { error: message } => Failure { error: message }
+fn main() = {
+    handle GpuBackend { fail _ => 0 }
+    try match gpuIota(3) {
+        Success { value } => { let _ = gpuMap(value, fn(i) => spin(i))
+            0 }
+        Failure { error: _ } => 0
+    } ?: 0
 }

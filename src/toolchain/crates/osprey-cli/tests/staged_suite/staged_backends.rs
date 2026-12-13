@@ -43,7 +43,12 @@ fn onLists(work) = {
 }
 fn onGpu(work) = {
     handle static Tensor<GpuBuffer<float>> {
-        build n f => andThen(toGpu(range(0, n)), fn(xs) => gpuMap(xs, f))
+        build n f => {
+            handle GpuBackend {
+                fail fault => Failure { error: fault.message }
+            }
+            andThen(toGpu(range(0, n)), fn(xs) => mapError(gpuMap(xs, f), fn(e) => toString(e)))
+        }
         get b i => gpuGet(b, i) ?: 0.0
         matMul a b rows inner cols => gpuMatMul(a, b, rows, inner, cols)
         fromList xs => toGpu(xs)
@@ -81,8 +86,10 @@ onLists work =
 onGpu work =
     handle static Tensor<GpuBuffer<float>>
         build n f =>
+            handle GpuBackend
+                fail fault => Failure(error = fault.message)
             match toGpu (range (0, n))
-                Success xs => gpuMap xs f
+                Success xs => mapError (gpuMap xs f, \e => toString e)
                 Failure message => Failure(error = message)
         get b i => gpuGet b i ?: 0.0
         matMul a b rows inner cols => gpuMatMul a b rows inner cols
@@ -197,14 +204,17 @@ const KERNEL_REJECTION: &str =
 #[test]
 fn both_interpretations_are_discharged_before_the_program_runs() {
     let ir = compile_staged(TWO_BACKENDS);
-    // The only handler runtime left is the dynamic `Arith` policy `main`
-    // installs: registering it names the effect, so a `Tensor` registration
-    // would name that effect too, and the IR never mentions it.
+    // Static `Tensor` regions discharge completely; `try` and `GpuBackend`
+    // lower via inline `OspAbortCtx` with no coroutine handler runtime.
+    for symbol in HANDLER_RUNTIME_SYMBOLS {
+        assert!(
+            !ir.contains(symbol),
+            "static Tensor + abort-only GpuBackend should leave no coroutine `{symbol}`"
+        );
+    }
     assert!(
-        HANDLER_RUNTIME_SYMBOLS
-            .iter()
-            .any(|symbol| ir.contains(symbol)),
-        "the dynamic Arith policy must still register a handler"
+        ir.contains("@__osprey_abort_lookup"),
+        "the dynamic GpuBackend handler must still lower through abort lookup"
     );
     assert!(
         !ir.contains("Tensor"),

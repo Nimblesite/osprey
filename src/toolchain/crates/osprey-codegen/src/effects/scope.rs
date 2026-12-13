@@ -9,7 +9,7 @@ use super::{declare_stack, gen_expr, Codegen, CodegenError, Expr, LType, Result,
 use osprey_ast::Position;
 
 /// The runtime identity of the default (unnamed) capability.
-pub(super) const DEFAULT_INSTANCE: &str = "0";
+pub(crate) const DEFAULT_INSTANCE: &str = "0";
 
 /// The effect an effect form performs and the identity it answers: the
 /// written effect at the default identity, or a capability's effect at the

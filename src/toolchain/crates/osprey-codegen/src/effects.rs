@@ -37,10 +37,12 @@ mod return_clause;
 mod scope;
 pub(crate) use abort_ctx::{
     alloc_activation_id, callee_symbol, check_after_call, ctx_ptr, ctx_struct_ptr, field_ptr,
-    finish_function_abort, is_wasm, AbortCtxSource, AbortFnState, AbortModuleState, AbortRegion,
+    finish_function_abort, is_wasm, raise_user_abort, AbortCtxSource, AbortFnState,
+    AbortModuleState, AbortRegion,
 };
 pub(crate) use abort_try::{
-    arith_kind_from_tag, forward_outer_abort, prepare_cleanup, run_cleanup_guarding, Cleanup,
+    arith_kind_from_tag, branch_to_outer_abort, build_arith_failure, forward_outer_abort,
+    prepare_cleanup, run_cleanup_guarding, Cleanup,
 };
 pub(crate) use arith_tag::{
     call_arith_abi_callee, declared_user_ret_spelling, emit_fn_return, is_arith_operation,
@@ -62,7 +64,7 @@ pub(crate) use deadline::{
 use drive::emit_drive_fn;
 pub(crate) use local_try::{run_local_try_body, try_branch_local_fault, LocalTryTarget};
 pub(crate) use requests::{gen_arithmetic_request, gen_perform};
-pub(crate) use scope::{gen_instance, gen_mask};
+pub(crate) use scope::{gen_instance, gen_mask, DEFAULT_INSTANCE};
 
 /// A parsed effect-operation signature: parameter types, the result LLVM type,
 /// and (when the result is `Result<T, _>`) the success inner type. A generic
@@ -357,7 +359,7 @@ pub(crate) fn is_sealed_arith_try_expr(effect: &str, return_clause: Option<&Expr
 }
 
 pub(crate) fn can_fuse_local_try(cg: &Codegen, body: &Expr, cleanup: Option<&Expr>) -> bool {
-    local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, scope::DEFAULT_INSTANCE)
+    local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, DEFAULT_INSTANCE)
         && (cleanup.is_none()
             || (!local_try::body_has_outer_control(cg, body)
                 && !crate::arc::program_has_control(cg)))
@@ -372,7 +374,7 @@ pub(crate) fn local_try_merge_fault_kind(
 
 fn is_sealed_arith_try(target: &scope::Target, return_clause: Option<&Expr>) -> bool {
     target.effect == osprey_ast::ARITH_EFFECT
-        && target.instance == scope::DEFAULT_INSTANCE
+        && target.instance == DEFAULT_INSTANCE
         && is_sealed_arith_try_expr(&target.effect, return_clause)
 }
 
@@ -383,7 +385,7 @@ fn lower_arith_try(
     position: Option<osprey_ast::Position>,
     site_ops: &osprey_types::HandlerSite,
 ) -> Result<Value> {
-    if local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, scope::DEFAULT_INSTANCE) {
+    if local_try::can_lower_locally(cg, osprey_ast::ARITH_EFFECT, body, DEFAULT_INSTANCE) {
         let run = |cg: &mut Codegen| local_try::gen_local_try(cg, body, site_ops);
         return match cleanup {
             Some(cleanup)

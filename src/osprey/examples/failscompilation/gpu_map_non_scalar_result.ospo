@@ -1,7 +1,11 @@
 // [GPU-MAP], [GPU-BUFFER-ELEM]: the kernel's result type must satisfy the
 // element restriction. Inference cannot see the consumer here (the buffer is
 // only stored in a list), so codegen's single scalar backstop rejects it.
-fn main() = match toGpu([1, 2]) {
-    Success { value } => gpuMap(value, fn(v) => "${v}")
-    Failure { error: message } => Failure { error: message }
+fn main() = {
+    handle GpuBackend { fail _ => 0 }
+    match toGpu([1, 2]) {
+        Success { value } => { let _ = gpuMap(value, fn(v) => "${v}")
+            0 }
+        Failure { error: _ } => 0
+    }
 }

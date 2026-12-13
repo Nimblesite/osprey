@@ -57,10 +57,10 @@ fn emptyTypedLiteralCase() = {
             gpuSatisfies(toGpu(emptyRead), fn(uploaded8) => gpuSatisfies(fromGpu(uploaded8), fn(checked0) => listLength(checked0) == 0))
     ])
 }
-testTrying("runtime list values retain float and bool GPU element tags", listValueTagsCase)
-testTrying("fromGpu reads float and bool elements at their source types", fromGpuScalarCase)
-testTrying("repeated List and GpuBuffer crossings preserve scalar types", repeatedCrossingCase)
-testTrying("empty GPU literals retain contextual scalar types", emptyTypedLiteralCase)
+testGpu("runtime list values retain float and bool GPU element tags", listValueTagsCase)
+testGpu("fromGpu reads float and bool elements at their source types", fromGpuScalarCase)
+testGpu("repeated List and GpuBuffer crossings preserve scalar types", repeatedCrossingCase)
+testGpu("empty GPU literals retain contextual scalar types", emptyTypedLiteralCase)
 /// [FLOAT-IEEE-RESULTS]: host kernels obey the scalar arithmetic contract.
 fn squareScalar(value) = value * value
 fn subtractSelf(value) = value - value
@@ -86,24 +86,20 @@ fn gpuIeeeNaN(infinityBuffer, infinity, nanBuffer) = {
 }
 /// gpuOpError turns a refused GPU operation into the failed check that names it.
 fn gpuOpError(message) = check("GPU operation", "success", toString(message))
-/// [GPU-DEVICE-FAULT] A selected device reports its fault without invoking host recovery.
-fn deviceFault(result, reason) = match result {
+/// [ERR-MODEL-GAPS-GPU] Kernel arithmetic faults return `Failure { error: ArithFault { kind } }` on host and device.
+fn gpuFaulted(outcome, kind) = match outcome {
     Success _ => false
-    Failure { error: message } => contains(message, "kernel: ") && contains(message, reason)
-}
-fn gpuFaulted(outcome, kindText, deviceText) = match outcome {
-    Failure { error } => toString(error.kind) == kindText
-    Success { value: inner } => deviceFault(inner, deviceText)
+    Failure { error } => error.kind == kind
 }
 fn gpuFloatZeroCase() = {
     match toGpu([1.0, 0.0, -1.0]) { Success { input } => {
             checkAll("host and device GPU zero divisors report exact fault kinds", [
-                gpuFaulted(try gpuMap(input, divideZero), "DivideByZero", "division by zero"),
-                gpuFaulted(try gpuMap(input, remainderZero), "RemainderByZero", "remainder by zero")
+                gpuFaulted(gpuMap(input, divideZero), DivideByZero),
+                gpuFaulted(gpuMap(input, remainderZero), RemainderByZero)
             ])
         } Failure { error: message } => gpuOpError(message) }
 }
-testCases([
+testGpuCases([
     { name: "host GPU arithmetic preserves IEEE non-finite values", work: gpuIeeeCase },
     { name: "host GPU float zero divisors use explicit recovery", work: gpuFloatZeroCase }
 ])
@@ -114,14 +110,14 @@ fn gpuAbsoluteCase() = {
                     match toGpu([-9223372036854775808, -3, 4]) { Success { value } => {
                             checkAll("GPU abs keeps float and integer callback contracts", [
                                 absFloatsKept(floats),
-                                gpuFaulted(try gpuMap(value, abs), "Overflow", "integer overflow"),
+                                gpuFaulted(gpuMap(value, abs), Overflow),
                                 gpuSatisfies(toGpu([-3, 4]), fn(safe) => gpuSatisfies(gpuMap(safe, abs), fn(integers) => gpuValueIs(integers, 0, 0, 3) && gpuValueIs(integers, 1, 0, 4)))
                             ])
                         } Failure { error: message } => gpuOpError(message) }
                 } Failure { error: message } => gpuOpError(message) }
         } Failure { error: message } => gpuOpError(message) }
 }
-testTrying("host GPU abs callbacks retain numeric types and recovery", gpuAbsoluteCase)
+testGpu("host GPU abs callbacks retain numeric types and recovery", gpuAbsoluteCase)
 /// Shared element probes: per-width bit words behind one shape.
 fn gpuWordMatches(values, at, word, toBits) = gpuSatisfies(gpuGet(values, at), fn(x) => toBits(x) == word)
 fn gpuNanAt(values, at) = gpuSatisfies(gpuGet(values, at), fn(x) => x != x)
@@ -186,4 +182,4 @@ fn gpuBitRoundTripCase() = {
                     wordsRestored(restored, words, 0, 1)
             ]))))
 }
-testTrying("GPU bit conversion kernels preserve exact words", gpuBitRoundTripCase)
+testGpu("GPU bit conversion kernels preserve exact words", gpuBitRoundTripCase)

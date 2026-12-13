@@ -275,11 +275,12 @@ static effect Tile { size: fn() -> int }
 fn shade(px) = satMul(px, perform Tile.size())
 fn main() = {
     let out = {
+        handle GpuBackend { fail fault => Failure { error: fault.message } }
         @inside@
         match toGpu([1, 2, 3]) {
             Success { value } => match gpuMap(value, shade) {
                 Success { value } => fromGpu(value)
-                Failure { error: message } => Failure { error: message }
+                Failure { error } => Failure { error: toString(error) }
             }
             Failure { error: message } => Failure { error: message }
         }

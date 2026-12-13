@@ -248,7 +248,7 @@ fn a_lambda_kernel_is_lifted_to_one_function_the_loop_calls() {
             .count(),
         1
     );
-    let host = function_body(&ir, "define internal i64 @f()");
+    let host = function_body(&ir, "define internal i64 @f(i8* %__ctx)");
     shows(&host, &["call double @__gpu_kernel_0(double "]);
     testkit::contents(&host, &[], &["fmul double"]);
 }
@@ -294,7 +294,7 @@ fn captures_become_leading_parameters_sorted_by_name() {
     let kernel = uniform_kernel(&ir);
     shows(&kernel, &["fmul double %$p1, %$p2", "fadd double"]);
     testkit::contents(&kernel, &[], &["__env"]);
-    let host = function_body(&ir, "define internal i64 @f()");
+    let host = function_body(&ir, "define internal i64 @f(i8* %__ctx)");
     shows(&host, &["@__gpu_kernel_0(double 2.0, double 5.0, double "]);
 }
 #[test]
@@ -337,7 +337,8 @@ fn a_named_kernel_reuses_its_own_definition() {
     );
     assert!(!ir.contains(KERNEL_PREFIX), "{ir}");
     assert_eq!(ir.matches("define internal double @twice(").count(), 1);
-    assert!(function_body(&ir, "define internal i64 @f()").contains("call double @twice(double "));
+    assert!(function_body(&ir, "define internal i64 @f(i8* %__ctx)")
+        .contains("call double @twice(double "));
 }
 #[test]
 fn a_known_let_bound_kernel_is_extracted() {
@@ -353,7 +354,7 @@ fn a_known_let_bound_kernel_is_extracted() {
         &ir,
         &["define internal double @__gpu_kernel_0(double %$p0)"],
     );
-    let host = function_body(&ir, "define internal i64 @f()");
+    let host = function_body(&ir, "define internal i64 @f(i8* %__ctx)");
     shows(&host, &["call double @__gpu_kernel_0(double "]);
     testkit::contents(&host, &[], &["fmul double"]);
 }
@@ -526,4 +527,32 @@ fn floating_remainder_kernels_keep_their_checked_device_form() {
         assert!(!ir.contains("@osprey_gpu_declined"), "{ty}: {ir}");
         shows(&ir, &[helper]);
     }
+}
+
+#[test]
+fn kernel_local_result_match_lowers_on_device_and_routes_backend_abort() {
+    let ir = module(
+        "fn recover(a: int, b: int) = match try intDiv(a, b) {\n\
+           Success { value } => value\n\
+           Failure { error } => match error.kind {\n\
+             Overflow => 41\n\
+             DivideByZero => 42\n\
+             RemainderByZero => 43\n\
+           }\n\
+         }\n\
+         fn main() = {\n\
+           handle GpuBackend { fail f => print(f.message) }\n\
+           match toGpu([1]) { Success { value: xs } => match toGpu([0]) { Success { value: ys } => match gpuZipWith(xs, ys, recover) { Success { value: o } => print(gpuLength(o)) Failure { error: e } => print(e.kind) } Failure { error: m } => print(m) } Failure { error: m } => print(m) }\n\
+         }\n",
+    );
+    assert!(!ir.contains("@osprey_gpu_declined"), "{ir}");
+    shows(
+        &ir,
+        &[
+            "GPU_PRIVATE ulong *fault = &",
+            "== 1ul",
+            "== 2ul",
+            "@__osprey_abort_lookup",
+        ],
+    );
 }

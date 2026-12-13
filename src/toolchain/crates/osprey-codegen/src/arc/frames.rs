@@ -17,6 +17,27 @@ pub(crate) fn push_frame(cg: &mut Codegen, kind: FrameKind) {
     cg.arc.kinds.push(kind);
 }
 
+/// Prepare `v` to leave the innermost closing frame as an owned `+1` value
+/// before `pop_frame(cg)` releases the rest of the frame, matching `epilogue`
+/// and `leave_scope_preserving` ([GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC]).
+/// Detaches an unlent frame owner, takes a returned field, or else records a
+/// second-owner check (refused under `--memory=ownership`) and retains under ARC.
+pub(crate) fn detach_or_retain(cg: &mut Codegen, v: &crate::llty::Value) {
+    if !super::managed(cg, v) {
+        return;
+    }
+    let root = super::aliases::root(cg, &v.operand).to_owned();
+    if let Some(entry) = super::take_entry(cg, &root) {
+        cg.emit(format!("store i8* null, i8** {}", entry.slot));
+        return;
+    }
+    if super::takes::take_returned(cg, &v.operand) {
+        return;
+    }
+    super::second_owner_of(cg, v, None, super::Need::Returned);
+    super::retain_val(cg, v);
+}
+
 /// Close the innermost region: drop every owner it still holds.
 pub(crate) fn pop_frame(cg: &mut Codegen) {
     let _ = cg.arc.kinds.pop();

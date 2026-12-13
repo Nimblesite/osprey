@@ -63,6 +63,8 @@ type StringOperation =
 
 lexicalCallCase () =
     anchor = 100
+    handle GpuBackend
+        fail fault => gpuFailed "${fault.operation}: ${fault.message}"
     caller = \value => wrapAdd (anchor, value)
     captured = \value => "${anchor}:${value}"
     checkAll ("generic calls use declaration bindings", [

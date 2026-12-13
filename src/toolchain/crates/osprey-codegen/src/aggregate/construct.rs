@@ -176,6 +176,37 @@ pub(crate) fn arith_fault(cg: &mut Codegen, kind: &str) -> Result<Value> {
     arith_fault_with_kind(cg, singleton)
 }
 
+/// Build `GpuBackendFault { operation, message }` for [GPU-KERNEL-FAILURE].
+/// `operation` is static rodata; `message` is either static rodata or an owned
+/// runtime string (moved under ownership, retained under ARC).
+pub(crate) fn gpu_backend_fault(
+    cg: &mut Codegen,
+    operation: &str,
+    message: &Value,
+) -> Result<Value> {
+    let name = osprey_types::names::GPU_BACKEND_FAULT;
+    let view = cg
+        .ctor_layout(name)
+        .ok_or_else(|| CodegenError::unknown(name))?;
+    let op_val = cg.string_constant(operation);
+    let mut values = Vec::with_capacity(view.fields.len());
+    for (field, _) in &view.fields {
+        let pair = match field.as_str() {
+            "operation" => (op_val.clone(), MetaField::PtrManaged),
+            "message" => (message.clone(), MetaField::PtrManaged),
+            other => {
+                return Err(CodegenError::invalid(format!(
+                    "unexpected field `{other}` on `{name}`"
+                )))
+            }
+        };
+        values.push(pair);
+    }
+    let mut record = materialize(cg, name, view, &values, &[false, false])?;
+    record.inferred_type = Some(Type::con(name, vec![]));
+    Ok(record)
+}
+
 /// Build `Option<string>` from a nullable C string: `None` when `raw == null`,
 /// else `Some { value: raw }`. Implements [BUILTIN-INPUT].
 pub(crate) fn option_from_nullable_str(cg: &mut Codegen, raw: &str) -> Result<Value> {

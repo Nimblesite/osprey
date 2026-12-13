@@ -1,7 +1,11 @@
 // [GPU-KERNEL-EXTRACT]: a kernel that would return an unhandled Result is
 // rejected before the program links; gpuZipWith rejects the stored element.
 // Handle failure inside the kernel with `?:` or `match`.
-fn main() = match toGpu([1, 2]) {
-    Success { value } => gpuZipWith(value, value, fn(x, y) => checkedMul(x, y))
-    Failure { error: message } => Failure { error: message }
+fn main() = {
+    handle GpuBackend { fail _ => 0 }
+    match toGpu([1, 2]) {
+        Success { value } => { let _ = gpuZipWith(value, value, fn(x, y) => checkedMul(x, y))
+            0 }
+        Failure { error: _ } => 0
+    }
 }

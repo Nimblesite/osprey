@@ -24,6 +24,14 @@ def answered(result):
     return then(result, lambda value: Success(value=value))
 
 
+@handler(GpuBackend)
+class _gpu_backend:
+    """Turn a typed backend abort into the Tensor arm's `Failure` message."""
+
+    def fail(fault):
+        return Failure(error=f"{fault.operation}: {fault.message}")
+
+
 @static_handler(Tensor[GpuBuffer[float32]])
 class on_gpu:
     """GPU buffers, and `device` reports which backend executes them. Kernels and
@@ -41,7 +49,8 @@ class on_gpu:
     ```
     """
     def build(n, f):
-        return then(gpuIota(n), lambda value: answered(gpuMap(value, f)))
+        with _gpu_backend:
+            return then(gpuIota(n), lambda value: answered(gpuMap(value, f)))
 
     def get(b, i):
         return unwrap_or(gpuGet(b, i), toFloat32(0.0))
@@ -50,15 +59,18 @@ class on_gpu:
         return gpuLength(b)
 
     def zip_with(a, b, f):
-        return answered(gpuZipWith(a, b, f))
+        with _gpu_backend:
+            return answered(gpuZipWith(a, b, f))
 
     def reduce(b, seed, f):
-        return answered(gpuFold(b, seed, f))
+        with _gpu_backend:
+            return answered(gpuFold(b, seed, f))
 
     def index_of(b, x):
-        return then(gpuIota(gpuLength(b)), lambda value: then(
-            gpuMap(value, lambda i: hit(unwrap_or(gpuGet(b, i), toFloat32(0.0)), x, i, gpuLength(b))),
-            lambda mapped: answered(gpuFold(mapped, gpuLength(b), min_i))))
+        with _gpu_backend:
+            return then(gpuIota(gpuLength(b)), lambda value: then(
+                gpuMap(value, lambda i: hit(unwrap_or(gpuGet(b, i), toFloat32(0.0)), x, i, gpuLength(b))),
+                lambda mapped: answered(gpuFold(mapped, gpuLength(b), min_i))))
 
     def mat_mul(a, b, rows, inner, cols):
         return answered(gpuMatMul(a, b, rows, inner, cols))

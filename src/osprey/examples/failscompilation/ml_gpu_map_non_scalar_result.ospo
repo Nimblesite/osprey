@@ -1,6 +1,11 @@
 // osprey: flavor=ml
 // [GPU-MAP], [GPU-BUFFER-ELEM]: a string-producing kernel is rejected by the
 // codegen scalar backstop when no consumer constrains the buffer.
-main () = match toGpu [1, 2]
-    Success value => gpuMap (value, \v => "${v}")
-    Failure message => Failure(error = message)
+main () =
+    handle GpuBackend
+        fail _ => 0
+    match toGpu [1, 2]
+        Success value =>
+            _ = gpuMap (value, \v => "${v}")
+            0
+        Failure _ => 0

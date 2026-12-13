@@ -6,8 +6,12 @@ effect Noise {
 }
 
 fn runIt(f) = match toGpu([1]) {
-    Success { value } => gpuMap(value, f)
-    Failure { error: message } => Failure { error: message }
+    Success { value } => { let _ = gpuMap(value, f)
+        0 }
+    Failure { error: _ } => 0
 }
 
-fn main() = runIt(|x| => x)
+fn main() = {
+    handle GpuBackend { fail _ => 0 }
+    runIt(|x| => x)
+}

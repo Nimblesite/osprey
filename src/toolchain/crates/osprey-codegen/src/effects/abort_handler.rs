@@ -281,7 +281,7 @@ fn finish_abort_normal(
             Ok(escaped)
         }
     })?;
-    crate::arc::detach_entry(cg, &val.operand);
+    crate::arc::detach_or_retain(cg, &val);
     crate::arc::pop_frame(cg);
     run_cleanup_guarding(cg, cleanup, &val)?;
     Ok(val)
@@ -361,7 +361,7 @@ fn lower_abort_arm(
         *answer = Some(AnswerShape::of(&escaped));
         escaped
     };
-    crate::arc::detach_entry(cg, &fitted.operand);
+    crate::arc::detach_or_retain(cg, &fitted);
     crate::arc::pop_frame(cg);
     cg.pop_scope();
     run_cleanup_guarding(cg, dispatch.cleanup, &fitted)?;

@@ -1,14 +1,16 @@
-// Live probe for Rule 10 (GPU Metal vs CPU host fallback split): on 0.39.1 Metal returned an
-// `Error` inside `gpuMap`'s Result while the host aborted with `Arith.overflow` past
-// `operation.finish`. [ERR-MODEL-GAPS-GPU] requires the same typed `ArithFault` on both; Metal
-// still reports a backend string.
+// Live probe for Rule 10 ([ERR-MODEL-GAPS-GPU]): kernel `Arith` becomes
+// `Failure { error: ArithFault { kind } }` on host and Metal alike, so an outer
+// `try` observes `Success { value: Failure { error: ArithFault { kind } } }`.
 // [PROBE-GPU] host metal
 // [PROBE-EXPECT] run: GPU_FAULT Overflow
-fn main() = match toGpu([9223372036854775807]) {
-    Success { value: buf } => match try gpuMap(buf, fn(x) => x + 1) {
-        Success { value: Success { value: out } } => print("GPU_OK len=${gpuLength(out)}")
-        Success { value: Failure { error } } => print("GPU_BACKEND ${error}")
-        Failure { error: ArithFault { kind } } => print("GPU_FAULT ${toString(kind)}")
+fn main() = {
+    handle GpuBackend { fail fault => print("GPU_BACKEND ${fault.operation}: ${fault.message}") }
+    match toGpu([9223372036854775807]) {
+        Success { value: buf } => match try gpuMap(buf, fn(x) => x + 1) {
+            Success { value: Success { value: out } } => print("GPU_OK len=${gpuLength(out)}")
+            Success { value: Failure { error: ArithFault { kind } } } => print("GPU_FAULT ${toString(kind)}")
+            Failure { error: ArithFault { kind } } => print("GPU_OUTER ${toString(kind)}")
+        }
+        Failure { error } => print("ALLOC_ERR ${error}")
     }
-    Failure { error } => print("ALLOC_ERR ${error}")
 }

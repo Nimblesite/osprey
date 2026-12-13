@@ -76,7 +76,7 @@ fn fused_abort_try(
     } else {
         cg.emit(format!("store i64 {prev_arith}, i64* {arith_p}"));
         let val = crate::listlit::escaping(cg, body_val);
-        crate::arc::detach_entry(cg, &val.operand);
+        crate::arc::detach_or_retain(cg, &val);
         crate::arc::pop_frame(cg);
         crate::effects::run_cleanup_guarding(cg, cleanup, &val)?;
         emit_fused_arm(cg, result_arm(arms, "Success"), &mut phi_in, |cg| {
@@ -134,7 +134,7 @@ fn fused_local_try(
         cg.emit("unreachable");
     } else {
         let val = crate::listlit::escaping(cg, run.value);
-        crate::arc::detach_entry(cg, &val.operand);
+        crate::arc::detach_or_retain(cg, &val);
         crate::arc::pop_frame(cg);
         crate::effects::run_cleanup_guarding(cg, cleanup, &val)?;
         emit_fused_arm(cg, result_arm(arms, "Success"), &mut phi_in, |cg| {

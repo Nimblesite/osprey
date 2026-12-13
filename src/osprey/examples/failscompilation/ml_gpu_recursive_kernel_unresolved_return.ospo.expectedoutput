@@ -1,1 +1,1 @@
-7:41: Osprey cannot prove that this GPU kernel terminates. Use a kernel with no `div` operations.
+11:36: Osprey cannot prove that this GPU kernel terminates. Use a kernel with no `div` operations.

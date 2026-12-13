@@ -1,0 +1,20 @@
+// [ARITH-DEVICE-RECOVERY] The innermost try consumes its own fault and stops its body.
+// [PROBE-GPU] host metal
+// [PROBE-EXPECT] run: 29,13,4,-15
+lane x =
+    divisor = try intDiv (10, x) ?: 4
+    remainder = try (10 % x) ?: 6
+    nested = try ((try intDiv (8, x) ?: intDiv (6, wrapSub (x, x))) + 1) ?: 17
+    total = try fold (range (0, 2), 0, \(sum, i) => sum + intDiv (4, x + i)) ?: 2
+    wrapAdd (wrapAdd (divisor, remainder), wrapAdd (nested, total))
+
+main () =
+    handle GpuBackend
+        fail fault => print "backend failed: ${fault.operation}: ${fault.message}"
+    match toGpu [0, 2, 5, -1]
+        Success input => match gpuMap (input, lane)
+            Success output => match fromGpu output
+                Success values => print (join (mapList (values, toString), ","))
+                Failure error => print "readback failed: ${error}"
+            Failure error => print "map failed: ${error}"
+        Failure error => print "upload failed: ${error}"

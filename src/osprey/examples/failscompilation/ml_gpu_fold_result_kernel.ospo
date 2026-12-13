@@ -1,6 +1,8 @@
 // osprey: flavor=ml
 // [GPU-KERNEL-EXTRACT]: gpuFold rejects an unhandled Result accumulator update.
 main () =
+    handle GpuBackend
+        fail f => f.message
     match toGpu [1, 2]
-        Success buffer => gpuFold (buffer, 0, \(a, v) => checkedAdd (a, v))
-        Failure message => Failure (error = message)
+        Success buffer => toString (gpuFold (buffer, 0, \(a, v) => checkedAdd (a, v)))
+        Failure message => message

@@ -86,3 +86,13 @@ fn listHolds(values, index, fallback, expected) = (listGet(values, index) ?: fal
 
 /// Whether folding `buffer` from `seed` with `addF` totals `expected`.
 fn floatSumsTo(buffer, seed, expected) = gpuSatisfies(gpuFold(buffer, seed, addF), fn(total) => total == expected)
+
+/// Registers `work` as test `name`, handling `GpuBackend` and `try` so any
+/// backend abort or host arithmetic fault fails the test ([GPU-KERNEL-FAILURE]).
+fn testGpu(name, work) = test(name, fn() => {
+    handle GpuBackend { fail fault => gpuFailed("${fault.operation}: ${fault.message}") }
+    try work() ?: expectTrue(false)
+})
+
+/// Registers each `{ name, work }` GPU case through `testGpu`.
+fn testGpuCases(cases) = forEachList(cases, fn(c) => testGpu(c.name, c.work))

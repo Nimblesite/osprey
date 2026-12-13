@@ -3,12 +3,14 @@
 plus (a, b) = a + b
 
 main () =
+    handle GpuBackend
+        fail f => print f.message
     ints = try
         match toGpu [1, 2, 3]
-            Success value => gpuFold (value, 0, plus)
-            Failure message => Failure(error = message)
+            Success value => toString (gpuFold (value, 0, plus))
+            Failure message => message
     floats = try
         match toGpu [1.5, 2.5]
-            Success value => gpuFold (value, 0.0, plus)
-            Failure message => Failure(error = message)
+            Success value => toString (gpuFold (value, 0.0, plus))
+            Failure message => message
     print "${ints} ${floats}"

@@ -1,1 +1,1 @@
-9:4: cannot prove GPU kernel pure; pass a named function or an inline lambda
+9:27: cannot prove GPU kernel pure; pass a named function or an inline lambda

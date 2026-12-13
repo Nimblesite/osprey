@@ -33,20 +33,32 @@ module Gpu {
     /// ```
     export fn onGpu(work) = {
         handle static Tensor<GpuBuffer<float32>> {
-            build n f => match gpuIota(n) {
-                Success { value } => answered(gpuMap(value, f))
-                Failure { error: message } => Failure { error: toString(message) }
+            build n f => {
+                handle GpuBackend { fail fault => Failure { error: "${fault.operation}: ${fault.message}" } }
+                match gpuIota(n) {
+                    Success { value } => answered(gpuMap(value, f))
+                    Failure { error: message } => Failure { error: toString(message) }
+                }
             }
             get b i => gpuGet(b, i) ?: toFloat32(0.0)
             length b => gpuLength(b)
-            zipWith a b f => answered(gpuZipWith(a, b, f))
-            reduce b seed f => answered(gpuFold(b, seed, f))
-            indexOf b x => match gpuIota(gpuLength(b)) {
-                Success { value } => match gpuMap(value, fn(i) => hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, gpuLength(b))) {
-                    Success { value } => answered(gpuFold(value, gpuLength(b), minI))
+            zipWith a b f => {
+                handle GpuBackend { fail fault => Failure { error: "${fault.operation}: ${fault.message}" } }
+                answered(gpuZipWith(a, b, f))
+            }
+            reduce b seed f => {
+                handle GpuBackend { fail fault => Failure { error: "${fault.operation}: ${fault.message}" } }
+                answered(gpuFold(b, seed, f))
+            }
+            indexOf b x => {
+                handle GpuBackend { fail fault => Failure { error: "${fault.operation}: ${fault.message}" } }
+                match gpuIota(gpuLength(b)) {
+                    Success { value } => match gpuMap(value, fn(i) => hit(gpuGet(b, i) ?: toFloat32(0.0), x, i, gpuLength(b))) {
+                        Success { value } => answered(gpuFold(value, gpuLength(b), minI))
+                        Failure { error: message } => Failure { error: toString(message) }
+                    }
                     Failure { error: message } => Failure { error: toString(message) }
                 }
-                Failure { error: message } => Failure { error: toString(message) }
             }
             matMul a b rows inner cols => answered(gpuMatMul(a, b, rows, inner, cols))
             fromList xs => answered(toGpu(xs))

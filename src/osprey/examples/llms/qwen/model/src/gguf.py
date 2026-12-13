@@ -31,7 +31,7 @@ from qwen import Qwen3_5Mlp as Mlp
 from qwen import Qwen3_5Model as Model
 from qwen import Qwen3_5Shapes as Shapes
 from qwen import Qwen3_5Device as Device
-from qwen.Qwen3_5Device import at, divider, grid, must, quot, rem, strictly
+from qwen.Qwen3_5Device import at, divider, grid, guarded, must, quot, rem
 
 __all__ = ["ARCHITECTURE", "HEADER_READ", "Source", "Refuse", "refusing", "open_file", "config_of", "load", "load_path"]
 
@@ -351,11 +351,14 @@ def build(source, config) -> Model.Model:
     )
 
 
+def load_body(source) -> Result[Model.Model, str]:
+    with refusing:
+        return Success(value=build(source, config_of(source.file)))
+
+
 def load(source) -> Result[Model.Model, str]:
     """The model on the device, or the first thing the file lacks."""
-    with strictly:
-        with refusing:
-            return Success(value=build(source, config_of(source.file)))
+    return guarded(lambda: load_body(source))
 
 
 def load_path(path) -> Result[Model.Model, str]:

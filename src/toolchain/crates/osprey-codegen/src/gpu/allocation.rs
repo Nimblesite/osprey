@@ -1,10 +1,14 @@
-//! Storage width fixups for generic and inline GPU kernels [GPU-BUFFER-ELEM].
-//! Lower the kernel once, then complete its allocation instruction at the
-//! discovered width; no extra runtime blocks, loops, payloads or copies.
+//! Storage width fixups and scoped combinator failure exits for GPU kernels
+//! [GPU-BUFFER-ELEM] [ERR-MODEL-GAPS-GPU] [GPU-KERNEL-FAILURE].
 use super::{elem_owner, GPU_OWNER};
+use crate::arc::FrameKind;
 use crate::builder::Codegen;
+use crate::effects::{
+    alloc_activation_id, branch_to_outer_abort, build_arith_failure, ctx_struct_ptr, field_ptr,
+    raise_user_abort, AbortRegion, Cleanup, LocalTryTarget, DEFAULT_INSTANCE,
+};
 use crate::error::Result;
-use crate::llty::{LType, Value};
+use crate::llty::{LType, Value, RESULT_STRUCT};
 
 pub(super) fn width(owner: &str) -> String {
     let elem = owner
@@ -45,24 +49,49 @@ impl Pending {
     }
 }
 
-/// [FAILURE-EXPLICIT] One failure exit for allocation, dispatch and input reads.
-/// The reason is taken only after the join, so ARC ownership dominates every
-/// exit and no failed branch continues through a host loop or output consumer.
+/// [ERR-MODEL-GAPS-GPU] [GPU-KERNEL-FAILURE] Scoped combinator boundary:
+/// kernel `Arith` faults (device statuses `-2`/`-3`/`-4` or host kernel loop)
+/// return `Failure { error: ArithFault { kind } }`, while allocation, decline,
+/// dispatch, negative-count and readback errors abort through `GpuBackend.fail`.
 pub(super) struct Operation {
+    op_name: &'static str,
+    ctx_p: String,
+    id: String,
+    arith_p: String,
+    prev_arith: String,
     error: String,
-    join: String,
-    failed: String,
+    unwind: String,
+    slot_start: usize,
+    saved_local_try: Option<LocalTryTarget>,
 }
 
 impl Operation {
-    pub(super) fn new(cg: &mut Codegen) -> Self {
+    pub(super) fn new(cg: &mut Codegen, op_name: &'static str) -> Self {
         crate::extern_call::clear_io_error(cg);
-        let failed = cg.hoist_slot("i1");
-        cg.emit(format!("store i1 false, i1* {failed}"));
+        let ctx_p = ctx_struct_ptr(cg);
+        let id = alloc_activation_id(cg, &ctx_p);
+        let arith_p = field_ptr(cg, &ctx_p, 2);
+        let prev_arith = cg.emit_reg(format!("load i64, i64* {arith_p}"));
+        cg.emit(format!("store i64 {id}, i64* {arith_p}"));
+        let (error, unwind) = (cg.fresh_label(), cg.fresh_label());
+        let outer_mark = crate::arc::frame_mark(cg);
+        crate::arc::open_conditional(cg, outer_mark);
+        crate::arc::push_frame(cg, FrameKind::Scope);
+        let slot_start = cg.arc_slot_count;
+        cg.abort.regions.push(AbortRegion {
+            unwind_label: unwind.clone(),
+        });
+        let saved_local_try = cg.local_try.take();
         Self {
-            error: cg.fresh_label(),
-            join: cg.fresh_label(),
-            failed,
+            op_name,
+            ctx_p,
+            id,
+            arith_p,
+            prev_arith,
+            error,
+            unwind,
+            slot_start,
+            saved_local_try,
         }
     }
 
@@ -115,28 +144,114 @@ impl Operation {
     }
 
     pub(super) fn finish(
-        self,
+        mut self,
         cg: &mut Codegen,
         value: impl FnOnce(&mut Codegen) -> Result<Value>,
     ) -> Result<Value> {
-        cg.emit(format!("br label %{}", self.join));
-        cg.start_block(&self.error);
-        cg.emit(format!("store i1 true, i1* {}", self.failed));
-        cg.emit(format!("br label %{}", self.join));
-        cg.start_block(&self.join);
-        let reason = crate::extern_call::take_io_error(cg);
-        let failed = cg.emit_reg(format!("load i1, i1* {}", self.failed));
         let value = value(cg)?;
         let inner = value.ty;
-        crate::result::make_result_if_err_because(
-            cg,
-            value,
-            inner,
-            &failed,
-            Some("GPU operation failed"),
-            Some(&reason),
-        )
+        let done = cg.fresh_label();
+        cg.emit(format!(
+            "store i64 {}, i64* {}",
+            self.prev_arith, self.arith_p
+        ));
+        let ok = crate::result::make_ok(cg, value, inner)?;
+        crate::arc::detach_entry(cg, &ok.operand);
+        crate::arc::pop_frame(cg);
+        let from_ok = cg.snapshot_to(&done);
+
+        cg.start_block(&self.error);
+        emit_backend_abort(cg, self.op_name)?;
+        let slot_end = cg.arc_slot_count;
+        drop(cg.abort.regions.pop());
+        cg.local_try = self.saved_local_try.take();
+
+        let (err, from_err) = emit_combinator_unwind(cg, &self, slot_end, inner, &done)?;
+        Ok(join_combinator_result(
+            cg, ok, &from_ok, &err, &from_err, inner, &done,
+        ))
     }
+}
+
+fn emit_backend_abort(cg: &mut Codegen, op_name: &'static str) -> Result<()> {
+    let raw_reason = crate::extern_call::take_io_error(cg);
+    let is_null = cg.emit_reg(format!("icmp eq i8* {raw_reason}, null"));
+    let (null_bb, reason_bb) = (cg.fresh_label(), cg.fresh_label());
+    cg.emit(format!(
+        "br i1 {is_null}, label %{null_bb}, label %{reason_bb}"
+    ));
+    cg.start_block(&null_bb);
+    let fallback = cg.string_constant("GPU operation failed");
+    raise_gpu_backend_fail(cg, op_name, &fallback)?;
+    cg.start_block(&reason_bb);
+    let reason = Value::new(raw_reason, LType::Str);
+    raise_gpu_backend_fail(cg, op_name, &reason)
+}
+
+fn raise_gpu_backend_fail(cg: &mut Codegen, op_name: &'static str, message: &Value) -> Result<()> {
+    let fault = crate::aggregate::gpu_backend_fault(cg, op_name, message)?;
+    let op_id = cg.operation_id(
+        osprey_types::names::GPU_BACKEND,
+        osprey_types::names::GPU_BACKEND_FAIL,
+    )?;
+    drop(raise_user_abort(
+        cg,
+        op_id,
+        DEFAULT_INSTANCE,
+        osprey_types::names::GPU_BACKEND,
+        osprey_types::names::GPU_BACKEND_FAIL,
+        &[fault],
+    ));
+    cg.emit("unreachable");
+    Ok(())
+}
+
+fn emit_combinator_unwind(
+    cg: &mut Codegen,
+    op: &Operation,
+    slot_end: usize,
+    inner: LType,
+    done: &str,
+) -> Result<(Value, String)> {
+    cg.start_block(&op.unwind);
+    cg.emit(format!("store i64 {}, i64* {}", op.prev_arith, op.arith_p));
+    crate::arc::release_slot_range(cg, op.slot_start, slot_end);
+    let tgt_p = field_ptr(cg, &op.ctx_p, 0);
+    let tgt = cg.emit_reg(format!("load i64, i64* {tgt_p}"));
+    let is_ours = cg.emit_reg(format!("icmp eq i64 {tgt}, {}", op.id));
+    let outer_lbl = cg.open_guard(&is_ours);
+    cg.emit(format!("store i64 0, i64* {tgt_p}"));
+    let err = build_arith_failure(cg, &op.ctx_p, inner, Cleanup::None)?;
+    let from_err = cg.snapshot_to(done);
+    cg.start_block(&outer_lbl);
+    branch_to_outer_abort(cg, &op.ctx_p);
+    Ok((err, from_err))
+}
+
+fn join_combinator_result(
+    cg: &mut Codegen,
+    ok: Value,
+    from_ok: &str,
+    err: &Value,
+    from_err: &str,
+    inner: LType,
+    done: &str,
+) -> Value {
+    cg.start_block(done);
+    crate::arc::close_conditional(cg);
+    let joined = cg.emit_reg(format!(
+        "phi {RESULT_STRUCT}* [ {}, %{from_ok} ], [ {}, %{from_err} ]",
+        ok.operand, err.operand
+    ));
+    let mut out = Value::result(joined, inner).with_payload_owner(ok.payload_owner);
+    out.result_payload_type = ok.result_payload_type;
+    out.inferred_type = cg
+        .expression_type
+        .clone()
+        .filter(|ty| ty.is_named(osprey_types::names::RESULT))
+        .or_else(|| Some(osprey_types::arith_checked(osprey_types::Type::Var(0))));
+    crate::arc::own(cg, &out);
+    out
 }
 
 /// A checked launch returns 1 for device success and 0 for the host loop.

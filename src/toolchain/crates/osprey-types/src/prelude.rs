@@ -16,6 +16,9 @@ const DEADLINE: &str = include_str!("prelude/deadline.osp");
 const GPU_BACKEND: &str = include_str!("prelude/gpu_backend.osp");
 /// The built-ins that produce `Result<T, ArithFault>` ([ARITH-EFFECT-OPS]).
 const CHECKED_ARITH: &[&str] = &["checkedAdd", "checkedSub", "checkedMul"];
+/// The GPU combinators that return `Result<_, ArithFault> ! GpuBackend`
+/// ([GPU-KERNEL-FAILURE]).
+const GPU_COMBINATORS: &[&str] = &["gpuMap", "gpuFold", "gpuZipWith", "gpuScan", "gpuFilter"];
 /// Built-ins whose runtime fault path constructs `ArithFault` ([ARITH-EFFECT-OPS]).
 const FALLIBLE_ARITH_BUILTINS: &[&str] = &[
     "abs", "intDiv", "toInt8", "toInt16", "toInt32", "toUint8", "toUint16", "toUint32",
@@ -140,18 +143,25 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
     let want = |unit: &Loaded| wanted(&unit.names, &own, &uses);
     let testing_result_wanted = want(&all.testing_result);
     let testing_arith_wanted = want(&all.testing_arith);
+    let gpu_combinators = GPU_COMBINATORS
+        .iter()
+        .any(|name| uses.names.contains(*name));
     let checked_arith = CHECKED_ARITH.iter().any(|name| uses.names.contains(*name))
         || uses.names.contains(ARITH_EFFECT);
     let arith_fault_wanted = checked_arith
         || want(&all.arith_fault)
         || (own.data.is_disjoint(&all.arith_fault.names.data)
             && (uses.fallible_arith
+                || gpu_combinators
                 || gpu_wanted
                 || testing_result_wanted
                 || testing_arith_wanted));
+    let gpu_backend_wanted = want(&all.gpu_backend)
+        || (own.data.is_disjoint(&all.gpu_backend.names.data) && (gpu_combinators || gpu_wanted));
     let units: Vec<&Loaded> = [
         (reads_list || want(&all.errors), &all.errors),
         (arith_fault_wanted, &all.arith_fault),
+        (gpu_backend_wanted, &all.gpu_backend),
         (option_wanted, &all.option),
         (json_wanted, json),
         (signals_wanted, signals),
@@ -163,7 +173,6 @@ pub(crate) fn with_prelude(program: &Program) -> Cow<'_, Program> {
         (want(&all.testing_setup), &all.testing_setup),
         (want(&all.testing_ports), &all.testing_ports),
         (want(&all.deadline), &all.deadline),
-        (want(&all.gpu_backend), &all.gpu_backend),
     ]
     .into_iter()
     .filter_map(|(want, unit)| want.then_some(unit))

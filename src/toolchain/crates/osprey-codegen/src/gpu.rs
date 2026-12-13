@@ -1,10 +1,6 @@
-//! GPU computation builtins — the host execution backend [GPU-BACKEND-HOST]
-//! (docs/specs/runtime/0034-GPUComputation.md). `toGpu`/`fromGpu` copy between
-//! persistent lists and dense scalar buffers; the combinators (`gpuMap`,
-//! `gpuFold`, `gpuZipWith`, `gpuScan`, `gpuFilter`, `gpuIota`, `gpuGet`) run
-//! kernels as native counted loops over those buffers. The dense unboxed
-//! layout is the staging layout a device transfer will use; kernels reaching
-//! codegen are already proven pure by the effect checker [GPU-KERNEL-PURE].
+//! GPU computation builtins — host backend [GPU-BACKEND-HOST]
+//! (`docs/specs/runtime/0034-GPUComputation.md`). Dense scalar buffers feed
+//! device launches and host loops for pure kernels [GPU-KERNEL-PURE].
 
 mod allocation;
 mod buffer;
@@ -23,25 +19,19 @@ use allocation::{host_fallback, rejoin, Operation};
 use buffer::{kept_counter, push_if_kept, take_kept};
 use osprey_ast::{Expr, NamedArgument};
 
-/// The owner tag GPU buffer handles travel under when their element type is
-/// not statically known.
 const GPU_OWNER: &str = "GpuBuffer";
 
-/// Scalar representations supported by device emission [GPU-DEVICE-NATIVE]:
-/// every numeric width and `bool`.
+/// Scalar representations supported by device emission [GPU-DEVICE-NATIVE].
 pub(crate) fn is_scalar(ty: LType) -> bool {
     matches!(ty, LType::Num(_) | LType::I1)
 }
 
-/// Whether `ty` uses the host accessors' raw-word ABI: every numeric
-/// ([TYPE-NUMERIC-WORD] — a sized integer sign- or zero-extended, a sized
-/// float its bit pattern zero-extended) and `bool`.
+/// Raw-word ABI scalars ([TYPE-NUMERIC-WORD] and `bool`).
 fn is_word(ty: LType) -> bool {
     matches!(ty, LType::Num(_) | LType::I1)
 }
 
-/// Whether `v` is a bare scalar word — [`is_word`] with no `Result` wrapper,
-/// which would travel as an erased pointer the flat ABI has no slot for.
+/// Bare scalar word with no `Result` wrapper.
 fn is_scalar_value(v: &Value) -> bool {
     v.result_inner.is_none() && is_word(v.ty)
 }
@@ -217,42 +207,43 @@ fn kernel_loop(
     Ok(())
 }
 
-/// The shared chassis of `gpuMap`/`gpuZipWith`: `launch` asks the device to
-/// fill the fresh `len`-element buffer, and otherwise `apply` runs at every
-/// index of `src` and each scalar result is stored at that index. The
-/// kernel's result `LType` is codegen-time knowledge, so the handle is
-/// retagged with it and downstream combinators recover the element without a
-/// kernel signature.
+/// Shared chassis for `gpuMap`/`gpuZipWith`: launch on device, else run host loop.
+struct MapShape<'a> {
+    op_name: &'static str,
+    sources: &'a [&'a Value],
+    len: &'a str,
+    elem: Option<LType>,
+    what: &'a str,
+}
+
 fn map_into(
     cg: &mut Codegen,
-    sources: &[&Value],
-    len: &str,
-    elem: Option<LType>,
-    what: &str,
+    shape: &MapShape<'_>,
     launch: impl FnOnce(&mut Codegen, &Value) -> Result<String>,
     mut apply: impl FnMut(&mut Codegen, Value, &str) -> Result<Value>,
 ) -> Result<Value> {
-    let src = sources
+    let src = shape
+        .sources
         .first()
         .ok_or_else(|| CodegenError::unsupported("a GPU map requires an input"))?;
-    let operation = Operation::new(cg);
-    let pending = allocation::Pending::new(cg, len);
+    let operation = Operation::new(cg, shape.op_name);
+    let pending = allocation::Pending::new(cg, shape.len);
     let out = &pending.value;
     operation.allocated(cg, out);
-    for source in sources {
+    for source in shape.sources {
         operation.allocated(cg, source);
     }
     let done = launch(cg, out)?;
     operation.launch_status(cg, &done)?;
     let join = host_fallback(cg, &done);
-    for source in sources {
+    for source in shape.sources {
         operation.readable(cg, source);
     }
     let mut mapped_ty = LType::I64;
-    kernel_loop(cg, src, len, elem, |cg, arg, i| {
+    kernel_loop(cg, src, shape.len, shape.elem, |cg, arg, i| {
         let mapped = apply(cg, arg, i)?;
         mapped_ty = mapped.ty;
-        let stored = scalar_word(cg, mapped, what)?;
+        let stored = scalar_word(cg, mapped, shape.what)?;
         buffer_set(cg, out, i, &stored.operand);
         Ok(())
     })?;
@@ -277,10 +268,13 @@ fn gpu_map(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let len = buffer_len(cg, &src);
     map_into(
         cg,
-        &[&src],
-        &len,
-        elem,
-        "a gpuMap kernel result",
+        &MapShape {
+            op_name: "gpuMap",
+            sources: &[&src],
+            len: &len,
+            elem,
+            what: "a gpuMap kernel result",
+        },
         |cg, out| launch_map(cg, "gpuMap", &kernel, &[slot(elem)], &[&src], out, &len),
         |cg, arg, _| invoke(cg, &kernel, vec![arg]),
     )
@@ -297,10 +291,13 @@ fn gpu_zip_with(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let slots = [slot(left_elem), slot(right_elem)];
     map_into(
         cg,
-        &[&left, &right],
-        &len,
-        left_elem,
-        "a gpuZipWith kernel result",
+        &MapShape {
+            op_name: "gpuZipWith",
+            sources: &[&left, &right],
+            len: &len,
+            elem: left_elem,
+            what: "a gpuZipWith kernel result",
+        },
         |cg, out| {
             launch_map(
                 cg,
@@ -387,7 +384,7 @@ fn step(cg: &mut Codegen, r: &Reduction, arg: Value) -> Result<()> {
 /// `gpuFold(buffer, initial, combine)` — reduce to one scalar [GPU-FOLD].
 fn gpu_fold(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let r = reduction(cg, args, "gpuFold")?;
-    let operation = Operation::new(cg);
+    let operation = Operation::new(cg, "gpuFold");
     operation.allocated(cg, &r.src);
     let done = launch_fold(
         cg,
@@ -432,7 +429,7 @@ fn gpu_iota(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 /// backend can swap in a work-efficient parallel scan without changing meaning.
 fn gpu_scan(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let r = reduction(cg, args, "gpuScan")?;
-    let operation = Operation::new(cg);
+    let operation = Operation::new(cg, "gpuScan");
     let out = buffer_alloc(cg, &r.len, elem_owner(Some(r.tmpl.ty)));
     operation.allocated(cg, &out);
     operation.allocated(cg, &r.src);
@@ -466,7 +463,7 @@ fn gpu_scan(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
 fn gpu_filter(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let (src, elem, predicate) = unary_kernel(cg, args)?;
     let len = buffer_len(cg, &src);
-    let operation = Operation::new(cg);
+    let operation = Operation::new(cg, "gpuFilter");
     let out = buffer_alloc(cg, &len, elem_owner(elem));
     operation.allocated(cg, &out);
     let kept = kept_counter(cg);

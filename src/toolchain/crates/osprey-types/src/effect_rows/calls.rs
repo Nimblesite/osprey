@@ -265,13 +265,7 @@ impl Analyzer<'_> {
             {
                 out.union(iterator.deferred);
             }
-            // Stage legality permits host arithmetic but cannot discharge it.
-            // GPU callbacks execute here like other eager callbacks. [ARITH-EFFECT-DISCHARGE]
-            for index in eager_callback_slots(name)
-                .iter()
-                .copied()
-                .chain(gpu_kernel_slot(name))
-            {
+            for index in eager_callback_slots(name).iter().copied() {
                 if let Some(argument) = arguments.get(index).or_else(|| {
                     matches!(name, "signalSnapshot" | "signalRefresh")
                         .then(|| super::names::named_value(named_arguments, "work"))
@@ -281,6 +275,27 @@ impl Analyzer<'_> {
                     let callback_arguments =
                         self.eager_callback_arguments(name, arguments, scope, env);
                     out.union(self.invoke_with_values(callback, &callback_arguments));
+                }
+            }
+            // [ERR-MODEL-GAPS-GPU] / [GPU-KERNEL-FAILURE]: the five GPU combinators
+            // handle their kernel's `Arith` row (returning `Result<_, ArithFault>`)
+            // and require `GpuBackend.fail` for backend/allocation/dispatch/readback errors.
+            if let Some(slot) = gpu_kernel_slot(name) {
+                let _ = out.required.insert(Requirement::new(
+                    crate::names::GPU_BACKEND,
+                    crate::names::GPU_BACKEND_FAIL,
+                    Vec::new(),
+                ));
+                if let Some(argument) = arguments.get(slot)
+                    && let Some(callback) = self.callable(argument, scope, env)
+                {
+                    let callback_arguments =
+                        self.eager_callback_arguments(name, arguments, scope, env);
+                    let mut kernel = self.invoke_with_values(callback, &callback_arguments);
+                    kernel
+                        .required
+                        .retain(|requirement| requirement.effect != osprey_ast::ARITH_EFFECT);
+                    out.union(kernel);
                 }
             }
         }

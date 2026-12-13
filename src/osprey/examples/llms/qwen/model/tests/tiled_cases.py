@@ -126,8 +126,7 @@ def nan_decode(model):
 
 
 def step_missing_slot(model):
-    with Qwen3_5Device.strictly:
-        return Qwen3_5Model.step(model, Qwen3_5Cache.Cache(slots=[]), Qwen3_5Model.embed(model, 0), 1)
+    return Qwen3_5Device.guarded(lambda: Qwen3_5Model.step(model, Qwen3_5Cache.Cache(slots=[]), Qwen3_5Model.embed(model, 0), 1))
 
 
 def wrong_slot_cases(model, cache):

@@ -67,6 +67,7 @@ impl Emitter<'_> {
         self.indented(lines);
         self.line(format!("  {acc} = {value};"));
         self.line("}".into());
+        self.break_after_local_fault();
         Ok((seed_ty, acc))
     }
 

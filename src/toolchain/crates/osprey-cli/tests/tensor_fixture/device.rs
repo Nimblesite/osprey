@@ -14,15 +14,18 @@ use super::{
 fn float32_reductions_round_at_the_inferred_accumulator_width() {
     let source = r#"
 fn add(a, b) = a + b
-fn main() = match toGpu([toFloat32(16777216.0), toFloat32(1.0), toFloat32(-16777216.0)]) {
-    Success { value } => {
-        let xs = value
-        match gpuFold(xs, 0.0, add) {
-            Success { value } => print("${value} ${gpuGet(xs, 0) ?: toFloat32(99.0)}")
-            Failure { error: message } => print(message)
+fn main() = {
+    handle GpuBackend { fail fault => print("${fault.operation}: ${fault.message}") }
+    match toGpu([toFloat32(16777216.0), toFloat32(1.0), toFloat32(-16777216.0)]) {
+        Success { value } => {
+            let xs = value
+            match gpuFold(xs, 0.0, add) {
+                Success { value } => print("${value} ${gpuGet(xs, 0) ?: toFloat32(99.0)}")
+                Failure { error } => print(toString(error))
+            }
         }
+        Failure { error: message } => print(message)
     }
-    Failure { error: message } => print(message)
 }
 "#;
     let path = program("reduction32", "osp", source).expect("write reduction fixture");
@@ -42,21 +45,24 @@ fn effect_handled_float32_maximum_keeps_its_device_result_width() {
 fn typed_scan_and_filter_keep_their_device_form_and_order() {
     let source = r#"
 fn add(a, b) = a + b
-fn main() = match toGpu([toFloat32(1.0), toFloat32(-2.0), toFloat32(3.0)]) {
-    Success { value } => {
-        let xs = value
-        match gpuFilter(xs, fn(x) => x > 0.0) {
-            Success { value } => {
-                let positives = value
-                match gpuScan(xs, 0.0, add) {
-                    Success { value } => print("${gpuLength(positives)} ${gpuGet(positives, 0) ?: toFloat32(99.0)} ${gpuGet(positives, 1) ?: toFloat32(99.0)} ${gpuGet(value, 2) ?: toFloat32(99.0)}")
-                    Failure { error: message } => print(message)
+fn main() = {
+    handle GpuBackend { fail fault => print("${fault.operation}: ${fault.message}") }
+    match toGpu([toFloat32(1.0), toFloat32(-2.0), toFloat32(3.0)]) {
+        Success { value } => {
+            let xs = value
+            match gpuFilter(xs, fn(x) => x > 0.0) {
+                Success { value } => {
+                    let positives = value
+                    match gpuScan(xs, 0.0, add) {
+                        Success { value } => print("${gpuLength(positives)} ${gpuGet(positives, 0) ?: toFloat32(99.0)} ${gpuGet(positives, 1) ?: toFloat32(99.0)} ${gpuGet(value, 2) ?: toFloat32(99.0)}")
+                        Failure { error } => print(toString(error))
+                    }
                 }
+                Failure { error } => print(toString(error))
             }
-            Failure { error: message } => print(message)
         }
+        Failure { error: message } => print(message)
     }
-    Failure { error: message } => print(message)
 }
 "#;
     let path = program("sequence32", "osp", source).expect("write sequence fixture");
@@ -104,7 +110,7 @@ fn python_gpt2_project(name: &str, source: &str) -> PathBuf {
     project_at(directory, "main.py", source, &config)
 }
 /// The `--llvm` text of a project; empty when it does not compile.
-fn llvm(path: &Path) -> String {
+pub(super) fn llvm(path: &Path) -> String {
     Command::new(env!("CARGO_BIN_EXE_osprey"))
         .current_dir(repo())
         .arg(path)
@@ -370,9 +376,9 @@ fn gpt2_arithmetic_faults_reach_the_caller_instead_of_substituting_zero() {
     assert_eq!(
         stdout,
         "value 1\n\
-         fault: remainder by zero: 10 % 0\n\
-         fault: division by zero: 3.0 / 0\n\
-         fault: integer overflow: 3 * 4611686018427387904\n"
+         fault: remainder by zero\n\
+         fault: division by zero\n\
+         fault: integer overflow\n"
     );
     drop(std::fs::remove_dir_all(path));
 }

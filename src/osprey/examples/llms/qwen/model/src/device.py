@@ -56,14 +56,23 @@ class strictly:
         return Failure(error=message)
 
 
+@handler(GpuBackend)
+class _gpu_backend:
+    """Any GPU backend failure becomes the `Error` of the region's `Result`."""
+
+    def fail(fault):
+        return Failure(error=f"{fault.operation}: {fault.message}")
+
+
 def guarded(work):
-    """Run a Result-returning model pass under `strictly` and sealed `Arith` (`attempt`)."""
-    with strictly:
-        match attempt(work):
-            case Success(value=result):
-                return result
-            case Failure(error=fault):
-                return Failure(error=f"arithmetic fault: {toString(fault)}")
+    """Run a Result-returning model pass under `GpuBackend`, `strictly`, and sealed `Arith` (`attempt`)."""
+    with _gpu_backend:
+        with strictly:
+            match attempt(work):
+                case Success(value=result):
+                    return result
+                case Failure(error=fault):
+                    return Failure(error=f"arithmetic fault: {toString(fault)}")
 
 
 def must(result) -> GpuBuffer[float32]:

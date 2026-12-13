@@ -1,6 +1,10 @@
 // [GPU-KERNEL-EXTRACT]: gpuFilter rejects a verdict that is an unhandled
 // Result; the predicate must settle to a bool inside the kernel.
-fn main() = match toGpu([1, 2]) {
-    Success { value } => gpuFilter(value, fn(v) => checkedMul(v, 2))
-    Failure { error: message } => Failure { error: message }
+fn main() = {
+    handle GpuBackend { fail _ => 0 }
+    match toGpu([1, 2]) {
+        Success { value } => { let _ = gpuFilter(value, fn(v) => checkedMul(v, 2))
+            0 }
+        Failure { error: _ } => 0
+    }
 }

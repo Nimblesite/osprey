@@ -500,8 +500,8 @@ pub(crate) use constructors::{
     transfer_loop_owner_or_retain, transfer_or_retain,
 };
 pub(crate) use frames::{
-    drop_fn_symbol, drop_frame_inline, leave_scope_preserving, pop_frame, push_frame,
-    release_frames_from, release_named_slots, release_slot_range, FrameKind,
+    detach_or_retain, drop_fn_symbol, drop_frame_inline, leave_scope_preserving, pop_frame,
+    push_frame, release_frames_from, release_named_slots, release_slot_range, FrameKind,
 };
 use frames::{release_entries, release_exit_entries};
 pub(crate) use last_use::release_dead_after;

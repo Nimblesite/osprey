@@ -62,6 +62,7 @@ type StringOperation = { run: fn(string) -> int }
 
 fn lexicalCallCase() = {
     let anchor = 100
+    handle GpuBackend { fail fault => gpuFailed("${fault.operation}: ${fault.message}") }
     let caller = |value| => wrapAdd(anchor, value)
     let captured = |value| => "${anchor}:${value}"
     checkAll("generic calls use declaration bindings", [

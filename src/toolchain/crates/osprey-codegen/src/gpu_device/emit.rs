@@ -9,13 +9,11 @@
 //! a fault the runtime aborts on ([GPU-DEVICE-FAULT]); float arithmetic through
 //! the binary64 library. Anything else declines with the reason.
 
-use super::dialect::{
-    bool_arms, callee, describe, elvis_gather, float_binary, float_literal, int_binary, int_literal,
-};
+use super::dialect::{callee, describe, float_binary, float_literal, int_binary, int_literal};
 use super::loops::uniform_local;
 use super::{DeviceBody, DeviceFailure, Ty, Uniform};
 use crate::builder::Codegen;
-use osprey_ast::{Expr, MatchArm, NamedArgument, Parameter, Stmt};
+use osprey_ast::{Expr, NamedArgument, Parameter, Stmt};
 use osprey_types::numeric::Numeric;
 use std::collections::HashMap;
 use std::rc::Rc;
@@ -29,6 +27,8 @@ pub(super) enum Local {
     Scalar(Ty, String),
     Buffer(String, String),
     Function(Rc<Closure>),
+    /// Kernel-local `ArithFault` or `ArithKind` holding the C `ulong` fault code.
+    ArithFault(String),
 }
 
 /// A lambda or helper handed to a function: inlined wherever it is called, in
@@ -48,6 +48,7 @@ pub(super) struct Emitter<'a> {
     pub(super) depth: usize,
     foreign_call: Option<String>,
     may_fault: bool,
+    pub(super) local_fault: Option<String>,
     pub(super) default_float: Ty,
 }
 
@@ -77,6 +78,7 @@ pub(super) fn body(
         depth: 0,
         foreign_call: None,
         may_fault: false,
+        local_fault: None,
         default_float: if result_storage.is_some_and(|ty| ty.compute() == Ty::FLOAT32) {
             Ty::FLOAT32
         } else {
@@ -137,13 +139,23 @@ impl Emitter<'_> {
 
     /// Emit each checked operation where it is evaluated, in source order.
     pub(super) fn checked(&mut self, ty: Ty, call: &str) -> (Ty, String) {
-        self.may_fault = true;
         let value = self.declare(ty, call);
-        self.line(
-            "if (lane_fault) { osprey_publish_fault(device_fault, lane, lane_fault); return; }"
-                .to_owned(),
-        );
+        if self.local_fault.is_some() {
+            self.break_after_local_fault();
+        } else {
+            self.may_fault = true;
+            self.line(
+                "if (lane_fault) { osprey_publish_fault(device_fault, lane, lane_fault); return; }"
+                    .to_owned(),
+            );
+        }
         (ty, value)
+    }
+
+    pub(super) fn break_after_local_fault(&mut self) {
+        if let Some(fault) = &self.local_fault {
+            self.line(format!("if ({fault}) break;"));
+        }
     }
 
     pub(super) fn bind(&mut self, name: &str, local: Local) {
@@ -215,6 +227,9 @@ impl Emitter<'_> {
             Some(Local::Scalar(ty, value)) => Ok((ty, value)),
             Some(Local::Buffer(..)) => Err(format!("`{name}` is a buffer, not a kernel value")),
             Some(Local::Function(_)) => Err(format!("`{name}` is a function, not a kernel value")),
+            Some(Local::ArithFault(_)) => Err(format!(
+                "`{name}` is an arithmetic fault, not a kernel scalar"
+            )),
             None => match self.cg.device.constants.get(name).cloned() {
                 Some((target, literal)) => {
                     let (ty, value) = self
@@ -466,47 +481,6 @@ impl Emitter<'_> {
                 describe(other)
             )),
         }
-    }
-
-    fn matching(&mut self, value: &Expr, arms: &[MatchArm]) -> Emitted {
-        if let Some((buffer, index, fallback)) = elvis_gather(value, arms) {
-            return self.gather(buffer, index, fallback);
-        }
-        let Some((then, otherwise)) = bool_arms(arms) else {
-            return Err("a match other than `true`/`false` arms or `gpuGet(...) ?: default` has no device form".into());
-        };
-        let (ty, condition) = self.expression(value)?;
-        if ty != Ty::Bool {
-            return Err(format!(
-                "a match over a {} scrutinee with boolean arms",
-                ty.name()
-            ));
-        }
-        self.branch(&condition, then, otherwise)
-    }
-
-    /// `if (condition) then else otherwise` into one temporary.
-    fn branch(&mut self, condition: &str, then: &Expr, otherwise: &Expr) -> Emitted {
-        let (then_lines, then_ty, then_value) = self.nested(|emitter| emitter.expression(then))?;
-        let (else_lines, else_ty, else_value) =
-            self.nested(|emitter| emitter.expression(otherwise))?;
-        if then_ty != else_ty {
-            return Err(format!(
-                "arms of a {} and a {}",
-                then_ty.name(),
-                else_ty.name()
-            ));
-        }
-        let result = self.temp();
-        self.line(format!("{} {result};", then_ty.compute_spelling()));
-        self.line(format!("if ({condition}) {{"));
-        self.indented(then_lines);
-        self.line(format!("  {result} = {then_value};"));
-        self.line("} else {".into());
-        self.indented(else_lines);
-        self.line(format!("  {result} = {else_value};"));
-        self.line("}".into());
-        Ok((then_ty, result))
     }
 
     fn block(&mut self, statements: &[Stmt], value: Option<&Expr>) -> Emitted {

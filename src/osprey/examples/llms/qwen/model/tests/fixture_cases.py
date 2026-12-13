@@ -136,9 +136,12 @@ def checked_device_cases(cfg):
 
 
 def run_device_cases(cfg):
-    with Qwen3_5Device.strictly:
-        shapes = Qwen3_5Shapes.shapes_of(cfg)
-        return Success(value=flatten([divider_cases(), buffer_cases(), shape_grid_cases(shapes), rope_cases(cfg, shapes), head_norm_cases()]))
+    return Qwen3_5Device.guarded(lambda: _device_cases_body(cfg))
+
+
+def _device_cases_body(cfg):
+    shapes = Qwen3_5Shapes.shapes_of(cfg)
+    return Success(value=flatten([divider_cases(), buffer_cases(), shape_grid_cases(shapes), rope_cases(cfg, shapes), head_norm_cases()]))
 
 
 def divider_cases():

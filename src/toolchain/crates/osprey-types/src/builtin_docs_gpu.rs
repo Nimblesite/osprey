@@ -30,21 +30,21 @@ pub(crate) static GPU: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "gpuMap",
-        "Applies a pure kernel to every buffer element independently, one thread per element when OSPREY_GPU selects Metal or OpenCL. The compiler rejects a kernel that performs any effect a handler must discharge at runtime; an effect a static handler has already erased is gone before the check. Allocation, dispatch or synchronization failure returns Error with its reason.",
+        "Applies a pure kernel to every buffer element independently, one thread per element when OSPREY_GPU selects Metal or OpenCL. Handles the kernel's Arith row and returns Result<GpuBuffer<U>, ArithFault> ! GpuBackend; backend, allocation, dispatch or readback failures abort through GpuBackend.fail.",
         ["buffer" => "The source buffer", "kernel" => "The pure per-element function"],
-        "match toGpu([1, 2, 3]) {\n    Success { value } => { let buffer = value\n    match gpuMap(buffer, fn(x) => wrapMul(x, x)) {\n        Success { value } => match gpuGet(value, 2) {\n            Success { value } => print(value)\n            Failure { error } => print(error)\n        }\n        Failure { error } => print(error)\n    }\n    }\n    Failure { error } => print(error)\n}",
+        "fn main() = {\n    handle GpuBackend { fail fault => print(\"${fault.operation}: ${fault.message}\") }\n    match toGpu([1, 2, 3]) {\n        Success { value } => { let buffer = value\n        match gpuMap(buffer, fn(x) => wrapMul(x, x)) {\n            Success { value } => match gpuGet(value, 2) {\n                Success { value } => print(value)\n                Failure { error } => print(error)\n            }\n            Failure { error } => print(error.kind)\n        }\n        }\n        Failure { error } => print(error)\n    }\n}",
     ),
     builtin_doc!(
         "gpuFold",
-        "Reduces a buffer to one scalar with a pure combine function, applied left to right on every backend. A device runs the fold on one thread, so fold a large buffer by rows and then fold the rows. Allocation, dispatch or synchronization failure returns Error with its reason.",
+        "Reduces a buffer to one scalar with a pure combine function, applied left to right on every backend. Handles the kernel's Arith row and returns Result<U, ArithFault> ! GpuBackend; backend, allocation, dispatch or readback failures abort through GpuBackend.fail.",
         ["buffer" => "The buffer to reduce", "initial" => "The initial scalar accumulator", "combine" => "The pure (accumulator, element) function"],
-        "match toGpu([1, 2, 3]) {\n    Success { value } => { let buffer = value\n    match gpuFold(buffer, 0, wrapAdd) {\n        Success { value } => print(value)\n        Failure { error } => print(error)\n    }\n    }\n    Failure { error } => print(error)\n}",
+        "fn main() = {\n    handle GpuBackend { fail fault => print(\"${fault.operation}: ${fault.message}\") }\n    match toGpu([1, 2, 3]) {\n        Success { value } => { let buffer = value\n        match gpuFold(buffer, 0, wrapAdd) {\n            Success { value } => print(value)\n            Failure { error } => print(error.kind)\n        }\n        }\n        Failure { error } => print(error)\n    }\n}",
     ),
     builtin_doc!(
         "gpuZipWith",
-        "Combines two buffers elementwise with a pure binary kernel. The result takes the shorter operand's length. Allocation, dispatch or synchronization failure returns Error with its reason.",
+        "Combines two buffers elementwise with a pure binary kernel. The result takes the shorter operand's length. Handles the kernel's Arith row and returns Result<GpuBuffer<V>, ArithFault> ! GpuBackend; backend, allocation, dispatch or readback failures abort through GpuBackend.fail.",
         ["a" => "The left buffer", "b" => "The right buffer", "kernel" => "The pure (a, b) element function"],
-        "match toGpu([2, 3]) {\n    Success { value } => { let a = value\n    match toGpu([4, 5]) {\n        Success { value } => { let b = value\n        match gpuZipWith(a, b, wrapMul) {\n            Success { value } => match gpuGet(value, 1) {\n                Success { value } => print(value)\n                Failure { error } => print(error)\n            }\n            Failure { error } => print(error)\n        }\n        }\n        Failure { error } => print(error)\n    }\n    }\n    Failure { error } => print(error)\n}",
+        "fn main() = {\n    handle GpuBackend { fail fault => print(\"${fault.operation}: ${fault.message}\") }\n    match toGpu([2, 3]) {\n        Success { value } => { let a = value\n        match toGpu([4, 5]) {\n            Success { value } => { let b = value\n            match gpuZipWith(a, b, wrapMul) {\n                Success { value } => match gpuGet(value, 1) {\n                    Success { value } => print(value)\n                    Failure { error } => print(error)\n                }\n                Failure { error } => print(error.kind)\n            }\n            }\n            Failure { error } => print(error)\n        }\n        }\n        Failure { error } => print(error)\n    }\n}",
     ),
     builtin_doc!(
         "gpuIota",
@@ -60,15 +60,15 @@ pub(crate) static GPU: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "gpuScan",
-        "Inclusive prefix scan: element i is combine folded left to right through element i. Allocation, dispatch or synchronization failure returns Error with its reason.",
+        "Inclusive prefix scan: element i is combine folded left to right through element i. Handles the kernel's Arith row and returns Result<GpuBuffer<T>, ArithFault> ! GpuBackend; backend, allocation, dispatch or readback failures abort through GpuBackend.fail.",
         ["buffer" => "The buffer to scan", "initial" => "The initial scalar accumulator", "combine" => "The pure (accumulator, element) function"],
-        "match toGpu([1, 2, 3]) {\n    Success { value } => { let buffer = value\n    match gpuScan(buffer, 0, wrapAdd) {\n        Success { value } => match fromGpu(value) {\n            Success { value } => forEachList(value, print)\n            Failure { error } => print(error)\n        }\n        Failure { error } => print(error)\n    }\n    }\n    Failure { error } => print(error)\n}",
+        "fn main() = {\n    handle GpuBackend { fail fault => print(\"${fault.operation}: ${fault.message}\") }\n    match toGpu([1, 2, 3]) {\n        Success { value } => { let buffer = value\n        match gpuScan(buffer, 0, wrapAdd) {\n            Success { value } => match fromGpu(value) {\n                Success { value } => forEachList(value, print)\n                Failure { error } => print(error)\n            }\n            Failure { error } => print(error.kind)\n        }\n        }\n        Failure { error } => print(error)\n    }\n}",
     ),
     builtin_doc!(
         "gpuFilter",
-        "Stream compaction: keeps the elements a pure predicate accepts, preserving order. Allocation, dispatch or synchronization failure returns Error with its reason.",
+        "Stream compaction: keeps the elements a pure predicate accepts, preserving order. Handles the kernel's Arith row and returns Result<GpuBuffer<T>, ArithFault> ! GpuBackend; backend, allocation, dispatch or readback failures abort through GpuBackend.fail.",
         ["buffer" => "The source buffer", "predicate" => "The pure element predicate"],
-        "match toGpu([1, 2, 3, 4]) {\n    Success { value } => { let buffer = value\n    match gpuFilter(buffer, fn(x) => x % 2 == 0) {\n        Success { value } => match fromGpu(value) {\n            Success { value } => forEachList(value, print)\n            Failure { error } => print(error)\n        }\n        Failure { error } => print(error)\n    }\n    }\n    Failure { error } => print(error)\n}",
+        "fn main() = {\n    handle GpuBackend { fail fault => print(\"${fault.operation}: ${fault.message}\") }\n    match toGpu([1, 2, 3, 4]) {\n        Success { value } => { let buffer = value\n        match gpuFilter(buffer, fn(x) => x % 2 == 0) {\n            Success { value } => match fromGpu(value) {\n                Success { value } => forEachList(value, print)\n                Failure { error } => print(error)\n            }\n            Failure { error } => print(error.kind)\n        }\n        }\n        Failure { error } => print(error)\n    }\n}",
     ),
     builtin_doc!(
         "gpuMatMul",

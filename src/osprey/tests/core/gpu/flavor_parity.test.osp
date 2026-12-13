@@ -38,4 +38,4 @@ fn denseFloatCombinatorsCase() = {
                     gpuSatisfies(fromGpu(zipped), fn(listed) => join(mapList(listed, toString), ",") == "1.0,2.0,3.0")
                 ])))))
 }
-test("float32 reductions scans filters and zip keep their width", denseFloatCombinatorsCase)
+testGpu("float32 reductions scans filters and zip keep their width", denseFloatCombinatorsCase)

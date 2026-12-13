@@ -8,8 +8,12 @@ loud x =
     x
 
 main () =
+    handle GpuBackend
+        fail _ => 0
     handle Log
         write m => print m
     match toGpu [1, 2]
-        Success value => gpuMap (value, loud)
-        Failure message => Failure(error = message)
+        Success value =>
+            _ = gpuMap (value, loud)
+            0
+        Failure _ => 0

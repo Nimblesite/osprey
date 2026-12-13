@@ -16,6 +16,7 @@
 //! selected and aborts when a device is ([GPU-BACKEND-DEVICE]).
 //! Foreign calls are rejected during code generation before a launch is emitted.
 
+mod branches;
 mod dialect;
 mod emit;
 mod entries;

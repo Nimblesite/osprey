@@ -5,13 +5,14 @@
 fn plus(a, b) = a + b
 
 fn main() = {
+    handle GpuBackend { fail f => print(f.message) }
     let ints = try match toGpu([1, 2, 3]) {
-        Success { value } => gpuFold(value, 0, plus)
-        Failure { error: message } => Failure { error: message }
+        Success { value } => toString(gpuFold(value, 0, plus))
+        Failure { error: message } => message
     }
     let floats = try match toGpu([1.5, 2.5]) {
-        Success { value } => gpuFold(value, 0.0, plus)
-        Failure { error: message } => Failure { error: message }
+        Success { value } => toString(gpuFold(value, 0.0, plus))
+        Failure { error: message } => message
     }
     print("${ints} ${floats}")
 }

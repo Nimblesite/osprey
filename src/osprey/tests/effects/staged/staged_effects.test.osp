@@ -114,7 +114,7 @@ fn stagedKernelCase() = {
             size => 3
         }
         match toGpu([1, 2, 3, 4]) {
-            Success { value } => gpuMap(value, tiled)
+            Success { value } => mapError(gpuMap(value, tiled), fn(e) => toString(e))
             Failure { error: message } => Failure { error: message }
         }
     }
@@ -159,6 +159,6 @@ fn signalIdentityCase() = {
 
 testTrying("static handlers are discharged before the program runs", staticDischargeCase)
 testTrying("one function serves the static and dynamic stages", sharedAcrossStagesCase)
-testTrying("a GPU kernel may perform a static effect", stagedKernelCase)
+testGpu("a GPU kernel may perform a static effect", stagedKernelCase)
 testTrying("a kernel region supplies its own device dialects", kernelRegionCase)
 testTrying("two signal instantiations are two dependencies", signalIdentityCase)

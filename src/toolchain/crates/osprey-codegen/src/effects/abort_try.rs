@@ -135,7 +135,7 @@ fn finish_try_unwind(
     Ok((err, from_err))
 }
 
-fn build_arith_failure(
+pub(crate) fn build_arith_failure(
     cg: &mut Codegen,
     ctx_p: &str,
     inner: LType,
@@ -228,7 +228,7 @@ pub(crate) fn forward_outer_abort(
     Ok(())
 }
 
-pub(super) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
+pub(crate) fn branch_to_outer_abort(cg: &mut Codegen, ctx_p: &str) {
     if matches!(
         cg.abort.abi,
         super::arith_tag::FnAbortAbi::ArithTag | super::arith_tag::FnAbortAbi::SwiftError
