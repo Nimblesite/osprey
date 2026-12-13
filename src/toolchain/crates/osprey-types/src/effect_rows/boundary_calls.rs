@@ -58,8 +58,12 @@ pub(in crate::effect_rows) fn walk_boundary_children(
         visit(left);
         Analyzer::piped(left, right, |callee, arguments, named| {
             visit(callee);
-            arguments.iter().skip(1).for_each(&mut visit);
-            named.iter().for_each(|argument| visit(&argument.value));
+            for argument in arguments.iter().skip(1) {
+                visit(argument);
+            }
+            for argument in named {
+                visit(&argument.value);
+            }
         });
     } else {
         walk_children(expression, visit);
@@ -68,7 +72,7 @@ pub(in crate::effect_rows) fn walk_boundary_children(
 
 #[cfg(test)]
 #[test]
-fn pipe_keeps_the_original_receiver_and_visits_one_invocation() {
+fn pipe_keeps_the_original_receiver_and_visits_one_invocation() -> Result<(), &'static str> {
     let expression = Expr::Pipe {
         left: Box::new(Expr::Integer(1)),
         right: Box::new(Expr::Call {
@@ -81,21 +85,28 @@ fn pipe_keeps_the_original_receiver_and_visits_one_invocation() {
         }),
     };
     let Expr::Pipe { left, right } = &expression else {
-        unreachable!();
+        return Err("fixture must be a pipe");
     };
-    let (callee, arguments, named) = call_parts(&expression).expect("a pipe is a call");
+    let (callee, arguments, named) = call_parts(&expression).ok_or("a pipe is a call")?;
     assert!(std::ptr::eq(
-        arguments.first().expect("receiver"),
+        arguments.first().ok_or("receiver")?,
         left.as_ref()
     ));
     assert_eq!(arguments.get(1), Some(&Expr::Integer(2)));
-    assert_eq!(named[0].value, Expr::Integer(3));
+    assert_eq!(
+        named.first().map(|argument| &argument.value),
+        Some(&Expr::Integer(3))
+    );
     let mut sites = Vec::new();
     walk_boundary_children(&expression, |expression| {
-        sites.push(std::ptr::from_ref(expression))
+        sites.push(std::ptr::from_ref(expression));
     });
     assert_eq!(sites.len(), 4);
-    assert_eq!(sites[0], std::ptr::from_ref(left.as_ref()));
-    assert_eq!(sites[1], std::ptr::from_ref(callee));
+    assert_eq!(
+        sites.first().copied(),
+        Some(std::ptr::from_ref(left.as_ref()))
+    );
+    assert_eq!(sites.get(1).copied(), Some(std::ptr::from_ref(callee)));
     assert!(!sites.contains(&std::ptr::from_ref(right.as_ref())));
+    Ok(())
 }
