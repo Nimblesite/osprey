@@ -39,9 +39,6 @@ EXCLUDED = [
     "/osprey-types/src/prelude/arith_fault.osp",
     "/src/toolchain/benchmarks/proof/error-model/",
 ]
-# CIRCUIT BREAKER (#561): these build from a split repository's sources, which CI no longer lays
-# until those repositories build with the new error model. Delete this list when #561 closes.
-DOWNSTREAM = ["/vscode-extension/test/fixtures/tally/"]
 # The Flutter port is outside this gate until it is finished (issue #504).
 FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",
                 "/packages/url_launcher_platform_interface/", "/packages/window_size/", "/packages/collection/",
@@ -176,7 +173,7 @@ def under_any(directories, path):
 
 
 def excluded(path):
-    return foldList(listConcat(listConcat(EXCLUDED, FLUTTER_PORT), DOWNSTREAM), False, lambda found, part: found or contains("/" + path, part))
+    return foldList(listConcat(EXCLUDED, FLUTTER_PORT), False, lambda found, part: found or contains("/" + path, part))
 
 
 def marked(t):
