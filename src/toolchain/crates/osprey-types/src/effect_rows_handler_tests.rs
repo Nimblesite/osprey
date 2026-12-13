@@ -283,7 +283,8 @@ fn mutually_recursive_fold_accumulators_reach_a_fixed_point() {
 
 #[test]
 fn forwarded_c_callback_registrars_reject_div_through_blocks_lambdas_paths_and_named_args() {
-    let head = "extern fn reg(cb: fn() -> int) -> int\nfn spin() -> int = spin()\nfn okCb() -> int = 1\n";
+    let head =
+        "extern fn reg(cb: fn() -> int) -> int\nfn spin() -> int = spin()\nfn okCb() -> int = 1\n";
     let rejected = [
         "fn relay(r, cb) = { let f = r\n let _ = 0\n f(cb) }\nlet _ = relay(reg, spin)",
         "fn viaNamed(r) = { let f = r\n f(cb: spin) }\nlet _ = viaNamed(reg)",
