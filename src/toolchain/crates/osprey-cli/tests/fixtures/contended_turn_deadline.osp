@@ -2,7 +2,7 @@
 effect Step { run: fn(int) -> int }
 effect Hold { run: fn(int) -> int }
 
-fn checkedStep(value: int) -> int = {
+fn checkedStep(value) = {
     mut total = 0
     handle Step {
         run v => {
@@ -13,7 +13,7 @@ fn checkedStep(value: int) -> int = {
     perform Step.run(value) + 1
 }
 
-fn totalStep(value: int) -> int = {
+fn totalStep(value) = {
     mut total = 0
     handle Step {
         run v => {
