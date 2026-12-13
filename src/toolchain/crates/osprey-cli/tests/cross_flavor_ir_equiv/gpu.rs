@@ -164,11 +164,13 @@ fn extracted_kernel_debug_scopes_keep_uniforms_and_source_parameters() -> Result
             r"fn run() = {
     let n = 2
     match toGpu([40]) {
-        Success { value } => { let _ = gpuMap(value, fn(x) => {
+        Success { value } => match gpuMap(value, fn(x) => {
             let sum = wrapAdd(x, n)
             sum
-        })
-            0 }
+        }) {
+            Success { value: _ } => 0
+            Error { message: _ } => 0
+        }
         Error { message: _ } => 0
     }
 }
@@ -185,11 +187,11 @@ fn main() = {
             r"run () =
     n = 2
     match toGpu [40]
-        Success xs =>
-            _ = gpuMap xs (\x =>
+        Success xs => match gpuMap xs (\x =>
                 sum = wrapAdd x n
                 sum)
-            0
+            Success _ => 0
+            Error _ => 0
         Error _ => 0
 main () =
     handle GpuBackend
@@ -264,8 +266,10 @@ fn with_uploads(source: &str, flavor: Flavor, inputs: &[(&str, &str)]) -> String
         return source.to_owned();
     }
     let leaf = match flavor {
-        Flavor::Default => format!("let _ = {source}\n0"),
-        Flavor::Ml => format!("_ = {source}\n0"),
+        Flavor::Default => format!(
+            "match {source} {{\n    Success {{ value: _ }} => 0\n    Error {{ message: _ }} => 0\n}}"
+        ),
+        Flavor::Ml => format!("match {source}\n    Success _ => 0\n    Error _ => 0"),
         Flavor::Python | Flavor::TypeScript | Flavor::Dart => source.to_owned(),
     };
     inputs.iter().rev().fold(leaf, |body, (name, values)| match flavor {
