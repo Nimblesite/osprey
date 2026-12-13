@@ -406,9 +406,20 @@ fn lower_arith_try(
     abort_try::gen_abort_try(cg, body, cleanup, position, site_ops)
 }
 
-/// Emit a top-level handler function for one arm: a hidden leading `i8* %__env`
-/// it reloads its captures from, then the operation's own parameters; its body
-/// is the arm body coerced to the operation's result.
+fn has_mutable_captures(caps: &[ArmCap]) -> bool {
+    caps.iter()
+        .any(|capture| matches!(capture, ArmCap::Cell { .. }))
+}
+
+fn turn_budget(cg: &mut Codegen) -> &'static str {
+    if !cg.abort_mod.has_timed_spawn {
+        return "null";
+    }
+    cg.add_extern("declare i64 @fiber_deadline_remaining_ms()");
+    "@fiber_deadline_remaining_ms"
+}
+
+/// Emit the arm with its captured environment followed by the operation's parameters.
 fn emit_handler_fn(
     cg: &mut Codegen,
     name: &str,
@@ -422,6 +433,11 @@ fn emit_handler_fn(
     cg.abort.set_param(!is_wasm(cg));
     cg.begin_nested_debug(name, arm.position);
     let mut params = vec![(LType::Ptr, String::from("__env"))];
+    if !is_wasm(cg) && has_mutable_captures(caps) {
+        let budget = turn_budget(cg);
+        cg.call_void("__osprey_handler_turn_enter", "i64 ()*", &[budget]);
+        emit_deadline_expired_check(cg);
+    }
     reload_env(cg, caps, env_ty);
     bind_arm_params(cg, arm, sig, resolved, &mut params)?;
     let body = crate::expr::gen_body(cg, &arm.body)?;

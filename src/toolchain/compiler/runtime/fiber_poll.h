@@ -33,6 +33,8 @@ static int64_t deadline_remaining(void) {
 
 int64_t fiber_deadline_reached(void) { return fiber_is_expired(thread_fiber) ? 1 : 0; }
 
+int64_t fiber_deadline_remaining_ms(void) { return deadline_remaining(); }
+
 int64_t fiber_deadline_expired(void) { return fiber_deadline_expired_fast() ? 1 : 0; }
 
 #endif // OSPREY_FIBER_POLL_H

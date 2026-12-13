@@ -8,7 +8,7 @@ use super::abort_ctx::{
 use super::abort_try::{
     forward_outer_abort, prepare_cleanup, run_cleanup_guarding, run_with_finally_guard, Cleanup,
 };
-use super::captures::{build_env, capture_list};
+use super::captures::{build_env, capture_list, ValueEnv};
 use super::control::{coerce_to_answer, AnswerShape};
 use super::local_try::attach_answer_type;
 use super::scope::{push_handler, Target};
@@ -187,7 +187,7 @@ fn push_value_siblings(
     target: &Target,
     key: &str,
     value_arms: &[(&HandlerArm, OpSig, &OpType)],
-) -> Result<Option<(usize, String)>> {
+) -> Result<Option<(usize, ValueEnv)>> {
     if value_arms.is_empty() {
         return Ok(None);
     }
@@ -202,7 +202,11 @@ fn push_value_siblings(
         emit_handler_fn(cg, &fn_name, arm, sig, resolved, &caps, &env_ty)?;
         let op_id = cg.operation_id(key, &arm.operation)?.to_string();
         let fp = cg.emit_reg(format!("bitcast {} @{fn_name} to i8*", sig.fn_ptr_ty(cg)));
-        push_handler(cg, &target.instance, [&op_id, &fp, &env, &activation]);
+        push_handler(
+            cg,
+            &target.instance,
+            [&op_id, &fp, &env.pointer, &activation],
+        );
     }
     Ok(Some((value_arms.len(), env)))
 }
@@ -211,16 +215,14 @@ fn restore_handlers(
     cg: &mut Codegen,
     handlers_p: &str,
     prev_handlers: &str,
-    val_state: Option<&(usize, String)>,
+    val_state: Option<&(usize, ValueEnv)>,
 ) {
     cg.emit(format!("store i8* {prev_handlers}, i8** {handlers_p}"));
     if let Some((count, env)) = val_state {
         for _ in 0..*count {
             drop(cg.emit_reg("call i32 @__osprey_handler_pop()"));
         }
-        if env != "null" {
-            crate::arc::release_operand(cg, env);
-        }
+        env.release(cg);
     }
 }
 

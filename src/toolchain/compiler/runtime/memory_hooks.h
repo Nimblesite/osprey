@@ -172,6 +172,9 @@ void osp_mem_immortal(void *p);
 // lock-free fast path to a mutexed one; the tracing collector takes its heap lock from then on.
 // Idempotent and monotonic. [MEM-BACKENDS]
 void osp_mem_notify_multithreaded(void);
+#ifndef __wasm__
+int osp_mem_is_multithreaded(void);
+#endif
 
 // Runtime-internal blocks that hold managed pointers only the runtime can see
 // (handler stacks, operation mailboxes, fiber results, channel buffers). The collector scans them as roots until

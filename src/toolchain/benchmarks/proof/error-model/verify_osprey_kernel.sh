@@ -611,6 +611,9 @@ mutant_cases = (
         "then some (owner, depth + 1) else none",
         "then some (owner, depth + 1) else some (caller, 0)",
         "independent_waits", "an independent caller overwrites a held turn")]
+    + [((here / "LogicalTurn.lean").read_text(), "resume-drops-turn-owner",
+        "| some owner => some owner", "| some owner => none",
+        "resume_carries_driver_owner", "a resumed body loses the logical owner")]
     + [((here / "Draft7AdversarialProofs.lean").read_text(), "capability-drops-forwarding",
         "  marked candidate || (forwards candidate downstream && marked downstream)",
         "  marked candidate",

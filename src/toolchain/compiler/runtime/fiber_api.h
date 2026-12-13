@@ -24,6 +24,7 @@ void *fiber_spawn_env_owned(int64_t (*fn)(void *), void *env, int64_t result_man
 void *fiber_spawn_env_timed(int64_t (*fn)(void *), void *env, int64_t result_managed,
                             int64_t budget_ms, int64_t (*deadline_failure)(void));
 int64_t fiber_deadline_reached(void);
+int64_t fiber_deadline_remaining_ms(void);
 int64_t fiber_deadline_expired(void);
 uint8_t *osp_fiber_poll_armed_ptr(void);
 int64_t fiber_commit_result(void);

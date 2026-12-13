@@ -51,6 +51,7 @@ typedef struct OspreyCoro {
     bool in_flight;
     // The current suspension's payload, owned until a dispatcher takes it.
     OpMailbox *mail;
+    const void *resume_owner;
     int64_t resume_value;
     int64_t result;
     void *region_env;
@@ -66,6 +67,7 @@ typedef struct CoroStartArgs {
     int64_t (*body)(void *);
     void *body_env;
     HandlerSnapshot *snapshot;
+    const void *logical_owner;
 } CoroStartArgs;
 
 typedef struct {
@@ -140,6 +142,7 @@ void *__osprey_coro_new(void *env) {
     coro->abort = false;
     coro->in_flight = false;
     coro->mail = NULL;
+    coro->resume_owner = NULL;
     coro->resume_value = 0;
     coro->result = 0;
     coro->region_env = env;
@@ -178,6 +181,7 @@ static void *__osprey_coro_thread(void *raw) {
     OspreyCoro *coro = args->coro;
     int64_t result;
     g_coro_abort_ctx = coro->abort_ctx;
+    (void)osp_effect_turn_swap(args->logical_owner);
     // Abandonment exits from inside suspend, bypassing the normal body return.
     // Release its saved handler tails and startup state on both exit paths.
     pthread_cleanup_push(coro_thread_cleanup, args);
@@ -211,6 +215,7 @@ void __osprey_coro_start(void *raw, int64_t (*body)(void *), void *body_env,
     args->body = body;
     args->body_env = body_env;
     args->snapshot = snapshot;
+    args->logical_owner = osp_effect_turn_current();
 
     // The body thread allocates and releases on the shared value heap while the
     // host thread runs handler arms on it, so the memory backend must leave its
@@ -292,6 +297,8 @@ int64_t __osprey_coro_suspend(void *raw, int64_t op_id, const int64_t *args, con
         abandon_body();
     }
     int64_t resume_value = coro->resume_value;
+    if (coro->resume_owner != NULL) (void)osp_effect_turn_swap(coro->resume_owner);
+    coro->resume_owner = NULL;
     coro->in_flight = false;
     pthread_cond_broadcast(&coro->cond);
     pthread_mutex_unlock(&coro->lock);
@@ -312,8 +319,7 @@ void *__osprey_coro_take_args(void *raw) {
     coro->mail = NULL;
     pthread_mutex_unlock(&coro->lock);
     if (mail != NULL) {
-        mail->held_next = held_mail;
-        held_mail = mail;
+        hold_mailbox(mail);
     }
     return mail;
 }
@@ -341,6 +347,11 @@ int64_t __osprey_coro_mail_arg(void *raw, int64_t index) {
         osp_invariant_stop();
     }
     return mail->words[index];
+}
+
+int __osprey_coro_mail_turn_enter(void *raw, OspTurnBudget remaining) {
+    OpMailbox *mail = raw;
+    return osp_effect_turn_enter(&mail->turn, remaining);
 }
 
 // Retire a mailbox a dispatcher took, dropping it from this thread's holdings.
@@ -375,6 +386,8 @@ int64_t __osprey_coro_resume(void *raw, int64_t value) {
                 "(multi-shot resume is not supported)\n");
         osp_invariant_stop();
     }
+    // The driver waits here while the body runs under the same logical turn.
+    coro->resume_owner = osp_effect_turn_current();
     coro->resume_value = value;
     coro->suspended = false;
     pthread_cond_broadcast(&coro->cond);

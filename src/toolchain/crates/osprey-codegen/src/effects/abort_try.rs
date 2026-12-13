@@ -5,7 +5,7 @@ use super::abort_ctx::{
     abort_exit_label, abort_target_address, alloc_activation_id, ctx_struct_ptr, field_ptr,
     AbortRegion,
 };
-use super::captures::{build_env, capture_list};
+use super::captures::{build_env, capture_list, ValueEnv};
 use super::local_try::{attach_answer_type, resolved_inner};
 use super::scope::{push_handler, Target};
 use super::{checked_arm_op, declare_stack, emit_handler_fn, op_sig_for, return_clause};
@@ -398,7 +398,11 @@ pub(super) fn gen_value_handler_guarded(
         emit_handler_fn(cg, &fn_name, arm, &sig, resolved, &caps, &env_ty)?;
         let op_id = cg.operation_id(&key, &arm.operation)?.to_string();
         let fp = cg.emit_reg(format!("bitcast {} @{fn_name} to i8*", sig.fn_ptr_ty(cg)));
-        push_handler(cg, &target.instance, [&op_id, &fp, &env, &activation]);
+        push_handler(
+            cg,
+            &target.instance,
+            [&op_id, &fp, &env.pointer, &activation],
+        );
     }
 
     let unwind_lbl = cg.fresh_label();
@@ -441,11 +445,9 @@ pub(super) fn gen_value_handler_guarded(
     Ok(out)
 }
 
-fn pop_value_env(cg: &mut Codegen, count: usize, env: &str) {
+fn pop_value_env(cg: &mut Codegen, count: usize, env: &ValueEnv) {
     for _ in 0..count {
         drop(cg.emit_reg("call i32 @__osprey_handler_pop()"));
     }
-    if env != "null" {
-        crate::arc::release_operand(cg, env);
-    }
+    env.release(cg);
 }

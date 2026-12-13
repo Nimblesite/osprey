@@ -13,6 +13,10 @@ typedef struct OpMailbox {
     uint8_t *kinds;
     int64_t count;
     struct OpMailbox *held_next; // the next older mailbox this thread holds
+    const void *logical_owner;
+    const void *previous_owner;
+    OspEffectTurn turn;
+    bool borrowed;
 } OpMailbox;
 
 // The mailboxes this thread's dispatchers have taken and not yet retired,
@@ -40,6 +44,10 @@ static OpMailbox *mailbox_new(int64_t op_id, const int64_t *args, const uint8_t 
     mail->words = NULL;
     mail->kinds = NULL;
     mail->held_next = NULL;
+    mail->logical_owner = osp_effect_turn_current();
+    mail->previous_owner = NULL;
+    mail->turn = (OspEffectTurn){0};
+    mail->borrowed = false;
     if (mail->count == 0) {
         return mail;
     }
@@ -71,9 +79,22 @@ static void release_operands(const int64_t *words, const uint8_t *kinds, int64_t
     }
 }
 
+static void hold_mailbox(OpMailbox *mail) {
+    mail->held_next = held_mail;
+    held_mail = mail;
+    if (mail->logical_owner != NULL) {
+        mail->previous_owner = osp_effect_turn_swap(mail->logical_owner);
+        mail->borrowed = true;
+    }
+}
+
 static void mailbox_free(OpMailbox *mail) {
     if (mail == NULL) {
         return;
+    }
+    if (mail->turn.owner != NULL) osp_effect_turn_leave(&mail->turn);
+    if (mail->borrowed) {
+        (void)osp_effect_turn_swap(mail->previous_owner);
     }
     release_operands(mail->words, mail->kinds, mail->count);
     free(mail->words);

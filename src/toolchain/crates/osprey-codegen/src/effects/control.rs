@@ -155,7 +155,7 @@ pub(super) fn gen_resuming_handler(
             arm_fn,
         });
     }
-    emit_drive_fn(cg, &drive_fn, &drive_arms, return_fn.as_deref())?;
+    emit_drive_fn(cg, &drive_fn, &drive_arms, return_fn.as_deref(), &caps)?;
 
     let coro = cg.call("i8*", "__osprey_coro_new", "i8*", &[&env]);
     if !super::abort_ctx::is_wasm(cg) {

@@ -19,6 +19,21 @@
 // pointer.
 typedef struct HandlerSnapshot HandlerSnapshot;
 
+#ifndef __wasm__
+typedef struct {
+    const void *owner;
+    const void *previous;
+} OspEffectTurn;
+typedef int64_t (*OspTurnBudget)(void);
+
+const void *osp_effect_turn_current(void);
+const void *osp_effect_turn_swap(const void *owner);
+int osp_effect_turn_enter(OspEffectTurn *turn, OspTurnBudget remaining);
+void osp_effect_turn_leave(OspEffectTurn *turn);
+void __osprey_handler_turn_enter(OspTurnBudget remaining);
+int __osprey_coro_mail_turn_enter(void *mail, OspTurnBudget remaining);
+#endif
+
 size_t __osprey_handler_try_snapshot(HandlerSnapshot **out);
 HandlerSnapshot *__osprey_handler_snapshot(void);
 void __osprey_handler_snapshot_free(HandlerSnapshot *snap);

@@ -495,6 +495,7 @@ int main(void) {
   // mailbox-ownership assertions vacuously true. [GC-ARC-PERCEUS]
   (void)setenv("OSPREY_ARC_DEBUG", "1", 1);
   osp_mem_boot();
+  t_mail_free_unlinks_an_older_mailbox();
   t_stack_shadowing();
   t_handler_scope();
   t_finally_mask_and_instances();
@@ -512,7 +513,6 @@ int main(void) {
   t_coro_free_while_suspended();
   t_coro_null_safety();
   t_region_guard_frees_its_continuation_and_env();
-  t_mail_free_unlinks_an_older_mailbox();
   t_abandoned_body_retires_held_mailboxes();
   t_abandon_body_preserves_and_forwards_aborts();
   t_multishot_resume_exits();

@@ -24,6 +24,7 @@
 #include "memory_hooks.h"
 #include "memory_refused.h"
 #include "effects_scanned.h"
+#include "effects_turn.h"
 
 // The handler stack grows on demand ([MULTI-HANDLE-MANY]: every resume of a
 // many continuation reinstalls its handlers, so depth follows the program's
@@ -69,6 +70,9 @@ struct HandlerScope {
     HandlerStack *owner;
     int base;
     int count;
+#ifndef __wasm__
+    OspEffectTurn turn;
+#endif
     HandlerEntry entries[];
 };
 
@@ -308,6 +312,9 @@ static HandlerScope *save_scope_tail(int base) {
     scope->owner = g_handler_stack;
     scope->base = base;
     scope->count = count;
+#ifndef __wasm__
+    scope->turn = (OspEffectTurn){0};
+#endif
     unlink_range(g_handler_stack, base, g_handler_stack->top + 1);
     memcpy(scope->entries, &g_handler_stack->stack[base], bytes);
     g_handler_stack->suspended = scope;
@@ -329,6 +336,19 @@ HandlerScope *__osprey_handler_suspend_scope(int operation_id) {
     return __osprey_handler_suspend_scope_in(operation_id, DEFAULT_INSTANCE);
 }
 
+#ifndef __wasm__
+void __osprey_handler_turn_enter(OspTurnBudget remaining) {
+    (void)osp_effect_turn_enter(&g_handler_stack->suspended->turn, remaining);
+}
+#endif
+
+static void scope_free(HandlerScope *scope) {
+#ifndef __wasm__
+    osp_effect_turn_leave(&scope->turn);
+#endif
+    free(scope);
+}
+
 void __osprey_handler_restore_scope(HandlerScope *scope) {
     ensure_handler_stack_initialized();
     if (scope == NULL || scope != g_handler_stack->suspended ||
@@ -345,7 +365,7 @@ void __osprey_handler_restore_scope(HandlerScope *scope) {
     g_handler_stack->top += scope->count;
     link_range(g_handler_stack, scope->base, g_handler_stack->top + 1);
     g_handler_stack->suspended = scope->previous;
-    free(scope);
+    scope_free(scope);
 }
 
 // Current activation boundary for scoped handler installation.
@@ -464,7 +484,7 @@ void __osprey_handler_stack_cleanup(void) {
         while (g_handler_stack->suspended != NULL) {
             HandlerScope *scope = g_handler_stack->suspended;
             g_handler_stack->suspended = scope->previous;
-            free(scope);
+            scope_free(scope);
         }
         HandlerSnapshot *inherited = g_handler_stack->inherited;
         free(g_handler_stack->stack);

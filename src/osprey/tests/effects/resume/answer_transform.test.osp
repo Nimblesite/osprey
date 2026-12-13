@@ -35,6 +35,67 @@ fn twoValues() = wrapAdd(perform ValueAsk.value(), wrapMul(perform ValueAsk.valu
 
 let prefix = "done="
 
+fn sharedTurnThroughControl(resuming) = {
+    mut total = 0
+    handle ValueAsk {
+        value => total
+    }
+    let answer = {
+        handle ControlAsk {
+            value => {
+                let observed = perform ValueAsk.value()
+                match resuming {
+                    true => resume(wrapAdd(observed, 1))
+                    false => wrapAdd(observed, 6)
+                }
+            }
+        }
+        handle ValueAsk {
+            value => {
+                total = wrapAdd(total, 2)
+                perform ControlAsk.value()
+            }
+        }
+        perform ValueAsk.value()
+    }
+    [answer, perform ValueAsk.value()]
+}
+
+fn checkSharedControlTurns() = {
+    mut total = 0
+    let install = fn(tag) => {
+        handle ControlAsk {
+            value => {
+                let beforeTurn = total
+                let _ = yield 0
+                total = wrapAdd(beforeTurn, tag)
+                resume(tag)
+            }
+        }
+        perform ControlAsk.value()
+    }
+    let left = spawn install(2)
+    let right = spawn install(3)
+    checkAll("separate control activations serialize their shared capture", [
+        await(left) == 2, await(right) == 3, total == 5
+    ])
+}
+
+fn aResumedBodyKeepsTheTurn() = {
+    mut total = 0
+    handle ValueAsk {
+        value => total
+    }
+    handle ControlAsk {
+        value => {
+            total = wrapAdd(total, 2)
+            resume(1)
+        }
+    }
+    let first = perform ControlAsk.value()
+    [first, perform ValueAsk.value()]
+}
+
 /// A value handler whose return clause turns the int body into text.
 let replace = handler ValueAsk {
     value => 41
@@ -213,6 +274,13 @@ fn controlAnswerCase() = {
         denialAnswer(false, Refused) == "Refused",
         denialAnswer(false, Missing) == "Missing"
     ])
+    checkAll("the captured turn follows control and releases on both exits", [
+        structuralEquals(sharedTurnThroughControl(true), [3, 2]),
+        structuralEquals(sharedTurnThroughControl(false), [8, 2]),
+        structuralEquals(sharedTurnThroughControl(true), [3, 2]),
+        structuralEquals(aResumedBodyKeepsTheTurn(), [1, 2])
+    ])
+    checkSharedControlTurns()
     nestedResumeChecks()
 }
 

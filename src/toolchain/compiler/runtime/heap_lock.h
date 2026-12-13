@@ -43,4 +43,8 @@ static inline void heap_lock(void) {}
 static inline void heap_unlock(void) {}
 #endif
 
+#ifndef __wasm__
+int osp_mem_is_multithreaded(void) { return heap_is_mt(); }
+#endif
+
 #endif

@@ -202,14 +202,36 @@ pub(super) fn caps_from_names(cg: &Codegen, mut names: BTreeSet<String>) -> Vec<
         .collect()
 }
 
+pub(super) struct ValueEnv {
+    pub(super) pointer: String,
+    unwind_slot: Option<String>,
+}
+
+impl ValueEnv {
+    pub(super) fn release(&self, cg: &mut Codegen) {
+        if let Some(slot) = &self.unwind_slot {
+            cg.emit(format!("store i8* null, i8** {slot}"));
+        }
+        if self.pointer != "null" {
+            crate::arc::release_operand(cg, &self.pointer);
+        }
+    }
+}
+
 /// Allocate the region's environment cell and store each capture into it,
 /// returning its `i8*` handle and the struct type. A capture-free region uses a
 /// `null` env (the arms ignore it). A `lending` env holds its captures without
 /// owning them: they outlive the region, which releases the env at its end
 /// [MEM-OWNERSHIP-STATIC-CLOSURES].
-pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (String, String) {
+pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (ValueEnv, String) {
     if caps.is_empty() {
-        return ("null".to_string(), String::new());
+        return (
+            ValueEnv {
+                pointer: "null".into(),
+                unwind_slot: None,
+            },
+            String::new(),
+        );
     }
     let env_ty = format!(
         "{{ {} }}",
@@ -239,8 +261,20 @@ pub(super) fn build_env(cg: &mut Codegen, caps: &[ArmCap], lending: bool) -> (St
         }
         cg.emit(format!("store {slot_ty} {operand}, {slot_ty}* {p}"));
     }
-    let env = cg.emit_reg(format!("bitcast {env_ty}* {cell} to i8*"));
-    (env, env_ty)
+    let pointer = cg.emit_reg(format!("bitcast {env_ty}* {cell} to i8*"));
+    let unwind_slot =
+        (!crate::arc::is_gc_mode() && crate::arc::program_has_control(cg)).then(|| {
+            let slot = cg.hoist_arc_slot();
+            cg.emit(format!("store i8* {pointer}, i8** {slot}"));
+            slot
+        });
+    (
+        ValueEnv {
+            pointer,
+            unwind_slot,
+        },
+        env_ty,
+    )
 }
 
 /// The operand stored into the env slot for a capture: a cell's `i8*` pointer

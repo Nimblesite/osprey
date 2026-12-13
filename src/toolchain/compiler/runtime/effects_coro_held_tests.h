@@ -25,17 +25,30 @@ static void t_region_guard_frees_its_continuation_and_env(void) {
 
 // Retiring a mailbox that is not this thread's newest unlinks it from the
 // middle of the holdings; the newer one is still held and retires after it.
+static int64_t expired_turn_budget(void) { return 0; }
+
 static void t_mail_free_unlinks_an_older_mailbox(void) {
+  CHECK(__osprey_handler_push_scoped(OP_STATE_GET, (void *)fn_a, NULL, 0) == 0);
+  HandlerScope *scope = __osprey_handler_suspend_scope(OP_STATE_GET);
+  CHECK(!osp_mem_is_multithreaded());
+  __osprey_handler_turn_enter(NULL);
+  const void *owner = osp_effect_turn_current();
   CoroEnv first = started_one_perform();
+  CHECK(osp_mem_is_multithreaded());
   CoroEnv second = started_one_perform();
   void *older = take_mail(first.coro, OP_FIRST);
   void *newer = take_mail(second.coro, OP_FIRST);
+  CHECK(owner != NULL && osp_effect_turn_current() == owner);
+  CHECK(__osprey_coro_mail_turn_enter(newer, expired_turn_budget) == 0);
+  CHECK(__osprey_coro_mail_turn_enter(newer, NULL) == 1);
   __osprey_coro_mail_free(older);
   __osprey_coro_mail_free(newer);
   CHECK(__osprey_coro_resume(first.coro, 0) == 99);
   CHECK(__osprey_coro_resume(second.coro, 0) == 99);
   __osprey_coro_free(first.coro);
   __osprey_coro_free(second.coro);
+  __osprey_handler_restore_scope(scope);
+  CHECK(osp_effect_turn_current() == NULL && __osprey_handler_pop() == 0);
 }
 
 static CoroEnv g_inner;

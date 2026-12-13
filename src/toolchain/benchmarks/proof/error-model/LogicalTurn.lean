@@ -43,4 +43,18 @@ theorem last_leave_admits_waiter (caller waiter : Nat) :
   rw [leave, if_pos (Eq.refl caller)]
   rfl
 
+def handoff (current incoming : Option Nat) : Option Nat :=
+  match incoming with
+  | some owner => some owner
+  | none => current
+
+theorem resume_carries_driver_owner (current : Option Nat) (owner depth : Nat) :
+    (handoff current (some owner)).map (fun caller => acquire caller (some (owner, depth))) =
+      some (some (owner, depth + 1)) := by
+  change some (acquire owner (some (owner, depth))) = _
+  rw [acquire, if_pos (Eq.refl owner)]
+
+theorem unowned_resume_preserves_body_owner (owner : Nat) :
+    handoff (some owner) none = some owner := rfl
+
 end LogicalTurn
