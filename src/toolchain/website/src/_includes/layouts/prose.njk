@@ -20,22 +20,20 @@ layout: layouts/base.njk
 {% endfor %}
     </nav>
 {% endmacro %}
-<div class="prose-layout{% if wide %} prose-wide-layout{% elif listsDocs %} prose-docs{% endif %}">
+<div class="prose-layout{% if listsDocs %} prose-docs{% endif %}{% if wide %} prose-wide-layout{% endif %}">
   <aside class="toc-aside">
 {% if listsDocs %}
-{% if not wide %}{{ documentationNavigation() }}{% endif %}
+{{ documentationNavigation() }}
     <details class="docs-nav-mobile" name="prose-menu">
       <summary aria-label="Browse documentation">{{ 'book-open' | navIcon | safe }}Docs</summary>
 {{ documentationNavigation(true) }}
     </details>
 {% endif %}
-{% if not wide %}
     <details class="prose-outline" name="prose-menu" hidden>
       <summary>{{ 'list' | navIcon | safe }}On this page</summary>
       <p class="prose-outline-title">{{ 'list' | navIcon | safe }}On this page</p>
       <nav class="docs-nav docs-nav-mobile-list" aria-label="On this page"></nav>
     </details>
-{% endif %}
   </aside>
   <article class="prose"{% if modified %} data-date-modified="{{ modified | isoDate }}"{% endif %}>
 {% if image %}
@@ -64,6 +62,4 @@ layout: layouts/base.njk
 {{ content | safe }}
   </article>
 </div>
-{% if not wide %}
 <script src="/js/toc.js" defer></script>
-{% endif %}

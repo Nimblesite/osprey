@@ -75,8 +75,22 @@
   .docs-nav .docs-nav-list { margin: 0 0 var(--space-2) 17px; }
   .docs-nav a { min-height: 48px; font-size: 0.9375rem; }
 }
-.prose-wide-layout { max-width: 1800px; grid-template-columns: minmax(0, 1fr); }
+.prose-wide-layout { max-width: 1800px; }
 .prose-wide-layout .prose { max-width: none; }
+@media (min-width: 1025px) {
+  /* Mirror the sidebar for centered prose. Only comparison tables extend into that space. */
+  .prose-wide-layout {
+    --tree: clamp(210px, 16vw, var(--sidebar-width));
+    --gutter: calc(var(--tree) + var(--space-6));
+    grid-template-columns: var(--tree) minmax(0, 1fr);
+    gap: var(--space-6); padding-inline: clamp(1rem, 4vw - 32px, var(--pad-x));
+  }
+  .prose-wide-layout .prose { padding-right: var(--gutter); }
+  .prose-wide-layout .comparison-table { margin-right: calc(-1 * var(--gutter)); }
+  .prose-wide-layout .comparison-table table { display: table; font-size: clamp(0.75rem, 0.88vw, 0.95rem); }
+  .prose-wide-layout .comparison-table :is(th, td) { padding-inline: clamp(2px, 1.5vw - 16px, 10px); }
+  .prose-wide-layout .comparison-table thead th { white-space: normal; letter-spacing: normal; font-size: clamp(0.69rem, 0.92vw, var(--fs-label)); }
+}
 .prose-image-views {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
@@ -84,11 +98,6 @@
 }
 .prose-image-views img { display: block; width: 100%; height: auto; }
 .prose-wide-layout .prose > :not(.comparison-table) { max-width: var(--content-width); margin-inline: auto; }
-@media (min-width: 1200px) {
-  .prose-wide-layout .comparison-table table { display: table; font-size: clamp(0.8rem, 0.8vw, 0.95rem); }
-  .prose-wide-layout .comparison-table :is(th, td) { padding-inline: clamp(0.35rem, 0.6vw, 1rem); }
-  .prose-wide-layout .comparison-table thead th { white-space: normal; }
-}
 
 .prose > :first-child { margin-top: 0; }
 .prose :is(h1, h2, h3) { font-weight: 600; letter-spacing: -0.025em; }

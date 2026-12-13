@@ -152,11 +152,16 @@ async function expectNavigationFits(links) {
   expect(overflowing, "navigation text must fit inside each link's target").toEqual([]);
 }
 
-for (const width of [1280, 1440, 1920]) {
-  test(`benchmark columns fit desktop landscape at ${width}px`, async ({ page }) => {
+for (const width of [1200, 1280, 1440, 1680, 1920]) {
+  test(`benchmark columns fit beside the documentation sidebar at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto("/benchmarks/");
     await page.evaluate(() => document.fonts.ready);
+    const sidebar = page.locator(".docs-nav-desktop");
+    const current = sidebar.getByRole("link", { name: "Benchmarks", exact: true });
+    await expect(current).toHaveAttribute("aria-current", "page");
+    await expect(current).toBeInViewport({ ratio: 1 });
+    const rail = await sidebar.boundingBox();
     const prose = page.locator(".prose > :is(h1, h2, h3, p, ul, ol, pre)");
     const centers = await prose.evaluateAll(proseOffsets);
     expect(Math.max(...centers), "benchmark prose must be centered in the viewport").toBeLessThanOrEqual(2);
@@ -180,6 +185,9 @@ for (const width of [1280, 1440, 1920]) {
       expect(Math.abs(left - right), "compact tables are centred").toBeLessThanOrEqual(2);
     }
     const cpu = tables.nth(1);
+    await cpu.scrollIntoViewIfNeeded();
+    await expect(current).toBeInViewport({ ratio: 1 });
+    expect((await cpu.boundingBox()).x).toBeGreaterThan(rail.x + rail.width);
     expect(await cpu.evaluate((table) => table.clientWidth / table.closest("article").clientWidth)).toBeGreaterThan(0.95);
     await expect(cpu.locator("td.col-osprey .sd").first()).toHaveText(/^±\d/);
     await expect(cpu.locator("td.col-osprey").first()).toHaveAttribute("title", /mean .*median .*standard deviation .*measured \d{4}-\d{2}-\d{2}/);
@@ -191,13 +199,17 @@ for (const width of [1280, 1440, 1920]) {
     const recorded = JSON.parse(fs.readFileSync(path.resolve(__dirname, "../../benchmarks/results/results.json"), "utf8"));
     await expect(runs.locator("tbody tr")).toHaveCount(Object.keys(recorded.runs).length);
     await expect(runs).toContainText("Apple M4 Max");
-    const overflow = await tables.evaluateAll((elements) => elements.map((element) => Math.max(0, element.scrollWidth - element.clientWidth)));
+    const overflow = await tables.evaluateAll(elements => elements.map(table => Math.max(
+      0, table.scrollWidth - table.clientWidth, table.parentElement.scrollWidth - table.parentElement.clientWidth,
+    )));
     expect(overflow, "every benchmark column must fit without horizontal scrolling").toEqual([0, 0, 0, 0, 0]);
     for (const table of await tables.all()) {
       const bounds = await table.locator("th:last-child").boundingBox();
       expect(bounds.x).toBeGreaterThanOrEqual(0);
       expect(bounds.x + bounds.width).toBeLessThanOrEqual(width);
     }
+    await sidebar.getByRole("link", { name: "Releases", exact: true }).click();
+    await expect(page).toHaveURL(/\/docs\/releases\/$/);
   });
 }
 
