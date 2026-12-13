@@ -60,8 +60,6 @@ src/osprey/tests/regressions/db/database_effect.test.ospml link directive `// @l
 src/osprey/tests/regressions/effects/abort_vs_resume.test.osp a continuation for `Step.run` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/effects/abort_vs_resume.test.ospml a continuation for `Step.run` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/effects/arm_reperforms.test.osp a continuation for `Boom.raise` (a suspended continuation cannot cross or outlive a synchronous host call)
-src/osprey/tests/regressions/effects/fiber_effects.test.osp a continuation for `Gift.get` (a suspended continuation cannot cross or outlive a synchronous host call)
-src/osprey/tests/regressions/effects/fiber_effects.test.ospml a continuation for `Gift.get` (a suspended continuation cannot cross or outlive a synchronous host call)
 # The newly added generic handler-value regression declares control Fault.halt;
 # it retains full native GC/ARC coverage and has the same host-boundary limit.
 src/osprey/tests/regressions/effects/generic_handler_value.test.osp a continuation for `Fault.halt` (a suspended continuation cannot cross or outlive a synchronous host call)
@@ -72,8 +70,6 @@ src/osprey/tests/regressions/effects/http_state_levels.test.osp HTTP builtin `ht
 src/osprey/tests/regressions/effects/http_state_levels.test.ospml HTTP builtin `httpResponseBody`
 src/osprey/tests/regressions/effects/retry_until_valid.test.osp a continuation for `Prompt.ask` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/effects/retry_until_valid.test.ospml a continuation for `Prompt.ask` (a suspended continuation cannot cross or outlive a synchronous host call)
-src/osprey/tests/regressions/effects/staged_shared.test.osp a continuation for `Audit.note` (a suspended continuation cannot cross or outlive a synchronous host call)
-src/osprey/tests/regressions/effects/staged_shared.test.ospml a continuation for `Audit.note` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/fiber/cpu_profiling_demo.test.osp a continuation for `Tuning.baseline` (a suspended continuation cannot cross or outlive a synchronous host call)
 src/osprey/tests/regressions/http/chunked_hostile_server.test.osp HTTP builtin `httpResponseFree`
 src/osprey/tests/regressions/http/chunked_hostile_server.test.ospml HTTP builtin `httpResponseFree`
