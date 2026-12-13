@@ -56,7 +56,7 @@ A wrong flag, a missing value, a `gh` failure, unreadable JSON or a template fau
 - **[ISSUE-GRAPH-DATA-EDGES]** An edge joins two open issues. `sub_issue` runs from parent to child, `blocks` from the blocker to the blocked issue, and `reference` from an issue whose body mentions `#N` to issue `N`. Self-references and references to closed issues are dropped, and each `(source, target, kind)` appears once, sorted.
 - **[ISSUE-GRAPH-DATA-PRIORITY]** An issue's priority is its GitHub `Priority` issue-field option when one is set, else the first `--priority-labels` label it carries, else `normal`. The ladder lists the configured priorities in order, then `normal`.
 - **[ISSUE-GRAPH-DATA-GROUP]** `--group-prefix` wins over `--group-labels`; with neither, the group is the priority. Groups keep the order of the flag that defined them, with `other` last; a group no issue belongs to is left out. Labels match whatever their case, but a group or priority is named as GitHub spells its label: `area/CI` names the group `CI`.
-- **[ISSUE-GRAPH-DATA-EXCERPT]** The excerpt is the body's `TL;DR` section when it has one, else its first readable lines, with markdown decoration, images and fenced code removed, cut to 280 characters with an ellipsis.
+- **[ISSUE-GRAPH-DATA-EXCERPT]** The excerpt is the body's `TL;DR` section when it has one, else its first readable lines, with markdown decoration, images (markdown or HTML), other HTML lines and fenced code removed, cut to 280 characters with an ellipsis.
 - **[ISSUE-GRAPH-DATA-INBOUND]** `inbound` counts the edges that end at an issue.
 
 No AI reads or rewrites anything. Every value comes from GitHub's own fields.

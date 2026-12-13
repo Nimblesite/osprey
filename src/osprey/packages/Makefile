@@ -120,7 +120,7 @@ issue-graph: _runtime
 		--css $(abspath src/toolchain/website/issue-graph/osprey.css)
 
 ## issue-graph-test: Run @osprey/issue-graph's end-to-end suite under GC and ARC against its
-##                   golden, then its documentation examples. Expected result: "94 passed,
+##                   golden, then its documentation examples. Expected result: "96 passed,
 ##                   0 failed" and "doctests: 110 passed, 0 failed". Out of CI. [ISSUE-GRAPH-CI]
 .PHONY: issue-graph-test
 issue-graph-test: build

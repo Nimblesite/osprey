@@ -143,6 +143,8 @@ def excerpts():
         Check.equal("excerpt.fence", field_of(g, 5, lambda i: i.excerpt), ["Real summary."]),
         Check.equal("excerpt.cut", field_of(g, 6, lambda i: i.excerpt), [unwrap_or(repeat(ELLIPSIS_BODY, 277), "") + "…"]),
         Check.equal("excerpt.decoration", field_of(g, 7, lambda i: i.excerpt), ["code line Second line."]),
+        Check.equal("excerpt.author", field_of(g, 7, lambda i: f"{i.author.login} {i.author.avatar}"), ["grace https://avatars/grace"]),
+        Check.equal("excerpt.no.author", field_of(g, 1, lambda i: i.author.login), [""]),
         Check.equal("excerpt.assignee", field_of(g, 7, lambda i: mapList(i.assignees, lambda a: f"{a.login} {a.avatar}")), [["ada https://avatars/ada"]]),
         Check.equal("excerpt.dates", field_of(g, 7, lambda i: [i.created_at, i.updated_at]), [["2026-08-01T00:00:00Z", "2026-08-02T00:00:00Z"]])])
 

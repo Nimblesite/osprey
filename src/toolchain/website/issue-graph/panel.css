@@ -25,7 +25,10 @@
 .ig-panel-close:hover, .ig-panel-close:focus-visible { border-color: var(--primary-container); outline: none; }
 .ig-panel-body { overflow-y: auto; padding: 0 1.5rem 2rem; }
 .ig-panel-title { margin: .5rem 0 .4rem; font-size: 1.2rem; line-height: 1.35; color: var(--on-surface); }
-.ig-panel-dates { margin: 0 0 1rem; font-size: .8rem; color: var(--on-surface-variant); }
+.ig-panel-people { margin: 0 0 1rem; font-size: .8rem; line-height: 2.1; color: var(--on-surface-variant); }
+.ig-person { display: inline-flex; align-items: center; gap: .35rem; vertical-align: middle; font-weight: 600; color: var(--on-surface); text-decoration: none; }
+.ig-person:hover, .ig-person:focus-visible { color: var(--primary-container); }
+.ig-avatar { width: 24px; height: 24px; border-radius: var(--radius-pill); border: 1px solid var(--outline-variant); }
 .ig-panel-excerpt { margin: 0 0 1.25rem; font-size: .92rem; line-height: 1.6; color: var(--on-surface-variant); overflow-wrap: anywhere; }
 .ig-chips { display: flex; flex-wrap: wrap; gap: .35rem; margin: .5rem 0 0; }
 .ig-chip { padding: .1rem .55rem; border-radius: var(--radius-pill); border: 1px solid var(--outline-variant);

@@ -100,10 +100,34 @@
     return section;
   }
 
-  function dates(issue) {
+  // A GitHub user as avatar and @login, linked to their profile.
+  function person(p) {
+    const link = el("a", "ig-person");
+    link.href = `https://github.com/${encodeURIComponent(p.login)}`;
+    link.target = "_blank";
+    link.rel = "noopener";
+    if (p.avatar) {
+      const img = el("img", "ig-avatar");
+      img.src = `${p.avatar}${p.avatar.includes("?") ? "&" : "?"}s=48`;
+      img.alt = "";
+      img.width = img.height = 24;
+      img.loading = "lazy";
+      link.append(img);
+    }
+    link.append(`@${p.login}`);
+    return link;
+  }
+
+  function people(issue) {
     const day = (iso) => new Date(iso).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
-    const who = issue.assignees.map((a) => a.login).join(", ");
-    return el("p", "ig-panel-dates", `Opened ${day(issue.created_at)} · updated ${day(issue.updated_at)}${who ? ` · ${who}` : ""}`);
+    const by = el("p", "ig-panel-people");
+    if (issue.author.login) by.append("Opened by ", person(issue.author), " · ");
+    by.append(`${day(issue.created_at)} · updated ${day(issue.updated_at)}`);
+    if (issue.assignees.length) {
+      by.append(el("br"), "Assigned to ");
+      issue.assignees.forEach((a, i) => by.append(...(i ? [", "] : []), person(a)));
+    }
+    return by;
   }
 
   function render(issue) {
@@ -113,7 +137,7 @@
     open.target = "_blank";
     open.rel = "noopener";
     body.replaceChildren(el("p", "ig-panel-number", `#${issue.number}`), chips(issue),
-      el("h2", "ig-panel-title", issue.title), dates(issue),
+      el("h2", "ig-panel-title", issue.title), people(issue),
       ...(issue.excerpt ? [el("p", "ig-panel-excerpt", issue.excerpt.replace(/\*\*|__|`/g, ""))] : []),
       ...relations(issue.number).map(relationList), open);
     body.scrollTop = 0;

@@ -3,7 +3,7 @@
 # osprey: module=Models
 """Records generated from models.td by generate_models.py. Do not edit."""
 
-__all__ = ["IssueGraph", "Group", "Priority", "Label", "Assignee", "Issue", "Edge", "Summary", "Scene", "Cluster", "Node", "Link", "Options", "RawIssue", "Cell", "Placed", "Scan", "Axial"]
+__all__ = ["IssueGraph", "Group", "Priority", "Label", "Person", "Issue", "Edge", "Summary", "Scene", "Cluster", "Node", "Link", "Options", "RawIssue", "Cell", "Placed", "Scan", "Axial"]
 
 class IssueGraph:
     """One repository's open issues and their relationships: the contents of graph.json [ISSUE-GRAPH-DATA]."""
@@ -35,7 +35,7 @@ class Label:
     name: str
     color: str
 
-class Assignee:
+class Person:
     """A GitHub user assigned to an issue."""
     login: str
     avatar: str
@@ -45,11 +45,12 @@ class Issue:
     number: int
     title: str
     url: str
+    author: Person
     excerpt: str
     group: str
     priority: str
     labels: list[Label]
-    assignees: list[Assignee]
+    assignees: list[Person]
     inbound: int
     created_at: str
     updated_at: str
@@ -135,10 +136,11 @@ class RawIssue:
     title: str
     body: str
     url: str
+    author: Person
     created_at: str
     updated_at: str
     labels: list[Label]
-    assignees: list[Assignee]
+    assignees: list[Person]
     priority_field: str
     pull_request: bool
     sub_issues: list[int]

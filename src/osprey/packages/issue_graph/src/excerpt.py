@@ -40,8 +40,9 @@ def heading_key(line):
 
 
 def keep(scan, line):
+    """Adds a readable line; images, markdown or HTML (GitHub pastes screenshots as `<img>`), and other HTML lines are not prose."""
     text = readable(line)
-    return update(scan, lines=listAppend(scan.lines, text)) if text != "" and not startsWith(text, "![") else scan
+    return update(scan, lines=listAppend(scan.lines, text)) if text != "" and not startsWith(text, "![") and not startsWith(text, "<") else scan
 
 
 def tldr_step(scan, raw):

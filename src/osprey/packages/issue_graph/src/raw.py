@@ -31,8 +31,8 @@ def label(doc):
     return Models.Label(name=Doc.text(doc, "name"), color=Doc.text(doc, "color"))
 
 
-def assignee(doc):
-    return Models.Assignee(login=Doc.text(doc, "login"), avatar=Doc.text(doc, "avatar_url"))
+def person(doc):
+    return Models.Person(login=Doc.text(doc, "login"), avatar=Doc.text(doc, "avatar_url"))
 
 
 def numbers(doc, key):
@@ -50,8 +50,8 @@ def raw_issue(doc):
     deps = Doc.field(doc, "issue_dependencies_summary")
     return Models.RawIssue(
         number=Doc.number(doc, "number"), title=Doc.text(doc, "title"), body=Doc.text(doc, "body"),
-        url=Doc.text(doc, "html_url"), created_at=Doc.text(doc, "created_at"), updated_at=Doc.text(doc, "updated_at"),
-        labels=mapList(Doc.fieldItems(doc, "labels"), label), assignees=mapList(Doc.fieldItems(doc, "assignees"), assignee),
+        url=Doc.text(doc, "html_url"), author=person(Doc.field(doc, "user")), created_at=Doc.text(doc, "created_at"), updated_at=Doc.text(doc, "updated_at"),
+        labels=mapList(Doc.fieldItems(doc, "labels"), label), assignees=mapList(Doc.fieldItems(doc, "assignees"), person),
         priority_field=field_option(doc, "Priority"), pull_request=Doc.has(doc, "pull_request"),
         sub_issues=numbers(doc, "sub_issue_numbers"), blocked_by=numbers(doc, "blocked_by_numbers"),
         blocking=numbers(doc, "blocking_numbers"), sub_count=Doc.number(Doc.field(doc, "sub_issues_summary"), "total"),

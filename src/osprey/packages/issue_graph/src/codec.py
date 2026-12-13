@@ -25,15 +25,19 @@ def label(l):
     return JsonObject([Doc.str("name", l.name), Doc.str("color", l.color)])
 
 
-def assignee(a):
-    return JsonObject([Doc.str("login", a.login), Doc.str("avatar", a.avatar)])
+def person(p):
+    return JsonObject([Doc.str("login", p.login), Doc.str("avatar", p.avatar)])
+
+
+def read_person(d):
+    return Models.Person(login=Doc.text(d, "login"), avatar=Doc.text(d, "avatar"))
 
 
 def issue(i: Models.Issue):
     return JsonObject([
-        Doc.num("number", i.number), Doc.str("title", i.title), Doc.str("url", i.url), Doc.str("excerpt", i.excerpt),
+        Doc.num("number", i.number), Doc.str("title", i.title), Doc.str("url", i.url), member("author", person(i.author)), Doc.str("excerpt", i.excerpt),
         Doc.str("group", i.group), Doc.str("priority", i.priority), member("labels", array(i.labels, label)),
-        member("assignees", array(i.assignees, assignee)), Doc.num("inbound", i.inbound),
+        member("assignees", array(i.assignees, person)), Doc.num("inbound", i.inbound),
         Doc.str("created_at", i.created_at), Doc.str("updated_at", i.updated_at)])
 
 
@@ -77,10 +81,10 @@ def encode(graph) -> Result[str, str]:
 
 def read_issue(d):
     return Models.Issue(
-        number=Doc.number(d, "number"), title=Doc.text(d, "title"), url=Doc.text(d, "url"), excerpt=Doc.text(d, "excerpt"),
+        number=Doc.number(d, "number"), title=Doc.text(d, "title"), url=Doc.text(d, "url"), author=read_person(Doc.field(d, "author")), excerpt=Doc.text(d, "excerpt"),
         group=Doc.text(d, "group"), priority=Doc.text(d, "priority"),
         labels=mapList(Doc.fieldItems(d, "labels"), lambda l: Models.Label(name=Doc.text(l, "name"), color=Doc.text(l, "color"))),
-        assignees=mapList(Doc.fieldItems(d, "assignees"), lambda a: Models.Assignee(login=Doc.text(a, "login"), avatar=Doc.text(a, "avatar"))),
+        assignees=mapList(Doc.fieldItems(d, "assignees"), read_person),
         inbound=Doc.number(d, "inbound"), created_at=Doc.text(d, "created_at"), updated_at=Doc.text(d, "updated_at"))
 
 

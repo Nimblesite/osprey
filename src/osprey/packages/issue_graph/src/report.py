@@ -78,7 +78,7 @@ def index_of(xs, x, i):
 
 def issue(raw, options, counts):
     return Models.Issue(
-        number=raw.number, title=raw.title, url=raw.url, excerpt=Excerpt.excerpt(raw.body),
+        number=raw.number, title=raw.title, url=raw.url, author=raw.author, excerpt=Excerpt.excerpt(raw.body),
         group=group_of(raw, options), priority=priority_of(raw, options), labels=raw.labels, assignees=raw.assignees,
         inbound=unwrap_or(mapGet(counts, toString(raw.number)), 0), created_at=raw.created_at, updated_at=raw.updated_at)
 

@@ -87,8 +87,12 @@
   {
    "number": 7,
    "title": "Escape <me> & \"quote\"",
-   "body": "> - `code` line\n![img](x.png)\nSecond line.",
+   "body": "> - `code` line\n![img](x.png)\n<img width=\"959\" alt=\"Image\" src=\"https://github.com/user-attachments/assets/x\" />\nSecond line.",
    "html_url": "https://github.com/Nimblesite/Deslop/issues/7",
+   "user": {
+    "login": "grace",
+    "avatar_url": "https://avatars/grace"
+   },
    "created_at": "2026-08-01T00:00:00Z",
    "updated_at": "2026-08-02T00:00:00Z",
    "labels": [],

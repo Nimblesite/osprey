@@ -8,9 +8,9 @@ type Priority { id: String name: String rank: Int count: Int }
 # A GitHub label and its hex colour (no leading #).
 type Label { name: String color: String }
 # A GitHub user assigned to an issue.
-type Assignee { login: String avatar: String }
+type Person { login: String avatar: String }
 # One open issue as the graph sees it.
-type Issue { number: Int title: String url: String excerpt: String group: String priority: String labels: List<Label> assignees: List<Assignee> inbound: Int created_at: String updated_at: String }
+type Issue { number: Int title: String url: String author: Person excerpt: String group: String priority: String labels: List<Label> assignees: List<Person> inbound: Int created_at: String updated_at: String }
 # A relationship from `source` to `target`: blocks, sub_issue or reference [ISSUE-GRAPH-DATA-EDGES].
 type Edge { source: Int target: Int kind: String }
 # Headline counts: open issues, issues with a relationship, relationships, and issues above normal priority.
@@ -26,7 +26,7 @@ type Link { source: Int target: Int kind: String path: String }
 # The parsed command line [ISSUE-GRAPH-CLI].
 type Options { command: String width: Int repo: String input: String out: String data: String template: String css: String group_labels: List<String> group_prefix: String priority_labels: List<String> published_at: String }
 # One issue as GitHub's REST API reports it, with its relationship numbers [ISSUE-GRAPH-FETCH].
-type RawIssue { number: Int title: String body: String url: String created_at: String updated_at: String labels: List<Label> assignees: List<Assignee> priority_field: String pull_request: Bool sub_issues: List<Int> blocked_by: List<Int> blocking: List<Int> sub_count: Int blocked_by_count: Int blocking_count: Int }
+type RawIssue { number: Int title: String body: String url: String author: Person created_at: String updated_at: String labels: List<Label> assignees: List<Person> priority_field: String pull_request: Bool sub_issues: List<Int> blocked_by: List<Int> blocking: List<Int> sub_count: Int blocked_by_count: Int blocking_count: Int }
 # A point on the canvas.
 type Cell { x: Int y: Int }
 # Clusters placed so far and the top of the next row.
