@@ -418,7 +418,8 @@ test('the Rust shards run every test: each name the rest skips, another shard se
 test('CIRCUIT BREAKER (#561): Rust reads the registry inventory and skips only downstream builds by name', () => {
   const skipped = testsMk.match(/^RUST_SKIP_DOWNSTREAM := (.+)$/m)[1].split(' ')
   assert.deepEqual(skipped, ['a_native_boundary_package_builds_one_wasm_module_exporting_the_boundary',
-    'the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes', 'assembled_native_app_type_checks'])
+    'the_daw_renderer_exits_one_on_every_failure_and_zero_when_it_writes', 'assembled_native_app_type_checks',
+    'package_docs_export_the_signal_flow_package_with_its_ui_dependency'])
   assert.match(testsMk, /^_checkout_registry_inventory:\n\tbash scripts\/ci\/downstream\.sh --checkout-only osprey-packages$/m)
   assert.match(testsMk, /^_test_rust: _runtime_wasm_direct _checkout_registry_inventory$/m)
   assert.match(testsMk, /^_test_rust_shard: _runtime_wasm_direct \$\(if \$\(filter rest,\$\(RUST_SHARD\)\),_checkout_registry_inventory\)$/m)
