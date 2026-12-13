@@ -2,6 +2,7 @@
 #include "memory_parked_wait.h"
 
 #ifndef _WIN32
+#include <fcntl.h>
 #include <poll.h>
 #endif
 
@@ -255,16 +256,23 @@ bool http_send_response(int client_fd, int64_t status, const char *headers,
   ReplyHead head = {.length = 0, .fits = true};
   compose_head(&head, status, headers, body_bytes, keep_alive);
   if (!head.fits) return false;
+  // The write deadline needs a non-blocking socket: macOS ignores
+  // MSG_DONTWAIT, so a stalled peer would hold a blocking send() forever.
 #ifdef _WIN32
   u_long nonblocking = 1;
   if (ioctlsocket(client_fd, FIONBIO, &nonblocking) != 0) return false;
+#else
+  int mode = fcntl(client_fd, F_GETFL);
+  if (mode >= 0 && fcntl(client_fd, F_SETFL, mode | O_NONBLOCK) != 0) return false;
 #endif
   bool sent = http_send_all(client_fd, head.bytes, head.length, started) == 0 &&
               http_send_all(client_fd, body, body_bytes, started) == 0;
-#ifdef _WIN32
   // Only a reusable connection needs its blocking read mode back.
+#ifdef _WIN32
   nonblocking = 0;
   if (sent && keep_alive) sent = ioctlsocket(client_fd, FIONBIO, &nonblocking) == 0;
+#else
+  if (sent && keep_alive && mode >= 0) sent = fcntl(client_fd, F_SETFL, mode) == 0;
 #endif
   return sent;
 }
