@@ -36,17 +36,14 @@ ovf:
 ok:
   ret i1 false
 }
-define internal { i64, i1 } @osp.wasm.smul.ovf(i64 %a, i64 %b) #0 {
+define internal { i64, i1 } @osp.wasm.smul.ovf(i64 %a, i64 %b) alwaysinline #0 {
 entry:
   %prod = mul i64 %a, %b
-  %sa = ashr i64 %a, 31
-  %ha = ashr i64 %a, 63
-  %ta = xor i64 %sa, %ha
-  %sb = ashr i64 %b, 31
-  %hb = ashr i64 %b, 63
-  %tb = xor i64 %sb, %hb
-  %both = or i64 %ta, %tb
-  %fast = icmp eq i64 %both, 0
+  %ua = add i64 %a, 2147483648
+  %ub = add i64 %b, 2147483648
+  %fa = icmp ult i64 %ua, 4294967296
+  %fb = icmp ult i64 %ub, 4294967296
+  %fast = and i1 %fa, %fb
   br i1 %fast, label %ok, label %slow
 slow:
   %bad = call i1 @osp.wasm.smul.slow(i64 %a, i64 %b, i64 %prod)
@@ -70,12 +67,12 @@ divcheck:
 ok:
   ret i1 false
 }
-define internal { i64, i1 } @osp.wasm.umul.ovf(i64 %a, i64 %b) #0 {
+define internal { i64, i1 } @osp.wasm.umul.ovf(i64 %a, i64 %b) alwaysinline #0 {
 entry:
   %prod = mul i64 %a, %b
-  %both = or i64 %a, %b
-  %hi = lshr i64 %both, 32
-  %fast = icmp eq i64 %hi, 0
+  %fa = icmp ult i64 %a, 4294967296
+  %fb = icmp ult i64 %b, 4294967296
+  %fast = and i1 %fa, %fb
   br i1 %fast, label %ok, label %slow
 slow:
   %bad = call i1 @osp.wasm.umul.slow(i64 %a, i64 %b, i64 %prod)
