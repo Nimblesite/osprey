@@ -142,7 +142,7 @@ fn a_discarded_result_is_rejected_bare_or_through_let_underscore() {
             .collect();
         assert_eq!(found.len(), 1, "{label}: {:?}\n{src}", messages(&src));
         assert_eq!(
-            found[0].position.map(|p| p.line),
+            found.first().and_then(|e| e.position).map(|p| p.line),
             Some(ORPHAN_LINE + 1),
             "{label} must point at the discard"
         );
