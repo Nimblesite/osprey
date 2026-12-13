@@ -9,9 +9,7 @@ for (const name of ["wasi", "wasi-runner", "wasi-worker"]) {
 }
 // The shipped bundle: the compiler, its WASI modules and the Osprey Native applications picked up
 // from their deployed releases (`--apps`, below). The package manager is Nimblesite/osprey-packages'
-// to ship [REPO-SPLIT]; `--packages` requires the package test fixtures `make _vsix_bundle_packages` stages for the
-// extension's CI tests.
-const packages = process.argv.includes("--packages");
+// to ship [REPO-SPLIT]. CIRCUIT BREAKER (#561): no package test fixtures are staged until it migrates.
 /** A WASM application that speaks the native boundary the panel host drives. */
 function nativeModule(artifact, label) {
   const bytes = fs.readFileSync(artifact);
@@ -26,25 +24,6 @@ function nativeModule(artifact, label) {
 }
 const os = process.platform === "win32" ? "win32" : process.platform === "darwin" ? "darwin" : "linux";
 const bundle = path.join(extension, "bin", `${os}-${process.arch === "arm64" ? "arm64" : "x64"}`);
-/** One staged package-test part, which must (or, with `absent`, must not) exist. */
-function staged(name, problem, absent = false) {
-  const file = path.join(bundle, name);
-  if (fs.existsSync(file) === absent) throw new Error(`${problem}: ${file}. Run make _vsix_bundle_packages.`);
-  return file;
-}
-if (packages) {
-  staged(process.platform === "win32" ? "osprey-pkg.exe" : "osprey-pkg", "Missing package client");
-  nativeModule(staged("package-workspace.wasm", "Missing bundled package workspace"), "package workspace");
-}
-
-// The local package registry [PACKAGE-LOCAL-REGISTRY]: the server, never packages; it
-// serves a folder in the extension's storage. Not staged on Windows yet (its tree
-// walk needs POSIX find).
-if (packages && process.platform !== "win32") {
-  staged("osprey-registry", "Missing bundled local registry server");
-  staged("registry", "The VSIX bundles no packages, but this exists", true);
-}
-
 // The Osprey Native applications bundled whole from their deployed releases [EDITOR-VSIX-WORKBENCH]:
 // `--apps <command>...` names the commands package.json declares for them; each must be bundled,
 // complete, built for this extension's native ABI, and no bundled application may go undeclared.

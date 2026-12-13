@@ -11,7 +11,6 @@ one implementation: edit the gate and this runs the edited gate. If the step's
 shape changes so the body can no longer be found, that is a failure too — a test
 that silently stops testing is worse than no test.
 """
-import hashlib
 import json
 import os
 import pathlib
@@ -184,16 +183,13 @@ def package_failures(text):
     # [WORKBENCH-VSIX-PICKUP].
     if re.search(r"native-source|src/osprey/workbench|workbench-proof-assets", text):
         failures.append("the release builds the proof workbench from osprey-native's sources, not its registry package")
-    if text.count("bash scripts/ci/workbench-bundle.sh target/release/osprey target/apps") != 1 or text.count("name: osprey-apps") != 2:
-        failures.append("the release does not build the proof workbench once and bundle it into every VSIX")
+    # CIRCUIT BREAKER (#561): no workbench rides in the VSIX until Osprey Native builds with the new error model.
+    if "workbench-bundle" in text or "osprey-apps" in text:
+        failures.append("the release bundles the proof workbench while #561 holds it out")
     return failures
 
 
 STAGE_STEP = "Stage bundled compiler + manifest"
-BUILD_APPS_STEP = "Build the proof workbench from its registry package (Linux)"
-WORKBENCH_ABI = "ab" * 32
-
-
 def stage_fixture(root, target, version):
     """Lay out the staging inputs: the compiler tarball and the Shipwright manifest."""
     payload = root/"dist"/f"osprey-{version}-{target}"
@@ -203,44 +199,6 @@ def stage_fixture(root, target, version):
         archive.add(payload, arcname=payload.name)
     (root/".github").mkdir(exist_ok=True)
     (root/".github/shipwright.json").write_text('{"product": {"version": "0.0.0"}, "components": []}')
-
-
-def write_exe(path, body):
-    path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(body)
-    path.chmod(0o755)
-    return path
-
-
-def package_build_failures(text):
-    """Run the real Linux app-build step against stand-in osprey-native, osprey-pkg and osprey binaries."""
-    script = step_script(text, BUILD_APPS_STEP)
-    hex_digest = "cd" * 32
-    with tempfile.TemporaryDirectory(prefix="osprey-build-apps-") as directory:
-        root = pathlib.Path(directory)
-        (root/"scripts/ci/workbench").mkdir(parents=True)
-        (root/"scripts/ci/workbench-bundle.sh").write_text(pathlib.Path("scripts/ci/workbench-bundle.sh").read_text())
-        (root/"scripts/ci/workbench-release").write_text("client=v0.0.0\nclient_sums=00\nlauncher=v0.0.0\nlauncher_sums=00\n")
-        (root/"scripts/ci/workbench/manifest.toml").write_text('[project]\nname = "workbench-vsix"\n')
-        lock = {"packages": [{"release": {"package": {"scope": "osprey", "name": "workbench"}, "epoch": 1, "ordinal": 1, "digest": f"sha256:{hex_digest}"}}]}
-        (root/"scripts/ci/workbench/osprey.lock").write_text(json.dumps(lock))
-        (root/"src/toolchain/compiler/runtime").mkdir(parents=True)
-        (root/"src/toolchain/compiler/runtime/native_abi.h").write_text(f'#define TD_SHARED_FINGERPRINT_32 "{WORKBENCH_ABI}"\n')
-        write_exe(root/"target/release/osprey", '#!/bin/sh\n[ "$1" = --version ] && { echo "osprey 0.0.0-test"; exit 0; }\nwhile [ "$1" != -o ]; do shift; done\nprintf module > "$2"\n')
-        native = write_exe(root/"bin/osprey-native", '#!/bin/sh\n[ "$1" = new ] && [ "$3" = --host ] && [ "$4" = none ] || exit 2\nmkdir -p "$2/host" "$2/src"\necho entry > "$2/host/entry.ospml"\necho slices > "$2/host/slices.ospml"\n')
-        pkg = write_exe(root/"bin/osprey-pkg", f'#!/bin/sh\nif [ "$1" = fetch ]; then\n  d="$3/.osprey/packages/@osprey/workbench/{hex_digest}"\n  mkdir -p "$d/assets" "$d/lessons" "$d/LICENSES"\n  echo "{{}}" > "$d/lessons/catalogue.json"\n  echo "body{{}}" > "$d/assets/workbench.css"\n  echo "MIT" > "$d/LICENSES/NOTICE"\n  echo \'{{"key":"workbench"}}\' > "$d/vscode-host.json"\n  exit 0\nfi\n[ "$1" = build ] && [ "$2" = --release ] || exit 3\ncomp="$4"; shift 7; exec "$comp" dummy "$@"\n')
-        env = {"PATH": os.environ.get("PATH", "/usr/bin:/bin"), "OSPREY_NATIVE": str(native), "OSPREY_PKG": str(pkg)}
-        result = subprocess.run([BASH, "-euo", "pipefail", "-c", script], cwd=root, capture_output=True, text=True, env=env)
-        if result.returncode != 0:
-            return [f"release app build failed\n{result.stdout}{result.stderr}"]
-        staged = root/"target/apps/workbench"
-        info = json.loads((staged/"bundle.json").read_text())
-        if info.get("name") != "workbench" or info.get("version") != "e1.r1" or info.get("abi") != WORKBENCH_ABI or info.get("osprey") != "0.0.0-test":
-            return [f"release app build wrote unexpected bundle.json: {info}"]
-        expected = hashlib.sha256(b"module").hexdigest()
-        if info.get("files", {}).get("workbench.wasm") != expected or not (staged/"workbench/LICENSES/NOTICE").is_file():
-            return ["release app build omitted compiled wasm digest or staged package assets"]
-        return []
 
 
 def staging_failures(text, target="linux-x64", version="0.0.0-test"):
@@ -319,21 +277,21 @@ def pin_failures(where, text, indent):
 
 def windows_compiler_failures():
     """Windows CI pins the MinGW clang in the shared toolchain action, which the
-    canaries' job sets up before they compile."""
+    core corpus job sets up before it compiles."""
     failures = []
     ci = pathlib.Path(".github/workflows/ci-windows.yml")
     text = ci.read_text()
-    build = re.search(r"^      - name: App smoke canaries$", text, re.MULTILINE)
+    build = re.search(r"^      - name: Core language assertion corpus — GC$", text, re.MULTILINE)
     setup = -1 if build is None else text.rfind(WINDOWS_TOOLCHAIN_STEP, 0, build.start())
-    # The setup must be in the canaries' own job: no job header between them.
+    # The setup must be in the corpus job itself: no job header between them.
     if setup == -1 or re.search(r"^  [\w-]+:$", text[setup:build.start()], re.MULTILINE):
-        failures.append(f"{ci}: pin MinGW clang before the Windows canaries compile")
+        failures.append(f"{ci}: pin MinGW clang before the Windows corpus compiles")
     return failures + pin_failures(WINDOWS_TOOLCHAIN, WINDOWS_TOOLCHAIN.read_text(), "    ")
 
 
 def main():
     text = WORKFLOW.read_text()
-    failures = package_failures(text) + windows_compiler_failures() + package_build_failures(text) + staging_failures(text)
+    failures = package_failures(text) + windows_compiler_failures() + staging_failures(text)
     with tempfile.NamedTemporaryFile(suffix=".md") as summary:
         failures.extend(decision_failures(gate_script(text), summary.name))
     if failures:
@@ -344,7 +302,7 @@ def main():
     print("Windows compiler selection: OK (CI)")
     print(f"release gate decision table: OK ({len(TABLE)} cases)")
     print(f"release packaging: OK ({2 * len(APPLE_ARCHIVES) + 2 + 2 * len(HUNT_RUNTIME)} cases)")
-    print("release VSIX staging: OK (compiler, stamped manifest, pinned workbench release)")
+    print("release VSIX staging: OK (compiler, stamped manifest)")
     return 0
 
 
