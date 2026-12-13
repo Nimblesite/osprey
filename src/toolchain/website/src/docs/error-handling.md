@@ -4,44 +4,28 @@ layout: page
 video: error-handling
 eleventyComputed:
   title: "{{ (video | video).name }}"
-description: "Learn error handling in Osprey with runnable code. Match a Result, stop work with a typed handler, or resume a continuation with a missing value and carry on."
+description: "Learn how to match a Result, chain steps with use, check arithmetic with try, run cleanup with finally, handle deadlines and resume a continuation in Osprey."
 permalink: /docs/error-handling/
 tags: [error-handling, result, try, use, handlers, video]
 ---
 
 {% from "native-capture.njk" import capture %}
 
-**When a function fails, who decides what happens next?** In Osprey, the function’s type tells you where to look.
+Osprey makes failure part of a function’s type. A `Result` tells you what can come back. An effect after `!` tells you which operations need a handler.
 
-- **Return a `Result`** to let the caller decide. It holds either a value or an error. The compiler checks that a `match` covers both outcomes.
-- **Stop at a handler** when the work can’t continue. The function signals an effect, a request for help. A handler answers it by ending the operation, much like catching an exception.
-- **Resume the work** when the handler can supply a missing value. A resumable operation picks up where it paused. The remaining work is the **continuation**.
+- **Return a value or an error** with `Success` and `Failure`. Inspect both with `match`, chain steps with `use` and `andThen`, or choose a default with `?:`.
+- **Check arithmetic** with `try`. A fault becomes a `Failure` that identifies what went wrong. Add `finally` to run cleanup on either path.
+- **Stop or resume** with a handler. A `control abort` operation stops the current computation. A `control` operation lets the handler supply a value with `resume` and run the remaining work, called the **continuation**.
 
 {% videoPlayer video %}
 
-## What happens after an exception?
-
-Consider a badge printer at a conference. An attendee leaves their name blank. The registration desk needs to stop and ask for a name, but the designer wants to preview the badge with “Guest” in its place.
-
-In [Python](https://docs.python.org/3/tutorial/errors.html#handling-exceptions), raising an exception skips the remaining lines of the `try` block. Run this with an empty name and you’ll see `Missing name`. The greeting never prints.
-
-```python
-name = ""
-try:
-    if not name:
-        raise ValueError("Missing name")
-    print(f"Hello, {name}!")
-except ValueError as error:
-    print(error)
-```
-
-A Python function’s return type doesn’t tell you which exceptions it might raise. In Osprey, `Result<T, E>` names the success and error types. An effect after `!` names a request the caller must handle or pass along. The compiler rejects a program that leaves the request unhandled at entry.
-
-Run each Osprey example separately. Save a block as `badge.osp` and run `osprey badge.osp --run` with the [native compiler](/docs/installation/). The examples use the development compiler’s error model.
-
 ## Return a Result and match both cases
 
-Use `Result<T, E>` when the caller should decide what to do. The first type is the value on success. The second is the error on failure. Here both are strings, so the constructor tells them apart. The example spells out the return type for clarity. Osprey can infer it.
+Use `Result<T, E>` when the caller should decide how to recover. The first type is the value on success. The second is the error on failure. The compiler checks that a `match` covers both outcomes.
+
+A badge printer needs a name. Here `checkName` returns either the name or a reason it can’t print. Both are strings, so the constructor tells them apart.
+
+Save a block as `badge.osp` and run `osprey badge.osp --run` with the native development compiler. Each example stands alone.
 
 ```osprey
 fn checkName(name) -> Result<string, string> =
@@ -65,7 +49,46 @@ Missing name
 
 If you only need a default, `checkName(name) ?: "Guest"` is enough. It discards the reason for failure. Keep the `match` when a user needs to see that reason.
 
-## Stop at a handler with control abort
+## Turn arithmetic faults into a Result with `try`
+
+Wrap a calculation in `try` to get a `Result<T, ArithFault>`. The first arithmetic fault ends the calculation. Inspect `error.kind` for `Overflow`, `DivideByZero` or `RemainderByZero`. The `finally` block runs once on either path.
+
+How many full sheets can we print with twelve badges? Four badges per sheet works. Zero triggers `DivideByZero`.
+
+```osprey
+fn fullSheets(size) = try {
+    intDiv(12, size)
+} finally {
+    print("Count finished")
+}
+
+fn layout(size) = {
+    use count <- andThen(fullSheets(size))
+    Success { value: "${count} full sheets" }
+}
+
+fn report(size) = layout(size) ?: "Check sheet size"
+
+fn show(size) = print(report(size))
+show(4)
+show(0)
+```
+
+```text
+Count finished
+3 full sheets
+Count finished
+Check sheet size
+```
+
+### Follow the value through `use`, `andThen` and `?:`
+
+- `use count <- andThen(fullSheets(size))` passes the rest of the block to `andThen`. On success, it binds `count` to the quotient and builds the message.
+- On failure, `andThen` forwards the original error and skips the message. Only `report` replaces it, using `?:` to choose the fallback.
+
+For a single checked addition, subtraction or multiplication, `checkedAdd`, `checkedSub` and `checkedMul` return a `Result` directly.
+
+## Stop at a handler with `control abort`
 
 The registration desk must stop before it formats a greeting. Declare a named operation with `control abort`. Its return type is `never` because execution cannot return to the line that performed it.
 
@@ -94,13 +117,13 @@ Missing name
 Hello, Ada!
 ```
 
-Think of `perform Registration.stop(...)` as a throw and `handle Registration` as the matching catch. The handler covers the rest of its block. When the name is empty, the handler’s answer becomes the value of that block.
+`handle Registration` covers the rest of its block. When `strict` performs `Registration.stop`, the handler’s answer becomes the value of the whole block. This is the closest parallel to catching an exception.
 
-The compiler checks the effect named by `!Registration`. A caller can handle it here or pass the requirement up to its own caller. An unhandled operation cannot escape the program’s entry point.
+The compiler checks the effect named by `!Registration`. A caller can handle it here or pass the requirement up to its caller. If nothing handles `Registration.stop` at program entry, compilation fails.
 
 ## Supply a value and resume a continuation
 
-For the designer’s preview, let the handler choose a replacement name. A `control` operation can request a value. Here `missing` takes no arguments and asks for a string.
+For a badge preview, let the handler choose a replacement name. A `control` operation can request a value. Here `missing` takes no arguments and asks for a string.
 
 ```osprey
 effect Badge {
@@ -206,43 +229,28 @@ fallback
 
 The first call succeeds. The second reaches the credit check and fails. The last one fails in `findCustomer`, skips the credit check and uses the fallback.
 
-## Safe math with `try`
+## Handle a worker deadline with `await`
 
-In Osprey, `try` handles arithmetic faults. It evaluates an expression and returns `Result<T, ArithFault>`. Evaluation stops at the first arithmetic fault.
+Give `spawn` a budget in milliseconds. Awaiting that worker returns a `Result<T, DeadlineExceeded>`. Even a worker that returns a plain string has a typed failure path.
 
 ```osprey
-// One-line fallback:
-fn evenlyDivisible(total, parts) = try total % parts == 0 ?: false
-fn price(a, b, c, d) = try a * b + intDiv(c, d) ?: 0
-
-// Inspect the exact fault across a whole calculation:
-fn settleLedger(entries, feeBps) = {
-    let gross = foldList(entries, 0, fn(acc, x) => acc + x)
-    let fee   = intDiv(gross * feeBps, 10000)
-    gross - fee
+fn prepare(ms) = {
+    let job = spawn(deadline: ms) { "Ready" }
+    match await(job) {
+        Success { value } => value
+        Failure { error: DeadlineExceeded } => "Timed out"
+    }
 }
 
-fn reportSettlement(entries, feeBps) =
-    match try settleLedger(entries, feeBps) {
-        Success { value } => "settled ${value} cents"
-        Failure { error } => match error.kind {
-            Overflow        => "rejected: ledger overflow"
-            DivideByZero    => "rejected: zero divisor"
-            RemainderByZero => "rejected: zero modulus"
-        }
-    }
-
-// The cleanup runs once on either path.
-fn auditedProduct(a, b) = try { a * b } finally { print("calculation finished") }
+print("${prepare(60000)}\n${prepare(0)}")
 ```
 
-In Python and TypeScript, write `attempt(lambda: ...)` or `attempt(() => ...)`, respectively. Use `wrapAdd` for intentional wraparound and `satAdd` for clamping.
+```text
+Ready
+Timed out
+```
 
-## Typed failures and cleanup
-
-- Match the cases of a failure union explicitly when you inspect its cases. Use `Option<T>` (`Some` or `None`) for an optional value.
-- `finally` runs once on exit. Awaiting a worker started with `spawn(deadline: ms)` yields a typed `DeadlineExceeded` failure if its deadline expires.
-- Use a test handler for disk, network or clock operations to exercise rollback and outage paths. See the [testing guide](/docs/testing/).
+The first worker has a minute to return its value. A zero budget expires immediately. Matching `DeadlineExceeded` lets the caller decide whether to retry, show a message or pass the failure on.
 
 ## See also
 

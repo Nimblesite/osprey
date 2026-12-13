@@ -369,6 +369,10 @@ test("find the error handling film on a phone and run all three badge policies",
     return range.toString();
   });
   const transcript = await page.locator(".video-transcript").textContent();
+  await expect(page.locator("article h2").first()).toContainText("Return a Result");
+  await expect(page.locator("article .language-python")).toHaveCount(0);
+  expect(transcript).not.toMatch(/Python|exception/i);
+  for (const term of ["andThen", "finally", "abort", "resume"]) expect(transcript).toContain(term);
   const example = /badge|conference/i;
   expect(introduction).not.toMatch(example);
   expect(transcript).toMatch(example);
@@ -387,6 +391,9 @@ test("find the error handling film on a phone and run all three badge policies",
   expect(await run(result, "check")).toBe("Hello, Ada!\nMissing name\n");
   const missing = result.replace(/^ +Failure .*$/m, "");
   expect(await exampleResult(missing, testInfo.outputPath("missing.osp"))).toContain("no arm for Failure");
+  const sheets = await code("fn fullSheets(");
+  expect(await run(sheets, "sheets")).toBe("Count finished\n3 full sheets\nCount finished\nCheck sheet size\n");
+  expect(await run(await code("fn prepare(ms)"), "deadline")).toBe("Ready\nTimed out\n");
   const desk = await code("effect Registration");
   expect(await run(desk, "desk")).toBe("Missing name\nHello, Ada!\n");
   const unhandled = desk.split("fn desk(")[0] + 'print(strict(""))';
