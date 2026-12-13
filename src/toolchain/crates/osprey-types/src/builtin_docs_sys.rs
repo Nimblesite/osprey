@@ -74,7 +74,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "kindOf",
-        "Classifies one path as `\"dir\"`, `\"file\"` or `\"other\"` as `stat` reports it. A path that cannot be stated is an `Error` naming the reason.",
+        "Classifies one path as `\"dir\"`, `\"file\"` or `\"other\"` as `stat` reports it. A path that cannot be stated is a `Failure` naming the reason.",
         ["path" => "Path to classify"],
         "match kindOf(\"src\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}"
     ),
@@ -86,7 +86,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "pathKind",
-        "Classifies one path without following a symlink: `\"missing\"`, `\"dir\"`, `\"file\"`, `\"symlink\"` or `\"other\"`. An absent path is `\"missing\"`; only a path that cannot be checked (an unreadable parent) is an `Error` naming the reason.",
+        "Classifies one path without following a symlink: `\"missing\"`, `\"dir\"`, `\"file\"`, `\"symlink\"` or `\"other\"`. An absent path is `\"missing\"`; only a path that cannot be checked (an unreadable parent) is a `Failure` naming the reason.",
         ["path" => "Path to classify"],
         "match pathKind(\"osprey.lock\") {
     Success { value } => print(value)
@@ -113,7 +113,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "removeFile",
-        "Deletes one file or symlink, idempotently: an absent path is success. A directory or a permission failure is an `Error` naming the reason.",
+        "Deletes one file or symlink, idempotently: an absent path is success. A directory or a permission failure is a `Failure` naming the reason.",
         ["path" => "Path of the file to delete"],
         "match removeFile(\"out/stale.txt\") {
     Success { value } => print(\"gone\")
@@ -155,7 +155,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "findOnPath",
-        "The first runnable program called `name` along `PATH`, as `command -v` finds it (Windows also tries `.exe`, `.cmd`, `.bat` and `.com`). A missing program is an `Error`.",
+        "The first runnable program called `name` along `PATH`, as `command -v` finds it (Windows also tries `.exe`, `.cmd`, `.bat` and `.com`). A missing program is a `Failure`.",
         ["name" => "Bare program name, with no separator"],
         "match findOnPath(\"git\") {
     Success { value } => print(value)
@@ -164,7 +164,7 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "fileSize",
-        "The byte length of a regular file, as `stat` reports it. A missing path or a path that is not a regular file is an `Error` naming the reason.",
+        "The byte length of a regular file, as `stat` reports it. A missing path or a path that is not a regular file is a `Failure` naming the reason.",
         ["path" => "Path to the file"],
         "match fileSize(\"model.gguf\") {\n    Success { value } => print(\"${value} bytes\")\n    Failure { error } => print(error)\n}"
     ),
@@ -181,19 +181,19 @@ pub(crate) static FILES: &[BuiltinDoc] = &[
 pub(crate) static HTTP: &[BuiltinDoc] = &[
     builtin_doc!(
         "httpCreateClient",
-        "Creates an HTTP client and answers its handle, or an Error.",
+        "Creates an HTTP client and answers its handle, or a Failure.",
         ["base_url" => "Base URL for requests (e.g., \"http://api.example.com\")", "timeout" => "Request timeout in milliseconds"],
         HTTP_CLIENT_EXAMPLE,
     ),
     builtin_doc!(
         "httpCloseClient",
-        "Closes the HTTP client and answers 0, or an Error.",
+        "Closes the HTTP client and answers 0, or a Failure.",
         ["clientID" => "Client identifier to close"],
         HTTP_CLIENT_EXAMPLE,
     ),
     builtin_doc!(
         "httpGet",
-        "Makes an HTTP GET request and answers its status code, or an Error on transport failure.",
+        "Makes an HTTP GET request and answers its status code, or a Failure on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path (e.g., \"/api/users\")", "headers" => "Additional headers (e.g., \"Authorization: Bearer token\")"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
@@ -211,19 +211,19 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "httpResponseBody",
-        "Returns a copy of the response body as `Result<string, string>`. An invalid or released handle returns Error; the copied body survives httpResponseFree.",
+        "Returns a copy of the response body as `Result<string, string>`. An invalid or released handle returns Failure; the copied body survives httpResponseFree.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
     builtin_doc!(
         "httpResponseBodyBytes",
-        "Returns a copy of the response body as `Result<List<int>, string>` of bytes 0 to 255, so a binary body arrives exactly, NUL included. An invalid or released handle returns Error.",
+        "Returns a copy of the response body as `Result<List<int>, string>` of bytes 0 to 255, so a binary body arrives exactly, NUL included. An invalid or released handle returns Failure.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
     builtin_doc!(
         "httpResponseFree",
-        "Releases a response handle; an invalid handle or double free returns Error.",
+        "Releases a response handle; an invalid handle or double free returns Failure.",
         ["responseID" => "Handle returned by httpGetResponse"],
         http_response_example!(),
     ),
@@ -235,43 +235,43 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "httpResponseHeader",
-        "Returns the named header as `Result<string, string>`, matching its name without case sensitivity. A missing header or invalid handle returns Error.",
+        "Returns the named header as `Result<string, string>`, matching its name without case sensitivity. A missing header or invalid handle returns Failure.",
         ["responseID" => "Handle returned by httpGetResponse", "name" => "Header name, e.g. \"Content-Type\""],
         http_response_example!(),
     ),
     builtin_doc!(
         "httpPost",
-        "Makes an HTTP POST request and answers its status code, or an Error on transport failure.",
+        "Makes an HTTP POST request and answers its status code, or a Failure on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "body" => "Request body data", "headers" => "Additional headers"],
         http_example!("toString(httpPost(client, \"/\", \"hello\", \"Content-Type: text/plain\") ?: -1)"),
     ),
     builtin_doc!(
         "httpPut",
-        "Makes an HTTP PUT request and answers its status code, or an Error on transport failure.",
+        "Makes an HTTP PUT request and answers its status code, or a Failure on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "body" => "Request body data", "headers" => "Additional headers"],
         http_example!("toString(httpPut(client, \"/\", \"updated\", \"Content-Type: text/plain\") ?: -1)"),
     ),
     builtin_doc!(
         "httpDelete",
-        "Makes an HTTP DELETE request and answers its status code, or an Error on transport failure.",
+        "Makes an HTTP DELETE request and answers its status code, or a Failure on transport failure.",
         ["clientID" => "Client identifier from httpCreateClient", "path" => "Request path", "headers" => "Additional headers"],
         http_example!("toString(httpDelete(client, \"/\", \"\") ?: -1)"),
     ),
     builtin_doc!(
         "httpCreateServer",
-        "Creates an HTTP server bound to the specified port and address, and answers its handle or an Error.",
+        "Creates an HTTP server bound to the specified port and address, and answers its handle or a Failure.",
         ["port" => "Port number to bind to (1-65535)", "address" => "IP address to bind to (e.g., \"127.0.0.1\", \"0.0.0.0\")"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
     builtin_doc!(
         "httpListen",
-        "Starts the HTTP server with a request handler and answers 0, or an Error when it cannot bind.",
+        "Starts the HTTP server with a request handler and answers 0, or a Failure when it cannot bind.",
         ["serverID" => "Server identifier from httpCreateServer", "handler" => "Request handler function"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
     builtin_doc!(
         "httpStopServer",
-        "Stops the HTTP server and answers 0, or an Error.",
+        "Stops the HTTP server and answers 0, or a Failure.",
         ["serverID" => "Server identifier to stop"],
         http_example!("toString(httpGet(client, \"/\", \"\") ?: -1)"),
     ),
@@ -283,7 +283,7 @@ pub(crate) static HTTP: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "httpKeepAlive",
-        "Makes the server hold the process open after the program's entry returns, until the server stops; answers 0, or an Error for an unknown server.",
+        "Makes the server hold the process open after the program's entry returns, until the server stops; answers 0, or a Failure for an unknown server.",
         ["serverID" => "Server identifier from httpCreateServer"],
         "fn held(server) = {\n    let kept = httpKeepAlive(server) ?: -1\n    let stopped = httpStopServer(server) ?: -1\n    \"kept=${kept}; server stop=${stopped}\"\n}\nlet port = testPort(0)\nprint(match httpCreateServer(port, \"127.0.0.1\") {\n    Success { value } => held(value)\n    Failure { error } => \"server error: ${error}\"\n})",
     ),
@@ -300,7 +300,7 @@ pub(crate) static JSON: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "jsonGet",
-        "Returns a JSON scalar at the given path as a string. Arrays, objects, invalid paths, and invalid handles return Error.",
+        "Returns a JSON scalar at the given path as a string. Arrays, objects, invalid paths, and invalid handles return Failure.",
         ["document" => "Handle returned by jsonParse", "path" => "Dotted keys and bracketed indices, e.g. \"user.items[0].name\""],
         JSON_DOCUMENT_EXAMPLE,
     ),
@@ -449,7 +449,7 @@ pub(crate) static CONCURRENCY: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "Channel",
-        "Creates a buffered channel with a positive capacity, or an Error for a capacity it cannot honour.",
+        "Creates a buffered channel with a positive capacity, or a Failure for a capacity it cannot honour.",
         ["capacity" => "Positive number of buffered values"],
         CHANNEL_EXAMPLE,
     ),
@@ -585,7 +585,7 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "runArgv",
-        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is an `Error` naming the reason.",
+        "Runs `program` (found on `PATH`) with `args` in the directory `cwd` (`\"\"` for the current one) through no shell, waits for it, and captures its stdout, stderr and exit status. Each argument reaches the program exactly as given on every OS. Returns `Result<int, string>`: a handle for `runStatus`, `runStdout` and `runStderr`, released by `runFree`. A program that cannot start is a `Failure` naming the reason.",
         ["program" => "Program name or path", "args" => "Arguments, passed through unchanged", "cwd" => "Working directory, or \"\" for the current one"],
         RUN_EXAMPLE,
     ),
@@ -609,7 +609,7 @@ pub(crate) static TERMINAL: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "runFree",
-        "Releases a `runArgv` handle and its captured output. Returns `Result<int, string>`; an unknown handle is an `Error`.",
+        "Releases a `runArgv` handle and its captured output. Returns `Result<int, string>`; an unknown handle is a `Failure`.",
         ["handle" => "Handle from runArgv"],
         RUN_EXAMPLE,
     ),

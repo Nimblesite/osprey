@@ -17,13 +17,13 @@ type Json =
 /// One object member — its name and value — in document order.
 type JsonMember = JsonMember(string, Json)
 
-/// Compact RFC 8259 text for a value, built in one buffer. Error when a float
+/// Compact RFC 8259 text for a value, built in one buffer. Failure when a float
 /// is not finite or a string is not valid UTF-8.
 fn jsonEncode(json) = __jsonEncode(json)
 
 /// Decode one complete document with the same strict grammar as `jsonParse`:
 /// nesting past 128 levels, a repeated member name, an integer outside 64
-/// bits or a float outside the finite range is an Error, never a guess.
+/// bits or a float outside the finite range is a Failure, never a guess.
 fn jsonDecode(text) = __jsonDecoded(__jsonDecodeOpen(text))
 
 /// Decode Python JSON: last-wins keys, first insertion order, NaN and infinities.

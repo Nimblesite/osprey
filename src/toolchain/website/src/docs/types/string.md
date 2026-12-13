@@ -19,4 +19,4 @@ name = "Zoë"
 print "Hello, ${name}! ${byteLength name} bytes"
 ```
 
-Both programs print `Hello, Zoë! 4 bytes`: `ë` occupies two bytes. [`byteLength`](/docs/functions/bytelength/) counts bytes, and [`substring`](/docs/functions/substring/) and [`indexOf`](/docs/functions/indexof/) use byte offsets. Choose code-point boundaries when slicing; [`codePointAt`](/docs/functions/codepointat/) decodes a Unicode code point at a byte offset and returns `Error` for malformed UTF-8.
+Both programs print `Hello, Zoë! 4 bytes`: `ë` occupies two bytes. [`byteLength`](/docs/functions/bytelength/) counts bytes, and [`substring`](/docs/functions/substring/) and [`indexOf`](/docs/functions/indexof/) use byte offsets. Choose code-point boundaries when slicing; [`codePointAt`](/docs/functions/codepointat/) decodes a Unicode code point at a byte offset and returns `Failure` for malformed UTF-8.

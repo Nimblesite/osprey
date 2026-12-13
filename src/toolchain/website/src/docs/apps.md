@@ -6,8 +6,6 @@ permalink: /docs/apps/
 tags: [applications, native, perception, vigil, packages, wasm]
 ---
 
-> Examples run on Osprey `0.39.2` (`Error { message }`). See [Error handling](/docs/error-handling/) for the upcoming `Failure` / `try` model.
-
 {% from "native-capture.njk" import capture %}
 
 Build native apps for Mac, Windows, iPhone, Android and the web with **[Osprey Native](https://ospreynative.dev/)**: one Osprey app, drawn by each platform's own widgets. Every app below is written in Osprey and runs today. The film shows Talon Bank on web, Android and iPhone, Issue Inbox, Storage, Vigil, Metal scenes, Prism and the Proof Workbench, with Windows shots from the WinUI host.
@@ -60,7 +58,7 @@ Osprey's HTTP and WebSocket servers run on fibers. Storage and the network sit b
 {{ gpuExample.tensor | safe }}
 ```
 
-The GPU handler passes the GPU's `Result` straight back, so a failed product or load stops the model with an `Error` instead of a made-up tensor:
+The GPU handler passes the GPU's `Result` straight back, so a failed product or load stops the model with a `Failure` instead of a made-up tensor:
 
 ```python
 {{ gpuExample.gpuProduct | safe }}

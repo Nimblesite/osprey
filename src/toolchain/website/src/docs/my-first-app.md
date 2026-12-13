@@ -11,8 +11,6 @@ tags:
 - algebraic-data-types
 ---
 
-> Examples run on Osprey `0.39.2` (`Error { message }`). See [Error handling](/docs/error-handling/) for the upcoming `Failure` / `try` model.
-
 {% from "native-capture.njk" import capture %}
 
 Build a native command-line app that remembers how many times it has run. It reads `first-app.json`, turns the file into typed Osprey data, advances the state, and writes valid JSON back.
@@ -148,22 +146,22 @@ fn decodeString(documentId, path) = match jsonGet(documentId, path) {
         let decoded = JsonString { value: value }
         Success { value: decoded }
     }
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
 }
 
 fn decodeNumber(documentId, path) = match jsonGet(documentId, path) {
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
     Success { value } => match parseFloat(value) {
         Success { value } => {
             let decoded = JsonNumber { value: value }
             Success { value: decoded }
         }
-        Error { message } => Error { message: message }
+        Failure { error } => Failure { error: error }
     }
 }
 
 fn decodeBoolean(documentId, path) = match jsonGet(documentId, path) {
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
     Success { value } => match value {
         "true" => {
             let decoded = JsonBoolean { value: true }
@@ -173,15 +171,15 @@ fn decodeBoolean(documentId, path) = match jsonGet(documentId, path) {
             let decoded = JsonBoolean { value: false }
             Success { value: decoded }
         }
-        _ => Error { message: "${path} must be a JSON boolean" }
+        _ => Failure { error: "${path} must be a JSON boolean" }
     }
 }
 
 fn decodeNull(documentId, path) = match jsonGet(documentId, path) {
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
     Success { value } => match value {
         "null" => Success { value: JsonNull }
-        _ => Error { message: "${path} must be null" }
+        _ => Failure { error: "${path} must be null" }
     }
 }
 
@@ -191,7 +189,7 @@ fn decodeTagsFrom(documentId, index, count, decoded) -> Result<JsonValue, string
         Success { value: array }
     }
     false => match decodeString(documentId, "tags[${index}]") {
-        Error { message } => Error { message: message }
+        Failure { error } => Failure { error: error }
         Success { value } => decodeTagsFrom(
             documentId,
             checkedAdd(index, 1) ?: count,
@@ -205,7 +203,7 @@ fn decodeTags(documentId) = {
     let count = jsonLength(documentId, "tags")
     match count >= 0 {
         true => decodeTagsFrom(documentId, 0, count, List())
-        false => Error { message: "tags must be a JSON array" }
+        false => Failure { error: "tags must be a JSON array" }
     }
 }
 ```
@@ -216,23 +214,23 @@ Now compose those small decoders into the application schema and release the run
 
 ```osprey
 fn decodeDocument(documentId) = match decodeString(documentId, "title") {
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
     Success { value } => {
         let title = value
         match decodeNumber(documentId, "runs") {
-            Error { message } => Error { message: message }
+            Failure { error } => Failure { error: error }
             Success { value } => {
                 let runs = value
                 match decodeBoolean(documentId, "ready") {
-                    Error { message } => Error { message: message }
+                    Failure { error } => Failure { error: error }
                     Success { value } => {
                         let ready = value
                         match decodeTags(documentId) {
-                            Error { message } => Error { message: message }
+                            Failure { error } => Failure { error: error }
                             Success { value } => {
                                 let tags = value
                                 match decodeNull(documentId, "lastError") {
-                                    Error { message } => Error { message: message }
+                                    Failure { error } => Failure { error: error }
                                     Success { value } => Success {
                                         value: appDocument(title, runs, ready, tags, value)
                                     }
@@ -247,7 +245,7 @@ fn decodeDocument(documentId) = match decodeString(documentId, "title") {
 }
 
 fn parseDocument(source) = match jsonParse(source) {
-    Error { message } => Error { message: message }
+    Failure { error } => Failure { error: error }
     Success { value } => {
         let decoded = decodeDocument(value)
         let _released = jsonFree(value) ?: 0
@@ -265,7 +263,7 @@ Each nested `match` handles a possible failure. A reusable validation combinator
 ```osprey
 fn advance(document) = match document {
     JsonObject { fields } => match mapGet(fields, "runs") {
-        Error { message } => Error { message: message }
+        Failure { error } => Failure { error: error }
         Success { value } => match value {
             JsonNumber { value } => Success { value: JsonObject {
                 fields: fields
@@ -273,25 +271,25 @@ fn advance(document) = match document {
                     |> mapSet("ready", JsonBoolean { value: true })
                     |> mapSet("lastError", JsonNull)
             } }
-            _ => Error { message: "runs must be a JSON number" }
+            _ => Failure { error: "runs must be a JSON number" }
         }
     }
-    _ => Error { message: "the document root must be a JSON object" }
+    _ => Failure { error: "the document root must be a JSON object" }
 }
 
 fn load(path) = match readFile(path) {
     Success { value } => parseDocument(value)
-    Error _ => Success { value: defaultDocument() }
+    Failure { error: _ } => Success { value: defaultDocument() }
 }
 
 fn main() = {
     let path = "first-app.json"
     match load(path) {
-        Error { message } => print("Could not load ${path}: ${message}")
+        Failure { error } => print("Could not load ${path}: ${error}")
         Success { value } => match advance(value) {
-            Error { message } => print("Could not update ${path}: ${message}")
+            Failure { error } => print("Could not update ${path}: ${error}")
             Success { value } => match writeFile(path, "${encodeJson(value)}\n") {
-                Error { message } => print("Could not save ${path}: ${message}")
+                Failure { error } => print("Could not save ${path}: ${error}")
                 Success { value } => print("Saved ${path} (${value} bytes)")
             }
         }

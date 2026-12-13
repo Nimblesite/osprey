@@ -215,6 +215,7 @@
   "functions/sin.md",
   "functions/sinh.md",
   "functions/sleep.md",
+  "functions/spawndaemon.md",
   "functions/spawnprocess.md",
   "functions/split.md",
   "functions/sqrt.md",

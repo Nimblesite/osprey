@@ -113,13 +113,13 @@ pub(crate) static STRINGS: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "indexOf",
-        "Returns the byte index of needle's first occurrence, or Error with 'indexOf: substring not found'.",
+        "Returns the byte index of needle's first occurrence, or Failure with 'indexOf: substring not found'.",
         ["s" => "The string to search in", "needle" => "The substring to locate"],
         "match indexOf(\"foo=bar\", \"=\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}",
     ),
     builtin_doc!(
         "split",
-        "Splits s on separator. An empty separator returns Error.",
+        "Splits s on separator. An empty separator returns Failure.",
         ["s" => "The string to split", "separator" => "Non-empty separator"],
         "match split(\"a,b,c\", \",\") {\n    Success { value } => print(join(value, \"-\"))\n    Failure { error } => print(error)\n}",
     ),
@@ -149,19 +149,19 @@ pub(crate) static STRINGS: &[BuiltinDoc] = &[
     ),
     builtin_doc!(
         "replace",
-        "Replaces every occurrence of needle. An empty needle returns Error.",
+        "Replaces every occurrence of needle. An empty needle returns Failure.",
         ["s" => "The source string", "needle" => "The substring to find", "replacement" => "The replacement string"],
         "match replace(\"a-b-c\", \"-\", \"_\") {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}",
     ),
     builtin_doc!(
         "repeat",
-        "Concatenates s with itself n times. A negative n returns Error.",
+        "Concatenates s with itself n times. A negative n returns Failure.",
         ["s" => "The string to repeat", "n" => "Repeat count, must be >= 0"],
         "match repeat(\"ab\", 3) {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}",
     ),
     builtin_doc!(
         "substring",
-        "Extracts the byte interval s[start, end), even inside a UTF-8 character. Invalid or inverted bounds return Error.",
+        "Extracts the byte interval s[start, end), even inside a UTF-8 character. Invalid or inverted bounds return Failure.",
         ["s" => "The source string", "start" => "Starting byte offset (inclusive)", "end" => "Ending byte offset (exclusive)"],
         "match substring(\"hello\", 1, 4) {\n    Success { value } => print(value)\n    Failure { error } => print(error)\n}",
     ),
