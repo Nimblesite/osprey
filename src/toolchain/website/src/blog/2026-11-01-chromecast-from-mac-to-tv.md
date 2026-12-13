@@ -79,4 +79,4 @@ osprey src/osprey/examples/casting/test --run
 
 Limits to know first. It plays MP3 files only. It accepts the TV's certificate without verifying it, because Cast devices present self-signed certificates. It has been tested on macOS. The other two skins in the document, Midnight Mint and Poolside Pop, are still being laid out, so the player opens in Sherbet Signal.
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production. The [player's README](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting) and the [Chromecast package README](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast) cover the rest.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work. The [player's README](https://github.com/Nimblesite/osprey-native/tree/main/src/osprey/examples/casting) and the [Chromecast package README](https://github.com/Nimblesite/osprey/tree/main/src/osprey/packages/chromecast) cover the rest.

@@ -51,4 +51,4 @@ Osprey checks proofs with its own kernel and compares its answers with Lean.
 
 **[Functions](/docs/functions/)** · **[Types](/docs/types/)** · **[Operators](/docs/operators/)** · **[Keywords](/docs/keywords/)** · **[Specification](/spec/)** · **[Feature status](/status/)** · **[Releases](/docs/releases/)**
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.

@@ -109,4 +109,4 @@ Python flavor is Osprey, not CPython. An arbitrary Python program or package doe
 
 [Install Osprey](/docs/installation/), save the sample above as `label.py`, and run `osprey label.py --run`. Then change the argument to a number and run it again. The [Python flavor guide](/docs/flavors/#python-flavor) covers records, `Result`, `match` and effects.
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.

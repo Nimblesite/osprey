@@ -147,4 +147,4 @@ Each of these is a compile error that names the fix:
 
 ## Try it
 
-The full rules are in the [block expressions specification](/spec/0008-blockexpressions/). Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+The full rules are in the [block expressions specification](/spec/0008-blockexpressions/). Osprey is actively evolving. Try it on your own projects and see how it fits your work.

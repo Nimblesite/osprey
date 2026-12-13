@@ -7,7 +7,7 @@ tags: ["status", "features", "roadmap"]
 author: "Christian Findlay"
 ---
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production. The compiler is written in Rust, emits LLVM IR and
+Osprey is actively evolving. Try it on your own projects and see how it fits your work. The compiler is written in Rust, emits LLVM IR and
 builds native executables, `wasm32-wasip1` modules, and app-logic libraries for
 iOS, macOS and Android. Each target has an explicit runtime boundary.
 

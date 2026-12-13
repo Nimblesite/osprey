@@ -83,7 +83,7 @@ Until `v0.38.0`, HTTP responses were text-only and writing raw bytes to disk was
 
 ## Try it
 
-Osprey is actively evolving. Try it on your projects, validate it against your workload, and assess the risks before relying on it in production.
+Osprey is actively evolving. Try it on your own projects and see how it fits your work.
 
 - Install `v0.38.0` via the [installation guide](/docs/installation/) (`brew install nimblesite/tap/osprey`, `scoop install osprey`, or the VS Code extension).
 - Read the full changelog on the [Releases page](/docs/releases/).
