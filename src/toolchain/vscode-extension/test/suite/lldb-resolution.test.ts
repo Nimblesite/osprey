@@ -387,6 +387,50 @@ suite("Osprey lldb-dap Resolution Unit Tests", () => {
     );
   });
 
+  test("a Scoop shim on PATH resolves to the real lldb-dap it launches (#168)", () => {
+    // No drive colon: the PATH fixture splits on path.delimiter.
+    const shims = "%USERPROFILE%\\scoop\\shims";
+    const shim = path.join(shims, "lldb-dap.exe");
+    const shimFile = path.join(shims, "lldb-dap.shim");
+    const real = "C:\\Users\\u\\scoop\\apps\\llvm\\current\\bin\\lldb-dap.exe";
+    const reads: string[] = [];
+    const readFile = (file: string) => {
+      reads.push(file);
+      return `path = "${real}"\r\nargs = \r\n`;
+    };
+    assert.strictEqual(
+      resolveLldbDapExecutable(
+        {},
+        hostFinding("win32", shims, [shim, shimFile, real], { readFile }),
+      ),
+      real,
+    );
+    assert.deepStrictEqual(reads, [shimFile]);
+    assert.strictEqual(
+      resolveLldbDapExecutable(
+        {},
+        hostFinding("win32", shims, [shim, shimFile], { readFile }),
+      ),
+      shim,
+      "a shim naming a missing binary keeps the launcher",
+    );
+    assert.strictEqual(
+      resolveLldbDapExecutable(
+        {},
+        hostFinding("win32", shims, [shim, shimFile], {
+          readFile: () => "args = --flag\n",
+        }),
+      ),
+      shim,
+      "a shim without a path line keeps the launcher",
+    );
+    assert.strictEqual(
+      resolveLldbDapExecutable({}, hostFinding("win32", shims, [shim])),
+      shim,
+      "a plain lldb-dap.exe on PATH is used as is",
+    );
+  });
+
   test("the VS Code setting supplies the path when the launch config does not", () => {
     const configured = "/from/setting/lldb-dap";
     const host = hostFinding("linux", "", [configured], {
