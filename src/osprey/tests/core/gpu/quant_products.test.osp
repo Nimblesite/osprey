@@ -19,15 +19,17 @@ fn productCase(label, kind, bytes, inner, expected) = withBuffer(toGpu(range(0, 
 fn fill(start, count) = toList(range(0, count) |> map(fn(i) => wrapAdd(start, wrapMul(167, i)) % 256))
 /// The two weight rows as bytes, one block each, the second filled from 91 past the first.
 fn twoRows(block, start) = mapList(listConcat(block(start), block(wrapAdd(start, 91) % 256)), fn(b) => toUint8(b))
-/// A block whose scale bytes [header] lead its fill of [count] bytes.
-fn leading(header, count) = fn(start) => listConcat(header, fill(start, count))
+/// A block whose binary16 scale leads its fill of [count] bytes.
+fn leading(count) = fn(start) => listConcat([1, 60], fill(start, count))
+/// A K-quant block whose binary16 scale and minimum lead its fill of [count] bytes.
+fn leadingWithMin(count) = fn(start) => listConcat([1, 60, 1, 52], fill(start, count))
 /// A block whose fill of [count] bytes is followed by its binary16 scale.
 fn trailing(count) = fn(start) => listConcat(fill(start, count), [1, 60])
 /// One quantized product case, labelled by its [kind] for check and registry alike.
 fn quantCase(kind, inner, bytes, expected) = productCase("the ${kind} product matches ggml's decode in the kernels' lane order", kind, bytes, inner, expected)
 
 /// [LLM-MATMUL-QUANT] Q8_0: 32 weights per 34-byte block, a binary16 scale and one signed byte per weight.
-fn q8_0Case() = quantCase("Q8_0", 32, twoRows(leading([1, 60], 32), 91), [-1505.46875, 2930.859375])
+fn q8_0Case() = quantCase("Q8_0", 32, twoRows(leading(32), 91), [-1505.46875, 2930.859375])
 
 /// [LLM-MATMUL-QUANT] Q6_K: 256 weights per 210-byte block, six bits per weight from a low nibble and two
 /// mask bits, a binary16 scale and sixteen 8-bit sub-block scales.
@@ -35,7 +37,7 @@ fn q6_kCase() = quantCase("Q6_K", 256, twoRows(trailing(208), 13), [244290.59375
 
 /// [LLM-MATMUL-QUANT] Q5_K: 256 weights per 176-byte block, Q4_K's four low bits plus a high-bit mask, a
 /// binary16 scale and minimum and eight 6-bit sub-block scales and minimums.
-fn q5_kCase() = quantCase("Q5_K", 256, twoRows(leading([1, 60, 1, 52], 172), 169), [19764886.0, 16947150.0])
+fn q5_kCase() = quantCase("Q5_K", 256, twoRows(leadingWithMin(172), 169), [19764886.0, 16947150.0])
 
 /// [LLM-MATMUL-QUANT] Q3_K: 256 weights per 110-byte block, two low bits per weight plus a mask bit, a
 /// binary16 scale and sixteen 6-bit sub-block scales.
@@ -43,15 +45,15 @@ fn q3_kCase() = quantCase("Q3_K", 256, twoRows(trailing(108), 13), [-176846.5312
 
 /// [LLM-MATMUL-QUANT] IQ4_NL: 32 weights per 18-byte block, one of ggml's sixteen non-linear levels per
 /// weight, a binary16 scale.
-fn iq4_nlCase() = quantCase("IQ4_NL", 32, twoRows(leading([1, 60], 16), 91), [-1496.4599609375, 2232.177734375])
+fn iq4_nlCase() = quantCase("IQ4_NL", 32, twoRows(leading(16), 91), [-1496.4599609375, 2232.177734375])
 
 /// [LLM-MATMUL-QUANT] IQ4_XS: 256 weights per 136-byte block, IQ4_NL's levels with a six-bit sub-block
 /// scale and a binary16 scale.
-fn iq4_xsCase() = quantCase("IQ4_XS", 256, twoRows(leading([1, 60], 134), 91), [2540280.5, -588929.5])
+fn iq4_xsCase() = quantCase("IQ4_XS", 256, twoRows(leading(134), 91), [2540280.5, -588929.5])
 
 /// [LLM-MATMUL-QUANT] IQ3_S: 256 weights per 110-byte block, a nine-bit grid index and a sign bit per
 /// weight, a binary16 scale and eight 2-bit sub-block scales.
-fn iq3_sCase() = quantCase("IQ3_S", 256, twoRows(leading([1, 60], 108), 91), [137610.21875, -171571.40625])
+fn iq3_sCase() = quantCase("IQ3_S", 256, twoRows(leading(108), 91), [137610.21875, -171571.40625])
 testGpu("the Q8_0 product matches ggml's decode in the kernels' lane order", q8_0Case)
 testGpu("the Q6_K product matches ggml's decode in the kernels' lane order", q6_kCase)
 testGpu("the Q5_K product matches ggml's decode in the kernels' lane order", q5_kCase)
