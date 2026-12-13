@@ -41,6 +41,9 @@
  * sockets (never file descriptors). */
 #define close closesocket
 
+/* shutdown()'s both-directions flag is SD_BOTH on Winsock. */
+#define SHUT_RDWR SD_BOTH
+
 /* POSIX <unistd.h> (and its sleep()) is not included on Windows — only this
  * header is. Map POSIX sleep(seconds) onto Win32 Sleep(milliseconds) so the
  * socket runtime's whole-second poll/shutdown loops compile. windows.h above

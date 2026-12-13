@@ -10,7 +10,7 @@
 // SA_RESTART), so it sleeps to an absolute monotonic deadline and re-arms on
 // EINTR; elsewhere nanosleep resumes with the time it had left. The wait stays
 // exact whether or not sampling is active [PROF-COLLECT-SAMPLER].
-#if !OSP_ONE_THREAD
+#if !OSP_ONE_THREAD && !defined(_WIN32)
 static struct timespec span_of(int64_t milliseconds) {
   struct timespec span;
   span.tv_sec = (time_t)(milliseconds / 1000);
@@ -82,10 +82,13 @@ int64_t fiber_sleep(int64_t milliseconds) {
   if (milliseconds <= 0) {
     return 0;
   }
+  // The register spill is setjmp: a value read after it must live in memory,
+  // not a register setjmp may clobber (MinGW gcc -Wclobbered).
+  volatile int64_t wait = milliseconds;
   OspRegisters registers;
   OSP_SPILL_REGISTERS(registers);
   osp_mem_baton_park(&registers);
-  sleep_for(milliseconds);
+  sleep_for(wait);
   osp_mem_baton_unpark();
   return 0;
 }

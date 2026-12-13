@@ -6,6 +6,13 @@
 #ifndef OSPREY_FIBER_DEADLINE_H
 #define OSPREY_FIBER_DEADLINE_H
 
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#endif
+
 // Overflow-safe portable 64-bit ceil(ms * freq / 1000) for QPC ticks (no __int128).
 static inline uint64_t fiber_qpc_ms_to_ticks(int64_t ms, uint64_t freq) {
   if (ms <= 0 || freq == 0) return 0;

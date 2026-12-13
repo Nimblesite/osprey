@@ -7,11 +7,9 @@
 #include "websocket_echo.h"
 
 #ifdef _WIN32
-#define WS_SHUTDOWN_BOTH SD_BOTH
 #define ws_poll WSAPoll
 #else
 #include <poll.h>
-#define WS_SHUTDOWN_BOTH SHUT_RDWR
 #define ws_poll poll
 #endif
 
@@ -404,7 +402,7 @@ int64_t websocket_server_broadcast(int64_t server_id, char *message) {
         // It missed a frame, or got part of one, so its stream can't go on. Its
         // handler wakes to this and unlists it.
         ws->is_connected = false;
-        (void)shutdown(ws->socket_fd, WS_SHUTDOWN_BOTH);
+        (void)shutdown(ws->socket_fd, SHUT_RDWR);
       }
     }
   }
@@ -421,7 +419,7 @@ static void end_connections(WebSocketServer *server) {
   for (int i = 0; i < server->connection_count; i++) {
     WebSocket *ws = server->connections[i];
     ws->is_connected = false;
-    (void)shutdown(ws->socket_fd, WS_SHUTDOWN_BOTH);
+    (void)shutdown(ws->socket_fd, SHUT_RDWR);
   }
   while (server->handler_count > 0) {
     pthread_cond_wait(&server->handlers_gone, &server->mutex);
@@ -455,7 +453,7 @@ int64_t websocket_stop_server(int64_t server_id) {
   // and `is_listening` is already false above, so the loop ends rather than
   // spinning on the error.
   if (server->socket_fd >= 0) {
-    (void)shutdown(server->socket_fd, WS_SHUTDOWN_BOTH);
+    (void)shutdown(server->socket_fd, SHUT_RDWR);
   }
   if (server->thread_started) {
     pthread_join(server->server_thread, NULL);
