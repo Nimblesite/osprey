@@ -1,6 +1,6 @@
 {
   "all": 5.13,
-  "ir": 28.71,
+  "ir": 28.73,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",

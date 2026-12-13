@@ -1,0 +1,34 @@
+// [MULTI-HANDLE-ONCE] [GC-ARC-PERCEUS] [MEM-OWNERSHIP-STATIC] Abandoning a
+// `control once` continuation from deep inside recursive frames holding live
+// heap allocations runs every intermediate `finally` and exits with 0 live
+// objects under both ARC and compile-time ownership.
+// [PROBE-EXPECT] run: abandoned=8
+// [PROBE-EXPECT-WASM32] reject: target `wasm32` does not support a continuation for `Decide.ask`
+
+effect Decide {
+    control once ask: fn(int) -> int
+}
+
+fn deepAsk(depth, i) = {
+    let frame = "once_frame_${depth}_${i}"
+    let tail = match depth <= 0 {
+        true => perform Decide.ask(i)
+        false => deepAsk(wrapSub(depth, 1), i)
+    }
+    wrapAdd(length(frame), tail)
+}
+
+fn runAbandon(i) = {
+    let res = {
+        handle Decide {
+            ask code => wrapAdd(code, 100)
+        }
+        deepAsk(6, i)
+    }
+    if res == wrapAdd(i, 100) { 1 } else { 0 }
+}
+
+fn main() = {
+    let total = fold(range(0, 8), 0, fn(acc, i) => wrapAdd(acc, runAbandon(i)))
+    print("abandoned=${total}")
+}
