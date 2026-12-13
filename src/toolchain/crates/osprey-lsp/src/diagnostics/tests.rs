@@ -4,7 +4,7 @@ const U16: PositionEncoding = PositionEncoding::Utf16;
 const OSP: &str = "file:///a.osp";
 
 #[test]
-fn unused_result_statement_warns_in_each_flavor() {
+fn a_discarded_result_statement_is_an_error_in_each_flavor() {
     for (uri, source, line) in [
         (OSP, "fn main() = {\n    parseInt(\"bad\")\n    print(\"ok\")\n}\n", 1),
         ("file:///a.ospml", "main () =\n    parseInt \"bad\"\n    print \"ok\"\n", 1),
@@ -12,23 +12,43 @@ fn unused_result_statement_warns_in_each_flavor() {
         ("file:///a.ts", "// osprey: flavor=typescript\nfunction main() {\n    parseInt(\"bad\");\n    print(\"ok\");\n}\n", 2),
     ] {
         let diagnostics = compute(source, uri, U16);
-        assert!(diagnostics.iter().all(|diagnostic| diagnostic.severity != Severity::Error), "{uri}: {diagnostics:?}");
-        let warnings: Vec<_> = diagnostics.iter().filter(|diagnostic| diagnostic.code.as_deref() == Some("unused-result")).collect();
-        assert_eq!(warnings.len(), 1, "{uri}: {diagnostics:?}");
-        if let Some(warning) = warnings.first() {
-            assert_eq!(warning.range.0, line, "{uri}");
-            assert_eq!(warning.severity, Severity::Warning, "{uri}");
-        }
+        let [error] = diagnostics.as_slice() else {
+            panic!("{uri}: expected one discarded-Result error: {diagnostics:?}");
+        };
+        assert_eq!(error.severity, Severity::Error, "{uri}");
+        assert_eq!(error.code.as_deref(), Some("type-error"), "{uri}");
+        assert_eq!(error.range.0, line, "{uri}");
+        assert!(error.message.starts_with("This `Result` is thrown away"), "{uri}: {}", error.message);
     }
 }
 
 #[test]
 fn file_scope_result_warning_marks_the_binding_name() {
     for (uri, source, line, column) in [
-        (OSP, "let dropped = parseInt(\"bad\")\nlet _ = parseInt(\"ignored\")\nprint(\"ok\")\n", 0, 4),
-        ("file:///a.ospml", "dropped = parseInt \"bad\"\n_ = parseInt \"ignored\"\nprint \"ok\"\n", 0, 0),
-        ("file:///a.py", "# osprey: flavor=python\ndropped = parseInt(\"bad\")\n_ = parseInt(\"ignored\")\nprint(\"ok\")\n", 1, 0),
-        ("file:///a.ts", "// osprey: flavor=typescript\nconst dropped = parseInt(\"bad\");\nconst _ = parseInt(\"ignored\");\nprint(\"ok\");\n", 1, 6),
+        (
+            OSP,
+            "let dropped = parseInt(\"bad\")\nprint(\"ok\")\n",
+            0,
+            4,
+        ),
+        (
+            "file:///a.ospml",
+            "dropped = parseInt \"bad\"\nprint \"ok\"\n",
+            0,
+            0,
+        ),
+        (
+            "file:///a.py",
+            "# osprey: flavor=python\ndropped = parseInt(\"bad\")\nprint(\"ok\")\n",
+            1,
+            0,
+        ),
+        (
+            "file:///a.ts",
+            "// osprey: flavor=typescript\nconst dropped = parseInt(\"bad\");\nprint(\"ok\");\n",
+            1,
+            6,
+        ),
     ] {
         let diagnostics = compute(source, uri, U16);
         let [warning] = diagnostics.as_slice() else {

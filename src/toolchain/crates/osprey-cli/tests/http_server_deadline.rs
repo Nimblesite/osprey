@@ -34,15 +34,20 @@ fn route(method: string, path: string, _headers: string, _body: string) -> HttpR
         "/ok" => reply(200, "fast:${method}")
         "/app503" => reply(503, "custom-busy")
         "/spin" => {
-            let _ = try { spin(0) } finally { print("cleanup:spin") }
+            let spun = try { spin(0) } finally { print("cleanup:spin") }
+            let _ = spun ?: 0
             reply(200, "unreachable")
         }
         "/sleep" => {
-            let _ = try { sleep(5000) } finally { print("cleanup:sleep") }
+            match try { sleep(5000) } finally { print("cleanup:sleep") } {
+                Success { value } => value
+                Error { message } => print("sleep failed: ${message}")
+            }
             reply(200, "late")
         }
         "/extern" => {
-            let _ = try { usleep(150000) } finally { print("cleanup:extern") }
+            let slept = try { usleep(150000) } finally { print("cleanup:extern") }
+            let _ = slept ?: 0
             reply(200, "after-usleep")
         }
         _ => reply(404, "missing")
@@ -56,12 +61,12 @@ fn fetch(port: int, path: string) -> string = {
                 Success { value: resp } => {
                     let st = httpResponseStatus(resp)
                     let body = httpResponseBody(resp) ?: "err"
-                    let _ = httpResponseFree(resp)
+                    let _ = httpResponseFree(resp) ?: 0
                     "${st}:${body}"
                 }
                 Error { message: error } => "req-err:${error}"
             }
-            let _ = httpCloseClient(client)
+            let _ = httpCloseClient(client) ?: 0
             out
         }
         Error { message: error } => "client-err:${error}"
@@ -97,7 +102,7 @@ fn main() = {
                 }
                 Error { message: error } => print("listen-err:${error}")
             }
-            let _ = httpStopServer(server)
+            let _ = httpStopServer(server) ?: 0
         }
         Error { message: error } => print("create-err:${error}")
     }
@@ -120,11 +125,12 @@ reply (st, body) = HttpResponse(
 timedRoute (_m, path, _h, _b) = match path
     "/ok" => reply (200, "ml-ok")
     "/spin" =>
-        _ =
+        spun =
             try
                 spin 0
             finally
                 print "ml-cleanup:spin"
+        _ = spun ?: 0
         reply (200, "unreachable")
     _ => reply (404, "missing")
 
@@ -136,10 +142,10 @@ fetch (port, path) = match httpCreateClient ("http://127.0.0.1:${port}", 5000)
             Success resp =>
                 st = httpResponseStatus resp
                 body = httpResponseBody resp ?: "err"
-                _ = httpResponseFree resp
+                _ = httpResponseFree resp ?: 0
                 "${st}:${body}"
             Error error => "req-err:${error}"
-        _ = httpCloseClient client
+        _ = httpCloseClient client ?: 0
         out
     Error error => "client-err:${error}"
 
@@ -154,7 +160,7 @@ main () =
                     r2 = fetch (p1, "/spin")
                     print "ml-spin=${r2}"
                 Error error => print "ml-listen-err:${error}"
-            _ = httpStopServer s1
+            _ = httpStopServer s1 ?: 0
         Error error => print "ml-create-err:${error}"
     p2 = testPort 3
     match httpCreateServer (p2, "127.0.0.1")
@@ -164,7 +170,7 @@ main () =
                     r3 = fetch (p2, "/any")
                     print "total=${r3}"
                 Error error => print "total-listen-err:${error}"
-            _ = httpStopServer s2
+            _ = httpStopServer s2 ?: 0
         Error error => print "total-create-err:${error}"
 "#;
 
