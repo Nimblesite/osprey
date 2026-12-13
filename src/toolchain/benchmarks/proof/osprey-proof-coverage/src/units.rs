@@ -261,6 +261,7 @@ fn selects(gate: &Gate, program: &str, memory: &str, name: &str) -> bool {
             program: p,
             memory: m,
             prefixes,
+            ..
         } => p == program && m == memory && prefixes.iter().any(|x| name.starts_with(x.as_str())),
         Target::Runtime { .. } => false,
     }
@@ -276,6 +277,8 @@ pub struct GateProgram {
     pub memory: String,
     /// The `ir_lean` prefixes of every gate over this pair.
     pub prefixes: Vec<String>,
+    /// Whether any gate over this pair passes `--allow-declared` to `ir_lean`.
+    pub allow_declared: bool,
 }
 
 /// Each `(program, memory)` pair the gates prove, once, with its prefixes.
@@ -287,6 +290,7 @@ pub fn gate_programs(gates: &[Gate]) -> Vec<GateProgram> {
             program,
             memory,
             prefixes,
+            allow_declared,
         } = &gate.target
         else {
             continue;
@@ -295,11 +299,15 @@ pub fn gate_programs(gates: &[Gate]) -> Vec<GateProgram> {
             .iter_mut()
             .find(|p| &p.program == program && &p.memory == memory)
         {
-            Some(pair) => pair.prefixes.extend(prefixes.iter().cloned()),
+            Some(pair) => {
+                pair.prefixes.extend(prefixes.iter().cloned());
+                pair.allow_declared |= *allow_declared;
+            }
             None => pairs.push(GateProgram {
                 program: program.clone(),
                 memory: memory.clone(),
                 prefixes: prefixes.clone(),
+                allow_declared: *allow_declared,
             }),
         }
     }

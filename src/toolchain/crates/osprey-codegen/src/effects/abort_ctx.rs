@@ -423,22 +423,34 @@ fn hoist_abort_entry(
             ],
         ),
         AbortCtxSource::LocalAlloca => {
-            let init = if is_arith_tag || is_swift_err {
-                "{ i64 0, i64 3, i64 2, i64 0, i64 0, void (i8*)* null, i8* null }"
-            } else {
-                "zeroinitializer"
-            };
-            hoist_entry_lines(
-                lines,
-                &[
-                    format!("  %__ctx.mem = alloca {ABORT_CTX_TY}"),
-                    format!("  store {ABORT_CTX_TY} {init}, {ABORT_CTX_TY}* %__ctx.mem"),
-                    format!("  %__ctx = bitcast {ABORT_CTX_TY}* %__ctx.mem to i8*"),
-                ],
-            );
+            hoist_entry_lines(lines, &local_alloca_init(is_arith_tag || is_swift_err));
         }
         AbortCtxSource::None | AbortCtxSource::Param => {}
     }
+}
+
+fn local_alloca_init(arith_sentinel: bool) -> Vec<String> {
+    let (next_id, arith_id) = if arith_sentinel { (3, 2) } else { (0, 0) };
+    let fields: [(usize, &str, String); 7] = [
+        (0, "i64", "0".into()),
+        (1, "i64", next_id.to_string()),
+        (2, "i64", arith_id.to_string()),
+        (3, "i64", "0".into()),
+        (4, "i64", "0".into()),
+        (5, "void (i8*)*", "null".into()),
+        (6, "i8*", "null".into()),
+    ];
+    let mut out = vec![
+        format!("  %__ctx.mem = alloca {ABORT_CTX_TY}"),
+        format!("  %__ctx = bitcast {ABORT_CTX_TY}* %__ctx.mem to i8*"),
+    ];
+    for (idx, ty, val) in fields {
+        out.push(format!(
+            "  %__ctx.f{idx} = getelementptr {ABORT_CTX_TY}, {ABORT_CTX_TY}* %__ctx.mem, i32 0, i32 {idx}"
+        ));
+        out.push(format!("  store {ty} {val}, {ty}* %__ctx.f{idx}"));
+    }
+    out
 }
 
 fn emit_abort_exit_block(cg: &mut Codegen, ret: &str) {

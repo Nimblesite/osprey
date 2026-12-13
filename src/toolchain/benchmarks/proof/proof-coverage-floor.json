@@ -1,6 +1,6 @@
 {
-  "all": 4.90,
-  "ir": 28.03,
+  "all": 5.11,
+  "ir": 28.28,
   "ir_proved": [
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeGet",
     "src/osprey/examples/proof/safety/bounds_and_phi.osp (--memory=arc) :: safeIf",
@@ -15,6 +15,13 @@
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: tryIntDiv",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: tryIntRem",
     "src/osprey/examples/proof/safety/checked_arith.osp (--memory=arc) :: tryMulAdd",
+    "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: __fiber_deadline_0",
+    "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: __fiber_deadline_1",
+    "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: __fiber_thunk_0",
+    "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: __fiber_thunk_1",
+    "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: spin",
+    "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: timedBoxed",
+    "src/osprey/examples/proof/safety/deadline_poll.osp (--memory=arc) :: timedSpin",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: checkPos",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailCarried",
     "src/osprey/examples/proof/safety/tco_and_inline.osp (--memory=arc) :: tailGrowList",
