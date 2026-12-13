@@ -16,7 +16,7 @@ An Osprey Python-flavor port of the [pydantic-ai](https://github.com/pydantic/py
 | `JsonSchema` | `pydantic_ai._json_schema`, `profiles.openai` | the OpenAI strict-mode schema transformer |
 | `ModelsTest` | `pydantic_ai.models.test` | `TestModel` with its schema-driven argument generator and usage estimate |
 | `Direct` | `pydantic_ai.direct` | `model_request`, `model_request_stream` (events replayed from the complete response) |
-| `Agent` | `pydantic_ai.agent` | `Agent`, `tool_plain`, `run_sync`: the tool-calling loop with `ModelRetry` as a tool's `Error`, the request limit, `AgentRunResult` |
+| `Agent` | `pydantic_ai.agent` | `Agent`, `tool_plain`, `run_sync`: the tool-calling loop with `ModelRetry` as a tool's `Failure`, the request limit, `AgentRunResult` |
 | `Mcp` | `pydantic_ai.mcp` | the MCP wire protocol as a sans-IO client: JSON-RPC messages and results, stdio line framing, streamable HTTP and SSE, `tools/list`/`tools/call` mapping, `MCPServerConfig` parsing with `${VAR}` expansion and merging |
 | `Exceptions` | `pydantic_ai.exceptions` | `ModelHTTPError`, `ModelAPIError`, `UserError`, `UnexpectedModelBehavior`, `UsageLimitExceeded` as the `ModelError` union, carried by `Outcome[T]` |
 

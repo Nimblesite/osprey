@@ -13,6 +13,6 @@ builtin ([BUILTIN-FILE-LISTDIR]).
 
 Platforms: macOS and Linux via `dirent`/`stat`, Windows via MinGW's
 `dirent`/`stat` shims. On wasm32-wasip1 `listDir` refuses, so `tree` returns
-that `Error`.
+that `Failure`.
 
 Tests: `tests/`, run through the package coverage gate.
