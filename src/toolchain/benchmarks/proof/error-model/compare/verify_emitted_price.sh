@@ -60,7 +60,10 @@ translate() {
   "$mlir_bin/mlir-translate" --import-llvm "$dir/prototype.ll" |
     "$mlir_bin/mlir-opt" --mlir-print-op-generic --mlir-print-local-scope > "$dir/prototype.mlir"
   "$out/ir_lean" "$dir/prototype.mlir" "$module" "$@" > "$dir/$module.lean"
-  grep -qF "Translated $count of $count defined functions" "$dir/$module.lean"
+  if ! grep -qF "Translated $count of $count defined functions" "$dir/$module.lean"; then
+    grep -E 'Translated|REFUSED|IR-LEAN-FAILED' "$dir/$module.lean" >&2 || true
+    return 1
+  fi
   LEAN_PATH="$lean_path" lean --root="$dir" -o "$dir/$module.olean" "$dir/$module.lean"
 }
 
@@ -69,16 +72,24 @@ prove() {
   LEAN_PATH="$dir:$lean_path" lean -DwarningAsError=true --root="$here" -o "$dir/$proof.olean" "$here/$proof.lean"
 }
 
+export_and_replay() {
+  local dir=$1 proof=$2 name=$3 axioms=$4
+  local theorem="$proof.$name"
+  LEAN_PATH="$dir:$lean_path" "$exporter" "$proof" -- "$theorem" > "$dir/$name.ndjson"
+  replay "$name.ndjson" "$theorem" "$axioms" "$dir"
+}
+
 replay_proofs() {
-  local dir=$1 proof=$2 name theorem axioms
+  local dir=$1 proof=$2 name axioms replayed=0
   prove "$dir" "$proof"
   while read -r _ name _; do
-    theorem="$proof.$name"
-    LEAN_PATH="$dir:$lean_path" "$exporter" "$proof" -- "$theorem" > "$dir/$name.ndjson"
     axioms=none
     [[ $name == *_ledger ]] && axioms='propext, Quot.sound'
-    replay "$name.ndjson" "$theorem" "$axioms" "$dir"
-  done < <(rg '^theorem ' "$here/$proof.lean")
+    spawn export_and_replay "$dir" "$proof" "$name" "$axioms"
+    replayed=$((replayed + 1))
+  done < <(grep -E '^theorem ' "$here/$proof.lean")
+  await_all
+  test "$replayed" -gt 0
 }
 
 reject_mutant() {
@@ -126,6 +137,7 @@ reject_mutant unused-commit-clock \
 test "$(grep -c 'load atomic i64.*monotonic' "$out/unused-commit-clock/prototype.ll")" -eq 2
 reject_mutant hoisted-clock '/^static uint64_t loop_div_poll_every_iter(/,/^}/{
   s/uint64_t acc = 1;/uint64_t acc = 1; int elapsed = poll_expired(ctx);/
+  s/for (uint64_t i = 0;/_Pragma("clang loop unroll(disable)") _Pragma("clang loop vectorize(disable)") for (uint64_t i = 0;/
   s/__builtin_expect(poll_expired(ctx), 0)/__builtin_expect(elapsed, 0)/
 }' every_cycle_checks_deadline
 
