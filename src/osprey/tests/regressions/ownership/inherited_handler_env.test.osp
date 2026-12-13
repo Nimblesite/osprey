@@ -1,6 +1,6 @@
-// #536 [MEM-OWNERSHIP-STATIC] A spawned fiber performs through a handler it inherited, so the
-// handler's captured environment must live until the last of its installer and its fibers is
-// done. 0.40.2 freed it when the installer returned: ARC and ownership printed `(null)`.
+/// #536 [MEM-OWNERSHIP-STATIC] A spawned fiber performs through a handler it inherited, so the
+/// handler's captured environment must live until the last of its installer and its fibers is
+/// done. 0.40.2 freed it when the installer returned: ARC and ownership printed `(null)`.
 effect Log {
     note: fn(int) -> int
 }

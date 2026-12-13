@@ -48,7 +48,7 @@ fn slowRoute() = {
     jsonResponse(200, "{\"late\": true}")
 }
 
-// Test HTTP server creation
+/// Test HTTP server creation
 let port = testPort(0)
 print("Creating HTTP server on loopback...")
 let serverId = (httpCreateServer(port, "127.0.0.1") ?: -1)

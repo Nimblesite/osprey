@@ -217,7 +217,7 @@ fn deepFiberCase() = {
 }
 test("a fiber recurses as deep as the main thread", deepFiberCase)
 
-// [ERR-DEADLINE] Await uses the same Result type for timed and plain fibers.
+/// [ERR-DEADLINE] Await uses the same Result type for timed and plain fibers.
 fn expired() = await(spawn(deadline: 0) print("body must never run"))
 fn longBudget() = 9223372036854775807
 fn callerBudget() = {
@@ -248,8 +248,8 @@ fn deadlineCases() = {
 }
 test("timed fiber outcomes", deadlineCases)
 
-// [ERR-DEADLINE] An untimed spawn needs a body that provably ends. The guard
-// arm may be `_` or a named binder, and the step may put the 1 on either side.
+/// [ERR-DEADLINE] An untimed spawn needs a body that provably ends. The guard
+/// arm may be `_` or a named binder, and the step may put the 1 on either side.
 fn upWild(i, n) = match i < n {
     false => i
     _ => upWild(wrapAdd(i, 1), n)

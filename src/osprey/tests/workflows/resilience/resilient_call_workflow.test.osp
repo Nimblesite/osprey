@@ -325,16 +325,16 @@ fn retryAndBudgetTest() = {
     let r1 = showRemote(resilientCall())
     let tAfterRetry = perform Clock.now()
     let cAfterRetry = count
-    // Non-retryable 400 issues one request and reports Healthy (does not trip breaker).
+    /// Non-retryable 400 issues one request and reports Healthy (does not trip breaker).
     let r400 = countFailing(400, fn() => "${showRemote(resilientCall())}|${showRemote(resilientCall())}|${showRemote(resilientCall())}")
     let snapAfter400 = perform Breaker.snapshot()
-    // Backoff at exact remaining budget (delay == remaining) stops without sleeping past deadline.
+    /// Backoff at exact remaining budget (delay == remaining) stops without sleeping past deadline.
     let tightPolicy = Policy { budgetMs: 100, maxAttempts: 3, baseDelayMs: 100, maxDelayMs: 100, threshold: 5, cooldownMs: 500 }
     let rTight = {
         use <- breaker(tightPolicy)
         countFailing(503, fn() => showRemote(resilientCall()))
     }
-    // Failure arriving at exact deadline equality (now == end) returns TimedOut.
+    /// Failure arriving at exact deadline equality (now == end) returns TimedOut.
     let rAtDeadline = {
         use <- breaker(tightPolicy)
         handle Transport {
@@ -361,7 +361,7 @@ fn breakerProofTransitionsTest() = {
     use <- withClock(0)
     use <- breaker(stdPolicy)
     handle Transport { request _rem => Failure { error: 599 } }
-    // Two terminal 500s open the breaker (threshold = 2).
+    /// Two terminal 500s open the breaker (threshold = 2).
     let openPair = {
         handle Transport { request _rem => Failure { error: 500 } }
         "${showRemote(resilientCall())}|${showRemote(resilientCall())}"
@@ -382,7 +382,7 @@ fn breakerProofTransitionsTest() = {
     let afterForeign = perform Breaker.snapshot()
     perform Breaker.complete(t1, Finished { gen: 0, health: Healthy })
     let afterStale = perform Breaker.snapshot()
-    // Cancellation abandons an admitted probe and reopens the breaker.
+    /// Cancellation abandons an admitted probe and reopens the breaker.
     let cancelRes = {
         handle Cancel { cancel why => why }
         use <- withAbandon(t1)
@@ -397,7 +397,7 @@ fn breakerProofTransitionsTest() = {
         showRemote(resilientCall())
     }
     let snapClosed = perform Breaker.snapshot()
-    // Exhausted generation & ticket cap fail closed (INT64_MAX).
+    /// Exhausted generation & ticket cap fail closed (INT64_MAX).
     let maxInt = 9223372036854775807
     let exhaustedGen = breakerFrom(Open { gen: maxInt, until: 0 }, 0, stdPolicy, fn() => showRemote(resilientCall()))
     let exhaustedTicket = breakerFrom(Closed { gen: 0, failures: 0 }, maxInt, stdPolicy, fn() => showRemote(resilientCall()))
@@ -438,7 +438,7 @@ fn timedWorkersAndControlPolicyTest() = {
         perform Audit.note("workers-drained,")
         "${fastOut}|${failOut}|${expOut}"
     })
-    // Value-effect Route policy chooses the target host cleanly across native and wasm32.
+    /// Value-effect Route policy chooses the target host cleanly across native and wasm32.
     let routed = {
         handle Route {
             choose target => "primary:${target}"
