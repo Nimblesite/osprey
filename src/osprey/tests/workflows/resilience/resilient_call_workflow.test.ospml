@@ -340,10 +340,8 @@ cancelWithAbandon (ticket, admitFirst, reason) =
     use <- withAbandon ticket
     _ =
         match admitFirst
-            true =>
-                _ = perform Breaker.admit ticket (perform Clock.now ())
-                0
-            false => 0
+            true => perform Breaker.admit ticket (perform Clock.now ())
+            false => Refused
     perform Cancel.cancel reason
     "unreachable"
 
