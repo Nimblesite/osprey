@@ -96,7 +96,7 @@ brew install nimblesite/tap/osprey
 
 ## Windows
 
-Osprey uses `clang` to compile and link. The Windows release includes a MinGW-built C runtime, so the selected clang must link compatible MinGW libraries, including winpthreads. Scoop installs `llvm` and `gcc` as dependencies of `osprey`:
+Osprey uses `clang` to compile and link. The Windows release includes a MinGW-built C runtime, so Osprey passes `--target=x86_64-w64-windows-gnu` on every `clang` call: a stock LLVM clang, which defaults to the MSVC target, then links the MinGW libraries, including winpthreads, with no wrapper script. Scoop installs `llvm` and `gcc` as dependencies of `osprey`:
 
 ```powershell
 scoop bucket add nimblesite https://github.com/Nimblesite/scoop-bucket

@@ -1,6 +1,6 @@
 //! Keep native object files alive until the platform has collected DWARF.
 //! Implements [DEBUGGER-BUILD-OPTIONS] and [PROF-BUILD-MODE].
-use super::{c_compiler, ir_driver, link_args, run_build_step, NativeOptions};
+use super::{c_compiler_command, ir_driver, link_args, run_build_step, NativeOptions};
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -28,7 +28,7 @@ fn link(
     exe: &Path,
     options: NativeOptions<'_>,
 ) -> Result<(), ExitCode> {
-    let mut command = Command::new(c_compiler());
+    let mut command = c_compiler_command();
     let _ = command
         .arg(object)
         .arg("-o")

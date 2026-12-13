@@ -135,7 +135,7 @@ pub(super) fn ir_driver_flags(input: &Path, options: NativeOptions<'_>) -> Vec<S
 }
 
 fn ir_driver(input: &Path, output: &Path, options: NativeOptions<'_>) -> Command {
-    let mut command = Command::new(c_compiler());
+    let mut command = c_compiler_command();
     let _ = command
         .arg(input)
         .arg("-o")
@@ -197,6 +197,32 @@ pub(super) fn opt_flag(kind: osprey_debug::BuildKind) -> String {
 /// MinGW-built C runtime archive rather than the system MSVC clang).
 pub(super) fn c_compiler() -> String {
     std::env::var("OSPREY_CC").unwrap_or_else(|_| "clang".to_string())
+}
+
+/// The target a Windows build names on every driver call. The shipped C runtime is MinGW-w64,
+/// but a stock LLVM clang (Scoop, the LLVM installer) defaults to `*-pc-windows-msvc` and links
+/// with `lld-link` against MSVC libraries such as `pthread.lib` that do not exist (#168).
+/// [WINDOWS-GNU-TARGET]
+const WINDOWS_GNU_TARGET: &str = if cfg!(target_arch = "aarch64") {
+    "--target=aarch64-w64-windows-gnu"
+} else {
+    "--target=x86_64-w64-windows-gnu"
+};
+
+/// The driver flags that pin the host target, so any clang links the shipped runtime.
+pub(crate) fn host_target_flags() -> &'static [&'static str] {
+    if cfg!(windows) {
+        &[WINDOWS_GNU_TARGET]
+    } else {
+        &[]
+    }
+}
+
+/// A `c_compiler()` command already pinned to the host target. [WINDOWS-GNU-TARGET]
+pub(crate) fn c_compiler_command() -> Command {
+    let mut command = Command::new(c_compiler());
+    let _ = command.args(host_target_flags());
+    command
 }
 
 /// The source file's stem (`demo` for `examples/demo.osp`).

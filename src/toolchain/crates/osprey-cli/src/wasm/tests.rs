@@ -31,7 +31,7 @@ fn browser_dispatcher_keeps_its_globals_after_wasi_start_returns() {
         osprey_types::check_program(&parsed.program),
         Vec::<osprey_types::TypeError>::new()
     );
-    let ir = program_ir(&parsed.program).expect("browser module");
+    let ir = program_ir_traced(&parsed.program, None).expect("browser module");
     crate::testkit::contents(&ir, &[], &["store i8* null, i8** @"]);
 }
 

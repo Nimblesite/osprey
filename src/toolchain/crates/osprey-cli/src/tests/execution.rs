@@ -726,3 +726,25 @@ fn main() = {
     drop(std::fs::remove_dir_all(&dir));
     Ok(())
 }
+
+/// A stock LLVM clang on Windows defaults to `*-pc-windows-msvc` and fails to link the MinGW
+/// runtime; every driver call pins the MinGW-w64 target instead (#168). [WINDOWS-GNU-TARGET]
+#[test]
+fn every_driver_call_pins_the_mingw_target_on_windows() {
+    let command = c_compiler_command();
+    let targets: Vec<String> = command
+        .get_args()
+        .map(|arg| arg.to_string_lossy().into_owned())
+        .filter(|arg| arg.starts_with("--target="))
+        .collect();
+    assert_eq!(command.get_program(), c_compiler().as_str());
+    if cfg!(windows) {
+        let [target] = targets.as_slice() else {
+            panic!("exactly one --target expected: {targets:?}");
+        };
+        assert!(target.ends_with("-w64-windows-gnu"), "{target}");
+        assert!(!target.contains("msvc"), "{target}");
+    } else {
+        assert!(targets.is_empty(), "{targets:?}");
+    }
+}
