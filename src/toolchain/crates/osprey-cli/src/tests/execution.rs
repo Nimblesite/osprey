@@ -399,6 +399,82 @@ fn assert_outlined_checked_slow_path(src: &str) {
     }
 }
 
+/// Regression: LLVM's `x86_64` `FastISel` at `-O0` miscompiles `swifterror` loads
+/// into `cmpq $0, (%rax)` (NULL-pointer dereference SIGSEGV in `--debug` builds
+/// on Linux and Windows `x86_64`). Verify the `-O0` IR driver flags avoid `FastISel`
+/// for `.ll` inputs (producing `testq %r12, %r12`, never `cmpq $0, (%rax)`) and
+/// omit `-mllvm` when linking `.o` inputs, and run a checked-arithmetic debug build.
+#[test]
+fn debug_o0_swifterror_avoids_x86_64_fast_isel_null_deref() {
+    let src = "fn add(a, b) = a + b\nfn sub(a, b) = a - b\n\
+               fn spin(n) = match n { 0 => 0  1 => 1  _ => add(spin(sub(n, 1)), spin(sub(n, 2))) }\n\
+               fn main() = print(\"${try spin(6) ?: 0}\")\n";
+    let mut options = NativeOptions::new("gc", osprey_debug::BuildKind::Debug);
+    options.debug.optimization = debug_options::DebugOptimization::Unoptimized;
+    let ll_flags = ir_driver_flags(std::path::Path::new("spin.ll"), options);
+    let obj_flags = ir_driver_flags(std::path::Path::new("spin.o"), options);
+    assert!(
+        !obj_flags.iter().any(|flag| flag == "-mllvm"),
+        "linking .o must not pass -mllvm: {obj_flags:?}"
+    );
+    let asm = x86_64_debug_asm(src, &ll_flags);
+    let spin_asm = asm
+        .split("\nspin:")
+        .nth(1)
+        .and_then(|s| s.split(".cfi_endproc").next())
+        .expect("spin asm");
+    assert!(
+        !spin_asm.contains("cmpq\t$0, (%rax)") && !spin_asm.contains("cmpq\t$0, (%r12)"),
+        "x86_64 -O0 swifterror dereferenced error register as pointer:\n{spin_asm}"
+    );
+    assert!(
+        spin_asm.contains("testq\t%r12, %r12"),
+        "expected register test on %r12:\n{spin_asm}"
+    );
+}
+
+fn x86_64_debug_asm(src: &str, flags: &[String]) -> String {
+    use std::io::Write;
+    let program = osprey_syntax::parse_program(src).program;
+    let ir = compile_ir(
+        || osprey_codegen::DebugSource::from_path("spin.osp"),
+        &program,
+        osprey_debug::BuildKind::Debug,
+        true,
+    )
+    .expect("debug codegen");
+    let mut child = std::process::Command::new(c_compiler())
+        .args([
+            "-x",
+            "ir",
+            "-",
+            "-target",
+            "x86_64-pc-linux-gnu",
+            "-S",
+            "-o",
+            "-",
+        ])
+        .args(flags)
+        .stdin(std::process::Stdio::piped())
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .expect("spawn clang");
+    child
+        .stdin
+        .take()
+        .expect("stdin")
+        .write_all(ir.as_bytes())
+        .expect("feed IR");
+    let out = child.wait_with_output().expect("clang");
+    assert!(
+        out.status.success(),
+        "clang failed: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    String::from_utf8(out.stdout).expect("utf8 asm")
+}
+
 /// Every defined function of `module`: its name, the attribute comment LLVM prints above it, and its body.
 fn defined_functions(module: &str) -> Vec<(String, String, String)> {
     let chunks = module.split("\ndefine ").collect::<Vec<_>>();

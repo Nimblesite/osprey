@@ -119,15 +119,28 @@ fn write_ir(path: &str, exe: &Path, ir: &str, preserve: bool) -> Result<PathBuf,
     Ok(ll)
 }
 
+pub(super) fn ir_driver_flags(input: &Path, options: NativeOptions<'_>) -> Vec<String> {
+    let opt = options.optimization();
+    let mut flags = vec!["-Wno-override-module".to_string(), opt.clone()];
+    flags.extend(options.kind.native_driver_flags());
+    // LLVM's x86_64 FastISel at -O0 miscompiles `load ptr, ptr %swifterror`
+    // into `cmpq $0, (%rax)` (dereferencing the NULL error register -> SIGSEGV)
+    // on Linux and Windows debug builds. SelectionDAG (`-fast-isel=0`) lowers
+    // `swifterror` soundly at -O0; only pass `-mllvm` when lowering `.ll` IR.
+    if opt.trim() == "-O0" && input.extension().and_then(|ext| ext.to_str()) == Some("ll") {
+        flags.push("-mllvm".to_string());
+        flags.push("-fast-isel=0".to_string());
+    }
+    flags
+}
+
 fn ir_driver(input: &Path, output: &Path, options: NativeOptions<'_>) -> Command {
     let mut command = Command::new(c_compiler());
     let _ = command
         .arg(input)
         .arg("-o")
         .arg(output)
-        .arg("-Wno-override-module")
-        .arg(options.optimization())
-        .args(options.kind.native_driver_flags());
+        .args(ir_driver_flags(input, options));
     command
 }
 
