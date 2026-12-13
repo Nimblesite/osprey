@@ -3,13 +3,13 @@
     awaited value still arrives, whatever the order and however deep the worker
     recurses. *)
 
-pump n acc = match n
+pump (n, acc) = match n
     0 => acc
-    _ => pump (wrapSub n 1) (wrapAdd acc n)
+    _ => pump (wrapSub n 1, wrapAdd acc n)
 
 main (daemon : DaemonToken) =
-    small = spawnDaemon (daemon) (pump 9 0)
-    deep = spawnDaemon (daemon) (pump 100000 0)
-    text = spawnDaemon (daemon) "w${pump 3 0}"
+    small = spawnDaemon (daemon) (pump (9, 0))
+    deep = spawnDaemon (daemon) (pump (100000, 0))
+    text = spawnDaemon (daemon) "w${pump (3, 0)}"
     timed = spawn (deadline: 600000) 5
     print "daemon ${await small} ${await deep} ${await text} timed ${await timed ?: 0} again ${await small}"
