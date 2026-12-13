@@ -33,7 +33,7 @@ The lock holder pushes, then `gh pr create --body-file <body>` (or `gh pr edit`)
 
 ## Step 5 — 🔀 Merge
 
-All required checks green: `gh pr merge <pr> --squash --delete-branch`. ❌ red, pending or skipped checks; ❌ admin overrides. 📢 Post the merge commit, release the lock, unfreeze.
+🛑 **Nobody merges until every test passes.** Every check on the PR green (`gh pr checks <pr>` lists no fail, pending or skipped), then `gh pr merge <pr> --squash --delete-branch`. ❌ admin overrides, ❌ `--auto` on red, ❌ weakened tests or gates. GitHub enforces the root `CI` check (ruleset `Main`, no bypass actors). 📢 Post the merge commit, release the lock, unfreeze.
 
 ## ✅ Success criteria
 
