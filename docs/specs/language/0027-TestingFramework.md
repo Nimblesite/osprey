@@ -85,7 +85,11 @@ The same unit holds the GPU `Result` helpers the GPU suites share:
 `withBuffer(result, work)` runs `work` on a successful operation's value,
 `gpuSatisfies(result, predicate)` tests it, `gpuEquals(result, expected)` and
 `gpuLengthIs(result, expected)` compare its value or length, `withIndices(n, work)` runs `work`
-on `gpuIota(n)`, and `iotaError(n)` names why `gpuIota(n)` failed. A failed
+on `gpuIota(n)`, `withUpload(values, work)` runs it on `toGpu(values)`, and
+`iotaError(n)` names why `gpuIota(n)` failed. `testGpu(name, work)` registers a
+case that handles `GpuBackend` and `try`, so a backend abort or host arithmetic
+fault fails it ([GPU-KERNEL-FAILURE]); `testGpuCases(cases)` registers each
+`{ name, work }`. A failed
 operation fails the case with its reason, never a substituted value
 ([FAILURE-EXPLICIT]). `containsAll(text, parts)` and `containsNone(text, parts)`
 state that a rendered transcript holds every part, or none, in one assertion.
