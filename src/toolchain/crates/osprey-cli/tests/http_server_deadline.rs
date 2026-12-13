@@ -12,7 +12,6 @@ mod repo_root;
 mod testkit;
 
 use std::process::Command;
-use std::time::{Duration, Instant};
 
 const ARC_CLEAN: &str = "[osp-arc] exit: 0 live objects";
 
@@ -86,8 +85,11 @@ fn main() = {
                     print("app503=${r2}")
                     let r3 = fetch(port, "/spin")
                     print("spin=${r3}")
+                    let t0 = monotonicMillis()
                     let r4 = fetch(port, "/sleep")
+                    let sleepMs = wrapSub(monotonicMillis(), t0)
                     print("sleep=${r4}")
+                    print("sleep_ms=${sleepMs}")
                     let r5 = fetch(port, "/extern")
                     print("extern=${r5}")
                     let r6 = fetch(port, "/ok")
@@ -166,17 +168,12 @@ main () =
         Failure error => print "total-create-err:${error}"
 "#;
 
-fn run_program(
-    name: &str,
-    source: &str,
-    memory: &str,
-) -> std::io::Result<(String, String, Duration)> {
+fn run_program(name: &str, source: &str, memory: &str) -> std::io::Result<(String, String)> {
     let dir = testkit::scratch_dir(&format!("http_server_deadline_{name}_{memory}"))?;
     let path = dir.join(name);
     std::fs::write(&path, source)?;
     let bin = env!("CARGO_BIN_EXE_osprey");
     let port_base = testkit::test_port_base()?;
-    let start = Instant::now();
     let mut cmd = Command::new(bin);
     let _ = cmd
         .current_dir(repo_root::repo_root())
@@ -187,7 +184,6 @@ fn run_program(
         let _ = cmd.env("OSPREY_ARC_DEBUG", "1");
     }
     let out = cmd.output()?;
-    let elapsed = start.elapsed();
     drop(std::fs::remove_dir_all(&dir));
     let stdout = String::from_utf8_lossy(&out.stdout).into_owned();
     let stderr = String::from_utf8_lossy(&out.stderr).into_owned();
@@ -196,14 +192,13 @@ fn run_program(
         "{name} {memory} exited {:?}\nstdout:\n{stdout}\nstderr:\n{stderr}",
         out.status.code()
     );
-    Ok((stdout, stderr, elapsed))
+    Ok((stdout, stderr))
 }
 
 #[test]
 fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> std::io::Result<()> {
     for memory in ["gc", "arc"] {
-        let (stdout, stderr, elapsed) =
-            run_program("timed_default.osp", DEFAULT_TIMED_SERVER, memory)?;
+        let (stdout, stderr) = run_program("timed_default.osp", DEFAULT_TIMED_SERVER, memory)?;
         let lines: Vec<_> = stdout.lines().collect();
         assert!(lines.contains(&"ok=200:fast:GET"), "{memory}: {stdout}");
         assert!(lines.contains(&"dup=refused"), "{memory}: {stdout}");
@@ -239,10 +234,16 @@ fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> st
             1,
             "{stdout}"
         );
-        // Bounded wake: sleep(5000) must NOT wait 5s — must wake at the 50ms deadline.
+        // Bounded wake: /sleep (sleep(5000)) must wake at the 50ms deadline,
+        // measured around that request alone so an uninterruptible 5s sleep fails.
+        let sleep_ms: i64 = lines
+            .iter()
+            .find_map(|l| l.strip_prefix("sleep_ms="))
+            .and_then(|v| v.parse().ok())
+            .unwrap_or(i64::MAX);
         assert!(
-            elapsed < Duration::from_secs(10),
-            "{memory} took {elapsed:?}"
+            (0..2000).contains(&sleep_ms),
+            "{memory} /sleep took {sleep_ms}ms (expected < 2000ms)\n{stdout}"
         );
         if memory == "arc" {
             assert_eq!(stderr.matches(ARC_CLEAN).count(), 1, "{stderr}");
@@ -254,7 +255,7 @@ fn timed_http_server_enforces_deadline_cleanup_and_arc_safety_in_default() -> st
 #[test]
 fn timed_and_total_http_server_work_in_ml_on_gc_and_arc() -> std::io::Result<()> {
     for memory in ["gc", "arc"] {
-        let (stdout, stderr, _) = run_program("timed_ml.ospml", ML_TIMED_AND_TOTAL, memory)?;
+        let (stdout, stderr) = run_program("timed_ml.ospml", ML_TIMED_AND_TOTAL, memory)?;
         let lines: Vec<_> = stdout.lines().collect();
         assert!(lines.contains(&"ml-ok=200:ml-ok"), "{memory}: {stdout}");
         assert!(
