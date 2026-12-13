@@ -274,6 +274,28 @@ static void t_untracked_reclaim(void) {
   g_arc_track = track;
 }
 
+// [EFFECTS-SNAPSHOT] A fiber's inherited handler snapshot holds each handler
+// environment with osp_mem_snapshot_hold and gives it back with
+// osp_mem_snapshot_drop: under ARC the pair is one counted reference, so the
+// environment outlives its creator's release while a snapshot holds it, is
+// reclaimed on the snapshot's last drop, and an empty slot is a no-op.
+static void t_snapshot_hold_drop(void) {
+  void *env = mk(48, OSP_MEM_RAW);
+  size_t live = g_live;
+  osp_mem_snapshot_hold(env);
+  CHECK(rc_of(env) == 2);
+  osp_mem_snapshot_hold(env);
+  CHECK(rc_of(env) == 3);
+  osp_release(env);
+  osp_mem_snapshot_drop(env);
+  CHECK(rc_of(env) == 1 && g_live == live);
+  osp_mem_snapshot_hold(NULL);
+  osp_mem_snapshot_drop(NULL);
+  CHECK(g_live == live);
+  osp_mem_snapshot_drop(env);
+  CHECK(rc_of(env) == 0 && g_live == live - 1);
+}
+
 int main(void) {
   // Precedes the first allocation: arc_arm_debug() latches once, forever.
   (void)setenv("OSPREY_ARC_DEBUG", "2", 1);
@@ -281,7 +303,7 @@ int main(void) {
   t_alloc_and_tags(); t_alloc_sizes_oom();
   t_retain_release(); t_release_unique_collect(); t_reclaim_reuse();
   t_scribble_bypasses_pool(); t_untracked_reclaim();
-  t_parked_and_rc_saturation();
+  t_parked_and_rc_saturation(); t_snapshot_hold_drop();
   t_foreign_stack_static(); t_foreign_heap_null();
   t_immortal(); t_immortal_child(); t_set_layout();
   t_mask_drop(); t_mask_bounds_and_bits();
