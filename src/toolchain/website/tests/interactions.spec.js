@@ -307,10 +307,19 @@ test.describe("blog search and social metadata", () => {
     const post = data["@graph"].find((item) => item["@type"] === "BlogPosting");
     expect(post).toMatchObject({
       headline: "SemVer Is All Lies. Please Stop",
-      image: { url: image, width: 1600, height: 840 },
       mainEntityOfPage: { "@type": "WebPage", "@id": `https://www.ospreylang.dev${path}` },
       publisher: { "@id": "https://www.ospreylang.dev/#organization" },
       author: { name: "Christian Findlay", url: "https://www.christianfindlay.com/" },
+    });
+    expect(Array.isArray(post.image)).toBe(true);
+    expect(post.image.length).toBeGreaterThanOrEqual(6);
+    expect(post.image[0]).toMatchObject({
+      "@type": "ImageObject",
+      url: image,
+      contentUrl: image,
+      width: 1600,
+      height: 840,
+      representativeOfPage: true,
     });
     expect(post.description).toContain("Osprey's package manager");
     expect(post.dateModified).toBe(post.datePublished);
@@ -374,9 +383,18 @@ test.describe("blog search and social metadata", () => {
     const post = data["@graph"].find((item) => item["@type"] === "BlogPosting");
     expect(post).toMatchObject({
       headline: "Result, use, and try: Error Handling Without Exceptions",
-      image: { url: heroPng, width: 1600, height: 840 },
       mainEntityOfPage: { "@type": "WebPage", "@id": `https://www.ospreylang.dev${slug}` },
       author: { name: "Christian Findlay", url: "https://www.christianfindlay.com/" },
+    });
+    expect(Array.isArray(post.image)).toBe(true);
+    expect(post.image.length).toBeGreaterThanOrEqual(5);
+    expect(post.image[0]).toMatchObject({
+      "@type": "ImageObject",
+      url: heroPng,
+      contentUrl: heroPng,
+      width: 1600,
+      height: 840,
+      representativeOfPage: true,
     });
     const text = (await page.locator("article.prose").innerText()).toLowerCase();
     expect(text).not.toContain("algebraic effect");

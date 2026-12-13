@@ -113,7 +113,7 @@ export const videoObject = (id, pageUrl, site) => {
     name: v.name,
     description: v.description,
     thumbnailUrl: [absolute(v.poster)],
-    thumbnail: { "@type": "ImageObject", url: absolute(v.poster), width: v.width, height: v.height },
+    thumbnail: { "@type": "ImageObject", url: absolute(v.poster), contentUrl: absolute(v.poster), width: v.width, height: v.height },
     uploadDate: v.uploadDate,
     duration: isoDuration(v.durationSeconds, true),
     contentUrl: absolute(v.content),

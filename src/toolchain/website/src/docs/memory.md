@@ -48,6 +48,8 @@ All three print the same line:
 squares: [0, 1, 4, 9, 16]
 ```
 
+{% figure "/assets/images/blog/memory-backends-terminal.png", "Terminal running the same Osprey source across --memory=gc and --memory=arc with OSPREY_ARC_DEBUG=1 reporting zero live objects at exit", "Switching between --memory=gc and --memory=arc requires one build flag and zero source changes, with OSPREY_ARC_DEBUG=1 confirming zero live objects." %}
+
 ## Tracing garbage collection
 
 The garbage collector lets values pile up, then periodically finds the ones nothing can reach and frees them together. Your program does no reference counting while it runs, which keeps ordinary code fast. The cost is that memory is freed later than it could be, and a collection briefly pauses the program.
@@ -75,6 +77,8 @@ squares: [0, 1, 4, 9, 16]
 ```
 
 `0 live objects` means every value was freed. `OSPREY_ARC_DEBUG=2` also lists each value that survived, with its kind, size and count. The [profiler guide](/docs/profiling/) shows the same check in VS Code.
+
+{% figure "/assets/images/blog/perceus-arc-benchmarks-table.png", "Osprey Benchmarks page comparing peak memory across tracing GC, Perceus ARC, compile-time ownership, and other languages", "Measured peak memory across Osprey's GC, Perceus ARC, and compile-time ownership backends on the live Benchmarks page." %}
 
 ## Compile-time ownership
 

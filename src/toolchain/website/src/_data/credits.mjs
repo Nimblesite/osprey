@@ -46,6 +46,7 @@ const ORIGINAL_PACKAGES = [
   ["graphics", "Osprey (typed scene library)"],
   ["fs", "Osprey (directory walking and paths)"],
   ["ir_lean", "Osprey (LLVM IR to Lean translator)"],
+  ["issue_graph", "Osprey (GitHub issue graph generator)"],
   ["json", "Osprey (JSON codec)"],
   ["uitest", "Osprey (UI test library)"],
   ["vscode", "Osprey (VS Code editor SDK)"],

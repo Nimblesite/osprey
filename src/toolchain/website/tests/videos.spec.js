@@ -55,6 +55,9 @@ test("one thumbnail URL serves the poster, Open Graph, the markup and the sitema
   const poster = html.match(/<video [^>]*poster="([^"]+)"/)[1];
   const thumbnail = `${ORIGIN}${poster}`;
   expect(video.thumbnailUrl).toEqual([thumbnail]);
+  expect(video.thumbnail).toMatchObject({ "@type": "ImageObject", url: thumbnail, contentUrl: thumbnail });
+  expect(video.thumbnail.width).toBeGreaterThan(0);
+  expect(video.thumbnail.height).toBeGreaterThan(0);
   expect(meta(html, "og:image")).toBe(thumbnail);
   expect(meta(html, "twitter:image")).toBe(thumbnail);
   expect(meta(html, "og:video")).toBe(video.contentUrl);
