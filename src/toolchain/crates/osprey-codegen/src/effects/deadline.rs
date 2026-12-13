@@ -17,8 +17,8 @@ use std::collections::{HashMap, HashSet};
 
 /// Scan `program` once before emitting functions: detect any `spawn(deadline: …)`
 /// and, when present, mark every function that can reach a blocking channel or
-/// fiber primitive (`select`, `await`, `recv`, `send`) so even a bounded `select`
-/// carries `%__ctx` and aborts cleanly on worker deadline expiry.
+/// fiber primitive (`select`, `await`, `recv`, `send`) or a handler turn so
+/// even a bounded wait carries `%__ctx` and aborts on worker deadline expiry.
 pub(crate) fn record_deadlines(cg: &mut Codegen, program: &Program) {
     let has_timed = program.statements.iter().any(stmt_has_timed_spawn);
     cg.abort_mod.has_timed_spawn = has_timed;
@@ -117,7 +117,11 @@ fn collect_fn_blocking(
 
 fn scan_expr_blocking(expr: &Expr, has_blocking: &mut bool, calls: &mut HashSet<String>) {
     match expr {
-        Expr::Select { .. } | Expr::Await(_) | Expr::Recv(_) | Expr::Send { .. } => {
+        Expr::Select { .. }
+        | Expr::Await(_)
+        | Expr::Recv(_)
+        | Expr::Send { .. }
+        | Expr::Perform { .. } => {
             *has_blocking = true;
         }
         Expr::Call { function, .. } => {
@@ -219,7 +223,7 @@ pub(crate) fn emit_turn_missed_abort(cg: &mut Codegen, acquired: &str) {
     branch_to_deadline_abort(cg, &hit);
 }
 
-fn branch_to_deadline_abort(cg: &mut Codegen, hit: &str) {
+pub(super) fn branch_to_deadline_abort(cg: &mut Codegen, hit: &str) {
     let raise_lbl = cg.fresh_label();
     let cont = cg.fresh_label();
     let prof = cg.cold_branch_suffix();

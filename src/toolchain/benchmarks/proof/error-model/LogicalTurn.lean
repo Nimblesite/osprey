@@ -57,4 +57,14 @@ theorem resume_carries_driver_owner (current : Option Nat) (owner depth : Nat) :
 theorem unowned_resume_preserves_body_owner (owner : Nat) :
     handoff (some owner) none = some owner := rfl
 
+-- The local arithmetic ABI uses tags 1–3 for faults and 4 for a timed turn miss.
+def localArithFault (tag : Nat) : Option Nat :=
+  if tag = 4 then none else some (tag - 1)
+
+theorem turn_deadline_bypasses_local_arith : localArithFault 4 = none := rfl
+
+theorem local_arith_fault_tags_preserved :
+    localArithFault 1 = some 0 ∧ localArithFault 2 = some 1 ∧ localArithFault 3 = some 2 :=
+  ⟨rfl, rfl, rfl⟩
+
 end LogicalTurn

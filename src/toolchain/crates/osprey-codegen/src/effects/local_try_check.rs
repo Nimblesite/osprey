@@ -169,6 +169,9 @@ fn call_reaches(
     if cg.prog.ctors.contains_key(name) || is_unshadowed_pure_builtin(cg, name) {
         return false;
     }
+    if !local_arith_mode && cg.abort_mod.blocking_fns.contains(name) {
+        return true;
+    }
     if local_arith_mode && is_local_arith_callee(cg, name) {
         return false;
     }

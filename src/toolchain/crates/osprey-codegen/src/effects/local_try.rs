@@ -89,6 +89,10 @@ pub(super) fn try_branch_local_tag(cg: &mut Codegen, tag: &str) -> bool {
     let Some(fault_label) = cg.local_try.as_ref().map(|l| l.fault_label.clone()) else {
         return false;
     };
+    if cg.abort_mod.has_timed_spawn {
+        let deadline = cg.emit_reg(format!("icmp eq i64 {tag}, 4"));
+        super::deadline::branch_to_deadline_abort(cg, &deadline);
+    }
     let pred = cg.cur_block().to_owned();
     if let Some(local) = cg.local_try.as_mut() {
         local.edges.push((pred, LocalFault::Tag(tag.to_owned())));
