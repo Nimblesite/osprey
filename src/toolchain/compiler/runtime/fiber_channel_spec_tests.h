@@ -307,6 +307,14 @@ static void check_timeout_cases(void) {
   }
 }
 
+// The allocator injector counts live blocks across all threads. Run these
+// checks before any worker can allocate or free a block.
+void test_channel_allocation_permutations(void) {
+  check_dead_handle_words(NULL);
+  check_dead_handle_words(empty_handle());
+  check_refused_channels_own_nothing();
+}
+
 // Entry point, run from main while the collector is on (fiber_runtime_tests.c).
 void test_channel_spec_permutations(void) {
   assert(fiber_set_deterministic_mode(false) == 0);
@@ -315,9 +323,6 @@ void test_channel_spec_permutations(void) {
     check_send_blocks_at(BLOCKING_CAPACITIES[i]);
   }
   check_managed_values_come_back_whole();
-  check_dead_handle_words(NULL);
-  check_dead_handle_words(empty_handle());
-  check_refused_channels_own_nothing();
   check_select_cases();
   check_negative_timeouts_wait_for_an_arm();
   check_timeout_cases();

@@ -150,6 +150,11 @@ static void check_dead_fiber_handle(void *dead) {
   assert(test_alloc_live() == live && "and none of them allocated");
 }
 
+void test_fiber_handle_allocation_permutations(void) {
+  check_dead_fiber_handle(NULL);
+  check_dead_fiber_handle(empty_fiber_handle());
+}
+
 // --- [CONCURRENCY-CHANNEL-LIFETIME] -----------------------------------------
 // "The last holder to let go frees the channel, its buffer and its
 // synchronisation, and releases every value that was sent and never received":
@@ -191,8 +196,6 @@ void run_fiber_handle_spec_tests(void) {
   for (size_t i = 0; i < sizeof SPAWN_RUNS / sizeof SPAWN_RUNS[0]; i++) {
     check_spawn_numbers_count(SPAWN_RUNS[i]);
   }
-  check_dead_fiber_handle(NULL);
-  check_dead_fiber_handle(empty_fiber_handle());
   printf("  ok  handle spec permutations\n");
 }
 

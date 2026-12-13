@@ -468,7 +468,9 @@ void run_all_fiber_tests(void) {
 }
 
 int main(void) {
-  // First: later cases allocate from threads the collector does not know,
+  test_channel_allocation_permutations();
+  test_fiber_handle_allocation_permutations();
+  // Later cases allocate from threads the collector does not know,
   // which turns collection off for the rest of the process.
   test_fibers_blocked_for_ever_are_found();
   test_managed_result_is_a_runtime_root();
