@@ -1,61 +1,61 @@
 WEBVTT
 
-00:00.400 --> 00:04.730
+00:00.400 --> 00:04.318
 You're printing badges for a conference. Someone left their name blank.
 
-00:04.820 --> 00:07.248
-Do you stop, or print a guest badge?
+00:04.478 --> 00:07.390
+Should the printer stop, or should it print a guest badge?
 
-00:07.818 --> 00:12.380
+00:07.960 --> 00:12.062
 In Python, if checking the name raises an exception, you can catch it.
 
-00:12.470 --> 00:17.994
+00:12.222 --> 00:17.034
 But the rest of the try block gets skipped. That includes the line that prints the badge.
 
-00:18.564 --> 00:24.139
+00:17.604 --> 00:22.673
 In Osprey, start with a Result. You can see both possibilities in the return type.
 
-00:24.229 --> 00:29.558
-Here, checkName returns either the name, or a failure that explains what's missing.
+00:22.833 --> 00:27.044
+If checkName succeeds, we get a name. If it fails, we get a reason.
 
-00:30.128 --> 00:33.277
+00:27.614 --> 00:30.104
 Use match to decide what goes on the badge.
 
-00:33.367 --> 00:38.543
+00:30.264 --> 00:34.839
 Leave out the failure case, and the compiler catches it before you run the program.
 
-00:38.633 --> 00:41.618
+00:34.999 --> 00:37.597
 Add it back, and the caller can show the reason.
 
-00:42.188 --> 00:47.133
+00:38.167 --> 00:42.616
 Now suppose the registration desk has a rule. No name, no badge.
 
-00:47.223 --> 00:53.330
-Declare a control operation with abort. Like a throw, it transfers control to a handler.
+00:42.776 --> 00:48.065
+That's where abort comes in. Like throwing an exception, it passes control to a handler.
 
-00:53.900 --> 00:57.994
+00:48.635 --> 00:52.243
 The exclamation mark tells you which effect this function needs.
 
-00:58.084 --> 01:02.132
+00:52.403 --> 00:56.308
 The handler gives us the error message. We never reach the greeting.
 
-01:02.702 --> 01:06.356
+00:56.878 --> 01:00.038
 For a preview, we'd like to fill in the blank and keep going.
 
-01:06.446 --> 01:11.800
-Leave off abort, and give the operation a return type. Here it asks for a string.
+01:00.198 --> 01:05.829
+This time, leave off abort. Give the operation a return type so it can ask for a string.
 
-01:12.370 --> 01:15.459
+01:06.399 --> 01:08.729
 The handler calls resume with the word Guest.
 
-01:15.549 --> 01:20.216
+01:08.889 --> 01:13.278
 Watch where that value goes. Right back to the spot where we asked for a name.
 
-01:20.306 --> 01:24.095
+01:13.438 --> 01:16.504
 The work still waiting there is called a continuation.
 
-01:24.665 --> 01:28.215
+01:17.074 --> 01:20.228
 It runs once, and there's our badge. Hello, Guest!
 
-01:28.305 --> 01:32.107
-Try changing just the handler. What would you put on the badge?
+01:20.388 --> 01:25.047
+Change Guest to Visitor in the handler, and the same code prints a different badge.
