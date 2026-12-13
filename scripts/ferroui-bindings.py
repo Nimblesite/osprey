@@ -136,7 +136,7 @@ def complement(header: str, have: set[str], revision: str) -> str:
         returns = "" if result == "void" else f" -> {osprey_type(result, True)}"
         lines += [f"// {line}" if line else "//" for line in doc]
         lines.append(f"extern fn {name}({params}){returns}")
-    return "\n".join(lines) + "\n"
+    return total("\n".join(lines) + "\n")
 
 
 TESTS_DIR = ROOT / "src/osprey/packages/ferroui/tests"
@@ -205,7 +205,7 @@ def reach_externs(texts: list[str]) -> tuple[list[str], list[str]]:
     Each callback type gets one named stub, since Osprey passes a callback to C only as a named function."""
     stubs: dict[str, str] = {}
     stmts: list[str] = []
-    externs = sorted(set(m for text in texts for m in re.findall(r"^extern fn (ferro_\w+)\((.*)\) -> \S+$", text, re.M)))
+    externs = sorted(set(m for text in texts for m in re.findall(r"^extern fn (ferro_\w+)\((.*)\) -> (?:\S+)(?: !\[\])?$", text, re.M)))
     for name, raw in externs:
         args = []
         for param in re.split(r",\s*(?![^()]*\))", raw) if raw else []:
@@ -314,10 +314,22 @@ def check_declared_once(header: str) -> int:
     return 0
 
 
+# FerroUI's C functions return once their work is done, except the application's event loop, which
+# runs until the app quits: every other extern is declared total (`![]`), so a C callback can call
+# it ([ERR-DEADLINE]: a handler arm, `finally` or C callback must finish).
+OPEN_ENDED = {"ferro_app_run"}
+
+
+def total(text: str) -> str:
+    """Declare every `ferro_*` extern in `text` total, except the open-ended event loop."""
+    return re.sub(r"^(extern fn (ferro_\w+)\(.*\)(?: -> \S+)?)$",
+                  lambda m: m.group(1) if m.group(2) in OPEN_ENDED else f"{m.group(1)} ![]", text, flags=re.M)
+
+
 def c11_bools(name: str, text: str) -> str:
     """Lower upstream's Osprey 0.29 `int8` bool shims to native `bool` so every extern matches Clang's C11 `i1` ABI."""
     if name == "abi.osp":
-        return re.sub(r"\bint8\b", "bool", text)
+        return total(re.sub(r"\bint8\b", "bool", text))
     if name == "objects.osp":
         text = text.replace("value ? toInt8(1) : toInt8(0)", "value")
         text = text.replace("fallback: toInt8(0)) != toInt8(0)", "fallback: false)")

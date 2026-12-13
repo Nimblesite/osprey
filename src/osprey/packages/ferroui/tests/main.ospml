@@ -6,10 +6,10 @@ namespace ferrouitests
 
 // appkit.c, built by scripts/tests/ferroui.sh.
 // @link: ferrouitest
-extern ferroui_appkit_menu_titles -> string
-extern ferroui_appkit_process_name -> string
-extern ferroui_appkit_present -> int
-extern ferroui_shot_path -> string
+extern ferroui_appkit_menu_titles -> string ![]
+extern ferroui_appkit_process_name -> string ![]
+extern ferroui_appkit_present -> int ![]
+extern ferroui_shot_path -> string ![]
 
 effect Log
     record : string => Unit
@@ -141,15 +141,11 @@ onJourneyStart _token = journal (\() =>
     _ = ferroui::ferro_timer_start (50, onJourneyTick, 0)
     0)
 
-guarded work = match (try (work ()))
-    Success _ => checkTrue ("ok", true)
-    Failure err => expect ("${err.kind}", "")
-
 isError result = match result
     Failure _ => true
     Success _ => false
 
-test ("ABI checks, error reporting, and core helpers work end to end", \() => guarded (\() =>
+test ("ABI checks, error reporting, and core helpers work end to end", \() =>
     expect (toInt (ferroui::ferro_init ()), 0)
     expect (ferroui::ferro_is_ui_thread (), true)
     expect (ferroui::checkApi (), Success(value = "ok"))
@@ -168,7 +164,7 @@ test ("ABI checks, error reporting, and core helpers work end to end", \() => gu
     ferroui::ferro_clear_error ()
     ferroui::report ("ok", Success(value = "ok"))
     ferroui::report ("expected", Failure(error = "handled"))
-    expect (ferroui::run (toInt32 (-1)), 1)))
+    expect (ferroui::run (toInt32 (-1)), 1))
 
 test ("Layer 1 fluent objects, getters, setters, children, and events round-trip on libferroui_capi", \() =>
     expect (toInt (ferroui::ferro_init ()), 0)
@@ -263,10 +259,11 @@ test ("Layer 2 frames, memo reuse, bound signals, messageAt, and script helpers 
     expect (toInt (ferroui::ferro_signal_free sigBool), 0)
     expect (toInt (ferroui::ferro_signal_free sigHandle), 0))
 
-test ("custom controls, capi.osp completion APIs, and out-pointer getters work safely", \() => guarded (\() =>
+test ("custom controls, capi.osp completion APIs, and out-pointer getters work safely", \() =>
     expect (toInt (ferroui::ferro_init ()), 0)
-    cid = ferroui::controlClass ("OspreyRawTestControl", ferroui::baseControl ())
+    cid = try (ferroui::controlClass ("OspreyRawTestControl", ferroui::baseControl ())) ?: 0
     expect (cid > 0, true)
+    expect (ferroui::baseControl (), 1)
     expect (ferroui::basePanel (), 2)
     expect (ferroui::baseDecorator (), 3)
     expect (ferroui::baseContentControl (), 4)
@@ -319,7 +316,7 @@ test ("custom controls, capi.osp completion APIs, and out-pointer getters work s
     _ = ferroui::ferro_view_native_handle (0, cell)
     ferroui::ferro_clear_error ()
     _ = ferroui::osprey_ffi_free cell
-    expect (toInt (ferroui::ferro_release ctrl), 0)))
+    expect (toInt (ferroui::ferro_release ctrl), 0))
 
 test ("every generated ABI ID, enum, type entry, Layer 1 object, and Layer 2 view executes cleanly", \() =>
     expect (toInt (ferroui::ferro_init ()), 0)
@@ -328,7 +325,7 @@ test ("every generated ABI ID, enum, type entry, Layer 1 object, and Layer 2 vie
     expect (allbindings::exerciseObjects () > 2000, true)
     ferroui::ferro_clear_error ())
 
-test ("a real window: app name, menus read back from AppKit, a menu added live, and its headless pixels", \() => guarded (\() =>
+test ("a real window: app name, menus read back from AppKit, a menu added live, and its headless pixels", \() =>
     expect (toInt (ferroui::ferro_app_set_name (appName (), -1)), 0)
     expect (toInt (ferroui::ferro_app_run (ferroui::osprey_ffi_null (), onJourneyStart, 0)), 0)
     expect (ticks > 0, true)
@@ -337,4 +334,4 @@ test ("a real window: app name, menus read back from AppKit, a menu added live, 
         "first=${appkit ("File,Edit", "")}",
         "second=${appkit ("File,Edit,Help", "")}",
         "name=${appkit (appName (), "")}",
-        "capture=${appkit ("-12", "0")}"])))
+        "capture=${appkit ("-12", "0")}"]))
