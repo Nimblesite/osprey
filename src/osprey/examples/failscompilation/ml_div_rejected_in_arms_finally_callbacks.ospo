@@ -336,3 +336,38 @@ ignore : Snarl -> int
 ignore s = 0
 
 tangled () = await (spawn (snarled (Kit(apply = ignore)) (Snarl(nested = Nest(step = ignore)))))
+
+(** Landin's knot through handler-owned state: an arm stores whatever function
+    it is handed, and the stored function reaches the cell again through
+    `perform Store.get`, so it never captures the cell. Reading such a cell
+    carries `div`. *)
+effect Store
+    get : Unit => (int) -> int
+    set : ((int) -> int) => Unit
+
+storeKnot () =
+    mut cell = \x => wrapAdd x 0
+    handle Store
+        get => cell
+        set g =>
+            cell := g
+    perform Store.set (\n => (perform Store.get ()) (wrapAdd n 1))
+    (perform Store.get ()) 1
+
+tiedThroughGet () =
+    mut cell = \x => wrapAdd x 0
+    handle Store
+        get => cell
+        set g =>
+            cell := \n => (perform Store.get ()) n
+    perform Store.set (\n => wrapAdd n 0)
+    (perform Store.get ()) 1
+
+storeFinally () =
+    handle Note
+        note line => print line
+        finally => print "closed ${toString (storeKnot ())}"
+    perform Note.note "store"
+
+stored () = await (spawn (storeKnot ()))
+tiedGet () = await (spawn (tiedThroughGet ()))

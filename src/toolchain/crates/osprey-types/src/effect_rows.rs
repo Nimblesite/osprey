@@ -305,6 +305,9 @@ struct Index<'a> {
     diverging: BTreeSet<usize>,
     /// `mut` cells some assignment gives a lambda: Landin's knot ([`knots`]).
     knot_cells: BTreeSet<String>,
+    /// `mut` cells some assignment gives a function the checker cannot follow
+    /// back to the cell: a call through a read of one carries `div` ([`knots`]).
+    opaque_cells: BTreeSet<String>,
     /// Declared types followed through their fields, for knots through data.
     positivity: positivity::Positivity,
     /// File- and module-scope `let` bindings (qualified), so top-level bindings

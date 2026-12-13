@@ -52,6 +52,7 @@ fn check_resolved(program: &Program, instances: &Instances) -> CheckedEffects {
     let callees = super::recursion::Callees::of(&index);
     index.diverging = super::termination::diverging(&index, &callees, instances);
     index.knot_cells = super::knots::knot_cells(program);
+    index.opaque_cells = super::knots::opaque_cells(program);
     for function in &mut index.functions {
         let entries = function.position.and_then(|position| {
             instances

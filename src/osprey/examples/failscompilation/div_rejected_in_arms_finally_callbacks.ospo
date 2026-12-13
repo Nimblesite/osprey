@@ -496,3 +496,49 @@ type Bag = { nested: Coil, number: int }
 fn bagNumber(b: Bag) -> int = b.number
 fn bagged(t: Kit<Bag>) -> int = t.apply(Bag { nested: Coil { u: fn(c) => 0 }, number: 1 })
 fn baggedWorker() = await(spawn bagged(Kit { apply: bagNumber }))
+
+// Landin's knot through handler-owned state: an arm stores whatever function
+// it is handed, and the stored function reaches the cell again through
+// `perform Store.get()`, so it never captures the cell. Reading such a cell
+// carries `div`: `storeKnot` runs the knot under an untimed `spawn`,
+// `storeFinally` in a `finally` clause, and `tiedThroughGet` stores a lambda
+// that calls back through the operation itself.
+effect Store {
+    get: fn() -> fn(int) -> int
+    set: fn(fn(int) -> int) -> Unit
+}
+
+fn storeKnot() -> int = {
+    mut cell = fn(x: int) -> int => x
+    handle Store {
+        get => cell
+        set g => {
+            cell = g
+        }
+    }
+    perform Store.set(fn(n: int) -> int => perform Store.get()(wrapAdd(n, 1)))
+    perform Store.get()(1)
+}
+
+fn tiedThroughGet() -> int = {
+    mut cell = fn(x: int) -> int => x
+    handle Store {
+        get => cell
+        set g => {
+            cell = fn(n: int) -> int => perform Store.get()(n)
+        }
+    }
+    perform Store.set(fn(n: int) -> int => n)
+    perform Store.get()(1)
+}
+
+fn storeFinally() = {
+    handle Note {
+        note line => print(line)
+        finally => print("closed ${toString(storeKnot())}")
+    }
+    perform Note.note("store")
+}
+
+fn stored() = await(spawn storeKnot())
+fn tiedGet() = await(spawn tiedThroughGet())

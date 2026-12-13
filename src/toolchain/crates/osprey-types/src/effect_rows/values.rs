@@ -210,7 +210,11 @@ impl Analyzer<'_> {
             Expr::TypeApply { function, .. } => self.value(function, scope, env),
             Expr::Identifier(name) => {
                 if let Some(value) = env.values.get(name) {
-                    return Some(value.clone());
+                    return Some(if self.index.opaque_cells.contains(name) {
+                        super::knots::diverging(value.clone())
+                    } else {
+                        value.clone()
+                    });
                 }
                 if env.shadowed.contains(name) {
                     return None;
