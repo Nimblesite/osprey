@@ -1413,6 +1413,9 @@ jobs:
           set -euo pipefail
           cd src/toolchain/webcompiler
           docker build -t osprey-web-compiler-ci -f Dockerfile ../../..
+          # A failed run must not leave its container behind to block the next one's name.
+          docker rm -f osprey-web-compiler-ci >/dev/null 2>&1 || true
+          trap 'docker rm -f osprey-web-compiler-ci >/dev/null' EXIT
           docker run -d --name osprey-web-compiler-ci -p 3001:3001 \
             -e NODE_ENV=production -e PORT=3001 \
             --memory=256m --memory-reservation=256m \
@@ -1422,8 +1425,6 @@ jobs:
             sleep 1
           done
           chmod +x test.sh && ./test.sh
-          docker stop osprey-web-compiler-ci
-          docker rm osprey-web-compiler-ci
 
   # iOS/macOS device and simulator builds and simulator tests. The iOS parts
   # run on macos-26. Both images are ARM64,
