@@ -317,6 +317,28 @@ const SAFARI_PAGES = [...require("../src/_data/navigation.json").docs.map((secti
 const PHONES = [{ width: 320, height: 568 }, { width: 390, height: 844 }, { width: 430, height: 932 }, { width: 1024, height: 768 }];
 
 test.describe("mobile documentation menu", () => {
+  test("menus open with brief motion and respect a live reduced-motion change @safari", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.goto("/docs/");
+    for (const [control, panel] of [
+      ["#mobile-menu-toggle", "#site-navigation"],
+      [".docs-nav-mobile > summary", ".docs-nav-mobile nav"],
+      [".prose-outline > summary", ".prose-outline nav"],
+    ]) {
+      await page.locator(control).click();
+      const menu = page.locator(panel);
+      await expect(menu).toBeVisible();
+      await expect(menu).not.toHaveCSS("animation-name", "none");
+      expect(await menu.evaluate(el => parseFloat(getComputedStyle(el).animationDuration))).toBeLessThanOrEqual(0.2);
+      await page.emulateMedia({ reducedMotion: "reduce" });
+      await expect(menu).toHaveCSS("animation-name", "none");
+      await page.keyboard.press("Escape");
+      await expect(menu).toBeHidden();
+      await page.emulateMedia({ reducedMotion: "no-preference" });
+    }
+  });
+
   test("phone panels are mutually exclusive and dismissible @safari", async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 568 });
     await page.goto("/docs/");

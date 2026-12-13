@@ -42,7 +42,7 @@ At 1024px and below, the article fills the reading column. Docs and On this page
 
 The decorative bird starts automatically, muted and looping, without a playback button. Pause it when it leaves the viewport or the tab is hidden. Reduced-motion and data-saving preferences show the poster instead.
 
-Use 150–250ms feedback for controls, a brief 8–12px entrance for a headline, and a slow, low-amplitude drift for atmospheric light. Reveal a section once as it enters view. Animate opacity and transforms; avoid perpetual page-wide repainting. Reduced motion shows the final state immediately. Content and navigation must remain usable without JavaScript.
+Use a 150ms crossfade between pages where supported. Keep menu entrances to 3px over 150ms and card lifts to 2px on hover. Homepage headings move 5px into place once as they enter view. Keep text readable throughout. With reduced motion, skip entrances and crossfades and scroll instantly. Content and navigation must remain usable without JavaScript.
 
 ## Video and sound
 

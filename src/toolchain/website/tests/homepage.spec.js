@@ -147,8 +147,12 @@ test.describe("homepage flight and source examples", () => {
     await expect(video).toHaveAttribute("autoplay", "");
     const playbackTimeout = scaledTimeout(10_000);
     await expect.poll(() => video.evaluate((el) => el.readyState), { timeout: playbackTimeout }).toBeGreaterThanOrEqual(2);
-    const startTime = await video.evaluate((el) => el.currentTime);
-    await expect.poll(() => video.evaluate((el, s) => el.currentTime - s, startTime), { timeout: playbackTimeout }).toBeGreaterThan(0.25);
+    await expect(video).toHaveJSProperty("loop", true);
+    const startTime = await video.evaluate(el => el.currentTime);
+    await expect.poll(() => video.evaluate((el, start) => {
+      const elapsed = el.currentTime - start;
+      return elapsed < 0 ? elapsed + el.duration : elapsed;
+    }, startTime), { timeout: playbackTimeout }).toBeGreaterThan(0.25);
     expect(await video.evaluate((el) => el.videoWidth)).toBeGreaterThan(0);
     await page.locator(".home-install").scrollIntoViewIfNeeded();
     await expect.poll(() => video.evaluate((el) => el.paused)).toBe(true);
