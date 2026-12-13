@@ -52,9 +52,19 @@ def cell(i):
     return Models.Axial(q=0, r=0) if i == 0 else ring_cell(k, i - capacity(k - 1))
 
 
-def radius(inbound):
-    """[ISSUE-GRAPH-LAYOUT-NODE] 9 plus one per inbound link, at most 16."""
-    return 16 if inbound > 7 else 9 + inbound
+SMALLEST = 9
+LARGEST = 17
+LINK_BONUS = 2
+
+
+def radius(rank, levels, inbound):
+    """[ISSUE-GRAPH-LAYOUT-NODE] Severity sets the size: the top priority of `levels` is
+    LARGEST, the lowest SMALLEST, evenly between; each inbound link adds 1, up to LINK_BONUS,
+    never past LARGEST. At LARGEST, neighbouring showstopper rings just touch on the 42-pixel pitch."""
+    steps = levels - 1 if levels > 1 else 1
+    above = levels - 1 - rank if rank < levels - 1 else 0
+    size = SMALLEST + (LARGEST - SMALLEST) * above // steps + (inbound if inbound < LINK_BONUS else LINK_BONUS)
+    return size if size < LARGEST else LARGEST
 
 
 def rank_of(priorities, id):
@@ -72,7 +82,7 @@ def node(graph, c, issue, i):
         number=issue.number, title=issue.title, url=issue.url, excerpt=issue.excerpt, group_index=c.index,
         priority_rank=rank_of(graph.priorities, issue.priority), priority_name=name_of(graph.priorities, issue.priority),
         x=c.cx + PITCH * a.q + (PITCH // 2) * a.r, y=c.cy + (PITCH * SQRT3_HALF_PER_MILLE * a.r) // 1000,
-        r=radius(issue.inbound), inbound=issue.inbound, labels=join(mapList(issue.labels, lambda l: l.name), " · "))
+        r=radius(rank_of(graph.priorities, issue.priority), len(graph.priorities), issue.inbound), inbound=issue.inbound, labels=join(mapList(issue.labels, lambda l: l.name), " · "))
 
 
 def nodes(graph, c):

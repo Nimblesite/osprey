@@ -61,6 +61,7 @@ ok svg.cluster
 ok svg.unescaped
 ok svg.render.default.css
 ok svg.render.same.nodes
+ok links.radii.by.severity
 ok svg.links.path
 ok svg.links.marker
 ok svg.links.hover
@@ -93,4 +94,4 @@ ok message.status.ok
 ok message.status.fail
 ok message.published
 ok fail.repo
-93 passed, 0 failed
+94 passed, 0 failed

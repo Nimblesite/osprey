@@ -8,8 +8,8 @@
 }
 .ig:has(.ig-node:hover, .ig-node:focus-visible) { --idle: .06; }
 .ig .g0 { --c: #ff8f84; } .ig .g1 { --c: var(--tertiary-container, #ffbe65); } .ig .g2 { --c: var(--cyan); }
-.ig .g3 { --c: var(--secondary, #bbc5ec); } .ig .g4 { --c: var(--primary, #bdeeff); } .ig .g5 { --c: var(--tertiary, #ffe1c0); }
-.ig .g6 { --c: #adb7dd; } .ig .g7 { --c: var(--outline, #889297); }
+.ig .g3 { --c: #b69cff; } .ig .g4 { --c: #6fe3b4; } .ig .g5 { --c: #ff9ed8; }
+.ig .g6 { --c: #8fb4ff; } .ig .g7 { --c: #e8d3a8; }
 .ig-canvas { fill: var(--surface-lowest, #070d1f); stroke: var(--line); stroke-opacity: .6; }
 .ig-sky-top { stop-color: var(--surface-container, #191f32); } .ig-sky-bottom { stop-color: #070d1f; stop-opacity: 0; }
 .ig-dot { fill: #1c2a48; }

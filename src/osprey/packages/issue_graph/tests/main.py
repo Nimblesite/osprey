@@ -174,8 +174,14 @@ def rendered(svg):
         Check.truth("svg.unescaped", not contains(svg, "<me>"), "a title reached the SVG unescaped")]
 
 
+def radii(svg):
+    """Each node's dot radius, in drawing order."""
+    return mapList(listDrop(unwrap_or(split(svg, "class=\"ig-node-dot\" r=\""), []), 1), lambda part: take(part, 2))
+
+
 def linked_svg(svg):
     return [
+        Check.equal("links.radii.by.severity", radii(svg), ["17", "13", "10", "10", "10"]),
         svg_has("links.path", svg, "<path id=\"ig-l0\" class=\"ig-link ig-link--sub_issue\" data-source=\"10\" data-target=\"11\" d=\"M"),
         svg_has("links.marker", svg, "marker-end=\"url(#ig-arrow-blocks)\"/>"),
         svg_has("links.hover", svg, ".ig:has(#ig-n10:hover, #ig-n10:focus-visible, #ig-n11:hover, #ig-n11:focus-visible) #ig-l0 { --lit: 1; }"),

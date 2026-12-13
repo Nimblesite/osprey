@@ -6,7 +6,7 @@ description: "Every open Osprey issue and how the issues relate, drawn from GitH
 
 # Issue graph
 
-This picture shows every open issue in the [Osprey repository](https://github.com/Nimblesite/osprey/issues), grouped by the part of Osprey it affects. Each circle is one issue: bigger circles have more issues pointing at them, and a pulsing ring marks a showstopper. Solid arrows show which issue blocks another or which is a sub-issue; dashed lines show one issue mentioning another. Hover over an issue, or tab to it, to spotlight its relationships. Tap or select it to open its details: summary, labels, everything it blocks, belongs to or mentions, and a link to GitHub.
+This picture shows every open issue in the [Osprey repository](https://github.com/Nimblesite/osprey/issues), grouped by the part of Osprey it affects. Each circle is one issue: bigger circles are more severe (showstoppers largest, then critical issues), and a pulsing ring marks a showstopper. Solid arrows show which issue blocks another or which is a sub-issue; dashed lines show one issue mentioning another. Hover over an issue, or tab to it, to spotlight its relationships. Tap or select it to open its details: summary, labels, everything it blocks, belongs to or mentions, and a link to GitHub.
 
 {% if issueGraph.svg %}
 <style>{{ issueGraph.panelCss | safe }}</style>

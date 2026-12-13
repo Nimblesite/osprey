@@ -67,7 +67,7 @@ The layout is deterministic integer geometry, so the same data always draws the 
 
 - **[ISSUE-GRAPH-LAYOUT-HONEYCOMB]** Each group is a honeycomb: issues fill hexagonal rings outward from the centre, most important first (priority rank, then inbound links, then lowest number). Neighbouring centres are `PITCH` apart. Ring `k` holds `6k` cells.
 - **[ISSUE-GRAPH-LAYOUT-FLOW]** Groups flow left to right in rows no wider than the canvas, each row centred, and the canvas grows to fit the rows.
-- **[ISSUE-GRAPH-LAYOUT-NODE]** A node's radius is `9 + inbound`, at most 16.
+- **[ISSUE-GRAPH-LAYOUT-NODE]** Severity sets a node's size: the highest priority is drawn at radius 17 and the lowest (`normal`) at 9, with the levels between spaced evenly (showstopper 17, critical 13, normal 9 for this repository). Each inbound link adds 1, up to 2, never past 17.
 - **[ISSUE-GRAPH-LAYOUT-LINK]** A link is a quadratic curve bowed to one side of the straight line, ending at the edge of its target so an arrowhead stays visible.
 
 Deslop placed issues on a golden-angle spiral, which needs `sin` and `cos`. Osprey has no trigonometric builtins, and the honeycomb needs only `√3/2`, written as the integer ratio `866/1000`.
