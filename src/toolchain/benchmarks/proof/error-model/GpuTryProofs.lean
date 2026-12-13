@@ -1129,9 +1129,9 @@ theorem gpuMapDispatchAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int �
               simp [atomicMin, unpack_pack_roundtrip]
           | some w' =>
               have hb := gpuMapDispatchAux_bound bufs fStep k (startLane + 1) xs w' hrest
-              have hc := err.code_bounds
-              have hlt : packFault startLane err < w' := by
-                simp only [packFault]; omega
+              have hlt : packFault startLane err < w' :=
+                Nat.lt_of_lt_of_le (pack_before_next_lane startLane err)
+                  (Nat.le_trans (Nat.le_succ _) hb)
               have hmin : Nat.min (packFault startLane err) w' = packFault startLane err :=
                 Nat.min_eq_left (Nat.le_of_lt hlt)
               simp [atomicMin, hmin, unpack_pack_roundtrip]
@@ -1353,8 +1353,12 @@ theorem u32ChunkAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int)
       simp [u32ChunkAux, hostMapLoop]
   | cons x xs ih =>
       simp only [List.length_cons] at hFit
-      have hLane : startLane < u32ChunkMax := by omega
-      have hNext : startLane + 1 + xs.length ≤ u32ChunkMax := by omega
+      have hLane : startLane < u32ChunkMax :=
+        Nat.lt_of_lt_of_le (Nat.lt_succ_self startLane)
+          (Nat.le_trans (Nat.succ_le_succ (Nat.le_add_right startLane xs.length)) hFit)
+      have hNext : startLane + 1 + xs.length ≤ u32ChunkMax := by
+        rw [Nat.add_right_comm]
+        exact hFit
       simp only [u32ChunkAux, hostMapLoop]
       rw [← runLaneGpu_eq_runLaneHost bufs fStep k x]
       cases hrun : runLaneGpu bufs fStep k x with
@@ -1372,7 +1376,6 @@ theorem u32ChunkAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int)
       | fault err =>
           simp only
           have hPack := u32_pack_toNat_eq startLane err hLane
-          have hk := err.code_bounds
           have hltS := u32_pack_lt_sentinel startLane err hLane
           have hMinEq : u32AtomicMin (u32Pack startLane err) (u32ChunkAux bufs fStep k (startLane + 1) xs).2
               = u32Pack startLane err := by
@@ -1384,7 +1387,9 @@ theorem u32ChunkAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int)
                   exact Nat.le_of_lt hltS
               | inr hGe =>
                   show (u32Pack startLane err).toNat ≤ (u32ChunkAux bufs fStep k (startLane + 1) xs).2.toNat
-                  omega
+                  rw [hPack]
+                  exact Nat.le_trans (Nat.le_of_lt (pack_before_next_lane startLane err))
+                    (Nat.le_trans (Nat.le_succ _) hGe)
             simp [hLe]
           rw [hMinEq]
           have hNeSent : (u32Pack startLane err == u32Sentinel) = false := by
@@ -1392,8 +1397,7 @@ theorem u32ChunkAux_eq_hostMapLoop (bufs : BufEnv) (fStep : Int → Int → Int)
             | false => rfl
             | true =>
                 have hEqS : u32Pack startLane err = u32Sentinel := eq_of_beq hC
-                have := congrArg UInt32.toNat hEqS
-                omega
+                exact False.elim (Nat.ne_of_lt hltS (congrArg UInt32.toNat hEqS))
           rw [hNeSent]
           simp only [Bool.false_eq_true, ite_false, u32_unpack_pack_roundtrip startLane err hLane]
 
