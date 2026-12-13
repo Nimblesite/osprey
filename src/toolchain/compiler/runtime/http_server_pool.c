@@ -397,20 +397,9 @@ void http_pool_shutdown_clients(HttpServer *server) {
   pthread_mutex_unlock(&pool->mutex);
 }
 
-size_t http_pool_serving(HttpServer *server) {
-  pthread_mutex_lock(&server->mutex);
-  HttpPool *pool = server->pool;
-  size_t serving = 0;
-  if (pool) {
-    pthread_mutex_lock(&pool->mutex);
-    for (int index = 0; index < pool->workers; index++) {
-      serving += pool->serving[index] >= 0 ? 1U : 0U;
-    }
-    pthread_mutex_unlock(&pool->mutex);
-  }
-  pthread_mutex_unlock(&server->mutex);
-  return serving;
-}
+#if defined(OSP_HTTP_SERVER_TEST_SEAMS)
+#include "tests/http_server_pool_seam.h"
+#endif
 
 void http_pool_enter_handler(HttpServer *server) {
   HttpPool *pool = server->pool;

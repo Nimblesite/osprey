@@ -24,6 +24,7 @@
 #define CLOSURE_LONG_BODY (MAX_HTTP_BUFFER + 123)
 
 extern int64_t http_listen_closure(int64_t server_id, void *closure);
+extern size_t http_pool_serving(HttpServer *server);
 
 typedef HttpResponse *(*ClosureHandlerFn)(void *, char *, char *, char *,
                                           char *);

@@ -376,10 +376,9 @@ int64_t http_listen(int64_t server_id, HttpRequestHandler handler) {
   return listen_with_deadline(server_id, handler, false, 0);
 }
 
-int64_t http_listen_timed(int64_t server_id, HttpRequestHandler handler,
-                          int64_t deadline_ms) {
-  return listen_with_deadline(server_id, handler, true, deadline_ms);
-}
+#if defined(OSP_HTTP_SERVER_TEST_SEAMS)
+#include "tests/http_server_listen_seam.h"
+#endif
 
 static int listen_with_closure(HttpServer *server, void *closure,
                                bool has_deadline, int64_t deadline_ms) {

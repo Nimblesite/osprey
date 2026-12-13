@@ -1,10 +1,10 @@
 // The scripted origin the HTTP client suites share, split from the tests themselves
 // so each test TU stays under the repo size budget.
-#include "test_loopback.h"
-#include "http_runtime_tests.h"
-#include "http_shared.h"
-#include "io_error.h"
-#include "socket_safety.h"
+#include "../test_loopback.h"
+#include "../http_runtime_tests.h"
+#include "../http_shared.h"
+#include "../io_error.h"
+#include "../socket_safety.h"
 
 #include <assert.h>
 #include <stdio.h>
