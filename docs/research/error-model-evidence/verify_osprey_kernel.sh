@@ -492,6 +492,23 @@ multi_use_mutants = [
      "use_with_args_appends_callback_last",
      "use prepends callback before arguments"),
 ]
+positivity_mutants = [
+    ("positivity-ignores-arrow-dom",
+     "  | .arrow d c => atoms d ++ negStep env prev c",
+     "  | .arrow _ c => negStep env prev c",
+     "value_call_field_dom_lowers_typeRank",
+     "negStep drops arrow domain"),
+    ("positivity-skips-div-call",
+     "def callCarriesDiv (env : Env) (named : Bool) (callee : Ty) : Bool :=\n  !named && (atoms callee).any fun a =>",
+     "def callCarriesDiv (env : Env) (named : Bool) (callee : Ty) : Bool :=\n  false && !named && (atoms callee).any fun a =>",
+     "value_call_field_dom_lowers_typeRank",
+     "callCarriesDiv skips non-positive check"),
+    ("positivity-bad-rank-stride",
+     "  typeRank env (s / (numFns + 1)) * (numFns + 1) + graphRank callAdj numFns (s % (numFns + 1))",
+     "  typeRank env (s / (numFns + 1)) * numFns + graphRank callAdj numFns (s % (numFns + 1))",
+     "checker_establishes_rank",
+     "checkerRank stride too small for callRank"),
+]
 spec_txt = (here / "SpecConsistencyProofs.lean").read_text()
 try_finally_txt = (here / "TryFinallyProofs.lean").read_text()
 doc_audit_txt = (here / "DocAuditProofs.lean").read_text()
@@ -500,6 +517,7 @@ pattern_txt = (here / "FailurePatternProofs.lean").read_text()
 recursion_txt = (here / "RecursionDescentProofs.lean").read_text()
 workflow_txt = (here / "WorkflowProofs.lean").read_text()
 multi_use_txt = (here / "MultiDeferredAndUseProofs.lean").read_text()
+positivity_txt = (here / "Positivity.lean").read_text()
 for src_txt, mname, old, new, theorem, why in (
     [(src_txt, *m) for m in mutants]
     + [(spec_txt, *m) for m in spec_mutants]
@@ -510,6 +528,7 @@ for src_txt, mname, old, new, theorem, why in (
     + [(recursion_txt, *m) for m in recursion_mutants]
     + [(workflow_txt, *m) for m in workflow_mutants]
     + [(multi_use_txt, *m) for m in multi_use_mutants]
+    + [(positivity_txt, *m) for m in positivity_mutants]
 ):
     assert old in src_txt, f"mutant needle missing: {mname}"
     mf = build / f"mutant_{mname}.lean"
@@ -527,6 +546,6 @@ for src_txt, mname, old, new, theorem, why in (
     print(f"REJECTED mutant {mname:26s} ({why})")
 
 dt = time.perf_counter() - t0
-total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants) + len(try_finally_mutants) + len(gap_mutants) + len(workflow_mutants) + len(multi_use_mutants)
+total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants) + len(try_finally_mutants) + len(gap_mutants) + len(pattern_mutants) + len(recursion_mutants) + len(workflow_mutants) + len(multi_use_mutants) + len(positivity_mutants)
 print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {total_mutants} mutants rejected in {dt:.1f}s")
 PY
