@@ -20,20 +20,6 @@ import { extensionRoot, resolveBuiltOsprey, testDeadline } from "./osprey-test-e
 /** One workbench UI change (a locator, an idle root, a webview frame) on a loaded runner. */
 export const UI_MS = testDeadline(15_000);
 
-/** The workbench is idle once its root has left the `aria-busy` state. */
-export async function waitForIdleWorkbench(
-  frame: Frame,
-  timeoutMs = UI_MS,
-): Promise<void> {
-  await frame.waitForFunction(
-    () =>
-      document.getElementById("osprey-root")?.getAttribute("aria-busy") ===
-      "false",
-    undefined,
-    { timeout: timeoutMs },
-  );
-}
-
 /** The accessible role a control is addressed by; the tests never use the DOM. */
 type AriaRole = Parameters<Frame["getByRole"]>[0];
 
