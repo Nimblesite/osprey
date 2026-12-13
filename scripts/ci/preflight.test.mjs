@@ -183,11 +183,16 @@ test('a step gated on a matrix value runs only in the rows that set it', () => {
 test('every make ci line names a target its Makefile defines', () => {
   // A target that moved to a split repository leaves make ci unable to finish, so the stamp
   // the push lock needs can never be written [CI-PUSH-LOCK] [REPO-SPLIT].
+  const resolves = (directory, target) => {
+    const dry = spawnSync('make', ['-n', '-C', directory, target], { encoding: 'utf8' })
+    return dry.error === undefined && dry.status === 0 ? '' : `${dry.error ?? ''}${dry.stderr}`
+  }
+  assert.notEqual(resolves('src/toolchain/targets/missing', 'bank'), '', 'a missing directory fails')
+  assert.notEqual(resolves('src/toolchain/targets/tests', 'inbox'), '', 'a missing target fails')
   const lines = makeRecipe('ci').filter((line) => line.startsWith('$(MAKE) -C '))
   assert.ok(lines.length > 0, 'make ci delegates to subdirectory targets')
   for (const line of lines) {
     const [directory, target] = line.slice('$(MAKE) -C '.length).split(/\s+/)
-    const dry = spawnSync('make', ['-n', '-C', directory, target], { encoding: 'utf8' })
-    assert.doesNotMatch(`${dry.stdout}${dry.stderr}`, /No rule to make target/, `${line}: ${dry.stderr}`)
+    assert.equal(resolves(directory, target), '', line)
   }
 })
