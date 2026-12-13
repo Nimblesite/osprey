@@ -30,6 +30,7 @@ effects/scope/mid_expr_abort_cleanup.test.osp
 effects/scope/mid_expr_abort_cleanup.test.ospml
 effects/scope/try_finally.test.osp
 effects/scope/try_finally.test.ospml
+effects/scope/try_finally.test.ts
 effects/staged/open_row_static.test.osp
 effects/staged/open_row_static.test.ospml
 effects/staged/open_row_static.test.ts

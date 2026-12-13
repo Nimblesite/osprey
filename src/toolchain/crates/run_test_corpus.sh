@@ -89,10 +89,10 @@ esac
 # Ratchet UP as goldens are added; never lower it to turn a red build green.
 # [MULTI-DEFERRED] removed the ten multishot goldens (five twins) on every target.
 case $TARGET in
-  wasm32)            GOLDEN_MIN=325 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
-  wasm32-direct)     GOLDEN_MIN=268 ;;
-  ios-sim|macos|android*) GOLDEN_MIN=222 ;;
-  *)                 GOLDEN_MIN=388 ;;
+  wasm32)            GOLDEN_MIN=330 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
+  wasm32-direct)     GOLDEN_MIN=269 ;;
+  ios-sim|macos|android*) GOLDEN_MIN=227 ;;
+  *)                 GOLDEN_MIN=393 ;;
 esac
 
 # [GPU-KERNEL-EXTRACT] differential. The extracted-kernel lowering and the
