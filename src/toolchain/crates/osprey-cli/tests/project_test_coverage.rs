@@ -53,9 +53,6 @@ test "greets" (\() => expect (Words::greet "ann", "hi ann"))
 #[cfg(unix)]
 const REBUILD_ALL: &str = "changed compiler must invalidate every stage";
 
-/// GC and ARC share codegen but link and execute separately.
-const SHARED_CODEGEN: &str = "one IR/object, separately linked GC and ARC executables";
-
 /// `Pick.get` runs once; `Pick.unused` never runs.
 const STATIC_ARM: &str = "namespace calc;\nstatic effect Pick {\n    get: fn() -> int\n    unused: fn() -> int\n}\nmodule Words {\n    export fn greet(name) = {\n        handle static Pick {\n            get => 7\n            unused => 9\n        }\n        let chosen = perform Pick.get()\n        if chosen == 7 { \"hi ${name}\" } else { \"wrong\" }\n    }\n}\n";
 
@@ -136,7 +133,7 @@ fn covered_run(root: &Path, memory: &str) -> CoveredRun {
     let output = cached_command(root, memory).output()?;
     assert!(output.status.success(), "{output:?}");
     if memory == "arc" {
-        assert_arc_exit(&output.stderr);
+        assert_memory_exit(&output.stderr, memory);
     }
     Ok((output, coverage_report(root)?))
 }
@@ -294,17 +291,18 @@ fn cached_command(root: &Path, memory: &str) -> Command {
     command
 }
 
-fn assert_arc_exit(stderr: &[u8]) {
+fn assert_memory_exit(stderr: &[u8], memory: &str) {
     let stderr = String::from_utf8_lossy(stderr);
+    let prefix = format!("[osp-{memory}] exit:");
     let sentinels: Vec<_> = stderr
         .lines()
-        .filter(|line| line.starts_with("[osp-arc] exit:"))
+        .filter(|line| line.starts_with(&prefix))
         .collect();
     assert_eq!(sentinels.len(), 1, "{stderr}");
-    let all_clean = sentinels
-        .iter()
-        .all(|line| line.starts_with("[osp-arc] exit: 0 live objects,"));
-    assert!(all_clean, "{stderr}");
+    assert!(
+        sentinels[0].starts_with(&format!("{prefix} 0 live objects,")),
+        "{stderr}"
+    );
 }
 
 fn cached_coverage(root: &Path, memory: &str) -> TestResult {
@@ -314,10 +312,14 @@ fn cached_coverage(root: &Path, memory: &str) -> TestResult {
     Ok(())
 }
 
-fn artifact_counts(root: &Path) -> Result<[usize; 3], std::io::Error> {
-    let artifacts: Vec<_> = std::fs::read_dir(root.join("cache"))?
+fn cache_artifacts(root: &Path) -> Result<Vec<PathBuf>, std::io::Error> {
+    std::fs::read_dir(root.join("cache"))?
         .map(|entry| entry.map(|entry| entry.path()))
-        .collect::<Result<_, _>>()?;
+        .collect()
+}
+
+fn artifact_counts(root: &Path) -> Result<[usize; 3], std::io::Error> {
+    let artifacts = cache_artifacts(root)?;
     Ok(["ll", "o", "out"].map(|suffix| {
         artifacts
             .iter()
@@ -326,13 +328,38 @@ fn artifact_counts(root: &Path) -> Result<[usize; 3], std::io::Error> {
     }))
 }
 
+fn assert_mode_namespaces(root: &Path, modes: &[&str]) -> TestResult {
+    assert_eq!(artifact_counts(root)?, [modes.len(); 3]);
+    let artifacts = cache_artifacts(root)?;
+    for mode in modes {
+        let prefix = format!("module-{mode}-");
+        for suffix in ["ll", "o"] {
+            assert_eq!(
+                artifacts
+                    .iter()
+                    .filter(|path| {
+                        path.extension().is_some_and(|ext| ext == suffix)
+                            && path
+                                .file_name()
+                                .is_some_and(|name| name.to_string_lossy().starts_with(&prefix))
+                    })
+                    .count(),
+                1,
+                "{mode} must own its {suffix} artifact: {artifacts:?}"
+            );
+        }
+    }
+    Ok(())
+}
+
 #[test]
-fn allocator_runs_share_codegen_but_link_and_execute_each_runtime() -> TestResult {
-    let root = project("shared_codegen");
-    for memory in ["gc", "arc"] {
+fn allocator_runs_reuse_artifacts_only_in_their_own_memory_mode() -> TestResult {
+    let root = project("separate_codegen");
+    let modes = ["gc", "arc"];
+    for memory in modes.into_iter().chain(modes) {
         cached_coverage(&root, memory)?;
     }
-    assert_eq!(artifact_counts(&root)?, [1, 1, 2], "{SHARED_CODEGEN}");
+    assert_mode_namespaces(&root, &modes)?;
     finished(root)
 }
 
@@ -347,32 +374,39 @@ fn ownership_has_its_own_cached_ir_and_object_in_either_build_order() -> TestRes
                 .arg(&source)
                 .args(["--run", "--quiet", &format!("--memory={memory}")])
                 .env("OSPREY_TEST_CACHE_DIR", root.join("cache"))
+                .env("OSPREY_ARC_DEBUG", "1")
+                .env("OSPREY_OWNERSHIP_DEBUG", "1")
                 .output()?;
             assert!(output.status.success(), "{output:?}");
             assert_eq!(
                 String::from_utf8_lossy(&output.stdout).replace("\r\n", "\n"),
                 "7\n"
             );
+            if memory != "gc" {
+                assert_memory_exit(&output.stderr, memory);
+            }
         }
-        assert_eq!(artifact_counts(&root)?, [2, 2, 3]);
+        assert_mode_namespaces(&root, &["gc", "arc", "ownership"])?;
         finished(root)?;
     }
     Ok(())
 }
 
 #[test]
-fn shared_codegen_cannot_replay_a_stale_success_after_source_changes() -> TestResult {
-    let root = project("shared_codegen_invalidation");
+fn cached_codegen_cannot_replay_a_stale_success_after_source_changes() -> TestResult {
+    let root = project("codegen_invalidation");
     cached_coverage(&root, "arc")?;
     let calc = CALC.replace("hi ${name}", "bye ${name}");
     write(&root.join("framework/src/calc.ospml"), &calc);
-    let failed = cached_command(&root, "gc").output()?;
-    assert!(!failed.status.success(), "stale success: {failed:?}");
-    assert!(
-        String::from_utf8_lossy(&failed.stdout).contains("not ok 1 - greets"),
-        "{failed:?}"
-    );
-    assert_eq!(artifact_counts(&root)?, [2, 2, 2]);
+    for memory in ["arc", "gc"] {
+        let failed = cached_command(&root, memory).output()?;
+        assert!(!failed.status.success(), "stale success: {failed:?}");
+        assert!(
+            String::from_utf8_lossy(&failed.stdout).contains("not ok 1 - greets"),
+            "{failed:?}"
+        );
+    }
+    assert_eq!(artifact_counts(&root)?, [3, 3, 3]);
     finished(root)
 }
 
