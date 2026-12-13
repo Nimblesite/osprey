@@ -29,9 +29,12 @@ fn fib(n) = match n {
     1 => 1
     _ => add(fib(sub(n, 1)), fib(sub(n, 2)))
 }
-let worker = spawn fib(33)
+let worker = spawn(deadline: 60000) fib(33)
 let local = fib(35)
-print("\${add(local, await(worker))}")
+print(match await(worker) {
+    Success { value } => "\${add(local, value)}"
+    Failure { error } => "the worker missed its deadline: \${error}"
+})
 `;
 const PROGRAM_OUTPUT = "12752043";
 
