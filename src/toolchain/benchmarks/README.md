@@ -155,6 +155,13 @@ The two sorts build every partition and merged run as a new persistent list, so 
 4. **Memory.** `/usr/bin/time` peak resident set size, max over a few runs
    (`-l` on macOS, `-v` on Linux).
 5. **Missing toolchains are skipped,** not fatal.
+6. **Regression verdicts need a quiet machine ([BENCH-QUIET]).** Timing on a
+   loaded machine is noise, not evidence. A claim that one Osprey build is
+   slower than another needs all four: a load average under 2 with no builds,
+   tests or other benchmarks running (agents pause behind the `BENCH-QUIET`
+   lock); the retired instruction count (`/usr/bin/time -l` on macOS,
+   cachegrind on Linux) beside the minimum user time; at least five runs that
+   alternate the two builds; and byte-identical output from both.
 
 Compile commands (source of truth: [`run.sh`](run.sh)):
 
