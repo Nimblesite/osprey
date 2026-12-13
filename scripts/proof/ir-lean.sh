@@ -85,12 +85,12 @@ for name in srem_i8_min_neg1_is_ub srem_i64_zero_is_ub srem_i8_normal \
   spawn export_and_replay LlvmSubset.Soundness "LlvmSubset.$name" "none"
 done
 for name in quotientPrefix_eq_div quotientAt_eq_div truncatedQuotient_eq_tdiv \
-  subPrefix_eq_sub natSubAt_eq_sub subNatNatFast_eq signedAddFast_eq_add \
-  signedSubFast_eq_sub truncatedRem_eq_tmod signedAdd_eq_add \
-  parityFast_eq_emod2 fastBmod_eq_bmod; do
+  truncatedRem_eq_tmod parityFast_eq_emod2 fastBmod_eq_bmod; do
   spawn export_and_replay LlvmSubset.Arithmetic "LlvmSubset.$name" "propext, Quot.sound"
 done
-for name in intLe_iff intLt_iff; do
+for name in subPrefix_eq_sub natSubAt_eq_sub subNatNatFast_eq \
+  signedAddFast_eq_add signedSubFast_eq_sub signedAdd_eq_add \
+  intLe_iff intLt_iff; do
   spawn export_and_replay LlvmSubset.Arithmetic "LlvmSubset.$name" "propext"
 done
 for name in growScalar growManaged growWhen; do spawn export_and_replay EmittedOwnership "EmittedOwnership.$name"; done
