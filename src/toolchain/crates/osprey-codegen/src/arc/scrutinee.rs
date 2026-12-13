@@ -26,7 +26,7 @@ pub(crate) fn is_mutable_cell(cg: &Codegen, name: &str) -> bool {
 /// frame so its value (and any fields or views projected from it) outlives the
 /// entire enclosing statement, match, or call [GC-ARC-PERCEUS].
 pub(crate) fn pin_cell_read(cg: &mut Codegen, value: &Value) {
-    if cg.ownership.on || !super::managed(cg, value) {
+    if super::is_gc_mode() || cg.ownership.on || !super::managed(cg, value) {
         return;
     }
     super::retain_val(cg, value);
@@ -294,6 +294,28 @@ fn ast_may_mutate(cg: &Codegen, node: AstNode<'_>, cell: Option<&str>) -> bool {
 mod tests {
     use crate::arc::with_thread_ownership;
     use crate::error::CodegenError;
+
+    #[test]
+    fn tracing_gc_reads_mutable_cells_without_arc_pins() {
+        let source = "mut cell = \"initial\"\n\
+                      fn probe() = length(cell)\n\
+                      print(toString(probe()))\n";
+        let parsed = osprey_syntax::parse_program_for_path("gc_cell.osp", source);
+        assert!(parsed.errors.is_empty(), "{:?}", parsed.errors);
+        let compile = || crate::compile_program(&parsed.program).expect("cell read compiles");
+        let arc = compile();
+        let gc = crate::arc::with_thread_gc_mode(compile);
+        for (ir, pins) in [(&arc, true), (&gc, false)] {
+            let (_, body) = ir.split_once("define internal i64 @probe(").expect("probe");
+            let (body, _) = body.split_once("\n}").expect("probe end");
+            assert!(
+                body.contains("call i64 @osp_strlen("),
+                "the read still computes its length: {body}"
+            );
+            assert_eq!(body.contains("call void @osp_retain("), pins, "{body}");
+            assert_eq!(body.contains("call void @osp_release("), pins, "{body}");
+        }
+    }
 
     const PRELUDE: &str = "\
 effect Reset { reset: fn() -> Unit }\n\
