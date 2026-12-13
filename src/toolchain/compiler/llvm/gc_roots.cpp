@@ -445,6 +445,9 @@ struct OspreyPreparedRuntimePass : PassInfoMixin<OspreyPreparedRuntimePass> {
   PreservedAnalyses run(Module &M, ModuleAnalysisManager &) {
     for (Function &F : M) if (!F.isDeclaration()) {
       F.removeFnAttr(Attribute::AlwaysInline);
+      // `cold` runtime functions carry optsize/minsize, which the verifier rejects beside optnone.
+      F.removeFnAttr(Attribute::OptimizeForSize);
+      F.removeFnAttr(Attribute::MinSize);
       F.addFnAttr(Attribute::NoInline);
       F.addFnAttr(Attribute::OptimizeNone);
     }
