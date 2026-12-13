@@ -258,7 +258,7 @@
       "original_license_sha256": "83e3f8aa4e2be7bff07607745cb71ab8362beaedeaedb5c2ef9dd62ac817d1fa",
       "upstreams": [],
       "references": [],
-      "review": "Original Osprey package that reads GitHub issues through the gh CLI and draws an SVG graph; its jinja2 and json sources come from sibling @osprey packages under their own reviewed licences.",
+      "review": "Original Osprey package that reads GitHub issues through the gh CLI and draws an SVG graph. Its test scenarios port Deslop's test_generate_issue_report.py (https://github.com/Nimblesite/Deslop, MIT, same copyright holder); its jinja2 and json sources come from sibling @osprey packages under their own reviewed licences.",
       "source_notices": {}
     },
     "jinja2": {
