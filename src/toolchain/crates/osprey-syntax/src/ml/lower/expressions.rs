@@ -11,7 +11,7 @@ use osprey_ast::SelectOperation;
 
 /// Lower one CST expression to a canonical [`Expr`].
 pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
-    match expr {
+    osprey_ast::with_stack(|| match expr {
         MlExpr::Int(n) => Expr::Integer(n),
         MlExpr::Float(f) => Expr::Float(f),
         MlExpr::Bool(b) => Expr::Bool(b),
@@ -110,7 +110,7 @@ pub(in crate::ml) fn lower_expr(expr: MlExpr) -> Expr {
         },
         MlExpr::Recv(inner) => Expr::Recv(Box::new(lower_expr(*inner))),
         MlExpr::Select(arms) => lower_select(arms),
-    }
+    })
 }
 
 /// Parallel operations and arms, as the shared AST holds them [CONCURRENCY-SELECT].
