@@ -4,8 +4,10 @@
 fn main() = {
     handle GpuBackend { fail _ => 0 }
     match toGpu([1, 2]) {
-        Success { value } => { let _ = gpuMap(value, fn(v) => "${v}")
-            0 }
+        Success { value } => match gpuMap(value, fn(v) => "${v}") {
+            Success { value: _ } => 0
+            Error { message: _ } => 0
+        }
         Error { message: _ } => 0
     }
 }

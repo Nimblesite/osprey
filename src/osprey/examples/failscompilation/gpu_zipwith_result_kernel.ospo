@@ -4,8 +4,10 @@
 fn main() = {
     handle GpuBackend { fail _ => 0 }
     match toGpu([1, 2]) {
-        Success { value } => { let _ = gpuZipWith(value, value, fn(x, y) => checkedMul(x, y))
-            0 }
+        Success { value } => match gpuZipWith(value, value, fn(x, y) => checkedMul(x, y)) {
+            Success { value: _ } => 0
+            Error { message: _ } => 0
+        }
         Error { message: _ } => 0
     }
 }

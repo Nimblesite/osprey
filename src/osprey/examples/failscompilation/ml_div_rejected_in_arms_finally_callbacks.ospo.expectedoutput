@@ -31,3 +31,4 @@
 373:0: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
 411:0: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
 412:0: This `spawn` body may run forever: Osprey cannot prove that the code it calls terminates. Give it a budget with `spawn(deadline: ms)`, or start it with `spawnDaemon(daemon)` using the `DaemonToken` that `main(daemon: DaemonToken)` receives.
+258:4: This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.

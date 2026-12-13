@@ -1,1 +1,2 @@
 17:12: This `kernel` body performs Log.write, which can only happen at run time, not inside a kernel. Move that work outside the kernel.
+17:12: This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.

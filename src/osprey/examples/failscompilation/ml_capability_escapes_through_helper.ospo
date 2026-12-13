@@ -32,9 +32,9 @@ main () =
     relay (\_ => perform cap.write "1A")
     forwarded (\_ => perform cap.write "1A forwarded")
     job = launch (\() => perform cap.write "1C")
-    _ = runProc (\(_id, _k, text) => perform cap.write text)
+    _ = runProc (\(_id, _k, text) => perform cap.write text) ?: 0
     _ = serve (\(_m, _p, _h, _b) =>
         perform cap.write "1D"
-        HttpResponse(status = 200, headers = "", contentType = "text/plain", streamFd = -1, isComplete = true, partialBody = "ok"))
+        HttpResponse(status = 200, headers = "", contentType = "text/plain", streamFd = -1, isComplete = true, partialBody = "ok")) ?: 0
     apply (\() => perform cap.write "only called: accepted")
     print "${await job}"

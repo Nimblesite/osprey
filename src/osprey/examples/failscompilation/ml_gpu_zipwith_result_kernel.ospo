@@ -5,6 +5,7 @@ main () =
         fail _ => 0
     match toGpu [1, 2]
         Success value =>
-            _ = gpuZipWith (value, value, \(x, y) => checkedMul (x, y))
-            0
+            match gpuZipWith (value, value, \(x, y) => checkedMul (x, y))
+                Success _ => 0
+                Error _ => 0
         Error _ => 0

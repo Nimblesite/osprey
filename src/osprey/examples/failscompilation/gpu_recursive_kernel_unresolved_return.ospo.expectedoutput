@@ -1,1 +1,2 @@
 9:53: Osprey cannot prove that this GPU kernel terminates. Use a kernel with no `div` operations.
+9:31: This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.

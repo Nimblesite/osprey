@@ -39,11 +39,11 @@ fn main() = {
     relay(fn() => perform cap.write("1A"))
     forwarded(fn() => perform cap.write("1A forwarded"))
     let job = launch(fn() => perform cap.write("1C"))
-    let _ = runProc("echo hi", fn(_id, _k, text) => perform cap.write(text))
+    let _ = runProc("echo hi", fn(_id, _k, text) => perform cap.write(text)) ?: 0
     let _ = serve(fn(_m: string, _p: string, _h: string, _b: string) -> HttpResponse => {
         perform cap.write("1D")
         HttpResponse { status: 200, headers: "", contentType: "text/plain", streamFd: -1, isComplete: true, partialBody: "ok" }
-    })
+    }) ?: 0
     apply(fn() => perform cap.write("only called: accepted"))
     print("${await(job)}")
 }

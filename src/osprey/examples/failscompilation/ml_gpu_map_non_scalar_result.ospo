@@ -6,6 +6,7 @@ main () =
         fail _ => 0
     match toGpu [1, 2]
         Success value =>
-            _ = gpuMap (value, \v => "${v}")
-            0
+            match gpuMap (value, \v => "${v}")
+                Success _ => 0
+                Error _ => 0
         Error _ => 0

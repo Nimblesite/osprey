@@ -1,1 +1,2 @@
 8:12: The types `bool` and `Result<int, ArithFault>` do not match. Change one side so both have the same type.
+8:12: This `Result` is thrown away, so its error is never checked. Handle it with `match` or `?:`.
