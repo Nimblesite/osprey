@@ -16,7 +16,7 @@ type Edge { source: Int target: Int kind: String }
 # Headline counts: open issues, issues with a relationship, relationships, and issues above normal priority.
 type Summary { open: Int linked: Int edges: Int urgent: Int }
 # Everything a theme draws, positioned on a canvas of `width` by `height` [ISSUE-GRAPH-LAYOUT].
-type Scene { width: Int height: Int repo: String source_url: String published_at: String summary: Summary priorities: List<Priority> clusters: List<Cluster> nodes: List<Node> links: List<Link> }
+type Scene { width: Int height: Int legend_per_row: Int repo: String source_url: String published_at: String summary: Summary priorities: List<Priority> clusters: List<Cluster> nodes: List<Node> links: List<Link> }
 # A group's honeycomb: centre, halo radius and where its label sits.
 type Cluster { id: String name: String index: Int count: Int cx: Int cy: Int radius: Int label_y: Int }
 # One issue's circle at (x, y) with radius r.
@@ -24,7 +24,7 @@ type Node { number: Int title: String url: String excerpt: String group_index: I
 # One relationship drawn as an SVG path.
 type Link { source: Int target: Int kind: String path: String }
 # The parsed command line [ISSUE-GRAPH-CLI].
-type Options { command: String repo: String input: String out: String data: String template: String css: String group_labels: List<String> group_prefix: String priority_labels: List<String> published_at: String }
+type Options { command: String width: Int repo: String input: String out: String data: String template: String css: String group_labels: List<String> group_prefix: String priority_labels: List<String> published_at: String }
 # One issue as GitHub's REST API reports it, with its relationship numbers [ISSUE-GRAPH-FETCH].
 type RawIssue { number: Int title: String body: String url: String created_at: String updated_at: String labels: List<Label> assignees: List<Assignee> priority_field: String pull_request: Bool sub_issues: List<Int> blocked_by: List<Int> blocking: List<Int> sub_count: Int blocked_by_count: Int blocking_count: Int }
 # A point on the canvas.

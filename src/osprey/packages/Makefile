@@ -110,15 +110,17 @@ bookstore-mobile-reference:
 ## issue-graph: Draw this repository's open-issue graph in the website's Osprey theme
 ##              (needs `gh auth login`). Writes target/issue-graph/graph.json and graph.svg,
 ##              which the /docs/issue-graph/ page inlines. Expected result:
-##              "Wrote .../graph.svg: N open issues, M relationships." Out of CI. [ISSUE-GRAPH-CI]
+##              "Wrote .../graph.svg: N open issues, M relationships." Out of PR CI; every
+##              site deploy (each stable release) runs it. [ISSUE-GRAPH-CI]
 .PHONY: issue-graph
-issue-graph: build
-	cd src/osprey/packages/issue_graph && $(abspath $(BIN)) . --run --quiet --no-warnings -- build --repo Nimblesite/osprey \
+issue-graph: _runtime
+	cargo build --manifest-path src/toolchain/Cargo.toml --release -p osprey-cli
+	cd src/osprey/packages/issue_graph && $(abspath $(BIN)) . --run --quiet --no-warnings -- build --repo Nimblesite/osprey --width 960 \
 		--out $(abspath target/issue-graph) --group-labels showstopper,critical,bug --priority-labels showstopper,critical \
 		--css $(abspath src/toolchain/website/issue-graph/osprey.css)
 
 ## issue-graph-test: Run @osprey/issue-graph's end-to-end suite under GC and ARC against its
-##                   golden, then its documentation examples. Expected result: "83 passed,
+##                   golden, then its documentation examples. Expected result: "91 passed,
 ##                   0 failed" and "doctests: 110 passed, 0 failed". Out of CI. [ISSUE-GRAPH-CI]
 .PHONY: issue-graph-test
 issue-graph-test: build

@@ -53,7 +53,7 @@ def save_data(o, graph):
 
 
 def save_svg(o, graph):
-    themed = andThen(read(o.template), lambda t: andThen(read(o.css), lambda c: Theme.render(Layout.scene(graph), t, c)))
+    themed = andThen(read(o.template), lambda t: andThen(read(o.css), lambda c: Theme.render(Layout.scene(graph, o.width), t, c)))
     return andThen(themed, lambda svg: saved(o, "graph.svg", svg))
 
 
@@ -109,7 +109,7 @@ def status(argv, repo) -> int:
     print(status(["data", "--repo"], "acme/app"))
     ```
     ```output
-    The flag '--repo' needs a value. usage: issue_graph data|render|build [--repo OWNER/NAME] [--input FILE] [--out DIR] [--data FILE] [--template FILE] [--css FILE] [--group-labels a,b] [--group-prefix P] [--priority-labels a,b] [--published-at ISO]
+    The flag '--repo' needs a value. usage: issue_graph data|render|build [--repo OWNER/NAME] [--input FILE] [--out DIR] [--data FILE] [--template FILE] [--css FILE] [--group-labels a,b] [--group-prefix P] [--priority-labels a,b] [--published-at ISO] [--width PIXELS]
     1
     ```
     """

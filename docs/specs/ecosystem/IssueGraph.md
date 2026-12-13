@@ -39,8 +39,9 @@ osprey src/osprey/packages/issue_graph --run -- build --repo OWNER/NAME --out ta
 | `--group-labels a,b,c` | Group each issue by the first of these labels it carries; others go to `other` | group by priority |
 | `--group-prefix P` | Group by the suffix of the first label that starts with `P` (`lane/`) | none |
 | `--priority-labels a,b` | Priority ladder, highest first, read from labels | none |
-| `--template FILE`, `--css FILE` | Theme | the package's `themes/default` |
+| `--template FILE`, `--css FILE` | Theme | `themes/graph.svg.j2` and `themes/default.css` |
 | `--published-at ISO` | Publication instant recorded in the data | now, UTC |
+| `--width PIXELS` | Canvas width; groups wrap into rows and the legend wraps to fit. At least 480 | 1280 |
 
 A wrong flag, a missing value, a `gh` failure, unreadable JSON or a template fault prints one plain sentence naming the problem and exits non-zero. The tool never writes a partial file: it writes to a temporary file and renames it.
 
@@ -50,7 +51,7 @@ A wrong flag, a missing value, a `gh` failure, unreadable JSON or a template fau
 
 ## Data [ISSUE-GRAPH-DATA]
 
-[`models.td`](../../../src/osprey/packages/issue_graph/models.td) declares every record. `graph.json` is the JSON encoding of one `IssueGraph`, and the package's `src/models.py` is generated from the same file by `make -C src/osprey/packages/issue_graph models`.
+[`models.td`](../../../src/osprey/packages/issue_graph/models.td) declares every record. `graph.json` is the JSON encoding of one `IssueGraph`, and the package's `src/models.py` is generated from the same file by `make -C src/osprey/packages issue-graph-models`.
 
 - **[ISSUE-GRAPH-DATA-EDGES]** An edge joins two open issues. `sub_issue` runs from parent to child, `blocks` from the blocker to the blocked issue, and `reference` from an issue whose body mentions `#N` to issue `N`. Self-references and references to closed issues are dropped, and each `(source, target, kind)` appears once, sorted.
 - **[ISSUE-GRAPH-DATA-PRIORITY]** An issue's priority is its GitHub `Priority` issue-field option when one is set, else the first `--priority-labels` label it carries, else `normal`. The ladder lists the configured priorities in order, then `normal`.
@@ -79,8 +80,8 @@ A theme is a [Jinja](https://jinja.palletsprojects.com/) template plus a stylesh
 - **[ISSUE-GRAPH-THEME-LINKS]** Each node links to its issue and carries a `<title>` with its number, title and excerpt, so the picture works without JavaScript and reads aloud.
 - **[ISSUE-GRAPH-THEME-CLASSES]** Colour comes from classes the scene names: `group-<index>`, `priority-<rank>`, `edge-<kind>`. The data holds no colour.
 
-The package ships `themes/default`. The Osprey website keeps its own theme in `src/toolchain/website/issue-graph/`, drawn from [the design system](../../../src/toolchain/website/design_system.md).
+The package ships `themes/graph.svg.j2` and `themes/default.css`. The Osprey website keeps its own theme in `src/toolchain/website/issue-graph/`, drawn from [the design system](../../../src/toolchain/website/design_system.md).
 
 ## Where it runs [ISSUE-GRAPH-CI]
 
-The tool reads live GitHub data, so its output changes whenever an issue does. It stays out of pull-request CI: no gate builds, tests or measures coverage of the package, and the website builds without a graph (the page then says how to make one). `make issue-graph` regenerates the graph for this repository into `target/issue-graph/`, and the website's `/docs/issue-graph/` page inlines it.
+The tool reads live GitHub data, so its output changes whenever an issue does. It stays out of pull-request CI: no gate builds, tests or measures coverage of the package (`OUT_OF_CI` in the package coverage, program-check and package-suite lists), and the website builds without a graph (the page then says how to make one). `make -C src/osprey/packages issue-graph` draws this repository at 960 pixels into `target/issue-graph/`, and the website's `/docs/issue-graph/` page inlines it. Every site deploy, which each stable release runs, runs that target first with a read-only issues token, so the published page shows the issues open at release time.

@@ -8,8 +8,10 @@ from issue_graph import Models
 __all__ = ["parse"]
 
 COMMANDS = ["data", "render", "build"]
-FLAGS = ["--repo", "--input", "--out", "--data", "--template", "--css", "--group-labels", "--group-prefix", "--priority-labels", "--published-at"]
-USAGE = "usage: issue_graph data|render|build [--repo OWNER/NAME] [--input FILE] [--out DIR] [--data FILE] [--template FILE] [--css FILE] [--group-labels a,b] [--group-prefix P] [--priority-labels a,b] [--published-at ISO]"
+WIDTH = 1280
+MIN_WIDTH = 480
+FLAGS = ["--width", "--repo", "--input", "--out", "--data", "--template", "--css", "--group-labels", "--group-prefix", "--priority-labels", "--published-at"]
+USAGE = "usage: issue_graph data|render|build [--repo OWNER/NAME] [--input FILE] [--out DIR] [--data FILE] [--template FILE] [--css FILE] [--group-labels a,b] [--group-prefix P] [--priority-labels a,b] [--published-at ISO] [--width PIXELS]"
 
 
 def csv(text):
@@ -18,12 +20,12 @@ def csv(text):
 
 def defaults(command, repo, published_at, theme):
     return Models.Options(
-        command=command, repo=repo, input="", out="target/issue-graph", data="", template=f"{theme}/graph.svg.j2",
+        command=command, width=WIDTH, repo=repo, input="", out="target/issue-graph", data="", template=f"{theme}/graph.svg.j2",
         css=f"{theme}/default.css", group_labels=[], group_prefix="", priority_labels=[], published_at=published_at)
 
 
 def set_flag(o, flag, value):
-    return (update(o, repo=value) if flag == "--repo" else update(o, input=value) if flag == "--input"
+    return (update(o, width=unwrap_or(parseInt(value), 0)) if flag == "--width" else update(o, repo=value) if flag == "--repo" else update(o, input=value) if flag == "--input"
             else update(o, out=value) if flag == "--out" else update(o, data=value) if flag == "--data"
             else update(o, template=value) if flag == "--template" else update(o, css=value) if flag == "--css"
             else update(o, group_labels=csv(value)) if flag == "--group-labels" else update(o, group_prefix=value) if flag == "--group-prefix"
@@ -43,6 +45,7 @@ def flags(o, rest) -> Result[Models.Options, str]:
 def checked(o) -> Result[Models.Options, str]:
     return (Failure(error=f"No repository given. Pass --repo OWNER/NAME or set GITHUB_REPOSITORY.") if o.command != "render" and o.repo == ""
             else Failure(error=f"render needs --data FILE, the graph.json that data wrote.") if o.command == "render" and o.data == ""
+            else Failure(error=f"--width must be a whole number of pixels, at least {MIN_WIDTH}.") if o.width < MIN_WIDTH
             else Success(value=o))
 
 

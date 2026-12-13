@@ -59,8 +59,8 @@ def link(l: Models.Link):
 
 def scene(s):
     return record(
-        ["width", "height", "repo", "source_url", "published_at", "summary", "priorities", "clusters", "nodes", "links"],
-        [V.int_(s.width), V.int_(s.height), escaped(s.repo), escaped(s.source_url), escaped(s.published_at), summary(s.summary),
+        ["width", "height", "legend_per_row", "repo", "source_url", "published_at", "summary", "priorities", "clusters", "nodes", "links"],
+        [V.int_(s.width), V.int_(s.height), V.int_(s.legend_per_row), escaped(s.repo), escaped(s.source_url), escaped(s.published_at), summary(s.summary),
          V.list_(mapList(s.priorities, priority)), V.list_(mapList(s.clusters, cluster)),
          V.list_(mapList(s.nodes, node)), V.list_(mapList(s.links, link))])
 
@@ -80,7 +80,7 @@ def render(scene, template, css) -> Result[str, str]:
     def show():
         match Codec.decode('{"repo": "acme/<app>", "issues": []}'):
             case Success(value=g):
-                print(render(Layout.scene(g), "{{ scene.repo }} has {{ scene.nodes | length }} nodes{{ css }}", "!"))
+                print(render(Layout.scene(g, 1280), "{{ scene.repo }} has {{ scene.nodes | length }} nodes{{ css }}", "!"))
             case Failure(error=e):
                 print(e)
 

@@ -707,6 +707,7 @@ jobs:
     secrets: inherit
     permissions:
       contents: read
+      issues: read
       pages: write
       id-token: write
 

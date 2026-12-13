@@ -194,7 +194,14 @@ def renders():
         svg_has("render.default.css", svg, ".ig .g0 { --c: #d1495b; }"),
         svg_has("render.same.nodes", svg, "<a id=\"ig-n7\"")])
     linked = build_svg("render-links", ["build", "--input", f"{FIX}/relations.json", "--out", out("render-links"), PRIORITY, "showstopper,critical"], linked_svg)
-    return listConcat(listConcat(built, again), linked)
+    narrow = build_svg("render-narrow", ["build", "--input", f"{FIX}/lanes.json", "--out", out("render-narrow"), "--group-prefix", "lane/", "--width", "480"], lambda svg: [
+        svg_has("narrow.root", svg, "viewBox=\"0 0 480 "),
+        svg_has("narrow.left", svg, "<circle class=\"ig-halo\" cx=\"178\" cy=\"246\""),
+        svg_has("narrow.wrapped", svg, "<circle class=\"ig-halo\" cx=\"302\" cy=\"414\""),
+        svg_has("narrow.legend", svg, "<g class=\"g2\" transform=\"translate(56 522)\""),
+        svg_has("narrow.legend.row", svg, "<g class=\"g1\" transform=\"translate(196 496)\""),
+        Check.truth("narrow.fits", not contains(svg, "translate(1280"), "a 480-wide graph drew past its canvas")])
+    return listConcat(listConcat(listConcat(built, again), linked), narrow)
 
 
 def fails(name, argv, want):
@@ -211,6 +218,8 @@ def failures():
         fails("empty", [], "The command '' is not data, render or build."),
         fails("flag", ["data", "--bogus", "x"], "The flag '--bogus' is not one this tool knows."),
         fails("value", ["data", "--repo"], "The flag '--repo' needs a value."),
+        fails("width.small", ["data", "--repo", "a/b", "--width", "479"], "--width must be a whole number of pixels, at least 480."),
+        fails("width.text", ["data", "--repo", "a/b", "--width", "wide"], "--width must be a whole number of pixels, at least 480."),
         fails("render.data", ["render"], "render needs --data FILE, the graph.json that data wrote."),
         fails("input.missing", ["data", "--input", f"{FIX}/absent.json", "--out", out("x")], f"Could not read {FIX}/absent.json:"),
         fails("input.object", ["data", "--input", f"{FIX}/not-pages.json", "--out", out("x")], "GitHub's response is a object, not a list of issues"),

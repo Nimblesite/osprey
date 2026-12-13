@@ -39,8 +39,9 @@ EXCLUDED = [
     "/osprey-types/src/prelude/arith_fault.osp",
     "/src/toolchain/benchmarks/proof/error-model/",
 ]
-# The Flutter port is outside this gate until it is finished (issue #504).
-FLUTTER_PORT = ["/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",
+# The Flutter port is outside this gate until it is finished (issue #504); @osprey/issue-graph runs
+# only on site deploys ([ISSUE-GRAPH-CI]).
+FLUTTER_PORT = ["/packages/issue_graph/", "/packages/flutter/", "/packages/flutter_test/", "/packages/go_router/", "/packages/url_launcher/",
                 "/packages/url_launcher_platform_interface/", "/packages/window_size/", "/packages/collection/",
                 "/packages/logging/", "/packages/meta/", "/packages/adaptive_breakpoints/",
                 "/packages/adaptive_navigation/", "/packages/plugin_platform_interface/", "/packages/test/",

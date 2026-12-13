@@ -1,5 +1,5 @@
 Wrote target/issue-graph-tests/graph.json: 2 open issues, 1 relationships.
-The command 'nope' is not data, render or build. usage: issue_graph data|render|build [--repo OWNER/NAME] [--input FILE] [--out DIR] [--data FILE] [--template FILE] [--css FILE] [--group-labels a,b] [--group-prefix P] [--priority-labels a,b] [--published-at ISO]
+The command 'nope' is not data, render or build. usage: issue_graph data|render|build [--repo OWNER/NAME] [--input FILE] [--out DIR] [--data FILE] [--template FILE] [--css FILE] [--group-labels a,b] [--group-prefix P] [--priority-labels a,b] [--published-at ISO] [--width PIXELS]
 ok setup
 ok references.edges
 ok references.inbound.12
@@ -65,10 +65,18 @@ ok svg.links.hover
 ok svg.links.reference
 ok svg.links.ring
 ok links.markers
+ok svg.narrow.root
+ok svg.narrow.left
+ok svg.narrow.wrapped
+ok svg.narrow.legend
+ok svg.narrow.legend.row
+ok narrow.fits
 ok fail.command
 ok fail.empty
 ok fail.flag
 ok fail.value
+ok fail.width.small
+ok fail.width.text
 ok fail.render.data
 ok fail.input.missing
 ok fail.input.object
@@ -83,4 +91,4 @@ ok message.status.ok
 ok message.status.fail
 ok message.published
 ok fail.repo
-83 passed, 0 failed
+91 passed, 0 failed

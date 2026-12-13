@@ -123,14 +123,13 @@ def links(edges, placed):
     return foldList(edges, [], lambda acc, e: listConcat(acc, link(by_number, e)))
 
 
-WIDTH = 1280
+LEGEND_SLOT = 140
 MARGIN = 48
 GAP = 56
 TOP = 168
 LABEL = 44
 BOTTOM = 96
 LEGEND_ROW = 26
-LEGEND_PER_ROW = 8
 HALO = 34
 
 
@@ -158,9 +157,9 @@ def flow(rows, c, fits):
     return listAppend(listReverse(listDrop(listReverse(rows), 1)), listAppend(row, c)) if joins else listAppend(rows, [c])
 
 
-def balanced(clusters):
+def balanced(clusters, width):
     """[ISSUE-GRAPH-LAYOUT-FLOW] as few rows as fit the canvas, each near an equal share of the width."""
-    widest = WIDTH - 2 * MARGIN
+    widest = width - 2 * MARGIN
     count = len(foldList(clusters, [], lambda rows, c: flow(rows, c, lambda _, w: w <= widest)))
     share = span(clusters) // (count if count > 0 else 1) + GAP
     return foldList(clusters, [], lambda rows, c: flow(rows, c, lambda rs, w: w <= share or (len(rs) >= count and w <= widest)))
@@ -174,19 +173,19 @@ def at(c, left, cy):
     return update(c, cx=left + c.radius, cy=cy, label_y=cy - c.radius - 14)
 
 
-def place_row(row, top):
+def place_row(row, top, width):
     """The row's clusters side by side, centred, each centred on the row's midline."""
-    left = (WIDTH - span(row)) // 2
+    left = (width - span(row)) // 2
     cy = top + height(row) // 2 + LABEL // 2
     return foldList(row, [], lambda acc, c: listAppend(acc, at(c, left + span(acc) + (GAP if len(acc) > 0 else 0), cy)))
 
 
-def placed_rows(rows):
-    return foldList(rows, Models.Placed(clusters=[], top=TOP), lambda acc, row: Models.Placed(clusters=listConcat(acc.clusters, place_row(row, acc.top)), top=acc.top + height(row) + GAP))
+def placed_rows(rows, width):
+    return foldList(rows, Models.Placed(clusters=[], top=TOP), lambda acc, row: Models.Placed(clusters=listConcat(acc.clusters, place_row(row, acc.top, width)), top=acc.top + height(row) + GAP))
 
 
-def scene(graph) -> Models.Scene:
-    """Every node, link and cluster of `graph` positioned on the canvas.
+def scene(graph, width) -> Models.Scene:
+    """Every node, link and cluster of `graph` positioned on a canvas `width` wide.
 
     # Examples
     ```osprey
@@ -195,7 +194,7 @@ def scene(graph) -> Models.Scene:
     def show():
         match Codec.decode('{"repo": "acme/app", "groups": [{"id": "normal", "name": "Normal", "index": 0, "count": 2}], "issues": [{"number": 1, "group": "normal"}, {"number": 2, "group": "normal"}], "edges": [{"source": 1, "target": 2, "kind": "blocks"}]}'):
             case Success(value=g):
-                s = scene(g)
+                s = scene(g, 1280)
                 print(f"{s.width}x{s.height}: {join(mapList(s.nodes, lambda n: f'#{n.number}@{n.x},{n.y}'), ' ')}; {len(s.links)} link")
             case Failure(error=e):
                 print(e)
@@ -210,9 +209,10 @@ def scene(graph) -> Models.Scene:
     1280x460: #1@640,288 #2@682,288; 1 link
     ```
     """
-    placed = placed_rows(balanced(mapList(graph.groups, cluster)))
+    placed = placed_rows(balanced(mapList(graph.groups, cluster), width), width)
+    per_row = (width - 2 * MARGIN) // LEGEND_SLOT
     nodes = foldList(placed.clusters, [], lambda acc, c: listConcat(acc, nodes(graph, c)))
     return Models.Scene(
-        width=WIDTH, height=placed.top - GAP + BOTTOM + LEGEND_ROW * ((len(graph.groups) - 1) // LEGEND_PER_ROW), repo=graph.repo, source_url=graph.source_url,
+        width=width, height=placed.top - GAP + BOTTOM + LEGEND_ROW * ((len(graph.groups) - 1) // per_row), legend_per_row=per_row, repo=graph.repo, source_url=graph.source_url,
         published_at=graph.published_at, summary=graph.summary, priorities=graph.priorities, clusters=placed.clusters,
         nodes=nodes, links=links(graph.edges, nodes))

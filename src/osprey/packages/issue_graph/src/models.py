@@ -71,6 +71,7 @@ class Scene:
     """Everything a theme draws, positioned on a canvas of `width` by `height` [ISSUE-GRAPH-LAYOUT]."""
     width: int
     height: int
+    legend_per_row: int
     repo: str
     source_url: str
     published_at: str
@@ -116,6 +117,7 @@ class Link:
 class Options:
     """The parsed command line [ISSUE-GRAPH-CLI]."""
     command: str
+    width: int
     repo: str
     input: str
     out: str

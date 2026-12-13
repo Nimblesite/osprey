@@ -61,11 +61,16 @@ const IN_PROGRESS: [&str; 5] = [
 /// `scripts/packages/package_coverage_projects.py` `OWN_GATE` keeps it out of the coverage matrix.
 const OWN_GATE: [&str; 1] = ["ferroui"];
 
+/// Packages that read live GitHub data and run only on each site deploy, never in PR CI:
+/// `@osprey/issue-graph` ([ISSUE-GRAPH-CI]), as `package_coverage_projects.py` `OUT_OF_CI` mirrors.
+const OUT_OF_CI: [&str; 1] = ["issue_graph"];
+
 fn in_progress(package: &Path) -> bool {
     package.file_name().is_some_and(|name| {
         IN_PROGRESS
             .iter()
             .chain(&OWN_GATE)
+            .chain(&OUT_OF_CI)
             .any(|port| name == *port)
     })
 }

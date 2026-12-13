@@ -61,7 +61,7 @@
 </g>
 <g class="ig-legend">
 {% for c in scene.clusters %}
-  <g class="g{{ c.index % 8 }}" transform="translate({{ 56 + (loop.index0 % 8) * 140 }} {{ scene.height - 48 - (((scene.clusters | length) - 1) // 8 - loop.index0 // 8) * 26 }})"><circle class="ig-swatch" r="6" cy="-4"/><text class="ig-legend-text" x="14">{{ c.name }}</text></g>
+  <g class="g{{ c.index % 8 }}" transform="translate({{ 56 + (loop.index0 % scene.legend_per_row) * 140 }} {{ scene.height - 48 - (((scene.clusters | length) - 1) // scene.legend_per_row - loop.index0 // scene.legend_per_row) * 26 }})"><circle class="ig-swatch" r="6" cy="-4"/><text class="ig-legend-text" x="14">{{ c.name }}</text></g>
 {% endfor %}
   <g transform="translate({{ scene.width - 474 }} 152)">
     <path class="ig-link ig-link--blocks" d="M0 -4 H28" marker-end="url(#ig-arrow-blocks)"/><text class="ig-legend-text" x="38">blocks</text>
