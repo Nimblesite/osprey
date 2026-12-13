@@ -357,22 +357,43 @@ fn retryAndBudgetTest() = {
     ])
 }
 
+fn nextTicket() = match perform Breaker.ticket() { Issued { value } => value  NoTicket => -1 }
+
+fn cancelWithAbandon(ticket, admitFirst, reason) = {
+    handle Cancel { cancel why => why }
+    use <- withAbandon(ticket)
+    let _ = if admitFirst { perform Breaker.admit(ticket, perform Clock.now()) } else { Refused }
+    perform Cancel.cancel(reason)
+    "unreachable"
+}
+
 fn breakerProofTransitionsTest() = {
     use <- withClock(0)
     use <- breaker(stdPolicy)
     handle Transport { request _rem => Failure { error: 599 } }
-    /// Two terminal 500s open the breaker (threshold = 2).
+    let tInFlight = nextTicket()
+    let aInFlight = perform Breaker.admit(tInFlight, perform Clock.now())
     let openPair = {
         handle Transport { request _rem => Failure { error: 500 } }
         "${showRemote(resilientCall())}|${showRemote(resilientCall())}"
     }
     let snapOpen = perform Breaker.snapshot()
     let refusedWhileOpen = showRemote(resilientCall())
-    // Cooldown elapses: first ticket owns half-open probe, second ticket is refused,
-    // foreign ticket and stale generation cannot settle, cancellation abandons and reopens.
+    let inFlightDone = {
+        handle Transport { request _rem => Success { value: 202 } }
+        match aInFlight {
+            Admitted { permit } => {
+                let outcome = attempts(permit, 1, 100)
+                perform Breaker.complete(tInFlight, Finished { gen: permit.gen, health: outcome.health })
+                showRemote(outcome.result)
+            }
+            _ => "bad"
+        }
+    }
+    let snapAfterInFlight = perform Breaker.snapshot()
     perform Clock.advance(1000)
-    let t1 = match perform Breaker.ticket() { Issued { value } => value  NoTicket => -1 }
-    let t2 = match perform Breaker.ticket() { Issued { value } => value  NoTicket => -1 }
+    let t1 = nextTicket()
+    let t2 = nextTicket()
     let a1 = perform Breaker.admit(t1, perform Clock.now())
     let p1Gen = match a1 { Admitted { permit } => permit.gen  _ => -1 }
     let a2 = perform Breaker.admit(t2, perform Clock.now())
@@ -382,22 +403,18 @@ fn breakerProofTransitionsTest() = {
     let afterForeign = perform Breaker.snapshot()
     perform Breaker.complete(t1, Finished { gen: 0, health: Healthy })
     let afterStale = perform Breaker.snapshot()
-    /// Cancellation abandons an admitted probe and reopens the breaker.
-    let cancelRes = {
-        handle Cancel { cancel why => why }
-        use <- withAbandon(t1)
-        perform Cancel.cancel("cancelled-probe")
-        "unreachable"
-    }
+    let cancelRes = cancelWithAbandon(t1, false, "cancelled-probe")
     let snapReopened = perform Breaker.snapshot()
-    // Next cooldown: healthy probe closes breaker and survives finalizer's trailing Abandoned.
+    perform Clock.advance(1000)
+    let tUndel = nextTicket()
+    let undelRes = cancelWithAbandon(tUndel, true, "cancelled-undelivered")
+    let snapUndel = perform Breaker.snapshot()
     perform Clock.advance(1000)
     let healed = {
         handle Transport { request _rem => Success { value: 201 } }
         showRemote(resilientCall())
     }
     let snapClosed = perform Breaker.snapshot()
-    /// Exhausted generation & ticket cap fail closed (INT64_MAX).
     let maxInt = 9223372036854775807
     let exhaustedGen = breakerFrom(Open { gen: maxInt, until: 0 }, 0, stdPolicy, fn() => showRemote(resilientCall()))
     let exhaustedTicket = breakerFrom(Closed { gen: 0, failures: 0 }, maxInt, stdPolicy, fn() => showRemote(resilientCall()))
@@ -405,15 +422,19 @@ fn breakerProofTransitionsTest() = {
         openPair == "fail:500|fail:500",
         snapOpen == "open:1:1000",
         refusedWhileOpen == "open",
+        inFlightDone == "ok:202",
+        snapAfterInFlight == "open:1:1000",
         p1Gen == 2,
         a2Refused,
-        snapHalf == "half:2:4",
-        afterForeign == "half:2:4",
-        afterStale == "half:2:4",
+        snapHalf == "half:2:5",
+        afterForeign == "half:2:5",
+        afterStale == "half:2:5",
         cancelRes == "cancelled-probe",
         snapReopened == "open:3:2000",
+        undelRes == "cancelled-undelivered",
+        snapUndel == "open:5:3000",
         healed == "ok:201",
-        snapClosed == "closed:5:0",
+        snapClosed == "closed:7:0",
         exhaustedGen == "open",
         exhaustedTicket == "open"
     ])
@@ -424,11 +445,14 @@ fn remoteStatus(code) =
 
 fn withNoteCleanup(tag, work) = withCleanup(fn() => perform Audit.note(tag), work)
 
+fn withClientAndBreaker(work) = {
+    use <- withNoteCleanup("client-closed")
+    use <- withNoteCleanup("breaker-closed,")
+    work()
+}
+
 fn timedWorkersAndControlPolicyTest() = {
-    let summary = withAudit(fn() => {
-        // Scope drains timed child workers BEFORE outer breaker and client cleanup close.
-        use <- withNoteCleanup("client-closed")
-        use <- withNoteCleanup("breaker-closed,")
+    let summary = withAudit(fn() => withClientAndBreaker(fn() => {
         let fast = spawn(deadline: 600000) remoteStatus(204)
         let failed = spawn(deadline: 600000) remoteStatus(503)
         let expired = spawn(deadline: 0) remoteStatus(200)
@@ -437,6 +461,13 @@ fn timedWorkersAndControlPolicyTest() = {
         let expOut = showRemote(awaitRemote(expired))
         perform Audit.note("workers-drained,")
         "${fastOut}|${failOut}|${expOut}"
+    }))
+    let cancelUnwind = withAudit(fn() => {
+        handle Cancel { cancel why => "cancelled:${why}" }
+        withClientAndBreaker(fn() => {
+            perform Cancel.cancel("user-cancel")
+            "unreachable"
+        })
     })
     /// Value-effect Route policy chooses the target host cleanly across native and wasm32.
     let routed = {
@@ -448,6 +479,7 @@ fn timedWorkersAndControlPolicyTest() = {
     }
     checkAll("timed workers drain before cleanup, deadline maps to TimedOut, and Route chooses", [
         summary == "ok:204|fail:503|timeout#workers-drained,breaker-closed,client-closed",
+        cancelUnwind == "cancelled:user-cancel#breaker-closed,client-closed",
         routed == "primary:/orders:ok"
     ])
 }

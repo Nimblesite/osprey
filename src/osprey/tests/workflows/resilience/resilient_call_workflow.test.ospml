@@ -329,26 +329,50 @@ retryAndBudgetTest () =
         rAtDeadline == "timeout"
     ])
 
+nextTicket () =
+    match perform Breaker.ticket ()
+        Issued (value = value) => value
+        NoTicket => -1
+
+cancelWithAbandon (ticket, admitFirst, reason) =
+    handle Cancel
+        cancel why => why
+    use <- withAbandon ticket
+    _ =
+        match admitFirst
+            true =>
+                _ = perform Breaker.admit ticket (perform Clock.now ())
+                0
+            false => 0
+    perform Cancel.cancel reason
+    "unreachable"
+
 breakerProofTransitionsTest () =
     use <- withClock 0
     use <- breaker stdPolicy
     handle Transport
         request _rem => Failure (error = 599)
+    tInFlight = nextTicket ()
+    aInFlight = perform Breaker.admit tInFlight (perform Clock.now ())
     openPair =
         handle Transport
             request _rem => Failure (error = 500)
         "${showRemote (resilientCall ())}|${showRemote (resilientCall ())}"
     snapOpen = perform Breaker.snapshot ()
     refusedWhileOpen = showRemote (resilientCall ())
+    inFlightDone =
+        handle Transport
+            request _rem => Success (value = 202)
+        match aInFlight
+            Admitted (permit = permit) =>
+                outcome = attempts (permit, 1, 100)
+                perform Breaker.complete tInFlight (Finished (gen = permit.gen, health = outcome.health))
+                showRemote outcome.result
+            _ => "bad"
+    snapAfterInFlight = perform Breaker.snapshot ()
     perform Clock.advance 1000
-    t1 =
-        match perform Breaker.ticket ()
-            Issued (value = value) => value
-            NoTicket => -1
-    t2 =
-        match perform Breaker.ticket ()
-            Issued (value = value) => value
-            NoTicket => -1
+    t1 = nextTicket ()
+    t2 = nextTicket ()
     a1 = perform Breaker.admit t1 (perform Clock.now ())
     p1Gen =
         match a1
@@ -364,13 +388,12 @@ breakerProofTransitionsTest () =
     afterForeign = perform Breaker.snapshot ()
     perform Breaker.complete t1 (Finished (gen = 0, health = Healthy))
     afterStale = perform Breaker.snapshot ()
-    cancelRes =
-        handle Cancel
-            cancel why => why
-        use <- withAbandon t1
-        perform Cancel.cancel "cancelled-probe"
-        "unreachable"
+    cancelRes = cancelWithAbandon (t1, false, "cancelled-probe")
     snapReopened = perform Breaker.snapshot ()
+    perform Clock.advance 1000
+    tUndel = nextTicket ()
+    undelRes = cancelWithAbandon (tUndel, true, "cancelled-undelivered")
+    snapUndel = perform Breaker.snapshot ()
     perform Clock.advance 1000
     healed =
         handle Transport
@@ -384,15 +407,19 @@ breakerProofTransitionsTest () =
         openPair == "fail:500|fail:500",
         snapOpen == "open:1:1000",
         refusedWhileOpen == "open",
+        inFlightDone == "ok:202",
+        snapAfterInFlight == "open:1:1000",
         p1Gen == 2,
         a2Refused,
-        snapHalf == "half:2:4",
-        afterForeign == "half:2:4",
-        afterStale == "half:2:4",
+        snapHalf == "half:2:5",
+        afterForeign == "half:2:5",
+        afterStale == "half:2:5",
         cancelRes == "cancelled-probe",
         snapReopened == "open:3:2000",
+        undelRes == "cancelled-undelivered",
+        snapUndel == "open:5:3000",
         healed == "ok:201",
-        snapClosed == "closed:5:0",
+        snapClosed == "closed:7:0",
         exhaustedGen == "open",
         exhaustedTicket == "open"
     ])
@@ -404,10 +431,13 @@ remoteStatus code =
 
 withNoteCleanup (tag, work) = withCleanup (\() => perform Audit.note tag, work)
 
+withClientAndBreaker work =
+    use <- withNoteCleanup "client-closed"
+    use <- withNoteCleanup "breaker-closed,"
+    work ()
+
 timedWorkersAndControlPolicyTest () =
-    summary = withAudit (\() =>
-        use <- withNoteCleanup "client-closed"
-        use <- withNoteCleanup "breaker-closed,"
+    summary = withAudit (\() => withClientAndBreaker (\() =>
         fast = spawn (deadline: 600000) (remoteStatus 204)
         failed = spawn (deadline: 600000) (remoteStatus 503)
         expired = spawn (deadline: 0) (remoteStatus 200)
@@ -415,7 +445,13 @@ timedWorkersAndControlPolicyTest () =
         failOut = showRemote (awaitRemote failed)
         expOut = showRemote (awaitRemote expired)
         perform Audit.note "workers-drained,"
-        "${fastOut}|${failOut}|${expOut}")
+        "${fastOut}|${failOut}|${expOut}"))
+    cancelUnwind = withAudit (\() =>
+        handle Cancel
+            cancel why => "cancelled:${why}"
+        withClientAndBreaker (\() =>
+            perform Cancel.cancel "user-cancel"
+            "unreachable"))
     routed =
         handle Route
             choose target => "primary:${target}"
@@ -423,6 +459,7 @@ timedWorkersAndControlPolicyTest () =
         picked + ":ok"
     checkAll ("timed workers drain before cleanup, deadline maps to TimedOut, and Route chooses", [
         summary == "ok:204|fail:503|timeout#workers-drained,breaker-closed,client-closed",
+        cancelUnwind == "cancelled:user-cancel#breaker-closed,client-closed",
         routed == "primary:/orders:ok"
     ])
 
