@@ -518,7 +518,25 @@ recursion_txt = (here / "RecursionDescentProofs.lean").read_text()
 workflow_txt = (here / "WorkflowProofs.lean").read_text()
 multi_use_txt = (here / "MultiDeferredAndUseProofs.lean").read_text()
 positivity_txt = (here / "Positivity.lean").read_text()
-for src_txt, mname, old, new, theorem, why in (
+server_txt = (here / "ServerDeadline.lean").read_text()
+server_mutants = [
+    ("server-early-release",
+     "w.phase = .done exit → ServerStep K C d",
+     "w.phase = w.phase → ServerStep K C d",
+     "server_step_keeps_safe",
+     "release before the worker is done"),
+    ("server-unbounded-handoff",
+     "ready.clock ≤ w.clock + handoff →",
+     "ready.clock ≤ ready.clock + handoff →",
+     "expired_request_answers_within_bounded_handoff",
+     "handoff no longer has an elapsed bound"),
+    ("server-clock-grants-extra-budget",
+     "if start = 0 then 0 else if now < start then 0",
+     "if start = 0 then budget + 1 else if now < start then 0",
+     "response_poll_stays_within_budget",
+     "missing clock grants more than the configured write budget"),
+]
+mutant_cases = (
     [(src_txt, *m) for m in mutants]
     + [(spec_txt, *m) for m in spec_mutants]
     + [(doc_audit_txt, *m) for m in doc_audit_mutants]
@@ -529,7 +547,9 @@ for src_txt, mname, old, new, theorem, why in (
     + [(workflow_txt, *m) for m in workflow_mutants]
     + [(multi_use_txt, *m) for m in multi_use_mutants]
     + [(positivity_txt, *m) for m in positivity_mutants]
-):
+    + [(server_txt, *m) for m in server_mutants]
+)
+for src_txt, mname, old, new, theorem, why in mutant_cases:
     assert old in src_txt, f"mutant needle missing: {mname}"
     mf = build / f"mutant_{mname}.lean"
     mf.write_text(src_txt.replace(old, new, 1))
@@ -546,6 +566,5 @@ for src_txt, mname, old, new, theorem, why in (
     print(f"REJECTED mutant {mname:26s} ({why})")
 
 dt = time.perf_counter() - t0
-total_mutants = len(mutants) + len(spec_mutants) + len(doc_audit_mutants) + len(try_finally_mutants) + len(gap_mutants) + len(pattern_mutants) + len(recursion_mutants) + len(workflow_mutants) + len(multi_use_mutants) + len(positivity_mutants)
-print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {total_mutants} mutants rejected in {dt:.1f}s")
+print(f"PASS verify_osprey_kernel.sh: {total_thms} theorems ({total_replays} Osprey gc/arc/wasm kernel replays) + {len(mutant_cases)} mutants rejected in {dt:.1f}s")
 PY

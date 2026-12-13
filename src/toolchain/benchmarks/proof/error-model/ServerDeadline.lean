@@ -273,4 +273,45 @@ theorem expired_request_answers_within_bounded_handoff {q Q r R t left m : Nat}
     | tick _ =>
       exact ⟨finished, rfl, safe, Nat.le_trans within (Nat.add_le_add_right elapsed R)⟩
 
+/-- The server transport uses the same start time for every header and body poll.
+    A missing or regressing clock grants no time, and expiry saturates at zero. -/
+def responseWriteRemaining (start now budget : Nat) : Nat :=
+  if start = 0 then 0 else if now < start then 0 else budget - (now - start)
+
+private theorem response_write_valid {start now budget : Nat}
+    (valid : start ≠ 0) (began : start ≤ now) :
+    responseWriteRemaining start now budget = budget - (now - start) := by
+  rw [responseWriteRemaining, if_neg valid, if_neg (Nat.not_lt_of_ge began)]
+
+private theorem response_budget_decreases {before after : Nat} (elapsed : before ≤ after)
+    (budget : Nat) : budget - after ≤ budget - before := by
+  induction elapsed with
+  | refl => exact Nat.le_refl _
+  | step _ ih =>
+    rw [Nat.sub_succ]
+    exact Nat.le_trans (Nat.pred_le _) ih
+
+theorem response_poll_stays_within_budget (start now budget : Nat) :
+    responseWriteRemaining start now budget ≤ budget := by
+  unfold responseWriteRemaining
+  split
+  · exact Nat.zero_le _
+  · split
+    · exact Nat.zero_le _
+    · exact Nat.sub_le _ _
+
+theorem response_retry_never_extends_budget {start before after budget : Nat}
+    (valid : start ≠ 0) (began : start ≤ before) (elapsed : before ≤ after) :
+    responseWriteRemaining start after budget ≤ responseWriteRemaining start before budget := by
+  rw [response_write_valid valid began, response_write_valid valid (Nat.le_trans began elapsed)]
+  exact response_budget_decreases (Nat.sub_le_sub_right elapsed start) budget
+
+theorem response_refuses_write_on_or_after_expiry {start now budget : Nat}
+    (valid : start ≠ 0) (began : start ≤ now) (expired : budget ≤ now - start) :
+    responseWriteRemaining start now budget = 0 := by
+  rw [response_write_valid valid began]
+  have bounded := response_budget_decreases expired budget
+  rw [Nat.sub_self] at bounded
+  exact Nat.eq_zero_of_le_zero bounded
+
 end ServerDeadline
