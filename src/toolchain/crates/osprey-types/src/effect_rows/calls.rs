@@ -5,6 +5,12 @@ use super::{
     NamedArgument, Requirement, Summary, Value,
 };
 
+fn missing_eager_c_callback(name: &str, argument_count: usize) -> bool {
+    eager_callback_slots(name)
+        .iter()
+        .any(|&slot| argument_count <= slot && crate::builtins::is_c_callback_slot(name, slot))
+}
+
 #[derive(Clone, Copy)]
 struct SourceCall<'a> {
     function: &'a Expr,
@@ -199,12 +205,9 @@ impl Analyzer<'_> {
         env: &CallableEnv,
     ) -> Summary {
         let builtin = self.builtin_callee(function, scope, env);
-        if let Some(name) = builtin
-            && eager_callback_slots(name).iter().any(|&slot| {
-                crate::builtins::is_c_callback_slot(name, slot)
-                    && arguments.iter().count() + named_arguments.len() <= slot
-            })
-        {
+        if builtin.is_some_and(|name| {
+            missing_eager_c_callback(name, arguments.iter().count() + named_arguments.len())
+        }) {
             // An invalid registrar call has no callback to invoke. Its
             // arguments' own effects are still checked by call_children.
             return Summary::default();

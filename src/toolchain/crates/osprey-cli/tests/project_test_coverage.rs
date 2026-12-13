@@ -294,15 +294,14 @@ fn cached_command(root: &Path, memory: &str) -> Command {
 fn assert_memory_exit(stderr: &[u8], memory: &str) {
     let stderr = String::from_utf8_lossy(stderr);
     let prefix = format!("[osp-{memory}] exit:");
-    let sentinels: Vec<_> = stderr
-        .lines()
-        .filter(|line| line.starts_with(&prefix))
-        .collect();
-    assert_eq!(sentinels.len(), 1, "{stderr}");
+    let mut sentinels = stderr.lines().filter(|line| line.starts_with(&prefix));
     assert!(
-        sentinels[0].starts_with(&format!("{prefix} 0 live objects,")),
+        sentinels
+            .next()
+            .is_some_and(|line| line.starts_with(&format!("{prefix} 0 live objects,"))),
         "{stderr}"
     );
+    assert!(sentinels.next().is_none(), "{stderr}");
 }
 
 fn cached_coverage(root: &Path, memory: &str) -> TestResult {
