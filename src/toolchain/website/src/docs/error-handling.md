@@ -11,11 +11,17 @@ tags: [error-handling, result, try, use, handlers, video]
 
 {% from "native-capture.njk" import capture %}
 
-A conference attendee left their name blank. The registration desk needs to stop and ask for a name. The badge designer wants to see the layout with “Guest” in its place. In Osprey you can **return a failure**, **stop at a handler**, or **supply a value and continue**.
+**When a function fails, who decides what happens next?** In Osprey, the function’s type tells you where to look.
+
+- **Return a `Result`** to let the caller decide. It holds either a value or an error. The compiler checks that a `match` covers both outcomes.
+- **Stop at a handler** when the work can’t continue. The function signals an effect, a request for help. A handler answers it by ending the operation, much like catching an exception.
+- **Resume the work** when the handler can supply a missing value. A resumable operation picks up where it paused. The remaining work is the **continuation**.
 
 {% videoPlayer video %}
 
 ## What happens after an exception?
+
+Consider a badge printer at a conference. An attendee leaves their name blank. The registration desk needs to stop and ask for a name, but the designer wants to preview the badge with “Guest” in its place.
 
 In [Python](https://docs.python.org/3/tutorial/errors.html#handling-exceptions), raising an exception skips the remaining lines of the `try` block. Run this with an empty name and you’ll see `Missing name`. The greeting never prints.
 
@@ -29,7 +35,7 @@ except ValueError as error:
     print(error)
 ```
 
-An unchecked exception can surprise a caller because the function’s return type doesn’t mention it. Osprey gives you two places to look for failure in a function signature. A `Result` describes what can come back. An effect after `!` describes what the function can ask a handler to do.
+A Python function’s return type doesn’t tell you which exceptions it might raise. In Osprey, `Result<T, E>` names the success and error types. An effect after `!` names a request the caller must handle or pass along. The compiler rejects a program that leaves the request unhandled at entry.
 
 Run each Osprey example separately. Save a block as `badge.osp` and run `osprey badge.osp --run` with the [native compiler](/docs/installation/). The examples use the development compiler’s error model.
 

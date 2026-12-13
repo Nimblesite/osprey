@@ -362,6 +362,20 @@ test("find the error handling film on a phone and run all three badge policies",
   await menu.locator("summary", { hasText: /^Language$/ }).click();
   await menu.getByRole("link", { name: "Error handling", exact: true }).click();
   await expect(page).toHaveURL(/\/docs\/error-handling\/$/);
+  const introduction = await page.locator("article").evaluate(article => {
+    const range = document.createRange();
+    range.setStart(article, 0);
+    range.setEndBefore(article.querySelector("figure.video"));
+    return range.toString();
+  });
+  const transcript = await page.locator(".video-transcript").textContent();
+  const example = /badge|conference/i;
+  expect(introduction).not.toMatch(example);
+  expect(transcript).toMatch(example);
+  for (const concept of ["Result", "compiler", "handler", "continuation"]) {
+    expect(introduction).toContain(concept);
+    expect(transcript.split(example, 1)[0]).toContain(concept);
+  }
   const film = page.locator('[data-video="error-handling"] video');
   await expectVideoPlays(film);
   await film.evaluate(video => video.pause());

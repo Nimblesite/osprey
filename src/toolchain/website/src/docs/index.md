@@ -29,7 +29,7 @@ One language, written in the syntax you know. Today: **Default** (braces), **ML*
 
 ## Core ideas
 
-- **[Error handling](/docs/error-handling/)**: watch a badge printer return a `Result`, stop like an exception, or resume with a replacement name.
+- **[Error handling](/docs/error-handling/)**: learn when to return a `Result`, stop at a handler or resume a continuation.
 - **[Effects and handlers](/docs/effects/)**: declare what code needs (files, HTTP, logs) and swap implementations in tests without mocks.
 - **[Resumptions](/docs/resumptions/)**: pause, wrap, or stop a function mid-flight with `control` and `resume`.
 - **[Reactive signals](/docs/reactive-signals/)**: state that updates what depends on it.

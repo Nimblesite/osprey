@@ -506,12 +506,12 @@
     "durationSeconds": 153.828
   },
   "error-handling": {
-    "name": "Error handling in Osprey with Result and continuations",
+    "name": "Error handling in Osprey",
     "description": "Learn error handling in Osprey with runnable code. Match a Result, stop work with a typed handler, or resume a continuation with a missing value and carry on.",
     "kind": "intro",
     "content": "/assets/videos/osprey-error-handling.mp4",
     "poster": "/assets/videos/osprey-error-handling-poster.jpg",
-    "posterAlt": "Error handling in Osprey. A blank conference badge beside the question “Stop or keep going?”",
+    "posterAlt": "Three ways to handle failure in Osprey. Return a Result, stop at a handler or resume the work.",
     "captions": "/assets/videos/osprey-error-handling.en.vtt",
     "chapters": "/assets/videos/osprey-error-handling.chapters.vtt",
     "width": 1920,
