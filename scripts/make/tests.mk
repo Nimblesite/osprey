@@ -620,10 +620,14 @@ _deslop:
 # elsewhere (see the script's docstring). The Osprey script lists each failure with the compiler's message and
 # ends on "N programs, F failed"; any F above 0 fails the build.
 # The models are checked first: the committed Rust must equal what each schema generates [TARGET-STAGES-MODELS].
+# [CI-EDITOR-PARITY] Then the real `osprey lsp`, started as VS Code starts it on this
+# workspace, must show no error the compiler does not, and each must-reject program
+# must show exactly its golden errors (#569).
 .PHONY: _check_programs
 _check_programs: export OSPREY_BIN = $(abspath $(BIN))
 _check_programs:
 	node scripts/ci/test-check-programs.mjs --compiler $(abspath $(BIN))
+	node scripts/ci/test-editor-parity.mjs --compiler $(abspath $(BIN))
 	$(call RUST_MODEL,src/toolchain/schemas/ast.td) | diff - $(AST_MODEL)
 	$(call RUST_MODEL,src/toolchain/schemas/target.td) | diff - $(TARGET_MODEL)
 	set -o pipefail && $(BIN) scripts/ci/check-programs.py --run --quiet --no-warnings | awk '{print; last = $$0} END {exit last !~ / 0 failed$$/}'

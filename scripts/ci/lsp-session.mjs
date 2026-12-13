@@ -1,0 +1,88 @@
+// [CI-EDITOR-PARITY] A minimal LSP client over stdio for CI gates: it starts
+// `osprey lsp`, answers the server's own requests, records every error each
+// published file carries, and resolves once the workspace sweep reports its
+// work-done progress `end` (#569).
+import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
+
+const ERROR = 1;
+const HEADER_END = '\r\n\r\n';
+
+/** Frame one JSON-RPC message the way LSP's stdio transport expects. */
+function frame(message) {
+  const body = JSON.stringify({ jsonrpc: '2.0', ...message });
+  return `Content-Length: ${Buffer.byteLength(body)}${HEADER_END}${body}`;
+}
+
+/** Split every complete message off the front of `buffer`. */
+function drain(buffer, onMessage) {
+  for (;;) {
+    const end = buffer.indexOf(HEADER_END);
+    if (end < 0) return buffer;
+    const length = Number(/Content-Length: (\d+)/i.exec(buffer.subarray(0, end).toString())[1]);
+    const start = end + HEADER_END.length;
+    if (buffer.length < start + length) return buffer;
+    onMessage(JSON.parse(buffer.subarray(start, start + length).toString()));
+    buffer = buffer.subarray(start + length);
+  }
+}
+
+/** The editor's errors (severity 1, or unset, which LSP reads as an error). */
+function errorsOf(diagnostics) {
+  return diagnostics.filter((d) => (d.severity ?? ERROR) === ERROR).map((d) => `${d.range.start.line + 1}:${d.range.start.character}: ${d.message}`);
+}
+
+export class LspSession {
+  constructor(compiler, root, diagnostics) {
+    this.root = root;
+    this.published = new Map();
+    this.ended = false;
+    this.lastPublish = Date.now();
+    this.server = spawn(compiler, ['lsp'], { cwd: root, stdio: ['pipe', 'pipe', 'inherit'] });
+    let buffer = Buffer.alloc(0);
+    this.server.stdout.on('data', (chunk) => { buffer = drain(Buffer.concat([buffer, chunk]), (m) => this.receive(m)); });
+    this.send({ id: 1, method: 'initialize', params: this.initializeParams(diagnostics) });
+    this.send({ method: 'initialized', params: {} });
+  }
+
+  initializeParams(diagnostics) {
+    const uri = pathToFileURL(this.root).href;
+    return {
+      processId: process.pid, rootUri: uri, workspaceFolders: [{ uri, name: 'repo' }],
+      capabilities: { window: { workDoneProgress: true }, workspace: { configuration: true } },
+      initializationOptions: { diagnostics, analysis: {} },
+    };
+  }
+
+  send(message) { this.server.stdin.write(frame(message)); }
+
+  receive(message) {
+    if (message.method === 'textDocument/publishDiagnostics') {
+      this.published.set(message.params.uri, errorsOf(message.params.diagnostics));
+      this.lastPublish = Date.now();
+    } else if (message.method === '$/progress' && message.params.value?.kind === 'end') {
+      this.ended = true;
+    }
+    if (message.id !== undefined && message.method !== undefined) this.send({ id: message.id, result: null });
+  }
+
+  /** Open one file as the editor does when a user clicks it. */
+  open(file, text) {
+    const languageId = file.endsWith('.ospml') ? 'osprey-ml' : 'osprey';
+    this.send({ method: 'textDocument/didOpen', params: { textDocument: { uri: pathToFileURL(file).href, languageId, version: 1, text } } });
+  }
+
+  /** Resolve once `done()` holds, or reject when `seconds` pass first. */
+  async until(done, seconds) {
+    const deadline = Date.now() + seconds * 1000;
+    while (!done()) {
+      if (Date.now() > deadline) throw new Error(`osprey lsp did not finish within ${seconds}s (${this.published.size} files published)`);
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    }
+  }
+
+  /** The sweep reported its end and nothing has been published for `seconds`. */
+  settled(seconds) { return this.ended && Date.now() - this.lastPublish > seconds * 1000; }
+
+  close() { this.server.kill(); }
+}
