@@ -89,6 +89,31 @@ impl Analyzer<'_> {
         if let Some(name) = name {
             self.rebind_value(name, value, scope, env);
         }
+        self.mark_knotted_cell(statement, env);
+    }
+
+    /// A `mut` cell some arm gives a function the checker cannot follow back
+    /// to it holds `div` on every call through it ([`super::knots`]). Only the
+    /// cell itself: an unrelated binding of the same name is not touched.
+    pub(super) fn mark_knotted_cell(&self, statement: &Stmt, env: &mut CallableEnv) {
+        let (Stmt::Let {
+            name,
+            mutable: true,
+            ..
+        }
+        | Stmt::Assignment { name, .. }) = statement
+        else {
+            return;
+        };
+        if !self.index.opaque_cells.contains(name) {
+            return;
+        }
+        if let Some(value) = env.values.get(name).cloned() {
+            drop(
+                env.values
+                    .insert(name.clone(), super::knots::diverging(value)),
+            );
+        }
     }
 
     /// Re-point `name` at the provenance of its new `value`, forgetting the old

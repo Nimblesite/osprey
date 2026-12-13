@@ -97,12 +97,14 @@ impl Analyzer<'_> {
         scope: &[String],
         env: &mut CallableEnv,
     ) -> Changes {
-        match statement {
+        let changes = match statement {
             Stmt::Let { name, value, .. } => self.assignment_binding(name, value, scope, env),
             Stmt::Assignment { name, value, .. } => self.assignment_write(name, value, scope, env),
             Stmt::Expr { value, .. } => self.flow_expression(value, scope, env),
             _ => Changes::new(),
-        }
+        };
+        self.mark_knotted_cell(statement, env);
+        changes
     }
 
     fn assignment_binding(

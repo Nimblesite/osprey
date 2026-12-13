@@ -410,3 +410,9 @@ listKnot () =
 
 boxed () = await (spawn (boxKnot ()))
 listed () = await (spawn (listKnot ()))
+
+(** Only the knotted cell itself carries `div`: an unrelated immutable binding
+    that shares its name stays total, so its untimed spawn is accepted. *)
+pureNamesake () =
+    cell = \value => wrapAdd value 2
+    await (spawn (cell 40))

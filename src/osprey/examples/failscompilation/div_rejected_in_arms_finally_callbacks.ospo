@@ -586,3 +586,10 @@ fn listKnot() -> int = {
 
 fn boxed() = await(spawn boxKnot())
 fn listed() = await(spawn listKnot())
+
+// Only the knotted cell itself carries `div`: an unrelated immutable binding
+// that shares its name stays total, so `pureNamesake`'s untimed spawn is accepted.
+fn pureNamesake() -> int = {
+    let cell = fn(value: int) -> int => wrapAdd(value, 2)
+    await(spawn cell(40))
+}

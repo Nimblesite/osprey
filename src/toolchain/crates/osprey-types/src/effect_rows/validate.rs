@@ -103,6 +103,7 @@ pub(super) fn validate_statement_handlers(
                 } else {
                     drop(env.values.remove(name));
                 }
+                context.analyzer.mark_knotted_cell(statement, env);
             }
             _ => {}
         }
