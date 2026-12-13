@@ -310,16 +310,20 @@ test.describe("blog search and social metadata", () => {
     expect(dates).toEqual([...dates].sort().reverse());
     const article = cards.locator(`.card-title a[href="${slug}"]`);
     await expect(article).toHaveText("Result, use, and try: Error Handling Without Exceptions");
-    await expect(cards.first().locator(".card-media img")).toHaveAttribute("loading", "eager");
-    await expect(cards.first().locator(".card-media img")).toHaveAttribute("fetchpriority", "high");
-    const laterImg = cards.locator(".card-media img").nth(1);
-    await expect(laterImg).toHaveAttribute("loading", "lazy");
+    // A text-only lead post has no artwork to preload. Check every illustrated card.
+    const covers = await cards.locator(".card-media img").evaluateAll(images =>
+      images.map(img => [img.closest(".card").matches(":first-child"), img.loading, img.fetchPriority]));
+    expect(covers.length).toBeGreaterThan(1);
+    for (const [lead, loading, priority] of covers) {
+      expect([loading, priority]).toEqual(lead ? ["eager", "high"] : ["lazy", "auto"]);
+    }
 
     await article.click();
     await expect(page).toHaveURL(new RegExp(`${slug}$`));
     await expect(page).toHaveTitle("Result, use, and try: Error Handling Without Exceptions");
     await expect(page.locator('meta[property="og:image"]')).toHaveAttribute("content", heroPng);
     await expect(page.locator('meta[name="twitter:image"]')).toHaveAttribute("content", heroPng);
+    await expect(page.locator(".prose-hero")).toHaveAttribute("loading", "eager");
     await expect(page.locator(".prose-hero")).toHaveAttribute("fetchpriority", "high");
     await expect.poll(() => page.locator(".prose-hero").evaluate((el) => new URL(el.currentSrc).pathname))
       .toBe("/assets/images/blog/error-handling-result-use-try.webp");
