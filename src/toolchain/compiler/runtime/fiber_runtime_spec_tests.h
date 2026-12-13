@@ -455,8 +455,11 @@ static void check_cleanup_keeps_a_held_result(int64_t cleanups) {
   assert(fiber_await(fiber) == word && "and its answer outlives every cleanup");
 }
 
+#include "fiber_deadline_spec_tests.h"
+
 // Entry point, from run_all_fiber_tests in threaded mode.
 void test_fiber_spec_permutations(void) {
+  test_fiber_run_with_deadline_journeys();
   for (size_t i = 0; i < sizeof RESULT_WORDS / sizeof RESULT_WORDS[0]; i++) {
     check_a_result_is_answered_whole(RESULT_WORDS[i]);
   }
