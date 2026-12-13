@@ -489,7 +489,7 @@ function followed(response, app, index, base, parts) {
     case "passed":
       return route(app, satAdd(index, 1), base, parts);
     case "raised":
-      return Success(caught(app, 0, signal.message, base));
+      return Success(caught(app, 0, signal.error, base));
   }
 }
 
@@ -517,7 +517,7 @@ function recaught(response, app, index, error, base) {
     case "passed":
       return caught(app, satAdd(index, 1), error, base);
     case "raised":
-      return caught(app, satAdd(index, 1), signal.message, base);
+      return caught(app, satAdd(index, 1), signal.error, base);
   }
 }
 
