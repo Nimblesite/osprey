@@ -12,132 +12,84 @@ use support::{
     assembles_cleanly, ast, config, function, handler, item, parsed, path, state_module,
 };
 
-const PURE_CONSTANTS_LIB: &str = r#"
-namespace app
-
-module Consts
-    export type GBox T =
-        item : T
-
-    export type Entry =
-        tag : string
-        count : int
-
-    export base = Entry (tag = "k", count = 1)
-    export greeting = "hello " + "world"
-    export formatted = "tag=${base.tag}"
-    export indexed =
-        nums = [10, 20]
-        first = nums[0]
-        { tag = "blk", value = first }
-    export updated = base(count = 2)
-    export baseCount = base.count
-    export polyBlock =
-        empty = []
-        empty
-    export genericDefault = GBox (item = 1)
-    export bumpedBox () = genericDefault(item = 2)
-"#;
-
-const PURE_CONSTANTS_MAIN: &str = r#"
-namespace app;
-import app::Consts::{greeting, formatted, indexed, updated, baseCount, polyBlock, bumpedBox}
-
-fn main() = {
-    let a = greeting
-    let b = formatted
-    let c = indexed
-    let d = updated
-    let e = baseCount
-    let empty: List<int> = polyBlock
-    let g = bumpedBox()
-    print("${a}|${b}|${c.tag}:${c.value ?: 0}|${d.count}|${e}|${listLength(empty)}|${g.item}")
+fn ml_and_default(
+    lib_path: &str,
+    lib_src: &str,
+    main_src: &str,
+) -> [osprey_project::SourceFile; 2] {
+    [
+        parsed(lib_path, Flavor::Ml, lib_src),
+        parsed("src/main.osp", Flavor::Default, main_src),
+    ]
 }
-"#;
 
 #[test]
 fn pure_block_interpolated_and_inlined_record_update_constants_assemble() {
-    let sources = [
-        parsed("src/consts.ospml", Flavor::Ml, PURE_CONSTANTS_LIB),
-        parsed("src/main.osp", Flavor::Default, PURE_CONSTANTS_MAIN),
-    ];
+    let sources = ml_and_default(
+        "src/consts.ospml",
+        concat!(
+            "namespace app\n\nmodule Consts\n",
+            "    export type GBox T =\n        item : T\n",
+            "    export type Entry =\n        tag : string\n        count : int\n",
+            "    export base = Entry (tag = \"k\", count = 1)\n",
+            "    export greeting = \"hello \" + \"world\"\n",
+            "    export formatted = \"tag=${base.tag}\"\n",
+            "    export indexed =\n        nums = [10, 20]\n        first = nums[0]\n",
+            "        { tag = \"blk\", value = first }\n",
+            "    export updated = base(count = 2)\n",
+            "    export baseCount = base.count\n",
+            "    export polyBlock =\n        empty = []\n        empty\n",
+            "    export genericDefault = GBox (item = 1)\n",
+            "    export bumpedBox () = genericDefault(item = 2)\n",
+        ),
+        concat!(
+            "namespace app;\n",
+            "import app::Consts::{greeting, formatted, indexed, updated, baseCount, polyBlock, bumpedBox}\n",
+            "fn main() = {\n",
+            "    let empty: List<int> = polyBlock\n",
+            "    let c = indexed\n",
+            "    let d = updated\n",
+            "    let g = bumpedBox()\n",
+            "    print(\"${greeting}|${formatted}|${c.tag}:${c.value ?: 0}|${d.count}|${baseCount}|${listLength(empty)}|${g.item}\")\n",
+            "}\n",
+        ),
+    );
     assembles_cleanly(&config("src/main.osp"), &sources);
 }
 
-const IMPURE_BLOCK_CONSTANTS_LIB: &str = r#"
-namespace app
-
-module Impure
-    export mutBlock =
-        mut x = 1
-        x
-    export effectBlock =
-        _ = print "side"
-        1
-"#;
-
-const IMPURE_BLOCK_CONSTANTS_MAIN: &str = r#"
-namespace app;
-import app::Impure::{mutBlock, effectBlock}
-
-fn main() = print("${mutBlock}|${effectBlock}")
-"#;
-
 #[test]
 fn impure_block_constants_are_rejected_as_module_initializers() {
-    let sources = [
-        parsed("src/impure.ospml", Flavor::Ml, IMPURE_BLOCK_CONSTANTS_LIB),
-        parsed("src/main.osp", Flavor::Default, IMPURE_BLOCK_CONSTANTS_MAIN),
-    ];
+    let sources = ml_and_default(
+        "src/impure.ospml",
+        concat!(
+            "namespace app\n\nmodule Impure\n",
+            "    export mutBlock =\n        mut x = 1\n        x\n",
+            "    export effectBlock =\n        _ = print \"side\"\n        1\n",
+        ),
+        "namespace app;\nimport app::Impure::{mutBlock, effectBlock}\nfn main() = print(\"${mutBlock}|${effectBlock}\")\n",
+    );
     let assembled = assemble(&config("src/main.osp"), &sources);
     assert!(assembled.is_err(), "impure blocks must fail: {assembled:?}");
 }
 
-const FN_TYPE_REWRITE_DOMAIN: &str = r"
-namespace app
-
-module Domain
-    export type Item =
-        value : int
-    export effect Tick
-        ping : Unit => int
-";
-
-const FN_TYPE_REWRITE_MAIN: &str = r#"
-namespace app;
-import app::Domain::{Item, Tick}
-
-type Registry = {
-    combine: Option<fn(Item, List<Item>) -> Item>,
-    make: Option<fn() -> Item>,
-    ticking: fn(Item) -> Item !Tick
-}
-
-fn emptyRegistry() -> Registry = Registry {
-    combine: None,
-    make: None,
-    ticking: fn(item: Item) => {
-        let _ = perform Tick.ping()
-        item
-    }
-}
-
-fn main() = {
-    let r = emptyRegistry()
-    let has = match r.make {
-        Some { value: _ } => 1
-        None => 0
-    }
-    print("${has}")
-}
-"#;
-
 #[test]
 fn generic_function_type_fields_rewrite_cross_module_types() {
-    let sources = [
-        parsed("src/domain.ospml", Flavor::Ml, FN_TYPE_REWRITE_DOMAIN),
-        parsed("src/main.osp", Flavor::Default, FN_TYPE_REWRITE_MAIN),
-    ];
+    let sources = ml_and_default(
+        "src/domain.ospml",
+        concat!(
+            "namespace app\n\nmodule Domain\n",
+            "    export type Item =\n        value : int\n",
+            "    export effect Tick\n        ping : Unit => int\n",
+        ),
+        concat!(
+            "namespace app;\nimport app::Domain::{Item, Tick}\n",
+            "type Registry = { combine: Option<fn(Item, List<Item>) -> Item>, make: Option<fn() -> Item>, ticking: fn(Item) -> Item !Tick }\n",
+            "fn emptyRegistry() -> Registry = Registry { combine: None, make: None, ticking: fn(item: Item) => { let _ = perform Tick.ping()\n item } }\n",
+            "fn main() = {\n",
+            "    let has = match emptyRegistry().make { Some { value: _ } => 1\n None => 0 }\n",
+            "    print(\"${has}\")\n}\n",
+        ),
+    );
     assembles_cleanly(&config("src/main.osp"), &sources);
 }
 

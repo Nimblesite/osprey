@@ -223,28 +223,7 @@ mod tests {
             "every builtin that reads or writes a file is gated: {v:?}"
         );
         assert!(v.iter().all(|m| m.contains("--no-fs")));
-        for f in [
-            "readFile",
-            "readFileBytes",
-            "fileSize",
-            "writeFile",
-            "writeFileBytes",
-            "loadTensor",
-            "gpuLoadTensor",
-            "gpuLoad",
-            "gpuMapFile",
-            "listDir",
-            "kindOf",
-            "makeDir",
-            "pathKind",
-            "fileMode",
-            "linkCount",
-            "removeFile",
-            "removeTree",
-            "renamePath",
-            "makeDirExclusive",
-            "findOnPath",
-        ] {
+        for f in FS_FNS {
             assert!(v.iter().any(|m| m.contains(f)), "{f} is not gated: {v:?}");
         }
         // HTTP/process still allowed under --no-fs.
