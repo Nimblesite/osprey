@@ -27,9 +27,9 @@ Replace "a request that outlives its budget answers 503 through the sealed deadl
 
 ## Evidence still owed before the vote
 
-1. ~~A Lean corollary~~ Done: `service_widen` (a run served within `q` per step is served within any `Q ≥ q`) and `expired_request_within_blocking_bound` (the worker is done within the step budget × `Q` after expiry) are in `ServerDeadline.lean`. Osprey's GC, ARC and Wasm proof kernels check all 13 theorems in that file with no axioms. `GpuTryProofs` timed out in the full replay; that file is another agent's uncommitted work.
+1. ~~A Lean corollary~~ Done: `service_widen` (a run served within `q` per step is served within any `Q ≥ q`) and `expired_request_within_blocking_bound` (conditional worker lemmas: the worker is done within the step budget × `Q` after expiry; they say nothing about the 503 handoff) are in `ServerDeadline.lean`. Osprey's GC, ARC and Wasm proof kernels check all 13 theorems in that file with no axioms. `GpuTryProofs` timed out in the full replay; that file is another agent's uncommitted work.
 2. Runtime tests on GC, ARC and Wasm:
-   - a `div` handler that only sleeps or polls answers 503 within `deadline + Q`;
+   - a `div` handler that only sleeps or polls has its worker done within `(C + 2 + m + 2K) × Q` after the budget and answers 503 within that plus the measured handoff;
    - an extern `usleep(500 ms)` handler answers 503 after the call returns (about 500 ms), never earlier, and runs its cleanup once;
    - a total handler never answers 503.
 3. A proof of the handoff bound `R` (`ServerStep.release` has no time bound today).
