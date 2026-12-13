@@ -1,6 +1,7 @@
 // #506: `s[i]` on a string passed --check but codegen refused it. Postfix indexing
 // reads one byte as a string, `Result<string, string>` [SYNTAX-INDEX]: an index
 // before the start or past the end is a Failure, never a crash.
+
 let word = "abc"
 let two = 2
 fn letter(s, i) = match s[i] {
