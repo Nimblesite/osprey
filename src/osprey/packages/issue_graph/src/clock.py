@@ -40,7 +40,7 @@ def now():
     """The current UTC time as ISO 8601 text.
 
     # Examples
-    ```osprey native
+    ```osprey
     def show():
         print(now())
 
