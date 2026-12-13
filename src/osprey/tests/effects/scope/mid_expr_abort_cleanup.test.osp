@@ -1,0 +1,156 @@
+// Mid-expression abort ARC and ownership leak-freedom suite [GC-ARC-PERCEUS]
+// [MEM-OWNERSHIP-STATIC] [MULTI-COST-ABORT]: aborting inside record, list, and
+// map literals, string interpolation, call arguments, closure captures, unfused
+// `let r = try`, match scrutinees, `try..finally`, deep recursion, collection
+// chains, timed deadlines, and user `control abort` must exit with 0 live objects.
+
+effect Halt {
+    control abort stop: fn(string) -> never
+}
+
+type Pair = { first: string, second: string }
+
+fn mk(tag, i) = "${tag}_${i}"
+
+fn failArith(i) = toString(intDiv(i, 0))
+
+fn joinThree(a, b, c) = "${a}:${b}:${c}"
+
+fn isFail(res) = match res {
+    Success { value: _ } => 0
+    Failure { error: _ } => 1
+}
+
+// A1: mid-record-literal abort (heap field 1 allocated before field 2 aborts).
+fn caseRecordLit(i) = isFail(try Pair { first: mk("rec", i), second: failArith(i) })
+
+// A2: mid-list-literal abort (heap items allocated before last element aborts).
+fn caseListLit(i) = isFail(try [mk("l1", i), mk("l2", i), failArith(i)])
+
+// A3: mid-map-literal abort (heap key/value pairs allocated before abort).
+fn caseMapLit(i) = isFail(try { mk("k1", i): mk("v1", i), mk("k2", i): failArith(i) })
+
+// A4: mid-string-interpolation abort (heap segments allocated before abort).
+fn caseInterp(i) = isFail(try "${mk("s1", i)}-${mk("s2", i)}-${failArith(i)}")
+
+// A5: mid-call-arguments abort (heap args evaluated before final arg aborts).
+fn caseCallArgs(i) = isFail(try joinThree(mk("a1", i), mk("a2", i), failArith(i)))
+
+// A6: closure capturing heap value built before aborting in same frame.
+fn caseClosureCap(i) = isFail(try {
+    let held = mk("cap", i)
+    let reader = fn() => length(held)
+    let _ = reader()
+    failArith(i)
+})
+
+// A7: unfused `let r = try { ... }; match r` across both Success and Failure.
+fn caseUnfusedTry(i) = {
+    let ok = try mk("ok", i)
+    let fail = try {
+        let tmp = mk("drop", i)
+        "${tmp}:${failArith(i)}"
+    }
+    let a = match ok {
+        Success { value: s } => if length(s) > 0 { 1 } else { 0 }
+        Failure { error: _ } => 0
+    }
+    if a == 1 && isFail(fail) == 1 { 1 } else { 0 }
+}
+
+// A8: match scrutinee and matched binding aborting mid-arm.
+fn caseMatchScrutinee(i) = isFail(try {
+    match Pair { first: mk("m1", i), second: mk("m2", i) } {
+        Pair { first, second } => "${first}:${second}:${failArith(i)}"
+    }
+})
+
+// A10: `try..finally` allocating heap values in both aborting body and cleanup.
+fn caseTryFinally(i) = {
+    let r = try {
+        let bodyVal = mk("body", i)
+        "${bodyVal}:${failArith(i)}"
+    } finally {
+        let _ = length(mk("clean", i))
+    }
+    isFail(r)
+}
+
+// A12: deep recursion allocating heap strings in every frame before aborting.
+fn deepAbort(depth, i) = {
+    let local = mk("frame", wrapAdd(depth, i))
+    match depth <= 0 {
+        true => "${local}:${failArith(i)}"
+        false => "${local}:${deepAbort(wrapSub(depth, 1), i)}"
+    }
+}
+
+fn caseDeepRec(i) = isFail(try deepAbort(12, i))
+
+// A13: `listAppend` chain aborting after building transient heap list nodes.
+fn caseListAppend(i) = isFail(try {
+    let xs = listAppend(listAppend(List(), mk("la1", i)), mk("la2", i))
+    listAppend(xs, failArith(i))
+})
+
+// A14: `mapSet` chain aborting after building transient HAMT nodes.
+fn caseMapSet(i) = isFail(try {
+    let m = mapSet(mapSet(Map(), mk("mk1", i), mk("mv1", i)), mk("mk2", i), mk("mv2", i))
+    mapSet(m, mk("mk3", i), failArith(i))
+})
+
+// A15: user `control abort` carrying a fresh heap payload out of nested frames.
+fn abortNested(depth, i) = {
+    let keep = mk("uframe", wrapAdd(depth, i))
+    match depth <= 0 {
+        true => perform Halt.stop("${keep}:boom")
+        false => "${keep}:${abortNested(wrapSub(depth, 1), i)}"
+    }
+}
+
+fn caseUserAbort(i) = {
+    let out = {
+        handle Halt { stop msg => msg }
+        abortNested(6, i)
+    }
+    if out == "uframe_${i}:boom" { 1 } else { 0 }
+}
+
+// A16: timed worker expiring at deadline 0 while holding heap allocations.
+fn timedAllocWorker(i) = {
+    let a = mk("tw1", i)
+    let b = mk("tw2", i)
+    "${a}:${b}"
+}
+
+fn caseDeadlineAbort(i) = {
+    let worker = spawn(deadline: 0) timedAllocWorker(i)
+    match await(worker) {
+        Success { value: _ } => 0
+        Failure { error: DeadlineExceeded } => 1
+    }
+}
+
+fn runSweep(n, step) = fold(range(0, n), 0, fn(acc, i) => wrapAdd(acc, step(i)))
+
+fn checkAllMidExprAborts() = {
+    let results = [
+        runSweep(10, caseRecordLit),
+        runSweep(10, caseListLit),
+        runSweep(10, caseMapLit),
+        runSweep(10, caseInterp),
+        runSweep(10, caseCallArgs),
+        runSweep(10, caseClosureCap),
+        runSweep(10, caseUnfusedTry),
+        runSweep(10, caseMatchScrutinee),
+        runSweep(10, caseTryFinally),
+        runSweep(8, caseDeepRec),
+        runSweep(10, caseListAppend),
+        runSweep(10, caseMapSet),
+        runSweep(10, caseUserAbort),
+        runSweep(6, caseDeadlineAbort)
+    ]
+    expect(toString(results), "[10, 10, 10, 10, 10, 10, 10, 10, 10, 8, 10, 10, 10, 6]")
+}
+
+test("mid-expression aborts release all transient heap allocations across ARC and ownership", checkAllMidExprAborts)

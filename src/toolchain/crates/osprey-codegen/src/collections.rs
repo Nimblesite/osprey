@@ -263,17 +263,11 @@ pub(crate) fn managed_flag(v: &Value) -> &'static str {
     }
 }
 
-/// [`boxed_arg`] for an element/key the container will STORE, paired with its
-/// [`managed_flag`]. Insertion TRANSFERS the reference, so dup managed values
-/// here — before the pointer is erased into the `i64` element ABI and the
-/// region drop can reclaim them [GC-ARC-PERCEUS].
-fn stored_boxed_arg(cg: &mut Codegen, args: &[Expr], i: usize) -> Result<(Value, &'static str)> {
-    let v = unboxed_arg(cg, args, i)?;
-    stored_element(cg, v)
-}
-
-/// [`stored_boxed_arg`] for an element already lowered — the insert path reads
-/// the element's type before it is erased into the `i64` ABI.
+/// An element/key the container will STORE, paired with its [`managed_flag`].
+/// Insertion TRANSFERS the reference, so dup managed values here — before the
+/// pointer is erased into the `i64` element ABI and the region drop can reclaim
+/// them [GC-ARC-PERCEUS]. Callers must lower every sibling argument BEFORE
+/// calling this so an abort in a later argument still drops earlier ones.
 fn stored_element(cg: &mut Codegen, v: Value) -> Result<(Value, &'static str)> {
     if v.result_inner.is_some() {
         return Err(CodegenError::unsupported(

@@ -1,0 +1,3 @@
+ok 1 - mid-expression aborts release all transient heap allocations across ARC and ownership
+1..1
+# tests=1 passed=1 failed=0 skipped=0

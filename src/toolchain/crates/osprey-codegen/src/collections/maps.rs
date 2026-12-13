@@ -2,7 +2,7 @@
 use super::{
     boxed_arg, combine_handles, element_word, handle_arg, list_builder_new_of,
     list_builder_push_borrowed, list_builder_seal, list_owner, managed_flag, map_owner, own_handle,
-    stored_boxed_arg, stored_element, tagged_map_elem, try_read, unboxed_arg, MAP_TAG,
+    stored_element, tagged_map_elem, try_read, unboxed_arg, MAP_TAG,
 };
 use crate::arc::versions;
 use crate::builder::Codegen;
@@ -19,7 +19,10 @@ use osprey_types::numeric::Numeric;
 /// crosses.
 pub(super) fn map_set(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     let m = handle_arg(cg, args, 0)?;
-    let (k, _) = stored_boxed_arg(cg, args, 1)?;
+    // Evaluate both key and value BEFORE transferring either out of the ARC
+    // unwind frame: if evaluating `args[2]` aborts, `raw_key` must still drop
+    // on unwind ([GC-ARC-PERCEUS] [MULTI-COST-ABORT]).
+    let raw_key = unboxed_arg(cg, args, 1)?;
     // Read the value's type BEFORE the `i64` erasure: it is what the new
     // handle's tag records, and the only place it is still visible. A literal
     // still spelled at its default type is fitted to the width the map already
@@ -37,6 +40,7 @@ pub(super) fn map_set(cg: &mut Codegen, args: &[Expr]) -> Result<Value> {
     } else {
         crate::llty::elem_spelling(&raw).or_else(|| tagged_map_elem(&m))
     };
+    let (k, _) = stored_element(cg, raw_key)?;
     let (v, managed) = stored_element(cg, raw)?;
     let operands = [
         m.operand.as_str(),
@@ -227,7 +231,7 @@ pub(crate) fn gen_map_literal(cg: &mut Codegen, entries: &[osprey_ast::MapEntry]
     for (k, raw) in pairs {
         // The map stores both key and value: dup before the i64 erasure, and
         // hand the value's kind over so the sealed map walks it on death
-        // (see stored_boxed_arg) [GC-ARC-PERCEUS].
+        // (see stored_element) [GC-ARC-PERCEUS].
         crate::arc::transfer_or_retain(cg, &k);
         let k = box_to_i64(cg, k);
         // Any erased entry boxes every entry to `LType::Any` so reading back an

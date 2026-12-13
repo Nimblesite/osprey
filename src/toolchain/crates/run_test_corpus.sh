@@ -79,20 +79,20 @@ esac
 # Silence is not success — if coverage ever drops below this floor the harness
 # FAILS rather than quietly checking less than it used to.
 #
-# Natively all 386 programs are covered by golden files, most shared by a
+# Natively all 388 programs are covered by golden files, most shared by a
 # Default/ML flavor pair. On wasm32 the programs blocked on a capability WASI
 # does not have are skipped — each named in src/osprey/tests/WASM_UNPORTABLE.txt, and a
 # resumable one named by the OPERATION it cannot suspend [MULTI-WASM] — leaving
-# 323. On the mobile C ABI targets the same accounting leaves 168: the rest are
+# 325. On the mobile C ABI targets the same accounting leaves 168: the rest are
 # rejected for a missing capability or for a boundary the scalar C ABI cannot
 # express, each pinned in src/osprey/tests/MOBILE_UNPORTABLE.txt.
 # Ratchet UP as goldens are added; never lower it to turn a red build green.
 # [MULTI-DEFERRED] removed the ten multishot goldens (five twins) on every target.
 case $TARGET in
-  wasm32)            GOLDEN_MIN=323 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
+  wasm32)            GOLDEN_MIN=325 ;; # fibers run on wasm32 [CONCURRENCY-WASM]
   wasm32-direct)     GOLDEN_MIN=268 ;;
   ios-sim|macos|android*) GOLDEN_MIN=222 ;;
-  *)                 GOLDEN_MIN=386 ;;
+  *)                 GOLDEN_MIN=388 ;;
 esac
 
 # [GPU-KERNEL-EXTRACT] differential. The extracted-kernel lowering and the

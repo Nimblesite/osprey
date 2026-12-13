@@ -1,0 +1,151 @@
+(** ML twin of `mid_expr_abort_cleanup.test.osp` [GC-ARC-PERCEUS]
+    [MEM-OWNERSHIP-STATIC] [MULTI-COST-ABORT]: verifies 0 live objects across
+    mid-expression aborts in record, list, and map literals, interpolation, call
+    arguments, closure captures, unfused `try`, match scrutinees, `try..finally`,
+    deep recursion, collection chains, user `control abort`, and timed deadlines. *)
+
+effect Halt
+    control abort stop : string => never
+
+type Pair =
+    first : string
+    second : string
+
+mk (tag, i) = "${tag}_${i}"
+
+failArith i = toString (intDiv (i, 0))
+
+joinThree (a, b, c) = "${a}:${b}:${c}"
+
+isFail res =
+    match res
+        Success _ => 0
+        Failure _ => 1
+
+caseRecordLit i =
+    isFail (try Pair(first = mk ("rec", i), second = failArith i))
+
+caseListLit i =
+    isFail (try [mk ("l1", i), mk ("l2", i), failArith i])
+
+caseMapLit i =
+    isFail (try mapSet (mapSet (Map(), mk ("k1", i), mk ("v1", i)), mk ("k2", i), failArith i))
+
+caseInterp i =
+    isFail (try "${mk ("s1", i)}-${mk ("s2", i)}-${failArith i}")
+
+caseCallArgs i =
+    isFail (try joinThree (mk ("a1", i), mk ("a2", i), failArith i))
+
+caseClosureCap i =
+    r =
+        try
+            held = mk ("cap", i)
+            reader = \() => length held
+            _ = reader ()
+            failArith i
+    isFail r
+
+caseUnfusedTry i =
+    ok = try mk ("ok", i)
+    fail = try
+        tmp = mk ("drop", i)
+        "${tmp}:${failArith i}"
+    a =
+        match ok
+            Success s =>
+                match length s > 0
+                    true => 1
+                    false => 0
+            Failure _ => 0
+    match a == 1 && isFail fail == 1
+        true => 1
+        false => 0
+
+caseMatchScrutinee i =
+    r =
+        try
+            match Pair(first = mk ("m1", i), second = mk ("m2", i))
+                Pair(first = first, second = second) => "${first}:${second}:${failArith i}"
+    isFail r
+
+caseTryFinally i =
+    r =
+        try
+            bodyVal = mk ("body", i)
+            "${bodyVal}:${failArith i}"
+        finally
+            _ = length (mk ("clean", i))
+    isFail r
+
+deepAbort (depth, i) =
+    local = mk ("frame", wrapAdd (depth, i))
+    match depth <= 0
+        true => "${local}:${failArith i}"
+        false => "${local}:${deepAbort (wrapSub (depth, 1), i)}"
+
+caseDeepRec i = isFail (try deepAbort (12, i))
+
+caseListAppend i =
+    r =
+        try
+            xs = listAppend (listAppend (List(), mk ("la1", i)), mk ("la2", i))
+            listAppend (xs, failArith i)
+    isFail r
+
+caseMapSet i =
+    r =
+        try
+            m = mapSet (mapSet (Map(), mk ("mk1", i), mk ("mv1", i)), mk ("mk2", i), mk ("mv2", i))
+            mapSet (m, mk ("mk3", i), failArith i)
+    isFail r
+
+abortNested (depth, i) =
+    keep = mk ("uframe", wrapAdd (depth, i))
+    match depth <= 0
+        true => perform Halt.stop "${keep}:boom"
+        false => "${keep}:${abortNested (wrapSub (depth, 1), i)}"
+
+caseUserAbort i =
+    out =
+        handle Halt
+            stop msg => msg
+        abortNested (6, i)
+    match out == "uframe_${i}:boom"
+        true => 1
+        false => 0
+
+timedAllocWorker i =
+    a = mk ("tw1", i)
+    b = mk ("tw2", i)
+    "${a}:${b}"
+
+caseDeadlineAbort i =
+    worker = spawn (deadline: 0) (timedAllocWorker i)
+    match await worker
+        Success _ => 0
+        Failure DeadlineExceeded => 1
+
+runSweep (n, step) =
+    fold (range (0, n), 0, \(acc, i) => wrapAdd (acc, step i))
+
+checkAllMidExprAborts () =
+    results = [
+        runSweep (10, caseRecordLit),
+        runSweep (10, caseListLit),
+        runSweep (10, caseMapLit),
+        runSweep (10, caseInterp),
+        runSweep (10, caseCallArgs),
+        runSweep (10, caseClosureCap),
+        runSweep (10, caseUnfusedTry),
+        runSweep (10, caseMatchScrutinee),
+        runSweep (10, caseTryFinally),
+        runSweep (8, caseDeepRec),
+        runSweep (10, caseListAppend),
+        runSweep (10, caseMapSet),
+        runSweep (10, caseUserAbort),
+        runSweep (6, caseDeadlineAbort)
+    ]
+    expect (toString results, "[10, 10, 10, 10, 10, 10, 10, 10, 10, 8, 10, 10, 10, 6]")
+
+test "mid-expression aborts release all transient heap allocations across ARC and ownership" checkAllMidExprAborts
